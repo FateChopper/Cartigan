@@ -121,7 +121,7 @@
       return tab;
     });
     const end=group=>starts[group+1]??rows.length;
-    let active=-1;
+    let active=-1,frame=null,resetScroll=false;
     function show(group){
       if(group===active)return;
       tabs.forEach((tab,g)=>{
@@ -132,25 +132,40 @@
       });
       active=group;
       buttons[rows.length].hidden=active!==tabs.length-1;
-      page.scrollTop=0;
+      resetScroll=true;
     }
     function go(row){
       const target=(row+buttons.length)%buttons.length;
       let group=starts.length-1;
       while(group>0&&starts[group]>target)group--;
       show(group);
+      // A lower Presentation can accept controller input but deny DOM
+      // focus. Keep the logical row even if there is no focusin event.
+      if(target<rows.length)memory.set(group,rows[target][0]);
+      if(header.contains(document.activeElement)){
+        document.activeElement.blur();
+        page.classList.remove('toolbar-focus');
+      }
       highlight(target,true,false);
-      reveal(buttons[target]);
+      scheduleReveal();
     }
-    // Resizing a WebView can move the selected row below the fold without
-    // firing a focus event. Adjust this scrollport without taking focus.
-    function reveal(b){
-      if(!b||b.hidden)return;
-      const top=b.offsetTop-header.offsetHeight-5;
-      const bottom=b.offsetTop+b.offsetHeight+5-page.clientHeight;
-      if(page.scrollTop<bottom)page.scrollTop=bottom;
-      else if(b===buttons[starts[active]])page.scrollTop=0;
-      else if(page.scrollTop>top)page.scrollTop=Math.max(0,top);
+    // Selection changes synchronously. Measure only the final row of an
+    // input burst, and never steal focus from the header during resize.
+    function scheduleReveal(){
+      if(frame!==null)return;
+      frame=window.requestAnimationFrame(()=>{
+        frame=null;
+        const b=page.querySelector('button.current');
+        if(!b||b.hidden)return;
+        const y=b.offsetTop,scroll=page.scrollTop;
+        const bottom=y+b.offsetHeight+5-page.clientHeight;
+        let next=scroll;
+        if(resetScroll||b===buttons[starts[active]])next=Math.max(0,bottom);
+        else if(scroll<bottom)next=bottom;
+        else if(scroll>0)next=Math.max(0,Math.min(scroll,y-header.offsetHeight-5));
+        resetScroll=false;
+        if(scroll!==next)page.scrollTop=next;
+      });
     }
     function jump(group){
       Sound.unlock();Sound.play('page');
@@ -182,9 +197,11 @@
       const row=buttons.indexOf(event.target);
       if(row>=0&&row<rows.length)memory.set(active,rows[row][0]);
     });
-    const resize=()=>reveal(page.querySelector('button.current'));
-    window.addEventListener('resize',resize);
-    page.onExit=()=>window.removeEventListener('resize',resize);
+    window.addEventListener('resize',scheduleReveal);
+    page.onExit=()=>{
+      window.removeEventListener('resize',scheduleReveal);
+      if(frame!==null)window.cancelAnimationFrame(frame);
+    };
     go(index);
   };
 })();

@@ -44,6 +44,10 @@ jobs:
           python3 tests/peanut_recents.py
       - name: Check upgrade protections and installer handoff
         run: |
+          python3 tests/ime.py
+          python3 tests/volume_keys.py
+          node tests/settings_navigation.cjs
+          python3 tests/quick_frame.py
           node tests/updates_menu.cjs
           python3 tests/alpha_upgrade.py
           python3 tests/alpha_updates.py

@@ -939,6 +939,10 @@ function menu(title,rows,parent=close,index=0,description='',headings={},deferFo
     b.onclick=()=>{
       // Android may deliver a tap after a new panel has replaced this one.
       if(b.isConnected===false)return;
+      if(topRequest&&!topRequest.attached){
+        if(fn===parent)releaseTop();
+        return;
+      }
       Sound.unlock();
       Sound.play(fn===parent?'back':label==='Quick panel'?'quickOpen':'open');
       fn(n);
@@ -4334,7 +4338,7 @@ function requestTop(index,state){
   if(topRequest)return topRequest.attached;
   if(paused||handoff||locked||insertion)return false;
   const ticket=String(++topSerial);
-  const req=topRequest={ticket,index,state,attached:false};
+  const req=topRequest={ticket,index,state,attached:false,moves:[]};
   req.timer=setTimeout(()=>finishTop(ticket,false),2000);
   send('quickSurface',{open:true,ticket});
   return false;
@@ -4351,6 +4355,14 @@ function finishTop(ticket,ok){
   clearTimeout(req.timer);
   req.attached=true;
   hub.quick(req.index,req.state);
+  // Only this ticket owns the queued moves. Use the same rail and grid
+  // navigation as a live press, without dispatching through Home again.
+  const panel=sheet.children[0];
+  if(topRequest!==req||!panel?.showKey)return;
+  for(const key of req.moves){
+    if(!panel.pad(key,focus))hub.navigate(key,focus);
+  }
+  req.moves.length=0;
 }
 if(typeof MutationObserver!=='undefined'){
   let previousPreview='[null,null]', covered=false;
@@ -4540,6 +4552,10 @@ function jumpPage(page,folders){
 }
 window.act=(action,i)=>{
   if(wakeClock())return;
+  if(topRequest&&!topRequest.attached){
+    if(action==='quick')releaseTop();
+    return;
+  }
   leaveDock();
   if(handoff||paused)return;
   if(action==='swap'&&!locked){if(!tv())Sound.play('page');return swapScreens();}
@@ -4689,8 +4705,14 @@ function input(key){
   activatePlayback();
   PocketPull.stop();
   if(topRequest&&!topRequest.attached){
-    releaseTop();
-    if(key==='quick'||key==='b')return;
+    // Until Android attaches Quick, Home or Settings is still underneath.
+    // Never pass confirm through to an app, or replay it on an unseen tile.
+    if(key==='quick'||key==='b')releaseTop();
+    else if(key==='mappingChanged')save();
+    else if(['up','down','left','right','l','r'].includes(key)&&topRequest.moves.length<4){
+      topRequest.moves.push(key);
+    }
+    return;
   }
   if(handoff||paused)return;
   if(keyProbe){

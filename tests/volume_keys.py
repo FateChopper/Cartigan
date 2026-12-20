@@ -54,10 +54,10 @@ class Rocker {
     int visibility=GONE; boolean enabled=true,muted,motion=true,haptics=true; int percent; String label;
     MeterWave wave=new MeterWave();
     java.util.function.BooleanSupplier outside;
-    int feedback,held=-1,delay;
-    long lastSignal,nextStep;
+    int feedback,held=-1,delay,readDelay;
+    long lastSignal,nextStep,confirmBy;
     static long androidUntil;
-    int pendingLevel=-1;
+    int pendingLevel=-1,pendingDirection;
     boolean pendingMute;
     Rocker clock=this;
     boolean attached=true;
@@ -73,6 +73,7 @@ class Rocker {
     void postDelayed(Runnable event,int ms){
         assert ms>0;
         if(event==repeat){assert delay==0;delay=ms;}
+        if(event==refresh)readDelay=ms;
     }
     void tick(){
         assert delay>0;
@@ -205,14 +206,46 @@ class Rocker {
         audio.level=6; // Delayed Android readback is not a refusal.
         refresh.run();
         assert up(24) && audio.stock==0 && percent==60;
-        assert down(24,0);
+        assert down(24,0) && up(24);
         SystemClock.now+=180;refresh.run();
-        assert audio.level==6 && audio.stock==1 && delay==0 && visibility==GONE && up(24);
+        assert audio.level==6 && audio.stock==1 && delay==0 && visibility==GONE;
         assert !down(24,0) && !up(24);
         assert !new Rocker().down(25,0);
         SystemClock.now+=3001;
         audio.ignore=false;
         assert down(25,0) && up(25) && audio.level==5;
+    }
+    void delayedHold(){
+        // A slower audio route can confirm after the first poll but before repeat.
+        audio.ignore=true;
+        assert down(24,0);
+        SystemClock.now+=190;refresh.run();
+        assert audio.stock==0 && readDelay==170 && audio.requests==1;
+        SystemClock.now+=170;
+        audio.level=6;audio.ignore=false;
+        repeat.run();
+        assert audio.level==7 && delay==112 && audio.requests==2 && up(24);
+
+        // Losing the first read must not prevent a later confirmed hold.
+        audio.failAfter=true;
+        assert down(25,0) && visibility==GONE && delay==360;
+        audio.failAfter=audio.failRead=false;
+        tick();
+        assert audio.level==5 && delay==112 && audio.stock==0 && up(25);
+
+        // Releasing after the early poll preserves fallback without another step.
+        audio.ignore=true;
+        assert down(24,0);
+        SystemClock.now+=180;refresh.run();
+        assert audio.stock==0 && up(24);
+        SystemClock.now+=180;refresh.run();
+        assert audio.requests==5 && audio.stock==1 && delay==0;
+        SystemClock.now+=3001;
+        assert down(24,0);
+        SystemClock.now+=180;refresh.run();
+        SystemClock.now+=180;repeat.run();
+        assert audio.requests==6 && audio.stock==2 && delay==0 && up(24);
+        SystemClock.now+=3001;
     }
     void unconfirmedRepeat(){
         assert down(24,0) && audio.level==6;
@@ -226,6 +259,9 @@ class Rocker {
         SystemClock.now+=68;
         // A firmware event may arrive before the delayed readback callback.
         assert down(24,2);
+        assert audio.stock==0 && audio.requests==2 && delay==180;
+        SystemClock.now+=180;
+        assert down(24,3);
         assert audio.stock==1 && delay==0 && visibility==GONE;
         assert audio.requests==2 && up(24);
         SystemClock.now+=3001;
@@ -239,6 +275,76 @@ class Rocker {
         refresh.run();
         assert down(25,1) && audio.level==3 && audio.stock==1;
         assert delay==112 && up(25);
+    }
+    void confirmedHoldRecovery(){
+        assert down(24,0) && audio.level==6;
+        // A cosmetic refresh fails after the write already succeeded.
+        audio.failRead=true;
+        SystemClock.now+=180;
+        refresh.run();
+        assert visibility==GONE && audio.requests==1;
+        audio.failRead=false;
+        SystemClock.now+=180;
+        repeat.run();
+        assert audio.level==7 && percent==70 && visibility==VISIBLE : "refresh dropped a confirmed hold";
+        assert audio.requests==2 && delay==112 && up(24);
+    }
+    void slowRepeat(boolean timerFirst){
+        assert down(25,0) && audio.level==4;
+        audio.ignore=true;
+        tick();
+        assert audio.requests==2 && audio.level==4;
+        SystemClock.now+=180;
+        if(timerFirst)repeat.run();else refresh.run();
+        assert audio.stock==0 && audio.requests==2 : "late second step fell back to Android";
+        assert down(25,1) && audio.requests==2;
+        SystemClock.now+=80;
+        audio.level=3;audio.ignore=false;
+        SystemClock.now+=100;
+        if(timerFirst)refresh.run();else repeat.run();
+        assert down(25,2) && audio.requests==3 && audio.level==2 && delay==112;
+        repeat.run();
+        assert audio.requests==3 && audio.stock==0 && up(25);
+    }
+    void releasedWhilePending(){
+        assert down(24,0) && audio.level==6;
+        audio.ignore=true;
+        tick();
+        SystemClock.now+=180;
+        refresh.run();
+        assert delay==180 && audio.requests==2 && audio.stock==0;
+        assert up(24) && delay==0;
+        // Feedback can update the meter after release, but never restart a hold.
+        SystemClock.now+=180;
+        audio.level=7;audio.ignore=false;
+        refresh.run();
+        repeat.run();
+        assert percent==70 && delay==0 && audio.requests==2 && audio.stock==0;
+    }
+    void delayedDuplicate(){
+        assert volumeKey(new KeyEvent(24,0,0,100));
+        assert volumeKey(new KeyEvent(24,1,0,100));
+        assert volumeKey(new KeyEvent(24,0,0,200));
+        assert audio.requests==2 && feedback==2;
+        // The filter can deliver an old event after a new press is active.
+        assert volumeKey(new KeyEvent(24,0,0,100));
+        assert volumeKey(new KeyEvent(24,1,0,100));
+        assert audio.requests==2 && feedback==2 : "old DOWN adjusted the new press";
+        tick();
+        assert audio.level==8 && volumeKey(new KeyEvent(24,1,0,200));
+        assert delay==0;
+    }
+    void oppositeFeedback(){
+        audio.ignore=true;
+        assert down(24,0);
+        audio.level=4; // A delayed DOWN from a previous action cannot confirm UP.
+        SystemClock.now+=180;
+        refresh.run();
+        SystemClock.now+=180;
+        repeat.run();
+        assert audio.requests==1 && audio.stock==1 && delay==0 : "unrelated change confirmed the wrong direction";
+        assert up(24);
+        SystemClock.now+=3001;
     }
     void waveGeometry(){
         long time=100;
@@ -265,6 +371,13 @@ class Rocker {
         new Rocker().hold();
         new Rocker().firmwareRepeats();
         new Rocker().noChange();
+        new Rocker().delayedHold();
+        new Rocker().confirmedHoldRecovery();
+        new Rocker().slowRepeat(true);
+        new Rocker().slowRepeat(false);
+        new Rocker().releasedWhilePending();
+        new Rocker().delayedDuplicate();
+        new Rocker().oppositeFeedback();
         new Rocker().unconfirmedRepeat();
         new Rocker().waveGeometry();
     }
@@ -275,4 +388,4 @@ with TemporaryDirectory() as temp:
     path.write_text(code)
     subprocess.run(['javac','--release','17',path], check=True)
     subprocess.run(['java','-ea','-cp',temp,'Rocker'], check=True)
-print('PASS held volume, no repeated doubles, focus/call/lock cancellation, release, mute, readback, haptic choice and 672,000 ripple bar bounds')
+print('PASS held volume, stale keys, late and opposite feedback, release, focus/call/lock cancellation, mute, haptics and 672,000 ripple bar bounds')

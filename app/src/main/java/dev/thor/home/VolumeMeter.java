@@ -24,6 +24,7 @@ import static android.view.KeyEvent.*;
 /** Non-interactive media meter shared by the launcher and the opt-in rocker service. */
 final class VolumeMeter extends View {
     private static final int READBACK_MS = 180;
+    private static final int HOLD_MS = 360;
     private static final int REPEAT_MS = 112;
     private final AudioManager audio;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -37,11 +38,11 @@ final class VolumeMeter extends View {
     private final MeterWave wave = new MeterWave();
     private boolean enabled, muted, dark, motion, haptics;
     private int held = -1;
-    private long lastSignal, nextStep;
+    private long lastSignal, nextStep, confirmBy;
     // A route may silently ignore app volume requests. Share this short
     // fallback even if the external meter is torn down between presses.
     private static long androidUntil;
-    private int pendingLevel = -1;
+    private int pendingLevel = -1, pendingDirection;
     private boolean pendingMute;
     private int accent, percent;
     private String label = "";
@@ -124,6 +125,8 @@ final class VolumeMeter extends View {
         int slot = code == KEYCODE_VOLUME_UP ? 0 : code == KEYCODE_VOLUME_DOWN ? 1 :
                    code == KEYCODE_VOLUME_MUTE ? 2 : -1;
         if (slot < 0 || !enabled || audio == null) return false;
+        // A late filtered key must neither step nor release a newer hold.
+        if (event.getDownTime() < presses[slot]) return true;
         boolean ours = presses[slot] == event.getDownTime();
         if (event.getAction() == ACTION_UP || event.isCanceled()) {
             if (ours) {
@@ -151,10 +154,12 @@ final class VolumeMeter extends View {
             try { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }
             catch (RuntimeException unavailable) { /* Audio already changed. */ }
         }
-        if (slot != 2 && getVisibility() == VISIBLE) {
+        // A temporary read error can hide the meter after a successful write.
+        // Arm the timer, but require confirmation before stepping again.
+        if (slot != 2) {
             held = slot;
             lastSignal = SystemClock.uptimeMillis();
-            scheduleStep(360);
+            scheduleStep(HOLD_MS);
         }
         return true;
     }
@@ -175,19 +180,24 @@ final class VolumeMeter extends View {
     private void repeatStep() {
         if (held < 0 || SystemClock.uptimeMillis() < nextStep) return;
         try {
+            // A lost UP or a focus transfer must stop both adjustments and readbacks.
+            if (!enabled || !isAttachedToWindow() || SystemClock.uptimeMillis() - lastSignal > 4000 ||
+                    !(outside == null ? hasWindowFocus() : outside.getAsBoolean())) {
+                stopHold();
+                removeCallbacks(refresh);
+                pendingLevel = -1;
+                return;
+            }
             // A hardware repeat can reach us before the delayed readback.
             // Settle that request before sending another one to the route.
             if (pendingLevel >= 0) {
                 removeCallbacks(refresh);
                 refreshLevel();
-                if (held < 0) return;
+                if (held < 0 || pendingLevel >= 0) return;
             }
-            // A lost UP cannot keep changing volume indefinitely. Recheck
-            // ownership and device policy even with no incoming events.
-            if (!enabled || !isAttachedToWindow() || getVisibility() != VISIBLE ||
-                    SystemClock.uptimeMillis() - lastSignal > 4000 ||
-                    !(outside == null ? hasWindowFocus() : outside.getAsBoolean()) ||
-                    !step(held) || getVisibility() != VISIBLE) {
+            // A failed cosmetic refresh can hide a confirmed adjustment.
+            // The next step checks the route again before changing volume.
+            if (!step(held)) {
                 stopHold();
                 return;
             }
@@ -213,7 +223,9 @@ final class VolumeMeter extends View {
             int direction = slot == 0 ? ADJUST_RAISE : slot == 1 ? ADJUST_LOWER : ADJUST_TOGGLE_MUTE;
             audio.adjustStreamVolume(STREAM_MUSIC, direction, 0);
             pendingLevel = limit ? -1 : level;
+            pendingDirection = direction;
             pendingMute = silent;
+            confirmBy = SystemClock.uptimeMillis() + HOLD_MS;
         } catch (RuntimeException unavailable) {
             pause();
             return false;
@@ -229,11 +241,21 @@ final class VolumeMeter extends View {
 
     private void refreshLevel() {
         readLevel();
-        if (pendingLevel < 0 || getVisibility() != VISIBLE) return;
+        if (pendingLevel < 0) return;
+        // Give each held step the same bounded confirmation window as the
+        // initial press. The view poll and the key timer can run in either order.
+        long now = SystemClock.uptimeMillis();
+        long remaining = confirmBy - now;
+        if (held >= 0 && remaining > 0) {
+            if (now >= nextStep) scheduleStep((int) remaining);
+            postDelayed(refresh, (int) remaining);
+            return;
+        }
         // No change even after delayed readback. Never retry the adjustment:
         // Android can enforce a headset limit or route this key elsewhere.
         pendingLevel = -1;
         stopHold();
+        if (getVisibility() != VISIBLE) return;
         setVisibility(GONE);
         try {
             if (!isAttachedToWindow() || !(outside == null ? hasWindowFocus() : outside.getAsBoolean()) ||
@@ -249,7 +271,9 @@ final class VolumeMeter extends View {
             int range = audio.getStreamMaxVolume(STREAM_MUSIC) - min;
             int level = audio.getStreamVolume(STREAM_MUSIC);
             boolean silent = audio.isStreamMute(STREAM_MUSIC);
-            if (level != pendingLevel || silent != pendingMute) pendingLevel = -1;
+            if (silent != pendingMute ||
+                    (pendingDirection == ADJUST_RAISE && level > pendingLevel) ||
+                    (pendingDirection == ADJUST_LOWER && level < pendingLevel)) pendingLevel = -1;
             muted = silent || level == 0;
             int next = muted ? 0 : Math.max(0, Math.min(100,
                 Math.round(100f * (level - min) / Math.max(1, range))));

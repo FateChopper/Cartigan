@@ -16,6 +16,10 @@ python3 tests/audio_render.py
 python3 tools/check-scraping.py
 ```
 
+## Keyboard and rocker regressions
+
+`tests/ime.py` exercises a controller handoff and two consecutive editor restarts before input is ready. Check that the keyboard stays visible and a retired key cannot type into the new field. `tests/volume_keys.py` covers delayed media levels, temporarily unavailable readings, wrong-direction changes, release and stale repeats. These use host doubles. Keep the corresponding Thor checks open.
+
 ## Thor acceptance
 
 Use a temporary profile and a separate SD folder. Record the build, firmware, affected screen and actual outcome. Do not record secrets or personal data.

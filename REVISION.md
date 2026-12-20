@@ -4,6 +4,12 @@ AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026
 
 **Keep Alpha 0.0.3 installed.** This candidate restores the Alpha package and update channel. The release build must pass the R352 signing check before distribution. Cartigan Test and Review are separate installations with their own data.
 
+## Controls
+
+- While the AYN panel opens, directional presses move the selection once the panel appears. Pressing A early can no longer launch the app behind it.
+- Settings remembers the selected row in each tab even if the lower screen lacks focus.
+- The keyboard keeps its keys visible through repeated editor restarts. Held volume presses tolerate late audio feedback and ignore stale events from an earlier press.
+
 ## Updates and saved notes
 
 - **Settings → System → Software updates** shows the installed build, the most recent Alpha found on GitHub and the time of the last successful check. Test and Review downloads stay separate.
