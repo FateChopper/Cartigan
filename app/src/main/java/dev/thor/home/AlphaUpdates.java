@@ -13,9 +13,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 
-/** Home checks GitHub at most once a day. Only an explicit tap can open Android's installer. */
+/** Only an explicit Install action may open Android's installer. State belongs to the main thread. */
 final class AlphaUpdates {
-    private static final long DAY = 86_400_000L;
+    private static final long DAY = 86_400_000L, RETRY = 3_600_000L;
     private static final ExecutorService transfers = Executors.newSingleThreadExecutor();
     private final Activity host;
     private final BiConsumer<String,String> emit;
@@ -27,9 +27,10 @@ final class AlphaUpdates {
     private final ReleaseFeed.Channel channel;
     private final Runnable tick = this::automatic;
     private volatile boolean closed;
-    private boolean foreground, working, installing;
-    private String status = "Updates come from FateChopper/Cartigan on GitHub.";
-    private ReleaseFeed ready;
+    private boolean foreground, pendingNotice;
+    private int awaitedRequest;
+    private String phase = "idle", status = "Check GitHub for an Alpha update.";
+    private ReleaseFeed available, ready;
 
     AlphaUpdates(Activity host, BiConsumer<String,String> emit) {
         this.host = host;
@@ -46,27 +47,44 @@ final class AlphaUpdates {
         String id = host.getPackageName();
         channel = ReleaseFeed.Channel.forPackage(id);
         reviewBuild = id.startsWith("dev.thor.cartiganreview");
-        if (!supported()) status = "Updates are off for this build.";
-        else if (reviewBuild) status = "This app checks only for Cartigan Review releases on GitHub.";
+        if (!supported()) status = "This edition installs separately. Automatic updates are unavailable.";
+        else if (reviewBuild) status = "Check GitHub for a Review update.";
     }
 
     private boolean supported() { return channel != ReleaseFeed.Channel.DISABLED; }
     private boolean enabled() { return supported() && prefs.getBoolean("daily",true); }
+    private boolean installing() { return "installing".equals(phase); }
+    private boolean busy() { return installing() || "checking".equals(phase) || "downloading".equals(phase); }
 
-    private void announce(boolean notify) {
-        if (closed) return;
+    private void show(String next, String message) {
+        phase = next;
+        status = message;
+        announce();
+    }
+
+    private void announce() {
+        if (closed || !foreground) return;
         try {
             emit.accept("updates",new JSONObject().put("version",version).put("revision",revision)
                 .put("review",reviewBuild).put("supported",supported()).put("auto",enabled())
-                .put("message",status).put("busy",working || installing)
-                .put("ready",ready == null ? "" : ready.tag).put("notify",notify && foreground).toString());
+                .put("message",status).put("phase",phase).put("busy",busy())
+                .put("checked",prefs.getLong("success",0))
+                .put("latest",prefs.getString("published",""))
+                .put("latestRevision",prefs.getInt("publishedRev",0))
+                .put("available",available == null ? "" : available.tag)
+                .put("ready",ready == null ? "" : ready.tag).put("notify",pendingNotice).toString());
+            pendingNotice = false;
         } catch (JSONException impossible) { throw new AssertionError(impossible); }
     }
 
     void resume() {
         foreground = true;
-        main.removeCallbacks(tick);
-        if (supported()) main.postDelayed(tick,12_000);
+        // MainActivity resumes its WebView later in this same lifecycle callback.
+        main.post(() -> {
+            if (closed || !foreground) return;
+            if (refreshTicket()) announce();
+        });
+        schedule(12_000);
     }
 
     void pause() {
@@ -76,102 +94,170 @@ final class AlphaUpdates {
 
     void close() { pause(); closed = true; }
 
+    private void schedule(long delay) {
+        main.removeCallbacks(tick);
+        if (foreground && !closed && enabled()) main.postDelayed(tick,delay);
+    }
+
     private void automatic() {
         if (!foreground || closed || !enabled()) return;
-        long age = System.currentTimeMillis() - prefs.getLong("last",0);
-        if ((age < 0 || age >= DAY) && !working && !installing && ready == null) check();
-        main.postDelayed(tick, age >= 0 && age < DAY ? DAY - age : DAY);
+        long now = System.currentTimeMillis();
+        long delay = prefs.getLong("due",0) - now;
+        // A failed connection must not consume an entire day's check.
+        if (delay > 0 && delay <= DAY) schedule(delay);
+        else if (busy() || ready != null) schedule(RETRY);
+        else check(true);
     }
 
     void action(String action) {
         if (closed) return;
-        if (!supported() || "state".equals(action)) { announce(false); return; }
-        if (!foreground || host.isFinishing() || !host.hasWindowFocus() || installing) return;
+        if (!supported() || "state".equals(action)) {
+            if (refreshTicket()) announce();
+            return;
+        }
+        if (!foreground || host.isFinishing() || !host.hasWindowFocus() || busy()) return;
         if ("toggle".equals(action)) {
             prefs.edit().putBoolean("daily",!enabled()).apply();
-            main.removeCallbacks(tick);
-            if (enabled()) main.postDelayed(tick,1_000);
-            announce(false);
-        } else if (!working && "check".equals(action) && ready == null) {
-            check();
-        } else if (!working && "install".equals(action) && ready != null) {
-            install();
-        } else if (!working && "discard".equals(action)) {
-            clear("Download removed.");
+            schedule(1_000);
+            announce();
+        } else if ("check".equals(action) && ready == null) {
+            check(false);
+        } else if ("download".equals(action) && available != null) {
+            download(available);
+        } else if ("install".equals(action) && ready != null) {
+            if (refreshTicket()) install(false);
+        } else if ("discard".equals(action) && ready != null) {
+            UpdateInstaller.clear(host);
+            available = ready;
+            ready = null;
+            pendingNotice = false;
+            show("available","Download removed. Your installed version is unchanged.");
         }
     }
 
-    private void check() {
-        working = true;
-        prefs.edit().putLong("last",System.currentTimeMillis()).apply();
-        status = reviewBuild ? "Checking GitHub for a newer Review build…" : "Checking GitHub for a newer alpha…";
-        announce(false);
+    private void check(boolean automatic) {
+        available = null;
+        show("checking","Checking GitHub…");
         transfers.execute(() -> {
             if (closed) return;
             try {
-                ReleaseFeed release = ReleaseFeed.latest(channel);
-                if (release == null) {
-                    complete(null,reviewBuild ? "No public Review build found. Try again later." :
-                            "No public alpha found. Try again later.");
-                } else if (release.revision <= revision) {
-                    complete(null,reviewBuild ? "You have the latest Review build." : "You have the latest alpha.");
-                } else {
-                    main.post(() -> {
-                        status = "Downloading and verifying " + release.tag + "…";
-                        announce(false);
-                    });
-                    File file = UpdateInstaller.file(host);
-                    release.download(file);
-                    UpdateInstaller.verify(host,file,release.revision);
-                    complete(release,release.tag + " is verified. Android will ask before installing.");
-                }
+                ReleaseFeed.Listing result = ReleaseFeed.scan(channel);
+                main.post(() -> found(result, automatic));
+            } catch (ReleaseFeed.Notice notice) {
+                main.post(() -> failed(notice.getMessage(), true));
             } catch (IOException | RuntimeException failure) {
-                UpdateInstaller.clear(host);
-                complete(null,"Could not verify a new " + (reviewBuild ? "Review build" : "alpha") +
-                        ". Check your connection and try again.");
+                main.post(() -> failed("Could not read the release list. Try again.", true));
             }
         });
     }
 
-    private void complete(ReleaseFeed release, String message) {
-        main.post(() -> {
+    private void failed(String message, boolean check) {
+        if (closed) return;
+        if (check) {
+            prefs.edit().putLong("due",System.currentTimeMillis()+RETRY).apply();
+            schedule(RETRY);
+        }
+        show("failed",message);
+    }
+
+    private void found(ReleaseFeed.Listing result, boolean automatic) {
+        if (closed) return;
+        ReleaseFeed release = result.latest;
+        long now = System.currentTimeMillis();
+        prefs.edit().putLong("success",now).putLong("due",now+DAY)
+             .putString("published",release == null ? "" : release.tag)
+             .putInt("publishedRev",release == null ? 0 : release.revision).apply();
+        schedule(DAY);
+        String edition = reviewBuild ? "Review" : "Alpha";
+        if (release == null || release.revision <= revision) {
+            String message = release == null ? "No public " + edition + " release found."
+                : release.revision < revision ? "Your build is newer than the published " + edition + "."
+                : "You have the latest " + edition + ".";
+            if (!reviewBuild && result.separateEdition) message += " Test and Review apps install separately.";
+            show("idle",message);
+            return;
+        }
+        available = release;
+        if (automatic && enabled()) download(release);
+        else show("available","An update is available. Download it to verify it before installing.");
+    }
+
+    private void download(ReleaseFeed release) {
+        show("downloading","Downloading and verifying " + release.tag + "…");
+        transfers.execute(() -> {
             if (closed) return;
-            ready = release;
-            working = false;
-            status = message;
-            announce(release != null);
+            try {
+                File file = UpdateInstaller.file(host);
+                release.download(file);
+                if (closed) { file.delete(); return; }
+                UpdateInstaller.verify(host,file,release.revision,reviewBuild ? null : release.version()+"-alpha");
+                main.post(() -> {
+                    if (closed) return;
+                    ready = release;
+                    available = null;
+                    pendingNotice = true;
+                    show("ready","Verified. Android will ask before installing.");
+                });
+            } catch (ReleaseFeed.Notice | UpdateInstaller.Rejected issue) {
+                downloadFailed(issue.getMessage());
+            } catch (IOException | RuntimeException failure) {
+                downloadFailed("Android could not verify the download. Try again.");
+            }
         });
     }
 
-    private void install() {
+    private void downloadFailed(String message) {
+        UpdateInstaller.clear(host);
+        main.post(() -> failed(message,false));
+    }
+
+    private boolean refreshTicket() {
+        if (ready == null || installing() || UpdateInstaller.reusable(host,ready.revision)) return true;
+        expired();
+        return false;
+    }
+
+    private void expired() {
+        UpdateInstaller.clear(host);
+        available = ready;
+        ready = null;
+        pendingNotice = false;
+        show("available","The download expired. Download it again to install.");
+    }
+
+    private void install(boolean returning) {
+        show("installing","Waiting for Android…");
         try {
-            installing = true;
-            if (UpdateInstaller.allowed(host)) UpdateInstaller.install(host,ready.revision);
-            else UpdateInstaller.permission(host);
+            if (UpdateInstaller.allowed(host)) {
+                awaitedRequest = UpdateInstaller.INSTALL_REQUEST;
+                UpdateInstaller.install(host,ready.revision);
+            } else if (!returning) {
+                awaitedRequest = UpdateInstaller.PERMISSION_REQUEST;
+                UpdateInstaller.permission(host);
+            } else retry("Install permission is off. Your download is still available.");
         } catch (IOException | RuntimeException unavailable) {
-            clear("Android could not start the installer. Check install permissions and try again.");
+            awaitedRequest = 0;
+            retry("Android could not open the installer. Check install permissions and retry.");
         }
     }
 
-    private void clear(String message) {
-        ready = null;
-        installing = false;
-        UpdateInstaller.clear(host);
-        status = message;
-        announce(false);
+    private void retry(String message) {
+        if (UpdateInstaller.renew(host,ready.revision)) show("ready",message);
+        else expired();
     }
 
     boolean result(int request, int result) {
-        if (request == UpdateInstaller.PERMISSION_REQUEST) {
-            installing = false;
-            if (ready != null && UpdateInstaller.allowed(host)) install();
-            else {
-                status = "Install permission is off. The update has not been installed.";
-                announce(false);
-            }
-        } else if (request == UpdateInstaller.INSTALL_REQUEST) {
-            clear(result == Activity.RESULT_OK ? "Installation accepted." : "Installation did not complete.");
-        } else return false;
+        if (request != UpdateInstaller.PERMISSION_REQUEST && request != UpdateInstaller.INSTALL_REQUEST)
+            return false;
+        if (closed || !installing() || ready == null || request != awaitedRequest) return true;
+        awaitedRequest = 0;
+        if (request == UpdateInstaller.PERMISSION_REQUEST) install(true);
+        else if (result != Activity.RESULT_OK) retry("Installation canceled. You can retry or remove the download.");
+        else {
+            UpdateInstaller.clear(host);
+            ready = null;
+            show("idle","Android accepted the update. Reopen Cartigan to check the version.");
+        }
         return true;
     }
 }

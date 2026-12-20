@@ -61,33 +61,81 @@ final class ReleaseFeed {
         this.url = url;
     }
 
-    /** No published release yet (or the public repository is unavailable) returns null. */
-    static ReleaseFeed latest(Channel channel) throws IOException {
-        if (channel == Channel.DISABLED) return null;
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        if (!fetch(LATEST, body, JSON_LIMIT, true)) return null;
-        try {
-            // Filter tags before examining assets so a broken release in one
-            // channel cannot prevent updates in the other.
-            JSONArray releases = new JSONArray(new String(body.toByteArray(), StandardCharsets.UTF_8));
-            if (releases.length() == 0) return null;
-            ReleaseFeed newest = null;
-            for (int i = 0; i < releases.length(); i++) {
-                JSONObject entry = releases.getJSONObject(i);
-                if (!Boolean.TRUE.equals(entry.opt("prerelease")) || entry.optBoolean("draft", true)) continue;
-                Matcher tag = channel.tag.matcher(entry.optString("tag_name", ""));
-                if (!tag.matches()) continue;
-                String version = tag.group(1);
-                if (channel == Channel.REVIEW && version.matches("0+[.]0+[.]0*[0-3]")) continue;
-                String prefix = "Cartigan-" + version + "-" + channel.edition + "-R";
-                ReleaseFeed item = parse(entry, prefix);
-                if (newest == null || item.revision > newest.revision) newest = item;
-            }
-            if (newest == null && channel == Channel.ALPHA) throw new IOException("No Cartigan alpha release found.");
-            return newest;
-        } catch (JSONException malformed) {
-            throw new IOException("Invalid GitHub release details.");
+    /** The newest compatible release and whether this listing also contains a separate edition. */
+    static final class Listing {
+        final ReleaseFeed latest;
+        final boolean separateEdition;
+
+        Listing(ReleaseFeed latest, boolean separateEdition) {
+            this.latest = latest;
+            this.separateEdition = separateEdition;
         }
+    }
+
+    static ReleaseFeed latest(Channel channel) throws IOException {
+        return scan(channel).latest;
+    }
+
+    static Listing scan(Channel channel) throws IOException {
+        if (channel == Channel.DISABLED) return new Listing(null, false);
+        boolean separate = false;
+        // A run of Test builds must not hide the Alpha. Only use our own
+        // bounded page URLs, never pagination links supplied in responses.
+        for (int page = 1; page <= 3; page++) {
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            String url = page == 1 ? LATEST : LATEST + "&page=" + page;
+            if (!fetch(url, body, JSON_LIMIT, true)) return new Listing(null, separate);
+            try {
+                JSONArray entries = new JSONArray(new String(body.toByteArray(), StandardCharsets.UTF_8));
+                ReleaseFeed newest = null;
+                String invalidVersion = null;
+                for (int i = 0; i < entries.length(); i++) {
+                    JSONObject entry = entries.getJSONObject(i);
+                    if (!Boolean.TRUE.equals(entry.opt("prerelease")) || entry.optBoolean("draft", true)) continue;
+                    String name = entry.optString("tag_name", "");
+                    Matcher tag = channel.tag.matcher(name);
+                    if (!tag.matches()) {
+                        if (name.matches("v[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}-(test|review)"))
+                            separate = true;
+                        continue;
+                    }
+                    String version = tag.group(1);
+                    if (channel == Channel.REVIEW && version.matches("0+[.]0+[.]0*[0-3]")) continue;
+                    try {
+                        ReleaseFeed item = parse(entry, "Cartigan-" + version + "-" + channel.edition + "-R");
+                        if (newest == null || item.revision > newest.revision) newest = item;
+                    } catch (IOException malformed) {
+                        if (invalidVersion == null || compare(version, invalidVersion) > 0) invalidVersion = version;
+                    }
+                }
+                // Historical asset removal is harmless. Never fall back past
+                // an incomplete or ambiguous current release.
+                if (invalidVersion != null && (newest == null || compare(invalidVersion, newest.version()) >= 0))
+                    throw new Notice("GitHub has incomplete update details. Try again later.");
+                if (newest != null) return new Listing(newest, separate);
+                if (entries.length() < 10) {
+                    if (entries.length() != 0 && !separate && channel == Channel.ALPHA)
+                        throw new Notice("No compatible Alpha release found on GitHub.");
+                    break;
+                }
+            } catch (JSONException malformed) {
+                throw new Notice("GitHub returned unreadable release details. Try again later.");
+            }
+        }
+        return new Listing(null, separate);
+    }
+
+    String version() {
+        return tag.substring(1).replace("-review", "");
+    }
+
+    private static int compare(String a, String b) {
+        String[] left = a.split("[.]"), right = b.split("[.]");
+        for (int i = 0; i < 3; i++) {
+            int difference = Integer.compare(Integer.parseInt(left[i]), Integer.parseInt(right[i]));
+            if (difference != 0) return difference;
+        }
+        return 0;
     }
 
     private static ReleaseFeed parse(JSONObject release, String prefix) throws IOException {
@@ -143,7 +191,7 @@ final class ReleaseFeed {
         } catch (Notice reason) {
             throw reason;
         } catch (IOException failure) {
-            throw new IOException("Cannot save the update. Check available space.");
+            throw new Notice("Cannot save the update. Check available space.");
         } finally {
             if (!verified) destination.delete();
         }
@@ -158,8 +206,8 @@ final class ReleaseFeed {
         return out.toString();
     }
 
-    private static final class Notice extends IOException {
-        Notice(String message) { super(message); }
+    static final class Notice extends IOException {
+        private Notice(String message) { super(message); }
     }
 
     /** Never forward a request to a host supplied by metadata. Asset redirects can

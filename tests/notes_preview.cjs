@@ -9,6 +9,8 @@ class Element {
   constructor(){
     this.style={removeProperty(){},setProperty(){}};
     this.children=[]; this.dataset={}; this.attrs={}; this.value='';
+    this.clientWidth=280;this.clientHeight=160;
+    this.scrollLeft=this.scrollTop=0;
     this.classes=new Set();
     this.classList={add:v=>this.classes.add(v),remove:v=>this.classes.delete(v),
       contains:v=>this.classes.has(v),toggle:(v,on)=>on?this.classes.add(v):this.classes.delete(v)};
@@ -17,11 +19,14 @@ class Element {
   get textContent(){return this.caption||'';}
   append(...items){this.children.push(...items);}
   prepend(child){child.parentNode=this;this.children.unshift(child);}
-  toggleAttribute(key,on){this.attrs[key]=on;}
+  toggleAttribute(key,on){if(on)this.attrs[key]='';else delete this.attrs[key];}
   setAttribute(key,v){this.attrs[key]=v;}
   getAttribute(key){return this.attrs[key]??'12';}
   hasAttribute(key){return key==='data-confirm'?'confirm' in this.dataset:key in this.attrs;}
   getComputedTextLength(){return 32;}
+  getBoundingClientRect(){return {left:20,top:60,width:this.clientWidth,height:this.clientHeight};}
+  contains(element){return element===this||this.children.includes(element);}
+  setPointerCapture(id){this.pointer=id;}
   focus(){}
   querySelector(){return new Element();}
   querySelectorAll(){return [];}
@@ -95,9 +100,64 @@ arrow('ArrowLeft');
 expectGuide(0);
 el('manual-next').onclick();
 expectGuide(1);
-const touch={pointerId:1,button:0,isPrimary:true,target:pages[1],clientY:110};
-send('pointerdown',{...touch,clientX:60});
-send('pointerup',{...touch,clientX:280});
+const reader=el('manual-pages');
+let time=0;
+function point(phase,x,y,extra={}){
+  send('pointer'+phase,{pointerId:1,button:0,isPrimary:true,target:pages[notebook.guidePage],
+    pointerType:'touch',clientY:y,clientX:x,timeStamp:time+=32,...extra});
+}
+function drag(x,y,endX,endY,extra){
+  point('down',x,y,extra);
+  point('move',endX,endY,extra);
+  point('up',endX,endY,extra);
+}
+function twice(type){
+  for(let i=0;i<2;++i)drag(170,150,170,150,{pointerType:type});
+}
+drag(60,110,280,110);
+expectGuide(0);
+drag(255,120,45,127,{pointerType:'mouse'});
+expectGuide(1);
+drag(80,100,105,106); // too short
+drag(80,100,150,170); // diagonal
+point('down',80,100);
+point('move',81,135);
+point('up',235,112); // began as a vertical scroll
+drag(80,100,180,110,{target:el('manual-back')}); // controls don't turn pages
+point('down',75,110);
+point('cancel',75,110);
+point('up',265,110);
+point('down',75,110);
+point('down',100,110,{pointerId:2,isPrimary:false});
+point('up',265,110);
+expectGuide(1);
+drag(90,100,90,100);
+time+=350;
+drag(90,100,90,100); // separated taps
+drag(245,100,245,100); // too far apart
+assert(!reader.hasAttribute('data-zoom'));
+twice('touch');
+assert(reader.hasAttribute('data-zoom'));
+assert.equal(reader.scrollLeft,160);
+assert.equal(reader.scrollTop,100);
+drag(90,110,210,150);
+assert.equal(reader.scrollLeft,40);
+assert.equal(reader.scrollTop,60);
+expectGuide(1);
+twice('mouse');
+assert(!reader.hasAttribute('data-zoom'));
+assert.equal(reader.scrollLeft+reader.scrollTop,0);
+el('manual-zoom').onclick();
+assert(reader.hasAttribute('data-zoom'));
+arrow('ArrowRight');
+assert.equal(reader.scrollLeft,210);
+expectGuide(1);
+el('manual-next').onclick();
+assert.equal(reader.scrollLeft+reader.scrollTop,0);
+assert(reader.hasAttribute('data-zoom'));
+expectGuide(2);
+arrow('PageUp');
+el('manual-zoom').onclick();
 expectGuide(1);
 [...timers.values()].find(t=>t.delay===5000).fn();
 assert.equal(el('veil').dataset.black,'');
@@ -105,12 +165,15 @@ arrow('ArrowRight');
 expectGuide(1);
 arrow('ArrowRight');
 expectGuide(2);
+twice('mouse');
+assert(reader.hasAttribute('data-zoom'));
 el('manual-back').onclick();
 assert.equal(el('manual-panel').hidden,true);
 assert.equal(el('tools').hidden,false);
 assert.equal(el('dock').hidden,false);
 el('manual-open').onclick();
 expectGuide(2);
+assert(!reader.hasAttribute('data-zoom'));
 el('manual-next').onclick();
 expectGuide(3);
 el('manual-next').onclick();
@@ -118,4 +181,4 @@ arrow('ArrowRight');
 expectGuide(4);
 el('manual-prev').onclick();
 expectGuide(3);
-console.log('PASS manual page bounds, button and arrow navigation, swipe guard, OLED wake and session bookmark');
+console.log('PASS manual page bounds, touch and mouse turns, double-tap zoom, pan, OLED wake and session bookmark');

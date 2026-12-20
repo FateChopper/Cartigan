@@ -49,6 +49,28 @@ def exercise(page, entry):
     expect(sheet.locator('p')).to_contain_text('Review builds')
     page.evaluate("receive('updates',JSON.stringify({review:false,version:'alpha',auto:true,message:'Ready'}))")
     expect(current).to_have_text('Check now')
+    # Exercise actual bundled CSS at handheld and docked sizes with the bridge offline.
+    state = dict(review=False, supported=True, version='0.0.4-alpha', revision=355,
+                 latest='v0.0.5', latestRevision=356, checked=1800000000000, auto=True,
+                 phase='available', available='v0.0.5', message='Download the update to verify it.')
+    def update(**changes):
+        page.evaluate("s=>receive('updates',JSON.stringify(s))",dict(state,**changes))
+    update()
+    expect(sheet.locator('dd').nth(0)).to_have_text('0.0.4-alpha · R355')
+    expect(sheet.locator('dd').nth(1)).to_have_text('v0.0.5 · R356')
+    expect(sheet.locator('dd').nth(2)).not_to_have_text('Never')
+    keys('down', 'down')
+    expect(current).to_have_text('Automatic downloads')
+    update(phase='ready',ready='v0.0.5',available='',message='Verified. Android will ask before installing.')
+    expect(current).to_have_text('Automatic downloads')
+    for expected in ['Back','Install update','Remove download','Automatic downloads']:
+        keys('down')
+        expect(current).to_have_text(expected)
+        assert sheet.locator('section.updates').evaluate("""s=>{
+            const b=s.querySelector('button.current'), r=b.getBoundingClientRect();
+            return s.scrollWidth<=s.clientWidth+1 && r.height>=40 &&
+                b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }"""), (page.viewport_size,expected)
     keys('b')
     expect(current).to_have_text('Software updates')
     for term, label, group in [('volume','Sound & haptics','Device'),

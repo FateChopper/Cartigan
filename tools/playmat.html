@@ -192,13 +192,21 @@ body.plain #picture>main{height:100%}
 }
 #manual-panel h2{font-size:1em;margin:0}
 #manual-panel button{min-height:min(3.1em,14vh);justify-content:center;padding:.35em .62em;gap:.12em}
-#manual-panel header button,#manual-page{width:5.8em}
-#manual-page{text-align:right;padding-right:.4em;font-variant-numeric:tabular-nums}
+#manual-panel header button{width:5.8em}
+#manual-position{flex:1;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
+#manual-hint{font-size:.76em;line-height:1.15;display:block}
 #manual-panel footer button{width:7.2em}
 #manual-panel button:disabled{opacity:.48;pointer-events:none}
 #manual-next:enabled{background:var(--active);color:var(--selected)}
-#manual-progress{flex:1;min-width:0;height:.52em;accent-color:var(--illustration)}
-#manual-pages{display:grid;grid-template-columns:minmax(0,1fr);overflow:auto;overscroll-behavior:contain}
+#manual-progress{display:block;width:100%;height:.5em;margin:.15em 0;accent-color:var(--illustration)}
+#manual-pages{
+  display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden auto;overscroll-behavior:contain;
+  touch-action:pan-y;cursor:zoom-in;border-radius:1.05em;overflow-anchor:none;
+}
+#manual-pages:focus-visible{outline:2px solid var(--type);outline-offset:1px}
+#manual-pages[data-zoom]{overflow:hidden;touch-action:none;cursor:grab}
+#manual-pages[data-zoom]:active{cursor:grabbing}
+#manual-pages[data-zoom] article{scale:2;transform-origin:0 0}
 #manual-pages article{
   display:grid;grid-template-columns:28% minmax(0,1fr);gap:.85em;align-items:center;
   padding:.8em;border-radius:1.05em;
@@ -214,7 +222,7 @@ body.plain #picture>main{height:100%}
 #manual-pages .shade{fill:var(--chrome)}
 #manual-pages .mark{fill:var(--illustration)}
 @media(prefers-reduced-motion:no-preference){
-  body[data-motion] #manual-pages article{animation:arrive .17s ease-out;--slide:.48em}
+  body[data-motion] #manual-pages article{animation:arrive .17s ease-out}
 }
 #notes-panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.55em;
   inset:3.5vh 3.3%;justify-content:stretch;padding:.9em;}
@@ -457,9 +465,14 @@ body.plain #picture>main{height:100%}
   <header>
     <button id="manual-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Quick</button>
     <h2 id="manual-title">Sample manual</h2>
-    <output id="manual-page" aria-label="Page"></output>
+    <button id="manual-zoom" aria-controls="manual-pages" aria-label="Zoom to 2×">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+      <span id="manual-scale">2×</span>
+    </button>
   </header>
-  <div id="manual-pages" aria-live="polite" aria-atomic="true">
+  <div id="manual-pages" tabindex="0" role="region" aria-label="Manual page"
+       aria-keyshortcuts="Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown PageUp PageDown"
+       aria-live="polite" aria-atomic="true" aria-describedby="manual-hint">
     <article id="guide-import" hidden>
       <svg viewBox="0 0 92 96" aria-hidden="true">
         <path class="shade" d="M27 11h41a6 6 0 0 1 6 6v58H27a9 9 0 0 0-9 9V20a9 9 0 0 1 9-9Z"/>
@@ -512,7 +525,11 @@ body.plain #picture>main{height:100%}
   </div>
   <footer>
     <button id="manual-prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Previous</button>
-    <progress id="manual-progress" aria-label="Reading progress"></progress>
+    <div id="manual-position">
+      <output id="manual-page" aria-label="Page"></output>
+      <progress id="manual-progress" aria-label="Reading progress"></progress>
+      <span id="manual-hint">Tap twice to zoom</span>
+    </div>
     <button id="manual-next">Next<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
   </footer>
 </section>
@@ -805,15 +822,38 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   get('notes-back').onclick=()=>{selectPage(2,false);get('notes-open').focus();};
   // Only the illustrated sample is available offline. Keep its page per game
   // in the same in-memory object the simulator passes when it reopens a title.
-  const manual=get('manual-panel'), pages=Array.from(get('manual-pages').children);
+  const manual=get('manual-panel'), reader=get('manual-pages'), pages=Array.from(reader.children);
   const previous=get('manual-prev'), nextPage=get('manual-next');
-  const readingProgress=get('manual-progress');
+  const readingProgress=get('manual-progress'), zoom=get('manual-zoom');
+  let zoomed=false, guideDrag=null, lastTap=null;
+  function resetGesture(){guideDrag=lastTap=null;}
+  // A responsive sample is already as wide as this screen in Fit mode.
+  // Enlarge the actual page and let the browser clamp each scroll offset.
+  function setZoom(value,point){
+    resetGesture();
+    const bounds=reader.getBoundingClientRect();
+    const x=(point?point.clientX-bounds.left:bounds.width/2)+reader.scrollLeft;
+    const y=(point?point.clientY-bounds.top:bounds.height/2)+reader.scrollTop;
+    zoomed=value;
+    reader.toggleAttribute('data-zoom',value);
+    reader.scrollLeft=value?2*x-bounds.width/2:0;
+    reader.scrollTop=value?2*y-bounds.height/2:0;
+    get('manual-scale').textContent=value?'Fit':'2×';
+    get('manual-hint').textContent=value?'Drag to pan':'Tap twice to zoom';
+    zoom.setAttribute('aria-label',value?'Fit page':'Zoom to 2×');
+    reader.setAttribute('aria-label',value?'Manual at 2×. Arrows pan. Enter fits the page. Page Up and Page Down turn pages.':
+      'Manual page. Left and right arrows turn pages. Enter zooms in.');
+    reader.title=value?'Drag to pan. Double-tap to fit.':'Swipe to turn. Double-tap to zoom.';
+  }
+  zoom.onclick=()=>setZoom(!zoomed);
   readingProgress.max=pages.length;
   function turnGuide(index){
+    resetGesture();
     const position=Math.max(0,Math.min(pages.length-1,index));
+    reader.style.setProperty('--slide',position<notebook.guidePage?'-.48em':'.48em');
     notebook.guidePage=position;
     pages.forEach((item,i)=>{item.hidden=i!==position;});
-    get('manual-pages').scrollTop=0;
+    reader.scrollLeft=reader.scrollTop=0;
     get('manual-page').textContent=(position+1)+' / '+pages.length;
     readingProgress.value=position+1;
     previous.disabled=position===0;
@@ -822,13 +862,50 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   get('manual-open').onclick=()=>{
     quick.hidden=dock.hidden=status.hidden=true;
     manual.hidden=false;
+    setZoom(false);
     turnGuide(notebook.guidePage||0);
     get('manual-back').focus();
   };
   get('manual-back').onclick=()=>{selectPage(2,false);get('manual-open').focus();};
   previous.onclick=()=>turnGuide(notebook.guidePage-1);
   nextPage.onclick=()=>turnGuide(notebook.guidePage+1);
+  function startGuide(e){
+    if(!e.isPrimary||e.button!==0||!reader.contains(e.target))return resetGesture();
+    reader.setPointerCapture(e.pointerId);
+    guideDrag={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,
+      left:reader.scrollLeft,top:reader.scrollTop,moved:false};
+  }
+  function moveGuide(e){
+    const drag=guideDrag;
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.moved&&dx*dx+dy*dy>64){
+      drag.moved=true;
+      drag.vertical=Math.abs(dy)>=Math.abs(dx);
+    }
+    if(zoomed&&drag.moved){
+      reader.scrollLeft=drag.left-dx;
+      reader.scrollTop=drag.top-dy;
+    }
+  }
+  function finishGuide(e){
+    const drag=guideDrag;
+    if(!drag||drag.id!==e.pointerId)return;
+    moveGuide(e);
+    guideDrag=null;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(drag.moved||e.timeStamp-drag.time>=500){
+      lastTap=null;
+      if(!zoomed&&!drag.vertical&&Math.abs(dx)>=Math.max(36,reader.clientWidth*.12)&&Math.abs(dx)>Math.abs(dy)*1.6)
+        turnGuide(notebook.guidePage-Math.sign(dx));
+    }else if(lastTap&&lastTap.type===e.pointerType&&e.timeStamp-lastTap.time<=300&&
+      Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=28){
+      setZoom(!zoomed,e);
+    }else lastTap={x:e.clientX,y:e.clientY,time:e.timeStamp,type:e.pointerType};
+  }
+  reader.onlostpointercapture=e=>{if(guideDrag?.id===e.pointerId)resetGesture();};
   function selectPage(next,focus=true){
+    resetGesture();
     notes.hidden=manual.hidden=true;
     page=tools?Math.max(0,Math.min(2,next)):1;
     dock.hidden=!tools;
@@ -850,10 +927,13 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   let pointer=null, suppress=false;
   document.addEventListener('pointerdown',e=>{
     suppress=false;
-    if(!manual.hidden||!notes.hidden||!tools||!e.isPrimary||e.button!==0||e.target===veil||e.target===get('note'))return;
+    if(!manual.hidden){pointer=null;return startGuide(e);}
+    if(!notes.hidden||!tools||!e.isPrimary||e.button!==0||e.target===veil||e.target===get('note'))return;
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY};
   });
+  document.addEventListener('pointermove',moveGuide);
   document.addEventListener('pointerup',e=>{
+    if(!manual.hidden)return finishGuide(e);
     if(!pointer||pointer.id!==e.pointerId)return;
     const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
     pointer=null;
@@ -861,7 +941,7 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
     suppress=true;
     selectPage(page-Math.sign(dx),false);
   });
-  document.addEventListener('pointercancel',()=>{pointer=null;});
+  document.addEventListener('pointercancel',()=>{pointer=null;resetGesture();});
   document.addEventListener('click',e=>{
     if(!suppress||!e.detail)return;
     suppress=false;e.preventDefault();e.stopImmediatePropagation();
@@ -898,6 +978,7 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   }
   function darken(){
     clearTimeout(idle);
+    resetGesture();
     if(notes.hidden&&manual.hidden)selectPage(1,false);
     veil.classList.add('dimmed');
     if(startBlack)veil.dataset.black='';
@@ -918,7 +999,11 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   document.addEventListener('pointerdown',e=>{if(e.target!==veil)wake();});
   document.addEventListener('pointerup',e=>{if(e.target!==veil)schedule();});
   document.addEventListener('pointercancel',schedule);
-  document.addEventListener('visibilitychange',()=>{clock();tick();if(!veil.classList.contains('dimmed'))schedule();else if(!document.hidden&&!veil.hasAttribute('data-black'))shift();});
+  document.addEventListener('visibilitychange',()=>{
+    pointer=null;resetGesture();clock();tick();
+    if(!veil.classList.contains('dimmed'))schedule();
+    else if(!document.hidden&&!veil.hasAttribute('data-black'))shift();
+  });
   window.addEventListener('pagehide',()=>{
     clearTimeout(idle);
     clearTimeout(shiftTimer);
@@ -932,9 +1017,18 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
     if(asleep){e.preventDefault();return;}
     if(e.target===scene&&['Enter',' '].includes(e.key)){e.preventDefault();toggle();}
     if(!manual.hidden){
-      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      if(e.key==='Escape'){
         e.preventDefault();
-        turnGuide(notebook.guidePage+(e.key==='ArrowLeft'?-1:1));
+        if(zoomed)setZoom(false);else get('manual-back').click();
+      }else if(e.target===reader&&(e.key==='Enter'||e.key===' ')){
+        e.preventDefault();setZoom(!zoomed);
+      }else if(zoomed&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+        e.preventDefault();
+        if(e.key==='ArrowLeft'||e.key==='ArrowRight')reader.scrollLeft+=reader.clientWidth*(e.key==='ArrowLeft'?-.25:.25);
+        else reader.scrollTop+=reader.clientHeight*(e.key==='ArrowUp'?-.25:.25);
+      }else if(['PageUp','PageDown','ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();
+        turnGuide(notebook.guidePage+(['PageUp','ArrowLeft'].includes(e.key)?-1:1));
       }
       return;
     }

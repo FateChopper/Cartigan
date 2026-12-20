@@ -82,7 +82,47 @@ def check(browser, w, h, dark):
             page.locator('#manual-next').tap()
     expect(page.locator('#manual-next')).to_be_disabled()
     page.locator('#manual-prev').tap()
+    reader = page.locator('#manual-pages')
+    zoom = page.locator('#manual-zoom')
+
+    def drag():
+        page.mouse.move(.7*w, .5*h)
+        page.mouse.down()
+        page.mouse.move(.3*w, .4*h, steps=5)
+        page.mouse.up()
+
+    # Fit mode turns one page. Zoomed gestures move the paper on both axes.
     swipe(True)
+    expect(page.locator('#manual-page')).to_have_text('3 / 5')
+    drag()
+    expect(page.locator('#manual-page')).to_have_text('4 / 5')
+    reader.tap()
+    page.wait_for_timeout(45)
+    reader.tap()
+    expect(zoom).to_have_accessible_name('Fit page')
+    offsets = 'el => [el.scrollLeft,el.scrollTop]'
+    x, y = reader.evaluate(offsets)
+    assert x > 0 and y > 0
+    swipe(True)
+    assert reader.evaluate(offsets)[0] < x
+    drag()
+    new_x, new_y = reader.evaluate(offsets)
+    assert new_x > 0 and new_y > y
+    expect(page.locator('#manual-page')).to_have_text('4 / 5')
+    reader.dblclick()
+    expect(zoom).to_have_accessible_name('Zoom to 2×')
+    assert reader.evaluate(offsets) == [0, 0]
+    reader.focus()
+    page.keyboard.press('Enter')
+    expect(zoom).to_have_accessible_name('Fit page')
+    page.keyboard.press('ArrowRight')
+    assert reader.evaluate(offsets)[0] > x
+    page.keyboard.press('PageDown')
+    expect(page.locator('#manual-page')).to_have_text('5 / 5')
+    assert reader.evaluate(offsets) == [0, 0]
+    page.keyboard.press('PageUp')
+    zoom.tap()
+    expect(zoom).to_have_accessible_name('Zoom to 2×')
     expect(page.locator('#manual-page')).to_have_text('4 / 5')
     page.clock.fast_forward(5200)
     expect(page.locator('#veil')).to_have_class('dimmed')

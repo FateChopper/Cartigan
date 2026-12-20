@@ -161,28 +161,27 @@ final class PlayManual extends LinearLayout {
 
     private void controls() {
         boolean shown = paper.bitmap != null;
-        count.setText(shown ? (page + 1) + " / " + pages : "—");
-        enable(previous, shown && page > 0);
-        enable(next, shown && page + 1 < pages);
+        boolean navigable = loading == null && pages > 0;
+        count.setText(navigable ? (page + 1) + " / " + pages : "—");
+        enable(previous, navigable && page > 0);
+        enable(next, navigable && page + 1 < pages);
         enable(zoom, shown);
-        zoom.setText(paper.mode == 0 ? "Width" : paper.mode == 1 ? "2×" : "Fit");
+        zoom.setText(paper.nextMode() == 1 ? "Width" : paper.nextMode() == 2 ? "2×" : "Fit");
     }
 
     private void cycle() {
         if (!ready() || paper.bitmap == null) return;
-        paper.mode = (paper.mode + 1) % 3;
-        paper.reset();
-        controls();
+        paper.zoom(paper.nextMode(), paper.getWidth() * .5f, paper.getHeight() * .5f);
     }
 
     private void load(int index) {
         if (loading != null || key == null) return;
         requested = index;
         paper.show(null);
+        loading = new PageJob(this, key, index);
         controls();
         notice.setVisibility(VISIBLE);
         notice.setText("Opening page…");
-        loading = new PageJob(this, key, index);
         try { WORKER.execute(loading); }
         catch (RejectedExecutionException busy) { finish(loading); }
     }
@@ -193,12 +192,15 @@ final class PlayManual extends LinearLayout {
             return;
         }
         loading = null;
-        if (job.bitmap == null) {
-            notice.setText("Can’t open this page. Tap to retry.\nCheck the attached PDF in game details.");
-            return;
-        }
         page = job.page;
         pages = job.pages;
+        if (job.bitmap == null) {
+            // A damaged page must not trap the reader or overwrite its last good bookmark.
+            controls();
+            notice.setText(pages > 1 ? "Can’t show this page. Tap to retry or change pages."
+                    : "Can’t open the manual. Tap to retry.\nCheck the attached PDF in game details.");
+            return;
+        }
         paper.show(job.bitmap);
         notice.setVisibility(GONE);
         controls();
@@ -275,15 +277,18 @@ final class PlayManual extends LinearLayout {
     private final class Paper extends View {
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final RectF rect = new RectF();
-        private final int slop;
-        private float fromX, fromY, left, top;
-        private boolean moved;
+        private final int slop, tapRadius;
+        private float fromX, fromY, left, top, tapX, tapY;
+        private long lastTap = -1;
+        private boolean tracking, moved, vertical;
         private Bitmap bitmap;
         private int mode;
 
         Paper(Context context) {
             super(context);
-            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+            ViewConfiguration config = ViewConfiguration.get(context);
+            slop = config.getScaledTouchSlop();
+            tapRadius = config.getScaledDoubleTapSlop();
             setClickable(true);
             setFocusable(false);
         }
@@ -295,22 +300,45 @@ final class PlayManual extends LinearLayout {
 
         @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
             reset();
+            if (bitmap != null) controls();
+        }
+
+        int nextMode() {
+            if (mode == 2) return 0;
+            // Landscape pages often already occupy the full width when fitted.
+            return mode == 0 && rect.width() + 1 < getWidth() ? 1 : 2;
         }
 
         void reset() {
-            if (bitmap != null) {
-                float width = (float) getWidth() / bitmap.getWidth();
-                float height = (float) getHeight() / bitmap.getHeight();
-                float fit = Math.min(width, height);
-                float scale = mode == 0 ? fit : mode == 1 ? width : 2f * width;
-                float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
-                rect.set(0, 0, w, h);
-                position((getWidth() - w) * .5f, 0);
-            }
-            invalidate();
+            tracking = false;
+            lastTap = -1;
+            if (bitmap != null) arrange(false, 0, 0);
+            else invalidate();
         }
 
-        void position(float x, float y) {
+        void zoom(int target, float x, float y) {
+            boolean retain = target != 0 && (mode != 0 || target == 2) && !rect.isEmpty();
+            mode = target;
+            tracking = false;
+            lastTap = -1;
+            arrange(retain, x, y);
+            controls();
+        }
+
+        private void arrange(boolean retain, float x, float y) {
+            float width = (float) getWidth() / bitmap.getWidth();
+            float height = (float) getHeight() / bitmap.getHeight();
+            float scale = mode == 0 ? Math.min(width, height) : mode == 1 ? width : 2f * width;
+            float w = bitmap.getWidth() * scale, h = bitmap.getHeight() * scale;
+            float l = retain ? ManualPage.focus(x, rect.left, rect.width(), getWidth(), w) : 0;
+            float t = retain ? ManualPage.focus(y, rect.top, rect.height(), getHeight(), h) : 0;
+            rect.set(0, 0, w, h);
+            position(l, t);
+            setContentDescription(mode == 0 ? "Swipe for a page or double tap to zoom"
+                    : "Drag to read or double tap to fit the page");
+        }
+
+        private void position(float x, float y) {
             rect.offsetTo(ManualPage.clamp(x, getWidth(), rect.width()),
                     ManualPage.clamp(y, getHeight(), rect.height()));
             invalidate();
@@ -327,27 +355,46 @@ final class PlayManual extends LinearLayout {
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
-            if (!ready() || bitmap == null) return false;
+            int action = e.getActionMasked();
+            if (!ready() || bitmap == null || e.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL) {
+                tracking = false;
+                lastTap = -1;
+                return action != MotionEvent.ACTION_DOWN;
+            }
             float x = e.getX(), y = e.getY();
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    fromX = x;
-                    fromY = y;
-                    left = rect.left;
-                    top = rect.top;
-                    moved = false;
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                    if (Math.abs(x - fromX) > slop || Math.abs(y - fromY) > slop) moved = true;
-                    if (moved) position(left + x - fromX, top + y - fromY);
-                    break;
-                case MotionEvent.ACTION_UP:
-                    if (!moved) performClick();
-                    break;
-                case MotionEvent.ACTION_CANCEL:
-                case MotionEvent.ACTION_POINTER_DOWN:
-                    moved = true;
-                    break;
+            if (action == MotionEvent.ACTION_DOWN) {
+                fromX = x;
+                fromY = y;
+                left = rect.left;
+                top = rect.top;
+                tracking = true;
+                moved = vertical = false;
+                return true;
+            }
+            if (!tracking) return true;
+            float dx = x - fromX, dy = y - fromY;
+            if (!moved && dx * dx + dy * dy > slop * slop) {
+                moved = true;
+                lastTap = -1;
+                vertical = Math.abs(dy) >= Math.abs(dx);
+            }
+            if (moved && mode != 0) position(left + dx, top + dy);
+            if (action != MotionEvent.ACTION_UP) return true;
+            tracking = false;
+            if (moved) {
+                if (mode == 0 && !vertical) {
+                    int step = ManualPage.turn(dx, dy, Math.max(dp(36), getWidth() * .12f));
+                    if (step != 0 && page + step >= 0 && page + step < pages) load(page + step);
+                }
+            } else if (!rect.contains(x, y) || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+                lastTap = -1;
+            } else if (lastTap >= 0 && e.getEventTime() - lastTap <= ViewConfiguration.getDoubleTapTimeout()
+                    && Math.hypot(x - tapX, y - tapY) <= tapRadius) {
+                zoom(mode == 0 ? 2 : 0, x, y);
+            } else {
+                lastTap = e.getEventTime();
+                tapX = x;
+                tapY = y;
             }
             return true;
         }

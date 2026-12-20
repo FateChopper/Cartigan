@@ -57,7 +57,7 @@ final class ManualPicker {
         boolean matches(String source) {
             if (owner == null || key == null) return false;
             if (androidApp()) return id.equals(source) && installed();
-            return index != null && storage.manualRom(id, source) && index == storage.manualIndex();
+            return index != null && storage.manualRom(id, system, source) && index == storage.manualIndex();
         }
 
         void reply(String message, boolean busy, boolean valid) {

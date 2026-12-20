@@ -9,6 +9,7 @@ store = re.sub(r'(?m)^(package |import android\.).*$', '', source.read_text())
 tests = r"""
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.concurrent.*;
 
 class ManualStoreTest {
     static final int LIMIT = 32 * 1024 * 1024;
@@ -33,6 +34,32 @@ class ManualStoreTest {
     static void retained(File old) {
         assert old.isFile() && linked().equals(old);
         assert old.getParentFile().list().length == 1 : "orphan after failed operation";
+    }
+
+    static void lateImport(boolean remove) throws Exception {
+        CountDownLatch reading = new CountDownLatch(1), release = new CountDownLatch(1);
+        app.onOpen = () -> {
+            reading.countDown();
+            try {
+                if (!release.await(5,TimeUnit.SECONDS)) throw new AssertionError("blocked provider");
+            } catch (InterruptedException error) { throw new AssertionError(error); }
+        };
+        FutureTask<String> delayed = new FutureTask<>(() -> copy(KEY,DOC));
+        new Thread(delayed).start();
+        File next = null;
+        try {
+            assert reading.await(5,TimeUnit.SECONDS);
+            if (remove) assert remove().equals("Game manual removed.");
+            else {
+                assert copy(KEY,DOC).equals(SAVED);
+                next = linked();
+            }
+        } finally {
+            release.countDown();
+        }
+        assert !SAVED.equals(delayed.get(5,TimeUnit.SECONDS));
+        if (remove) assert ManualStore.uri(app,KEY)==null;
+        else retained(next);
     }
 
     public static void main(String[] args) throws Exception {
@@ -68,9 +95,15 @@ class ManualStoreTest {
         app.cancelRead = false;
         active = true;
 
+        app.prefs.onCommit = () -> {
+            assert linked().equals(original) : "uncommitted replacement exposed to the reader";
+        };
         app.prefs.fail = true; // commit changed memory before indicating failure
         assert !SAVED.equals(copy(KEY, DOC));
         retained(original);
+        app.prefs.onCommit = () -> {
+            assert ManualStore.uri(app,KEY)!=null : "pending removal hid the previous manual";
+        };
         assert !remove().equals("Game manual removed.");
         retained(original);
         app.prefs.fail = false;
@@ -91,6 +124,11 @@ class ManualStoreTest {
         assert current.length() == LIMIT && !original.exists();
         retained(current);
         app.bytes = 100;
+        lateImport(false);
+        lateImport(true);
+        assert original.getParentFile().list().length==0;
+        assert SAVED.equals(copy(KEY,DOC));
+        current = linked();
         String other = "../../another/profile";
         assert SAVED.equals(copy(other, DOC));
         File secondary = ManualStore.uri(app, other).file();
@@ -117,12 +155,16 @@ class Context {
     final SharedPreferences prefs = new SharedPreferences();
     int bytes = 100, opens, read;
     boolean cancelRead;
+    Runnable onOpen;
     Context getApplicationContext() { return this; }
     Context getContentResolver() { return this; }
     File getNoBackupFilesDir() { return new File("private"); }
     SharedPreferences getSharedPreferences(String name, int mode) { return prefs; }
     InputStream openInputStream(Uri uri) {
         opens++;
+        Runnable hook = onOpen;
+        onOpen = null;
+        if (hook != null) hook.run();
         read = 0;
         return new InputStream() {
             public int read() { throw new AssertionError(); }
@@ -141,6 +183,7 @@ class Context {
 class SharedPreferences {
     final HashMap<String, String> values = new HashMap<>();
     boolean cancel, fail;
+    Runnable onCommit;
     String getString(String key, String fallback) { return values.getOrDefault(key, fallback); }
     Editor edit() { return new Editor(); }
     class Editor {
@@ -149,6 +192,9 @@ class SharedPreferences {
         boolean commit() {
             if (value == null) values.remove(key);
             else values.put(key, value);
+            Runnable hook = onCommit;
+            onCommit = null;
+            if (hook != null) hook.run();
             if (cancel) ManualStoreTest.active = false;
             return !fail;
         }

@@ -12,6 +12,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -24,6 +27,9 @@ final class ManualStore {
             "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\.pdf");
     private static final String CANCELED = "Manual change canceled.";
     private static final String FAILED = "Couldn’t save the manual. Check storage and try again.";
+    // SharedPreferences exposes edits before commit() succeeds. Keep the previous
+    // mapping visible to Quick and the reader without making them wait for disk.
+    private static final Map<String,String> publishing = Collections.synchronizedMap(new HashMap<>());
     private final Context app;
 
     ManualStore(Context context) {
@@ -32,6 +38,13 @@ final class ManualStore {
 
     private static SharedPreferences index(Context context) {
         return context.getSharedPreferences("cartigan_manuals", Context.MODE_PRIVATE);
+    }
+
+    private static String committed(Context context, String key) {
+        SharedPreferences prefs = index(context);
+        synchronized (publishing) {
+            return publishing.containsKey(key) ? publishing.get(key) : prefs.getString(key, null);
+        }
     }
 
     private static File directory(Context context) {
@@ -47,7 +60,7 @@ final class ManualStore {
     static Uri uri(Context context, String key) {
         if (key == null || key.isEmpty()) return null;
         try {
-            File file = localFile(context, index(context).getString(key, null));
+            File file = localFile(context, committed(context, key));
             return file == null ? null : Uri.fromFile(file);
         } catch (RuntimeException unavailable) {
             return null;
@@ -66,7 +79,7 @@ final class ManualStore {
         }
         File pending = null;
         try {
-            String prior = index(app).getString(key, null);
+            String prior = committed(app, key);
             File folder = directory(app);
             if (!folder.isDirectory() && !folder.mkdirs() && !folder.isDirectory()) return FAILED;
             File candidate = new File(folder, UUID.randomUUID() + ".pdf");
@@ -110,7 +123,7 @@ final class ManualStore {
     String remove(String key, BooleanSupplier current) {
         if (key == null || key.isEmpty() || !active(current)) return CANCELED;
         try {
-            String error = publish(key, index(app).getString(key, null), null, current);
+            String error = publish(key, committed(app, key), null, current);
             return error == null ? "Game manual removed." : error;
         } catch (RuntimeException failure) {
             return "Couldn’t remove the manual.";
@@ -123,6 +136,7 @@ final class ManualStore {
             SharedPreferences prefs = index(app);
             if (!Objects.equals(prior, prefs.getString(key, null)) || !active(current)) return CANCELED;
             boolean accepted = false;
+            publishing.put(key, prior);
             try {
                 // putString(key, null) removes the entry. Even a failed commit changes memory.
                 boolean saved = prefs.edit().putString(key, next).commit();
@@ -130,7 +144,11 @@ final class ManualStore {
                 if (!saved) return next == null ? "Couldn’t remove the manual." : FAILED;
                 accepted = true;
             } finally {
-                if (!accepted) prefs.edit().putString(key, prior).commit();
+                try {
+                    if (!accepted) prefs.edit().putString(key, prior).commit();
+                } finally {
+                    publishing.remove(key);
+                }
             }
             try {
                 discard(localFile(app, prior));

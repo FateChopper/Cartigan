@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const read=name=>fs.readFileSync(__dirname+'/../app/src/main/assets/'+name,'utf8');
 
-async function exercise(system){
+async function exercise(system,nativeRow){
   const calls=[],sessions=[],manuals=[];
   class Element {
     constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.hidden=true;}
@@ -41,8 +41,8 @@ async function exercise(system){
   const find=label=>page().children.find(b=>b.tagName==='BUTTON'&&b.children[0].textContent===label);
   const press=label=>{const b=find(label);assert(b,label);b.click();};
   const key=key=>env.receive('input',key);
-  const android=system==='Android',id='org.example.game',title='Mount <Air>';
-  const uri=android?id:'content://my-game';
+  const android=system==='Android',id=nativeRow?.id||'org.example.game',title='Mount <Air>';
+  const uri=nativeRow?.uri||(android?id:'content://my-game');
   const scan=(path=uri)=>env.receive(android?'apps':'roms',JSON.stringify([{id,system,title,uri:path}]),7);
   if(system){env.receive('profile',profile,7);scan();}
   key(android?'l3':'a');key('y');
@@ -117,6 +117,8 @@ async function exercise(system){
   assert(!calls.some(command=>['launch','launchPeanut','save'].includes(command)));
 }
 (async()=>{
-  for(const system of [null,'3DS','Android'])await exercise(system);
+  if(process.argv[2]==='--native-rows'){
+    for(const row of JSON.parse(process.argv[3]))await exercise(row.system,row);
+  }else for(const system of [null,'3DS','Android'])await exercise(system);
   console.log('PASS Game manual setup, picker resume, stale target and profile guards, draft focus and confirmed removal');
 })().catch(error=>{console.error(error);process.exitCode=1;});

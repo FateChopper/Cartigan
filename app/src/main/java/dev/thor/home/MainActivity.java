@@ -1284,8 +1284,8 @@ public final class MainActivity extends Activity {
                             }
                             String uri=titleLink ? "" : p.getString("uri");
                             String id=titleLink ? p.optString("id","") : p.getString("id");
-                            // A linked Switch launch credits the original game without granting its URI.
-                            if(titleLink && !id.isEmpty() && storage.romUri(id)==null){
+                            String originSystem=storage.launchOrigin(system,id,uri,titleLink);
+                            if(originSystem==null){
                                 failLaunch(token,"Library changed. Select the game again."); break;
                             }
                             if(!titleLink && !"Android".equals(system) && (!storage.allows(uri) || !storage.sameRoot())){
@@ -1311,7 +1311,7 @@ public final class MainActivity extends Activity {
                                 if(companion){
                                     JSONObject style=p.optJSONObject("companion");
                                     String noteId=id.isEmpty() && titleLink ? p.optString("titleId") : id;
-                                    hardware.stageNotebook(storage.notebookKey(system,noteId),
+                                    hardware.stageNotebook(storage.notebookKey(originSystem,noteId),
                                         style!=null && style.optBoolean("startBlack",false));
                                     hardware.stageCompanion(style==null?"":style.optString("face"),
                                         style!=null && style.optBoolean("still",false),

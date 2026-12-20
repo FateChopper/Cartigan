@@ -43,22 +43,54 @@ final class Storage {
         return owner.rootKey + "-" + hash(system + "\n" + id);
     }
 
-    String romUri(String id) {
+    // Keep one immutable entry per system for titles without a fingerprint URI.
+    private static final class IndexedRom {
+        final String system, rawUri;
+        IndexedRom(String system, String rawUri) {
+            this.system = system;
+            this.rawUri = rawUri;
+        }
+    }
+
+    private IndexedRom indexedRom(String id) {
         Folder owner=presented;
         return closed || owner==null || owner!=current ? null : owner.romFiles.get(id);
     }
-    // romUri intentionally omits compressed and disc titles. Pin the exact index
-    // and verify the same document identity used by the scanner for every format.
+
+    String romUri(String id) {
+        IndexedRom game = indexedRom(id);
+        return game == null ? null : game.rawUri;
+    }
+
     Object manualIndex() {
         Folder owner = presented;
         return closed || owner == null || owner != current ? null : owner.romFiles;
     }
-    boolean manualRom(String id, String source) {
-        Folder owner = presented;
-        if (closed || owner == null || owner != current || !owner.romFiles.containsKey(id)
-                || !allows(source)) return false;
+
+    private String documentKey(String source) {
+        if (!allows(source)) return null;
         Uri doc = Uri.parse(source);
-        return id.equals("rom-" + hash(doc.getAuthority() + "/" + getDocumentId(doc)));
+        return "rom-" + hash(doc.getAuthority() + "/" + getDocumentId(doc));
+    }
+
+    boolean manualRom(String id, String system, String source) {
+        IndexedRom game = indexedRom(id);
+        return game != null && game.system.equals(system) && id.equals(documentKey(source));
+    }
+
+    // A Switch title can run through a Peanuts shortcut or a separate .nup file.
+    // Keep the selected cartridge as owner of both the notebook and the manual.
+    String launchOrigin(String system, String id, String uri, boolean titleLink) {
+        if (id.isEmpty() || (!titleLink && !"Peanuts Native".equals(system))) return system;
+        IndexedRom game = indexedRom(id);
+        if (game == null) return null;
+        boolean fromSwitch = "Switch".equals(game.system);
+        if (titleLink) return fromSwitch && sameRoot() ? game.system : null;
+        String target = documentKey(uri);
+        if (target == null) return null;
+        if (!fromSwitch) return id.equals(target) && system.equals(game.system) ? system : null;
+        IndexedRom link = indexedRom(target);
+        return link != null && system.equals(link.system) ? game.system : null;
     }
 
     private volatile boolean closed;
@@ -474,15 +506,20 @@ final class Storage {
     }
     private void publishRoms(JSONArray games) throws Exception {
         Map<String,String> found = new HashMap<>();
-        Map<String,String> files=new HashMap<>();
+        Map<String,IndexedRom> files = new HashMap<>();
+        Map<String,IndexedRom> systems = new HashMap<>();
         for (int i=0; i<games.length(); i++) {
             JSONObject g = games.getJSONObject(i);
             String id = g.getString("id"), cover = g.optString("adjacent");
             String path=g.optString("path");
             String name=path.substring(path.lastIndexOf('/')+1);
-            // One map replaces the prior ID set. Retain URIs only for raw cartridges.
-            String uri=RomFingerprint.supported(g.optString("system"),name) ? g.optString("uri") : null;
-            files.put(id,uri);
+            String system = g.optString("system"), source = g.optString("uri");
+            // A linked Switch launch carries only an ID, so validate that ID now.
+            if ("Switch".equals(system) && !id.equals(documentKey(source))) system = "";
+            IndexedRom entry = RomFingerprint.supported(system,name)
+                    ? new IndexedRom(system, source)
+                    : systems.computeIfAbsent(system, key -> new IndexedRom(key, null));
+            files.put(id,entry);
             if (!cover.isEmpty() && allows(cover) && allows(g.optString("uri"))) found.put(id,cover);
             g.remove("adjacent"); // Keep cover handles on the native side only.
             if (found.containsKey(id) || hasStoredArt(current, id))
@@ -873,7 +910,7 @@ final class Storage {
         final Uri directory;
         final String rootKey;
         final Map<String,Uri> files = new ConcurrentHashMap<>();
-        volatile Map<String,String> romFiles = Collections.emptyMap();
+        volatile Map<String,IndexedRom> romFiles = Collections.emptyMap();
         // Owned by the serial writer. Reserve IDs even for unrelated entries.
         final Set<String> identities = new HashSet<>();
         final Set<String> localNames = ConcurrentHashMap.newKeySet();

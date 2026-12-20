@@ -146,6 +146,34 @@ current_tests = r'''
         var review = ReleaseFeed.Channel.forPackage("dev.thor.cartiganreview353");
         var alpha = ReleaseFeed.Channel.forPackage("dev.thor.cartiganpreview316");
         assert review == ReleaseFeed.Channel.REVIEW && alpha == ReleaseFeed.Channel.ALPHA;
+        // Separate channels can fill the first page. Never trust external pagination URLs.
+        JSONArray otherBuilds = new JSONArray();
+        for (int i=0; i<10; i++) otherBuilds.put(info().put("tag_name","v0.0."+i+"-test"));
+        add(API,200,otherBuilds.toString());
+        add(API+"&page=2",200,new JSONArray().put(info()).toString());
+        ReleaseFeed.Listing listing = ReleaseFeed.scan(alpha);
+        assert listing.separateEdition && listing.latest.revision==350;
+        add(API,200,otherBuilds.toString());
+        add(API+"&page=2",200,otherBuilds.toString());
+        add(API+"&page=3",200,otherBuilds.toString());
+        assert ReleaseFeed.scan(alpha).latest==null && replies.isEmpty();
+        // 0.0.5 follows 0.0.4. Both use the original Alpha channel.
+        JSONObject alpha4=withAsset(apk("v0.0.4","Cartigan-0.0.4-Alpha-R355.apk")).put("tag_name","v0.0.4");
+        JSONObject alpha5=withAsset(apk("v0.0.5","Cartigan-0.0.5-Alpha-R356.apk")).put("tag_name","v0.0.5");
+        for (boolean order : new boolean[]{true,false}) {
+            add(API,200,new JSONArray().put(order?alpha4:alpha5).put(order?alpha5:alpha4).toString());
+            ReleaseFeed upgrade=ReleaseFeed.latest(alpha);
+            assert upgrade.revision==356 && upgrade.version().equals("0.0.5");
+        }
+        // Missing historical assets cannot suppress a valid later release.
+        JSONObject old=info().put("tag_name","v0.0.3").put("assets",new JSONArray());
+        add(API,200,new JSONArray().put(alpha4).put(old).toString());
+        assert ReleaseFeed.latest(alpha).revision==355;
+        for (String bad : List.of("v0.0.4","v0.0.5","v0.0.10","v0.1.0")) {
+            add(API,200,new JSONArray().put(old.put("tag_name",bad)).put(alpha4).toString());
+            rejects(Check::latestAlpha);
+        }
+        System.out.println("PASS bounded pagination, separate editions, incomplete assets and Alpha R355 to R356");
         for(String other : List.of("dev.thor.cartiganreview354", "dev.thor.cartigantest", "dev.thor.cartiganreview353.debug")){
             assert ReleaseFeed.latest(ReleaseFeed.Channel.forPackage(other)) == null;
         }

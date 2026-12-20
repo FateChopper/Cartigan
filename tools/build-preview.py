@@ -123,7 +123,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check-only', action='store_true', help='verify build, discard unsigned output')
     mode.add_argument('--check-key', action='store_true', help='check the local certificate offline and exit')
+    parser.add_argument('--test-ui', action='store_true', help='test the staged WebView inside the unsigned build')
     args = parser.parse_args()
+    if args.test_ui and not args.check_only:
+        parser.error('--test-ui requires --check-only')
     configure_tools()
     legacy_key = os.environ.pop('CARTIGAN_TEST_KEY', '')
     key = Path(os.environ.pop('CARTIGAN_ALPHA_KEY', '') or legacy_key or OUT / 'preview.keystore').resolve()
@@ -144,6 +147,8 @@ def main():
         src, unsigned = stage(tmp)
         verify(src, unsigned, old, False)
         if args.check_only:
+            if args.test_ui:
+                subprocess.run([sys.executable, ROOT / 'tests/settings_pages.py', unsigned], check=True)
             print('Unsigned build checked and discarded. Signing and device installation remain unverified.')
             return
         version = CONFIG['versionName'].removesuffix('-alpha')

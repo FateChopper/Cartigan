@@ -29,7 +29,7 @@ fixture = r"""
 record Signature(int certificate){}
 record SigningInfo(Signature[] getApkContentsSigners){}
 class PackageInfo {
-    String packageName;
+    String packageName,versionName;
     long code;
     SigningInfo signingInfo;
     PackageInfo(String name,long code,Signature... signers){
@@ -71,10 +71,16 @@ class PackageManager {
 }
 class Context {
     PackageManager pm = new PackageManager();
+    Uri revoked;
+    boolean expiredGrant;
     File getCacheDir(){return new File("cache");}
     String getPackageName(){return "dev.thor.cartiganpreview316";}
     PackageManager getPackageManager(){return pm;}
-    void revokeUriPermission(Uri uri,int flags){assert flags==1;}
+    void revokeUriPermission(Uri uri,int flags){
+        assert flags==1;
+        revoked=uri;
+        if(expiredGrant)throw new SecurityException("confidential");
+    }
 }
 class Activity extends Context {
     Intent last;
@@ -128,6 +134,66 @@ class Check {
     static void blocked(Attempt action) throws IOException {
         try {action.run();} catch(IOException expected){failures++;return;}
         throw new AssertionError("Unexpected installer access");
+    }
+    static void rejected(Attempt action,String reason) throws IOException {
+        try {action.run();} catch(UpdateInstaller.Rejected expected){
+            assert expected.getMessage().contains(reason) && !expected.getMessage().contains("confidential");
+            failures++;
+            return;
+        }
+        throw new AssertionError("Unverified package accepted");
+    }
+    static void retry(File f,Signature key) throws Exception {
+        PackageManager pm=a.pm;
+        String pkg=a.getPackageName();
+        pm.current=new PackageInfo(pkg,373,key);
+        pm.next=new PackageInfo(pkg,376,key);
+        Attempt verify=()->UpdateInstaller.verify(a,f,355,"0.0.4-alpha");
+        assert !UpdateInstaller.renew(a,355);
+        java.nio.file.Files.writeString(f.toPath(),"APK");
+        for(String bad:new String[]{null,"0.0.5-alpha","confidential"}){
+            pm.next.versionName=bad;
+            rejected(verify,"version");
+            assert !UpdateInstaller.reusable(a,355);
+        }
+        pm.next.versionName="0.0.4-alpha";
+        pm.next.packageName="confidential";
+        rejected(verify,"edition");
+        pm.next.packageName=pkg;
+        pm.next.signingInfo=new SigningInfo(new Signature[]{new Signature(2)});
+        rejected(verify,"different key");
+        pm.next.signingInfo=null;
+        rejected(verify,"certificate");
+        pm.next.signingInfo=new SigningInfo(new Signature[]{key});
+        verify.run();
+        assert UpdateInstaller.reusable(a,355) && !UpdateInstaller.reusable(a,356);
+        UpdateInstaller provider=new UpdateInstaller();
+        UpdateInstaller.install(a,355);
+        Uri old=a.last.uri;
+        assert UpdateInstaller.renew(a,355) && old.equals(a.revoked) && f.isFile();
+        assert provider.query(old,null,null,null,null)==null;
+        blocked(()->provider.openFile(old,"r"));
+        UpdateInstaller.install(a,355);
+        Uri fresh=a.last.uri;
+        assert !old.equals(fresh) && provider.openFile(fresh,"r")!=null;
+
+        // A cache replacement of equal length must not become trusted on retry.
+        java.nio.file.Files.writeString(f.toPath(),"BAD");
+        a.expiredGrant=true;
+        assert UpdateInstaller.renew(a,355) && fresh.equals(a.revoked);
+        a.expiredGrant=false;
+        UpdateInstaller.install(a,355);
+        Uri swapped=a.last.uri;
+        blocked(()->provider.openFile(swapped,"r"));
+        assert f.delete();
+        assert !UpdateInstaller.reusable(a,355) && !UpdateInstaller.renew(a,355);
+        assert swapped.equals(a.revoked) && provider.getType(swapped)==null;
+        java.nio.file.Files.writeString(f.toPath(),"APK");
+        blocked(()->UpdateInstaller.install(a,355));
+        verify.run();
+        java.nio.file.Files.writeString(f.toPath(),"short");
+        assert !UpdateInstaller.renew(a,355) && !UpdateInstaller.reusable(a,355);
+        UpdateInstaller.clear(a);
     }
     public static void main(String[] args) throws Exception {
         assert a.getCacheDir().mkdir();
@@ -186,7 +252,8 @@ class Check {
         UpdateInstaller.verify(a,f,349);
         blocked(()->provider.openFile(uri,"r"));
         UpdateInstaller.clear(a);
-        System.out.println("PASS installer manifest, identity, version, consent, read-only handoff, cleanup and "+failures+" blocked cases");
+        retry(f,key);
+        System.out.println("PASS installer manifest, identity, version, consent, retry, grant rotation, cleanup and "+failures+" blocked cases");
     }
 }
 """

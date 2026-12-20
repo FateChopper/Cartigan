@@ -62,6 +62,15 @@ final class ManualPage {
         return saved.toString();
     }
 
+    static int turn(float dx, float dy, float minimum) {
+        return Math.abs(dx) >= minimum && Math.abs(dx) > 1.6f * Math.abs(dy) ? (dx < 0 ? 1 : -1) : 0;
+    }
+
+    // Center the tapped text where the edges allow it. Never reveal the background by panning.
+    static float focus(float touch, float oldOrigin, float oldSpan, float pane, float newSpan) {
+        return clamp(pane * .5f - (touch - oldOrigin) / oldSpan * newSpan, pane, newSpan);
+    }
+
     static float clamp(float origin, float pane, float paper) {
         return paper <= pane ? (pane - paper) * .5f : Math.max(pane - paper, Math.min(0, origin));
     }

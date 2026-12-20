@@ -65,13 +65,14 @@ class PickerTest extends Activity {
         assert manuals.result(request, RESULT_OK, new Intent("return").addFlags(1));
     }
     void test() {
-        storage.current.romFiles.put(game, null); // Disc game with no fingerprint URL
+        storage.setGame(game,"GameCube"); // Disc game with no fingerprint URL
         assert !manuals.result(1, RESULT_OK, null);
         webUrl = "https://example.com/";
         send("choose");
         assert events.isEmpty() && launches == 0;
         webUrl = BASE + "index.html";
         send("status"); terminal(false);
+        send("choose",game,"Switch",source);
         send("choose",game,"GameCube","content://library/Other");
         send("choose",game,"GameCube","content://outside/Game.iso");
         send("choose",pkg,"Android","org.other");
@@ -190,15 +191,17 @@ class ManualStore {
 }
 class Storage {
     static class Folder {
-        Map<String,String> romFiles = new HashMap<>();
+        Map<String,IndexedRom> romFiles = new HashMap<>();
         String rootKey = "profile";
     }
     Folder current = new Folder(), presented = current;
     boolean closed;
     boolean allows(String s) { return s.startsWith("content://library/"); }
+    void setGame(String id,String system) { current.romFiles.put(id,new IndexedRom(system,null)); }
     String getDocumentId(Uri u) { return u.raw().split("/")[3]; }
     Object profileIdentity() { return presented == current ? presented : null; }
 """ + '\n'.join(method(storage,name) for name in [
+    'private static final class IndexedRom', 'private IndexedRom indexedRom(', 'private String documentKey(',
     'Object manualIndex(', 'boolean manualRom(', 'String notebookKey(', 'private static String hash('
 ]) + '\n}\n' + picker[picker.index('final class ManualPicker'):]
 with tempfile.TemporaryDirectory() as tmp:

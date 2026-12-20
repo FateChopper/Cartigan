@@ -32,6 +32,11 @@ public final class UpdateInstaller extends ContentProvider {
     private static final String MIME = "application/vnd.android.package-archive";
     private static final String[] COLUMNS = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
 
+    /** Only fixed, app-authored rejection reasons may be shown in the update menu. */
+    static final class Rejected extends IOException {
+        private Rejected(String message) { super(message); }
+    }
+
     // The provider and the installer request live in the same app process.
     // Process death invalidates every grant instead of trusting a stale file.
     private static volatile Ticket ticket;
@@ -66,17 +71,21 @@ public final class UpdateInstaller extends ContentProvider {
 
     // This distribution uses a single signer. Do not accept past certificates,
     // a different signing line, or an APK with an additional signer.
-    private static Signature signer(PackageInfo app) throws IOException {
+    private static Signature signer(PackageInfo app) throws Rejected {
         Signature[] signatures = app.signingInfo == null ? null : app.signingInfo.getApkContentsSigners();
         if (signatures == null || signatures.length != 1 || signatures[0] == null) {
-            throw new IOException("Expected one Cartigan signing certificate.");
+            throw new Rejected("Expected one Cartigan signing certificate.");
         }
         return signatures[0];
     }
 
     /** Invoke on the download worker, after checking the release asset digest. */
     static void verify(Context c, File candidate, int revision) throws IOException {
-        ticket = null;
+        verify(c, candidate, revision, null);
+    }
+
+    static void verify(Context c, File candidate, int revision, String expectedVersionName) throws IOException {
+        revoke(c);
         File expected = new File(c.getCacheDir().getCanonicalFile(), NAME);
         if (!candidate.getCanonicalFile().equals(expected) || !candidate.isFile() || candidate.length() == 0) {
             throw new IOException("The Cartigan download is missing.");
@@ -85,19 +94,23 @@ public final class UpdateInstaller extends ContentProvider {
         try {
             PackageInfo current = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
             PackageInfo next = pm.getPackageArchiveInfo(expected.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
-            if (next == null || !c.getPackageName().equals(next.packageName)) {
-                throw new IOException("This APK is for another app or a different Cartigan edition.");
+            if (next == null) throw new Rejected("Android could not read this APK. Download it again.");
+            if (!c.getPackageName().equals(next.packageName)) {
+                throw new Rejected("This APK is for another app or a different Cartigan edition.");
             }
             if (revision < 1 || next.getLongVersionCode() != revision + 21L
-                    || next.getLongVersionCode() <= current.getLongVersionCode()) {
-                throw new IOException("The APK version does not match a newer Cartigan release.");
+                    || next.getLongVersionCode() <= current.getLongVersionCode()
+                    || (expectedVersionName != null && !expectedVersionName.equals(next.versionName))) {
+                throw new Rejected("The APK version does not match a newer Cartigan release.");
             }
             if (!signer(current).equals(signer(next))) {
-                throw new IOException("This update was signed with a different key.");
+                throw new Rejected("This update was signed with a different key.");
             }
+            byte[] digest;
             try (FileInputStream input = new FileInputStream(expected)) {
-                ticket = new Ticket(c, revision, expected.length(), hash(input));
+                digest = hash(input);
             }
+            ticket = new Ticket(c, revision, expected.length(), digest);
         } catch (PackageManager.NameNotFoundException | RuntimeException ex) {
             throw new IOException("Android could not verify the Cartigan update.", ex);
         }
@@ -105,6 +118,32 @@ public final class UpdateInstaller extends ContentProvider {
 
     static boolean allowed(Context c) {
         return c.getPackageManager().canRequestPackageInstalls();
+    }
+
+    // Cheap availability check for the UI. openFile still verifies every byte.
+    private static Ticket available(Context c, int revision) {
+        Ticket t = ticket;
+        if (t == null || t.revision != revision) return null;
+        try {
+            File apk = file(c);
+            return apk.isFile() && apk.length() == t.size ? t : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    static boolean reusable(Context c, int revision) {
+        return available(c, revision) != null;
+    }
+
+    /** A cancelled installer must lose its grant before the next explicit attempt. */
+    static boolean renew(Context c, int revision) {
+        Ticket previous = available(c, revision);
+        revoke(c);
+        if (previous == null) return false;
+        // Never rebuild the trusted digest from a possibly replaced cache file.
+        ticket = new Ticket(c, revision, previous.size, previous.digest);
+        return true;
     }
 
     static void permission(Activity a) throws IOException {
@@ -119,8 +158,8 @@ public final class UpdateInstaller extends ContentProvider {
 
     /** Only after the user requests installation. Android owns the confirmation. */
     static void install(Activity a, int revision) throws IOException {
-        Ticket t = ticket;
-        if (t == null || t.revision != revision || file(a).length() != t.size) {
+        Ticket t = available(a, revision);
+        if (t == null) {
             throw new IOException("Download the update again before installing.");
         }
         if (!allowed(a)) throw new IOException("Android has not allowed installs from Cartigan.");
@@ -144,16 +183,20 @@ public final class UpdateInstaller extends ContentProvider {
         throw new IOException("Android's system installer is unavailable.");
     }
 
-    static void clear(Context c) {
+    private static void revoke(Context c) {
         Ticket old = ticket;
         ticket = null;
         if (old != null) {
             try {
                 c.revokeUriPermission(old.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException ignored) {
+            } catch (RuntimeException ignored) {
                 // The ticket is already invalid, including if the grant expired.
             }
         }
+    }
+
+    static void clear(Context c) {
+        revoke(c);
         file(c).delete();
     }
 

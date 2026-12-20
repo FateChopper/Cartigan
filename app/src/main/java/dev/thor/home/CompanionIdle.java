@@ -33,12 +33,14 @@ final class CompanionIdle extends FrameLayout {
     private String notebookKey;
     private boolean startBlack;
     private final Key browse, playing, quick, details, light, back, hide;
+    private final boolean compact;
+    private final int inset, controlSpace;
     private int page, accent;
     private boolean dark, tracking;
     private float downX, downY;
     private final BooleanSupplier hasLabels, available;
-    private boolean session, toolsEnabled, dimEnabled, stayBright, swallowing, held;
-    private long delay;
+    private boolean session, toolsEnabled, dimEnabled, stayBright, swallowing;
+    private long delay, touchStarted = -1;
     private float opacity;
     private boolean dimmed, blackedOut, animate = true;
     private Runnable updateMotion = () -> {};
@@ -59,6 +61,12 @@ final class CompanionIdle extends FrameLayout {
         this.art = art;
         this.available = available;
         this.hasLabels = hasLabels;
+        // Use the Presentation's density. Keep full-height tabs and trade the
+        // outer gutters for three usable Quick rows on high-density panels.
+        var screen = getResources().getDisplayMetrics();
+        compact = screen.widthPixels < dp(320) || screen.heightPixels < dp(256);
+        inset = dp(compact ? 4 : 14);
+        controlSpace = dp(48) + inset + dp(4);
         setBackgroundColor(Color.BLACK); // Exposed edges behind the shifted image.
         addView(art, -1, -1);
 
@@ -83,7 +91,8 @@ final class CompanionIdle extends FrameLayout {
         panel.setElevation(dp(6));
         panel.setClickable(true); // Keep taps in the gutters off the artwork.
         panel.setFocusable(false);
-        panel.setPadding(dp(7), dp(7), dp(7), dp(7));
+        int padding = dp(compact ? 2 : 7);
+        panel.setPadding(padding, padding, padding, padding);
         details = new Key("Artwork", Glyph.ART, () -> {
             toggleLabels.run();
             refresh();
@@ -126,13 +135,13 @@ final class CompanionIdle extends FrameLayout {
 
     private LayoutParams floating(int width, int height) {
         LayoutParams box = new LayoutParams(width, height, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        box.setMargins(dp(14), 0, dp(14), dp(14));
+        box.setMargins(inset, 0, inset, inset);
         return box;
     }
 
     private LayoutParams sheet() {
         LayoutParams box = new LayoutParams(-1, -1, Gravity.CENTER_HORIZONTAL);
-        box.setMargins(dp(14), dp(12), dp(14), dp(66));
+        box.setMargins(inset, dp(compact ? 4 : 12), inset, controlSpace);
         return box;
     }
 
@@ -140,7 +149,8 @@ final class CompanionIdle extends FrameLayout {
         LinearLayout row = new LinearLayout(getContext());
         for (Key key : new Key[]{first, second}) {
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -1, 1f);
-            size.setMargins(dp(3), dp(3), dp(3), dp(3));
+            int x = dp(compact ? 2 : 3), y = dp(compact ? 1 : 3);
+            size.setMargins(x, y, x, y);
             row.addView(key, size);
         }
         panel.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -287,7 +297,8 @@ final class CompanionIdle extends FrameLayout {
             setAllCaps(false);
             setGravity(glyph == Glyph.TAB ? Gravity.CENTER : Gravity.LEFT | Gravity.CENTER_VERTICAL);
             setMaxLines(1);
-            setPadding(dp(glyph == Glyph.TAB ? 3 : 32), 0, dp(glyph == Glyph.TAB ? 3 : 5), 0);
+            if (glyph == Glyph.TAB) setPadding(dp(3), 0, dp(3), 0);
+            else setPadding(dp(compact ? 25 : 32), 0, dp(compact ? 3 : 5), 0);
             setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             setFocusable(false);
             setOnClickListener(v -> {
@@ -302,8 +313,8 @@ final class CompanionIdle extends FrameLayout {
             super.onDraw(c);
             if (glyph == Glyph.TAB) return;
             c.save();
-            float side = dp(19);
-            c.translate(dp(8), (getHeight() - side) / 2f);
+            float side = dp(compact ? 16 : 19);
+            c.translate(dp(compact ? 5 : 8), (getHeight() - side) / 2f);
             c.scale(side / 24, side / 24);
             switch (glyph) {
                 case MANUAL:
@@ -379,7 +390,7 @@ final class CompanionIdle extends FrameLayout {
         if (startBlack) darken();
         else schedule();
     }
-    int controlHeight() { return session && toolsEnabled ? dp(66) : 0; }
+    int controlHeight() { return session && toolsEnabled ? controlSpace : 0; }
     boolean inSession() { return session; }
 
     void refresh() {
@@ -437,7 +448,7 @@ final class CompanionIdle extends FrameLayout {
 
     private void darken() {
         removeCallbacks(idle);
-        if (!session || dimmed || held || stayBright || !dimEnabled || !isShown() || getWindowVisibility() != VISIBLE) return;
+        if (!session || dimmed || touchStarted >= 0 || stayBright || !dimEnabled || !isShown() || getWindowVisibility() != VISIBLE) return;
         if (!available.getAsBoolean()) {
             stop();
             return;
@@ -465,7 +476,7 @@ final class CompanionIdle extends FrameLayout {
 
     private void schedule() {
         removeCallbacks(idle);
-        if (session && dimEnabled && !stayBright && !held && !dimmed
+        if (session && dimEnabled && !stayBright && touchStarted < 0 && !dimmed
                 && isShown() && getWindowVisibility() == VISIBLE) postDelayed(idle, delay);
     }
 
@@ -483,9 +494,9 @@ final class CompanionIdle extends FrameLayout {
     }
 
     void stop() {
-        session = held = swallowing = false;
+        if (session) interruptTouch();
+        session = false;
         wake();
-        tracking = false;
         exitPage();
         art.setVisibility(VISIBLE);
         art.setEnabled(true);
@@ -496,37 +507,59 @@ final class CompanionIdle extends FrameLayout {
         panel.setVisibility(GONE);
     }
 
+    private void interruptTouch() {
+        // Cancel a posted click or artwork long press before a handoff.
+        cancelPendingInputEvents();
+        if (touchStarted >= 0) swallowing = true;
+        touchStarted = -1;
+        tracking = false;
+    }
+
+    private void cancelPress(MotionEvent event) {
+        MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(cancel);
+        cancel.recycle();
+        swallowing = true;
+        tracking = false;
+    }
+
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (!session) return super.dispatchTouchEvent(event);
         int action = event.getActionMasked();
+        if (!session) {
+            if (action == MotionEvent.ACTION_DOWN) swallowing = false;
+            return swallowing || super.dispatchTouchEvent(event);
+        }
         if (action == MotionEvent.ACTION_DOWN) {
-            held = true;
+            touchStarted = event.getDownTime();
             // Wake first, never let an unseen shortcut fire through the veil.
             swallowing = dimmed || veil.getAlpha() > .01f;
             tracking = toolsEnabled && page != NOTES && page != MANUAL && !swallowing;
             downX = event.getX();
             downY = event.getY();
             wake();
-        } else if (tracking && event.getPointerCount() > 1) {
-            tracking = false;
+        } else if (touchStarted < 0 ||
+                (action != MotionEvent.ACTION_CANCEL && event.getDownTime() != touchStarted)) {
+            // Ignore releases from a former session. Synthetic cancels may
+            // have a new timestamp and must still reset the idle timer.
+            return true;
+        } else if (!swallowing && page != NOTES && page != MANUAL && event.getPointerCount() > 1) {
+            // Do not split a two-finger swipe across two actionable tiles.
+            cancelPress(event);
         } else if (tracking && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP)) {
             float dx = event.getX() - downX, dy = Math.abs(event.getY() - downY);
             if (dy > dp(16) && dy >= Math.abs(dx)) tracking = false;
             else if (Math.abs(dx) >= dp(44) && Math.abs(dx) > dy * 1.6f) {
                 // Cancel the child press before changing sheets, including an
                 // Apps tile that would otherwise receive the release.
-                MotionEvent cancel = MotionEvent.obtain(event);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(cancel);
-                cancel.recycle();
-                swallowing = true;
-                tracking = false;
+                cancelPress(event);
                 select(Math.max(-1, Math.min(1, page + (dx > 0 ? -1 : 1))));
             }
         }
         boolean handled = swallowing || super.dispatchTouchEvent(event);
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            held = swallowing = tracking = false;
+            touchStarted = -1;
+            swallowing = tracking = false;
             schedule();
         }
         return handled || action == MotionEvent.ACTION_DOWN;
@@ -545,8 +578,7 @@ final class CompanionIdle extends FrameLayout {
         if (visibility != VISIBLE) {
             // A lid close or display handoff can drop the final UP. Clear
             // the hold for the next idle timer and discard any late release.
-            if (held) swallowing = true;
-            held = tracking = false;
+            interruptTouch();
             select(0);
         }
         wake();

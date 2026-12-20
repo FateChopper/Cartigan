@@ -51,7 +51,11 @@ class View {
     static final int IMPORTANT_FOR_ACCESSIBILITY_NO=2,VISIBLE=0,INVISIBLE=4,GONE=8;
     boolean enabled=true;void setEnabled(boolean value){enabled=value;}
     Context context; View(Context c){context=c;} Context getContext(){return context;}
-    class Resources {float density=1;Resources getDisplayMetrics(){return this;}}
+    class Resources {
+        float density=context.density;
+        int widthPixels=context.width, heightPixels=context.height;
+        Resources getDisplayMetrics(){return this;}
+    }
     Resources getResources(){return new Resources();}
     boolean chosen; void setSelected(boolean flag){chosen=flag;}
     int vis; int getVisibility(){return vis;} void setVisibility(int v){vis=v;}
@@ -83,12 +87,14 @@ class View {
         action=r; delayMs=ms;
     }
     void removeCallbacks(Runnable r){if(action==r)action=null;}
-    int touches;
-    boolean dispatchTouchEvent(MotionEvent e){touches++;return true;}
+    int touches,lastAction,cleared;
+    void cancelPendingInputEvents(){cleared++;}
+    boolean dispatchTouchEvent(MotionEvent e){touches++;lastAction=e.action;return true;}
     boolean dispatchHoverEvent(MotionEvent e){return true;}
     void onWindowVisibilityChanged(int v){}
     void onDetachedFromWindow(){}
-    void setPadding(int a,int b,int c,int d){}
+    int paddingX,paddingY;
+    void setPadding(int a,int b,int c,int d){paddingX=a+c;paddingY=b+d;}
     java.util.List<View> children=new java.util.ArrayList<>();
     void addView(View c,int a,int b){addView(c,null);}
     void addView(View c,Object p){c.parent=this;c.params=p;children.add(c);}
@@ -96,15 +102,19 @@ class View {
 class FrameLayout extends View {
     FrameLayout(Context c){super(c);}
     static class LayoutParams {
-        int width,height,gravity,bottom;
+        int width,height,gravity,bottom,top,sides;
         LayoutParams(int w,int h,int g){width=w;height=h;gravity=g;}
-        void setMargins(int l,int t,int r,int b){assert l==14&&r==14;bottom=b;}
+        void setMargins(int l,int t,int r,int b){assert l==r;top=t;bottom=b;sides=l+r;}
     }
 }
 class LinearLayout extends View {
     static final int VERTICAL=1; void setClickable(boolean b){}void setFocusable(boolean b){assert !b;}void setOrientation(int n){}
     LinearLayout(Context c){super(c);} void setGravity(int n){}
-    static class LayoutParams {LayoutParams(int a,int b,float c){}void setMargins(int a,int b,int c,int d){}}
+    static class LayoutParams {
+        int marginX,marginY;
+        LayoutParams(int a,int b,float c){}
+        void setMargins(int a,int b,int c,int d){marginX=a+c;marginY=b+d;}
+    }
 }
 class Button extends View{
     void setAllCaps(boolean caps){assert !caps;}
@@ -153,6 +163,9 @@ class Canvas {
 class MotionEvent {
  static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3;
  int action, x, y, count=1;
+ long start;
+ MotionEvent at(long time){start=time;return this;}
+ long getDownTime(){return start;}
  MotionEvent(int a){action=a;}
  MotionEvent(int a,int x,int y){action=a;this.x=x;this.y=y;}
  int getActionMasked(){return action;}
@@ -162,7 +175,12 @@ class MotionEvent {
  void setAction(int a){action=a;} void recycle(){}
 }
 class AccessibilityManager {boolean explore;boolean isTouchExplorationEnabled(){return explore;}}
-class Context {AccessibilityManager am=new AccessibilityManager(); AccessibilityManager getSystemService(Class<?> c){return am;}}
+class Context {
+    int width=480,height=418;
+    float density=1;
+    AccessibilityManager am=new AccessibilityManager();
+    AccessibilityManager getSystemService(Class<?> c){return am;}
+}
 """
 test="""class Test {
  static boolean enabled=true,labels=true,dismissed;
@@ -170,6 +188,28 @@ test="""class Test {
  static void check(boolean v){if(!v)throw new AssertionError("Check "+(passed+1));passed++;}
  static void icon(Button key){
      Canvas c=new Canvas();key.onDraw(c);check(c.depth==0&&c.marks>0);
+ }
+ static void compactControls(int width,int height,float density){
+    Context c=new Context();
+    c.width=Math.round(width*density);c.height=Math.round(height*density);c.density=density;
+    var cp=new CompanionIdle(new View(c),()->true,()->true,()->{},()->{},intent->true);
+    cp.start(true,true,15,5,0,"compact",false);
+    View dock=cp.getChildAt(1),panel=cp.getChildAt(2);
+    Button quick=(Button)dock.getChildAt(2);
+    ManualStore.linked="compact";
+    quick.click.accept(quick);
+    FrameLayout.LayoutParams bar=(FrameLayout.LayoutParams)dock.params;
+    FrameLayout.LayoutParams sheet=(FrameLayout.LayoutParams)panel.params;
+    check(sheet.bottom==cp.controlHeight() && sheet.bottom>bar.height+bar.bottom);
+    check(bar.height>=Math.round(48*density) && panel.isShown());
+    for(View row:panel.children)for(View button:row.children){
+        var cell=(LinearLayout.LayoutParams)button.params;
+        int heightPx=(c.height-sheet.top-sheet.bottom-panel.paddingY)/3-cell.marginY;
+        int widthPx=(c.width-sheet.sides-panel.paddingX)/2-cell.marginX-button.paddingX;
+        check(button.isShown() && heightPx>=Math.round(40*density)-1);
+        check(widthPx>=Math.round(72*density)-1);
+    }
+    cp.stop();
  }
  public static void main(String[] args){
  Context c=new Context();
@@ -429,6 +469,64 @@ test="""class Test {
  cp.start(false,true,15,5,0,"title-b",false);
  check(guide.vis==8 && panel.vis==8 && dock.vis==8 && !book.active.getAsBoolean());
  cp.stop();
+ // A late release from a previous game must never activate the new session.
+ cp.start(true,true,15,5,0,"old",false);
+ cp.dispatchTouchEvent(new MotionEvent(0).at(21));
+ before=cp.touches;
+ int cleared=cp.cleared;
+ cp.start(true,true,15,5,0,"new",false);
+ cp.dispatchTouchEvent(new MotionEvent(1,160,0).at(21));
+ check(cp.cleared>cleared && cp.touches==before && cp.showingArt() && cp.action!=null);
+ cp.dispatchTouchEvent(new MotionEvent(0,140,50).at(25));
+ cp.dispatchTouchEvent(new MotionEvent(1,10,50).at(21));
+ check(cp.showingArt() && cp.action==null);
+ cp.dispatchTouchEvent(new MotionEvent(1,10,50).at(25));
+ check(panel.isShown() && cp.action!=null);
+ // Android may synthesize a cancellation with a fresh timestamp.
+ cp.dispatchTouchEvent(new MotionEvent(0).at(26));
+ cp.dispatchTouchEvent(new MotionEvent(3).at(35));
+ check(cp.action!=null && cp.lastAction==MotionEvent.ACTION_CANCEL && panel.isShown());
+ // A second finger must cancel the Quick, Apps or artwork press even after
+ // a vertical scroll. A split release cannot hide the panel or open a tile.
+ for(Button tab:new Button[]{open,browse,playing}){
+    tab.click.accept(tab);
+    cp.dispatchTouchEvent(new MotionEvent(0,40,40));
+    cp.dispatchTouchEvent(new MotionEvent(2,42,80));
+    MotionEvent pair=new MotionEvent(5,42,80);pair.count=2;
+    cp.dispatchTouchEvent(pair);
+    check(cp.lastAction==MotionEvent.ACTION_CANCEL);
+    before=cp.touches;
+    cp.dispatchTouchEvent(new MotionEvent(1,140,42));
+    check(cp.touches==before && tab.chosen && cp.action!=null);
+ }
+ for(int i=0;i<60;i++){
+    open.click.accept(open);
+    notebook.click.accept(notebook);
+    check(notes.isShown() && !panel.isShown() && !dock.isShown());
+    cp.dispatchTouchEvent(new MotionEvent(0,40,40));
+    MotionEvent pair=new MotionEvent(5,45,43);pair.count=2;
+    cp.dispatchTouchEvent(pair);
+    check(cp.lastAction==5);
+    cp.dispatchTouchEvent(new MotionEvent(1,162,45));
+    check(notes.isShown() && cp.action!=null);
+    cp.action.run();
+    before=cp.touches;
+    cp.dispatchTouchEvent(new MotionEvent(0,40,40));
+    cp.dispatchTouchEvent(pair);
+    cp.dispatchTouchEvent(new MotionEvent(1,162,45));
+    check(cp.touches==before && notes.isShown() && !cp.dimmed());
+    notes.back.run();
+    check(panel.isShown() && open.chosen);
+    back.click.accept(back);
+    check(cp.showingArt() && cp.action!=null);
+ }
+ cp.stop();
+ for(float density:new float[]{1,1.5f,2,3,4}){
+    compactControls(240,192,density);
+    compactControls(240,209,density);
+    compactControls(280,244,density);
+    compactControls(320,279,density);
+ }
  System.out.println("CompanionIdle mock lifecycle checks: "+passed);
  }
 }
