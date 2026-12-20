@@ -28,6 +28,7 @@ const defaults=()=>({
   theme:'Mint Waves', keycapTheme:'Auto', accent:'', wallpaper:'Auto', animated:true, wallCompat:false, wallStamp:'', dim:35,
   boot:'Twin light', style:'Magnetic', transition:'Glide', shell:'Pearl',
   themedVolume:true, bambooPiano:false, music:true, sfx:true, haptics:true, track:'Auto', musicVolume:65, sfxVolume:75, vibration:60,
+  ambience:'Off', ambienceVolume:40,
   musicStars:[], musicQueue:[], musicShelf:'all', eq:{}, cueStyles:{}, pulseLevels:{},
   hubTiles:[], hubExtras:[], ribbonSlots:[], ribbonOn:true, ribbonStyle:{},
   layout:{}, layoutSlots:{}, workshopSets:{}, shelfSpecs:{}, dual:{},
@@ -223,7 +224,7 @@ function updateMusic(full=false){
   const track=folderTrack(p,inPlayer?null:activeFolder());
   if(full||musicSource!==track){
     musicSource=track;
-    Sound.configure(full?{...p,track,music:p.music&&!waitingForInput}:{track});
+    Sound.configure(full?{...p,track,music:p.music&&!waitingForInput,ambience:waitingForInput?'Off':p.ambience}:{track});
   }
 }
 function apply(){
@@ -261,7 +262,7 @@ function load(raw){
     }else if(value!==null && typeof value===typeof p[key] && !Array.isArray(value))p[key]=value;
   }
   // Imported profiles may carry values outside the menu's 0–100% range.
-  for(const key of ['dim','musicVolume','sfxVolume','vibration']){
+  for(const key of ['dim','musicVolume','sfxVolume','vibration','ambienceVolume']){
     p[key]=Math.min(100,Math.max(0,p[key]));
   }
   p.lightLevel=Math.max(5,Math.min(100,Math.round(p.lightLevel)));
@@ -301,7 +302,7 @@ function load(raw){
     p.glance='Off';
   }
   if(p.wallpaper==='Skygarden')p.wallpaper='Pearl Plaza';
-  for(const [k,choices] of Object.entries({theme:Themes.names,keycapTheme:keycapThemes,wallpaper:Themes.wallpapers,track:Sound.tracks,
+  for(const [k,choices] of Object.entries({theme:Themes.names,keycapTheme:keycapThemes,wallpaper:Themes.wallpapers,track:Sound.tracks,ambience:Sound.ambiences,
       ...sceneryChoices,lightRegion:lightRegions,
       companionFace:companionFaces,
       ...FolderDisplay.values,
@@ -1638,6 +1639,7 @@ function controllerLab(parent=close){
 function sleepChanged(left){
   if(!left){
     p.music=false;
+    p.ambience='Off';
     save();
     draw();
   }
@@ -1738,7 +1740,7 @@ function musicRoom(parent=close){
       const armed=Sound.sleepLeft()>0;
       if(armed)rows.unshift(['Cancel timer',()=>{Sound.sleep(0);exit();}]);
       const dialog=menu('Sleep timer',rows,exit,0,
-        'Start music and fade it out over the final 15 seconds. Time away counts. The timer ends if you stop music or restart Cartigan.');
+        'Start music and fade it and any ambience out over the final 15 seconds. Time away counts. The timer ends if you stop music or restart Cartigan.');
       const status=document.createElement('strong');
       dialog.querySelector('p').prepend(status);
       dialog.sleepUpdate=left=>{
@@ -3480,6 +3482,13 @@ function bambooArrangement(index){
   },i===selected?'Selected':'']),exit,selected,
     'Mint Waves plays Bamboo Rain on Auto. Choose soft piano or the full score with pads, bells and brushes. Other tracks stay the same.');
 }
+function ambienceMenu(index){
+  const exit=()=>audio(index);
+  menu('Ambience',Sound.ambiences.map(name=>[name,()=>{
+    p.ambience=name;preferences();exit();
+  },p.ambience===name?'Selected':'']),exit,Math.max(0,Sound.ambiences.indexOf(p.ambience)),
+    'Rain on glass, a slow shoreline or a quiet hearth under the music. Generated on the device with no recordings. It pauses with Cartigan and ends with the sleep timer.');
+}
 let volumeScope='off';
 function volumeLabel(){
   if(volumeScope==='off')return 'Android';
@@ -3513,6 +3522,8 @@ function audio(i=0){
     },p.track===track?'Selected':'']),()=>audio(1),Sound.tracks.indexOf(p.track)),p.track],
     level('Music volume','musicVolume',audio),
     ['Bamboo Rain',bambooArrangement,p.bambooPiano?'Piano only':'Full score'],
+    ['Ambience',ambienceMenu,p.ambience],
+    level('Ambience volume','ambienceVolume',audio),
     toggle('Menu sounds','sfx',audio),
     level('Effects volume','sfxVolume',audio),
     ['Action sounds',n=>Tuner.sounds({p,menu,save,say,back:()=>audio(n)}),'Preview & assign'],

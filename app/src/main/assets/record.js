@@ -22,11 +22,12 @@
     ['#8abdeb','#fff1bd','#8e99bf','#536ba3','#fff4d1'],
     ['#3fbdc7','#fff1c8','#69d5ba','#145372','#ffaf68'],
     ['#101e50','#9392d5','#474888','#162451','#fff3bc'],
-    ['#6bd7c7','#fff8d4','#54b0b9','#0a6469','#ffb876']
+    ['#6bd7c7','#fff8d4','#54b0b9','#0a6469','#ffb876'],
+    ['#283a6e','#e9a6b8','#4b5a95','#1b2448','#ffd98a']
   ];
   const names=['Harbor Lights','Tidepool','Petal Post','Polar Lights','Citrus Circuit','Quiet Orbit',
     'Glass Garden','Bamboo Rain','Pearl Waltz','Neon Ferry','Rainy Patio','Lunar Glass',
-    'Pixel Relay','Amber Hours','Spring Ticket','Last Train','Mint Sunrise','Dewdrop Lane','Seafoam Steps','Firefly Hill','Windbell Bay'];
+    'Pixel Relay','Amber Hours','Spring Ticket','Last Train','Mint Sunrise','Dewdrop Lane','Seafoam Steps','Firefly Hill','Windbell Bay','Window Seat'];
   const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('');
   let serial=0;
   // Small print series share the rail sleeve's paper, sun, ink and die cut.
@@ -48,6 +49,29 @@
       '<g transform="translate(101 35)"><path fill="var(--rec-sun)" d="M0 102C-97 4 60-48 64 33Q68 61 28 102Z"/>'+
       '<path fill="#ff9474" d="M0 102C-50-23 78-32 28 102Z"/><path fill="#fffbe0" d="M9 102Q-3-92 19 102Z"/>'+
       '<path fill="var(--rec-pine)" d="M3 109H25L22 123H6Z"/></g>';
+    // A rainy city through a window, with a mug and a small plant on the sill.
+    if(n===21)return `
+      ${repeat(14,i=>`<path fill="var(--rec-peak)" d="M${i*27-6} ${150+(i*53)%70}h24V260H${i*27-6}Z"/>`)}
+      ${repeat(26,i=>`<rect fill="${i%3?'#ffe3a3':'#fff6d8'}" opacity="${.55+i%4*.1}" x="${(i*37)%352}" y="${168+(i*29)%80}" width="5" height="7" rx="1"/>`)}
+      <path fill="var(--rec-pine)" opacity=".55" d="M0 232Q90 214 180 236T360 228V262H0Z"/>
+      <g stroke="#dfe9ff" stroke-linecap="round" opacity=".38">
+        ${repeat(18,i=>`<path stroke-width="${1+i%2}" d="M${22+i*16} ${30+(i*41)%120}l${-4-i%3} ${26+i%5*9}"/>`)}
+      </g>
+      ${repeat(16,i=>`<circle fill="#eef4ff" opacity=".5" cx="${30+(i*61)%290}" cy="${40+(i*47)%190}" r="${1.6+i%3*.9}"/>`)}
+      <path fill="var(--rec-pine)" fill-rule="evenodd" d="M0 0H360V360H0ZM34 30H306Q322 30 322 46V252H34Z"/>
+      <path fill="#2b3766" d="M26 252H330V274H26Z"/>
+      <path fill="#fff1d6" d="M26 252H330V258H26Z"/>
+      <path fill="#33417a" d="M0 300Q90 286 180 302T360 296V360H0Z"/>
+      <path fill="none" stroke="var(--rec-haze)" stroke-width="5" opacity=".5" d="M0 318Q90 304 180 320T360 314M0 340Q90 326 180 342T360 336"/>
+      <g transform="translate(222 212)">
+        <path fill="#f2856d" d="M0 0H34V30Q34 40 24 40H10Q0 40 0 30Z"/>
+        <path fill="none" stroke="#f2856d" stroke-width="5" d="M34 9Q46 10 45 20Q44 28 34 28"/>
+        <path fill="none" stroke="#fff6e3" stroke-width="3" stroke-linecap="round" opacity=".8" d="M10-6Q4-16 11-24T9-40M23-8Q17-18 24-26"/>
+      </g>
+      <g transform="translate(70 250)">
+        <path fill="#e0a671" d="M-14 0H14L10-20H-10Z"/>
+        <path fill="#4fb59a" d="M0-20Q-24-34-12-52Q-2-38 0-20Q4-44 20-50Q22-30 0-20Z"/>
+      </g>`;
     if(n===20)return `
       <path stroke="#fffce9" stroke-width="4" stroke-linecap="round" d="M10 68H45M165 103H226M268 82H319M282 92H350"/>
       <path fill="var(--rec-peak)" d="M0 162Q61 108 134 171Q164 137 215 170Q296 114 360 141V207H0Z"/>

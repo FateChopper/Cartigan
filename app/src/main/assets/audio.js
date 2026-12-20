@@ -1,7 +1,7 @@
 // Cartigan • original synthesised scores and UI cues. No recordings or network access.
 (() => {
   'use strict';
-  const prefs={cueStyles:{},pulseLevels:{},eq:{},bambooPiano:false,music:false,sfx:true,haptics:true,theme:'Lagoon',track:'Auto',musicVolume:65,sfxVolume:75,vibration:60};
+  const prefs={cueStyles:{},pulseLevels:{},eq:{},bambooPiano:false,music:false,sfx:true,haptics:true,theme:'Lagoon',track:'Auto',musicVolume:65,sfxVolume:75,vibration:60,ambience:'Off',ambienceVolume:40};
   // Semitones from the score's tonic, onset, duration, peak, then optional
   // attack, overtone level and initial pitch offset. Times are in seconds.
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -175,7 +175,19 @@
       '4....6.. 5..7.... 8..A..9. 8....... 6....4.. 2..1.... 2...5..6 5.....2. '+
       '.5.3..2. 2.....5. .8.6..5. 3....5.. .6.4..3. 2..5..7. 8....... ......2.',
       'Am9 Em Fmaj7 C/E Dm9 Am9 Fmaj7 G9sus C6 G/B Fmaj7 C/E Dm9 Am9 Fmaj7 E7 '+
-      'Dm9 G/B Cmaj9 Am9 Fmaj7 Fm6 Gsus G9 Am9 G/B Fmaj7 C6 Dm9 G9 Cmaj9 G9sus')
+      'Dm9 G/B Cmaj9 Am9 Fmaj7 Fm6 Gsus G9 Am9 G/B Fmaj7 C6 Dm9 G9 Cmaj9 G9sus'),
+    // D major, late-night 4/4. A falling IV–iii–ii–I hook over a dusty kick.
+    // The bridge climbs to the high third, then the hook returns over a new
+    // bass route. Each bar's melody sits on a chord tone or a ninth.
+    'Window Seat':song(2,78,.19,'lofi',
+      'Fmaj7 Em Dm9 Cmaj9 Fmaj7 Em Am9 G9sus Fmaj7 Em Am9 Am/G Dm9 G9sus Cmaj9 C6 '+
+      'Am9 Em Fmaj7 Cmaj7 Dm9 Em Fmaj7 G9sus Fmaj7 Em Dm9 Cmaj9 Fmaj7 Em G9sus Cmaj9',
+      '5..6.8.. 7...5... 6..5.3.. 2.....35 6..5.6.8 9...7... 8..7.5.. 6....... '+
+      '5..6.8.. 7...A... 9..8.7.. 8....... 6..8.A.. 9...8... 7..5.3.. 3....... '+
+      '..8.9.A. C..A.7.. A...8... 7.....56 8..6.8.9 7...5... 6..5.3.. 2...4... '+
+      '5..6.8.. 7...5... 6..5.3.. 2.....35 6..8.A.. 9...7... 8..6.5.. 3....2..',
+      'Dm9 Am9 Fmaj7 C/E Dm9 G6 Fmaj7 G9 Dm9 C/E Dm9 C/E Fmaj7 G9sus Am9 C6 '+
+      'Fmaj7 C/E Dm9 Am9 Fmaj7 Am9 Dm9 G9sus Dm9 Am9 Fmaj7 C/E Dm9 G6 Fmaj7 Cmaj9')
   };
   const tracks=Object.freeze(['Auto',...Object.keys(scores)]);
   function auto(){
@@ -684,6 +696,46 @@
     hit(pitch+12,.017,span+1.2,gain*(answer?.52:.38),.025,.05);
     if(span>=3&&!bridge)hit(pitch+19.04,.014,1.16,gain*.103,.012);
   }
+  // Window Seat. A soft kick on one and the "and" of three, a brushed rim on
+  // two and four and a muted bass under staggered electric piano. Felt keys
+  // carry the tune. On the return, long notes leave a quiet tape echo. The
+  // bridge drops the kick so the chords can breathe.
+  function lofi(s,bar,j,answer,hit,unit,bus,at){
+    const [bass,low,mid,top]=(answer?s.reprise:s.harmony)[bar];
+    const line=s.lead[bar],bridge=bar>=16&&bar<24,turn=bar%8===7;
+    const level=(.55+.45*arc[bar%16])*(bridge?.86:1);
+    if(!bridge){
+      if(j===0||j===5&&!turn)tone(bus,-20,at,.13,(j?.026:.036)*level,.002,0,'sine',12);
+      if(turn&&j===7)tone(bus,-20,at,.1,.017*level,.002,0,'sine',10);
+    }
+    if(j===2||j===6){
+      sweep(bus,at+.004,(bridge?.006:.012)*level,.62);
+      if(!bridge)tone(bus,-5,at,.05,.008*level,.001,0,'triangle',9);
+    }
+    if(j%2&&!(bridge&&j===7))sweep(bus,at,(bridge?.0018:.0032)*level,1.55);
+    if(!j){
+      hit(bass,0,bridge?7.4:2.7,.074*level,.012,.21);
+      hit(low,.012,7.2,.025*level,.018,.2);
+      hit(mid,.03,7,.022*level,.02,.17);
+      hit(top,.05,6.8,.02*level,.022,.15);
+    }
+    if(!bridge){
+      if(j===3)hit(bass+12,.006,.9,.026*level,.01,.18);
+      if(j===6&&!turn)hit(bass+(bass>=-16?-5:7),.01,1.5,.05*level,.012,.2);
+    }
+    // Re-strike the upper chord in the gaps, on a different beat each pass.
+    if(j===(answer?3:4)&&line[j]==='.'&&!turn){
+      hit(mid,.01,2.4,.014*level,.01,.18);
+      hit(top,.026,2.2,.012*level,.012,.15);
+    }
+    if(line[j]==='.')return;
+    let span=1;
+    while(line[j+span]==='.')span++;
+    const pitch=scale[parseInt(line[j],16)],gain=level*(span===1?.041:.055);
+    hit(pitch,.012,span+2.2,gain,.02,.12);
+    hit(pitch+12,.018,span+.9,gain*(answer?.5:.42),.03,.03);
+    if(answer&&span>=3&&!turn)hit(pitch,unit*1.5,span+1,gain*.22,.03,.05);
+  }
   function beat(b){
     const {score:s,step,bus}=b;
     const unit=30/s.bpm,n=s.lead[0].length,j=step%n;
@@ -698,6 +750,10 @@
       else if(style==='seafoam')seafoam(s,bar,j,answer,hit,bus,at);
       else if(style==='wood')bamboo(s,bar,j,answer,hit,bus,at);
       else morning(s,bar,j,answer,hit,unit);
+      b.next+=unit;b.step=(step+1)%(2*s.lead.length*n);return;
+    }
+    if(style==='lofi'){
+      lofi(s,bar,j,answer,hit,unit,bus,at);
       b.next+=unit;b.step=(step+1)%(2*s.lead.length*n);return;
     }
     if(style==='spring'||style==='lantern'){
@@ -746,6 +802,125 @@
     b.next+=unit;
     b.step=(step+1)%(2*s.lead.length*n);
   }
+  // Ambience. An optional generated bed under the music: rain on glass, a
+  // slow shoreline or a quiet hearth. One seeded stereo noise loop, two
+  // filters and sparse seeded details on the audio clock. No recordings.
+  // It stops whenever Cartigan is paused or hidden and follows the sleep timer.
+  const ambiences=Object.freeze(['Off','Rain','Shore','Hearth']);
+  const wantsAir=()=>prefs.ambience!=='Off'&&prefs.ambienceVolume>0;
+  let air=null,airTimer=null,grain=null,airSeed=1;
+  function chance(){
+    airSeed=Math.imul(1664525,airSeed)+1013904223|0;
+    return (airSeed>>>0)/4294967296;
+  }
+  function texture(){
+    if(grain)return grain;
+    const rate=ctx.sampleRate,length=Math.floor(rate*6.7),seam=Math.floor(rate*.12);
+    grain=ctx.createBuffer(2,length,rate);
+    for(let c=0;c<2;c++){
+      const data=grain.getChannelData(c);
+      let seed=2903+c*7919,b0=0,b1=0,b2=0,high=1e-9;
+      for(let i=0;i<length;i++){
+        seed=Math.imul(1664525,seed)+1013904223|0;
+        const white=seed/2147483648;
+        // Paul Kellet's economy pink-noise filter. Each side has its own seed.
+        b0=.99765*b0+white*.099046;
+        b1=.963*b1+white*.2965164;
+        b2=.57*b2+white*1.0526913;
+        data[i]=b0+b1+b2+white*.1848;
+      }
+      // Fold the tail into the head at equal power. The loop ends where the
+      // fold began, so the wrap joins two neighbouring samples.
+      for(let i=0;i<seam;i++){
+        const w=i/seam;
+        data[i]=data[i]*Math.sqrt(w)+data[length-seam+i]*Math.sqrt(1-w);
+      }
+      for(let i=0;i<length-seam;i++)high=Math.max(high,Math.abs(data[i]));
+      for(let i=0;i<length;i++)data[i]/=high;
+    }
+    grain.loopAt=(length-seam)/rate;
+    return grain;
+  }
+  // High-pass and low-pass corners in Hz, then the bed level.
+  const airShapes={Rain:[420,6800,.08],Shore:[80,520,.13],Hearth:[70,380,.085]};
+  function airLevel(now=ctx.currentTime){
+    if(!air)return;
+    const fade=deadline?Math.min(1,Math.max(0,(deadline-Date.now())/15000)):1;
+    air.out.gain.setTargetAtTime(prefs.ambienceVolume/100*fade*fade,now,deadline?.09:.15);
+  }
+  function breathe(){
+    const live=mix&&ctx.state==='running'&&!blocked()&&wantsAir()&&airShapes[prefs.ambience]&&
+      ctx.createBuffer&&ctx.createBufferSource&&ctx.createBiquadFilter;
+    if(!live)return hush();
+    if(air?.name===prefs.ambience)return airLevel();
+    hush();
+    const name=prefs.ambience,[hp,lp,bedLevel]=airShapes[name],now=ctx.currentTime;
+    const out=ctx.createGain(),bed=ctx.createGain(),src=ctx.createBufferSource();
+    const high=ctx.createBiquadFilter(),low=ctx.createBiquadFilter();
+    out.gain.setValueAtTime(0,now);
+    bed.gain.value=name==='Shore'?bedLevel*.3:bedLevel;
+    high.type='highpass';high.frequency.value=hp;high.Q.value=.6;
+    low.type='lowpass';low.frequency.value=lp;low.Q.value=.5;
+    src.buffer=texture();src.loop=true;src.loopEnd=grain.loopAt;
+    src.connect(high).connect(low).connect(bed).connect(out);
+    out.connect(mix);
+    // Fixed positions for droplets and embers. Older hosts keep them centred.
+    const spots=ctx.createStereoPanner?[-.72,-.28,.18,.66].map(pan=>{
+      const side=ctx.createStereoPanner();
+      side.pan.value=pan;side.connect(out);return side;
+    }):[out];
+    src.start(now);
+    air={name,out,bed,low,src,spots,next:now+.4};
+    airLevel(now);
+    drift();
+    airTimer=setInterval(drift,110);
+  }
+  function hush(immediate=false){
+    if(airTimer!=null){clearInterval(airTimer);airTimer=null;}
+    if(!air)return;
+    const {out,src}=air;
+    air=null;
+    if(immediate||ctx.state!=='running'){
+      try{src.stop();}catch(_){}
+      return out.disconnect();
+    }
+    const now=ctx.currentTime;
+    out.gain.setTargetAtTime(0,now,.08);
+    try{src.stop(now+.5);}catch(_){}
+    setTimeout(()=>out.disconnect(),540);
+  }
+  // Rain: small rising plinks and the odd splash. Shore: one wave at a time,
+  // opening the filter on the crest. Hearth: embers and a slow flicker.
+  function drift(){
+    if(!air)return;
+    const now=ctx.currentTime,end=now+.25;
+    if(air.next<now)air.next=now+.02;
+    while(air.next<end){
+      const at=air.next,spot=air.spots[Math.floor(chance()*air.spots.length)];
+      if(air.name==='Rain'){
+        tone(spot,25+Math.floor(chance()*13),at,.024+chance()*.05,.005+chance()*.014,.0015,0,'sine',-(4+chance()*8));
+        if(chance()<.18)sweep(spot,at+.004,.0025+chance()*.005,1.5+chance()*.9);
+        air.next+=.035+chance()*.15;
+      }else if(air.name==='Shore'){
+        const rise=2.1+chance()*1.7,fall=3.6+chance()*2.8,crest=.75+chance()*.25;
+        air.bed.gain.setTargetAtTime(airShapes.Shore[2]*crest,at,rise/3);
+        air.bed.gain.setTargetAtTime(airShapes.Shore[2]*.28,at+rise,fall/3);
+        air.low.frequency.setTargetAtTime(900+chance()*800,at,rise/3);
+        air.low.frequency.setTargetAtTime(430,at+rise,fall/3);
+        for(let k=0;k<7;k++){
+          const side=air.spots[Math.floor(chance()*air.spots.length)];
+          sweep(side,at+rise*.8+k*(.12+chance()*.16),.0035*crest,.48+chance()*.2);
+        }
+        air.next+=rise+fall+chance()*1.2;
+      }else{
+        sweep(spot,at,.005+chance()**3*.04,1.05+chance()*1.4);
+        if(chance()<.2)for(let k=1;k<=1+Math.floor(chance()*3);k++)
+          sweep(spot,at+k*(.012+chance()*.03),.003+chance()*.012,1.4+chance()*.9);
+        if(chance()<.3)air.bed.gain.setTargetAtTime(airShapes.Hearth[2]*(.72+chance()*.28),at,.35);
+        air.next+=.07+chance()*.55;
+      }
+    }
+  }
   // Read the wall clock from the existing music scheduler. Hidden or paused
   // sessions have no timer to wake them. Check expiry before restarting a score.
   let deadline=0, seconds=0, changed=null;
@@ -754,6 +929,7 @@
     const fade=deadline?Math.min(1,Math.max(0,(deadline-Date.now())/15000)):1;
     const volume=prefs.music?prefs.musicVolume/100:0;
     musicBus.gain.setTargetAtTime(volume*fade*fade,ctx.currentTime,deadline ? .09 : .026);
+    airLevel();
   }
   function sleep(minutes,notify){
     if(!Number.isInteger(minutes)||minutes<0||minutes>90)return;
@@ -768,6 +944,8 @@
     if(!left){
       const notify=changed;
       prefs.music=false;
+      prefs.ambience='Off';
+      hush();
       sleep(0);
       stop(true);
       notify?.(0);
@@ -855,6 +1033,7 @@
     beds=[];
   }
   function sync(){
+    breathe();
     if(!mix||ctx.state!=='running'||blocked()||!prefs.music||!prefs.musicVolume)return stop(blocked());
     if(!checkSleep())return;
     const name=selected();
@@ -901,7 +1080,7 @@
     fxBus.gain.setTargetAtTime(prefs.sfx?prefs.sfxVolume/100:0,ctx.currentTime,.014);
   }
   function unlock(){
-    if(blocked() || (!prefs.music&&!prefs.sfx))return;
+    if(blocked() || (!prefs.music&&!prefs.sfx&&!wantsAir()))return;
     try{
       if(!ctx)ctx=new AudioContext({latencyHint:'interactive'});
       if(!mix){
@@ -1059,22 +1238,24 @@
         if(Number.isFinite(v))prefs[key]=Math.max(0,Math.min(100,Math.round(v)));
       }else if(typeof v===typeof prefs[key])prefs[key]=v;
     }
+    if(!ambiences.includes(prefs.ambience))prefs.ambience='Off';
     // A quick mute followed by unmute must not bring back the old impact.
     if(!prefs.sfx||!prefs.sfxVolume)releasePocket();
     if(latch&&(!prefs.haptics||!prefs.vibration||pulseLevel('folders')!==latch.level))cancelLatch();
     if(mix)levels();
     // Android can restore music after visibility changes while effects are muted.
     // A suspended context needs resume() before the scheduler can start again.
-    if(prefs.music&&prefs.musicVolume&&(!mix||ctx.state==='suspended'))unlock();
+    if((prefs.music&&prefs.musicVolume||wantsAir())&&(!mix||ctx.state==='suspended'))unlock();
     else sync();
   }
   function reconcile(){
     if(!blocked()){
-      if(ctx||(prefs.music&&prefs.musicVolume))unlock();
+      if(ctx||(prefs.music&&prefs.musicVolume)||wantsAir())unlock();
       return;
     }
     cancelFolder();
     stop(true);
+    hush(true);
     if(!mix)return;
     // Break the old output path before suspension. Scheduled DSP test tones,
     // folder cues and delay tails must never play through a later unlock.
@@ -1093,5 +1274,5 @@
   }
   reduced?.addEventListener?.('change',cancelFolder);
   document.addEventListener('visibilitychange',reconcile);
-  window.Sound=Object.freeze({setPaused,pulseOptions,pulseLevel,samplePulse,tracks,sleep,sleepLeft,instruments,instrument,unlock,play,cancelFolder,configure,frequencies,bands,sample,setDSP,getDSP:()=>profile,nowPlaying:selected});
+  window.Sound=Object.freeze({setPaused,pulseOptions,pulseLevel,samplePulse,tracks,ambiences,sleep,sleepLeft,instruments,instrument,unlock,play,cancelFolder,configure,frequencies,bands,sample,setDSP,getDSP:()=>profile,nowPlaying:selected});
 })();

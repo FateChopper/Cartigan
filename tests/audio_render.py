@@ -88,6 +88,7 @@ with sync_playwright() as api:
         ('Seafoam Steps', 8 if '--travel' in sys.argv else 64*8*30/96+3, 'no-preference'),
         ('Mint Sunrise', 8, 'no-preference'), ('Dewdrop Lane', 8, 'no-preference'),
         ('Spring Ticket', 8, 'no-preference'), ('Last Train', 8, 'no-preference'),
+        ('Window Seat', 8 if '--travel' in sys.argv else 64*8*30/78+3, 'no-preference'),
         ('', 4.6, 'no-preference'), ('', 4.6, 'reduce')]
     previous = [
         ('Harbor Lights', 64*8*30/88+3, 'no-preference'),
@@ -162,4 +163,44 @@ with sync_playwright() as api:
     stats = page.evaluate(render, dict(track='Bamboo Rain', duration=5, changes=True))
     assert .005 < stats['rms'] < .1 and stats['peak'] < .5 and stats['jump'] < .06, stats
     print('Maximum EQ with rapid route changes', {k:round(v,6) for k,v in stats.items()})
+    # Ambience runs its own detail timer beside the score. Render with every
+    # interval live, then pause midway: the bed must end and stay silent.
+    air = """async ({ambience, music, pause}) => {
+      const rate=24000, duration=9;
+      const engine=new OfflineAudioContext(2,rate*duration,rate);
+      let clock=0; const ticks=new Set();
+      window.AudioContext=function(){return new Proxy(engine,{set(o,k,v){o[k]=v;return true;},get(o,k){
+        if(k==='state')return 'running'; if(k==='currentTime')return clock;
+        const v=o[k]; return typeof v==='function'?v.bind(o):v;}});};
+      window.setInterval=fn=>{ticks.add(fn);return fn;}; window.clearInterval=fn=>ticks.delete(fn);
+      Sound.configure({music, musicVolume:100, track:'Window Seat', ambience, ambienceVolume:100});
+      for(clock=.11;clock<duration;clock+=.11){
+        if(pause&&Math.abs(clock-4)<.06)Sound.setPaused(true);
+        ticks.forEach(fn=>fn());
+      }
+      const clip=await engine.startRendering();
+      const L=clip.getChannelData(0),R=clip.getChannelData(1);
+      const rms=(a,b)=>{let s=0;for(let i=a*rate;i<b*rate;i++)s+=L[i]*L[i]+R[i]*R[i];return Math.sqrt(s/(2*(b-a)*rate));};
+      let peak=0,width=0;
+      for(let i=0;i<L.length;i++){peak=Math.max(peak,Math.abs(L[i]),Math.abs(R[i]));width+=(L[i]-R[i])**2;}
+      return {peak, early:rms(1,4), late:rms(5,9), stereo:width/L.length, timers:ticks.size};
+    }"""
+    for ambience in ('Rain', 'Shore', 'Hearth'):
+        page = browser.new_page(offline=True)
+        page.add_script_tag(path=str(audio))
+        stats = page.evaluate(air, dict(ambience=ambience, music=False, pause=False))
+        page.close()
+        print('Ambience', ambience, {k:round(v,6) for k,v in stats.items()})
+        assert .004 < stats['early'] < .03 and stats['peak'] < .15 and stats['stereo'] > 1e-6, stats
+        page = browser.new_page(offline=True)
+        page.add_script_tag(path=str(audio))
+        paused = page.evaluate(air, dict(ambience=ambience, music=True, pause=True))
+        page.close()
+        assert paused['late'] < 1e-5 and paused['timers'] == 0, paused
+    page = browser.new_page(offline=True)
+    page.add_script_tag(path=str(audio))
+    silent = page.evaluate(air, dict(ambience='Off', music=False, pause=False))
+    page.close()
+    assert silent['peak'] == 0 and silent['timers'] == 0, silent
+    print('Ambience stays silent when Off and ends when Cartigan pauses')
     browser.close()

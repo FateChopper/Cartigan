@@ -37,7 +37,7 @@ function advance(count){for(let i=0;i<count;i++){ctx.currentTime+=.11;timers.for
 assert(Object.isFrozen(tracks));
 assert.deepEqual([...tracks],['Auto','Harbor Lights','Tidepool','Petal Post','Polar Lights',
   'Citrus Circuit','Quiet Orbit','Glass Garden','Bamboo Rain','Pearl Waltz','Neon Ferry',
-  'Rainy Patio','Lunar Glass','Pixel Relay','Amber Hours','Spring Ticket','Last Train','Mint Sunrise','Dewdrop Lane','Seafoam Steps','Firefly Hill','Windbell Bay']);
+  'Rainy Patio','Lunar Glass','Pixel Relay','Amber Hours','Spring Ticket','Last Train','Mint Sunrise','Dewdrop Lane','Seafoam Steps','Firefly Hill','Windbell Bay','Window Seat']);
 unlock();assert.equal(timers.size,0);
 const firstCtx=ctx;
 for(let i=0;i<12;i++){play('quickOpen');play('bank');play('back');}

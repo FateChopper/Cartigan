@@ -261,7 +261,7 @@ async function run(native){
   key('b');key('b');const carousel=main.innerHTML;key('right');
   assert.notEqual(main.innerHTML,carousel);
   assert.equal(env.Motion.boots.length,24);assert.equal(env.Themes.names.length,31);assert(env.Themes.names.includes('Pearl Mint'));
-  assert.equal(env.Motion.launches.length,4);assert.equal(env.Sound.tracks.length,22);
+  assert.equal(env.Motion.launches.length,4);assert.equal(env.Sound.tracks.length,23);
 }
 (async()=>{await run(false);await run(true);console.log('Folder, shelf, theme, paging and Android bridge state tests passed')})().catch(e=>{console.error(e);process.exitCode=1});
 
