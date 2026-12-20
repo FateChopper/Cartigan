@@ -22,6 +22,8 @@ cleanup() {
   trap - EXIT
   if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
     if (( result != 0 )); then
+      timeout 8 adb -s emulator-5554 logcat -d -s ActivityTaskManager:I WebViewFactory:I AndroidRuntime:E \
+        | grep -E "cartigan|WebView|ANR in" | tail -18 || true
       timeout 8 adb -s emulator-5554 logcat -d -b crash | tail -60 || true
     fi
     kill "$pid" 2>/dev/null || true
@@ -124,9 +126,9 @@ check_ime() {
   return 1
 }
 
-device install "$lab/355.apk"
-device install "$lab/probe.apk"
+device install --no-incremental "$lab/355.apk"
+device install --no-incremental "$lab/probe.apk"
 exercise 355
-device install -r "$lab/356.apk"
+device install --no-incremental -r "$lab/356.apk"
 exercise 356
 check_ime

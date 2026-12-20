@@ -33,7 +33,7 @@ public final class LauncherProbe {
             "visible(one('#sheet .tk-board input'))&&visible(one('#sheet .tk-grid [data-key=q]'))";
 
     private final Activity activity;
-    private final long deadline = SystemClock.elapsedRealtime() + 100_000;
+    private final long deadline = SystemClock.elapsedRealtime() + 190_000;
     private String state = "not started";
 
     private LauncherProbe(Activity activity) { this.activity = activity; }
@@ -53,12 +53,12 @@ public final class LauncherProbe {
 
     private void startup(boolean upgraded) throws Exception {
         if (!upgraded) {
-            await("first-run setup", "!!row('Skip setup')&&!!row('Folder view')", 45_000);
+            await("first-run setup", "!!row('Skip setup')&&!!row('Folder view')", 90_000);
             click("choose carousel", "row('Folder view')");
             await("folder view changed", "row('Folder view')?.querySelector('small')?.textContent==='Carousel'");
             click("skip setup", "row('Skip setup')");
         }
-        await("carousel Home without setup", CAROUSEL, upgraded ? 45_000 : 10_000);
+        await("carousel Home without setup", CAROUSEL, upgraded ? 90_000 : 10_000);
         Check.pass(upgraded ? "Upgrade retained Carousel and skipped completed setup"
                             : "Fresh setup changed Folder view to Carousel and opened Home");
     }
@@ -142,7 +142,7 @@ public final class LauncherProbe {
                 done.countDown();
             }
         });
-        bounded(done, "controller event");
+        bounded(done, "controller event", 8_000);
         if (error.get() != null) throw new AssertionError(KeyEvent.keyCodeToString(code) + " " + error.get());
     }
 
@@ -152,7 +152,7 @@ public final class LauncherProbe {
     }
 
     private void await(String step, String predicate) throws Exception {
-        await(step, predicate, 8_000);
+        await(step, predicate, 15_000);
     }
 
     private void await(String step, String predicate, long limit) throws Exception {
@@ -193,7 +193,9 @@ public final class LauncherProbe {
             }
             done.countDown();
         });
-        bounded(done, "launcher WebView");
+        // A newly booted software-rendered guest may still be loading the
+        // WebView provider on the main thread. Match the VM startup budget.
+        bounded(done, "launcher WebView", "Home".equals(state) ? 15_000 : 45_000);
         String code = result.get();
         switch (code) {
             case "1": return true;
@@ -210,9 +212,12 @@ public final class LauncherProbe {
         return false;
     }
 
-    private void bounded(CountDownLatch done, String step) throws InterruptedException {
-        long wait = Math.min(8_000, deadline - SystemClock.elapsedRealtime());
-        if (wait <= 0 || !done.await(wait, TimeUnit.MILLISECONDS))
-            throw new AssertionError("No response from " + step + " (" + state + ")");
+    private void bounded(CountDownLatch done, String step, long limit) throws InterruptedException {
+        long wait = Math.min(limit, deadline - SystemClock.elapsedRealtime());
+        if (wait <= 0 || !done.await(wait, TimeUnit.MILLISECONDS)) {
+            AssertionError failure = new AssertionError("No response from " + step + " (" + state + ")");
+            failure.setStackTrace(Looper.getMainLooper().getThread().getStackTrace());
+            throw failure;
+        }
     }
 }
