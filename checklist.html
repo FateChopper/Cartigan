@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Cartigan 0.0.4 Alpha · R355 test checklist</title>
+<title>Cartigan 0.0.5 Alpha · R356 checklist</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 0%,#baf2e5,transparent 42%) no-repeat #f1f7f6;color:#14373d;font:16px/1.52 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px 4vw 64px}header{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.45px}header svg{width:38px;height:38px}header small{margin-left:auto;font-size:12px;letter-spacing:1px}h1{line-height:1.1;font-size:clamp(30px,5.2vw,54px);letter-spacing:-.05em;margin:36px 0 9px}h2{font-size:17px;margin:28px 0 12px}p{margin:0 0 14px;color:#3d5c61}details{padding:14px 19px;border:1px solid #cce0df;border-radius:16px;background:#ffffffd9}summary{cursor:pointer;font-weight:690}details p{margin:16px 0 4px;font-size:14px}section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section button,select,input[type=search]{padding:12px 14px;font:inherit;font-size:14px;line-height:1.25;border:1px solid #b7cfcc;border-radius:12px;background:#fff;color:inherit;min-height:44px;cursor:pointer}section button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}input[type=search]{min-width:0;flex:1;cursor:text}#filters{margin:28px 0 14px}select{width:100%}article{display:flex;padding:18px;gap:15px;border:1px solid #d7e5e3;border-radius:16px;background:white;margin:8px 0;box-shadow:0 2px 3px #10364805}article.checked{background:#f7fffc;border-color:#bbddd3}article p{font-size:14px;margin:6px 0 0}article label{cursor:pointer;font-weight:720}article label span{font:700 11px/1.2 monospace;letter-spacing:1px;color:#537477;margin-right:11px}article div{flex:1;min-width:0}input[type=checkbox]{width:21px;height:21px;flex:none;cursor:pointer;accent-color:#087769;margin:2px 0 0}article textarea{width:100%;font:inherit;font-size:14px;padding:10px;margin-top:8px;resize:vertical;border:1px solid #96beba;border-radius:9px;background:#f7faf9}article button{padding:9px 0 1px;font:600 13px system-ui;border:none;background:none;color:#006c62;cursor:pointer}#stats{font-size:14px;font-weight:700;display:flex;justify-content:space-between;margin-top:16px}progress{accent-color:#008276;width:100%;height:10px;margin:5px 0 20px}small{color:#315657}a{color:#006359}footer{margin-top:30px}footer section{margin:12px 0 22px}:focus-visible{outline:3px solid #006d61;outline-offset:3px}@media(max-width:620px){main{padding:16px 14px 40px}input[type=search]{flex-basis:100%}#filters button{flex:1;padding:9px 8px}article{padding:15px 12px;gap:12px}header{font-size:17px}header small{font-size:11px}h1{margin-top:24px}}@media print{body{background:white}#filters,#area,button{display:none}article{break-inside:avoid}}
 h1 span{font-weight:550;color:#11685f}
@@ -53,22 +53,22 @@ article p{overflow-wrap:anywhere}
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="384" height="384">
   <path fill="#0a3844" fill-rule="evenodd" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7ZM6 22H34Q38 22 38 26V33Q38 37 34 37H6Q2 37 2 33V26Q2 22 6 22ZM12.5 26Q11 26 11 27.5V31.5Q11 33 12.5 33H27.5Q29 33 29 31.5V27.5Q29 26 27.5 26Z"/>
 </svg>
-Cartigan <small>R355 / AYN THOR</small></header>
-<h1>0.0.4 <span>Alpha · Update candidate</span></h1>
+Cartigan <small>R356 / AYN THOR</small></header>
+<h1>0.0.5 <span>Alpha · Development</span></h1>
 <p>December 20, 2026 · AYN Thor · Final alpha target R1000</p>
 <div class="overview">
- <div><small>Software checked</small><strong id="software">46 / 53</strong>
- <progress id="softwareBar" aria-label="Software checks" max="53" value="46"></progress></div>
- <div><small>Acceptance checked</small><strong id="acceptance">0 / 60</strong>
- <progress id="acceptanceBar" aria-label="Acceptance checks" max="60" value="0"></progress></div>
- <div><small>Open checks</small><strong id="openTotal">67</strong>
+ <div><small>Software checked</small><strong id="software">53 / 60</strong>
+ <progress id="softwareBar" aria-label="Software checks" max="60" value="53"></progress></div>
+ <div><small>Acceptance checked</small><strong id="acceptance">0 / 62</strong>
+ <progress id="acceptanceBar" aria-label="Acceptance checks" max="62" value="0"></progress></div>
+ <div><small>Open checks</small><strong id="openTotal">69</strong>
  <button id="jump">Review latest ↓</button></div>
 </div>
-<p class="scope">R355 targets Alpha 0.0.3. Keep it installed. The package and updater checks passed. The original signing key and a live upgrade on the Thor are still required. Earlier checkmarks record historical results.</p>
-<nav aria-label="Recent changes"><button type="button" data-revision="350"><b>R350</b>Music</button><button type="button" data-revision="351"><b>R351</b>Controls</button><button type="button" data-revision="352"><b>R352</b>Quick panel</button><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button></nav>
+<p class="scope">The 0.0.5 branch adds game manuals and lower-screen gestures. Keep Alpha 0.0.3 installed. The original signing key and a physical upgrade test are still required.</p>
+<nav aria-label="Recent changes"><button type="button" data-revision="350"><b>R350</b>Music</button><button type="button" data-revision="351"><b>R351</b>Controls</button><button type="button" data-revision="352"><b>R352</b>Quick panel</button><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button></nav>
 <div id="revisionNote" aria-live="polite"></div>
 <details id="timeline">
- <summary>Browse revisions <span>R1–R355</span></summary>
+ <summary>Browse revisions <span>R1–R356</span></summary>
  <p>Search by number or feature. Earlier controls may have changed. Five early revisions have no archived note. R2 records the brief and R5 records research. The index also includes R20.1.</p>
  <section><input type="search" aria-label="Find a revision" id="revFind" placeholder="Try R345, music or dock"><button id="clearRev">Clear</button></section>
  <section class="pages"><button id="newer">Newer</button><span aria-live="polite" id="revCount"></span><button id="older">Older</button></section>
@@ -78,7 +78,7 @@ Cartigan <small>R355 / AYN THOR</small></header>
 <details><summary>Design decisions and earlier revisions</summary><p><strong>Early Thor pun, yarn character and successive logo experiments</strong><br>Use Cartigan. Keep a minimal, uniform, one-color dual-screen handheld mark with the clarity of the approved later direction.</p><p><strong>Plain backgrounds and repeated wallpaper revisions</strong><br>Lead with the R10 choice of white, mint waves and floating shapes. Keep alternatives selectable. Animate the actual symbols in the launcher, including on the Thor.</p><p><strong>Larger folders, 2 × 3 grid and a tentative square grid</strong><br>The default is three rows of four on handheld. Preserve legibility, existing personalized layouts and a distinct landscape TV layout.</p><p><strong>Quick settings and AYN shortcuts</strong><br>Open the console Quick panel on the physical upper screen while Cartigan owns it. If a game owns it, protect gameplay. Keep AYN shortcuts off the lower display. Lower companion controls are a separate, deliberate touch action.</p><p><strong>Theme workshop, saved mixes, Play later</strong><br>Replace the visible Play later shortcut with Browser. Use Change theme and persist committed edits immediately without requiring a preset name. Preserve old queues and customizations during migration.</p><p><strong>R20, R30 and R50 polish passes, R91 and R100 device builds, R300 review milestone</strong><br>Retain their feedback and test evidence. Current delivery means the latest actual test build. Revision numbers track completed changes.</p><p><strong>Daily development</strong><br>Review and test one focused change at a time, at most once a day. The next long-term target is the verified R1000 final alpha, its trailer and a separate beta decision.</p><p><strong>Repeated APK and ZIP downloads failing on the Thor</strong><br>Keep the APK, ZIP and offline HTML options. Publish only reviewed project files. Never publish signing keys, profiles, credentials, personal notes or games. Check both download routes on the Thor.</p></details>
 <section id="filters"><input type="search" id="find" placeholder="Find a feature" aria-label="Find a feature"><button data-show="all" aria-pressed="true">All</button><button data-show="open" aria-pressed="false">Open</button><button data-show="done" aria-pressed="false">Checked</button></section>
 <select id="area" aria-label="Area"><option value="">All areas</option></select>
-<div id="stats"><span id="total"></span><span id="count" aria-live="polite"></span></div><progress aria-label="Completed checklist items" value="46" max="113"></progress>
+<div id="stats"><span id="total"></span><span id="count" aria-live="polite"></span></div><progress aria-label="Completed checklist items" value="53" max="122"></progress>
 <button id="thor" aria-pressed="false">Thor tests first</button>
 <div id="rows"></div>
 <footer><small id="save">Changes stay in this browser when storage is available. Save a backup to move notes to another file, revision or device. Keep notes private.</small>
@@ -824,6 +824,62 @@ const items=[
   "scope": "software"
  },
  {
+  "section": "R356 · Lower-screen controls",
+  "title": "R356 · Lower-screen gestures",
+  "text": "The Quick panel rejects delayed taps from a previous game and cancels two-finger presses. Host tests cover wake behavior and compact layouts.",
+  "done": true,
+  "id": "task-116",
+  "scope": "software"
+ },
+ {
+  "section": "R356 · Lower-screen controls",
+  "title": "R356 · Read a game manual",
+  "text": "Reader tests cover a swipe at fit size, double-tap zoom, pan, skipping damaged pages and restoring the last good page.",
+  "done": true,
+  "id": "task-117",
+  "scope": "software"
+ },
+ {
+  "section": "R356 · Lower-screen controls",
+  "title": "R356 · Private manual storage",
+  "text": "The file picker and store reject stale profile results, oversized files and failed replacements. Scanner tests keep a Switch manual linked through Peanuts.",
+  "done": true,
+  "id": "task-118",
+  "scope": "software"
+ },
+ {
+  "section": "R356 · Lower-screen controls",
+  "title": "R356 · Hardware input",
+  "text": "Host tests cover held volume with delayed feedback, keyboard reconnects and late AYN events. Confirm the timing on hardware.",
+  "done": true,
+  "id": "task-119",
+  "scope": "software"
+ },
+ {
+  "section": "R355 · Alpha update candidate",
+  "title": "R355 · Compatible updates",
+  "text": "The update screen shows the installed version, latest published Alpha and last successful check. Host tests distinguish a separate Test release, a newer local build and failed requests.",
+  "done": true,
+  "id": "task-113",
+  "scope": "software"
+ },
+ {
+  "section": "R355 · Alpha update candidate",
+  "title": "R355 · Permission and installer retry",
+  "text": "Java fixtures cover declined permissions, duplicate results and canceled installs. Canceling revokes the previous grant. A valid download can be used again.",
+  "done": true,
+  "id": "task-114",
+  "scope": "software"
+ },
+ {
+  "section": "R355 · Alpha update candidate",
+  "title": "R355 · Switch game notes",
+  "text": "Scanner tests keep the selected Switch game as the owner of its notes when launching a Peanuts shortcut or a matching file.",
+  "done": true,
+  "id": "task-115",
+  "scope": "software"
+ },
+ {
   "section": "R355 · Alpha update candidate",
   "title": "R355 · Game notes",
   "text": "Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes.",
@@ -990,9 +1046,26 @@ const items=[
   "done": false,
   "id": "task-112",
   "scope": "acceptance"
+ },
+ {
+  "section": "10. Thor verification and future work",
+  "title": "Manual and touch on the Thor",
+  "text": "Choose a PDF from game details. Open Quick → Game manual, swipe, double tap and pan. Check dimming and return, a new title, a different profile, removal and the original file.",
+  "done": false,
+  "id": "task-120",
+  "scope": "acceptance"
+ },
+ {
+  "section": "10. Thor verification and future work",
+  "title": "Input during play",
+  "text": "Hold the volume rocker, reopen the keyboard, connect a controller and press AYN during a game. Check that the upper display keeps its game and the lower screen ignores old touches.",
+  "done": false,
+  "id": "task-121",
+  "scope": "acceptance"
  }
 ], key='cartigan.review.v1', byId=id=>document.getElementById(id);
 const revisions=[
+ ["R356", "Offline game manuals, lower-screen gestures, safer controls and the same Alpha updater."],
  ["R355", "Alpha 0.0.4 candidate with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip."],
  ["R354", "Upper-only AYN controls, browser touchpad and typing, improved setup, music previews and separate Review updates."],
  ["R353", "Five Settings pages and Find, a shorter path through setup, two revised tracks, charging feedback and fixes for typing and held volume buttons."],
@@ -2405,7 +2478,7 @@ const revisions=[
 ];
 const root=byId('rows'), area=byId('area'), find=byId('find');
 let filter='all';
-const thorChecks=new Set([31,42,43,18,23,41,68,70,105,106,107,108].map(n=>'task-'+n));
+const thorChecks=new Set([31,42,43,18,23,41,68,70,105,106,107,108,120,121].map(n=>'task-'+n));
 const thor=byId('thor');
 function setThor(active){
  thor.setAttribute('aria-pressed',String(active));
@@ -2472,8 +2545,8 @@ byId('print').onclick=()=>window.print();
 byId('export').onclick=()=>{
  const text=items.map(x=>[x.section,'['+(x.done?'x':' ')+'] '+x.title,x.text,x.note||''].join('\n')).join('\n\n');
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob(['Cartigan R355\n\n',text],{type:'text/plain'}));
- a.download='Cartigan-R355-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ a.href=URL.createObjectURL(new Blob(['Cartigan R356\n\n',text],{type:'text/plain'}));
+ a.download='Cartigan-R356-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 const revisionsNav=document.querySelectorAll('[data-revision]');
 function selectRevision(id){
@@ -2486,7 +2559,7 @@ function selectRevision(id){
  note.append(record[1]);
 }
 revisionsNav.forEach(button=>button.onclick=()=>selectRevision(button.dataset.revision));
-selectRevision('355');
+selectRevision('356');
 let from=0;
 const step=10,query=byId('revFind');
 function listRevisions(){
@@ -2511,18 +2584,18 @@ byId('newer').onclick=()=>{from=Math.max(0,from-step);listRevisions()};
 listRevisions();
 byId('jump').onclick=()=>{
  find.value='';
- area.value=items.find(row=>row.id==='task-98').section;
+ area.value=items.find(row=>row.id==='task-116').section;
  document.querySelector('[data-show=all]').click();
  area.focus({preventScroll:true});
  byId('filters').scrollIntoView({block:'start'});
 };
 byId('backup').onclick=()=>{
  const entries=items.map(x=>({id:x.id,title:x.title,done:x.done,note:x.note||''}));
- const body=JSON.stringify({format:'cartigan-review-1',revision:355,entries},null,2);
+ const body=JSON.stringify({format:'cartigan-review-1',revision:356,entries},null,2);
  const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
- link.download='Cartigan-R355-Review.json';
+ link.download='Cartigan-R356-Review.json';
  link.click();
  setTimeout(()=>URL.revokeObjectURL(url),2000);
 };

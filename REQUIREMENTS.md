@@ -1,19 +1,29 @@
 # Cartigan · AYN Thor release checklist
 
-**0.0.4 Alpha · R355 · Alpha update candidate · December 20, 2026** · Next milestone **R1000 final alpha**
+**Alpha 0.0.5 development · R356 · December 20, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
-| Software changes and earlier checks | 46 | 7 |
-| Device, service and release acceptance | 0 | 60 |
-| All checklist items | 46 | 67 |
+| Software changes and earlier checks | 53 | 7 |
+| Device, service and release acceptance | 0 | 62 |
+| All checklist items | 53 | 69 |
 
-R355 targets Alpha 0.0.3. Keep it installed. The package and updater checks passed. The original signing key and a live upgrade on the Thor are still required. Earlier checkmarks record historical results. Reserve 0.0.5 for the next iteration.
+The 0.0.5 branch adds game manuals and lower-screen gestures. Keep Alpha 0.0.3 installed. The original signing key and a physical upgrade test are still required.
 
 [View the complete revision index](#revision-index) · [Check the current release](#9-current-release-acceptance)
 
+## R356 · Lower-screen controls
+
+- [x] **R356 · Lower-screen gestures.** The Quick panel rejects delayed taps from a previous game and cancels two-finger presses. Host tests cover wake behavior and compact layouts.
+- [x] **R356 · Read a game manual.** Reader tests cover a swipe at fit size, double-tap zoom, pan, skipping damaged pages and restoring the last good page.
+- [x] **R356 · Private manual storage.** The file picker and store reject stale profile results, oversized files and failed replacements. Scanner tests keep a Switch manual linked through Peanuts.
+- [x] **R356 · Hardware input.** Host tests cover held volume with delayed feedback, keyboard reconnects and late AYN events. Confirm the timing on hardware.
+
 ## R355 · Alpha update candidate
 
+- [x] **R355 · Compatible updates.** The update screen shows the installed version, latest published Alpha and last successful check. Host tests distinguish a separate Test release, a newer local build and failed requests.
+- [x] **R355 · Permission and installer retry.** Java fixtures cover declined permissions, duplicate results and canceled installs. Canceling revokes the previous grant. A valid download can be used again.
+- [x] **R355 · Switch game notes.** Scanner tests keep the selected Switch game as the owner of its notes when launching a Peanuts shortcut or a matching file.
 - [ ] **R355 · Game notes.** Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes.
 - [ ] **R355 · OLED black.** Turn on Start in OLED black for one game. Verify a tap wakes the companion without activating an action. Let it go idle and confirm it returns to black. Check another game still uses its original style.
 - [ ] **R355 · Turn cartridge.** Open details, turn a cartridge and return to the front. Try turning midway, leaving details during a turn and using reduced motion. An old tap must never launch a game.
@@ -191,6 +201,8 @@ The checks below stay open until their full acceptance conditions have evidence.
 
 ## 10. Thor verification and future work
 
+- [ ] **Manual and touch on the Thor.** Choose a PDF from game details. Open Quick → Game manual, swipe, double tap and pan. Check dimming and return, a new title, a different profile, removal and the original file.
+- [ ] **Input during play.** Hold the volume rocker, reopen the keyboard, connect a controller and press AYN during a game. Check that the upper display keeps its game and the lower screen ignores old touches.
 - [ ] **Game notes during play.** On the Thor, play a game on top and open Quick → Game notes below. Check touch typing, screen dimming and app relaunch. Verify the controller still reaches the game.
 - [ ] **Black companion on the Thor.** Check black start, wake and return to black on a single-screen game. Test a dual-screen game, an Android app, a display swap and the AYN shortcut. Preserve both game displays.
 - [ ] **Peanuts on the Thor.** Import prepared games and launch a known match. Check recent shortcuts, denied access, return to Cartigan and launch through the default emulator. Investigate supported access to the complete library.
@@ -219,6 +231,7 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
+| R356 | Offline game manuals, lower-screen gestures, safer controls and the same Alpha updater. |
 | R355 | Alpha 0.0.4 candidate with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip. |
 | R354 | Upper-only AYN controls, browser touchpad and typing, improved setup, music previews and separate Review updates. |
 | R353 | Five Settings pages and Find, a shorter path through setup, two revised tracks, charging feedback and fixes for typing and held volume buttons. |

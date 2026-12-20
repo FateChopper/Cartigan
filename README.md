@@ -8,16 +8,20 @@ Cartigan is an Android launcher for the two screens of the AYN Thor. This develo
 
 **Keep [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) installed.** The separate Test and Review downloads use different app storage. This branch retains the original Alpha identity. An installable update still requires the original signing key. If Android offers to install a separate app, cancel and keep your current app and data.
 
+## Software updates
+
+In **Settings → System → Software updates**, compare the installed build with the latest published Alpha. **Check now** only checks. **Download update** verifies the APK. Choose **Install update** when ready. Android asks for confirmation. If you cancel, you can retry while the verified download remains available. Automatic downloads are optional.
+
 ## Try it
 
-- In a title’s details, choose **Game manual → Choose PDF**. During play, use **Quick → Game manual** on the lower screen. Each title and profile has its own private copy up to 32 MiB. Removing the copy leaves the original untouched.
+- In a title’s details, choose **Game manual → Choose PDF**. During play, open **Quick → Game manual** below. Swipe to turn, double tap to zoom, then drag to read. Double tap again to fit the page. Each title and profile has its own private copy up to 32 MiB. Removing the copy leaves the original untouched.
 
 - Select **Browser** on Home. Move one finger on the lower screen, tap to click and scroll with two fingers. Choose **Address** to type a URL.
 - In a game’s details, select **Turn cartridge** on a paired display. Under **Companion style**, try **Start in OLED black**. Tap the lower display to wake it.
 - During a game that uses the upper screen, open **Quick → Game notes** on the lower screen.
 - Open **Settings → Games → Scrape** to rank sources and manage artwork searches.
 
-Open the checklist in a browser and select **Review latest** for R355 checks or **Thor tests first** for the hardware checks. Import an earlier checklist backup to retain notes. The standalone HTML demo uses simulated data.
+Open the checklist in a browser and select **Review latest** for R356 checks or **Thor tests first** for the hardware checks. Import an earlier checklist backup to retain notes. The standalone HTML demo uses simulated data.
 
 ## Check the update
 

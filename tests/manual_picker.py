@@ -34,6 +34,7 @@ class PickerTest extends Activity {
     boolean hasWindowFocus() { return focus; }
     String getUrl() { return webUrl; }
     int session = 1;
+    String ticket = "12-34";
     Queue<Runnable> jobs = new ArrayDeque<>();
     Storage storage = new Storage();
     List<String> events = new ArrayList<>();
@@ -50,7 +51,7 @@ class PickerTest extends Activity {
 
     void send(String value, String id, String system, String uri) {
         JSONObject p = new JSONObject();
-        p.put("value",value).put("id",id).put("system",system).put("uri",uri).put("ticket","12-34");
+        p.put("value",value).put("id",id).put("system",system).put("uri",uri).put("ticket",ticket);
         String command = "manual";
         switch(command) {
 """ + main[main.index('case "manual":'):main.index('case "peanutFolder":')] + r"""
@@ -59,7 +60,7 @@ class PickerTest extends Activity {
     void send(String value) { send(value,game,"GameCube",source); }
     String last() { return events.get(events.size()-1); }
     void terminal(boolean attached) {
-        assert last().contains("busy=false") && last().contains("attached="+attached) && last().contains("ticket=12-34") : last();
+        assert last().contains("busy=false") && last().contains("attached="+attached) && last().contains("ticket="+ticket) : last();
     }
     void picked() {
         assert manuals.result(request, RESULT_OK, new Intent("return").addFlags(1));
@@ -93,9 +94,15 @@ class PickerTest extends Activity {
 
         send("choose"); picked();
         assert jobs.size() == 1 && last().contains("busy=true");
-        send("status"); terminal(false);
+        ticket = "12-35";
+        send("status"); assert last().contains("busy=true") && last().contains("ticket=12-35");
+        ticket = "12-36";
+        send("status",pkg,"Android",pkg); terminal(false);
         send("remove"); terminal(false); assert jobs.size() == 1;
-        jobs.remove().run(); terminal(true);
+        jobs.remove().run();
+        ticket = "12-35"; terminal(true);
+        assert events.get(events.size()-2).contains("ticket=12-34");
+        ticket = "12-37";
         assert ManualStore.keys.contains(storage.notebookKey("GameCube",game));
         send("choose"); manuals.result(request,0,null); terminal(true);
         reject = true; send("remove"); terminal(true); reject = false;

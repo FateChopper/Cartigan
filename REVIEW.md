@@ -1,6 +1,6 @@
-# Cartigan 0.0.4 Alpha · R355 release checks
+# Cartigan 0.0.5 Alpha · R356 development checks
 
-R355 combines both sets of changes under version **0.0.4-alpha**, Android version code **376**. The next iteration is **0.0.5**. This candidate was reconstructed from R354. The original signed R355 APK and signing keys were unavailable in this workspace.
+R356 uses **0.0.5-alpha**, Android version code **377**. The previous candidate is R355, code 376. The public Alpha baseline is R352, code 373. Keep the original Alpha package and signing key across all three. Check the latest published Alpha before distribution and retain the user’s existing app data.
 
 | Android package | Purpose | Update channel |
 | --- | --- | --- |

@@ -22,7 +22,7 @@ final class ManualPicker {
     private final BiConsumer<String,String> emit;
     private final IntSupplier session;
     private volatile Request active;
-    private Request picking;
+    private Request picking, waitingStatus;
 
     private final class Request {
         final String id, system, ticket, key;
@@ -90,7 +90,15 @@ final class ManualPicker {
             if (!request.matches(data.optString("uri"))) {
                 request.reply(CHANGED, false, false);
             } else if ("status".equals(action)) {
-                request.reply("", false, true);
+                // Reopening this menu during a slow import creates a new ticket.
+                // Keep the latest one up to date without starting a second copy.
+                if (active != null && request.key.equals(active.key) && active.current()) {
+                    if (waitingStatus != null) waitingStatus.reply("", false, true);
+                    waitingStatus = request;
+                    request.reply("Updating the manual…", true, true);
+                } else {
+                    request.reply("", false, true);
+                }
             } else if (!interactive || active != null || picking != null) {
                 request.reply("Wait for Home to resume and try again.", false, true);
             } else if ("remove".equals(action)) {
@@ -113,7 +121,7 @@ final class ManualPicker {
 
     // Keep an outstanding picker slot reserved until Android delivers its result.
     // Otherwise an old profile's selection could be applied to a newer request.
-    void reset() { active = null; }
+    void reset() { active = waitingStatus = null; }
 
     boolean result(int code, int result, Intent data) {
         if (code != REQUEST) return false;
@@ -163,7 +171,9 @@ final class ManualPicker {
     private void finish(Request request, String message) {
         if (request != active) return;
         boolean valid = request.current();
-        active = null;
+        Request latest = waitingStatus;
+        reset();
         request.reply(valid ? message : CHANGED, false, valid);
+        if (latest != null) latest.reply(valid ? message : CHANGED, false, valid);
     }
 }

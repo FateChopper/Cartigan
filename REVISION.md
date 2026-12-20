@@ -2,7 +2,7 @@
 
 This is an unsigned development checkpoint. Release and device checks remain open.
 
-- Attach an offline PDF to a game or app from its details. Read it on the lower screen during play. Verify that cancellation preserves the previous manual and switching profiles isolates bookmarks and files.
+- Attach an offline PDF to a game or app from its details. Read it on the lower screen during play. Swipe to turn a fitted page. Double tap to zoom and drag to pan. A damaged page can be skipped without losing the last readable bookmark. Verify that cancellation preserves the previous manual and switching profiles isolates bookmarks and files.
 - Check the keyboard during controller connection and lower-display loss. Hold the volume rocker while Android audio feedback is delayed.
 - Verify upper-only AYN behavior after a lost button release and after returning to the launcher. Check dock labels, page wrapping and reduced motion.
 - Keep the R352 Alpha identity and certificate requirement. Before any release, verify the signed update over the previous Alpha on a physical Thor.
@@ -12,6 +12,12 @@ This is an unsigned development checkpoint. Release and device checks remain ope
 AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026
 
 **Keep Alpha 0.0.3 installed.** This candidate restores the Alpha package and update channel. The release build must pass the R352 signing check before distribution. Cartigan Test and Review are separate installations with their own data.
+
+## Updates and saved notes
+
+- **Settings → System → Software updates** shows the installed build, the most recent Alpha found on GitHub and the time of the last successful check. Test and Review downloads stay separate.
+- **Check now** lists a compatible version without starting a transfer. Use **Download update** to verify it. If Android cancels the installation, retry or remove the download. You can still enable automatic daily downloads.
+- A Switch title launched through a Peanuts shortcut or a linked file keeps the Switch title’s notebook.
 
 ## While playing
 

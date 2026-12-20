@@ -1,12 +1,10 @@
-# R355 verification · December 20, 2026
+# Cartigan 0.0.5 · R356 verification
 
-**Cartigan 0.0.4 Alpha** is a reconstruction from the saved R354 source. Previous Review build results are historical. No physical Thor, Android emulator, live provider, real Peanuts launch or 120 Hz performance result is established here.
+The checklist retains earlier IDs. 53 of 122 checks have host or historical evidence. 62 device, service and release checks are open. Use the checklist backup before changing builds.
 
-## Local checks
+The Android workflow tests the release feed and the installer separately. It uses offline fixtures for the feed, checks the official R352 APK and compiles an unsigned candidate. Browser checks exercise the bundled UI with simulated Android events. Neither a signed upgrade nor physical Thor behavior has been verified.
 
-The [checklist](checklist.html) retains all 98 earlier task IDs and adds 15 open items. A Node test using a simulated page checked the counts against REQUIREMENTS.md, exercised the latest, open and Thor filters, selected R355, exported a backup and imported 98 earlier records without changing new rows. The previous 46 checkmarks document earlier work.
-
-The Playwright checklist test also checks phone width, note editing, reload and migration. It could not launch in this workspace because the Chromium executable behind its wrapper was missing. Run it on a machine with Python Playwright and Chromium. Set `CHROME` to a working executable. The Android checks require the SDK and JDK in [Check the update](README.md#check-the-update).
+Run the Android checks with the tools described in [Check the update](README.md#check-the-update). For the browser tests, install Python Playwright, set CHROME to the browser executable and use `bash tools/verify-preview.sh --test-ui`.
 
 ```sh
 python3 tests/checklist.py

@@ -60,6 +60,7 @@ jobs:
         run: |
           export CHROME="$(command -v google-chrome)"
           python3 tests/companion_pages.py
+          python3 tests/checklist.py
       - name: Test the R352 and current update clients against the same release feed
         if: always() && !cancelled()
         run: |
