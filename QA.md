@@ -22,7 +22,7 @@ python3 tools/check-scraping.py
 
 ## Android 15 emulator
 
-On the R356 branch, the Android job builds pinned R355 and current R356 from source. Both copies use one disposable certificate. The job installs R355, changes the folder layout to Carousel, then installs R356 over it and checks that the preference and completed setup survive. Both installs exercise controller navigation, the offline version screen, search and a held volume key sent to the Activity. R356 also tests PDF rendering with a private two-page fixture and the optional Android keyboard in a separate text field after three editor restarts and a 30-second wait.
+On the R356 branch, the Android job builds pinned R355 and current R356 from source. Both copies use one disposable certificate. The job installs R355, changes the folder layout to Carousel, then installs R356 over it and checks that the preference and completed setup survive. Both installs exercise controller navigation, the offline version screen, search and a held volume key sent to the Activity. A separate text field tests the optional Android keyboard after three editor restarts and a 30-second wait. R356 also tests PDF rendering with a private two-page fixture.
 
 The test uses a single guest display. It skips the PDF picker and never requests an update. No APK, private key or guest state leaves the runner. This cannot verify the original R352 signing key, AYN firmware, physical haptics or dual-screen routing.
 

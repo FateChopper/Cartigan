@@ -107,7 +107,7 @@ jobs:
             sudo -n chgrp "$(id -g)" /dev/kvm
             sudo -n chmod g+rw /dev/kvm
           fi
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" emulator "system-images;android-35;default;x86_64"
           npm ci --prefix tools
           npm ci --prefix build/alpha004/tools
       - name: Install, exercise controls, upgrade, test reader and keyboard
