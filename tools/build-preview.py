@@ -91,23 +91,42 @@ def verify(src, apk, old, signed):
 
 def check_key(key, alias, env):
     require(key.is_file(), 'Missing original Alpha keystore. No replacement key will be generated.')
-    cert = subprocess.check_output(['keytool', '-exportcert', '-keystore', key, '-alias', alias,
-                                    '-storepass:env', 'CARTIGAN_STORE_PASS'], env=env, timeout=30)
+    options = ['-keystore', key, '-alias', alias, '-storepass:env', 'CARTIGAN_STORE_PASS']
+    cert = subprocess.check_output(['keytool', '-exportcert', *options], env=env, timeout=30)
     require_alpha(sha256(cert).hexdigest())
+    entry = subprocess.check_output(['keytool', '-J-Duser.language=en', '-J-Duser.country=US',
+                                     '-list', '-v', *options], env=env, timeout=30)
+    require(b'Entry type: PrivateKeyEntry' in entry, 'A public certificate alone cannot sign an update.')
+
+
+def configure_tools():
+    # Older signing machines may have SDK executables only on PATH.
+    java = os.environ.get('JAVA_HOME')
+    if not java and shutil.which('javac'):
+        java = str(Path(shutil.which('javac')).resolve().parents[1])
+    sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
+    if not sdk and shutil.which('aapt2'):
+        sdk = str(Path(shutil.which('aapt2')).resolve().parents[2])
+    paths = []
+    if java:
+        os.environ['JAVA_HOME'] = java
+        paths.append(str(Path(java) / 'bin'))
+    if sdk:
+        os.environ['ANDROID_HOME'] = sdk
+        paths.append(str(Path(sdk) / 'build-tools/35.0.0'))
+    os.environ['PATH'] = os.pathsep.join([*paths, os.environ['PATH']])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--previous', '--same-signer', type=Path, help='previous published Alpha APK')
-    parser.add_argument('--check-only', action='store_true', help='verify build, discard unsigned output')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check-only', action='store_true', help='verify build, discard unsigned output')
+    mode.add_argument('--check-key', action='store_true', help='check the local certificate offline and exit')
     args = parser.parse_args()
-    os.environ['PATH'] = os.pathsep.join([
-        str(Path(os.environ.get('JAVA_HOME', '/usr')) / 'bin'),
-        str(Path(os.environ.get('ANDROID_HOME', os.environ.get('ANDROID_SDK_ROOT', ''))) / 'build-tools/35.0.0'),
-        os.environ['PATH'],
-    ])
-    key = Path(os.environ.pop('CARTIGAN_ALPHA_KEY', '') or os.environ.pop('CARTIGAN_TEST_KEY', '')
-               or OUT / 'preview.keystore').resolve()
+    configure_tools()
+    legacy_key = os.environ.pop('CARTIGAN_TEST_KEY', '')
+    key = Path(os.environ.pop('CARTIGAN_ALPHA_KEY', '') or legacy_key or OUT / 'preview.keystore').resolve()
     alias = os.environ.pop('CARTIGAN_KEY_ALIAS', 'androiddebugkey')
     # Preserve compatibility with the original preview builder's local keystore.
     password = os.environ.pop('CARTIGAN_STORE_PASS', 'android')
@@ -115,10 +134,9 @@ def main():
     if not args.check_only:
         env = dict(os.environ, CARTIGAN_STORE_PASS=password, CARTIGAN_KEY_PASS=key_password)
         check_key(key, alias, env)
-    if 'ANDROID_HOME' not in os.environ and 'ANDROID_SDK_ROOT' in os.environ:
-        os.environ['ANDROID_HOME'] = os.environ['ANDROID_SDK_ROOT']
-    if 'JAVA_HOME' not in os.environ and shutil.which('javac'):
-        os.environ['JAVA_HOME'] = str(Path(shutil.which('javac')).resolve().parents[1])
+        if args.check_key:
+            print('The local certificate matches R352. A signed build must still pass verification.')
+            return
     OUT.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=OUT) as folder:
         tmp = Path(folder)

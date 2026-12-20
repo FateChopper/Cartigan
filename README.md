@@ -30,7 +30,7 @@ This checks the signed R352 APK from GitHub, compiles Alpha and inspects the pac
 
 ## Sign on the original build computer
 
-Only the owner of the R352 keystore can produce an installable update. Keep that file on the original computer. The default is build/preview.keystore. For a separate checkout, set CARTIGAN_ALPHA_KEY to its existing local path. The previous CARTIGAN_TEST_KEY setting also works. The release tool checks the public certificate before building and verifies the signed APK again before saving it.
+Only the owner of the R352 keystore can produce an installable update. Keep that file on the original computer. The default is build/preview.keystore. For a separate checkout, set CARTIGAN_ALPHA_KEY to its existing local path. The previous CARTIGAN_TEST_KEY setting also works. Run `bash tools/release.sh --check-key` to check a local candidate offline with only Python and a JDK. The release tool checks the public certificate before building and verifies the signed APK again before saving it.
 
 ```sh
 bash tools/release.sh

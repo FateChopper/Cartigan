@@ -116,8 +116,13 @@ public class Check {
             assets.put(apk(tag, other));
         }
         JSONObject current = info().put("tag_name", tag).put("assets", assets.put(apk(tag, name)));
+        JSONObject separate = withAsset(apk("v0.0.4-test", "Cartigan-0.0.4-Test-R355.apk"))
+            .put("tag_name", "v0.0.4-test");
+        // The separate Test release is already public and may come first.
+        add(API, 200, new JSONArray().put(separate).put(previous).toString());
+        assert latestAlpha().revision == 352;
         for (boolean newestFirst : new boolean[]{true, false}) {
-            add(API, 200, new JSONArray().put(newestFirst ? current : previous)
+            add(API, 200, new JSONArray().put(separate).put(newestFirst ? current : previous)
                 .put(newestFirst ? previous : current).toString());
             ReleaseFeed upgrade = latestAlpha();
             assert upgrade != null && upgrade.revision == 355 && upgrade.tag.equals(tag);

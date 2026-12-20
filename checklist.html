@@ -54,7 +54,7 @@ article p{overflow-wrap:anywhere}
   <path fill="#0a3844" fill-rule="evenodd" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7ZM6 22H34Q38 22 38 26V33Q38 37 34 37H6Q2 37 2 33V26Q2 22 6 22ZM12.5 26Q11 26 11 27.5V31.5Q11 33 12.5 33H27.5Q29 33 29 31.5V27.5Q29 26 27.5 26Z"/>
 </svg>
 Cartigan <small>R355 / AYN THOR</small></header>
-<h1>0.0.4 <span>Alpha · Test build</span></h1>
+<h1>0.0.4 <span>Alpha · Update candidate</span></h1>
 <p>December 20, 2026 · AYN Thor · Final alpha target R1000</p>
 <div class="overview">
  <div><small>Software checked</small><strong id="software">46 / 53</strong>
@@ -64,7 +64,7 @@ Cartigan <small>R355 / AYN THOR</small></header>
  <div><small>Open checks</small><strong id="openTotal">67</strong>
  <button id="jump">Review latest ↓</button></div>
 </div>
-<p class="scope">R355 combines the 0.0.4 changes in a separate test build. Keep your Alpha or Review installation. Earlier checkmarks record historical results. Verify the new build separately.</p>
+<p class="scope">R355 targets Alpha 0.0.3. Keep it installed. The package and updater checks passed. The original signing key and a live upgrade on the Thor are still required. Earlier checkmarks record historical results.</p>
 <nav aria-label="Recent changes"><button type="button" data-revision="350"><b>R350</b>Music</button><button type="button" data-revision="351"><b>R351</b>Controls</button><button type="button" data-revision="352"><b>R352</b>Quick panel</button><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button></nav>
 <div id="revisionNote" aria-live="polite"></div>
 <details id="timeline">
@@ -824,7 +824,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · Game notes",
   "text": "Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes.",
   "done": false,
@@ -832,7 +832,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · OLED black",
   "text": "Turn on Start in OLED black for one game. Verify a tap wakes the companion without activating an action. Let it go idle and confirm it returns to black. Check another game still uses its original style.",
   "done": false,
@@ -840,7 +840,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · Turn cartridge",
   "text": "Open details, turn a cartridge and return to the front. Try turning midway, leaving details during a turn and using reduced motion. An old tap must never launch a game.",
   "done": false,
@@ -848,7 +848,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · Peanuts game matching",
   "text": "Match a Switch game by exact base title ID. Check an untagged game, a conflicting filename and duplicate entries. A single Peanuts launch must preserve the default Switch emulator.",
   "done": false,
@@ -856,7 +856,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · Peanuts shortcuts",
   "text": "Test shortcuts from two installed builds. Remove the chosen build or revoke shortcut access before launch. Check that Cartigan stays in the library or offers the correct fallback.",
   "done": false,
@@ -864,7 +864,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · Artwork source order",
   "text": "Reorder sources, reopen Settings and switch profiles. Check that each profile keeps its ranking and unavailable providers are skipped. Check that no API key reaches the launcher page.",
   "done": false,
@@ -872,7 +872,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R355 · Combined test build",
+  "section": "R355 · Alpha update candidate",
   "title": "R355 · Pause and resume artwork searches",
   "text": "Start an artwork search and browse the library. Open a text field, pause, resume and cancel. Check the draft stays intact, progress waits for the final result and late results cannot change another profile.",
   "done": false,
@@ -914,7 +914,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Update verification",
-  "text": "Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. R353 · The available local certificate differs from R352. The review build has its own package ID. R354 · Package and signer match Review R353, version code 375. R352 is on another channel.",
+  "text": "Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. R353 · The available local certificate differs from R352. The review build has its own package ID. R354 · Package and signer match Review R353, version code 375. R352 is on another channel. R355 restores the R352 Alpha package. GitHub Actions verified versions 373 to 376 and both update clients using a simulated feed. Check the signed candidate against the R352 certificate before distribution.",
   "done": false,
   "id": "task-72",
   "scope": "acceptance"
@@ -993,7 +993,7 @@ const items=[
  }
 ], key='cartigan.review.v1', byId=id=>document.getElementById(id);
 const revisions=[
- ["R355", "Combined 0.0.4 test build with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip."],
+ ["R355", "Alpha 0.0.4 candidate with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip."],
  ["R354", "Upper-only AYN controls, browser touchpad and typing, improved setup, music previews and separate Review updates."],
  ["R353", "Five Settings pages and Find, a shorter path through setup, two revised tracks, charging feedback and fixes for typing and held volume buttons."],
  ["R352", "Quick remembers the last control in each group. Older WebViews now show the icons, spacing and selected row."],

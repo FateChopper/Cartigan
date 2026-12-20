@@ -1,6 +1,6 @@
 # Cartigan · AYN Thor release checklist
 
-**0.0.4 Alpha · R355 · Combined test build · December 20, 2026** · Next milestone **R1000 final alpha**
+**0.0.4 Alpha · R355 · Alpha update candidate · December 20, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
@@ -8,11 +8,11 @@
 | Device, service and release acceptance | 0 | 60 |
 | All checklist items | 46 | 67 |
 
-R355 combines the 0.0.4 changes in a separate test build. Keep your Alpha or Review installation. Earlier checkmarks record historical results. Verify the new build separately. The prior signing keys are unavailable for this reconstruction. Reserve 0.0.5 for the next iteration.
+R355 targets Alpha 0.0.3. Keep it installed. The package and updater checks passed. The original signing key and a live upgrade on the Thor are still required. Earlier checkmarks record historical results. Reserve 0.0.5 for the next iteration.
 
 [View the complete revision index](#revision-index) · [Check the current release](#9-current-release-acceptance)
 
-## R355 · Combined test build
+## R355 · Alpha update candidate
 
 - [ ] **R355 · Game notes.** Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes.
 - [ ] **R355 · OLED black.** Turn on Start in OLED black for one game. Verify a tap wakes the companion without activating an action. Let it go idle and confirm it returns to black. Check another game still uses its original style.
@@ -186,7 +186,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 - [ ] **Cartridge motion on the Thor.** With live scenery off and cartridge motion on, step through twelve games using both sticks, D-pad and touch. Check labels, case tilt, reflected light, manual rotation, launch and a full 18-second companion cycle. Check dim, wake, reduced motion and a stationary background.
 - [ ] **Listening session.** Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. **R353** The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.
 - [ ] **Public release.** From a signed-out browser, verify the public GitHub page, open-source license, source archive, release tag, exact asset name and checksum. Download the signed APK on the Thor and compare it with the reviewed build. Confirm no key or user files appear in the repository or archives. **R353** R353 review has no public tag. R352 is the last verified public alpha.
-- [ ] **Update verification.** Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. **R353** The available local certificate differs from R352. The review build has its own package ID. **R354** Package and signer match Review R353, version code 375. R352 is on another channel.
+- [ ] **Update verification.** Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. **R353** The available local certificate differs from R352. The review build has its own package ID. **R354** Package and signer match Review R353, version code 375. R352 is on another channel. R355 restores the R352 Alpha package. GitHub Actions verified versions 373 to 376 and both update clients using a simulated feed. Check the signed candidate against the R352 certificate before distribution.
 - [ ] **Live update on the Thor.** Try the automatic and manual paths with a real published release. Check offline behavior, no new version, interrupted download, permission refusal, cancel, retry and Android confirmation. Confirm the new version after relaunch and check the library, SD access and settings. Record the results before closing this check. **R353** Review has updates disabled. This test requires a release signed by the original publisher. **R354** Check a live upgrade only with a later build from the same signing channel.
 
 ## 10. Thor verification and future work
@@ -219,7 +219,7 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
-| R355 | Combined 0.0.4 test build with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip. |
+| R355 | Alpha 0.0.4 candidate with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip. |
 | R354 | Upper-only AYN controls, browser touchpad and typing, improved setup, music previews and separate Review updates. |
 | R353 | Five Settings pages and Find, a shorter path through setup, two revised tracks, charging feedback and fixes for typing and held volume buttons. |
 | R352 | Quick remembers the last control in each group. Older WebViews now show the icons, spacing and selected row.
