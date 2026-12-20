@@ -10,7 +10,7 @@ def section(start,end):
     return s[pos:s.index(end,pos)]
 assert 'storage.hideScanReview();' in (java/'MainActivity.java').read_text()
 assert 'indexedIds = current.romFiles.keySet();' in section('    private void publishRoms(', '    void save(String json)')
-assert 'files.put(id,uri);' in section('    private void publishRoms(', '    void save(String json)')
+assert 'files.put(id,entry);' in section('    private void publishRoms(', '    void save(String json)')
 
 preview=(java/'ScanPreview.java').read_text()
 test="""import java.util.*;

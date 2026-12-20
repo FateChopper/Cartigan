@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Prepare browser checks
+        run: python3 -m pip install --quiet playwright==1.55.0
       - name: Check launcher, game controls and native sources
         run: |
           npm ci --prefix tools
@@ -34,18 +36,31 @@ jobs:
           python3 tools/preview_rules.py --check
           python3 tests/native_check.py
           python3 tests/game_notes.py
+          python3 tests/profile_clock.py
+          python3 tests/launch_identity.py
+          python3 tests/scan_review.py
+          python3 tests/cover_index_cost.py
           python3 tests/scrape_run.py
           python3 tests/peanut_recents.py
       - name: Check upgrade protections and installer handoff
         run: |
+          node tests/updates_menu.cjs
           python3 tests/alpha_upgrade.py
+          python3 tests/alpha_updates.py
           python3 tests/update_installer.py
       - name: Verify R352 signature and compile the unsigned Alpha candidate
         run: |
           curl -fsSL --retry 3 https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/Cartigan-0.0.3-Alpha-R352.apk -o "$RUNNER_TEMP/R352.apk"
           echo "81da41ef16b07bea4a8971ad33bfb6024016378730f90a50b90fa65cd06e32e5  $RUNNER_TEMP/R352.apk" | sha256sum --check
-          bash tools/verify-preview.sh --previous "$RUNNER_TEMP/R352.apk"
+          export CHROME="$(command -v google-chrome)"
+          bash tools/verify-preview.sh --test-ui --previous "$RUNNER_TEMP/R352.apk"
           test -z "$(find build -name '*.apk' -o -name '*.keystore')"
+      - name: Exercise the lower screen at three sizes
+        if: always() && !cancelled()
+        run: |
+          export CHROME="$(command -v google-chrome)"
+          python3 tests/companion_pages.py
+          python3 tests/checklist.py
       - name: Test the R352 and current update clients against the same release feed
         if: always() && !cancelled()
         run: |

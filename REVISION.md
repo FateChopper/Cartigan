@@ -4,6 +4,12 @@ AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026
 
 **Keep Alpha 0.0.3 installed.** This candidate restores the Alpha package and update channel. The release build must pass the R352 signing check before distribution. Cartigan Test and Review are separate installations with their own data.
 
+## Updates and saved notes
+
+- **Settings → System → Software updates** shows the installed build, the most recent Alpha found on GitHub and the time of the last successful check. Test and Review downloads stay separate.
+- **Check now** lists a compatible version without starting a transfer. Use **Download update** to verify it. If Android cancels the installation, retry or remove the download. You can still enable automatic daily downloads.
+- A Switch title launched through a Peanuts shortcut or a linked file keeps the Switch title’s notebook.
+
 ## While playing
 
 - **Game notes** are available through Quick on the lower screen when a game uses the upper screen. Use the touch keyboard to add a note and tick it off when done. Each game and profile gets up to 32 entries. Android saves the notes in private app storage. Clearing app data or uninstalling Cartigan deletes them. An SD profile backup does not include them.

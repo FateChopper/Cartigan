@@ -4,9 +4,9 @@
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
-| Software changes and earlier checks | 46 | 7 |
+| Software changes and earlier checks | 49 | 7 |
 | Device, service and release acceptance | 0 | 60 |
-| All checklist items | 46 | 67 |
+| All checklist items | 49 | 67 |
 
 R355 targets Alpha 0.0.3. Keep it installed. The package and updater checks passed. The original signing key and a live upgrade on the Thor are still required. Earlier checkmarks record historical results. Reserve 0.0.5 for the next iteration.
 
@@ -14,6 +14,9 @@ R355 targets Alpha 0.0.3. Keep it installed. The package and updater checks pass
 
 ## R355 · Alpha update candidate
 
+- [x] **R355 · Compatible updates.** The update screen shows the installed version, latest published Alpha and last successful check. Host tests distinguish a separate Test release, a newer local build and failed requests.
+- [x] **R355 · Permission and installer retry.** Java fixtures cover declined permissions, duplicate results and canceled installs. Canceling revokes the previous grant. A valid download can be used again.
+- [x] **R355 · Switch game notes.** Scanner tests keep the selected Switch game as the owner of its notes when launching a Peanuts shortcut or a matching file.
 - [ ] **R355 · Game notes.** Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes.
 - [ ] **R355 · OLED black.** Turn on Start in OLED black for one game. Verify a tap wakes the companion without activating an action. Let it go idle and confirm it returns to black. Check another game still uses its original style.
 - [ ] **R355 · Turn cartridge.** Open details, turn a cartridge and return to the front. Try turning midway, leaving details during a turn and using reduced motion. An old tap must never launch a game.

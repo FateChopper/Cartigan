@@ -361,3 +361,48 @@
 }
 #sheet:not([hidden]) + #scrape-badge,#scrape-badge[hidden]{display:none}
 #sheet section[data-scrape="report"] p{white-space:pre-line}
+
+/* Keep the release channel and installed build visible above the actions. */
+#sheet > section.updates {
+  width:min(94vw,34em);
+  padding:0 1em .7em;
+  scroll-padding:.5em 0;
+}
+#sheet > section.updates > h2 {padding:.55em 0 .45em}
+#sheet .updates dl {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:.55em 1em;
+  margin:0;
+  padding:.72em .9em;
+  background:var(--bg);
+  border-radius:1em;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+#sheet .updates dt {font-size:.88em;color:var(--muted)}
+#sheet .updates dd {margin:0;font-weight:720}
+#sheet .updates dl > :last-child {
+  grid-column:1/-1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:.12em .7em;
+}
+#sheet .updates dl > :last-child dd {font-size:.88em}
+#sheet > section.updates > p {margin:.65em .2em;color:var(--ink)}
+#sheet > section.updates > button {overflow-wrap:anywhere}
+#sheet > section.updates > button[aria-disabled=true] {cursor:wait;box-shadow:none}
+#sheet .updates button[aria-disabled=true]:not(.current):not(:focus-visible) {color:var(--muted)}
+@media (max-height:440px) {
+  #sheet > section.updates {max-height:96vh;padding-bottom:.35em}
+  #sheet > section.updates > h2 {font-size:1.17em;padding:.38em 0}
+  #sheet .updates dl {padding:.42em .75em;row-gap:.28em}
+  #sheet > section.updates > p {margin:.36em .15em;font-size:.91em}
+  #sheet > section.updates > button {min-height:max(44px,2.95em);margin:.15em 0;padding:.38em .8em}
+  #sheet > section.updates > button:last-child {margin-top:.35em}
+}
+@media (max-width:355px) {
+  #sheet .updates dl {column-gap:.5em;padding-inline:.55em}
+}

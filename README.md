@@ -8,6 +8,10 @@ Cartigan is an Android launcher for the two screens of the AYN Thor. This candid
 
 **Keep [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) installed.** The separate Test and Review downloads use different app storage. This branch restores the original Alpha identity. An installable update still requires the original signing key. If Android offers to install a separate app, cancel and keep your current app and data.
 
+## Software updates
+
+In **Settings → System → Software updates**, compare the installed build with the latest published Alpha. **Check now** only checks. **Download update** verifies the APK. Choose **Install update** when ready. Android asks for confirmation. If you cancel, you can retry while the verified download remains available. Automatic downloads are optional.
+
 ## Try it
 
 - Select **Browser** on Home. Move one finger on the lower screen, tap to click and scroll with two fingers. Choose **Address** to type a URL.

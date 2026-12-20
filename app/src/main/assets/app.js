@@ -3310,32 +3310,77 @@ function syncKeyboard(){
 }
 
 
-let updateInfo={message:'Reading update preferences…',auto:true};
-function updatesMenu(row=0,query=true){
+let updateInfo={message:'Reading update preferences…'};
+function updatesMenu(action='check',query=true){
   const backToSettings=()=>settings('Software updates');
   if(!native){
     menu('Software updates',[],backToSettings,0,
       'The Android app checks for new alphas on GitHub. This browser preview stays offline.');
     return;
   }
-  const s=updateInfo,request=value=>send('updates',{value});
-  const label=s.version?(s.review?'Cartigan Review ':'Cartigan ')+s.version+' · R'+s.revision:'Cartigan alpha';
-  if(!s.version||s.supported===false||(s.review&&!s.supported)){
-    const page=menu('Software updates',[],backToSettings,0,label+' · '+s.message);
-    page.refreshUpdates=()=>updatesMenu(0,false);
-    if(query)request('state');
-    return;
+  const state=updateInfo, keys=[], rows=[];
+  const busy=state.busy||['checking','downloading','installing'].includes(state.phase);
+  const supported=state.version&&state.supported!==false&&(!state.review||state.supported);
+  const current=()=>!sheet.hidden&&sheet.children[0]===page;
+  // Reopening a cached page requests a fresh snapshot before accepting input.
+  let pending=query?'state':'';
+  function add(key,label,hint){
+    keys.push(key);
+    rows.push([label,()=>{
+      // A late tap, a repeated A or a second tap before the bridge replies
+      // must not act on an old release or start a second operation.
+      if(!current()||state!==updateInfo||paused||pending||busy)return;
+      pending=key;
+      send('updates',{value:key});
+    },hint]);
   }
-  const rows=s.ready?[
-    ['Install update',()=>request('install'),s.ready],
-    ['Remove download',()=>request('discard'),'Keep installed version']
-  ]:[[s.busy?'Checking for updates…':'Check now',()=>{if(!s.busy)request('check');},'GitHub']];
-  rows.push(['Automatic downloads',()=>request('toggle'),s.auto?'Daily':'Off']);
-  const schedule=s.review?'Home checks daily for new Review builds.':'Home checks daily. New alphas download automatically.';
-  const info=s.message+' '+(s.auto?schedule:'Automatic checks are off.');
-  const page=menu('Software updates',rows,backToSettings,Math.min(row,rows.length),label+' · '+info);
-  page.refreshUpdates=()=>updatesMenu(focus,false);
-  if(query)request('state');
+  if(supported){
+    if(state.ready){
+      add('install','Install update',state.ready);
+      add('discard','Remove download','Keep app');
+    }else{
+      add('check','Check now',state.phase==='checking'?'Checking…':'GitHub');
+      if(state.available||state.phase==='downloading'){
+        add('download','Download update',state.phase==='downloading'?'Downloading…':state.available);
+      }
+    }
+    add('toggle','Automatic downloads',state.auto?'Daily':'Off');
+  }
+  // Back is a real selection. In particular, a completed download must
+  // never transfer a held confirm button to Install or Remove.
+  const selected=keys.includes(action)?keys.indexOf(action):rows.length;
+  const message=(state.review?'Review builds only. ':'')+(state.message||'');
+  const page=menu('Software updates',rows,backToSettings,selected,message,{},true);
+  page.className='updates';
+  const status=page.querySelector('p');
+  status?.setAttribute('role','status');
+  if(state.version){
+    const summary=document.createElement('dl');
+    const version=(tag,revision)=>tag?(revision?tag+' · R'+revision:tag):'—';
+    function fact(label,value){
+      const line=document.createElement('div');
+      const term=document.createElement('dt'), detail=document.createElement('dd');
+      term.textContent=label;
+      detail.textContent=value;
+      line.append(term,detail);
+      summary.append(line);
+    }
+    fact('Installed',version(state.version,state.revision));
+    fact(state.review?'Latest Review':'Latest Alpha',version(state.latest,state.latestRevision));
+    const date=new Date(state.checked);
+    fact('Last successful check',state.checked>0&&Number.isFinite(date.getTime())?
+      date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Never');
+    page.querySelector('h2').after(summary);
+  }
+  if(busy)for(const button of buttons.slice(0,-1))button.setAttribute('aria-disabled','true');
+  highlight(selected);
+  page.refreshUpdates=()=>{
+    if(!current())return;
+    const key=keys[focus];
+    const replaced=(key==='install'||key==='discard')&&(pending===key||state.ready!==updateInfo.ready);
+    updatesMenu(!keys.length?'check':replaced||!key?'back':key,false);
+  };
+  if(query)send('updates',{value:'state'});
 }
 function settings(target,parent){
   if(parent||!target)settingsParent=parent||null;
@@ -3380,7 +3425,7 @@ function settings(target,parent){
     ['Player lounge',()=>lounge(()=>settings('Player lounge')),'Player cards'],
     ['Play journal',()=>playJournal(()=>settings('Play journal')),'Time & progress'],
 
-    ['Software updates',()=>updatesMenu(),updateInfo.ready||(updateInfo.review?'Review':'Alpha')],
+    ['Software updates',()=>updatesMenu(),updateInfo.ready||updateInfo.available||(updateInfo.review?'Review':'Alpha')],
     ['Device setup',()=>hub.setup(),'Permissions'],
     ['Android settings',()=>send('settings'),'Open Android'],
     ['Controls',help,'Button guide'],
@@ -4747,10 +4792,12 @@ window.receive=(type,data,session)=>{
       case 'scrapeRun':if(native)scrapeUpdate(data);break;
       case 'updates':{
         if(!native)break;
-        updateInfo=JSON.parse(data);
+        const state=JSON.parse(data);
+        if(!state||typeof state!=='object'||Array.isArray(state))break;
+        updateInfo=state;
         const screen=sheet.children[0];
         if(!sheet.hidden&&screen?.refreshUpdates)screen.refreshUpdates();
-        else if(updateInfo.notify&&!paused&&!insertion)say('Cartigan '+updateInfo.ready+' ready · Settings → System');
+        else if(updateInfo.notify&&updateInfo.ready&&!paused&&!insertion)say('Cartigan '+updateInfo.ready+' ready · Settings → System');
         break;
       }
       case 'quickReady':if(native)finishTop(data,true);break;

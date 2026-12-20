@@ -15,8 +15,9 @@ fixture = """
 import java.util.*;
 
 class Check {
+""" + excerpt('    private static final class IndexedRom', '    private IndexedRom indexedRom(') + """
     static class Folder extends HashSet<String> {
-        Map<String,String> romFiles;
+        Map<String,IndexedRom> romFiles;
         boolean has(String key) { return contains(key); }
     }
     static class JSONObject extends HashMap<String,Object> {
@@ -38,6 +39,7 @@ class Check {
     Set<String> indexedIds;
     Map<String,String> adjacent = new HashMap<>();
     String hash(String key) { hashes++; return key; }
+    String documentKey(String uri) { throw new AssertionError("Non-Switch title rehashed"); }
     boolean allows(String uri) { grants++; return uri.startsWith("tree:"); }
     void runOnUiThread(Runnable task) { task.run(); }
     void emit(String type, String data) {
@@ -52,7 +54,8 @@ class Check {
             JSONObject row = new JSONObject();
             String id = "rom-" + i;
             row.put("id", id);
-            row.put("path", "GB/" + id + ".gb");
+            row.put("system", i<2 ? "PS1" : "GB");
+            row.put("path", i<2 ? "PS1/" + id + ".chd" : "GB/" + id + ".gb");
             row.put("uri", i==4 ? "other:rom" : "tree:" + id);
             row.put("hasArt", true);
             switch(i) {
@@ -64,6 +67,9 @@ class Check {
             games.add(row);
         }
         publishRoms(games);
+        assert current.romFiles.get("rom-0")==current.romFiles.get("rom-1");
+        assert current.romFiles.get("rom-0").rawUri==null;
+        assert current.romFiles.get("rom-2").rawUri.equals("tree:rom-2");
         assert hashes==19999 && grants==5 : hashes + " keys and " + grants + " URI checks";
         assert adjacent.equals(Map.of("rom-0", "tree:preview"));
         assert deliveries==1 && indexedTitles==20000 && indexedIds.size()==20000;
