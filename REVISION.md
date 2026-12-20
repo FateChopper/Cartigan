@@ -9,7 +9,9 @@ This is an unsigned development checkpoint. Release and device checks remain ope
 
 ## Controls
 
-- While the AYN panel opens, directional presses move the selection once the panel appears. Pressing A early can no longer launch the app behind it.
+- Returning from a temporary loss of focus leaves Software updates usable. Cartigan refreshes the controls without retrying any download or install.
+- The AYN button ignores delayed presses and recovers when a previous release event goes missing.
+- While Quick opens on the upper display, directional presses move the selection once the panel appears. Pressing A early can no longer launch the app behind it.
 - Settings remembers the selected row in each tab even if the lower screen lacks focus.
 - The keyboard keeps its keys visible through repeated editor restarts. Held volume presses tolerate late audio feedback and ignore stale events from an earlier press.
 

@@ -65,6 +65,7 @@ final class OutsideVolume {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable timeout = this::close;
     private final long[] owned = {-1, -1, -1};
+    private final boolean[] active = new boolean[3];
     private FrameLayout panel;
     private WindowManager windows;
     private VolumeMeter meter;
@@ -104,6 +105,9 @@ final class OutsideVolume {
 
     void close() {
         main.removeCallbacks(timeout);
+        // Still consume the matching UP, but never replay a retired hold
+        // into the next overlay, even if it belongs to the other direction.
+        java.util.Arrays.fill(active, false);
         if (meter != null) meter.pause();
         try {
             if (panel != null && panel.getParent() != null) windows.removeViewImmediate(panel);
@@ -126,15 +130,19 @@ final class OutsideVolume {
         if (event.getAction() == KeyEvent.ACTION_UP || event.isCanceled()) {
             if (ours) {
                 owned[slot] = -1;
-                if (meter != null) meter.key(event);
+                if (active[slot] && meter != null) meter.key(event);
+                active[slot] = false;
             }
             return ours;
         }
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-        if (event.getRepeatCount() == 0) {
+        // A delayed DOWN must not take ownership away from a newer hold.
+        if (event.getDownTime() < owned[slot] || (ours && !active[slot])) return true;
+        if (!ours) {
+            if (event.getRepeatCount() != 0) return false;
             owned[slot] = -1;
-            ours = false;
-        } else if (!ours) return false;
+            active[slot] = false;
+        }
         if (home) return ours; // The foreground activity owns its existing local indicator.
         try {
             SharedPreferences p = prefs(service);
@@ -155,6 +163,7 @@ final class OutsideVolume {
                 return ours;
             }
             owned[slot] = event.getDownTime();
+            active[slot] = true;
             extend();
             return true;
         } catch (RuntimeException unavailable) {

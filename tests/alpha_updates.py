@@ -235,6 +235,43 @@ class Test {
         assert a.permissions==0 && a.installs==0 && notices==2;
         finish();
     }
+    void focusLoss(){
+        // The notification shade can take focus without pausing the activity.
+        // Home must receive an acknowledgement to clear the pending selection.
+        int before=events;
+        a.focus=false;
+        send("check","toggle");
+        assert events==before+2 : "unanswered command during focus loss";
+        assert flag("auto") && Clock.worker.isEmpty() && ReleaseFeed.scans==0;
+        a.focus=true;
+        Clock.drain();
+        assert events==before+2 && ReleaseFeed.scans==0 : "replayed rejected check";
+        send("check"); // A new deliberate selection works without resuming.
+        before=events;
+        send("toggle");
+        assert events==before+1 && flag("busy") && flag("auto") && Clock.worker.size()==1;
+        Clock.drain();
+        before=events;
+        a.focus=false;
+        send("download");
+        assert events==before+1 && next.downloads==0 && Clock.worker.isEmpty();
+        a.focus=true;
+        run("download");
+        assert a.ticket==355 && next.downloads==1 && notices==1;
+        before=events;
+        a.focus=false;
+        send("install","discard");
+        assert events==before+2 && a.ticket==355 && notices==1;
+        a.focus=true;
+        Clock.drain();
+        assert a.permissions==0 && a.installs==0 && a.ticket==355;
+        send("download"); // Stale tile after completion should also resolve.
+        assert events==before+3 && next.downloads==1 && a.ticket==355;
+        a.finishing=true;
+        send("install");
+        assert events==before+3 && a.permissions==0;
+        finish();
+    }
     void permission(){
         run("check"); run("download");
         assert !updates.result(88,0);
@@ -295,10 +332,10 @@ class Test {
     }
     public static void main(String[] args){
         new Test().listing(); new Test("dev.thor.cartigantest").disabled();
-        new Test().manual(); new Test().permission(); new Test().background();
+        new Test().manual(); new Test().focusLoss(); new Test().permission(); new Test().background();
         new Test().stale(false); new Test().stale(true);
         new Test("dev.thor.cartiganreview353").review();
-        System.out.println("PASS update scheduling, privacy, manual download, permission, install retry, stale results and notices");
+        System.out.println("PASS update scheduling, focus loss without replay, privacy, manual download, permission, install retry, stale results and notices");
     }
 }
 """

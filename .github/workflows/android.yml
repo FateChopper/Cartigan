@@ -46,6 +46,9 @@ jobs:
           done
           node tests/settings_navigation.cjs
           python3 tests/quick_frame.py
+          python3 tests/ayn_upper.py
+          python3 tests/quick_route.py
+          python3 tests/outside_volume.py
           node tests/updates_menu.cjs
           python3 tests/alpha_upgrade.py
           python3 tests/alpha_updates.py
@@ -84,7 +87,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: a25ee9bb8b3e7c976876ae99b52a5f5f7a7ca74f
+          ref: ba2ded21773393daa17079f71e7aa1fd7047de81
           path: build/alpha004
           persist-credentials: false
       - uses: actions/setup-java@v4

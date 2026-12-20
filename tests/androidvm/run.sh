@@ -31,6 +31,7 @@ cleanup() {
   exit "$result"
 }
 trap cleanup EXIT
+trap 'echo "Android test failed at run.sh line $LINENO" >&2' ERR
 adb start-server
 [[ -z $(adb devices | tail -n +2) ]] || { echo "Expected an empty runner"; exit 1; }
 mkdir "$ANDROID_AVD_HOME"
@@ -45,7 +46,7 @@ hw.keyboard=no
 hw.ramSize=2048
 END
 emulator -avd cartigan -port 5554 -accel on -no-window -no-snapshot -no-audio \
-  -no-boot-anim -camera-front none -camera-back none -gpu swiftshader_indirect \
+  -no-boot-anim -camera-front none -camera-back none -gpu swiftshader \
   -cores 2 -memory 2048 -no-metrics > "$lab/emulator.log" 2>&1 &
 pid=$!
 
@@ -82,8 +83,10 @@ until [[ $(device shell getprop sys.boot_completed) == 1 ]]; do
   (( SECONDS < end )) || { echo 'Boot timed out'; exit 1; }
   sleep 2
 done
-device emu avd name | grep -Fx cartigan
-[[ $(device shell getprop ro.kernel.qemu) == 1 && $(device shell getprop ro.build.version.sdk) == 35 ]]
+echo "Checking emulator identity"
+device emu avd name | tr -d '\r' | grep -Fx cartigan
+[[ $(device shell getprop ro.boot.qemu) == 1 || $(device shell getprop ro.kernel.qemu) == 1 ]]
+[[ $(device shell getprop ro.build.version.sdk) == 35 ]]
 device shell cmd connectivity airplane-mode enable
 device shell svc wifi disable
 device shell svc data disable

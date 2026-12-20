@@ -96,7 +96,7 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
         if (localRestart && hasEditor() && getCurrentInputConnection() == null) {
             // Keep the local layout through the handoff instead of shrinking
             // to one pixel. The fresh deck cannot send until active() succeeds.
-            showLocal(getSharedPreferences("cartigan_keyboard", MODE_PRIVATE));
+            attachKeys(getCurrentInputEditorInfo());
         } else if (inputViewActive) {
             restoreWhenReady(false);
         }
@@ -141,18 +141,33 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
             if (display != null && showLower(display, prefs)) return;
         }
         showLocal(prefs);
-        // During first show Android can start the input view before attaching
-        // its window to the target display. Keep local keys until verified.
-        if (prefs.getBoolean("lower", true) && getWindow().getWindow().getDecorView().getDisplay() == null) {
-            int epoch = generation;
-            root.post(() -> {
-                if (epoch != generation || !active() || lower != null) return;
+        // Android may attach the display and the connection in either order.
+        // Keep the local keys usable while waiting for both, with no forced show.
+        if (!prefs.getBoolean("lower", true) || (info.inputType & TYPE_MASK_CLASS) != TYPE_CLASS_TEXT ||
+                placementReady()) return;
+        int epoch = generation;
+        root.post(new Runnable() {
+            int delay = 32;
+            @Override public void run() {
+                if (epoch != generation || !inputViewActive || deck == null || lower != null ||
+                        !prefs.getBoolean("lower", true)) return;
+                if (!placementReady()) {
+                    if (delay <= 512) {
+                        root.postDelayed(this, delay);
+                        delay *= 2;
+                    }
+                    return;
+                }
                 Display destination = trustedLower(getCurrentInputEditorInfo());
                 if (destination == null) return;
                 detachKeys();
                 if (!showLower(destination, prefs)) showLocal(prefs);
-            });
-        }
+            }
+        });
+    }
+
+    private boolean placementReady() {
+        return active() && getWindow().getWindow().getDecorView().getDisplay() != null;
     }
 
     private KeyDeck keys(android.content.Context context, SharedPreferences prefs) {

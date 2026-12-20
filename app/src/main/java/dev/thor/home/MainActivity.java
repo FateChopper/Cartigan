@@ -1555,8 +1555,23 @@ public final class MainActivity extends Activity {
         if(aynPanel!=null){
             if(!ownsAynPanel())closeAynPanel();
             else aynPanel.input(key);
-        }else if("quick".equals(key))toggleAynPanel();
-        else emit("input",key);
+        }else if("quick".equals(key)){
+            toggleAynPanel();
+        }else{
+            // quickReady attaches the panel before its first frame is visible.
+            // Keep navigation and cancel, but never activate a hidden tile or Home.
+            if(!"mappingChanged".equals(key)){
+                if(quickDraining)return;
+                if(quickOpen && (web==null || web.getVisibility()!=View.VISIBLE)){
+                    switch(key){
+                        case "up": case "down": case "left": case "right":
+                        case "l": case "r": case "b": break;
+                        default: return;
+                    }
+                }
+            }
+            emit("input",key);
+        }
     }
 
     private long nativeAynSince=-1;
