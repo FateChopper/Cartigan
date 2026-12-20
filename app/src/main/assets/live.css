@@ -1,0 +1,137 @@
+/* Preserve the original artwork when animation is switched off. */
+#tb-sky {overflow:hidden;pointer-events:none}
+#tb-sky[hidden],#tb-sky .live-scene {display:none}
+#tb-sky[data-moving=no] svg *,html[data-read-still] #tb-sky svg * {animation:none!important}
+#tb-sky.live-paused svg *{animation-play-state:paused!important}
+#tb-sky:has(~.showcase[data-insertion]) svg * {animation-play-state:paused!important}
+@media (prefers-reduced-motion:no-preference) {
+  html #tb-sky[data-moving=yes] .live-scene {display:inline}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-crest {animation:liveFlow 10s linear infinite}
+  html #tb-sky[data-moving=yes] svg .live-foam {animation:liveFlow 14s linear -5s infinite reverse}
+  html #tb-sky[data-moving=yes] svg .live-aurora {animation:liveSwell 5s ease-in-out -2.4s infinite alternate}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-sun {animation:liveSwell 6s ease-in-out -4s infinite alternate-reverse}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg :is(.mw-near,.tb-float,.live-hover) {animation:liveHover 7.8s ease-in-out -1.8s infinite alternate}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .mw-far {animation:liveHover 9.6s ease-in-out -3s infinite alternate-reverse}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-ribbon {animation:liveRibbon 3.8s ease-in-out -3.1s infinite alternate}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg :is(.tb-cloud:not(.tb-train),.live-breeze) {animation:liveWind 7s ease-in-out -6s infinite alternate}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-breeze {animation-direction:alternate-reverse;animation-duration:8.5s}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg :is(.live-glint,.tb-twinkle) {animation:liveGlint 2.7s ease-in-out -.7s infinite alternate}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-current {animation:liveRipple 2.4s ease-in-out -2s infinite alternate}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg :is(.live-petals,.live-snow) {animation:liveFall 6.3s ease-in-out -3s infinite}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-bubbles {animation:liveRise 7.4s ease-in-out -4s infinite}
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .live-pulse {animation:liveCircuit 4s ease-in-out -3s infinite}
+  html[data-screen=lower] #tb-sky .live-scene {opacity:.91}
+  html[data-shapes=Off] #tb-sky .live-glint {display:none;animation:none!important}
+}
+@keyframes liveFlow {
+  from {transform:translateX(0)}
+  to {transform:translateX(1440px)}
+}
+@keyframes liveSwell {
+  from {transform:translate(-162px,-65px);opacity:.53}
+  to {transform:translate(162px,65px);opacity:1}
+}
+@keyframes liveHover {
+  0%,100% {transform:translate(-27px,-16px)}
+  25% {transform:translate(4px,-62px)}
+  50% {transform:translate(34px,0)}
+  75% {transform:translate(-2px,61px)}
+}
+@keyframes liveRibbon {
+  from {transform:translate(-17px,19px)}
+  to {transform:translate(17px,-19px)}
+}
+@keyframes liveWind {
+  from {transform:translateX(-140px)}
+  to {transform:translateX(136px)}
+}
+@keyframes liveGlint {
+  from {transform:translate(-31px,24px);opacity:.17}
+  to {transform:translate(28px,-39px);opacity:1}
+}
+@keyframes liveRipple {
+  from {transform:translate(-77px,8px);opacity:.42}
+  to {transform:translate(73px,-14px);opacity:1}
+}
+
+@keyframes liveFall {
+  0% {transform:translate(-73px,-143px);opacity:0}
+  22% {opacity:.82}
+  54% {transform:translate(26px,22px);opacity:1}
+  76% {opacity:.77}
+  100% {transform:translate(-16px,202px);opacity:0}
+}
+@keyframes liveRise {
+  0% {transform:translate(-24px,175px);opacity:0}
+  23% {opacity:.85}
+  60% {transform:translate(28px,-59px);opacity:1}
+  100% {transform:translate(-4px,-238px);opacity:0}
+}
+@keyframes liveCircuit {
+  0% {transform:translateY(107px);opacity:0}
+  35%,67% {opacity:.89}
+  100% {transform:translateY(-104px);opacity:0}
+}
+/* User photos retain the original crop and dimming. Only light moves. */
+@media (prefers-reduced-motion:no-preference) {
+  #tb-sky[data-moving=yes] .live-photo {
+    pointer-events:none;position:absolute;inset:-16%;
+    background:
+      radial-gradient(ellipse 29% 42% at 12% 76%,#acfff66b,transparent 99%),
+      radial-gradient(ellipse 32% 43% at 88% 21%,#fff3be70,transparent 99%);
+    animation:livePhoto 4.6s ease-in-out -4s infinite alternate;
+  }
+}
+#tb-sky.live-paused .live-photo{animation-play-state:paused!important}
+#tb-sky:has(~.showcase[data-insertion]) .live-photo{animation-play-state:paused!important}
+@keyframes livePhoto {
+  from {transform:translate(-11%,10%);opacity:.35}
+  to {transform:translate(11%,-10%);opacity:.85}
+}
+
+/* Only the wallpaper's SVG decorations float. No focus or touch targets. */
+@media(prefers-reduced-motion:no-preference) {
+  #tb-sky[data-moving=yes] .live-icon {
+    transform-origin:0 0;
+    animation:iconBob var(--period) ease-in-out var(--offset) infinite var(--way);
+  }
+  html[data-screen=lower] #tb-sky .live-icon {animation-name:iconBobCompact}
+  html[data-shapes=Soft] #tb-sky svg[data-mint] :is(.mw-near,.mw-far) {opacity:.91}
+}
+html[data-shapes=Off] #tb-sky .live-icon, #tb-sky .live-icon[data-quiet] {display:none;animation:none!important}
+#tb-sky .live-photo-icons {position:absolute;inset:0;pointer-events:none}
+@keyframes iconBob {
+  0%,100% {transform:translate(-29px,3px) rotate(-10deg)}
+  24% {transform:translate(6px,-64px) rotate(7deg)}
+  52% {transform:translate(37px,-7px) rotate(13deg)}
+  78% {transform:translate(-2px,55px) rotate(-4deg)}
+}
+@keyframes iconBobCompact {
+  0%,100% {transform:translate(-20px,2px) rotate(-11deg)}
+  24% {transform:translate(6px,-46px) rotate(8deg)}
+  52% {transform:translate(24px,-7px) rotate(14deg)}
+  78% {transform:translate(-2px,47px) rotate(-3deg)}
+}
+#tb-sky[data-moving=no] .live-photo-icons {display:none}
+@media(prefers-reduced-motion:reduce) {#tb-sky .live-photo-icons {display:none}}
+/* Keep the shared parallax plane gentle behind each icon's own trajectory. */
+@media(prefers-reduced-motion:no-preference) {
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg :is(.mw-near,.mw-far) {
+    animation-name:iconPlane;
+    animation-duration:11.5s;
+  }
+  html body #tb-sky[data-moving=yes]:not([hidden]) svg .mw-far {animation-duration:14s}
+}
+@keyframes iconPlane {
+  from {transform:translate(-11px,-19px)}
+  to {transform:translate(13px,21px)}
+}
+
+/* A wallpaper can be paired with a theme of the opposite tone. Use
+   contrasting text only for labels drawn directly over the glass sky. */
+html[data-wallpaper="Moonlit Glass"] .showcase {--caption-ink:white;--caption-paper:#080f2e}
+html[data-wallpaper="Moonlit Glass"] #home .ld .ld-grid[data-rows] button:not(.chosen) .ld-caption {
+  color:#f8f9ff;text-shadow:0 1px 2px #091533;
+}
+html[data-wallpaper="Pocket Glass"][data-tone=dark] .showcase {--caption-ink:#0a2228;--caption-paper:#faffff}
+html[data-wallpaper="Pocket Glass"][data-tone=dark] #home .ld .ld-grid[data-rows] button:not(.chosen) .ld-caption {color:#103b3a}

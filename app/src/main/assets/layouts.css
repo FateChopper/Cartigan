@@ -1,0 +1,59 @@
+#sheet > section.ls-slots,
+#sheet > section.ls-details {
+  width:min(96vw,34em);
+  max-height:96vh;
+  padding:0 1em .7em;
+}
+#sheet .ls-details p {
+  white-space:pre-line;
+  line-height:1.65;
+  font-variant-numeric:tabular-nums;
+}
+#sheet .ls-slots button[data-slot] {
+  justify-content:flex-start;
+  min-height:max(44px,3.55em);
+  gap:.55em;
+}
+#sheet .ls-slots button[data-slot]::before {
+  content:attr(data-slot);
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:1.9em;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:var(--panel);
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+#sheet .ls-slots button[data-slot].current::before {
+  background:var(--accent);
+  color:var(--accent-ink);
+}
+#sheet .ls-slots [data-slot] > span {flex:1}
+#sheet .ls-slots [data-slot] > small {flex:none;font-size:.78em}
+.ls-pair {display:flex;gap:.26em;flex:none}
+.ls-pair > i {
+  display:grid;
+  gap:1px;
+  width:2.15em;
+  height:1.66em;
+  padding:.19em;
+  background:var(--panel);
+  border-radius:.28em;
+  border:1px solid var(--keyline,#64837d66);
+}
+.ls-pair > i:last-child {width:2.72em}
+.ls-pair i i {background:var(--accent);border-radius:.08em}
+.ls-pair .ls-strip i:nth-child(odd) {transform:scaleY(.64);opacity:.55}
+@media(max-height:340px), (max-width:340px) {
+  #sheet > section.ls-slots {padding:0 .65em .36em}
+  #sheet .ls-slots h2 {padding:.43em 0}
+  #sheet .ls-slots button, #sheet .ls-slots button[data-slot] {
+    min-height:42px;
+    margin:.12em 0;
+    padding:.32em .47em;
+    gap:.37em;
+  }
+  .ls-pair {font-size:.87em}
+}

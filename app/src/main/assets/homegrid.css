@@ -1,0 +1,247 @@
+/* Paired library. Let the original icon sheets, wallpaper and shortcut
+   finishes supply the color. Keep the tray clear of native edge targets. */
+#home > .ld-dual:not(.ld-tv) {
+  --face:clamp(29px,8.5vmin,70px);
+  --rim-light:inset 0 1px 0 #fff9;
+  --rim-depth:0 1px 0 #244c5b26,0 2px 5px #1b44551a;
+}
+html[data-tone=dark] #home > .ld-dual {
+  --rim-light:inset 0 1px 0 #ffffff20;
+  --rim-depth:0 1px 0 #07131d77,0 2px 5px #07131d59;
+}
+
+/* Budget icon, breathing room and label together. A tall display can
+   separate the two rows without spreading the folders to opposite ends. */
+#home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] {
+  --cursor:var(--accent);
+  --row-ratio:1.32;
+  --caption:clamp(9px,min(calc(var(--pitch-x)*.161),calc(var(--pitch-y)*.129)),46px);
+  --file:min(calc(var(--pitch-x)*.838),calc((var(--pitch-y) - var(--caption)*1.48)*.88));
+  --gap:calc(var(--file)*.128);
+}
+html #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .ld-folder .ld-caption {
+  letter-spacing:-.025em;
+  font-weight:760;
+  line-height:1.16;
+  padding:.13em .20em;
+  max-width:99%;
+  border-radius:1em;
+}
+html:not([data-wallpaper=Custom]) #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .ld-folder.chosen .ld-caption {
+  color:var(--accent-ink);
+  background:var(--cursor);
+  box-shadow:var(--rim-light),0 1px 2px #0a354d28;
+  font-weight:800;
+  min-width:74%;
+}
+html:not([data-read-ring]) #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .chosen .ld-file::before {
+  inset:-6.5% -5%;
+  border-width:clamp(2px,.34em,9px);
+  border-radius:1.24em;
+  -webkit-mask:linear-gradient(90deg,#000 23%,transparent 23% 77%,#000 77%),
+               linear-gradient(#000 26%,transparent 26% 74%,#000 74%);
+  -webkit-mask-composite:source-in;
+  mask-composite:intersect;
+}
+html:not([data-read-ring]) #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .chosen .ld-file::after {
+  inset:-6.5% -5%;
+  border-radius:1.24em;
+  border:0;
+  box-shadow:0 0 0 .13em var(--panel),inset 0 0 0 .12em var(--panel);
+  opacity:.87;
+}
+@supports (color:color-mix(in srgb,red,white)) {
+  html:not([data-read-ring]) #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .chosen .ld-file::after {
+    box-shadow:inset 0 0 0 .12em color-mix(in srgb,var(--cursor) 36%,var(--panel)),
+               0 0 0 .12em var(--panel),0 .17em .8em color-mix(in srgb,var(--cursor) 28%,transparent);
+  }
+}
+@media(max-aspect-ratio:9/10) {
+  #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] {
+    --row-ratio:1.6;
+    --gap:calc(var(--file)*.14);
+  }
+}
+@media(min-aspect-ratio:3/2) {
+  #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-cols="3"] {
+    width:min(100%,130vh);
+    justify-self:center;
+  }
+}
+
+/* Give the edge controls a common visual weight with the shortcut bar.
+   The larger, transparent touch targets remain unchanged. */
+html[data-clean] #home .ld-dual:not(.ld-tv) .ld-tools button.ld-tool:is(.nw,.ne,.sw,.se,.east,.west) {
+  --plate:var(--face);
+}
+#home .ld-dual:not(.ld-tv) .ld-tools button.ld-tool:not(:active,:focus-visible)::before {
+  opacity:.94;
+  box-shadow:var(--rim-light),var(--rim-depth),0 0 0 1px var(--keyline);
+}
+#home .ld-dual:not(.ld-tv) .ld-tool:is(.east,.west)::before {
+  height:calc(var(--face)*1.14);
+  width:calc(var(--face)*.72);
+  border-radius:100vmax;
+}
+#home .ld-dual:not(.ld-tv) .ld-tool:is(.east,.west):not(:active,:focus-visible) svg {
+  color:var(--accent);
+  stroke-width:2.85;
+}
+#home .ld-dual.ld-folders:not(.ld-tv) .home-ribbon[data-spacing=Balanced]:not(:focus-within,[data-dock-focus]) {
+  --rib-width:min(var(--rib-limit),calc(var(--rib-size)*1.22));
+}
+#home .ld-dual.ld-folders:not(.ld-tv) .home-ribbon[data-size=Standard]:not(:focus-within,[data-dock-focus]) {
+  --rib-glyph:.458;
+}
+#home .ld-dual.ld-folders:not(.ld-tv) .folder-pages {
+  position:relative;
+  isolation:isolate;
+  align-items:center;
+}
+#home .ld-dual.ld-folders:not(.ld-tv) .folder-pages::before {
+  content:"";
+  position:absolute;
+  inset:23% 0;
+  z-index:-1;
+  border-radius:100vmax;
+  background:var(--panel);
+  box-shadow:var(--rim-light),var(--rim-depth),0 0 0 1px var(--keyline);
+  opacity:.86;
+}
+#home .ld-dual.ld-folders:not(.ld-tv) .folder-pages button::before {
+  width:21%;
+  height:21%;
+}
+#home .ld-dual.ld-folders:not(.ld-tv) .folder-pages [aria-current]::before {
+  width:57%;
+  box-shadow:none;
+}
+
+/* Keep the four shortcuts centered between the upper controls even when
+   controller focus expands a key. The 48px touch areas never shrink. */
+#home .ld-dual.has-ribbon:not(.ld-tv) .ld-tool:is(.nw,.ne) {
+  top:max(0px,calc(var(--rib-top) + (var(--rib-size) - var(--tap)) * .5));
+}
+html:not([data-wallpaper=Custom]) #home[data-dock-active] .ld.ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .ld-folder.chosen .ld-caption {
+  background:none;box-shadow:none;color:var(--ink);
+}
+
+/* A compact corner glyph and a touchable edge are independent measurements. */
+#home .ld-dual:not(.ld-tv) .ld-tool:is(.nw,.ne,.sw,.se) svg {
+  max-width:clamp(16px,4.1vmin,36px);
+  max-height:clamp(16px,4.1vmin,36px);
+}
+html:is([data-wallpaper="Mint Waves"],[data-wallpaper="Night Glass"]) #home > .ld-dual.ld-folders:not(.ld-tv)::before {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  inset:69% 0 0;
+  background:radial-gradient(ellipse 63% 34% at 50% 46%,var(--bg) 40%,transparent);
+}
+/* Keep the selected tag readable on full and empty pockets alike. */
+html #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .ld-folder.chosen .ld-caption {
+  padding-inline:.44em;
+}
+/* The lower grid and the lifted copy use the same seams, tab and stamp.
+   Keep the hit box stationary when a cover rises into focus. */
+html[data-folder-finish=Classic] #home .ld.ld-dual .ld-tray.ld-grid .ld-folder,
+html[data-folder-finish=Classic] #home .flight-pocket {
+  --lip-light:#ffffffb0;
+  --fold:#112a4433;
+}
+html[data-folder-finish=Classic] #home :is(.ld .ld-tray.ld-grid .ld-folder,.flight-pocket) .ld-back {
+  inset:10% 3% 4%;
+  border-radius:.8em .88em 1em 1em;
+  background:linear-gradient(#ffffff46,#0001 13%,#071a3944 57%),var(--tint);
+  box-shadow:inset 0 .12em .06em #fffa,inset 0 0 0 .07em #0a254438;
+}
+html[data-folder-finish=Classic] #home :is(.ld .ld-tray.ld-grid .ld-folder,.flight-pocket) .ld-back::before {
+  top:-10%;left:0;height:23%;width:42%;transform:none;
+  border-radius:.68em 1.2em 0 0;
+  background:linear-gradient(#fff5,transparent),var(--tint);
+  box-shadow:inset 0 .12em .06em #fffa;
+}
+html[data-folder-finish=Classic] #home :is(.ld .ld-tray.ld-grid .ld-folder,.flight-pocket) .ld-samples i {
+  width:41%;top:6%;border-radius:.58em;
+  box-shadow:0 .12em .25em #10223b4d,0 0 0 .065em #11345320;
+}
+html[data-folder-finish=Classic] #home .ld.ld-dual .ld-tray.ld-grid .ld-folder .ld-pocket,
+html[data-folder-finish=Classic] #home .flight-pocket .ld-pocket {
+  inset:43% 0 0; padding:0 .84em;
+  border-radius:.68em .68em 1.16em 1.16em;
+  background:linear-gradient(174deg,#ffffff33,transparent 36%,#061e4526 95%),
+             linear-gradient(#fff3,#fff1 46%,transparent 47%),var(--tint);
+  box-shadow:inset 0 .15em .08em #fff9,inset 0 -.21em .18em #10254138,
+             inset 0 0 0 .085em #12273e2b,0 .16em .06em #13264447,0 .36em .36em #0426401c;
+}
+html[data-folder-finish=Classic] #home .ld.ld-dual .ld-tray.ld-grid .ld-folder .ld-pocket::before,
+html[data-folder-finish=Classic] #home .flight-pocket .ld-pocket::before {
+  inset:.27em .26em .36em;height:auto;width:auto;display:block;border-radius:.46em .46em .92em .92em;
+  background:none;box-shadow:0 .07em 0 #fff6,inset 0 .08em 0 #11233033;
+}
+html[data-folder-finish=Classic] #home .ld.ld-dual .ld-tray.ld-grid .ld-folder .ld-pocket .ld-badge {
+  width:2.48em;height:2.48em;
+}
+html[data-folder-finish=Classic] #home .ld.ld-dual .ld-tray.ld-grid .ld-folder .ld-pocket b{
+  display:grid;place-items:center;min-width:1.56em;min-height:1.45em;
+  padding:.04em .36em;font-size:1.38em;line-height:1.1;
+  color:white;background:#041e43a6;box-shadow:inset 0 .10em .12em #09264945,0 .085em #fff6;
+  font-variant-numeric:tabular-nums;
+}
+html[data-counts=no] #home .ld.ld-dual .ld-tray.ld-grid .ld-folder .ld-pocket b { display:none }
+/* Twelve slots fit the lower 31:27 display without changing saved grids. */
+#home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-cols="4"][data-rows="3"]{
+  --caption:clamp(9px,min(calc(var(--pitch-x)*.191),calc(var(--pitch-y)*.15)),44px);
+  --file:min(calc(var(--pitch-x)*.806),calc((var(--pitch-y) - var(--caption)*1.6)*.894));
+  --gap:calc(var(--file)*.115);
+}
+html #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-cols="4"][data-rows="3"] .ld-folder .ld-caption {
+  letter-spacing:-.034em;max-width:100%;padding:.13em .08em;line-height:1.15;
+}
+html:not([data-read-ring]) #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .chosen .ld-file::before {
+  border-width:clamp(2px,.3em,7px);border-radius:1.26em;
+  inset:-6% -5%;
+}
+html:not([data-read-ring]) #home .ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .chosen .ld-file::after {
+  inset:-6% -5%;border-radius:1.26em;
+  box-shadow:inset 0 0 0 .105em var(--cursor),0 0 0 .13em var(--panel);
+  opacity:.5;
+}
+
+html:not([data-wallpaper=Custom]) #home .ld.ld-dual.ld-folders:not(.ld-tv) .ld-grid[data-rows] .ld-folder.chosen .ld-caption{
+  padding-inline:min(.32em,1cqw);min-width:65%;max-width:100%;border-radius:.55em;
+  letter-spacing:-.028em;box-shadow:0 .12em .32em #0a353c20;
+}
+
+html:is([data-edition=mint],[data-wallpaper="Mint Waves"],[data-wallpaper="Night Glass"]) #home .ld-dual .home-ribbon[data-material=Theme][data-shape=Rail] {
+  --dock-shadow:inset 0 1px 0 #ffffff80,0 .15em .52em #16435a1f;
+  --dock-cut:24%;--dock-radius:1.45em;--dock-finish:linear-gradient(170deg,#ffffff30,transparent 66%);
+}
+#home .ld-dual .home-ribbon[data-shape=Rail][data-tint=Jewel] button:not([data-dock-key]) svg{
+  stroke-width:2.1;
+}
+@supports (background:color-mix(in srgb,red,blue)){
+ #home .ld-dual .home-ribbon[data-shape=Rail][data-tint=Jewel] button:not([data-dock-key],:focus,:active)::before{
+   inset:50% auto auto 50%;width:min(84%,calc(var(--rib-size)*.67));height:67%;
+   transform:translate(-50%,-50%);border-radius:31%;
+   background:color-mix(in srgb,var(--tile) 12%,transparent);opacity:1;
+   box-shadow:inset 0 1px 1px #10253813,0 1px 0 #ffffff29;
+ }
+}
+
+#home .ld-dual.ld-folders .ld-grid button.connect-library {
+  grid-area:3 / 1 / 4 / -1;
+  justify-self:center;align-self:center;
+  display:flex;flex-direction:row;align-items:center;
+  justify-content:space-between;text-align:left;
+  min-height:0;width:86%;height:76%;max-height:6em;
+  line-height:1.18;font-size:3.8vmin;color:var(--ink);
+  padding:0 1em;border-radius:1.15em;background:var(--panel);
+  box-shadow:inset 0 0 0 1px var(--keyline),0 .18em .3em #17345216;
+}
+#home .connect-library span{flex:1;min-width:0;margin:0 .84em}
+#home .connect-library strong,#home .connect-library small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#home .connect-library small{font-size:.83em;color:var(--muted);margin-top:.19em}
+#home .connect-library svg{flex:none;width:1.23em;height:1.23em}
+#home .connect-library svg:first-child{width:2.28em;height:2.28em;box-sizing:border-box;padding:.42em;background:var(--accent);color:var(--accent-ink);border-radius:.74em}
+#home .connect-library:focus-visible{outline:.18em solid var(--accent)}

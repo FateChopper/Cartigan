@@ -1,0 +1,154 @@
+/* Only one category participates in layout, focus and hit testing. */
+html #sheet > section.preferences.with-tabs {
+  --title-height:3.65em;
+  --strip-height:3.1em;
+  position:relative;
+  width:94vw;
+  max-width:46em;
+  height:95vh;
+  max-height:40em;
+  padding:0 1.2em .7em;
+  scroll-padding-block:calc(var(--title-height) + var(--strip-height) + .55em) .55em;
+  overflow-anchor:none;
+}
+#sheet > section.preferences.with-tabs > [hidden] {display:none!important}
+.settings-header {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto auto;
+  grid-template-rows:var(--title-height) var(--strip-height);
+  align-items:center;
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:var(--panel);
+  box-shadow:0 .29em 0 var(--panel);
+}
+#sheet .settings-header h2 {
+  margin:0;
+  padding:0;
+  font-size:1.4em;
+  line-height:1.1;
+  color:var(--ink);
+}
+#sheet .settings-header h2::after {content:none}
+#sheet .settings-header button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:auto;
+  margin:0;
+  padding:0 .25em;
+  min-height:0;
+  height:100%;
+  border:0;
+  box-shadow:none;
+  border-radius:.8em;
+  background:transparent;
+  color:var(--ink);
+  font-size:.96em;
+  font-weight:750;
+  letter-spacing:-.015em;
+  white-space:nowrap;
+}
+#sheet .settings-header > button {
+  padding:0 .5em;
+  gap:.42em;
+}
+#sheet .settings-header > button::before {
+  content:attr(data-key);
+  background:var(--ink);
+  color:var(--panel);
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  width:1.56em;
+  height:1.56em;
+  font-size:.89em;
+}
+.settings-header nav {
+  display:grid;
+  grid-column:1/-1;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  align-self:stretch;
+  border-radius:1em;
+  padding:.2em;
+  background:var(--key-face,var(--bg));
+  box-shadow:inset 0 0 0 1px var(--key-edge,#77929747);
+}
+#sheet .settings-header nav svg {
+  width:1.18em;
+  height:1.18em;
+  margin-right:.45em;
+  stroke:currentColor;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  fill:none;
+}
+#sheet .settings-header button:hover {background:var(--key-depth)}
+#sheet .settings-header button[aria-current=location] {
+  background:var(--ink);
+  color:var(--panel);
+  box-shadow:0 .14em .26em var(--key-depth);
+}
+#sheet .settings-header button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+html #sheet > section.preferences.with-tabs > h3 {
+  margin:.82em .25em .52em;
+  font-size:.95em;
+  font-weight:750;
+  letter-spacing:.01em;
+}
+html #sheet > section.preferences.with-tabs.toolbar-focus > button.current {
+  outline:none;
+  color:var(--ink);
+  background:var(--key-face);
+  border-color:var(--key-edge);
+  box-shadow:none;
+}
+@media(max-width:610px),(max-aspect-ratio:1/1) {
+  #sheet .settings-header nav svg {display:none}
+}
+@media(max-width:520px),(max-height:380px){
+  html #sheet > section.preferences.with-tabs {
+    width:100%;
+    height:100%;
+    max-height:100%;
+    max-width:none;
+    border:0;
+    padding-inline:.85em;
+    border-radius:0;
+    box-shadow:none;
+    --title-height:44px;
+    --strip-height:43px;
+  }
+  #sheet .settings-header > button {padding:0 .34em}
+}
+@media(max-width:390px),(max-height:300px) {
+  html #sheet > section.preferences.with-tabs {
+    --title-height:35px;
+    --strip-height:35px;
+    padding-inline:.6em;
+  }
+  #sheet .settings-header h2 {font-size:1.14em}
+  #sheet .settings-header button {font-size:.87em}
+  #sheet .settings-header > button {padding:0 .25em;gap:.25em}
+}
+@media(max-width:300px){
+  #sheet .settings-header h2::before {display:none}
+  #sheet .settings-header button {font-size:10px;padding:0}
+}
+
+/* Keep the result and last row of keys visible in compact landscape. */
+#sheet > section.tk-board.settings-find #tk-description {
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-weight:700;
+}
+@media(max-height:290px) {
+  html #sheet > section.tk-board.tk-help.settings-find:not(.cq-keys) {
+    --tk-key:9.7vh;
+    --tk-gap:2px;
+    padding-block:3px;
+  }
+}

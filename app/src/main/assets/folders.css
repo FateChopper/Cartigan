@@ -1,0 +1,27 @@
+/* Miniature console stamps use the pocket's own color in the cutouts. */
+.ld-folder .ld-pocket .ld-badge svg[data-pocket]{
+  color:#fff;
+  overflow:visible;
+  pointer-events:none;
+}
+html #home .ld .ld-tray .ld-folder .ld-pocket .ld-badge svg[data-pocket]{
+  filter:none;
+}
+.ld-folder .ld-badge :is([data-pocket=ds],[data-pocket=gb]){
+  transform:scale(.94);
+}
+.ld-folder .ld-badge :is([data-pocket=switch],[data-pocket=gba]){
+  transform:scale(1.09);
+}
+.ld-folder .ld-samples i.ld-media-print{
+  background:#fcfcfb;
+  pointer-events:none;
+}
+#home .ld-tray .ld-folder .ld-samples i.ld-media-print:first-child{
+  transform:translate(-49%,14%) rotate(-13deg);
+}
+#home .ld-tray .ld-folder .ld-samples i.ld-media-print:last-child{
+  transform:translate(52%,11%) rotate(11deg);
+}
+
+.ld-samples i:first-child:nth-last-child(2){z-index:1}

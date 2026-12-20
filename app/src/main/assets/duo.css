@@ -1,0 +1,25 @@
+dialog.duo{--glow:#79ecd9;box-sizing:border-box;width:100vw;max-width:none;height:100dvh;max-height:none;padding:0;border:0;color:#f3fcff;background:radial-gradient(ellipse at 18% 4%,#213e59,transparent 60%),#081224;font-size:clamp(13px,1.55vw,22px)}
+.duo *{box-sizing:border-box;min-width:0}
+.duo [hidden]{display:none!important}
+.duo-frame{height:100%;padding:3vmin;display:grid;grid-template-columns:1.55fr 1fr;gap:2.5vmin;align-items:center}
+.duo-top,.duo-bottom{border:1px solid #b5ebff36;border-radius:1.45em;box-shadow:0 1em 3em #0006,inset 0 1px #b5ebff26;overflow:hidden;max-height:94dvh}
+.duo-top{aspect-ratio:16/9;background:radial-gradient(ellipse,#304760,#060c19);position:relative;width:100%}
+.duo-top img,.duo-top video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.duo-bottom{display:flex;flex-direction:column;gap:.65em;background:linear-gradient(145deg,#223956,#0d1a2c);padding:1.2em}
+.duo-bar{display:flex;align-items:center;justify-content:space-between;gap:.4em}
+.duo strong{letter-spacing:.08em;text-transform:uppercase;color:var(--glow);font-size:.78em}
+.duo h2{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.45em}
+.duo-info{color:#bacbe4;font-size:.88em}
+.duo input{accent-color:var(--glow);width:100%;margin:0}
+.duo button{border:1px solid #cde7ff26;background:#cde7ff0f;color:inherit;padding:.72em .8em;border-radius:1.4em;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;font-size:.88em}
+.duo button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.duo button:hover,.duo button[aria-pressed=true]{color:var(--glow);background:#79ecd91f}
+.duo .duo-bar button:nth-child(2):not(:last-child){background:var(--glow);color:#092b38;flex:1}
+.duo-list{display:grid;gap:.24em;overflow:auto;max-height:24vh;min-height:2.65em}
+.duo-list button{border-radius:.7em;text-align:left}
+@media(max-aspect-ratio:1/1){
+.duo-frame{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+.duo-top{max-height:100%}
+.duo-bottom{max-height:57dvh}
+}
+@media(max-height:430px){.duo-bottom{gap:.32em;padding:.75em}.duo-list{max-height:14vh}.duo button{padding:.55em}}

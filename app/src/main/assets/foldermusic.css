@@ -1,0 +1,47 @@
+#sheet > section.fmusic:not(.cq) {
+  display:grid;grid-template-columns:minmax(0,37fr) minmax(0,63fr);grid-template-rows:auto minmax(0,1fr);
+  width:min(98vw,42em);height:min(94vh,26em);max-height:100vh;
+  gap:.68em;padding:.85em;font-size:clamp(12px,min(3.5vw,3.9vh),26px);
+  background:radial-gradient(ellipse at 0 110%,#42c9a927,transparent 65%),var(--panel);
+}
+#sheet .fmusic .fm-head {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+#sheet .fmusic .fm-head h2 {padding:0;background:none;letter-spacing:-.035em}
+#sheet .fmusic .fm-head h2::before,#sheet .fmusic .fm-head h2::after {display:none}
+#sheet .fmusic button {min-height:3em;gap:.35em;margin:0;padding:.48em .7em;box-shadow:none}
+#sheet .fmusic .fm-head button {min-height:2.7em;width:auto;border-radius:2em}
+#sheet .fmusic .fm-list {
+  min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:var(--muted) transparent;scroll-padding-block:.25em;padding:.27em;
+}
+#sheet .fmusic .fm-list button {margin-bottom:.22em;border-radius:.9em}
+#sheet .fmusic .fm-list button:not(.current):not(:focus-visible) {background:none;border-color:transparent}
+#sheet .fmusic .fm-list button small {font-size:1em;padding:0;background:none;border:0;color:inherit}
+.fmusic .fm-card {
+  min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;gap:.65em;padding:.55em;border-radius:1.1em;
+  background:linear-gradient(155deg,#0f756f,#183251 86%);color:#fff;
+}
+.fmusic .fm-label,.fmusic .fm-state {max-width:100%;font-size:.9em;line-height:1.25;color:#d9faf3;font-weight:700}
+.fmusic .fm-label {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmusic .fm-title {font-size:1.12em;letter-spacing:-.02em;line-height:1.14}
+.fmusic .fm-art {
+  position:relative;height:min(53%,21vw);aspect-ratio:1;margin:.28em 12% .28em 0;
+  transform:rotate(-5deg);isolation:isolate;
+}
+.fmusic .fm-art::before {
+  content:'';position:absolute;inset:3% -25% 3% 31%;border-radius:50%;
+  background:radial-gradient(circle closest-side,#101728 6%,var(--rec-sun,#f3de80) 7% 30%,transparent 32%),
+    repeating-radial-gradient(circle closest-side,transparent 0 4%,#ffffff27 5%,transparent 6%),
+    conic-gradient(#101220,#50576a,#101220 34% 57%,#545c68,#101220);
+  box-shadow:0 .22em .55em #0006;
+}
+.fmusic .fm-art .rec-sleeve {display:block;position:relative;height:100%;width:100%;filter:drop-shadow(0 .28em .21em #09142880)}
+@media(max-height:390px),(max-width:420px){
+  #sheet > section.fmusic:not(.cq) {width:100vw;height:100vh;gap:.38em;padding:.5em;border-radius:0}
+}
+@media(max-height:280px){
+  .fmusic .fm-card {gap:.29em;padding:.35em}
+  .fmusic .fm-art {height:min(44%,18vw)}
+  .fmusic .fm-title {font-size:1em}
+  .fmusic .fm-state {font-size:.81em}
+}

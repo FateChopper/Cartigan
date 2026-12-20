@@ -1,0 +1,93 @@
+:where(#sim-setup) svg{color:#8c5520}
+@media(max-width:920px){
+  .simulate button{padding-inline:7px;font-size:13px}
+}
+@media(max-width:710px){
+  .simulate button{padding-inline:6px;font-size:12px}
+  .simulate svg,.finishes span{display:none}
+}
+@media(max-width:465px){
+  .simulate button{padding-inline:5px;font-size:11px}
+  .finishes{gap:7px;padding-inline:5px}
+}
+@media(max-width:360px){
+  .simulate button{padding-inline:4px}
+  .finishes{gap:6px;padding-inline:4px}
+  .finishes button{width:12px;height:12px}
+}
+#console-demo{
+  --ink:#143c40;--accent:#00756b;--muted:#45666b;--bg:#e4f3f1;--panel:#fff;--accent-ink:#fff;
+  color-scheme:light;font:700 clamp(14px,2.6vw,16px)/1.35 Nunito,ui-rounded,sans-serif;
+  color:var(--ink);border:1px solid white;box-shadow:0 16px 66px #0a313e44;
+  width:min(96vw,540px);max-width:96vw;max-height:94dvh;padding:clamp(10px,2vw,20px);
+  border-radius:26px;background:linear-gradient(145deg,#fff,#eef8f6);
+}
+#console-demo[open]{display:flex;flex-direction:column}
+#console-demo::backdrop{background:#09272f80;backdrop-filter:blur(5px)}
+#console-demo h2{margin:0;line-height:1.2;letter-spacing:-.035em}
+#console-demo button[hidden]{display:none}
+.demo-head{display:flex;align-items:center;gap:10px}
+.demo-head button{width:36px;height:36px;flex:none;border-radius:50%;background:#e0f1ef;font-size:22px}
+#demo-exit{margin-left:auto}
+#demo-warning{font-size:.85em;color:var(--accent);margin:3px 0 .8em}
+#demo-body{overflow:auto;padding:4px;overscroll-behavior:contain}
+#demo-body>p{margin:0 0 .9em;color:var(--muted);font-size:.92em}
+#demo-body>button{
+  border-radius:14px;background:white;width:100%;text-align:left;justify-content:space-between;
+  box-shadow:inset 0 0 0 1px #204b4919,0 2px 2px #174b4810;
+  padding:.65em .9em;min-height:46px;
+}
+#demo-body:not(.demo-cards)>button+button{margin-top:6px}
+#demo-body>button small{color:var(--muted);font-size:.85em;text-align:right}
+#demo-body.demo-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#demo-body.demo-cards>button{
+  --wash:#dcf6ed;--tint:#00756a;
+  padding:1em;text-align:center;border-radius:20px;flex-direction:column;justify-content:center;gap:3px;
+  background:linear-gradient(165deg,var(--wash),#ffffff 88%);
+}
+#demo-body.demo-cards>button:nth-child(2){--wash:#e1edff;--tint:#315fb1}
+#demo-body.demo-cards>button:nth-child(3){--wash:#ece6ff;--tint:#6545be}
+#demo-body.demo-cards>button:nth-child(4){--wash:#ffead9;--tint:#a75421}
+#demo-body.demo-cards small{text-align:center}
+#demo-body.demo-cards svg{
+  width:2.8em;height:2.8em;stroke:var(--tint);stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;margin-bottom:.3em;
+}
+#demo-body>button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#demo-body>button:hover,.demo-head button:hover{filter:brightness(.966)}
+#demo-body>button:active{transform:translateY(1px)}
+#console-demo #demo-body>.tk-board{
+  --tk-unit:clamp(11px,3.05vw,15px);--tk-key:clamp(29px,8vw,44px);
+  width:100%;padding:.25em;max-height:none;
+}
+#demo-body .tk-entry input{width:100%;font-family:inherit;color:var(--ink)}
+#demo-body .tk-hint{display:none}
+@media(max-width:390px),(max-height:430px){
+  #console-demo{padding:10px;border-radius:20px}
+  #demo-body.demo-cards{gap:7px}
+  #demo-body.demo-cards>button{padding:.65em .3em}
+  #demo-body.demo-cards svg{width:2.1em;height:2.1em}
+  #demo-name{font-size:1.3em}
+}
+
+#demo-body.demo-cards>.demo-report{
+  grid-column:1/-1;flex-direction:row;padding:.72em;gap:.7em;
+  --wash:#cdf5ee;--tint:#00756a;
+}
+#demo-body.demo-cards>.demo-report svg{width:2.1em;height:2.1em;margin:0;flex-shrink:0}
+#demo-body.demo-cards>.demo-report small{margin-left:auto;text-align:right}
+#demo-body>.demo-next{
+  display:block;color:var(--accent);font-size:1.12em;padding:.25em 0 .7em;
+}
+#demo-body>button+p{margin-top:1em}
+#demo-body.demo-native>button{border-radius:18px;background:linear-gradient(#fff,#e4f5f3)}
+#demo-body>button:focus-visible{
+  background:linear-gradient(#fff,#c9faec);box-shadow:inset 0 0 0 1px #00756b;
+}
+#demo-body>button span,#demo-body>button small{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#demo-body:not(.demo-cards)>button{gap:.75em}
+@media(max-height:465px){
+  #demo-body.demo-cards>button{padding:.38em .52em}
+  #demo-body.demo-cards svg{width:1.7em;height:1.7em;margin:0}
+  #demo-body.demo-cards>.demo-report{padding:.45em}
+}

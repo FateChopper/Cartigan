@@ -1,0 +1,97 @@
+"""Verify touch swipes, local preview tools and wake guarding on the companion."""
+from pathlib import Path
+import os
+import sys
+from playwright.sync_api import expect, sync_playwright
+
+base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
+uri = (base / 'tools/playmat.html').resolve().as_uri()
+
+
+def check(browser, w, h, dark):
+    page = browser.new_page(
+        viewport={'width': w, 'height': h}, offline=True, has_touch=True,
+        reduced_motion='reduce', timezone_id='America/New_York'
+    )
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.set_default_timeout(3000)
+    page.clock.install()
+    page.goto(uri)
+    page.evaluate("""dark => showPlaymat({
+        startedAt:Date.now(), title:'Current title', system:'3DS', dark,
+        spotlight:true, tools:true, dim:true, labels:true
+    })""", dark)
+    cdp = page.context.new_cdp_session(page)
+
+    def swipe(right):
+        x0, x1 = (.24, .75) if right else (.75, .24)
+        for step in range(5):
+            page.wait_for_timeout(55)
+            action = 'touchStart' if step == 0 else 'touchMove'
+            x = w * (x0 + (x1-x0)*step/4)
+            cdp.send('Input.dispatchTouchEvent', {
+                'type':action, 'touchPoints':[{'x':x,'y':h*.31}]
+            })
+        cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd', 'touchPoints':[]})
+        page.wait_for_timeout(330)
+
+    def active(button):
+        expect(page.locator('#dock button[aria-pressed=true]')).to_have_id(button)
+        assert page.evaluate("""() => [...document.querySelectorAll('button')].every(button => {
+            if (!button.offsetWidth) return true;
+            const r=button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })"""), (w,h,button)
+
+    active('now')
+    expect(page.locator('#status .battery')).to_contain_text('Preview')
+    expect(page.locator('#wall-time')).to_have_text(page.evaluate("""()=>
+        new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(Date.now())
+    """))
+    swipe(True)
+    active('open-apps')
+    page.locator('#notepad').tap()
+    page.locator('#note').fill('A short session note')
+    page.locator('#app-back').tap()
+    page.locator('#watch').tap()
+    page.locator('#watch-toggle').tap()
+    page.clock.fast_forward(1100)
+    expect(page.locator('#timer')).to_have_text('0:01')
+    page.locator('#watch-reset').tap()
+    expect(page.locator('#timer')).to_have_text('0:00')
+    swipe(False)
+    active('now')
+    expect(page.locator('#cart')).to_be_visible()
+    swipe(False)
+    active('opener')
+    page.locator('#now').tap()
+    page.locator('#open-apps').tap()
+    page.locator('#notepad').tap()
+    expect(page.locator('#note')).to_have_value('A short session note')
+    page.clock.fast_forward(5200)
+    expect(page.locator('#veil')).to_have_class('dimmed')
+    page.locator('#veil').tap()
+    active('now')
+    expect(page.locator('#apps')).to_be_hidden()
+    expect(page.locator('#tools')).to_be_hidden()
+    page.reload()
+    page.evaluate("""()=>showPlaymat({
+        startedAt:Date.now(), title:'Running title', system:'Android',
+        spotlight:true, tools:false, dim:false, labels:true
+    })""")
+    expect(page.locator('#dock')).to_be_hidden()
+    expect(page.locator('#status strong')).to_have_text('Now running')
+    swipe(False)
+    expect(page.locator('#tools')).to_be_hidden()
+    assert not errors, errors
+    page.close()
+    print('PASS', w, h, 'local time, Apps, Quick, swipes, wake and hidden controls')
+
+
+if __name__ == '__main__':
+    with sync_playwright() as api:
+        browser = api.chromium.launch(executable_path=os.getenv('CHROME'))
+        for w, h, dark in [(320,279,False),(480,418,True),(672,378,False)]:
+            check(browser,w,h,dark)
+        browser.close()

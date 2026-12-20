@@ -1,0 +1,279 @@
+/* The capsule is smaller than its hit area. Keep its corners clear of both tools. */
+#home .ld-dual.has-ribbon {
+  --rib-size:min(clamp(38px,13vmin,94px),var(--rib-limit));
+  --rib-limit:calc((100vw - 2 * var(--inset) - 6px) / 4);
+  --rib-top:clamp(2px,1.15vmin,12px);
+}
+#home .home-ribbon {
+  position:absolute;
+  z-index:3;
+  top:var(--rib-top);
+  left:50%;
+  transform:translateX(-50%);
+}
+:is(.home-ribbon,.ribbon-sample) {
+  display:flex;
+  isolation:isolate;
+  position:relative;
+  width:max-content;
+}
+/* The same material tokens drive the shortcut keys, live preview and TV legend.
+   The panel under the highlights stays opaque even over custom wallpapers. */
+:is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --unit-dock:var(--rib-size,var(--guide-height));
+  --dock-surface:var(--panel);
+  --dock-ink:var(--ink);
+  --dock-edge:var(--keyline);
+  --dock-radius:calc(var(--unit-dock)*var(--rail-corner,1));
+  --dock-finish:linear-gradient(#ffffff96,transparent 54%,#1839570a);
+  --dock-shadow:inset 0 1px 0 #ffffff85,0 2px 4px #112f421b;
+  --dock-cut:32%;
+  --dock-join:1px;
+  --dock-pigment:81%;
+  --dock-mix:#12243a;
+  --ink-tint:#253b47;
+  --lagoon-tint:#007063;
+  --indigo-tint:#404795;
+  --berry-tint:#9a326c;
+}
+html[data-tone=dark] :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-finish:linear-gradient(#ffffff14,transparent 58%,#02071e21);
+  --dock-shadow:inset 0 1px 0 #ffffff24,0 2px 5px #0004;
+}
+html:is([data-edition=city],[data-edition=ice],[data-edition=fold],[data-edition=sun],[data-edition=local],[data-edition=lantern]) {
+  --rail-corner:.23;
+  --rail-slant:-18deg;
+}
+html:is([data-edition=blossom],[data-edition=leaf],[data-edition=valley],[data-edition=star],[data-edition=parade],[data-edition=sprinkles]) {
+  --rail-dot:clamp(2px,.65vmin,5px);
+  --rail-angle:45deg;
+  --rail-round:22%;
+}
+html:is([data-edition=sprinkles],[data-edition=parade]) {--rail-round:50%}
+html:is([data-edition=nightglass],[data-edition=bubble],[data-edition=fish],[data-edition=harbor],[data-edition=duskport],[data-edition=tide]) :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-finish:linear-gradient(171deg,#ffffff24,transparent 45%),
+    linear-gradient(transparent 46%,#10406612 48%,transparent 83%);
+}
+html:is([data-edition=draft],[data-edition=arcade],[data-edition=beam],[data-edition=solid]) :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-radius:calc(var(--unit-dock)*.13);
+  --dock-cut:40%;
+  --dock-join:2px;
+  --dock-shadow:inset 0 -2px 0 #0004,0 2px 0 var(--dock-edge);
+  --dock-finish:linear-gradient(112deg,#ffffff10,transparent 42%);
+}
+html[data-edition=solid] :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-finish:none;
+  --dock-shadow:0 0 0 1px var(--ink);
+}
+html[data-edition=opal] :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-surface:#cbf4e6;
+  --dock-ink:#073f34;
+  --dock-edge:#74bfad;
+  --dock-finish:linear-gradient(174deg,#ffffffdd,transparent 52%,#0e997413 53%,transparent 89%);
+  --dock-shadow:inset 0 2px 0 #fff,inset 0 -2px 0 #62c6ac44,0 2px 5px #175e512b;
+}
+html[data-edition=pocket] :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-surface:#bef9ef;
+  --dock-ink:#074a43;
+  --dock-edge:#5cbeae;
+  --dock-finish:linear-gradient(174deg,#fffffff2,#ffffff66 50%,#14cdb01a 51%,transparent 96%);
+  --dock-shadow:inset 0 2px 0 #fff,inset 0 -2px 0 #51d2bb88,0 2px 4px #125d5630;
+}
+html[data-edition=moonlit] :is(.home-ribbon,.ribbon-sample,.tv-guide) {
+  --dock-surface:#263462;
+  --dock-ink:#eeecff;
+  --dock-edge:#8498eb;
+  --dock-finish:linear-gradient(174deg,#aeb7ff26,#c5ccff09 46%,#13295e32 47%,transparent 92%);
+  --dock-shadow:inset 0 1px 0 #d9ddff66,inset 0 -2px 0 #0d123c77,0 3px 6px #060a2f55;
+}
+/* Fixed finishes leave the active theme, illustration and other panels alone. */
+html[data-dock=Pearl] .tv-guide,html :is(.home-ribbon,.ribbon-sample)[data-material=Pearl] {
+  --dock-surface:#f8fcfc;
+  --dock-ink:#193846;
+  --dock-edge:#bbcecf;
+  --dock-radius:100vmax;
+  --dock-finish:linear-gradient(white,transparent);
+  --dock-shadow:inset 0 1px #fff,0 2px 4px #132f471a;
+}
+html[data-dock=Graphite] .tv-guide,html :is(.home-ribbon,.ribbon-sample)[data-material=Graphite] {
+  --dock-surface:#202e3a;
+  --dock-ink:#f1f9ff;
+  --dock-edge:#627988;
+  --dock-radius:calc(var(--unit-dock)*.21);
+  --dock-finish:linear-gradient(#ffffff14,transparent 65%);
+  --dock-shadow:inset 0 1px #ffffff33,0 2px 4px #0003;
+}
+html:is([data-dock=Pearl],[data-dock=Graphite]) .tv-guide,[data-material=Pearl],[data-material=Graphite] {
+  --rail-dot:initial;
+  --rail-slant:0deg;
+  --rail-angle:0deg;
+  --rail-corner:initial;
+  --dock-cut:32%;
+  --dock-join:1px;
+}
+html[data-tone=dark] :is(.home-ribbon,.ribbon-sample):not([data-material=Pearl]),
+html :is(.home-ribbon,.ribbon-sample)[data-material=Graphite] {
+  --dock-pigment:42%;
+  --dock-mix:#fff;
+  --ink-tint:#edf5fa;
+  --lagoon-tint:#71f4d6;
+  --indigo-tint:#bdc6ff;
+  --berry-tint:#ffacd8;
+}
+:is(.home-ribbon,.ribbon-sample)::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:9% 0;
+}
+:is(.home-ribbon,.ribbon-sample)::before,#home .ld-tv .tv-guide {
+  border-radius:var(--dock-radius);
+  background:var(--dock-finish),var(--dock-surface);
+  box-shadow:inset 0 0 0 1px var(--dock-edge),var(--dock-shadow);
+}
+#home .home-ribbon button {
+  background:transparent;
+  border-radius:var(--dock-radius);
+}
+:is(.home-ribbon,.ribbon-sample) > * {
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:min(var(--rib-width,var(--rib-size)),var(--rib-limit,100vw));
+  height:var(--rib-size);
+  color:var(--dock-ink);
+}
+:is(.home-ribbon,.ribbon-sample) > * + *::after,
+#home .ld-tv .tv-guide span+span::before {
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  width:var(--rail-dot,var(--dock-join));
+  height:var(--rail-dot,var(--dock-cut));
+  border-radius:var(--rail-round,0);
+  background:var(--dock-ink);
+  opacity:.24;
+  transform:translate(-50%,-50%) skewX(var(--rail-slant,0deg)) rotate(var(--rail-angle,0deg));
+}
+:is(.home-ribbon,.ribbon-sample) svg, #sheet .ribbon-options button > svg {
+  width:min(68%,calc(var(--rib-size) * var(--rib-glyph,.44)));
+  height:calc(var(--rib-size) * var(--rib-glyph,.44));
+  stroke:currentColor;
+  stroke-width:2.2;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  fill:none;
+}
+:is(.home-ribbon,.ribbon-sample) svg {
+  color:var(--rib-ink,var(--dock-ink));
+  color:var(--rib-ink,color-mix(in srgb,var(--tile) var(--dock-pigment),var(--dock-mix)));
+}
+:is(.home-ribbon,.ribbon-sample)[data-tint="Ink"] {--rib-ink:var(--ink-tint)}
+:is(.home-ribbon,.ribbon-sample)[data-tint="Lagoon"] {--rib-ink:var(--lagoon-tint)}
+:is(.home-ribbon,.ribbon-sample)[data-tint="Indigo"] {--rib-ink:var(--indigo-tint)}
+:is(.home-ribbon,.ribbon-sample)[data-tint="Berry"] {--rib-ink:var(--berry-tint)}
+:is(.home-ribbon,.ribbon-sample)[data-spacing="Wide"] {--rib-width:calc(var(--rib-size) * 1.28)}
+:is(.home-ribbon,.ribbon-sample)[data-spacing="Compact"] {--rib-width:max(36px,calc(var(--rib-size) * .82))}
+:is(.home-ribbon,.ribbon-sample)[data-size="Large"] {--rib-glyph:.56}
+#sheet section.ribbon-style > h2 {
+  position:sticky;
+  top:0;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:.5em;
+  z-index:2;
+  font-size:1.22em;
+  padding:.5em 0;
+}
+#sheet .ribbon-style {scroll-padding-top:5em}
+.ribbon-sample {--rib-size:clamp(22px,8.8vw,2em);--rib-limit:10vw}
+.ribbon-sample[data-spacing="Compact"] {--rib-width:calc(var(--rib-size)*.82)}
+@media(max-height:340px){
+  #sheet > section.ribbon-style {width:96vw;padding:0 .8em .5em;max-height:98vh}
+  #sheet section.ribbon-style > h2 {padding:.26em 0;font-size:1.08em}
+  #sheet .ribbon-style {scroll-padding-top:3.5em}
+  #sheet section.ribbon-style > button {min-height:36px;margin:.1em 0;padding:.35em .72em}
+}
+#home .home-ribbon button::before {
+  content:"";
+  position:absolute;
+  inset:16%;
+  border-radius:50%;
+  background:var(--rib-ink,var(--dock-ink));
+  opacity:0;
+}
+@media(hover:hover){
+  #home .home-ribbon button:hover::before {opacity:.1}
+}
+#home .home-ribbon button:focus-visible {outline:2px solid var(--rib-ink,var(--dock-ink));outline-offset:calc(-.13 * var(--rib-size))}
+#home .home-ribbon button:active::before {opacity:.2}
+#home .home-ribbon button:active svg {transform:scale(.9)}
+#sheet .ribbon-options button > svg {
+  width:1.45em;
+  height:1.45em;
+  flex:none;
+  color:var(--ink);
+  color:color-mix(in srgb,var(--tile) 48%,var(--ink));
+}
+#sheet .ribbon-options button.current > svg {color:inherit}
+#sheet .ribbon-options button > span {margin-right:auto}
+#home .ld-dual.has-ribbon.with-status .ld-status {top:calc(var(--rib-size) + var(--rib-top))}
+@supports (width:1cqw) {
+  #home .ld-dual.has-ribbon .ld-workspace {
+    top:calc(var(--rib-size) + var(--rib-top));
+    bottom:calc(var(--rib-size) * .76);
+  }
+  #home .ld-dual.has-ribbon.with-status .ld-workspace {
+    top:calc(var(--rib-size) + var(--rib-top) + max(20px,5vmin));
+  }
+  #home .ld-dual.has-ribbon:has(.ld-pins:not(:empty)) .ld-workspace {
+    bottom:calc(var(--tap) + 2 * var(--edge-gap));
+  }
+}
+@supports not (width:1cqw){
+  #home .ld-dual.has-ribbon {padding-top:calc(var(--rib-size) + var(--rib-top))}
+  #home .ld-dual.has-ribbon .ld-workspace {
+    --grid-h:calc(82vh - var(--rib-size) - var(--edge-gap) * 2);
+  }
+}
+
+/* Independent key faces. Keep the full hit area and the existing focus label. */
+:is(.home-ribbon,.ribbon-sample)[data-shape=Keys],
+html[data-dock-shape=Keys] .tv-guide {--cap-radius:calc(var(--unit-dock) * .2)}
+:is(.home-ribbon,.ribbon-sample)[data-shape=Round],
+html[data-dock-shape=Round] .tv-guide {--cap-radius:100vmax}
+:is(.home-ribbon,.ribbon-sample):is([data-shape=Keys],[data-shape=Round])::before,
+:is(.home-ribbon,.ribbon-sample):is([data-shape=Keys],[data-shape=Round]) > :not(:focus,[data-dock-key])::after,
+html:is([data-dock-shape=Keys],[data-dock-shape=Round]) #home .tv-guide span+span::before {
+  display:none;
+}
+#home .home-ribbon:is([data-shape=Keys],[data-shape=Round]) button::before,
+.ribbon-sample:is([data-shape=Keys],[data-shape=Round]) i::before,
+html:is([data-dock-shape=Keys],[data-dock-shape=Round]) #home .tv-guide span::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:9% 5%;
+  border-radius:var(--cap-radius);
+  background:var(--dock-finish),var(--dock-surface);
+  box-shadow:inset 0 0 0 1px var(--dock-edge),inset 0 -2px #0d244115,var(--dock-shadow);
+  opacity:1;
+  pointer-events:none;
+}
+#home .home-ribbon:is([data-shape=Keys],[data-shape=Round]) button:is(:focus,[data-dock-key])::before {
+  inset:9% 1.5%;
+  box-shadow:inset 0 0 0 2px var(--dock-ink),var(--dock-shadow);
+}
+#home .home-ribbon:is([data-shape=Keys],[data-shape=Round]) button:active::before {
+  filter:brightness(.93);
+}
+html:is([data-dock-shape=Keys],[data-dock-shape=Round]) #home .ld-tv .tv-guide {
+  isolation:isolate;
+  background:none;
+  box-shadow:none;
+}
+html:is([data-dock-shape=Keys],[data-dock-shape=Round]) #home .tv-guide span::after {
+  inset:-.32em calc(var(--guide-gap) * -.42);
+}

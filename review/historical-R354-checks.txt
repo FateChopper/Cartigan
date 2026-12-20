@@ -1,0 +1,128 @@
+Cartigan Review 0.0.4 R354 · December 20, 2026
+
+Software
+scene_delivery ok 0
+display_pace ok 0
+app_companion ok 0
+widget_focus ok 0
+recovery_generation ok 0
+keyboard_setup ok 0
+native_keys ok 0
+volume_keys ok 0
+ime ok 0
+outside_volume ok 0
+shelf_rocker ok 0
+battery ok 0
+ayn_service ok 0
+pocket_search ok 0
+quick_route ok 0
+quick_frame ok 0
+volume_bridge ok 0
+quick_return ok 0
+quick_smooth ok 0
+scrape_bridge ok 0
+keyboard_visibility ok 0
+scrape_session ok 0
+release_feed ok 0
+update_installer ok 0
+scrape_layout ok 0
+display_health ok 0
+native_check ok 0
+companion_art ok 0
+companion_clock ok 0
+home_press ok 0
+flight_targets ok 0
+flight_reverse ok 0
+menu_controls ok 0
+quick_focus ok 0
+quick_replay ok 0
+quick_folders ok 0
+quick_saved ok 0
+menu_motion ok 0
+compact_console ok 0
+grid_focus ok 0
+keyboard_focus_ink ok 0
+alpha_openings ok 0
+companion_pages ok 0
+caption_motion ok 0
+motion_scenes ok 0
+folder_motion ok 0
+idle_budget ok 0
+offline_assets ok 0
+frontend ok 0
+audio ok 0
+catalog ok 0
+routes ok 0
+preview ok 0
+live_search ok 0
+tv_host ok 0
+sleep ok 0
+tour_choices ok 0
+ayn_keys ok 0
+control_guide ok 0
+ayn_upper ok 0
+ayn_menu ok 0
+browser_activity ok 0
+browser_deck ok 0
+handheld_settings ok 0
+keycaps ok 0
+swap_tour ok 0
+tv_guide ok 0
+inputqa ok 0
+cartridge_print ok 0
+saver ok 0
+dock_input ok 0
+cartridge_mesh ok 0
+vibration ok 0
+simulate ok 0
+dock_themes ok 0
+peanut_import ok 0
+return_profile ok 0
+rom_browser ok 0
+peanut_shelf ok 0
+peanut_repair ok 0
+ime_deck ok 0
+audio_discontinuity ok 0
+quick_panel ok 0
+profile_report ok 0
+hex_keys ok 0
+player_lookup ok 0
+dual_controls ok 0
+route_separation ok 0
+editor ok 0
+key_gestures ok 0
+peanuts ok 0
+installed_target ok 0
+boot_choice ok 0
+boot_emulator ok 0
+music_interruption ok 0
+music_crossfade ok 0
+checkpoint ok 0
+listening ok 0
+98 tests, 0 failures
+
+APK
+quick_repeat ok 0
+handheld_settings ok 0
+apkVerify ok 0
+alignment ok 0
+settings_pages ok 0
+webview74 ok 0
+6 tests, 0 failures
+
+Checklist
+PASS checklist totals, filters, navigation, phone width, note persistence and backup
+
+Browser
+PASS browser URL policy, local editor routing, focus loss, manifest and WebView isolation
+
+Deck
+PASS browser pad, scroll strip, paired scroll, cancellation, mode changes and key dispatch
+
+Upper AYN controls
+PASS AYN upper panel, lower rejection, display moves, power, focus, lock, gameplay and input isolation
+
+Channel validation
+PASS release details, no release, verified APK redirect, 45 rejected mutations and failures, 60 mocked requests closed
+
+APK SHA-256   b4e949548aab44bca47485f0b750869b3fa49205e2b563ddb7ef0c2d19cb9952

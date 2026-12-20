@@ -1,0 +1,56 @@
+name: Android
+on:
+  push:
+    branches: [build/cartigan-004-r355]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debug:
+    name: Cartigan-R355-Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check launcher, game controls and native sources
+        run: |
+          set -e
+          for suite in audio catalog frontend routes preview peanut_switch cartridge_state notes_preview checklist_state; do
+            node "tests/$suite.cjs"
+          done
+          python3 tools/preview_rules.py --check
+          python3 tests/native_check.py
+          python3 tests/game_notes.py
+          python3 tests/scrape_run.py
+          python3 tests/peanut_recents.py
+      - name: Build and inspect isolated Cartigan Test
+        run: |
+          set -e
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          bash tools/build-debug.sh
+          python3 tests/apk_verify.py . build/Cartigan-R355-Test.apk --require-sdk
+          python3 tools/export.py
+          mkdir output
+          cp build/Cartigan-R355-Test.apk output/Cartigan-0.0.4-Test-R355.apk
+          cp build/web/Cartigan-R355-Dual.html output/Cartigan-0.0.4-Dual.html
+          cp checklist.html output/Cartigan-0.0.4-Checklist.html
+          cd output
+          sha256sum Cartigan-* > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cartigan-0.0.4-Test-R355
+          if-no-files-found: error
+          path: output/

@@ -1,0 +1,59 @@
+html[data-shapes=Soft] #tb-sky :is(.mw-near,.mw-far){opacity:.46}
+html[data-shapes=Off] #tb-sky :is(.mw-near,.mw-far){display:none;animation:none!important}
+html[data-clean=yes] .showcase .folio .pocket{background:linear-gradient(148deg,var(--cloth),var(--deep))}
+html[data-clean=yes] .showcase .folio :is(.cover-back,.pocket):after{display:none}
+/* The case has a contrasting white trim on dark surfaces. */
+html .tour-card img,
+html[data-tone=dark] #sheet>section.deck20>h2 img,
+#sheet>section.deck20 .deck-lead img.deck-logo{filter:none!important}
+html[data-tone=dark] [data-opening] .mark,html[data-tone=dark] .tour-card img,
+html[data-tone=dark] #sheet>section.deck20>h2 img,
+html[data-tone=dark] #sheet>section.deck20 .deck-lead img.deck-logo{filter:brightness(0) invert(1)!important}
+html .pp-pin img,html .rec-label img{filter:none}
+@keyframes mintLift{from{transform:translate(0,0)}to{transform:translate(8px,-22px)}}
+@media (prefers-reduced-motion:no-preference){
+ #tb-sky[data-moving=yes] :is(.mw-near,.mw-far){animation:mintLift 10s ease-in-out 2 alternate}
+ #tb-sky[data-moving=yes] .mw-far{animation-duration:13s;animation-direction:alternate-reverse}
+ #tb-sky:has(~ .showcase:is(.paused,[data-insertion])) :is(.mw-near,.mw-far){animation-play-state:paused}
+}
+#sheet>section.studio-grid h2{display:flex;align-items:center;justify-content:space-between}
+#sheet>section.studio-grid>h2 button.studio-next{
+ margin:0;display:flex;justify-content:center;align-items:center;min-height:1.9em;height:1.9em;
+ width:auto;min-width:5em;padding:0 .65em;line-height:1;font-size:.68em;color:var(--accent-ink);
+ background:var(--accent);border:0;border-radius:2em;cursor:pointer
+}
+#sheet>section.studio-grid>h2 button.studio-next:after{content:attr(data-page);white-space:pre}
+#sheet>section.studio-grid>h2 button.studio-next:before{display:none}
+/* Give the unframed indicators a hierarchy even at the lower display size. */
+.showcase .sys{
+ padding:2.55vh 3.05vw;font-size:min(3.88vh,3.68vw);letter-spacing:.002em;gap:.94em;
+ line-height:1.28;font-weight:700
+}
+.showcase #day{font-weight:800;font-size:.98em;letter-spacing:.005em}
+.showcase #day:before{
+ content:"";display:inline-block;width:.92em;height:.91em;margin-right:.43em;
+ vertical-align:-.085em;border-radius:.22em;border:.115em solid currentColor;
+ background:linear-gradient(currentColor,currentColor) center 25%/100% .115em no-repeat,
+ radial-gradient(circle at 50% 66%,currentColor 0 18%,transparent 20%);box-sizing:border-box
+}
+.showcase #now{font-size:1.13em;letter-spacing:.008em;font-weight:800}
+.showcase #now small{font-size:.65em;letter-spacing:.045em;font-weight:700;vertical-align:.095em}
+.showcase #charge{font-weight:800;letter-spacing:.015em;font-size:.92em;gap:.49em}
+.showcase #now:not([hidden])+#charge:before{content:"";height:.88em;width:.085em;opacity:.42;margin-right:.46em;background:currentColor}
+.showcase #charge:after{box-sizing:content-box;min-width:1.54em;width:1.54em;height:.67em;border-radius:.24em}
+.showcase .plaque{padding-top:.36em;gap:.235em}
+.showcase .plaque strong{font-size:1.86em;letter-spacing:-.022em;line-height:1.11;font-weight:700}
+.showcase .plaque span{font-size:1.04em;font-weight:700;letter-spacing:.035em}
+.showcase .plaque span:not(:empty):before,.showcase .plaque span:not(:empty):after{
+ content:"";display:inline-block;vertical-align:middle;width:1.35em;height:.095em;background:currentColor;
+ opacity:.42;border-radius:1em;margin:0 .65em
+}
+#home .ld-workspace.is-open .ld-folder-name{font-weight:700;font-size:clamp(12px,3.5vmin,40px);line-height:1.18;letter-spacing:.005em}
+#sheet h2,#sheet .cq-head h2,#sheet .player-sheet h2,#sheet .ml-head h2{font-weight:700;letter-spacing:-.013em;text-wrap:balance}
+#sheet .player-sheet h2,#sheet .ml-head h2{font-family:Nunito,ui-rounded,sans-serif}
+#sheet .player-sheet h2{border:0}
+#sheet .player-sheet h2:before{
+ display:inline-block;width:1em;height:1em;margin-right:.36em;vertical-align:-.155em;border-radius:50%;
+ background:radial-gradient(circle at 50% 36%,white 17%,transparent 18%),radial-gradient(ellipse 36% 34% at 50% 91%,white 92%,transparent 95%),linear-gradient(150deg,#06ad98,#00706e)
+}
+@media(max-width:375px){#sheet .player-sheet h2:before{display:none}}

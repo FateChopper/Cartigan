@@ -1,0 +1,46 @@
+#sheet>section:is(.fs-editor,.fs-covers){
+  width:min(100vw,41em);max-height:100%;display:grid;gap:.63em;
+  padding:1em;grid-template-columns:1fr 1fr;align-items:center;
+  background:radial-gradient(ellipse at 0 0,#81e2ca30,transparent 68%),var(--panel)
+}
+#sheet :is(.fs-editor,.fs-covers) h2{font-size:1.23em;padding:0;background:none;position:static}
+#sheet :is(.fs-editor,.fs-covers) button{margin:0;font-weight:750;min-height:3em;font-size:.94em}
+#sheet :is(.fs-editor,.fs-covers)>button:first-of-type{justify-self:end;width:auto;min-height:2.45em;border-radius:4em}
+#sheet .fs-editor .fs-save{grid-column:1/-1;background:var(--accent);color:var(--accent-ink);justify-content:center}
+#sheet .fs-editor .fs-save small{background:#093e4333;color:inherit;border:0;box-shadow:none}
+.fs-paper{--file:min(32vw,30vh,12em);display:grid;gap:1.1em;justify-items:center;min-width:0}
+.fs-paper .ld-caption{max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:800}
+.fs-paper .ld-pocket{background:linear-gradient(150deg,#fff4,transparent 52%,#091a4530),var(--tint);color:white}
+.fs-paper .ld-badge{display:flex}
+.fs-paper .ld-pocket b{background:#091d4366}
+.fs-paper .ld-badge svg{width:2.6em;height:2.6em}
+.fs-paper .ld-samples i{transform:translateX(calc(var(--tilt)*46%)) rotate(calc(var(--tilt)*11deg))}
+.fs-pad{display:grid;grid-template-columns:repeat(4,1fr);gap:.56em}
+#sheet .fs-pad button{
+  padding:0;border-radius:50%;border:.18em solid var(--panel);aspect-ratio:1;min-height:0;
+  box-shadow:0 .14em .3em #10394a2b,inset 0 -.18em #17234718;background:linear-gradient(145deg,#fff5,transparent 63%),var(--swatch)
+}
+#sheet .fs-pad button span{display:none}
+#sheet .fs-pad button[aria-pressed=true]:after{content:'✓';margin:auto;font-weight:900;color:white;text-shadow:0 1px 3px #152648;font-size:1.16em}
+#sheet .fs-pad button.current{outline:.19em solid var(--ink);outline-offset:.06em}
+.fs-cards,.fs-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.64em}
+#sheet .fs-cards button{display:grid;justify-items:center;min-width:0;gap:.3em;padding:.4em;text-align:center}
+.fs-cards img{width:min(19vw,19vh,8em);aspect-ratio:1;object-fit:cover;border-radius:.6em}
+.fs-cards button span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheet .fs-cards button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+#sheet .fs-actions button{padding:.35em;justify-content:center}
+.fs-actions button:only-child{grid-column:1/-1}
+@media(max-width:460px),(max-height:440px){
+  #sheet>section:is(.fs-editor,.fs-covers){border:0;border-radius:1em;font-size:clamp(12px,3vmin,14px);padding:.8em}
+  #sheet .fs-actions button small{display:none}
+  #sheet .fs-cards button{padding:.28em}
+}
+@media(max-height:320px){
+  #sheet>section:is(.fs-editor,.fs-covers){gap:.4em;padding:.5em}
+  .fs-paper{gap:.45em}
+  #sheet .fs-pad{max-width:48vh;margin:auto;width:100%}
+  #sheet .fs-cards img{width:15vh}
+}
+
+#sheet .fs-cards button{grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:center}
+#sheet .fs-cards button span{text-align:center}

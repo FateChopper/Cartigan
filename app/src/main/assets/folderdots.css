@@ -1,0 +1,67 @@
+#home .ld-workspace > .folder-pages {
+  --dot-key:clamp(26px,8.6vmin,62px);
+  display:flex;
+  grid-row:3;
+  justify-self:center;
+  min-width:0;
+  max-width:100%;
+  padding:0;
+  gap:0;
+}
+#home .folder-pages button {
+  min-width:0;
+  padding:0;
+  width:var(--dot-key);
+  height:var(--dot-key);
+  border-radius:50%;
+}
+#home .folder-pages button::before {
+  content:"";
+  width:24%;
+  height:24%;
+  border-radius:99px;
+  background:var(--ink);
+  opacity:.4;
+}
+#home .folder-pages [aria-current]::before {
+  width:65%;
+  background:var(--accent);
+  box-shadow:0 0 0 1px #ffffffbf;
+  opacity:1;
+}
+#home .folder-pages button:focus-visible {outline-offset:-2px}
+@media(hover:hover){
+  #home .folder-pages button:hover::before {opacity:1}
+}
+/* Use the empty lower margin if no pinned games or accessibility strip need it. */
+@supports (width:1cqw) {
+  html:not([data-read-strip]) #home .ld-dual.has-ribbon:has(.ld-pins:empty) .folder-pages {
+    margin-bottom:calc(-.67 * var(--rib-size));
+  }
+}
+
+#home .is-open > .folder-pages {--dot-key:clamp(24px,7vmin,58px)}
+#home .page-strip{
+  position:relative;grid-row:3;display:flex;align-items:center;
+  gap:.83em;width:86%;justify-self:center;font-size:clamp(10px,3.1vmin,24px);
+}
+#home .page-strip input {
+  flex:1;min-width:0;margin:0;height:clamp(24px,7.8vmin,64px);
+  accent-color:var(--accent);touch-action:none;
+}
+#home .page-strip output {
+  color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700;
+  white-space:nowrap;min-width:4.5em;text-align:right;
+}
+#home .page-strip output[data-preview]::before{
+  content:attr(data-preview);position:absolute;z-index:4;left:50%;bottom:105%;
+  transform:translateX(-50%);background:var(--ink);color:var(--panel);
+  padding:.45em .9em;max-width:96%;border-radius:.75em;overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none;
+}
+@supports selector(:has(*)) {
+  #home .ld-dual:has(.folder-pages,.page-strip) .ld-page-counter{display:none}
+}
+@media (max-height:295px) {
+  #home .is-open > .folder-pages {--dot-key:20px}
+}

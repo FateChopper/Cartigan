@@ -1,0 +1,206 @@
+/* Lower-screen game cases. Units follow the shell, including five-row grids. */
+#home .ld-games .ld-grid .ld-slot.chosen .ld-cart { animation:none }
+#home .ld-games .ld-grid .ld-slot .ld-label b {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.34em;
+  padding:0 .42em;
+  height:1.87em;
+  letter-spacing:.047em;
+  line-height:1;
+  background:linear-gradient(100deg,hsla(var(--case-ink),75%,53%,.12),transparent 80%);
+}
+#home .ld-games .ld-label b span {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#home .ld-games .ld-label b svg {
+  flex:none;
+  width:1.31em;
+  height:1.31em;
+  color:hsl(var(--case-ink),68%,37%);
+}
+#home .ld-games[data-shell=Graphite] .ld-label b svg {
+  color:hsl(var(--case-ink),77%,76%);
+}
+
+/* A tiny printed landscape remains visible when an image is absent or fails. */
+#home :is(.ld-games .ld-grid, .flight-print) .ld-cover {
+  overflow:hidden;
+  background:
+    radial-gradient(circle at 80% 21%,#fff9bf 0 10%,transparent 11%),
+    linear-gradient(158deg,hsl(var(--hue),68%,47%),hsl(calc(var(--hue) + 40),77%,80%) 68%);
+}
+#home :is(.ld-games .ld-grid, .flight-print) .ld-cover::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  background:
+    radial-gradient(ellipse 94% 63% at 2% 118%,hsl(calc(var(--hue) + 32),62%,27%) 99%,transparent 100%),
+    radial-gradient(ellipse 87% 56% at 92% 107%,hsl(calc(var(--hue) + 21),56%,37%) 99%,transparent 100%),
+    radial-gradient(ellipse 87% 62% at 20% 100%,hsla(var(--hue),65%,40%,.66) 99%,transparent 100%);
+}
+#home :is(.ld-games .ld-grid, .flight-print) .ld-cover strong {
+  position:relative;
+  font-size:2.95em;
+  line-height:1;
+  letter-spacing:-.04em;
+  font-weight:900;
+  color:white;
+  text-shadow:0 .045em .04em #13284d94,0 .07em .23em #15274388;
+}
+#home .ld-games .ld-grid .ld-cover img {
+  background:hsl(var(--case-ink),33%,90%);
+}
+#home .ld-games .ld-grid [data-platform="Android"] .ld-cover img {
+  object-fit:contain;
+  background:radial-gradient(ellipse at 50% 36%,#fff 18%,#e9fbf7 67%,#bde7dc);
+}
+
+/* The grid button and title stay still. A quick rise hands off to a slow
+   roll, with the reflection crossing as the print turns toward the viewer.
+   During a folder flight the flight layer owns the shell's entire pose. */
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-read-ring]):not([data-read-still]):not([data-motion=off])
+  #home:not([data-dock-active]):not([inert]) .ld-games[data-spin=true]:not(.dealing) .ld-grid .chosen .ld-label::after {
+    content:'';
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:linear-gradient(115deg,transparent 25%,#fff2 43%,#ffffff39 47%,#fff1 58%,transparent 65%);
+    animation:case-light 7.8s .36s ease-in-out infinite;
+    opacity:0;
+  }
+  html:not([data-read-ring]):not([data-read-still]):not([data-motion=off])
+  #home:not([data-dock-active]):not([inert]) .ld-dual.ld-games[data-spin=true]:not(.dealing) .ld-grid .chosen .ld-cart {
+    animation:case-select .36s ease-out,case-drift 7.8s .36s ease-in-out infinite;
+  }
+}
+@keyframes case-select {
+  from {transform:none}
+  52%  {transform:translateY(-3.8%) rotateX(-9deg) rotateY(-13deg)}
+  to   {transform:translateY(-1.3%) rotateX(-5deg) rotateY(-9deg)}
+}
+@keyframes case-drift {
+  0%,100% {transform:translateY(-1.3%) rotateX(-5deg) rotateY(-9deg)}
+  25%     {transform:translateY(-3%) rotateX(-8deg) rotateY(0deg)}
+  50%     {transform:translateY(-1.3%) rotateX(-5deg) rotateY(9deg)}
+  75%     {transform:translateY(-.3%) rotateX(-2deg) rotateY(0deg)}
+}
+@keyframes case-light {
+  0%,100% { transform:translateX(-110%); opacity:0 }
+  11%,32% { opacity:.85 }
+  44%,99% { transform:translateX(110%); opacity:0 }
+}
+
+html:not([data-read-ring]) #home .ld.ld-games.ld-dual .ld-grid[data-rows] .ld-slot.chosen .ld-cart{
+  --cursor:var(--accent);outline:none;
+  box-shadow:0 0 0 .22em var(--panel),0 0 0 .48em var(--accent),0 .48em .6em #11274436;
+}
+html:not([data-read-ring]) #home .ld.ld-games.ld-dual .ld-grid[data-rows] .ld-slot.chosen .ld-cart:before{display:none}
+#home .ld.ld-games.ld-dual .ld-grid .ld-slot .ld-cart em{
+  box-shadow:0 0 0 .19em var(--panel),0 .18em .5em #2d142333;
+  bottom:-.03em;right:-.05em;
+}
+html #home .ld-dual.ld-games .ld-grid .ld-slot .ld-cart .ld-label b{
+  font-size:.87em;letter-spacing:.035em;
+}
+
+/* A small molded shell follows the upper model. Only the selected game's
+   edges need compositor layers. The grid button stays flat for hit testing. */
+#home .ld-games .ld-grid .ld-cart[data-platform] {
+  --depth:.68em;
+  --plastic-edge:#aabac7;
+  --plastic-face:#e9f0f3;
+  border-radius:1.03em 1.38em .95em .95em;
+}
+#home .ld-games[data-shell=Graphite] .ld-cart[data-platform] {
+  --plastic-edge:#233039;
+  --plastic-face:#536378;
+}
+#home .ld-games[data-shell=Candy] .ld-cart[data-platform] {
+  --plastic-face:var(--accent);--plastic-edge:var(--tab-ink);
+}
+#home .ld-games .ld-grid .ld-cart[data-platform]::after{
+  top:2.5%;height:18%;width:4.2%;left:97.5%;border-radius:0 .23em .19em .04em;
+  background:linear-gradient(var(--plastic-face),var(--plastic-edge));
+  box-shadow:inset .05em 0 .09em #11243850,inset 0 .08em white;
+}
+#home .ld-games .ld-cart[data-platform] > i::after,
+#home .ld-games .ld-cart[data-platform] > i::before{
+  content:"";position:absolute;top:-.42em;left:.92em;
+  width:2.28em;height:.095em;border-radius:.13em;
+  background:#63788480;box-shadow:0 .11em #ffffffa0,0 .27em #63788480,0 .39em #ffffffa0;
+}
+#home .ld-games .ld-cart[data-platform] > i::before{left:-3.2em}
+#home .ld-games .ld-grid .ld-slot{perspective:70vmin}
+#home .ld-games .ld-grid .ld-cart .shell-side {display:none}
+@supports (transform-style:preserve-3d) {
+  #home .ld-games .ld-grid .chosen .ld-cart[data-platform] {
+    transform-style:preserve-3d;
+  }
+  #home .ld-games .ld-grid .chosen .ld-cart .shell-side {
+    display:block;position:absolute;pointer-events:none;
+    background:linear-gradient(90deg,var(--plastic-edge),var(--plastic-face) 53%,var(--plastic-edge) 54%);
+    transform-origin:0 0;
+  }
+  #home .ld-games .ld-grid .shell-side.rim-r {
+    top:8%;left:100%;height:84%;width:var(--depth);transform:rotateY(90deg);
+  }
+  #home .ld-games .ld-grid .shell-side.rim-l {
+    top:8%;left:0;height:84%;width:var(--depth);transform:rotateY(90deg);
+  }
+  #home .ld-games .ld-grid .shell-side.rim-t,
+  #home .ld-games .ld-grid .shell-side.rim-b {
+    top:0;left:9%;width:82%;height:var(--depth);transform:rotateX(-90deg);
+  }
+  #home .ld-games .ld-grid .shell-side.rim-b {
+    top:100%;
+    background:repeating-linear-gradient(90deg,#734f2d 0 .11em,#e6b967 .11em .53em,#352c22 .53em .74em);
+  }
+  #home .ld-games .ld-grid .chosen .ld-cart .shell-side.rim-rear {
+    top:0;left:0;width:100%;height:100%;border-radius:inherit;
+    transform:translateZ(calc(-1 * var(--depth)));
+    background:var(--plastic-edge);
+    box-shadow:0 .4em .65em #16384d42;
+  }
+}
+#home .ld-dual.ld-games:not(.ld-tv) .ld-grid[data-cols="4"][data-rows="3"]{
+  --caption:clamp(10px,min(calc(var(--pitch-x)*.136),calc(var(--pitch-y)*.112)),36px);
+  --gap:min(calc(var(--pitch-x)*.093),calc(var(--pitch-y)*.066));
+}
+html #home .ld.ld-dual.ld-games .ld-grid[data-cols="4"][data-rows="3"] .ld-slot .ld-caption {
+  letter-spacing:-.029em;padding-inline:.08em;max-width:100%;
+}
+html #home .ld.ld-dual.ld-games .ld-grid[data-cols="4"][data-rows="3"] .ld-slot.chosen .ld-caption span {
+  padding:.01em .28em .06em;
+}
+
+/* Reserve the same two-line baseline for every title. Changing selection
+   must not move any shell or push the focus corners into the next row. */
+@supports (width:1cqw) {
+  @media (max-aspect-ratio:7/5) and (min-height:244px) {
+    #home .ld-dual.ld-games:not(.ld-tv) .ld-grid[data-cols="4"][data-rows="3"] {
+      --caption:clamp(10px,min(calc(var(--pitch-x)*.156),calc(var(--pitch-y)*.12)),39px);
+      --gap:min(calc(var(--pitch-x)*.095),calc(var(--pitch-y)*.068));
+    }
+    #home .ld-dual.ld-games:not(.ld-tv) .ld-grid[data-cols="4"][data-rows="3"] .ld-slot .ld-cart {
+      --cart:min(calc(var(--pitch-x)*.808),calc((var(--pitch-y) - var(--caption)*2.48 - var(--gap))*.775));
+    }
+    html #home .ld.ld-dual.ld-games .ld-grid[data-cols="4"][data-rows="3"] .ld-slot .ld-caption {
+      display:flex;justify-content:center;align-items:center;
+      width:100%;height:2.48em;line-height:1.12;padding:0 .055em;
+    }
+    html #home .ld.ld-dual.ld-games .ld-grid[data-cols="4"][data-rows="3"] .ld-slot .ld-caption span {
+      display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+      white-space:normal;overflow:hidden;overflow-wrap:anywhere;
+      padding:.08em .17em .11em;border-radius:.5em;text-wrap:balance;
+    }
+    html #home .ld.ld-dual.ld-games .ld-grid[data-cols="4"][data-rows="3"] .ld-slot:not([aria-label*=" "]) .ld-caption span {
+      display:block;white-space:nowrap;text-overflow:ellipsis;
+      max-width:100%;font-size:clamp(9px,calc(var(--pitch-x)*.166),1em);letter-spacing:-.038em;
+    }
+  }
+}

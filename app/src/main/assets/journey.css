@@ -1,0 +1,243 @@
+/* First run shares the active theme, reading profile and menu focus stack. */
+html #sheet > section.tour[data-step]{
+  --gutter:clamp(15px,5.2vmin,40px);
+  display:flex;flex-direction:column;align-items:stretch;justify-content:safe center;
+  gap:.44em;box-sizing:border-box;height:min(94dvh,40em);width:min(95vw,42em);min-height:0;
+  max-height:100dvh;padding:clamp(12px,4.4vmin,36px) var(--gutter);
+  text-align:left;border-radius:1.85em;scroll-padding-block:1.2em;
+  background:radial-gradient(ellipse at 90% 0,var(--bg),transparent 58%),var(--panel);
+  box-shadow:0 1em 3em #041a3444;
+}
+html #sheet > .tour[data-step]>*{flex-shrink:0;min-width:0}
+html #sheet > section.tour[data-step] .tour-card{
+  display:flex;flex-direction:row;align-items:center;justify-content:flex-start;
+  gap:.65em;min-height:2em;padding:0;margin:0 0 .36em;background:none;
+  border-radius:0;color:var(--muted);box-shadow:none;
+}
+html #sheet > .tour[data-step] .tour-card::before{display:none}
+html #sheet > .tour[data-step] .tour-card img{width:2em;height:2em}
+html #sheet > .tour[data-step] .tour-card small{font-size:.83em;letter-spacing:.055em;text-transform:uppercase}
+html #sheet > .tour[data-step] .tour-steps{display:flex;margin-left:auto;gap:.28em}
+html #sheet > .tour[data-step] .tour-steps i{
+  width:.55em;height:.55em;border-radius:1em;background:currentColor;opacity:.23;
+}
+html #sheet > .tour[data-step] .tour-steps i.complete{opacity:1;background:var(--accent)}
+html #sheet > .tour[data-step] .tour-steps i.here{width:1.7em}
+html #sheet > section.tour[data-step] h2{
+  font-size:clamp(19px,6.5vmin,2.1em);line-height:1.07;
+  font-weight:750;letter-spacing:-.041em;padding:.18em 0 0;overflow-wrap:anywhere;text-wrap:balance;
+}
+html #sheet > section.tour[data-step] p{
+  font-size:clamp(12px,3.7vmin,1em);font-weight:600;line-height:1.38;
+  margin:.12em 0 .56em;max-width:40em;color:var(--muted);text-wrap:pretty;
+}
+html #sheet > section.tour[data-step] > button{
+  margin:0;min-height:max(42px,2.95em);border-radius:.98em;line-height:1.16;
+  padding:.52em .94em;box-shadow:none;font-weight:700;
+}
+html #sheet > section.tour[data-step] > button:last-child:not(.current){
+  background:transparent;border-color:transparent;color:var(--muted);
+}
+html #sheet > section.tour[data-step] > button.current{
+  background:var(--accent);color:var(--accent-ink);border:1px solid var(--panel);
+  outline:2px solid var(--ink);outline-offset:0;box-shadow:0 .18em .42em #103a4a1b;
+}
+html #sheet > section.tour[data-step] > button.current small{color:inherit}
+@media(max-width:670px),(max-height:520px){
+ html #sheet > section.tour[data-step]{width:100%;height:100%;max-height:100%;border-radius:0;border:0;box-shadow:none}
+}
+@media(max-height:355px){
+ html #sheet > section.tour[data-step]{padding:9px var(--gutter);gap:.3em}
+ html #sheet > section.tour[data-step] .tour-card{margin:0;min-height:1.7em}
+ html #sheet > section.tour[data-step] .tour-card img{width:1.72em;height:1.72em}
+ html #sheet > section.tour[data-step] > button{min-height:40px}
+}
+@media(max-height:235px){
+ html #sheet > section.tour[data-step]{padding-block:6px}
+ html #sheet > section.tour[data-step] .tour-card{display:none}
+}
+
+.arrival{position:relative;overflow:hidden;border-radius:1.08em;height:clamp(56px,22vh,10em);background:var(--bg)}
+.arrival svg{display:block;width:100%;height:100%}
+.arrival>img{position:absolute;left:50%;top:9%;transform:translateX(-50%);height:82%;width:auto;
+ filter:drop-shadow(0 3px 2px #15435d40)}
+html[data-tone=dark] .arrival svg{filter:hue-rotate(41deg) saturate(.85) brightness(.76)}
+@media(max-height:295px){.arrival{display:none}}
+
+.first-keys,.first-keys span,.first-keys kbd{display:flex;align-items:center}
+.first-keys{gap:.6em;justify-content:space-between;color:var(--muted);margin:0 0 .75em;font-size:clamp(11px,3.2vmin,.89em)}
+.first-keys span{gap:.34em;white-space:nowrap}
+.first-keys kbd{justify-content:center;font:inherit;color:var(--ink);min-width:1.7em;height:1.7em;padding:0 .38em;
+ background:var(--bg);border-radius:.62em;box-shadow:inset 0 0 0 1px var(--edge),0 1px 0 #24527426}
+@media(max-width:325px){
+ .first-keys{gap:.34em;flex-wrap:wrap}
+ .first-keys span:nth-child(4){display:none}
+}
+@media(max-height:367px){
+ .first-keys{margin:0 0 .34em}
+ .arrival{height:clamp(47px,17.3vh,64px)}
+ html #sheet > section.tour.welcome[data-step] p{margin-bottom:.22em}
+}
+@media(max-height:234px){.first-keys{display:none}}
+
+.look-grid,.tour-foot{display:grid;gap:.7em;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tour-foot{grid-template-columns:1.6fr 1fr}
+html #sheet > .tour[data-step] :is(.look-grid,.tour-foot)>button{
+ position:relative;margin:0;min-width:0;min-height:40px;border-radius:.94em;
+ padding:.52em .76em;line-height:1.18;box-shadow:none
+}
+html #sheet > .tour[data-step] .look-grid>button{
+ display:flex;flex-direction:column;align-items:stretch;gap:.46em;
+ padding:.3em .3em .55em;text-align:center;color:var(--ink);font-size:clamp(11px,3.35vmin,.94em);
+ background:var(--panel);border:1px solid var(--edge)
+}
+html #sheet > .tour[data-step] .look-grid>button::before{
+ content:"";display:block;flex:none;border-radius:.7em;width:100%;
+ height:clamp(39px,15.2vh,7.8em);background:var(--scene) center/cover,var(--sample);
+}
+html #sheet > .tour[data-step] .look-grid>button span{display:block;white-space:normal;overflow-wrap:anywhere}
+html #sheet > .tour[data-step] .look-grid>button span::before{display:none}
+html #sheet > .tour[data-step] .look-grid>button small{display:none}
+html #sheet > .tour[data-step] .look-grid>button[aria-pressed=true]{background:var(--bg);border-color:var(--accent)}
+html #sheet > .tour[data-step] .look-grid>button[aria-pressed=true] small{
+ display:grid;place-items:center;position:absolute;top:.62em;right:.57em;
+ width:1.65em;height:1.65em;border-radius:50%;background:var(--accent);color:var(--accent-ink);
+ box-shadow:0 0 0 1.5px var(--panel),0 .2em .55em #1235;font-size:1em;padding:0
+}
+html #sheet > .tour[data-step] :is(.look-grid,.tour-foot)>button.current{
+ outline:2px solid var(--ink);outline-offset:1px
+}
+html #sheet > .tour[data-step] .tour-foot>button:last-child:not(.current){background:none;border-color:transparent}
+
+.folder-example,.ready-summary{display:flex;align-items:center;gap:.94em;border-radius:1.04em;
+ background:var(--bg);padding:.65em .94em;margin-bottom:.36em;border:1px solid var(--edge)}
+.folder-example>svg{width:3.1em;flex:none}
+.folder-example b,.folder-example small{display:block;line-height:1.42}
+.folder-example small{font-size:.96em;color:var(--muted)}
+@media(max-height:355px){
+ .folder-example{padding:.33em .73em;margin-bottom:.16em}
+ html #sheet > section.tour[data-step="3"] p{margin-bottom:.12em}
+}
+
+.scan-status{display:flex;flex-wrap:wrap;justify-content:space-between;color:var(--muted);
+ font-size:clamp(11px,3.6vmin,.95em);gap:.5em;margin:.08em .14em .52em}
+.scan-status span:first-child{color:var(--ink);font-weight:700}
+.has-games .scan-status::after{
+ content:"";width:100%;height:.38em;border-radius:1em;
+ background:linear-gradient(to right,var(--accent) var(--filled),var(--keyline) var(--filled));
+}
+@media(max-height:390px){
+ html #sheet > section.tour[data-step="3"].has-games p{display:none}
+}
+
+.ready-summary{margin:.42em 0 .16em;line-height:1.14;gap:.66em;padding:.46em .7em}
+.ready-summary i{width:3.1em;flex:none;height:2.14em;border-radius:.56em;background-position:center;background-size:cover}
+.ready-summary>div{min-width:0;line-height:1.34}
+.ready-summary strong,.ready-summary span{display:block}
+.ready-summary span{font-size:.87em;color:var(--muted)}
+.ready-summary small{font-size:.92em;color:var(--muted);margin-left:auto;text-align:right}
+@media(max-height:355px){
+ .ready-summary{padding:.28em .55em;margin:0}
+ html #sheet > section.tour[data-step="4"] p{margin-bottom:.18em}
+}
+
+/* The native build has an extra row for Android's Home role. */
+@media(max-height:385px){
+ html #sheet > section.tour[data-step="4"]{padding-block:7px;gap:.25em}
+ html #sheet > section.tour[data-step="4"] .tour-card{min-height:1.6em;margin-bottom:0}
+ html #sheet > section.tour[data-step="4"] p{margin:.06em 0 .12em}
+ html #sheet > section.tour[data-step="4"] .ready-summary{padding:.18em .52em;margin:0}
+}
+
+/* First-run preferences use real Home settings. The smaller screen can
+   arrive after the first paint, so size the row for two or three choices. */
+html #sheet > section.tour[data-step] .tour-steps {
+  display:grid;grid-template-columns:repeat(4,1fr);grid-gap:.3em;width:7.5em;
+}
+html #sheet > section.tour[data-step] .tour-steps i{
+  width:auto;height:.38em;margin:0;background:var(--muted);opacity:.22;
+}
+html #sheet > section.tour[data-step] .tour-steps i.complete{background:var(--accent);opacity:1}
+html #sheet > section.tour[data-step] .tour-steps i.here{background:var(--ink)}
+html #sheet > .tour.welcome[data-step] .tour-card{padding:0}
+html #sheet > .tour.welcome[data-step] p{margin:0 0 .2em}
+html #sheet > .tour.welcome[data-step] .arrival{height:17vh;max-height:8.8em}
+html #sheet > .tour.welcome[data-step] .first-keys{
+  font-weight:650;justify-content:flex-start;margin:0 0 .35em;gap:0;
+}
+html #sheet .tour .first-keys span+span{margin-left:1.4em}
+html #sheet > section.tour.welcome[data-step] .setup-choices{
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-gap:.56em;
+  margin:.12em 0 .3em;
+}
+html #sheet .tour.welcome[data-step] .setup-choices button{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+  min-width:0;min-height:3.8em;border:1px solid var(--edge);border-radius:.9em;
+  margin:0;padding:.4em .72em;line-height:1.24;background:var(--bg);color:var(--ink);
+  gap:0;box-shadow:none;
+}
+html #sheet .tour.welcome[data-step] .setup-choices button span{
+  font-size:.83em;font-weight:650;color:var(--muted)
+}
+html #sheet .tour.welcome[data-step] .setup-choices button small{
+  display:block;font-size:1.05em;font-weight:800;line-height:1.26;
+  background:transparent;border:0;padding:0;margin:.1em 0 0;max-width:100%;
+  color:inherit;text-align:left;width:auto;height:auto;
+}
+html #sheet .tour.welcome[data-step] .setup-choices button.current{
+  background:var(--accent);color:var(--accent-ink);border-color:var(--panel);
+  outline:2px solid var(--ink);outline-offset:0;
+}
+html #sheet .tour.welcome[data-step] .setup-choices button.current span{color:inherit}
+html #sheet .tour[data-step] .folder-example svg{height:2.8em}
+html #sheet .tour[data-step] .folder-example small{font-size:.87em}
+@media(max-height:445px){
+  html #sheet > section.tour.welcome[data-step]{padding-top:8px;padding-bottom:8px;gap:.32em}
+  html #sheet > section.tour.welcome[data-step] .tour-card{margin:0}
+  html #sheet > .tour.welcome[data-step] .arrival{height:16vh}
+  html #sheet .tour.welcome[data-step] .setup-choices button{min-height:44px;padding:.29em .48em}
+  html #sheet > section.tour[data-step="4"] p{margin:0 0 .1em}
+}
+@media(max-width:380px){
+  html #sheet .tour.welcome[data-step] .setup-choices button span{font-size:11px}
+  html #sheet .tour.welcome[data-step] .setup-choices button small{font-size:13px}
+  html #sheet > section.tour.welcome[data-step] .setup-choices{grid-gap:.38em}
+  html #sheet .tour .first-keys span+span{margin-left:.85em}
+}
+@media(max-height:355px){
+  html #sheet > section.tour.welcome[data-step] .arrival{height:13vh}
+  html #sheet > section.tour.welcome[data-step] .first-keys{margin:0}
+  html #sheet > section.tour[data-step="4"] .ready-summary{display:none}
+}
+@media(max-height:309px){
+  html #sheet > section.tour.welcome[data-step] .arrival{display:none}
+  html #sheet > section.tour.welcome[data-step] h2{padding-top:0}
+  html #sheet > section.tour[data-step="3"] .folder-example{padding:.24em .6em}
+  html #sheet > section.tour[data-step] p{font-size:12px;line-height:1.2}
+}
+/* Keep the controls and current step on screen when a scan adds the
+   missing-covers action. Early WebViews cannot match a :has() rule. */
+@media(max-height:310px){
+  html #sheet[role=dialog] > section.tour[data-step] > button{
+    margin:0;min-height:39px;padding:.32em .8em;
+  }
+  html #sheet[role=dialog] > section.tour[data-step] > button+button{margin-top:0}
+}
+@media(max-height:270px){
+  html #sheet[role=dialog] > section.tour[data-step]{
+    padding:5px 4vw;gap:3px;
+  }
+  html #sheet[role=dialog] > section.tour[data-step] .tour-card{
+    margin-bottom:0;min-height:1.4em;
+  }
+  html #sheet[role=dialog] > section.tour[data-step] .tour-card img{height:1.35em;width:1.35em}
+  html #sheet[role=dialog] > section.tour[data-step] h2{font-size:17px;margin:0;padding:0}
+  html #sheet[role=dialog] > section.tour[data-step] p{margin:0;line-height:1.18}
+  html #sheet[role=dialog] > section.tour[data-step] > button{min-height:36px}
+  html #sheet[role=dialog] .tour[data-step] .scan-status{margin:0}
+  html #sheet[role=dialog] .tour[data-step] .look-grid>button::before{height:30px}
+  html #sheet[role=dialog] .tour[data-step] .tour-foot{margin-top:.24em}
+  html #sheet[role=dialog] .tour[data-step] .folder-example svg{width:2.2em;height:2em}
+  html #sheet[role=dialog] .tour[data-step] .folder-example{font-size:.87em;margin:0}
+  html #sheet[role=dialog] .tour[data-step] .setup-choices{margin:0 0 .18em}
+}

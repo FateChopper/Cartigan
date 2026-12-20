@@ -1,0 +1,18 @@
+/* Android 13 AOSP can ship a WebView without color-mix(). A declaration
+   containing var() may parse, then become invalid at computed-value time.
+   Override those declarations instead of relying on earlier declarations. */
+@supports not (color:color-mix(in srgb,red,blue)){
+  #home .ld-file{--shadow:#233851}
+  #home .ld-back,#home .ld-badge,#home .ld-pocket b{
+    background:linear-gradient(#0a203c66,#0d1f3980),var(--tint)
+  }
+  #home .ld-pocket{border-color:var(--tint)}
+  #home .ld-workspace.is-open{--binding:#183454;background:var(--panel)}
+  #home .ld-tv:not(.ld-dual) .ld-hero{background:var(--panel)}
+  #home .ld-grid button:not(.chosen) .ld-caption{background:var(--panel)}
+  #sheet>section.tour .tour-card{background:radial-gradient(ellipse at 35% 25%,#286885,#101932 75%)}
+  #sheet>section.player-sheet{background:var(--panel)}
+  #sheet .player-badge{background:var(--bg)}
+  #sheet section:not(.cq) button:not(.current):not(:focus-visible){background-color:var(--bg)}
+  #sheet section:not(.cq) button:is(.current,:focus-visible) small{background:transparent}
+}

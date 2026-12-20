@@ -1,36 +1,33 @@
 # Cartigan for AYN Thor
 
-**0.0.3 Alpha · R352** &nbsp; [Download the APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/Cartigan-0.0.3-Alpha-R352.apk) · [Release notes](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) · [Checklist](REQUIREMENTS.md)
+**0.0.4 Alpha · R355 · Cartigan Test**
 
-Cartigan is an Android launcher for the two screens of the AYN Thor. Browse system folders and animated cartridges on the touch screen while the upper display shows your selection. Turn off wallpaper motion independently, or listen to the new Harbor Lights and Bamboo Rain arrangements.
+[What changed](REVISION.md) · [Interactive checklist](checklist.html) · [Requirements](REQUIREMENTS.md) · [Test plan](QA.md) · [Release checks](REVIEW.md)
 
-[Try the dual-screen demo](https://fatechopper.github.io/Cartigan/play.html) · [Open the interactive checklist](https://fatechopper.github.io/Cartigan/checklist.html)
+Cartigan is an Android launcher for the two screens of the AYN Thor. This reconstructed test build combines R354’s browser touchpad, upper-screen AYN shortcut, keyboard and volume changes with R355’s game notes, OLED black option, reversible cartridges, Peanuts Native links and artwork controls. The next iteration is reserved for 0.0.5.
 
-## Changes in 0.0.3
-
-The Quick panel now reserves space for each icon and highlights the selected control on older WebViews. A compact layout keeps both the title and status inside each row.
-
-Press Left from any control on the wide Quick panel. Return with Right, A or Start. Switching between Connections, Console and Library through the side menu restores the row in each group until you close Quick. L and R still switch groups at the same row.
+**Keep your installed Alpha or Review app.** Cartigan Test uses its own Android package and storage. The original signing keys were unavailable for this rebuild. Cartigan Test cannot update [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) or Review R353 and R354. It has no automatic update channel. If you use SD storage, select a separate test folder. No games, emulators or account credentials are included.
 
 ## Try it
 
-1. Download the APK on Android 10 or later. Keep your usual Home app installed and back up any existing SD card profile before testing.
-2. Open **Cartigan Alpha**. Pick a folder of your own games and choose an installed emulator. No games or emulators are included.
-3. Use the D-pad to move, A to open and B to go back. Drag the large cartridge to rotate it.
-4. Under **Settings → System → Software updates**, check for a newer alpha or switch off daily checks. Home checks GitHub once a day by default and downloads eligible updates. Cartigan verifies the APK and Android asks before installation.
+- Select **Browser** on Home. Move one finger on the lower screen, tap to click and scroll with two fingers. Choose **Address** to type a URL.
+- In a game’s details, select **Turn cartridge** on a paired display. Under **Companion style**, try **Start in OLED black**. Tap the lower display to wake it.
+- During a game that uses the upper screen, open **Quick → Game notes** on the lower screen.
+- Open **Settings → Games → Scrape** to rank sources and manage artwork searches.
 
-Cartigan requests up to 120 Hz on each panel when Android offers that mode. Check **Settings → System → Displays & controls → Display report**. Real Thor frame pacing, HDMI and live upgrades still need device testing.
+Open the checklist in a browser and select **Review latest** for R355 checks or **Thor tests first** for the hardware checks. Import an earlier checklist backup to retain notes. The standalone HTML demo uses simulated data.
 
 ## Build locally
 
-Unpack [the source archive](https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/Cartigan-0.0.3-Source.zip) in an empty directory. Use a Linux shell, JDK 17, Android SDK platform 35 and Build Tools 35.0.0, Python 3, Node.js and npm. Set JAVA_HOME and ANDROID_HOME, then run from the project root.
+Use Linux, JDK 17, Android SDK platform 35 and Build Tools 35.0.0, Python 3, Node.js and npm. Set `JAVA_HOME` and `ANDROID_HOME`. From the source directory, run
 
 ```sh
 npm ci --prefix tools
-python3 tools/build-preview.py
+python3 tools/export.py
+bash tools/build-debug.sh
 ```
 
-The build creates a local signing key and verifies the package. A local build cannot update the published APK with a different key. Use a separate device or emulator for development. See [QA](QA.md) for the release checks.
+The script creates a local test key on its first run. It writes `build/Cartigan-R355-Test.apk`. The two offline previews are in `build/web/`. Keep the signing key private. A fresh test certificate cannot replace a previously installed test app signed with another key.
 
 ## License
 

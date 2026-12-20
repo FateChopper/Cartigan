@@ -1,0 +1,60 @@
+/* Expand horizontally inside the existing tool gutter, never over a folder. */
+#home .home-ribbon:is(:focus-within,[data-dock-focus]) {
+  width:min(calc(100vw - var(--inset) * 2 - 4px),calc(var(--rib-size) * 6.8));
+}
+#home .home-ribbon:is(:focus-within,[data-dock-focus]) button {
+  flex:0 0 min(17%,var(--rib-size));
+  min-width:0;
+}
+#home .home-ribbon button:is(:focus,[data-dock-key]) {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.38em;
+  flex:1;
+  padding:0 .7em;
+  font-size:clamp(10px,calc(var(--rib-size) * .25),22px);
+  font-weight:750;
+  outline:none;
+  color:var(--dock-ink);
+}
+#home .home-ribbon button:is(:focus,[data-dock-key])::before {
+  inset:13% 3%;
+  border-radius:var(--dock-radius);
+  background:var(--dock-surface);
+  box-shadow:inset 0 0 0 2px var(--dock-ink);
+  opacity:1;
+  z-index:-1;
+}
+#home .home-ribbon button:is(:focus,[data-dock-key]) svg {
+  flex:none;
+  width:1.55em;
+  height:1.55em;
+}
+#home .home-ribbon button:is(:focus,[data-dock-key])::after {
+  content:attr(data-label);
+  position:static;
+  transform:none;
+  opacity:1;
+  background:none;
+  width:auto;
+  height:auto;
+  white-space:normal;
+  line-height:1.06;
+}
+#home .home-ribbon button:is(:focus,[data-dock-key]) + button::after {display:none}
+#home[data-dock-active] .ld-folder.chosen .ld-file::before,
+#home[data-dock-active] .ld-folder.chosen .ld-file::after {visibility:hidden}
+#home[data-dock-active] .ld-grid .ld-slot.chosen .ld-cart {outline:0}
+#home .ld-pins button[data-dock-key]::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:2;
+  border-radius:inherit;
+  box-shadow:inset 0 0 0 .17em #fff,inset 0 0 0 .34em var(--accent),inset 0 0 0 .41em #162332;
+}
+#home .ld-pins[data-dock-focus] button:not([data-dock-key]) {opacity:.6}
+@media(max-width:340px){
+  #home .home-ribbon button:is(:focus,[data-dock-key]) svg {display:none}
+}

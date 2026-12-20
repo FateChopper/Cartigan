@@ -1,0 +1,68 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.VIBRATE"/>
+ <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+ <queries>
+  <intent>
+   <action android:name="android.intent.action.VIEW"/>
+   <data android:scheme="content" android:mimeType="application/vnd.android.package-archive"/>
+  </intent>
+  <package android:name="dev.nxnative.android.peanuts"/>
+  <package android:name="dev.nxnative.android"/>
+  <package android:name="dev.nxnative.android.play"/>
+  <package android:name="dev.nxnative.android.peanuts.plus"/>
+  <package android:name="com.google.android.youtube"/>
+  <package android:name="com.nuvio.app"/>
+  <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+ </queries>
+ <application android:icon="@drawable/brand" android:label="Cartigan Test" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
+  <activity android:name="dev.thor.home.BrowserActivity" android:exported="false"
+      android:process=":browser" android:excludeFromRecents="true" android:resizeableActivity="true"
+      android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustResize"
+      android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|navigation|uiMode|density"/>
+  <activity android:name=".PocketActivity" android:exported="false"
+        android:process=":pocket" android:taskAffinity="dev.thor.cartigantest.apps"
+        android:label="@string/apps_title" android:resizeableActivity="true"/>
+  <!-- A shortcut can clear its destination task. Isolate the grid from Home. -->
+  <activity-alias android:name=".OpenApps" android:targetActivity="dev.thor.home.PocketActivity"
+        android:label="@string/apps_title" android:exported="true"/>
+  <activity android:name=".StartupMode" android:exported="true" android:excludeFromRecents="true"
+        android:taskAffinity="dev.thor.cartigantest.startup" android:label="@string/startup_mode"/>
+  <activity android:name=".GamesActivity" android:exported="false"
+        android:taskAffinity="dev.thor.cartigantest.games" android:excludeFromRecents="true"
+        android:label="@string/games_title" android:resizeableActivity="true"/>
+  <activity-alias android:name=".BrowseGames" android:targetActivity="dev.thor.home.GamesActivity"
+        android:label="@string/games_title" android:exported="true"/>
+  <activity android:name=".RemoteActivity" android:exported="false" android:taskAffinity="dev.thor.cartigantest.remote" android:excludeFromRecents="true" android:resizeableActivity="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"/>
+  <service android:name="dev.thor.home.CartiganIme" android:label="Cartigan keyboard"
+        android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+   <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+   <meta-data android:name="android.view.im" android:resource="@xml/cartigan_ime"/>
+  </service>
+  <service android:name="dev.thor.home.AynKeyService" android:label="Cartigan · AYN, volume &amp; sleep"
+        android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+   <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+   <meta-data android:name="android.accessibilityservice" android:resource="@xml/ayn_key_service"/>
+  </service>
+  <service android:name=".Inbox" android:label="Cartigan notifications" android:exported="false" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+   <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+  </service>
+  <provider android:name="dev.thor.home.UpdateInstaller" android:authorities="dev.thor.cartigantest.update"
+        android:exported="false" android:grantUriPermissions="true"/>
+  <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape" android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|navigation|uiMode|density">
+   <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/>
+   </intent-filter>
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.HOME"/>
+    <category android:name="android.intent.category.DEFAULT"/>
+   </intent-filter>
+  </activity>
+ </application>
+</manifest>

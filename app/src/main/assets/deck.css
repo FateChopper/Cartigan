@@ -1,0 +1,38 @@
+/* The page switch lives outside the 3 x 3 D-pad focus grid. */
+#sheet .deck20 h2 .deck-bank {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.5em;
+  height:1.85em;
+  margin:0 0 0 auto;
+  padding:0 .8em;
+  min-height:0;
+  width:auto;
+  color:inherit;
+  font:inherit;
+  font-size:.74em;
+  font-weight:650;
+  letter-spacing:0;
+  border:1px solid currentColor;
+  box-shadow:none;
+  border-radius:2em;
+  background:transparent;
+}
+#sheet .deck20 h2 .deck-bank:hover {background:var(--soft, #7ba3ad25)}
+#sheet .deck20 .deck-bank b {
+  display:grid;
+  place-items:center;
+  font-size:.92em;
+  color:var(--panel);
+  background:var(--ink);
+  border-radius:50%;
+  width:1.34em;
+  height:1.34em;
+}
+@media(max-height:400px) {
+  #sheet .deck20 h2 .deck-bank {height:1.68em}
+}
+@media(max-height:270px) {
+  #sheet .deck20 h2 .deck-bank {height:1.45em}
+}

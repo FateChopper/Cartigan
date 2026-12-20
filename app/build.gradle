@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'dev.thor.home'
+    compileSdk 35
+    defaultConfig {
+        applicationId "dev.thor.cartigantest"
+        minSdk 29
+        targetSdk 35
+        versionCode 376
+        versionName '0.0.4-alpha'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

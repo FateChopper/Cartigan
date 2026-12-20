@@ -1,0 +1,29 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="open_apps"
+        android:enabled="true"
+        android:icon="@drawable/apps_shortcut"
+        android:shortcutShortLabel="@string/open_apps"
+        android:shortcutLongLabel="@string/open_apps_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.thor.cartigantest"
+            android:targetClass="dev.thor.home.OpenApps" />
+    </shortcut>
+    <shortcut android:shortcutId="browse_games"
+        android:enabled="true"
+        android:icon="@drawable/games_shortcut"
+        android:shortcutShortLabel="@string/browse_games"
+        android:shortcutLongLabel="@string/browse_games_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.thor.cartigantest"
+            android:targetClass="dev.thor.home.BrowseGames" />
+    </shortcut>
+    <shortcut android:shortcutId="startup_mode"
+        android:enabled="true"
+        android:icon="@drawable/mode_shortcut"
+        android:shortcutShortLabel="@string/startup_mode"
+        android:shortcutLongLabel="@string/startup_mode_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.thor.cartigantest"
+            android:targetClass="dev.thor.home.StartupMode" />
+    </shortcut>
+</shortcuts>
