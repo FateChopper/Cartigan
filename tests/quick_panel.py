@@ -7,7 +7,10 @@ body="final class CompanionIdle"+source.read_text().split("final class Companion
 body=body.replace("android.util.TypedValue.COMPLEX_UNIT_SP","2")
 body=body.replace("android.graphics.Typeface.DEFAULT_BOLD","1")
 stub="""import java.util.function.BooleanSupplier;
-class android { static class content { static class Intent {} } }
+class android {
+    static class content { static class Intent {} }
+    static class R {static class attr {static final int state_selected=1;}}
+}
 class NativeType { static int round(Context c){return 1;} }
 class PlayNotes extends View {
     String notebook;
@@ -17,6 +20,27 @@ class PlayNotes extends View {
     void cancelDelete(){}
     void close(){notebook=null;setVisibility(GONE);}
 }
+class ManualStore {
+    static String linked;
+    static int calls;
+    static String uri(Context c, String key) {
+        calls++;
+        return key.equals(linked) ? "content://books/example.pdf" : null;
+    }
+}
+class PlayManual extends View {
+    String key;
+    BooleanSupplier active;
+    Runnable back;
+    int opens, closes;
+    PlayManual(Context c,BooleanSupplier active,Runnable back){
+        super(c);this.active=active;this.back=back;setVisibility(GONE);
+    }
+    void open(String key,int accent,boolean dark){
+        opens++;this.key=key;setVisibility(VISIBLE);
+    }
+    void close(){closes++;key=null;setVisibility(GONE);}
+}
 class PlayApps extends View {
     PlayApps(Context c,java.util.function.Predicate<android.content.Intent> launch){super(c);}
     void style(int i,int j){}
@@ -24,7 +48,8 @@ class PlayApps extends View {
     void showApps(){setVisibility(VISIBLE);}
 }
 class View {
-    static final int IMPORTANT_FOR_ACCESSIBILITY_NO=2,VISIBLE=0,GONE=8;
+    static final int IMPORTANT_FOR_ACCESSIBILITY_NO=2,VISIBLE=0,INVISIBLE=4,GONE=8;
+    boolean enabled=true;void setEnabled(boolean value){enabled=value;}
     Context context; View(Context c){context=c;} Context getContext(){return context;}
     class Resources {float density=1;Resources getDisplayMetrics(){return this;}}
     Resources getResources(){return new Resources();}
@@ -50,7 +75,7 @@ class View {
     int resolveSize(int size,int limit){return Math.min(size,limit);}
     int getHeight(){return 48;}
     void onDraw(Canvas c){}
-    class Anim {Anim alpha(float a){alpha=a;return this;}Anim setDuration(long ms){duration=ms;return this;}void cancel(){}void start(){}}
+    class Anim {Anim alpha(float a){alpha=a;return this;}Anim translationX(float x){tx=x;return this;}Anim setDuration(long ms){duration=ms;return this;}void cancel(){}void start(){}}
     Anim animate(){return new Anim();} long duration;
     long delayMs;Runnable action;
     void postDelayed(Runnable r,long ms){
@@ -86,6 +111,7 @@ class Button extends View{
     void setTypeface(int i){}void setGravity(int n){}
     Button(Context c,Object attrs,int style){super(c);}
     String text;int ink;void setText(String t){text=t;}void setTextColor(int n){ink=n;}
+    void setTextColor(ColorStateList list){ink=list.ink;}
     void setFocusable(boolean b){assert !b;}void setMaxLines(int n){}
     void setAutoSizeTextTypeUniformWithConfiguration(int a,int b,int c,int d){}
     java.util.function.Consumer<View> click;void setOnClickListener(java.util.function.Consumer<View> listener){click=listener;}
@@ -95,8 +121,14 @@ class GradientDrawable {
     GradientDrawable(Orientation mode,int[] colors){for(int c:colors)assert (c>>>24)==255;}
     void setCornerRadius(int n){}void setStroke(int a,int b){}
 }
-class ColorStateList {static ColorStateList valueOf(int color){return new ColorStateList();}}
-record RippleDrawable(ColorStateList touch,GradientDrawable shape,Object mask){}
+class ColorStateList {
+    int ink;
+    ColorStateList(){}
+    ColorStateList(int[][] states,int[] colors){ink=colors[1];}
+    static ColorStateList valueOf(int color){return new ColorStateList();}
+}
+class StateListDrawable {void addState(int[] state,GradientDrawable fill){}}
+record RippleDrawable(ColorStateList touch,Object shape,Object mask){}
 class Gravity {static final int BOTTOM=1,CENTER_HORIZONTAL=2,LEFT=4,CENTER_VERTICAL=8,CENTER=10;}
 class Color {
     static final int BLACK=0xff000000;
@@ -150,11 +182,12 @@ test="""class Test {
  Button playing=(Button)dock.children.get(1);
  Button browse=(Button)dock.children.get(0);
  var panel=cp.children.get(2);
- Button details=(Button)panel.children.get(0).children.get(0);
- Button light=(Button)panel.children.get(0).children.get(1);
- Button back=(Button)panel.children.get(1).children.get(0);
- Button dismiss=(Button)panel.children.get(1).children.get(1);
- Button notebook=(Button)panel.children.get(2);
+ Button details=(Button)panel.children.get(1).children.get(0);
+ Button light=(Button)panel.children.get(1).children.get(1);
+ Button back=(Button)panel.children.get(2).children.get(0);
+ Button dismiss=(Button)panel.children.get(2).children.get(1);
+ View row=panel.children.get(0);
+ Button notebook=(Button)row.children.get(0),guide=(Button)row.children.get(1);
  cp.style(0xffffffff,false);
  check(open.background instanceof RippleDrawable && panel.background instanceof GradientDrawable);
  int ink=open.ink;
@@ -343,6 +376,58 @@ test="""class Test {
  notebook.click.accept(notebook);cp.stop();check(notes.vis==8 && notes.notebook==null);
  cp.start(true,true,15,5,0,null,false);
  check(notebook.vis==8 && mask.alpha==0 && !cp.dimmed());
+ cp.stop();
+ // Manuals only appear for a linked game. Never open a picker during play.
+ cp.start(true,true,15,5,0,null,false);
+ int reads=ManualStore.calls;
+ open.click.accept(open);
+ check(row.vis==8 && guide.vis==8 && ManualStore.calls==reads);
+ cp.start(true,true,15,5,0,"title-b",false);
+ ManualStore.linked="title-b";
+ check(ManualStore.calls==reads && cp.getChildCount()==6);
+ Object face=open.background;
+ panel.duration=0;
+ open.click.accept(open);
+ check(row.vis==0 && guide.vis==0 && notebook.vis==0 && panel.duration==0);
+ check(guide.text.equals("Game manual") && notebook.text.equals("Game notes"));
+ check(!art.enabled && art.vis==0 && panel.alpha==1f && panel.tx==0);
+ icon(guide);
+ ManualStore.linked=null;
+ guide.click.accept(guide);
+ check(cp.getChildCount()==6 && guide.vis==8 && panel.vis==0);
+ ManualStore.linked="title-b";
+ back.click.accept(back);open.click.accept(open);guide.click.accept(guide);
+ PlayManual book=(PlayManual)cp.getChildAt(6);
+ check(book.active.getAsBoolean() && book.key.equals("title-b") && book.vis==0 && book.opens==1);
+ check(art.vis==4 && !cp.showingArt() && mask.elevation>book.elevation && dock.vis==8 && panel.vis==8);
+ cp.dispatchTouchEvent(new MotionEvent(0,5,80));cp.dispatchTouchEvent(new MotionEvent(1,160,80));
+ check(book.active.getAsBoolean() && book.closes==0);
+ cp.action.run();
+ check(cp.dimmed() && book.vis==0 && !book.active.getAsBoolean() && book.tx==1 && mask.tx==0);
+ before=cp.touches;
+ cp.dispatchTouchEvent(new MotionEvent(0));cp.dispatchTouchEvent(new MotionEvent(1));
+ check(cp.touches==before && book.active.getAsBoolean() && book.tx==0 && book.opens==1);
+ book.back.run();
+ check(book.vis==8 && book.key==null && book.closes==1 && dock.vis==0 && panel.vis==0);
+ check(open.chosen && open.background==face && panel.duration==0);
+ cp.configureMotion(true,()->{});
+ back.click.accept(back);open.click.accept(open);
+ check(panel.duration==155 && open.background==face && panel.alpha==1f && panel.tx==0);
+ guide.click.accept(guide);
+ cp.onWindowVisibilityChanged(View.GONE);
+ check(book.closes==2 && cp.showingArt() && art.enabled && art.vis==0 && cp.action==null);
+ cp.onWindowVisibilityChanged(View.VISIBLE);
+ cp.start(true,false,15,5,0,"title-b",true);
+ cp.dispatchTouchEvent(new MotionEvent(0));cp.dispatchTouchEvent(new MotionEvent(1));
+ open.click.accept(open);guide.click.accept(guide);
+ cp.action.run();
+ check(cp.blackedOut() && mask.alpha==1 && book.vis==0 && cp.action==null);
+ cp.start(true,true,15,5,0,"title-c",false);
+ check(book.closes==3 && book.key==null && book.vis==8 && art.vis==0 && art.enabled);
+ open.click.accept(open);
+ check(notebook.vis==0 && row.vis==0 && guide.vis==8 && !book.active.getAsBoolean());
+ cp.start(false,true,15,5,0,"title-b",false);
+ check(guide.vis==8 && panel.vis==8 && dock.vis==8 && !book.active.getAsBoolean());
  cp.stop();
  System.out.println("CompanionIdle mock lifecycle checks: "+passed);
  }

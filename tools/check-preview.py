@@ -8,8 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 root = Path(__file__).resolve().parents[1]
 tests = root / "tests"
-single = root / "Cartigan-R355-Preview.html"
-dual = root / "Cartigan-R355-Dual.html"
+single = root / "Cartigan-R356-Preview.html"
+dual = root / "Cartigan-R356-Dual.html"
 if not os.getenv("CHROME"):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:

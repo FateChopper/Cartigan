@@ -140,7 +140,7 @@ body.spot{
 #dock .pulse{width:.54em;height:.54em;flex:none;border-radius:50%;background:#26c6a1}
 #dock button[aria-pressed=true] .pulse{box-shadow:0 0 0 .22em #32d6b931}
 body.spot main{color:#fff}
-#picture{touch-action:pan-y}
+#picture{touch-action:pan-y;isolation:isolate}
 #picture>main{height:calc(100% - min(4.4em,17vh))}
 body.plain #picture>main{height:100%}
 #picture>main[aria-hidden=true]{visibility:hidden;pointer-events:none}
@@ -176,11 +176,46 @@ body.plain #picture>main{height:100%}
 #app-body textarea::placeholder{color:inherit;opacity:.76}
 #tools{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:.58em;align-content:center;
+  gap:min(.58em,2.5vh) .58em;align-content:center;
 }
 #tools h2{grid-column:1/-1;margin:0}
-#tools #notes-open{grid-column:1/-1;background:var(--active);color:var(--selected)}
-#tools button{min-height:min(3.3em,13vh)}
+#tools #notes-open,#tools #manual-open{background:var(--active);color:var(--selected)}
+#tools button{min-height:min(3.3em,13vh);min-width:0;gap:.42em;padding:.4em .58em}
+#manual-panel{
+  inset:3.5vh 3.3%;padding:.78em;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:.58em;
+  font-size:clamp(10px,min(3.65vw,5.2vh),24px);
+  --illustration:color-mix(in srgb,var(--type) 28%,var(--accent));
+}
+#manual-panel header,#manual-panel footer{
+  display:flex;align-items:center;justify-content:space-between;gap:.62em;
+}
+#manual-panel h2{font-size:1em;margin:0}
+#manual-panel button{min-height:min(3.1em,14vh);justify-content:center;padding:.35em .62em;gap:.12em}
+#manual-panel header button,#manual-page{width:5.8em}
+#manual-page{text-align:right;padding-right:.4em;font-variant-numeric:tabular-nums}
+#manual-panel footer button{width:7.2em}
+#manual-panel button:disabled{opacity:.48;pointer-events:none}
+#manual-next:enabled{background:var(--active);color:var(--selected)}
+#manual-progress{flex:1;min-width:0;height:.52em;accent-color:var(--illustration)}
+#manual-pages{display:grid;grid-template-columns:minmax(0,1fr);overflow:auto;overscroll-behavior:contain}
+#manual-pages article{
+  display:grid;grid-template-columns:28% minmax(0,1fr);gap:.85em;align-items:center;
+  padding:.8em;border-radius:1.05em;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--illustration) 15%,transparent),var(--soft));
+}
+#manual-pages h3{font-size:1.18em;line-height:1.13;letter-spacing:-.025em;margin:0;text-wrap:balance}
+#manual-pages p{text-align:left;font-size:.98em;line-height:1.32;margin-top:.48em}
+#manual-pages b{font-weight:850}
+#manual-pages svg{
+  width:100%;max-height:32vh;fill:none;stroke:currentColor;stroke-width:3;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+#manual-pages .shade{fill:var(--chrome)}
+#manual-pages .mark{fill:var(--illustration)}
+@media(prefers-reduced-motion:no-preference){
+  body[data-motion] #manual-pages article{animation:arrive .17s ease-out;--slide:.48em}
+}
 #notes-panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.55em;
   inset:3.5vh 3.3%;justify-content:stretch;padding:.9em;}
 #notes-panel header,#notes-panel form,#notes-panel li{display:flex;align-items:center;gap:.56em}
@@ -412,10 +447,74 @@ body.plain #picture>main{height:100%}
 <section class="utility" id="tools" aria-label="Companion controls" hidden>
   <h2>Quick controls</h2>
   <button id="notes-open" aria-controls="notes-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 2v4m8-4v4M8 13l3 3 5-6"/></svg>Game notes</button>
+  <button id="manual-open" aria-controls="manual-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14"/></svg>Game manual</button>
   <button id="artwork"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span>Artwork</span></button>
   <button id="light"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span>Stay bright</span></button>
   <button id="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M11 5l-7 7 7 7"/></svg>Back</button>
   <button id="hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l7 7 7-7M4 19h16"/></svg>Hide panel</button>
+</section>
+<section class="utility" id="manual-panel" aria-labelledby="manual-title" hidden>
+  <header>
+    <button id="manual-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Quick</button>
+    <h2 id="manual-title">Sample manual</h2>
+    <output id="manual-page" aria-label="Page"></output>
+  </header>
+  <div id="manual-pages" aria-live="polite" aria-atomic="true">
+    <article id="guide-import" hidden>
+      <svg viewBox="0 0 92 96" aria-hidden="true">
+        <path class="shade" d="M27 11h41a6 6 0 0 1 6 6v58H27a9 9 0 0 0-9 9V20a9 9 0 0 1 9-9Z"/>
+        <path d="M74 75H27a6 6 0 0 0 0 12h47m-4-12v12M29 11v64"/>
+        <path class="mark" d="M47 11h15v34l-7.5-6L47 45Z"/>
+        <path d="M41 57h22m-22 7h13"/>
+      </svg>
+      <div><h3>Bring your own guide</h3>
+        <p>On the Thor, select a game and press <b>Y</b>. Open <b>Game manual → Choose PDF</b>. Cartigan saves a private copy of up to 32 MB.</p></div>
+    </article>
+    <article id="guide-play" hidden>
+      <svg viewBox="0 0 92 96" aria-hidden="true">
+        <rect x="6" y="8" width="80" height="38" rx="8"/><rect class="shade" x="13" y="14" width="66" height="26" rx="4"/>
+        <path d="m22 40 15-16 11 11 9-9 13 14"/><circle cx="63" cy="21" r="3" class="mark"/>
+        <rect x="6" y="51" width="80" height="37" rx="8"/>
+        <path class="mark" d="M46 63q-8-5-17-2v17q9-3 17 2 8-5 17-2V61q-9-3-17 2Zm0 0v17"/>
+        <path d="M17 65v9m-4.5-4.5h9m51-1h.1m5-5h.1"/>
+      </svg>
+      <div><h3>Read while you play</h3>
+        <p>Start a game that uses only the top screen. Swipe left below and tap <b>Game manual</b>. Reopen it to pick up where you left off.</p></div>
+    </article>
+    <article id="guide-notes" hidden>
+      <svg viewBox="0 0 92 96" aria-hidden="true">
+        <rect class="shade" x="16" y="17" width="60" height="68" rx="9"/>
+        <path d="M30 11v13m16-13v13m16-13v13M26 40l4 4 8-9m7 5h18M45 55h18m-18 15h13"/>
+        <rect class="mark" x="27" y="51" width="9" height="9" rx="2"/><rect x="27" y="66" width="9" height="9" rx="2"/>
+      </svg>
+      <div><h3>Keep a checklist</h3>
+        <p>Tap <b>Quick → Game notes</b>. Add a goal and tick it off later. Each game gets its own list. The preview keeps yours until you reload.</p></div>
+    </article>
+    <article id="guide-night" hidden>
+      <svg viewBox="0 0 92 96" aria-hidden="true">
+        <rect class="shade" x="7" y="17" width="78" height="58" rx="10"/>
+        <path d="M44 28a17 17 0 1 0 16 25A18 18 0 0 1 44 28Z"/>
+        <path class="mark" d="m63 6 3.5 11.5L78 21l-11.5 3.5L63 36l-3.5-11.5L48 21l11.5-3.5Z"/>
+        <path d="M36 84h20"/>
+      </svg>
+      <div><h3>Play in the dark</h3>
+        <p>In a game’s details, open <b>Companion style</b> and enable <b>Start in OLED black</b>. One tap wakes the lower screen without selecting a button.</p></div>
+    </article>
+    <article id="guide-browse" hidden>
+      <svg viewBox="0 0 92 96" aria-hidden="true">
+        <rect class="shade" x="9" y="12" width="74" height="62" rx="9"/>
+        <path d="M9 29h74M19 21h1m8 0h1m8 0h1M23 42h27m-27 9h16"/>
+        <path class="mark" d="m48 46 34 16-15 4 8 15-9 5-8-16-10 10Z"/>
+      </svg>
+      <div><h3>Browse on two screens</h3>
+        <p>Open <b>Browser</b> from Home. Move one finger below to point, tap to click or scroll with two fingers. Tap <b>Address</b> to type a URL.</p></div>
+    </article>
+  </div>
+  <footer>
+    <button id="manual-prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Previous</button>
+    <progress id="manual-progress" aria-label="Reading progress"></progress>
+    <button id="manual-next">Next<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+  </footer>
 </section>
 <section class="utility" id="notes-panel" aria-label="Game notes" hidden>
   <header><button id="notes-back">Quick</button><strong id="notes-title"></strong>
@@ -608,10 +707,10 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
     // Keep the real clock and session duration separate. Suppress labels in artwork mode.
     const host=page===1&&!live.hidden?live:get('picture');
     if(status.parentNode!==host)host.prepend(status);
-    status.hidden=page===1&&!details;
+    status.hidden=!manual.hidden||!notes.hidden||(page===1&&!details);
   }
 
-  // These utilities are local to this preview. No messages or stored notes leave the iframe.
+  // These utilities are local to this preview. Nothing is sent to a server.
   let started=null, saved=0, watchTimer;
   function tick(){
     clearTimeout(watchTimer);
@@ -704,8 +803,33 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
     get('notes-back').focus();
   };
   get('notes-back').onclick=()=>{selectPage(2,false);get('notes-open').focus();};
+  // Only the illustrated sample is available offline. Keep its page per game
+  // in the same in-memory object the simulator passes when it reopens a title.
+  const manual=get('manual-panel'), pages=Array.from(get('manual-pages').children);
+  const previous=get('manual-prev'), nextPage=get('manual-next');
+  const readingProgress=get('manual-progress');
+  readingProgress.max=pages.length;
+  function turnGuide(index){
+    const position=Math.max(0,Math.min(pages.length-1,index));
+    notebook.guidePage=position;
+    pages.forEach((item,i)=>{item.hidden=i!==position;});
+    get('manual-pages').scrollTop=0;
+    get('manual-page').textContent=(position+1)+' / '+pages.length;
+    readingProgress.value=position+1;
+    previous.disabled=position===0;
+    nextPage.disabled=position===pages.length-1;
+  }
+  get('manual-open').onclick=()=>{
+    quick.hidden=dock.hidden=status.hidden=true;
+    manual.hidden=false;
+    turnGuide(notebook.guidePage||0);
+    get('manual-back').focus();
+  };
+  get('manual-back').onclick=()=>{selectPage(2,false);get('manual-open').focus();};
+  previous.onclick=()=>turnGuide(notebook.guidePage-1);
+  nextPage.onclick=()=>turnGuide(notebook.guidePage+1);
   function selectPage(next,focus=true){
-    notes.hidden=true;
+    notes.hidden=manual.hidden=true;
     page=tools?Math.max(0,Math.min(2,next)):1;
     dock.hidden=!tools;
     tabs.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===page)));
@@ -726,7 +850,7 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   let pointer=null, suppress=false;
   document.addEventListener('pointerdown',e=>{
     suppress=false;
-    if(!notes.hidden||!tools||!e.isPrimary||e.button!==0||e.target===veil||e.target===get('note'))return;
+    if(!manual.hidden||!notes.hidden||!tools||!e.isPrimary||e.button!==0||e.target===veil||e.target===get('note'))return;
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY};
   });
   document.addEventListener('pointerup',e=>{
@@ -774,7 +898,7 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
   }
   function darken(){
     clearTimeout(idle);
-    if(notes.hidden)selectPage(1,false);
+    if(notes.hidden&&manual.hidden)selectPage(1,false);
     veil.classList.add('dimmed');
     if(startBlack)veil.dataset.black='';
     else shift();
@@ -807,6 +931,13 @@ window.showPlaymat=({title,system,art,dark,accent,startedAt,gallery,spotlight,po
     schedule();
     if(asleep){e.preventDefault();return;}
     if(e.target===scene&&['Enter',' '].includes(e.key)){e.preventDefault();toggle();}
+    if(!manual.hidden){
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+        e.preventDefault();
+        turnGuide(notebook.guidePage+(e.key==='ArrowLeft'?-1:1));
+      }
+      return;
+    }
     if(!notes.hidden||!tools||e.target===get('note'))return;
     if((tabs.includes(e.target)||page!==2)&&['ArrowLeft','ArrowRight'].includes(e.key)){
       e.preventDefault();selectPage(page+(e.key==='ArrowLeft'?-1:1));return;

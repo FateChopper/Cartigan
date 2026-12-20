@@ -8,8 +8,8 @@ assets=project/'app/src/main/assets'
 files=Path(sys.argv[1]) if len(sys.argv)>1 else project
 main=(assets.parent/'java/dev/thor/home/MainActivity.java').read_text()
 rule=re.search(r'path.matches\("([^"]+)"\)',main)[1]
-dual=(files/'Cartigan-R355-Dual.html').read_text()
-single=(files/'Cartigan-R355-Preview.html').read_text()
+dual=(files/'Cartigan-R356-Dual.html').read_text()
+single=(files/'Cartigan-R356-Preview.html').read_text()
 n=0
 allpaths=set()
 for frame,src in [('stage','stage.html'),('grid','index.html')]:

@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 src=app/src/main
 sed 's/<manifest /<manifest package="dev.thor.home" /' "$src/AndroidManifest.xml" > "$work/AndroidManifest.xml"
 aapt2 compile --dir "$src/res" -o "$work/resources.zip"
-aapt2 link -I "$android" --manifest "$work/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 --rename-manifest-package dev.thor.cartiganpreview316 --version-code 376 --version-name 0.0.4-alpha -A "$src/assets" -o "$work/app.apk" "$work/resources.zip"
+aapt2 link -I "$android" --manifest "$work/AndroidManifest.xml" --min-sdk-version 29 --target-sdk-version 35 --rename-manifest-package dev.thor.cartiganpreview316 --version-code 377 --version-name 0.0.5-alpha -A "$src/assets" -o "$work/app.apk" "$work/resources.zip"
 find "$src/java" -name '*.java' > "$work/sources"
 javac --release 17 -classpath "$android" -d "$work/classes" @"$work/sources"
 jar cf "$work/classes.jar" -C "$work/classes" .

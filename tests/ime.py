@@ -106,11 +106,11 @@ class DisplayManager {
         void onDisplayChanged(int id);
         void onDisplayRemoved(int id);
     }
-    boolean listening;
+    boolean listening,denied;
     Display[] paired={new Display(0,1920,1080),new Display(1,1240,1080)}, current=paired;
-    Display[] getDisplays(){return current;}
+    Display[] getDisplays(){if(denied)throw new SecurityException();return current;}
     void registerDisplayListener(DisplayListener l,Object h){listening=true;}
-    void unregisterDisplayListener(DisplayListener l){listening=false;}
+    void unregisterDisplayListener(DisplayListener l){listening=false;if(denied)throw new SecurityException();}
 }
 class WindowManager {static class LayoutParams {static int FLAG_SECURE=1,FLAG_NOT_FOCUSABLE=2;}}
 class Window {
@@ -121,7 +121,7 @@ class Window {
     Window getWindow(){return this;}
 }
 class Presentation {
-    static boolean rejected;
+    static boolean rejected,detached;
     final Window window=new Window();
     Consumer<Object> dismiss;
     static int displayId;
@@ -133,7 +133,7 @@ class Presentation {
     void setOnDismissListener(Consumer<Object> cb){dismiss=cb;}
     boolean isShowing(){return true;}
     void show(){assert window.flags==3;if(rejected)throw new IllegalStateException();}
-    void dismiss(){dismiss.accept(this);}
+    void dismiss(){if(detached)throw new IllegalArgumentException();dismiss.accept(this);}
 }
 class InputBinding {int uid=25;int getUid(){return uid;}}
 class EditorInfo {
@@ -253,10 +253,28 @@ class Test {
         ime.shown=true;
         root.pending.run();
         assert root.child!=null;
-        // A lost connection must not capture a physical key.
+        // A controller change should keep an existing view visible during a
+        // connection handoff, but a disconnected IME must not capture a key.
         ime.connection=null;
+        assert ime.onEvaluateInputViewShown() && ime.onShowInputRequested(0,true);
         assert !ime.onKeyDown(1,new KeyEvent());
         ime.onStartInput(info,true);
+        drainRepairs();
+        assert root.child!=null && !dm.listening : "a late editor has no keyboard";
+        root.child.tap("x");assert out.commits==1;
+        assert !ime.onKeyDown(1,new KeyEvent());
+        ime.connection=out;
+        root.child.tap("g");assert out.commits==2;
+        for(int missing=0;missing<3;missing++) {
+            ime.shown=missing!=0;
+            ime.started=missing!=1;
+            info.inputType=missing==2 ? 0 : 1;
+            ime.onStartInput(info,true);
+            drainRepairs();
+            assert root.child==null;
+        }
+    }
+    void drainRepairs() {
         root.pending=null;
         root.attached.run();
         int remaining=10;
@@ -266,7 +284,19 @@ class Test {
             root.pending=null;
             retry.run();
         }
-        assert root.child==null;
+    }
+    void disconnectedPanel() {
+        info.packageName="outside";
+        ime.binding.uid=87;
+        ime.window.decor.display=dm.paired[0];
+        KeyDeck old=start(true);
+        dm.denied=Presentation.detached=true;
+        ime.onDisplayChanged(1);
+        assert root.child!=null && !dm.listening;
+        old.tap("x");assert out.commits==0;
+        root.child.tap("a");assert out.commits==1;
+        start(false);
+        dm.denied=Presentation.detached=false;
     }
     void lostLowerConnection() {
         info.packageName="outside";
@@ -486,7 +516,7 @@ class Test {
         ime.onWindowHidden();ime.onFinishInput();ime.onUnbindInput();ime.onDestroy();
         assert root.child==null;
     }
-    public static void main(String[] args){new Test().recovery();new Test().lostLowerConnection();new Test().run();}
+    public static void main(String[] args){new Test().recovery();new Test().disconnectedPanel();new Test().lostLowerConnection();new Test().run();}
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

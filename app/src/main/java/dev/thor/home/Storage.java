@@ -47,6 +47,20 @@ final class Storage {
         Folder owner=presented;
         return closed || owner==null || owner!=current ? null : owner.romFiles.get(id);
     }
+    // romUri intentionally omits compressed and disc titles. Pin the exact index
+    // and verify the same document identity used by the scanner for every format.
+    Object manualIndex() {
+        Folder owner = presented;
+        return closed || owner == null || owner != current ? null : owner.romFiles;
+    }
+    boolean manualRom(String id, String source) {
+        Folder owner = presented;
+        if (closed || owner == null || owner != current || !owner.romFiles.containsKey(id)
+                || !allows(source)) return false;
+        Uri doc = Uri.parse(source);
+        return id.equals("rom-" + hash(doc.getAuthority() + "/" + getDocumentId(doc)));
+    }
+
     private volatile boolean closed;
     private volatile Folder current, presented;
     private volatile Uri romTree;

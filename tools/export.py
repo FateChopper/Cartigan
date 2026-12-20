@@ -1,4 +1,4 @@
-"""Make both standalone R355 previews. No Android SDK needed."""
+"""Make both standalone R356 previews. No Android SDK needed."""
 from pathlib import Path
 import shutil,subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
@@ -12,4 +12,4 @@ with tempfile.TemporaryDirectory() as scratch:
         subprocess.run(command,check=True)
     for variant in ['Preview','Dual']:
         file=Path(scratch)/('Cartigan-R8-'+variant+'.html')
-        shutil.copyfile(file,out/('Cartigan-R355-'+variant+'.html'))
+        shutil.copyfile(file,out/('Cartigan-R356-'+variant+'.html'))

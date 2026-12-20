@@ -14,9 +14,10 @@ class Element {
   dataset={};style={setProperty(){},getPropertyValue(){return '#abcdef'}};
 }
 async function run(native){
+  let focusIn;
   const main=new Element('main'),sheet=new Element('div'),calls=[];
   const env={addEventListener(){},localStorage:{getItem(){return JSON.stringify({tourDone:true,favorites:['demo2','demo5'],recent:['demo3','demo7']})}},console,Element,performance,matchMedia:()=>({matches:true}),clearInterval(){},setInterval(){},clearTimeout(){},setTimeout(){},
-    document:{querySelector(){return null},body:new Element('body'),documentElement:new Element('html'),addEventListener(){},createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),
+    document:{querySelector(){return null},body:new Element('body'),documentElement:new Element('html'),addEventListener(type,fn){if(type==='focusin')focusIn=fn;},createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),
       getElementById:id=>id==='home'?main:id==='sheet'?sheet:new Element('div')}};
   // Permissions Policy can block gamepads even when the API exists.
   let blockedReads=0;
@@ -266,6 +267,53 @@ async function run(native){
     key('start');choose('Scrape');choose('Entire library');
     assert.equal(calls.at(-1)[1].sources,undefined);
     console.log('Scrape order, pause, resume, non-modal progress, stale profiles and reports passed.');
+
+    // A WebView may synchronously send focusin, or refuse DOM focus altogether.
+    let reads=0,denyFocus=false;
+    function dockElement(){
+      const attrs=new Map();
+      return Object.assign(new Element('button'),{
+        setAttribute:(k,v)=>attrs.set(k,v),getAttribute:k=>attrs.get(k),
+        hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k)
+      });
+    }
+    const row=dockElement(), buttons=['Alpha','Bravo','Charlie'].map((name,index)=>{
+      const b=dockElement();
+      b.dataset={act:'pin',index};
+      b.setAttribute('aria-label','Launch '+name);
+      b.closest=()=>b;
+      b.getClientRects=()=>{reads++;return [{}];};
+      b.focus=()=>{if(!denyFocus){env.document.activeElement=b;focusIn({target:b});}};
+      b.blur=()=>{env.document.activeElement=null;};
+      return b;
+    });
+    row.querySelectorAll=()=>buttons;
+    main.removeAttribute=()=>{};
+    env.document.querySelector=s=>s==='.ld-pins'?row:query(s);
+    const titles=['Alpha','Bravo','Charlie'].map(id=>({id,title:id,system:'GBA',uri:'content://demo/'+id}));
+    env.receive('profile',JSON.stringify({boot:'Off',tourDone:true,music:false,
+      pins:titles.map(t=>t.id),layout:{handFoldersCols:2,handFoldersRows:1}}),11);
+    env.receive('dual','true');
+    env.receive('roms',JSON.stringify(titles));
+    buttons[0].focus();
+    assert(!row.hasAttribute('data-pin-title'),'Direct focus must not move a tap target');
+    reads=0;
+    key('right');
+    assert.equal(reads,1,'Only one layout read despite synchronous focusin');
+    assert.equal(row.getAttribute('data-pin-title'),'Bravo');
+    assert.equal(buttons[1].getAttribute('data-dock-key'),'','Respect reduced motion');
+    denyFocus=true;
+    key('right');
+    assert.equal(row.getAttribute('data-pin-title'),'Charlie');
+    assert(!buttons[1].hasAttribute('data-dock-key'));
+    assert(buttons[2].hasAttribute('data-dock-key'));
+    key('b');
+    assert(!row.hasAttribute('data-pin-title'));
+    const directions=[];
+    env.Motion.transition=(_,dir)=>directions.push(dir);
+    key('left');key('right');
+    assert.deepEqual(directions,['prev','next'],'Page wrap follows the pressed direction');
+    console.log('Dock caption, focus re-entry, reduced motion, denied focus and page wrap passed.');
     return;
   }
   assert(blockedReads>0,'Browser startup exercised the blocked gamepad API');

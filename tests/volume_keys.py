@@ -54,7 +54,7 @@ class Rocker {
     int visibility=GONE; boolean enabled=true,muted,motion=true,haptics=true; int percent; String label;
     MeterWave wave=new MeterWave();
     java.util.function.BooleanSupplier outside;
-    int feedback,held=-1,delay;
+    int feedback,held=-1,delay,readDelay;
     long lastSignal,nextStep;
     static long androidUntil;
     int pendingLevel=-1;
@@ -73,6 +73,7 @@ class Rocker {
     void postDelayed(Runnable event,int ms){
         assert ms>0;
         if(event==repeat){assert delay==0;delay=ms;}
+        if(event==refresh)readDelay=ms;
     }
     void tick(){
         assert delay>0;
@@ -205,14 +206,46 @@ class Rocker {
         audio.level=6; // Delayed Android readback is not a refusal.
         refresh.run();
         assert up(24) && audio.stock==0 && percent==60;
-        assert down(24,0);
+        assert down(24,0) && up(24);
         SystemClock.now+=180;refresh.run();
-        assert audio.level==6 && audio.stock==1 && delay==0 && visibility==GONE && up(24);
+        assert audio.level==6 && audio.stock==1 && delay==0 && visibility==GONE;
         assert !down(24,0) && !up(24);
         assert !new Rocker().down(25,0);
         SystemClock.now+=3001;
         audio.ignore=false;
         assert down(25,0) && up(25) && audio.level==5;
+    }
+    void delayedHold(){
+        // A slower audio route can confirm after the first poll but before repeat.
+        audio.ignore=true;
+        assert down(24,0);
+        SystemClock.now+=190;refresh.run();
+        assert audio.stock==0 && readDelay==170 && audio.requests==1;
+        SystemClock.now+=170;
+        audio.level=6;audio.ignore=false;
+        repeat.run();
+        assert audio.level==7 && delay==112 && audio.requests==2 && up(24);
+
+        // Losing the first read must not prevent a later confirmed hold.
+        audio.failAfter=true;
+        assert down(25,0) && visibility==GONE && delay==360;
+        audio.failAfter=audio.failRead=false;
+        tick();
+        assert audio.level==5 && delay==112 && audio.stock==0 && up(25);
+
+        // Releasing after the early poll preserves fallback without another step.
+        audio.ignore=true;
+        assert down(24,0);
+        SystemClock.now+=180;refresh.run();
+        assert audio.stock==0 && up(24);
+        SystemClock.now+=180;refresh.run();
+        assert audio.requests==5 && audio.stock==1 && delay==0;
+        SystemClock.now+=3001;
+        assert down(24,0);
+        SystemClock.now+=180;refresh.run();
+        SystemClock.now+=180;repeat.run();
+        assert audio.requests==6 && audio.stock==2 && delay==0 && up(24);
+        SystemClock.now+=3001;
     }
     void unconfirmedRepeat(){
         assert down(24,0) && audio.level==6;
@@ -265,6 +298,7 @@ class Rocker {
         new Rocker().hold();
         new Rocker().firmwareRepeats();
         new Rocker().noChange();
+        new Rocker().delayedHold();
         new Rocker().unconfirmedRepeat();
         new Rocker().waveGeometry();
     }

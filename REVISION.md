@@ -1,4 +1,13 @@
-# Cartigan 0.0.4 Alpha · Browser controls and game notes
+# Cartigan 0.0.5 Alpha · R356 development
+
+This is an unsigned development checkpoint. Release and device checks remain open.
+
+- Attach an offline PDF to a game or app from its details. Read it on the lower screen during play. Verify that cancellation preserves the previous manual and switching profiles isolates bookmarks and files.
+- Check the keyboard during controller connection and lower-display loss. Hold the volume rocker while Android audio feedback is delayed.
+- Verify upper-only AYN behavior after a lost button release and after returning to the launcher. Check dock labels, page wrapping and reduced motion.
+- Keep the R352 Alpha identity and certificate requirement. Before any release, verify the signed update over the previous Alpha on a physical Thor.
+
+## Cartigan 0.0.4 Alpha · Browser controls and game notes
 
 AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026
 

@@ -205,6 +205,7 @@ public final class MainActivity extends Activity {
 
     private Hardware hardware;
     private PeanutFolder peanutFolder;
+    private ManualPicker manuals;
     private Storage storage;
     private Emulators emulators;
     private Services services;
@@ -214,7 +215,7 @@ public final class MainActivity extends Activity {
     private AchievementBook achievements;
     private ScreenPalette lights;
     private boolean ready,docked;
-    private int profileSession; // UI thread only, never written to disk.
+    private volatile int profileSession; // Written on UI, read by manual imports. Never persisted.
     private volatile int sequence;
     private String display="auto";
     private final LaunchGate entrance=new LaunchGate();
@@ -662,6 +663,7 @@ public final class MainActivity extends Activity {
         };
         storage=new Storage(this,this::emit);
         peanutFolder=new PeanutFolder(this,storage::profileIdentity,worker,this::emit);
+        manuals=new ManualPicker(this,storage,worker,this::emit,()->rendererLost ? -1 : profileSession);
         services=new Services(this,storage,this::emit);
         emulators=new Emulators(this);
         media=new MediaHub(this);
@@ -767,6 +769,9 @@ public final class MainActivity extends Activity {
                     displayHealth.exited(view == web, detail);
                 rendererGone(view);
                 return true;
+            }
+            @Override public void onPageStarted(WebView view,String url,Bitmap icon){
+                if(view==web)manuals.reset();
             }
             @Override public void onPageFinished(WebView view,String url){
                 if (view == web && (BASE+"index.html").equals(url))
@@ -996,6 +1001,7 @@ public final class MainActivity extends Activity {
                 launchId=launchToken="";
                 hardware.card("","",null);
                 ++sequence; // Invalidate a pending cover decode from the old library.
+                manuals.reset();
                 scene=null;
                 services.profileChanged();
                 clearImages();
@@ -1168,6 +1174,13 @@ public final class MainActivity extends Activity {
                         case "lower": openLower(value); break;
                         case "home": requestHome(); break;
                         case "homeSettings": openHomeSettings(); break;
+                        case "manual":
+                            if (web!=null && (BASE+"index.html").equals(web.getUrl())) {
+                                boolean interactive=running && ready && !dispatching && pad==null
+                                        && !media.active() && !homeChooserOpen && hasWindowFocus();
+                                manuals.command(p,session,interactive);
+                            }
+                            break;
                         case "peanutFolder": peanutFolder.open(value,p.optBoolean("includeFrontend",false)); break;
                         case "cancelPeanutFolder": peanutFolder.cancel(value); break;
                         case "apps": apps(); break;
@@ -1383,6 +1396,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
         if(updates.result(req,result))return;
+        if(manuals.result(req,result,data))return;
         if(peanutFolder.result(req,result,data))return;
         if(achievements.result(req,result,data)||media.result(req,result,data)||services.result(req,result,data))return;
         if(req==8372){homeChooserOpen=false;reportHome();return;}
@@ -1567,9 +1581,11 @@ public final class MainActivity extends Activity {
     }
 
     void aynPressed(long downTime) {
+        // Reject queued presses before either the startup menu or the launcher key probe.
+        long age=SystemClock.uptimeMillis()-downTime;
+        if (age<0 || age>=500) return;
         if (nativeStartup) {
-            long age=SystemClock.uptimeMillis()-downTime;
-            if (nativeAynSince<0 || downTime<nativeAynSince || age<0 || age>=500 ||
+            if (nativeAynSince<0 || downTime<nativeAynSince ||
                     !ownsNativeAyn() || !pad.canUseAyn() || !entrance.canOpen() || desk!=null ||
                     rescue!=null || retryRequested || homeChooserOpen || dispatching || media.active() ||
                     ready || startedWeb || rendererLost || web!=null || pendingProfile!=null) return;
@@ -1781,6 +1797,7 @@ public final class MainActivity extends Activity {
         stageReady=paired=false;
         Inbox.stopCount(this);counting=false;
         audioDsp.close();
+        manuals.reset();
         peanutFolder.close();
         ready=false;visible=false;sequence++;clearImages();rooms.close();achievements.close();lights.pause();clock.close();media.close();hardware.destroy();releaseView(oldStage);services.close();storage.close();worker.shutdownNow();releaseView(oldWeb);super.onDestroy();
     }

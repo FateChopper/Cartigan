@@ -65,6 +65,34 @@ def check(browser, w, h, dark):
     expect(page.locator('#cart')).to_be_visible()
     swipe(False)
     active('opener')
+    page.locator('#manual-open').tap()
+    expect(page.locator('#manual-page')).to_have_text('1 / 5')
+    expect(page.locator('#manual-prev')).to_be_disabled()
+    expect(page.locator('#dock')).to_be_hidden()
+    expect(page.locator('#status')).to_be_hidden()
+    expect(page.locator('#guide-import')).to_contain_text('Choose PDF')
+    for number in range(1, 6):
+        expect(page.locator('#manual-page')).to_have_text(f'{number} / 5')
+        expect(page.locator('#manual-pages article:visible')).to_have_count(1)
+        assert page.evaluate('''() => ['#manual-panel','#manual-pages'].every(s => {
+            const item=document.querySelector(s);
+            return item.scrollWidth<=item.clientWidth+1 && item.scrollHeight<=item.clientHeight+1;
+        })'''), (w,h,number)
+        if number < 5:
+            page.locator('#manual-next').tap()
+    expect(page.locator('#manual-next')).to_be_disabled()
+    page.locator('#manual-prev').tap()
+    swipe(True)
+    expect(page.locator('#manual-page')).to_have_text('4 / 5')
+    page.clock.fast_forward(5200)
+    expect(page.locator('#veil')).to_have_class('dimmed')
+    page.locator('#veil').tap()
+    expect(page.locator('#manual-page')).to_have_text('4 / 5')
+    page.locator('#manual-back').tap()
+    active('opener')
+    page.locator('#manual-open').tap()
+    expect(page.locator('#manual-page')).to_have_text('4 / 5')
+    page.locator('#manual-back').tap()
     page.locator('#now').tap()
     page.locator('#open-apps').tap()
     page.locator('#notepad').tap()
@@ -86,7 +114,7 @@ def check(browser, w, h, dark):
     expect(page.locator('#tools')).to_be_hidden()
     assert not errors, errors
     page.close()
-    print('PASS', w, h, 'local time, Apps, Quick, swipes, wake and hidden controls')
+    print('PASS', w, h, 'local time, Apps, Quick, manual navigation and layout, swipes, wake and hidden controls')
 
 
 if __name__ == '__main__':

@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -22,12 +23,13 @@ import java.util.function.BooleanSupplier;
  * A percentage is the simulated, undimmed fraction of this layer's pixel values.
  */
 final class CompanionIdle extends FrameLayout {
-    private final View veil;
-    private final LinearLayout dock, panel;
+    private final View art, veil;
+    private final LinearLayout dock, panel, libraryRow;
     private final PlayApps apps;
-    private static final int NOTES = 2;
-    private final Key notebook;
+    private static final int NOTES = 2, MANUAL = 3;
+    private final Key notebook, guide;
     private final PlayNotes notes;
+    private PlayManual manual;
     private String notebookKey;
     private boolean startBlack;
     private final Key browse, playing, quick, details, light, back, hide;
@@ -54,6 +56,7 @@ final class CompanionIdle extends FrameLayout {
                   Runnable toggleLabels, Runnable dismiss,
                   java.util.function.Predicate<android.content.Intent> launch) {
         super(art.getContext());
+        this.art = art;
         this.available = available;
         this.hasLabels = hasLabels;
         setBackgroundColor(Color.BLACK); // Exposed edges behind the shifted image.
@@ -80,7 +83,7 @@ final class CompanionIdle extends FrameLayout {
         panel.setElevation(dp(6));
         panel.setClickable(true); // Keep taps in the gutters off the artwork.
         panel.setFocusable(false);
-        panel.setPadding(dp(12), dp(12), dp(12), dp(12));
+        panel.setPadding(dp(7), dp(7), dp(7), dp(7));
         details = new Key("Artwork", Glyph.ART, () -> {
             toggleLabels.run();
             refresh();
@@ -92,12 +95,11 @@ final class CompanionIdle extends FrameLayout {
         });
         back = new Key("Back", Glyph.BACK, () -> select(0));
         hide = new Key("Hide panel", Glyph.HIDE, dismiss);
+        notebook = new Key("Game notes", Glyph.NOTES, () -> select(NOTES));
+        guide = new Key("Game manual", Glyph.MANUAL, () -> select(MANUAL));
+        libraryRow = addRow(notebook, guide);
         addRow(details, light);
         addRow(back, hide);
-        notebook = new Key("Game notes", Glyph.NOTES, () -> select(NOTES));
-        LinearLayout.LayoutParams book = new LinearLayout.LayoutParams(-1, 0, 1f);
-        book.setMargins(dp(3), dp(3), dp(3), dp(3));
-        panel.addView(notebook, book);
         addView(panel, sheet());
         apps = new PlayApps(getContext(), launch);
         apps.setVisibility(GONE);
@@ -134,7 +136,7 @@ final class CompanionIdle extends FrameLayout {
         return box;
     }
 
-    private void addRow(Key first, Key second) {
+    private LinearLayout addRow(Key first, Key second) {
         LinearLayout row = new LinearLayout(getContext());
         for (Key key : new Key[]{first, second}) {
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -1, 1f);
@@ -142,22 +144,63 @@ final class CompanionIdle extends FrameLayout {
             row.addView(key, size);
         }
         panel.addView(row, new LinearLayout.LayoutParams(-1, 0, 1f));
+        return row;
     }
 
     boolean showingArt() { return page == 0; }
+
+    private boolean hasManual() {
+        return notebookKey != null && ManualStore.uri(getContext(), notebookKey) != null;
+    }
+
+    private void exitPage() {
+        if (page < 0) apps.close();
+        if (page == NOTES) notes.close();
+        if (page == MANUAL) manual.close();
+        if (page == 1 || page < 0) {
+            View sheet = page == 1 ? panel : apps;
+            sheet.animate().cancel();
+            sheet.setTranslationX(0);
+            sheet.setAlpha(1f);
+        }
+    }
 
     private void select(int target) {
         if (page == target || !session || !toolsEnabled) return;
         if (target != 0 && !available.getAsBoolean()) return;
         if (target == NOTES && notebookKey == null) return;
-        if (page < 0) apps.close();
-        if (page == NOTES) notes.close();
+        if (target == MANUAL && !hasManual()) {
+            guide.setVisibility(GONE);
+            return;
+        }
+        exitPage();
         page = target;
-        dock.setVisibility(page == NOTES ? GONE : VISIBLE);
-        if (page == NOTES) notes.open(notebookKey, accent, dark);
+        boolean reading = page == NOTES || page == MANUAL;
+        art.setVisibility(reading ? INVISIBLE : VISIBLE);
+        art.setEnabled(page == 0);
+        dock.setVisibility(reading ? GONE : VISIBLE);
         panel.setVisibility(page == 1 ? VISIBLE : GONE);
+        if (page == 1) guide.setVisibility(hasManual() ? VISIBLE : GONE);
         if (page < 0) apps.showApps();
-        styleDock();
+        if (page == NOTES) notes.open(notebookKey, accent, dark);
+        if (page == MANUAL) {
+            if (manual == null) {
+                manual = new PlayManual(getContext(),
+                    () -> session && toolsEnabled && page == MANUAL && !dimmed && available.getAsBoolean(),
+                    () -> select(1));
+                manual.setElevation(dp(7));
+                addView(manual, -1, -1);
+            }
+            manual.open(notebookKey, accent, dark);
+        }
+        markPage();
+        // Move just the incoming sheet. No frame callback or animation per key.
+        if (animate && !reading && page != 0) {
+            View sheet = page == 1 ? panel : apps;
+            sheet.setTranslationX(dp(12) * page);
+            sheet.setAlpha(.85f);
+            sheet.animate().translationX(0).alpha(1f).setDuration(155).start();
+        }
         updateMotion.run();
     }
 
@@ -176,6 +219,12 @@ final class CompanionIdle extends FrameLayout {
         return shape;
     }
 
+    private void markPage() {
+        browse.setSelected(page < 0);
+        playing.setSelected(page == 0);
+        quick.setSelected(page > 0);
+    }
+
     private void styleDock() {
         int paper = dark ? 0xff1c2834 : 0xfffbfefe;
         int ink = dark ? 0xfff3f9ff : 0xff183147;
@@ -183,14 +232,19 @@ final class CompanionIdle extends FrameLayout {
         int line = (ink & 0xffffff) | 0x35000000;
         ColorStateList press = ColorStateList.valueOf((ink & 0xffffff) | 0x22000000);
         dock.setBackground(plate(paper, edge, line, 24));
-        Key active = page < 0 ? browse : page > 0 ? quick : playing;
+        // Build both faces once per theme. Swiping only changes selection.
+        int[] selected = { android.R.attr.state_selected };
+        int[] resting = {};
+        int fill = tint(ink, accent, 18);
+        ColorStateList text = new ColorStateList(new int[][]{selected, resting}, new int[]{paper, ink});
         for (Key tab : new Key[]{browse, playing, quick}) {
-            boolean selected = tab == active;
-            tab.setSelected(selected);
-            tab.setTextColor(selected ? paper : ink);
-            int fill = selected ? tint(ink, accent, 18) : paper;
-            tab.setBackground(new RippleDrawable(press, plate(fill, fill, selected ? fill : paper, 24), null));
+            StateListDrawable face = new StateListDrawable();
+            face.addState(selected, plate(fill, fill, fill, 24));
+            face.addState(resting, plate(paper, edge, 0, 24));
+            tab.setTextColor(text);
+            tab.setBackground(new RippleDrawable(press, face, null));
         }
+        markPage();
     }
 
     void style(int accent, boolean dark) {
@@ -206,16 +260,16 @@ final class CompanionIdle extends FrameLayout {
         ColorStateList press = ColorStateList.valueOf((ink & 0xffffff) | 0x22000000);
         apps.setBackground(plate(edge, tint(paper, accent, 17), line, 24));
         apps.style(ink, paper);
-        for (Key key : new Key[]{details, light, back, hide, notebook}) {
+        for (Key key : new Key[]{details, light, back, hide, notebook, guide}) {
             key.setTextColor(ink);
             key.pen.setColor(icon);
-            int face = tint(paper, accent, 4);
+            int face = tint(paper, accent, key == notebook || key == guide ? 14 : 4);
             key.setBackground(new RippleDrawable(press,
                 plate(paper, face, line, 16), null));
         }
     }
 
-    private enum Glyph { TAB, ART, INFO, SUN, CLOCK, BACK, HIDE, NOTES }
+    private enum Glyph { TAB, ART, INFO, SUN, CLOCK, BACK, HIDE, NOTES, MANUAL }
 
     /** A native touch target with a small line drawing on a 24-unit grid. */
     private final class Key extends Button {
@@ -233,11 +287,11 @@ final class CompanionIdle extends FrameLayout {
             setAllCaps(false);
             setGravity(glyph == Glyph.TAB ? Gravity.CENTER : Gravity.LEFT | Gravity.CENTER_VERTICAL);
             setMaxLines(1);
-            setPadding(dp(glyph == Glyph.TAB ? 3 : 40), 0, dp(glyph == Glyph.TAB ? 3 : 8), 0);
+            setPadding(dp(glyph == Glyph.TAB ? 3 : 32), 0, dp(glyph == Glyph.TAB ? 3 : 5), 0);
             setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             setFocusable(false);
             setOnClickListener(v -> {
-                if (!session || !toolsEnabled || !isShown() || !available.getAsBoolean()) return;
+                if (!session || !toolsEnabled || dimmed || !isShown() || !available.getAsBoolean()) return;
                 wake();
                 action.run();
                 schedule();
@@ -248,10 +302,16 @@ final class CompanionIdle extends FrameLayout {
             super.onDraw(c);
             if (glyph == Glyph.TAB) return;
             c.save();
-            float side = dp(21);
-            c.translate(dp(12), (getHeight() - side) / 2f);
+            float side = dp(19);
+            c.translate(dp(8), (getHeight() - side) / 2f);
             c.scale(side / 24, side / 24);
             switch (glyph) {
+                case MANUAL:
+                    c.drawRoundRect(2, 4, 22, 20, 2, 2, pen);
+                    c.drawLine(12, 4, 12, 20, pen);
+                    c.drawLine(5, 9, 9, 9, pen);
+                    c.drawLine(15, 9, 19, 9, pen);
+                    break;
                 case NOTES:
                     c.drawRoundRect(4, 2, 20, 22, 3, 3, pen);
                     c.drawLine(8, 8, 16, 8, pen);
@@ -306,12 +366,14 @@ final class CompanionIdle extends FrameLayout {
         stayBright = false;
         notebookKey = key;
         notebook.setVisibility(key == null ? GONE : VISIBLE);
+        libraryRow.setVisibility(key == null ? GONE : VISIBLE);
+        guide.setVisibility(GONE);
         startBlack = black;
         dimEnabled = dim || black;
         delay = Math.max(5, Math.min(3600, seconds)) * 1000L;
         opacity = 1f - Math.max(3, Math.min(20, percent)) / 100f;
         dock.setVisibility(tools ? VISIBLE : GONE);
-        if (tools) styleDock();
+        if (tools) markPage();
         light.setVisibility(dimEnabled ? VISIBLE : GONE);
         refresh();
         if (startBlack) darken();
@@ -384,7 +446,7 @@ final class CompanionIdle extends FrameLayout {
         if (am != null && am.isTouchExplorationEnabled()) return;
         // Leave the touch editor under the veil so idle cannot dismiss a draft.
         if (page == NOTES) notes.cancelDelete();
-        else if (page != 0) select(0);
+        else if (page != 0 && page != MANUAL) select(0);
         if (startBlack) {
             dimmed = blackedOut = true;
             veil.setAlpha(1f);
@@ -424,8 +486,9 @@ final class CompanionIdle extends FrameLayout {
         session = held = swallowing = false;
         wake();
         tracking = false;
-        if (page < 0) apps.close();
-        if (page == NOTES) notes.close();
+        exitPage();
+        art.setVisibility(VISIBLE);
+        art.setEnabled(true);
         notebookKey = null;
         startBlack = false;
         page = 0;
@@ -440,7 +503,7 @@ final class CompanionIdle extends FrameLayout {
             held = true;
             // Wake first, never let an unseen shortcut fire through the veil.
             swallowing = dimmed || veil.getAlpha() > .01f;
-            tracking = toolsEnabled && page != NOTES && !swallowing;
+            tracking = toolsEnabled && page != NOTES && page != MANUAL && !swallowing;
             downX = event.getX();
             downY = event.getY();
             wake();

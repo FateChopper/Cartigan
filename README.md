@@ -1,14 +1,16 @@
 # Cartigan for AYN Thor
 
-**Alpha 0.0.4 · R355 · In-place update candidate**
+**Alpha 0.0.5 · R356 · Development only**
 
 [What changed](REVISION.md) · [Interactive checklist](checklist.html) · [Requirements](REQUIREMENTS.md) · [Test plan](QA.md) · [Release checks](REVIEW.md)
 
-Cartigan is an Android launcher for the two screens of the AYN Thor. This candidate combines R354’s browser touchpad, upper-screen AYN shortcut, keyboard and volume changes with R355’s game notes, OLED black option, reversible cartridges, Peanuts Native links and artwork controls. The next iteration is reserved for 0.0.5.
+Cartigan is an Android launcher for the two screens of the AYN Thor. This development branch adds offline PDF game manuals, improves the dock and addresses late AYN, keyboard and volume events. The [0.0.4 update candidate](https://github.com/FateChopper/Cartigan/tree/build/alpha-004-r355) remains separate from this work. No 0.0.5 APK has been released.
 
-**Keep [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) installed.** The separate Test and Review downloads use different app storage. This branch restores the original Alpha identity. An installable update still requires the original signing key. If Android offers to install a separate app, cancel and keep your current app and data.
+**Keep [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) installed.** The separate Test and Review downloads use different app storage. This branch retains the original Alpha identity. An installable update still requires the original signing key. If Android offers to install a separate app, cancel and keep your current app and data.
 
 ## Try it
+
+- In a title’s details, choose **Game manual → Choose PDF**. During play, use **Quick → Game manual** on the lower screen. Each title and profile has its own private copy up to 32 MiB. Removing the copy leaves the original untouched.
 
 - Select **Browser** on Home. Move one finger on the lower screen, tap to click and scroll with two fingers. Choose **Address** to type a URL.
 - In a game’s details, select **Turn cartridge** on a paired display. Under **Companion style**, try **Start in OLED black**. Tap the lower display to wake it.
@@ -38,7 +40,7 @@ bash tools/release.sh
 
 For an offline check, pass `--previous /path/to/Cartigan-0.0.3-Alpha-R352.apk`. For later versions pass the latest signed Alpha APK. A missing or different key stops the build. Never upload a keystore or a password.
 
-For R355, verify the update over R352 without uninstalling. Check retained settings, ROM access, profiles and notes on the handheld. The updater expects a published GitHub prerelease tagged `v0.0.4` with one Alpha APK named `Cartigan-0.0.4-Alpha-R355.apk` from build/release. GitHub must supply the SHA-256 asset digest. Test and Review APKs are incompatible.
+R356 is for development. Before release, confirm that the signed build upgrades the preceding Alpha in place, preserving settings, library access and notes. Keep Test and Review APKs off the Alpha feed.
 
 ## License
 

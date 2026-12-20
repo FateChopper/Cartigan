@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   alpha:
-    name: Cartigan-R355-Alpha checks
+    name: Cartigan-R356-Alpha checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,6 +38,10 @@ jobs:
           python3 tests/peanut_recents.py
       - name: Check upgrade protections and installer handoff
         run: |
+          node tests/manual_setup.cjs
+          for suite in manual_picker manual_store manual_reader profile_clock ayn_isolation ime volume_keys quick_panel; do
+            python3 "tests/$suite.py"
+          done
           python3 tests/alpha_upgrade.py
           python3 tests/update_installer.py
       - name: Verify R352 signature and compile the unsigned Alpha candidate

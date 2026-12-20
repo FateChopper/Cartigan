@@ -151,7 +151,9 @@ final class VolumeMeter extends View {
             try { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }
             catch (RuntimeException unavailable) { /* Audio already changed. */ }
         }
-        if (slot != 2 && getVisibility() == VISIBLE) {
+        // A temporary read error can hide the meter after a successful write.
+        // Arm the timer, but require confirmation before stepping again.
+        if (slot != 2) {
             held = slot;
             lastSignal = SystemClock.uptimeMillis();
             scheduleStep(360);
@@ -175,6 +177,14 @@ final class VolumeMeter extends View {
     private void repeatStep() {
         if (held < 0 || SystemClock.uptimeMillis() < nextStep) return;
         try {
+            // A lost UP or a focus transfer must stop both adjustments and readbacks.
+            if (!enabled || !isAttachedToWindow() || SystemClock.uptimeMillis() - lastSignal > 4000 ||
+                    !(outside == null ? hasWindowFocus() : outside.getAsBoolean())) {
+                stopHold();
+                removeCallbacks(refresh);
+                pendingLevel = -1;
+                return;
+            }
             // A hardware repeat can reach us before the delayed readback.
             // Settle that request before sending another one to the route.
             if (pendingLevel >= 0) {
@@ -182,12 +192,7 @@ final class VolumeMeter extends View {
                 refreshLevel();
                 if (held < 0) return;
             }
-            // A lost UP cannot keep changing volume indefinitely. Recheck
-            // ownership and device policy even with no incoming events.
-            if (!enabled || !isAttachedToWindow() || getVisibility() != VISIBLE ||
-                    SystemClock.uptimeMillis() - lastSignal > 4000 ||
-                    !(outside == null ? hasWindowFocus() : outside.getAsBoolean()) ||
-                    !step(held) || getVisibility() != VISIBLE) {
+            if (getVisibility() != VISIBLE || !step(held)) {
                 stopHold();
                 return;
             }
@@ -230,6 +235,13 @@ final class VolumeMeter extends View {
     private void refreshLevel() {
         readLevel();
         if (pendingLevel < 0 || getVisibility() != VISIBLE) return;
+        // A slow route has until the first repeat deadline to acknowledge a
+        // held press. Keep a final poll even if the key is released meanwhile.
+        long remaining = nextStep - SystemClock.uptimeMillis();
+        if (held >= 0 && remaining > 0) {
+            postDelayed(refresh, (int) remaining);
+            return;
+        }
         // No change even after delayed readback. Never retry the adjustment:
         // Android can enforce a headset limit or route this key elsewhere.
         pendingLevel = -1;

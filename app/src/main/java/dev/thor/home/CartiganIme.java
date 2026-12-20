@@ -43,20 +43,27 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
 
     // A game controller can report a hardware keyboard. Honor incoming show
     // requests for real editors without changing the system's keyboard policy.
-    private boolean editorReady() {
+    private boolean hasEditor() {
         EditorInfo info = getCurrentInputEditorInfo();
-        return getCurrentInputStarted() && info != null && info.inputType != TYPE_NULL &&
-                getCurrentInputConnection() != null;
+        return getCurrentInputStarted() && info != null && info.inputType != TYPE_NULL;
+    }
+
+    private boolean editorReady() {
+        return hasEditor() && getCurrentInputConnection() != null;
+    }
+
+    private boolean keepEditorVisible() {
+        // A controller change can trigger a visibility check while Android
+        // replaces the connection. Preserve a live view but never revive one.
+        return hasEditor() && (inputViewActive || getCurrentInputConnection() != null);
     }
 
     @Override public boolean onEvaluateInputViewShown() {
-        return super.onEvaluateInputViewShown() || editorReady();
+        return super.onEvaluateInputViewShown() || keepEditorVisible();
     }
 
     @Override public boolean onShowInputRequested(int flags, boolean configChange) {
-        // Android may repeat the show request when a controller or display
-        // changes. Apply the same active-editor rule on both paths.
-        return super.onShowInputRequested(flags, configChange) || editorReady();
+        return super.onShowInputRequested(flags, configChange) || keepEditorVisible();
     }
 
     // A reattached IME window may already have an editor with no new start callback.
@@ -102,6 +109,10 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
                 } else if (delay <= 512) {
                     root.postDelayed(this, delay);
                     delay *= 2;
+                } else if (isInputViewShown() && hasEditor()) {
+                    // Some apps reconnect without a new start callback. Leave
+                    // local keys in place, inert until active() sees a connection.
+                    showLocal(getSharedPreferences("cartigan_keyboard", MODE_PRIVATE));
                 }
             }
         });
@@ -196,7 +207,7 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
 
     private Display trustedLower(EditorInfo info) {
         if (info == null || info.packageName == null || info.packageName.isEmpty() ||
-                (info.inputType & TYPE_MASK_CLASS) != TYPE_CLASS_TEXT) return null;
+                (info.inputType & TYPE_MASK_CLASS) != TYPE_CLASS_TEXT || !editorReady()) return null;
         InputBinding binding = getCurrentInputBinding();
         if (binding == null) return null;
         int variation = info.inputType & TYPE_MASK_VARIATION;
@@ -226,6 +237,11 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
     // Both the system keyboard and our browser require the physical panel.
     // Never forward input to a cast display, HDMI or an ambiguous pair.
     static Display trustedLowerPanel(android.content.Context context, Display upper) {
+        try { return inspectPanels(context, upper); }
+        catch (RuntimeException disconnected) { return null; }
+    }
+
+    private static Display inspectPanels(android.content.Context context, Display upper) {
         String maker = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.ROOT);
         String product = (Build.MODEL + " " + Build.DEVICE + " " + Build.PRODUCT).toLowerCase(Locale.ROOT);
         if (!java.util.Arrays.asList(maker.split("[^a-z0-9]+")).contains("ayn") ||
@@ -393,8 +409,12 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
         if (lower != null) {
             Presentation old = lower;
             lower = null;
-            getSystemService(DisplayManager.class).unregisterDisplayListener(this);
-            old.dismiss();
+            // A display may disappear during presentation setup or teardown.
+            // One failed cleanup must not prevent the keyboard falling back.
+            try { getSystemService(DisplayManager.class).unregisterDisplayListener(this); }
+            catch (RuntimeException unavailable) { /* Display service disconnected. */ }
+            try { old.dismiss(); }
+            catch (RuntimeException detached) { /* The window is already gone. */ }
         }
     }
 

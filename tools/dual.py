@@ -34,9 +34,9 @@ layout = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cartigan R355 · Thor preview</title>
+<title>Cartigan R356 · Thor preview</title>
 <style>__SHELLCSS__</style>
-<header><h1><img id="hub-mark" role="button" tabindex="0" aria-label="Console hub" title="Console hub (H)" alt="" src="__LOGO__"><span>Cartigan</span><small>R355</small></h1>
+<header><h1><img id="hub-mark" role="button" tabindex="0" aria-label="Console hub" title="Console hub (H)" alt="" src="__LOGO__"><span>Cartigan</span><small>R356</small></h1>
 <div class="actions" role="group" aria-label="Preview controls">
 <button id="scenes" data-key="scenes" title="Scene studio" aria-label="Scene studio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="4"/><circle cx="15.5" cy="9" r="1.5"/><path d="M3 17l5-6 6 7 3-4 4 4"/></svg><span>Scene studio</span></button><button id="map-open" title="Controls (?)" aria-label="Controls" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.1M9.6 9h.1m4.55 0h.1m4.55 0h.1M5 12h.1M9.6 12h.1m4.55 0h.1m4.55 0h.1M8 15h8"/></svg><span>Controls</span></button><button id="zoom" aria-label="Zoom preview"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6"/></svg></button>
 <button id="swap" title="Swap screens (W)" aria-label="Swap screens" disabled><svg viewBox="0 0 24 24"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg><b>Swap<span> screens</span></b></button></div></header>

@@ -6,8 +6,8 @@ android {
         applicationId "dev.thor.cartiganpreview316"
         minSdk 29
         targetSdk 35
-        versionCode 376
-        versionName '0.0.4-alpha'
+        versionCode 377
+        versionName '0.0.5-alpha'
     }
     // Only the release tool can authorize the Alpha signer.
     buildTypes { debug { signingConfig null } }

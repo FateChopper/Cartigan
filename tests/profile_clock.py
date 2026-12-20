@@ -46,6 +46,8 @@ class Lifecycle extends Activity {
     boolean running=true,leavingForLaunch;
     PlayClock clock=new PlayClock(this);
     Lifecycle hardware=this;
+    int endedSessions;
+    void endGame(){endedSessions++;}
     String display="auto";
     List<String> events=new ArrayList<>();
     void emit(String type,String value){events.add(profileSession+":"+type+":"+value);}
@@ -57,7 +59,9 @@ class Lifecycle extends Activity {
 """ + section('private static final long HANDOFF_MS=', 'private void failLaunch(') + section(
     'private final Runnable handoffTimeout=', '// Called only for explicit launch commands.') + """
     void change(){
+        int before=endedSessions;
 """ + section('++profileSession;', '++sequence;') + """
+        assert endedSessions==before+1 : "Profile change kept the old companion";
     }
     void launch(String id){
         int session=profileSession;

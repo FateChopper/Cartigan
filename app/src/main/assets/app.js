@@ -888,15 +888,17 @@ function navigate(key){
   const old=home?folder:selected,n=home?groups.length:items.length;
   const next=carousel()?wrap(old+({up:-1,down:1,left:-1,right:1,prev:-5,next:5}[key]),n):shelf&&!['prev','next'].includes(key)?wrap(old+({up:-5,down:5,left:-1,right:1,prev:-5,next:5}[key]),n):Catalog.step(old,n,key,cols,size);
   if(old===next)return;
+  // Follow the input direction even across the last-to-first page boundary.
+  const forward=['right','next','down'].includes(key);
   if(!moving&&display19Read().ends&&(
-      display19Limit(key,old,n,shelf)||(['right','next','down'].includes(key)?next<old:next>old)))return;
+      display19Limit(key,old,n,shelf)||(forward?next<old:next>old)))return;
   // D-pad movement hands Enter back to the grid after a touch or Tab.
   const auxiliary=document.activeElement;
   if(auxiliary?.closest?.('#home .ld-tools,#home .folder-pages,#home .ld-pins,#home .drawer-rail,#home .page-strip'))auxiliary.blur();
   if(home){folder=next;items=group().titles;selected=0;}
   else selected=next;
   const changed=!shelf&&Math.floor(old/size)!==Math.floor(next/size);
-  Sound.play(changed?'page':home?'browse':'move');draw(changed?(next>old?'next':'prev'):null,!changed);
+  Sound.play(changed?'page':home?'browse':'move');draw(changed?(forward?'next':'prev'):null,!changed);
   if(!changed&&p.transition==='Glide'&&!moving&&canAnimateLaunch())Motion.focus();
 }
 let groupStarts=[],homeStatus=null;
@@ -4079,7 +4081,7 @@ function titleMenu(t,refresh,title,rows,parent,index,description){
   const guarded=rows.map(([label,action,hint])=>[label,n=>{if(valid())action(n);},hint]);
   const page=menu(title,guarded,parent,index,description);
   page.libraryChanged=()=>{
-    if(!valid()||(current()===t&&refresh!==switchPeanuts))return;
+    if(!valid()||!refresh||(current()===t&&refresh!==switchPeanuts))return;
     // Same file, new row objects. Rebind the sheet to the fresh entries.
     const n=focus;
     refresh(current());
@@ -4194,6 +4196,7 @@ function details(){
   rows.push(['Game desk',()=>gameDesk(details),'Art & launch']);
   const style=companionForTitle(t.id,t.system);
   rows.push(['Companion style',()=>companionEditor(t),style.startBlack?'OLED black':style.face+(style.still?' · Still':'')]);
+  if(native)rows.push(['Game manual',n=>gameManual(t,n),'PDF']);
   const inspect=paired(),turnIndex=t.system==='Android'?1:4;
   let rear=false;
   function printSide(){
@@ -4224,6 +4227,60 @@ function together(t){
     ...(emufii?[['Open Emufii',()=>{close();launch(emufii);},'External app']]:[]),
     ['Launch normally',()=>{close();launch(t);}]
   ],details,0,'Choose the same title, version and region. The room checks title and platform. Use the emulator’s own multiplayer menu to connect.');
+}
+let manualSerial=0;
+function gameManual(t,returnIndex){
+  const owner=p,session=profileSession;
+  const matches=()=>owner===p&&session===profileSession&&sameTitleTarget(t,current());
+  const leave=()=>{
+    if(!matches())return close();
+    details();
+    highlight(returnIndex);
+  };
+  const title=t.title+' · '+t.system;
+  function confirmRemoval(){
+    const keep=()=>show('status');
+    titleMenu(t,null,'Remove manual?',[
+      ['Keep manual',keep],['Remove copy',()=>show('remove')]
+    ],keep,0,title+' · Only Cartigan’s private copy will be removed. Your original PDF stays in place.');
+  }
+  function show(action){
+    if(!native||!matches()||paused||!ready||locked)return;
+    let ticket='',attached=false;
+    // The file picker can trigger a same-title apps refresh on return.
+    // Keep this page and its request alive while titleMenu checks the target.
+    const page=titleMenu(t,null,'Game manual',[
+      ['Choose PDF',()=>request('choose'),'Up to 32 MB'],
+      ['Remove copy',()=>{if(!ticket&&attached)confirmRemoval();},'Checking…']
+    ],leave,0,title);
+    const status=page.querySelector('p');
+    status.setAttribute('aria-live','polite');
+    function update(message){
+      status.textContent=title+' · '+message;
+      buttons[0].setAttribute('aria-disabled',String(!!ticket));
+      buttons[1].setAttribute('aria-disabled',String(!!ticket||!attached));
+      buttons[1].querySelector('small').textContent=ticket?'Please wait':attached?'Attached':'No manual';
+    }
+    function request(value){
+      if(ticket||!matches()||sheet.children[0]!==page||paused||!ready||locked)return;
+      ticket=Date.now()+'-'+(++manualSerial);
+      update(value==='choose'?'Choose a PDF for your private offline copy.':
+        value==='remove'?'Removing the offline copy…':'Checking for a manual…');
+      send('manual',{id:t.id,system:t.system,uri:t.uri||'',value,ticket});
+    }
+    page.manualReply=result=>{
+      if(!ticket||result?.ticket!==ticket||result.id!==t.id||result.system!==t.system||
+        !matches()||sheet.hidden||sheet.children[0]!==page||
+        typeof result.attached!=='boolean'||typeof result.busy!=='boolean')return;
+      attached=result.attached;
+      if(!result.busy)ticket='';
+      const hint=attached?'Open Quick → Game manual on the lower screen while playing. Choosing another PDF replaces this copy.':
+        'Choose a PDF to keep a private offline copy on this device.';
+      update(result.busy?(result.message||'Please wait…'):[result.message,hint].filter(Boolean).join(' '));
+    };
+    request(action);
+  }
+  show('status');
 }
 let playerRequest=0;
 const routes=Routes.create({
@@ -4554,14 +4611,14 @@ const dockSelector={ribbon:'.home-ribbon',pin:'.ld-pins'};
 const dockTarget=node=>node?.closest?.('#home .home-ribbon button,#home .ld-pins button');
 function restoreDock(){
   if(!dockCursor)return;
-  const {kind,index,pin}=dockCursor;
-  if(!sheet.hidden||moving||(!home&&kind==='ribbon'))return leaveDock();
-  if(kind==='ribbon')return markDock(kind,index,false);
-  // The pin list compacts when a card or app disappears. A slot can now
-  // point to another title, even when the same button kept keyboard focus.
-  const next=pinned.findIndex(t=>sameTitleTarget(pin,t));
+  const {kind,index,pin,tool}=dockCursor;
+  const ribbon=kind==='ribbon';
+  if(!sheet.hidden||moving||(ribbon&&(!home||!paired()||!p.ribbonOn)))return leaveDock();
+  // A refreshed library or reordered ribbon can put a different action
+  // under the same DOM node. Follow the chosen shortcut, never its slot.
+  const next=ribbon?Ribbon.ids(p).indexOf(tool):pinned.findIndex(t=>sameTitleTarget(pin,t));
   if(next<0){
-    menu('Shortcut changed',[],close,0,'Choose a game again from your updated library.');
+    menu('Shortcut changed',[],close,0,ribbon?'Choose a tool again from your shortcuts.':'Choose a game again from your updated library.');
     return;
   }
   markDock(kind,next,next!==index);
@@ -4574,9 +4631,9 @@ function leaveDock(blur=true){
   const prior=dockCursor;
   dockCursor=null;
   if(prior){
-    const row=document.querySelector(dockSelector[prior.kind]);
-    row?.removeAttribute('data-dock-focus');
-    row?.querySelector('[data-dock-key]')?.removeAttribute('data-dock-key');
+    prior.row.removeAttribute('data-dock-focus');
+    prior.row.removeAttribute('data-pin-title');
+    prior.target.removeAttribute('data-dock-key');
     document.getElementById('home').removeAttribute('data-dock-active');
     if(blur)dockLabel(home?group()?.label||'':current()?.title||'Empty folder');
   }
@@ -4586,24 +4643,39 @@ function markDock(kind,index,focusKey){
   const row=document.querySelector(dockSelector[kind]);
   const target=row?.querySelectorAll('button')[index];
   if(!target||!target.getClientRects().length){leaveDock();return false;}
-  leaveDock(false);
-  dockCursor={kind,index,pin:kind==='pin'?pinned[index]:null};
-  row.setAttribute('data-dock-focus','');
-  target.setAttribute('data-dock-key','');
-  document.getElementById('home').setAttribute('data-dock-active',kind);
+  const pin=kind==='pin'?pinned[index]:null;
+  const tool=kind==='ribbon'?Ribbon.ids(p)[index]:null;
+  // Expand pins only for controller navigation. A touch must not shift
+  // its own hit target between pointerdown and click.
+  const caption=!!pin&&(focusKey||!!dockCursor?.caption);
+  const scroll=pin&&focusKey&&(tv()||window.innerWidth<300);
+  if(row!==dockCursor?.row){
+    leaveDock(false);
+    document.getElementById('home').setAttribute('data-dock-active',kind);
+  }else if(dockCursor.target!==target){
+    dockCursor.target.removeAttribute('data-dock-key');
+  }
+  // The home renderer can reuse this row after clearing its attributes.
+  if(!row.hasAttribute('data-dock-focus'))row.setAttribute('data-dock-focus','');
+  dockCursor={kind,index,pin,tool,row,target,caption};
+  if(caption)row.setAttribute('data-pin-title',pin.title);
+  const animate=focusKey&&transitionMode()!=='Off'&&canAnimateLaunch();
+  target.setAttribute('data-dock-key',animate?'motion':'');
   if(focusKey){
     const previous=dockTarget(document.activeElement);
     if(previous&&previous!==target)previous.blur();
     target.focus({preventScroll:true});
-    if(kind==='pin')target.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(scroll)target.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   dockLabel(target.getAttribute('aria-label'));
   return true;
 }
 document.addEventListener('focusin',e=>{
   const target=dockTarget(e.target);
-  if(target&&sheet.hidden)markDock(target.dataset.act,Number(target.dataset.index),false);
-  else if(dockCursor)leaveDock(false);
+  if(target&&sheet.hidden){
+    // focus() fires synchronously. Avoid measuring and painting the row twice.
+    if(target!==dockCursor?.target)markDock(target.dataset.act,Number(target.dataset.index),false);
+  }else if(dockCursor)leaveDock(false);
 });
 document.addEventListener('pointerdown',e=>{
   if(dockCursor&&!dockTarget(e.target))leaveDock();
@@ -4901,6 +4973,7 @@ window.receive=(type,data,session)=>{
         if(type==='roms')Tour.refresh('scan');
         sheet.children[0]?.libraryChanged?.();break;
       }
+      case 'manual':if(native&&session===profileSession)sheet.children[0]?.manualReply?.(JSON.parse(data));break;
       case 'peanutFolder':if(native)sheet.children[0]?.folderReady?.(JSON.parse(data));break;
       case 'launcherAudit':sheet.children[0]?.auditReady?.(JSON.parse(data));break;
       case 'candidates':if(pending)pending(JSON.parse(data));break;
