@@ -1,0 +1,175 @@
+"""Run the real release client offline. Set ORG_JSON_JAR to org.json:json:20250517."""
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+src = Path(__file__).resolve().parents[1] / 'app/src/main/java/dev/thor/home/ReleaseFeed.java'
+jar = Path(os.getenv('ORG_JSON_JAR', Path(os.environ.get('ANDROID_HOME', '.')) / 'orgjson.jar'))
+if not jar.is_file():
+    raise SystemExit('Set ORG_JSON_JAR to the local org.json:json:20250517 JAR')
+
+test = r'''
+package dev.thor.home;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import org.json.*;
+
+public class Check {
+    static final String API = "https://api.github.com/repos/FateChopper/Cartigan/releases?per_page=10";
+    static final String NAME = "Cartigan-0.0.1-Alpha-R350.apk";
+    static final String APK = "https://github.com/FateChopper/Cartigan/releases/download/v0.0.1/" + NAME;
+    static final String CDN = "https://release-assets.githubusercontent.com/path?x=confidential";
+    static final String DIGEST = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    static final File path = new File("scratch.apk");
+    static final Deque<Reply> replies = new ArrayDeque<>();
+    static int opened, disconnected, checks;
+    record Reply(String url, int status, String body) {}
+
+    static class Mock extends HttpURLConnection {
+        final Reply reply;
+        Mock(URL url) {
+            super(url);
+            opened++;
+            reply = replies.remove();
+            assert reply.url().equals(url.toString()) : "Unexpected request";
+        }
+        public boolean usingProxy() { return false; }
+        public void connect() {}
+        public void disconnect() { disconnected++; }
+        public String getHeaderField(String name) {
+            return "Location".equalsIgnoreCase(name) ? reply.body() : null;
+        }
+        public int getResponseCode() throws IOException {
+            assert !getInstanceFollowRedirects() && !getUseCaches();
+            assert getReadTimeout() > 0 && getConnectTimeout() > 0;
+            assert "identity".equals(getRequestProperty("Accept-Encoding"));
+            assert getRequestProperty("User-Agent").startsWith("Cartigan");
+            assert getRequestProperty("Authorization") == null;
+            if (reply.status() == -1) throw new UnknownHostException("confidential");
+            if (reply.status() == -2) throw new SocketTimeoutException("confidential");
+            if (reply.status() == -3) throw new IOException("confidential");
+            return reply.status();
+        }
+        public InputStream getInputStream() {
+            return new ByteArrayInputStream(reply.body().getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    static void add(String url, int status, String body) {
+        replies.add(new Reply(url, status, body));
+    }
+    static JSONObject asset() {
+        return new JSONObject().put("size", 3).put("digest", "sha256:" + DIGEST)
+            .put("name", NAME).put("state", "uploaded").put("browser_download_url", APK);
+    }
+    static JSONObject info() {
+        return new JSONObject().put("tag_name", "v0.0.1").put("draft", false).put("prerelease", true)
+            .put("published_at", "2026-12-20T18:00:00Z")
+            .put("assets", new JSONArray().put(new JSONObject().put("name", "sources.zip")).put(asset()));
+    }
+    interface Attempt { void run() throws IOException; }
+    static void rejects(Attempt action) throws IOException {
+        try {
+            action.run();
+            throw new AssertionError("Unsafe response accepted");
+        } catch (IOException expected) {
+            assert !expected.getMessage().isEmpty() && !expected.getMessage().contains("confidential");
+            assert !path.exists() && replies.isEmpty();
+            checks++;
+        }
+    }
+    static void invalid(Object entry) throws IOException {
+        add(API, 200, "["+entry+"]");
+        rejects(ReleaseFeed::latest);
+    }
+    static JSONObject withAsset(JSONObject asset) {
+        return info().put("assets", new JSONArray().put(asset));
+    }
+
+    public static void main(String[] args) throws Exception {
+        URL.setURLStreamHandlerFactory(scheme -> new URLStreamHandler() {
+            protected URLConnection openConnection(URL url) {
+                assert "https".equals(scheme);
+                return new Mock(url);
+            }
+        });
+        add(API, 404, "");
+        assert ReleaseFeed.latest() == null;
+        for (int status : new int[]{302,403,429,500,-1,-2,-3}) {
+            add(API, status, "confidential");
+            rejects(ReleaseFeed::latest);
+        }
+        invalid("bad json");
+        invalid("x".repeat(524289));
+        for (String key : List.of("draft","prerelease")) {
+            invalid(info().put(key, key.equals("draft")));
+            invalid(info().put(key, "false"));
+        }
+        invalid(info().put("published_at", JSONObject.NULL));
+        invalid(info().put("tag_name", "r0"));
+        invalid(info().put("tag_name", "R349-beta"));
+        invalid(info().put("tag_name", "v9999999999"));
+        invalid(info().put("assets", new JSONArray().put(asset()).put(asset())));
+        invalid(withAsset(asset().put("name", "Other.apk")));
+        invalid(withAsset(asset().put("state", "open")));
+        invalid(withAsset(asset().put("browser_download_url", APK.replace("FateChopper", "someone"))));
+        invalid(withAsset(asset().put("browser_download_url", APK + "?untrusted")));
+        invalid(withAsset(asset().put("digest", JSONObject.NULL)));
+        invalid(withAsset(asset().put("digest", "sha1:" + DIGEST)));
+        for (Object value : List.of(0,-2,33554433L,3.1,"3"))
+            invalid(withAsset(asset().put("size", value)));
+        add(API,200,"[]");
+        assert ReleaseFeed.latest()==null;
+        add(API,200,new JSONArray().put(info().put("prerelease",false)).put(info()).toString());
+        ReleaseFeed release = ReleaseFeed.latest();
+        assert release.revision == 350 && release.size == 3 && release.digest.equals(DIGEST);
+        // The first upgrade must work in either API order and skip source archives.
+        String nextName = "Cartigan-0.0.2-Alpha-R351.apk";
+        String nextURL = APK.replace("v0.0.1/", "v0.0.2/").replace(NAME, nextName);
+        JSONObject next = info().put("tag_name", "v0.0.2");
+        next.getJSONArray("assets").getJSONObject(1)
+            .put("name", nextName).put("browser_download_url", nextURL);
+        for (boolean newestFirst : new boolean[]{false, true}) {
+            add(API,200,new JSONArray().put(newestFirst ? next : info())
+                    .put(newestFirst ? info() : next).toString());
+            ReleaseFeed update = ReleaseFeed.latest();
+            assert update.revision == 351 && update.tag.equals("v0.0.2") && update.url.equals(nextURL);
+        }
+        for (String redirect : List.of("https://other.invalid/path", "http://objects.githubusercontent.com/",
+                "//objects.githubusercontent.com/", "https://objects.githubusercontent.com:8080/",
+                "https://objects.githubusercontent.com@other.invalid/", "https://user@objects.githubusercontent.com/",
+                "https://objects.githubusercontent.com.other.invalid/", "https://objects.githubusercontent.com/#x")) {
+            add(APK,302,redirect);
+            rejects(() -> release.download(path));
+        }
+        add(APK,302,CDN);
+        for (int i=0; i<3; i++) add(CDN,307,CDN);
+        rejects(() -> release.download(path));
+        for (String body : List.of("", "ab", "abcx", "bad")) {
+            add(APK,200,body);
+            rejects(() -> release.download(path));
+        }
+        add(APK,302,CDN);
+        add(CDN,-3,"");
+        rejects(() -> release.download(path));
+        add(APK,302,CDN);
+        add(CDN,200,"abc");
+        release.download(path);
+        assert Files.readString(path.toPath()).equals("abc") && replies.isEmpty();
+        assert disconnected == opened;
+        System.out.println("PASS release details, no release, verified APK redirect, " + checks
+            + " rejected mutations and failures, " + disconnected + " mocked requests closed");
+    }
+}
+'''
+with tempfile.TemporaryDirectory() as temp:
+    check = Path(temp) / "Check.java"
+    check.write_text(test)
+    subprocess.run(["javac", "--release", "17", "-cp", str(jar.resolve()), "-d", temp,
+                    str(src), str(check)], check=True)
+    subprocess.run(["java", "-ea", "-cp", os.pathsep.join([temp, str(jar.resolve())]),
+                    "dev.thor.home.Check"], cwd=temp, check=True)

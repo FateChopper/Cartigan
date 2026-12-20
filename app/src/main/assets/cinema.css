@@ -1,0 +1,216 @@
+/* Docked Home. The safe area and the grid still belong to the shared layout. */
+#home .ld-tv:not(.ld-dual) .ld-hero {
+  background:var(--panel);
+  border-color:var(--rim);
+  border-radius:3.9vmin;
+  box-shadow:0 .65vmin 1.6vmin #0d324219,inset 0 0 0 1px #ffffff52;
+}
+#home .ld-tv .tv-scenery,
+#home .ld-tv .tv-sky,
+#home .ld-tv .tv-inserts {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+}
+#home .ld-tv .tv-sky {
+  background:var(--tint);
+  background:radial-gradient(ellipse at 52% 73%,var(--panel),transparent 68%),
+    linear-gradient(142deg,color-mix(in srgb,var(--tint) 80%,var(--panel)),
+      color-mix(in srgb,var(--tint) 42%,var(--panel)));
+}
+#home .ld-tv .tv-sky::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:radial-gradient(circle,#fff7 .27vmin,transparent .34vmin) 0 0 / 2.95vmin 2.95vmin;
+  mask-image:linear-gradient(165deg,#000,transparent 55%);
+}
+#home .ld-tv .tv-sky img {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center top;
+  opacity:.44;
+  mask-image:linear-gradient(#000,transparent 82%);
+}
+#home .ld-tv .tv-scenery svg {
+  position:absolute;
+  width:100%;
+  height:45%;
+  left:0;
+  bottom:-1px;
+  fill:var(--panel);
+}
+#home .ld-tv .tv-inserts {
+  display:grid;
+  place-items:center;
+}
+#home .ld-tv .tv-inserts i {
+  --side:-1;
+  grid-area:1/1;
+  width:min(42cqw,38cqh);
+  aspect-ratio:.87;
+  overflow:hidden;
+  border:max(1px,.92cqw) solid white;
+  border-radius:3.6cqw;
+  background:white;
+  box-shadow:0 2cqw 2.9cqw #0b214352;
+  transform:translate(calc(var(--side)*50%), -3%) rotate(calc(var(--side)*13deg));
+}
+#home .ld-tv .tv-inserts i+i {--side:1}
+#home .ld-tv .tv-inserts img {width:100%;height:100%;object-fit:cover;object-position:center top}
+#home .ld-tv .ld-stage .ld-model {
+  font-size:min(6.85cqw,5.85cqh);
+  margin:0;
+  z-index:1;
+}
+#home .ld-tv .ld-stage:has(.tv-inserts:not(:empty)) .ld-model {
+  font-size:min(5.65cqw,5.4cqh);
+}
+#home .ld-tv .ld-stage::before {
+  z-index:1;
+  width:67%;
+  height:6.6%;
+  bottom:2.1%;
+  border:none;
+  background:radial-gradient(closest-side,#0c264b4a,transparent);
+  box-shadow:none;
+}
+#home .ld-tv .ld-stage::after {display:none}
+#home .ld-tv .ld-info {
+  gap:1vmin;
+  padding:1.2vmin 1.8vmin 3.2vmin;
+}
+#home .ld-tv .ld-info strong {
+  font-size:5vmin;
+  text-wrap:balance;
+}
+#home .ld-tv .ld-info span {
+  background:transparent;
+  padding:0;
+  color:var(--ink);
+  opacity:.83;
+  font-size:3.1vmin;
+  font-weight:650;
+}
+#home .ld-tv .ld-hero-action::after {
+  top:1.8vmin;
+  right:1.8vmin;
+  font-size:max(10px,2.65vmin);
+  border-width:.22vmin;
+}
+/* Contrast against both light and dark covers, independent of the shell. */
+html:not([data-read-ring]) #home .ld-tv .ld-grid[data-rows] .ld-slot.chosen .ld-cart {
+  outline:max(2px,.34em) solid var(--cursor);
+  outline-offset:.4em;
+  box-shadow:0 0 0 .5em var(--panel),0 .9em 1em #0c2d4d47;
+}
+@media (max-aspect-ratio:23/20) {
+  #home .ld-tv .ld-info {padding:1.4vmin 5.2vmin 1.4vmin 1vmin}
+  #home .ld-tv .ld-info strong {font-size:4.55vmin}
+  #home .ld-tv .ld-info span {font-size:max(9px,3.15vmin)}
+  #home .ld-tv .tv-sky {mask-image:linear-gradient(90deg,#000,transparent)}
+  #home .ld-tv .tv-inserts i {width:min(41cqw,38cqh)}
+}
+
+/* Keep shortcuts and the controller guide on one line inside the calibrated
+   margin. Short labels and a single selection strip remain usable together. */
+#home>.ld-tv.has-tv-guide {--guide-height:max(25px,7.6vmin)}
+#home .ld-tv.has-tv-guide:not(.ld-dual) .ld-workspace {
+  bottom:calc(var(--edge-gap) + var(--guide-height) + 1.5vmin);
+}
+html[data-read-strip] #home>.ld-tv.has-tv-guide:not(.ld-dual) {
+  --d19-bottom:calc(var(--edge-gap) + var(--guide-height) + 1.5vmin);
+}
+#home .ld-tv .tv-footer {
+  position:absolute;
+  inset:auto var(--inset) var(--edge-gap);
+  height:var(--guide-height);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:2vmin;
+  container-type:inline-size;
+}
+#home .ld-tv .tv-footer .ld-pins {
+  position:static;
+  transform:none;
+  gap:1.05vmin;
+  flex:none;
+  background:transparent;
+}
+#home .ld-tv .tv-footer .ld-pins button {
+  width:var(--guide-height);
+  height:var(--guide-height);
+  border:1px solid var(--rim);
+  font-size:2.7vmin;
+  font-weight:800;
+}
+#home .ld-tv .tv-guide {
+  display:flex;
+  align-items:center;
+  height:100%;
+  padding:0 1.1em;
+  --guide-gap:1.35em;
+  gap:var(--guide-gap);
+  font-size:2.9vmin;
+  font-weight:700;
+  color:var(--dock-ink);
+}
+#home .ld-tv .tv-guide span {
+  display:flex;
+  gap:.4em;
+  align-items:center;
+  position:relative;
+}
+#home .ld-tv .tv-guide span+span::before {
+  left:calc(var(--guide-gap)*-.5);
+}
+#home .ld-tv .tv-guide kbd {
+  display:grid;
+  place-items:center;
+  font:800 .92em/1 Arial,sans-serif;
+  border-radius:50%;
+  width:1.78em;
+  height:1.78em;
+  color:var(--dock-surface);
+  background:var(--dock-ink);
+  box-shadow:inset 0 -.14em .05em #0002;
+}
+#home .ld-tv .tv-guide [data-key="A"] kbd {
+  color:var(--accent-ink);
+  background:var(--accent);
+}
+#home .ld-tv.has-tv-guide .ld-hero-action::after {display:none}
+@supports (width:1cqw) {
+  #home .ld-tv .tv-guide {font-size:min(2.9vmin,3.25cqw)}
+  #home .ld-tv .tv-footer .ld-pins button {
+    width:min(var(--guide-height),8cqw);
+    height:min(var(--guide-height),8cqw);
+  }
+  #home .ld-tv .ld-pins:not(:empty)+.tv-guide {font-size:min(2.9vmin,2.35cqw)}
+}
+@media (max-aspect-ratio:23/20) {
+  #home .ld-tv:has(.ld-split) .tv-footer {left:var(--edge-gap);right:var(--edge-gap)}
+  #home .ld-tv .tv-guide {--guide-gap:.85em;padding-inline:.8em}
+  #home .ld-tv .tv-guide [data-key="Y"] {display:none}
+  #home .ld-tv .ld-pins:not(:empty)+.tv-guide {font-size:min(2.9vmin,3.1cqw)}
+}
+@supports not (width:1cqw) {
+  #home .ld-tv .tv-footer {position:static;order:1;flex:none}
+  #home .ld-tv .tv-footer .ld-pins {order:0;margin:0}
+  #home .ld-tv .tv-guide {font-size:2.2vmin}
+  /* Older WebViews use a flex column. An additional edge offset here
+     would pull the feature over the status line. */
+  #home .ld-tv.has-tv-guide:not(.ld-dual) .ld-workspace {inset:auto}
+  html[data-read-strip] #home .ld-tv.has-tv-guide:not(.ld-dual) .ld-workspace {bottom:auto!important}
+  #home .ld-tv .tv-inserts i {
+    width:39%;
+    border:.3vmin solid white;
+    border-radius:1.55vmin;
+    box-shadow:0 .6vmin 1.1vmin #0b214352;
+  }
+}
+@supports not (color:color-mix(in srgb,red,blue)) {
+  #home .ld-tv .tv-sky {background:linear-gradient(145deg,#ffffff70,transparent),var(--tint)}
+}

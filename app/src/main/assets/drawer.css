@@ -1,0 +1,142 @@
+/* Paired display. The tab carries the icon and dye of the closed folder. */
+#home .ld-dual .ld-workspace.is-open {
+  --tab-ink:#125374;
+  --lip:clamp(3px,.95vmin,10px);
+  --rim-size:clamp(12px,4.5vmin,50px);
+  --accent:var(--tab-ink);
+  margin-block:1.25vmin;
+  border:1px solid var(--rim);
+  border-radius:var(--rim-size);
+  border-bottom:var(--lip) solid var(--tint);
+  box-shadow:0 .3em .8em #17304217,0 1px 2px #11334424,inset 0 1px 0 #fff7;
+  padding:0 .36vmin .42vmin;
+  background:var(--panel);
+}
+@supports (color:color-mix(in srgb,red,blue)){
+  #home .ld-dual .ld-workspace.is-open{
+    --tab-ink:color-mix(in srgb,var(--tint) 32%,#052336);
+    background:linear-gradient(165deg,color-mix(in srgb,var(--tint) 8%,var(--panel)),
+    var(--panel) 53%,color-mix(in srgb,var(--tint) 9%,var(--panel)));
+  }
+}
+#home .ld-dual .drawer-rail {
+  display:flex;align-items:center;gap:.64em;
+  width:100%;padding-right:1.03em;
+  font-size:clamp(11px,3.62vmin,32px);
+  border-radius:var(--rim-size) var(--rim-size) 0 0;
+  margin:0;
+}
+html #home .ld-dual .drawer-rail .ld-folder-name {
+  display:flex;align-items:center;gap:.52em;
+  max-width:70%;min-width:0;margin:-1px 0 0 calc(-.36vmin - 1px);
+  font-size:inherit;font-weight:780;line-height:1.2;
+  color:#fff;letter-spacing:-.015em;
+  background:linear-gradient(140deg,#ffffff15,transparent),var(--tab-ink);
+  padding:.5em 1.25em .5em 1.02em;
+  border-radius:var(--rim-size) .32em 1.45em .25em;
+  box-shadow:inset 0 .11em #ffffff38,0 .13em .13em #0c30501f;
+}
+#home .drawer-rail .ld-folder-name span {
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#home .drawer-rail svg {width:1.14em;height:1.14em;flex:none}
+#home .drawer-rail small{
+  margin-left:auto;white-space:nowrap;
+  color:var(--muted);font-weight:700;letter-spacing:.008em;
+  font-size:.87em;font-variant-numeric:tabular-nums;
+}
+#home .ld-dual .drawer-rail .ld-folder-name::before {display:none}
+html:not([data-wallpaper=Custom]) #home .ld.ld-dual .ld-grid[data-rows] button.ld-slot.chosen .ld-caption{
+  background:none;color:var(--ink);border-radius:0;
+}
+html:not([data-wallpaper=Custom]) #home .ld-dual .ld-grid .ld-slot.chosen .ld-caption span{
+  padding:.08em .4em .14em;border-radius:.62em;
+  background:var(--tab-ink);color:white;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+}
+html[data-tone=dark] #home .ld-dual .is-open {--accent:var(--tint)}
+@media(max-height:310px){
+  #home .ld-dual .ld-workspace.is-open{margin-block:0}
+  #home .ld-dual .drawer-rail{font-size:10.5px}
+  html #home .ld-dual .drawer-rail .ld-folder-name{padding-block:.32em}
+}
+
+@supports (width:1cqw) {
+  #home .ld-dual .is-open .ld-split{margin-top:1.2vmin}
+}
+
+#home .ld-dual button.drawer-rail{
+  position:relative;justify-content:flex-start;
+  touch-action:none;cursor:grab;outline-offset:-2px;
+}
+#home .ld-dual button.drawer-rail::after{
+  content:"";order:1;flex:0 1 10%;margin-inline:auto;
+  height:clamp(2px,.85vmin,6px);border-radius:1em;background:var(--ink);opacity:.23;
+}
+#home .ld-dual .drawer-rail small{order:2;margin-left:0;flex:none}
+#home .ld-dual button.drawer-rail:active{cursor:grabbing}
+#home .ld-dual button.drawer-rail.pull-ready::after{
+  opacity:1;background:var(--accent);transform:scaleX(1.35);
+}
+
+/* Drag the lip and lift its inserts before the full drawer takes over. */
+#home .ld-dual .ld-grid .ld-folder{touch-action:none}
+#home .ld-dual .ld-grid .ld-folder[style*="--pull"] .ld-file{
+  translate:0 calc(-7% * var(--pull));scale:calc(1 + .046 * var(--pull));
+}
+html #home .ld.ld-dual .ld-grid.ld-tray .ld-folder[style*="--pull"] .ld-pocket{
+  transform-origin:50% 100%;
+  transform:perspective(28em) rotateX(calc(-34deg * var(--pull)));
+}
+#home .ld-dual .ld-grid .ld-folder[style*="--pull"] .ld-samples{
+  translate:0 calc(-15% * var(--pull));
+}
+#home .ld-dual .ld-grid .ld-folder.pull-ready .ld-file {
+  filter:drop-shadow(0 .42em .3em #0c435337);
+}
+
+/* The whole title bar closes the folder. Keep the touch target continuous. */
+html #home .ld.ld-dual .ld-workspace.is-open {
+  --rim-size:clamp(12px,3.8vmin,46px);
+  border-bottom-width:var(--lip);
+  box-shadow:0 .3em .8em #1235451c,inset 0 .08em #fffa;
+  background:var(--panel);
+}
+html #home .ld-dual .ld-workspace.is-open button.drawer-rail {
+  padding:.26em .87em;min-height:2em;
+  border-bottom:1px solid var(--keyline);
+  background:linear-gradient(#fff2,transparent),var(--panel);
+  align-items:center;justify-content:space-between;
+}
+html #home .ld-dual .ld-workspace.is-open .drawer-rail .ld-folder-name {
+  flex:1 1 auto;min-width:0;max-width:77%;gap:.5em;
+  padding:0;margin:0;border-radius:0;background:none;box-shadow:none;
+  color:var(--ink);font-weight:800;letter-spacing:-.018em;
+}
+html #home .ld-dual .ld-workspace.is-open .drawer-rail svg {
+  color:var(--tab-ink);width:1.25em;height:1.25em;
+}
+html[data-tone=dark] #home .ld-dual .ld-workspace.is-open .drawer-rail svg {
+  color:var(--ink);
+}
+html #home .ld-dual .ld-workspace.is-open button.drawer-rail::after {display:none}
+html #home .ld-dual .ld-workspace.is-open button.drawer-rail.pull-ready {
+  box-shadow:inset 0 -.17em var(--tint);
+}
+html #home .ld-dual .ld-workspace.is-open .drawer-rail small{
+  display:flex;align-items:center;gap:.4em;border-radius:2em;
+  padding:.18em .64em;font-size:.81em;color:var(--ink);
+  background:var(--bg);box-shadow:inset 0 0 0 1px var(--keyline);
+}
+@supports (color:color-mix(in srgb,blue,white)){
+  html #home .ld-dual .ld-workspace.is-open .drawer-rail small {
+    background:color-mix(in srgb,var(--tint) 13%,var(--panel));
+  }
+  html #home .ld.ld-dual .ld-workspace.is-open {
+    background:linear-gradient(175deg,var(--panel) 34%,color-mix(in srgb,var(--tint) 7%,var(--panel)));
+  }
+}
+@media (max-width:370px),(max-height:300px){
+  html #home .ld-dual .ld-workspace.is-open button.drawer-rail {padding-inline:.48em}
+  html #home .ld-dual .ld-workspace.is-open .drawer-rail small {padding-inline:.4em}
+}

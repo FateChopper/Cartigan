@@ -1,0 +1,29 @@
+/* The sleeve edge and record share one scale, including on the lower panel. */
+.rec-frame{
+  --side:min(55vh,50vw);
+  position:absolute;top:43.5vh;left:50%;width:calc(var(--side)*1.72);height:var(--side);
+  transform:translate(-50%,-50%) rotate(-4deg);pointer-events:none;
+}
+.rec-frame .rec-sleeve{
+  position:absolute;inset:0 auto 0 0;width:var(--side);height:100%;display:block;
+  filter:drop-shadow(.22vh .44vh .06vh #baa98e) drop-shadow(.65vh 1.1vh 1.15vh #1025365c);
+}
+.rec-disc{
+  position:absolute;right:0;top:2%;height:96%;aspect-ratio:1;border-radius:50%;
+  background:
+    radial-gradient(circle closest-side,transparent 0 44%,#060914 44.6%,transparent 45% 61%,#090b14 61.6%,transparent 62% 76%,#02080d 76.7%,transparent 77% 92%,#050815 93% 96%,#546476 97%,#060915 98%),
+    repeating-radial-gradient(circle closest-side,#111a2610 0 .48%,#dae7e91f .65%,#090e1880 1.22%),
+    conic-gradient(from 14deg,#080d19,#2b3743 21deg,#677581 38deg,#222f3f 52deg,#0a0e14 74deg,#1d232d 124deg,#596572 151deg,#141925 169deg,#090d14 195deg,#586472 221deg,#0b1016 260deg,#25303e 315deg,#080d19);
+  box-shadow:0 .4vh .08vh #060813,0 1vh 1.6vh #1025364f;
+}
+.rec-label{
+  position:absolute;inset:30%;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle closest-side,#fffcea 79%,var(--rec-sky) 80% 87%,#fff8e5 88% 91%,var(--rec-pine) 92% 100%);
+  box-shadow:0 0 0 .48vh #010514,0 0 0 .63vh #758692;
+}
+.rec-label img{height:72%;width:72%;object-fit:contain;filter:drop-shadow(0 .2vh .17vh #162c4c50)}
+@keyframes recordTurn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){
+  .rec-label{animation:recordTurn 6s linear infinite paused}
+  .showcase[data-spin=true]:not(.paused) .rec-frame[data-playing=true] .rec-label{animation-play-state:running}
+}

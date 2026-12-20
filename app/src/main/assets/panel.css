@@ -1,0 +1,38 @@
+button.thor-panel{
+  overflow:hidden;display:block;position:relative;container-type:size;
+  width:100%;height:100%;padding:0;border:0;isolation:isolate;
+  font:inherit;text-align:center;cursor:pointer;color:white;
+  background:radial-gradient(circle at 50% 39%,color-mix(in srgb,var(--tp) 45%,#0b1634),#122345 51%,#060b19 86%);
+}
+.thor-panel .tp-rings,.thor-panel .tp-rings::before,.thor-panel .tp-rings::after{
+  position:absolute;box-sizing:border-box;border:1px solid #b1f8ff30;border-radius:50%;
+}
+.thor-panel .tp-rings{
+  width:78cqh;height:78cqh;left:50%;top:39%;transform:translate(-50%,-50%);
+  box-shadow:0 -39cqh 0 -38.4cqh var(--tp),0 0 0 11cqh #c2ffff06;
+}
+.thor-panel .tp-rings::before{content:'';inset:-14%;border-color:#b1f8ff20}
+.thor-panel .tp-rings::after{content:'';inset:-29%;border-color:#b1f8ff12}
+.thor-panel .tp-art,.thor-panel .tp-initial{
+  position:absolute;left:50%;top:39%;transform:translate(-50%,-50%);
+  max-width:88%;max-height:61%;border-radius:4cqh;
+  box-shadow:0 1.6cqh 5cqh #0008,0 0 0 .34cqh #ffffff40;
+}
+.thor-panel .tp-art{width:min(88cqw,calc(61cqh * var(--ratio,1)));height:auto;aspect-ratio:var(--ratio,1);min-height:0;object-fit:contain}
+.thor-panel .tp-initial{
+  width:55cqh;line-height:55cqh;font-size:30cqh;font-weight:bold;
+  background:linear-gradient(145deg,var(--tp),#223464);
+}
+.thor-panel .tp-heading,.thor-panel .tp-caption{
+  position:absolute;left:50%;transform:translateX(-50%);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;
+}
+.thor-panel .tp-heading{top:74%;max-width:91%;font-size:7cqh;line-height:1.25;letter-spacing:-.03em}
+.thor-panel .tp-caption{
+  top:85%;font-size:4.1cqh;line-height:1.7;max-width:80%;padding:0 1em;
+  border-radius:2em;background:#ffffff12;letter-spacing:.045em;font-weight:700;
+  color:color-mix(in srgb,var(--tp) 36%,white);
+}
+.thor-panel.tp-zoom .tp-art{top:50%;width:min(100cqw,calc(100cqh * var(--ratio,1)));border-radius:0;max-width:100%;max-height:100%}
+.thor-panel.tp-zoom .tp-initial{top:50%}
+.thor-panel.tp-zoom .tp-heading,.thor-panel.tp-zoom .tp-caption{display:none}

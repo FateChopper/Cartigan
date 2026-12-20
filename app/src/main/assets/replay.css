@@ -1,0 +1,73 @@
+#sheet .cq-head button.cq-recent-key {
+  font-size:.96em;height:100%;gap:.46em;padding:0 .55em;margin-left:auto;
+}
+.cq-recent-key svg {height:1.15em;width:1.15em;color:var(--mint)}
+#sheet section.cq .cq-head .cq-recent-key+.cq-folder-key {margin-left:0}
+@media(max-width:800px),(max-height:355px){
+  #sheet .cq-head button.cq-recent-key span {display:none}
+  #sheet .cq-head button.cq-recent-key {font-size:min(1em,3.6vw);padding:0 .33em}
+}
+@media(max-width:400px) and (max-height:355px){
+  #sheet section.cq .cq-head .cq-bell svg {display:none}
+  #sheet section.cq .cq-head .cq-bell {padding:0;font-size:min(1em,3.35vw)}
+  #sheet section.cq .cq-head .cq-folder-key {width:2em;padding:0}
+}
+
+#sheet>section.cq.qp {
+  grid-template-areas:'title title title' 'left game right' 'footer footer footer';
+  grid-template-columns:1fr 3.7fr 1fr;
+  grid-template-rows:13% minmax(0,1fr) 14%;
+  gap:2vh 1vw;
+  padding:calc(2vh + var(--edge)) calc(4vw + var(--edge));
+  font-size:clamp(11px,min(3.9vh,3vw),46px);
+}
+#sheet .qp h2,#sheet .qp .qp-foot {
+  display:flex;align-items:center;justify-content:space-between;
+  font:inherit;font-size:1.24em;line-height:1.1;background:none;color:var(--text);
+  padding:0;margin:0;grid-area:title;
+}
+#sheet .qp h2:before,#sheet .qp h2:after {display:none}
+#sheet .qp h2 small {color:var(--hint);font-size:.8em}
+#sheet .qp .qp-foot {grid-area:footer;font-size:1em;color:var(--hint)}
+#sheet section.qp .qp-foot button {height:100%;flex-direction:row-reverse}
+#sheet section.qp>button {justify-content:center;padding:0}
+#sheet section.qp>button:disabled {opacity:.42}
+#sheet section.qp>button:not(:nth-of-type(2)) {font-size:2.4em;color:var(--mint)}
+#sheet section.qp>button:nth-of-type(2) {
+  gap:1.1vh;flex-direction:column;min-width:0;background:var(--key);
+}
+.qp-art {
+  height:min(67%,43vw);aspect-ratio:1;position:relative;display:grid;place-items:center;
+  font-size:1.8em;flex-shrink:1;min-height:0;overflow:hidden;box-sizing:border-box;
+  border-radius:14%;background:var(--wash);box-shadow:0 .11em .2em #04152526;
+  border:.12em solid var(--key);
+}
+.qp-art img {position:absolute;width:100%;height:100%;object-fit:cover}
+#sheet .qp .qp-art~* {display:block;max-width:94%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
+.qp-art+strong {font-size:1.16em}
+.qp-art+strong+span {font-size:.92em;color:var(--hint)}
+@media(min-width:801px){
+  #sheet section.cq .cq-head button {font-size:min(.96em,2.5vw)}
+}
+
+#sheet>section.cq.qp {
+  grid-template-areas:'title title title' 'tabs tabs tabs' 'left game right' 'footer footer footer';
+  grid-template-rows:11% 15% minmax(0,1fr) 14%;
+}
+#sheet .qp-tabs {
+  grid-area:tabs;display:grid;align-items:stretch;gap:.35em;
+  grid-template-columns:1fr 1.22fr .9fr 1.3fr 1.2fr;
+}
+#sheet section.qp .qp-tabs button {
+  justify-content:center;font-size:min(.93em,3.2vw);background:var(--key);
+  white-space:nowrap;padding:0;overflow:hidden;text-overflow:ellipsis;
+}
+#sheet section.qp .qp-tabs .qp-find {
+  display:block;text-align:center;padding-inline:.25em;color:var(--mint);
+  box-shadow:inset 0 0 0 1px var(--mint);
+}
+#sheet section.qp .qp-tabs button[aria-pressed=true] {background:var(--mint);color:var(--lit)}
+@media(max-height:260px){
+  #sheet section.qp>button:nth-of-type(2) {gap:.4vh}
+  #sheet section.qp .qp-art {height:53%}
+}

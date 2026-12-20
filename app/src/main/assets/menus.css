@@ -1,0 +1,352 @@
+/* Keep the physical controller selection legible over bright or dark art. */
+#sheet[hidden], #toast[hidden] { display:none !important; }
+#sheet {
+  --unit:clamp(14px, 2.35vmin, 26px);
+  position:fixed;
+  inset:0;
+  z-index:500;
+  display:grid;
+  place-items:center;
+  background:radial-gradient(ellipse at center,#00051e68,#000720ab);
+  color:var(--ink);
+  font-size:var(--unit);
+  line-height:1.32;
+  text-align:left;
+  overscroll-behavior:contain;
+}
+#sheet > section {
+  box-sizing:border-box;
+  width:min(92vw, 35em);
+  max-height:91vh;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:0 1.25em 1.2em;
+  background:var(--panel);
+  border:1px solid #b7c8ee50;
+  border-radius:1.45em;
+  box-shadow:0 1.35em 4em -.75em #0008239c, inset 0 .1em .06em #ffffff24;
+  scrollbar-width:thin;
+  scrollbar-color:var(--muted) transparent;
+  scroll-padding:1em 0;
+  animation:menu-appear 165ms cubic-bezier(.2,.74,.24,1);
+}
+/* A toggle or status refresh already has a panel on screen. Keep its
+   replacement fully visible and leave the controller target in place. */
+#sheet > section[data-menu-update] { animation:none }
+#sheet h2 {
+  /* Long game names can wrap to several lines. Scroll them with the menu so they never cover the selected action. */
+  position:relative;
+  z-index:1;
+  margin:0;
+  padding:.78em 0 .6em;
+  font-size:1.35em;
+  letter-spacing:-.02em;
+  background:var(--panel);
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+#sheet h2::before {
+  content:"";
+  display:inline-block;
+  width:.34em;
+  height:1em;
+  margin-right:.45em;
+  border-radius:.3em;
+  background:var(--accent);
+  vertical-align:-.13em;
+}
+#sheet p {
+  margin:.2em 0 .85em;
+  color:var(--muted);
+  font-size:.95em;
+  overflow-wrap:anywhere;
+}
+#sheet button, #sheet input {
+  box-sizing:border-box;
+  width:100%;
+  min-height:max(42px, 2.95em);
+  padding:.58em .92em;
+  margin:.26em 0;
+  font:inherit;
+  color:var(--ink);
+  background:var(--bg);
+  border:1px solid #899dad45;
+  border-radius:.88em;
+  text-align:left;
+  -webkit-tap-highlight-color:transparent;
+  accent-color:var(--accent);
+}
+#sheet button {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.7em;
+  cursor:pointer;
+  font-weight:650;
+  box-shadow:0 .14em 0 #5870883d, inset 0 .11em 0 #ffffff40;
+  transition:transform .09s;
+}
+#sheet button span, #sheet button small {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+#sheet button small {
+  max-width:53%;
+  text-align:right;
+  color:var(--muted);
+  font-size:.88em;
+  font-weight:550;
+}
+#sheet button.current, #sheet button:focus-visible, #sheet input:focus {
+  outline:.16em solid var(--ink);
+  outline-offset:.06em;
+  border-color:var(--ink);
+}
+#sheet button:active { transform:translateY(.1em); box-shadow:none; }
+#sheet button:disabled { cursor:default; opacity:.55; }
+#sheet input { box-shadow:inset 0 .14em .3em #10284816; user-select:text; }
+#sheet input::placeholder { color:var(--muted); }
+#toast {
+  position:fixed;
+  z-index:10000;
+  bottom:max(15vh, 48px);
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  box-sizing:border-box;
+  max-width:90vw;
+  max-height:36vh;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  border:1px solid #ffffff42;
+  border-radius:1.6em;
+  padding:.68em 1.4em;
+  background:var(--ink);
+  color:var(--panel);
+  text-align:center;
+  font-weight:600;
+  font-size:clamp(14px,2.25vmin,26px);
+  box-shadow:0 .3em 1em #10284836;
+  pointer-events:none;
+}
+/* Translate without rescaling text or overshooting the resting position. */
+@keyframes menu-appear {
+  from {opacity:.48; transform:translateY(.34em)}
+  to {opacity:1; transform:translateY(0)}
+}
+@media (prefers-reduced-motion: reduce) {
+  #sheet > section {animation:none;}
+  #sheet button {transition:none;}
+}
+
+/* Orbital stage. All ambient motion is limited to transforms and opacity. */
+#tb-sky {
+  pointer-events:none;
+  position:fixed;
+  z-index:0;
+  inset:0;
+  overflow:hidden;
+  contain:strict;
+  background:var(--bg);
+}
+#tb-sky > svg, #tb-sky > img { display:block; width:100%; height:100%; object-fit:cover; }
+#tb-sky > img { filter:brightness(calc(1 - var(--dim,.35))) }
+@media (prefers-reduced-motion:no-preference) {
+  #tb-sky[data-moving="yes"] .tb-float {animation:tb-drift 17s ease-in-out infinite alternate}
+  #tb-sky[data-moving="yes"] .tb-twinkle {animation:tb-shimmer 5s ease-in-out infinite alternate}
+  #tb-sky[data-moving="yes"] .tb-cloud {animation:tb-breeze 24s ease-in-out infinite alternate}
+}
+@keyframes tb-drift {from{transform:translateY(-10px)}to{transform:translateY(16px)}}
+@keyframes tb-shimmer {from{opacity:.28}to{opacity:1}}
+@keyframes tb-breeze {from{transform:translateX(-25px)}to{transform:translateX(24px)}}
+
+#sheet h2 {padding:.94em 0 .84em; line-height:1.22; font-weight:790; letter-spacing:-.035em}
+#sheet h2::before {
+  width:1em;
+  height:1em;
+  border-radius:50%;
+  margin-right:.48em;
+  background:radial-gradient(circle,var(--accent) 0 36%,transparent 39% 54%,var(--accent) 57% 67%,transparent 70%);
+  vertical-align:-.14em;
+}
+#sheet h2::after {
+  content:'';
+  display:block;
+  position:absolute;
+  top:1.43em;
+  left:-.16em;
+  width:1.32em;
+  height:.065em;
+  background:var(--accent);
+  border-radius:1em;
+  transform:rotate(-32deg);
+}
+#sheet button {
+  background:var(--bg);
+  background:color-mix(in srgb,var(--bg) 68%,var(--panel));
+  border-color:#7e90b238;
+  min-height:max(42px,3em);
+  margin:.38em 0;
+  box-shadow:inset 0 .065em 0 #ffffff15,0 .08em .12em #0a173812;
+}
+#sheet button small {
+  font-size:.84em;
+  border:1px solid #8a9ac52e;
+  border-radius:.8em;
+  background:var(--panel);
+  padding:.16em .58em;
+  line-height:1.3;
+}
+#sheet button.current, #sheet button:focus-visible {
+  color:var(--accent-ink);
+  background:var(--accent);
+  border-color:var(--accent);
+  outline-width:.11em;
+  outline-offset:.1em;
+  box-shadow:inset 0 .1em .1em #ffffff4f,0 .14em .35em #08133023;
+}
+#sheet button.current small, #sheet button:focus-visible small {
+  background:transparent;
+  /* Keep the hint on the same contrast-tested background as the label. */
+  color:inherit;
+  border-color:transparent;
+}
+#sheet button.tb-sample span::before {
+  content:'';
+  display:inline-block;
+  vertical-align:middle;
+  margin-right:.7em;
+  width:2.45em;
+  height:1.35em;
+  border-radius:.52em;
+  background:var(--sample);
+  box-shadow:inset 0 .09em .14em #ffffff55,0 0 0 1px #a8badc60;
+}
+#sheet button:last-child {margin-top:.85em}
+@media(hover:hover){
+  #sheet button:not(.current):hover {border-color:var(--accent)}
+}
+@media(max-height:440px) {
+  #sheet > section {max-height:96vh}
+  #sheet h2 {padding-top:.7em;padding-bottom:.56em}
+  #sheet h2::after {top:1.19em}
+}
+
+/* A local photograph can be brighter or darker than the active type palette. */
+:root[data-wallpaper=Custom] #tb-sky::after {content:'';position:absolute;inset:0;background:var(--bg);opacity:.2}
+:root[data-wallpaper=Custom] .ld-grid button:not(.chosen) .ld-caption{background:var(--panel)}
+
+/* Compact, square launcher display. Preserve the complete selection outline
+   when the controller moves focus to a button near the ends of a long list. */
+@media(max-aspect-ratio:13/10){
+  body:has(.ld-dual) #sheet{--unit:clamp(13px,2.65vmin,28px)}
+  body:has(.ld-dual) #sheet > section{
+    max-height:94vh;
+    scroll-padding-block:.65em;
+    overflow-x:hidden;
+  }
+  body:has(.ld-dual) #sheet > section.hub{
+    padding:.85em;
+    gap:.48em;
+  }
+  body:has(.ld-dual) #sheet .hub button:not(:last-child){
+    min-height:4.2em;
+    padding:.58em .82em;
+    text-align:left;
+  }
+  body:has(.ld-dual) #sheet .hub button small{
+    text-align:left;
+    padding:.1em .32em;
+  }
+}
+/* The physical swap is its own visual confirmation. Keep the live announcement. */
+#toast.announce-only {
+  width:1px;height:1px;bottom:50vh;left:1px;transform:none;clip-path:inset(50%);
+  margin:0;padding:0;border:0;pointer-events:none;
+}
+
+/* Group settings without adding noninteractive controller stops. */
+#sheet .preferences {width:min(92vw,39em);padding:0 1.45em 1.35em}
+#sheet {font-family:var(--type,inherit)}
+#sheet > section:not(.cq) {
+  border-color:var(--keyline,#8294b34a);
+  border-radius:calc(var(--facet,.85em) * 1.5);
+  box-shadow:var(--depth,0 .4em 1em #0003),0 .9em 1.9em -.5em #00081f70;
+}
+#sheet > section:not(.cq) > h2 {
+  font-size:1.5em;
+  letter-spacing:-.025em;
+  padding:.78em 0 .56em;
+  line-height:1.22;
+}
+#sheet > section:not(.cq) > h2::before,
+#sheet > section:not(.cq) > h2::after {content:none}
+#sheet > section:not(.cq) > p {
+  line-height:1.48;
+  font-size:1em;
+  margin:0 0 .9em;
+}
+#sheet section:not(.cq) > h3 {
+  display:flex;align-items:center;gap:.95em;
+  font-size:.96em;font-weight:700;
+  letter-spacing:.015em;color:var(--muted);
+  margin:1.36em .12em .55em;
+}
+#sheet section:not(.cq) > h3::after {
+  content:"";flex:1;height:1px;background:var(--keyline,#8294b34a);
+}
+#sheet section:not(.cq) h2+h3 {margin-top:.12em}
+#sheet section:not(.cq,.hub) > button {
+  border-radius:var(--facet,.85em);
+  min-height:max(48px,3.15em);
+  padding:.67em .94em;
+  margin:.22em 0;
+  line-height:1.32;
+}
+#sheet section:not(.cq,.hub) > button:not(.current):not(:hover) {
+  border-color:var(--keyline,#8294b34a);
+  box-shadow:none;
+}
+#sheet section:not(.cq,.hub) > button:last-child {margin-top:1em}
+#sheet section:not(.cq,.hub) > button small {
+  font-size:.89em;font-weight:600;
+  border-radius:calc(var(--facet,.85em)*.7);
+}
+@media(max-height:465px){
+  #sheet section:not(.cq,.hub) > button {padding:.44em .82em}
+  #sheet > section:not(.cq) > h2 {padding:.5em 0}
+}
+@media(prefers-reduced-motion:reduce) {
+  #sheet > section {animation:none}
+}
+
+#sheet .cover-pair {
+  display:flex;gap:.6em;justify-content:center;margin:.5em auto;
+}
+#sheet .cover-pair figure {
+  flex:1;min-width:0;margin:0;padding:.36em;border-radius:.75em;
+  background:#19364a;color:#f6fdfd;text-align:center;font-weight:700;
+}
+#sheet .cover-pair img {
+  display:block;width:100%;height:min(25vh,210px);object-fit:contain;margin-bottom:.3em;
+}
+
+/* Cover inventory reflects saved artwork, including manual picks. */
+#sheet .scrape-meter{
+  display:flex;align-items:center;gap:.85em;color:var(--ink);
+  margin:.1em 0 .56em;font-size:.94em;font-variant-numeric:tabular-nums;
+}
+#sheet .scrape-meter i{
+  flex:1;height:.47em;border-radius:1em;
+  background:linear-gradient(to right,var(--accent) var(--filled),var(--keyline,#8294b34a) var(--filled));
+  box-shadow:inset 0 0 0 1px var(--keyline,#8294b34a);
+}
+
+/* Preserve a full console abbreviation alongside long titles. */
+#sheet .scrape-games > button small{
+  flex-shrink:0;max-width:34%;text-wrap:balance;
+}
+#sheet .scrape-games > button span{
+  display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;overflow:hidden;
+}

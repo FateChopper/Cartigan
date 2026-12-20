@@ -1,0 +1,96 @@
+/* One em is the medal diameter. Leave the status line and plaque clear. */
+.pp-medal {
+  position:absolute;
+  left:50%;top:calc(50% + 4.65vh);
+  transform:translate(-50%,-50%);
+  font-size:min(56vh,67vw);
+  width:1em;height:1em;
+  pointer-events:none;
+  isolation:isolate;
+  perspective:3.8em;
+}
+.pp-medal .pp-bezel {
+  position:absolute;inset:0;
+  border-radius:50%;
+  background:
+    radial-gradient(circle closest-side,transparent 96%,#ffffffe0 98%,#fff 99%,#76c2bf 100%),
+    conic-gradient(from -32deg,#e7fff9,#aff8d6 14%,#40c7b8 24%,#aaf6ef 32%,
+      #e8fff2 43%,#65d5c2 54%,#2dadab 65%,#b7fff2 78%,#50ccae 85%,#e7fff9);
+  box-shadow:
+    0 .009em .004em #3e9f99,0 .018em 0 #246a72,
+    0 .027em .016em #0a50593d,0 .065em .09em -.026em #052c5160,
+    0 0 .12em #ffffffa0;
+}
+.pp-bezel::before,.pp-bezel::after {
+  content:'';position:absolute;
+  inset:3.2%;border-radius:50%;
+}
+.pp-bezel::before {
+  background:repeating-conic-gradient(#fff9 0 1deg,transparent 1.5deg 6deg);
+}
+.pp-bezel::after {
+  inset:5.5%;
+  background:linear-gradient(155deg,#bdfff1,#fff 40%,#ccf9eb 72%,#fff 90%);
+  box-shadow:0 .006em .005em #08787882,0 -.004em .004em #fff;
+}
+.pp-medal .pp-lens {
+  position:absolute;inset:7.4%;z-index:1;
+  border-radius:50%;overflow:hidden;
+  background:#88edda;
+}
+.pp-lens img,.pp-pin img {
+  display:block;height:100%;width:100%;object-fit:contain;
+}
+.pp-lens::before,.pp-lens::after {
+  content:'';position:absolute;inset:0;border-radius:inherit;
+}
+.pp-lens::before {
+  background:
+    radial-gradient(ellipse 88% 48% at 25% -1%,#ffffff55,transparent 99%),
+    radial-gradient(circle closest-side,transparent 72%,#123b6438 96%,#14365150);
+  box-shadow:inset 0 .012em .017em #12335245,inset 0 -.016em .02em #ffffff40;
+}
+.pp-lens::after {
+  inset:7% 48% 77% 12%;
+  background:linear-gradient(170deg,#ffffffcc,transparent 72%);
+  transform:rotate(-29deg);
+}
+.pp-medal .pp-pin {
+  position:absolute;z-index:2;left:39.5%;bottom:-5.3%;
+  width:21%;height:21%;padding:1.2%;
+  border-radius:30%;transform:rotate(-5deg);
+  background:linear-gradient(145deg,#fff8da,#eac778 52%,#fff0b8 64%,#e3b254);
+  box-shadow:inset 0 .005em .002em white,0 .007em 0 #a0733d,0 .014em .025em #15385857;
+}
+.pp-medal .pp-star {
+  position:absolute;display:block;
+  width:var(--size);height:var(--size);
+  filter:drop-shadow(0 .004em .006em #125d7760);
+}
+.pp-star::before{
+  content:'';position:absolute;inset:0;
+  clip-path:polygon(50% 0%,61% 34%,70% 42%,100% 50%,68% 60%,60% 68%,50% 100%,40% 68%,32% 60%,0% 50%,32% 40%,40% 32%);
+  background:conic-gradient(from -45deg,#fff,var(--shine),#fff,var(--shine),#fff);
+}
+.pp-sun{--size:.132em;--shine:#ffbf45;top:9%;left:-5%}
+.pp-ice{--size:.078em;--shine:#36d6bc;top:21%;left:-11%}
+.pp-snow{--size:.16em;--shine:#52ecdb;top:60%;right:-16%}
+.pp-lemon{--size:.074em;--shine:#ffbf45;top:76%;right:-5%}
+@media(prefers-reduced-motion:no-preference){
+  .showcase[data-spin=true]:not(.paused) .pp-bezel{
+    animation:pp-hover 5.4s ease-in-out 2;
+  }
+  .showcase[data-spin=true]:not(.paused) .pp-star{
+    animation:pp-glint 3.6s ease-in-out 3;
+  }
+  .showcase[data-spin=true]:not(.paused) .pp-ice,
+  .showcase[data-spin=true]:not(.paused) .pp-lemon{animation-delay:-1.5s}
+}
+@keyframes pp-hover {
+  32%{transform:translateY(-.018em) rotateY(-8deg) rotateZ(-1.5deg)}
+  70%{transform:translateY(-.008em) rotateY(8deg) rotateZ(1.5deg)}
+}
+@keyframes pp-glint {
+  48%{transform:scale(.74) rotate(-12deg);opacity:.65}
+  66%{transform:scale(1.13) rotate(5deg)}
+}

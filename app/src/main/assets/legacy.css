@@ -1,0 +1,272 @@
+/* Chromium before 88 lacks :is(), and earlier builds also miss inset,
+   flex gaps and CSS math functions. Keep all repairs local to that range. */
+@supports not (aspect-ratio:1) {
+  #sheet,#tb-sky,.ld{top:0;right:0;bottom:0;left:0}
+  #sheet{--unit:14px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #sheet>section{width:94vw;max-width:37em;max-height:94vh;min-width:0}
+  #sheet button,#sheet input{min-height:42px}
+  #sheet button,#sheet p,#sheet h2,#sheet button span,#sheet button small{word-break:break-word}
+  #sheet button.current,#sheet input:focus{outline:2px solid var(--ink);outline-offset:0}
+  #sheet button.current{background:var(--accent);color:var(--accent-ink);border-color:var(--panel)}
+  #sheet button.current small{color:inherit;background:transparent;border-color:transparent}
+  #toast{bottom:15vh;font-size:14px}
+  @media(min-height:650px) and (min-width:650px){#sheet{--unit:17px}}
+  @media(min-height:880px) and (min-width:880px){#sheet{--unit:22px}}
+  /* Quick on early WebViews. Give SVG containers a definite height
+     and space flex items without relying on flex gap. */
+  #sheet section.console-quick .cq-head h2:before{margin-right:.46em}
+  #sheet section.console-quick .cq-rail button svg{margin-right:.72em}
+  #sheet section.console-quick .cq-guide i+i{margin-left:.4em}
+  #sheet section.console-quick .cq-controls button i{
+    width:1.82em;height:1.82em;max-width:9vh;max-height:9vh;margin-right:.66em;
+  }
+  #sheet section.console-quick .cq-controls button small{padding-left:.48em}
+  #sheet section.console-quick .cq-position:before{margin-right:.6em}
+  #sheet section.console-quick .cq-foot button small{margin-right:.5em}
+  #sheet section.console-quick .cq-bell:before,
+  #sheet section.console-quick .cq-bell svg{margin-right:.4em}
+  #sheet section.console-quick .cq-bell small{margin-left:.4em}
+  #sheet section.console-quick .cq-head button:not(.cq-bell) svg+span{margin-left:.45em}
+  @media(max-height:355px),(max-width:388px){
+    #sheet>section.console-quick.cq{font-size:12px}
+    #sheet section.console-quick .cq-controls button i{margin-right:.4em}
+  }
+  @media(max-width:460px) and (max-height:355px){
+    /* This engine stacks the button children even with explicit grid rows. */
+    #sheet section.console-quick .cq-controls button{
+      display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+      position:relative;padding-left:2.9em;
+    }
+    #sheet section.console-quick .cq-controls button i{
+      position:absolute;left:.52em;top:0;bottom:0;margin:auto 0;
+    }
+    #sheet section.console-quick .cq-controls button small{padding-left:0}
+    #sheet section.console-quick .cq-head .cq-bell{padding:0 .45em}
+  }
+  /* Restore the setup artwork, step indicator and theme samples. */
+  html #sheet>section.tour[data-step]{
+    --gutter:4.7vmin;justify-content:flex-start;width:100%;max-width:42em;
+    height:100%;max-height:40em;padding:3.6vmin var(--gutter);
+  }
+  html #sheet>section.tour[data-step]>.tour-card{margin-top:auto;margin-bottom:.65em}
+  html #sheet>section.tour[data-step]>:last-child{margin-bottom:auto}
+  html #sheet>section.tour[data-step] .tour-card small{margin-left:.65em}
+  .tour-steps i+i{margin-left:.3em}
+  html #sheet>section.tour[data-step] h2{font-size:1.9em;margin:.18em 0}
+  html #sheet>section.tour[data-step] p{margin:0 0 .65em}
+  html #sheet>section.tour[data-step] > button{margin:.23em 0}
+  .first-keys{font-size:.86em}
+  .first-keys kbd,.folder-example svg,.ready-summary i{margin-right:.52em}
+  .arrival{height:22vh;max-height:10em}
+  html #sheet>.tour[data-step] .look-grid>button,html #sheet>.tour[data-step] .tour-foot>button{
+    position:relative;margin:0;min-width:0;min-height:40px;font-size:.92em
+  }
+  html #sheet>.tour[data-step] .look-grid>button::before{height:15vh;max-height:7.8em;margin-bottom:.46em}
+  html #sheet>.tour[data-step] .tour-foot{margin-top:.55em}
+  @media(max-height:367px),(max-width:375px){
+    html #sheet>section.tour[data-step]{padding:6px 4vw}
+    html #sheet>section.tour[data-step] h2{font-size:1.4em}
+    html #sheet>section.tour[data-step] p{font-size:12px;margin-bottom:.35em}
+    html #sheet>section.tour[data-step]>.tour-card{margin-bottom:.14em}
+    html #sheet>.tour[data-step] .look-grid>button,html #sheet>.tour[data-step] .tour-foot>button{font-size:.82em}
+    .arrival{height:16vh}
+    .first-keys{font-size:11px}
+  }
+  @media(max-height:303px){.ready-summary{display:none}}
+  /* Settings header stays above the focus strip, with explicit row sizes. */
+  html #sheet>section.preferences.with-tabs{
+    width:96vw;max-width:41em;max-height:96vh;--title-height:3.36em;--strip-height:3em;
+    --key-face:var(--bg);--key-edge:#809aae29;--key-depth:#0d2c451f;
+    padding:0 1em .7em;scroll-padding-top:7em;
+  }
+  #sheet>section:not([class])>h2::before,#sheet>section.preferences.with-tabs .settings-header h2::before,
+  #sheet .settings-header>button::before{margin-right:.46em}
+  #sheet .settings-header>button::before{height:1.58em}
+  #sheet .settings-header button{font-size:.9em}
+  #sheet .settings-header nav button{margin:0;min-height:0}
+  #sheet>section.preferences.with-tabs>button,#sheet>section:not([class])>button{
+    position:relative;min-height:48px;padding:.5em 2.82em .5em .95em;margin:.24em 0;
+    line-height:1.24;font-weight:700;border-radius:.95em;
+  }
+  #sheet>section.preferences.with-tabs>button:not(.current),#sheet>section:not([class])>button:not(.current){
+    background:var(--bg);border-color:transparent;box-shadow:none;
+  }
+  #sheet>section.preferences.with-tabs>button small,#sheet>section:not([class])>button small{
+    padding:0;border:0;background:none;font-weight:650;
+  }
+  #sheet>section.preferences.with-tabs>button:not(.current):not(:last-child)::after,
+  #sheet>section:not([class])>button:not(.current):not(:last-child)::after{
+    content:"";position:absolute;right:1em;top:50%;width:.45em;height:.45em;
+    border:solid currentColor;border-width:.12em .12em 0 0;transform:translateY(-50%) rotate(45deg);opacity:.5;
+  }
+  #sheet>section.preferences.with-tabs>button.current:not(:last-child)::after,
+  #sheet>section:not([class])>button.current:not(:last-child)::after{
+    content:"A";position:absolute;right:.6em;top:50%;transform:translateY(-50%);
+    width:1.58em;line-height:1.58em;border-radius:50%;text-align:center;
+    background:var(--accent-ink);color:var(--accent);font-weight:750;
+  }
+  @media(max-width:520px),(max-height:380px){
+    html #sheet>section.preferences.with-tabs{width:100%;max-height:100%;--title-height:42px;--strip-height:42px}
+  }
+  @media(max-width:392px),(max-height:320px){
+    html #sheet>section.preferences.with-tabs{padding:0 .6em .5em;--title-height:34px;--strip-height:35px}
+    #sheet .settings-header nav button{font-size:11px}
+  }
+  /* Each cover action positions its own icon and retains a 48px tap target. */
+  html #sheet>section[data-scrape="home"]:not([class]){gap:7px;padding: .78em 1em}
+  html #sheet>section[data-scrape="home"]:not([class])>button{min-width:0;min-height:3.95em}
+  html #sheet>section[data-scrape="home"]:not([class])>button small{margin-top:.12em}
+  @media(max-width:405px),(max-height:330px){
+    html #sheet>section[data-scrape="home"]:not([class]){padding:5px .68em;gap:5px}
+    html #sheet>section[data-scrape="home"]:not([class])>button{min-height:48px}
+  }
+  /* Use the measured number of rows and columns for the library. */
+  html #home>.ld{
+    --tap:11vmin!important;--edge-gap:1.5vmin!important;--inset:13vmin!important;--plate:8.8vmin;
+    --cut:.85em;padding:2vmin var(--inset);font-size:2.6vmin;
+  }
+  html #home>.ld.has-ribbon{padding-top:14vmin}
+  html #home .ld .ld-grid[data-rows]{
+    --file:calc(49vmin / var(--rows))!important;--caption:calc(8.6vmin / var(--rows))!important;--gap:calc(6vmin / var(--rows))!important;
+    grid-template-rows:repeat(var(--rows),minmax(0,1fr))!important;
+  }
+  html #home .ld .ld-grid[data-rows] .ld-slot .ld-cart{
+    --cart:calc(40vmin / var(--rows))!important;
+  }
+  #home .ld .ld-grid[data-rows] .ld-caption{margin-top:var(--gap)}
+  #home .ld.ld-games .ld-grid[data-rows]{--caption:calc(6.6vmin / var(--rows))!important}
+  #home .ld .ld-grid[data-rows] .ld-folder .ld-file{max-width:calc(72vw / var(--cols))}
+  #home .ld .ld-grid[data-rows] .ld-slot .ld-cart{max-width:calc(69vw / var(--cols))}
+  #home .ld:not(.ld-dual) .ld-grid[data-rows]{--caption:calc(7.1vmin / var(--rows))!important}
+  #home .ld .ld-grid[data-rows] .ld-folder.chosen .ld-file{box-shadow:0 0 0 .45em var(--panel),0 0 0 .75em var(--accent);border-radius:1em}
+  /* On compact solo displays the showcase takes the first third of the
+     screen. Give short folder names the full button width, even in focus. */
+  html #home .ld:not(.ld-dual) .ld-grid[data-rows="2"] button.ld-folder .ld-caption {
+    max-width:98%;padding-left:.22em;padding-right:.22em;letter-spacing:-.025em;
+  }
+  @media(max-aspect-ratio:3/2) {
+    html #home .ld:not(.ld-dual) .ld-grid[data-rows="2"] button.ld-folder .ld-caption {
+      font-size:3.18vmin;
+    }
+  }
+  /* Reserve space for app names in the older, two-row solo view. */
+  html #home .ld:not(.ld-dual):not(.ld-tv) .ld-grid[data-rows="2"] button.ld-slot .ld-caption {
+    width:auto;max-width:99%;padding:.16em .2em;letter-spacing:-.026em;
+    font-size:2.93vmin;line-height:1.12;
+  }
+  @media(max-aspect-ratio:7/5) {
+    html #home .ld:not(.ld-dual):not(.ld-tv) .ld-grid[data-rows="2"] button.ld-slot .ld-caption {
+      font-size:2.56vmin;
+    }
+  }
+  /* Solo Home shares its width with the showcase. Leave a gutter for
+     the focus ring instead of letting adjacent covers touch. */
+  @media(max-aspect-ratio:2/1){
+    html #home .ld:not(.ld-dual) .ld-grid[data-rows="2"]{
+      --file:calc(48vw / var(--cols))!important;
+    }
+    #home .ld:not(.ld-dual) .ld-grid[data-rows="2"] .ld-slot .ld-cart{
+      max-width:calc(47vw / var(--cols));
+    }
+  }
+  #home .ld-back{top:16%;right:4%;bottom:2%;left:4%}
+  #home .ld-samples{top:0;right:0;bottom:1%;left:0}
+  #home .ld-samples i{height:60%}
+  #home .ld .ld-pocket{
+    top:46%;right:0;bottom:0;left:0;padding:0 .75em;border:none;
+    background:linear-gradient(168deg,#fff4,transparent 53%,#0c235232),var(--tint);
+  }
+  #home .ld .ld-pocket b{background:#08234480}
+  #home .ld .ld-grid .ld-label{top:6%;right:9%;bottom:11.5%;left:9%}
+  /* The shelf uses the same unit for centre spacing and each case. */
+  #home .ld.ld-shelf .ld-tray{--unit:calc(.158 * var(--field))}
+  #home .ld.ld-tv.ld-shelf .ld-tray{--unit:calc(.225 * var(--field))}
+  @media(min-aspect-ratio:21/10){
+    #home .ld.ld-shelf .ld-tray,#home .ld.ld-tv.ld-shelf .ld-tray{--unit:29vh}
+  }
+  #home .ld-shelf .ld-slot.chosen:before{top:-8%;right:-8%;bottom:-8%;left:-8%}
+  html #home .ld .ld-grid[data-rows] .ld-folder.chosen .ld-file:before,
+  #home .ld .ld-grid[data-rows] .ld-slot.chosen .ld-cart:before{
+    top:-6%;right:-5%;bottom:-6%;left:-5%;border:.28em solid var(--accent);
+  }
+  #home .ld .ld-grid[data-rows] .chosen .ld-file:after{display:none}
+  html #home .ld.ld-dual .ld-workspace.is-open{--lip:1vmin;--rim-size:4vmin;background:var(--panel)}
+  #home .ld-dual .drawer-rail{font-size:3.24vmin;padding:.15em .7em}
+  #home .ld-dual .drawer-rail svg{margin-right:.45em}
+  #home .ld-workspace>.folder-pages{--dot-key:8vmin}
+  #home .ld-dual .ld-page-counter{display:none}
+  #home .ld .ld-tools button.ld-tool{
+    --plate:8.8vmin;background:none;box-shadow:none;color:var(--ink);
+    width:var(--tap);height:var(--tap);border:0;padding:0;
+  }
+  #home .ld .ld-tools button.ld-tool:before{opacity:1;box-shadow:0 0 0 1px #2545643b,0 2px 4px #15354121}
+  #home .ld .ld-tool.nw,#home .ld .ld-tool.ne{top:1.5vmin}
+  #home .ld .ld-tool.sw,#home .ld .ld-tool.se{bottom:1.5vmin}
+  #home .ld .ld-tool.west,#home .ld .ld-tool.east{top:calc(50% - 5.5vmin)}
+  #home .ld .ld-tool.nw,#home .ld .ld-tool.sw,#home .ld .ld-tool.west{left:1vmin}
+  #home .ld .ld-tool.ne,#home .ld .ld-tool.se,#home .ld .ld-tool.east{right:1vmin}
+  #home .ld .home-ribbon{
+    top:2.1vmin;display:flex;background:var(--panel);border-radius:3.5vmin;
+    padding:.48vmin 1vmin;box-shadow:0 0 0 1px #2545643b,0 2px 5px #15354121;
+  }
+  #home .ld .home-ribbon button{
+    width:14vmin;height:9.5vmin;font-size:4.15vmin;color:var(--tile);border-radius:2.6vmin;
+  }
+  #home .ld .home-ribbon button svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  #home .ld .home-ribbon button:focus,#home .ld .home-ribbon button:active{background:var(--bg)}
+
+  #home .ld .ld-status>*+*,#home .ld .ld-info>*+*{margin-left:.65em}
+  #home .ld .ld-workspace>.folder-pages:before{top:20%;bottom:20%;right:0;left:0}
+  #home .ld .ld-workspace>.folder-pages button:before{
+    width:1.7vmin!important;height:1.7vmin!important;
+  }
+  #home .ld .ld-workspace>.folder-pages [aria-current]:before{width:4.4vmin!important}
+  #sheet>section.preferences.with-tabs>button.current,#sheet>section:not([class])>button.current,
+  html #sheet>section.tour[data-step]>button.current{outline:none;box-shadow:0 0 0 1px var(--ink)}
+  /* The built-in keyboard needs a stable key height, including when the
+     system keyboard briefly shares its viewport. */
+  #sheet>section.tk-board{
+    --tk-unit:3.5vmin;--tk-key:10.6vh!important;--tk-gap:1.08vmin!important;
+    padding:.5em .9em;max-width:39em;
+  }
+  html[data-screen=lower] #sheet>section.tk-board:not(.cq-keys){
+    padding:.44em .85em;max-width:100%;
+  }
+  #sheet .tk-board .tk-title svg,#sheet .tk-hint kbd{margin-right:.4em}
+  #sheet .tk-board .tk-grid button.current,#sheet .tk-board .tk-grid button:active{
+    color:var(--accent-ink);background:var(--accent);outline:none;
+    box-shadow:0 0 0 1px var(--ink);border-color:var(--panel);
+  }
+  @media(max-width:390px),(max-height:360px){
+    #sheet>section.tk-board{--tk-unit:10.5px;--tk-key:9.9vh!important;--tk-gap:3px!important}
+    #sheet .tk-grid>div:last-child button{font-size:.94em}
+  }
+  @media(max-height:220px){
+    #sheet>section.tk-board{--tk-key:9.5vh!important;--tk-gap:2px!important}
+  }
+  /* Leave room for system names on a four-across lower display. */
+  #home .ld.ld-dual .ld-grid[data-cols="4"][data-rows="3"]{
+    --caption:3.1vmin!important;--gap:1.82vmin!important;
+  }
+  #home .ld.ld-dual.ld-games .ld-grid[data-cols="4"][data-rows="3"]{--caption:2.94vmin!important}
+  @media(max-height:345px),(max-width:390px){
+    #home .ld.ld-dual .ld-grid[data-cols="4"][data-rows="3"]{
+      --caption:10px!important;--gap:5px!important;
+    }
+    #home .ld.ld-dual .ld-grid[data-cols="4"][data-rows="3"] .ld-slot .ld-cart{--cart:12vmin!important}
+  }
+  html #home .ld.ld-dual .ld-grid[data-cols="4"][data-rows="3"] button .ld-caption{
+    width:calc(25vw - 7.6vmin);max-width:23vmin;padding-right:.13em;padding-left:.13em;
+    text-align:center;
+  }
+}
+
+/* Avoid repeated offscreen compositing on stock virtual Android displays. */
+html[data-rendering="reduced"] *,html[data-rendering="reduced"] *::before,
+html[data-rendering="reduced"] *::after {
+  animation:none!important;
+  transition:none!important;
+  filter:none!important;
+  backdrop-filter:none!important;
+  will-change:auto!important;
+}

@@ -1,0 +1,29 @@
+/* Let the backdrop fill the TV. Bound interactive surfaces to the calibrated
+   rectangle, keeping nested quick-panel scroll containers independent. */
+html.tv-active body {
+  --safe-x:calc(100vw - 2 * var(--tv-inset,0vmin));
+  --safe-y:calc(100vh - 2 * var(--tv-inset,0vmin));
+}
+html.tv-active body #sheet > section:not(.cq,.tv-calibration) {
+  max-width:min(96vw,var(--safe-x));
+  max-height:min(96vh,var(--safe-y));
+  min-width:0;
+  overflow:auto;
+}
+html.tv-active body #toast:not(.announce-only) {
+  max-width:min(90vw,var(--safe-x));
+  bottom:max(5vh,var(--tv-inset,0vmin));
+  overflow-wrap:anywhere;
+}
+html.tv-active body dialog.duo {
+  width:var(--safe-x);
+  height:var(--safe-y);
+  margin:auto;
+  overflow:auto;
+}
+@media(max-width:500px) {
+  /* The Clear key occupies the final column of the fourth keyboard row. */
+  html.tv-active body #sheet .tk-grid > div:nth-child(4) {
+    grid-template-columns:repeat(9,minmax(0,1fr)) minmax(3em,1.3fr);
+  }
+}

@@ -1,0 +1,57 @@
+#sheet > section.library-check {
+  width: min(95vw, 34em);
+  max-height: 96vh;
+  padding: 0 1.1em .85em;
+  border-radius: 1.3em;
+}
+#sheet .library-check h2 {
+  padding: .76em 0 .4em;
+  line-height: 1.12;
+}
+#sheet .library-check h2::after { display: none }
+#sheet .library-check h2::before {
+  width: .8em;
+  height: .42em;
+  margin: 0 .56em .18em .08em;
+  border-radius: .09em;
+  border: solid var(--accent);
+  border-width: 0 0 .16em .16em;
+  transform: rotate(-45deg);
+  background: none;
+}
+#sheet .library-check .check-track {
+  display: block;
+  height: .48em;
+  margin-top: .58em;
+  border-radius: 1em;
+  background: linear-gradient(to right, var(--accent) var(--coverage), #7da2ae38 var(--coverage));
+}
+#sheet .library-check button { min-height: max(42px, 2.8em); padding: .42em .88em }
+#sheet .library-check button:not(:focus-visible):not(.current) { box-shadow: none }
+#sheet .library-check button small {
+  flex: none;
+  max-width: 38%;
+  font-variant-numeric: tabular-nums;
+}
+#sheet .check-summary button[data-clear] small {
+  min-width: 2.35em;
+  border: 0;
+  border-radius: 1.5em;
+  font-weight: 800;
+  text-align: center;
+}
+#sheet .check-summary [data-clear=false]:not(.current):not(:focus-visible) small {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+#sheet .library-check button:last-child { margin-bottom: 0 }
+@media(max-height: 350px) {
+  #sheet > section.library-check { padding: 0 .78em .58em }
+  #sheet .library-check h2 { font-size: 1.17em }
+  #sheet .library-check button { margin: .26em 0 }
+}
+
+@media (max-height:390px){
+  #sheet>section.library-check:not(.cq,.hub)>button{min-height:42px;margin:.16em 0}
+  #sheet>section.library-check:not(.cq,.hub)>button:last-child{margin-top:.35em}
+}

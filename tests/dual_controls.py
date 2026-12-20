@@ -1,0 +1,75 @@
+"""Exercise the outer Dual shell without a mock Android bridge."""
+import os
+from pathlib import Path
+import sys
+from playwright.sync_api import expect, sync_playwright
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROME'))
+    page=browser.new_page(offline=True,has_touch=True,reduced_motion='reduce')
+    page.set_default_timeout(2400)
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(Path(sys.argv[1]).resolve().as_uri())
+    grid=page.frame(name='cartigan-preview')
+    panel=page.locator('#console-demo')
+    open_demo=page.locator('#sim-setup')
+
+    def row(label):
+        return panel.locator('#demo-body > button').filter(has=page.get_by_text(label,exact=True)).first
+
+    for w,h in ((320,720),(390,844),(700,380),(1366,768)):
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        open_demo.tap()
+        expect(panel).to_contain_text('No device changes')
+        expect(panel.locator('.demo-cards > button')).to_have_count(5)
+        expect(row('Display report')).to_have_count(1)
+        expect(row('Keyboard')).to_be_focused()
+        page.keyboard.press('Enter')
+        row('Try typing').tap()
+        field=panel.locator('input')
+        expect(field).to_have_value('')
+        panel.locator('[data-key=q]').tap()
+        page.keyboard.type('west?')
+        expect(field).to_have_value('qwest?')
+        assert panel.evaluate("el=>el.scrollWidth<=el.clientWidth")
+        page.keyboard.press('Escape')
+        expect(row('Try typing')).to_be_focused()
+        page.keyboard.press('Escape')
+        expect(row('Keyboard')).to_be_focused()
+        page.keyboard.press('ArrowRight')
+        expect(row('Buttons & volume')).to_be_focused()
+        page.keyboard.press('Enter')
+        row('Use AYN shortcut').tap()
+        expect(row('Cancel')).to_be_focused()
+        row('Cancel').tap()
+        row('Use Cartigan volume').tap()
+        row('Continue').tap()
+        expect(row('Restore Android volume')).to_be_visible()
+        expect(row('Use AYN shortcut')).to_be_visible()
+        panel.locator('#demo-back').tap()
+        row('Sleep & standby').tap()
+        row('Enable sleep controls').tap()
+        row('Continue').tap()
+        row('Sleep in 5 min').tap()
+        row('Continue').tap()
+        expect(row('Cancel sleep timer')).to_contain_text('5:00')
+        row('Cancel sleep timer').tap()
+        expect(row('Cancel sleep timer')).to_have_count(0)
+        page.keyboard.press('Escape')
+        row('Audio DSP').tap()
+        row('USB audio').tap()
+        expect(row('USB audio')).to_contain_text('Clarity')
+        expect(row('TV / HDMI')).to_contain_text('Bypass')
+        row('TV / HDMI').tap()
+        row('TV / HDMI').tap()
+        expect(row('TV / HDMI')).to_contain_text('Warm')
+        expect(row('USB audio')).to_contain_text('Clarity')
+        panel.locator('#demo-exit').tap()
+        expect(open_demo).to_be_focused()
+        assert grid.evaluate("!window.Thor && !document.querySelector('.tk-board')")
+        expect(page.locator('#keymap')).not_to_be_visible()
+    assert not errors, errors
+    browser.close()
+print('PASS offline recovery simulator, sample typing, isolated controls, timer and mobile fit')

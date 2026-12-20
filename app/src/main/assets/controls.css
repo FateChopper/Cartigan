@@ -1,0 +1,260 @@
+/* menu() creates a classless section. Opt in tabbed Settings explicitly.
+   Keyboard, Quick panel, editors and all other custom layouts keep their own CSS. */
+#sheet > section:is(:not([class]),.preferences.with-tabs) {
+  --key-face:var(--bg);
+  --key-edge:#203c5426;
+  --key-depth:#102b471a;
+  --key-shine:#ffffffad;
+  --key-curve:clamp(.38em,var(--facet,.85em),1.05em);
+  background:var(--panel);
+  padding-inline:clamp(10px,3.3vmin,1.35em);
+  box-shadow:inset 0 0 0 2px var(--key-shine),0 .3em 0 var(--key-edge),0 1.1em 2.6em #00162555;
+}
+html[data-tone=dark] #sheet > section:is(:not([class]),.preferences.with-tabs) {
+  --key-edge:#e2f2ff25;
+  --key-depth:#0004;
+  --key-shine:#ffffff19;
+}
+@supports (background:color-mix(in srgb,red,blue)) {
+  #sheet > section:is(:not([class]),.preferences.with-tabs) {
+    --key-face:color-mix(in srgb,var(--bg) 66%,var(--panel));
+    --key-edge:color-mix(in srgb,var(--ink) 14%,var(--panel));
+    --key-depth:color-mix(in srgb,var(--ink) 18%,var(--panel));
+  }
+}
+/* Dual-screen mark. The mask uses the same two rounded frames as the launcher icon. */
+#sheet > section:not([class]) > h2,
+#sheet > section.preferences.with-tabs .settings-header h2 {
+  display:flex;
+  align-items:center;
+  gap:.43em;
+  font-weight:750;
+  letter-spacing:-.025em;
+  text-wrap:balance;
+}
+#sheet > section:not([class]) > h2::before,
+#sheet > section.preferences.with-tabs .settings-header h2::before {
+  content:"";
+  flex:none;
+  width:1em;
+  height:1em;
+  margin:0;
+  background:currentColor;
+  border-radius:0;
+  -webkit-mask:var(--handheld) center / contain no-repeat;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > h3 {
+  margin:1.12em .25em .5em;
+  gap:.75em;
+  font-size:.88em;
+  letter-spacing:.035em;
+  font-weight:750;
+  color:var(--muted);
+  text-transform:none;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > h3::after {background:var(--key-edge)}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > :is(h2,header) + h3 {margin-top:.62em}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button {
+  position:relative;
+  min-height:max(48px,3.15em);
+  border-radius:var(--key-curve);
+  padding:.53em 2.85em .53em 1em;
+  margin:.46em 0;
+  gap:.55em;
+  font-weight:700;
+  line-height:1.3;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(.current):not(:focus-visible) {
+  background:var(--key-face);
+  color:var(--ink);
+  border:1px solid var(--key-edge);
+  border-radius:var(--key-curve);
+  box-shadow:inset 0 1px 0 var(--key-shine),0 .12em 0 var(--key-depth);
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button small {
+  color:var(--muted);
+  padding:0;
+  border:0;
+  background:none;
+  font-size:.88em;
+  font-weight:650;
+  font-variant-numeric:tabular-nums;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:is(.current,:focus-visible) {
+  background:var(--accent);
+  color:var(--accent-ink);
+  border:1px solid var(--panel);
+  outline:.13em solid var(--ink);
+  outline-offset:.04em;
+  box-shadow:inset 0 .09em 0 #ffffff39,inset 0 -.14em 0 #0000001a,0 .2em .28em #0b29421c;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:is(.current,:focus-visible) small {color:inherit}
+/* Leave the same space for a chevron or keycap. Nothing shifts on a D-pad step. */
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(:last-child)::after {
+  content:"";
+  position:absolute;
+  right:1.17em;
+  width:.46em;
+  height:.46em;
+  border:solid currentColor;
+  border-width:.13em .13em 0 0;
+  transform:rotate(45deg);
+  opacity:.5;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:last-child small,
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(:last-child):is(.current,:focus-visible)::after {
+  position:absolute;
+  right:.83em;
+  width:1.64em;
+  height:1.64em;
+  display:grid;
+  place-items:center;
+  border:0;
+  border-radius:50%;
+  font-family:Nunito,system-ui,sans-serif;
+  font-size:.95em;
+  font-weight:750;
+  color:var(--panel);
+  background:var(--ink);
+  transform:none;
+  opacity:1;
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(:last-child):is(.current,:focus-visible)::after {
+  content:"A" / "";
+  color:var(--accent);
+  background:var(--accent-ink);
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:last-child:is(.current,:focus-visible) small {
+  color:var(--accent);
+  background:var(--accent-ink);
+}
+@media(hover:hover) {
+  #sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(.current):not(:focus-visible):hover {border-color:var(--accent)}
+}
+#sheet > section:is(:not([class]),.preferences.with-tabs) > button:enabled:active {
+  transform:translateY(.1em);
+  box-shadow:inset 0 .13em .2em #07142225;
+}
+@media(max-width:360px), (max-height:300px) {
+  #sheet > section:is(:not([class]),.preferences.with-tabs) > button {
+    margin:.34em 0;
+    padding:.36em 2.6em .36em .7em;
+    gap:.42em;
+  }
+}
+
+/* A single accent marks focus. Inactive rows share one panel surface. */
+html #sheet > section:is(:not([class]),.preferences.with-tabs){
+  --key-curve:.94em;
+  box-shadow:inset 0 1px var(--key-shine),0 .72em 1.65em #061e3038;
+}
+html #sheet > section:is(:not([class]),.preferences.with-tabs) > button{
+  margin:.25em 0;padding-block:.5em;line-height:1.24;
+}
+html #sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(.current):not(:focus-visible){
+  border-color:transparent;box-shadow:none;
+  background:var(--key-face);background:color-mix(in srgb,var(--key-face) 68%,var(--panel));
+}
+html #sheet > section:is(:not([class]),.preferences.with-tabs) > button:is(.current,:focus-visible){
+  box-shadow:inset 0 1px #ffffff36,0 .15em .28em #082c3e24;
+  outline-offset:0;
+}
+@media(hover:hover){
+ html #sheet > section:is(:not([class]),.preferences.with-tabs) > button:not(.current):not(:focus-visible):hover{
+  background:var(--key-face);border-color:var(--accent);
+ }
+}
+
+#sheet .scrape-icon{display:none}
+/* The cover counter and the first four actions stay in the same view on
+   small lower screens. A and B keycaps retain the standard console focus. */
+html #sheet > section[data-scrape="home"]:not([class]){
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(6px,1.7vmin,.75em);
+  width:min(94vw,37em);
+  max-height:94vh;
+  padding-block:.8em;
+  scroll-padding:.65em;
+}
+html #sheet > section[data-scrape="home"] > h2{
+  padding:0;
+  align-self:center;
+}
+html #sheet > section[data-scrape="home"] > .scrape-meter{
+  margin:0;
+  display:grid;
+  gap:.3em;
+  text-align:right;
+  align-self:center;
+  font-size:.88em;
+}
+html #sheet > section[data-scrape="home"] > .scrape-meter i{height:.38em}
+html #sheet > section[data-scrape="home"] > p{
+  grid-column:1/-1;
+  order:1;
+  text-align:center;
+  margin:.27em 0 0;
+  font-size:.88em;
+}
+html #sheet > section[data-scrape="home"]:not([class]) > button{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  margin:0;
+  min-height:max(48px,4.08em);
+  padding:.42em 2.47em .42em 1em;
+  gap:.11em;
+  line-height:1.16;
+}
+html #sheet > section[data-scrape="home"]:not([class]) > button:last-child:nth-of-type(odd){grid-column:1/-1}
+html #sheet > section[data-scrape="home"]:not([class]) > button > small{
+  max-width:none;
+  font-size:.84em;
+  text-align:left;
+  line-height:1.16;
+}
+@media(max-width:405px),(max-height:330px){
+  html #sheet > section[data-scrape="home"]:not([class]){
+    padding:.58em .68em;
+    max-height:96vh;
+    gap:6px;
+  }
+  html #sheet > section[data-scrape="home"]:not([class]) > button{
+    font-size:.9em;
+    min-height:48px;
+    padding:.25em 2.14em .25em .59em;
+    letter-spacing:-.015em;
+  }
+  html #sheet > section[data-scrape="home"]:not([class]) > button:not(:last-child)::after{right:.72em}
+  html #sheet > section[data-scrape="home"]:not([class]) > button:is(.current,:focus-visible)::after{right:.42em}
+}
+
+@media (max-height:300px){
+  html #sheet>section[data-scrape="home"]:not([class]){
+    padding-block:5px;
+    gap:5px;
+  }
+  html #sheet>section[data-scrape="home"]>p{
+    font-size:.8em;
+    margin:0;
+  }
+}
+@media (min-width:460px) and (min-height:331px){
+  html #sheet>section[data-scrape="home"]:not([class])>button{padding-left:3.1em}
+  html #sheet>section[data-scrape="home"] .scrape-icon{
+    display:block;
+    position:absolute;
+    left:.8em;
+    top:50%;
+    width:1.64em;
+    height:1.64em;
+    transform:translateY(-50%);
+    stroke:currentColor;
+    stroke-linecap:round;
+    stroke-linejoin:round;
+    stroke-width:1.7;
+    fill:none;
+  }
+}

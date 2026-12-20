@@ -1,0 +1,329 @@
+"""Host view mocks only. From project root, run python3 tests/quick_panel.py with JDK 17."""
+from pathlib import Path
+import tempfile, subprocess
+
+source=Path(__file__).resolve().parents[1]/"app/src/main/java/dev/thor/home/CompanionIdle.java"
+body="final class CompanionIdle"+source.read_text().split("final class CompanionIdle",1)[1]
+body=body.replace("android.util.TypedValue.COMPLEX_UNIT_SP","2")
+body=body.replace("android.graphics.Typeface.DEFAULT_BOLD","1")
+stub="""import java.util.function.BooleanSupplier;
+class android { static class content { static class Intent {} } }
+class NativeType { static int round(Context c){return 1;} }
+class PlayApps extends View {
+    PlayApps(Context c,java.util.function.Predicate<android.content.Intent> launch){super(c);}
+    void style(int i,int j){}
+    void close(){setVisibility(GONE);}
+    void showApps(){setVisibility(VISIBLE);}
+}
+class View {
+    static final int IMPORTANT_FOR_ACCESSIBILITY_NO=2,VISIBLE=0,GONE=8;
+    Context context; View(Context c){context=c;} Context getContext(){return context;}
+    class Resources {float density=1;Resources getDisplayMetrics(){return this;}}
+    Resources getResources(){return new Resources();}
+    boolean chosen; void setSelected(boolean flag){chosen=flag;}
+    int vis; int getVisibility(){return vis;} void setVisibility(int v){vis=v;}
+    float alpha=1; float getAlpha(){return alpha;} void setAlpha(float a){alpha=a;}
+    void setImportantForAccessibility(int n){} void setBackgroundColor(int c){ground=c;}
+    int ground; float tx,ty;
+    void setTranslationX(float x){tx=x;} void setTranslationY(float y){ty=y;}
+    int getChildCount(){return children.size();} View getChildAt(int i){return children.get(i);}
+    void onVisibilityChanged(View v,int visibility){}
+    View parent; Object params;
+    boolean isShown(){return vis==VISIBLE && (parent==null||parent.isShown());}
+    int getWindowVisibility(){return VISIBLE;}
+    float elevation;void setElevation(float n){elevation=n;}
+    void setOutlineProvider(Object o){}
+    Object background;void setBackground(Object o){background=o;}
+    static class MeasureSpec{
+        static final int EXACTLY=1;
+        static int makeMeasureSpec(int size,int mode){return size;}
+    }
+    int measuredWidth; void onMeasure(int w,int h){measuredWidth=w;}
+    int resolveSize(int size,int limit){return Math.min(size,limit);}
+    int getHeight(){return 48;}
+    void onDraw(Canvas c){}
+    class Anim {Anim alpha(float a){alpha=a;return this;}Anim setDuration(long ms){duration=ms;return this;}void cancel(){}void start(){}}
+    Anim animate(){return new Anim();} long duration;
+    long delayMs;Runnable action;
+    void postDelayed(Runnable r,long ms){
+        if(action!=null)throw new AssertionError("Duplicate timer");
+        action=r; delayMs=ms;
+    }
+    void removeCallbacks(Runnable r){if(action==r)action=null;}
+    int touches;
+    boolean dispatchTouchEvent(MotionEvent e){touches++;return true;}
+    boolean dispatchHoverEvent(MotionEvent e){return true;}
+    void onWindowVisibilityChanged(int v){}
+    void onDetachedFromWindow(){}
+    void setPadding(int a,int b,int c,int d){}
+    java.util.List<View> children=new java.util.ArrayList<>();
+    void addView(View c,int a,int b){addView(c,null);}
+    void addView(View c,Object p){c.parent=this;c.params=p;children.add(c);}
+}
+class FrameLayout extends View {
+    FrameLayout(Context c){super(c);}
+    static class LayoutParams {
+        int width,height,gravity,bottom;
+        LayoutParams(int w,int h,int g){width=w;height=h;gravity=g;}
+        void setMargins(int l,int t,int r,int b){assert l==14&&r==14;bottom=b;}
+    }
+}
+class LinearLayout extends View {
+    static final int VERTICAL=1; void setClickable(boolean b){}void setFocusable(boolean b){assert !b;}void setOrientation(int n){}
+    LinearLayout(Context c){super(c);} void setGravity(int n){}
+    static class LayoutParams {LayoutParams(int a,int b,float c){}void setMargins(int a,int b,int c,int d){}}
+}
+class Button extends View{
+    void setAllCaps(boolean caps){assert !caps;}
+    void setTypeface(int i){}void setGravity(int n){}
+    Button(Context c,Object attrs,int style){super(c);}
+    String text;int ink;void setText(String t){text=t;}void setTextColor(int n){ink=n;}
+    void setFocusable(boolean b){assert !b;}void setMaxLines(int n){}
+    void setAutoSizeTextTypeUniformWithConfiguration(int a,int b,int c,int d){}
+    java.util.function.Consumer<View> click;void setOnClickListener(java.util.function.Consumer<View> listener){click=listener;}
+}
+class GradientDrawable {
+    enum Orientation { TOP_BOTTOM }
+    GradientDrawable(Orientation mode,int[] colors){for(int c:colors)assert (c>>>24)==255;}
+    void setCornerRadius(int n){}void setStroke(int a,int b){}
+}
+class ColorStateList {static ColorStateList valueOf(int color){return new ColorStateList();}}
+record RippleDrawable(ColorStateList touch,GradientDrawable shape,Object mask){}
+class Gravity {static final int BOTTOM=1,CENTER_HORIZONTAL=2,LEFT=4,CENTER_VERTICAL=8,CENTER=10;}
+class Color {
+    static final int BLACK=0xff000000;
+    static int red(int n){return n>>>16&255;}static int green(int n){return n>>>8&255;}
+    static int blue(int n){return n&255;}static int rgb(int r,int g,int b){return BLACK|r<<16|g<<8|b;}
+}
+class Paint {
+    static final int ANTI_ALIAS_FLAG=1;
+    enum Style {STROKE} enum Cap {ROUND}
+    Paint(int flags){}void setStyle(Style s){}void setStrokeWidth(int n){}void setStrokeCap(Cap cap){}
+    void setColor(int n){}
+}
+class Canvas {
+    int depth,marks;
+    void save(){depth++;}void restore(){depth--;}
+    void translate(float x,float y){}void scale(float x,float y){}void rotate(float n,float x,float y){}
+    void drawPoint(float x,float y,Paint p){marks++;}
+    void drawCircle(float x,float y,float r,Paint p){marks++;}
+    void drawLine(float x,float y,float a,float b,Paint p){marks++;}
+    void drawRoundRect(float x,float y,float w,float h,float a,float b,Paint p){marks++;}
+}
+class MotionEvent {
+ static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3;
+ int action, x, y, count=1;
+ MotionEvent(int a){action=a;}
+ MotionEvent(int a,int x,int y){action=a;this.x=x;this.y=y;}
+ int getActionMasked(){return action;}
+ int getX(){return x;} int getY(){return y;}
+ int getPointerCount(){return count;}
+ static MotionEvent obtain(MotionEvent e){return new MotionEvent(e.action);}
+ void setAction(int a){action=a;} void recycle(){}
+}
+class AccessibilityManager {boolean explore;boolean isTouchExplorationEnabled(){return explore;}}
+class Context {AccessibilityManager am=new AccessibilityManager(); AccessibilityManager getSystemService(Class<?> c){return am;}}
+"""
+test="""class Test {
+ static boolean enabled=true,labels=true,dismissed;
+ static int passed;
+ static void check(boolean v){if(!v)throw new AssertionError("Check "+(passed+1));passed++;}
+ static void icon(Button key){
+     Canvas c=new Canvas();key.onDraw(c);check(c.depth==0&&c.marks>0);
+ }
+ public static void main(String[] args){
+ Context c=new Context();
+ var cp=new CompanionIdle(new View(c),()->enabled,()->labels,()->labels=!labels,()->dismissed=true,intent->true);
+ var mask=cp.children.get(4);
+ var dock=cp.children.get(1);
+ var apps=cp.children.get(3);
+ Button open=(Button)dock.children.get(2);
+ Button playing=(Button)dock.children.get(1);
+ Button browse=(Button)dock.children.get(0);
+ var panel=cp.children.get(2);
+ Button details=(Button)panel.children.get(0).children.get(0);
+ Button light=(Button)panel.children.get(0).children.get(1);
+ Button back=(Button)panel.children.get(1).children.get(0);
+ Button dismiss=(Button)panel.children.get(1).children.get(1);
+ cp.style(0xffffffff,false);
+ check(open.background instanceof RippleDrawable && panel.background instanceof GradientDrawable);
+ int ink=open.ink;
+ cp.style(0xff000000,true);check(open.ink!=ink);
+ var pos=(FrameLayout.LayoutParams)dock.params;
+ check(pos.width==-1 && pos.height>=48 && pos.bottom==14 && pos.gravity==3);
+ check(mask.elevation>panel.elevation&&mask.elevation>dock.elevation&&mask.elevation>apps.elevation);
+ check(((FrameLayout.LayoutParams)panel.params).bottom==66);
+ check(((FrameLayout.LayoutParams)apps.params).bottom==66);
+ check(mask.alpha==0&&cp.action==null&&cp.controlHeight()==0);
+ cp.start(true,true,15,45,0);check(cp.action!=null&&cp.delayMs==45000);
+ cp.action.run();check(mask.alpha==.85f&&mask.duration==850);
+ cp.dispatchTouchEvent(new MotionEvent(0));check(mask.alpha==0&&cp.action==null&&cp.touches==0);
+ cp.dispatchTouchEvent(new MotionEvent(1));check(cp.action!=null&&cp.touches==0);
+ cp.dispatchTouchEvent(new MotionEvent(0));check(cp.action==null&&cp.touches==1);
+ cp.dispatchTouchEvent(new MotionEvent(3));check(cp.action!=null&&cp.touches==2);
+ check(open.text.equals("Quick") && playing.text.equals("Now playing") && browse.text.equals("Apps")&&dock.vis==0&&panel.vis==8);
+ check(details.text.equals("Artwork")&&dismiss.text.equals("Hide panel"));
+ for(Button key:new Button[]{details,light,back,dismiss})icon(key);
+ open.click.accept(open);check(panel.vis==0&&open.chosen&&dock.vis==0&&cp.controlHeight()==66);
+ back.click.accept(back);check(panel.vis==8&&dock.vis==0&&cp.controlHeight()==66);
+ open.click.accept(open);details.click.accept(details);check(!labels&&dock.vis==0);
+ check(details.text.equals("Details"));icon(details);
+ open.click.accept(open);cp.action.run();check(panel.vis==8&&dock.vis==0);
+ cp.dispatchTouchEvent(new MotionEvent(0));cp.dispatchTouchEvent(new MotionEvent(1));
+ open.click.accept(open);
+ light.click.accept(light);check(cp.action==null&&mask.alpha==0&&light.text.equals("Auto dim"));icon(light);
+ light.click.accept(light);check(cp.action!=null&&light.text.equals("Stay bright"));
+ enabled=false;dismiss.click.accept(dismiss);check(!dismissed);enabled=true;
+ dismiss.click.accept(dismiss);check(dismissed);
+ cp.start(false,true,5,30,0);open.click.accept(open);check(panel.vis==8&&dock.vis==8);
+ check(cp.delayMs==30000);
+ cp.action.run();check(mask.alpha==.95f&&cp.delayMs==20000&&cp.controlHeight()==0);
+ cp.start(true,true,22,120,0);cp.action.run();check(mask.alpha==.8f&&cp.controlHeight()==66);
+ cp.onWindowVisibilityChanged(View.GONE);check(mask.alpha==0&&cp.action==null);
+ cp.onWindowVisibilityChanged(View.VISIBLE);check(cp.action!=null);
+ c.am.explore=true;cp.action.run();check(mask.alpha==0);c.am.explore=false;
+ cp.start(true,true,15,5,0);enabled=false;cp.action.run();check(!cp.inSession()&&mask.alpha==0);
+ enabled=true;cp.start(true,false,15,45,0);check(cp.action==null&&light.vis==8);
+ cp.start(true,true,15,45,0);cp.action.run();cp.onDetachedFromWindow();check(mask.alpha==0&&cp.action==null&&!cp.inSession());
+ cp.start(true,true,15,45,0);cp.action.run();cp.dispatchHoverEvent(new MotionEvent(0));check(mask.alpha==0&&cp.action!=null);
+ cp.start(true,true,15,5,0);
+ browse.click.accept(browse);
+ cp.onWindowVisibilityChanged(View.GONE);
+ check(apps.vis==8 && cp.showingArt() && cp.action==null);
+ cp.onWindowVisibilityChanged(View.VISIBLE);
+ check(playing.chosen && cp.showingArt());
+ browse.click.accept(browse);check(apps.vis==0 && browse.chosen && panel.vis==8);
+ open.click.accept(open);check(apps.vis==8 && open.chosen && panel.vis==0);
+ playing.click.accept(playing);check(cp.showingArt() && playing.chosen && panel.vis==8);
+ for(int direction:new int[]{1,-1}){
+     cp.dispatchTouchEvent(new MotionEvent(0,100,100));
+     cp.dispatchTouchEvent(new MotionEvent(2,100+50*direction,105));
+     cp.dispatchTouchEvent(new MotionEvent(1,100+120*direction,105));
+     check(!cp.showingArt() && (direction==1 ? apps.vis==0 : panel.vis==0));
+     cp.dispatchTouchEvent(new MotionEvent(0,100,100));
+     cp.dispatchTouchEvent(new MotionEvent(1,100-80*direction,100));
+     check(cp.showingArt() && dock.vis==0);
+ }
+ cp.dispatchTouchEvent(new MotionEvent(0,100,100));
+ cp.dispatchTouchEvent(new MotionEvent(2,102,160));
+ cp.dispatchTouchEvent(new MotionEvent(1,200,162));
+ check(cp.showingArt());
+ browse.click.accept(browse);cp.action.run();check(cp.dimmed() && apps.vis==8 && cp.showingArt());
+ cp.dispatchTouchEvent(new MotionEvent(0,0,0));
+ cp.dispatchTouchEvent(new MotionEvent(1,100,0));
+ check(!cp.dimmed() && cp.showingArt());
+ int[] changes={0};
+ cp.configureMotion(true,()->changes[0]++);
+ cp.start(true,true,15,5,0);
+ check(cp.motionAllowed() && cp.delayMs==5000 && !cp.dimmed());
+ cp.action.run();
+ check(cp.dimmed() && changes[0]==1 && mask.duration==850);
+ mask.alpha=0; // The first frame of the fade has not reached the compositor.
+ int before=cp.touches;
+ cp.dispatchTouchEvent(new MotionEvent(0));
+ cp.dispatchTouchEvent(new MotionEvent(1));
+ check(!cp.dimmed() && cp.touches==before && changes[0]==2 && cp.delayMs==5000);
+ cp.configureMotion(false,()->changes[0]++);
+ mask.duration=0;
+ cp.action.run();
+ check(!cp.motionAllowed() && cp.dimmed() && mask.alpha==.85f && mask.duration==0);
+ cp.stop();
+ check(!cp.dimmed() && mask.alpha==0 && cp.action==null);
+ // One full dim cycle with animations disabled. The veil and black backing never shift.
+ var art=cp.children.get(0);
+ cp.start(true,true,15,5,0);
+ check(cp.ground==Color.BLACK && art.tx==0 && art.ty==0);
+ int x=0,y=0,sumX=0,sumY=0;
+ for(int step=1;step<=120;step++){
+     cp.action.run();
+     check(cp.dimmed() && cp.delayMs==20000 && mask.alpha==.85f);
+     check(mask.tx==0 && mask.ty==0 && art.tx==dock.tx && art.ty==dock.ty &&
+           art.tx==panel.tx && art.ty==panel.ty);
+     check(Math.abs(art.tx-x)==1 && Math.abs(art.ty-y)==1);
+     x=(int)art.tx; y=(int)art.ty;
+     check(Math.abs(x)<=6 && Math.abs(y)<=5);
+     if(step==1)check(x==1 && y==1);
+     if(step==6)check(x==6 && y==4);
+     if(step==15)check(x==-3 && y==-5);
+     if(step==18)check(x==-6 && y==-2);
+     if(step==25)check(x==1 && y==5);
+     sumX+=x;sumY+=y;
+ }
+ check(x==0 && y==0 && sumX==0 && sumY==0);
+ cp.action.run();check(art.tx==1 && art.ty==1);
+ Runnable stale=cp.action;
+ before=cp.touches;
+ cp.dispatchTouchEvent(new MotionEvent(0));
+ check(art.tx==0 && art.ty==0 && dock.tx==0 && dock.ty==0 && cp.action==null);
+ cp.dispatchTouchEvent(new MotionEvent(1));
+ stale.run();
+ check(cp.touches==before && !cp.dimmed() && cp.delayMs==5000 && cp.action!=null && art.tx==0);
+ cp.action.run();check(art.tx==1 && art.ty==1);
+ cp.vis=View.GONE;cp.onVisibilityChanged(cp,View.GONE);
+ check(cp.action==null && !cp.dimmed() && art.tx==0 && art.ty==0);
+ cp.vis=View.VISIBLE;cp.onVisibilityChanged(cp,View.VISIBLE);
+ cp.action.run();check(art.tx==1 && art.ty==1);
+ cp.onWindowVisibilityChanged(View.GONE);check(cp.action==null && art.tx==0 && art.ty==0);
+ cp.onWindowVisibilityChanged(View.VISIBLE);cp.action.run();
+ cp.start(false,true,15,5,0);check(art.tx==0 && art.ty==0 && cp.delayMs==5000);
+ cp.action.run();check(art.tx==1 && art.ty==1 && dock.vis==View.GONE);
+ cp.onDetachedFromWindow();check(art.tx==0 && art.ty==0 && cp.action==null);
+ cp.start(true,true,15,5,0);cp.action.run();enabled=false;cp.action.run();
+ check(!cp.inSession() && cp.action==null && art.tx==0 && art.ty==0);
+ enabled=true;cp.start(true,true,15,5,0);open.click.accept(open);light.click.accept(light);
+ stale.run();check(art.tx==0 && art.ty==0 && cp.action==null && !cp.dimmed());
+ enabled=true;
+ for (int n:new int[]{1,3,5,15}) {
+    cp.start(true,true,15,5,n);
+    cp.action.run();
+    for(int tick=0;tick<n*3;tick++){
+       check(mask.alpha==.85f && cp.dimmed() && !cp.blackedOut() && cp.delayMs==20000);
+       cp.action.run();
+    }
+    check(mask.alpha==1 && cp.dimmed() && cp.blackedOut() && cp.action==null);
+    before=cp.touches;
+    cp.dispatchTouchEvent(new MotionEvent(0));
+    cp.dispatchTouchEvent(new MotionEvent(1));
+    check(cp.touches==before && mask.alpha==0 && !cp.dimmed() && !cp.blackedOut() && art.tx==0 && art.ty==0);
+    check(cp.delayMs==5000 && cp.action!=null);
+    cp.stop();
+ }
+ // Loss of a held touch cannot keep the display bright after resume.
+ for(boolean window:new boolean[]{true,false}){
+    cp.start(true,true,15,5,0);
+    cp.dispatchTouchEvent(new MotionEvent(0));
+    int afterPress=cp.touches;
+    if(window)cp.onWindowVisibilityChanged(View.GONE);
+    else cp.onVisibilityChanged(cp,View.GONE);
+    check(cp.action==null);
+    if(window)cp.onWindowVisibilityChanged(View.VISIBLE);
+    else cp.onVisibilityChanged(cp,View.VISIBLE);
+    check(cp.action!=null && cp.delayMs==5000);
+    cp.action.run();
+    check(cp.dimmed());
+    cp.dispatchTouchEvent(new MotionEvent(1,120,0));
+    check(cp.touches==afterPress && cp.dimmed() && cp.showingArt());
+    cp.dispatchTouchEvent(new MotionEvent(0));
+    cp.dispatchTouchEvent(new MotionEvent(1));
+    check(!cp.dimmed() && cp.touches==afterPress && cp.action!=null);
+    cp.stop();
+ }
+ cp.start(true,true,15,5,2);
+ for(int i=0;i<12;i++)cp.action.run();
+ check(mask.alpha==.85f && cp.action!=null);
+ cp.stop();
+ for(int value:new int[]{3,5,8,10,12,15,18,20}){
+    cp.start(true,true,value,5,1);
+    check(mask.alpha==0 && cp.delayMs==5000);
+    cp.action.run();
+    check(Math.abs(mask.alpha-(1f-value/100f))<.0001f && cp.dimmed() && cp.delayMs==20000);
+    cp.stop();
+ }
+ System.out.println("CompanionIdle mock lifecycle checks: "+passed);
+ }
+}
+"""
+with tempfile.TemporaryDirectory() as work:
+    Path(work,"Test.java").write_text(stub+body+test)
+    subprocess.run(["javac","--release","17","Test.java"],cwd=work,check=True)
+    subprocess.run(["java","-ea","Test"],cwd=work,check=True)

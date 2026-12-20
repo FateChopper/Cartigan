@@ -1,0 +1,209 @@
+/* AYN opens on an opaque stage. Do not animate the display surface itself. */
+#sheet > section.console-quick {
+  --mint:var(--accent);
+  --lit:var(--accent-ink);
+  --text:var(--ink);
+  --key:var(--panel);
+  --hint:var(--muted);
+  --paper:var(--bg);
+  background:
+    radial-gradient(ellipse 78% 40% at 5% 107%,var(--wash) 99%,transparent 100%),
+    radial-gradient(ellipse 87% 33% at 85% 100%,var(--key) 99%,transparent 100%),
+    radial-gradient(circle,var(--line) .028em,transparent .042em) 0 0/.69em .69em,
+    linear-gradient(140deg,var(--paper),var(--wash));
+  background-color:var(--paper);
+  animation:none;
+}
+#sheet .console-quick .cq-head,
+#sheet .console-quick .cq-foot {border:0}
+#sheet section.console-quick .cq-head .cq-bell {
+  border-radius:3em;background:var(--key);
+  box-shadow:inset 0 0 0 1px var(--line),0 .14em 0 var(--line);
+}
+@media (min-width:600px) and (min-height:356px) and (min-aspect-ratio:6/5){
+  #sheet .console-quick .cq-head{padding:0}
+  #sheet .console-quick .cq-head h2{font-size:min(1.41em,3.03vw)}
+  #sheet section.console-quick .cq-head button {font-size:min(1em,2.08vw)}
+  #sheet section.console-quick .cq-head .cq-bell{height:84%;padding-inline:.55em .94em}
+  #sheet section.console-quick .cq-banks {
+    display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr;
+    border:1px solid var(--line);border-radius:2em;
+    background:var(--key);gap:0;padding:min(3px,.52vh);
+    margin:0 12%;position:relative;
+  }
+  #sheet section.console-quick .cq-guide {display:contents}
+  #sheet section.console-quick .cq-guide i{display:none}
+  #sheet section.console-quick .cq-guide b{
+    position:absolute;right:105%;top:50%;transform:translateY(-50%);
+    height:1.72em;width:2.9em;font-size:min(1em,2.5vw);
+  }
+  #sheet section.console-quick .cq-guide b:last-child {right:auto;left:105%}
+  #sheet section.console-quick .cq-banks button{
+    justify-content:center;padding:0;border-radius:2em;font-size:min(1em,2.14vw);
+    color:var(--hint);
+  }
+  #sheet section.console-quick .cq-banks button[aria-pressed=true]{
+    color:var(--lit);background:var(--mint);box-shadow:inset 0 -.1em #051f3825;
+  }
+  #sheet section.console-quick .cq-banks button:after{display:none}
+  #sheet section.console-quick .cq-controls{gap:1.4vh;padding:0.6vh 0}
+  #sheet section.console-quick .cq-controls button{font-size:min(1.01em,2.2vw);padding-inline:.57em 1.1em}
+  #sheet section.console-quick .cq-controls button i{width:min(2.04em,8vh)}
+  #sheet section.console-quick .cq-foot{font-size:min(.98em,2vw);padding:0}
+}
+/* Search shares the upper row with Recent and Folders. */
+#sheet section.console-quick .cq-head .cq-search-key {
+  height:100%;
+  padding-inline:.55em;
+  margin-left:auto;
+  color:var(--mint);
+}
+#sheet .cq-search-key svg {width:1.15em;height:1.15em}
+#sheet section.console-quick .cq-head .cq-recent-key {margin-left:0}
+#sheet .cq-search-key span {color:var(--text)}
+@media(max-width:865px),(max-height:395px) {
+  #sheet .cq-search-key span {display:none}
+  #sheet section.console-quick .cq-head .cq-search-key {padding-inline:.42em}
+}
+@media(max-width:460px) and (max-height:355px) {
+  #sheet section.console-quick .cq-head {gap:.1em}
+  #sheet section.console-quick .cq-head .cq-search-key {font-size:min(1em,3.6vw)}
+}
+
+/* Use the same focus state for keyboard, controller and touch on every WebView. */
+#sheet section.console-quick .cq-head button.current,
+#sheet section.console-quick .cq-foot button.current,
+#sheet section.console-quick .cq-banks button.current {
+  outline: .13em solid var(--mint);
+  outline-offset:-.11em;
+  background:var(--key);
+  color:var(--text);
+}
+#sheet section.console-quick .cq-head button:not(.cq-bell){border-radius:.78em}
+#sheet section.console-quick .cq-banks button:focus-visible{
+  outline: .12em solid currentColor;outline-offset:-.24em;
+}
+#sheet section.console-quick .cq-controls button{
+  border-radius:.96em;
+  box-shadow:inset 0 0 0 1px var(--line),inset 0 -.18em var(--line),0 .08em .12em #11233009;
+}
+#sheet section.console-quick .cq-controls button.current{
+  color:var(--lit); outline:none;
+  background:linear-gradient(#ffffff1a,transparent 50%),var(--mint);
+  box-shadow:inset 0 0 0 .1em var(--key),inset 0 -.26em #0b252d32,0 0 0 .1em var(--mint),0 .18em .3em var(--line);
+}
+#sheet section.console-quick .cq-controls button i{
+  border-radius:32%;background:var(--wash);box-shadow:inset 0 -.08em var(--line);
+}
+#sheet section.console-quick .cq-controls button small{font-weight:700}
+#sheet section.console-quick .cq-controls button.current small{color:var(--lit)}
+#sheet section.console-quick .cq-controls button.current i{background:var(--lit);color:var(--mint)}
+#sheet section.console-quick .cq-controls button:active{box-shadow:inset 0 0 0 .13em var(--mint),inset 0 .15em var(--line)}
+@media(min-width:600px) and (min-height:356px) and (min-aspect-ratio:6/5){
+  #sheet section.console-quick .cq-banks{
+    border-radius:1em;
+    background:var(--wash);
+    box-shadow:inset 0 .13em .25em #143a4110;
+  }
+  #sheet section.console-quick .cq-banks button{border-radius:.82em}
+  #sheet section.console-quick .cq-banks button[aria-pressed=true]{
+    background:var(--key); color:var(--mint);
+    box-shadow:inset 0 0 0 1px var(--line),0 .14em .16em #0b25302a;
+  }
+  #sheet section.console-quick .cq-head .cq-bell{border-radius:.92em}
+  #sheet section.console-quick .cq-guide b{
+    background:linear-gradient(transparent 64%,var(--wash)),var(--key);
+    box-shadow:inset 0 0 0 1px var(--line),0 .15em var(--line);
+  }
+}
+@media(min-height:356px) and (max-width:460px) {
+  #sheet section.console-quick .cq-head .cq-search-key {margin-left:0}
+  #sheet section.console-quick .cq-head button:not(.cq-bell){min-width:2.55em;justify-content:center}
+}
+/* Keep the opaque panel stationary. Only a page or a focused icon moves. */
+#sheet > section.cq {contain:layout paint;scroll-padding:0}
+#sheet section.cq button:active {transform:none}
+@keyframes cq-rise {
+  from {transform:translate3d(0,.36em,0);opacity:.82}
+  to {transform:translate3d(0,0,0);opacity:1}
+}
+@keyframes cq-focus {
+  from {transform:translate3d(-.16em,0,0)}
+  to {transform:translate3d(0,0,0)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #sheet .cq-jump.cq-motion button:nth-of-type(2) > .ld-file,
+  #sheet .qp.cq-motion .qp-art {
+    animation:cq-rise 172ms cubic-bezier(.2,.76,.22,1);
+  }
+  #sheet .console-quick.cq-motion .cq-controls .current i {
+    animation:cq-focus 112ms cubic-bezier(.2,.76,.22,1);
+  }
+}
+
+/* On a paired Thor the header and controls stay on the trusted upper
+   display. Narrow windows keep the same three pages as compact tabs. */
+#sheet > section.console-quick.cq .cq-rail {display:contents}
+#sheet > section.console-quick.cq .cq-rail > button,
+#sheet > section.console-quick.cq .cq-banks button svg {display:none}
+@media (min-width:560px) and (min-height:310px) and (min-aspect-ratio:6/5) {
+  #sheet > section.console-quick {
+    grid-template-areas:'rail head' 'rail controls' 'rail foot';
+    grid-template-columns:29% minmax(0,1fr);
+    grid-template-rows:16% minmax(0,1fr) 14%;
+    padding:var(--edge);
+    gap:0;
+    font-size:2.15vw;
+    font-size:clamp(12px,min(3.65vh,2.25vw),48px);
+  }
+  #sheet > section.console-quick.cq .cq-rail {
+    grid-area:rail; display:grid; min-height:0; position:relative;
+    grid-template-rows:1fr 3fr 1fr 1fr;
+    padding:15vh 1.55vw 13vh;
+    background:var(--key); border-right:1px solid var(--line);
+  }
+  #sheet > section.console-quick.cq .cq-head {padding:2.3vh 3.3vw 1.9vh 3.4vw;gap:.28em}
+  #sheet > section.console-quick.cq .cq-head h2 {
+    position:absolute; top:calc(var(--edge) + 4.7vh);left:calc(var(--edge) + 3.45vw);
+    width:auto;height:auto;clip-path:none;overflow:visible;
+    font-size:1.26em;color:var(--text);
+  }
+  #sheet > section.console-quick.cq .cq-head h2:before {color:var(--mint)}
+  #sheet > section.console-quick.cq .cq-head .cq-search-key {margin-left:0}
+  #sheet > section.console-quick.cq .cq-head .cq-bell {margin-left:auto}
+  #sheet > section.console-quick.cq .cq-head button {font-size:.95em;gap:.44em;justify-content:center}
+  #sheet > section.console-quick.cq .cq-controls {padding:1.5vh 3.6vw 1.5vh 3.2vw;gap:2.15vh}
+  #sheet > section.console-quick.cq .cq-controls button {font-size:1.05em}
+  #sheet > section.console-quick.cq .cq-foot {padding:1.1vh 3vw 2vh 3.4vw}
+  #sheet > section.console-quick.cq .cq-foot .cq-position {font-size:.82em}
+  #sheet > section.console-quick.cq .cq-rail .cq-banks {
+    grid-area:auto;display:grid;grid-template:repeat(3,1fr)/minmax(0,1fr);
+    position:static; border:0;margin:0;padding:0;gap:0;
+    background:none;box-shadow:none;
+  }
+  #sheet > section.console-quick.cq .cq-rail .cq-guide {display:flex;position:absolute;
+    left:0;right:0;bottom:4vh;align-items:center;justify-content:center;gap:.44em;font-size:.8em}
+  #sheet > section.console-quick.cq .cq-rail .cq-guide b {position:static;transform:none;width:2em}
+  #sheet > section.console-quick.cq .cq-rail .cq-guide i {display:block}
+  #sheet > section.console-quick.cq .cq-rail button {
+    position:relative; display:flex; justify-content:flex-start;align-items:center;
+    margin:.45vh 0; padding:0 .92em; gap:.77em; border-radius:.76em;
+    color:var(--text);background:none;font-size:1em;box-shadow:none;
+  }
+  #sheet > section.console-quick.cq .cq-rail button svg {display:block;width:1.16em;height:1.16em;flex:none}
+  #sheet > section.console-quick.cq .cq-rail button[aria-pressed=true] {color:var(--mint);background:var(--wash)}
+  #sheet > section.console-quick.cq .cq-rail button[aria-pressed=true]:after {display:block}
+  #sheet > section.console-quick.cq .cq-rail button.current {
+    color:var(--lit);background:var(--mint);outline:none;
+  }
+}
+@media (min-width:560px) and (min-height:310px) and (min-aspect-ratio:6/5) and (prefers-reduced-motion:no-preference) {
+  #sheet .console-quick.cq-motion:not(.cq-update) .cq-rail {
+    animation:cq-arrive 168ms cubic-bezier(.2,.76,.22,1);
+  }
+  #sheet .console-quick.cq-motion .cq-controls .current i {animation:none}
+}
+@keyframes cq-arrive {
+  from {transform:translate3d(-6%,0,0);opacity:.88}
+  to {transform:translate3d(0,0,0);opacity:1}
+}

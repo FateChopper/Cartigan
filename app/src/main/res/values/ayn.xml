@@ -1,0 +1,3 @@
+<resources>
+ <string name="ayn_key_description">Choose AYN shortcuts, a themed media volume indicator or screen lock in Cartigan. Sleep can lock Android now or after a timer, pause playing media on screen off and show the last standby duration and battery change. These features are optional. The service receives key events without recording them or reading screen content. Disable it to restore stock controls.</string>
+</resources>

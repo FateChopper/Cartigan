@@ -1,0 +1,528 @@
+/* Keep the stage's single spin, focus target, and insertion track intact.
+   Local sizes also bound the rotated corners at the short display's edges. */
+.showcase #object{font-size:min(5.42vh,5.69vw);margin-top:.85em}
+@media(max-aspect-ratio:5/4){
+  .showcase #object{font-size:min(5.12vh,5.69vw)}
+}
+#object .folio{
+  width:13.7em;
+  --edge:#e1fdff;
+  --valley:var(--deep);
+  --pearl:var(--glint);
+}
+@supports(color:color-mix(in srgb,red,white)){
+  #object .folio{
+    --edge:color-mix(in srgb,var(--cloth) 15%,#fff);
+    --valley:color-mix(in srgb,var(--cloth) 56%,#102940);
+    --pearl:color-mix(in srgb,var(--cloth) 51%,white);
+  }
+}
+#object .folio .inserts span{
+  border-width:.29em;border-radius:.62em;
+  box-shadow:0 0 0 .04em #152e4c50,.04em .09em 0 #cfdbde,.08em .16em 0 #53697966,.08em .19em .21em #19263d33;
+}
+#object .folio .inserts span:after{
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(123deg,#fff2,transparent 28%,#fff2 28.6%,transparent 52%);
+  box-shadow:inset 0 .07em .16em #16244c38;
+}
+#object .folio .inserts span:first-child{left:5.2%}
+#object .folio .inserts span:nth-child(2){right:5.2%}
+#object .folio .inserts span:last-child{top:-10%}
+#object .folio .cover-back{
+  border-radius:.92em;
+  background:linear-gradient(138deg,#fff4,transparent 45%,#10213d24),linear-gradient(162deg,var(--glint),var(--cloth) 48%,var(--valley));
+  box-shadow:inset 0 0 0 .07em #fff5,inset 0 .15em .12em #fffb,inset -.04em -.28em .12em #02172d32;
+}
+#object .folio .cover-back i{
+  width:44%;bottom:91%;height:24%;border-radius:.84em 1.38em 0 0;
+  background:linear-gradient(172deg,var(--pearl),var(--glint) 60%,var(--cloth));
+  box-shadow:inset .06em .12em .085em #fffd,inset -.12em .02em .09em #ffffff60;
+}
+#object .folio .cover-back i:after{
+  content:'';position:absolute;left:12%;top:32%;width:54%;height:.3em;border-radius:1em;
+  background:#0a214729;box-shadow:0 .06em .05em #fff8,inset 0 .08em .07em #0a214739;
+}
+html #object .folio .cover-back:after{
+  display:block;inset:.38em;border-radius:.61em;border:.047em solid #0b203c2b;
+  box-shadow:inset 0 .065em .03em #fff6,0 .07em .05em #fff4;
+}
+/* Keep the rear badge and grip lines on the outside of the shell.
+   In an empty pocket the inside must stay unprinted. */
+#object .folio .cover-back:before{
+  transform:translateZ(-.018em) rotateY(180deg);
+  backface-visibility:hidden;
+  content:'';position:absolute;left:13%;bottom:13%;height:.14em;width:74%;border-radius:1em;
+  background:#0921394a;box-shadow:0 .05em .06em #fff7,0 -.38em 0 #12304f4a,0 -.33em .06em #fff7,0 -.76em 0 #12304f4a,0 -.71em .06em #fff7;
+}
+#object .folio .cover-back img{
+  width:3.6em;height:3.6em;object-fit:contain;left:50%;top:40%;
+  transform:translate(-50%,-50%) translateZ(-.035em) rotateY(180deg);
+  backface-visibility:hidden;
+}
+#object .folio .spine{
+  background:linear-gradient(var(--valley),#0e23443b 45%,var(--valley)),var(--cloth);
+  box-shadow:inset 0 .14em .16em #11264a5c;
+}
+/* Accordion sides catch alternating strips of light beneath the rolled lip. */
+#object .folio .gusset{
+  background:linear-gradient(180deg,#fff3,transparent 18%,#04112b35 95%),
+    repeating-linear-gradient(89deg,var(--valley) 0,var(--cloth) .43em,var(--glint) .54em,var(--cloth) .62em,var(--valley) 1.04em);
+  box-shadow:inset 0 .06em .07em #fff5,inset 0 -.12em .09em #10203736;
+}
+#object .folio .pocket{
+  top:40%;border-radius:.58em .58em .99em .99em;
+  background:linear-gradient(152deg,#fff3,transparent 41%,#0b213118),linear-gradient(169deg,var(--glint),var(--cloth) 39%,var(--valley));
+  box-shadow:inset 0 .14em .08em #ffffffcf,inset .1em .06em .09em #ffffff6b,inset -.09em -.2em .1em #081b393b,inset 0 -.38em .25em #0713241a,0 .07em .05em #08153545;
+}
+@supports(color:color-mix(in srgb,red,white)){
+  #object .folio .pocket{
+    background:linear-gradient(124deg,#fff9,transparent 12%,#ffffff12 32%,transparent 33%,transparent 73%,#ffffff0f 74%,transparent 94%),
+      linear-gradient(0deg,var(--valley),var(--cloth) 71%,color-mix(in srgb,var(--glint) 87%,transparent));
+  }
+}
+#object .folio .pocket:before{
+  content:'';position:absolute;left:.03em;right:.03em;top:0;height:.42em;border-radius:.7em .7em .29em .29em;
+  background:linear-gradient(88deg,transparent,#ffffff5c 28%,transparent 46%,#ffffff36 85%,transparent),
+    linear-gradient(var(--glint),var(--edge) 24%,var(--glint) 55%,var(--cloth) 90%,var(--valley));
+  box-shadow:0 .085em .095em #08162d36;
+}
+html #object .folio .pocket:after{
+  display:block;inset:.5em .26em .26em;border:0;border-radius:0 0 .77em .77em;
+  box-shadow:inset 0 -.046em .04em #ffffff73,0 .068em .04em #0a204530;
+}
+html #object .folio .pocket img{width:2.84em;height:2.84em;top:52%}
+html #object .folio .cover-back img,
+html #object .folio .pocket img{
+  filter:brightness(0) invert(1)!important;
+}
+/* Recessed cover and rear connector on the original cartridge mesh. */
+#ground{
+  bottom:1.6%;height:11%;width:min(15em,86vw);
+  background:radial-gradient(ellipse closest-side at 50% 45%,#042d4645,transparent 74%),radial-gradient(ellipse closest-side,#06233431,transparent);
+}
+#contact{width:min(68vh,80vw);height:4vh;background:radial-gradient(ellipse closest-side,#071524db,transparent 96%)}
+/* Give the status and caption their own quiet edges over moving wallpaper.
+   Keep both gradients behind the model, independent of its turn and launch. */
+.showcase .sys::before,
+.showcase:not([data-labels=false])::before{
+  content:"";position:absolute;left:0;right:0;pointer-events:none;z-index:-1;
+  opacity:.8;
+}
+.showcase .sys::before{
+  top:0;height:16vh;background:linear-gradient(var(--caption-paper),transparent);
+}
+.showcase:not([data-labels=false])::before{
+  bottom:0;height:31vh;
+  background:linear-gradient(transparent,var(--caption-paper) 54%,var(--caption-paper));
+}
+.showcase .plaque,.showcase .sys{
+  text-shadow:0 .045em .09em var(--caption-paper),0 0 .23em var(--caption-paper);
+}
+
+/* Equal side columns anchor the optional glance to the centre of the screen,
+   even if just one of the date, battery or clock is enabled. */
+.showcase .sys{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  column-gap:.7em;font-size:min(3.76vh,2.8vw);padding:2.35vh 3vw;
+}
+.showcase #day{grid-column:1;justify-self:start;max-width:100%}
+.showcase .readings{
+  grid-column:3;display:flex;align-items:center;gap:.78em;justify-self:end;
+}
+.showcase #now,.showcase #charge{
+  color:var(--caption-ink);-webkit-text-fill-color:currentColor;
+}
+.showcase #glance{
+  grid-column:2;max-width:min(32vw,calc(92vw - 25em));box-sizing:border-box;
+  margin:0;padding:.11em .75em;font-weight:800;
+  box-shadow:0 0 0 .07em #7f989744;
+}
+.showcase #glance:before{height:.48em;width:.48em;vertical-align:.11em}
+.showcase #day:before{
+  width:1.18em;height:1.18em;vertical-align:-.23em;margin-right:.45em;
+  border:none;border-radius:0;background:currentColor;
+  -webkit-mask:var(--handheld) center / contain no-repeat;
+}
+
+/* A fixed two-line budget keeps a long game title clear of the model. */
+.showcase .plaque{
+  align-self:center;max-width:92%;padding:.06em .52em .18em;gap:.35em;
+}
+.showcase .plaque strong{
+  font-size:min(6.26vh,6.65vw);font-weight:800;
+  letter-spacing:-.02em;line-height:1.09;
+}
+.showcase .plaque #subtitle{
+  font-size:min(3.82vh,4vw);font-weight:800;letter-spacing:.035em;line-height:1.22;
+}
+.showcase .plaque #subtitle:not(:empty):before,
+.showcase .plaque #subtitle:not(:empty):after{
+  width:2.1em;height:.12em;margin:0 .63em;vertical-align:.26em;
+  opacity:.72;background:linear-gradient(90deg,transparent,var(--accent) 75%,transparent 76% 86%,var(--accent) 87%);
+}
+.showcase .plaque #subtitle:not(:empty):after{transform:scaleX(-1)}
+@media(max-height:260px){
+  .showcase .plaque{gap:.23em}
+  .showcase .plaque #subtitle{font-size:min(4.18vh,4.3vw);letter-spacing:.015em}
+}
+@media(max-aspect-ratio:7/5){
+  .showcase #glance{padding-inline:.45em}
+  .showcase #glance:before{display:none}
+}
+
+/* One baseline for a short folder title and its cartridge counter. The
+   reserved count is never squeezed by a long custom name. */
+.showcase .plaque.collection{
+  grid-template-columns:minmax(0,auto) max-content;
+  column-gap:min(3.5vh,4.1vw);align-items:center;
+  width:max-content;max-width:92%;padding:0 0 .56em;
+}
+.showcase[data-counter=off] .plaque.collection{grid-template-columns:minmax(0,1fr);column-gap:0}
+.showcase[data-counter=off] .plaque.collection #subtitle{display:none}
+.showcase .collection #name{
+  font-size:min(6.85vh,7.5vw);line-height:1.13;
+  font-weight:700;letter-spacing:-.029em;min-width:0;
+  padding-inline:.04em;
+}
+.showcase .collection #subtitle:not(:empty){
+  --rim:#14696133;--fill:#ebfffafa;--sheen:#fff;
+  display:inline-flex;align-items:center;justify-content:center;gap:.38em;
+  font-size:min(4.44vh,5.2vw);letter-spacing:0;line-height:1.1;
+  font-weight:700;font-variant-numeric:tabular-nums;
+  padding:.24em .58em .26em .48em;border-radius:.61em;
+  box-shadow:inset 0 0 0 max(1px,.058em) var(--rim),inset 0 .16em .13em var(--sheen),0 .08em 0 var(--rim);
+  background:linear-gradient(var(--sheen),transparent 85%),var(--fill);
+  text-shadow:none;
+}
+html[data-tone=dark] .showcase .collection #subtitle:not(:empty){
+  --rim:#b3dcff59;--fill:#16273f;--sheen:#ffffff19;
+}
+.showcase .collection #subtitle:not(:empty):before{
+  display:block;width:1.22em;height:1.15em;margin:0;border-radius:0;opacity:1;
+  background:currentColor;
+  -webkit-mask:var(--collection-icon);
+}
+.showcase .collection #subtitle:not(:empty):after{content:none}
+html[data-wallpaper=Custom] .showcase .plaque.collection{padding:.41em .72em}
+
+/* On a narrow screen, give a dense label both lines before the
+   counter takes the next row. Keep short names and wide displays inline. */
+@media(max-aspect-ratio:8/5){
+  .showcase .collection #name{font-size:min(6.85vh,6.4vw)}
+  .showcase .plaque.collection.long{
+    grid-template-columns:minmax(0,1fr);gap:.3em;padding-bottom:.08em;
+  }
+  .showcase .collection.long #name{font-size:min(5.6vh,5vw)}
+  .showcase .collection.long #subtitle:not(:empty){font-size:min(3.5vh,4.1vw)}
+}
+
+/* Soft light above the shadow. Both layers travel with the same ellipse. */
+#ground::before,#ground::after{
+  position:absolute;content:"";border-radius:50%;pointer-events:none;
+}
+#ground::before{
+  inset:-17% -3% -4%;
+  border-bottom:max(1px,.28vh) solid var(--accent);
+  background:linear-gradient(transparent 25%,var(--caption-paper));opacity:.34;
+}
+#ground::after{
+  inset:-4% 8% 13%;
+  border-bottom:max(1px,.15vh) solid var(--caption-paper);opacity:.8;
+}
+
+/* Daylight glass is brightest in the outer thirds and softer behind the grid. */
+html[data-shapes=Soft] #tb-sky svg[data-mint=day] .mw-near{opacity:.74}
+html[data-shapes=Soft] #tb-sky svg[data-mint=day] .mw-far{opacity:.68}
+html[data-screen=lower][data-shapes=Soft] #tb-sky svg[data-mint=day] :is(.mw-near,.mw-far){opacity:.51}
+@media (prefers-reduced-motion:no-preference){
+ #tb-sky svg[data-mint=day] .mw-near{animation-duration:12s}
+ #tb-sky svg[data-mint=day] .mw-far{animation-duration:14s}
+}
+
+/* Music room and Media lounge share a record collection and one set of controls. */
+#sheet>section.ml:not(.cq),#sheet>section.mr-room:not(.cq){
+  --deep:var(--ink);--mint:var(--accent);
+  font-family:Nunito,ui-rounded,system-ui,sans-serif;
+  background:radial-gradient(ellipse at 18% 155%,#68cfbc24 0 48%,transparent 48.4%),
+    radial-gradient(ellipse at 100% 122%,#56b0ee16 0 36%,transparent 36.3%),var(--bg);
+}
+#sheet .ml .ml-head h2,#sheet .mr-room .mr-head h2{color:var(--ink);letter-spacing:-.025em}
+#sheet .ml .ml-deck,#sheet .mr-deck,#sheet .mr-browser{
+  border:1px solid var(--keyline,#8fb5bb);border-radius:1.25em;background:var(--panel);
+  box-shadow:inset 0 .1em .08em #ffffff42,0 .22em .65em #15374017;
+}
+#sheet .ml .ml-deck,#sheet .mr-deck{
+  background:radial-gradient(ellipse at 8% 128%,#6bd9c71f 0 46%,transparent 46.3%),
+    linear-gradient(120deg,#8bcce821,transparent 65%),var(--panel);
+}
+#sheet .ml-title>div,#sheet .ml-title b{color:var(--muted)}
+#sheet .ml-title strong,.mr-track{letter-spacing:-.035em;font-weight:800}
+#sheet .ml-title strong{margin-top:.22em}
+#sheet .ml .ml-head button,#sheet .ml .ml-shelf button,#sheet .ml .ml-transport button{
+  color:var(--ink);border:1px solid var(--keyline,#8fb5bb);background:var(--panel);
+  box-shadow:inset 0 .1em .06em #fff4,0 .1em #134b5a1f,0 .18em .36em #15374014;
+}
+@supports(color:color-mix(in srgb,white,black)){
+  #sheet .ml .ml-shelf button{
+    background:radial-gradient(ellipse at 50% -15%,color-mix(in srgb,var(--glaze,#ceebee) 38%,var(--panel)) 0%,var(--panel) 84%);
+  }
+}
+#sheet .ml .ml-title button{
+  padding:.18em .85em .18em .24em;height:auto;gap:.4em;font-size:1em;line-height:1.15;
+  color:var(--ink);border:1px solid var(--keyline,#8fb5bb);background:var(--panel);box-shadow:0 .1em #134b5a22;
+}
+#sheet .ml .ml-title button i{
+  display:grid;place-items:center;font-style:normal;border-radius:50%;width:1.46em;height:1.46em;
+  background:#2160ad;color:white;font-weight:900;
+}
+#sheet .ml .ml-transport button:nth-child(2),#sheet .mr-room .mr-player button[data-mr=power]{
+  background:linear-gradient(180deg,#fff2,transparent 50%),var(--accent);color:var(--accent-ink);
+  border-color:transparent;box-shadow:inset 0 .1em .1em #fff3,0 .13em #16445238,0 .24em .45em #1537401a;
+}
+#sheet section.ml button:is(.current,:focus-visible),#sheet .mr-room .mr-player button:is(.current,:focus-visible){
+  outline:.15em solid var(--accent);outline-offset:.13em;
+}
+#sheet .mr-room .mr-line button:is(.current,:focus-visible){outline:.13em solid var(--accent);outline-offset:-.08em}
+.mr-status{text-transform:none;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.mr-line button:first-child i{display:block;flex:none;width:2.03em;height:2.03em;pointer-events:none}
+.mr-line button:first-child .rec-sleeve{width:100%;height:100%;filter:drop-shadow(0 .1em .1em #19273930)}
+.mr-line.mr-selected{box-shadow:inset .19em 0 var(--accent)}
+.mr-line.mr-selected button:first-child span{font-weight:850}
+#sheet .mr-room .mr-line button:first-child{gap:.48em}
+#sheet .mr-line button:first-child span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:690px),(max-height:355px){
+  .mr-line button:first-child i{display:none}
+  #sheet .mr-room .mr-line button:first-child{gap:.15em}
+  #sheet .mr-line button:first-child span{white-space:normal;line-height:1.05}
+  #sheet .ml-title strong{margin-top:.13em}
+}
+@media(max-height:360px){
+  #sheet .ml-title>div{font-size:.86em}
+  #sheet .ml-title strong{font-size:min(1.58em,4.5vw)}
+}
+@media(max-aspect-ratio:1/1) and (min-height:420px){
+  #sheet>section.ml:not(.cq){--art:min(16vh,29vw)}
+  #sheet .ml-title{align-self:center}
+}
+.ml-album i,.mr-art i{
+  display:grid;grid-template:100% / 100%;place-items:center;
+  background:radial-gradient(circle closest-side,#fffce8 0 28%,var(--rec-sky) 28.5% 34%,#fffce8 35% 36%,transparent 36.5% 94%,#091220 95%),
+    repeating-radial-gradient(circle closest-side,#fff1 0 .6%,#080c2040 1% 1.55%),
+    conic-gradient(from 14deg,#080d19,#657580 14%,#111925 24%,#1f2e3f 39%,#475869 49%,#101825 60%,#526270 77%,#080d19);
+}
+.ml-album i img,.mr-art i img{width:23%;height:23%;object-fit:contain;min-width:0;min-height:0}
+#record-stage .rec-disc{box-shadow:0 .35vh #060813,0 1.25vh 2.25vh #10253655}
+#record-stage .rec-label img{width:59%;height:59%}
+
+
+/* D7 • Player passport, avatar editor and play journal */
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq){
+  --pj-edge:#70949738;
+  border-radius:1.4em;border:1px solid var(--pj-edge);
+  box-shadow:0 .14em #84a5ad,0 .8em 2em #09244355;
+  background:linear-gradient(134deg,#ffffff13,transparent 56%),var(--panel)
+}
+#sheet>section.player-sheet[data-page]{
+  --ink:#123947;--muted:#415e68;--panel:#fafdfe;--bg:#e8f3f5;
+  --accent:#067a71;--accent-ink:#fff;color:var(--ink)
+}
+html[data-tone=dark] #sheet>section.player-sheet[data-page]{
+  --ink:#f2fffc;--muted:#b8d7d9;--panel:#13293c;--bg:#203e51;
+  --accent:#8deed6;--accent-ink:#102f3a
+}
+html[data-tone=dark] #sheet>section:is(.player-sheet,.pj18-paper):not(.cq){
+  --pj-edge:#b0dcdf38;box-shadow:0 .16em 0 #1b384c,0 .84em 2.1em #0007
+}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>h2{
+  display:flex;gap:.46em;align-items:center;line-height:1.13;padding:.1em .08em .38em;
+  font-size:1.5em;letter-spacing:-.038em;color:var(--ink);border:0
+}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>h2::before{
+  content:'';display:inline-block;flex:none;margin:0
+}
+#sheet>section.player-sheet[data-page]>h2::before{
+  width:.94em;height:.94em;border-radius:50%;
+  background:radial-gradient(circle at 50% 35%,white 17%,transparent 19%),radial-gradient(ellipse 32% 32% at 50% 87%,white 89%,transparent 95%),linear-gradient(155deg,#1db1a4,#02615f)
+}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>p{
+  color:var(--muted);font-size:.94em;line-height:1.36;margin:.25em 0 .45em
+}
+/* A stitched spine and two translucent waves echo the companion screen. */
+#sheet .player-sheet .player-pass,#sheet .pj18-paper .pj18-card{
+  color:#fff;border:.08em solid #246075;border-radius:1.07em;
+  background:
+    radial-gradient(ellipse 150% 46% at 20% 106%,#4dffe61b 77%,transparent 78%),
+    radial-gradient(ellipse 130% 40% at 90% 102%,#82dbea15 74%,transparent 75%),
+    radial-gradient(ellipse at 90% 0%,#8bffed32,transparent 64%),
+    radial-gradient(#d8fff514 10%,transparent 15%) 0 0/.52em .52em,
+    linear-gradient(150deg,#0b716b,#154658 63%,#152e48);
+  box-shadow:inset 0 .08em .1em #aceee650,0 .12em .26em #17334336
+}
+#sheet .player-sheet .player-pass::before,#sheet .pj18-paper .pj18-card::before{
+  content:'';position:absolute;left:.39em;top:.76em;bottom:.76em;
+  width:.22em;border-radius:1em;
+  background:radial-gradient(circle,#dfffff85 19%,transparent 25%) 0 0/100% .76em
+}
+#sheet .player-sheet .player-ribbon,#sheet .pj18-paper .pj18-eyebrow{
+  font-size:.72em;line-height:1.1;font-weight:800;letter-spacing:.14em;color:#cefdef
+}
+#sheet .player-sheet .player-ribbon::before,#sheet .player-sheet .player-ribbon::after{
+  color:#ffcf6c;margin:0 .52em;font-size:1.1em
+}
+#sheet .player-face{
+  border:.23em solid #effffb;border-radius:50%;
+  box-shadow:0 0 0 .2em #69dfc2,0 .14em 0 .22em #267665,0 .55em .9em #07183460
+}
+#sheet .player-face::after{
+  background:radial-gradient(ellipse at 25% 2%,#ffffff6b,transparent 37%);
+  box-shadow:inset 0 .12em .25em #1b3e6742
+}
+#sheet .player-name{font-size:1.4em;letter-spacing:-.024em;line-height:1.06}
+#sheet .player-stats{
+  width:91%;border-top:1px solid #c0fff451;padding-top:.68em;
+  font-variant-numeric:tabular-nums
+}
+#sheet .player-stats>div+div{border-left-color:#c0fff451}
+#sheet .player-stats small,#sheet .player-caption{color:#d2faf1}
+#sheet .player-stats b{font-size:1.24em}
+#sheet .player-caption{max-width:94%}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>button:not(.current):not(:focus-visible){
+  color:var(--ink);background:none;border-color:transparent;
+  border-bottom-color:var(--pj-edge);border-radius:0;box-shadow:none
+}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>button:is(.current,:focus-visible){
+  color:var(--accent-ink);background:var(--accent);border:1px solid transparent;
+  border-radius:.86em;outline:.12em solid var(--accent);outline-offset:.08em;
+  box-shadow:inset 0 .09em .15em #ffffff32,0 .14em .3em #0d474820
+}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>button small{
+  font-size:.88em;font-weight:710;border:0;box-shadow:none;
+  background:none;padding:0;color:var(--muted)
+}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>button:is(.current,:focus-visible) small{color:inherit}
+#sheet>section:is(.player-sheet,.pj18-paper):not(.cq)>button:hover:not(.current):not(:focus-visible){
+  background:var(--bg);border-radius:.78em
+}
+/* Preserve both the two-column controller order and a visible B shortcut. */
+#sheet>section.player-sheet[data-page=home]>button:not(.current):not(:focus-visible){
+  background:var(--bg);border-radius:.95em;border:0;box-shadow:inset 0 -.12em .02em #095b7010
+}
+#sheet>section.player-sheet[data-page=home]>button{
+  line-height:1.1;gap:.42em;padding:.4em .15em;min-height:0;min-width:0
+}
+#sheet>section.player-sheet[data-page=home]:not(.cq)>button small{
+  min-width:1.58em;padding:.17em .34em;text-align:center;
+  line-height:1.18;border-radius:1em;font-size:.78em;color:var(--ink);background:var(--panel)
+}
+#sheet>section.player-sheet[data-page=home]>button .player-symbol{
+  border-radius:50%;flex:none;width:2.36em;height:2.36em;
+  box-shadow:inset 0 .12em .14em #ffffff68,inset 0 -.12em .11em #13344c45,0 .08em .16em #23374c40
+}
+#sheet>section.player-sheet[data-page=home]>button:is(.current,:focus-visible) .player-symbol{
+  background:#fff;box-shadow:0 .14em .28em #082b3d29
+}
+#sheet>section.player-sheet[data-page=home]>button:is(.current,:focus-visible) .player-symbol svg{stroke:#075e5c}
+#sheet>section.player-sheet[data-page=edit]{row-gap:.33em;--pass-h:min(79vh,24em)}
+#sheet>section.player-sheet[data-page=edit]>button{padding:.4em .75em;min-height:2.48em;gap:.45em}
+#sheet>section.player-sheet[data-page=edit] .player-samples i{width:.7em;height:.7em}
+#sheet>section.player-sheet[data-page=edit] .player-samples .chosen{outline-color:currentColor}
+#sheet>section.player-sheet[data-page=edit] .player-samples{gap:.31em}
+#sheet>section.pj18-paper[data-journal=book]{gap:.32em .93em}
+#sheet>section.pj18-paper[data-journal=book]>button{padding:.53em .68em}
+#sheet .pj18-paper .pj18-totals{border-radius:0;background:none;border-block:1px solid #c0fff451;padding:.54em 0}
+#sheet .pj18-paper .pj18-stat b{font-size:1.23em}
+#sheet .pj18-paper .pj18-legend{font-size:.86em}
+#sheet .pj18-ring{box-shadow:0 0 0 .13em #feffff32,0 .24em .38em #031d3445}
+#sheet .pj18-paper .pj18-stat,#sheet .pj18-paper .pj18-center{font-variant-numeric:tabular-nums}
+#sheet>section.pj18-paper[data-journal]>button.pj18-chart{padding-bottom:1.14em}
+#sheet>section.pj18-paper[data-journal]>button.pj18-chart .pj18-meter{height:.42em;background:#76979738}
+#sheet .pj18-meter .pj18-bar{height:100%;box-shadow:none}
+#sheet .pj18-note{background:#c695190d;border-inline-start-color:#e7ab37}
+#sheet .player-code{color:var(--ink);background:var(--bg);border-color:var(--accent)}
+#sheet>section:is(.player-sheet:not([data-page=home]),.pj18-paper):not(.cq)>button:last-of-type{
+  margin:.28em 0 0;justify-content:center;gap:.52em;border:0;border-radius:.84em
+}
+#sheet>section:is(.player-sheet:not([data-page=home]),.pj18-paper):not(.cq)>button:last-of-type:not(.current):not(:focus-visible){background:var(--bg)}
+#sheet>section:is(.player-sheet:not([data-page=home]),.pj18-paper):not(.cq)>button:last-of-type span{flex:none}
+#sheet>section:is(.player-sheet:not([data-page=home]),.pj18-paper):not(.cq)>button:last-of-type small{
+  order:-1;display:grid;place-items:center;min-width:1.48em;height:1.48em;
+  background:var(--panel);color:var(--ink);border-radius:50%;font-size:.84em
+}
+.showcase .pp-medal .pp-pin{padding:1.33%;background:linear-gradient(145deg,#fffef6,#ffe9ac 76%,#f9c96e)}
+.showcase .pp-medal .pp-pin img{filter:none}
+@media(max-height:390px),(max-width:450px){
+  #sheet .player-sheet .player-ribbon,#sheet .pj18-paper .pj18-eyebrow{font-size:.66em;letter-spacing:.07em}
+  #sheet .player-sheet .player-ribbon::before,#sheet .player-sheet .player-ribbon::after{margin:0 .25em}
+  #sheet .player-sheet .player-name{font-size:1.2em}
+  #sheet>section.player-sheet[data-page=home]>button .player-symbol{width:1.9em;height:1.9em}
+  #sheet>section.player-sheet[data-page=home]:not(.cq)>button small{font-size:.68em;top:.32em;right:.35em}
+  #sheet>section.player-sheet[data-page=home]>button{padding:.28em .12em;gap:.34em}
+  #sheet>section.pj18-paper[data-journal=book]>button{padding:.28em .4em;min-height:2.25em}
+  #sheet .pj18-paper .pj18-legend{font-size:.78em}
+}
+@media(max-width:550px){#sheet .player-sheet .player-samples{display:none}}
+@media(max-aspect-ratio:1/1){
+  #sheet .player-pass .player-caption{justify-self:center}
+  #sheet .player-pass .player-stats{justify-self:center;padding-top:.25em}
+}
+
+
+/* The unprinted side of each inset faces outward on the return trip.
+   Save the front art as a single decoded texture. */
+#object .folio .inserts span{
+  overflow:visible;transform-style:preserve-3d;
+  background-clip:padding-box;
+}
+#object .folio .inserts img,#object .folio .inserts span::after{
+  display:block;border-radius:.34em;backface-visibility:hidden;
+  transform:translateZ(.018em);pointer-events:none;
+}
+#object .folio .inserts span::after{transform:translateZ(.032em)}
+#object .folio .inserts span::before{
+  content:"";position:absolute;inset:-.018em;border-radius:.34em;
+  transform:translateZ(-.036em) rotateY(180deg);backface-visibility:hidden;
+  background:linear-gradient(#819799,#819799) 50% .37em/49% .13em no-repeat,
+    repeating-linear-gradient(123deg,#efede2 0 .16em,#fffdf3 .16em .32em);
+  box-shadow:inset 0 0 0 .045em #6e826e50;
+}
+
+/* Shadow under the pocket lip and one flat, single-ink print on each face. */
+#object .folio .pocket{
+  background:radial-gradient(ellipse 70% 85% at 33% 25%,#fff3,transparent),
+    linear-gradient(164deg,#ffffff46,transparent 32%,transparent 69%,#071f3426),
+    linear-gradient(0deg,var(--valley),var(--cloth) 45%,var(--glint) 83%,var(--valley) 95%);
+}
+html #object .folio .pocket::after{
+  inset:.65em .34em .36em;border-radius:.3em .3em .74em .74em;
+  box-shadow:inset 0 -.065em .04em #ffffff73,0 .068em .04em #0a204530;
+}
+#object .folio .pocket img{z-index:1}
+#object .folio .pocket svg{
+  position:absolute;left:50%;top:52%;width:2.84em;height:2.84em;z-index:1;
+  transform:translate(-50%,-50%);color:white;
+}
+#object .folio .inserts span[hidden]{display:none}
+#object .folio .inserts b{
+  display:block;position:absolute;top:0;right:0;bottom:0;left:0;
+  border-radius:.23em;text-align:center;line-height:2.1;
+  color:white;font-size:1.68em;font-weight:800;letter-spacing:-.04em;
+  background:linear-gradient(146deg,hsl(var(--print-hue),83%,61%),hsl(calc(var(--print-hue) + 60),78%,31%));
+  text-shadow:0 .08em .12em #07193452;backface-visibility:hidden;transform:translateZ(.018em);
+}
+#object .folio .cover-back{
+  transform-style:preserve-3d;
+  background:linear-gradient(155deg,var(--pearl),var(--cloth) 43%,var(--valley));
+}
+#object .folio .cover-back i:after{
+  height:.44em;top:24%;width:61%;border-radius:.19em;
+  background:linear-gradient(90deg,#0618313b 0 68%,transparent 68% 77%,#0618314f 77% 87%,transparent 87% 92%,#06183155 92%);
+}
+
+.showcase[data-guiding] .plaque{visibility:hidden}
+#tour-note:not([hidden]){
+ position:absolute;bottom:6.3%;max-width:88%;left:50%;transform:translateX(-50%);
+ z-index:5;padding:.32em 1em;border-radius:99em;text-align:center;white-space:nowrap;
+ font-size:clamp(10px,min(5.2vh,4.7vw),44px);color:var(--ink);
+ background:var(--panel);box-shadow:0 .11em .44em #10375222;
+}

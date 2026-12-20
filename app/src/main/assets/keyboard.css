@@ -1,0 +1,278 @@
+/* Both the active key and text caret stay visible while using the D-pad. */
+#sheet > section.tk-board {
+  --tk-unit:clamp(12px,min(3.65vh,3.06vw),32px);
+  --tk-key:min(10.6vh,calc(3.15 * var(--tk-unit)));
+  --tk-gap:clamp(3px,1.2vmin,.48em);
+  --tk-edge:#74969b45;
+  /* An editor can be the first frame after a display transfer. */
+  animation:none;
+  opacity:1;
+  min-width:0;
+  --tk-soft:var(--bg);
+  width:min(96vw,39em);
+  font-size:var(--tk-unit);
+  max-height:96vh;
+  padding:.85em .88em .73em;
+  border-radius:1.45em;
+  touch-action:manipulation;
+}
+@supports (color:color-mix(in srgb,white,black)){
+  #sheet > section.tk-board {
+    --tk-edge:color-mix(in srgb,var(--ink) 19%,transparent);
+    --tk-soft:color-mix(in srgb,var(--accent) 12%,var(--panel));
+  }
+}
+.tk-title {display:flex;align-items:center;gap:.55em;padding:0 .24em}
+.tk-board svg {
+  width:1.25em;height:1.25em;fill:none;stroke:currentColor;
+  stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none;
+}
+.tk-title > svg {color:var(--accent);width:1.45em;height:1.45em}
+#sheet .tk-board h2 {font-size:1.24em;padding:0;line-height:1.24;min-width:0}
+#sheet .tk-board h2::before,#sheet .tk-board h2::after {display:none}
+.tk-title output {
+  margin-left:auto;
+  padding:.25em .7em;
+  color:var(--muted);
+  border-radius:2em;
+  background:var(--bg);
+  font-size:.8em;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.tk-title output.at-limit {background:var(--ink);color:var(--panel)}
+#sheet .tk-board p {font-size:.87em;margin:.4em .25em 0}
+.tk-entry {margin:.78em 0 .85em}
+#sheet .tk-entry input {
+  font-size:1.18em;
+  font-weight:600;
+  margin:0;
+  min-height:0;
+  height:var(--tk-key);
+  padding:.15em .78em;
+  border:1px solid var(--tk-edge);
+  border-radius:.84em;
+  caret-color:var(--ink);
+  box-shadow:inset 0 .12em .28em #15353810;
+}
+#sheet .tk-entry input:focus {outline:none;border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.tk-entry input::selection {background:var(--accent);color:var(--accent-ink)}
+.tk-grid,.tk-grid > div {display:grid;gap:var(--tk-gap)}
+.tk-grid > div {grid-template-columns:repeat(10,minmax(0,1fr))}
+.tk-grid > div:last-child {grid-template-columns:1.13fr 1fr 1.4fr 2.9fr 1.4fr 1.75fr}
+#sheet .tk-grid button {
+  padding:0;
+  margin:0;
+  min-height:0;
+  height:var(--tk-key);
+  justify-content:center;
+  font-size:1.18em;
+  line-height:1;
+  font-weight:700;
+  border:1px solid var(--tk-edge);
+  border-radius:.65em;
+  background:var(--panel);
+  box-shadow:0 .12em 0 var(--tk-edge),inset 0 .08em .08em #ffffff18;
+  user-select:none;
+  touch-action:manipulation;
+}
+#sheet .tk-grid > div:first-child button {font-size:1.03em;background:var(--bg)}
+#sheet .tk-grid button:is([data-key=shift],[data-key=delete],[data-key=clear]),
+#sheet .tk-grid > div:last-child button {background:var(--tk-soft);font-size:.95em}
+#sheet .tk-grid > div button[data-key=space]{background:var(--panel)}
+#sheet .tk-grid > div button[data-key=apply]{background:var(--ink);color:var(--panel)}
+#sheet .tk-grid button[aria-pressed=true]{border:2px solid var(--ink)}
+#sheet .tk-grid > div button:is(.current,:focus-visible,:active){
+  background:var(--accent);
+  color:var(--accent-ink);
+  outline:2px solid var(--ink);
+  outline-offset:0;
+  border-color:var(--panel);
+  box-shadow:0 .14em .35em #10394226;
+}
+.tk-hint {
+  margin-top:1.07em;
+  text-align:center;
+  color:var(--muted);
+  font-size:.83em;
+  font-weight:650;
+}
+.tk-hint > div:not([hidden]) {display:flex;align-items:center;justify-content:space-evenly;gap:.36em}
+.tk-hint div span {display:flex;gap:.26em;align-items:center;white-space:nowrap}
+.tk-hint kbd {
+  display:inline-grid;place-items:center;
+  height:1.63em;min-width:1.63em;
+  padding:0 .36em;
+  border-radius:2em;
+  background:var(--ink);
+  color:var(--panel);
+  font:inherit;font-size:.91em;text-transform:uppercase;
+}
+.tk-hint span:nth-child(3) kbd {border-radius:.48em}
+@media(max-height:375px),(max-width:425px) {
+  #sheet > section.tk-board {padding:.58em .58em .54em;--tk-key:min(11.3vh,calc(3.1 * var(--tk-unit)))}
+  #sheet .tk-board h2 {font-size:1.08em}
+  .tk-entry {margin:.5em 0 .56em}
+  .tk-hint {font-size:.78em;margin-top:.8em}
+}
+@media(max-height:292px),(max-width:360px) {
+  #sheet > section.tk-board {--tk-unit:clamp(10px,min(4.1vh,3.4vw),12px);--tk-key:min(11vh,calc(3.05 * var(--tk-unit)))}
+  #sheet .tk-grid button {border-radius:.56em}
+  .tk-hint {font-size:.83em}
+}
+
+/* A continuous faceplate fills the lower display when the editor is active. */
+html[data-screen=lower] #sheet > section.tk-board:not(.cq-keys) {
+  display:flex;flex-direction:column;justify-content:center;
+  width:100%;height:100%;max-height:100%;
+  border:0;border-radius:0;box-shadow:none;animation:none;
+  background:
+    radial-gradient(ellipse at 10% 140%,var(--tk-soft) 42%,transparent 42.3%),
+    linear-gradient(155deg,var(--panel),var(--bg));
+}
+#sheet .tk-board .tk-grid button {
+  background:linear-gradient(175deg,#ffffff17,transparent),var(--panel);
+  box-shadow:inset 0 1px 0 #ffffff29,0 .15em 0 var(--tk-edge);
+}
+#sheet .tk-board .tk-grid button[data-key=delete],
+#sheet .tk-board .tk-grid button[data-key=space] {touch-action:none}
+#sheet .tk-board .tk-grid button[data-key=space] {
+  justify-content:space-evenly;gap:.16em;
+}
+#sheet .tk-grid button[data-key=space]::before,
+#sheet .tk-grid button[data-key=space]::after {
+  content:'';width:.32em;height:.32em;border:solid currentColor;
+  border-width:0 .12em .12em 0;transform:rotate(135deg);
+}
+#sheet .tk-grid button[data-key=space]::after {transform:rotate(-45deg)}
+#sheet .tk-board .tk-grid button[data-key=apply]{color:var(--panel);background:var(--ink)}
+#sheet .tk-board .tk-grid button:is(.current,.dragging,:active,:focus-visible) {
+  background:var(--accent);color:var(--accent-ink);
+  box-shadow:0 .15em 0 var(--tk-edge),inset 0 .07em 0 #ffffff28;
+}
+#sheet .tk-board .tk-grid button.dragging {transform:translateY(2px)}
+#sheet .tk-entry input {background:var(--panel);color:var(--ink)}
+@media(min-height:306px) and (min-width:360px) {
+  html[data-screen=lower] #sheet > section.tk-board:not(.cq-keys) {
+    --tk-key:min(11.5vh,3.48em);--tk-gap:clamp(4px,1.4vmin,.53em);
+    padding:1em .92em;
+  }
+}
+
+/* Keep the instructions, caret, function row and hints inside one panel. */
+html[data-screen=lower] #sheet > section.tk-board.tk-help:not(.cq-keys) {
+  --tk-key:min(9.6vh,3.48em);
+  padding-block:.3em;
+}
+#sheet > section.tk-board > #tk-description {margin:.25em 0 0;line-height:1.25}
+html[data-screen=lower] #sheet > section.tk-board.tk-hex.tk-help:not(.cq-keys) {
+  --tk-key:min(11.6vh,4.5em);
+  padding-block:.3em;
+}
+#sheet .tk-hex .tk-entry input {
+  text-transform:uppercase;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+  letter-spacing:.18em;
+}
+.tk-hex .tk-grid > div {grid-template-columns:repeat(6,minmax(0,1fr))}
+.tk-hex .tk-grid > div:last-child {grid-template-columns:1fr 1fr 1.6fr 1.6fr 1.95fr}
+#sheet .tk-hex .tk-grid > div:not(:last-child) button:not([data-key=clear]) {font-size:1.35em}
+#sheet .tk-hex .tk-grid > div:nth-child(-n+2) button:nth-child(n+4):not(.current,:focus-visible,:active) {
+  color:var(--ink);
+  background:var(--tk-soft);
+}
+#sheet .tk-hex .tk-grid button:is([data-key=prev],[data-key=next]) {font-size:1.6em}
+
+/* The keyboard palette is local to the editor and its four samples. */
+html[data-keycaps="Pearl"] #sheet > .tk-board, .tk-sample[data-keycaps="Pearl"] {
+  --bg:#e4f5f4;--panel:#fcffff;--ink:#143343;--muted:#31505b;
+  --accent:#00685f;--accent-ink:white;--tk-edge:#9dbabe;--tk-soft:#d6e8e7;
+  color-scheme:light;
+}
+html[data-keycaps="Graphite"] #sheet > .tk-board, .tk-sample[data-keycaps="Graphite"] {
+  --bg:#112435;--panel:#233f52;--ink:#f1faff;--muted:#c0d9e9;
+  --accent:#7ff1df;--accent-ink:black;--tk-edge:#091524;--tk-soft:#315a67;
+  color-scheme:dark;
+}
+html[data-keycaps="High contrast"] #sheet > .tk-board, .tk-sample[data-keycaps="High contrast"] {
+  --bg:#000;--panel:#0d0d0d;--ink:white;--muted:white;
+  --accent:#ffea38;--accent-ink:black;--tk-edge:white;--tk-soft:#1a1a1a;
+  color-scheme:dark;
+}
+html[data-keycaps]:not([data-keycaps="Auto"]) #sheet > .tk-board {
+  background:var(--bg);
+  color:var(--ink);
+  border-color:var(--tk-edge);
+}
+html[data-keycaps]:not([data-keycaps="Auto"]) #sheet .tk-board :is(h2,input) {color:var(--ink)}
+html[data-keycaps]:not([data-keycaps="Auto"]) #sheet .tk-board p {color:var(--muted)}
+html[data-keycaps]:not([data-keycaps="Auto"]) #sheet .tk-board .tk-grid button:not(:is(.current,.dragging,:active,:focus-visible,[data-key=apply])){
+  color:var(--ink);border-color:var(--tk-edge);
+}
+html[data-keycaps="High contrast"] #sheet .tk-board .tk-grid button {
+  background-image:none;
+  box-shadow:none;
+  border-width:2px;
+}
+#sheet button .tk-sample {
+  display:inline-block;
+  vertical-align:middle;
+  width:2.55em;height:1.44em;
+  margin-inline-end:.7em;
+  border-radius:.45em;
+  background:var(--bg);
+  box-shadow:inset 0 0 0 1px #85949e70;
+  position:relative;
+}
+.tk-sample::before,.tk-sample::after {
+  content:"";position:absolute;inset:.23em auto .27em .24em;
+  width:.93em;
+  border-radius:.26em;
+  background:var(--panel);
+  box-shadow:0 .10em 0 var(--tk-edge,#849ba3);
+}
+.tk-sample::after {left:1.36em;background:var(--accent)}
+
+@media(max-height:292px) {
+  #sheet > section.tk-board.tk-trial:not(.cq-keys) {
+    --tk-key:min(10.25vh,3.05em);
+    padding-block:.27em;
+  }
+}
+
+#sheet > section.tk-search .tk-title h2 {flex:1;min-width:0}
+#sheet .tk-search .tk-title output {
+  padding:.24em .64em;
+  background:var(--tk-soft);
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:395px) {
+  #sheet > section.tk-search .tk-title h2 {font-size:1em}
+}
+
+/* A WebView briefly shares its height with Android during an IME or window
+   transition. Keep the action row and controller selection on screen. */
+@media(max-height:238px) {
+  html #sheet > section.tk-board:not(.cq-keys),
+  html #sheet > section.tk-board.tk-help:not(.cq-keys) {
+    --tk-key:10.3vh;
+    --tk-gap:2px;
+    padding-block:2px;
+  }
+  .tk-entry {margin:.27em 0 .34em}
+  .tk-hint {margin-top:.34em}
+}
+@media(max-height:175px) {
+  #sheet .tk-board .tk-hint > div {display:none}
+  #sheet .tk-board .tk-title h2 {font-size:1em}
+}
+@media(max-height:420px) {
+  html.tv-active body #sheet > section.tk-board:not(.cq-keys) {
+    --tk-key:9.7vh;
+    padding-block:.24em;
+  }
+}
