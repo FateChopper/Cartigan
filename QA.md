@@ -16,6 +16,16 @@ python3 tests/audio_render.py
 python3 tools/check-scraping.py
 ```
 
+## Keyboard and rocker regressions
+
+`tests/ime.py` exercises a controller handoff and two consecutive editor restarts before input is ready. Check that the keyboard stays visible and a retired key cannot type into the new field. `tests/volume_keys.py` covers delayed media levels, temporarily unavailable readings, wrong-direction changes, release and stale repeats. These use host doubles. Keep the corresponding Thor checks open.
+
+## Android 15 emulator
+
+On the R356 branch, the Android job builds pinned R355 and current R356 from source. Both copies use one disposable certificate. The job installs R355, changes the folder layout to Carousel, then installs R356 over it and checks that the preference and completed setup survive. Both installs exercise controller navigation, the offline version screen, search and a held volume key sent to the Activity. R356 also tests PDF rendering with a private two-page fixture and the optional Android keyboard in a separate text field after three editor restarts and a 30-second wait.
+
+The test uses a single guest display. It skips the PDF picker and never requests an update. No APK, private key or guest state leaves the runner. This cannot verify the original R352 signing key, AYN firmware, physical haptics or dual-screen routing.
+
 ## Thor acceptance
 
 Use a temporary profile and a separate SD folder. Record the build, firmware, affected screen and actual outcome. Do not record secrets or personal data.

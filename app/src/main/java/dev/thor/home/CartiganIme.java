@@ -89,9 +89,17 @@ public final class CartiganIme extends InputMethodService implements DisplayMana
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
         // A connection replacement can be reported as a new input even while
         // the existing keyboard is visible. Only a finish/hide ends that view.
+        boolean localRestart = restarting && inputViewActive && deck != null &&
+                lower == null && isInputViewShown();
         detachKeys();
         super.onStartInput(info, restarting);
-        if (inputViewActive) restoreWhenReady(false);
+        if (localRestart && hasEditor() && getCurrentInputConnection() == null) {
+            // Keep the local layout through the handoff instead of shrinking
+            // to one pixel. The fresh deck cannot send until active() succeeds.
+            showLocal(getSharedPreferences("cartigan_keyboard", MODE_PRIVATE));
+        } else if (inputViewActive) {
+            restoreWhenReady(false);
+        }
     }
 
     // The first layout can precede both the new InputConnection and the

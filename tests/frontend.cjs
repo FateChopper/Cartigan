@@ -71,6 +71,40 @@ async function run(native){
     env.receive('dock','false');assert(!main.innerHTML.includes('ld-tv'));
     env.receive('apps',JSON.stringify([{id:'app',uri:'app',title:'Sample app',system:'Android'}]));
     key('l3');assert(main.innerHTML.includes('Sample app'));
+    // Delay the native upper-display acknowledgement while the app drawer
+    // is underneath. This renderer has no grid, so record Quick's pad calls.
+    const bridge=env.Thor.send,create=env.document.createElement;
+    const tickets=[],moves=[];
+    env.Thor.send=(name,json)=>{
+      if(name==='quickSurface'&&JSON.parse(json).open)tickets.push(JSON.parse(json).ticket);
+      else bridge(name,json);
+    };
+    const launchesBefore=calls.filter(([name])=>name==='launch').length;
+    const drawer=main.innerHTML;
+    key('quick');key('right');key('a');key('start');env.act('open');
+    await Promise.resolve();
+    assert(sheet.hidden);
+    assert.equal(main.innerHTML,drawer);
+    assert.equal(calls.filter(([name])=>name==='launch').length,launchesBefore);
+    key('b');
+    assert.deepEqual(calls.at(-1),['quickSurface',{open:false,ticket:tickets[0]}]);
+    key('quick');key('r');key('down');key('a');
+    env.receive('quickReady',tickets[0]);
+    assert(sheet.hidden,'A cancelled request cannot open Quick');
+    env.document.createElement=tag=>{
+      const element=create(tag);
+      if(tag==='section')Object.assign(element,{showKey(){},pad(key){moves.push(key);return true;}});
+      return element;
+    };
+    env.receive('quickReady',tickets[1]);
+    env.receive('quickReady',tickets[1]);
+    assert.equal(title(),'Quick panel');
+    assert.deepEqual(moves,['r','down'],'Only the current ticket replays navigation, once');
+    env.receive('quickDenied',tickets[1]);
+    assert(sheet.hidden);
+    env.document.createElement=create;
+    env.Thor.send=bridge;
+    console.log('Quick handoff, stale acknowledgements and app launch isolation passed.');
     key('a');await Promise.resolve();assert.equal(calls.at(-1)[1].system,'Android');env.receive('resume','');
     key('b');env.act('folder',0);key('y');key('down');key('a');assert.equal(calls.at(-1)[0],'candidates');
     env.receive('candidates','["example.azahar"]');key('down');key('a');

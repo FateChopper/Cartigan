@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.thor.cartiganvmprobe">
+    <application android:label="Cartigan VM checks" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.thor.home.TypingActivity" android:exported="true"
+            android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize"/>
+    </application>
+    <instrumentation android:name="dev.thor.home.Check"
+        android:targetPackage="dev.thor.cartiganpreview316" android:functionalTest="true"/>
+</manifest>

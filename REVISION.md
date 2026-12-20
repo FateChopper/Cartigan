@@ -7,6 +7,12 @@ This is an unsigned development checkpoint. Release and device checks remain ope
 - Verify upper-only AYN behavior after a lost button release and after returning to the launcher. Check dock labels, page wrapping and reduced motion.
 - Keep the R352 Alpha identity and certificate requirement. Before any release, verify the signed update over the previous Alpha on a physical Thor.
 
+## Controls
+
+- While the AYN panel opens, directional presses move the selection once the panel appears. Pressing A early can no longer launch the app behind it.
+- Settings remembers the selected row in each tab even if the lower screen lacks focus.
+- The keyboard keeps its keys visible through repeated editor restarts. Held volume presses tolerate late audio feedback and ignore stale events from an earlier press.
+
 ## Cartigan 0.0.4 Alpha · Browser controls and game notes
 
 AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026

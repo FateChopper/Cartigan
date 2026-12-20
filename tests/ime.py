@@ -258,7 +258,7 @@ class Test {
         ime.connection=null;
         assert ime.onEvaluateInputViewShown() && ime.onShowInputRequested(0,true);
         assert !ime.onKeyDown(1,new KeyEvent());
-        ime.onStartInput(info,true);
+        ime.onStartInput(info,false);
         drainRepairs();
         assert root.child!=null && !dm.listening : "a late editor has no keyboard";
         root.child.tap("x");assert out.commits==1;
@@ -284,6 +284,29 @@ class Test {
             root.pending=null;
             retry.run();
         }
+    }
+    void visibleRestart() {
+        KeyDeck old=start(false);
+        ime.connection=null;
+        root.attached=root.pending=null;
+        ime.onStartInput(info,true);
+        assert root.child!=null : "visible local IME collapsed before the first layout";
+        KeyDeck gap=root.child;
+        assert gap!=old;
+        gap.tap("g");assert out.commits==0;
+        assert !ime.onKeyDown(1,new KeyEvent());
+        // Another restart can arrive before Android exposes the new connection.
+        ime.onStartInput(info,true);
+        assert root.child!=null && root.child!=gap;
+        InputConnection replacement=new InputConnection();
+        ime.connection=replacement;
+        gap.tap("b");old.tap("a");
+        assert out.commits==0 && replacement.commits==0;
+        root.child.tap("c");assert replacement.commits==1;
+        ime.connection=null;
+        ime.onWindowHidden();
+        assert !ime.onShowInputRequested(0,true) && !ime.onEvaluateInputViewShown();
+        assert root.child==null;
     }
     void disconnectedPanel() {
         info.packageName="outside";
@@ -516,7 +539,13 @@ class Test {
         ime.onWindowHidden();ime.onFinishInput();ime.onUnbindInput();ime.onDestroy();
         assert root.child==null;
     }
-    public static void main(String[] args){new Test().recovery();new Test().disconnectedPanel();new Test().lostLowerConnection();new Test().run();}
+    public static void main(String[] args){
+        new Test().recovery();
+        new Test().visibleRestart();
+        new Test().disconnectedPanel();
+        new Test().lostLowerConnection();
+        new Test().run();
+    }
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

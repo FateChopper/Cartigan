@@ -44,6 +44,8 @@ jobs:
           for suite in manual_picker manual_store manual_reader manual_identity cover_index_cost scan_review profile_clock ayn_isolation ime volume_keys quick_panel; do
             python3 "tests/$suite.py"
           done
+          node tests/settings_navigation.cjs
+          python3 tests/quick_frame.py
           node tests/updates_menu.cjs
           python3 tests/alpha_upgrade.py
           python3 tests/alpha_updates.py
@@ -71,3 +73,39 @@ jobs:
           export ORG_JSON_JAR="$RUNNER_TEMP/json-20250517.jar"
           curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$ORG_JSON_JAR"
           python3 tests/release_feed.py
+  android-vm:
+    name: Android 15 · R355 to R356
+    if: github.repository == 'FateChopper/Cartigan' && github.ref == 'refs/heads/build/alpha-005-r356'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a25ee9bb8b3e7c976876ae99b52a5f5f7a7ca74f
+          path: build/alpha004
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Prepare isolated Android 15 guest
+        run: |
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo -n chgrp "$(id -g)" /dev/kvm
+            sudo -n chmod g+rw /dev/kvm
+          fi
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          npm ci --prefix tools
+          npm ci --prefix build/alpha004/tools
+      - name: Install, exercise controls, upgrade, test reader and keyboard
+        run: bash tests/androidvm/run.sh
