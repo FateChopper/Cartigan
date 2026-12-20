@@ -37,6 +37,11 @@ class Display {
     int getState(){return state;}
     int getFlags(){return flags;}
 }
+class View {
+    static final int VISIBLE=0, INVISIBLE=4;
+    int visibility=VISIBLE;
+    int getVisibility(){return visibility;}
+}
 class KeyguardManager {
     boolean locked;
     boolean isKeyguardLocked(){return locked;}
@@ -62,7 +67,7 @@ class MainActivity {
     KeyguardManager lock=new KeyguardManager();
     MainActivity primary=this, shell=this, media=this, hardware=this;
     // These cannot be moved or drawn by the code under test.
-    final Object web=new Object(), stage=new Object();
+    final View web=new View(), stage=new View();
     Object pad, desk;
     AynPanel aynPanel, attachedPanel;
     int added, removed, stopped;
@@ -86,7 +91,7 @@ class MainActivity {
         removed++;
     }
     void emit(String name,String value){
-        if (!"input".equals(name) || !"ordinary".equals(value) || aynPanel!=null)
+        if (!"input".equals(name) || aynPanel!=null)
             throw new AssertionError("unexpected library event "+name+" "+value);
         lastInput=value;
     }
@@ -164,6 +169,22 @@ class MainActivity {
         assert draw() && removed==6;
         focus=true;
         assert lastInput==null && stopped==2*added;
+        // quickReady precedes the compositor callback on a dual display.
+        quickOpen=true;
+        web.visibility=View.INVISIBLE;
+        controllerInput("down");
+        assert "down".equals(lastInput);
+        controllerInput("a");controllerInput("start");controllerInput("swap");
+        assert "down".equals(lastInput) : "unseen Quick action";
+        controllerInput("b");
+        assert "b".equals(lastInput) : "cannot cancel an opening panel";
+        web.visibility=View.VISIBLE;
+        controllerInput("a");
+        assert "a".equals(lastInput);
+        quickOpen=false;quickDraining=true;
+        controllerInput("start");controllerInput("b");
+        assert "a".equals(lastInput) : "hidden Home reacted while closing Quick";
+        quickDraining=false;
         controllerInput("ordinary");
         assert lastInput.equals("ordinary");
     }

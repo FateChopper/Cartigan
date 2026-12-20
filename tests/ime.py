@@ -308,6 +308,53 @@ class Test {
         assert !ime.onShowInputRequested(0,true) && !ime.onEvaluateInputViewShown();
         assert root.child==null;
     }
+    void delayedPlacement() {
+        info.packageName="outside";
+        ime.binding.uid=87;
+        ime.window.decor.display=dm.paired[0];
+        ime.connection=null;
+        KeyDeck local=start(false);
+        assert root.attached!=null : "no placement retry for delayed connection";
+        root.attached.run();
+        assert root.child==local && !dm.listening && root.pending!=null;
+        ime.connection=out;
+        root.pending.run(); // No second onStartInputView.
+        assert root.child==null && dm.listening;
+        local.tap("x");assert out.commits==0;
+        KeyDeck.latest.tap("a");assert out.commits==1;
+
+        // A connection can also return before the display attaches.
+        ime.connection=null;
+        ime.window.decor.display=null;
+        local=start(false);
+        root.attached.run();
+        ime.connection=out;
+        root.pending.run();
+        assert root.child==local && !dm.listening;
+        ime.window.decor.display=dm.paired[0];
+        root.pending.run();
+        assert root.child==null && dm.listening;
+
+        // Late callbacks must respect a hide, a private editor, and opt-out.
+        for(int mode=0;mode<3;mode++){
+            ime.connection=null;
+            local=start(false);
+            root.attached.run();
+            Runnable repair=root.pending;
+            if(mode==0)ime.onWindowHidden();
+            if(mode==1)info.imeOptions=0x1000000;
+            if(mode==2)ime.prefs.lower=false;
+            ime.connection=out;
+            repair.run();
+            assert !dm.listening && root.child==(mode==0 ? null : local);
+            info.imeOptions=0;
+            ime.prefs.lower=true;
+        }
+        ime.connection=null;
+        local=start(false);
+        drainRepairs();
+        assert root.child==local && !dm.listening;
+    }
     void disconnectedPanel() {
         info.packageName="outside";
         ime.binding.uid=87;
@@ -542,6 +589,7 @@ class Test {
     public static void main(String[] args){
         new Test().recovery();
         new Test().visibleRestart();
+        new Test().delayedPlacement();
         new Test().disconnectedPanel();
         new Test().lostLowerConnection();
         new Test().run();

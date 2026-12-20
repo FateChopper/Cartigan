@@ -48,6 +48,10 @@ jobs:
           python3 tests/volume_keys.py
           node tests/settings_navigation.cjs
           python3 tests/quick_frame.py
+          python3 tests/ayn_isolation.py
+          python3 tests/ayn_upper.py
+          python3 tests/quick_route.py
+          python3 tests/outside_volume.py
           node tests/updates_menu.cjs
           python3 tests/alpha_upgrade.py
           python3 tests/alpha_updates.py

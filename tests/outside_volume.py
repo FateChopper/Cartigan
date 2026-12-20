@@ -159,6 +159,32 @@ class Test {
         assert v.key(c,down,false) && v.key(c,new KeyEvent(24,0,1,1,true),false);
         assert VolumeMeter.released==2;
         v.close();v.close();
+        // A late DOWN must not steal the current press, even when it has
+        // repeatCount zero. The current UP must reach the meter to stop it.
+        for(int code:new int[]{24,25,164}){
+            int before=VolumeMeter.adjusted, releases=VolumeMeter.released;
+            assert v.key(c,new KeyEvent(code,0,0,200,false),false);
+            assert v.key(c,new KeyEvent(code,0,0,100,false),false);
+            assert v.key(c,new KeyEvent(code,0,1,100,false),false);
+            assert v.key(c,new KeyEvent(code,1,0,200,false),false) : "lost the newer UP";
+            assert VolumeMeter.adjusted==before+1 && VolumeMeter.released==releases+1;
+        }
+        // An old press remains consumed after timeout, even if a new overlay
+        // has been opened for the opposite direction.
+        KeyEvent old=new KeyEvent(24,0,0,300,false);
+        assert v.key(c,old,false);
+        Handler.timeout.run();
+        int before=VolumeMeter.adjusted, releases=VolumeMeter.released;
+        assert v.key(c,old,false);
+        assert c.windows.visible==0 && Handler.timeout==null : "retired DOWN reopened overlay";
+        assert v.key(c,new KeyEvent(25,0,0,400,false),false);
+        assert v.key(c,new KeyEvent(24,0,3,300,false),false);
+        assert v.key(c,new KeyEvent(24,1,0,300,false),false);
+        assert c.windows.visible==1 && VolumeMeter.adjusted==before+1;
+        assert VolumeMeter.released==releases;
+        assert v.key(c,new KeyEvent(25,1,0,400,false),false);
+        assert VolumeMeter.released==releases+1;
+        v.close();
     }
 }
 """
@@ -167,4 +193,4 @@ with tempfile.TemporaryDirectory() as tmp:
     path.write_text(stubs+body+checks)
     subprocess.run(['javac','--release','17',path],check=True)
     subprocess.run(['java','-ea','-cp',tmp,'Test'],check=True)
-print('PASS separate rocker consent, foreground handoff, lock/call guards, failed windows, holds and removal')
+print('PASS rocker consent, foreground handoff, lock/call guards, failed windows, stale presses and held-key release')

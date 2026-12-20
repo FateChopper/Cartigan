@@ -115,7 +115,13 @@ final class AlphaUpdates {
             if (refreshTicket()) announce();
             return;
         }
-        if (!foreground || host.isFinishing() || !host.hasWindowFocus() || busy()) return;
+        if (!foreground || host.isFinishing()) return;
+        // Losing focus need not pause Home. Resolve the sheet's pending command
+        // with current state only. Never queue an action for when focus returns.
+        if (!host.hasWindowFocus() || busy()) {
+            announce();
+            return;
+        }
         if ("toggle".equals(action)) {
             prefs.edit().putBoolean("daily",!enabled()).apply();
             schedule(1_000);
@@ -132,6 +138,9 @@ final class AlphaUpdates {
             ready = null;
             pendingNotice = false;
             show("available","Download removed. Your installed version is unchanged.");
+        } else {
+            // The selected release changed while this command was in transit.
+            announce();
         }
     }
 

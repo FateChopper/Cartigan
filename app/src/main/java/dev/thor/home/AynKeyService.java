@@ -163,9 +163,10 @@ public final class AynKeyService extends AccessibilityService {
 
         // Consume both edges, including holds, while the shortcut is enabled.
         // Never bring Home over a game or redirect the dashboard to the lower screen.
-        if (signal.accept(event.getAction(), event.getRepeatCount(), event.isCanceled())) {
+        long downTime = event.getDownTime();
+        if (signal.accept(event.getAction(), event.getRepeatCount(), event.isCanceled(), downTime)) {
             MainActivity activity = home.get();
-            if (activity != null) activity.aynPressed(event.getDownTime());
+            if (activity != null) activity.aynPressed(downTime);
         }
         return true;
     }

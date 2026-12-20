@@ -1541,8 +1541,23 @@ public final class MainActivity extends Activity {
         if(aynPanel!=null){
             if(!ownsAynPanel())closeAynPanel();
             else aynPanel.input(key);
-        }else if("quick".equals(key))toggleAynPanel();
-        else emit("input",key);
+        }else if("quick".equals(key)){
+            toggleAynPanel();
+        }else{
+            // quickReady attaches the panel before its first frame is visible.
+            // Keep navigation and cancel, but never activate a hidden tile or Home.
+            if(!"mappingChanged".equals(key)){
+                if(quickDraining)return;
+                if(quickOpen && (web==null || web.getVisibility()!=View.VISIBLE)){
+                    switch(key){
+                        case "up": case "down": case "left": case "right":
+                        case "l": case "r": case "b": break;
+                        default: return;
+                    }
+                }
+            }
+            emit("input",key);
+        }
     }
 
     private long nativeAynSince=-1;
@@ -1567,9 +1582,11 @@ public final class MainActivity extends Activity {
     }
 
     void aynPressed(long downTime) {
+        // Reject queued presses before either the startup menu or the launcher key probe.
+        long age=SystemClock.uptimeMillis()-downTime;
+        if (age<0 || age>=500) return;
         if (nativeStartup) {
-            long age=SystemClock.uptimeMillis()-downTime;
-            if (nativeAynSince<0 || downTime<nativeAynSince || age<0 || age>=500 ||
+            if (nativeAynSince<0 || downTime<nativeAynSince ||
                     !ownsNativeAyn() || !pad.canUseAyn() || !entrance.canOpen() || desk!=null ||
                     rescue!=null || retryRequested || homeChooserOpen || dispatching || media.active() ||
                     ready || startedWeb || rendererLost || web!=null || pendingProfile!=null) return;
