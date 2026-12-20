@@ -1,9 +1,9 @@
-# Release review · R351
+# Release review · R352
 
-The Quick panel now updates switches in place. Moving across groups cancels the previous page movement. Only the active page moves, and no repeated scroll is needed to focus controls. Ordinary settings toggles keep their focus without replaying the entrance.
+On Chromium 74 the Wi-Fi icon in the previous release had a height of zero. Controller focus moved to the correct button, but its background matched the other rows. Older renderers now receive explicit dimensions and spacing. The highlight uses the same current control as the controller handler.
 
-An Android 10 test device exposed a crash while creating the keyboard. All six affected calls now check the Android version. Controller input and Android input-service state were checked before and after the fix.
+Each group remembers the last control for the lifetime of the open panel. Focus changes update only the outgoing and incoming controls. No new permissions, storage keys or services were added.
 
-For the device check, try Quick on both displays with a game running, verify controller focus on repeated menu changes and record frame pacing. Test volume in both directions and leave each keyboard idle before typing. See [the checklist](REQUIREMENTS.md) for outstanding tests.
+On the Thor, highlight Do Not Disturb and press Left, then Right. Verify focus returns to Do Not Disturb. Check again after visiting Console and Library through the side menu.
 
-The updater follows versioned GitHub prereleases. For each release, use a tag such as v0.0.2 and one matching APK such as Cartigan-0.0.2-Alpha-R351.apk. Increase both revision and Android version code. Verify the published asset digest and package signature. The same signing key is required for upgrades. Keep it outside the public project.
+The updater follows versioned GitHub prereleases. For each release, use a tag such as v0.0.3 and one matching APK such as Cartigan-0.0.3-Alpha-R352.apk. Increase both revision and Android version code. Verify the published asset digest and package signature. The same signing key is required for upgrades. Keep it outside the public project.

@@ -1,24 +1,22 @@
-# 0.0.2 Alpha · Verification
+# 0.0.3 Alpha · Verification
 
-## Android
+## Quick panel
 
-An Android 10 x86 emulator with a single 800 × 480 screen upgraded from 0.0.1 to the 0.0.2 test build and kept Cartigan selected as the Android input method. Opening Settings search exposed a crash before typing. After the fix the keyboard stayed visible for 30 seconds and accepted additional controller input. Android reported continuous editor focus. Pressing B dismissed the keyboard and the search field contained the expected sample.
+The R351 emulator screenshot showed several missing control icons and very little spacing between sidebar icons and labels. Running its packaged assets in desktop Chromium 74 reproduced the zero-height icons and the missing selected-row background.
 
-## Motion and input
+The R352 APK passed all 12 control checks at 340 × 240, 440 × 384, 560 × 315, 800 × 480 and 960 × 540 in offline Chromium 74. The checks cover icon height, label spacing, row bounds, selected background, selected status and current header and footer outlines. The legacy suite also passed its scraping and cartridge checks.
 
-- The signed APK passed manifest, alignment, asset, certificate and signature checks.
-- The packaged web assets retained a search draft through a screen swap, pause and resume. Twelve Quick toggles reused one panel with one tile query and no forced scrolling. The left menu reached Library, Settings, Sleep and Home with a controller.
-- With a 30-card page, the measured animation timelines were 215 ms for Glide, 288 ms for Fan and 270 ms for Ripple and Unfold. Tests checked interruption and reduced motion. These durations are animation settings. Frame pacing still needs physical hardware.
-- Rocker tests covered holding and release, calls, screen lock, limits, repeats, duplicate suppression and 672,000 meter bar positions.
-- The APK includes Software updates, the GitHub feed, downloader and installer. Offline checks exercised 54 mocked requests and 19 blocked installer cases.
+Current Chromium exercised controller navigation through the packaged application assets. A, Start and Right restored the last control in a group. Twelve toggle actions used one tile query with no forced scroll. The packaged keyboard kept its draft through a simulated display swap. Single and paired previews passed the focus, folders, saved searches and recent games checks. Motion tests covered interruption and reduced motion.
 
-## Still to verify
+## Release
 
-Check the physical AYN key and volume rocker, dual displays, HDMI, haptics, actual 120 Hz pacing, firmware behavior and an on-device GitHub update. The software emulator cannot measure those.
+The package passed signature, alignment, asset and manifest checks. It keeps the R351 certificate, Android application ID and Software updates menu. The version code increased from 372 to 373. Release feed and installer tests ran offline.
+
+R352 was tested with desktop renderers and simulated Android inputs. A physical Thor test is still needed for dual displays, AYN firmware, volume haptics, live installation, and frame pacing at 120 Hz.
 
 APK SHA-256
 
-    5cb8db022b64ee3026fec0c99e034aa3a97ea255a7b54063e0a2e104224a891e
+    81da41ef16b07bea4a8971ad33bfb6024016378730f90a50b90fa65cd06e32e5
 
 Signing certificate SHA-256
 

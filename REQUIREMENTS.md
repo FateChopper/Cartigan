@@ -1,16 +1,20 @@
 # Cartigan · AYN Thor release checklist
 
-**0.0.2 Alpha · R351 · December 20, 2026** · Next milestone **R1000 final alpha**
+**0.0.3 Alpha · R352 · December 20, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
-| Software changes and earlier checks | 25 | 0 |
+| Software changes and earlier checks | 26 | 0 |
 | Device, service and release acceptance | 0 | 52 |
-| All checklist items | 25 | 52 |
+| All checklist items | 26 | 52 |
 
-R351 is a build number. The checks below separate software tests from physical performance, real accounts, downloads on the Thor and live update verification.
+R352 is a build number. The checks below separate software tests from physical performance, real accounts, downloads on the Thor and live update verification.
 
 [View the complete revision index](#revision-index) · [Check the current release](#9-current-release-acceptance)
+
+## R352 · Software changes
+
+- [x] **R352 · Quick panel.** The Quick panel now reserves space for each icon and highlights the selected control on older WebViews. A compact layout keeps both the title and status inside each row. Press Left from any control on the wide Quick panel. Return with Right, A or Start. Switching between Connections, Console and Library through the side menu restores the row in each group until you close Quick. L and R still switch groups at the same row.
 
 ## R351 · Software changes
 
@@ -108,7 +112,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 ## 5. Controls, motion and sound
 
 - [ ] **Thor controls · Partial.** Compare every overlay and prompt to the physical Thor. Test printed face buttons, both sticks and clicks, D-pad, triggers, shoulders, Start, Select, Home, Back, AYN and volume in each controller mode. Verify calibration, remaps, fallback mapping and restoration. Compare touch and controller navigation through the same menus.
-- [ ] **AYN and Quick · Firmware-dependent.** Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters.
+- [ ] **AYN and Quick · Firmware-dependent.** Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters. On the Thor, highlight Do Not Disturb and press Left, then Right. Verify focus returns to Do Not Disturb. Check again after visiting Console and Library through the side menu.
 - [ ] **Keyboard · Partial.** Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan. Leave both keyboards open for 30 seconds before typing. Swap screens midway through an edit in Cartigan and verify the cursor.
 - [ ] **Volume rocker · Partial.** Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled. Hold each volume direction for two seconds. Check that the last release stops immediately and the meter settles without a second step.
 - [ ] **Boot and launch · Present.** Compare the built-in openings, Shuffle, Off, skip and reduced motion. Check paired-screen synchronization and return without replaying boot. Test the cartridge approaching the correct hinge, lining up, contacting the slot, seating and disappearing once. A failed or interrupted launch must release controls and avoid duplicate dispatch.
@@ -166,6 +170,7 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
+| R352 | Quick remembers the last control in each group. Older WebViews now show the icons, spacing and selected row.
 | R351 | Keep keyboards open, add a left-side AYN menu, shorten page transitions and animate held volume changes. |
 | R350 | Music · Harbor Lights and Bamboo Rain have new melodies and arrangements. Listen on the Thor to check the mix against navigation sounds. |
 | R349 | GitHub updates · The updater checks public releases and inspects the downloaded APK before handing installation to Android for confirmation. The live release path still needs testing. |
