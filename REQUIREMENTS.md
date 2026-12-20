@@ -1,16 +1,22 @@
 # Cartigan · AYN Thor release checklist
 
-**0.0.1 Alpha · R350 · December 20, 2026** · Next milestone **R1000 final alpha**
+**0.0.2 Alpha · R351 · December 20, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
-| Software changes and earlier checks | 22 | 0 |
+| Software changes and earlier checks | 25 | 0 |
 | Device, service and release acceptance | 0 | 52 |
-| All checklist items | 22 | 52 |
+| All checklist items | 25 | 52 |
 
-R350 is the revision number. It does not measure the percentage of work complete. The six implementation entries below describe changes in the source. Physical performance, real account access, GitHub publication and a successful live update each require separate evidence.
+R351 is a build number. The checks below separate software tests from physical performance, real accounts, downloads on the Thor and live update verification.
 
 [View the complete revision index](#revision-index) · [Check the current release](#9-current-release-acceptance)
+
+## R351 · Software changes
+
+- [x] **R351 · Keyboard.** The Android keyboard stays available after an editor restart. In Cartigan, the keyboard preserves the draft and cursor through a screen swap. An Android 10 crash before the first keystroke is fixed.
+- [x] **R351 · AYN menu and motion.** Press Left on a control to reach the side menu. Use the D-pad to browse and A to select. L and R switch pages. Switches keep focus while changing in place. Folder pages settle sooner, even with 30 cards.
+- [x] **R351 · Volume.** Hold either end of the rocker to keep adjusting. The animated meter shows a short wave for each change and respects reduced motion. Releasing the key ends the repeat.
 
 ## R345–R350 · Software changes
 
@@ -102,9 +108,9 @@ The checks below stay open until their full acceptance conditions have evidence.
 ## 5. Controls, motion and sound
 
 - [ ] **Thor controls · Partial.** Compare every overlay and prompt to the physical Thor. Test printed face buttons, both sticks and clicks, D-pad, triggers, shoulders, Start, Select, Home, Back, AYN and volume in each controller mode. Verify calibration, remaps, fallback mapping and restoration. Compare touch and controller navigation through the same menus.
-- [ ] **AYN and Quick · Firmware-dependent.** Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button.
-- [ ] **Keyboard · Partial.** Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan.
-- [ ] **Volume rocker · Partial.** Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled.
+- [ ] **AYN and Quick · Firmware-dependent.** Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters.
+- [ ] **Keyboard · Partial.** Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan. Leave both keyboards open for 30 seconds before typing. Swap screens midway through an edit in Cartigan and verify the cursor.
+- [ ] **Volume rocker · Partial.** Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled. Hold each volume direction for two seconds. Check that the last release stops immediately and the meter settles without a second step.
 - [ ] **Boot and launch · Present.** Compare the built-in openings, Shuffle, Off, skip and reduced motion. Check paired-screen synchronization and return without replaying boot. Test the cartridge approaching the correct hinge, lining up, contacting the slot, seating and disappearing once. A failed or interrupted launch must release controls and avoid duplicate dispatch.
 - [ ] **Music, sound effects and haptics · Software checks only.** Audition original theme music, folder cues, quick actions, keyboard, volume, boot and insertion. Check distinct, restrained feedback for movement, selection, cancellation and limits. Verify independent mute and intensity, track changes, loop seams, interruption, no background leakage into games and smooth return. Compare speaker and headphone output on the Thor.
 - [ ] **DSP · Partial.** Check Cartigan audio and compatible external player sessions separately on speakers, wired, USB, Bluetooth and HDMI. Test saved output mixes, bypass, competing effects, route changes, clipping and latency. Some players never expose a compatible session.
@@ -160,6 +166,7 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
+| R351 | Keep keyboards open, add a left-side AYN menu, shorten page transitions and animate held volume changes. |
 | R350 | Music · Harbor Lights and Bamboo Rain have new melodies and arrangements. Listen on the Thor to check the mix against navigation sounds. |
 | R349 | GitHub updates · The updater checks public releases and inspects the downloaded APK before handing installation to Android for confirmation. The live release path still needs testing. |
 | R348 | Both displays · Cartigan requests 120 Hz on each display that advertises support, including existing overclocked modes. The display report helps check the result. The native companion uses display timing for a slow 18-second turn with a gentle float and bank. |

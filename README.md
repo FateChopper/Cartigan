@@ -1,8 +1,14 @@
 # Cartigan for AYN Thor
 
-**0.0.1 Alpha · R350** &nbsp; [Download the APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.1/Cartigan-0.0.1-Alpha-R350.apk) · [Release notes](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.1) · [Checklist](REQUIREMENTS.md)
+**0.0.2 Alpha · R351** &nbsp; [Download the APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.2/Cartigan-0.0.2-Alpha-R351.apk) · [Release notes](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.2) · [Checklist](REQUIREMENTS.md)
 
 Cartigan is an Android launcher for the two screens of the AYN Thor. Browse system folders and animated cartridges on the touch screen while the upper display shows your selection. Turn off wallpaper motion independently, or listen to the new Harbor Lights and Bamboo Rain arrangements.
+
+[Try the dual-screen demo](https://fatechopper.github.io/Cartigan/play.html) · [Open the interactive checklist](https://fatechopper.github.io/Cartigan/checklist.html)
+
+## Changes in 0.0.2
+
+The Android keyboard stays open on Android 10. The AYN panel has a new left-side menu, quicker page changes and direct access to Home, Settings and Sleep on landscape displays. Hold the volume rocker to see the meter ripple as the level changes.
 
 ## Try it
 
@@ -15,7 +21,7 @@ Cartigan requests up to 120 Hz on each panel when Android offers that mode. Chec
 
 ## Build locally
 
-Unpack [the source archive](https://github.com/FateChopper/Cartigan/releases/download/v0.0.1/Cartigan-0.0.1-Source.zip) in an empty directory. Use a Linux shell, JDK 17, Android SDK platform 35 and Build Tools 35.0.0, Python 3, Node.js and npm. Set JAVA_HOME and ANDROID_HOME, then run from the project root.
+Unpack [the source archive](https://github.com/FateChopper/Cartigan/releases/download/v0.0.2/Cartigan-0.0.2-Source.zip) in an empty directory. Use a Linux shell, JDK 17, Android SDK platform 35 and Build Tools 35.0.0, Python 3, Node.js and npm. Set JAVA_HOME and ANDROID_HOME, then run from the project root.
 
 ```sh
 npm ci --prefix tools
