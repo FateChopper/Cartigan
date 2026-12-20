@@ -1,12 +1,12 @@
 # R355 verification · December 20, 2026
 
-**Cartigan Test 0.0.4 Alpha** is a reconstruction from the saved R354 source. Previous Review build results are historical. No physical Thor, Android emulator, live provider, real Peanuts launch or 120 Hz performance result is established here.
+**Cartigan 0.0.4 Alpha** is a reconstruction from the saved R354 source. Previous Review build results are historical. No physical Thor, Android emulator, live provider, real Peanuts launch or 120 Hz performance result is established here.
 
 ## Local checks
 
 The [checklist](checklist.html) retains all 98 earlier task IDs and adds 15 open items. A Node test using a simulated page checked the counts against REQUIREMENTS.md, exercised the latest, open and Thor filters, selected R355, exported a backup and imported 98 earlier records without changing new rows. The previous 46 checkmarks document earlier work.
 
-The Playwright checklist test also checks phone width, note editing, reload and migration. It could not launch in this workspace because the Chromium executable behind its wrapper was missing. Run it on a machine with Python Playwright and Chromium. Set `CHROME` to a working executable. The Android checks require the SDK and JDK in [Build locally](README.md#build-locally).
+The Playwright checklist test also checks phone width, note editing, reload and migration. It could not launch in this workspace because the Chromium executable behind its wrapper was missing. Run it on a machine with Python Playwright and Chromium. Set `CHROME` to a working executable. The Android checks require the SDK and JDK in [Check the update](README.md#check-the-update).
 
 ```sh
 python3 tests/checklist.py

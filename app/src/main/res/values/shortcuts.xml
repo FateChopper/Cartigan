@@ -1,8 +1,8 @@
 <resources>
-    <string name="apps_title">Cartigan Apps</string>
+    <string name="apps_title">Cartigan Alpha Apps</string>
     <string name="open_apps">Open apps</string>
     <string name="open_apps_long">Open Android apps</string>
-    <string name="games_title">Cartigan Games</string>
+    <string name="games_title">Cartigan Alpha Games</string>
     <string name="browse_games">Browse games</string>
     <string name="browse_games_long">Browse saved games</string>
     <string name="startup_mode">Startup mode</string>

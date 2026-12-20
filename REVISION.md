@@ -1,12 +1,12 @@
 # Cartigan 0.0.4 Alpha · Browser controls and game notes
 
-AYN Thor · Cartigan Test R355 · Android 10 or later · December 20, 2026
+AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026
 
-This combined test build was reconstructed from R354. **Keep your existing Cartigan app installed.** Cartigan Test uses separate private storage and has automatic updates disabled. The original signing keys were unavailable. For SD testing, choose a separate profile folder.
+**Keep Alpha 0.0.3 installed.** This candidate restores the Alpha package and update channel. The release build must pass the R352 signing check before distribution. Cartigan Test and Review are separate installations with their own data.
 
 ## While playing
 
-- **Game notes** are available through Quick on the lower screen when a game uses the upper screen. Use the touch keyboard to add a note and tick it off when done. Each game and profile gets up to 32 entries. Android saves the notes in private app storage. Clearing app data or uninstalling Cartigan Test deletes them. An SD profile backup does not include them.
+- **Game notes** are available through Quick on the lower screen when a game uses the upper screen. Use the touch keyboard to add a note and tick it off when done. Each game and profile gets up to 32 entries. Android saves the notes in private app storage. Clearing app data or uninstalling Cartigan deletes them. An SD profile backup does not include them.
 - **Start in OLED black** is in Companion style. Use it when you want a black lower display during a game. Tap to wake it. The screen remains powered.
 - **Turn cartridge** appears in game details on paired displays. Press X or tap the action to inspect the reverse. Repeat to see the label.
 

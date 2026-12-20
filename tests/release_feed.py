@@ -1,4 +1,8 @@
-"""Run the real release client offline. Set ORG_JSON_JAR to org.json:json:20250517."""
+"""Run the real release client offline with ORG_JSON_JAR (org.json:json:20250517).
+
+Set R352_RELEASE_FEED to ReleaseFeed.java from the published v0.0.3 source
+archive to exercise the same upgrade against the installed alpha client.
+"""
 from pathlib import Path
 import os
 import subprocess
@@ -9,7 +13,7 @@ jar = Path(os.getenv('ORG_JSON_JAR', Path(os.environ.get('ANDROID_HOME', '.')) /
 if not jar.is_file():
     raise SystemExit('Set ORG_JSON_JAR to the local org.json:json:20250517 JAR')
 
-test = r'''
+shared = r'''
 package dev.thor.home;
 import java.io.*;
 import java.net.*;
@@ -84,10 +88,43 @@ public class Check {
     }
     static void invalid(Object entry) throws IOException {
         add(API, 200, "["+entry+"]");
-        rejects(() -> ReleaseFeed.latest(ReleaseFeed.Channel.ALPHA));
+        rejects(Check::latestAlpha);
     }
     static JSONObject withAsset(JSONObject asset) {
         return info().put("assets", new JSONArray().put(asset));
+    }
+
+    static ReleaseFeed latestAlpha() throws IOException {
+        return ALPHA_LOOKUP;
+    }
+    static JSONObject apk(String tag, String name) {
+        return asset().put("name", name).put("browser_download_url",
+            "https://github.com/FateChopper/Cartigan/releases/download/" + tag + "/" + name);
+    }
+    static void upgradeTo004() throws IOException {
+        String tag = "v0.0.4";
+        String name = "Cartigan-0.0.4-Alpha-R355.apk";
+        String url = "https://github.com/FateChopper/Cartigan/releases/download/v0.0.4/" + name;
+        JSONObject previous = withAsset(apk("v0.0.3", "Cartigan-0.0.3-Alpha-R352.apk"))
+            .put("tag_name", "v0.0.3");
+        JSONArray assets = new JSONArray().put(new JSONObject().put("name", "Cartigan-0.0.4-Source.zip"));
+        for (String other : List.of("Cartigan-R355-Test.apk", "Cartigan-0.0.4-Test-R355.apk",
+                                    "Cartigan-0.0.4-Review-R355.apk")) {
+            // A test or review build cannot pass even under the correct alpha tag.
+            invalid(withAsset(apk(tag, other)).put("tag_name", tag));
+            invalid(withAsset(apk(tag, other).put("name", name)).put("tag_name", tag));
+            assets.put(apk(tag, other));
+        }
+        JSONObject current = info().put("tag_name", tag).put("assets", assets.put(apk(tag, name)));
+        for (boolean newestFirst : new boolean[]{true, false}) {
+            add(API, 200, new JSONArray().put(newestFirst ? current : previous)
+                .put(newestFirst ? previous : current).toString());
+            ReleaseFeed upgrade = latestAlpha();
+            assert upgrade != null && upgrade.revision == 355 && upgrade.tag.equals(tag);
+            assert upgrade.url.equals(url) && upgrade.digest.equals(DIGEST) && upgrade.size == 3;
+        }
+        assert replies.isEmpty() && opened == disconnected;
+        System.out.println("PASS v0.0.3 to v0.0.4 alpha, exact R355 APK, Test and Review excluded");
     }
 
     public static void main(String[] args) throws Exception {
@@ -97,6 +134,10 @@ public class Check {
                 return new Mock(url);
             }
         });
+        upgradeTo004();
+'''
+
+current_tests = r'''
         var review = ReleaseFeed.Channel.forPackage("dev.thor.cartiganreview353");
         var alpha = ReleaseFeed.Channel.forPackage("dev.thor.cartiganpreview316");
         assert review == ReleaseFeed.Channel.REVIEW && alpha == ReleaseFeed.Channel.ALPHA;
@@ -190,10 +231,19 @@ public class Check {
     }
 }
 '''
-with tempfile.TemporaryDirectory() as temp:
-    check = Path(temp) / "Check.java"
-    check.write_text(test)
-    subprocess.run(["javac", "--release", "17", "-cp", str(jar.resolve()), "-d", temp,
-                    str(src), str(check)], check=True)
-    subprocess.run(["java", "-ea", "-cp", os.pathsep.join([temp, str(jar.resolve())]),
-                    "dev.thor.home.Check"], cwd=temp, check=True)
+
+def run(source, lookup, extra_tests):
+    with tempfile.TemporaryDirectory() as temp:
+        check = Path(temp) / "Check.java"
+        check.write_text(shared.replace("ALPHA_LOOKUP", lookup) + extra_tests)
+        subprocess.run(["javac", "--release", "17", "-cp", str(jar.resolve()), "-d", temp,
+                        str(source), str(check)], check=True)
+        subprocess.run(["java", "-ea", "-cp", os.pathsep.join([temp, str(jar.resolve())]),
+                        "dev.thor.home.Check"], cwd=temp, check=True)
+
+
+if "R352_RELEASE_FEED" in os.environ:
+    print("Testing installed R352 release client", flush=True)
+    run(Path(os.environ["R352_RELEASE_FEED"]), "ReleaseFeed.latest()", "    }\n}\n")
+print("Testing current release client", flush=True)
+run(src, "ReleaseFeed.latest(ReleaseFeed.Channel.ALPHA)", current_tests)

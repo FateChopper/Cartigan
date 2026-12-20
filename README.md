@@ -1,12 +1,12 @@
 # Cartigan for AYN Thor
 
-**0.0.4 Alpha · R355 · Cartigan Test**
+**Alpha 0.0.4 · R355 · In-place update candidate**
 
 [What changed](REVISION.md) · [Interactive checklist](checklist.html) · [Requirements](REQUIREMENTS.md) · [Test plan](QA.md) · [Release checks](REVIEW.md)
 
-Cartigan is an Android launcher for the two screens of the AYN Thor. This reconstructed test build combines R354’s browser touchpad, upper-screen AYN shortcut, keyboard and volume changes with R355’s game notes, OLED black option, reversible cartridges, Peanuts Native links and artwork controls. The next iteration is reserved for 0.0.5.
+Cartigan is an Android launcher for the two screens of the AYN Thor. This candidate combines R354’s browser touchpad, upper-screen AYN shortcut, keyboard and volume changes with R355’s game notes, OLED black option, reversible cartridges, Peanuts Native links and artwork controls. The next iteration is reserved for 0.0.5.
 
-**Keep your installed Alpha or Review app.** Cartigan Test uses its own Android package and storage. The original signing keys were unavailable for this rebuild. Cartigan Test cannot update [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) or Review R353 and R354. It has no automatic update channel. If you use SD storage, select a separate test folder. No games, emulators or account credentials are included.
+**Keep [Alpha 0.0.3](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) installed.** The separate Test and Review downloads use different app storage. This branch restores the original Alpha identity. An installable update still requires the original signing key. If Android offers to install a separate app, cancel and keep your current app and data.
 
 ## Try it
 
@@ -17,17 +17,28 @@ Cartigan is an Android launcher for the two screens of the AYN Thor. This recons
 
 Open the checklist in a browser and select **Review latest** for R355 checks or **Thor tests first** for the hardware checks. Import an earlier checklist backup to retain notes. The standalone HTML demo uses simulated data.
 
-## Build locally
+## Check the update
 
-Use Linux, JDK 17, Android SDK platform 35 and Build Tools 35.0.0, Python 3, Node.js and npm. Set `JAVA_HOME` and `ANDROID_HOME`. From the source directory, run
+Use Linux, JDK 17, Android SDK platform 35 with Build Tools 35.0.0, Python 3.9+, Node.js and npm. Set JAVA_HOME and ANDROID_HOME.
 
 ```sh
 npm ci --prefix tools
-python3 tools/export.py
-bash tools/build-debug.sh
+bash tools/verify-preview.sh
 ```
 
-The script creates a local test key on its first run. It writes `build/Cartigan-R355-Test.apk`. The two offline previews are in `build/web/`. Keep the signing key private. A fresh test certificate cannot replace a previously installed test app signed with another key.
+This checks the signed R352 APK from GitHub, compiles Alpha and inspects the package, version, services, updater and assets. It discards the unsigned candidate. No private key is needed. The standalone HTML previews stay in build/web.
+
+## Sign on the original build computer
+
+Only the owner of the R352 keystore can produce an installable update. Keep that file on the original computer. The default is build/preview.keystore. For a separate checkout, set CARTIGAN_ALPHA_KEY to its existing local path. The previous CARTIGAN_TEST_KEY setting also works. The release tool checks the public certificate before building and verifies the signed APK again before saving it.
+
+```sh
+bash tools/release.sh
+```
+
+For an offline check, pass `--previous /path/to/Cartigan-0.0.3-Alpha-R352.apk`. For later versions pass the latest signed Alpha APK. A missing or different key stops the build. Never upload a keystore or a password.
+
+For R355, verify the update over R352 without uninstalling. Check retained settings, ROM access, profiles and notes on the handheld. The updater expects a published GitHub prerelease tagged `v0.0.4` with one Alpha APK named `Cartigan-0.0.4-Alpha-R355.apk` from build/release. GitHub must supply the SHA-256 asset digest. Test and Review APKs are incompatible.
 
 ## License
 

@@ -1,43 +1,63 @@
 #!/usr/bin/env python3
-"""Build the current revision under an independent Android application ID.
-
-Run python3 tools/build-preview.py from a Cartigan source distribution using the
-same JDK 17 and Android SDK 35 environment as tools/build-debug.sh. A local test
-key in build/ is generated on the first build unless CARTIGAN_TEST_KEY is set.
-Pass --review to build a separate Cartigan Review app with its own update channel
-and the local Review key. It cannot upgrade the published alpha.
-No package or label substitutions are made in the original source tree.
-"""
+"""Build an in-place Cartigan Alpha update, or check its unsigned contents in CI."""
+import argparse
+from hashlib import sha256
 import os
-import sys
 from pathlib import Path
 import re
 import runpy
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'build'
 TOOLS = ROOT / 'tools'
 CHECK = runpy.run_path(str(ROOT / 'tests/apk_verify.py'))
 CONFIG = CHECK['project_settings'](ROOT)
-TEST_ID = CONFIG['applicationId']
 REV = int(CONFIG['versionCode']) - 21
-# R316 and R317 share the same test signing certificate. Keep the installed
-# profile across upgrades on this signing line. New keys need a separate ID.
-REVIEW = '--review' in sys.argv
-APP_ID = 'dev.thor.cartiganreview353' if REVIEW else 'dev.thor.cartiganpreview316'
-TITLE = 'Cartigan Review' if REVIEW else 'Cartigan Alpha'
+APP_ID = 'dev.thor.cartiganpreview316'
+CERT = '0c38c9592c98b973afaea4babbc863aaa6e967c7987e3c4e8c76810bcd3bf18d'
+BASE_SHA = '81da41ef16b07bea4a8971ad33bfb6024016378730f90a50b90fa65cd06e32e5'
+BASE_URL = ('https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/'
+            'Cartigan-0.0.3-Alpha-R352.apk')
+require = CHECK['require']
 
 
-def patch(file, replacements):
-    text = file.read_text(encoding='utf-8')
-    for old, new in replacements.items():
-        if old not in text:
-            raise ValueError(f'{file.name} is missing {old!r}')
-        text = text.replace(old, new)
-    file.write_text(text, encoding='utf-8')
+def metadata(apk):
+    badging = CHECK['output']('aapt2', 'dump', 'badging', apk)
+    line = next(s for s in badging.splitlines() if s.startswith('package: '))
+    fields = dict(re.findall(r"(\w+)='([^']*)'", line))
+    return fields['name'], int(fields['versionCode']), fields['versionName']
+
+
+def require_alpha(cert):
+    require(cert == CERT, 'Signing certificate does not match Cartigan Alpha R352.')
+
+
+def check_upgrade(old, new):
+    require(old[0] == new[0] == APP_ID, 'Both packages must use the original Alpha ID.')
+    require(373 <= old[1] < new[1], 'Version code must increase from an official Alpha.')
+    for _, _, version in (old, new):
+        require(re.fullmatch(r'\d+\.\d+\.\d+-alpha', version), 'Unexpected release channel.')
+    require(new[1] != 376 or new[2] == '0.0.4-alpha', 'R355 must be Alpha 0.0.4.')
+
+
+def baseline(previous, tmp):
+    if previous is None:
+        previous = tmp / 'R352.apk'
+        with urlopen(BASE_URL, timeout=45) as response:
+            previous.write_bytes(response.read((32 << 20) + 1))
+    require(previous.stat().st_size <= 32 << 20, 'Oversized baseline APK.')
+    require(CHECK['signer']('apksigner', previous) == CERT, 'Previous APK is not signed by Alpha.')
+    old = metadata(previous)
+    if old[1] == 373 or REV == 355:
+        require(sha256(previous.read_bytes()).hexdigest() == BASE_SHA, 'Expected the published R352 APK.')
+        require(old == (APP_ID, 373, '0.0.3-alpha'), 'Unexpected R352 metadata.')
+    print('Verified previous Alpha', *old, flush=True)
+    return old
 
 
 def stage(tmp):
@@ -46,67 +66,83 @@ def stage(tmp):
     builder = tmp / 'tools/build-debug.sh'
     builder.parent.mkdir()
     shutil.copy2(TOOLS / builder.name, builder)
-    patch(builder, {TEST_ID: APP_ID, 'Cartigan Test': TITLE})
-    patch(src / 'AndroidManifest.xml', {TEST_ID: APP_ID, 'Cartigan Test': TITLE})
-    patch(src / 'res/xml/shortcuts.xml', {TEST_ID: APP_ID})
-    # Keep the original launcher excluded as an emulator and exclude this variant too.
-    patch(src / 'assets/routes.js', {
-        f"id==='{TEST_ID}'": f"id==='{TEST_ID}'||id==='{APP_ID}'",
-        f"'dev.thor.home','{TEST_ID}'": f"'dev.thor.home','{TEST_ID}','{APP_ID}'",
-    })
-    # Distinguish each optional service from its existing R238 counterpart.
-    labels = re.compile(r'Cartigan(?=\s+(?:keyboard|·\s+AYN|notifications|Apps|Games)\b)')
-    for file in src.rglob('*'):
-        if file.suffix in ('.xml', '.java', '.js'):
-            text = file.read_text(encoding='utf-8')
-            updated = labels.sub(TITLE, text)
-            if updated != text:
-                file.write_text(updated, encoding='utf-8')
     subprocess.run(['node', TOOLS / 'prepare-web.cjs', src / 'assets'], check=True)
-    return src, builder
+    subprocess.run(['bash', builder, '--unsigned'], cwd=tmp, check=True)
+    return src, tmp / 'build/unsigned.apk'
 
 
-def verify(src, apk):
-    cfg = dict(CONFIG, applicationId=APP_ID)
-    CHECK['check_archive'](src, apk, cfg)
-    CHECK['check_manifest']('aapt2', apk, src, cfg)
+def verify(src, apk, old, signed):
+    CHECK['check_archive'](src, apk, CONFIG)
+    CHECK['check_manifest']('aapt2', apk, src, CONFIG)
     CHECK['output']('zipalign', '-c', '-P', '16', '4', apk)
-    print('Verified signing certificate SHA-256', CHECK['signer']('apksigner', apk))
     manifest = CHECK['output']('aapt2', 'dump', 'xmltree', '--file', 'AndroidManifest.xml', apk)
-    shortcut = CHECK['output']('aapt2', 'dump', 'xmltree', '--file', 'res/xml/shortcuts.xml', apk)
-    if TEST_ID in manifest + shortcut or f'"{TITLE}"' not in manifest:
-        raise ValueError('Preview labels or package substitutions incomplete')
-    for suffix in ['apps', 'games', 'startup', 'remote']:
-        if f'"{APP_ID}.{suffix}"' not in manifest:
-            raise ValueError(f'Missing task affinity for {suffix}')
-    for service in ['AynKeyService', 'CartiganIme', 'Inbox']:
-        if f'"dev.thor.home.{service}"' not in manifest:
-            raise ValueError(f'Missing service {service}')
+    require('dev.thor.cartigantest' not in manifest, 'Test identity in Alpha manifest.')
+    for label in ['Cartigan Alpha', 'android.permission.REQUEST_INSTALL_PACKAGES',
+                  *[APP_ID + '.' + suffix for suffix in ('apps', 'games', 'startup', 'remote', 'update')],
+                  *['dev.thor.home.' + name for name in ('AynKeyService', 'CartiganIme', 'Inbox', 'UpdateInstaller')]]:
+        require(f'"{label}"' in manifest, f'Missing {label} in compiled manifest.')
+    new = metadata(apk)
+    require(new == (APP_ID, int(CONFIG['versionCode']), CONFIG['versionName']), 'Incorrect release metadata.')
+    check_upgrade(old, new)
+    if signed:
+        require_alpha(CHECK['signer']('apksigner', apk))
+    print('PASS  Alpha package, increasing version, shortcuts, services and update provider.')
+
+
+def check_key(key, alias, env):
+    require(key.is_file(), 'Missing original Alpha keystore. No replacement key will be generated.')
+    cert = subprocess.check_output(['keytool', '-exportcert', '-keystore', key, '-alias', alias,
+                                    '-storepass:env', 'CARTIGAN_STORE_PASS'], env=env, timeout=30)
+    require_alpha(sha256(cert).hexdigest())
 
 
 def main():
-    OUT.mkdir(exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--previous', '--same-signer', type=Path, help='previous published Alpha APK')
+    parser.add_argument('--check-only', action='store_true', help='verify build, discard unsigned output')
+    args = parser.parse_args()
     os.environ['PATH'] = os.pathsep.join([
-        str(Path(os.environ['JAVA_HOME']) / 'bin'),
-        str(Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0'),
+        str(Path(os.environ.get('JAVA_HOME', '/usr')) / 'bin'),
+        str(Path(os.environ.get('ANDROID_HOME', os.environ.get('ANDROID_SDK_ROOT', ''))) / 'build-tools/35.0.0'),
         os.environ['PATH'],
     ])
-    if REVIEW:
-        key = (OUT / 'review.keystore').resolve()
-    else:
-        key = Path(os.environ.get('CARTIGAN_TEST_KEY', OUT / 'preview.keystore')).resolve()
-    os.environ['CARTIGAN_TEST_KEY'] = str(key)
+    key = Path(os.environ.pop('CARTIGAN_ALPHA_KEY', '') or os.environ.pop('CARTIGAN_TEST_KEY', '')
+               or OUT / 'preview.keystore').resolve()
+    alias = os.environ.pop('CARTIGAN_KEY_ALIAS', 'androiddebugkey')
+    # Preserve compatibility with the original preview builder's local keystore.
+    password = os.environ.pop('CARTIGAN_STORE_PASS', 'android')
+    key_password = os.environ.pop('CARTIGAN_KEY_PASS', password)
+    if not args.check_only:
+        env = dict(os.environ, CARTIGAN_STORE_PASS=password, CARTIGAN_KEY_PASS=key_password)
+        check_key(key, alias, env)
+    if 'ANDROID_HOME' not in os.environ and 'ANDROID_SDK_ROOT' in os.environ:
+        os.environ['ANDROID_HOME'] = os.environ['ANDROID_SDK_ROOT']
+    if 'JAVA_HOME' not in os.environ and shutil.which('javac'):
+        os.environ['JAVA_HOME'] = str(Path(shutil.which('javac')).resolve().parents[1])
+    OUT.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=OUT) as folder:
         tmp = Path(folder)
-        src, builder = stage(tmp)
-        subprocess.run(['bash', builder], cwd=tmp, check=True)
-        apk = tmp / f'build/Cartigan-R{REV}-Test.apk'
-        verify(src, apk)
-        kind = 'Review' if REVIEW else 'Preview'
-        target = OUT / f'Cartigan-R{REV}-{kind}.apk'
-        apk.replace(target)
-        print('Verified side-by-side Android app', target)
+        old = baseline(args.previous, tmp)
+        src, unsigned = stage(tmp)
+        verify(src, unsigned, old, False)
+        if args.check_only:
+            print('Unsigned build checked and discarded. Signing and device installation remain unverified.')
+            return
+        version = CONFIG['versionName'].removesuffix('-alpha')
+        signed = tmp / f'Cartigan-{version}-Alpha-R{REV}.apk'
+        subprocess.run(['apksigner', 'sign', '--ks', key, '--ks-key-alias', alias,
+                        '--ks-pass', 'env:CARTIGAN_STORE_PASS', '--key-pass', 'env:CARTIGAN_KEY_PASS',
+                        '--out', signed, unsigned], env=env, check=True)
+        verify(src, signed, old, True)
+        target = OUT / 'release' / signed.name
+        target.parent.mkdir(exist_ok=True)
+        signed.replace(target)
+        print('Verified signed Alpha update', target)
+        print('SHA-256', sha256(target.read_bytes()).hexdigest())
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f'Alpha build stopped. {error}')

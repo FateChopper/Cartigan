@@ -16,7 +16,7 @@ def require(ok, message):
 
 def review(page, grid, rev):
     rev = int(str(rev).lstrip('Rr'))
-    patch = rev - 349 - int(rev >= 354)
+    patch = rev - 349 if rev < 353 else max(4, rev - 351)
     version, code = (f'0.0.{patch}-alpha' if rev >= 350 else f'{rev}.0-test-r{rev}'), rev + 21
     main = ROOT / 'app/src/main'
     java = main / 'java/dev/thor/home'
@@ -24,13 +24,13 @@ def review(page, grid, rev):
     builder = (ROOT / 'tools/build-debug.sh').read_text()
     config = dict(re.findall(r"""^\s*(versionCode|versionName|namespace|applicationId|minSdk|targetSdk|compileSdk)\s+['"]?([\w.-]+)""",gradle, re.M))
     expected = dict(versionCode=str(code), versionName=version, namespace='dev.thor.home',
-                    applicationId='dev.thor.cartigantest', minSdk='29', targetSdk='35', compileSdk='35')
+                    applicationId='dev.thor.cartiganpreview316', minSdk='29', targetSdk='35', compileSdk='35')
     require(config == expected, f'Gradle mismatch {config} vs {expected}')
-    for token in [f'--version-code {code} ', f'--version-name {version} ', f'Cartigan-R{rev}-Test.apk',
-                  '--rename-manifest-package dev.thor.cartigantest ', '--min-sdk-version 29 ', '--target-sdk-version 35 ']:
+    for token in [f'--version-code {code} ', f'--version-name {version} ',
+                  '--rename-manifest-package dev.thor.cartiganpreview316 ', '--min-sdk-version 29 ', '--target-sdk-version 35 ']:
         require(token in builder, f'missing build flag or name {token}')
     require(f'Cartigan • R{rev} ' in (main/'assets/index.html').read_text(), 'embedded HTML version mismatch')
-    require(f'Cartigan-R{rev}-Test' in (ROOT/'.github/workflows/android.yml').read_text(), 'CI version mismatch')
+    require(f'Cartigan-R{rev}-Alpha' in (ROOT/'.github/workflows/android.yml').read_text(), 'CI version mismatch')
     manifest = ET.parse(main/'AndroidManifest.xml')
     app = manifest.find('application')
     require(app.get(A+'usesCleartextTraffic') == app.get(A+'allowBackup') == 'false', 'application flags')

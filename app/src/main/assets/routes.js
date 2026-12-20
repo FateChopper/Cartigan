@@ -170,7 +170,7 @@ window.Routes = (() => {
         const selectedCore=isRetro?(core||cores.get(system)?.[0]||'')
           .replace(/_libretro(?:_android)?(?:\.so)?$/i,''):'';
         let issue='';
-        if(pkg&&(!packagePattern.test(pkg)||id==='dev.thor.cartigantest'||id==='dev.thor.home'))issue='Invalid package';
+        if(pkg&&(!packagePattern.test(pkg)||id==='dev.thor.cartigantest'||id==='dev.thor.cartiganpreview316'||id==='dev.thor.home'))issue='Invalid package';
         else if(wrongFormat(system,id))issue='Incompatible launcher';
         else if(isRetro&&!corePattern.test(selectedCore))issue='Choose a core';
         else if(visible&&!id)issue='No auto match';
@@ -393,7 +393,7 @@ window.Routes = (() => {
           if(owner!==profile()||!checkPick(draft.pick))return;
           const id=version(draft.pkg);
           if(wrongFormat(system,id))return say(routeHint);
-          if(draft.pkg&&(!packagePattern.test(draft.pkg)||id==='dev.thor.home'||id==='dev.thor.cartigantest'))
+          if(draft.pkg&&(!packagePattern.test(draft.pkg)||id==='dev.thor.home'||id==='dev.thor.cartigantest'||id==='dev.thor.cartiganpreview316'))
             return say('Choose a valid emulator package');
           if(retro.includes(id)&&!corePattern.test(draft.core||cores.get(system)?.[0]||''))
             return say('Choose a RetroArch core first');
@@ -444,7 +444,7 @@ window.Routes = (() => {
       }
       const available=app=>app.system==='Android'&&app.id===app.uri&&!app.id.includes('/')&&
         packagePattern.test(app.id)&&!wrongFormat(system,app.id)&&
-        !['dev.thor.home','dev.thor.cartigantest'].includes(app.id);
+        !['dev.thor.home','dev.thor.cartigantest','dev.thor.cartiganpreview316'].includes(app.id);
       if(native&&apps().some(available)){
         const action=draft?'Review your choice before continuing.':
           title?'Saves for this game.':'Sets the '+platform(system)+' default.';
@@ -455,7 +455,7 @@ window.Routes = (() => {
         },action),'Search or browse']);
       }
       rows.push(['Custom package or activity',i=>field('Android package',current.pkg,value=>{
-        if(!packagePattern.test(value)||['dev.thor.home','dev.thor.cartigantest'].includes(version(value)))return say('Enter a package such as com.example.player or com.example.player/.Main');
+        if(!packagePattern.test(value)||['dev.thor.home','dev.thor.cartigantest','dev.thor.cartiganpreview316'].includes(version(value)))return say('Enter a package such as com.example.player or com.example.player/.Main');
         // A typed RetroArch package needs the same core selection as a detected app.
         if(retro.includes(version(value)))return pickCore(value,i);
         update({pkg:value,core:''},i);

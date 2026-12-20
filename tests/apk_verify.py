@@ -1,4 +1,4 @@
-"""Read-only checks for Cartigan test APKs, independent of the build script.
+"""Read-only checks for Cartigan Alpha APKs, independent of the build script.
 
 Usage: python3 apk_verify.py PROJECT APK [--require-sdk] [--same-signer OTHER_APK]
 Put Android SDK Build Tools 35 on PATH. Missing SDK checks are reported explicitly.
@@ -33,7 +33,7 @@ def project_settings(project):
         matches = re.findall(rf"""^\s*{key}\s+['"]?([\w.-]+)""", gradle, re.M)
         require(len(matches) == 1, f'Expected a single Gradle {key}')
         fields[key] = matches[0]
-    require(fields['applicationId'] == 'dev.thor.cartigantest', 'Unexpected application ID')
+    require(fields['applicationId'] == 'dev.thor.cartiganpreview316', 'Unexpected application ID')
     require(fields['namespace'] == 'dev.thor.home', 'Unexpected Java namespace')
     return fields
 
@@ -76,7 +76,7 @@ def check_archive(src, apk, config):
             require('assets/' + url in found, f'{page} references missing {url}')
         if page == 'index.html':
             revision = str(int(config['versionCode']) - 21)
-            require(f'R{revision} Test</title>' in markup, 'WebView revision differs from Gradle version')
+            require(f'R{revision} Alpha</title>' in markup, 'WebView revision differs from Gradle version')
     for activity in ('MainActivity', 'BrowserActivity', 'BrowserDeck', 'AynPanel', 'PocketActivity', 'RemoteActivity', 'Inbox'):
         descriptor = f"L{config['namespace'].replace('.', '/')}/{activity};".encode()
         require(any(descriptor in data for data in dex), f'DEX missing {activity}')

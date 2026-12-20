@@ -14,7 +14,7 @@ xml = ElementTree.parse(manifest)
 a = '{http://schemas.android.com/apk/res/android}'
 provider, = [item for item in xml.findall('application/provider')
               if item.get(a + 'name') == 'dev.thor.home.UpdateInstaller']
-assert provider.get(a + 'authorities') == 'dev.thor.cartigantest.update'
+assert provider.get(a + 'authorities') == 'dev.thor.cartiganpreview316.update'
 assert provider.get(a + 'exported') == 'false'
 assert provider.get(a + 'grantUriPermissions') == 'true'
 assert any(p.get(a + 'name') == 'android.permission.REQUEST_INSTALL_PACKAGES'

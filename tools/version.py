@@ -25,7 +25,6 @@ def release_fields(revision):
         "tools/build-debug.sh": [
             (r"(?<=--version-code )\d+", code),
             (r"(?<=--version-name )(?:\d+\.0-test-r\d+|0\.0\.\d+-alpha)", version),
-            (r"(?<=Cartigan-)R\d+(?=-Test\.apk)", label),
         ],
         "app/src/main/assets/index.html": [(r"(?<=<title>Cartigan • )R\d+", label)],
         "tools/dual.py": [
@@ -36,7 +35,7 @@ def release_fields(revision):
             (r"(?<=Make both standalone )R\d+", label),
             (r"(?<=out/\('Cartigan-)R\d+", label),
         ],
-        ".github/workflows/android.yml": [(r"(?<=name: Cartigan-)R\d+(?=-Test)", label)],
+        ".github/workflows/android.yml": [(r"(?<=name: Cartigan-)R\d+(?=-Alpha)", label)],
         "tools/check-preview.py": previews,
         "tests/offline_assets.py": previews,
     }

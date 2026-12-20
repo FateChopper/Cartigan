@@ -1,13 +1,13 @@
-name: Android
+name: Android Alpha update
 on:
   push:
-    branches: [build/cartigan-004-r355]
+    branches: ['build/alpha-*-r*']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  debug:
-    name: Cartigan-R355-Test
+  alpha:
+    name: Cartigan-R355-Alpha checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -27,7 +27,7 @@ jobs:
           node-version: 22
       - name: Check launcher, game controls and native sources
         run: |
-          set -e
+          npm ci --prefix tools
           for suite in audio catalog frontend routes preview peanut_switch cartridge_state notes_preview checklist_state; do
             node "tests/$suite.cjs"
           done
@@ -36,21 +36,23 @@ jobs:
           python3 tests/game_notes.py
           python3 tests/scrape_run.py
           python3 tests/peanut_recents.py
-      - name: Build and inspect isolated Cartigan Test
+      - name: Check upgrade protections and installer handoff
         run: |
-          set -e
-          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
-          bash tools/build-debug.sh
-          python3 tests/apk_verify.py . build/Cartigan-R355-Test.apk --require-sdk
-          python3 tools/export.py
-          mkdir output
-          cp build/Cartigan-R355-Test.apk output/Cartigan-0.0.4-Test-R355.apk
-          cp build/web/Cartigan-R355-Dual.html output/Cartigan-0.0.4-Dual.html
-          cp checklist.html output/Cartigan-0.0.4-Checklist.html
-          cd output
-          sha256sum Cartigan-* > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Cartigan-0.0.4-Test-R355
-          if-no-files-found: error
-          path: output/
+          python3 tests/alpha_upgrade.py
+          python3 tests/update_installer.py
+      - name: Verify R352 signature and compile the unsigned Alpha candidate
+        run: |
+          curl -fsSL --retry 3 https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/Cartigan-0.0.3-Alpha-R352.apk -o "$RUNNER_TEMP/R352.apk"
+          echo "81da41ef16b07bea4a8971ad33bfb6024016378730f90a50b90fa65cd06e32e5  $RUNNER_TEMP/R352.apk" | sha256sum --check
+          bash tools/verify-preview.sh --previous "$RUNNER_TEMP/R352.apk"
+          test -z "$(find build -name '*.apk' -o -name '*.keystore')"
+      - name: Test the R352 and current update clients against the same release feed
+        if: always() && !cancelled()
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/FateChopper/Cartigan/749f9c73260cf805c997517b26f7ddc59bcea108/Cartigan-0.0.3-Source.zip -o "$RUNNER_TEMP/source.zip"
+          test "$(git hash-object "$RUNNER_TEMP/source.zip")" = cab4ed3129f99e7144e6a70dd1224f46069fc953
+          export R352_RELEASE_FEED="$RUNNER_TEMP/ReleaseFeed.java"
+          unzip -p "$RUNNER_TEMP/source.zip" '*ReleaseFeed.java' > "$R352_RELEASE_FEED"
+          export ORG_JSON_JAR="$RUNNER_TEMP/json-20250517.jar"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$ORG_JSON_JAR"
+          python3 tests/release_feed.py

@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 
 BASE = Path(__file__).resolve().parents[1]
 MAIN = BASE / "app/src/main"
-PACKAGE = "dev.thor.cartigantest"
+PACKAGE = "dev.thor.cartiganpreview316"
 HOME = "dev.thor.home."
 ALIAS = HOME + "OpenApps"
 POCKET = HOME + "PocketActivity"

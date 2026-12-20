@@ -5,7 +5,7 @@
         android:shortcutShortLabel="@string/open_apps"
         android:shortcutLongLabel="@string/open_apps_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="dev.thor.cartigantest"
+            android:targetPackage="dev.thor.cartiganpreview316"
             android:targetClass="dev.thor.home.OpenApps" />
     </shortcut>
     <shortcut android:shortcutId="browse_games"
@@ -14,7 +14,7 @@
         android:shortcutShortLabel="@string/browse_games"
         android:shortcutLongLabel="@string/browse_games_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="dev.thor.cartigantest"
+            android:targetPackage="dev.thor.cartiganpreview316"
             android:targetClass="dev.thor.home.BrowseGames" />
     </shortcut>
     <shortcut android:shortcutId="startup_mode"
@@ -23,7 +23,7 @@
         android:shortcutShortLabel="@string/startup_mode"
         android:shortcutLongLabel="@string/startup_mode_long">
         <intent android:action="android.intent.action.VIEW"
-            android:targetPackage="dev.thor.cartigantest"
+            android:targetPackage="dev.thor.cartiganpreview316"
             android:targetClass="dev.thor.home.StartupMode" />
     </shortcut>
 </shortcuts>

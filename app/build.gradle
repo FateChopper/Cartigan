@@ -3,12 +3,14 @@ android {
     namespace 'dev.thor.home'
     compileSdk 35
     defaultConfig {
-        applicationId "dev.thor.cartigantest"
+        applicationId "dev.thor.cartiganpreview316"
         minSdk 29
         targetSdk 35
         versionCode 376
         versionName '0.0.4-alpha'
     }
+    // Only the release tool can authorize the Alpha signer.
+    buildTypes { debug { signingConfig null } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
