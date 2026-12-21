@@ -1,23 +1,44 @@
-# 0.0.3 Alpha · Verification
+# Cartigan 0.0.5 · R363 verification
 
-## Quick panel
+The checklist retains earlier IDs. 90 of 152 checks have host or historical evidence. 62 device, service and release checks are open. Use the checklist backup before changing builds.
 
-The R351 emulator screenshot showed several missing control icons and very little spacing between sidebar icons and labels. Running its packaged assets in desktop Chromium 74 reproduced the zero-height icons and the missing selected-row background.
+The Android workflow tests the release feed and the installer separately. It uses offline fixtures for the feed, checks the official R352 APK and compiles an unsigned candidate. Browser checks exercise the bundled UI with simulated Android events. Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open.
 
-The R352 APK passed all 12 control checks at 340 × 240, 440 × 384, 560 × 315, 800 × 480 and 960 × 540 in offline Chromium 74. The checks cover icon height, label spacing, row bounds, selected background, selected status and current header and footer outlines. The legacy suite also passed its scraping and cartridge checks.
+Run the Android checks with the tools described in [Check the update](README.md#check-the-update). For the browser tests, install Python Playwright, set CHROME to the browser executable and use `bash tools/verify-preview.sh --test-ui`.
 
-Current Chromium exercised controller navigation through the packaged application assets. A, Start and Right restored the last control in a group. Twelve toggle actions used one tile query with no forced scroll. The packaged keyboard kept its draft through a simulated display swap. Single and paired previews passed the focus, folders, saved searches and recent games checks. Motion tests covered interruption and reduced motion.
+```sh
+python3 tests/checklist.py
+python3 tests/tour_choices.py
+python3 tests/keyboard_visibility.py
+python3 tests/volume_keys.py
+python3 tests/display_pace.py
+python3 tests/audio_render.py
+python3 tools/check-scraping.py
+```
 
-## Release
+## Keyboard and rocker regressions
 
-The package passed signature, alignment, asset and manifest checks. It keeps the R351 certificate, Android application ID and Software updates menu. The version code increased from 372 to 373. Release feed and installer tests ran offline.
+`tests/ime.py` exercises a controller handoff and two consecutive editor restarts before input is ready. Check that the keyboard stays visible and a retired key cannot type into the new field. `tests/volume_keys.py` covers delayed media levels, temporarily unavailable readings, wrong-direction changes, release and stale repeats. These use host doubles. Keep the corresponding Thor checks open.
 
-R352 was tested with desktop renderers and simulated Android inputs. A physical Thor test is still needed for dual displays, AYN firmware, volume haptics, live installation, and frame pacing at 120 Hz.
+## Android release checks
 
-APK SHA-256
+The earlier R355 upgrade harness is historical. Install R363 alongside R352. Confirm separate settings and test the next signed update over R363.
 
-    81da41ef16b07bea4a8971ad33bfb6024016378730f90a50b90fa65cd06e32e5
+## Thor acceptance
 
-Signing certificate SHA-256
+Use a temporary profile and a separate SD folder. Record the build, firmware, affected screen and actual outcome. Do not record secrets or personal data.
 
-    0c38c9592c98b973afaea4babbc863aaa6e967c7987e3c4e8c76810bcd3bf18d
+1. Finish setup with an empty folder, retry with a small library and check the summary. Swap displays and restart. Verify the layout survives.
+2. Open a lower-screen search and leave a draft. Press AYN twice. Check that only the upper strip changes. Repeat with a game on top.
+3. Open the keyboard, wait 30 seconds, swap displays and type. Repeat after focus loss. Verify Back dismisses it and held Delete stops on release.
+4. Hold each volume direction separately at a moderate level. Check the first step, repeats, indicator, haptics and release. Repeat outside the launcher only if the optional service is enabled.
+5. Check one charging cue per connection or disconnection. Repeat with reduced motion.
+6. Compare both panels during controller navigation, cartridge turns and display swaps. Check reduced motion, power saving and HDMI. Record observed display modes separately from requested rates.
+7. Use the browser touchpad to select a text field and type, scroll, go back and reconnect a display. Verify the launcher retains its selection and the existing Alpha or Review app retains its data.
+8. Listen to both full tracks on speakers and headphones. Check music resumes after an interruption.
+9. Add, check and delete game notes while playing. Verify controller input stays with the game, drafts survive dimming and notes remain separate across games and profiles.
+10. Enable OLED black for one title. Check tap to wake and idle return. Repeat with a game needing both screens and verify neither display is blocked.
+11. Import a prepared Peanuts Frontend folder. Check an exact ID, a duplicate, revoked access and a one-time launch. Return to the regular Switch emulator and verify its default remains unchanged.
+12. Reorder providers and run a small missing-cover search. Browse the library, edit a field, leave the launcher, return, pause and cancel. Check progress, existing artwork and profile isolation.
+
+Record installation and update evidence separately using the [release checks](REVIEW.md).

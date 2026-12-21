@@ -1,5 +1,51 @@
-# Cartigan 0.0.3 Alpha · R352
+# Cartigan 0.0.5 Alpha · R363
 
-Android 0.0.3-alpha · version code 373 · dev.thor.cartiganpreview316
+Classic opens first. The drawer follows the folder tint and includes a visible close indicator. The release checklist groups distribution checks and filters saved notes. The companion hides the active notepad on idle and retains the text through wake.
 
-- [x] **R352 · Quick panel.** The Quick panel now reserves space for each icon and highlights the selected control on older WebViews. A compact layout keeps both the title and status inside each row. Press Left from any control on the wide Quick panel. Return with Right, A or Start. Switching between Connections, Console and Library through the side menu restores the row in each group until you close Quick. L and R still switch groups at the same row.
+Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open.
+
+- Attach an offline PDF to a game or app from its details. Read it on the lower screen during play. Swipe to turn a fitted page. Double tap to zoom and drag to pan. A damaged page can be skipped without losing the last readable bookmark. Verify that cancellation preserves the previous manual and switching profiles isolates bookmarks and files.
+- Check the keyboard during controller connection and lower-display loss. Hold the volume rocker while Android audio feedback is delayed.
+- Verify upper-only AYN behavior after a lost button release and after returning to the launcher. Check dock labels, page wrapping and reduced motion.
+- Verify both apps coexist on the Thor before testing future updates.
+
+## Controls
+
+- Returning from a temporary loss of focus leaves Software updates usable. Cartigan refreshes the controls without retrying any download or install.
+- The AYN button ignores delayed presses and recovers when a previous release event goes missing.
+- While Quick opens on the upper display, directional presses move the selection once the panel appears. Pressing A early can no longer launch the app behind it.
+- Settings remembers the selected row in each tab even if the lower screen lacks focus.
+- The keyboard keeps its keys visible through repeated editor restarts. Held volume presses tolerate late audio feedback and ignore stale events from an earlier press.
+
+## Cartigan 0.0.4 Alpha · Browser controls and game notes
+
+AYN Thor · Cartigan Alpha R355 · Android 10 or later · December 20, 2026
+
+**Keep Alpha 0.0.3 installed.** This candidate restores the Alpha package and update channel. The release build must pass the R352 signing check before distribution. Cartigan Test and Review are separate installations with their own data.
+
+## Updates and saved notes
+
+- **Settings → System → Software updates** shows the installed build, the most recent Alpha found on GitHub and the time of the last successful check. Test and Review downloads stay separate.
+- **Check now** lists a compatible version without starting a transfer. Use **Download update** to verify it. If Android cancels the installation, retry or remove the download. You can still enable automatic daily downloads.
+- A Switch title launched through a Peanuts shortcut or a linked file keeps the Switch title’s notebook.
+
+## While playing
+
+- **Game notes** are available through Quick on the lower screen when a game uses the upper screen. Use the touch keyboard to add a note and tick it off when done. Each game and profile gets up to 32 entries. Android saves the notes in private app storage. Clearing app data or uninstalling Cartigan deletes them. An SD profile backup does not include them.
+- **Start in OLED black** is in Companion style. Use it when you want a black lower display during a game. Tap to wake it. The screen remains powered.
+- **Turn cartridge** appears in game details on paired displays. Press X or tap the action to inspect the reverse. Repeat to see the label.
+
+## Library and artwork
+
+- **Peanuts Native** supports matching a Switch base game to an existing Peanuts entry. Open **Settings → Games → Peanuts Native → Import Frontend folder** for prepared links. Open the Switch game’s details and choose Peanuts Native. For an untagged game, pair it with a known 16-character base title ID. A one-time launch preserves the default Switch emulator. Shortcut access depends on Android and the installed build. A matching filename cannot establish whether the game is ready to play.
+- **Scrape** is under Settings → Games. Open **Sources & keys**, tap a provider or press A to move it to the top, or use L/R to change its position. Use **Browse library** during a search and return to Scrape to pause, resume or cancel.
+
+## Browser, AYN and controls
+
+- **Browser** uses the upper screen for HTTPS pages. Move one finger on the lower screen, tap to click and scroll with two. Choose **Address** to type. To enter text on a page, tap its field and open the lower keyboard. The companion controls the built-in browser. A single display or TV uses your regular browser.
+- Website data may persist in a separate WebView profile. Submitted search terms go to DuckDuckGo. Use your regular browser for downloads, uploads and permission-dependent sites.
+- **AYN** opens a small upper strip for Wi-Fi, Bluetooth and sound when Cartigan owns that display. AYN or B closes it. The physical shortcut requires compatible firmware and the optional AYN service. The on-screen Quick panel remains available separately.
+- **Keyboard and volume** changes include retrying a failed lower keyboard window, stopping held deletion on focus loss and waiting for volume changes to register before repeating.
+- **Setup and Settings** include scan retry, missing-cover search, a setup summary, live Find results and soundtrack previews. With music enabled, pause on a track to hear it. B cancels and A applies it.
+
+See the [checklist](checklist.html) for open tests. The offline demo cannot verify Android behavior, real services, hardware controls or display performance.

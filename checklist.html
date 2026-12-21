@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-505duu3yqNc60fdXNCgZJdDiRMVi77zntJa2//ph1rM='; base-uri 'none'; form-action 'none'">
-<title>Cartigan R362 · Frontend checklist</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-mPzvRZoSckt3pl2UzHJKpUfPWf86n6uFI+fM+GUq7vE='; base-uri 'none'; form-action 'none'">
+<title>Cartigan R363 · Frontend checklist</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 0%,#baf2e5,transparent 42%) no-repeat #f1f7f6;color:#14373d;font:16px/1.52 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px min(4vw,40px) 64px}header{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.45px}header svg{width:38px;height:38px}header small{margin-left:auto;font-size:12px;letter-spacing:1px}h1{line-height:1.1;font-size:clamp(30px,5.2vw,54px);letter-spacing:-.05em;margin:36px 0 9px}h2{font-size:17px;margin:28px 0 12px}p{margin:0 0 14px;color:#3d5c61}details{padding:14px 19px;border:1px solid #cce0df;border-radius:16px;background:#ffffffd9}summary{cursor:pointer;font-weight:690}details p{margin:16px 0 4px;font-size:14px}section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section button,select,input[type=search]{padding:12px 14px;font:inherit;font-size:14px;line-height:1.25;border:1px solid #b7cfcc;border-radius:12px;background:#fff;color:inherit;min-height:44px;cursor:pointer}section button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}input[type=search]{min-width:0;flex:1;cursor:text}#filters{margin:28px 0 14px}select{width:100%}article{display:flex;padding:18px;gap:15px;border:1px solid #d7e5e3;border-radius:16px;background:white;margin:8px 0;box-shadow:0 2px 3px #10364805}article.checked{background:#f7fffc;border-color:#bbddd3}article p{font-size:14px;margin:6px 0 0}article label{cursor:pointer;font-weight:720}article label span{font:700 11px/1.2 monospace;letter-spacing:1px;color:#537477;margin-right:11px}article div{flex:1;min-width:0}input[type=checkbox]{width:21px;height:21px;flex:none;cursor:pointer;accent-color:#087769;margin:2px 0 0}article textarea{width:100%;font:inherit;font-size:14px;padding:10px;margin-top:8px;resize:vertical;border:1px solid #96beba;border-radius:9px;background:#f7faf9}article button{padding:9px 0 1px;font:600 13px system-ui;border:none;background:none;color:#006c62;cursor:pointer}#stats{font-size:14px;font-weight:700;display:flex;justify-content:space-between;margin-top:16px}progress{accent-color:#008276;width:100%;height:10px;margin:5px 0 20px}small{color:#315657}a{color:#006359}footer{margin-top:30px}footer section{margin:12px 0 22px}:focus-visible{outline:3px solid #006d61;outline-offset:3px}@media(max-width:620px){main{padding:16px 14px 40px}input[type=search]{flex-basis:100%}#filters button{flex:1;padding:9px 8px}article{padding:15px 12px;gap:12px}header{font-size:17px}header small{font-size:11px}h1{margin-top:24px}}@media print{body{background:white}#filters,#area,button{display:none}article{break-inside:avoid}}
 h1 span{font-weight:550;color:#11685f}
@@ -100,30 +100,54 @@ article button{min-height:40px}
  #groups p{grid-column:1/-1}
  #groups button{grid-row:1;min-width:72px;padding:8px 6px}
 }
+:root{--ink:#10363d;--deep:#00645c;--focus:#0069b9;--line:#bcd7d3}
+body{background:radial-gradient(ellipse at 92% 0%,#beeee3,transparent 42rem),#f2f8f6;color:var(--ink)}
+button,select,input[type=search]{min-height:42px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.release{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;margin:16px 0;background:#fff8e8;border:1px solid #e4c78e;border-radius:18px;color:#55380e}
+.release p{margin:4px 0 0;font-size:14px;max-width:55ch}
+.release button{border:none;border-radius:12px;padding:10px 18px;cursor:pointer;background:#654009;color:white;flex:none;font-weight:650}
+.release button span{display:block;font-size:12px;color:#fff2c5}
+#shortcuts{display:flex;flex-wrap:wrap;gap:7px}
+#shortcuts button{flex:1 1 auto}
+#resetView{order:5}
+nav[aria-label="Recent changes"]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+nav[aria-label="Recent changes"] button{grid-column:auto;min-height:48px}
+article{scroll-margin-top:8rem}
+article input[type=checkbox]{accent-color:var(--deep);width:24px;height:24px}
+article label{cursor:pointer}
+article textarea{line-height:1.5;resize:vertical}
+@media(max-width:680px){
+ .release{display:grid;gap:12px;padding:14px}
+ .release button span{display:inline;margin-left:6px}
+ nav[aria-label="Recent changes"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+ nav[aria-label="Recent changes"] button b{display:block;margin:0}
+}
+@media print{.release button,#shortcuts{display:none}}
 </style></head>
 <body><main>
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="384" height="384">
   <path fill="#0a3844" fill-rule="evenodd" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
   <path fill="#0a3844" fill-rule="evenodd" transform="translate(0 19)" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
 </svg>
-Cartigan <small>R362 / AYN THOR</small></header>
-<h1>0.0.5 <span>Alpha preview</span></h1>
+Cartigan <small>R363 / AYN THOR</small></header>
+<h1>0.0.5 <span>Alpha</span></h1>
 <p>Dec 21, 2026 · Final alpha target R1000</p>
 <div class="overview">
- <div><small>Software checked</small><strong id="software">86 / 86</strong>
- <progress id="softwareBar" aria-label="Software checks" max="86" value="86"></progress></div>
+ <div><small>Software checked</small><strong id="software">90 / 90</strong>
+ <progress id="softwareBar" aria-label="Software checks" max="90" value="90"></progress></div>
  <div><small>Acceptance checked</small><strong id="acceptance">0 / 62</strong>
  <progress id="acceptanceBar" aria-label="Acceptance checks" max="62" value="0"></progress></div>
  <div><small>Open checks</small><strong id="openTotal">62</strong>
  <button id="showOpen">See open checks</button></div>
 </div>
-<p class="scope">R362 is a browser preview. Software checks cover code and simulations. The installed Alpha is unchanged. Testing on both Thor displays is still open. <a id="backups" href="#save">Import or save notes ↓</a></p>
+<div class="release" aria-label="Update status" role="region"><div><strong>Signed Alpha 0.0.5</strong><p>Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
 <details id="evidence">
  <summary>Acceptance groups <span id="remaining"></span></summary>
  <div id="groups"></div>
 </details>
-<nav aria-label="Recent changes"><button type="button" data-revision="352"><b>R352</b>Quick panel</button><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button><button type="button" data-revision="357"><b>R357</b>Pearl tiles</button><button type="button" data-revision="358"><b>R358</b>Classic</button><button type="button" data-revision="359"><b>R359</b>Spacing</button><button type="button" data-revision="360"><b>R360</b>Motion</button><button type="button" data-revision="361"><b>R361</b>Play</button><button type="button" data-revision="362"><b>R362</b>Folders</button></nav>
-<div class="latest"><div id="revisionNote" aria-live="polite"></div><div class="review-links"><button id="jump">Review R362</button><button id="related">Related tests</button></div></div>
+<nav aria-label="Recent changes"><button type="button" data-revision="352"><b>R352</b>Quick panel</button><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button><button type="button" data-revision="357"><b>R357</b>Pearl tiles</button><button type="button" data-revision="358"><b>R358</b>Classic</button><button type="button" data-revision="359"><b>R359</b>Spacing</button><button type="button" data-revision="360"><b>R360</b>Motion</button><button type="button" data-revision="361"><b>R361</b>Play</button><button type="button" data-revision="362"><b>R362</b>Folders</button><button type="button" data-revision="363"><b>R363</b>Updates</button></nav>
+<div class="latest"><div id="revisionNote" aria-live="polite"></div><div class="review-links"><button id="jump">Review R363</button><button id="related">Related tests</button></div></div>
 <details id="references">
  <summary>Design references</summary>
  <p id="showcaseRefs"><strong>Showcase layout</strong> · Compare the wide Continue tile, game grid and dock with the <a target="_blank" rel="noopener noreferrer" href="https://www.reddit.com/r/iiSU/comments/1yllzud/christmas_iisu/">iiSU</a> and <a target="_blank" rel="noopener noreferrer" href="https://www.reddit.com/r/EmulationOnAndroid/comments/1ypimy1/zakuroishi_a_3ds_emulator_for_android_built_on/">Zakuroishi</a> examples.</p>
@@ -143,7 +167,7 @@ Cartigan <small>R362 / AYN THOR</small></header>
  <p>The Android port is independent of the <a target="_blank" rel="noopener noreferrer" href="https://slot-cfw.fyi/">original slot.</a></p>
 </details>
 <details id="timeline">
- <summary>Browse revisions <span>R1–R362</span></summary>
+ <summary>Browse revisions <span>R1–R363</span></summary>
  <p>Search by number or feature. Earlier controls may have changed. Five early revisions have no archived note. R2 records the brief and R5 records research. The index also includes R20.1.</p>
  <section><input type="search" aria-label="Find a revision" id="revFind" placeholder="Try R345, music or dock"><button id="clearRev">Clear</button></section>
  <section class="pages"><button id="newer">Newer</button><span aria-live="polite" id="revCount"></span><button id="older">Older</button></section>
@@ -153,11 +177,11 @@ Cartigan <small>R362 / AYN THOR</small></header>
 <details><summary>Design decisions and earlier revisions</summary><p><strong>Early Thor pun, yarn character and successive logo experiments</strong><br>Use Cartigan. Keep a minimal, uniform, one-color dual-screen handheld mark with the clarity of the approved later direction.</p><p><strong>Plain backgrounds and repeated wallpaper revisions</strong><br>Lead with the R10 choice of white, mint waves and floating shapes. Keep alternatives selectable. Animate the actual symbols in the launcher, including on the Thor.</p><p><strong>Larger folders, 2 × 3 grid and a tentative square grid</strong><br>The default is three rows of four on handheld. Preserve legibility, existing personalized layouts and a distinct landscape TV layout.</p><p><strong>Quick settings and AYN shortcuts</strong><br>Open the console Quick panel on the physical upper screen while Cartigan owns it. If a game owns it, protect gameplay. Keep AYN shortcuts off the lower display. Lower companion controls are a separate, deliberate touch action.</p><p><strong>Theme workshop, saved mixes, Play later</strong><br>Replace the visible Play later shortcut with Browser. Use Change theme and persist committed edits immediately without requiring a preset name. Preserve old queues and customizations during migration.</p><p><strong>R20, R30 and R50 polish passes, R91 and R100 device builds, R300 review milestone</strong><br>Retain their feedback and test evidence. Current delivery means the latest actual test build. Revision numbers track completed changes.</p><p><strong>Daily development</strong><br>Review and test one focused change at a time, at most once a day. The next long-term target is the verified R1000 final alpha, its trailer and a separate beta decision.</p><p><strong>Repeated APK and ZIP downloads failing on the Thor</strong><br>Keep the APK, ZIP and offline HTML options. Publish only reviewed project files. Never publish signing keys, profiles, credentials, personal notes or games. Check both download routes on the Thor.</p></details>
 <section id="filters"><input type="search" id="find" placeholder="Find a feature" aria-label="Find a feature"><button data-show="all" aria-pressed="true">All</button><button data-show="open" aria-pressed="false">Open</button><button data-show="done" aria-pressed="false">Checked</button></section>
 <select id="area" aria-label="Area"><option value="">All areas</option></select>
-<div id="stats"><span id="total"></span><span id="count" aria-live="polite"></span></div><progress aria-label="Completed checklist items" value="86" max="148"></progress>
+<div id="stats"><span id="total"></span><span id="count" aria-live="polite"></span></div><progress aria-label="Completed checklist items" value="90" max="152"></progress>
 <section id="shortcuts" aria-label="Review shortcuts">
  <button id="openSoftware" aria-pressed="false">Open software <span id="softwareLeft"></span></button>
  <button id="openAcceptance" aria-pressed="false">Open acceptance <span id="acceptanceLeft"></span></button>
- <button id="thor" aria-pressed="false">Thor tests first</button>
+ <button id="noted" aria-pressed="false">With notes <span id="noteCount"></span></button><button id="resetView">Clear filters</button><button id="thor" aria-pressed="false">Thor tests first</button>
 </section>
 <div id="rows"></div>
 <footer><small id="save" tabindex="-1" role="status">Changes stay in this browser when storage is available. Save a backup to move notes to another file, revision or device. Keep notes private.</small>
@@ -166,6 +190,38 @@ Cartigan <small>R362 / AYN THOR</small></header>
 </footer></main>
 <script>
 const items=[
+ {
+  "section": "R363 \u00b7 Alpha update checks",
+  "title": "R363 \u00b7 Package identity",
+  "text": "Compile the candidate with Android SDK 35. Compare the package name and version code against the signed R352 Alpha.",
+  "done": true,
+  "id": "task-148",
+  "scope": "software"
+ },
+ {
+  "section": "R363 \u00b7 Alpha update checks",
+  "title": "R363 \u00b7 Signing protection",
+  "text": "Check that the release tool stops on a missing key or a different certificate. Verify that it does not generate a replacement key.",
+  "done": true,
+  "id": "task-149",
+  "scope": "software"
+ },
+ {
+  "section": "R363 \u00b7 Alpha update checks",
+  "title": "R363 \u00b7 Release checklist",
+  "text": "Filter to the four distribution checks. Verify that the pending count follows changes and that clearing filters keeps notes.",
+  "done": true,
+  "id": "task-150",
+  "scope": "software"
+ },
+ {
+  "section": "R363 \u00b7 Alpha update checks",
+  "title": "R363 \u00b7 Classic drawer",
+  "text": "Open a Classic folder. Verify its color, the close control and keyboard return to the selected folder.",
+  "done": true,
+  "id": "task-151",
+  "scope": "software"
+ },
  {
   "section": "R362 \u00b7 Classic home",
   "title": "R362 \u00b7 Classic startup",
@@ -1352,6 +1408,7 @@ const items=[
  }
 ], key='cartigan.review.v1', byId=id=>document.getElementById(id);
 const revisions=[
+ ["R363", "Classic carries the selected color into the open folder. Review the four release checks together or show just the entries with notes. Alpha 0.0.5 starts a separate update channel."],
  ["R362", "Classic folders open first. Match the upper folder and analog rings to the selection, move down to the four shortcuts and check the phone controls. Showcase is available from the view controls."],
  ["R361", "Start the offline Tropic Rally demo in Showcase. Steer on the upper screen and try Quick on the lower screen. Return to the same game and check its tracked goals."],
  ["R360", "Try reversing a folder gesture, then open AYN → Display for a two-screen timing report. In the game preview, choose Quick → Achievements to explore offline sample goals. Try Showcase for a wide Continue tile and a centered dock."],
@@ -2772,7 +2829,9 @@ const revisions=[
 const root=byId('rows'), area=byId('area'), find=byId('find');
 let filter='all', focusScope='';
 const thorChecks=new Set([31,42,43,18,23,41,68,70,105,106,107,108,120,121].map(n=>'task-'+n));
-const shortcuts={software:byId('openSoftware'),acceptance:byId('openAcceptance'),thor:byId('thor')};
+const releaseIds=new Set(['task-60','task-71','task-72','task-73']);
+const hasNote=x=>Boolean(x.note?.trim());
+const shortcuts={noted:byId('noted'),release:byId('releaseOnly'),software:byId('openSoftware'),acceptance:byId('openAcceptance'),thor:byId('thor')};
 function setFilter(status,scope=''){
  filter=status;
  focusScope=scope;
@@ -2786,7 +2845,7 @@ for(const [name,button] of Object.entries(shortcuts)){
  button.onclick=()=>{
   area.value=find.value='';
   if(focusScope===name)setFilter('all');
-  else setFilter(name==='thor'?'all':'open',name);
+  else setFilter(['thor','release','noted'].includes(name)?'all':'open',name);
  };
 }
 const unsaved=()=>byId('save').textContent='Browser storage unavailable. Export your notes before closing this page.';
@@ -2832,10 +2891,10 @@ const evidenceByGroup=new Map([
  ],
  [
   "Install, updates and release",
-  "Verify a signed install and update using the original certificate. Check downloads and release files on the Thor."
+  "Verify a signed install and update using the 0.0.5 certificate. Check downloads and release files on the Thor."
  ]
 ]);
-const followupArea='R362 · Related acceptance tests';
+const followupArea='R363 · Related acceptance tests';
 const followupIds=new Set(['task-34','task-41','task-105','task-109','task-121']);
 area.add(new Option(followupArea,followupArea));
 const sessionById=new Map();
@@ -2861,12 +2920,18 @@ for(const [label,ids] of sessions){
  };
 }
 for(const label of new Set(items.map(row=>row.section)))area.add(new Option(label,label));
+function updateCounts(){
+ byId('pendingRelease').textContent=items.filter(x=>releaseIds.has(x.id)&&!x.done).length+' open';
+ byId('noteCount').textContent=items.filter(hasNote).length;
+}
+byId('resetView').onclick=()=>{area.value=find.value='';setFilter('all');find.focus()};
 function show(){
+ updateCounts();
  root.textContent='';let last='',visible=0;
  const grouped=focusScope==='acceptance'&&!area.value;
  const order=grouped?groupButtons.flatMap(group=>group.tasks):items;
  order.forEach(x=>{
-  if(focusScope==='thor' ? !thorChecks.has(x.id) : focusScope && x.scope!==focusScope)return;
+  if(focusScope==='release' ? !releaseIds.has(x.id) : focusScope==='noted' ? !hasNote(x) : focusScope==='thor' ? !thorChecks.has(x.id) : focusScope && x.scope!==focusScope)return;
   const session=sessionById.get(x.id);
   if(area.value===followupArea){
    if(!followupIds.has(x.id))return;
@@ -2898,10 +2963,10 @@ function show(){
   const note=el('textarea',card);note.hidden=true;note.value=x.note||'';note.maxLength=3000;
   note.setAttribute('aria-label','Note for '+x.title);note.placeholder='Revision, environment, result or next action';
   button.onclick=()=>{note.hidden=!note.hidden;button.textContent=note.hidden?(x.note?'Review note':'Add a note'):'Close note';if(!note.hidden)note.focus()};
-  note.oninput=()=>{x.note=note.value;store()};
+  note.oninput=()=>{x.note=note.value;store();updateCounts()};
  });
  if(!visible){
-  const cleared=focusScope && focusScope!=='thor' && !find.value && !area.value;
+  const cleared=['acceptance','software'].includes(focusScope) && !find.value && !area.value;
   el('p',root,cleared?'No open '+focusScope+' checks. Choose All to see the full checklist.':'No checks match these filters.');
  }
  const n=items.filter(x=>x.done).length;
@@ -2925,12 +2990,15 @@ function show(){
 }
 find.oninput=area.onchange=show;
 document.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>setFilter(b.dataset.show));
+byId('releaseOnly').addEventListener?.('click',()=>{
+ byId('filters').scrollIntoView({block:'start'});find.focus({preventScroll:true});
+});
 byId('print').onclick=()=>window.print();
 byId('export').onclick=()=>{
  const text=items.map(x=>[x.section,sessionById.get(x.id)||'', '['+(x.done?'x':' ')+'] '+x.title,x.text,x.note||''].filter(Boolean).join('\n')).join('\n\n');
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob(['Cartigan R362\n\n',text],{type:'text/plain'}));
- a.download='Cartigan-R362-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ a.href=URL.createObjectURL(new Blob(['Cartigan R363\n\n',text],{type:'text/plain'}));
+ a.download='Cartigan-R363-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 const revisionsNav=document.querySelectorAll('[data-revision]');
 function selectRevision(id){
@@ -2943,7 +3011,7 @@ function selectRevision(id){
  note.append(record[1]);
 }
 revisionsNav.forEach(button=>button.onclick=()=>selectRevision(button.dataset.revision));
-selectRevision('362');
+selectRevision('363');
 let from=0;
 const step=10,query=byId('revFind');
 function listRevisions(){
@@ -2974,7 +3042,7 @@ byId('showOpen').onclick=()=>{
 };
 function jumpToArea(name){
  find.value='';
- selectRevision('362');
+ selectRevision('363');
  area.value=name;
  document.querySelector('[data-show=all]').click();
  area.focus({preventScroll:true});
@@ -2984,11 +3052,11 @@ byId('jump').onclick=()=>jumpToArea(items[0].section);
 byId('related').onclick=()=>jumpToArea(followupArea);
 byId('backup').onclick=()=>{
  const entries=items.map(x=>({id:x.id,title:x.title,done:x.done,note:x.note||''}));
- const body=JSON.stringify({format:'cartigan-review-1',revision:362,entries},null,2);
+ const body=JSON.stringify({format:'cartigan-review-1',revision:363,entries},null,2);
  const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
- link.download='Cartigan-R362-Review.json';
+ link.download='Cartigan-R363-Review.json';
  link.click();
  setTimeout(()=>URL.revokeObjectURL(url),2000);
 };

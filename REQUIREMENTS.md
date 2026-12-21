@@ -1,16 +1,119 @@
 # Cartigan · AYN Thor release checklist
 
-**0.0.3 Alpha · R352 · December 20, 2026** · Next milestone **R1000 final alpha**
+**Alpha 0.0.5 · R363 · December 21, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
-| Software changes and earlier checks | 26 | 0 |
-| Device, service and release acceptance | 0 | 52 |
-| All checklist items | 26 | 52 |
+| Software changes and earlier checks | 90 | 0 |
+| Device, service and release acceptance | 0 | 62 |
+| All checklist items | 90 | 62 |
 
-R352 is a build number. The checks below separate software tests from physical performance, real accounts, downloads on the Thor and live update verification.
+Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Software checks cover code and simulations. The installed Alpha is unchanged. Testing on both Thor displays is still open.
 
 [View the complete revision index](#revision-index) · [Check the current release](#9-current-release-acceptance)
+
+## R363 · Alpha update checks
+
+- [x] **R363 · Package identity.** Compile the candidate with Android SDK 35. Compare the package name and version code against the signed R352 Alpha.
+- [x] **R363 · Signing protection.** Check that the release tool stops on a missing key or a different certificate. Verify that it does not generate a replacement key.
+- [x] **R363 · Release checklist.** Filter to the four distribution checks. Verify that the pending count follows changes and that clearing filters keeps notes.
+- [x] **R363 · Classic drawer.** Open a Classic folder. Verify its color, the close control and keyboard return to the selected folder.
+
+## R362 · Classic home
+
+- [x] **R362 · Classic startup.** Open the dual preview with Classic folders. Switch to Showcase, return and verify the folder selection.
+- [x] **R362 · Folder focus.** Move across folders. Check the corner cursor, count badges, and matching upper folder and analog ring colors.
+- [x] **R362 · Shortcut focus.** Move down into the four shortcuts. Check their labels and return to the library without moving the grid.
+- [x] **R362 · Compact controls.** Check the device controls and case colors at phone width. Verify that the touch targets stay distinct and keyboard focus remains visible.
+
+## R361 · Play and return to Showcase
+
+- [x] **R361 · Playable Tropic Rally.** Open Tropic Rally in Showcase. Start a run, steer left and right, pause and resume. Try the companion below and check that the same run stays on the upper screen. This offline demo runs in the browser without an emulator.
+- [x] **R361 · Companion controls.** Use the on-screen buttons, keyboard and simulated controller to move through Apps, Now playing and Quick. Type a game note and check that the text stays in the editor. Once the display dims, the first input should only wake it.
+- [x] **R361 · Showcase return.** Open a game’s details, go back, then open its companion. Track a goal in Quick → Achievements. Return to Showcase and check that the same game has focus and shows its progress. Switch profiles and check that the selection and demo goals reset.
+- [x] **R361 · Input isolation.** Open the AYN controls above and tap a game below. Close the controls and check that the selection stayed put. Open the checklist or controls guide and send movement and confirm commands. No game should start behind the dialog.
+
+Use **Related tests** for the five open acceptance checks covering In-game companion, AYN and Quick, Game notes during play, Manuals and achievements, and Input during play. Importing an R360 review updates its 140 matching items and preserves the four R361 entries.
+
+## R360 · Motion and game progress
+
+- [x] **R360 · Folder transitions.** Pull a folder open, reverse the gesture and return to the same tile. Check repeated opens and closes for a jump, detached cover or duplicate action. Repeat with reduced motion. Firefox kept the same pocket, cover and selection through reversals, cancelled drags and paging. A burst of 32 moves produced one style update in normal motion and none with reduced motion.
+- [x] **R360 · Browser timing report.** Choose AYN → Display. Sample both preview screens while navigating. Check interruption handling and export the report locally. Browser callback intervals alone cannot establish the frame rate on a Thor. A full eight-second capture in Firefox recorded both panels while opening and closing folders. The JSON export, percentiles, swapped screen labels and partial report after a swap all passed.
+- [x] **R360 · Android frame timing.** Use Android FrameMetrics to record each active window separately through Display report. Test timing summaries, unsupported windows, cancellation and cleanup. Leave Handheld display rates open until both screens have been measured on a Thor. Host tests with simulated Android windows passed for frame intervals and budgets at 60 and 120 Hz, lost reports, timeout, pause, removal and stale callbacks. On-device measurements remain open.
+- [x] **R360 · Demo achievements.** In the offline game preview, open Quick → Achievements. Check sample goals, switch games and profiles, and return to play. Keep demo progress separate from live accounts. Firefox verified title-specific goals, filters, per-profile reset and return to play. An imported game with the same name received no demo goals.
+- [x] **R360 · Showcase layout.** Switch to Showcase. Check that Continue spans two columns, the game tiles are the same size and the dock is centered. Use the controller to reach every tile and the dock. Confirm the upper artwork follows the selection. Open the hinge with normal and reduced motion, then switch back to Classic. Firefox verified a double-width tile, equal gaps, eight selections, five centered shortcuts, matching upper art, return from play, screen swaps, details and Classic folders at 320, 360 and 1260 pixels. The lid and display share a pivot. Reduced motion leaves them still.
+
+The R360 Related tests shortcut brought together Folder motion, Performance and quality, Handheld display rates, and Manuals and achievements. These existing acceptance checks stay separate from software results.
+
+## R359 · Lower screen spacing
+
+- [x] **R359 · Classic folder spacing.** Check the four columns and three rows on the lower screen. Compare the gaps between adjacent folders and between rows. Move to the bottom shortcuts and back. Check that the last row, captions and shortcut buttons stay separate. Across eight simulated sizes the four shortcut targets stayed fixed under focus. At 435 × 379, the gaps across columns, between rows and above the shortcuts measured 13.6, 12.5 and 14.6 CSS pixels.
+- [x] **R359 · Pearl game selection.** Open All games. Move to each edge of the grid. Watch the selected title and Start prompt. Check that the other covers stay in their slots and each button remains reachable. All 96 selected positions across eight sizes kept the title and Start prompt clear of adjacent covers. Use Pearl names to switch between Focused and All.
+- [x] **R359 · Upper title.** Compare short and long names on the upper display. Check that the selected title stays legible, the count leaves enough room and the corner controls remain clear. All 75 browser cases passed across five sizes and three theme and wallpaper combinations. Longer names and large counts can use separate lines.
+- [x] **R359 · Compact companion.** Open In game on a small panel. Move between Apps, Now playing and Quick. Check the active controls, then return to the same selection. Ten views and 85 targets passed in Chrome, including Apps, Quick, the manual and returning from a nested view.
+- [x] **R359 · Reference review.** Compare Cocoon, iiSU, NeoStation, Tandem, ZNeko Launcher, ES-DE, slot. for Android, GammaOS Nano, WatermelonDS and Thor Wayfinder. Record a source and a Cartigan design check for each. Keep the 3DS and Wii U menus as separate visual references. The source archive includes the comparison in REVIEW.md. Design references below link to all ten projects. Testing covered Cartigan in the browser and in host simulations.
+
+## R358 · Classic folders and controls
+
+- [x] **R358 · Classic folders and shortcuts.** Check the Classic folders and colorful icons along the bottom. Change pages with the page indicators and shoulder buttons. Confirm the side arrows are gone and returning from a folder keeps the selection. Firefox verified the Classic pockets, four shortcut buttons below the grid, a saved R357 profile and custom grid sizes. D-pad and shoulder inputs, dots, simulated horizontal swipes and folder re-entry passed without side arrows.
+- [x] **R358 · Navigation and rendering.** Move through the grid repeatedly. Check that selection changes reuse visible tiles and that hidden views avoid unnecessary rendering. Target 120 Hz on supported displays. Measure both panels separately on the Thor under Handheld display rates. The preview kept the selected game and upper title in sync over 48 moves, including a separate run using a simulated 120 Hz refresh driver. The hidden upper preview paused. Java host tests covered 120 Hz requests, slower fallback modes, display swaps, Eco and power saving. Physical presentation remains open under Handheld display rates.
+- [x] **R358 · Upper folder and logo.** Inspect the upper folder seams as it turns. Compare the two openings in the Cartigan mark. Both should have the same width, height and corner radius. Front and oblique browser views showed the side walls recessed behind the pocket. The shared Cartigan glyph now repeats the same rounded screen and cutout on both halves.
+- [x] **R358 · AYN controls.** Open the expanded AYN controls. Move through the available actions, activate a control and dismiss the panel. Verify that focus returns to the launcher and no game opens by mistake. All six AYN shortcuts passed simulated Android routing tests. Firefox checked touch targets, row and column navigation, selecting a shortcut, the browser timing readout and dismissal without changing the active game.
+- [x] **R358 · In-game preview.** Start the in-game preview. Check the companion artwork and controls on a compact screen, then open and close Quick and return to the library. Verify the selected title stays in sync. Firefox checked the redesigned preview at handheld size with Ember Vale selected. Quick opened and closed, the artwork matched the game, and both displays returned to the same selection.
+
+## R357 · Pearl home screen
+
+R358 superseded the Pearl folder design. The following checks record the earlier preview.
+
+- [x] **R357 · Pearl tiles and cyan selection.** Move between folders and games. Check that the cyan frame follows one selection, the title stays readable and opening a folder keeps the correct game in focus. R357 passed in Firefox. All 12 demo games showed the full selected title at 350 × 305. The selection followed the D-pad, reused the tile and returned to the same game after reopening.
+- [x] **R357 · Shortcuts and paging.** Try the shortcuts along the bottom. Change pages, open a folder and return. Verify that the page controls and game tiles stay separate on a small display. R357 passed in Firefox on compact and wide displays. Button centers were reachable. The tests exercised page dots, shoulder inputs, lower shortcuts, the pinned layout and return from Grid view.
+- [x] **R357 · Checklist continuity.** Check the 122 earlier items, open software and acceptance filters, backup export and import. Confirm that notes survive and importing an older review leaves new checks alone. Firefox and Node tests passed. A test backup in R356 format restored all 122 earlier checks and notes without changing the three new items.
+
+## R356 · Lower-screen controls
+
+- [x] **R356 · Lower-screen gestures.** The Quick panel rejects delayed taps from a previous game and cancels two-finger presses. Host tests cover wake behavior and compact layouts.
+- [x] **R356 · Read a game manual.** Reader tests cover a swipe at fit size, double-tap zoom, pan, skipping damaged pages and restoring the last good page.
+- [x] **R356 · Private manual storage.** The file picker and store reject stale profile results, oversized files and failed replacements. Scanner tests keep a Switch manual linked through Peanuts.
+- [x] **R356 · Hardware input.** Host tests cover held volume with delayed feedback, keyboard reconnects and late AYN events. Confirm the timing on hardware.
+
+## R355 · Alpha update candidate
+
+- [x] **R355 · Compatible updates.** The update screen shows the installed version, latest published Alpha and last successful check. Host tests distinguish a separate Test release, a newer local build and failed requests.
+- [x] **R355 · Permission and installer retry.** Java fixtures cover declined permissions, duplicate results and canceled installs. Canceling revokes the previous grant. A valid download can be used again.
+- [x] **R355 · Switch game notes.** Scanner tests keep the selected Switch game as the owner of its notes when launching a Peanuts shortcut or a matching file.
+- [x] **R355 · Game notes.** Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes. R357 passed in the Firefox preview and Java host tests with simulated Android views. The tests covered an interrupted Greek draft, per-game notes and profile changes.
+- [x] **R355 · OLED black.** Turn on Start in OLED black for one game. Verify a tap wakes the companion without activating an action. Let it go idle and confirm it returns to black. Check another game still uses its original style. R357 passed with the five-second timer in Firefox, including wake without input and independent settings for a second game. The host tests also exercised idle and wake events.
+- [x] **R355 · Turn cartridge.** Open details, turn a cartridge and return to the front. Try turning midway, leaving details during a turn and using reduced motion. An old tap must never launch a game. R357 passed simulated controller and pointer turns in Firefox with normal and reduced motion. Reversing a turn and leaving mid-turn caused no launches.
+- [x] **R355 · Peanuts game matching.** Match a Switch game by exact base title ID. Check an untagged game, a conflicting filename and duplicate entries. A single Peanuts launch must preserve the default Switch emulator. R357 host tests passed for exact, missing, duplicate and conflicting identifiers. A one-time Peanuts launch kept the default player.
+- [x] **R355 · Peanuts shortcuts.** Test shortcuts from two installed builds. Remove the chosen build or revoke shortcut access before launch. Check that Cartigan stays in the library or offers the correct fallback. R357 now checks access again at launch. Simulated Android package and shortcut tests passed for two owners, disabled or removed builds and permission loss.
+- [x] **R355 · Artwork source order.** Reorder sources, reopen Settings and switch profiles. Check that each profile keeps its ranking and unavailable providers are skipped. Check that no API key reaches the launcher page. R357 passed 192 simulated provider scenarios, profile switching and reopening Settings. The tested web messages contained no API key. Live services remain unverified.
+- [x] **R355 · Pause and resume artwork searches.** Start an artwork search and browse the library. Open a text field, pause, resume and cancel. Check the draft stays intact, progress waits for the final result and late results cannot change another profile. R357 passed simulated progress, pause, resume, cancellation and profile switches. The draft and selection survived, and delayed results stayed out of the new profile.
+
+## R354 · Cartigan Review
+
+- [x] **R354 · AYN on top only.** The hardware shortcut now places Wi-Fi, Bluetooth and Sound on the upper window. B or AYN dismisses it. The lower library stays attached. The host tests and dual preview checked dismissal, selection, lost focus and game ownership.
+- [x] **R354 · Browser touchpad.** On a supported paired Thor, use Browser in the ribbon. Move with one finger, tap to click and scroll with two fingers or the side strip. Gesture tests covered canceled touches, scroll thresholds and accidental clicks.
+- [x] **R354 · Typing in the browser.** Address opens the keyboard. For page text, tap a field and switch to typing. The lower deck targets the browser’s own editor. Tests covered focus loss, local routing and switching between typing and the pad.
+- [x] **R354 · Browser isolation.** The signed manifest keeps the browser private in its own process. It uses a separate WebView profile with no launcher bridge, file picker or file access. Website requests require HTTPS. Search terms go to DuckDuckGo when submitted.
+- [x] **R354 · Keyboard recovery.** A failed lower keyboard window now retries the current editor before showing local keys. A held Delete stops on focus loss. The new regression tests reproduced both earlier failures.
+- [x] **R354 · Volume holds.** A pending change waits for audio feedback before another step. The opt-in key filter also reaches the focused game shelf and its dialogs. The Java tests covered refusal, delayed readback, repeated events and release.
+- [x] **R354 · Settings and Controls.** Y shows live matches and a group hint. A resize keeps the selected row in view. The Controls guide has compact pages with visible Back, Previous and Next actions. Controls passed six layouts and two themes.
+- [x] **R354 · First launch.** An empty scan offers retry. A successful scan offers Continue. Find missing covers sends only uncovered games and requests artwork only. Final setup shows the chosen theme, layout, screen and music.
+- [x] **R354 · Soundtrack previews.** With music on, pause on a track to hear it before choosing. B restores the previous track. A selects it. The tests verified a rapid cancel and no unwanted playback while muted.
+- [x] **R354 · Separate Review updates.** The Review APK has its own update feed. Tests checked both release channels, mismatched releases, installer verification and APK identity. R353 needs one manual install to enable these checks. R352 needs the original signing environment.
+
+## R353 · Review build
+
+- [x] **R353 · Settings and search.** Settings now has Home, Games, Device, Apps and System pages. Press Y to find a setting by name or topic. The controller and touch tests verified row memory, direct navigation, empty results and Back.
+- [x] **R353 · Returning to Quick.** Going into Settings and back restores the Quick group, selected row and navigation side. Compact and wide layouts keep the selected action aligned when the screen changes.
+- [x] **R353 · Menu and grid motion.** Glide moves one tray per turn. A new turn supersedes the old one. Unseen wallpaper motion pauses under menus, and 164 simulated focus moves avoided rebuilding the widget grid. Changed artwork and display handoffs still reach the other screen.
+- [x] **R353 · Display selection.** The display policy chooses an available mode up to 120 Hz per screen at the current resolution. Tests covered different panels, swap, power saving and display loss. Physical output still needs testing.
+- [x] **R353 · Charging feedback.** The status icon and brief charge indicator react to plugging in, unplugging and full charge. Repeated status reports do not replay the effect. Reduced motion has a static indication.
+- [x] **R353 · Keyboard focus.** The launcher ignores stale releases and composition events and restores the draft after interruption. The Android keyboard and native dialogs wait for their input connection or focus. Browser and Java tests cover the reports of closing before typing.
+- [x] **R353 · Held volume buttons.** The first press adjusts media. One repeat path handles a hold, even if the firmware also sends repeats. Tests checked release, loss of focus, muting and fallback when a volume change is ignored.
+- [x] **R353 · First launch.** Pick music, grid or carousel, and library display during the four-step tour. Seven screen sizes, a display connecting during setup, Skip and optional Home selection passed browser checks.
+- [x] **R353 · Music arrangements.** Bamboo Rain and Harbor Lights have new parts and softer transitions. Offline stereo rendering checked the reprises and loop boundaries, plus the piano option. Listening on Thor speakers and headphones is still open.
+- [x] **R353 · Separate Android build.** Verified the Cartigan Review package, Android signature, alignment and packaged assets. Its ID differs from the R352 alpha and its updater is off. Keep R352 installed and use a separate test folder for SD data.
 
 ## R352 · Software changes
 
@@ -59,6 +162,14 @@ This checklist groups feature requests by area and tracks earlier milestones in 
 
 The checks below stay open until their full acceptance conditions have evidence. A working browser test does not verify the physical handheld. Record the APK revision, environment, steps and result for each check. AYN button behavior, dual displays, Peanuts Native, SD storage, services and docked play are beta gates.
 
+| Acceptance group | Open | Evidence needed |
+| --- | ---: | --- |
+| Interface and visual review | 13 | Review the screens, gestures and navigation together across layouts and themes. |
+| Thor, displays and audio | 26 | Test on the handheld with both screens active. Measure refresh rates and check physical controls, sound and wake behavior. |
+| Storage, emulators and services | 10 | Try real SD storage, game libraries, installed players and connected services. Check permissions and offline recovery. |
+| Project review and future features | 7 | Review the remaining design and performance goals. Complete and test features still in development. |
+| Install, updates and release | 6 | Verify a signed install and update using the 0.0.5 certificate. Check downloads and release files on the Thor. |
+
 ## Decisions to carry forward
 
 | Earlier request or milestone | Decision to preserve |
@@ -66,26 +177,26 @@ The checks below stay open until their full acceptance conditions have evidence.
 | Early Thor pun, yarn character and successive logo experiments | Use **Cartigan**. Keep a minimal, uniform, one-color dual-screen handheld mark with the clarity of the approved later direction. |
 | Plain backgrounds and repeated wallpaper revisions | Lead with the R10 choice of white, mint waves and floating shapes. Keep alternatives selectable. Animate the actual symbols in the launcher, including on the Thor. |
 | Larger folders, 2 × 3 grid and a tentative square grid | The default is **three rows of four** on handheld. Preserve legibility, existing personalized layouts and a distinct landscape TV layout. |
-| Quick settings and AYN shortcuts | Open the console Quick panel on the physical upper screen while Cartigan owns it. If a game owns it, protect gameplay. Keep AYN shortcuts off the lower display. Lower companion controls are a separate, deliberate touch action. |
+| Quick settings and AYN shortcuts | Keep the physical AYN strip independent of the lower display. Preserve full Quick through the on-screen shortcut. If a game owns it, protect gameplay. Keep AYN shortcuts off the lower display. Lower companion controls are a separate, deliberate touch action. |
 | Theme workshop, saved mixes, Play later | Replace the visible Play later shortcut with Browser. Use **Change theme** and persist committed edits immediately without requiring a preset name. Preserve old queues and customizations during migration. |
 | R20, R30 and R50 polish passes, R91 and R100 device builds, R300 review milestone | Retain their feedback and test evidence. Current delivery means the latest actual test build. Revision numbers track completed changes. |
-| Daily development | Review and test one focused change at a time, at most once a day. The next long-term target is the verified R1000 final alpha, its trailer and a separate beta decision. |
+| Daily development | Aim for 100 meaningful, independently reviewed revisions in the daily run. Record actual results and unfinished work. Count a revision only after review and testing. The next long-term target is the verified R1000 final alpha, its trailer and a separate beta decision. |
 | Repeated APK and ZIP downloads failing on the Thor | Keep the APK, ZIP and offline HTML options. Publish only reviewed project files. Never publish signing keys, profiles, credentials, personal notes or games. Check both download routes on the Thor. |
 
 ## 1. Startup, Android access and setup
 
 - [ ] **Full library · VM check passed on R329.** Test clean installation, same-signer update and a cold boot. Reach a responsive folder grid, open Start → Games → Scrape, navigate Settings, close and relaunch. Check both displays, return from a game, sleep, restart and process loss. Record WebView version and the first usable frame. Capture errors separately from Android launch timing.
 - [ ] **Native recovery · Present.** Induce an unavailable renderer. Reach apps, saved games, console controls, display report, retry and a one-time full launch. Confirm a failed retry leaves a usable way out. Verify native shortcuts, returning to the current profile and switching Android's default Home both ways.
-- [ ] **Welcome tour · Present.** Review all four steps on small and large screens. Check the illustrated welcome, upper-screen instructions, controller cues, theme trial and Back, ROM picker cancellation, delayed scans, emulator choice, counts, and optional Home selection. Test touch, controller, skip and replay. A returning user should keep existing choices.
-- [ ] **Every menu · Partial.** Review Settings, nested lists, empty folders, loading and errors, recovery, service keys, permissions, confirmations and keyboard prompts in both themes. Use readable console actions, visible focus, Back and safe cancellation. Clearly signal handoff to Android-owned dialogs. Keep permission refusal usable.
+- [ ] **Welcome tour · Present.** Review all four steps on small and large screens. Check the illustrated welcome, upper-screen instructions, controller cues, theme trial and Back, ROM picker cancellation, delayed scans, emulator choice, counts, and optional Home selection. Test touch, controller, skip and replay. A returning user should keep existing choices. **R353** The tour passed at seven simulated sizes. Test a fresh profile and a second display on the Thor. **R354** Try a folder with no games, then one with artwork and gaps. Check retry, the cover count and the final summary.
+- [ ] **Every menu · Partial.** Review Settings, nested lists, empty folders, loading and errors, recovery, service keys, permissions, confirmations and keyboard prompts in both themes. Use readable console actions, visible focus, Back and safe cancellation. Clearly signal handoff to Android-owned dialogs. Keep permission refusal usable. **R353** Five Settings pages, Find and Quick return passed automated navigation checks.
 
 ## 2. Visual redesign and identity
 
 - [ ] **One logo · Device check.** R258 introduced a detailed color mark. R318 included `design/Cartigan-Handheld.svg`, web and Android copies of `brand.webp`, and separately drawn device symbols. R322 restored the requested silhouette. R333 aligned category symbols, R339 fixed rear bleed and R340 updated the Android service form. R345 simplifies the shape to two matching cases with centered screen openings. Check the launcher icon, top-left mark, paired header, boot, setup, recovery and lounge marks from one master. Compare small and large sizes, light and dark surfaces, and both HTML exports against the installed app. Keep controls recognizable as controls.
 - [ ] **One type system · Partial.** Use a consistent rounded handheld-style face and weight hierarchy. R260 shared Nunito with the native companion. R340 extended it to native service setup. Audit native loading, quick controls, keycaps, app labels and all headers for remaining platform defaults, missing characters and clipping. Match folder and cartridge title styling on both panels.
 - [ ] **Upper header · Prior Thor defect.** Recheck the reported broken, transparent text. Give the selected name priority over the title count. Test All games, one title, large totals, Android names, long translations and fallback fonts. Inspect opaque text and compact corner icons over bright, dark and custom art after wake, swap and docking. Keep generous touch targets.
-- [ ] **Status indicators · Partial.** Home can show clock, date and battery level. Verify the R330 charge-start and unplug feedback, a quiet steady state, low and unknown battery handling and a reduced-motion equivalent. Verify the real battery signal after sleep. Keep time and charge readable during a game.
-- [ ] **Live wallpapers · Present in software.** Observe moving symbols for longer than a full cycle in every scene, including the custom-photo treatment. Test both assignments independently, theme changes, pause/resume, animation speed, density, compatibility playback, Eco and reduced motion. Confirm the motion directly inside the Thor launcher.
+- [ ] **Status indicators · Partial.** Home can show clock, date and battery level. Verify the R330 charge-start and unplug feedback, a quiet steady state, low and unknown battery handling and a reduced-motion equivalent. Verify the real battery signal after sleep. Keep time and charge readable during a game. **R353** Plug, unplug, full charge, deduplication and reduced motion passed in simulation.
+- [ ] **Live wallpapers · Present in software.** Observe moving symbols for longer than a full cycle in every scene, including the custom-photo treatment. Test both assignments independently, theme changes, pause/resume, animation speed, density, compatibility playback, Eco and reduced motion. Confirm the motion directly inside the Thor launcher. **R353** Background pause and resume passed for menus. Check power draw on each panel.
 - [ ] **Screen savers · Device check.** R331 adds Appearance → Screen saver. It must stay off on first install. Check preview, enabling, timeout, wake, disabling and persistence. Keep this independent of the in-game five-second dim and Android device lock.
 
 - [ ] **Fully 3D cartridges · Device check.** Rotate a real cover through 360° on the upper display. Inspect the notch, contact spacing, rails, screws, backplate and serial. Compare the same title in a lower grid, the shelf and TV view. Check that changing artwork replaces only its own label. The focused lower thumbnail uses reduced geometry. Verify frame pacing and heat in dense grids and when unplugging a TV.
@@ -94,11 +205,11 @@ The checks below stay open until their full acceptance conditions have evidence.
 
 - [ ] **Handheld grid · Device check.** The lower panel now defaults to four columns and three rows. A custom grid is still possible. Verify the requested four columns and three rows for folders and games on fresh profiles. Check spacing, focused outline, long names, counts, last partial page, empty states, large text and absence of overlaps with the dock.
 - [ ] **Smart folders · Present.** Review platform grouping, all games, favorites, recent, searches, collections and user rules with overlapping membership. Check rename, sort, reorder, pin, cover, color and folder music. Ensure a rescan keeps valid selections. Present each game as a cartridge with coherent shell artwork or a readable fallback.
-- [ ] **Folder motion · Partial.** Remove the reported detached pull-away appearance. Open from the selected tile with a continuous pocket and cover movement. Close with B, tap or the pull gesture to the same tile, page and selected game. Test immediate reversal, interrupted drags, rapid paging, swaps, rescan and reduced motion. Require one action per gesture.
+- [ ] **Folder motion · Partial.** Remove the reported detached pull-away appearance. Open from the selected tile with a continuous pocket and cover movement. Close with B, tap or the pull gesture to the same tile, page and selected game. Test immediate reversal, interrupted drags, rapid paging, swaps, rescan and reduced motion. Require one action per gesture. **R353** Folder motion and interrupted grid turns passed the browser tests.
 - [ ] **Dock and shortcuts · Present in software.** Match dock color, shape and spacing to the active theme. Exercise D-pad, left stick, right stick, touch, A/B, shoulders, repeat and release. Enter and leave the dock without losing grid position. Test remapping, pins, pages, controller disconnect and return from an app.
-- [ ] **Browser · Device check.** Browser replaces Play later on the default ribbon. Play later remains a selectable tool. Test a configured browser, missing browser, Back and a game active above. Keep ROM-folder browsing and web browsing distinct.
+- [ ] **Browser · Device check.** Browser replaces Play later on the default ribbon. Play later remains a selectable tool. Test a configured browser, missing browser, Back and a game active above. Keep ROM-folder browsing and web browsing distinct. **R354** On the Thor, open Browser from the ribbon. Try a web address, tap a page field with the lower touchpad and type. Check two-finger scrolling, Back, Home, reconnect and single-display fallback. No site access or physical touch has been verified.
 - [ ] **Theme changes · Partial.** Change theme saves ordinary edits automatically. Older named themes are still accessible. Let a single committed change persist across relaunch, profile switches and SD storage. Preview by focus should remain reversible. Cover wallpaper, accent, keycaps, dock, cartridge, motion and soundtrack. Preserve existing saved settings without making named presets mandatory.
-- [ ] **Widgets · Partial.** Built-in widgets and configurable shortcuts exist. Verify adding, removing and arranging them, independent screen layouts and restoration after restart. Define and test the extension path for additional widgets. Unrestricted third-party widget support remains unproven.
+- [ ] **Widgets · Partial.** Built-in widgets and configurable shortcuts exist. Verify adding, removing and arranging them, independent screen layouts and restoration after restart. Define and test the extension path for additional widgets. Unrestricted third-party widget support remains unproven. **R353** Focus changes, day rollover, paging and a library rescan passed in the widget test.
 
 ## 4. Lower screen during play and TV
 
@@ -112,11 +223,11 @@ The checks below stay open until their full acceptance conditions have evidence.
 ## 5. Controls, motion and sound
 
 - [ ] **Thor controls · Partial.** Compare every overlay and prompt to the physical Thor. Test printed face buttons, both sticks and clicks, D-pad, triggers, shoulders, Start, Select, Home, Back, AYN and volume in each controller mode. Verify calibration, remaps, fallback mapping and restoration. Compare touch and controller navigation through the same menus.
-- [ ] **AYN and Quick · Firmware-dependent.** Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters. On the Thor, highlight Do Not Disturb and press Left, then Right. Verify focus returns to Do Not Disturb. Check again after visiting Console and Library through the side menu.
-- [ ] **Keyboard · Partial.** Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan. Leave both keyboards open for 30 seconds before typing. Swap screens midway through an edit in Cartigan and verify the cursor.
-- [ ] **Volume rocker · Partial.** Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled. Hold each volume direction for two seconds. Check that the last release stops immediately and the meter settles without a second step.
+- [ ] **AYN and Quick · Firmware-dependent.** Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters. On the Thor, highlight Do Not Disturb and press Left, then Right. Verify focus returns to Do Not Disturb. Check again after visiting Console and Library through the side menu. **R353** Quick return and key handling passed simulated checks. Verify real AYN button delivery. **R354** During an unfinished lower-screen search, press AYN twice. The lower view, selection and draft must remain unchanged. Repeat with the displays swapped and while another app owns the top.
+- [ ] **Keyboard · Partial.** Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan. Leave both keyboards open for 30 seconds before typing. Swap screens midway through an edit in Cartigan and verify the cursor. **R353** Leave a field untouched for 30 seconds, swap screens, then type. Repeat inside a second app with the review keyboard selected, using a blank note. Verify Back dismisses only when requested. **R354** Test held Delete while swapping, interrupted typing and a disconnected lower keyboard.
+- [ ] **Volume rocker · Partial.** Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled. Hold each volume direction for two seconds. Check that the last release stops immediately and the meter settles without a second step. **R353** Hold Volume Up and Down separately for two seconds at a moderate level. Confirm a single first step, continuing changes and an immediate stop on release. Repeat in another app only with the optional service enabled. **R354** Hold both directions separately in a game shelf dialog. Check delayed audio feedback, release and headset limits.
 - [ ] **Boot and launch · Present.** Compare the built-in openings, Shuffle, Off, skip and reduced motion. Check paired-screen synchronization and return without replaying boot. Test the cartridge approaching the correct hinge, lining up, contacting the slot, seating and disappearing once. A failed or interrupted launch must release controls and avoid duplicate dispatch.
-- [ ] **Music, sound effects and haptics · Software checks only.** Audition original theme music, folder cues, quick actions, keyboard, volume, boot and insertion. Check distinct, restrained feedback for movement, selection, cancellation and limits. Verify independent mute and intensity, track changes, loop seams, interruption, no background leakage into games and smooth return. Compare speaker and headphone output on the Thor.
+- [ ] **Music, sound effects and haptics · Software checks only.** Audition original theme music, folder cues, quick actions, keyboard, volume, boot and insertion. Check distinct, restrained feedback for movement, selection, cancellation and limits. Verify independent mute and intensity, track changes, loop seams, interruption, no background leakage into games and smooth return. Compare speaker and headphone output on the Thor. **R353** The two arrangements passed offline audio checks. Compare them on both speakers and headphones. **R354** Try Soundtrack, then B to cancel, A to choose and mute while browsing.
 - [ ] **DSP · Partial.** Check Cartigan audio and compatible external player sessions separately on speakers, wired, USB, Bluetooth and HDMI. Test saved output mixes, bypass, competing effects, route changes, clipping and latency. Some players never expose a compatible session.
 - [ ] **Sleep and lighting · Partial.** Test manual and timed lock, cancel, media pause, standby report, lid and power-button events, charging, battery drain and wake. Verify actual suspend separately. Check ring colors against the physical upper screen after swap, dim and resume. R318 samples visible Cartigan content and stops when a game takes over. Verify external-game lighting support separately and restore prior settings.
 
@@ -124,7 +235,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 
 - [ ] **File discovery · Present.** Scan nested folders, shared extensions, duplicate filenames, empty and unreadable folders, multilingual titles, multidisc sets and adjacent art. Preview missing items before replacing an index. Test interrupted scans, revoked access, rescans, previous-folder recovery and searching a large catalog. R318 uses one active ROM tree per profile.
 - [ ] **SD data · Partial.** Test a backed-up profile on a real card, including settings, artwork, index, wallpaper, history, player choices and links. Verify move, reopen, A → B → A, full card, disconnect during a write, remount and restore. Identify local fallback clearly. Local edits do not merge automatically. Android permissions, service state, some caches, other apps and emulator saves remain separately managed.
-- [ ] **Default players · Partial.** Exercise Settings → Boot emulator before and after scanning. Test automatic, per-system, per-game, custom package and RetroArch core choices. For Azahar RF, Eden, RetroArch, Flycast, ARMSX1/2/3, DS players, other supported players and native Android recompilations, record package, version, activity, game format, controller, display, playable result and clean return. A successful intent proves dispatch alone.
+- [ ] **Default players · Partial.** Exercise Settings → Games → Boot emulator before and after scanning. Test automatic, per-system, per-game, custom package and RetroArch core choices. For Azahar RF, Eden, RetroArch, Flycast, ARMSX1/2/3, DS players, other supported players and native Android recompilations, record package, version, activity, game format, controller, display, playable result and clean return. A successful intent proves dispatch alone. **R353** The browser tests covered default player selection and boot choices. Confirm actual game launches.
 - [ ] **Peanuts Native · Prior discovery defect.** Reproduce both missing app and missing games. Check installed variants, absent builds, prepared `.nup` and `.nutshell` titles, Frontend export directory or parent, valid Home title IDs, duplicates, invalid links, removal, rescan and search. Launch into real gameplay with the intended build. Keep ordinary Switch files on their own player route.
 
 ## 7. Scraping, connected services and lounges
@@ -139,21 +250,57 @@ The checks below stay open until their full acceptance conditions have evidence.
 ## 8. Release process and evidence
 
 - [ ] **Ten core departments.** Keep UI, sound and haptics, performance, hardware, motion, emulators, connected services, themes and widgets, research and ideas, and QA in the feedback loop. Add independent code review, VM testing and supervision. Track findings, owners and corrections for leads and contributors. Reassign stalled work. Record actual reviews and unresolved concerns before incrementing.
-- [ ] **Research and design review.** Compare relevant public behavior in Cocoon, iiSU, NeoStation, GammaOS, WatermelonDS, Thor Wayfinder and other handheld frontends. Record the specific interaction, source and result in Cartigan. Evaluate original visuals, audio, readability and performance together. Avoid claims of exhaustive parity.
-- [ ] **Performance and quality.** Review the diff for readability, duplicate work and unnecessary dependencies. Compare startup, memory, frame pacing, input latency, artwork decoding, scan responsiveness, background activity, heat and battery against the prior build on the same hardware. Test a large library, idle, Eco, gameplay and return.
-- [ ] **Distribution.** Verify version increase, package, signer, ZIP integrity, alignment, manifest and asset agreement. Test both offline HTML previews, source rebuild and APK installation. Keep signing keys, private data and games out of exports. Confirm APK and ZIP download, extraction and installation on the Thor from ChatGPT and from a public release. Retain a usable prior build and document separate profiles when the signer or package changes.
+- [ ] **Research and design review.** Compare relevant public behavior in Cocoon, iiSU, NeoStation, Tandem, ZNeko Launcher, ES-DE, slot. for Android, GammaOS Nano, WatermelonDS and Thor Wayfinder. Record the specific interaction, source and result in Cartigan. Evaluate original visuals, audio, readability and performance together. Avoid claims of exhaustive parity. R353 · Cocoon’s setup and settings informed the optional choices and Find. See REVIEW.md.
+- [ ] **Performance and quality.** Review the diff for readability, duplicate work and unnecessary dependencies. Compare startup, memory, frame pacing, input latency, artwork decoding, scan responsiveness, background activity, heat and battery against the prior build on the same hardware. Test a large library, idle, Eco, gameplay and return. **R353** Browser tests verified less work for page turns and unchanged widgets. Hardware comparisons remain open.
+- [ ] **Distribution.** Verify version increase, package, signer, ZIP integrity, alignment, manifest and asset agreement. Test both offline HTML previews, source rebuild and APK installation. Keep signing keys, private data and games out of exports. Confirm APK and ZIP download, extraction and installation on the Thor from ChatGPT and from a public release. Retain a usable prior build and document separate profiles when the signer or package changes. **R353** R353 is an isolated test package with its own signer and no public release.
 - [ ] **Final alpha and trailer.** At the R1000 milestone, verify a frozen candidate and deliver `Cartigan-R1000-Trailer.mp4` with its APK. Show the original interface, music, live wallpapers, folders, cartridge insertion, companion, keyboard and TV mode. Label simulations, omit private data and check playback, audio sync and download. Review outstanding requests, known limitations and physical results before a separate beta decision.
 
 ## 9. Current release acceptance
 
-- [ ] **Handheld display rates.** Record the supported mode list, requested rate, active rate and measured frame pacing for each panel. Check a stock Thor and, if available, a device already reporting a 120 Hz lower mode. Verify fallback on a slower panel, wake, swap, Eco and HDMI. A refresh request cannot guarantee 120 frames per second.
+- [ ] **Handheld display rates.** Record the supported mode list, requested rate, active rate and measured frame pacing for each panel. Check a stock Thor and, if available, a device already reporting a 120 Hz lower mode. Verify fallback on a slower panel, wake, swap, Eco and HDMI. A refresh request cannot guarantee 120 frames per second. **R353** The policy tests passed with simulated stock and 120 Hz lower displays. No on-device refresh claim.
 - [ ] **Cartridge motion on the Thor.** With live scenery off and cartridge motion on, step through twelve games using both sticks, D-pad and touch. Check labels, case tilt, reflected light, manual rotation, launch and a full 18-second companion cycle. Check dim, wake, reduced motion and a stationary background.
-- [ ] **Listening session.** Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music.
-- [ ] **Public release.** From a signed-out browser, verify the public GitHub page, open-source license, source archive, release tag, exact asset name and checksum. Download the signed APK on the Thor and compare it with the reviewed build. Confirm no key or user files appear in the repository or archives.
-- [ ] **Update verification.** Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable.
-- [ ] **Live update on the Thor.** Try the automatic and manual paths with a real published release. Check offline behavior, no new version, interrupted download, permission refusal, cancel, retry and Android confirmation. Confirm the new version after relaunch and check the library, SD access and settings. Record the results before closing this check.
+- [ ] **Listening session.** Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. **R353** The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.
+- [ ] **Public release.** From a signed-out browser, verify the public GitHub page, open-source license, source archive, release tag, exact asset name and checksum. Download the signed APK on the Thor and compare it with the reviewed build. Confirm no key or user files appear in the repository or archives. **R353** R353 review has no public tag. R352 is the last verified public alpha.
+- [ ] **Update verification.** Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. **R353** The available local certificate differs from R352. The review build has its own package ID. **R354** Package and signer match Review R353, version code 375. R352 is on another channel. R355 restores the R352 Alpha package. GitHub Actions verified versions 373 to 376 and both update clients using a simulated feed. Check the signed candidate against the R352 certificate before distribution.
+- [ ] **Live update on the Thor.** Try the automatic and manual paths with a real published release. Check offline behavior, no new version, interrupted download, permission refusal, cancel, retry and Android confirmation. Confirm the new version after relaunch and check the library, SD access and settings. Record the results before closing this check. **R353** Review has updates disabled. This test requires a release signed by the original publisher. **R354** Check a live upgrade only with a later build from the same signing channel.
+
+## 10. Thor verification and future work
+
+- [ ] **Manual and touch on the Thor.** Choose a PDF from game details. Open Quick → Game manual, swipe, double tap and pan. Check dimming and return, a new title, a different profile, removal and the original file.
+- [ ] **Input during play.** Hold the volume rocker, reopen the keyboard, connect a controller and press AYN during a game. Check that the upper display keeps its game and the lower screen ignores old touches.
+- [ ] **Game notes during play.** On the Thor, play a game on top and open Quick → Game notes below. Check touch typing, screen dimming and app relaunch. Verify the controller still reaches the game.
+- [ ] **Black companion on the Thor.** Check black start, wake and return to black on a single-screen game. Test a dual-screen game, an Android app, a display swap and the AYN shortcut. Preserve both game displays.
+- [ ] **Peanuts on the Thor.** Import prepared games and launch a known match. Check recent shortcuts, denied access, return to Cartigan and launch through the default emulator. Investigate supported access to the complete library.
+- [ ] **Live artwork search.** Use a small library with missing covers. Change source order and test pause, foreground return, cancel and retry with real providers. Check for incorrect matches, duplicate downloads and exposed credentials.
+- [ ] **Manuals and achievements.** Explore a local manual reader and an optional per-game achievements view for the lower screen. Check offline access, account isolation and return to play.
+- [ ] **Game-specific hardware settings.** Investigate supported fan and refresh controls on the Thor. Show only available controls and verify previous settings return when a game closes.
+- [ ] **PC shortcuts and companion widgets.** Explore optional PC keyboard controls and layouts combining several widgets on the lower display. Test disconnection and independent use of the browser touchpad.
+- [ ] **Private social features.** Keep game history private by default. Before adding optional sharing, test consent, disconnect, deletion and offline play.
 
 ## Reference projects
+
+**Showcase layout** · Compare the wide Continue tile, game grid and dock with the [iiSU](https://www.reddit.com/r/iiSU/comments/1yllzud/christmas_iisu/) and [Zakuroishi](https://www.reddit.com/r/EmulationOnAndroid/comments/1ypimy1/zakuroishi_a_3ds_emulator_for_android_built_on/) examples.
+
+Use the 3DS and Wii U home menus to judge spacing and selection. See [REVIEW.md](REVIEW.md) for the project comparisons.
+
+| Project | Design check |
+| --- | --- |
+| [Cocoon](https://github.com/KansoMirai/CocoonFE/releases) | Compare the gap beneath the dock at Home and during play. |
+| [iiSU](https://github.com/iisu-network/iiSU/releases) | Check controller focus after returning from a game or swapping displays. |
+| [NeoStation](https://github.com/misobadev/neostation-frontend/releases) | Keep the library intact when storage disconnects. |
+| [Tandem](https://github.com/ZahakJ/tandem) | Open a manual or note below without disturbing the game above. |
+| [ZNeko Launcher](https://github.com/zneko-org/zneko-launcher) | Compare grid and physical views with both touch and controller input. |
+| [ES-DE](https://es-de.org/) | Check how easily a player can find a game and its manual with a controller. |
+| [slot. for Android](https://github.com/Baggio94/slot-for-android/releases) | Follow the selected cartridge from shelf to launch. |
+| [GammaOS Nano](https://wiki.gammaos.net/theme-3ds) | Keep quick controls separate when changing the number of rows. |
+| [WatermelonDS](https://github.com/SapphireRhodonite/WatermelonDS/releases) | Preview a layout change before saving the display assignment. |
+| [Thor Wayfinder](https://github.com/Thor-Wayfinder/thor-wayfinder/releases) | Check where the controller sends input while the AYN panel is open. |
+
+The Android port is independent of the [original slot.](https://slot-cfw.fyi/).
+
+### Earlier design notes
+
+- [Tandem](https://github.com/ZahakJ/tandem) inspired the focus on in-game notes, the companion’s black display option and artwork controls.
 
 - [Cocoon](https://github.com/KansoMirai/CocoonFE/releases) informed the stable companion dock and in-game actions.
 - [iiSU](https://github.com/iisu-network/iiSU/releases) informed the emphasis on artwork, clear controller focus and immediate transitions.
@@ -170,6 +317,17 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
+| R363 | Classic carries the selected color into the open folder. Review the four release checks together or show just the entries with notes. Alpha 0.0.5 starts a separate update channel. |
+| R362 | Classic folders open first. Match the upper folder and analog rings to the selection, move down to the four shortcuts and check the phone controls. Showcase is available from the view controls. |
+| R361 | Start the offline Tropic Rally demo in Showcase. Steer on the upper screen and try Quick on the lower screen. Return to the same game and check its tracked goals. |
+| R360 | Try reversing a folder gesture, then open AYN → Display for a two-screen timing report. In the game preview, choose Quick → Achievements to explore offline sample goals. Try Showcase for a wide Continue tile and a centered dock. |
+| R359 | Check spacing between Classic folders, Pearl covers and the shortcut row. Review upper titles, compact companion controls and ten design references. |
+| R358 | Classic folders return with colorful shortcuts. Tap a page dot or use the shoulder buttons to turn pages. Try the expanded AYN controls and the updated in-game preview. |
+| R357 | Pearl tiles and cyan selection debuted with a lower shortcut row. R358 superseded the Pearl folder design with Classic folders. |
+| R356 | Offline game manuals, lower-screen gestures, safer controls and the same Alpha updater. |
+| R355 | Alpha 0.0.4 candidate with game notes, OLED black, cartridge backs, Peanuts links and artwork controls. Includes the R354 browser and upper AYN strip. |
+| R354 | Upper-only AYN controls, browser touchpad and typing, improved setup, music previews and separate Review updates. |
+| R353 | Five Settings pages and Find, a shorter path through setup, two revised tracks, charging feedback and fixes for typing and held volume buttons. |
 | R352 | Quick remembers the last control in each group. Older WebViews now show the icons, spacing and selected row.
 | R351 | Keep keyboards open, add a left-side AYN menu, shorten page transitions and animate held volume changes. |
 | R350 | Music · Harbor Lights and Bamboo Rain have new melodies and arrangements. Listen on the Thor to check the mix against navigation sounds. |

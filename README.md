@@ -1,45 +1,41 @@
 # Cartigan for AYN Thor
 
-**0.0.3 Alpha · R352** &nbsp; [Download the APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/Cartigan-0.0.3-Alpha-R352.apk) · [Release notes](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.3) · [Checklist](REQUIREMENTS.md)
+**Alpha 0.0.5 · R363 · Official Alpha**
 
-Cartigan is an Android launcher for the two screens of the AYN Thor. Browse system folders and animated cartridges on the touch screen while the upper display shows your selection. Turn off wallpaper motion independently, or listen to the new Harbor Lights and Bamboo Rain arrangements.
+[What changed](REVISION.md) · [Interactive checklist](checklist.html) · [Requirements](REQUIREMENTS.md) · [Test plan](QA.md) · [Release checks](REVIEW.md)
 
-[Try the dual-screen demo](https://fatechopper.github.io/Cartigan/play.html) · [Open the interactive checklist](https://fatechopper.github.io/Cartigan/checklist.html)
+[Download the Android APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.5-alpha/Cartigan-0.0.5-Alpha-R363.apk) · [Try Classic](https://fatechopper.github.io/Cartigan/play.html)
 
-## R362 browser preview
+Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Open **Cartigan** for 0.0.5 and **Cartigan Alpha** for 0.0.3. Use separate folders for writable profile data. There is no automatic migration.
 
-[Open Classic](https://fatechopper.github.io/Cartigan/play.html) · [Download the preview source](https://github.com/FateChopper/Cartigan/raw/main/Cartigan-R362-Source.zip) · [Review the browser checks](https://fatechopper.github.io/Cartigan/checklist.html)
+## Software updates
 
-Classic opens with color-coded folders. Use the arrow keys to select a folder, Enter to open it and Escape to go back. Move down from the last row for the four shortcuts. On a phone, use the gamepad icon to switch to Showcase and try the 30-second Tropic Rally demo.
+In **Settings → System → Software updates**, compare the installed build with the latest published Alpha. **Check now** only checks. **Download update** verifies the APK. Choose **Install update** when ready. Android asks for confirmation. If you cancel, you can retry while the verified download remains available. Automatic downloads are optional.
 
-The archive contains the frontend snapshot, tests, build instructions and a patch for the R356 development branch. This browser update leaves the Android download unchanged. Hardware testing is still open.
+## R363 · Classic folders
 
-## Changes in 0.0.3
+Classic is the default. The open drawer carries the selected folder color and shows a close indicator. Press Escape or B to return to the selected folder. The browser companion hides the note on idle and preserves the text for the current session. In the checklist select **Release checks** for the four distribution tasks or **With notes** to revisit earlier findings.
 
-The Quick panel now reserves space for each icon and highlights the selected control on older WebViews. A compact layout keeps both the title and status inside each row.
-
-Press Left from any control on the wide Quick panel. Return with Right, A or Start. Switching between Connections, Console and Library through the side menu restores the row in each group until you close Quick. L and R still switch groups at the same row.
+Only publish in-place Alpha updates with the 0.0.5 certificate. Do not generate another key, change the application ID, or publish separate Test or Review packages. This source archive contains no signing material or installable APK.
 
 ## Try it
 
-1. Download the APK on Android 10 or later. Keep your usual Home app installed and back up any existing SD card profile before testing.
-2. Open **Cartigan Alpha**. Pick a folder of your own games and choose an installed emulator. No games or emulators are included.
-3. Use the D-pad to move, A to open and B to go back. Drag the large cartridge to rotate it.
-4. Under **Settings → System → Software updates**, check for a newer alpha or switch off daily checks. Home checks GitHub once a day by default and downloads eligible updates. Cartigan verifies the APK and Android asks before installation.
+- In a title’s details, choose **Game manual → Choose PDF**. During play, open **Quick → Game manual** below. Swipe to turn, double tap to zoom, then drag to read. Double tap again to fit the page. Each title and profile has its own private copy up to 32 MiB. Removing the copy leaves the original untouched.
 
-Cartigan requests up to 120 Hz on each panel when Android offers that mode. Check **Settings → System → Displays & controls → Display report**. Real Thor frame pacing, HDMI and live upgrades still need device testing.
+- Select **Browser** on Home. Move one finger on the lower screen, tap to click and scroll with two fingers. Choose **Address** to type a URL.
+- In a game’s details, select **Turn cartridge** on a paired display. Under **Companion style**, try **Start in OLED black**. Tap the lower display to wake it.
+- During a game that uses the upper screen, open **Quick → Game notes** on the lower screen.
+- Open **Settings → Games → Scrape** to rank sources and manage artwork searches.
 
-## Build locally
+Open the checklist in a browser and select **Review R363** for R363 checks or **Thor tests first** for the hardware checks. Import an earlier checklist backup to retain notes. The standalone HTML demo uses simulated data.
 
-Unpack [the source archive](https://github.com/FateChopper/Cartigan/releases/download/v0.0.3/Cartigan-0.0.3-Source.zip) in an empty directory. Use a Linux shell, JDK 17, Android SDK platform 35 and Build Tools 35.0.0, Python 3, Node.js and npm. Set JAVA_HOME and ANDROID_HOME, then run from the project root.
+## Check the update
+
+Use Linux, JDK 17, Android SDK platform 35 with Build Tools 35.0.0, Python 3.9+, Node.js and npm. Set JAVA_HOME and ANDROID_HOME.
 
 ```sh
 npm ci --prefix tools
-python3 tools/build-preview.py
+bash tools/verify-preview.sh
 ```
 
-The build creates a local signing key and verifies the package. A local build cannot update the published APK with a different key. Use a separate device or emulator for development. See [QA](QA.md) for the release checks.
-
-## License
-
-Cartigan code is available under the [MIT License](LICENSE). Nunito is distributed under the [SIL Open Font License](FONT-LICENSE.txt).
+This builds and inspects the unsigned package. For future releases pass the previous signed APK via `--previous`. Keep the package `dev.thor.cartigan`, increment the version code from 384, and use the same signing key. Use tags like `v0.0.6-alpha` and the exact asset name `Cartigan-0.0.6-Alpha-R364.apk`. Mark each Alpha as a GitHub prerelease. Keep signing credentials outside the source tree.
