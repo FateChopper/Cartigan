@@ -14,7 +14,7 @@ function report(){
  for(const name of ['top','lower'])get(name).src=rev.number+name+'.webp';
  get('updated').textContent='Log updated '+stamp(data.updated);
  const latest=data.revisions[0];
- const linkFor=entry=>entry.preview+(entry.number===370?'?rev=7f286513':'');
+ const linkFor=entry=>entry.preview+(entry.number===370?'?rev=883590a6':'');
  const preview=get('preview');preview.href=linkFor(rev);preview.textContent='Try R'+rev.number+' ↗';
  get('latest').href=linkFor(latest);get('latest').textContent='Play R'+latest.number;
  const checked=items.filter(x=>x.done).length;
