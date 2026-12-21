@@ -84,7 +84,7 @@ const load=()=>{
  assert.equal(run("items.filter(x=>x.section==='R359 · Lower screen spacing'&&x.done).length"),5);
  assert(run("taskById.get('task-58').text.includes('ZNeko Launcher')"));
  assert.equal((html.match(/<li><a target="_blank" rel="noopener noreferrer"/g)||[]).length,10);
- assert.equal(run("revisions.length"),366);
+ assert.equal(run("revisions.length"),367);
  assert(run("revisions.some(([id])=>id==='R20.1')"));
  el('rev358').click(); assert(el('revisionNote').children.at(-1).includes('Classic folders'));
  el('rev357').click(); assert(el('revisionNote').children.at(-1).includes('superseded')); assert(el('revisionNote').children.at(-1).includes('Pearl tiles'));
@@ -92,7 +92,7 @@ const load=()=>{
  el('rev355').click(); assert(el('revisionNote').children.at(-1).includes('game notes'));
  el('all').click();run("items.find(i=>i.id==='task-98').done=true");
  el('backup').click();const saved=JSON.parse(await result.text());
- assert.equal(saved.revision,365);assert.equal(saved.entries.length,153);
+ assert.equal(saved.revision,366);assert.equal(saved.entries.length,153);
  const original={...saved,entries:saved.entries.filter(i=>i.id!=='task-152')};
  run("taskById.get('task-152').note='Compare the lower screen'");
  el('reviewFile').files=[new Blob([JSON.stringify(original)])];
@@ -176,7 +176,7 @@ const load=()=>{
  assert.equal(migrated.el('softwareLeft').textContent,'2');
  migrated.el('export').click();
  const exported=await result.text();
- assert(exported.startsWith('Cartigan R365'));
+ assert(exported.startsWith('Cartigan R366'));
  for(const note of ['R357 restored','R358 saved','R359 only','R359 references','R360 only','R360 shelf review','R361 only'])assert(exported.includes(note),note);
  console.log('PASS checklist and Markdown counts, latest/open/Thor filters, navigation, backup, legacy import and retention using simulated DOM.');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-/TPz/fwwdFCoYDWZK8zLdwubVEv/V1c41GwtmhTGARE='; base-uri 'none'; form-action 'none'">
-<title>Cartigan R365 · Frontend checklist</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-rlrp30NqJx2ExLD65TnBAn4hArIiwAh+RHfx1ZVVCx0='; base-uri 'none'; form-action 'none'">
+<title>Cartigan R366 · Frontend checklist</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 0%,#baf2e5,transparent 42%) no-repeat #f1f7f6;color:#14373d;font:16px/1.52 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px min(4vw,40px) 64px}header{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.45px}header svg{width:38px;height:38px}header small{margin-left:auto;font-size:12px;letter-spacing:1px}h1{line-height:1.1;font-size:clamp(30px,5.2vw,54px);letter-spacing:-.05em;margin:36px 0 9px}h2{font-size:17px;margin:28px 0 12px}p{margin:0 0 14px;color:#3d5c61}details{padding:14px 19px;border:1px solid #cce0df;border-radius:16px;background:#ffffffd9}summary{cursor:pointer;font-weight:690}details p{margin:16px 0 4px;font-size:14px}section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section button,select,input[type=search]{padding:12px 14px;font:inherit;font-size:14px;line-height:1.25;border:1px solid #b7cfcc;border-radius:12px;background:#fff;color:inherit;min-height:44px;cursor:pointer}section button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}input[type=search]{min-width:0;flex:1;cursor:text}#filters{margin:28px 0 14px}select{width:100%}article{display:flex;padding:18px;gap:15px;border:1px solid #d7e5e3;border-radius:16px;background:white;margin:8px 0;box-shadow:0 2px 3px #10364805}article.checked{background:#f7fffc;border-color:#bbddd3}article p{font-size:14px;margin:6px 0 0}article label{cursor:pointer;font-weight:720}article label span{font:700 11px/1.2 monospace;letter-spacing:1px;color:#537477;margin-right:11px}article div{flex:1;min-width:0}input[type=checkbox]{width:21px;height:21px;flex:none;cursor:pointer;accent-color:#087769;margin:2px 0 0}article textarea{width:100%;font:inherit;font-size:14px;padding:10px;margin-top:8px;resize:vertical;border:1px solid #96beba;border-radius:9px;background:#f7faf9}article button{padding:9px 0 1px;font:600 13px system-ui;border:none;background:none;color:#006c62;cursor:pointer}#stats{font-size:14px;font-weight:700;display:flex;justify-content:space-between;margin-top:16px}progress{accent-color:#008276;width:100%;height:10px;margin:5px 0 20px}small{color:#315657}a{color:#006359}footer{margin-top:30px}footer section{margin:12px 0 22px}:focus-visible{outline:3px solid #006d61;outline-offset:3px}@media(max-width:620px){main{padding:16px 14px 40px}input[type=search]{flex-basis:100%}#filters button{flex:1;padding:9px 8px}article{padding:15px 12px;gap:12px}header{font-size:17px}header small{font-size:11px}h1{margin-top:24px}}@media print{body{background:white}#filters,#area,button{display:none}article{break-inside:avoid}}
 h1 span{font-weight:550;color:#11685f}
@@ -136,8 +136,8 @@ article textarea{line-height:1.5;resize:vertical}
   <path fill="#0a3844" fill-rule="evenodd" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
   <path fill="#0a3844" fill-rule="evenodd" transform="translate(0 19)" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
 </svg>
-Cartigan <small>R365 / AYN THOR</small></header>
-<h1>0.0.7 <span>Alpha</span></h1>
+Cartigan <small>R366 / AYN THOR</small></header>
+<h1>0.0.8 <span>Alpha</span></h1>
 <p>Dec 21, 2026 · Final alpha target R1000</p>
 <div class="overview">
  <div><small>Software checked</small><strong id="software">90 / 90</strong>
@@ -153,11 +153,12 @@ Cartigan <small>R365 / AYN THOR</small></header>
  <button type="button" id="showRedesign">View task</button>
 </aside>
 <div class="release" aria-label="Update status" role="region"><div><strong>Updating from Alpha 0.0.5</strong><p>Install over Cartigan 0.0.5. Keep your profiles and settings. Physical Thor checks remain open.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
+<div class="release priority"><div><strong>32 of 63 acceptance items have new software evidence</strong><p>These results cover part of each task. Remaining device and service checks stay open.</p></div><button id="results366">Software results</button></div>
 <details id="evidence">
  <summary>Acceptance groups <span id="remaining"></span></summary>
  <div id="groups"></div>
 </details>
-<nav aria-label="Recent changes"><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button><button type="button" data-revision="357"><b>R357</b>Pearl tiles</button><button type="button" data-revision="358"><b>R358</b>Classic</button><button type="button" data-revision="359"><b>R359</b>Spacing</button><button type="button" data-revision="360"><b>R360</b>Motion</button><button type="button" data-revision="361"><b>R361</b>Play</button><button type="button" data-revision="362"><b>R362</b>Folders</button><button type="button" data-revision="363"><b>R363</b>Updates</button><button type="button" data-revision="364"><b>R364</b>Saltglass</button><button type="button" data-revision="365"><b>R365</b>Bottom screen</button></nav>
+<nav aria-label="Recent changes"><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button><button type="button" data-revision="357"><b>R357</b>Pearl tiles</button><button type="button" data-revision="358"><b>R358</b>Classic</button><button type="button" data-revision="359"><b>R359</b>Spacing</button><button type="button" data-revision="360"><b>R360</b>Motion</button><button type="button" data-revision="361"><b>R361</b>Play</button><button type="button" data-revision="362"><b>R362</b>Folders</button><button type="button" data-revision="363"><b>R363</b>Updates</button><button type="button" data-revision="364"><b>R364</b>Saltglass</button><button type="button" data-revision="365"><b>R365</b>Bottom screen</button><button type="button" data-revision="366"><b>R366</b>3D &amp; motion</button></nav>
 <div class="latest"><div id="revisionNote" aria-live="polite"></div><div class="review-links"><button id="jump">R363 checks</button><button id="related">Test R365</button></div></div>
 <details id="references">
  <summary>Design references</summary>
@@ -178,7 +179,7 @@ Cartigan <small>R365 / AYN THOR</small></header>
  <p>The Android port is independent of the <a target="_blank" rel="noopener noreferrer" href="https://slot-cfw.fyi/">original slot.</a></p>
 </details>
 <details id="timeline">
- <summary>Browse revisions <span>R1–R365</span></summary>
+ <summary>Browse revisions <span>R1–R366</span></summary>
  <p>Search by number or feature. Earlier controls may have changed. Five early revisions have no archived note. R2 records the brief and R5 records research. The index also includes R20.1.</p>
  <section><input type="search" aria-label="Find a revision" id="revFind" placeholder="Try R345, music or dock"><button id="clearRev">Clear</button></section>
  <section class="pages"><button id="newer">Newer</button><span aria-live="polite" id="revCount"></span><button id="older">Older</button></section>
@@ -512,6 +513,40 @@ const planById={
   "Hold volume while reopening the keyboard, attach a pad and invoke Quick during gameplay.",
   "Log recipient and release of every input with no stuck repeat or duplicate action."
  ]
+};
+const results366={
+ "task-19": "Menu updates, reduced motion, Quick focus and Settings round trips passed.",
+ "task-22": "Checked four sizes, eight widget layouts, both tones, long captions and direction changes.",
+ "task-24": "Each display passed 58 wallpaper choices, custom photo handling, visibility, Eco and reduced motion.",
+ "task-25": "Timer, wake, pause and saved preferences passed in both offline previews.",
+ "task-26": "Verified 14 edge panels, front and rear depth, cover replacement, drag and label printing across 59 platforms.",
+ "task-27": "Passed 144 hit tests plus grid sizing, resizes and decoder bounds.",
+ "task-28": "Checked duplicate identity and restored list membership with simulated storage changes.",
+ "task-29": "All 21 reversal samples preserved continuity. The drag handoff, 12 returning cases and rapid paging passed.",
+ "task-30": "Checked all 31 themes with Ink tint, hit targets, saved styles and navigation when browser focus is denied.",
+ "task-31": "Tested pad navigation, paired scrolling, cancellation and key routing.",
+ "task-32": "Theme and wallpaper changes reached both panels. Applied ribbon overrides matched their preview.",
+ "task-33": "Checked 164 moves, day rollover, paging and rescan without unnecessary grid parsing.",
+ "task-34": "Verified 864 companion layouts for image bounds, labels and balanced canvas transforms.",
+ "task-35": "Checked 54,006 native projections, playback across an 18-second cycle, tap to turn, stale input rejection, still mode and dim recovery.",
+ "task-37": "Verified motion stops at dim, resumes from the saved pose and does not launch on wake.",
+ "task-40": "Simulated four stick axes, direction holds, trigger actions, touch and Quick interruption.",
+ "task-42": "Checked resize, focus refusal, physical typing, controller selection and stale taps.",
+ "task-43": "Checked held buttons, delayed feedback, mute, interruption and 672,000 indicator bounds.",
+ "task-44": "Sampled 22 openings in both orientations. Verified hinge clearance and more than two million launch state sequences.",
+ "task-46": "Checked five simulated audio routes, session cleanup and filter responses against browser audio.",
+ "task-47": "Simulated 70 seconds of upper-screen color tracking, Eco, stale frames and unsupported driver handling.",
+ "task-48": "Tested a 4,008-entry library fixture, duplicate names, missing lists, card removal and reconnection.",
+ "task-50": "Checked emulator preferences in the paired preview and a simulated Android launch handoff.",
+ "task-59": "Exercised timing calculations, stale callback cancellation and redundant redraw detection.",
+ "task-68": "Simulated mode selection from 60 to 144 Hz, display swaps, power saver, frame budgets and display loss.",
+ "task-69": "Verified the same spinning mesh survives cover changes and screen swaps.",
+ "task-72": "Checked update identity and downgrade guards, 55 rejected feed mutations or failures and 28 blocked installer cases.",
+ "task-73": "Simulated permission requests, install retry, focus loss, manual downloads and stale results.",
+ "task-105": "Verified per-game note keys across profiles, platforms and launch routes.",
+ "task-109": "Checked PDF import and rollback, bookmark isolation, unavailable pages and memory limits.",
+ "task-120": "Verified swipe, zoom, pan, cancellation and stale page handling with a simulated PDF renderer.",
+ "task-121": "Checked stuck-key prevention on focus loss and keyboard restoration with controller input."
 };
 const items=[
  {
@@ -1740,6 +1775,7 @@ const items=[
  }
 ], key='cartigan.review.v1', byId=id=>document.getElementById(id);
 const revisions=[
+ ["R366", "Cartridge detailing, folder motion and handoffs. Choose Software results to review 32 partial checks. Hardware acceptance remains open."],
  ["R365", "Classic folders have distinct hardware symbols and a floating game drawer. Test R365 opens five checks for the lower screen. Expand any acceptance task for the next step and evidence."],
  ["R364", "Listen to Saltglass in the music room. Check the new folder landing, title artwork and private play history. Select Test R364 for five hardware and update checks."],
  ["R363", "Classic carries the selected color into the open folder. Review the four release checks together or show just the entries with notes. Alpha 0.0.5 starts a separate update channel."],
@@ -3165,7 +3201,7 @@ let filter='all', focusScope='';
 const thorChecks=new Set([31,42,43,18,23,41,68,70,105,106,107,108,120,121].map(n=>'task-'+n));
 const releaseIds=new Set(['task-60','task-71','task-72','task-73']);
 const hasNote=x=>Boolean(x.note?.trim());
-const shortcuts={noted:byId('noted'),release:byId('releaseOnly'),software:byId('openSoftware'),acceptance:byId('openAcceptance'),thor:byId('thor')};
+const shortcuts={results366:byId("results366"),noted:byId('noted'),release:byId('releaseOnly'),software:byId('openSoftware'),acceptance:byId('openAcceptance'),thor:byId('thor')};
 function setFilter(status,scope=''){
  filter=status;
  focusScope=scope;
@@ -3179,7 +3215,7 @@ for(const [name,button] of Object.entries(shortcuts)){
  button.onclick=()=>{
   area.value=find.value='';
   if(focusScope===name)setFilter('all');
-  else setFilter(['thor','release','noted'].includes(name)?'all':'open',name);
+  else setFilter(['thor','release','noted','results366'].includes(name)?'all':'open',name);
  };
 }
 const unsaved=()=>byId('save').textContent='Browser storage unavailable. Export your notes before closing this page.';
@@ -3265,7 +3301,7 @@ function show(){
  const grouped=focusScope==='acceptance'&&!area.value;
  const order=grouped?groupButtons.flatMap(group=>group.tasks):items;
  order.forEach(x=>{
-  if(focusScope==='release' ? !releaseIds.has(x.id) : focusScope==='noted' ? !hasNote(x) : focusScope==='thor' ? !thorChecks.has(x.id) : focusScope && x.scope!==focusScope)return;
+  if(focusScope==='results366' ? !results366[x.id] : focusScope==='release' ? !releaseIds.has(x.id) : focusScope==='noted' ? !hasNote(x) : focusScope==='thor' ? !thorChecks.has(x.id) : focusScope && x.scope!==focusScope)return;
   const session=sessionById.get(x.id);
   if(area.value===followupArea){
    if(!followupIds.has(x.id))return;
@@ -3284,6 +3320,11 @@ function show(){
   el('span',title,String(displayIndex.get(x.id)).padStart(2,'0'));title.append(x.title);
   if(session)el('small',card,session).className='reason';
   el('p',card,x.text);
+  if(results366[x.id]){
+   const report=el('div',card);report.className='path365';
+   el('strong',report,'R366 · Software check passed');
+   el('p',report,results366[x.id]);
+  }
   const route=planById[x.id];
   if(route){
    const path=el('details',card);path.className='path365';
@@ -3338,8 +3379,8 @@ byId('print').onclick=()=>window.print();
 byId('export').onclick=()=>{
  const text=items.map(x=>[x.section,sessionById.get(x.id)||'', '['+(x.done?'x':' ')+'] '+x.title,x.text,x.note||''].filter(Boolean).join('\n')).join('\n\n');
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob(['Cartigan R365\n\n',text],{type:'text/plain'}));
- a.download='Cartigan-R365-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ a.href=URL.createObjectURL(new Blob(['Cartigan R366\n\n',text],{type:'text/plain'}));
+ a.download='Cartigan-R366-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 const revisionsNav=document.querySelectorAll('[data-revision]');
 function selectRevision(id){
@@ -3352,7 +3393,7 @@ function selectRevision(id){
  note.append(record[1]);
 }
 revisionsNav.forEach(button=>button.onclick=()=>selectRevision(button.dataset.revision));
-selectRevision('365');
+selectRevision('366');
 let from=0;
 const step=10,query=byId('revFind');
 function listRevisions(){
@@ -3400,11 +3441,11 @@ byId('showRedesign').onclick=()=>{
 };
 byId('backup').onclick=()=>{
  const entries=items.map(x=>({id:x.id,title:x.title,done:x.done,note:x.note||''}));
- const body=JSON.stringify({format:'cartigan-review-1',revision:365,entries},null,2);
+ const body=JSON.stringify({format:'cartigan-review-1',revision:366,entries},null,2);
  const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
- link.download='Cartigan-R365-Review.json';
+ link.download='Cartigan-R366-Review.json';
  link.click();
  setTimeout(()=>URL.revokeObjectURL(url),2000);
 };

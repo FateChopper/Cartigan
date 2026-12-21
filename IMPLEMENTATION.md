@@ -1,4 +1,6 @@
-# Cartigan 0.0.7 · Acceptance plan
+# Cartigan 0.0.8 · Acceptance plan
+
+[Current software evidence](VERIFICATION.md)
 
 The working checklist has 90 software checks and 63 open acceptance items. File names identify where to start investigating. Each step is proposed work. Save the build, device, result and evidence before checking an item. Redact account details and private game paths.
 

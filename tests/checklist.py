@@ -1,4 +1,4 @@
-"""Offline acceptance checks for the R365 checklist and saved notes."""
+"""Offline acceptance checks for the R366 checklist and saved notes."""
 import json
 import os
 from pathlib import Path
@@ -19,11 +19,15 @@ with sync_playwright() as api:
     assert page.locator("#acceptanceBar").evaluate("el=>el.max") == 63
     assert page.locator("#stats + progress").evaluate("el=>el.max") == 153
     assert page.locator("article input:checked").count() == checked
-    assert page.locator("article .path365").count()==63
-    page.locator("article:has(#task-27) .path365 summary").click()
-    assert "pearl.css" in page.locator("article:has(#task-27) .path365").inner_text()
+    assert page.locator("article details.path365").count()==63
+    page.locator("article:has(#task-27) details.path365 summary").click()
+    assert "pearl.css" in page.locator("article:has(#task-27) details.path365").inner_text()
     assert not page.is_checked("#task-27")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#results366")
+    assert page.locator("article").count()==32
+    assert page.locator("article input:checked").count()==0
+    page.click("#resetView")
     page.click("#showRedesign")
     assert page.locator("article").count() == 1
     assert not page.is_checked("#task-152")
@@ -88,7 +92,7 @@ with sync_playwright() as api:
     with page.expect_download() as event:
         page.click("#backup")
     saved = json.loads(event.value.path().read_text())
-    assert saved["revision"] == 365
+    assert saved["revision"] == 366
     assert {v["id"] for v in saved["entries"]} == {"task-" + str(i) for i in range(153)}
     # A pre-R355 backup should affect matching rows only, even if their display order changed.
     previous = {"format": "cartigan-review-1", "revision": 354, "entries": [

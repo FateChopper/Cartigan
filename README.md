@@ -1,10 +1,16 @@
 # Cartigan for AYN Thor
 
-**Alpha 0.0.7 · R365 · Signed update**
+
+Cartigan 0.0.8 Alpha (R366) updates 0.0.7 in place. Both builds use dev.thor.cartigan and the same signing certificate. The new version code is 387.
+
+The rotating cartridge now has twelve individual contacts and a ribbed grip. The folder gains a recessed face and a moving highlight. Reversing a folder preserves its shape when the game grid differs from Home. Flicks brake before returning, count changes settle the caption and the companion shadow follows the floating case. Music and profile views gain a spindle, rotating edge reflections and a raised medal lens.
+
+Our [software results](VERIFICATION.md) map 41 host tests to 32 acceptance items. The checklist has 90 prior checks and 63 open tasks. The Cocoon-inspired redesign remains open. Rapid navigation can stutter when first opening a folder in the browser preview. The APK has not been installed on a physical Thor.
+
 
 [What changed](REVISION.md) · [Interactive checklist](checklist.html) · [Requirements](REQUIREMENTS.md) · [Test plan](QA.md) · [Release checks](REVIEW.md)
 
-[Previous 0.0.5 APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.5-alpha/Cartigan-0.0.5-Alpha-R363.apk) · [Published Classic demo](https://fatechopper.github.io/Cartigan/play.html)
+[Previous 0.0.7 APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.7-alpha/Cartigan-0.0.7-Alpha-R365.apk) · [Published Classic demo](https://fatechopper.github.io/Cartigan/play.html)
 
 Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Open **Cartigan** for 0.0.5 and **Cartigan Alpha** for 0.0.3. Use separate folders for writable profile data. There is no automatic migration.
 
@@ -49,7 +55,7 @@ Use Linux, JDK 17, Android SDK platform 35 with Build Tools 35.0.0, Python 3.9+,
 
 ```sh
 npm ci --prefix tools
-bash tools/verify-preview.sh --previous /path/to/Cartigan-0.0.5-Alpha-R363.apk
+bash tools/verify-preview.sh --previous /path/to/Cartigan-0.0.7-Alpha-R365.apk
 ```
 
-This builds and inspects the unsigned package. For future releases pass the previous signed APK via `--previous`. Keep the package `dev.thor.cartigan`, increment the version code from 385, and use the same signing key. Use tags like `v0.0.7-alpha` and the exact asset name `Cartigan-0.0.7-Alpha-R365.apk`. Mark each Alpha as a GitHub prerelease. Keep signing credentials outside the source tree.
+This builds and inspects the unsigned package. For future releases pass the previous signed APK via `--previous`. Keep the package `dev.thor.cartigan`, increment the version code from 386, and use the same signing key. Use tags like `v0.0.8-alpha` and the exact asset name `Cartigan-0.0.8-Alpha-R366.apk`. Mark each Alpha as a GitHub prerelease. Keep signing credentials outside the source tree.

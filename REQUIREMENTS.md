@@ -1,6 +1,6 @@
 # Cartigan · AYN Thor release checklist
 
-**Alpha 0.0.7 · R365 · December 21, 2026** · Next milestone **R1000 final alpha**
+**Alpha 0.0.8 · R366 · December 21, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
@@ -318,6 +318,7 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
+| R366 | Cartridge contacts, revised folder reversals and 32 partial software checks. |
 | R365 | Classic folder fronts, floating drawer tab and implementation plan for all acceptance tasks. |
 | R364 | Saltglass, cartridge landing, private details and music controls. |
 | R363 | Classic carries the selected color into the open folder. Review the four release checks together or show just the entries with notes. Alpha 0.0.5 starts a separate update channel. |

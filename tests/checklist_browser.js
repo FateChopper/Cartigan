@@ -88,12 +88,12 @@
  HTMLAnchorElement.prototype.click=()=>{};
  q('#backup').click();
  const backup=JSON.parse(await exported.text());
- assert(backup.revision===365&&backup.entries.length===153,'backup');
+ assert(backup.revision===366&&backup.entries.length===153,'backup');
  assert(backup.entries.find(x=>x.id==='task-42').note==='Imported <text>','export old');
  assert(backup.entries.find(x=>x.id==='task-151').note==='Current note','export new');
  q('#export').click();
  const text=await exported.text();
- assert(text.startsWith('Cartigan R365')&&text.includes('Current note')&&text.includes('Imported <text>'),'notes export');
+ assert(text.startsWith('Cartigan R366')&&text.includes('Current note')&&text.includes('Imported <text>'),'notes export');
  q('[data-revision="360"]').click();
  window.scrollTo(0,0);
  return {width:innerWidth,height:innerHeight,sw,areas:q('#area').options.length,checks:backup.entries.length,title:document.title};
