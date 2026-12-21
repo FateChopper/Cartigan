@@ -1,6 +1,6 @@
 # Cartigan · AYN Thor release checklist
 
-**Alpha 0.0.8 · R366 · December 21, 2026** · Next milestone **R1000 final alpha**
+**Development 0.0.9-alpha · R370 · December 21, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
@@ -8,7 +8,9 @@
 | Design, device, service and release acceptance | 0 | 63 |
 | All checklist items | 90 | 63 |
 
-Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Software checks cover code and simulations. The installed Alpha is unchanged. Testing on both Thor displays is still open.
+[Current acceptance review](ACCEPTANCE.md)
+
+Keep Alpha 0.0.3 separate. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Software checks cover code and simulations. The installed Alpha is unchanged. Testing on both Thor displays is still open.
 
 [View the complete revision index](#revision-index) · [Check the current release](#9-current-release-acceptance)
 
@@ -196,7 +198,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 - [ ] **One type system · Partial.** Use a consistent rounded handheld-style face and weight hierarchy. R260 shared Nunito with the native companion. R340 extended it to native service setup. Audit native loading, quick controls, keycaps, app labels and all headers for remaining platform defaults, missing characters and clipping. Match folder and cartridge title styling on both panels.
 - [ ] **Upper header · Prior Thor defect.** Recheck the reported broken, transparent text. Give the selected name priority over the title count. Test All games, one title, large totals, Android names, long translations and fallback fonts. Inspect opaque text and compact corner icons over bright, dark and custom art after wake, swap and docking. Keep generous touch targets.
 - [ ] **Status indicators · Partial.** Home can show clock, date and battery level. Verify the R330 charge-start and unplug feedback, a quiet steady state, low and unknown battery handling and a reduced-motion equivalent. Verify the real battery signal after sleep. Keep time and charge readable during a game. **R353** Plug, unplug, full charge, deduplication and reduced motion passed in simulation.
-- [ ] **Live wallpapers · Present in software.** Observe moving symbols for longer than a full cycle in every scene, including the custom-photo treatment. Test both assignments independently, theme changes, pause/resume, animation speed, density, compatibility playback, Eco and reduced motion. Confirm the motion directly inside the Thor launcher. **R353** Background pause and resume passed for menus. Check power draw on each panel.
+- [ ] **Live wallpapers · Open.** Observe animated Light, Dark and AMOLED on the Thor for more than 48 seconds. Verify both assignments, speed, pause and resume, compatibility, particle density, Eco and reduced motion.
 - [ ] **Screen savers · Device check.** R331 adds Appearance → Screen saver. It must stay off on first install. Check preview, enabling, timeout, wake, disabling and persistence. Keep this independent of the in-game five-second dim and Android device lock.
 
 - [ ] **Fully 3D cartridges · Device check.** Rotate a real cover through 360° on the upper display. Inspect the notch, contact spacing, rails, screws, backplate and serial. Compare the same title in a lower grid, the shelf and TV view. Check that changing artwork replaces only its own label. The focused lower thumbnail uses reduced geometry. Verify frame pacing and heat in dense grids and when unplugging a TV.
@@ -204,7 +206,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 ## 3. Folders, dock and customization
 
 - [ ] **Cocoon-inspired bottom-screen redesign.** Rebuild the Classic lower screen around how players browse, open a folder, pick a game and return. Use Cocoon as the primary reference for layout and navigation. Rethink how the dock and Quick controls fit into that flow. Keep opaque folders, adjustable grid density and a clear selection without a permanent header or footer. [See the implementation plan](IMPLEMENTATION.md#152--cocoon-inspired-bottom-screen-redesign).
-- [ ] **Handheld grid · Device check.** The lower panel now defaults to four columns and three rows. A custom grid is still possible. Verify the requested four columns and three rows for folders and games on fresh profiles. Check spacing, focused outline, long names, counts, last partial page, empty states, large text and absence of overlaps with the dock.
+- [ ] **Handheld grid · Open.** Confirm automatic folder sizing, including five columns by two rows for ten folders, on the lower display. Check manual four-by-three layouts, long names, large text, counts, empty states and last pages.
 - [ ] **Smart folders · Present.** Review platform grouping, all games, favorites, recent, searches, collections and user rules with overlapping membership. Check rename, sort, reorder, pin, cover, color and folder music. Ensure a rescan keeps valid selections. Present each game as a cartridge with coherent shell artwork or a readable fallback.
 - [ ] **Folder motion · Partial.** Remove the reported detached pull-away appearance. Open from the selected tile with a continuous pocket and cover movement. Close with B, tap or the pull gesture to the same tile, page and selected game. Test immediate reversal, interrupted drags, rapid paging, swaps, rescan and reduced motion. Require one action per gesture. **R353** Folder motion and interrupted grid turns passed the browser tests.
 - [ ] **Dock and shortcuts · Present in software.** Match dock color, shape and spacing to the active theme. Exercise D-pad, left stick, right stick, touch, A/B, shoulders, repeat and release. Enter and leave the dock without losing grid position. Test remapping, pins, pages, controller disconnect and return from an app.

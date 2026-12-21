@@ -1,3 +1,29 @@
+# R370 · December 21, 2026
+
+The R370 web preview and signed development APK are paired. R366 remains the previous tagged release. Compare revisions offers separate playable builds from R366 through R370. Read the release checklist before distributing an Android update.
+
+- Refined the lower screen, added per-folder library views, restored first-press Swap during startup and fixed controller routing in Console controls.
+- Added synchronized glass and theme controls, limited Cocoon theme import and local menu music. Updated the profiler and preserved both display contexts during volume changes.
+- Added read-only local ES-DE and multi-disc metadata handling, optional local RomM and S3 catalogs and initial Android 8 compatibility work.
+- Added emulator runs and independent browser tests. Device and live account gates remain open.
+
+# R369 · Private checkpoint · December 21, 2026
+
+- Added layered motion for the three wallpapers, a shared phase across displays, particle density controls and a compatibility fallback. The wallpaper chooser exposes motion and speed directly.
+- Raised the selected folder inserts, kept the focus frame clear of the artwork and moved first-row game captions away from the top edge. Updated modal entrances and retained immediate keyboard display.
+- Added a switch prompt following a successful handoff. A canceled request leaves the previous title recorded. Android asks the user to quit in the emulator or continue. The launcher cannot confirm external process termination.
+- Updated all 63 acceptance rows with a next check. Earlier checked items remain historical. The checklist preserves notes and exports revision 369.
+- Passed 75 targeted scripts and unsigned package checks. Physical testing, live service validation and signed distribution remain outstanding.
+
+# R368 · Private checkpoint · December 21, 2026
+
+- Shared screen styles and scene publishing. Music volume retains its parent route. Gallery selection drives the preview display and Back dismisses the preview.
+- Automatic lower grid sizing for common collection counts. One Quick controls path, a four-step guide, direct avatar and RetroAchievements shortcuts, and a wider Paste key.
+- Three vector backdrops and separate Switch, DS, 3DS, GBA and optical disc presentations. Select shows game information and available local images.
+- Hinge startup animation, charge pulse, updated launch handoff and lower companion motion in the preview.
+- Low Tide, Paper Kite and Night Ferry with elapsed time, duration and seeking. Updated cues and browser navigation.
+- Physical installation, live integrations and the rest of the release checks remain open.
+
 # Cartigan 0.0.8 Alpha · R366
 
 Cartigan 0.0.8 Alpha (R366) updates 0.0.7 in place. Both builds use dev.thor.cartigan and the same signing certificate. The new version code is 387.

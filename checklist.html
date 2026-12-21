@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-rlrp30NqJx2ExLD65TnBAn4hArIiwAh+RHfx1ZVVCx0='; base-uri 'none'; form-action 'none'">
-<title>Cartigan R366 · Frontend checklist</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-IFEcuMdzOaywM/bo0IYpYrNcMW31cKv6DaXVuu3T1qA='; base-uri 'none'; form-action 'none'">
+<title>Cartigan R370 · Frontend checklist</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 0%,#baf2e5,transparent 42%) no-repeat #f1f7f6;color:#14373d;font:16px/1.52 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px min(4vw,40px) 64px}header{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.45px}header svg{width:38px;height:38px}header small{margin-left:auto;font-size:12px;letter-spacing:1px}h1{line-height:1.1;font-size:clamp(30px,5.2vw,54px);letter-spacing:-.05em;margin:36px 0 9px}h2{font-size:17px;margin:28px 0 12px}p{margin:0 0 14px;color:#3d5c61}details{padding:14px 19px;border:1px solid #cce0df;border-radius:16px;background:#ffffffd9}summary{cursor:pointer;font-weight:690}details p{margin:16px 0 4px;font-size:14px}section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section button,select,input[type=search]{padding:12px 14px;font:inherit;font-size:14px;line-height:1.25;border:1px solid #b7cfcc;border-radius:12px;background:#fff;color:inherit;min-height:44px;cursor:pointer}section button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}input[type=search]{min-width:0;flex:1;cursor:text}#filters{margin:28px 0 14px}select{width:100%}article{display:flex;padding:18px;gap:15px;border:1px solid #d7e5e3;border-radius:16px;background:white;margin:8px 0;box-shadow:0 2px 3px #10364805}article.checked{background:#f7fffc;border-color:#bbddd3}article p{font-size:14px;margin:6px 0 0}article label{cursor:pointer;font-weight:720}article label span{font:700 11px/1.2 monospace;letter-spacing:1px;color:#537477;margin-right:11px}article div{flex:1;min-width:0}input[type=checkbox]{width:21px;height:21px;flex:none;cursor:pointer;accent-color:#087769;margin:2px 0 0}article textarea{width:100%;font:inherit;font-size:14px;padding:10px;margin-top:8px;resize:vertical;border:1px solid #96beba;border-radius:9px;background:#f7faf9}article button{padding:9px 0 1px;font:600 13px system-ui;border:none;background:none;color:#006c62;cursor:pointer}#stats{font-size:14px;font-weight:700;display:flex;justify-content:space-between;margin-top:16px}progress{accent-color:#008276;width:100%;height:10px;margin:5px 0 20px}small{color:#315657}a{color:#006359}footer{margin-top:30px}footer section{margin:12px 0 22px}:focus-visible{outline:3px solid #006d61;outline-offset:3px}@media(max-width:620px){main{padding:16px 14px 40px}input[type=search]{flex-basis:100%}#filters button{flex:1;padding:9px 8px}article{padding:15px 12px;gap:12px}header{font-size:17px}header small{font-size:11px}h1{margin-top:24px}}@media print{body{background:white}#filters,#area,button{display:none}article{break-inside:avoid}}
 h1 span{font-weight:550;color:#11685f}
@@ -130,17 +130,18 @@ article textarea{line-height:1.5;resize:vertical}
 .release.priority{background:#ddf7f0;color:#093e3b;border-color:#98dace}
 .release.priority button{background:#075952;min-height:44px}
 #task-152{scroll-margin-top:6rem}
+.current369 {overflow-wrap:anywhere;border-left:3px solid #11857a;padding-left:.75em}
 </style></head>
 <body><main>
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="384" height="384">
   <path fill="#0a3844" fill-rule="evenodd" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
   <path fill="#0a3844" fill-rule="evenodd" transform="translate(0 19)" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
 </svg>
-Cartigan <small>R366 / AYN THOR</small></header>
-<h1>0.0.8 <span>Alpha</span></h1>
+Cartigan <small>R370 / AYN THOR</small></header>
+<h1>0.0.9 <span>Private</span></h1>
 <p>Dec 21, 2026 · Final alpha target R1000</p>
 <div class="overview">
- <div><small>Software checked</small><strong id="software">90 / 90</strong>
+ <div><small>Prior software checks</small><strong id="software">90 / 90</strong>
  <progress id="softwareBar" aria-label="Software checks" max="90" value="90"></progress></div>
  <div><small>Acceptance checked</small><strong id="acceptance">0 / 63</strong>
  <progress id="acceptanceBar" aria-label="Acceptance checks" max="63" value="0"></progress></div>
@@ -148,12 +149,12 @@ Cartigan <small>R366 / AYN THOR</small></header>
  <button id="showOpen">See open checks</button></div>
 </div>
 <aside class="release priority" aria-label="Next priority">
- <div><strong>Next priority · Cocoon-inspired bottom-screen redesign</strong>
- <p>Rebuild Home, folders, the game drawer and Quick controls together.</p></div>
+ <div><strong>In progress · Cocoon-inspired bottom-screen redesign</strong>
+ <p>All 63 open tasks have a next check. 57 have related tests from R369. R370 requires a fresh device review. Confirm the remaining work before marking an item complete.</p></div>
  <button type="button" id="showRedesign">View task</button>
 </aside>
-<div class="release" aria-label="Update status" role="region"><div><strong>Updating from Alpha 0.0.5</strong><p>Install over Cartigan 0.0.5. Keep your profiles and settings. Physical Thor checks remain open.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
-<div class="release priority"><div><strong>32 of 63 acceptance items have new software evidence</strong><p>These results cover part of each task. Remaining device and service checks stay open.</p></div><button id="results366">Software results</button></div>
+<div class="release" aria-label="Update status" role="region"><div><strong>Private checkpoint</strong><p>No signed update has been released. The historical software totals below include earlier builds.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
+<div class="release priority"><div><strong>32 items have earlier R366 evidence</strong><p>These results cover part of each task. Remaining device and service checks stay open.</p></div><button id="results366">Software results</button></div>
 <details id="evidence">
  <summary>Acceptance groups <span id="remaining"></span></summary>
  <div id="groups"></div>
@@ -548,6 +549,7 @@ const results366={
  "task-120": "Verified swipe, zoom, pan, cancellation and stale page handling with a simulated PDF renderer.",
  "task-121": "Checked stuck-key prevention on focus loss and keyboard restoration with controller input."
 };
+const review369={"task-16": ["Upgrade and launch on Thor", ["profile_boundary", "storage_startup"]], "task-17": ["Induce renderer failure on device", ["display_health", "startup_record", "startup_lifecycle"]], "task-18": ["Verify first launch and controller prompts on Thor", ["routes368"]], "task-19": ["Complete the menu and focus audit across remaining routes", ["responsive369", "keyboard_visibility"]], "task-20": ["Compare Android icon, startup and handheld header", ["surface_4k"]], "task-21": ["Unify remaining native type styles and verify large text", ["responsive369"]], "task-22": ["Check contrast, sleep and reconnect on hardware", ["surface_4k"]], "task-23": ["Compare device telemetry while charging and unplugging", ["battery"]], "task-24": ["Confirm motion in both native WebViews on Thor", ["wave_cycles", "wallpaper369"]], "task-25": ["Verify long idle, wake and panel retention on device", ["sleep"]], "task-26": ["Complete remaining system molds and inspect installed covers", ["cartridge_mesh", "cartridge_turn", "cartridge_print", "surface_4k"]], "task-152": ["Judge reach, stick travel and clutter on the handheld", ["landing", "dock_input", "grid_focus", "responsive369"]], "task-27": ["Check custom sizes and screen insets on real panels", ["landing", "grid_focus", "responsive369"]], "task-28": ["Review overlapping membership, pinning and long names", ["grid_focus"]], "task-29": ["Inspect reverse and interrupted handoffs on Thor", ["flight_reverse", "flight_faces", "folder_motion"]], "task-30": ["Test dock styles and muscle memory on the handheld", ["dock_input", "quick_return"]], "task-31": ["Complete browser redesign and test real web pages", ["browser_activity", "browser_deck"]], "task-32": ["Check persistence, imported presets and recovery", ["wallpaper369"]], "task-33": ["Audit widget privacy and refresh behavior", ["widget_focus", "glance"]], "task-34": ["Complete native companion parity and emulator exit support", ["playmat", "companion_pages", "wallpaper369"]], "task-35": ["Check 360 degree spin with actual game artwork", ["cartridge_turn"]], "task-36": ["Verify wake and drag on the lower touchscreen", ["companion_pages", "playmat"]], "task-37": ["Inspect dim and black modes on OLED hardware", ["playmat"]], "task-38": ["Launch DS and 3DS titles on both displays", ["boot_emulator"]], "task-39": ["Attach a TV and hot-unplug during transitions", ["dock_bridge", "dock_refresh"]], "task-40": ["Complete hardware input mapping and touch parity", ["dock_input", "controller_retry"]], "task-41": ["Check firmware key delivery and lock state", ["ayn_upper", "ayn_service"]], "task-42": ["Check Bluetooth keyboard, paste and focus recovery", ["keyboard_visibility"]], "task-43": ["Exercise hardware rocker and external audio routing", ["volume_keys", "volume_bridge", "paired_hud"]], "task-44": ["Test cold start, interrupted launch and confirmed game exit", ["paired_launch", "wallpaper369"]], "task-45": ["Audition music, cues and haptics on the device", ["score368", "audio_render", "music_foreground"]], "task-46": ["Measure external audio routing and distortion", ["audio_render"]], "task-47": ["Test device lock and hardware lighting", ["sleep"]], "task-48": ["Validate nested real libraries and removable storage", ["rom_fingerprint", "scan_safety"]], "task-49": ["Unplug a backed-up SD card during a managed transfer", ["storage_snapshots", "storage_startup"]], "task-50": ["Test installed emulators and launch defaults", ["player_once", "boot_emulator"]], "task-51": ["Launch a linked title on an installed build", ["peanut_builds", "peanut_links", "peanut_detection", "peanut_recents"]], "task-52": ["Check real artwork and live scrape responses", ["scrape_counts", "scrape_layout", "scrape_resume"]], "task-53": ["Measure cover accuracy and throughput on a known set", ["scrape_session", "scrape_prepare", "scrape_publish"]], "task-54": ["Complete live account links, revocation and offline recovery", ["service_keys", "service_input", "service_focus"]], "task-55": ["Verify local media, album art and dual-display seeking", ["media_targets", "paired_hud", "score368"]], "task-56": ["Review setup and interaction quality against reference launchers", ["routes368"]], "task-57": ["Complete cross-discipline review and record unresolved issues", []], "task-58": ["Finish reference comparisons and independent design review", []], "task-59": ["Profile real frame times, heat and memory", ["frame_pacing", "display_pace"]], "task-60": ["Sign, align, verify certificate and test in-place upgrade", ["update_installer"]], "task-61": ["Freeze R1000 and produce final alpha trailer", []], "task-68": ["Record supported and active refresh modes on device", ["display_pace"]], "task-69": ["Observe independent motion controls at both refresh rates", ["cartridge_turn", "wallpaper369"]], "task-70": ["Audition two full loops per score and test headphones", ["audio_render", "music_foreground"]], "task-71": ["Verify public release links after approval gates pass", []], "task-72": ["Verify signed candidate and release manifest", ["update_installer"]], "task-73": ["Perform real update and verify retained data", ["update_installer"]], "task-105": ["Check notes, saves and privacy during actual gameplay", ["game_notes"]], "task-106": ["Check black mode and touch wake during a real game", ["playmat"]], "task-107": ["Import prepared games on device and verify return paths", ["peanut_links", "peanut_recents"]], "task-108": ["Validate live provider search and interrupted downloads", ["scrape_publish", "scrape_resume"]], "task-109": ["Test PDF viewer with real files and authenticated achievements", ["manual_reader", "manual_picker", "manual_store"]], "task-110": ["Verify supported per-game controls against firmware", []], "task-111": ["Review optional PC controls and companion widgets", []], "task-112": ["Complete social privacy and consent review", ["profile_boundary", "glance"]], "task-120": ["Choose and navigate a real PDF while playing", ["manual_identity", "manual_picker", "manual_reader", "manual_store"]], "task-121": ["Test keyboard, volume and hot-plug while playing", ["volume_keys", "keyboard_visibility", "controller_retry"]]};
 const items=[
  {
   "section": "R363 \u00b7 Alpha update checks",
@@ -614,183 +616,183 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R361 · Play and return to Showcase",
-  "title": "R361 · Playable Tropic Rally",
+  "section": "R361 \u00b7 Play and return to Showcase",
+  "title": "R361 \u00b7 Playable Tropic Rally",
   "text": "Open Tropic Rally in Showcase. Start a run, steer left and right, pause and resume. Try the companion below and check that the same run stays on the upper screen. This offline demo runs in the browser without an emulator.",
   "done": true,
   "id": "task-140",
   "scope": "software"
  },
  {
-  "section": "R361 · Play and return to Showcase",
-  "title": "R361 · Companion controls",
+  "section": "R361 \u00b7 Play and return to Showcase",
+  "title": "R361 \u00b7 Companion controls",
   "text": "Use the on-screen buttons, keyboard and simulated controller to move through Apps, Now playing and Quick. Type a game note and check that the text stays in the editor. Once the display dims, the first input should only wake it.",
   "done": true,
   "id": "task-141",
   "scope": "software"
  },
  {
-  "section": "R361 · Play and return to Showcase",
-  "title": "R361 · Showcase return",
-  "text": "Open a game’s details, go back, then open its companion. Track a goal in Quick → Achievements. Return to Showcase and check that the same game has focus and shows its progress. Switch profiles and check that the selection and demo goals reset.",
+  "section": "R361 \u00b7 Play and return to Showcase",
+  "title": "R361 \u00b7 Showcase return",
+  "text": "Open a game\u2019s details, go back, then open its companion. Track a goal in Quick \u2192 Achievements. Return to Showcase and check that the same game has focus and shows its progress. Switch profiles and check that the selection and demo goals reset.",
   "done": true,
   "id": "task-142",
   "scope": "software"
  },
  {
-  "section": "R361 · Play and return to Showcase",
-  "title": "R361 · Input isolation",
+  "section": "R361 \u00b7 Play and return to Showcase",
+  "title": "R361 \u00b7 Input isolation",
   "text": "Open the AYN controls above and tap a game below. Close the controls and check that the selection stayed put. Open the checklist or controls guide and send movement and confirm commands. No game should start behind the dialog.",
   "done": true,
   "id": "task-143",
   "scope": "software"
  },
  {
-  "section": "R360 · Motion and game progress",
-  "title": "R360 · Folder transitions",
+  "section": "R360 \u00b7 Motion and game progress",
+  "title": "R360 \u00b7 Folder transitions",
   "text": "Pull a folder open, reverse the gesture and return to the same tile. Check repeated opens and closes for a jump, detached cover or duplicate action. Repeat with reduced motion. Firefox kept the same pocket, cover and selection through reversals, cancelled drags and paging. A burst of 32 moves produced one style update in normal motion and none with reduced motion.",
   "done": true,
   "id": "task-135",
   "scope": "software"
  },
  {
-  "section": "R360 · Motion and game progress",
-  "title": "R360 · Browser timing report",
-  "text": "Choose AYN → Display. Sample both preview screens while navigating. Check interruption handling and export the report locally. Browser callback intervals alone cannot establish the frame rate on a Thor. A full eight-second capture in Firefox recorded both panels while opening and closing folders. The JSON export, percentiles, swapped screen labels and partial report after a swap all passed.",
+  "section": "R360 \u00b7 Motion and game progress",
+  "title": "R360 \u00b7 Browser timing report",
+  "text": "Choose AYN \u2192 Display. Sample both preview screens while navigating. Check interruption handling and export the report locally. Browser callback intervals alone cannot establish the frame rate on a Thor. A full eight-second capture in Firefox recorded both panels while opening and closing folders. The JSON export, percentiles, swapped screen labels and partial report after a swap all passed.",
   "done": true,
   "id": "task-136",
   "scope": "software"
  },
  {
-  "section": "R360 · Motion and game progress",
-  "title": "R360 · Android frame timing",
+  "section": "R360 \u00b7 Motion and game progress",
+  "title": "R360 \u00b7 Android frame timing",
   "text": "Use Android FrameMetrics to record each active window separately through Display report. Test timing summaries, unsupported windows, cancellation and cleanup. Leave Handheld display rates open until both screens have been measured on a Thor. Host tests with simulated Android windows passed for frame intervals and budgets at 60 and 120 Hz, lost reports, timeout, pause, removal and stale callbacks. On-device measurements remain open.",
   "done": true,
   "id": "task-137",
   "scope": "software"
  },
  {
-  "section": "R360 · Motion and game progress",
-  "title": "R360 · Demo achievements",
-  "text": "In the offline game preview, open Quick → Achievements. Check sample goals, switch games and profiles, and return to play. Keep demo progress separate from live accounts. Firefox verified title-specific goals, filters, per-profile reset and return to play. An imported game with the same name received no demo goals.",
+  "section": "R360 \u00b7 Motion and game progress",
+  "title": "R360 \u00b7 Demo achievements",
+  "text": "In the offline game preview, open Quick \u2192 Achievements. Check sample goals, switch games and profiles, and return to play. Keep demo progress separate from live accounts. Firefox verified title-specific goals, filters, per-profile reset and return to play. An imported game with the same name received no demo goals.",
   "done": true,
   "id": "task-138",
   "scope": "software"
  },
  {
-  "section": "R360 · Motion and game progress",
-  "title": "R360 · Showcase layout",
+  "section": "R360 \u00b7 Motion and game progress",
+  "title": "R360 \u00b7 Showcase layout",
   "text": "Switch to Showcase. Check that Continue spans two columns, the game tiles are the same size and the dock is centered. Use the controller to reach every tile and the dock. Confirm the upper artwork follows the selection. Open the hinge with normal and reduced motion, then switch back to Classic. Firefox verified a double-width tile, equal gaps, eight selections, five centered shortcuts, matching upper art, return from play, screen swaps, details and Classic folders at 320, 360 and 1260 pixels. The lid and display share a pivot. Reduced motion leaves them still.",
   "done": true,
   "id": "task-139",
   "scope": "software"
  },
  {
-  "section": "R359 · Lower screen spacing",
-  "title": "R359 · Classic folder spacing",
-  "text": "Check the four columns and three rows on the lower screen. Compare the gaps between adjacent folders and between rows. Move to the bottom shortcuts and back. Check that the last row, captions and shortcut buttons stay separate. Across eight simulated sizes the four shortcut targets stayed fixed under focus. At 435 × 379, the gaps across columns, between rows and above the shortcuts measured 13.6, 12.5 and 14.6 CSS pixels.",
+  "section": "R359 \u00b7 Lower screen spacing",
+  "title": "R359 \u00b7 Classic folder spacing",
+  "text": "Check the four columns and three rows on the lower screen. Compare the gaps between adjacent folders and between rows. Move to the bottom shortcuts and back. Check that the last row, captions and shortcut buttons stay separate. Across eight simulated sizes the four shortcut targets stayed fixed under focus. At 435 \u00d7 379, the gaps across columns, between rows and above the shortcuts measured 13.6, 12.5 and 14.6 CSS pixels.",
   "done": true,
   "id": "task-130",
   "scope": "software"
  },
  {
-  "section": "R359 · Lower screen spacing",
-  "title": "R359 · Pearl game selection",
+  "section": "R359 \u00b7 Lower screen spacing",
+  "title": "R359 \u00b7 Pearl game selection",
   "text": "Open All games. Move to each edge of the grid. Watch the selected title and Start prompt. Check that the other covers stay in their slots and each button remains reachable. All 96 selected positions across eight sizes kept the title and Start prompt clear of adjacent covers. Use Pearl names to switch between Focused and All.",
   "done": true,
   "id": "task-131",
   "scope": "software"
  },
  {
-  "section": "R359 · Lower screen spacing",
-  "title": "R359 · Upper title",
+  "section": "R359 \u00b7 Lower screen spacing",
+  "title": "R359 \u00b7 Upper title",
   "text": "Compare short and long names on the upper display. Check that the selected title stays legible, the count leaves enough room and the corner controls remain clear. All 75 browser cases passed across five sizes and three theme and wallpaper combinations. Longer names and large counts can use separate lines.",
   "done": true,
   "id": "task-132",
   "scope": "software"
  },
  {
-  "section": "R359 · Lower screen spacing",
-  "title": "R359 · Compact companion",
+  "section": "R359 \u00b7 Lower screen spacing",
+  "title": "R359 \u00b7 Compact companion",
   "text": "Open In game on a small panel. Move between Apps, Now playing and Quick. Check the active controls, then return to the same selection. Ten views and 85 targets passed in Chrome, including Apps, Quick, the manual and returning from a nested view.",
   "done": true,
   "id": "task-133",
   "scope": "software"
  },
  {
-  "section": "R359 · Lower screen spacing",
-  "title": "R359 · Reference review",
+  "section": "R359 \u00b7 Lower screen spacing",
+  "title": "R359 \u00b7 Reference review",
   "text": "Compare Cocoon, iiSU, NeoStation, Tandem, ZNeko Launcher, ES-DE, slot. for Android, GammaOS Nano, WatermelonDS and Thor Wayfinder. Record a source and a Cartigan design check for each. Keep the 3DS and Wii U menus as separate visual references. The source archive includes the comparison in REVIEW.md. Design references below link to all ten projects. Testing covered Cartigan in the browser and in host simulations.",
   "done": true,
   "id": "task-134",
   "scope": "software"
  },
  {
-  "section": "R358 · Classic folders and controls",
-  "title": "R358 · Classic folders and shortcuts",
+  "section": "R358 \u00b7 Classic folders and controls",
+  "title": "R358 \u00b7 Classic folders and shortcuts",
   "text": "Check the Classic folders and colorful icons along the bottom. Change pages with the page indicators and shoulder buttons. Confirm the side arrows are gone and returning from a folder keeps the selection. Firefox verified the Classic pockets, four shortcut buttons below the grid, a saved R357 profile and custom grid sizes. D-pad and shoulder inputs, dots, simulated horizontal swipes and folder re-entry passed without side arrows.",
   "done": true,
   "id": "task-125",
   "scope": "software"
  },
  {
-  "section": "R358 · Classic folders and controls",
-  "title": "R358 · Navigation and rendering",
+  "section": "R358 \u00b7 Classic folders and controls",
+  "title": "R358 \u00b7 Navigation and rendering",
   "text": "Move through the grid repeatedly. Check that selection changes reuse visible tiles and that hidden views avoid unnecessary rendering. Target 120 Hz on supported displays. Measure both panels separately on the Thor under Handheld display rates. The preview kept the selected game and upper title in sync over 48 moves, including a separate run using a simulated 120 Hz refresh driver. The hidden upper preview paused. Java host tests covered 120 Hz requests, slower fallback modes, display swaps, Eco and power saving. Physical presentation remains open under Handheld display rates.",
   "done": true,
   "id": "task-126",
   "scope": "software"
  },
  {
-  "section": "R358 · Classic folders and controls",
-  "title": "R358 · Upper folder and logo",
+  "section": "R358 \u00b7 Classic folders and controls",
+  "title": "R358 \u00b7 Upper folder and logo",
   "text": "Inspect the upper folder seams as it turns. Compare the two openings in the Cartigan mark. Both should have the same width, height and corner radius. Front and oblique browser views showed the side walls recessed behind the pocket. The shared Cartigan glyph now repeats the same rounded screen and cutout on both halves.",
   "done": true,
   "id": "task-127",
   "scope": "software"
  },
  {
-  "section": "R358 · Classic folders and controls",
-  "title": "R358 · AYN controls",
+  "section": "R358 \u00b7 Classic folders and controls",
+  "title": "R358 \u00b7 AYN controls",
   "text": "Open the expanded AYN controls. Move through the available actions, activate a control and dismiss the panel. Verify that focus returns to the launcher and no game opens by mistake. All six AYN shortcuts passed simulated Android routing tests. Firefox checked touch targets, row and column navigation, selecting a shortcut, the browser timing readout and dismissal without changing the active game.",
   "done": true,
   "id": "task-128",
   "scope": "software"
  },
  {
-  "section": "R358 · Classic folders and controls",
-  "title": "R358 · In-game preview",
+  "section": "R358 \u00b7 Classic folders and controls",
+  "title": "R358 \u00b7 In-game preview",
   "text": "Start the in-game preview. Check the companion artwork and controls on a compact screen, then open and close Quick and return to the library. Verify the selected title stays in sync. Firefox checked the redesigned preview at handheld size with Ember Vale selected. Quick opened and closed, the artwork matched the game, and both displays returned to the same selection.",
   "done": true,
   "id": "task-129",
   "scope": "software"
  },
  {
-  "section": "R357 · Pearl home screen",
-  "title": "R357 · Pearl tiles and cyan selection",
-  "text": "Move between folders and games. Check that the cyan frame follows one selection, the title stays readable and opening a folder keeps the correct game in focus. R357 passed in Firefox. All 12 demo games showed the full selected title at 350 × 305. The selection followed the D-pad, reused the tile and returned to the same game after reopening.",
+  "section": "R357 \u00b7 Pearl home screen",
+  "title": "R357 \u00b7 Pearl tiles and cyan selection",
+  "text": "Move between folders and games. Check that the cyan frame follows one selection, the title stays readable and opening a folder keeps the correct game in focus. R357 passed in Firefox. All 12 demo games showed the full selected title at 350 \u00d7 305. The selection followed the D-pad, reused the tile and returned to the same game after reopening.",
   "done": true,
   "id": "task-122",
   "scope": "software"
  },
  {
-  "section": "R357 · Pearl home screen",
-  "title": "R357 · Shortcuts and paging",
+  "section": "R357 \u00b7 Pearl home screen",
+  "title": "R357 \u00b7 Shortcuts and paging",
   "text": "Try the shortcuts along the bottom. Change pages, open a folder and return. Verify that the page controls and game tiles stay separate on a small display. R357 passed in Firefox on compact and wide displays. Button centers were reachable. The tests exercised page dots, shoulder inputs, lower shortcuts, the pinned layout and return from Grid view.",
   "done": true,
   "id": "task-123",
   "scope": "software"
  },
  {
-  "section": "R357 · Pearl home screen",
-  "title": "R357 · Checklist continuity",
+  "section": "R357 \u00b7 Pearl home screen",
+  "title": "R357 \u00b7 Checklist continuity",
   "text": "Check the 122 earlier items, open software and acceptance filters, backup export and import. Confirm that notes survive and importing an older review leaves new checks alone. Firefox and Node tests passed. A test backup in R356 format restored all 122 earlier checks and notes without changing the three new items.",
   "done": true,
   "id": "task-124",
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Matching folder faces",
   "done": true,
   "text": "In light and dark themes, the upper folder uses the same category symbol and visible artwork as the tile. Off, Cover and Fan control both displays. Empty pockets hide the outside logo and missing covers show initials.",
@@ -798,7 +800,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Cartridge print",
   "done": true,
   "text": "Tested the physical strip with 59 system names at six display sizes. The full platform name remains under the selected cartridge. Missing artwork uses an illustrated label.",
@@ -806,15 +808,15 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Compact layouts",
   "done": true,
-  "text": "Verified a single active dock selection and reserved space for two lines under each cartridge. Tested narrow lower displays and retained saved layouts. R344 also gives Android app names more room at 800 × 480. Long names can still truncate in narrower cells.",
+  "text": "Verified a single active dock selection and reserved space for two lines under each cartridge. Tested narrow lower displays and retained saved layouts. R344 also gives Android app names more room at 800 \u00d7 480. Long names can still truncate in narrower cells.",
   "id": "task-2",
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Folder opening and closing",
   "done": true,
   "text": "Inspected all twelve covers during a return, interrupted gestures and rapid reversals. Confirmed cleanup on resize, visibility loss and reduced motion.",
@@ -822,7 +824,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "In-game movement",
   "done": true,
   "text": "Tested 54,006 native projections. The 18-second default tilt keeps the front visible, including when dimmed. Checked the idle timer after interrupted touch, blackout and clock restart with Android test doubles.",
@@ -830,7 +832,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Folder sound and touch feedback",
   "done": true,
   "text": "Rendered synthesized open and close sounds. Tested interrupted actions, resize and mute. Listening on device and the physical motor remain open.",
@@ -838,7 +840,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Native setup and Quick controls",
   "done": true,
   "text": "Checked the launcher drawable and rounded type in service setup, guarded input fields, battery listener cleanup and both screen assignments in host tests.",
@@ -846,7 +848,7 @@ const items=[
   "scope": "software"
  },
  {
-  "section": "R333–R344 software checks",
+  "section": "R333\u2013R344 software checks",
   "title": "Unreadable artwork",
   "done": true,
   "text": "Simulated a missing file, a failed decode and a readable image. Verified separate counts and safe reopening in Library check. No extra artwork requests were sent to count failures. Only covers that Home tried to show can produce warnings.",
@@ -857,7 +859,7 @@ const items=[
   "section": "Earlier software checks",
   "title": "Launcher startup",
   "done": true,
-  "text": "R329 opened Welcome, Home, Settings and Scrape on Android 10 with WebView 74. R331 preserved setup on upgrade and opened the Scrape menu. R332 opened Home after an upgrade and showed All games in full at 800 × 480. R343 opened the Android folder in the VM and returned to the same tile with B. R344 installed over it and matched the release digest. The software renderer used reduced motion.",
+  "text": "R329 opened Welcome, Home, Settings and Scrape on Android 10 with WebView 74. R331 preserved setup on upgrade and opened the Scrape menu. R332 opened Home after an upgrade and showed All games in full at 800 \u00d7 480. R343 opened the Android folder in the VM and returned to the same tile with B. R344 installed over it and matched the release digest. The software renderer used reduced motion.",
   "id": "task-8",
   "scope": "software"
  },
@@ -921,7 +923,7 @@ const items=[
   "section": "1. Startup, Android access and setup",
   "title": "Full library",
   "done": false,
-  "text": "Test clean installation, same-signer update and a cold boot. Reach a responsive folder grid, open Start → Games → Scrape, navigate Settings, close and relaunch. Check both displays, return from a game, sleep, restart and process loss. Record WebView version and the first usable frame. Capture errors separately from Android launch timing.",
+  "text": "Test clean installation, same-signer update and a cold boot. Reach a responsive folder grid, open Start \u2192 Games \u2192 Scrape, navigate Settings, close and relaunch. Check both displays, return from a game, sleep, restart and process loss. Record WebView version and the first usable frame. Capture errors separately from Android launch timing.",
   "id": "task-16",
   "scope": "acceptance"
  },
@@ -937,7 +939,7 @@ const items=[
   "section": "1. Startup, Android access and setup",
   "title": "Welcome tour",
   "done": false,
-  "text": "Review all four steps on small and large screens. Check the illustrated welcome, upper-screen instructions, controller cues, theme trial and Back, ROM picker cancellation, delayed scans, emulator choice, counts, and optional Home selection. Test touch, controller, skip and replay. A returning user should keep existing choices. R353 · The tour passed at seven simulated sizes. Test a fresh profile and a second display on the Thor. R354 · Try a folder with no games, then one with artwork and gaps. Check retry, the cover count and the final summary.",
+  "text": "Review all four steps on small and large screens. Check the illustrated welcome, upper-screen instructions, controller cues, theme trial and Back, ROM picker cancellation, delayed scans, emulator choice, counts, and optional Home selection. Test touch, controller, skip and replay. A returning user should keep existing choices. R353 \u00b7 The tour passed at seven simulated sizes. Test a fresh profile and a second display on the Thor. R354 \u00b7 Try a folder with no games, then one with artwork and gaps. Check retry, the cover count and the final summary.",
   "id": "task-18",
   "scope": "acceptance"
  },
@@ -945,7 +947,7 @@ const items=[
   "section": "1. Startup, Android access and setup",
   "title": "Every menu",
   "done": false,
-  "text": "Review Settings, nested lists, empty folders, loading and errors, recovery, service keys, permissions, confirmations and keyboard prompts in both themes. Use readable console actions, visible focus, Back and safe cancellation. Clearly signal handoff to Android-owned dialogs. Keep permission refusal usable. R353 · Five Settings pages, Find and Quick return passed automated navigation checks.",
+  "text": "Review Settings, nested lists, empty folders, loading and errors, recovery, service keys, permissions, confirmations and keyboard prompts in both themes. Use readable console actions, visible focus, Back and safe cancellation. Clearly signal handoff to Android-owned dialogs. Keep permission refusal usable. R353 \u00b7 Five Settings pages, Find and Quick return passed automated navigation checks.",
   "id": "task-19",
   "scope": "acceptance"
  },
@@ -977,7 +979,7 @@ const items=[
   "section": "2. Visual redesign and identity",
   "title": "Status indicators",
   "done": false,
-  "text": "Home can show clock, date and battery level. Verify the R330 charge-start and unplug feedback, a quiet steady state, low and unknown battery handling and a reduced-motion equivalent. Verify the real battery signal after sleep. Keep time and charge readable during a game. R353 · Plug, unplug, full charge, deduplication and reduced motion passed in simulation.",
+  "text": "Home can show clock, date and battery level. Verify the R330 charge-start and unplug feedback, a quiet steady state, low and unknown battery handling and a reduced-motion equivalent. Verify the real battery signal after sleep. Keep time and charge readable during a game. R353 \u00b7 Plug, unplug, full charge, deduplication and reduced motion passed in simulation.",
   "id": "task-23",
   "scope": "acceptance"
  },
@@ -985,7 +987,7 @@ const items=[
   "section": "2. Visual redesign and identity",
   "title": "Live wallpapers",
   "done": false,
-  "text": "Observe moving symbols for longer than a full cycle in every scene, including the custom-photo treatment. Test both assignments independently, theme changes, pause/resume, animation speed, density, compatibility playback, Eco and reduced motion. Confirm the motion directly inside the Thor launcher. R353 · Background pause and resume passed for menus. Check power draw on each panel.",
+  "text": "Observe animated Light, Dark and AMOLED on the Thor for more than 48 seconds. Verify both assignments, speed, pause and resume, compatibility, particle density, Eco and reduced motion.",
   "id": "task-24",
   "scope": "acceptance"
  },
@@ -993,7 +995,7 @@ const items=[
   "section": "2. Visual redesign and identity",
   "title": "Screen savers",
   "done": false,
-  "text": "R331 adds Appearance → Screen saver. It must stay off on first install. Check preview, enabling, timeout, wake, disabling and persistence. Keep this independent of the in-game five-second dim and Android device lock.",
+  "text": "R331 adds Appearance \u2192 Screen saver. It must stay off on first install. Check preview, enabling, timeout, wake, disabling and persistence. Keep this independent of the in-game five-second dim and Android device lock.",
   "id": "task-25",
   "scope": "acceptance"
  },
@@ -1001,7 +1003,7 @@ const items=[
   "section": "2. Visual redesign and identity",
   "title": "Fully 3D cartridges",
   "done": false,
-  "text": "Rotate a real cover through 360° on the upper display. Inspect the notch, contact spacing, rails, screws, backplate and serial. Compare the same title in a lower grid, the shelf and TV view. Check that changing artwork replaces only its own label. The focused lower thumbnail uses reduced geometry. Verify frame pacing and heat in dense grids and when unplugging a TV.",
+  "text": "Rotate a real cover through 360\u00b0 on the upper display. Inspect the notch, contact spacing, rails, screws, backplate and serial. Compare the same title in a lower grid, the shelf and TV view. Check that changing artwork replaces only its own label. The focused lower thumbnail uses reduced geometry. Verify frame pacing and heat in dense grids and when unplugging a TV.",
   "id": "task-26",
   "scope": "acceptance"
  },
@@ -1017,7 +1019,7 @@ const items=[
   "section": "3. Folders, dock and customization",
   "title": "Handheld grid",
   "done": false,
-  "text": "The lower panel now defaults to four columns and three rows. A custom grid is still possible. Verify the requested four columns and three rows for folders and games on fresh profiles. Check spacing, focused outline, long names, counts, last partial page, empty states, large text and absence of overlaps with the dock.",
+  "text": "Confirm automatic folder sizing, including five columns by two rows for ten folders, on the lower display. Check manual four-by-three layouts, long names, large text, counts, empty states and last pages.",
   "id": "task-27",
   "scope": "acceptance"
  },
@@ -1033,7 +1035,7 @@ const items=[
   "section": "3. Folders, dock and customization",
   "title": "Folder motion",
   "done": false,
-  "text": "Remove the reported detached pull-away appearance. Open from the selected tile with a continuous pocket and cover movement. Close with B, tap or the pull gesture to the same tile, page and selected game. Test immediate reversal, interrupted drags, rapid paging, swaps, rescan and reduced motion. Require one action per gesture. R353 · Folder motion and interrupted grid turns passed the browser tests.",
+  "text": "Remove the reported detached pull-away appearance. Open from the selected tile with a continuous pocket and cover movement. Close with B, tap or the pull gesture to the same tile, page and selected game. Test immediate reversal, interrupted drags, rapid paging, swaps, rescan and reduced motion. Require one action per gesture. R353 \u00b7 Folder motion and interrupted grid turns passed the browser tests.",
   "id": "task-29",
   "scope": "acceptance"
  },
@@ -1049,7 +1051,7 @@ const items=[
   "section": "3. Folders, dock and customization",
   "title": "Browser",
   "done": false,
-  "text": "Browser replaces Play later on the default ribbon. Play later remains a selectable tool. Test a configured browser, missing browser, Back and a game active above. Keep ROM-folder browsing and web browsing distinct. R354 · On the Thor, open Browser from the ribbon. Try a web address, tap a page field with the lower touchpad and type. Check two-finger scrolling, Back, Home, reconnect and single-display fallback. No site access or physical touch has been verified.",
+  "text": "Browser replaces Play later on the default ribbon. Play later remains a selectable tool. Test a configured browser, missing browser, Back and a game active above. Keep ROM-folder browsing and web browsing distinct. R354 \u00b7 On the Thor, open Browser from the ribbon. Try a web address, tap a page field with the lower touchpad and type. Check two-finger scrolling, Back, Home, reconnect and single-display fallback. No site access or physical touch has been verified.",
   "id": "task-31",
   "scope": "acceptance"
  },
@@ -1065,7 +1067,7 @@ const items=[
   "section": "3. Folders, dock and customization",
   "title": "Widgets",
   "done": false,
-  "text": "Built-in widgets and configurable shortcuts exist. Verify adding, removing and arranging them, independent screen layouts and restoration after restart. Define and test the extension path for additional widgets. Unrestricted third-party widget support remains unproven. R353 · Focus changes, day rollover, paging and a library rescan passed in the widget test.",
+  "text": "Built-in widgets and configurable shortcuts exist. Verify adding, removing and arranging them, independent screen layouts and restoration after restart. Define and test the extension path for additional widgets. Unrestricted third-party widget support remains unproven. R353 \u00b7 Focus changes, day rollover, paging and a library rescan passed in the widget test.",
   "id": "task-33",
   "scope": "acceptance"
  },
@@ -1113,7 +1115,7 @@ const items=[
   "section": "4. Lower screen during play and TV",
   "title": "Docked landscape",
   "done": false,
-  "text": "Connect a TV from Home, a folder, setup and during insertion. Verify automatic and manual modes, actual 16∶9 landscape output, large-screen focus, overscan, controls, HDMI audio and controller-only operation. Exclude private alerts, notes and search contents. Undock to the same title and display assignment. Check mirroring and independent display modes separately.",
+  "text": "Connect a TV from Home, a folder, setup and during insertion. Verify automatic and manual modes, actual 16\u22369 landscape output, large-screen focus, overscan, controls, HDMI audio and controller-only operation. Exclude private alerts, notes and search contents. Undock to the same title and display assignment. Check mirroring and independent display modes separately.",
   "id": "task-39",
   "scope": "acceptance"
  },
@@ -1129,7 +1131,7 @@ const items=[
   "section": "5. Controls, motion and sound",
   "title": "AYN and Quick",
   "done": false,
-  "text": "Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters. On the Thor, highlight Do Not Disturb and press Left, then Right. Verify focus returns to Do Not Disturb. Check again after visiting Console and Library through the side menu. R353 · Quick return and key handling passed simulated checks. Verify real AYN button delivery. R354 · During an unfinished lower-screen search, press AYN twice. The lower view, selection and draft must remain unchanged. Repeat with the displays swapped and while another app owns the top.",
+  "text": "Test detection, opt-in mapping, repeated presses, hold, dismissal during opening, permission denial and stock restore. Check the upper-right bell, optional inbox, Y swap where labeled, search, recent games, folder preview and system shortcuts. Keep the panel console-styled and on the physical top. Record any OEM dashboard separately. Exclusive interception remains open where firmware consumes the button. Move left from a control, navigate to Library and return. Switch pages rapidly with L and R and look for stutters. On the Thor, highlight Do Not Disturb and press Left, then Right. Verify focus returns to Do Not Disturb. Check again after visiting Console and Library through the side menu. R353 \u00b7 Quick return and key handling passed simulated checks. Verify real AYN button delivery. R354 \u00b7 During an unfinished lower-screen search, press AYN twice. The lower view, selection and draft must remain unchanged. Repeat with the displays swapped and while another app owns the top.",
   "id": "task-41",
   "scope": "acceptance"
  },
@@ -1137,7 +1139,7 @@ const items=[
   "section": "5. Controls, motion and sound",
   "title": "Keyboard",
   "done": false,
-  "text": "Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan. Leave both keyboards open for 30 seconds before typing. Swap screens midway through an edit in Cartigan and verify the cursor. R353 · Leave a field untouched for 30 seconds, swap screens, then type. Repeat inside a second app with the review keyboard selected, using a blank note. Verify Back dismisses only when requested. R354 · Test held Delete while swapping, interrupted typing and a disconnected lower keyboard.",
+  "text": "Verify themed keys inside the library, Quick, search, service dialogs and recovery, plus the separately enabled Android input method in other apps. Test both displays, cursor motion, symbols, numeric and hex entry, delete repeat, private fields, physical keyboards, rotation and restoring another IME. Android controls placement and availability outside Cartigan. Leave both keyboards open for 30 seconds before typing. Swap screens midway through an edit in Cartigan and verify the cursor. R353 \u00b7 Leave a field untouched for 30 seconds, swap screens, then type. Repeat inside a second app with the review keyboard selected, using a blank note. Verify Back dismisses only when requested. R354 \u00b7 Test held Delete while swapping, interrupted typing and a disconnected lower keyboard.",
   "id": "task-42",
   "scope": "acceptance"
  },
@@ -1145,7 +1147,7 @@ const items=[
   "section": "5. Controls, motion and sound",
   "title": "Volume rocker",
   "done": false,
-  "text": "Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled. Hold each volume direction for two seconds. Check that the last release stops immediately and the meter settles without a second step. R353 · Hold Volume Up and Down separately for two seconds at a moderate level. Confirm a single first step, continuing changes and an immediate stop on release. Repeat in another app only with the optional service enabled. R354 · Hold both directions separately in a game shelf dialog. Check delayed audio feedback, release and headset limits.",
+  "text": "Check the themed animated indicator, changing volume, repeats, mute, haptic response and dismissal in Cartigan and other apps. Test calls, screen lock, game focus and denied overlay or button access. Verify stock behavior returns when disabled. Hold each volume direction for two seconds. Check that the last release stops immediately and the meter settles without a second step. R353 \u00b7 Hold Volume Up and Down separately for two seconds at a moderate level. Confirm a single first step, continuing changes and an immediate stop on release. Repeat in another app only with the optional service enabled. R354 \u00b7 Hold both directions separately in a game shelf dialog. Check delayed audio feedback, release and headset limits.",
   "id": "task-43",
   "scope": "acceptance"
  },
@@ -1161,7 +1163,7 @@ const items=[
   "section": "5. Controls, motion and sound",
   "title": "Music, sound effects and haptics",
   "done": false,
-  "text": "Audition original theme music, folder cues, quick actions, keyboard, volume, boot and insertion. Check distinct, restrained feedback for movement, selection, cancellation and limits. Verify independent mute and intensity, track changes, loop seams, interruption, no background leakage into games and smooth return. Compare speaker and headphone output on the Thor. R353 · The two arrangements passed offline audio checks. Compare them on both speakers and headphones. R354 · Try Soundtrack, then B to cancel, A to choose and mute while browsing.",
+  "text": "Audition original theme music, folder cues, quick actions, keyboard, volume, boot and insertion. Check distinct, restrained feedback for movement, selection, cancellation and limits. Verify independent mute and intensity, track changes, loop seams, interruption, no background leakage into games and smooth return. Compare speaker and headphone output on the Thor. R353 \u00b7 The two arrangements passed offline audio checks. Compare them on both speakers and headphones. R354 \u00b7 Try Soundtrack, then B to cancel, A to choose and mute while browsing.",
   "id": "task-45",
   "scope": "acceptance"
  },
@@ -1193,7 +1195,7 @@ const items=[
   "section": "6. ROMs, SD storage and launch routes",
   "title": "SD data",
   "done": false,
-  "text": "Test a backed-up profile on a real card, including settings, artwork, index, wallpaper, history, player choices and links. Verify move, reopen, A → B → A, full card, disconnect during a write, remount and restore. Identify local fallback clearly. Local edits do not merge automatically. Android permissions, service state, some caches, other apps and emulator saves remain separately managed.",
+  "text": "Test a backed-up profile on a real card, including settings, artwork, index, wallpaper, history, player choices and links. Verify move, reopen, A \u2192 B \u2192 A, full card, disconnect during a write, remount and restore. Identify local fallback clearly. Local edits do not merge automatically. Android permissions, service state, some caches, other apps and emulator saves remain separately managed.",
   "id": "task-49",
   "scope": "acceptance"
  },
@@ -1201,7 +1203,7 @@ const items=[
   "section": "6. ROMs, SD storage and launch routes",
   "title": "Default players",
   "done": false,
-  "text": "Exercise Settings → Games → Boot emulator before and after scanning. Test automatic, per-system, per-game, custom package and RetroArch core choices. For Azahar RF, Eden, RetroArch, Flycast, ARMSX1/2/3, DS players, other supported players and native Android recompilations, record package, version, activity, game format, controller, display, playable result and clean return. A successful intent proves dispatch alone. R353 · The browser tests covered default player selection and boot choices. Confirm actual game launches.",
+  "text": "Exercise Settings \u2192 Games \u2192 Boot emulator before and after scanning. Test automatic, per-system, per-game, custom package and RetroArch core choices. For Azahar RF, Eden, RetroArch, Flycast, ARMSX1/2/3, DS players, other supported players and native Android recompilations, record package, version, activity, game format, controller, display, playable result and clean return. A successful intent proves dispatch alone. R353 \u00b7 The browser tests covered default player selection and boot choices. Confirm actual game launches.",
   "id": "task-50",
   "scope": "acceptance"
  },
@@ -1215,7 +1217,7 @@ const items=[
  },
  {
   "section": "7. Scraping, connected services and lounges",
-  "title": "Settings → Games → Scrape",
+  "title": "Settings \u2192 Games \u2192 Scrape",
   "done": false,
   "text": "Check the new Unreadable covers list with removable storage and a protected custom image. With a populated library, verify all eight controls, live coverage, Missing covers, Entire library, By system, One game, local import and Library check. Test X for the relevant filter or search, L/R paging, confirmation, cancellation, retry and profile changes during pending writes. Preserve manual covers and edited titles. Confirm the number actually saved.",
   "id": "task-52",
@@ -1265,7 +1267,7 @@ const items=[
   "section": "8. Release process and evidence",
   "title": "Research and design review",
   "done": false,
-  "text": "Compare relevant public behavior in Cocoon, iiSU, NeoStation, Tandem, ZNeko Launcher, ES-DE, slot. for Android, GammaOS Nano, WatermelonDS and Thor Wayfinder. Record the specific interaction, source and result in Cartigan. Evaluate original visuals, audio, readability and performance together. Avoid claims of exhaustive parity. R353 · Cocoon’s setup and settings informed the optional choices and Find. See REVIEW.md.",
+  "text": "Compare relevant public behavior in Cocoon, iiSU, NeoStation, Tandem, ZNeko Launcher, ES-DE, slot. for Android, GammaOS Nano, WatermelonDS and Thor Wayfinder. Record the specific interaction, source and result in Cartigan. Evaluate original visuals, audio, readability and performance together. Avoid claims of exhaustive parity. R353 \u00b7 Cocoon\u2019s setup and settings informed the optional choices and Find. See REVIEW.md.",
   "id": "task-58",
   "scope": "acceptance"
  },
@@ -1273,7 +1275,7 @@ const items=[
   "section": "8. Release process and evidence",
   "title": "Performance and quality",
   "done": false,
-  "text": "Review the diff for readability, duplicate work and unnecessary dependencies. Compare startup, memory, frame pacing, input latency, artwork decoding, scan responsiveness, background activity, heat and battery against the prior build on the same hardware. Test a large library, idle, Eco, gameplay and return. R353 · Browser tests verified less work for page turns and unchanged widgets. Hardware comparisons remain open.",
+  "text": "Review the diff for readability, duplicate work and unnecessary dependencies. Compare startup, memory, frame pacing, input latency, artwork decoding, scan responsiveness, background activity, heat and battery against the prior build on the same hardware. Test a large library, idle, Eco, gameplay and return. R353 \u00b7 Browser tests verified less work for page turns and unchanged widgets. Hardware comparisons remain open.",
   "id": "task-59",
   "scope": "acceptance"
  },
@@ -1281,7 +1283,7 @@ const items=[
   "section": "8. Release process and evidence",
   "title": "Distribution",
   "done": false,
-  "text": "Verify version increase, package, signer, ZIP integrity, alignment, manifest and asset agreement. Test both offline HTML previews, source rebuild and APK installation. Keep signing keys, private data and games out of exports. Confirm APK and ZIP download, extraction and installation on the Thor from ChatGPT and from a public release. Retain a usable prior build and document separate profiles when the signer or package changes. R353 · R353 is an isolated test package with its own signer and no public release.",
+  "text": "Verify version increase, package, signer, ZIP integrity, alignment, manifest and asset agreement. Test both offline HTML previews, source rebuild and APK installation. Keep signing keys, private data and games out of exports. Confirm APK and ZIP download, extraction and installation on the Thor from ChatGPT and from a public release. Retain a usable prior build and document separate profiles when the signer or package changes. R353 \u00b7 R353 is an isolated test package with its own signer and no public release.",
   "id": "task-60",
   "scope": "acceptance"
  },
@@ -1294,352 +1296,352 @@ const items=[
   "scope": "acceptance"
  },
  {
-  "section": "R345–R350 · Software changes",
-  "title": "R345 · One handheld mark",
+  "section": "R345\u2013R350 \u00b7 Software changes",
+  "title": "R345 \u00b7 One handheld mark",
   "text": "Two equal rounded frames replace the controls, heavy shadows and circular badge. The Android icon, header, menus and folders use one master.",
   "done": true,
   "id": "task-62",
   "scope": "software"
  },
  {
-  "section": "R345–R350 · Software changes",
-  "title": "R346 · Large cartridge",
+  "section": "R345\u2013R350 \u00b7 Software changes",
+  "title": "R346 \u00b7 Large cartridge",
   "text": "The selected case floats over a changing shadow. It leans toward the next game as the light travels across the cover. The touch target stays still.",
   "done": true,
   "id": "task-63",
   "scope": "software"
  },
  {
-  "section": "R345–R350 · Software changes",
-  "title": "R347 · Lower grid",
+  "section": "R345\u2013R350 \u00b7 Software changes",
+  "title": "R347 \u00b7 Lower grid",
   "text": "Only the selected cartridge lifts and tilts. Labels and buttons stay in place. Wallpaper motion and cartridge motion have separate settings.",
   "done": true,
   "id": "task-64",
   "scope": "software"
  },
  {
-  "section": "R345–R350 · Software changes",
-  "title": "R348 · Both displays",
+  "section": "R345\u2013R350 \u00b7 Software changes",
+  "title": "R348 \u00b7 Both displays",
   "text": "Cartigan requests 120 Hz on each display that advertises support, including existing overclocked modes. The display report helps check the result. The native companion uses display timing for a slow 18-second turn with a gentle float and bank.",
   "done": true,
   "id": "task-65",
   "scope": "software"
  },
  {
-  "section": "R345–R350 · Software changes",
-  "title": "R349 · GitHub updates",
+  "section": "R345\u2013R350 \u00b7 Software changes",
+  "title": "R349 \u00b7 GitHub updates",
   "text": "The updater checks public releases and inspects the downloaded APK before handing installation to Android for confirmation. The live release path still needs testing.",
   "done": true,
   "id": "task-66",
   "scope": "software"
  },
  {
-  "section": "R345–R350 · Software changes",
-  "title": "R350 · Music",
+  "section": "R345\u2013R350 \u00b7 Software changes",
+  "title": "R350 \u00b7 Music",
   "text": "Harbor Lights and Bamboo Rain have new melodies and arrangements. Listen on the Thor to check the mix against navigation sounds.",
   "done": true,
   "id": "task-67",
   "scope": "software"
  },
  {
-  "section": "R351 · Software changes",
-  "title": "R351 · Keyboard",
+  "section": "R351 \u00b7 Software changes",
+  "title": "R351 \u00b7 Keyboard",
   "text": "The Android keyboard stays available after an editor restart. In Cartigan, the keyboard preserves the draft and cursor through a screen swap. An Android 10 crash before the first keystroke is fixed.",
   "done": true,
   "id": "task-74",
   "scope": "software"
  },
  {
-  "section": "R351 · Software changes",
-  "title": "R351 · AYN menu and motion",
+  "section": "R351 \u00b7 Software changes",
+  "title": "R351 \u00b7 AYN menu and motion",
   "text": "Press Left on a control to reach the side menu. Use the D-pad to browse and A to select. L and R switch pages. Switches keep focus while changing in place. Folder pages settle sooner, even with 30 cards.",
   "done": true,
   "id": "task-75",
   "scope": "software"
  },
  {
-  "section": "R351 · Software changes",
-  "title": "R351 · Volume",
+  "section": "R351 \u00b7 Software changes",
+  "title": "R351 \u00b7 Volume",
   "text": "Hold either end of the rocker to keep adjusting. The animated meter shows a short wave for each change and respects reduced motion. Releasing the key ends the repeat.",
   "done": true,
   "id": "task-76",
   "scope": "software"
  },
  {
-  "section": "R352 · Software changes",
-  "title": "R352 · Quick panel",
+  "section": "R352 \u00b7 Software changes",
+  "title": "R352 \u00b7 Quick panel",
   "text": "The Quick panel now reserves space for each icon and highlights the selected control on older WebViews. A compact layout keeps both the title and status inside each row. Press Left from any control on the wide Quick panel. Return with Right, A or Start. Switching between Connections, Console and Library through the side menu restores the row in each group until you close Quick. L and R still switch groups at the same row.",
   "done": true,
   "id": "task-77",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Settings and search",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Settings and search",
   "text": "Settings now has Home, Games, Device, Apps and System pages. Press Y to find a setting by name or topic. The controller and touch tests verified row memory, direct navigation, empty results and Back.",
   "done": true,
   "id": "task-78",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Returning to Quick",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Returning to Quick",
   "text": "Going into Settings and back restores the Quick group, selected row and navigation side. Compact and wide layouts keep the selected action aligned when the screen changes.",
   "done": true,
   "id": "task-79",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Menu and grid motion",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Menu and grid motion",
   "text": "Glide moves one tray per turn. A new turn supersedes the old one. Unseen wallpaper motion pauses under menus, and 164 simulated focus moves avoided rebuilding the widget grid. Changed artwork and display handoffs still reach the other screen.",
   "done": true,
   "id": "task-80",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Display selection",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Display selection",
   "text": "The display policy chooses an available mode up to 120 Hz per screen at the current resolution. Tests covered different panels, swap, power saving and display loss. Physical output still needs testing.",
   "done": true,
   "id": "task-81",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Charging feedback",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Charging feedback",
   "text": "The status icon and brief charge indicator react to plugging in, unplugging and full charge. Repeated status reports do not replay the effect. Reduced motion has a static indication.",
   "done": true,
   "id": "task-82",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Keyboard focus",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Keyboard focus",
   "text": "The launcher ignores stale releases and composition events and restores the draft after interruption. The Android keyboard and native dialogs wait for their input connection or focus. Browser and Java tests cover the reports of closing before typing.",
   "done": true,
   "id": "task-83",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Held volume buttons",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Held volume buttons",
   "text": "The first press adjusts media. One repeat path handles a hold, even if the firmware also sends repeats. Tests checked release, loss of focus, muting and fallback when a volume change is ignored.",
   "done": true,
   "id": "task-84",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · First launch",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 First launch",
   "text": "Pick music, grid or carousel, and library display during the four-step tour. Seven screen sizes, a display connecting during setup, Skip and optional Home selection passed browser checks.",
   "done": true,
   "id": "task-85",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Music arrangements",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Music arrangements",
   "text": "Bamboo Rain and Harbor Lights have new parts and softer transitions. Offline stereo rendering checked the reprises and loop boundaries, plus the piano option. Listening on Thor speakers and headphones is still open.",
   "done": true,
   "id": "task-86",
   "scope": "software"
  },
  {
-  "section": "R353 · Review build",
-  "title": "R353 · Separate Android build",
+  "section": "R353 \u00b7 Review build",
+  "title": "R353 \u00b7 Separate Android build",
   "text": "Verified the Cartigan Review package, Android signature, alignment and packaged assets. Its ID differs from the R352 alpha and its updater is off. Keep R352 installed and use a separate test folder for SD data.",
   "done": true,
   "id": "task-87",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · AYN on top only",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 AYN on top only",
   "text": "The hardware shortcut now places Wi-Fi, Bluetooth and Sound on the upper window. B or AYN dismisses it. The lower library stays attached. The host tests and dual preview checked dismissal, selection, lost focus and game ownership.",
   "done": true,
   "id": "task-88",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Browser touchpad",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Browser touchpad",
   "text": "On a supported paired Thor, use Browser in the ribbon. Move with one finger, tap to click and scroll with two fingers or the side strip. Gesture tests covered canceled touches, scroll thresholds and accidental clicks.",
   "done": true,
   "id": "task-89",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Typing in the browser",
-  "text": "Address opens the keyboard. For page text, tap a field and switch to typing. The lower deck targets the browser’s own editor. Tests covered focus loss, local routing and switching between typing and the pad.",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Typing in the browser",
+  "text": "Address opens the keyboard. For page text, tap a field and switch to typing. The lower deck targets the browser\u2019s own editor. Tests covered focus loss, local routing and switching between typing and the pad.",
   "done": true,
   "id": "task-90",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Browser isolation",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Browser isolation",
   "text": "The signed manifest keeps the browser private in its own process. It uses a separate WebView profile with no launcher bridge, file picker or file access. Website requests require HTTPS. Search terms go to DuckDuckGo when submitted.",
   "done": true,
   "id": "task-91",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Keyboard recovery",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Keyboard recovery",
   "text": "A failed lower keyboard window now retries the current editor before showing local keys. A held Delete stops on focus loss. The new regression tests reproduced both earlier failures.",
   "done": true,
   "id": "task-92",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Volume holds",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Volume holds",
   "text": "A pending change waits for audio feedback before another step. The opt-in key filter also reaches the focused game shelf and its dialogs. The Java tests covered refusal, delayed readback, repeated events and release.",
   "done": true,
   "id": "task-93",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Settings and Controls",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Settings and Controls",
   "text": "Y shows live matches and a group hint. A resize keeps the selected row in view. The Controls guide has compact pages with visible Back, Previous and Next actions. Controls passed six layouts and two themes.",
   "done": true,
   "id": "task-94",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · First launch",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 First launch",
   "text": "An empty scan offers retry. A successful scan offers Continue. Find missing covers sends only uncovered games and requests artwork only. Final setup shows the chosen theme, layout, screen and music.",
   "done": true,
   "id": "task-95",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Soundtrack previews",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Soundtrack previews",
   "text": "With music on, pause on a track to hear it before choosing. B restores the previous track. A selects it. The tests verified a rapid cancel and no unwanted playback while muted.",
   "done": true,
   "id": "task-96",
   "scope": "software"
  },
  {
-  "section": "R354 · Cartigan Review",
-  "title": "R354 · Separate Review updates",
+  "section": "R354 \u00b7 Cartigan Review",
+  "title": "R354 \u00b7 Separate Review updates",
   "text": "The Review APK has its own update feed. Tests checked both release channels, mismatched releases, installer verification and APK identity. R353 needs one manual install to enable these checks. R352 needs the original signing environment.",
   "done": true,
   "id": "task-97",
   "scope": "software"
  },
  {
-  "section": "R356 · Lower-screen controls",
-  "title": "R356 · Lower-screen gestures",
+  "section": "R356 \u00b7 Lower-screen controls",
+  "title": "R356 \u00b7 Lower-screen gestures",
   "text": "The Quick panel rejects delayed taps from a previous game and cancels two-finger presses. Host tests cover wake behavior and compact layouts.",
   "done": true,
   "id": "task-116",
   "scope": "software"
  },
  {
-  "section": "R356 · Lower-screen controls",
-  "title": "R356 · Read a game manual",
+  "section": "R356 \u00b7 Lower-screen controls",
+  "title": "R356 \u00b7 Read a game manual",
   "text": "Reader tests cover a swipe at fit size, double-tap zoom, pan, skipping damaged pages and restoring the last good page.",
   "done": true,
   "id": "task-117",
   "scope": "software"
  },
  {
-  "section": "R356 · Lower-screen controls",
-  "title": "R356 · Private manual storage",
+  "section": "R356 \u00b7 Lower-screen controls",
+  "title": "R356 \u00b7 Private manual storage",
   "text": "The file picker and store reject stale profile results, oversized files and failed replacements. Scanner tests keep a Switch manual linked through Peanuts.",
   "done": true,
   "id": "task-118",
   "scope": "software"
  },
  {
-  "section": "R356 · Lower-screen controls",
-  "title": "R356 · Hardware input",
+  "section": "R356 \u00b7 Lower-screen controls",
+  "title": "R356 \u00b7 Hardware input",
   "text": "Host tests cover held volume with delayed feedback, keyboard reconnects and late AYN events. Confirm the timing on hardware.",
   "done": true,
   "id": "task-119",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Compatible updates",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Compatible updates",
   "text": "The update screen shows the installed version, latest published Alpha and last successful check. Host tests distinguish a separate Test release, a newer local build and failed requests.",
   "done": true,
   "id": "task-113",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Permission and installer retry",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Permission and installer retry",
   "text": "Java fixtures cover declined permissions, duplicate results and canceled installs. Canceling revokes the previous grant. A valid download can be used again.",
   "done": true,
   "id": "task-114",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Switch game notes",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Switch game notes",
   "text": "Scanner tests keep the selected Switch game as the owner of its notes when launching a Peanuts shortcut or a matching file.",
   "done": true,
   "id": "task-115",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Game notes",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Game notes",
   "text": "Write a note, mark it done and reopen it. Check deletion, interruption while typing and isolation between games and profiles. Confirm the preview keeps its own temporary notes. R357 passed in the Firefox preview and Java host tests with simulated Android views. The tests covered an interrupted Greek draft, per-game notes and profile changes.",
   "done": true,
   "id": "task-98",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · OLED black",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 OLED black",
   "text": "Turn on Start in OLED black for one game. Verify a tap wakes the companion without activating an action. Let it go idle and confirm it returns to black. Check another game still uses its original style. R357 passed with the five-second timer in Firefox, including wake without input and independent settings for a second game. The host tests also exercised idle and wake events.",
   "done": true,
   "id": "task-99",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Turn cartridge",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Turn cartridge",
   "text": "Open details, turn a cartridge and return to the front. Try turning midway, leaving details during a turn and using reduced motion. An old tap must never launch a game. R357 passed simulated controller and pointer turns in Firefox with normal and reduced motion. Reversing a turn and leaving mid-turn caused no launches.",
   "done": true,
   "id": "task-100",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Peanuts game matching",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Peanuts game matching",
   "text": "Match a Switch game by exact base title ID. Check an untagged game, a conflicting filename and duplicate entries. A single Peanuts launch must preserve the default Switch emulator. R357 host tests passed for exact, missing, duplicate and conflicting identifiers. A one-time Peanuts launch kept the default player.",
   "done": true,
   "id": "task-101",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Peanuts shortcuts",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Peanuts shortcuts",
   "text": "Test shortcuts from two installed builds. Remove the chosen build or revoke shortcut access before launch. Check that Cartigan stays in the library or offers the correct fallback. R357 now checks access again at launch. Simulated Android package and shortcut tests passed for two owners, disabled or removed builds and permission loss.",
   "done": true,
   "id": "task-102",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Artwork source order",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Artwork source order",
   "text": "Reorder sources, reopen Settings and switch profiles. Check that each profile keeps its ranking and unavailable providers are skipped. Check that no API key reaches the launcher page. R357 passed 192 simulated provider scenarios, profile switching and reopening Settings. The tested web messages contained no API key. Live services remain unverified.",
   "done": true,
   "id": "task-103",
   "scope": "software"
  },
  {
-  "section": "R355 · Alpha update candidate",
-  "title": "R355 · Pause and resume artwork searches",
+  "section": "R355 \u00b7 Alpha update candidate",
+  "title": "R355 \u00b7 Pause and resume artwork searches",
   "text": "Start an artwork search and browse the library. Open a text field, pause, resume and cancel. Check the draft stays intact, progress waits for the final result and late results cannot change another profile. R357 passed simulated progress, pause, resume, cancellation and profile switches. The draft and selection survived, and delayed results stayed out of the new profile.",
   "done": true,
   "id": "task-104",
@@ -1648,7 +1650,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Handheld display rates",
-  "text": "Record the supported mode list, requested rate, active rate and measured frame pacing for each panel. Check a stock Thor and, if available, a device already reporting a 120 Hz lower mode. Verify fallback on a slower panel, wake, swap, Eco and HDMI. A refresh request cannot guarantee 120 frames per second. R353 · The policy tests passed with simulated stock and 120 Hz lower displays. No on-device refresh claim.",
+  "text": "Record the supported mode list, requested rate, active rate and measured frame pacing for each panel. Check a stock Thor and, if available, a device already reporting a 120 Hz lower mode. Verify fallback on a slower panel, wake, swap, Eco and HDMI. A refresh request cannot guarantee 120 frames per second. R353 \u00b7 The policy tests passed with simulated stock and 120 Hz lower displays. No on-device refresh claim.",
   "done": false,
   "id": "task-68",
   "scope": "acceptance"
@@ -1664,7 +1666,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Listening session",
-  "text": "Listen to Saltglass through the first reprise. Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. R353 · The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.",
+  "text": "Listen to Low Tide, Paper Kite and Night Ferry for two complete loops on speakers and headphones. Check track changes, held navigation, mute, interruption, game launch and return. Record clicks, distortion or fatigue.",
   "done": false,
   "id": "task-70",
   "scope": "acceptance"
@@ -1672,7 +1674,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Public release",
-  "text": "From a signed-out browser, verify the public GitHub page, open-source license, source archive, release tag, exact asset name and checksum. Download the signed APK on the Thor and compare it with the reviewed build. Confirm no key or user files appear in the repository or archives. R353 · R353 review has no public tag. R352 is the last verified public alpha.",
+  "text": "From a signed-out browser, verify the public GitHub page, open-source license, source archive, release tag, exact asset name and checksum. Download the signed APK on the Thor and compare it with the reviewed build. Confirm no key or user files appear in the repository or archives. R353 \u00b7 R353 review has no public tag. R352 is the last verified public alpha.",
   "done": false,
   "id": "task-71",
   "scope": "acceptance"
@@ -1680,7 +1682,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Update verification",
-  "text": "Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. R353 · The available local certificate differs from R352. The review build has its own package ID. R354 · Package and signer match Review R353, version code 375. R352 is on another channel. R355 restores the R352 Alpha package. GitHub Actions verified versions 373 to 376 and both update clients using a simulated feed. Check the signed candidate against the R352 certificate before distribution.",
+  "text": "Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. R353 \u00b7 The available local certificate differs from R352. The review build has its own package ID. R354 \u00b7 Package and signer match Review R353, version code 375. R352 is on another channel. R355 restores the R352 Alpha package. GitHub Actions verified versions 373 to 376 and both update clients using a simulated feed. Check the signed candidate against the R352 certificate before distribution.",
   "done": false,
   "id": "task-72",
   "scope": "acceptance"
@@ -1688,7 +1690,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Live update on the Thor",
-  "text": "Try the automatic and manual paths with a real published release. Check offline behavior, no new version, interrupted download, permission refusal, cancel, retry and Android confirmation. Confirm the new version after relaunch and check the library, SD access and settings. Record the results before closing this check. R353 · Review has updates disabled. This test requires a release signed by the original publisher. R354 · Check a live upgrade only with a later build from the same signing channel.",
+  "text": "Try the automatic and manual paths with a real published release. Check offline behavior, no new version, interrupted download, permission refusal, cancel, retry and Android confirmation. Confirm the new version after relaunch and check the library, SD access and settings. Record the results before closing this check. R353 \u00b7 Review has updates disabled. This test requires a release signed by the original publisher. R354 \u00b7 Check a live upgrade only with a later build from the same signing channel.",
   "done": false,
   "id": "task-73",
   "scope": "acceptance"
@@ -1696,7 +1698,7 @@ const items=[
  {
   "section": "10. Thor verification and future work",
   "title": "Game notes during play",
-  "text": "On the Thor, play a game on top and open Quick → Game notes below. Check touch typing, screen dimming and app relaunch. Verify the controller still reaches the game.",
+  "text": "On the Thor, play a game on top and open Quick \u2192 Game notes below. Check touch typing, screen dimming and app relaunch. Verify the controller still reaches the game.",
   "done": false,
   "id": "task-105",
   "scope": "acceptance"
@@ -1760,7 +1762,7 @@ const items=[
  {
   "section": "10. Thor verification and future work",
   "title": "Manual and touch on the Thor",
-  "text": "Choose a PDF from game details. Open Quick → Game manual, swipe, double tap and pan. Check dimming and return, a new title, a different profile, removal and the original file.",
+  "text": "Choose a PDF from game details. Open Quick \u2192 Game manual, swipe, double tap and pan. Check dimming and return, a new title, a different profile, removal and the original file.",
   "done": false,
   "id": "task-120",
   "scope": "acceptance"
@@ -3320,6 +3322,12 @@ function show(){
   el('span',title,String(displayIndex.get(x.id)).padStart(2,'0'));title.append(x.title);
   if(session)el('small',card,session).className='reason';
   el('p',card,x.text);
+  if(review369[x.id]){
+   const [gate,tests]=review369[x.id];
+   const review=el('div',card);review.className='path365 current369';
+   el('strong',review,'R369 · '+gate);
+   el('p',review,tests.length?'Related tests passed · '+tests.join(', '):'No automated evidence for this requirement yet.');
+  }
   if(results366[x.id]){
    const report=el('div',card);report.className='path365';
    el('strong',report,'R366 · Software check passed');
@@ -3379,8 +3387,8 @@ byId('print').onclick=()=>window.print();
 byId('export').onclick=()=>{
  const text=items.map(x=>[x.section,sessionById.get(x.id)||'', '['+(x.done?'x':' ')+'] '+x.title,x.text,x.note||''].filter(Boolean).join('\n')).join('\n\n');
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob(['Cartigan R366\n\n',text],{type:'text/plain'}));
- a.download='Cartigan-R366-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ a.href=URL.createObjectURL(new Blob(['Cartigan R370\n\n',text],{type:'text/plain'}));
+ a.download='Cartigan-R370-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 const revisionsNav=document.querySelectorAll('[data-revision]');
 function selectRevision(id){
@@ -3441,11 +3449,11 @@ byId('showRedesign').onclick=()=>{
 };
 byId('backup').onclick=()=>{
  const entries=items.map(x=>({id:x.id,title:x.title,done:x.done,note:x.note||''}));
- const body=JSON.stringify({format:'cartigan-review-1',revision:366,entries},null,2);
+ const body=JSON.stringify({format:'cartigan-review-1',revision:370,entries},null,2);
  const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
- link.download='Cartigan-R366-Review.json';
+ link.download='Cartigan-R370-Review.json';
  link.click();
  setTimeout(()=>URL.revokeObjectURL(url),2000);
 };
