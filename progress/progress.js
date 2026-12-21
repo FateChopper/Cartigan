@@ -1,6 +1,6 @@
 'use strict';
 const get=id=>document.getElementById(id),tabs=[...document.querySelectorAll('[data-page]')];
-let data,items,chosen=null,view='changes',filter='Open',search='',busy=false;
+let data,items,refreshList,chosen=null,view='changes',filter='Open',search='',busy=false;
 function node(parent,tag,text,cls){
  const el=document.createElement(tag);if(cls)el.className=cls;
  if(text!==undefined)el.textContent=text;parent.append(el);return el;
@@ -14,7 +14,7 @@ function report(){
  for(const name of ['top','lower'])get(name).src=rev.number+name+'.webp';
  get('updated').textContent='Log updated '+stamp(data.updated);
  const latest=data.revisions[0];
- const linkFor=entry=>'./r'+entry.number+'.html';
+ const linkFor=entry=>entry.preview;
  const preview=get('preview');preview.href=linkFor(rev);preview.textContent='Try R'+rev.number+' ↗';
  get('latest').href=linkFor(latest);get('latest').textContent='Play R'+latest.number;
  const checked=items.filter(x=>x.done).length;
@@ -23,7 +23,7 @@ function report(){
  get('bar').style.width=checked*100/items.length+'%';get('pending').textContent=data.pending;
 }
 function switchView(next,scroll=false){
- view=next;
+ view=next;refreshList=null;
  for(const t of tabs)t.setAttribute('aria-pressed',String(t.dataset.page===view));
  const feed=get('feed');feed.replaceChildren();
  if(view==='changes'){
@@ -43,18 +43,24 @@ function switchView(next,scroll=false){
   const input=node(feed,'input');input.type='search';input.setAttribute('aria-label','Search all checklist items');input.placeholder='Search the checklist';input.value=search;
   const controls=node(feed,'div',undefined,'filter'),total=node(feed,'small'),rows=node(feed,'div');total.setAttribute('role','status');
   function list(){
+   const expanded=new Set([...rows.querySelectorAll('details[open]')].map(el=>el.dataset.key));
+   const focused=rows.contains(document.activeElement)?document.activeElement.closest('details')?.dataset.key:null;
+   let target;
    rows.replaceChildren();
    for(const i of items){
     if(filter!=='All'&&i.done!==(filter==='Checked'))continue;
     if(!(i.title+' '+i.text).toLowerCase().includes(search.toLowerCase()))continue;
     const row=node(rows,'details'),heading=node(row,'summary',i.title);
+    row.dataset.key=i.id;row.open=expanded.has(i.id);
+    if(focused===i.id)target=heading;
     node(heading,'small',i.done?'Checked':'Open');node(row,'p',i.text)
    }
+   if(focused)(target||input).focus({preventScroll:true});
    total.textContent=rows.children.length+' results';
    for(const b of controls.children)b.setAttribute('aria-pressed',String(b.textContent===filter))
   }
   for(const f of ['Open','Checked','All'])node(controls,'button',f).onclick=()=>{filter=f;list()};
-  input.oninput=()=>{search=input.value.trim();list()};list()
+  refreshList=list;input.oninput=()=>{search=input.value.trim();list()};list()
  }
  if(scroll)get('activity').scrollIntoView()
 }
@@ -67,10 +73,10 @@ async function poll(){
   const response=await fetch('./log.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'});
   if(!response.ok)throw Error('log');
   const update=await response.json();
-  if(!Array.isArray(update.revisions)||!update.revisions.length||!Array.isArray(update.items)||update.items.length!==153||!update.revisions.every(r=>Number.isInteger(r.number)&&r.number>=366&&r.preview==='./r'+r.number+'.html'))throw Error('incomplete');
+  if(!Array.isArray(update.revisions)||!update.revisions.length||!Array.isArray(update.items)||update.items.length!==153||!update.revisions.every(r=>Number.isInteger(r.number)&&r.number>=366&&['./r'+r.number+'.html','./r'+r.number+'.html?v=isolated'].includes(r.preview)))throw Error('incomplete');
   if(data&&data.updated===update.updated){get('updated').textContent='Log updated '+stamp(data.updated);return}
   data=update;items=data.items;report();
-  if(view!=='list'||!get('feed').children.length)switchView(view)
+  if(view==='list'&&refreshList)refreshList();else switchView(view)
  }catch{get('updated').textContent=data?'Offline · Last update '+stamp(data.updated):'Couldn’t load the log. Retrying in one minute.'}
  finally{busy=false}
 }
