@@ -16,7 +16,7 @@ In **Settings → System → Software updates**, compare the installed build wit
 
 Classic keeps its four corner actions and separate shortcut dock. Solid folders have larger symbols, inset counters and a distinct 3DS silhouette. In the default 4 × 3 Pearl grid the floating tab repeats the folder name. Tap it or drag down to close.
 
-[Implementation plan](IMPLEMENTATION.md) covers all 62 open acceptance items. Open **Test R365** in [the checklist](checklist.html) to review the grid, grouping, transitions, shortcuts and physical controls. Expand **Implementation & checks** for the source file, procedure and evidence to record. Earlier backup IDs are preserved.
+[Implementation plan](IMPLEMENTATION.md) covers 63 open acceptance items. The next priority is the [Cocoon-inspired bottom-screen redesign](https://fatechopper.github.io/Cartigan/checklist.html#task-152). Open **Test R365** in [the checklist](checklist.html) to review the grid, grouping, transitions, shortcuts and physical controls. Expand **Implementation & checks** for the source file, procedure and evidence to record. Earlier backup IDs are preserved.
 
 This build uses dev.thor.cartigan, code 386. Physical installation, input, display and audio still need a Thor.
 

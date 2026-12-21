@@ -5,8 +5,8 @@
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
 | Software changes and earlier checks | 90 | 0 |
-| Device, service and release acceptance | 0 | 62 |
-| All checklist items | 90 | 62 |
+| Design, device, service and release acceptance | 0 | 63 |
+| All checklist items | 90 | 63 |
 
 Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Software checks cover code and simulations. The installed Alpha is unchanged. Testing on both Thor displays is still open.
 
@@ -164,7 +164,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 
 | Acceptance group | Open | Evidence needed |
 | --- | ---: | --- |
-| Interface and visual review | 13 | Review the screens, gestures and navigation together across layouts and themes. |
+| Interface and visual review | 14 | Review the screens, gestures and navigation together across layouts and themes. |
 | Thor, displays and audio | 26 | Test on the handheld with both screens active. Measure refresh rates and check physical controls, sound and wake behavior. |
 | Storage, emulators and services | 10 | Try real SD storage, game libraries, installed players and connected services. Check permissions and offline recovery. |
 | Project review and future features | 7 | Review the remaining design and performance goals. Complete and test features still in development. |
@@ -203,6 +203,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 
 ## 3. Folders, dock and customization
 
+- [ ] **Cocoon-inspired bottom-screen redesign.** Rebuild the Classic lower screen around how players browse, open a folder, pick a game and return. Use Cocoon as the primary reference for layout and navigation. Rethink how the dock and Quick controls fit into that flow. Keep opaque folders, adjustable grid density and a clear selection without a permanent header or footer. [See the implementation plan](IMPLEMENTATION.md#152--cocoon-inspired-bottom-screen-redesign).
 - [ ] **Handheld grid · Device check.** The lower panel now defaults to four columns and three rows. A custom grid is still possible. Verify the requested four columns and three rows for folders and games on fresh profiles. Check spacing, focused outline, long names, counts, last partial page, empty states, large text and absence of overlaps with the dock.
 - [ ] **Smart folders · Present.** Review platform grouping, all games, favorites, recent, searches, collections and user rules with overlapping membership. Check rename, sort, reorder, pin, cover, color and folder music. Ensure a rescan keeps valid selections. Present each game as a cartridge with coherent shell artwork or a readable fallback.
 - [ ] **Folder motion · Partial.** Remove the reported detached pull-away appearance. Open from the selected tile with a continuous pocket and cover movement. Close with B, tap or the pull gesture to the same tile, page and selected game. Test immediate reversal, interrupted drags, rapid paging, swaps, rescan and reduced motion. Require one action per gesture. **R353** Folder motion and interrupted grid turns passed the browser tests.
@@ -285,7 +286,7 @@ Use the 3DS and Wii U home menus to judge spacing and selection. See [REVIEW.md]
 
 | Project | Design check |
 | --- | --- |
-| [Cocoon](https://github.com/KansoMirai/CocoonFE/releases) | Compare the gap beneath the dock at Home and during play. |
+| [Cocoon](https://github.com/KansoMirai/CocoonFE/releases) | Compare the full lower-screen layout, navigation, dock and Quick controls. |
 | [iiSU](https://github.com/iisu-network/iiSU/releases) | Check controller focus after returning from a game or swapping displays. |
 | [NeoStation](https://github.com/misobadev/neostation-frontend/releases) | Keep the library intact when storage disconnects. |
 | [Tandem](https://github.com/ZahakJ/tandem) | Open a manual or note below without disturbing the game above. |

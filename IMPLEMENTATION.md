@@ -1,12 +1,23 @@
 # Cartigan 0.0.7 · Acceptance plan
 
-R365 has 90 software checks and 62 open acceptance items. File names identify where to start investigating. Each step is proposed work. Save the build, device, result and evidence before checking an item. Redact account details and private game paths.
+The working checklist has 90 software checks and 63 open acceptance items. File names identify where to start investigating. Each step is proposed work. Save the build, device, result and evidence before checking an item. Redact account details and private game paths.
 
-Start with install and recovery on a spare profile. Review the lower screen next, then test game handoff before using removable media or connected accounts. Public update checks require an actual release.
+Start with the Cocoon-inspired bottom-screen redesign. Check install and recovery on a spare profile, then test game handoff before using removable media or connected accounts. Public update checks require an actual release.
 
 Java files live under app/src/main/java/dev/thor/home, web files under app/src/main/assets and release.sh under tools.
 
 ## Interface and visual review
+
+### 152 · Cocoon-inspired bottom-screen redesign
+
+**Next priority** · [CocoonFE reference](https://github.com/KansoMirai/CocoonFE/releases) · [Current lower screen](https://fatechopper.github.io/Cartigan/play.html?rev=5f2c3c4)
+
+Rebuild the Classic lower screen around how players browse, open a folder, pick a game and return. Use Cocoon as the primary reference for layout and navigation. Rethink how the dock and Quick controls fit into that flow. Keep opaque folders, adjustable grid density and a clear selection without a permanent header or footer.
+
+Start in `ui.js` and `pearl.css`. Study actual CocoonFE screenshots or footage alongside R365. Sketch a new layout before rebuilding Home, the game drawer and shortcuts in Cartigan’s own style. Preserve the upper screen and existing folder settings.
+
+**Evidence**  
+Show Home, an open folder and Quick beside the references at matching sizes. Verify touch, D-pad and stick navigation, returning to the same tile, long names and reduced motion. Record which checks still need a Thor.
 
 ### 18 · Welcome tour
 

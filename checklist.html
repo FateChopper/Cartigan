@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xZwfcPU6ObKXvrfESWMmdR391tIb5Q0oB7p5xf3tZ6E='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-/TPz/fwwdFCoYDWZK8zLdwubVEv/V1c41GwtmhTGARE='; base-uri 'none'; form-action 'none'">
 <title>Cartigan R365 · Frontend checklist</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 0%,#baf2e5,transparent 42%) no-repeat #f1f7f6;color:#14373d;font:16px/1.52 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px min(4vw,40px) 64px}header{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.45px}header svg{width:38px;height:38px}header small{margin-left:auto;font-size:12px;letter-spacing:1px}h1{line-height:1.1;font-size:clamp(30px,5.2vw,54px);letter-spacing:-.05em;margin:36px 0 9px}h2{font-size:17px;margin:28px 0 12px}p{margin:0 0 14px;color:#3d5c61}details{padding:14px 19px;border:1px solid #cce0df;border-radius:16px;background:#ffffffd9}summary{cursor:pointer;font-weight:690}details p{margin:16px 0 4px;font-size:14px}section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section button,select,input[type=search]{padding:12px 14px;font:inherit;font-size:14px;line-height:1.25;border:1px solid #b7cfcc;border-radius:12px;background:#fff;color:inherit;min-height:44px;cursor:pointer}section button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}input[type=search]{min-width:0;flex:1;cursor:text}#filters{margin:28px 0 14px}select{width:100%}article{display:flex;padding:18px;gap:15px;border:1px solid #d7e5e3;border-radius:16px;background:white;margin:8px 0;box-shadow:0 2px 3px #10364805}article.checked{background:#f7fffc;border-color:#bbddd3}article p{font-size:14px;margin:6px 0 0}article label{cursor:pointer;font-weight:720}article label span{font:700 11px/1.2 monospace;letter-spacing:1px;color:#537477;margin-right:11px}article div{flex:1;min-width:0}input[type=checkbox]{width:21px;height:21px;flex:none;cursor:pointer;accent-color:#087769;margin:2px 0 0}article textarea{width:100%;font:inherit;font-size:14px;padding:10px;margin-top:8px;resize:vertical;border:1px solid #96beba;border-radius:9px;background:#f7faf9}article button{padding:9px 0 1px;font:600 13px system-ui;border:none;background:none;color:#006c62;cursor:pointer}#stats{font-size:14px;font-weight:700;display:flex;justify-content:space-between;margin-top:16px}progress{accent-color:#008276;width:100%;height:10px;margin:5px 0 20px}small{color:#315657}a{color:#006359}footer{margin-top:30px}footer section{margin:12px 0 22px}:focus-visible{outline:3px solid #006d61;outline-offset:3px}@media(max-width:620px){main{padding:16px 14px 40px}input[type=search]{flex-basis:100%}#filters button{flex:1;padding:9px 8px}article{padding:15px 12px;gap:12px}header{font-size:17px}header small{font-size:11px}h1{margin-top:24px}}@media print{body{background:white}#filters,#area,button{display:none}article{break-inside:avoid}}
@@ -127,6 +127,9 @@ article textarea{line-height:1.5;resize:vertical}
 .path365{margin:.6rem 0;padding:.65rem .8rem;background:#e8f6f3;color:#14373d;border:1px solid #b4d9d3;border-radius:12px;overflow-wrap:anywhere;min-width:0}
 .path365 summary{cursor:pointer;color:#075850;font-weight:750;font-size:.94rem;display:list-item;padding:.25rem 0}
 .path365 p{margin:.3rem 0 .7rem;color:#173f43}.path365 strong{font-size:.9rem}
+.release.priority{background:#ddf7f0;color:#093e3b;border-color:#98dace}
+.release.priority button{background:#075952;min-height:44px}
+#task-152{scroll-margin-top:6rem}
 </style></head>
 <body><main>
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="384" height="384">
@@ -139,11 +142,16 @@ Cartigan <small>R365 / AYN THOR</small></header>
 <div class="overview">
  <div><small>Software checked</small><strong id="software">90 / 90</strong>
  <progress id="softwareBar" aria-label="Software checks" max="90" value="90"></progress></div>
- <div><small>Acceptance checked</small><strong id="acceptance">0 / 62</strong>
- <progress id="acceptanceBar" aria-label="Acceptance checks" max="62" value="0"></progress></div>
- <div><small>Open checks</small><strong id="openTotal">62</strong>
+ <div><small>Acceptance checked</small><strong id="acceptance">0 / 63</strong>
+ <progress id="acceptanceBar" aria-label="Acceptance checks" max="63" value="0"></progress></div>
+ <div><small>Open checks</small><strong id="openTotal">63</strong>
  <button id="showOpen">See open checks</button></div>
 </div>
+<aside class="release priority" aria-label="Next priority">
+ <div><strong>Next priority · Cocoon-inspired bottom-screen redesign</strong>
+ <p>Rebuild Home, folders, the game drawer and Quick controls together.</p></div>
+ <button type="button" id="showRedesign">View task</button>
+</aside>
 <div class="release" aria-label="Update status" role="region"><div><strong>Updating from Alpha 0.0.5</strong><p>Install over Cartigan 0.0.5. Keep your profiles and settings. Physical Thor checks remain open.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
 <details id="evidence">
  <summary>Acceptance groups <span id="remaining"></span></summary>
@@ -156,7 +164,7 @@ Cartigan <small>R365 / AYN THOR</small></header>
  <p id="showcaseRefs"><strong>Showcase layout</strong> · Compare the wide Continue tile, game grid and dock with the <a target="_blank" rel="noopener noreferrer" href="https://www.reddit.com/r/iiSU/comments/1yllzud/christmas_iisu/">iiSU</a> and <a target="_blank" rel="noopener noreferrer" href="https://www.reddit.com/r/EmulationOnAndroid/comments/1ypimy1/zakuroishi_a_3ds_emulator_for_android_built_on/">Zakuroishi</a> examples.</p>
  <p>Use the 3DS and Wii U home menus to judge spacing and selection. These project links open online. The checklist works offline.</p>
  <ul>
-  <li><a target="_blank" rel="noopener noreferrer" href="https://github.com/KansoMirai/CocoonFE/releases">Cocoon</a> · Compare the gap beneath the dock at Home and during play.</li>
+  <li><a target="_blank" rel="noopener noreferrer" href="https://github.com/KansoMirai/CocoonFE/releases">Cocoon</a> · Compare the whole lower screen, including Home, game selection, the dock and Quick controls.</li>
   <li><a target="_blank" rel="noopener noreferrer" href="https://github.com/iisu-network/iiSU/releases">iiSU</a> · Check controller focus after returning from a game or swapping displays.</li>
   <li><a target="_blank" rel="noopener noreferrer" href="https://github.com/misobadev/neostation-frontend/releases">NeoStation</a> · Keep the library intact when storage disconnects.</li>
   <li><a target="_blank" rel="noopener noreferrer" href="https://github.com/ZahakJ/tandem">Tandem</a> · Open a manual or note below without disturbing the game above.</li>
@@ -180,7 +188,7 @@ Cartigan <small>R365 / AYN THOR</small></header>
 <details><summary>Design decisions and earlier revisions</summary><p><strong>Early Thor pun, yarn character and successive logo experiments</strong><br>Use Cartigan. Keep a minimal, uniform, one-color dual-screen handheld mark with the clarity of the approved later direction.</p><p><strong>Plain backgrounds and repeated wallpaper revisions</strong><br>Lead with the R10 choice of white, mint waves and floating shapes. Keep alternatives selectable. Animate the actual symbols in the launcher, including on the Thor.</p><p><strong>Larger folders, 2 × 3 grid and a tentative square grid</strong><br>The default is three rows of four on handheld. Preserve legibility, existing personalized layouts and a distinct landscape TV layout.</p><p><strong>Quick settings and AYN shortcuts</strong><br>Open the console Quick panel on the physical upper screen while Cartigan owns it. If a game owns it, protect gameplay. Keep AYN shortcuts off the lower display. Lower companion controls are a separate, deliberate touch action.</p><p><strong>Theme workshop, saved mixes, Play later</strong><br>Replace the visible Play later shortcut with Browser. Use Change theme and persist committed edits immediately without requiring a preset name. Preserve old queues and customizations during migration.</p><p><strong>R20, R30 and R50 polish passes, R91 and R100 device builds, R300 review milestone</strong><br>Retain their feedback and test evidence. Current delivery means the latest actual test build. Revision numbers track completed changes.</p><p><strong>Daily development</strong><br>Review and test one focused change at a time, at most once a day. The next long-term target is the verified R1000 final alpha, its trailer and a separate beta decision.</p><p><strong>Repeated APK and ZIP downloads failing on the Thor</strong><br>Keep the APK, ZIP and offline HTML options. Publish only reviewed project files. Never publish signing keys, profiles, credentials, personal notes or games. Check both download routes on the Thor.</p></details>
 <section id="filters"><input type="search" id="find" placeholder="Find a feature" aria-label="Find a feature"><button data-show="all" aria-pressed="true">All</button><button data-show="open" aria-pressed="false">Open</button><button data-show="done" aria-pressed="false">Checked</button></section>
 <select id="area" aria-label="Area"><option value="">All areas</option></select>
-<div id="stats"><span id="total"></span><span id="count" aria-live="polite"></span></div><progress aria-label="Completed checklist items" value="90" max="152"></progress>
+<div id="stats"><span id="total"></span><span id="count" aria-live="polite"></span></div><progress aria-label="Completed checklist items" value="90" max="153"></progress>
 <section id="shortcuts" aria-label="Review shortcuts">
  <button id="openSoftware" aria-pressed="false">Open software <span id="softwareLeft"></span></button>
  <button id="openAcceptance" aria-pressed="false">Open acceptance <span id="acceptanceLeft"></span></button>
@@ -193,6 +201,7 @@ Cartigan <small>R365 / AYN THOR</small></header>
 </footer></main>
 <script>
 const planById={
+ "task-152": ["ui.js and pearl.css", "Study actual CocoonFE screenshots or footage alongside R365. Sketch a new layout before rebuilding Home, the game drawer and shortcuts in Cartigan’s own style. Preserve the upper screen and existing folder settings.", "Show Home, an open folder and Quick beside the references at matching sizes. Verify touch, D-pad and stick navigation, returning to the same tile, long names and reduced motion. Record which checks still need a Thor."],
  "task-16": [
   "StartupRecord.java",
   "Trace launch through index restore, first paint and first accepted input on a clean profile and an upgraded one.",
@@ -959,6 +968,14 @@ const items=[
   "done": false,
   "text": "Rotate a real cover through 360° on the upper display. Inspect the notch, contact spacing, rails, screws, backplate and serial. Compare the same title in a lower grid, the shelf and TV view. Check that changing artwork replaces only its own label. The focused lower thumbnail uses reduced geometry. Verify frame pacing and heat in dense grids and when unplugging a TV.",
   "id": "task-26",
+  "scope": "acceptance"
+ },
+ {
+  "section": "3. Folders, dock and customization",
+  "title": "Cocoon-inspired bottom-screen redesign",
+  "done": false,
+  "text": "Rebuild the Classic lower screen around how players browse, open a folder, pick a game and return. Use Cocoon as the primary reference for layout and navigation. Rethink how the dock and Quick controls fit into that flow. Keep opaque folders, adjustable grid density and a clear selection without a permanent header or footer.",
+  "id": "task-152",
   "scope": "acceptance"
  },
  {
@@ -3183,7 +3200,7 @@ function el(tag,parent,text){
 // Keep acceptance tasks in their original sections. These are shortcuts for
 // planning test sessions, independent of the saved checkboxes and notes.
 const sessions=[
- ['Interface and visual review',[18,19,20,21,22,24,27,28,29,30,31,32,33]],
+ ['Interface and visual review',[152,18,19,20,21,22,24,27,28,29,30,31,32,33]],
  ['Thor, displays and audio',[17,23,25,26,34,35,36,37,38,39,40,41,42,43,44,45,46,47,68,69,70,105,106,110,120,121]],
  ['Storage, emulators and services',[48,49,50,51,52,53,54,55,107,108]],
  ['Project review and future features',[56,57,58,59,109,111,112]],
@@ -3374,6 +3391,13 @@ function jumpToArea(name){
 }
 byId('jump').onclick=()=>jumpToArea(items[0].section);
 byId('related').onclick=()=>jumpToArea(followupArea);
+byId('showRedesign').onclick=()=>{
+ area.value='';
+ find.value=taskById.get('task-152').title;
+ setFilter('all');
+ byId('task-152').focus({preventScroll:true});
+ byId('filters').scrollIntoView({block:'start'});
+};
 byId('backup').onclick=()=>{
  const entries=items.map(x=>({id:x.id,title:x.title,done:x.done,note:x.note||''}));
  const body=JSON.stringify({format:'cartigan-review-1',revision:365,entries},null,2);
