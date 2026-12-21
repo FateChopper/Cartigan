@@ -6,6 +6,14 @@ Cartigan is an Android launcher for the two screens of the AYN Thor. Browse syst
 
 [Try the dual-screen demo](https://fatechopper.github.io/Cartigan/play.html) · [Open the interactive checklist](https://fatechopper.github.io/Cartigan/checklist.html)
 
+## R362 browser preview
+
+[Open Classic](https://fatechopper.github.io/Cartigan/play.html) · [Download the preview source](https://github.com/FateChopper/Cartigan/raw/main/Cartigan-R362-Source.zip) · [Review the browser checks](https://fatechopper.github.io/Cartigan/checklist.html)
+
+Classic opens with color-coded folders. Use the arrow keys to select a folder, Enter to open it and Escape to go back. Move down from the last row for the four shortcuts. On a phone, use the gamepad icon to switch to Showcase and try the 30-second Tropic Rally demo.
+
+The archive contains the frontend snapshot, tests, build instructions and a patch for the R356 development branch. This browser update leaves the Android download unchanged. Hardware testing is still open.
+
 ## Changes in 0.0.3
 
 The Quick panel now reserves space for each icon and highlights the selected control on older WebViews. A compact layout keeps both the title and status inside each row.
