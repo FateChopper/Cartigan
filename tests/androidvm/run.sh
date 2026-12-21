@@ -93,6 +93,11 @@ device emu avd name | tr -d '\r' | grep -Fx cartigan
 device shell cmd connectivity airplane-mode enable
 device shell svc wifi disable
 device shell svc data disable
+# Avoid the stock first-use fullscreen tutorial and screen-off timeout
+# obscuring Cartigan. Only after the isolated guest identity is verified.
+device shell settings put secure immersive_mode_confirmations confirmed
+device shell settings put system screen_off_timeout 600000
+device shell wm user-rotation lock 1
 device shell input keyevent KEYCODE_WAKEUP
 device shell wm dismiss-keyguard
 echo "API 35 guest ready"
@@ -101,7 +106,18 @@ adb -s emulator-5554 logcat -v brief -s ActivityTaskManager:I WebViewFactory:I A
 logger=$!
 
 exercise() {
-  device shell am instrument -w -e revision "$1" "$probe/dev.thor.home.Check" | tee "$lab/log-$1"
+  local check
+  device shell am instrument -w -e revision "$1" "$probe/dev.thor.home.Check" > "$lab/log-$1" &
+  check=$!
+  while kill -0 "$check" 2>/dev/null; do
+    sleep 5
+    if kill -0 "$check" 2>/dev/null; then
+      timeout 5 adb -s emulator-5554 shell dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp' >> "$lab/focus-$1" || true
+    fi
+  done
+  wait "$check" || return 1
+  cat "$lab/log-$1"
+  if [[ -f $lab/focus-$1 ]]; then sort -u "$lab/focus-$1" | head -10; fi
   grep -q "CARTIGAN_VM_OK R$1" "$lab/log-$1"
 }
 
@@ -136,8 +152,8 @@ device install --no-incremental "$lab/probe.apk"
 failed=false
 check_ime || failed=true
 device shell ime reset
-exercise 355
+exercise 355 || failed=true
 device install --no-incremental -r "$lab/356.apk"
-exercise 356
+exercise 356 || failed=true
 check_ime
 [[ $failed == false ]]
