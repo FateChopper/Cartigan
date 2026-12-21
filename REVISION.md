@@ -1,3 +1,17 @@
+# Cartigan 0.0.7 Alpha · R365
+
+Classic keeps its four corner actions and separate shortcut dock. Solid folders have larger symbols, inset counters and a distinct 3DS silhouette. In the default 4 × 3 Pearl grid the floating tab repeats the folder name. Tap it or drag down to close.
+
+[Implementation plan](IMPLEMENTATION.md) covers all 62 open acceptance items. Open **Test R365** in [the checklist](checklist.html) to review the grid, grouping, transitions, shortcuts and physical controls. Expand **Implementation & checks** for the source file, procedure and evidence to record. Earlier backup IDs are preserved.
+
+This build uses dev.thor.cartigan, code 386. Physical installation, input, display and audio still need a Thor.
+
+# Cartigan 0.0.6 Alpha · R364
+
+Classic remains the default. The folder has molded grip marks, darker counters and a revised landing synced to its sound. Details shows local cover art, hides private history and labels the cartridge return action. The Music room adds Saltglass, a two-part 6/8 score with a sailboat sleeve. Page, favorite and launch sounds have softer envelopes. Held navigation gets quieter while retaining tactile feedback. The standalone desktop preview adds a Music room shortcut and a remaining character count for session notes.
+
+Tested on the host with Chromium, Firefox and Android build tools. The signed package uses dev.thor.cartigan, version code 385 and the 0.0.5 certificate. Physical Thor audio, input, display behavior and installation remain open.
+
 # Cartigan 0.0.5 Alpha · R363
 
 Classic opens first. The drawer follows the folder tint and includes a visible close indicator. The release checklist groups distribution checks and filters saved notes. The companion hides the active notepad on idle and retains the text through wake.

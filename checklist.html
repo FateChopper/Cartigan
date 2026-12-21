@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-mPzvRZoSckt3pl2UzHJKpUfPWf86n6uFI+fM+GUq7vE='; base-uri 'none'; form-action 'none'">
-<title>Cartigan R363 · Frontend checklist</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-xZwfcPU6ObKXvrfESWMmdR391tIb5Q0oB7p5xf3tZ6E='; base-uri 'none'; form-action 'none'">
+<title>Cartigan R365 · Frontend checklist</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 94% 0%,#baf2e5,transparent 42%) no-repeat #f1f7f6;color:#14373d;font:16px/1.52 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:32px min(4vw,40px) 64px}header{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.45px}header svg{width:38px;height:38px}header small{margin-left:auto;font-size:12px;letter-spacing:1px}h1{line-height:1.1;font-size:clamp(30px,5.2vw,54px);letter-spacing:-.05em;margin:36px 0 9px}h2{font-size:17px;margin:28px 0 12px}p{margin:0 0 14px;color:#3d5c61}details{padding:14px 19px;border:1px solid #cce0df;border-radius:16px;background:#ffffffd9}summary{cursor:pointer;font-weight:690}details p{margin:16px 0 4px;font-size:14px}section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}section button,select,input[type=search]{padding:12px 14px;font:inherit;font-size:14px;line-height:1.25;border:1px solid #b7cfcc;border-radius:12px;background:#fff;color:inherit;min-height:44px;cursor:pointer}section button[aria-pressed=true]{background:#00695f;color:white;border-color:#00695f}input[type=search]{min-width:0;flex:1;cursor:text}#filters{margin:28px 0 14px}select{width:100%}article{display:flex;padding:18px;gap:15px;border:1px solid #d7e5e3;border-radius:16px;background:white;margin:8px 0;box-shadow:0 2px 3px #10364805}article.checked{background:#f7fffc;border-color:#bbddd3}article p{font-size:14px;margin:6px 0 0}article label{cursor:pointer;font-weight:720}article label span{font:700 11px/1.2 monospace;letter-spacing:1px;color:#537477;margin-right:11px}article div{flex:1;min-width:0}input[type=checkbox]{width:21px;height:21px;flex:none;cursor:pointer;accent-color:#087769;margin:2px 0 0}article textarea{width:100%;font:inherit;font-size:14px;padding:10px;margin-top:8px;resize:vertical;border:1px solid #96beba;border-radius:9px;background:#f7faf9}article button{padding:9px 0 1px;font:600 13px system-ui;border:none;background:none;color:#006c62;cursor:pointer}#stats{font-size:14px;font-weight:700;display:flex;justify-content:space-between;margin-top:16px}progress{accent-color:#008276;width:100%;height:10px;margin:5px 0 20px}small{color:#315657}a{color:#006359}footer{margin-top:30px}footer section{margin:12px 0 22px}:focus-visible{outline:3px solid #006d61;outline-offset:3px}@media(max-width:620px){main{padding:16px 14px 40px}input[type=search]{flex-basis:100%}#filters button{flex:1;padding:9px 8px}article{padding:15px 12px;gap:12px}header{font-size:17px}header small{font-size:11px}h1{margin-top:24px}}@media print{body{background:white}#filters,#area,button{display:none}article{break-inside:avoid}}
 h1 span{font-weight:550;color:#11685f}
@@ -124,14 +124,17 @@ article textarea{line-height:1.5;resize:vertical}
  nav[aria-label="Recent changes"] button b{display:block;margin:0}
 }
 @media print{.release button,#shortcuts{display:none}}
+.path365{margin:.6rem 0;padding:.65rem .8rem;background:#e8f6f3;color:#14373d;border:1px solid #b4d9d3;border-radius:12px;overflow-wrap:anywhere;min-width:0}
+.path365 summary{cursor:pointer;color:#075850;font-weight:750;font-size:.94rem;display:list-item;padding:.25rem 0}
+.path365 p{margin:.3rem 0 .7rem;color:#173f43}.path365 strong{font-size:.9rem}
 </style></head>
 <body><main>
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="384" height="384">
   <path fill="#0a3844" fill-rule="evenodd" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
   <path fill="#0a3844" fill-rule="evenodd" transform="translate(0 19)" d="M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7Z"/>
 </svg>
-Cartigan <small>R363 / AYN THOR</small></header>
-<h1>0.0.5 <span>Alpha</span></h1>
+Cartigan <small>R365 / AYN THOR</small></header>
+<h1>0.0.7 <span>Alpha</span></h1>
 <p>Dec 21, 2026 · Final alpha target R1000</p>
 <div class="overview">
  <div><small>Software checked</small><strong id="software">90 / 90</strong>
@@ -141,13 +144,13 @@ Cartigan <small>R363 / AYN THOR</small></header>
  <div><small>Open checks</small><strong id="openTotal">62</strong>
  <button id="showOpen">See open checks</button></div>
 </div>
-<div class="release" aria-label="Update status" role="region"><div><strong>Signed Alpha 0.0.5</strong><p>Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
+<div class="release" aria-label="Update status" role="region"><div><strong>Updating from Alpha 0.0.5</strong><p>Install over Cartigan 0.0.5. Keep your profiles and settings. Physical Thor checks remain open.</p></div><button id="releaseOnly" aria-pressed="false">Release checks <span id="pendingRelease"></span></button></div>
 <details id="evidence">
  <summary>Acceptance groups <span id="remaining"></span></summary>
  <div id="groups"></div>
 </details>
-<nav aria-label="Recent changes"><button type="button" data-revision="352"><b>R352</b>Quick panel</button><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button><button type="button" data-revision="357"><b>R357</b>Pearl tiles</button><button type="button" data-revision="358"><b>R358</b>Classic</button><button type="button" data-revision="359"><b>R359</b>Spacing</button><button type="button" data-revision="360"><b>R360</b>Motion</button><button type="button" data-revision="361"><b>R361</b>Play</button><button type="button" data-revision="362"><b>R362</b>Folders</button><button type="button" data-revision="363"><b>R363</b>Updates</button></nav>
-<div class="latest"><div id="revisionNote" aria-live="polite"></div><div class="review-links"><button id="jump">Review R363</button><button id="related">Related tests</button></div></div>
+<nav aria-label="Recent changes"><button type="button" data-revision="353"><b>R353</b>Menus &amp; input</button><button type="button" data-revision="354"><b>R354</b>Browser &amp; AYN</button><button type="button" data-revision="355"><b>R355</b>Game notes</button><button type="button" data-revision="356"><b>R356</b>Manuals</button><button type="button" data-revision="357"><b>R357</b>Pearl tiles</button><button type="button" data-revision="358"><b>R358</b>Classic</button><button type="button" data-revision="359"><b>R359</b>Spacing</button><button type="button" data-revision="360"><b>R360</b>Motion</button><button type="button" data-revision="361"><b>R361</b>Play</button><button type="button" data-revision="362"><b>R362</b>Folders</button><button type="button" data-revision="363"><b>R363</b>Updates</button><button type="button" data-revision="364"><b>R364</b>Saltglass</button><button type="button" data-revision="365"><b>R365</b>Bottom screen</button></nav>
+<div class="latest"><div id="revisionNote" aria-live="polite"></div><div class="review-links"><button id="jump">R363 checks</button><button id="related">Test R365</button></div></div>
 <details id="references">
  <summary>Design references</summary>
  <p id="showcaseRefs"><strong>Showcase layout</strong> · Compare the wide Continue tile, game grid and dock with the <a target="_blank" rel="noopener noreferrer" href="https://www.reddit.com/r/iiSU/comments/1yllzud/christmas_iisu/">iiSU</a> and <a target="_blank" rel="noopener noreferrer" href="https://www.reddit.com/r/EmulationOnAndroid/comments/1ypimy1/zakuroishi_a_3ds_emulator_for_android_built_on/">Zakuroishi</a> examples.</p>
@@ -167,7 +170,7 @@ Cartigan <small>R363 / AYN THOR</small></header>
  <p>The Android port is independent of the <a target="_blank" rel="noopener noreferrer" href="https://slot-cfw.fyi/">original slot.</a></p>
 </details>
 <details id="timeline">
- <summary>Browse revisions <span>R1–R363</span></summary>
+ <summary>Browse revisions <span>R1–R365</span></summary>
  <p>Search by number or feature. Earlier controls may have changed. Five early revisions have no archived note. R2 records the brief and R5 records research. The index also includes R20.1.</p>
  <section><input type="search" aria-label="Find a revision" id="revFind" placeholder="Try R345, music or dock"><button id="clearRev">Clear</button></section>
  <section class="pages"><button id="newer">Newer</button><span aria-live="polite" id="revCount"></span><button id="older">Older</button></section>
@@ -189,6 +192,318 @@ Cartigan <small>R363 / AYN THOR</small></header>
 <small>Design references · <a href="https://github.com/KansoMirai/CocoonFE/releases">Cocoon</a> · <a href="https://github.com/iisu-network/iiSU/releases">iiSU</a> · <a href="https://github.com/misobadev/neostation-frontend">NeoStation</a> · <a href="https://github.com/ZahakJ/tandem">Tandem</a></small>
 </footer></main>
 <script>
+const planById={
+ "task-16": [
+  "StartupRecord.java",
+  "Trace launch through index restore, first paint and first accepted input on a clean profile and an upgraded one.",
+  "Log boot times and open a game from each restored grid without a second launch."
+ ],
+ "task-17": [
+  "RecoveryDesk.java",
+  "Use a debug build with the renderer disabled. Launch an app, open display diagnostics, then restore the renderer and retry.",
+  "Record a successful return to the same library with settings intact."
+ ],
+ "task-18": [
+  "guide.js",
+  "Walk all four steps with touch and pad, interrupt setup midway, then replay it from Settings.",
+  "Capture both panels at each step and confirm skip and finish reach Home."
+ ],
+ "task-19": [
+  "ConsoleDialog.java",
+  "Inventory each menu state including denied permissions and empty lists. Route back through the parent control.",
+  "Save a focus trace with no stranded dialog or inaccessible action."
+ ],
+ "task-20": [
+  "DeskGlyph.java",
+  "Compare launcher, welcome and recovery icons to the master mark at native icon sizes.",
+  "Attach a contact sheet showing consistent outlines, colors and safe margins."
+ ],
+ "task-21": [
+  "NativeType.java",
+  "Compare native and web headings, counts, accents and long game names at large text sizes.",
+  "Capture matching weights and baselines with no missing glyphs."
+ ],
+ "task-22": [
+  "art.js",
+  "Reserve title space before placing metadata. Stress short, long and mixed-script titles over bright art.",
+  "Attach both extremes with a readable title and no collision."
+ ],
+ "task-23": [
+  "Hardware.java",
+  "Log charge, unplug and time changes while returning from sleep. Coalesce duplicate events.",
+  "One cue per transition and the displayed battery agrees with system status."
+ ],
+ "task-24": [
+  "motion.js",
+  "Record two wallpaper cycles per scene and repeat with a custom image and reduced motion.",
+  "Check the loop boundary frame by frame for jumps and verify motion stops when requested."
+ ],
+ "task-25": [
+  "ConsoleSleep.java",
+  "Start with untouched settings. Preview, enable, idle, wake, then disable the saver during media playback.",
+  "Record each timeout and show that the waking input never opens an item."
+ ],
+ "task-26": [
+  "CartridgePlate.java",
+  "Rotate a known cover in quarter turns. Inspect rails, contacts, rear face and notch with a high contrast texture.",
+  "Four captures show correct orientation and no gaps or mirrored lettering."
+ ],
+ "task-27": [
+  "pearl.css",
+  "Try the default 4 × 3 grid, custom rows and carousel. Move through the last partial row and back from the dock.",
+  "Log selected indices and capture every edge position with clear labels and one focus ring."
+ ],
+ "task-28": [
+  "catalog.js",
+  "Seed duplicate names, mixed systems, favorites and a custom collection. Edit rules and restart.",
+  "Compare each folder membership and count to the fixture, including zero results."
+ ],
+ "task-29": [
+  "flight.js",
+  "Record a corner folder opening, reverse it midway and repeat with motion reduced.",
+  "The same tile anchors both ends with no duplicate frame or lingering overlay."
+ ],
+ "task-30": [
+  "ui.js",
+  "Cycle themes, replace a shortcut and cross the dock in both directions with each input method.",
+  "Show a single selection, a matching action per tap and saved order after restart."
+ ],
+ "task-31": [
+  "BrowserActivity.java",
+  "Open Browser from a fresh dock. Navigate, go back and replace the shortcut with Play later.",
+  "Record restored focus and successful relaunch of both tools."
+ ],
+ "task-32": [
+  "folderstudio.js",
+  "Edit one appearance setting, switch themes and reopen a legacy named theme after restart.",
+  "Compare saved values and both displays against each theme before editing."
+ ],
+ "task-33": [
+  "DeskLayout.java",
+  "Add, reorder and remove widgets, then uninstall a linked app on a disposable profile.",
+  "Reload the layout and confirm unresolved shortcuts are recoverable."
+ ],
+ "task-34": [
+  "CompanionArt.java",
+  "Start a single-screen title with each companion style and a custom wallpaper.",
+  "Capture the handoff, correct title artwork and restored Home selection on exit."
+ ],
+ "task-35": [
+  "CartridgePlate.java",
+  "Observe two idle turns, drag across the rear and release near a seam.",
+  "Record an upright label, continuous angle and smooth idle resume."
+ ],
+ "task-36": [
+  "PocketNavigator.java",
+  "Swipe from center each way, cancel halfway, then tap controls near the gesture boundary.",
+  "Record the reached page and confirm canceled gestures never launch apps."
+ ],
+ "task-37": [
+  "CompanionIdle.java",
+  "Time the first dim after input, wake by touch and repeat while a manual is open.",
+  "Verify the default five seconds, suspended motion and return to the same page."
+ ],
+ "task-38": [
+  "LaunchGate.java",
+  "Compare one DS, one 3DS and one single-screen game under system and title overrides.",
+  "Record display ownership during play and after exit, including a failed launch."
+ ],
+ "task-39": [
+  "DisplayHealth.java",
+  "Connect and disconnect a TV during setup, folder navigation and insertion. Repeat with manual routing.",
+  "Save display IDs and show control returns to the handheld without restarting."
+ ],
+ "task-40": [
+  "KeyDeck.java",
+  "Map printed buttons, sticks and triggers to one logged action at a time. Repeat inside every overlay.",
+  "Match hints to observed actions and show no repeated activation on release."
+ ],
+ "task-41": [
+  "AynKeyService.java",
+  "Test opt-in, denial, hold, repeated taps and dismissal during opening, then revoke access.",
+  "Capture one Quick transition per intended press and ordinary behavior when disabled."
+ ],
+ "task-42": [
+  "CartiganIme.java",
+  "Type accented text in search and native dialogs, switch input methods and reopen with a game running.",
+  "Verify cursor position, unobscured input and restoration of the previous keyboard."
+ ],
+ "task-43": [
+  "VolumeMeter.java",
+  "Tap and hold each rocker direction through mute, release, then switch audio output.",
+  "Compare indicator to system volume and verify repeat stops immediately."
+ ],
+ "task-44": [
+  "LaunchPanel.java",
+  "Film boot and insertion across both panels with skip, shuffle, off and reduced motion.",
+  "Count launch calls and record exactly one handoff even after skipping."
+ ],
+ "task-45": [
+  "audio.js",
+  "Audition boot, typing, repeated focus, folder and launch events. Toggle music, cues and vibration independently.",
+  "Keep a cue sheet documenting timing, muted channels and any audible clipping."
+ ],
+ "task-46": [
+  "SessionDsp.java",
+  "Compare bypass and enabled processing on internal and external sessions while changing routes.",
+  "Log route, active effect and recovery on disconnect without changing unrelated sessions."
+ ],
+ "task-47": [
+  "StickLights.java",
+  "Exercise lock cancellation, lid close, power and timed sleep with media active. Restore previous light state on exit.",
+  "Record playback, wake selection and LED state before and after each cycle."
+ ],
+ "task-48": [
+  "Storage.java",
+  "Index a known tree with nested systems, shared extensions and duplicate names. Revoke one grant and rescan.",
+  "Diff paths against the fixture and identify unreadable roots without losing good entries."
+ ],
+ "task-49": [
+  "OutsideVolume.java",
+  "Back up a disposable profile, move it to removable storage and unmount between reads. Remount and retry.",
+  "Compare settings, art and history checksums before and after recovery."
+ ],
+ "task-50": [
+  "Emulators.java",
+  "Choose automatic, system and game overrides. Remove the chosen emulator and retry a known title.",
+  "Record resolved package and a usable fallback picker for each missing target."
+ ],
+ "task-51": [
+  "Peanuts.java",
+  "Check detection before and after installing a supported variant, then grant its prepared game folder.",
+  "Log detected packages separately from discovered titles to isolate each failure."
+ ],
+ "task-52": [
+  "ScrapeRun.java",
+  "Run Scrape on missing, unreadable and protected images. Regrant card access and retry only failures.",
+  "Verify the unreadable list clears and custom artwork retains its checksum."
+ ],
+ "task-53": [
+  "ScrapeNames.java",
+  "Build a labeled set of regional releases, disc numbers and deliberate misses. Compare candidate ranking and elapsed time.",
+  "Report correct matches, false matches, unresolved titles and median time against the prior build."
+ ],
+ "task-54": [
+  "ServiceKeys.java",
+  "Use consented test accounts. Deny access, expire a session and disconnect after syncing progress.",
+  "Verify no secrets in exports or logs and no requests after disconnect."
+ ],
+ "task-55": [
+  "MediaHub.java",
+  "Queue local tracks, inspect artwork and avatar, skip a missing file and return from sleep.",
+  "Record order, playback position and correct recovery from unavailable media."
+ ],
+ "task-56": [
+  "StartupMode.java",
+  "Switch default Home between Cartigan and a second launcher, then return through setup and Quick.",
+  "Capture both transitions with no repeated onboarding or loss of selected wallpaper."
+ ],
+ "task-57": [
+  "REQUIREMENTS.md",
+  "Assign each department a concrete test, owner and evidence link. Pair hardware and UI checks on the same build.",
+  "Record ten reviewed entries with failures assigned and retest dates."
+ ],
+ "task-58": [
+  "REVIEW.md",
+  "Compare the same setup, navigation and launch tasks in available reference launchers. Document unavailable comparisons.",
+  "Keep dated observations and a decision for each proposed change."
+ ],
+ "task-59": [
+  "FramePacing.java",
+  "Profile identical cold starts, scans and repeated folder opens on both builds. Review allocations and dependencies.",
+  "Compare median and slowest frames, memory growth and startup times with the same library."
+ ],
+ "task-60": [
+  "release.sh",
+  "Build from a clean source archive and inspect manifest, certificate, alignment and packaged assets.",
+  "Save artifact digest and verifier output together with the matching version and source commit."
+ ],
+ "task-61": [
+  "REVISION.md",
+  "At R1000 freeze the candidate, replay acceptance sessions and capture real setup, navigation and launch footage.",
+  "Match the trailer to the frozen build and attach playback and release checks."
+ ],
+ "task-68": [
+  "DisplayPace.java",
+  "Record supported, requested and active modes for each panel under identical movement.",
+  "Attach frame intervals and mark unavailable modes untested."
+ ],
+ "task-69": [
+  "FramePacing.java",
+  "Disable scenery, retain cartridge motion and traverse twelve titles using stick and pad.",
+  "Correlate frame spikes with title changes and confirm the selected artwork never lags behind."
+ ],
+ "task-70": [
+  "audio.js",
+  "Level-match the three tracks on headphones and speakers. Mark the reprise and two loop boundaries.",
+  "Save timestamps of clicks, level jumps or masking and compare to the previous mix."
+ ],
+ "task-71": [
+  "ReleaseFeed.java",
+  "After publication, open the release while signed out. Download the source and APK from the tag.",
+  "Compare license, filenames, package, digest and signer with the frozen candidate."
+ ],
+ "task-72": [
+  "AlphaUpdates.java",
+  "Exercise valid updates and fixtures with wrong package, signer, version or digest.",
+  "Record the accepted upgrade and one rejection reason per invalid fixture before installation."
+ ],
+ "task-73": [
+  "UpdateInstaller.java",
+  "Use a published update on a backed-up Thor. Interrupt download, deny installation, cancel and retry.",
+  "Record manual and automatic outcomes plus retained settings after Android confirmation."
+ ],
+ "task-105": [
+  "PlayNotes.java",
+  "Write different notes for two games, hide the keyboard, switch titles and restart.",
+  "Confirm each note stays with its game and upper gameplay retains focus after dismissal."
+ ],
+ "task-106": [
+  "PocketActivity.java",
+  "Enable black start and wake for a single-screen game. Repeat with a dual-screen title and exit.",
+  "Film black, wake and return while ensuring dual-screen gameplay stays visible."
+ ],
+ "task-107": [
+  "PeanutRecents.java",
+  "Launch a prepared game, retry via recents, deny its folder permission and restore access.",
+  "Compare resolved title IDs and verify missing permission offers recovery."
+ ],
+ "task-108": [
+  "Covers.java",
+  "Reorder artwork sources, pause midway, resume offline and reconnect with protected art present.",
+  "Compare request counts and image hashes to detect duplicate work or overwritten custom covers."
+ ],
+ "task-109": [
+  "PlayManual.java",
+  "Prototype separate manual and achievement views keyed by game. Try a missing PDF and disconnected account.",
+  "Check offline manual access and a clear unavailable state without blocking play."
+ ],
+ "task-110": [
+  "Hardware.java",
+  "Inventory documented device controls and expose only supported options. Save the initial state before each override.",
+  "Record actual values during play and after exit. Leave unsupported fan controls hidden."
+ ],
+ "task-111": [
+  "PocketApps.java",
+  "Prototype an opt-in shortcut grid with a test text editor and two movable widgets.",
+  "Log one intended key event per tap and verify layout persistence without focus theft."
+ ],
+ "task-112": [
+  "LocalRoom.java",
+  "Use two disposable profiles to test private defaults, explicit sharing, revocation and disconnect.",
+  "Compare visible fields on both ends and confirm no further sharing after revocation."
+ ],
+ "task-120": [
+  "ManualPage.java",
+  "Attach a multi-page PDF, zoom, pan, change page, dim and wake, then revoke its file grant.",
+  "Verify page restoration, gesture boundaries and an actionable file picker on loss of access."
+ ],
+ "task-121": [
+  "AynSignal.java",
+  "Hold volume while reopening the keyboard, attach a pad and invoke Quick during gameplay.",
+  "Log recipient and release of every input with no stuck repeat or duplicate action."
+ ]
+};
 const items=[
  {
   "section": "R363 \u00b7 Alpha update checks",
@@ -1297,7 +1612,7 @@ const items=[
  {
   "section": "9. Current release acceptance",
   "title": "Listening session",
-  "text": "Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. R353 · The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.",
+  "text": "Listen to Saltglass through the first reprise. Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. R353 · The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.",
   "done": false,
   "id": "task-70",
   "scope": "acceptance"
@@ -1408,6 +1723,8 @@ const items=[
  }
 ], key='cartigan.review.v1', byId=id=>document.getElementById(id);
 const revisions=[
+ ["R365", "Classic folders have distinct hardware symbols and a floating game drawer. Test R365 opens five checks for the lower screen. Expand any acceptance task for the next step and evidence."],
+ ["R364", "Listen to Saltglass in the music room. Check the new folder landing, title artwork and private play history. Select Test R364 for five hardware and update checks."],
  ["R363", "Classic carries the selected color into the open folder. Review the four release checks together or show just the entries with notes. Alpha 0.0.5 starts a separate update channel."],
  ["R362", "Classic folders open first. Match the upper folder and analog rings to the selection, move down to the four shortcuts and check the phone controls. Showcase is available from the view controls."],
  ["R361", "Start the offline Tropic Rally demo in Showcase. Steer on the upper screen and try Quick on the lower screen. Return to the same game and check its tracked goals."],
@@ -2894,8 +3211,8 @@ const evidenceByGroup=new Map([
   "Verify a signed install and update using the 0.0.5 certificate. Check downloads and release files on the Thor."
  ]
 ]);
-const followupArea='R363 · Related acceptance tests';
-const followupIds=new Set(['task-34','task-41','task-105','task-109','task-121']);
+const followupArea='R365 · Bottom screen';
+const followupIds=new Set(['task-27','task-28','task-29','task-30','task-40']);
 area.add(new Option(followupArea,followupArea));
 const sessionById=new Map();
 const taskById=new Map(items.map(x=>[x.id,x]));
@@ -2937,7 +3254,7 @@ function show(){
    if(!followupIds.has(x.id))return;
   }else if(area.value && area.value!==x.section && area.value!==session)return;
   if(filter!=='all'&&x.done!==(filter==='done'))return;
-  if(!(x.title+' '+x.text+' '+(x.note||'')).toLowerCase().includes(find.value.trim().toLowerCase()))return;
+  if(!(x.title+' '+x.text+' '+(x.note||'')+' '+(planById[x.id]||[]).join(' ')).toLowerCase().includes(find.value.trim().toLowerCase()))return;
   const heading=grouped ? session : x.section;
   if(last!==heading){
    last=heading;
@@ -2950,6 +3267,13 @@ function show(){
   el('span',title,String(displayIndex.get(x.id)).padStart(2,'0'));title.append(x.title);
   if(session)el('small',card,session).className='reason';
   el('p',card,x.text);
+  const route=planById[x.id];
+  if(route){
+   const path=el('details',card);path.className='path365';
+   el('summary',path,'Implementation & checks');
+   el('strong',path,'Start in '+route[0]);
+   el('p',path,route[1]);el('strong',path,'Evidence');el('p',path,route[2]);
+  }
   const position=visible-1;
   box.onchange=()=>{
    x.done=box.checked;
@@ -2997,8 +3321,8 @@ byId('print').onclick=()=>window.print();
 byId('export').onclick=()=>{
  const text=items.map(x=>[x.section,sessionById.get(x.id)||'', '['+(x.done?'x':' ')+'] '+x.title,x.text,x.note||''].filter(Boolean).join('\n')).join('\n\n');
  const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob(['Cartigan R363\n\n',text],{type:'text/plain'}));
- a.download='Cartigan-R363-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ a.href=URL.createObjectURL(new Blob(['Cartigan R365\n\n',text],{type:'text/plain'}));
+ a.download='Cartigan-R365-Notes.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 const revisionsNav=document.querySelectorAll('[data-revision]');
 function selectRevision(id){
@@ -3011,7 +3335,7 @@ function selectRevision(id){
  note.append(record[1]);
 }
 revisionsNav.forEach(button=>button.onclick=()=>selectRevision(button.dataset.revision));
-selectRevision('363');
+selectRevision('365');
 let from=0;
 const step=10,query=byId('revFind');
 function listRevisions(){
@@ -3042,7 +3366,7 @@ byId('showOpen').onclick=()=>{
 };
 function jumpToArea(name){
  find.value='';
- selectRevision('363');
+ selectRevision(name===followupArea?'365':'363');
  area.value=name;
  document.querySelector('[data-show=all]').click();
  area.focus({preventScroll:true});
@@ -3052,11 +3376,11 @@ byId('jump').onclick=()=>jumpToArea(items[0].section);
 byId('related').onclick=()=>jumpToArea(followupArea);
 byId('backup').onclick=()=>{
  const entries=items.map(x=>({id:x.id,title:x.title,done:x.done,note:x.note||''}));
- const body=JSON.stringify({format:'cartigan-review-1',revision:363,entries},null,2);
+ const body=JSON.stringify({format:'cartigan-review-1',revision:365,entries},null,2);
  const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
  const link=document.createElement('a');
  link.href=url;
- link.download='Cartigan-R363-Review.json';
+ link.download='Cartigan-R365-Review.json';
  link.click();
  setTimeout(()=>URL.revokeObjectURL(url),2000);
 };

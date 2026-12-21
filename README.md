@@ -1,16 +1,30 @@
 # Cartigan for AYN Thor
 
-**Alpha 0.0.5 · R363 · Official Alpha**
+**Alpha 0.0.7 · R365 · Signed update**
 
 [What changed](REVISION.md) · [Interactive checklist](checklist.html) · [Requirements](REQUIREMENTS.md) · [Test plan](QA.md) · [Release checks](REVIEW.md)
 
-[Download the Android APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.5-alpha/Cartigan-0.0.5-Alpha-R363.apk) · [Try Classic](https://fatechopper.github.io/Cartigan/play.html)
+[Previous 0.0.5 APK](https://github.com/FateChopper/Cartigan/releases/download/v0.0.5-alpha/Cartigan-0.0.5-Alpha-R363.apk) · [Published Classic demo](https://fatechopper.github.io/Cartigan/play.html)
 
 Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open. Open **Cartigan** for 0.0.5 and **Cartigan Alpha** for 0.0.3. Use separate folders for writable profile data. There is no automatic migration.
 
 ## Software updates
 
 In **Settings → System → Software updates**, compare the installed build with the latest published Alpha. **Check now** only checks. **Download update** verifies the APK. Choose **Install update** when ready. Android asks for confirmation. If you cancel, you can retry while the verified download remains available. Automatic downloads are optional.
+
+## R365 · Classic lower screen
+
+Classic keeps its four corner actions and separate shortcut dock. Solid folders have larger symbols, inset counters and a distinct 3DS silhouette. In the default 4 × 3 Pearl grid the floating tab repeats the folder name. Tap it or drag down to close.
+
+[Implementation plan](IMPLEMENTATION.md) covers all 62 open acceptance items. Open **Test R365** in [the checklist](checklist.html) to review the grid, grouping, transitions, shortcuts and physical controls. Expand **Implementation & checks** for the source file, procedure and evidence to record. Earlier backup IDs are preserved.
+
+This build uses dev.thor.cartigan, code 386. Physical installation, input, display and audio still need a Thor.
+
+## R364 · Saltglass
+
+Classic remains the default. The folder has molded grip marks, darker counters and a revised landing synced to its sound. Details shows local cover art, hides private history and labels the cartridge return action. The Music room adds Saltglass, a two-part 6/8 score with a sailboat sleeve. Page, favorite and launch sounds have softer envelopes. Held navigation gets quieter while retaining tactile feedback. The standalone desktop preview adds a Music room shortcut and a remaining character count for session notes.
+
+Tested on the host with Chromium, Firefox and Android build tools. The signed package uses dev.thor.cartigan, version code 385 and the 0.0.5 certificate. Physical Thor audio, input, display behavior and installation remain open.
 
 ## R363 · Classic folders
 
@@ -35,7 +49,7 @@ Use Linux, JDK 17, Android SDK platform 35 with Build Tools 35.0.0, Python 3.9+,
 
 ```sh
 npm ci --prefix tools
-bash tools/verify-preview.sh
+bash tools/verify-preview.sh --previous /path/to/Cartigan-0.0.5-Alpha-R363.apk
 ```
 
-This builds and inspects the unsigned package. For future releases pass the previous signed APK via `--previous`. Keep the package `dev.thor.cartigan`, increment the version code from 384, and use the same signing key. Use tags like `v0.0.6-alpha` and the exact asset name `Cartigan-0.0.6-Alpha-R364.apk`. Mark each Alpha as a GitHub prerelease. Keep signing credentials outside the source tree.
+This builds and inspects the unsigned package. For future releases pass the previous signed APK via `--previous`. Keep the package `dev.thor.cartigan`, increment the version code from 385, and use the same signing key. Use tags like `v0.0.7-alpha` and the exact asset name `Cartigan-0.0.7-Alpha-R365.apk`. Mark each Alpha as a GitHub prerelease. Keep signing credentials outside the source tree.

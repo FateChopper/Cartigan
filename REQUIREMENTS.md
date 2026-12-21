@@ -1,6 +1,6 @@
 # Cartigan · AYN Thor release checklist
 
-**Alpha 0.0.5 · R363 · December 21, 2026** · Next milestone **R1000 final alpha**
+**Alpha 0.0.7 · R365 · December 21, 2026** · Next milestone **R1000 final alpha**
 
 | Review scope | Checked | Open |
 | --- | ---: | ---: |
@@ -259,7 +259,7 @@ The checks below stay open until their full acceptance conditions have evidence.
 
 - [ ] **Handheld display rates.** Record the supported mode list, requested rate, active rate and measured frame pacing for each panel. Check a stock Thor and, if available, a device already reporting a 120 Hz lower mode. Verify fallback on a slower panel, wake, swap, Eco and HDMI. A refresh request cannot guarantee 120 frames per second. **R353** The policy tests passed with simulated stock and 120 Hz lower displays. No on-device refresh claim.
 - [ ] **Cartridge motion on the Thor.** With live scenery off and cartridge motion on, step through twelve games using both sticks, D-pad and touch. Check labels, case tilt, reflected light, manual rotation, launch and a full 18-second companion cycle. Check dim, wake, reduced motion and a stationary background.
-- [ ] **Listening session.** Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. **R353** The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.
+- [ ] **Listening session.** Listen to Saltglass through the first reprise. Compare Harbor Lights and Bamboo Rain with the previous version at equal volume using speakers and headphones. Listen through two full loops, quick track changes, held navigation, an incoming audio interruption, game launch and return. Record clicks, clipping, dropouts and cues masked by music. **R353** The first 34 seconds of each track are in the listening sample. Audition the complete arrangements in the launcher.
 - [ ] **Public release.** From a signed-out browser, verify the public GitHub page, open-source license, source archive, release tag, exact asset name and checksum. Download the signed APK on the Thor and compare it with the reviewed build. Confirm no key or user files appear in the repository or archives. **R353** R353 review has no public tag. R352 is the last verified public alpha.
 - [ ] **Update verification.** Check package identity, a strictly higher version code, the expected SHA-256 digest and the same signing certificate as the installed build. Reject a different package or signing key, missing digest, rollback and incomplete download. The current installation must stay usable. **R353** The available local certificate differs from R352. The review build has its own package ID. **R354** Package and signer match Review R353, version code 375. R352 is on another channel. R355 restores the R352 Alpha package. GitHub Actions verified versions 373 to 376 and both update clients using a simulated feed. Check the signed candidate against the R352 certificate before distribution.
 - [ ] **Live update on the Thor.** Try the automatic and manual paths with a real published release. Check offline behavior, no new version, interrupted download, permission refusal, cancel, retry and Android confirmation. Confirm the new version after relaunch and check the library, SD access and settings. Record the results before closing this check. **R353** Review has updates disabled. This test requires a release signed by the original publisher. **R354** Check a live upgrade only with a later build from the same signing channel.
@@ -317,6 +317,8 @@ These are historical changes, research notes and milestones. Earlier behavior ma
 
 | Revision | Change or available record |
 | --- | --- |
+| R365 | Classic folder fronts, floating drawer tab and implementation plan for all acceptance tasks. |
+| R364 | Saltglass, cartridge landing, private details and music controls. |
 | R363 | Classic carries the selected color into the open folder. Review the four release checks together or show just the entries with notes. Alpha 0.0.5 starts a separate update channel. |
 | R362 | Classic folders open first. Match the upper folder and analog rings to the selection, move down to the four shortcuts and check the phone controls. Showcase is available from the view controls. |
 | R361 | Start the offline Tropic Rally demo in Showcase. Steer on the upper screen and try Quick on the lower screen. Return to the same game and check its tracked goals. |

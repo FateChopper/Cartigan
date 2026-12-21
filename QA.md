@@ -1,8 +1,18 @@
-# Cartigan 0.0.5 · R363 verification
+# Cartigan 0.0.7 Alpha · R365
+
+Classic keeps its four corner actions and separate shortcut dock. Solid folders have larger symbols, inset counters and a distinct 3DS silhouette. In the default 4 × 3 Pearl grid the floating tab repeats the folder name. Tap it or drag down to close.
+
+[Implementation plan](IMPLEMENTATION.md) covers all 62 open acceptance items. Open **Test R365** in [the checklist](checklist.html) to review the grid, grouping, transitions, shortcuts and physical controls. Expand **Implementation & checks** for the source file, procedure and evidence to record. Earlier backup IDs are preserved.
+
+This build uses dev.thor.cartigan, code 386. Physical installation, input, display and audio still need a Thor.
+
+# Cartigan 0.0.6 · R364 verification
+
+Tested on the host with Chromium, Firefox and Android build tools. The signed package uses dev.thor.cartigan, version code 385 and the 0.0.5 certificate. Physical Thor audio, input, display behavior and installation remain open.
 
 The checklist retains earlier IDs. 90 of 152 checks have host or historical evidence. 62 device, service and release checks are open. Use the checklist backup before changing builds.
 
-The Android workflow tests the release feed and the installer separately. It uses offline fixtures for the feed, checks the official R352 APK and compiles an unsigned candidate. Browser checks exercise the bundled UI with simulated Android events. Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open.
+The Android workflow tests the release feed and the installer separately. It uses offline fixtures for the feed, checks the official R363 APK and compiles an unsigned candidate. Browser checks exercise the bundled UI with simulated Android events. Install Cartigan alongside Alpha 0.0.3. Each app keeps its own settings. Future updates use the 0.0.5 signing certificate. Testing on a physical Thor remains open.
 
 Run the Android checks with the tools described in [Check the update](README.md#check-the-update). For the browser tests, install Python Playwright, set CHROME to the browser executable and use `bash tools/verify-preview.sh --test-ui`.
 
