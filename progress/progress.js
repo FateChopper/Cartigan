@@ -13,7 +13,10 @@ function report(){
  get('caption').textContent='Classic · R'+rev.number;
  for(const name of ['top','lower'])get(name).src=rev.number+name+'.webp';
  get('updated').textContent='Log updated '+stamp(data.updated);
- const preview=get('preview');preview.href=rev.preview||'../play.html';preview.textContent=rev.preview?'Try R'+rev.number+' ↗':'Try public R366 ↗';
+ const latest=data.revisions[0];
+ const linkFor=entry=>'./r'+entry.number+'.html';
+ const preview=get('preview');preview.href=linkFor(rev);preview.textContent='Try R'+rev.number+' ↗';
+ get('latest').href=linkFor(latest);get('latest').textContent='Play R'+latest.number;
  const checked=items.filter(x=>x.done).length;
  get('count').firstChild.textContent=checked+' ';get('count').lastChild.textContent='of '+items.length+' checked';
  get('done').textContent=checked;get('open').textContent=items.length-checked;
@@ -64,7 +67,7 @@ async function poll(){
   const response=await fetch('./log.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'});
   if(!response.ok)throw Error('log');
   const update=await response.json();
-  if(!Array.isArray(update.revisions)||!update.revisions.length||!Array.isArray(update.items)||update.items.length!==153)throw Error('incomplete');
+  if(!Array.isArray(update.revisions)||!update.revisions.length||!Array.isArray(update.items)||update.items.length!==153||!update.revisions.every(r=>Number.isInteger(r.number)&&r.number>=366&&r.preview==='./r'+r.number+'.html'))throw Error('incomplete');
   if(data&&data.updated===update.updated){get('updated').textContent='Log updated '+stamp(data.updated);return}
   data=update;items=data.items;report();
   if(view!=='list'||!get('feed').children.length)switchView(view)
