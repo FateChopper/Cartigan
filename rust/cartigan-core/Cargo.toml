@@ -1,0 +1,20 @@
+[package]
+name = "cartigan-core"
+description = "Platform-independent library logic for the Cartigan launcher"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+md-5 = "0.11.0"
+regex = "1.13.2"
+roxmltree = "0.21.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+unicode-general-category = "1.1.0"
+unicode-normalization = "0.1.26"

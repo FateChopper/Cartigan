@@ -1,0 +1,41 @@
+use serde::{Deserialize, Serialize};
+
+/// One row of the library index. Field names match the index that R370 saves.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Game {
+    pub id: String,
+    pub title: String,
+    pub system: String,
+    pub uri: String,
+    pub path: String,
+    #[serde(default)]
+    pub added_at: i64,
+    /// Cover image found next to the game or in an imported media folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adjacent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub developer: Option<String>,
+    #[serde(default, rename = "releasedate", skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_to_beat_minutes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc_count: Option<usize>,
+    /// Which offline export matched this game: `RomM` or `S3`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_catalog: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_bytes: Option<u64>,
+}
+
+/// Size of a value in the saved index.
+pub(crate) fn json_len(value: &impl Serialize) -> usize {
+    serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
+}

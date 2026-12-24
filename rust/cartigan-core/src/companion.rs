@@ -1,0 +1,295 @@
+//! ES-DE metadata, media folders and M3U playlists found during a scan.
+//!
+//! A playlist or gamelist can only describe games that the same scan found. A file that can't be
+//! read never removes a game.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+
+use crate::game::Game;
+use crate::text::{len16, library_relative, stem, trim, truncate16};
+use crate::{Cancelled, Open, check};
+
+const TOTAL_BYTES: usize = 8 * 1024 * 1024;
+const MAX_GAMELIST_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PLAYLIST_BYTES: usize = 65536;
+const MAX_ART: usize = 20000;
+const MAX_ROWS: usize = 20000;
+const MAX_DEPTH: usize = 10;
+const MAX_GAMELISTS: usize = 128;
+/// Media folders in order of preference.
+const ART_KINDS: [&str; 4] = ["covers", "miximages", "titlescreens", "screenshots"];
+
+#[derive(Debug)]
+pub struct CompanionIndex {
+    /// Gamelists in scan order. `None` marks a path that two documents claim.
+    gamelists: Vec<(String, Option<String>)>,
+    art: HashMap<String, Option<String>>,
+    remaining: usize,
+}
+
+impl Default for CompanionIndex {
+    fn default() -> Self {
+        Self { gamelists: Vec::new(), art: HashMap::new(), remaining: TOTAL_BYTES }
+    }
+}
+
+fn folder(path: &str) -> &str {
+    &path[..path.rfind('/').map_or(0, |slash| slash + 1)]
+}
+
+/// A folded relative path from an imported file, or `None` if it could leave its folder.
+fn safe(path: &str) -> Option<String> {
+    if len16(path) > 1024 {
+        return None;
+    }
+    let path = trim(path).replace('\\', "/");
+    let path = path.trim_start_matches("./");
+    let escapes = path.is_empty()
+        || path.starts_with('/')
+        || path.contains(':')
+        || path.contains("//")
+        || path.contains('\0')
+        || path.split('/').any(|part| part == ".." || part == ".");
+    (!escapes).then(|| path.to_lowercase())
+}
+
+#[derive(Default)]
+struct Row {
+    path: String,
+    name: String,
+    description: String,
+    genre: String,
+    developer: String,
+    release_date: String,
+    minutes: String,
+}
+
+fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
+    if text.contains("<!DOCTYPE") || text.contains("<!ENTITY") {
+        return None;
+    }
+    let document = roxmltree::Document::parse(text).ok()?;
+    let root = document.root_element();
+    if root.tag_name().name() != "gameList" {
+        return None;
+    }
+    // The document node is an ancestor too, so the root element is at depth 1.
+    let mut pending = vec![(root, 1)];
+    while let Some((node, depth)) = pending.pop() {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        pending.extend(node.children().filter(|n| n.is_element()).map(|n| (n, depth + 1)));
+    }
+    let mut rows = Vec::new();
+    for game in root.children().filter(|node| node.is_element()) {
+        if rows.len() >= MAX_ROWS {
+            return None;
+        }
+        if game.tag_name().name() != "game" {
+            continue;
+        }
+        let mut row = Row::default();
+        for field in game.children().filter(|node| node.is_element()) {
+            let slot = match field.tag_name().name() {
+                "path" => &mut row.path,
+                "name" => &mut row.name,
+                "desc" => &mut row.description,
+                "genre" => &mut row.genre,
+                "developer" => &mut row.developer,
+                "releasedate" => &mut row.release_date,
+                "timeToBeatMinutes" => &mut row.minutes,
+                _ => continue,
+            };
+            let mut value = String::new();
+            for child in field.children() {
+                if child.is_element() {
+                    value.clear();
+                } else if child.is_text() {
+                    value.push_str(child.text().unwrap_or_default());
+                }
+            }
+            *slot = trim(truncate16(&value, 2048)).to_owned();
+        }
+        rows.push(row);
+    }
+    Some(rows)
+}
+
+fn fill(slot: &mut Option<String>, value: &str) {
+    if !value.is_empty() && len16(value) <= 128 {
+        *slot = Some(value.to_owned());
+    }
+}
+
+fn describe(game: &mut Game, row: Row) {
+    if !row.name.is_empty() && len16(&row.name) <= 160 {
+        game.library_title = Some(row.name);
+    }
+    if !row.description.is_empty() {
+        game.description = Some(truncate16(&row.description, 820).to_owned());
+    }
+    let digits = row.minutes.bytes().all(|b| b.is_ascii_digit());
+    if digits && row.minutes.len() <= 6 && !row.minutes.starts_with('0') {
+        if let Ok(minutes) = row.minutes.parse() {
+            game.time_to_beat_minutes = Some(minutes);
+        }
+    }
+    fill(&mut game.genre, &row.genre);
+    fill(&mut game.developer, &row.developer);
+    fill(&mut game.release_date, &row.release_date);
+}
+
+impl CompanionIndex {
+    /// Takes a document if it is a gamelist or belongs to a media folder.
+    pub fn offer(&mut self, path: &str, uri: &str) -> bool {
+        if len16(path) > 1200 || len16(uri) > 4096 {
+            return false;
+        }
+        let key = path.to_lowercase();
+        if key == "gamelist.xml" || key.ends_with("/gamelist.xml") {
+            if let Some((_, known)) = self.gamelists.iter_mut().find(|(seen, _)| *seen == key) {
+                if known.as_deref() != Some(uri) {
+                    *known = None;
+                }
+            } else if self.gamelists.len() < MAX_GAMELISTS {
+                self.gamelists.push((key, Some(uri.to_owned())));
+            }
+            return true;
+        }
+        const MEDIA: &str = "/downloaded_media/";
+        let rooted = format!("/{key}");
+        let Some(at) = rooted.rfind(MEDIA) else {
+            return false;
+        };
+        let image = [".png", ".jpg", ".jpeg", ".webp"].iter().any(|end| key.ends_with(end));
+        if self.art.len() >= MAX_ART || !image {
+            return true;
+        }
+        let mut parts = rooted[at + MEDIA.len()..].splitn(3, '/');
+        if let (Some(system), Some(kind), Some(name)) = (parts.next(), parts.next(), parts.next()) {
+            if ART_KINDS.contains(&kind) {
+                self.art
+                    .entry(format!("{kind}/{system}/{}", stem(name)))
+                    .and_modify(|known| {
+                        if known.as_deref() != Some(uri) {
+                            *known = None;
+                        }
+                    })
+                    .or_insert_with(|| Some(uri.to_owned()));
+            }
+        }
+        true
+    }
+
+    fn read(
+        &mut self,
+        open: &Open<'_>,
+        uri: &str,
+        limit: usize,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<String>, Cancelled> {
+        if self.remaining == 0 {
+            return Ok(None);
+        }
+        let Ok(mut file) = open(uri) else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        let mut block = [0; 8192];
+        loop {
+            check(cancelled)?;
+            let count = match file.read(&mut block) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return Ok(None),
+            };
+            self.remaining = self.remaining.saturating_sub(count);
+            if bytes.len() + count > limit || self.remaining == 0 {
+                return Ok(None);
+            }
+            bytes.extend_from_slice(&block[..count]);
+        }
+        Ok(String::from_utf8(bytes)
+            .ok()
+            .map(|text| text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text)))
+    }
+
+    /// Adds metadata and covers, and folds the discs of a playlist into one entry.
+    pub fn merge(
+        &mut self,
+        mut games: Vec<Game>,
+        open: &Open<'_>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<Game>, Cancelled> {
+        let files: Vec<String> = games.iter().map(|game| library_relative(&game.path)).collect();
+        // Two games with the same folded path are ambiguous, so neither can be matched.
+        let mut by_path: HashMap<&str, Option<usize>> = HashMap::new();
+        for (index, file) in files.iter().enumerate() {
+            by_path.entry(file).and_modify(|known| *known = None).or_insert(Some(index));
+            if games[index].adjacent.is_none() {
+                games[index].adjacent = ART_KINDS.iter().find_map(|kind| {
+                    self.art.get(&format!("{kind}/{}", stem(file))).cloned().flatten()
+                });
+            }
+        }
+        let find = |path: &str| by_path.get(path).copied().flatten();
+
+        for (path, uri) in self.gamelists.clone() {
+            check(cancelled)?;
+            let Some(uri) = uri else { continue };
+            let text = self.read(open, &uri, MAX_GAMELIST_BYTES, cancelled)?;
+            let Some(rows) = text.as_deref().and_then(parse_gamelist) else {
+                continue;
+            };
+            let relative = library_relative(&path);
+            let mut prefix = folder(&relative);
+            if let Some(at) = format!("/{prefix}").rfind("/gamelists/") {
+                prefix = &prefix[at + 10..];
+            }
+            for row in rows {
+                let game = safe(&row.path).and_then(|path| find(&format!("{prefix}{path}")));
+                if let Some(index) = game {
+                    describe(&mut games[index], row);
+                }
+            }
+        }
+
+        let mut grouped = HashSet::new();
+        for (index, file) in files.iter().enumerate() {
+            check(cancelled)?;
+            if !file.ends_with(".m3u") || find(file) != Some(index) {
+                continue;
+            }
+            let uri = games[index].uri.clone();
+            let Some(text) = self.read(open, &uri, MAX_PLAYLIST_BYTES, cancelled)? else {
+                continue;
+            };
+            let track = |line: &str| {
+                let part = safe(line).filter(|part| !part.ends_with(".m3u"))?;
+                let track = find(&format!("{}{part}", folder(file)))?;
+                (games[track].system == games[index].system).then_some(track)
+            };
+            let lines = text
+                .split(['\r', '\n'])
+                .map(trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'));
+            // One unknown track makes the whole playlist unusable.
+            let Some(tracks) = lines.map(track).collect::<Option<HashSet<usize>>>() else {
+                continue;
+            };
+            if (2..=64).contains(&tracks.len()) {
+                games[index].disc_count = Some(tracks.len());
+                grouped.extend(tracks);
+            }
+        }
+        let mut index = 0;
+        games.retain(|_| {
+            index += 1;
+            !grouped.contains(&(index - 1))
+        });
+        Ok(games)
+    }
+}
