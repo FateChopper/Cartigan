@@ -119,6 +119,54 @@ function collapse(p, half) {
   return p;
 }
 
+/** Parts seldom start on a whole pixel, so the outer lines of a capture are often half empty. Next to
+ * another part that shows as a broken line, so they take over the first full line. */
+function trim(p) {
+  const {w, h: all, data} = p, parts = p.tint ? 2 : 1, h = all / parts, off = p.tint ? w * h * 4 : 0;
+  const side = (count, long, at) => {
+    if (count < 8 || long < 3) return;
+    const line = i => {
+      let sum = 0, n = 0;
+      for (let j = Math.floor(long * 0.3); j < Math.ceil(long * 0.7); j++, n++) sum += data[off + at(i, j) * 4 + 3];
+      return sum / n;
+    };
+    const full = line(3);
+    let first = 0;
+    while (first < 3 && line(first) < full * 0.85) first++;
+    if (full < 20) return;
+    for (let part = 0; part < parts; part++) for (let i = 0; i < first; i++) for (let j = 0; j < long; j++)
+      data.writeUInt32LE(data.readUInt32LE((part * w * h + at(first, j)) * 4), (part * w * h + at(i, j)) * 4);
+  };
+  side(w, h, (i, j) => j * w + i);
+  side(w, h, (i, j) => j * w + w - 1 - i);
+  side(h, w, (i, j) => i * w + j);
+  side(h, w, (i, j) => (h - 1 - i) * w + j);
+  return p;
+}
+
+/** Fills the corners outside of a round face with the color next to them. The shape cuts them off. */
+function square(p) {
+  const {w, data} = p, h = p.tint ? p.h / 2 : p.h, off = p.tint ? w * h * 4 : 0, full = (x, y) => data[off + (y * w + x) * 4 + 3] === 255;
+  const todo = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!full(x, y)) {
+    // Toward the middle, at 45 degrees while there is room.
+    let [sx, sy] = [x, y];
+    for (let i = 0; i < 2 * w && !full(sx, sy); i++) { sx += Math.sign((w >> 1) - sx); sy += Math.sign((h >> 1) - sy); }
+    if (full(sx, sy)) todo.push([x, y, sx, sy]);
+  }
+  for (const [x, y, sx, sy] of todo) for (const part of p.tint ? [0, h] : [0])
+    data.writeUInt32LE(data.readUInt32LE(((part + sy) * w + sx) * 4), ((part + y) * w + x) * 4);
+}
+
+/** Lets a highlight run out at its ends and its lower edge, where R370 cuts it off. */
+function melt(p, ends, foot) {
+  const {w, data} = p, h = p.tint ? p.h / 2 : p.h, ease = t => { t = Math.min(1, t); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < w; x++) {
+    const by = ease(Math.min(x, w - 1 - x) / ends) * ease((h - 1 - y % h) / foot);
+    for (let k = 0; k < 4; k++) data[(y * w + x) * 4 + k] = Math.round(data[(y * w + x) * 4 + k] * by);
+  }
+}
+
 /** Hidden and plain planes don't need every pixel. */
 function shrink(p, by) {
   const half = p.tint ? p.h / 2 : p.h, w = Math.max(1, Math.round(p.w / by)), h = Math.max(1, Math.round(half / by));
@@ -225,7 +273,13 @@ function planes(root) {
   let id = (window.__planes ||= []).length;
   const add = (e, mode, matrix, box, cull, flat) => {
     (window.__planes ||= [])[id] = e;
-    list.push({id: id++, mode, m: Array.from(matrix.toFloat32Array()), box, cull, flat,
+    // A moulded part is drawn as one solid piece: how round it is, and how deep down to its back.
+    let mould;
+    if (e.matches('.mould-front')) {
+      const depth = [e, e.parentElement.querySelector(':scope > .mould-back')].map(x => new DOMMatrix(getComputedStyle(x).transform).m43);
+      mould = {radius: parseFloat(getComputedStyle(e).borderTopLeftRadius), depth: depth[0] - depth[1]};
+    }
+    list.push({id: id++, mode, mould, m: Array.from(matrix.toFloat32Array()), box, cull, flat,
       name: (e.getAttribute('class') || e.tagName.toLowerCase()).split(' ').pop()});
   };
   const walk = (e, parent, px, py) => {
@@ -254,25 +308,42 @@ async function model(stage, frame, name, selector, tints, skip) {
   await isolate(stage, frame);
   const out = [];
   for (const plane of found.list) {
+    // The rim goes with the front.
+    if (plane.name === 'mould-edge') continue;
     // A plane id moves to the last plane of an element, so look the element up by any of them.
     const handle = await frame.evaluateHandle(id => window.__planes[id], plane.id);
     if (await handle.evaluate(e => e.closest('[data-skip]') !== null)) { out.push({...plane, picture: null}); continue; }
     const {box} = plane;
-    let picture;
-    if (tints) {
+    const take = async (handle, mode, box) => {
+      if (!tints) return shot(stage, frame, handle, mode, box);
       await tints(root, '#000000');
-      const black = await shot(stage, frame, handle, plane.mode, box);
+      const black = await shot(stage, frame, handle, mode, box);
       await tints(root, '#ffffff');
-      picture = tinted(black, await shot(stage, frame, handle, plane.mode, box));
-      const gains = Array.from({length: picture.w * picture.h / 2}, (_, i) => picture.data[i * 4 + 3]);
-      if (Math.max(...gains.filter((_, i) => i % 7 === 0)) < 3) picture = black;
-    } else picture = await shot(stage, frame, handle, plane.mode, box);
+      const both = tinted(black, await shot(stage, frame, handle, mode, box));
+      const gains = Array.from({length: both.w * both.h / 2}, (_, i) => both.data[i * 4 + 3]);
+      return Math.max(...gains.filter((_, i) => i % 7 === 0)) < 3 ? black : both;
+    };
+    let picture = await take(handle, plane.mode, box);
+    // The faces of a game have a shape of their own.
+    if (!/^ld-/.test(plane.name)) trim(picture);
+    if (/^mould-(front|back)$/.test(plane.name)) square(picture);
+    if (plane.name === 'pocket' && plane.mode === 'before') melt(picture, 36, 5);
     let any = false;
     for (let i = 3; i < picture.data.length; i += 4) if (picture.data[i] > 2) { any = true; break; }
     if (!any) continue;
     const by = plane.name === 'ld-rim' ? 6 : /mould-back|mould-edge|pack-|^i$|^other$|gusset|cover-back|spine/.test(plane.name) || plane.mode === 'before' && plane.name === 'span' ? 2 : 1;
     picture = collapse(picture, picture.tint);
-    out.push({...plane, picture: by > 1 ? shrink(picture, by) : picture});
+    let rim;
+    if (plane.mould) {
+      // The rim without the light that depends on where it faces. The longest edge is on top.
+      const edge = await handle.evaluateHandle(e => [...e.parentElement.querySelectorAll(':scope > .mould-edge')].pop());
+      await edge.evaluate(e => { e.dataset.light = e.style.getPropertyValue('--facet-light'); e.style.setProperty('--facet-light', 'transparent'); });
+      const r = await edge.evaluate(e => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; });
+      rim = trim(await take(edge, 'own', r));
+      rim = collapse(rim, rim.tint);
+      await edge.evaluate(e => e.style.setProperty('--facet-light', e.dataset.light));
+    }
+    out.push({...plane, picture: by > 1 ? shrink(picture, by) : picture, rim});
   }
   await restore(stage, frame);
   models[name] = {w: found.w, h: found.h, origin: found.origin, planes: out};

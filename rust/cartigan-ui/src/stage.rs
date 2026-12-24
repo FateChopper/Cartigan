@@ -180,9 +180,25 @@ fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose, 
     let light = if matches!(kind, Die::Switch | Die::Advance | Die::Ds) { 2.4 } else { 1.0 };
     let shell = finish(app.finish_of(index))
         .map(|Color([r, g, b, a])| Color([r * light, g * light, b * light, a]));
+    let mut rim = false;
     for plane in shape.planes {
         let Some(picture) = plane.picture else { continue };
         object.shade = shell.unwrap_or(Color::WHITE);
+        // A slice through the middle. It closes the shell where its front meets the walls.
+        if plane.name == "ld-rim" {
+            let at = at * plane.matrix();
+            p.plane(&mut object, &at, plane.size, false, Paint::Core(picture), Color::WHITE);
+            continue;
+        }
+        if kind.is_disc() && plane.name == "pack-edge" {
+            // One of its flat pieces has the colors for the whole rim.
+            if !std::mem::replace(&mut rim, true) {
+                let front = at * shape.planes[0].matrix();
+                let depth = 2.0 * shape.planes[0].at[14];
+                p.disc(&mut object, &front, shape.planes[0].size, depth, picture);
+            }
+            continue;
+        }
         let paint = Paint::Skin(picture);
         let depth = p.plane(
             &mut object,
@@ -311,7 +327,7 @@ fn reverse(
 }
 
 /// Every game in the box is made of this many planes, and its cover comes last.
-const INSERT: usize = 17;
+const INSERT: usize = 5;
 
 /// How the box deviates from its resting state.
 #[derive(Clone, Copy, Default)]
@@ -363,6 +379,7 @@ fn folder_piece(
         let mut own = plane.matrix();
         let mut cover = None;
         object.opacity = pose.opacity;
+        object.late = false;
         if let Some(insert) = insert {
             let Some(image) = order[insert].and_then(|place| covers.get(place)) else { continue };
             let [x, y, turn] = open.inserts[insert];
@@ -375,11 +392,23 @@ fn folder_piece(
             cover = image.as_ref();
             if insert == 2 {
                 object.opacity *= 1.0 - open.taken;
+                object.late = open.taken > 0.0;
             }
         } else if number >= front {
             own = hinge * own;
         }
-        if let Some(picture) = plane.picture {
+        // The front stands for the whole part.
+        // The lid's own light and slot lie behind its front.
+        if matches!(plane.name, "mould-back" | "cover-back" | "i") {
+            continue;
+        }
+        if let (Some(front), Some(mould)) = (plane.picture, &plane.mould) {
+            let back = FOLIO.planes[number..]
+                .iter()
+                .find(|other| other.name == "mould-back" && other.size == plane.size);
+            let back = back.and_then(|plane| plane.picture).unwrap_or(front);
+            p.solid(&mut object, &(at * own), plane.size, (front, back), mould, tint);
+        } else if let Some(picture) = plane.picture {
             let skin = Paint::Skin(picture);
             let depth = p.plane(&mut object, &(at * own), plane.size, plane.cull, skin, tint);
             // The front of a game, which its cover is printed on.

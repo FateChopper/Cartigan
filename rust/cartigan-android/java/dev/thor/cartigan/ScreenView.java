@@ -82,9 +82,12 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         Chooser(int samples) { this.samples = samples; }
 
         @Override public EGLConfig chooseConfig(EGL10 egl, EGLDisplay display) {
-            for (int count : new int[] {samples, 0}) {
+            // The formats with the least depth come first, and 16 bits are too few to keep the thin
+            // layers of a box apart. So ask for 24.
+            for (int[] format : new int[][] {{samples, 24}, {0, 24}, {samples, 16}, {0, 16}}) {
+                int count = format[0];
                 int[] wanted = {EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
-                        EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, OPENGL_ES3,
+                        EGL10.EGL_DEPTH_SIZE, format[1], EGL10.EGL_RENDERABLE_TYPE, OPENGL_ES3,
                         EGL10.EGL_SAMPLE_BUFFERS, count > 0 ? 1 : 0, EGL10.EGL_SAMPLES, count, EGL10.EGL_NONE};
                 EGLConfig[] found = new EGLConfig[1];
                 int[] number = new int[1];

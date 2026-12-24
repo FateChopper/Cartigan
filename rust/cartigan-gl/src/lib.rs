@@ -5,8 +5,8 @@
 
 use cartigan_ui::Painter;
 use cartigan_ui::paint::{
-    ART_ATLAS, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT,
-    PICTURES, Quad, Sprite, Upload,
+    ART_ATLAS, CORE, FACE, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE,
+    PAGE_SLOT, PICTURES, Quad, Sprite, Upload, WALL,
 };
 use cartigan_ui::skin::{self, PAGE_WIDTH, Page};
 use cartigan_ui::theme::ThemeName;
@@ -110,9 +110,11 @@ layout(location=5) in vec4 a_tint;
 layout(location=6) in vec4 a_to;
 layout(location=7) in vec4 a_info;
 layout(location=8) in vec4 a_size;
-out vec2 v_uv;
+// Edges cross pixels whose middle is outside of the plane, so stay inside for the picture.
+centroid out vec2 v_uv;
+centroid out float v_across;
+out vec2 v_smooth;
 out vec2 v_local;
-out float v_across;
 flat out vec4 v_tint;
 flat out vec4 v_to;
 flat out vec4 v_info;
@@ -120,7 +122,10 @@ flat out vec2 v_half;
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     v_uv = mix(a_uv.xy, a_uv.zw, corner);
-    v_across = corner.x;
+    // A round face gets narrower toward its corners.
+    if (a_info.z == FACE) v_uv.x += (1.0 - 2.0 * corner.x) * mix(a_size.z, a_size.w, corner.y);
+    v_smooth = v_uv;
+    v_across = a_info.z == WALL ? mix(a_size.z, a_size.w, corner.x) : corner.x;
     v_half = a_size.xy * 0.5;
     v_local = (corner * 2.0 - 1.0) * v_half;
     v_tint = a_tint;
@@ -134,9 +139,10 @@ void main() {
 /// `SAMPLERS` and `SAMPLE` are filled in with one case per texture.
 const PLANE_FS: &str = r"#version 300 es
 precision mediump float;
-in highp vec2 v_uv;
+centroid in highp vec2 v_uv;
+centroid in highp float v_across;
+in highp vec2 v_smooth;
 in highp vec2 v_local;
-in highp float v_across;
 flat in highp vec4 v_tint;
 flat in highp vec4 v_to;
 flat in highp vec4 v_info;
@@ -150,24 +156,55 @@ vec4 look(int layer, highp vec2 uv) {
 }
 void main() {
     int layer = int(v_info.x + 0.5);
-    dx = dFdx(v_uv);
-    dy = dFdy(v_uv);
+    dx = dFdx(v_smooth);
+    dy = dFdy(v_smooth);
     highp float soft = max(fwidth(v_local.x) + fwidth(v_local.y), 0.0001) * 0.5;
     vec4 c;
+    float outline = 1.0;
     if (layer == FILL) {
         c = mix(v_tint, v_to, v_across);
         c.rgb *= c.a;
     } else if (layer == GLYPHS) {
         c = vec4(v_tint.rgb, 1.0) * look(layer, v_uv).r;
     } else {
-        c = look(layer, v_uv);
-        if (v_info.y > 0.0) {
-            float outline = look(layer, v_uv + vec2(0.0, v_info.y)).a;
+        highp vec2 uv = v_uv;
+        highp float down = v_info.y > 0.0 ? v_info.y : 0.0;
+        if (v_info.z < 0.0) {
+            // Seen from the side, many pixels of the picture fall together in one on the screen.
+            // Their average keeps thin lines from breaking up.
+            highp vec2 along = dot(dx, dx) > dot(dy, dy) ? dx : dy;
+            uv = clamp(uv, v_to.xy, v_to.zw);
+            c = look(layer, uv);
+            outline = down > 0.0 ? look(layer, uv + vec2(0.0, down)).a : 1.0;
+            highp float far = dot(along, along);
+            if (far > 2.0 && far < 1.0e6) {
+                for (int i = 0; i < 8; i++) {
+                    highp vec2 at = clamp(uv + along * (float(i) - 3.5) / 8.0, v_to.xy, v_to.zw);
+                    c += look(layer, at);
+                    if (down > 0.0) outline += look(layer, at + vec2(0.0, down)).a;
+                }
+                c /= 9.0;
+                outline /= 9.0;
+            }
+        } else {
+            c = look(layer, uv);
+            if (down > 0.0) outline = look(layer, uv + vec2(0.0, down)).a;
+        }
+        if (down > 0.0) {
             c = vec4(c.rgb + v_tint.rgb * c.a, outline);
         } else if (v_info.y < 0.0) {
             c = vec4(v_tint.rgb * c.a, c.a);
         } else {
             c.rgb *= layer >= ART ? v_tint.rgb * c.a : v_tint.rgb;
+        }
+        if (v_info.z < 0.0) {
+            // Solid parts end where their shape does, and the inside of a shell a little earlier.
+            if (v_info.z == CORE && c.a < 0.95) discard;
+            c.a = 1.0;
+            if (v_info.z == WALL) {
+                vec3 light = v_across > 0.0 ? vec3(1.0) : vec3(2.0, 20.0, 47.0) / 255.0;
+                c.rgb = mix(c.rgb, light, min(abs(v_across), 0.4));
+            }
         }
     }
     if (v_info.z > 0.0) {
@@ -363,14 +400,14 @@ impl Renderer {
             let sprite_program = program(&gl, SPRITE_VS, SPRITE_FS)?;
             let names = (0..LAYER_FILL).map(|i| format!("uniform sampler2D u_layer{i};"));
             let looks = (0..LAYER_FILL).map(|i| {
-                let size = if i < LAYER_GLYPHS {
-                    format!(" / vec2(textureSize(u_layer{i}, 0))")
+                if i < LAYER_GLYPHS {
+                    // The pages have one size only. Seen from the side, dx and dy can be endless.
+                    format!(
+                        "if (layer == {i}) return textureLod(u_layer{i}, uv / vec2(textureSize(u_layer{i}, 0)), 0.0);"
+                    )
                 } else {
-                    String::new()
-                };
-                format!(
-                    "if (layer == {i}) return textureGrad(u_layer{i}, uv{size}, dx{size}, dy{size});"
-                )
+                    format!("if (layer == {i}) return textureGrad(u_layer{i}, uv, dx, dy);")
+                }
             });
             let fragment = PLANE_FS
                 .replace("SAMPLERS", &names.collect::<Vec<_>>().join("\n"))
@@ -378,7 +415,13 @@ impl Renderer {
                 .replace("FILL", &LAYER_FILL.to_string())
                 .replace("GLYPHS", &LAYER_GLYPHS.to_string())
                 .replace("ART", &LAYER_ART.to_string());
-            let plane_program = program(&gl, PLANE_VS, &fragment)?;
+            let kinds = |source: &str| {
+                source
+                    .replace("FACE", &format!("{FACE:.1}"))
+                    .replace("WALL", &format!("{WALL:.1}"))
+                    .replace("CORE", &format!("{CORE:.1}"))
+            };
+            let plane_program = program(&gl, &kinds(PLANE_VS), &kinds(&fragment))?;
             let wave_program =
                 program(&gl, &WAVE_VS.replace("GROUPS", &GROUPS.to_string()), WAVE_FS)?;
             gl.use_program(Some(plane_program));

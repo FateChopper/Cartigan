@@ -14,18 +14,18 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "R370's look in Rust, build 0.2.0"
+      "last_task": "Clean edges, build 0.2.1"
     },
     {
-      "agent_id": "a30404eb97f3feb81",
+      "agent_id": "a807a418454b95285",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of the change to R370's look"
+      "last_task": "Review of the solid parts"
     }
   ],
-  "sentinel_session_id": "a30404eb97f3feb81",
-  "phase": "Build 0.2.0 with R370's look",
+  "sentinel_session_id": "a807a418454b95285",
+  "phase": "Build 0.2.1, clean edges on the box and the games",
   "open_blockers": [
     "Needs a try on the Thor with the real emulators",
     "Reddit posts can't be read from here",

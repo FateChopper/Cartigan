@@ -75,3 +75,14 @@ Costis turned down the dark display case and asked for the previous 3DS style, u
 - Parity with R370's library code was not run again, because that code did not change.
 - Software Android 13: updates over 0.1.0 and keeps its data, opens folders, starts, pauses and resumes a game in a stand-in emulator. It found that a game left in after a restart needed A twice. Fixed and tried again.
 - Not tried: a Thor, real emulators, heat and battery with the waves moving.
+
+## 2026-12-24, build 0.2.1: clean edges on the box and the games
+
+Costis saw artifacts on the folder on the upper screen, at the top, while it moves.
+
+- Causes: R370's parts were photographed with half empty outer lines, which showed as broken lines where two parts meet. Every part was a flat plane, so round corners were three flat pieces with gaps. Planes were pushed up to 8 units toward the eye by their order, so a slot behind the lid blinked. The app also got the smallest depth buffer that the device offers, often 16 bits.
+- The box now consists of solid parts whose front, back and rim share the same points, lit by R370's own formula. Thin lines seen from the side are averaged. Discs have one round rim. The app asks for 24 bits of depth.
+- Two small changes to the look: the corners are round instead of cut, and the shine along the front's upper edge fades out where R370 cut it off.
+- Checked in the browser at 1920 x 1080: swaying, changing folders, opening and closing, all five kinds of game, and the back of a disc.
+- Sentinel review: 1 medium and 2 low findings, all fixed. The author retested them.
+- Not tried on a Thor.

@@ -34,6 +34,17 @@ pub struct Plane {
     pub cull: bool,
     /// `None` where something else goes, such as a cover.
     pub picture: Option<Picture>,
+    /// For the front of a solid part.
+    pub mould: Option<Mould>,
+}
+
+/// The body behind a front with round corners, down to its back.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Mould {
+    pub radius: f32,
+    pub depth: f32,
+    /// What goes around it, from the front to the back.
+    pub rim: Picture,
 }
 
 impl Plane {
@@ -92,11 +103,17 @@ mod tests {
         let heights: Vec<u32> = (0..PAGES.len()).map(|index| page(index).height).collect();
         for shape in [FOLIO, STANDARD, SWITCH, ADVANCE, DS, DISC, TILE] {
             for plane in shape.planes {
-                let Some(picture) = plane.picture else { continue };
-                let [left, top, right, bottom] = picture.uv;
-                assert!(left <= right && top <= bottom, "{}", plane.name);
-                assert!(right <= PAGE_WIDTH as f32, "{}", plane.name);
-                assert!(bottom + picture.mask <= heights[picture.page] as f32, "{}", plane.name);
+                let rim = plane.mould.map(|mould| mould.rim);
+                for picture in plane.picture.into_iter().chain(rim) {
+                    let [left, top, right, bottom] = picture.uv;
+                    assert!(left <= right && top <= bottom, "{}", plane.name);
+                    assert!(right <= PAGE_WIDTH as f32, "{}", plane.name);
+                    assert!(
+                        bottom + picture.mask <= heights[picture.page] as f32,
+                        "{}",
+                        plane.name
+                    );
+                }
             }
         }
         assert!(
