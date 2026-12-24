@@ -131,6 +131,32 @@ fn groups_discs_only_when_every_track_is_known() {
 }
 
 #[test]
+fn reads_an_es_de_folder_beside_the_roms() {
+    let library = Memory::new(&[
+        ("ROMs/psx/Set.chd", ""),
+        (
+            "ES-DE/gamelists/psx/gamelist.xml",
+            "<?xml version=\"1.0\"?>\n<alternativeEmulator>\n<label>DuckStation</label>\n</alternativeEmulator>\n\
+             <gameList><game><path>./Set.chd</path><name>The Set</name></game></gameList>",
+        ),
+        ("ES-DE/downloaded_media/psx/covers/Set.jpg", ""),
+        ("ES-DE/downloaded_media/psx/backcovers/Set.jpg", ""),
+        ("ES-DE/downloaded_media/psx/physicalmedia/Set.png", ""),
+        ("ES-DE/downloaded_media/psx/manuals/Set.pdf", ""),
+        ("ES-DE/downloaded_media/psx/videos/Set.mp4", ""),
+    ]);
+    let games = index(&library);
+    assert_eq!(games.len(), 1);
+    let game = &games["ROMs/psx/Set.chd"];
+    assert_eq!(game.library_title.as_deref(), Some("The Set"));
+    let media = |kind| Some(format!("memory:ES-DE/downloaded_media/psx/{kind}"));
+    assert_eq!(game.adjacent, media("covers/Set.jpg"));
+    assert_eq!(game.back_cover, media("backcovers/Set.jpg"));
+    assert_eq!(game.media_image, media("physicalmedia/Set.png"));
+    assert_eq!(game.manual, media("manuals/Set.pdf"));
+}
+
+#[test]
 fn damaged_metadata_never_hides_a_game() {
     let deep = format!("{}{}", "[".repeat(90), "]".repeat(90));
     let huge = format!("{ROMM}{}", " ".repeat(2 * 1024 * 1024));

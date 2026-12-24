@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cartigan preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #26292e; color: #f1efe8; font: 600 15px/1.45 system-ui, sans-serif; }
+  main { min-height: 100%; display: grid; justify-items: center; align-content: center; gap: 14px; padding: 14px; box-sizing: border-box; }
+  canvas { display: block; background: #000; border-radius: 10px; touch-action: none; box-shadow: 0 0 0 10px #15171a, 0 14px 40px #0009; }
+  #upper { width: min(94vw, 88vh, 960px); aspect-ratio: 16/9; margin-bottom: 12px; }
+  #lower { width: min(70vw, 57vh, 620px); aspect-ratio: 1240/1080; }
+  p { margin: 12px 0 0; max-width: 72ch; text-align: center; color: #c9c7bf; }
+  kbd { font: inherit; color: #fff; }
+  button { font: inherit; padding: 10px 16px; border: 0; border-radius: 8px; background: #e3b355; color: #231803; cursor: pointer; }
+  button:focus-visible, canvas:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<main>
+  <canvas id="upper" width="1920" height="1080" tabindex="0" aria-label="Upper screen: the selected game in its display case"></canvas>
+  <canvas id="lower" width="1240" height="1080" tabindex="0" aria-label="Lower screen: your collection"></canvas>
+  <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2. You can also use a controller, touch or a mouse. The games are made up.</p>
+  <button id="home">Home button</button>
+</main>
+<script type="module">
+  import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
+  const params = new URLSearchParams(location.search);
+  const upper = document.getElementById('upper'), lower = document.getElementById('lower');
+  const test = params.has('test');
+  let clock = 0;
+  const now = () => test ? clock : performance.now() / 1000;
+  await init();
+  let saved = '';
+  try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
+  const app = new Preview(upper, lower, params.get('prefs') || saved);
+  if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
+
+  let audio;
+  const buffers = new Map();
+  function play(index, loudness) {
+    if (!audio) return;
+    if (!buffers.has(index)) {
+      const data = sound_samples(index);
+      const buffer = audio.createBuffer(1, data.length, sample_rate());
+      buffer.copyToChannel(data, 0);
+      buffers.set(index, buffer);
+    }
+    const source = audio.createBufferSource(), gain = audio.createGain();
+    source.buffer = buffers.get(index);
+    gain.gain.value = loudness;
+    source.connect(gain).connect(audio.destination);
+    source.start();
+  }
+  const wake = () => { audio ??= new AudioContext(); };
+
+  function status() {
+    app.status(test ? '9:41' : new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 82);
+  }
+  status();
+  if (!test) setInterval(status, 20000);
+
+  const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', Backspace: 'B', Escape: 'B',
+    x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', Tab: null, ' ': 'A' };
+  const repeats = new Set(['Up', 'Down', 'Left', 'Right']);
+  for (const [type, down] of [['keydown', true], ['keyup', false]]) {
+    addEventListener(type, event => {
+      const name = keys[event.key];
+      if (!name || event.target.id === 'home' || (event.repeat && !repeats.has(name))) return;
+      event.preventDefault(); wake();
+      app.button(name, down, now());
+    });
+  }
+  for (const [canvas, isLower] of [[upper, false], [lower, true]]) {
+    const send = phase => event => {
+      const box = canvas.getBoundingClientRect();
+      if (phase === 0) { wake(); canvas.setPointerCapture(event.pointerId); }
+      if (phase === 1 && !event.buttons) return;
+      app.touch(isLower, phase, (event.clientX - box.x) / box.width * canvas.width, (event.clientY - box.y) / box.height * canvas.height, now());
+    };
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((name, phase) => canvas.addEventListener(name, send(phase)));
+  }
+  document.getElementById('home').onclick = () => { wake(); app.home(now()); };
+
+  const pads = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', , , 'Up', 'Down', 'Left', 'Right'];
+  const held = {};
+  function pad() {
+    for (const p of navigator.getGamepads?.() || []) {
+      p?.buttons.forEach((button, i) => {
+        if (pads[i] && button.pressed !== !!held[i]) { held[i] = button.pressed; app.button(pads[i], button.pressed, now()); }
+      });
+    }
+  }
+  function step() {
+    const drawn = app.frame(now());
+    const sounds = app.sounds();
+    for (let i = 0; i < sounds.length; i += 2) play(sounds[i], sounds[i + 1]);
+    const log = app.log();
+    if (log.includes('SavePrefs')) try { if (!test) localStorage.setItem('cartigan', app.prefs()); } catch {}
+    return { drawn, log };
+  }
+  if (test) {
+    // The test moves the clock itself, so every picture is repeatable.
+    window.cartigan = { app, at: t => { clock = t; return step(); }, now };
+  } else {
+    (function loop() { pad(); step(); requestAnimationFrame(loop); })();
+  }
+</script>
+</html>

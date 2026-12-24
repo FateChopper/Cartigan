@@ -1,0 +1,27 @@
+{
+  "project_name": "Cartigan in Rust",
+  "os": "Linux (cloud container)",
+  "active_profile": "systems-rust-android",
+  "orchestrator": "Natalie",
+  "core_plugins_verified": ["frontend-design", "superpowers"],
+  "stack_plugins_enabled": [],
+  "active_agents": [
+    { "agent_id": "natalie", "role": "Orchestrator and builder", "domain": "rust/", "status": "active", "last_task": "First early build" },
+    { "agent_id": "abf4a6aa662cc57c0", "role": "Sentinel", "domain": "review", "status": "retired", "last_task": "Second review of the first early build. Agents can't be resumed in this environment." }
+  ],
+  "sentinel_session_id": "abf4a6aa662cc57c0",
+  "phase": "Early build 0.1.0 ready for a first try on the Thor",
+  "open_blockers": [
+    "Needs a try on the Thor with the real emulators",
+    "Reddit posts can't be read from here",
+    "semgrep rules are blocked by the network settings"
+  ],
+  "verification_gates": {
+    "format": "pass", "lint": "pass", "tests": "pass", "parity": "pass", "browser": "pass",
+    "android_emulator": "pass", "cargo_deny": "pass", "gitleaks": "pass", "semgrep": "not run",
+    "sentinel": "all but one low finding fixed", "thor": "not run"
+  },
+  "last_run": "2026-12-24T07:06:00Z",
+  "next_scheduled_run": "2026-12-25T07:00:00Z",
+  "last_verified_commit": "set by the commit that adds this file"
+}

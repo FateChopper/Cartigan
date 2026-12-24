@@ -1,0 +1,221 @@
+#![cfg(target_arch = "wasm32")]
+//! Browser preview of both screens. The library is made up and nothing is read from disk.
+
+mod library;
+
+use cartigan_gl::Renderer;
+use cartigan_ui::app::{LibraryState, Status, View};
+use cartigan_ui::art::{Image, Source, label, printed};
+use cartigan_ui::audio::{SAMPLE_RATE, Sound, render};
+use cartigan_ui::prefs::Prefs;
+use cartigan_ui::text::Fonts;
+use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
+use wasm_bindgen::prelude::*;
+use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes};
+
+struct Side {
+    canvas: HtmlCanvasElement,
+    renderer: Renderer,
+    painter: Painter,
+    drawn: u64,
+    /// The last drawn frame said nothing changes before this time.
+    wake: Option<f64>,
+}
+
+#[wasm_bindgen]
+pub struct Preview {
+    app: App,
+    sides: [Side; 2],
+    log: Vec<String>,
+    sounds: Vec<f32>,
+}
+
+fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
+    let options = WebGlContextAttributes::new();
+    options.set_alpha(false);
+    options.set_antialias(true);
+    options.set_preserve_drawing_buffer(true);
+    let context: WebGl2RenderingContext = canvas
+        .get_context_with_context_options("webgl2", &options)?
+        .ok_or("This browser has no WebGL 2")?
+        .dyn_into()?;
+    // SAFETY: a WebGL context is always current.
+    let renderer = unsafe { Renderer::new(glow::Context::from_webgl2_context(context)) }?;
+    Ok(Side { canvas, renderer, painter: Painter::new(fonts.clone()), drawn: u64::MAX, wake: None })
+}
+
+#[wasm_bindgen]
+impl Preview {
+    /// `prefs` is what [`Preview::prefs`] returned before, or empty.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        upper: HtmlCanvasElement,
+        lower: HtmlCanvasElement,
+        prefs: &str,
+    ) -> Result<Self, JsValue> {
+        let fonts = Fonts::new(None);
+        let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
+        let app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
+        Ok(Self { app, sides, log: Vec::new(), sounds: Vec::new() })
+    }
+
+    /// Fills the library with made-up games.
+    pub fn load(&mut self, count: usize, now: f64) {
+        self.app.set_apps(
+            library::APPS
+                .iter()
+                .map(|(package, label)| AppEntry {
+                    package: (*package).into(),
+                    label: (*label).into(),
+                })
+                .collect(),
+        );
+        self.app.set_games(library::games(count), now);
+        self.app.library = LibraryState::Ready;
+    }
+
+    pub fn status(&mut self, clock: String, battery: u8) {
+        self.app.status = Status { clock, battery: Some(battery), charging: false };
+        self.app.touch_state();
+    }
+
+    pub fn button(&mut self, name: &str, down: bool, now: f64) {
+        let button = match name {
+            "Up" => Button::Up,
+            "Down" => Button::Down,
+            "Left" => Button::Left,
+            "Right" => Button::Right,
+            "A" => Button::A,
+            "B" => Button::B,
+            "X" => Button::X,
+            "Y" => Button::Y,
+            "L1" => Button::L1,
+            "R1" => Button::R1,
+            "L2" => Button::L2,
+            "R2" => Button::R2,
+            "Start" => Button::Start,
+            "Select" => Button::Select,
+            _ => return,
+        };
+        if down {
+            self.app.button(button, now);
+        } else {
+            self.app.button_up(button, now);
+        }
+    }
+
+    /// `phase` is 0 for down, 1 for move, 2 for up and 3 for cancel.
+    pub fn touch(&mut self, lower: bool, phase: u8, x: f32, y: f32, now: f64) {
+        let screen = if lower { Screen::Lower } else { Screen::Upper };
+        let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][usize::from(phase.min(3))];
+        self.app.touch(screen, touch, x, y, now);
+    }
+
+    pub fn home(&mut self, now: f64) {
+        self.app.home(now);
+    }
+
+    pub fn game_closed(&mut self, now: f64) {
+        self.app.returned(now);
+    }
+
+    /// Draws what changed. Returns how many screens were drawn.
+    pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+        self.app.tick(now);
+        for effect in self.app.take_effects() {
+            if let Effect::Sound(sound, loudness) = effect {
+                let index = Sound::ALL.iter().position(|s| *s == sound).unwrap_or(0);
+                self.sounds.extend([index as f32, loudness]);
+            } else {
+                if matches!(effect, Effect::PickRomFolder) {
+                    self.load(140, now);
+                }
+                if let Effect::Check { launch, .. } = effect {
+                    self.app.checked(launch, None, now);
+                }
+                if let Effect::Launch { launch, .. } = effect {
+                    self.app.started(launch);
+                }
+                if matches!(effect, Effect::OpenManual(_)) {
+                    self.app.manual_opened(12, now);
+                }
+                self.log.push(format!("{effect:?}"));
+            }
+        }
+        while let Some(request) = self.app.art.next_request() {
+            let source = request.fallback.as_ref().unwrap_or(&request.source);
+            let image = match source {
+                Source::Page(_, page) => page_image(&self.app.fonts, *page),
+                source => printed(&self.app.fonts, source, request.max),
+            };
+            self.app.art.put(request.key, image);
+            self.app.touch_state();
+        }
+        let mut drawn = 0;
+        for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
+            let size = (side.canvas.width() as f32, side.canvas.height() as f32);
+            self.app.resize(screen, size.0, size.1);
+            let due = side.wake.is_some_and(|wake| now >= wake);
+            if side.drawn == self.app.revision() && !due {
+                continue;
+            }
+            side.drawn = self.app.revision();
+            self.app.draw(screen, &mut side.painter, now);
+            side.renderer.draw(&side.painter, 0, 0)?;
+            side.wake = self.app.next_frame(screen, now);
+            drawn += 1;
+        }
+        Ok(drawn)
+    }
+
+    pub fn prefs(&self) -> String {
+        self.app.prefs.to_json()
+    }
+
+    /// Work a device would have done since the last call, one entry per line.
+    pub fn log(&mut self) -> String {
+        std::mem::take(&mut self.log).join("\n")
+    }
+
+    /// Pairs of sound number and loudness since the last call.
+    pub fn sounds(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.sounds)
+    }
+
+    /// What is on screen, for tests.
+    pub fn state(&self) -> String {
+        let view = match self.app.view() {
+            View::Tab(tab) => tab.label().to_owned(),
+            View::Manual { page, .. } => format!("Manual {page}"),
+            View::Ritual { .. } => "Ritual".to_owned(),
+            view => format!("{view:?}"),
+        };
+        format!("{view}|{}|{}", self.app.shown_count(), self.app.game_name())
+    }
+}
+
+#[wasm_bindgen]
+pub fn sound_samples(index: usize) -> Vec<f32> {
+    Sound::ALL.get(index).map_or_else(Vec::new, |sound| {
+        render(*sound).iter().map(|v| f32::from(*v) / f32::from(i16::MAX)).collect()
+    })
+}
+
+#[wasm_bindgen]
+pub fn sample_rate() -> u32 {
+    SAMPLE_RATE
+}
+
+/// Stands in for a scanned page.
+fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
+    let mut image =
+        label(fonts, &format!("Page {}", page + 1), "Made-up manual", false, 700, 1000)?;
+    for (i, pixel) in image.pixels.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i % 700, i / 700);
+        if y < 640 {
+            let line = y > 70 && y % 34 < 13 && x > 60 && x < 640 - (y / 34 * 97) % 240;
+            pixel[..3].copy_from_slice(&if line { [70, 68, 74] } else { [238, 234, 222] });
+        }
+    }
+    Some(image)
+}

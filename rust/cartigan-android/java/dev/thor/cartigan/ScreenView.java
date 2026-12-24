@@ -1,0 +1,94 @@
+package dev.thor.cartigan;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.opengl.GLSurfaceView;
+import android.util.Log;
+import android.view.MotionEvent;
+import javax.microedition.khronos.egl.EGL10;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.egl.EGLDisplay;
+import javax.microedition.khronos.opengles.GL10;
+
+/** One screen of Cartigan. It draws only when something changed or moves. */
+@SuppressLint("ViewConstructor")
+final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
+    /** What the views need from the activity. */
+    interface Host {
+        /** After a frame or a touch. Any thread. */
+        void settled(ScreenView from);
+    }
+
+    final int screen;
+    private final Host host;
+    private volatile long drawn = -1;
+    private final Runnable render = this::requestRender;
+
+    ScreenView(Context context, int screen, Host host) {
+        super(context);
+        this.screen = screen;
+        this.host = host;
+        setEGLContextClientVersion(3);
+        // Only the upper screen has 3D edges to smooth. Text and tiles smooth their own.
+        setEGLConfigChooser(new Chooser(screen == 0 ? 4 : 0));
+        setRenderer(this);
+        setRenderMode(RENDERMODE_WHEN_DIRTY);
+        setContentDescription(screen == 0 ? "Cartigan, selected game" : "Cartigan, collection");
+        setFocusable(false);
+    }
+
+    @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+        String problem = Native.surfaceCreated(screen);
+        if (problem != null) Log.e("Cartigan", "Screen " + screen + " can't draw: " + problem);
+    }
+
+    @Override public void onSurfaceChanged(GL10 gl, int width, int height) {
+        Native.surfaceChanged(screen, width, height);
+    }
+
+    @Override public void onDrawFrame(GL10 gl) {
+        drawn = Native.revision();
+        double next = Native.draw(screen, Native.now());
+        removeCallbacks(render);
+        if (next == 0) requestRender();
+        else if (next > 0) postDelayed(render, (long) Math.ceil(next * 1000));
+        host.settled(this);
+    }
+
+    void follow(long revision) {
+        if (drawn != revision) requestRender();
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int phase = switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> 0;
+            case MotionEvent.ACTION_MOVE -> 1;
+            case MotionEvent.ACTION_UP -> 2;
+            case MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> 3;
+            default -> -1;
+        };
+        if (phase < 0) return true;
+        Native.touch(screen, phase, event.getX(), event.getY(), Native.now());
+        host.settled(this);
+        return true;
+    }
+
+    private static final class Chooser implements EGLConfigChooser {
+        private static final int OPENGL_ES3 = 0x40;
+        private final int samples;
+        Chooser(int samples) { this.samples = samples; }
+
+        @Override public EGLConfig chooseConfig(EGL10 egl, EGLDisplay display) {
+            for (int count : new int[] {samples, 0}) {
+                int[] wanted = {EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
+                        EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, OPENGL_ES3,
+                        EGL10.EGL_SAMPLE_BUFFERS, count > 0 ? 1 : 0, EGL10.EGL_SAMPLES, count, EGL10.EGL_NONE};
+                EGLConfig[] found = new EGLConfig[1];
+                int[] number = new int[1];
+                if (egl.eglChooseConfig(display, wanted, found, 1, number) && number[0] > 0) return found[0];
+            }
+            throw new IllegalStateException("No OpenGL ES 3 screen format");
+        }
+    }
+}

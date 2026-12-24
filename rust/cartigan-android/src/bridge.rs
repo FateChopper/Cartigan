@@ -1,0 +1,772 @@
+use std::collections::HashMap;
+use std::ffi::{c_char, c_void};
+use std::io::{self, Read};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+use cartigan_core::scan::{Document, ScanError, scan};
+use cartigan_core::systems;
+use cartigan_gl::Renderer;
+use cartigan_ui::app::{LibraryState, Status};
+use cartigan_ui::art::{Image, Request, Source, printed};
+use cartigan_ui::audio::{Sound, render};
+use cartigan_ui::text::Fonts;
+use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
+use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JObjectArray, JString, JValue};
+use jni::sys::{jboolean, jdouble, jfloat, jint, jshortArray, jstring};
+use jni::{JNIEnv, JavaVM};
+use serde_json::json;
+
+use crate::files::Files;
+use crate::tree::{Provider, Tree, Trees, file_path};
+
+/// One per screen, used only on that screen's drawing thread.
+struct Side {
+    painter: Painter,
+    renderer: Option<Renderer>,
+}
+
+struct Core {
+    app: Mutex<App>,
+    sides: [Mutex<Side>; 2],
+    fonts: Fonts,
+    files: Files,
+    /// Requests handed to Java, by key, for when the picture can't be decoded.
+    loading: Mutex<HashMap<String, Request>>,
+    /// Goes up with every scan, so an older scan stops.
+    scan: AtomicU64,
+}
+
+static CORE: OnceLock<Core> = OnceLock::new();
+
+/// Opens a lock even if a thread panicked while it held it.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Runs the body of a function that Java calls. A panic must not cross into Java, because that would
+/// close the Home screen.
+fn guard<T>(otherwise: T, body: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(body)).unwrap_or(otherwise)
+}
+
+fn text(env: &mut JNIEnv, value: &JString) -> String {
+    env.get_string(value).map(Into::into).unwrap_or_default()
+}
+
+fn java(env: &mut JNIEnv, value: &str) -> jstring {
+    env.new_string(value).map_or(std::ptr::null_mut(), |value| value.into_raw())
+}
+
+fn screen(index: jint) -> Screen {
+    if index == 0 { Screen::Upper } else { Screen::Lower }
+}
+
+/// Fonts for scripts that the bundled font doesn't cover, most useful first.
+fn system_font(index: usize) -> Option<Vec<u8>> {
+    const FONTS: [&str; 5] = [
+        "NotoSansCJK-Regular.ttc",
+        "NotoSansSymbols-Regular-Subsetted.ttf",
+        "NotoSansThai-Regular.ttf",
+        "NotoNaskhArabic-Regular.ttf",
+        "Roboto-Regular.ttf",
+    ];
+    FONTS.iter().filter_map(|name| std::fs::read(format!("/system/fonts/{name}")).ok()).nth(index)
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_start(
+    mut env: JNIEnv,
+    _: JClass,
+    root: JString,
+    boot: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        let root = text(&mut env, &root);
+        CORE.get_or_init(|| {
+            let fonts = Fonts::new(Some(Box::new(system_font)));
+            let files = Files::new(&root);
+            let mut app = App::new(files.prefs(), fonts.clone());
+            app.booted(boot.into());
+            if let Some(games) = files.games() {
+                app.set_games(games, now);
+            }
+            let side = || Mutex::new(Side { painter: Painter::new(fonts.clone()), renderer: None });
+            Core {
+                app: Mutex::new(app),
+                sides: [side(), side()],
+                fonts: fonts.clone(),
+                files,
+                loading: Mutex::default(),
+                scan: AtomicU64::new(0),
+            }
+        });
+    })
+}
+
+// Drawing ---------------------------------------------------------------------------------------
+
+#[link(name = "EGL")]
+unsafe extern "C" {
+    fn eglGetProcAddress(name: *const c_char) -> *const c_void;
+}
+
+/// A new context is current. Everything from an older one is gone.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_surfaceCreated(
+    mut env: JNIEnv,
+    _: JClass,
+    index: jint,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let mut side = lock(&core.sides[screen(index) as usize]);
+        side.painter.reset_textures();
+        // SAFETY: GLSurfaceView makes its context current on this thread before calling, and all
+        // later drawing for this screen happens on the same thread.
+        let renderer = unsafe {
+            Renderer::new(glow::Context::from_loader_function_cstr(|name| {
+                eglGetProcAddress(name.as_ptr())
+            }))
+        };
+        match renderer {
+            Ok(renderer) => {
+                side.renderer = Some(renderer);
+                std::ptr::null_mut()
+            }
+            Err(problem) => {
+                side.renderer = None;
+                java(&mut env, &problem)
+            }
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_surfaceChanged(
+    _: JNIEnv,
+    _: JClass,
+    index: jint,
+    width: jint,
+    height: jint,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).resize(screen(index), width as f32, height as f32);
+        }
+    })
+}
+
+/// Draws a frame. Returns the seconds until the next one is needed, or -1 for none.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_draw(
+    _: JNIEnv,
+    _: JClass,
+    index: jint,
+    now: jdouble,
+) -> jdouble {
+    guard(-1.0, || {
+        let Some(core) = CORE.get() else { return -1.0 };
+        let screen = screen(index);
+        let mut side = lock(&core.sides[screen as usize]);
+        let Side { painter, renderer: Some(renderer) } = &mut *side else { return -1.0 };
+        // The shared state is free again before the slower work on the graphics driver.
+        let next = {
+            let mut app = lock(&core.app);
+            app.tick(now);
+            app.draw(screen, painter, now);
+            app.next_frame(screen, now)
+        };
+        if renderer.draw(painter, 0, 0).is_err() {
+            return -1.0;
+        }
+        if painter.take_spoiled() {
+            return 0.0;
+        }
+        next.map_or(-1.0, |time| (time - now).max(0.0))
+    })
+}
+
+/// Tells whether the shared state changed since `seen`, so the other screen can follow.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_revision(_: JNIEnv, _: JClass) -> jni::sys::jlong {
+    guard(0, || CORE.get().map_or(0, |core| lock(&core.app).revision() as jni::sys::jlong))
+}
+
+// Input -----------------------------------------------------------------------------------------
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_button(
+    _: JNIEnv,
+    _: JClass,
+    button: jint,
+    down: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        use Button::*;
+        // The order of the constants in Native.java.
+        const BUTTONS: [Button; 14] =
+            [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select];
+        let (Some(core), Some(button)) = (CORE.get(), BUTTONS.get(button as usize)) else { return };
+        let mut app = lock(&core.app);
+        if down != 0 { app.button(*button, now) } else { app.button_up(*button, now) }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_touch(
+    _: JNIEnv,
+    _: JClass,
+    index: jint,
+    phase: jint,
+    x: jfloat,
+    y: jfloat,
+    now: jdouble,
+) {
+    guard((), || {
+        let touch = match phase {
+            0 => Touch::Down,
+            1 => Touch::Move,
+            2 => Touch::Up,
+            _ => Touch::Cancel,
+        };
+        if let Some(core) = CORE.get() {
+            lock(&core.app).touch(screen(index), touch, x, y, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_stick(
+    _: JNIEnv,
+    _: JClass,
+    x: jfloat,
+    y: jfloat,
+    seconds: jfloat,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).stick(x, y, seconds, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_type(_: JNIEnv, _: JClass, c: jint, now: jdouble) {
+    guard((), || {
+        if let (Some(core), Some(c)) = (CORE.get(), char::from_u32(c as u32)) {
+            lock(&core.app).type_char(c, now);
+        }
+    })
+}
+
+// Life cycle ------------------------------------------------------------------------------------
+
+/// Cartigan is in front again. `pressed` is true when the Home button did it, and `rebuilt` when
+/// Android made a new window.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_front(
+    _: JNIEnv,
+    _: JClass,
+    pressed: jboolean,
+    rebuilt: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let mut app = lock(&core.app);
+        if rebuilt != 0 {
+            app.rebuilt(now);
+        } else if pressed != 0 {
+            app.home(now);
+        } else {
+            app.returned(now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_sleep(
+    _: JNIEnv,
+    _: JClass,
+    asleep: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).sleep(asleep != 0, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_wanted(
+    _: JNIEnv,
+    _: JClass,
+    launch: jint,
+) -> jboolean {
+    guard(0, || CORE.get().is_some_and(|core| lock(&core.app).wanted(launch as u32)).into())
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_started(_: JNIEnv, _: JClass, launch: jint) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).started(launch as u32);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_letGo(_: JNIEnv, _: JClass) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).let_go();
+        }
+    })
+}
+
+/// `problem` is null when the game can start.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_checked(
+    mut env: JNIEnv,
+    _: JClass,
+    launch: jint,
+    problem: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let problem = (!problem.is_null()).then(|| text(&mut env, &problem));
+        if let Some(core) = CORE.get() {
+            lock(&core.app).checked(launch as u32, problem.as_deref(), now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_launchFailed(
+    mut env: JNIEnv,
+    _: JClass,
+    launch: jint,
+    reason: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let reason = text(&mut env, &reason);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).launch_failed(launch as u32, &reason, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_say(
+    mut env: JNIEnv,
+    _: JClass,
+    message: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let message = text(&mut env, &message);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).say(message, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_status(
+    mut env: JNIEnv,
+    _: JClass,
+    clock: JString,
+    battery: jint,
+    charging: jboolean,
+) {
+    guard((), || {
+        let status = Status {
+            clock: text(&mut env, &clock),
+            battery: u8::try_from(battery).ok(),
+            charging: charging != 0,
+        };
+        let Some(core) = CORE.get() else { return };
+        let mut app = lock(&core.app);
+        if app.status != status {
+            app.status = status;
+            app.touch_state();
+        }
+    })
+}
+
+/// `rows` holds package and label in turn.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_setApps(
+    mut env: JNIEnv,
+    _: JClass,
+    rows: JObjectArray,
+) {
+    guard((), || {
+        let rows = strings(&mut env, &rows).unwrap_or_default();
+        let apps = rows.chunks_exact(2);
+        let apps =
+            apps.map(|row| AppEntry { package: row[0].clone(), label: row[1].clone() }).collect();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_apps(apps);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_manualOpened(
+    _: JNIEnv,
+    _: JClass,
+    pages: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).manual_opened(pages.max(0) as usize, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_swapped(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || CORE.get().is_some_and(|core| lock(&core.app).prefs.swap_screens).into())
+}
+
+/// Takes the work that is waiting, as a JSON list, or null if there is none.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let effects = lock(&core.app).take_effects();
+        if effects.is_empty() {
+            return std::ptr::null_mut();
+        }
+        let list: Vec<_> = effects
+        .into_iter()
+        .map(|effect| match effect {
+            Effect::Sound(sound, loudness) => {
+                let index = Sound::ALL.iter().position(|s| *s == sound);
+                json!({"do": "sound", "index": index, "loudness": loudness})
+            }
+            Effect::Haptic(strength) => json!({"do": "haptic", "strength": strength}),
+            Effect::Launch { launch, uri, system, player, both_screens, resume } => json!({
+                "do": "launch", "launch": launch, "uri": uri, "system": system, "player": player,
+                "both": both_screens, "resume": resume, "core": systems::core_file(&system, ""),
+            }),
+            Effect::Check { launch, uri, system, player } => json!({
+                "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
+            }),
+            Effect::ComeForward => json!({"do": "forward"}),
+            Effect::OpenApp(package) => json!({"do": "app", "package": package}),
+            Effect::SavePrefs => json!({"do": "save"}),
+            Effect::PickRomFolder => json!({"do": "pick", "kind": "roms"}),
+            Effect::PickEsDeFolder => json!({"do": "pick", "kind": "esde"}),
+            Effect::Rescan => json!({"do": "scan"}),
+            Effect::ChooseHomeApp => json!({"do": "home"}),
+            Effect::Volume(step) => json!({"do": "volume", "step": step}),
+            Effect::OpenManual(uri) => json!({"do": "manual", "uri": uri}),
+        })
+        .collect();
+        java(&mut env, &json!(list).to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_save(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let json = lock(&core.app).prefs.to_json();
+        core.files.save_prefs(&json).is_ok().into()
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_sound(
+    env: JNIEnv,
+    _: JClass,
+    index: jint,
+) -> jshortArray {
+    guard(std::ptr::null_mut(), || {
+        let samples =
+            Sound::ALL.get(index as usize).map(|sound| render(*sound)).unwrap_or_default();
+        let Ok(array) = env.new_short_array(samples.len() as i32) else {
+            return std::ptr::null_mut();
+        };
+        let _ = env.set_short_array_region(&array, 0, &samples);
+        array.into_raw()
+    })
+}
+
+/// The path of a document in Android's own storage, or null.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_path(
+    mut env: JNIEnv,
+    _: JClass,
+    document: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let document = text(&mut env, &document);
+        file_path(&document).map_or(std::ptr::null_mut(), |path| java(&mut env, &path))
+    })
+}
+
+// Pictures --------------------------------------------------------------------------------------
+
+/// The next picture that Java must decode, as JSON, or null when nothing is waiting. Printed
+/// labels never leave Rust.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_nextPicture(
+    mut env: JNIEnv,
+    _: JClass,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        loop {
+            let Some(request) = lock(&core.app).art.next_request() else {
+                return std::ptr::null_mut();
+            };
+            let (kind, uri, page) = match &request.source {
+                Source::Label { .. } | Source::Back { .. } => {
+                    print(core, request);
+                    continue;
+                }
+                Source::Uri(uri) => ("image", uri.clone(), 0),
+                Source::App(package) => ("app", package.clone(), 0),
+                Source::Page(uri, page) => ("page", uri.clone(), *page),
+            };
+            let (width, height) = request.max;
+            let row = json!({
+                "key": request.key, "kind": kind, "uri": uri, "page": page, "width": width, "height": height,
+            });
+            lock(&core.loading).insert(request.key.clone(), request);
+            return java(&mut env, &row.to_string());
+        }
+    })
+}
+
+fn print(core: &Core, request: Request) {
+    let source = request.fallback.unwrap_or(request.source);
+    let image = printed(&core.fonts, &source, request.max);
+    store(core, request.key, image);
+}
+
+fn store(core: &Core, key: String, image: Option<Image>) {
+    let mut app = lock(&core.app);
+    app.art.put(key, image);
+    app.touch_state();
+}
+
+/// Stores a decoded picture. A missing or wrong one is replaced by the printed label.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_putPicture(
+    mut env: JNIEnv,
+    _: JClass,
+    key: JString,
+    width: jint,
+    height: jint,
+    pixels: JByteArray,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let key = text(&mut env, &key);
+        let Some(request) = lock(&core.loading).remove(&key) else { return };
+        let fits = (1..=request.max.0 as i32).contains(&width)
+            && (1..=request.max.1 as i32).contains(&height);
+        let pixels =
+            if pixels.is_null() || !fits { None } else { env.convert_byte_array(&pixels).ok() };
+        match pixels.and_then(|pixels| Image::new(width as u32, height as u32, pixels)) {
+            Some(image) => store(core, key, Some(image)),
+            None => print(core, request),
+        }
+    })
+}
+
+// Library ---------------------------------------------------------------------------------------
+
+fn strings(env: &mut JNIEnv, array: &JObjectArray) -> jni::errors::Result<Vec<String>> {
+    let count = env.get_array_length(array)?;
+    let mut out = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        // Freed one by one, because a large folder would overflow the table of references.
+        let value = env.get_object_array_element(array, index)?;
+        let value = env.auto_local(JString::from(value));
+        out.push(env.get_string(&value)?.into());
+    }
+    Ok(out)
+}
+
+fn failed(env: &JNIEnv, problem: impl std::fmt::Display) -> io::Error {
+    // A pending Java exception would break every later call.
+    let _ = env.exception_clear();
+    io::Error::other(problem.to_string())
+}
+
+struct JavaFolders {
+    vm: JavaVM,
+    folders: GlobalRef,
+}
+
+impl Provider for JavaFolders {
+    fn list(&self, tree: &str, folder: &str) -> io::Result<Vec<Document>> {
+        let mut env = self.vm.get_env().map_err(io::Error::other)?;
+        let rows = env.with_local_frame(16, |env| {
+            let (tree, folder) = (env.new_string(tree)?, env.new_string(folder)?);
+            let arguments = [JValue::Object(&tree), JValue::Object(&folder)];
+            let signature = "(Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;";
+            let rows = env.call_method(&self.folders, "list", signature, &arguments)?.l()?;
+            if rows.is_null() {
+                return Err(jni::errors::Error::NullPtr("listing"));
+            }
+            strings(env, &JObjectArray::from(rows))
+        });
+        let rows = rows.map_err(|problem| failed(&env, problem))?;
+        let documents = rows.chunks_exact(3);
+        Ok(documents
+            .map(|row| Document {
+                id: row[0].clone(),
+                name: row[1].clone(),
+                is_folder: row[2] == "d",
+            })
+            .collect())
+    }
+
+    fn open(&self, uri: &str) -> io::Result<Box<dyn Read>> {
+        let mut env = self.vm.get_env().map_err(io::Error::other)?;
+        let stream = env.with_local_frame(8, |env| -> jni::errors::Result<GlobalRef> {
+            let uri = env.new_string(uri)?;
+            let signature = "(Ljava/lang/String;)Ljava/io/InputStream;";
+            let stream =
+                env.call_method(&self.folders, "open", signature, &[JValue::Object(&uri)])?.l()?;
+            if stream.is_null() {
+                return Err(jni::errors::Error::NullPtr("stream"));
+            }
+            env.new_global_ref(stream)
+        });
+        let stream = stream.map_err(|problem| failed(&env, problem))?;
+        let vm = env.get_java_vm().map_err(io::Error::other)?;
+        Ok(Box::new(JavaStream { vm, stream }))
+    }
+}
+
+struct JavaStream {
+    vm: JavaVM,
+    stream: GlobalRef,
+}
+
+impl Read for JavaStream {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let mut env = self.vm.get_env().map_err(io::Error::other)?;
+        let want = out.len().min(64 * 1024);
+        let bytes = env.with_local_frame(4, |env| {
+            let block = env.new_byte_array(want as i32)?;
+            let count =
+                env.call_method(&self.stream, "read", "([B)I", &[JValue::Object(&block)])?.i()?;
+            let mut bytes = vec![0i8; count.clamp(0, want as i32) as usize];
+            env.get_byte_array_region(&block, 0, &mut bytes)?;
+            jni::errors::Result::Ok(bytes)
+        });
+        let bytes = bytes.map_err(|problem| failed(&env, problem))?;
+        for (to, from) in out.iter_mut().zip(&bytes) {
+            *to = *from as u8;
+        }
+        Ok(bytes.len())
+    }
+}
+
+impl Drop for JavaStream {
+    fn drop(&mut self) {
+        if let Ok(mut env) = self.vm.get_env() {
+            if env.call_method(&self.stream, "close", "()V", &[]).is_err() {
+                let _ = env.exception_clear();
+            }
+        }
+    }
+}
+
+/// Reads the picked folders. Runs on its own thread. `trees` holds link, document id and name in
+/// turn. The old library stays if anything goes wrong.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_scan(
+    mut env: JNIEnv,
+    _: JClass,
+    folders: JObject,
+    trees: JObjectArray,
+    now: jdouble,
+    date: jni::sys::jlong,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let run = core.scan.fetch_add(1, Ordering::SeqCst) + 1;
+        let rows = strings(&mut env, &trees).unwrap_or_default();
+        let trees: Vec<Tree> = rows
+            .chunks_exact(3)
+            .map(|row| Tree { uri: row[0].clone(), id: row[1].clone(), name: row[2].clone() })
+            .collect();
+        let added: HashMap<String, i64> = {
+            let mut app = lock(&core.app);
+            app.library = LibraryState::Scanning;
+            app.touch_state();
+            app.games().iter().map(|game| (game.id.clone(), game.added_at)).collect()
+        };
+        let (Ok(vm), Ok(folders)) = (env.get_java_vm(), env.new_global_ref(folders)) else {
+            return;
+        };
+        let provider = JavaFolders { vm, folders };
+        let cancelled = || core.scan.load(Ordering::SeqCst) != run;
+        let library = Trees::new(&provider, trees.clone());
+        let result = scan(&library, &core.files.user_systems(), &added, date, &cancelled);
+        if matches!(result, Err(ScanError::Cancelled)) {
+            return;
+        }
+        // A card that isn't ready can list as empty, so an empty result never replaces a library.
+        let empty = matches!(&result, Ok(games) if games.is_empty()) && !added.is_empty();
+        // Slow work comes first, because both screens wait for the lock.
+        let saved =
+            !empty && result.as_ref().is_ok_and(|games| core.files.save_games(games).is_ok());
+        let unreadable = match &result {
+            Err(ScanError::Io(_)) => trees.iter().find(|t| provider.list(&t.uri, &t.id).is_err()),
+            _ => None,
+        };
+        let mut app = lock(&core.app);
+        app.library = LibraryState::Ready;
+        match result {
+            Ok(_) if empty => app.say(
+                "No games in that folder, so your collection stays as it was. Check the card.",
+                now,
+            ),
+            Ok(games) => {
+                let message = match games.len() {
+                    0 => {
+                        "No games found. Pick the folder that holds your system folders.".to_owned()
+                    }
+                    1 => "Found 1 game".to_owned(),
+                    count => format!("Found {count} games"),
+                };
+                app.set_games(games, now);
+                app.say(
+                    if saved { message } else { format!("{message}, but storage is full") },
+                    now,
+                );
+            }
+            Err(ScanError::TooLarge) => {
+                app.say("That library is too large. Pick a smaller folder.", now)
+            }
+            Err(_) => {
+                let folder = unreadable.map_or("whole", |tree| &tree.name);
+                app.say(
+                    format!(
+                        "Couldn't read the {folder} folder, so nothing changed. Check the card, or \
+                     choose the folder again in Settings."
+                    ),
+                    now,
+                )
+            }
+        }
+    })
+}

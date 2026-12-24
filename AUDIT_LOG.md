@@ -1,0 +1,64 @@
+# Audit log
+
+Newest entry last. Times are UTC.
+
+## 2026-12-24, first cycle
+
+### Decisions
+
+- The Rust build lives in `rust/` and installs next to R370 as `dev.thor.cartigan.rust`. Costis's design answers are in `PROJECT_RULES.md`.
+- Java handles windows, permissions and intents. Everything else is Rust.
+- The lower screen is a `Presentation` that can't take focus, as in R370.
+
+### Tools and skills
+
+- Used after reading it: `frontend-design`. It shaped the direction: display case, Barlow type, one bold element.
+- Available but not used: `superdesign`, because it sends designs to an outside service.
+- Not installed: ui-ux-pro-max, design-taste-frontend, web-design-guidelines, accessibility-compliance, accesslint, responsive-design, playwright-skill, impeccable, shared-bug-investigation, multi-reviewer-patterns, code-review-excellence and the Trail of Bits skills. They are not in this environment and none was needed, because Playwright, clippy, cargo-deny and gitleaks cover the gates.
+- No MCP server or hook was added.
+
+### Gates
+
+| Gate | Result |
+| --- | --- |
+| `cargo fmt --check` | Pass |
+| clippy, warnings as errors, on Linux and arm64 Android | Pass |
+| `cargo test --workspace` | 39 passed |
+| Parity with R370, seeds 370 and 24 | 42,000 of 42,000 cases match |
+| Browser, 16 scenes and the live page | Pass |
+| cargo-deny: advisories, licenses, bans, sources | Pass |
+| gitleaks on `rust/` | No leaks |
+| semgrep | **Not run.** Its rules come from semgrep.dev, which this environment's network blocks |
+| osv-scanner | Not run. cargo-deny checks the same Rust advisories |
+
+### Android 13 emulator
+
+A software emulator, 1920 × 1080 with a 1240 × 1080 second display, x86_64. It says nothing about speed on a Thor. A small stand-in app took the place of PPSSPP.
+
+- Both screens drew, and Android accepted Cartigan as the Home app.
+- Picking a ROMs folder found every game. The same folder picked twice gave no duplicates. An ES-DE folder added title, genre and cover.
+- The stand-in received the game and could read the file.
+- Home paused the game and A brought back the same running activity, also after an app update.
+- A game that closed itself went back to the collection.
+- After Cartigan was killed during a game, the game was still inserted with its time.
+
+Not tried: real emulators, a real controller, sound, vibration, a microSD card, DS and 3DS games on both screens, sleep, restarts.
+
+### Accessibility
+
+- Every text color is tested for contrast in all three themes.
+- Reduce motion skips the ritual and the movement. Every action works with buttons and with touch.
+- Open: TalkBack only hears which screen it is on, because Cartigan draws its own interface.
+
+### Sentinel review
+
+Codex is not available here, so a separate Claude reviewer did both rounds. `HANDOFF_REVIEW.md` is ready for a reviewer from another model family.
+
+- Round 1: 1 critical, 5 high, 9 medium, 5 low. All fixed except PDF manuals, which are still read inside the Home process.
+- Round 2: 1 high, 1 medium, 3 low. All fixed. The author retested them, with no third review.
+- The random input test, once extended, found one more: a rescan that dropped the inserted game left an empty console page. Fixed.
+
+### Not done
+
+- `70352423.html` is not in the repository, and the audit of R369 has not started.
+- The two Reddit posts can't be read from here.

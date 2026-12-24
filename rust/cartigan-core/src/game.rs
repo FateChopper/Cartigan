@@ -14,6 +14,13 @@ pub struct Game {
     /// Cover image found next to the game or in an imported media folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adjacent: Option<String>,
+    /// Picture of the cartridge or disc itself, the back of the box, and a scanned manual.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_image: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_cover: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

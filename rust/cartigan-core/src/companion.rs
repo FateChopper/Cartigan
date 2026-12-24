@@ -5,6 +5,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::game::Game;
 use crate::text::{len16, library_relative, stem, trim, truncate16};
@@ -19,6 +22,15 @@ const MAX_DEPTH: usize = 10;
 const MAX_GAMELISTS: usize = 128;
 /// Media folders in order of preference.
 const ART_KINDS: [&str; 4] = ["covers", "miximages", "titlescreens", "screenshots"];
+/// Media folders for the physical collection. They never stand in for a cover.
+const MEDIA_IMAGES: &str = "physicalmedia";
+const BACK_COVERS: &str = "backcovers";
+const MANUALS: &str = "manuals";
+
+static ALTERNATIVE_EMULATOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?s)\A\s*(?:<\?xml.*?\?>)?\s*<alternativeEmulator>.*?</alternativeEmulator>")
+        .expect("valid pattern")
+});
 
 #[derive(Debug)]
 pub struct CompanionIndex {
@@ -66,10 +78,13 @@ struct Row {
 }
 
 fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
-    if text.contains("<!DOCTYPE") || text.contains("<!ENTITY") {
+    // The parser lets an empty prefix pass, so a damaged tag like `<:path>` is refused here.
+    if ["<!DOCTYPE", "<!ENTITY", "<:"].iter().any(|bad| text.contains(bad)) {
         return None;
     }
-    let document = roxmltree::Document::parse(text).ok()?;
+    // ES-DE writes a second root element ahead of the list when a system has its own emulator.
+    let text = ALTERNATIVE_EMULATOR.replace(text, "");
+    let document = roxmltree::Document::parse(&text).ok()?;
     let root = document.root_element();
     if root.tag_name().name() != "gameList" {
         return None;
@@ -164,12 +179,18 @@ impl CompanionIndex {
             return false;
         };
         let image = [".png", ".jpg", ".jpeg", ".webp"].iter().any(|end| key.ends_with(end));
-        if self.art.len() >= MAX_ART || !image {
+        let manual = key.ends_with(".pdf");
+        if self.art.len() >= MAX_ART || !(image || manual) {
             return true;
         }
         let mut parts = rooted[at + MEDIA.len()..].splitn(3, '/');
         if let (Some(system), Some(kind), Some(name)) = (parts.next(), parts.next(), parts.next()) {
-            if ART_KINDS.contains(&kind) {
+            let wanted = if manual {
+                kind == MANUALS
+            } else {
+                ART_KINDS.contains(&kind) || kind == MEDIA_IMAGES || kind == BACK_COVERS
+            };
+            if wanted {
                 self.art
                     .entry(format!("{kind}/{system}/{}", stem(name)))
                     .and_modify(|known| {
@@ -229,11 +250,13 @@ impl CompanionIndex {
         let mut by_path: HashMap<&str, Option<usize>> = HashMap::new();
         for (index, file) in files.iter().enumerate() {
             by_path.entry(file).and_modify(|known| *known = None).or_insert(Some(index));
-            if games[index].adjacent.is_none() {
-                games[index].adjacent = ART_KINDS.iter().find_map(|kind| {
-                    self.art.get(&format!("{kind}/{}", stem(file))).cloned().flatten()
-                });
-            }
+            let find =
+                |kind: &str| self.art.get(&format!("{kind}/{}", stem(file))).cloned().flatten();
+            let game = &mut games[index];
+            game.adjacent = game.adjacent.take().or_else(|| ART_KINDS.iter().find_map(|k| find(k)));
+            game.media_image = find(MEDIA_IMAGES);
+            game.back_cover = find(BACK_COVERS);
+            game.manual = find(MANUALS);
         }
         let find = |path: &str| by_path.get(path).copied().flatten();
 

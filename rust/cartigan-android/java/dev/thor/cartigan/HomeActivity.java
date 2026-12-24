@@ -1,0 +1,441 @@
+package dev.thor.cartigan;
+
+import android.app.Activity;
+import android.app.Presentation;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.hardware.display.DisplayManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.DocumentsContract;
+import android.provider.Settings;
+import android.text.format.DateFormat;
+import android.view.Display;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Home. It owns the main screen's window. The other screen is a window of its own that never takes
+ * the controller, so touching it can't interrupt a game.
+ */
+public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener {
+    private static final int PICK_ROMS = 1, PICK_ES_DE = 2;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    /** On its own, so a slow app list never delays a game. */
+    private final ExecutorService checks = Executors.newSingleThreadExecutor();
+    private Folders folders;
+    private Launcher launcher;
+    private Pictures pictures;
+    private Sounds sounds;
+    private Pad pad;
+    private Presentation second;
+    /** Every view on screen, for both arrangements. Written on the main thread. */
+    private volatile ScreenView[] views = {};
+    private boolean swapped, homePressed, started;
+    /** Another app came in front since the player pressed Play. */
+    private boolean interrupted;
+    private volatile boolean closed;
+    /** A game that uses both screens is running, so the second window stays away. */
+    private boolean yielded;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        Native.start(getFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), Native.now());
+        folders = new Folders(this);
+        launcher = new Launcher(this);
+        pictures = new Pictures(this, this::settled);
+        sounds = new Sounds();
+        pad = new Pad(this::settled);
+        swapped = Native.swapped();
+        arrange();
+        Displays.manager(this).registerDisplayListener(this, main);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        filter.addAction(Intent.ACTION_TIME_TICK);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        status(registerReceiver(clock, filter));
+    }
+
+    @Override protected void onDestroy() {
+        Displays.manager(this).unregisterDisplayListener(this);
+        unregisterReceiver(clock);
+        closeSecond();
+        closed = true;
+        // Whatever was waiting belongs to the next window, but nothing the player changed gets lost.
+        work.execute(Native::save);
+        work.shutdown();
+        checks.shutdown();
+        pictures.close();
+        sounds.close();
+        super.onDestroy();
+    }
+
+    // Screens -----------------------------------------------------------------------------------
+
+    /** Puts the right half of Cartigan on each screen, or both halves on one. */
+    private void arrange() {
+        closeSecond();
+        Display own = getWindowManager().getDefaultDisplay();
+        Display other = yielded ? null : Displays.other(this);
+        int mine = Displays.isLower(own) != swapped ? 1 : 0;
+        ScreenView first = new ScreenView(this, mine, this);
+        if (other != null && openSecond(other, 1 - mine)) {
+            setContentView(first);
+            views = new ScreenView[] {first, (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")};
+        } else if (yielded) {
+            setContentView(first);
+            views = new ScreenView[] {first};
+        } else {
+            LinearLayout both = new LinearLayout(this);
+            both.setBackgroundColor(Color.BLACK);
+            ScreenView upper = mine == 0 ? first : new ScreenView(this, 0, this);
+            ScreenView lower = mine == 1 ? first : new ScreenView(this, 1, this);
+            both.addView(upper, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 3));
+            both.addView(lower, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 2));
+            setContentView(both);
+            views = new ScreenView[] {upper, lower};
+        }
+        immersive(getWindow());
+        Displays.pace(getWindow(), own);
+    }
+
+    private boolean openSecond(Display display, int screen) {
+        Presentation window = new Presentation(this, display);
+        window.setCancelable(false);
+        ScreenView view = new ScreenView(window.getContext(), screen, this);
+        view.setTag("second");
+        window.setContentView(view);
+        window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        try {
+            window.show();
+        } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException | SecurityException refused) {
+            return false;
+        }
+        immersive(window.getWindow());
+        Displays.pace(window.getWindow(), display);
+        second = window;
+        return true;
+    }
+
+    private void closeSecond() {
+        if (second != null) second.dismiss();
+        second = null;
+    }
+
+    private static void immersive(Window window) {
+        window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override public void onDisplayAdded(int id) { rearrange(); }
+    @Override public void onDisplayRemoved(int id) { rearrange(); }
+    @Override public void onDisplayChanged(int id) { rearrange(); }
+
+    /** Only acts when a screen really came or went. Android reports every brightness step too. */
+    private void rearrange() {
+        if (yielded || isFinishing()) return;
+        // A sleeping screen is still there. Building everything again would only make waking slow.
+        if (second != null && second.isShowing() && Displays.attached(this, second.getDisplay())) return;
+        Display other = Displays.other(this);
+        boolean same = other == null ? second == null
+                : second != null && second.isShowing() && second.getDisplay().getDisplayId() == other.getDisplayId();
+        if (!same) arrange();
+    }
+
+    @Override public void settled(ScreenView from) {
+        if (closed) return;
+        pictures.kick();
+        settled();
+    }
+
+    /** Lets every screen follow the shared state and starts whatever work it asked for. */
+    private void settled() {
+        if (closed) return;
+        long revision = Native.revision();
+        for (ScreenView view : views) view.follow(revision);
+        String effects = Native.effects();
+        if (effects != null) main.post(() -> run(effects));
+    }
+
+    // Life cycle --------------------------------------------------------------------------------
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        homePressed = Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
+        if (yielded) {
+            yielded = false;
+            arrange();
+        }
+        for (ScreenView view : views) view.onResume();
+        Native.front(homePressed, !started, Native.now());
+        started = true;
+        homePressed = false;
+        settled();
+        work.execute(this::readApps);
+    }
+
+    @Override protected void onPause() {
+        interrupted = true;
+        pad.release();
+        // The second window keeps drawing. It is the Now Playing panel during a game.
+        for (ScreenView view : views) if (second == null || view.getContext() == this) view.onPause();
+        super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) immersive(getWindow());
+        else pad.release();
+    }
+
+    /** Home is where Back ends. */
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {}
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        return pad.key(event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        return pad.motion(event) || super.dispatchGenericMotionEvent(event);
+    }
+
+    // Status ------------------------------------------------------------------------------------
+
+    private int battery = -1;
+    private boolean charging;
+    private final BroadcastReceiver clock = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { status(intent); }
+    };
+
+    private void status(Intent intent) {
+        if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) Native.sleep(true, Native.now());
+        if (intent != null && Intent.ACTION_SCREEN_ON.equals(intent.getAction())) Native.sleep(false, Native.now());
+        if (intent != null && Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
+            int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            battery = level < 0 || scale <= 0 ? -1 : level * 100 / scale;
+            charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+        }
+        Native.status(DateFormat.getTimeFormat(this).format(new Date()), battery, charging);
+        settled();
+    }
+
+    private void readApps() {
+        PackageManager packages = getPackageManager();
+        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (ResolveInfo row : packages.queryIntentActivities(query, 0)) {
+            if (row.activityInfo.packageName.equals(getPackageName())) continue;
+            labels.putIfAbsent(row.activityInfo.packageName, row.loadLabel(packages).toString());
+        }
+        List<Map.Entry<String, String>> sorted = new ArrayList<>(labels.entrySet());
+        Collator order = Collator.getInstance();
+        sorted.sort((a, b) -> order.compare(a.getValue(), b.getValue()));
+        List<String> rows = new ArrayList<>();
+        for (Map.Entry<String, String> row : sorted) {
+            rows.add(row.getKey());
+            rows.add(row.getValue());
+        }
+        Native.setApps(rows.toArray(new String[0]));
+        settled();
+    }
+
+    // Work for Rust -----------------------------------------------------------------------------
+
+    private void run(String effects) {
+        if (isDestroyed()) return;
+        try {
+            JSONArray list = new JSONArray(effects);
+            for (int i = 0; i < list.length(); i++) run(list.getJSONObject(i));
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private void run(JSONObject effect) throws JSONException {
+        switch (effect.getString("do")) {
+            case "sound" -> sounds.play(effect.getInt("index"), (float) effect.getDouble("loudness"));
+            case "haptic" -> vibrate(effect.getDouble("strength"));
+            case "save" -> work.execute(this::save);
+            case "check" -> {
+                interrupted = false;
+                checks.execute(() -> check(effect));
+            }
+            case "launch" -> launch(effect);
+            case "forward" -> startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            case "app" -> openApp(effect.getString("package"));
+            case "pick" -> pick(effect.getString("kind"));
+            case "scan" -> scan();
+            case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
+            case "volume" -> getSystemService(AudioManager.class)
+                    .adjustStreamVolume(AudioManager.STREAM_MUSIC, effect.getInt("step"), 0);
+            case "manual" -> work.execute(() -> {
+                Native.manualOpened(pictures.pages(effect.optString("uri")), Native.now());
+                settled();
+            });
+            default -> { }
+        }
+    }
+
+    private void save() {
+        if (!Native.save()) {
+            Native.say("Your changes couldn't be saved. Free up some storage.", Native.now());
+            settled();
+        }
+        main.post(() -> {
+            if (swapped != Native.swapped() && !isDestroyed()) {
+                swapped = !swapped;
+                arrange();
+            }
+        });
+    }
+
+    private void vibrate(double strength) {
+        Vibrator motor = getSystemService(Vibrator.class);
+        if (motor == null || !motor.hasVibrator()) return;
+        int force = motor.hasAmplitudeControl() ? (int) (60 + 195 * strength) : VibrationEffect.DEFAULT_AMPLITUDE;
+        motor.vibrate(VibrationEffect.createOneShot((long) (12 + 16 * strength), force));
+    }
+
+    private static String player(JSONObject effect) {
+        return effect.isNull("player") ? null : effect.optString("player");
+    }
+
+    /** Runs while the case opens, so a problem shows before the screens change. */
+    private void check(JSONObject effect) {
+        String player = player(effect), system = effect.optString("system"), problem = null;
+        if (player == null || !launcher.installed(player)) {
+            problem = "No emulator for " + system + " is installed. Pick one in Settings.";
+        } else if (!folders.exists(effect.optString("uri"))) {
+            problem = "This game's file is missing. Check the card, or scan again in Settings.";
+        }
+        Native.checked(effect.optInt("launch"), problem, Native.now());
+        settled();
+    }
+
+    private void launch(JSONObject effect) throws JSONException {
+        int launch = effect.getInt("launch");
+        if (!Native.wanted(launch)) return;
+        if (interrupted && !effect.getBoolean("resume")) {
+            Native.launchFailed(launch, "Another app came in front, so the game didn't start.", Native.now());
+            settled();
+            return;
+        }
+        if (effect.getBoolean("both")) {
+            yielded = true;
+            ScreenView[] all = views;
+            closeSecond();
+            views = new ScreenView[] {all[0]};
+        }
+        String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
+                effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), upperDisplay());
+        if (problem == null) {
+            Native.started(launch);
+            return;
+        }
+        if (yielded) {
+            yielded = false;
+            arrange();
+        }
+        Native.launchFailed(launch, problem, Native.now());
+        settled();
+    }
+
+    /** Games open on the large screen, wherever Home itself is. */
+    private int upperDisplay() {
+        Display own = getWindowManager().getDefaultDisplay();
+        Display other = Displays.other(this);
+        return (Displays.isLower(own) && other != null ? other : own).getDisplayId();
+    }
+
+    private void openApp(String name) {
+        if (launcher.open(name, upperDisplay())) return;
+        Native.say("That app isn't available any more.", Native.now());
+        work.execute(this::readApps);
+        settled();
+    }
+
+    private void open(Intent intent, int request) {
+        try {
+            if (request == 0) startActivity(intent);
+            else startActivityForResult(intent, request);
+        } catch (RuntimeException unavailable) {
+            Native.say("This device has no screen for that.", Native.now());
+            settled();
+        }
+    }
+
+    private void pick(String kind) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        Uri current = folders.chosen(kind);
+        if (current != null) {
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUriUsingTree(current, DocumentsContract.getTreeDocumentId(current)));
+        }
+        open(intent, kind.equals(Folders.ROMS) ? PICK_ROMS : PICK_ES_DE);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            folders.choose(request == PICK_ROMS ? Folders.ROMS : Folders.ES_DE, data.getData());
+        } catch (SecurityException refused) {
+            Native.say("Android didn't allow access to that folder. Pick another one.", Native.now());
+            settled();
+            return;
+        }
+        scan();
+    }
+
+    private void scan() {
+        if (folders.chosen(Folders.ROMS) == null) {
+            Native.say("Now choose your ROMs folder.", Native.now());
+            settled();
+            return;
+        }
+        new Thread(() -> {
+            Native.scan(folders, folders.trees(), Native.now(), System.currentTimeMillis());
+            settled();
+        }, "scan").start();
+        settled();
+    }
+}

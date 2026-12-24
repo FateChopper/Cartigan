@@ -1,0 +1,145 @@
+package dev.thor.cartigan;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ImageDecoder;
+import android.graphics.drawable.Drawable;
+import android.graphics.pdf.PdfRenderer;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.util.Size;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Decodes the pictures that Rust asks for, on two background threads. */
+final class Pictures {
+    private static final int THREADS = 2;
+    private final Context context;
+    private final Runnable changed;
+    private final AtomicInteger working = new AtomicInteger();
+    private final ExecutorService threads = Executors.newFixedThreadPool(THREADS, task -> {
+        Thread thread = new Thread(task, "pictures");
+        thread.setPriority(Thread.MIN_PRIORITY + 1);
+        return thread;
+    });
+
+    Pictures(Context context, Runnable changed) {
+        this.context = context.getApplicationContext();
+        this.changed = changed;
+    }
+
+    /** Call after every frame, because drawing is what asks for pictures. */
+    void kick() {
+        while (true) {
+            int count = working.get();
+            if (count >= THREADS) return;
+            if (working.compareAndSet(count, count + 1)) break;
+        }
+        if (threads.isShutdown()) return;
+        threads.execute(() -> {
+            boolean any = false;
+            try {
+                for (String row; !threads.isShutdown() && (row = Native.nextPicture()) != null; any = true) {
+                    load(row);
+                    changed.run();
+                }
+            } finally {
+                working.decrementAndGet();
+            }
+            if (any) changed.run();
+        });
+    }
+
+    /** Call on the main thread, like the last {@link #kick}. A picture that is being read is finished. */
+    void close() { threads.shutdown(); }
+
+    private void load(String row) {
+        String key = "";
+        try {
+            JSONObject request = new JSONObject(row);
+            key = request.getString("key");
+            int width = request.getInt("width"), height = request.getInt("height");
+            String uri = request.getString("uri");
+            Bitmap picture = switch (request.getString("kind")) {
+                case "app" -> icon(uri, width);
+                case "page" -> page(Uri.parse(uri), request.getInt("page"), width, height);
+                default -> image(Uri.parse(uri), width, height);
+            };
+            int w = picture.getWidth(), h = picture.getHeight();
+            int[] colors = new int[w * h];
+            picture.getPixels(colors, 0, w, 0, 0, w, h);
+            picture.recycle();
+            byte[] pixels = new byte[colors.length * 4];
+            for (int i = 0, at = 0; i < colors.length; i++) {
+                int color = colors[i];
+                pixels[at++] = (byte) (color >> 16);
+                pixels[at++] = (byte) (color >> 8);
+                pixels[at++] = (byte) color;
+                pixels[at++] = (byte) (color >>> 24);
+            }
+            Native.putPicture(key, w, h, pixels);
+        } catch (IOException | JSONException | RuntimeException | OutOfMemoryError unreadable) {
+            Native.putPicture(key, 0, 0, null);
+        }
+    }
+
+    /** The largest size with the same shape that fits. Never enlarges. */
+    private static Size fit(int w, int h, int maxWidth, int maxHeight) {
+        double scale = Math.min(1, Math.min((double) maxWidth / w, (double) maxHeight / h));
+        return new Size(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
+    }
+
+    private Bitmap image(Uri uri, int width, int height) throws IOException {
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.getContentResolver(), uri),
+                (decoder, info, source) -> {
+                    Size size = fit(info.getSize().getWidth(), info.getSize().getHeight(), width, height);
+                    decoder.setTargetSize(size.getWidth(), size.getHeight());
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+    }
+
+    private Bitmap icon(String name, int side) throws IOException {
+        try {
+            Drawable icon = context.getPackageManager().getApplicationIcon(name);
+            Bitmap picture = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+            icon.setBounds(0, 0, side, side);
+            icon.draw(new Canvas(picture));
+            return picture;
+        } catch (android.content.pm.PackageManager.NameNotFoundException gone) {
+            throw new IOException(gone);
+        }
+    }
+
+    private Bitmap page(Uri uri, int number, int width, int height) throws IOException {
+        try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            if (file == null) throw new IOException("No file");
+            try (PdfRenderer manual = new PdfRenderer(file); PdfRenderer.Page page = manual.openPage(number)) {
+                // Pages have no pixel size of their own, so they fill the space.
+                double scale = Math.min((double) width / page.getWidth(), (double) height / page.getHeight());
+                Bitmap picture = Bitmap.createBitmap(Math.max(1, (int) (page.getWidth() * scale)),
+                        Math.max(1, (int) (page.getHeight() * scale)), Bitmap.Config.ARGB_8888);
+                picture.eraseColor(Color.WHITE);
+                page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                return picture;
+            }
+        }
+    }
+
+    /** Number of pages, or 0 if the manual can't be opened. */
+    int pages(String uri) {
+        try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(Uri.parse(uri), "r")) {
+            if (file == null) return 0;
+            try (PdfRenderer manual = new PdfRenderer(file)) {
+                return manual.getPageCount();
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return 0;
+        }
+    }
+}
