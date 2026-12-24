@@ -85,4 +85,5 @@ Costis saw artifacts on the folder on the upper screen, at the top, while it mov
 - Two small changes to the look: the corners are round instead of cut, and the shine along the front's upper edge fades out where R370 cut it off.
 - Checked in the browser at 1920 x 1080: swaying, changing folders, opening and closing, all five kinds of game, and the back of a disc.
 - Sentinel review: 1 medium and 2 low findings, all fixed. The author retested them.
+- Software Android 13: updates over the older build and keeps its data. The box and a cartridge look right there.
 - Not tried on a Thor.
