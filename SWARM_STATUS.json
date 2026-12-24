@@ -3,25 +3,48 @@
   "os": "Linux (cloud container)",
   "active_profile": "systems-rust-android",
   "orchestrator": "Natalie",
-  "core_plugins_verified": ["frontend-design", "superpowers"],
+  "core_plugins_verified": [
+    "frontend-design",
+    "superpowers"
+  ],
   "stack_plugins_enabled": [],
   "active_agents": [
-    { "agent_id": "natalie", "role": "Orchestrator and builder", "domain": "rust/", "status": "active", "last_task": "First early build" },
-    { "agent_id": "abf4a6aa662cc57c0", "role": "Sentinel", "domain": "review", "status": "retired", "last_task": "Second review of the first early build. Agents can't be resumed in this environment." }
+    {
+      "agent_id": "natalie",
+      "role": "Orchestrator and builder",
+      "domain": "rust/",
+      "status": "active",
+      "last_task": "R370's look in Rust, build 0.2.0"
+    },
+    {
+      "agent_id": "a30404eb97f3feb81",
+      "role": "Sentinel",
+      "domain": "review",
+      "status": "retired",
+      "last_task": "Review of the change to R370's look"
+    }
   ],
-  "sentinel_session_id": "abf4a6aa662cc57c0",
-  "phase": "Early build 0.1.0 ready for a first try on the Thor",
+  "sentinel_session_id": "a30404eb97f3feb81",
+  "phase": "Build 0.2.0 with R370's look",
   "open_blockers": [
     "Needs a try on the Thor with the real emulators",
     "Reddit posts can't be read from here",
     "semgrep rules are blocked by the network settings"
   ],
   "verification_gates": {
-    "format": "pass", "lint": "pass", "tests": "pass", "parity": "pass", "browser": "pass",
-    "android_emulator": "pass", "cargo_deny": "pass", "gitleaks": "pass", "semgrep": "not run",
-    "sentinel": "all but one low finding fixed", "thor": "not run"
+    "format": "pass",
+    "lint": "pass",
+    "tests": "pass",
+    "parity": "unchanged since 0.1.0",
+    "browser": "pass",
+    "android_emulator": "pass",
+    "cargo_deny": "pass",
+    "gitleaks": "pass",
+    "semgrep": "not run",
+    "sentinel": "no critical, 3 high, 5 medium, 7 low, all fixed",
+    "thor": "not run"
   },
-  "last_run": "2026-12-24T07:06:00Z",
+  "last_run": "2026-12-24T16:16:00Z",
   "next_scheduled_run": "2026-12-25T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

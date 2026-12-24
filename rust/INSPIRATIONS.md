@@ -10,23 +10,23 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 
 | Source | Idea | Cartigan's version | State |
 | --- | --- | --- | --- |
-| Nintendo 3DS | Touch below, look above | The collection is below, the game itself is above | In |
-| Nintendo 3DS | The top screen shows a 3D logo | The 3D case and cartridge under a spotlight | In |
+| Nintendo 3DS | Touch below, look above | Folders and games below, the box or the game itself above, as in R370 | In |
+| Nintendo 3DS | The top screen shows a 3D logo | The 3D box and cartridge above the waves | In |
 | Nintendo 3DS | One to six rows, resized in one step | 3 to 6 per row in Settings, selection kept | In |
 | Nintendo 3DS | Resize without opening a menu | A button shortcut and a pinch | Next |
 | Nintendo 3DS | Home pauses the game | The cartridge stays in the console | In |
 | Nintendo 3DS | Game Notes, Activity Log, folders, badges | Notes per game, a play ledger, storage cases, stickers | Next |
 | Cocoon | A resumes, X closes | A resumes, holding A ejects | In |
 | Cocoon | Play time to the second, paused outside the game | The same, and it survives Android closing Cartigan | In |
-| Cocoon | Artwork grows across both screens | The cartridge travels from the lower screen up into the console | Next |
+| Cocoon | Artwork grows across both screens | The cartridge travels from the upper screen down into the slot at the hinge | Next |
 | Cocoon | About 400 MB in use, 250 MB during a game | Numbers to beat, measured on a Thor | Next |
 | Cocoon | Drag-and-resize grid | The same, with undo and a lock | Later |
-| iiSU | A curated home, not a dump of games | Recent games, then favorites, open first | In |
+| iiSU | A curated home, not a dump of games | Favorites and recent games are folders of their own, right after all games | In |
 | iiSU | Sound and nostalgia | Cartridge, case and disc sounds, no music | In |
-| iiSU | Grid, XMB and carousel | Tray and spines now, one large row and foam case later | Next |
+| iiSU | Grid, XMB and carousel | Folders and a grid now. R370's other layouts come back next | Next |
 | iiSU | Scheduled backups | A backup before every update, one press to restore | Next |
 | Tandem | One job per screen, X swaps | One job per screen, swap in Settings | In |
-| Tandem | Quick panel, volume for both screens | Volume on the Now Playing panel now, the full panel later | Next |
+| Tandem | Quick panel, volume for both screens | Quick controls in the bar, volume there and on the Now Playing panel | In |
 | Tandem | Frame rate and judder monitor | Missed frames per screen, less 3D detail when needed | Next |
 | Tandem | Press swaps, hold darkens | The Dim button, and it dims by itself | In |
 | Tandem | Systems in an editable file | Launch rules and systems as data, mistakes explained | Next |
@@ -39,7 +39,7 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | slot. | Insert, hold to eject, make your own label | In. Labels print themselves, and a label editor comes next |
 | Socket | A different insert for each console | Cartridge and disc now, a console for each system next |
 | Boxshelf | Open the case, read the manual | In |
-| Boxshelf, Jump | Museum, shelf, tower and foam case views | Spines now, the rest next |
+| Boxshelf, Jump | Museum, shelf, tower and foam case views | Later, if they fit the look |
 | Jump | Several folders per console, duplicates merged | Later |
 | ZNeko | Color, transparency and glitter per cartridge | Seven colors now, clear and glitter next |
 | ZNeko | Multi-disc sets | Playlists group their discs, showing every disc comes next |
@@ -61,10 +61,10 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | Source | Idea | State |
 | --- | --- | --- |
 | DSi | One friendly row | Later |
-| Wii, Wii U | Recent games first on wake | Recent games are first. In |
+| Wii, Wii U | Recent games first on wake | A folder for recent games. In |
 | Switch, Switch 2 | Almost no menu, crisp clicks | In |
-| PS5 | Artwork sets the mood | The lamps take the color of the cover. In |
-| PS3, PSP | Everything two moves away | L1 and R1 change group. In. L2 and R2 by letter next |
+| PS5 | Artwork sets the mood | Later |
+| PS3, PSP | Everything two moves away | L1 and R1 change folder. In. L2 and R2 by letter next |
 | Xbox | Quick Resume | One game at a time now, several next |
 | SteamOS | Settings saved per game | Later |
 | Playnite Fullscreen | Playing, finished and someday | Later |

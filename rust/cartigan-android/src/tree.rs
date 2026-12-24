@@ -22,6 +22,13 @@ pub struct Tree {
     pub name: String,
 }
 
+impl Tree {
+    /// Whether a document was found in this folder.
+    pub fn holds(&self, uri: &str) -> bool {
+        uri.strip_prefix(&self.uri).is_some_and(|rest| rest.starts_with("/document/"))
+    }
+}
+
 /// Document id of the folder above all picked folders. No provider uses an empty id.
 const TOP: &str = "";
 
@@ -59,7 +66,13 @@ impl Library for Trees<'_> {
                 .enumerate()
                 .map(|(index, tree)| {
                     owner.insert(tree.id.clone(), index);
-                    Document { id: tree.id.clone(), name: tree.name.clone(), is_folder: true }
+                    // Two folders are often both called ROMs. A made-up folder around the second
+                    // keeps their gamelists apart.
+                    let name = tree.name.to_lowercase();
+                    let taken = self.trees[..index].iter().any(|t| t.name.to_lowercase() == name);
+                    let name = &tree.name;
+                    let name = if taken { format!("{}/{name}", index + 1) } else { name.clone() };
+                    Document { id: tree.id.clone(), name, is_folder: true }
                 })
                 .collect());
         }
@@ -170,6 +183,43 @@ mod tests {
                  primary%3AES-DE%2Fdownloaded_media%2Fsnes%2Fcovers%2FMoss%20%26%20Marble.png"
             )
         );
+    }
+
+    /// Two folders with the same name, each with a game and a gamelist.
+    struct Twins;
+
+    impl Provider for Twins {
+        fn list(&self, _: &str, folder: &str) -> io::Result<Vec<Document>> {
+            let mark = if folder.starts_with("primary") { "One" } else { "Two" };
+            let entries: Vec<(String, bool)> = if folder.ends_with("/snes") {
+                vec![(format!("{mark}.sfc"), false), ("gamelist.xml".into(), false)]
+            } else {
+                vec![("snes".into(), true)]
+            };
+            let id = |name: &str| format!("{folder}/{name}");
+            let document =
+                |(name, is_folder): (String, bool)| Document { id: id(&name), name, is_folder };
+            Ok(entries.into_iter().map(document).collect())
+        }
+        fn open(&self, uri: &str) -> io::Result<Box<dyn Read>> {
+            let mark = if uri.contains("primary") { "One" } else { "Two" };
+            let row = format!("<game><path>./{mark}.sfc</path><name>Title {mark}</name></game>");
+            Ok(Box::new(io::Cursor::new(format!("<gameList>{row}</gameList>"))))
+        }
+    }
+
+    #[test]
+    fn folders_with_the_same_name_keep_their_own_titles() {
+        let tree = |id: &str| Tree {
+            uri: format!("content://a/tree/{}", encode(id)),
+            id: id.into(),
+            name: "ROMs".into(),
+        };
+        let library = Trees::new(&Twins, vec![tree("primary:ROMs"), tree("1234-ABCD:ROMs")]);
+        let games = scan(&library, &UserSystems::default(), &HashMap::new(), 7, &|| false).unwrap();
+        let mut titles: Vec<_> = games.iter().map(|g| g.library_title.as_deref()).collect();
+        titles.sort();
+        assert_eq!(titles, [Some("Title One"), Some("Title Two")]);
     }
 
     #[test]

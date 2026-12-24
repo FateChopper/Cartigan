@@ -15,8 +15,8 @@
   button:focus-visible, canvas:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 </style>
 <main>
-  <canvas id="upper" width="1920" height="1080" tabindex="0" aria-label="Upper screen: the selected game in its display case"></canvas>
-  <canvas id="lower" width="1240" height="1080" tabindex="0" aria-label="Lower screen: your collection"></canvas>
+  <canvas id="upper" width="1920" height="1080" tabindex="0" aria-label="Upper screen: the chosen folder or game"></canvas>
+  <canvas id="lower" width="1240" height="1080" tabindex="0" aria-label="Lower screen: your folders"></canvas>
   <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2. You can also use a controller, touch or a mouse. The games are made up.</p>
   <button id="home">Home button</button>
 </main>
@@ -25,6 +25,9 @@
   const params = new URLSearchParams(location.search);
   const upper = document.getElementById('upper'), lower = document.getElementById('lower');
   const test = params.has('test');
+  // ?scale=2 draws 3840 × 2160 and 2480 × 2160, for a video.
+  const scale = Math.min(Math.max(Number(params.get('scale')) || 1, 0.5), 2);
+  for (const canvas of [upper, lower]) { canvas.width *= scale; canvas.height *= scale; }
   let clock = 0;
   const now = () => test ? clock : performance.now() / 1000;
   await init();
@@ -52,7 +55,9 @@
   const wake = () => { audio ??= new AudioContext(); };
 
   function status() {
-    app.status(test ? '9:41' : new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 82);
+    const date = new Date();
+    app.status(test ? '3:13 PM' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      test ? 'Thu, Dec 24' : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), 86);
   }
   status();
   if (!test) setInterval(status, 20000);

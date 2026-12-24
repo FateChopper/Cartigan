@@ -1,21 +1,23 @@
 # Cartigan in Rust
 
-A new Cartigan for the AYN Thor, written from scratch in Rust. The top screen is a dark display case with the selected game under two lamps. The lower screen is your collection as cartridges and discs. It installs next to R370 under its own name, `dev.thor.cartigan.rust`.
+Cartigan for the AYN Thor, rewritten in Rust with the look of R370. The top screen shows a box of games or the selected cartridge above moving waves. The lower screen has the folders, the games in them, and the bar. It installs next to R370 under its own name, `dev.thor.cartigan.rust`.
 
 This is an early build. It has been tested by automated tests, in a browser, and on an Android 13 emulator with a second display and a stand-in for the game emulator. It has **not** been tested on a Thor or with a real game emulator yet. [CHECKLIST.md](CHECKLIST.md) lists what is done, and [INSPIRATIONS.md](INSPIRATIONS.md) lists where every idea comes from.
 
 ## Controls
 
-| Button | In the collection | With a game taken out | With a paused game |
-| --- | --- | --- | --- |
-| A | Play | Use the selected tool | Resume, hold to eject |
-| B | Back to the first page | Put it back | Browse |
-| X | Favorite | Favorite | |
-| Y | Take the game out | Open or close the case | |
-| L1, R1 | Previous or next group | Turn it | |
-| L2, R2 | Previous or next favorite, or a page at a time | Change its color | |
-| Start | Settings | Play | |
-| Select | Apps | | |
+| Button | Folders | In a folder | With a game in hand | With a paused game |
+| --- | --- | --- | --- | --- |
+| A | Open | Play | Use the selected tool | Resume, hold to eject |
+| B | Back to all games | Close the folder | Put it back | Browse |
+| X | Color and place | Favorite | Favorite | |
+| Y | Search | Take the game in hand | Turn it over | |
+| L1, R1 | A page at a time | Previous or next folder | Turn it | |
+| L2, R2 | | Jump through the list | Change its color | |
+| Start | Settings | Settings | Play | |
+| Select | Apps | Apps | | |
+
+Down from the last row reaches the bar. A game in hand also has shelves and notes. Notes and the manual open during a game too, on the lower screen by touch, while the game keeps the controller.
 
 The right stick or a finger also turns a game you took out. Any button skips the insert.
 
@@ -43,4 +45,6 @@ cartigan-android/build.sh    # target/apk, see the notes at the top of the scrip
 
 `parity/run.py` compares the library code with the original Java from R370 on thousands of generated files.
 
-The bundled font is Barlow, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).
+`cartigan-ui/skin` holds pictures of R370's own parts. `skin/run.js` makes them again from an R370 checkout.
+
+The bundled font is Nunito, the one R370 uses, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).

@@ -43,6 +43,11 @@ impl Files {
         self.write("prefs.json", json.as_bytes())
     }
 
+    /// Keeps the choices that a backup is about to replace.
+    pub fn keep_replaced(&self, json: &str) -> io::Result<()> {
+        self.write("prefs.replaced.json", json.as_bytes())
+    }
+
     pub fn games(&self) -> Option<Vec<Game>> {
         self.read("library.json", |text| serde_json::from_str(text).ok())
     }

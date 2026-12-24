@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use cartigan_core::scan::{Document, ScanError, scan};
 use cartigan_core::systems;
 use cartigan_gl::Renderer;
-use cartigan_ui::app::{LibraryState, Status};
+use cartigan_ui::app::{Any, LibraryState, Status};
 use cartigan_ui::art::{Image, Request, Source, printed};
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::text::Fonts;
@@ -330,6 +330,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_letGo(_: JNIEnv, _: JClass) {
     })
 }
 
+/// Another app is in front on this screen.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_behind(_: JNIEnv, _: JClass) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).behind();
+        }
+    })
+}
+
 /// `problem` is null when the game can start.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_checked(
@@ -383,12 +393,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
     mut env: JNIEnv,
     _: JClass,
     clock: JString,
+    date: JString,
     battery: jint,
     charging: jboolean,
 ) {
     guard((), || {
         let status = Status {
             clock: text(&mut env, &clock),
+            date: text(&mut env, &date),
             battery: u8::try_from(battery).ok(),
             charging: charging != 0,
         };
@@ -401,20 +413,23 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
     })
 }
 
-/// `rows` holds package and label in turn.
+/// `rows` holds package, label, and "media" or nothing in turn.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_setApps(
     mut env: JNIEnv,
     _: JClass,
     rows: JObjectArray,
+    now: jdouble,
 ) {
     guard((), || {
         let rows = strings(&mut env, &rows).unwrap_or_default();
-        let apps = rows.chunks_exact(2);
-        let apps =
-            apps.map(|row| AppEntry { package: row[0].clone(), label: row[1].clone() }).collect();
+        let apps = rows.chunks_exact(3).map(|row| AppEntry {
+            package: row[0].clone(),
+            label: row[1].clone(),
+            media: row[2] == "media",
+        });
         if let Some(core) = CORE.get() {
-            lock(&core.app).set_apps(apps);
+            lock(&core.app).set_apps(apps.collect(), now);
         }
     })
 }
@@ -464,9 +479,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             }),
             Effect::ComeForward => json!({"do": "forward"}),
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
+            Effect::OpenAny(any) => {
+                let kind = match any {
+                    Any::Music => "music",
+                    Any::Browser => "browser",
+                    Any::Achievements => "achievements",
+                    Any::DeviceSettings => "settings",
+                };
+                json!({"do": "any", "kind": kind})
+            }
             Effect::SavePrefs => json!({"do": "save"}),
             Effect::PickRomFolder => json!({"do": "pick", "kind": "roms"}),
             Effect::PickEsDeFolder => json!({"do": "pick", "kind": "esde"}),
+            Effect::AddRomFolder => json!({"do": "pick", "kind": "more"}),
+            Effect::Backup => json!({"do": "backup"}),
+            Effect::Restore => json!({"do": "restore"}),
             Effect::Rescan => json!({"do": "scan"}),
             Effect::ChooseHomeApp => json!({"do": "home"}),
             Effect::Volume(step) => json!({"do": "volume", "step": step}),
@@ -483,6 +510,53 @@ extern "system" fn Java_dev_thor_cartigan_Native_save(_: JNIEnv, _: JClass) -> j
         let Some(core) = CORE.get() else { return 0 };
         let json = lock(&core.app).prefs.to_json();
         core.files.save_prefs(&json).is_ok().into()
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_backup(mut env: JNIEnv, _: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let backup = lock(&core.app).backup();
+        java(&mut env, &backup)
+    })
+}
+
+/// Brings back a backup and keeps what it replaces in a file beside the preferences.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_restore(
+    mut env: JNIEnv,
+    _: JClass,
+    backup: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let backup = text(&mut env, &backup);
+        let Some(core) = CORE.get() else { return };
+        let before = lock(&core.app).prefs.to_json();
+        if App::read_backup(&backup).is_some() && core.files.keep_replaced(&before).is_err() {
+            lock(&core.app).say("Storage is full, so nothing changed.", now);
+            return;
+        }
+        lock(&core.app).restore(&backup, now);
+    })
+}
+
+/// The names of the chosen folders, for Settings.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_folders(
+    mut env: JNIEnv,
+    _: JClass,
+    roms: JObjectArray,
+    es_de: JObjectArray,
+) {
+    guard((), || {
+        let names = [&roms, &es_de].map(|rows| strings(&mut env, rows).unwrap_or_default());
+        if let Some(core) = CORE.get() {
+            let mut app = lock(&core.app);
+            app.folders = names;
+            app.touch_state();
+        }
     })
 }
 
@@ -690,7 +764,8 @@ impl Drop for JavaStream {
 }
 
 /// Reads the picked folders. Runs on its own thread. `trees` holds link, document id and name in
-/// turn. The old library stays if anything goes wrong.
+/// turn. The old library stays if anything goes wrong. Returns whether it was replaced, or that a newer
+/// scan took over.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_scan(
     mut env: JNIEnv,
@@ -699,33 +774,47 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
     trees: JObjectArray,
     now: jdouble,
     date: jni::sys::jlong,
-) {
-    guard((), || {
-        let Some(core) = CORE.get() else { return };
+) -> jint {
+    const KEPT: jint = 0;
+    const REPLACED: jint = 1;
+    const CANCELLED: jint = 2;
+    guard(KEPT, || {
+        let Some(core) = CORE.get() else { return KEPT };
         let run = core.scan.fetch_add(1, Ordering::SeqCst) + 1;
         let rows = strings(&mut env, &trees).unwrap_or_default();
         let trees: Vec<Tree> = rows
             .chunks_exact(3)
             .map(|row| Tree { uri: row[0].clone(), id: row[1].clone(), name: row[2].clone() })
             .collect();
+        // Folders that had games until now.
+        let mut filled = vec![false; trees.len()];
         let added: HashMap<String, i64> = {
             let mut app = lock(&core.app);
             app.library = LibraryState::Scanning;
             app.touch_state();
+            for (tree, filled) in trees.iter().zip(&mut filled) {
+                *filled = app.games().iter().any(|game| tree.holds(&game.uri));
+            }
             app.games().iter().map(|game| (game.id.clone(), game.added_at)).collect()
         };
         let (Ok(vm), Ok(folders)) = (env.get_java_vm(), env.new_global_ref(folders)) else {
-            return;
+            return KEPT;
         };
         let provider = JavaFolders { vm, folders };
         let cancelled = || core.scan.load(Ordering::SeqCst) != run;
         let library = Trees::new(&provider, trees.clone());
         let result = scan(&library, &core.files.user_systems(), &added, date, &cancelled);
         if matches!(result, Err(ScanError::Cancelled)) {
-            return;
+            return CANCELLED;
         }
         // A card that isn't ready can list as empty, so an empty result never replaces a library.
-        let empty = matches!(&result, Ok(games) if games.is_empty()) && !added.is_empty();
+        // The same goes for one of several folders.
+        let emptied = result.as_ref().ok().and_then(|games| {
+            let mut had = trees.iter().zip(&filled).filter(|(_, filled)| **filled);
+            had.find(|(tree, _)| !games.iter().any(|game| tree.holds(&game.uri)))
+        });
+        let empty = emptied.is_some()
+            || matches!(&result, Ok(games) if games.is_empty()) && !added.is_empty();
         // Slow work comes first, because both screens wait for the lock.
         let saved =
             !empty && result.as_ref().is_ok_and(|games| core.files.save_games(games).is_ok());
@@ -735,9 +824,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
         };
         let mut app = lock(&core.app);
         app.library = LibraryState::Ready;
+        let answer = if result.is_ok() && !empty { REPLACED } else { KEPT };
         match result {
             Ok(_) if empty => app.say(
-                "No games in that folder, so your collection stays as it was. Check the card.",
+                format!(
+                    "No games in the {} folder, so your collection stays as it was. Check the card.",
+                    emptied.map_or("chosen", |(tree, _)| &tree.name)
+                ),
                 now,
             ),
             Ok(games) => {
@@ -768,5 +861,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
                 )
             }
         }
+        answer
     })
 }

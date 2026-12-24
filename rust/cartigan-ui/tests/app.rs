@@ -1,9 +1,9 @@
 //! Drives the whole interface the way a player does, without a screen.
 
 use cartigan_core::game::Game;
-use cartigan_ui::app::{LibraryState, Tab, View};
+use cartigan_ui::app::{LibraryState, Panel, Tab, View};
 use cartigan_ui::audio::{Sound, render};
-use cartigan_ui::prefs::{Prefs, Ritual, Session};
+use cartigan_ui::prefs::{Motion, Prefs, Ritual, Session};
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 
@@ -20,11 +20,25 @@ fn game(i: usize) -> Game {
     }
 }
 
-fn app(prefs: Prefs, count: usize) -> App {
+/// Cartigan on its first page, with the folders.
+fn home(prefs: Prefs, count: usize) -> App {
     let mut app = App::new(prefs, Fonts::new(None));
     let players = ["com.retroarch.aarch64", "org.azahar_emu.azahar", "dev.eden.eden_emulator"];
-    app.set_apps(players.map(|p| AppEntry { package: p.into(), label: p.into() }).into());
+    app.set_apps(
+        players.map(|p| AppEntry { package: p.into(), label: p.into(), media: false }).into(),
+        0.0,
+    );
     app.set_games((0..count).map(game).collect(), 0.0);
+    app
+}
+
+/// Cartigan with the folder of all games open.
+fn app(prefs: Prefs, count: usize) -> App {
+    let mut app = home(prefs, count);
+    if app.view() == View::Tab(Tab::Home) {
+        press(&mut app, Button::A, 0.0);
+        app.take_effects();
+    }
     app
 }
 
@@ -135,7 +149,6 @@ fn swapping() -> App {
     let mut app = playing(Prefs::default());
     app.home(20.0);
     press(&mut app, Button::B, 21.0);
-    press(&mut app, Button::R1, 22.0);
     press(&mut app, Button::Right, 23.0);
     app.take_effects();
     press(&mut app, Button::A, 24.0);
@@ -279,7 +292,7 @@ fn nothing_interrupts_or_outlives_an_eject() {
     }
     run(&mut app, now, 1.0);
     assert!(launches(&mut app, now + 1.0).is_empty());
-    assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Collection), None));
+    assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Home), None));
 }
 
 #[test]
@@ -326,14 +339,13 @@ fn a_paused_game_stays_in_while_browsing() {
     press(&mut app, Button::B, 21.0);
     assert_eq!(app.view(), View::Tab(Tab::Collection));
     assert!(app.prefs.session.is_some());
-    // The first page starts with the game itself, and A goes straight back in.
+    // The game is still the chosen one, and A goes straight back in.
     assert_eq!(app.game_name(), "Game 000");
     press(&mut app, Button::A, 22.0);
     assert_eq!(launches(&mut app, 34.0), [("uri-0".to_owned(), true)]);
     // Another game takes its place.
     app.home(30.0);
     press(&mut app, Button::B, 31.0);
-    press(&mut app, Button::R1, 32.0);
     press(&mut app, Button::Right, 33.0);
     press(&mut app, Button::A, 33.5);
     press(&mut app, Button::A, 34.0);
@@ -375,24 +387,29 @@ fn the_inserted_game_survives_android_closing_cartigan() {
 }
 
 #[test]
-fn home_opens_on_recent_games_and_then_favorites() {
+fn folders_open_in_place_and_home_goes_back_to_the_first_one() {
     let prefs = Prefs {
         recent: vec!["id-7".into(), "id-2".into()],
         favorites: ["id-1", "id-2", "id-9"].map(String::from).into(),
         ..Prefs::default()
     };
-    let mut app = app(prefs, 20);
-    let mut seen = vec![app.game_name().to_owned()];
-    for step in 1..4 {
-        press(&mut app, Button::Right, f64::from(step));
-        seen.push(app.game_name().to_owned());
+    let mut app = home(prefs, 20);
+    assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), 20));
+    // All games, favorites, recent, and then the systems.
+    for (step, count) in [3, 2, 3].into_iter().enumerate() {
+        press(&mut app, Button::Right, 1.0 + step as f64);
+        assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), count));
     }
-    assert_eq!(seen, ["Game 007", "Game 002", "Game 001", "Game 009"]);
-    assert_eq!(app.shown_count(), 4);
-    press(&mut app, Button::R1, 5.0);
-    assert_eq!(app.shown_count(), 20);
-    app.home(6.0);
-    assert_eq!((app.shown_count(), app.game_name()), (4, "Game 007"));
+    press(&mut app, Button::Left, 5.0);
+    press(&mut app, Button::A, 6.0);
+    assert_eq!((app.view(), app.game_name()), (View::Tab(Tab::Collection), "Game 007"));
+    press(&mut app, Button::Right, 7.0);
+    assert_eq!(app.game_name(), "Game 002");
+    press(&mut app, Button::B, 8.0);
+    assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), 2));
+    press(&mut app, Button::A, 9.0);
+    app.home(10.0);
+    assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), 20));
 }
 
 #[test]
@@ -413,8 +430,9 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    press(&mut app, Button::Down, 62.0);
-    press(&mut app, Button::Down, 63.0);
+    for _ in 0..4 {
+        press(&mut app, Button::Down, 62.0);
+    }
     let columns = app.prefs.columns;
     press(&mut app, Button::Right, 64.0);
     assert_ne!(app.prefs.columns, columns);
@@ -424,7 +442,8 @@ fn changing_the_density_keeps_the_selected_game() {
 
 #[test]
 fn a_still_screen_asks_for_no_frames() {
-    let mut app = app(Prefs::default(), 40);
+    let still = Prefs { waves: false, motion: Motion::Still, saver_minutes: 0, ..Prefs::default() };
+    let mut app = app(still, 40);
     let mut painter = Painter::new(Fonts::new(None));
     press(&mut app, Button::Right, 1.0);
     let now = run(&mut app, 1.0, 12.0);
@@ -481,6 +500,200 @@ fn sounds_are_short_clean_and_follow_the_volume() {
     assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Sound(..))));
 }
 
+/// Types on the keyboard that is showing.
+fn write(app: &mut App, text: &str, now: f64) {
+    text.chars().for_each(|c| app.type_char(c, now));
+}
+
+fn tap(app: &mut App, x: f32, y: f32, now: f64) {
+    app.touch(Screen::Lower, Touch::Down, x, y, now);
+    app.touch(Screen::Lower, Touch::Up, x, y, now);
+}
+
+#[test]
+fn a_note_written_during_a_game_stays_with_that_game() {
+    let mut app = playing(Prefs::default());
+    // The lower screen is touched, because the game has the controller. Six buttons in a row,
+    // with Notes in the fourth place.
+    tap(&mut app, 725.0, 980.0, 11.0);
+    assert_eq!(app.panel(), Panel::Notes { writing: true });
+    write(&mut app, "the key is under the boat. ask mira", 12.0);
+    assert_eq!(app.prefs.notes["id-0"], "The key is under the boat. Ask mira");
+    app.home(20.0);
+    assert_eq!((app.view(), app.panel()), (View::Paused, Panel::Closed));
+    // It opens for reading, and an emptied note is forgotten.
+    app.button(Button::Right, 21.0);
+    app.button(Button::Right, 21.0);
+    app.button(Button::Right, 21.0);
+    app.button(Button::A, 21.0);
+    assert_eq!(app.panel(), Panel::Notes { writing: false });
+    app.button(Button::A, 22.0);
+    write(&mut app, &"\u{8}".repeat(40), 23.0);
+    app.button(Button::B, 24.0);
+    assert_eq!((app.panel(), app.prefs.notes.len()), (Panel::Closed, 0));
+    assert_eq!(inserted(&app), Some("id-0"));
+}
+
+#[test]
+fn a_manual_opens_below_a_running_game_on_the_page_it_was_left_on() {
+    let mut app = playing(Prefs::default());
+    let open = |app: &mut App, now: f64| {
+        tap(app, 520.0, 980.0, now);
+        assert!(app.take_effects().iter().any(|e| matches!(e, Effect::OpenManual(_))));
+        app.manual_opened(9, now);
+    };
+    open(&mut app, 11.0);
+    assert_eq!(app.panel(), Panel::Manual { page: 0, count: 9 });
+    tap(&mut app, 1100.0, 1040.0, 12.0);
+    tap(&mut app, 1100.0, 1040.0, 13.0);
+    // Reading takes longer than a glance at the clock.
+    assert_eq!(app.dim(60.0), 0.0);
+    tap(&mut app, 620.0, 1040.0, 60.0);
+    assert_eq!((app.panel(), app.view()), (Panel::Closed, View::Playing));
+    open(&mut app, 61.0);
+    assert_eq!(app.panel(), Panel::Manual { page: 2, count: 9 });
+    // An answer that comes after the game went away opens nothing.
+    app.home(62.0);
+    app.manual_opened(9, 63.0);
+    assert_eq!(app.panel(), Panel::Closed);
+}
+
+#[test]
+fn a_shelf_holds_games_and_goes_away_when_it_is_empty() {
+    let mut app = app(Prefs::default(), 20);
+    let toggle = |app: &mut App, now: f64| {
+        press(app, Button::Y, now);
+        for _ in 0..2 {
+            press(app, Button::Down, now);
+        }
+        press(app, Button::A, now);
+        assert_eq!(app.panel(), Panel::Shelves);
+        press(app, Button::A, now);
+    };
+    toggle(&mut app, 1.0);
+    assert_eq!(app.panel(), Panel::Name);
+    write(&mut app, "couch games\n", 2.0);
+    assert_eq!(app.panel(), Panel::Shelves);
+    press(&mut app, Button::B, 3.0);
+    press(&mut app, Button::B, 3.0);
+    assert!(app.prefs.shelves["Couch Games"].contains("id-0"));
+    // All games, then the shelf.
+    press(&mut app, Button::R1, 4.0);
+    assert_eq!((app.shown_count(), app.game_name()), (1, "Game 000"));
+    toggle(&mut app, 5.0);
+    assert_eq!(app.game_name(), "Game 000", "stays in the player's hand");
+    press(&mut app, Button::B, 6.0);
+    press(&mut app, Button::B, 6.0);
+    assert!(app.prefs.shelves.is_empty());
+    assert_eq!(app.shown_count(), 20);
+}
+
+#[test]
+fn the_screen_saver_starts_when_nobody_is_there_and_any_press_only_ends_it() {
+    let still = Prefs { waves: false, ..Prefs::default() };
+    let mut app = app(still, 40);
+    let mut painter = Painter::new(Fonts::new(None));
+    press(&mut app, Button::Right, 1.0);
+    assert!(app.next_frame(Screen::Lower, 20.0).is_some_and(|time| (time - 61.0).abs() < 0.01));
+    app.tick(61.0);
+    app.draw(Screen::Lower, &mut painter, 62.0);
+    assert!(painter.sprites.iter().all(|s| s.top[..3] == [0.0; 3]));
+    assert_eq!(app.next_frame(Screen::Lower, 62.0), None);
+    press(&mut app, Button::A, 70.0);
+    assert_eq!(app.game_name(), "Game 001");
+    assert!(launches(&mut app, 70.0).is_empty());
+    press(&mut app, Button::Right, 71.0);
+    assert_eq!(app.game_name(), "Game 002");
+    // Also on a folder that has no games, here the one with the apps at the end.
+    app.home(80.0);
+    press(&mut app, Button::R1, 81.0);
+    assert_eq!(app.shown_count(), 0);
+    app.tick(141.0);
+    app.draw(Screen::Lower, &mut painter, 142.0);
+    assert!(painter.sprites.iter().all(|s| s.top[..3] == [0.0; 3]));
+    // Never over a running game.
+    let mut app = playing(Prefs { black_when_dim: true, ..Prefs::default() });
+    app.tick(500.0);
+    assert_eq!(app.view(), View::Playing);
+    // A black panel has nothing to update.
+    assert_eq!(app.next_frame(Screen::Lower, 500.0), None);
+}
+
+#[test]
+fn the_waves_move_only_where_someone_can_see_them() {
+    let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
+    press(&mut app, Button::Right, 1.0);
+    assert_eq!(app.next_frame(Screen::Upper, 60.0), Some(60.0));
+    assert_eq!(app.next_frame(Screen::Lower, 60.0), Some(60.0));
+    app.behind();
+    assert_eq!(app.next_frame(Screen::Upper, 60.0), None);
+    app.returned(61.0);
+    app.sleep(true, 62.0);
+    assert_eq!(app.next_frame(Screen::Lower, 70.0), None);
+    let quiet = Prefs { reduced_motion: true, saver_minutes: 0, ..Prefs::default() };
+    let app = home(quiet, 9);
+    assert_eq!(app.next_frame(Screen::Upper, 60.0), None);
+    assert_eq!(app.next_frame(Screen::Lower, 60.0), None);
+}
+
+#[test]
+fn a_backup_brings_everything_back_except_the_game_in_the_console() {
+    let mut old = playing(Prefs { columns: 6, ..Prefs::default() });
+    old.prefs.notes.insert("id-3".into(), "Hello \"there\"".into());
+    old.prefs.favorites.insert("id-3".into());
+    let backup = old.backup();
+    let mut app = app(Prefs::default(), 20);
+    assert!(!app.restore("{\"columns\":3}", 1.0));
+    assert!(!app.restore("nonsense", 1.0));
+    assert_eq!(app.prefs, Prefs::default());
+    assert!(app.restore(&backup, 2.0));
+    assert_eq!(app.prefs, Prefs { session: None, ..old.prefs.clone() });
+}
+
+#[test]
+fn a_note_never_moves_to_another_game_when_the_library_changes() {
+    let prefs = Prefs { favorites: ["id-3", "id-7"].map(String::from).into(), ..Prefs::default() };
+    let mut app = app(prefs, 20);
+    press(&mut app, Button::R1, 0.5);
+    press(&mut app, Button::Right, 1.0);
+    press(&mut app, Button::Y, 2.0);
+    // It leaves the page of favorites while it is in the player's hand.
+    press(&mut app, Button::X, 3.0);
+    for button in [Button::Down, Button::Down, Button::Right, Button::A] {
+        press(&mut app, button, 4.0);
+    }
+    write(&mut app, "boss is", 5.0);
+    app.set_games((0..20).map(game).collect(), 6.0);
+    write(&mut app, " weak", 7.0);
+    assert_eq!(app.prefs.notes, [("id-7".to_owned(), "Boss is weak".to_owned())].into());
+    app.set_games((8..20).map(game).collect(), 8.0);
+    assert_eq!((app.panel(), app.view()), (Panel::Closed, View::Tab(Tab::Collection)));
+    assert_eq!(app.prefs.notes.len(), 1);
+}
+
+#[test]
+fn play_time_counts_when_a_scan_loses_the_game() {
+    let mut app = playing(Prefs::default());
+    app.set_games((5..20).map(game).collect(), 70.0);
+    assert_eq!((inserted(&app), app.prefs.play_seconds["id-0"]), (None, 60));
+}
+
+#[test]
+fn coming_back_from_another_app_does_not_start_the_screen_saver() {
+    let mut app = app(Prefs::default(), 20);
+    app.behind();
+    app.tick(500.0);
+    assert_eq!(app.next_frame(Screen::Lower, 500.0), None);
+    app.returned(501.0);
+    app.tick(501.0);
+    press(&mut app, Button::Right, 502.0);
+    assert_eq!(app.game_name(), "Game 001");
+}
+
+fn app_entry(name: &&str) -> AppEntry {
+    AppEntry { package: (*name).into(), label: (*name).into(), media: **name > *"b" }
+}
+
 /// Presses and touches at random for a long time. Cartigan is the Home screen, so nothing a player
 /// does may ever stop it.
 #[test]
@@ -505,7 +718,7 @@ fn random_input_never_breaks_anything() {
             now += [0.0, 0.004, 0.1, 0.9, 12.0][random(5)];
             let screen = [Screen::Upper, Screen::Lower][random(2)];
             let (x, y) = (random(1920) as f32, random(1080) as f32);
-            match random(27) {
+            match random(31) {
                 0..=11 => app.button(BUTTONS[random(14)], now),
                 12 | 13 => app.button_up(BUTTONS[random(14)], now),
                 14..=18 => {
@@ -519,6 +732,15 @@ fn random_input_never_breaks_anything() {
                 23 => app.manual_opened(random(4), now),
                 24 => app.sleep(random(2) == 0, now),
                 25 => app.launch_failed(last, "No", now),
+                26 => app.stick(0.5, -0.5, 0.01, now),
+                27 => {
+                    app.restore(&app.backup(), now);
+                }
+                28 => app.booted(random(3) as i64),
+                29 => app.set_apps(
+                    ["a", "b", "c", "d"][..random(5)].iter().map(app_entry).collect(),
+                    now,
+                ),
                 _ => app.checked(last, (random(3) == 0).then_some("No"), now),
             }
             app.tick(now);
@@ -541,4 +763,92 @@ fn random_input_never_breaks_anything() {
         }
         assert_eq!(Prefs::parse(&app.prefs.to_json()), Some(app.prefs));
     }
+}
+
+#[test]
+fn a_double_tap_on_a_folder_never_starts_a_game() {
+    let mut app = home(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
+    press(&mut app, Button::A, 1.0);
+    press(&mut app, Button::A, 1.1);
+    assert!(launches(&mut app, 1.2).is_empty());
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+    press(&mut app, Button::A, 2.0);
+    assert_eq!(launches(&mut app, 2.0).len(), 1);
+}
+
+#[test]
+fn a_finished_rescan_leaves_the_player_where_they_are() {
+    let mut app = playing(Prefs::default());
+    app.home(20.0);
+    press(&mut app, Button::B, 21.0);
+    press(&mut app, Button::Select, 22.0);
+    press(&mut app, Button::Down, 23.0);
+    app.set_games((0..20).map(game).collect(), 24.0);
+    assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Apps), Some("id-0")));
+    press(&mut app, Button::A, 25.0);
+}
+
+#[test]
+fn the_back_button_of_a_game_in_hand_can_be_tapped() {
+    let mut app = app(Prefs::default(), 20);
+    press(&mut app, Button::Y, 1.0);
+    tap(&mut app, 20.0, 20.0, 2.0);
+    assert_eq!(app.view(), View::Inspect);
+    tap(&mut app, 1190.0, 50.0, 3.0);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+}
+
+#[test]
+fn the_empty_first_page_has_no_hidden_buttons() {
+    let mut app = App::new(Prefs::default(), Fonts::new(None));
+    for x in (20..1240).step_by(60) {
+        tap(&mut app, x as f32, 1000.0, 1.0);
+    }
+    assert_eq!((app.view(), app.panel()), (View::Tab(Tab::Home), Panel::Closed));
+    app.library = LibraryState::Scanning;
+    app.take_effects();
+    press(&mut app, Button::A, 2.0);
+    assert!(!app.take_effects().contains(&Effect::PickRomFolder));
+}
+
+#[test]
+fn shoulder_buttons_go_through_every_folder() {
+    let mut app = app(Prefs::default(), 20);
+    app.set_apps(["a", "b", "c", "d"].iter().map(app_entry).collect(), 1.0);
+    let mut seen = Vec::new();
+    // All games, media, six systems and the apps.
+    for step in 0..9 {
+        press(&mut app, Button::R1, 2.0 + f64::from(step));
+        seen.push(app.view());
+    }
+    let apps = seen.iter().filter(|view| **view == View::Tab(Tab::Apps)).count();
+    assert_eq!((apps, app.shown_count()), (2, 20));
+}
+
+#[test]
+fn a_window_rebuilt_during_the_ritual_gives_the_page_back() {
+    let mut app = app(Prefs::default(), 20);
+    press(&mut app, Button::A, 1.0);
+    app.rebuilt(1.5);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+    assert!(launches(&mut app, 2.0).is_empty());
+}
+
+#[test]
+fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
+    let mut app = home(Prefs::default(), 20);
+    // The second folder moves behind the third.
+    press(&mut app, Button::Right, 1.0);
+    press(&mut app, Button::X, 2.0);
+    press(&mut app, Button::Down, 2.1);
+    press(&mut app, Button::Down, 2.2);
+    press(&mut app, Button::A, 2.3);
+    press(&mut app, Button::B, 2.4);
+    app.home(3.0);
+    assert!(!app.prefs.folder_order.is_empty());
+    press(&mut app, Button::A, 4.0);
+    press(&mut app, Button::X, 5.0);
+    app.home(6.0);
+    press(&mut app, Button::Right, 7.0);
+    assert_eq!(app.shown_count(), 1, "favorites come right after all games");
 }

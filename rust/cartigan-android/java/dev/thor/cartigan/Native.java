@@ -25,6 +25,7 @@ final class Native {
     static native void stick(float x, float y, float seconds, double now);
     static native void type(int character, double now);
     static native void front(boolean pressed, boolean rebuilt, double now);
+    static native void behind();
     static native void sleep(boolean asleep, double now);
     static native boolean wanted(int launch);
     static native void started(int launch);
@@ -32,15 +33,20 @@ final class Native {
     static native void checked(int launch, String problem, double now);
     static native void launchFailed(int launch, String reason, double now);
     static native void say(String message, double now);
-    static native void status(String clock, int battery, boolean charging);
-    static native void setApps(String[] rows);
+    static native void status(String clock, String date, int battery, boolean charging);
+    static native void setApps(String[] rows, double now);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();
     static native String effects();
     static native boolean save();
+    static native String backup();
+    static native void restore(String backup, double now);
+    static native void folders(String[] roms, String[] esDe);
     static native short[] sound(int index);
     static native String path(String document);
     static native String nextPicture();
     static native void putPicture(String key, int width, int height, byte[] pixels);
-    static native void scan(Folders folders, String[] trees, double now, long date);
+    static final int KEPT = 0, REPLACED = 1;
+    /** Tells whether the library was replaced. Any other answer means that a newer scan took over. */
+    static native int scan(Folders folders, String[] trees, double now, long date);
 }

@@ -42,23 +42,31 @@ const look = (page, id) => page.evaluate(id => {
   return { light: sum / (96 * 54 * 3), colors: colors.size };
 }, id);
 
+// A opens the folder of all games.
 const scenes = {
-  collection: { steps: [1, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
-  spines: { prefs: { arrangement: 'Spines' }, steps: [1, 'Right', 1], state: /^Collection/ },
-  dense: { prefs: { columns: 6, theme: 'Midnight' }, steps: [1, 'Down', 1], state: /^Collection/ },
-  shell: { prefs: { theme: 'Shell' }, steps: [1, 'Right', 1], state: /^Collection/ },
-  takenOut: { steps: [1, 'Y', 1, 'Y', 1], state: /^Inspect/ },
-  back: { steps: [1, 'Y', 1, 'Down', 'A', 1], state: /^Inspect/ },
-  insert: { steps: [1, 'A', 1.2], state: /^Ritual/, log: /Check/ },
-  disc: { steps: [1, 'Right', 'Right', 'Right', 'A', 2.1], state: /^Ritual/ },
-  playing: { steps: [1, 'A', 3.6, 1], state: /^Playing/, log: /Launch .*resume: false/, dark: true },
-  paused: { steps: [1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
-  resumed: { steps: [1, 'A', 3.6, 30, 'Home', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/, dark: true },
-  closed: { steps: [1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Collection\|1\|/ },
+  home: { steps: [1, 'Right', 1], state: /^Home\|/ },
+  dark: { prefs: { theme: 'Dark' }, steps: [1, 'Right', 'Down', 1], state: /^Home\|/, dark: true },
+  black: { prefs: { theme: 'Amoled' }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
+  opening: { steps: [1, 'A', 0.12], state: /^Collection\|140\|/ },
+  collection: { steps: [1, 'A', 1, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
+  closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },
+  dense: { prefs: { columns: 6 }, steps: [1, 'A', 1, 'Down', 1], state: /^Collection/ },
+  still: { prefs: { reducedMotion: true }, steps: [1, 'A', 0.01, 'Right', 0.01], state: /^Collection/ },
+  inHand: { steps: [1, 'A', 1, 'Y', 1, 'Y', 1], state: /^Inspect/ },
+  back: { steps: [1, 'A', 1, 'Y', 1, 'Right', 'A', 1], state: /^Inspect/ },
+  insert: { steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
+  playing: { steps: [1, 'A', 1, 'A', 3.6, 1], state: /^Playing/, log: /Launch .*resume: false/ },
+  paused: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
+  resumed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
+  closed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Home\|/ },
+  quick: { query: 'games=12', steps: [1, 'Down', 'Down', 'Left', 'Left', 'A', 1], state: /^Home\|/ },
   apps: { steps: [1, 'Select', 1], state: /^Apps/ },
   settings: { steps: [1, 'Start', 1], state: /^Settings/ },
-  search: { steps: [1, 'Select', 'Down', 'Down', 'Down', 'Right', 'A', 'A', 1], state: /^Search\|/ },
-  empty: { query: 'empty', steps: [1], state: /^Collection\|0\|/ },
+  search: { steps: [1, 'Y', 'A', 1], state: /^Search\|/ },
+  note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'A', 1], state: /^Inspect/ },
+  shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },
+  saver: { steps: [1, 'Right', 1, 65, 9], state: /^Home/, dark: true, off: true },
+  empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
 };
 
 (async () => {
@@ -83,7 +91,7 @@ const scenes = {
     return page;
   };
   try {
-    await Promise.all(Object.entries(scenes).map(async ([name, scene]) => {
+    const check = async ([name, scene]) => {
       const prefs = scene.prefs ? '&prefs=' + encodeURIComponent(JSON.stringify(scene.prefs)) : '';
       const page = await open(`?test&${scene.query ?? ''}${prefs}`);
       await page.waitForFunction('window.cartigan');
@@ -92,11 +100,15 @@ const scenes = {
       if (scene.log) assert.match(log, scene.log, name);
       const [upper, lower] = [await look(page, 'upper'), await look(page, 'lower')];
       assert.ok(upper.colors > (scene.dark ? 4 : 12), `${name}: upper screen is blank`);
-      assert.ok(lower.colors > 3, `${name}: lower screen is blank`);
-      // The top screen is a dark case in every theme.
-      assert.ok(upper.light < 90, `${name}: upper screen is ${upper.light}`);
+      assert.ok(scene.off ? lower.light === 0 : lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
+      assert.equal(upper.light < 90, scene.dark ?? false, `${name}: upper screen is ${upper.light}`);
       if (pictures) await page.screenshot({ path: path.join(pictures, `${name}.png`) });
       await page.close();
+    };
+    // A few at a time, because every page draws in software here.
+    const waiting = Object.entries(scenes);
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      while (waiting.length) await check(waiting.shift());
     }));
 
     // The real page: keyboard, mouse and saved choices, with the clock running.
@@ -106,13 +118,13 @@ const scenes = {
     assert.equal(await state(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
-    // Settings, then the row that changes the theme.
-    await page.mouse.click(box.x + box.width * 0.88, box.y + box.height * 0.95);
-    await page.waitForTimeout(200);
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.07);
+    // Settings in the bar, then the row that changes the theme.
+    await page.mouse.click(box.x + box.width * 0.79, box.y + box.height * 0.91);
+    await page.waitForTimeout(400);
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.53);
     await page.waitForTimeout(400);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cartigan')));
-    assert.equal(saved.theme, 'Shell');
+    assert.equal(saved.theme, 'Dark');
     assert.deepEqual(problems, []);
     console.log(`${Object.keys(scenes).length} scenes and the live page look right`);
   } finally {

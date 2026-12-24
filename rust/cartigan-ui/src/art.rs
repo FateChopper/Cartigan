@@ -3,10 +3,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ab_glyph::{Font, PxScale, ScaleFont, point};
+use ab_glyph::{Font, PxScale, point};
 
-use crate::media::media;
-use crate::text::{Face, Fonts, font_scale};
+use crate::text::{Fonts, font_scale};
 use crate::theme::Color;
 
 /// RGBA pixels, not premultiplied.
@@ -15,7 +14,7 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
-    /// Average color, used to light the stage.
+    /// Average color.
     pub tint: Color,
 }
 
@@ -130,6 +129,16 @@ impl ArtStore {
         }
     }
 
+    /// Forgets the full-size pictures of the upper screen. They load again when they are needed.
+    pub fn drop_large(&mut self) {
+        self.images.retain(|key, _| !is_large(key));
+    }
+
+    /// Forgets every manual page but this one. A page takes as much memory as 50 small covers.
+    pub fn keep_page(&mut self, page: Option<&str>) {
+        self.images.retain(|key, _| !key.starts_with("large:page:") || Some(key.as_str()) == page);
+    }
+
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -205,26 +214,26 @@ pub fn label(
         }
     }
 
-    let mut print = |face: Face, px: f32, left: f32, baseline: f32, color: Color, text: &str| {
-        print_line(fonts, &mut pixels, width, face, px, (left, baseline), color, text);
+    let mut print = |px: f32, left: f32, baseline: f32, color: Color, text: &str| {
+        print_line(fonts, &mut pixels, width, px, (left, baseline), color, text);
     };
     let margin = w * if on_disc { 0.17 } else { 0.07 };
     let room = w - 2.0 * margin;
     let mut px = (w * 0.17).min(h * if on_disc { 0.11 } else { 0.13 });
-    let mut lines = fonts.wrap(Face::Label, px, title, room, 2);
+    let mut lines = fonts.wrap(px, title, room, 2);
     if lines.iter().any(|line| line.ends_with('…')) {
         px *= 0.74;
-        lines = fonts.wrap(Face::Label, px, title, room, 2);
+        lines = fonts.wrap(px, title, room, 2);
     }
     let top = h * 0.71 + px * 0.95;
     for (index, line) in lines.iter().enumerate() {
-        let left = if on_disc { (w - fonts.width(Face::Label, px, line)) / 2.0 } else { margin };
-        print(Face::Label, px, left, top + index as f32 * px * 0.98, ink[2], line);
+        let left = if on_disc { (w - fonts.width(px, line)) / 2.0 } else { margin };
+        print(px, left, top + index as f32 * px * 0.98, ink[2], line);
     }
-    let mark = media(system).shell.mix(Color::WHITE, 0.6);
+    let mark = ink[2].mix(ink[0], 0.2);
     if !on_disc {
         let px = (w * 0.062).max(h * 0.05);
-        print(Face::Body, px, margin, margin + px * 0.72, mark, system);
+        print(px, margin, margin + px * 0.72, mark, system);
     }
     Image::new(width, height, pixels)
 }
@@ -248,13 +257,12 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
     let margin = w * 0.08;
     let room = w - 2.0 * margin;
     let mut baseline = h * 0.09;
-    for (face, px, color, text, lines) in [
-        (Face::Label, w * 0.1, ink[2], title, 2),
-        (Face::Body, w * 0.046, ink[2].mix(ink[0], 0.15), text, 18),
-    ] {
-        for line in fonts.wrap(face, px, text, room, lines) {
-            print_line(fonts, &mut pixels, width, face, px, (margin, baseline), color, &line);
-            baseline += px * if face == Face::Label { 1.0 } else { 1.4 };
+    for (px, color, text, lines, step) in
+        [(w * 0.1, ink[2], title, 2, 1.05), (w * 0.046, ink[2].mix(ink[0], 0.15), text, 18, 1.4)]
+    {
+        for line in fonts.wrap(px, text, room, lines) {
+            print_line(fonts, &mut pixels, width, px, (margin, baseline), color, &line);
+            baseline += px * step;
         }
         baseline += w * 0.02;
     }
@@ -266,7 +274,6 @@ fn print_line(
     fonts: &Fonts,
     pixels: &mut [u8],
     width: u32,
-    face: Face,
     px: f32,
     at: (f32, f32),
     color: Color,
@@ -275,7 +282,7 @@ fn print_line(
     let height = pixels.len() / 4 / width as usize;
     let mut pen = at.0;
     for c in text.chars() {
-        let (font, id) = fonts.find(face, c);
+        let (font, id) = fonts.find(c);
         let scale = PxScale::from(font_scale(&font, px));
         if let Some(glyph) = font.outline_glyph(id.with_scale_and_position(scale, point(pen, at.1)))
         {
@@ -293,7 +300,7 @@ fn print_line(
                 }
             });
         }
-        pen += font.as_scaled(scale).h_advance(id);
+        pen += fonts.advance(px, c);
     }
 }
 

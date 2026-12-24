@@ -7,7 +7,7 @@ use crate::theme::ThemeName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Ritual {
-    /// Open the case, take the game out and load the console.
+    /// The game turns to the player and slides into the slot.
     #[default]
     Full,
     /// Only the insert.
@@ -15,13 +15,15 @@ pub enum Ritual {
     Off,
 }
 
+/// What the selected game does on the upper screen while nothing happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Arrangement {
-    /// Cartridges and discs in a tray.
+pub enum Motion {
+    /// Swings slowly from side to side, like in R370.
     #[default]
-    Tray,
-    /// Cases on a shelf, spines out.
-    Spines,
+    Sway,
+    /// Turns all the way around.
+    Turn,
+    Still,
 }
 
 pub const VOLUMES: u8 = 3;
@@ -57,16 +59,22 @@ fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
 pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
-    #[serde(deserialize_with = "lenient")]
-    pub arrangement: Arrangement,
+    /// The wallpaper moves.
+    pub waves: bool,
     pub columns: usize,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
     pub volume: u8,
     pub haptics: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub motion: Motion,
     pub reduced_motion: bool,
+    /// Minutes without input before the screen saver starts. 0 turns it off.
+    pub saver_minutes: u8,
     pub dim_while_playing: bool,
+    /// The dimmed screen shows nothing at all, not even a clock.
+    pub black_when_dim: bool,
     pub swap_screens: bool,
     pub favorites: BTreeSet<String>,
     /// Most recent first.
@@ -74,6 +82,16 @@ pub struct Prefs {
     pub play_seconds: BTreeMap<String, u64>,
     /// Finish index by game.
     pub finishes: BTreeMap<String, usize>,
+    /// What the player wrote about a game.
+    pub notes: BTreeMap<String, String>,
+    /// The page a manual was left on, by game.
+    pub pages: BTreeMap<String, usize>,
+    /// Groups the player made, with the games in them.
+    pub shelves: BTreeMap<String, BTreeSet<String>>,
+    /// Folders that the player moved, from front to back.
+    pub folder_order: Vec<String>,
+    /// Folder color by folder.
+    pub folder_colors: BTreeMap<String, usize>,
     /// Emulator package by system.
     pub players: BTreeMap<String, String>,
     /// The game in the console.
@@ -84,18 +102,26 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: ThemeName::default(),
-            arrangement: Arrangement::default(),
+            waves: true,
             columns: 4,
             ritual: Ritual::default(),
             volume: 2,
             haptics: true,
+            motion: Motion::default(),
             reduced_motion: false,
+            saver_minutes: 1,
             dim_while_playing: true,
+            black_when_dim: false,
             swap_screens: false,
             favorites: BTreeSet::new(),
             recent: Vec::new(),
             play_seconds: BTreeMap::new(),
             finishes: BTreeMap::new(),
+            notes: BTreeMap::new(),
+            pages: BTreeMap::new(),
+            shelves: BTreeMap::new(),
+            folder_order: Vec::new(),
+            folder_colors: BTreeMap::new(),
             players: BTreeMap::new(),
             session: None,
         }

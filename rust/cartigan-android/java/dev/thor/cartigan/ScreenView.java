@@ -29,6 +29,8 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         this.screen = screen;
         this.host = host;
         setEGLContextClientVersion(3);
+        // Coming back from a game shows the first frame right away.
+        setPreserveEGLContextOnPause(true);
         // Only the upper screen has 3D edges to smooth. Text and tiles smooth their own.
         setEGLConfigChooser(new Chooser(screen == 0 ? 4 : 0));
         setRenderer(this);

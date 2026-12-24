@@ -62,3 +62,16 @@ Codex is not available here, so a separate Claude reviewer did both rounds. `HAN
 
 - `70352423.html` is not in the repository, and the audit of R369 has not started.
 - The two Reddit posts can't be read from here.
+
+## 2026-12-24, build 0.2.0: back to the look of R370
+
+Costis turned down the dark display case and asked for the previous 3DS style, unchanged, with smoother animations on top.
+
+- `rust/skin/run.js` photographs R370's own folders, box, cartridges, icons and frames from its web page at three times the size. The Rust app draws those pictures as planes in 3D, with R370's camera.
+- Compared side by side with R370 in a browser: folders, an open folder, a cartridge, quick controls and settings.
+- Added on top: folders open and close as one movement on both screens, the frame around the choice glides, sheets slide in, and the cartridge goes into the slot at the hinge.
+- Not back yet: avatar and passport, music room, RetroAchievements account, folder names, covers and music, R370's other layouts, opening the case.
+- Sentinel review: no critical, 3 high, 5 medium and 7 low findings. All fixed, and seven of them have a new test. Two in `HomeActivity` and `Folders` were fixed by reading only.
+- Parity with R370's library code was not run again, because that code did not change.
+- Software Android 13: updates over 0.1.0 and keeps its data, opens folders, starts, pauses and resumes a game in a stand-in emulator. It found that a game left in after a restart needed A twice. Fixed and tried again.
+- Not tried: a Thor, real emulators, heat and battery with the waves moving.

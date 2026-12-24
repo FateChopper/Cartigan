@@ -1,13 +1,16 @@
 //! OpenGL ES 3 and WebGL 2 renderer. Each screen has its own renderer and context.
 //!
-//! A frame is at most two instanced draw calls for the interface and one call per model.
-
-use std::collections::HashMap;
+//! A frame is at most four draw calls: the wallpaper, what is behind the objects, every plane of
+//! every object, and what is in front of them.
 
 use cartigan_ui::Painter;
-use cartigan_ui::geometry::Mat4;
-use cartigan_ui::mesh::{self, Mesh, Vertex};
-use cartigan_ui::paint::{ART_ATLAS, GLYPH_ATLAS, MODEL_TEXTURES, PAGE_SLOT, Sprite, Upload};
+use cartigan_ui::paint::{
+    ART_ATLAS, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT,
+    PICTURES, Quad, Sprite, Upload,
+};
+use cartigan_ui::skin::{self, PAGE_WIDTH, Page};
+use cartigan_ui::theme::ThemeName;
+use cartigan_ui::wave::{self, GROUPS, Vertex};
 use glow::HasContext;
 
 const SPRITE_VS: &str = r"#version 300 es
@@ -41,7 +44,7 @@ void main() {
     v_uv = mix(a_uv.xy, a_uv.zw, t);
     v_color = mix(a_top, a_bottom, clamp(t.y, 0.0, 1.0));
     v_half = a_rect.zw;
-    v_shape = vec3(min(a_shape.x, min(a_rect.z, a_rect.w)), a_shape.y, a_shape.w);
+    v_shape = vec3(a_shape.w == 6.0 ? a_shape.x : min(a_shape.x, min(a_rect.z, a_rect.w)), a_shape.yw);
     gl_Position = vec4(pixel / u_size * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }";
 
@@ -55,8 +58,22 @@ flat in highp vec3 v_shape;
 uniform sampler2D u_glyphs;
 uniform sampler2D u_art;
 uniform sampler2D u_page;
+uniform sampler2D u_skin;
 out vec4 color;
 void main() {
+    if (v_shape.z >= 5.0) {
+        highp vec2 size = vec2(textureSize(u_skin, 0));
+        vec4 c = texture(u_skin, v_uv / size);
+        if (v_shape.z == 6.0) {
+            // The light of the part, and as much of its color as shows.
+            float outline = texture(u_skin, (v_uv + vec2(0.0, v_shape.x)) / size).a;
+            c = vec4(c.rgb + v_color.rgb * c.a, outline);
+        } else {
+            c = v_shape.z == 7.0 ? vec4(v_color.rgb * c.a, c.a) : vec4(c.rgb * v_color.rgb, c.a);
+        }
+        color = c * v_color.a;
+        return;
+    }
     if (v_shape.z == 1.0) {
         color = v_color * texture(u_glyphs, v_uv).r;
         color.rgb = v_color.rgb * color.a;
@@ -82,58 +99,156 @@ void main() {
     color = vec4(c.rgb * a + noise / 255.0 * a, a);
 }";
 
-const MODEL_VS: &str = r"#version 300 es
+const PLANE_VS: &str = r"#version 300 es
 precision highp float;
-layout(location=0) in vec3 a_position;
-layout(location=1) in vec3 a_normal;
-layout(location=2) in vec2 a_uv;
-layout(location=3) in float a_part;
-uniform mat4 u_model;
-uniform mat4 u_projection;
-out vec3 v_normal;
-out vec3 v_view;
+layout(location=0) in vec4 a_corner0;
+layout(location=1) in vec4 a_corner1;
+layout(location=2) in vec4 a_corner2;
+layout(location=3) in vec4 a_corner3;
+layout(location=4) in vec4 a_uv;
+layout(location=5) in vec4 a_tint;
+layout(location=6) in vec4 a_to;
+layout(location=7) in vec4 a_info;
+layout(location=8) in vec4 a_size;
 out vec2 v_uv;
-flat out float v_part;
+out vec2 v_local;
+out float v_across;
+flat out vec4 v_tint;
+flat out vec4 v_to;
+flat out vec4 v_info;
+flat out vec2 v_half;
 void main() {
-    vec4 world = u_model * vec4(a_position, 1.0);
-    v_normal = mat3(u_model) * a_normal;
-    v_view = vec3(0.0, 0.0, CAMERA) - world.xyz;
-    v_uv = a_uv;
-    v_part = a_part;
-    gl_Position = u_projection * vec4(world.xy, world.z - CAMERA, 1.0);
+    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+    v_uv = mix(a_uv.xy, a_uv.zw, corner);
+    v_across = corner.x;
+    v_half = a_size.xy * 0.5;
+    v_local = (corner * 2.0 - 1.0) * v_half;
+    v_tint = a_tint;
+    v_to = a_to;
+    v_info = a_info;
+    vec4 top = corner.x == 0.0 ? a_corner0 : a_corner1;
+    vec4 bottom = corner.x == 0.0 ? a_corner2 : a_corner3;
+    gl_Position = corner.y == 0.0 ? top : bottom;
 }";
 
-const MODEL_FS: &str = r"#version 300 es
+/// `SAMPLERS` and `SAMPLE` are filled in with one case per texture.
+const PLANE_FS: &str = r"#version 300 es
 precision mediump float;
-in highp vec3 v_normal;
-in highp vec3 v_view;
 in highp vec2 v_uv;
-flat in float v_part;
-uniform sampler2D u_picture;
-uniform vec4 u_color;
-uniform vec2 u_finish;
-uniform vec2 u_sides;
-uniform vec2 u_crop;
+in highp vec2 v_local;
+in highp float v_across;
+flat in highp vec4 v_tint;
+flat in highp vec4 v_to;
+flat in highp vec4 v_info;
+flat in highp vec2 v_half;
+SAMPLERS
 out vec4 color;
+highp vec2 dx, dy;
+vec4 look(int layer, highp vec2 uv) {
+    SAMPLE
+    return vec4(0.0);
+}
 void main() {
-    vec3 base = u_color.rgb;
-    bool printed = (v_part == 1.0 && u_sides.x > 0.0) || (v_part == 2.0 && u_sides.y > 0.0);
-    if (printed) {
-        vec4 picture = texture(u_picture, v_part == 1.0 ? (v_uv - 0.5) * u_crop + 0.5 : v_uv);
-        base = mix(base, picture.rgb, picture.a);
+    int layer = int(v_info.x + 0.5);
+    dx = dFdx(v_uv);
+    dy = dFdy(v_uv);
+    highp float soft = max(fwidth(v_local.x) + fwidth(v_local.y), 0.0001) * 0.5;
+    vec4 c;
+    if (layer == FILL) {
+        c = mix(v_tint, v_to, v_across);
+        c.rgb *= c.a;
+    } else if (layer == GLYPHS) {
+        c = vec4(v_tint.rgb, 1.0) * look(layer, v_uv).r;
+    } else {
+        c = look(layer, v_uv);
+        if (v_info.y > 0.0) {
+            float outline = look(layer, v_uv + vec2(0.0, v_info.y)).a;
+            c = vec4(c.rgb + v_tint.rgb * c.a, outline);
+        } else if (v_info.y < 0.0) {
+            c = vec4(v_tint.rgb * c.a, c.a);
+        } else {
+            c.rgb *= layer >= ART ? v_tint.rgb * c.a : v_tint.rgb;
+        }
     }
-    vec3 n = normalize(v_normal);
-    vec3 view = normalize(v_view);
-    vec3 lamp = normalize(vec3(-0.25, 0.75, 0.75));
-    float light = 0.42 + 0.82 * max(dot(n, lamp), 0.0) + 0.12 * max(dot(n, vec3(0.8, 0.0, 0.6)), 0.0);
-    float shine = pow(max(dot(n, normalize(lamp + view)), 0.0), 42.0) * u_finish.x * 0.5;
-    float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0) * 0.22 * u_finish.x;
-    vec3 lit = base * light + vec3(1.0, 0.95, 0.85) * (shine + rim);
-    color = vec4(mix(lit, u_color.rgb, u_finish.y), 1.0);
+    if (v_info.z > 0.0) {
+        highp vec2 q = abs(v_local) - v_half + v_info.z;
+        highp float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - v_info.z;
+        c *= clamp(0.5 - d / soft, 0.0, 1.0);
+    }
+    c *= v_info.w;
+    // What can't be seen must not hide the planes behind it.
+    if (c.a < 0.012) discard;
+    color = c;
 }";
 
-struct Uploaded {
+const WAVE_VS: &str = r"#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_at;
+layout(location=1) in vec2 a_place;
+layout(location=2) in vec3 a_kind;
+uniform vec3 u_groups[GROUPS];
+uniform vec2 u_size;
+out vec2 v_place;
+flat out vec2 v_kind;
+void main() {
+    vec3 group = u_groups[int(a_kind.z + 0.5)];
+    v_place = a_place;
+    v_kind = vec2(a_kind.x, a_kind.y * group.z);
+    gl_Position = vec4((a_at + group.xy) / u_size * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+}";
+
+const WAVE_FS: &str = r"#version 300 es
+precision highp float;
+in vec2 v_place;
+flat in vec2 v_kind;
+// Sky, base, deep, crest, glint, accent.
+uniform vec3 u_colors[6];
+out vec4 color;
+vec3 ramp(vec3 a, vec3 b, float from, float to, float t) {
+    return mix(a, b, clamp((t - from) / (to - from), 0.0, 1.0));
+}
+void main() {
+    float t = v_place.x, a = v_kind.y;
+    vec3 c;
+    if (v_kind.x < 0.5) {
+        c = mix(u_colors[0], u_colors[1], clamp(t, 0.0, 1.0));
+    } else if (v_kind.x < 1.5) {
+        c = t < 0.34 ? ramp(u_colors[3], u_colors[2], 0.0, 0.34, t)
+                     : ramp(u_colors[2], u_colors[1], 0.34, 0.9, t);
+        a *= mix(1.0, 0.1, clamp((t - 0.34) / 0.56, 0.0, 1.0));
+    } else if (v_kind.x < 2.5) {
+        c = t < 0.35 ? ramp(u_colors[5], u_colors[4], 0.0, 0.35, t)
+          : t < 0.65 ? ramp(u_colors[4], u_colors[3], 0.35, 0.65, t)
+                     : ramp(u_colors[3], u_colors[4], 0.65, 0.92, t);
+        a *= clamp((1.0 - abs(v_place.y)) / max(fwidth(v_place.y), 0.0001) + 0.5, 0.0, 1.0);
+    } else {
+        float d = length(v_place);
+        float edge = max(fwidth(d), 0.0001);
+        float inside = clamp((1.0 - d) / edge + 0.5, 0.0, 1.0);
+        if (v_kind.x < 3.5) {
+            c = mix(u_colors[4], u_colors[3], min(d, 1.0));
+            a *= 0.55 * (1.0 - min(d, 1.0));
+        } else if (v_kind.x < 4.5) {
+            float s = length(v_place * 0.5 + 0.5 - vec2(0.3, 0.24)) / 0.86;
+            vec4 body = s < 0.5 ? vec4(1.0, 1.0, 1.0, mix(1.0, 0.1, s * 2.0))
+                                : vec4(mix(vec3(1.0), u_colors[3], min(s, 1.0) * 2.0 - 1.0),
+                                       mix(0.1, 0.56, min(s, 1.0) * 2.0 - 1.0));
+            float rim = clamp((d - 0.88) / edge + 0.5, 0.0, 1.0);
+            c = mix(body.rgb, u_colors[4], rim);
+            a *= mix(body.a, 1.0, rim) * inside;
+        } else {
+            c = u_colors[4];
+            a *= inside;
+        }
+    }
+    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
+    color = vec4(c * a + noise / 255.0 * a, a);
+}";
+
+struct Wallpaper {
+    of: (ThemeName, bool),
     vao: glow::VertexArray,
+    buffer: glow::Buffer,
     count: i32,
 }
 
@@ -144,26 +259,21 @@ pub struct Renderer {
     sprite_buffer: glow::Buffer,
     sprite_size: Option<glow::UniformLocation>,
     capacity: usize,
-    model_program: glow::Program,
-    model_uniforms: ModelUniforms,
-    meshes: HashMap<Mesh, Uploaded>,
-    glyphs: glow::Texture,
-    art: glow::Texture,
-    pictures: [glow::Texture; MODEL_TEXTURES],
-}
-
-struct ModelUniforms {
-    model: Option<glow::UniformLocation>,
-    projection: Option<glow::UniformLocation>,
-    color: Option<glow::UniformLocation>,
-    finish: Option<glow::UniformLocation>,
-    sides: Option<glow::UniformLocation>,
-    crop: Option<glow::UniformLocation>,
+    plane_program: glow::Program,
+    plane_vao: glow::VertexArray,
+    plane_buffer: glow::Buffer,
+    wave_program: glow::Program,
+    wave_groups: Option<glow::UniformLocation>,
+    wave_size: Option<glow::UniformLocation>,
+    wave_colors: Option<glow::UniformLocation>,
+    wallpaper: Option<Wallpaper>,
+    /// Skin pages, glyphs, small pictures and large pictures, in the order of the layers.
+    layers: Vec<glow::Texture>,
 }
 
 /// Views plain vertex data as bytes for upload.
 fn bytes<T: Copy>(data: &[T]) -> &[u8] {
-    // SAFETY: only used with `repr(C)` structs of f32 and with u16, which have no padding.
+    // SAFETY: only used with `repr(C)` structs of f32, which have no padding.
     unsafe { std::slice::from_raw_parts(data.as_ptr().cast(), size_of_val(data)) }
 }
 
@@ -251,10 +361,33 @@ impl Renderer {
     pub unsafe fn new(gl: glow::Context) -> Result<Self, String> {
         unsafe {
             let sprite_program = program(&gl, SPRITE_VS, SPRITE_FS)?;
-            let camera = format!("{:?}", cartigan_ui::paint::CAMERA);
-            let model_program = program(&gl, &MODEL_VS.replace("CAMERA", &camera), MODEL_FS)?;
+            let names = (0..LAYER_FILL).map(|i| format!("uniform sampler2D u_layer{i};"));
+            let looks = (0..LAYER_FILL).map(|i| {
+                let size = if i < LAYER_GLYPHS {
+                    format!(" / vec2(textureSize(u_layer{i}, 0))")
+                } else {
+                    String::new()
+                };
+                format!(
+                    "if (layer == {i}) return textureGrad(u_layer{i}, uv{size}, dx{size}, dy{size});"
+                )
+            });
+            let fragment = PLANE_FS
+                .replace("SAMPLERS", &names.collect::<Vec<_>>().join("\n"))
+                .replace("SAMPLE", &looks.collect::<Vec<_>>().join("\n    "))
+                .replace("FILL", &LAYER_FILL.to_string())
+                .replace("GLYPHS", &LAYER_GLYPHS.to_string())
+                .replace("ART", &LAYER_ART.to_string());
+            let plane_program = program(&gl, PLANE_VS, &fragment)?;
+            let wave_program =
+                program(&gl, &WAVE_VS.replace("GROUPS", &GROUPS.to_string()), WAVE_FS)?;
+            gl.use_program(Some(plane_program));
+            for unit in 0..LAYER_FILL {
+                let name = gl.get_uniform_location(plane_program, &format!("u_layer{unit}"));
+                gl.uniform_1_i32(name.as_ref(), unit as i32);
+            }
             gl.use_program(Some(sprite_program));
-            for (unit, name) in ["u_glyphs", "u_art", "u_page"].iter().enumerate() {
+            for (unit, name) in ["u_glyphs", "u_art", "u_page", "u_skin"].iter().enumerate() {
                 gl.uniform_1_i32(
                     gl.get_uniform_location(sprite_program, name).as_ref(),
                     unit as i32,
@@ -268,36 +401,41 @@ impl Renderer {
                 gl.enable_vertex_attrib_array(index);
                 gl.vertex_attrib_divisor(index, 1);
             }
+            let plane_vao = gl.create_vertex_array()?;
+            let plane_buffer = gl.create_buffer()?;
+            gl.bind_vertex_array(Some(plane_vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(plane_buffer));
+            for index in 0..9 {
+                gl.enable_vertex_attrib_array(index);
+                gl.vertex_attrib_divisor(index, 1);
+                let (stride, offset) = (size_of::<Quad>() as i32, index as i32 * 16);
+                gl.vertex_attrib_pointer_f32(index, 4, glow::FLOAT, false, stride, offset);
+            }
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-            let model = |name: &str| gl.get_uniform_location(model_program, name);
-            let model_uniforms = ModelUniforms {
-                model: model("u_model"),
-                projection: model("u_projection"),
-                color: model("u_color"),
-                finish: model("u_finish"),
-                sides: model("u_sides"),
-                crop: model("u_crop"),
-            };
-            let glyphs = texture(&gl, Some((GLYPH_ATLAS, glow::R8 as i32, glow::RED)))?;
-            let art = texture(&gl, Some((ART_ATLAS, glow::RGBA8 as i32, glow::RGBA)))?;
-            let pictures = [
-                texture(&gl, None)?,
-                texture(&gl, None)?,
-                texture(&gl, None)?,
-                texture(&gl, None)?,
-            ];
+            let mut layers = Vec::new();
+            for layer in 0..LAYER_FILL {
+                layers.push(match layer {
+                    LAYER_GLYPHS => texture(&gl, Some((GLYPH_ATLAS, glow::R8 as i32, glow::RED)))?,
+                    LAYER_ART => texture(&gl, Some((ART_ATLAS, glow::RGBA8 as i32, glow::RGBA)))?,
+                    _ => texture(&gl, None)?,
+                });
+            }
+            let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             Ok(Self {
                 sprite_size: gl.get_uniform_location(sprite_program, "u_size"),
                 sprite_program,
                 sprite_vao,
                 sprite_buffer,
                 capacity: 0,
-                model_program,
-                model_uniforms,
-                meshes: HashMap::new(),
-                glyphs,
-                art,
-                pictures,
+                plane_program,
+                plane_vao,
+                plane_buffer,
+                wave_groups: wave("u_groups"),
+                wave_size: wave("u_size"),
+                wave_colors: wave("u_colors"),
+                wave_program,
+                wallpaper: None,
+                layers,
                 gl,
             })
         }
@@ -328,35 +466,45 @@ impl Renderer {
             };
             match upload {
                 Upload::Glyph { x, y, w, h, pixels } => {
-                    gl.bind_texture(glow::TEXTURE_2D, Some(self.glyphs));
+                    gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[LAYER_GLYPHS]));
                     part(*x, *y, *w, *h, glow::RED, pixels);
                 }
                 Upload::Art { x, y, image } => {
-                    gl.bind_texture(glow::TEXTURE_2D, Some(self.art));
+                    gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[LAYER_ART]));
                     part(*x, *y, image.width, image.height, glow::RGBA, &image.pixels);
                 }
-                Upload::Model { slot, image } => {
-                    gl.bind_texture(glow::TEXTURE_2D, Some(self.pictures[*slot]));
-                    let data = glow::PixelUnpackData::Slice(Some(&image.pixels));
-                    gl.tex_image_2d(
-                        glow::TEXTURE_2D,
-                        0,
-                        glow::RGBA8 as i32,
-                        image.width as i32,
-                        image.height as i32,
-                        0,
-                        glow::RGBA,
-                        glow::UNSIGNED_BYTE,
-                        data,
-                    );
+                Upload::Picture { slot, image } => {
+                    debug_assert!(*slot < PICTURES);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[LAYER_PICTURE + slot]));
+                    self.whole(image.width, image.height, &image.pixels);
                     gl.generate_mipmap(glow::TEXTURE_2D);
-                    gl.tex_parameter_i32(
-                        glow::TEXTURE_2D,
-                        glow::TEXTURE_MIN_FILTER,
-                        glow::LINEAR_MIPMAP_LINEAR as i32,
-                    );
+                    let filter = glow::LINEAR_MIPMAP_LINEAR as i32;
+                    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter);
+                }
+                Upload::Skin(page) => {
+                    let Page { height, pixels } = skin::page(*page);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[*page]));
+                    self.whole(PAGE_WIDTH, height, &pixels);
                 }
             }
+        }
+    }
+
+    /// Fills the bound texture with a picture of its own size.
+    fn whole(&self, width: u32, height: u32, pixels: &[u8]) {
+        // SAFETY: the caller of `new` keeps the context current. The size matches the pixels.
+        unsafe {
+            self.gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                width as i32,
+                height as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(pixels)),
+            );
         }
     }
 
@@ -373,11 +521,11 @@ impl Renderer {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.use_program(Some(self.sprite_program));
             gl.uniform_2_f32(self.sprite_size.as_ref(), size.0, size.1);
-            for (unit, texture) in
-                [self.glyphs, self.art, self.pictures[PAGE_SLOT]].into_iter().enumerate()
+            for (unit, layer) in
+                [LAYER_GLYPHS, LAYER_ART, LAYER_PICTURE + PAGE_SLOT, 0].into_iter().enumerate()
             {
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
-                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[layer]));
             }
             gl.bind_vertex_array(Some(self.sprite_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.sprite_buffer));
@@ -398,90 +546,69 @@ impl Renderer {
         }
     }
 
-    fn mesh(&mut self, mesh: Mesh) -> Result<&Uploaded, String> {
-        if !self.meshes.contains_key(&mesh) {
-            let gl = &self.gl;
-            let data = mesh::build(mesh);
-            // SAFETY: offsets below match the fields of `Vertex`.
-            let uploaded = unsafe {
-                let vao = gl.create_vertex_array()?;
-                gl.bind_vertex_array(Some(vao));
-                gl.bind_buffer(glow::ARRAY_BUFFER, Some(gl.create_buffer()?));
-                gl.buffer_data_u8_slice(
-                    glow::ARRAY_BUFFER,
-                    bytes(&data.vertices),
-                    glow::STATIC_DRAW,
-                );
-                gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(gl.create_buffer()?));
-                gl.buffer_data_u8_slice(
-                    glow::ELEMENT_ARRAY_BUFFER,
-                    bytes(&data.indices),
-                    glow::STATIC_DRAW,
-                );
-                for (index, (size, offset)) in
-                    [(3, 0), (3, 12), (2, 24), (1, 32)].into_iter().enumerate()
-                {
-                    gl.enable_vertex_attrib_array(index as u32);
-                    let stride = size_of::<Vertex>() as i32;
-                    gl.vertex_attrib_pointer_f32(
-                        index as u32,
-                        size,
-                        glow::FLOAT,
-                        false,
-                        stride,
-                        offset,
-                    );
+    fn waves(&mut self, waves: &wave::Waves) -> Result<(), String> {
+        let gl = &self.gl;
+        let of = (waves.theme, waves.lower);
+        // SAFETY: the attributes match the fields of `Vertex`, and the count its length.
+        unsafe {
+            if self.wallpaper.as_ref().is_none_or(|old| old.of != of) {
+                let vertices = wave::build(waves.theme, waves.lower);
+                if let Some(old) = self.wallpaper.take() {
+                    gl.delete_vertex_array(old.vao);
+                    gl.delete_buffer(old.buffer);
                 }
-                Uploaded { vao, count: data.indices.len() as i32 }
-            };
-            self.meshes.insert(mesh, uploaded);
-        }
-        Ok(&self.meshes[&mesh])
-    }
-
-    fn models(&mut self, painter: &Painter) -> Result<(), String> {
-        if painter.models.is_empty() {
-            return Ok(());
-        }
-        let aspect = painter.size.0 / painter.size.1;
-        let projection = Mat4::perspective(cartigan_ui::paint::FOV, aspect, 0.5, 20.0);
-        for model in &painter.models {
-            let Uploaded { vao, count } = *self.mesh(model.mesh)?;
-            let gl = &self.gl;
-            // SAFETY: the vertex array was built with `count` indices.
-            unsafe {
-                gl.use_program(Some(self.model_program));
-                gl.enable(glow::DEPTH_TEST);
-                gl.enable(glow::CULL_FACE);
-                gl.disable(glow::BLEND);
-                gl.uniform_matrix_4_f32_slice(
-                    self.model_uniforms.projection.as_ref(),
-                    false,
-                    &projection.0,
-                );
-                gl.uniform_matrix_4_f32_slice(
-                    self.model_uniforms.model.as_ref(),
-                    false,
-                    &model.transform.0,
-                );
-                let [r, g, b, a] = model.color.0;
-                gl.uniform_4_f32(self.model_uniforms.color.as_ref(), r, g, b, a);
-                gl.uniform_2_f32(self.model_uniforms.finish.as_ref(), model.gloss, model.glow);
-                let side = |slot: Option<usize>| if slot.is_some() { 1.0 } else { 0.0 };
-                gl.uniform_2_f32(
-                    self.model_uniforms.sides.as_ref(),
-                    side(model.front),
-                    side(model.back),
-                );
-                gl.uniform_2_f32(self.model_uniforms.crop.as_ref(), model.crop.0, model.crop.1);
-                gl.active_texture(glow::TEXTURE0);
-                let slot = model.front.or(model.back).unwrap_or(0);
-                gl.bind_texture(glow::TEXTURE_2D, Some(self.pictures[slot]));
+                let (vao, buffer) = (gl.create_vertex_array()?, gl.create_buffer()?);
                 gl.bind_vertex_array(Some(vao));
-                gl.draw_elements(glow::TRIANGLES, count, glow::UNSIGNED_SHORT, 0);
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&vertices), glow::STATIC_DRAW);
+                for (index, (size, offset)) in [(2, 0), (2, 8), (3, 16)].into_iter().enumerate() {
+                    let (index, stride) = (index as u32, size_of::<Vertex>() as i32);
+                    gl.enable_vertex_attrib_array(index);
+                    gl.vertex_attrib_pointer_f32(index, size, glow::FLOAT, false, stride, offset);
+                }
+                self.wallpaper = Some(Wallpaper { of, vao, buffer, count: vertices.len() as i32 });
             }
+            let Some(wallpaper) = &self.wallpaper else { return Ok(()) };
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            gl.use_program(Some(self.wave_program));
+            gl.uniform_3_f32_slice(self.wave_groups.as_ref(), waves.groups.as_flattened());
+            gl.uniform_3_f32_slice(self.wave_colors.as_ref(), &wave::colors(waves.theme));
+            gl.uniform_2_f32(self.wave_size.as_ref(), wave::WIDTH, wave::height(waves.lower));
+            gl.bind_vertex_array(Some(wallpaper.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, wallpaper.count);
         }
         Ok(())
+    }
+
+    fn planes(&self, painter: &Painter, x: i32, y: i32) {
+        if painter.quads.is_empty() {
+            return;
+        }
+        let gl = &self.gl;
+        let clip = painter.quad_clip;
+        let bottom = painter.size.1 - clip.y - clip.h;
+        // SAFETY: the buffer holds as many quads as are drawn.
+        unsafe {
+            gl.scissor(x + clip.x as i32, y + bottom as i32, clip.w as i32, clip.h as i32);
+            gl.use_program(Some(self.plane_program));
+            for (unit, layer) in self.layers.iter().enumerate() {
+                gl.active_texture(glow::TEXTURE0 + unit as u32);
+                gl.bind_texture(glow::TEXTURE_2D, Some(*layer));
+            }
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            gl.bind_vertex_array(Some(self.plane_vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&painter.quads), glow::STREAM_DRAW);
+            gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, painter.quads.len() as i32);
+            gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
+        }
     }
 
     /// Draws a finished painter into a part of the current framebuffer. `x` and `y` count from
@@ -492,7 +619,7 @@ impl Renderer {
         }
         let (w, h) = painter.size;
         let gl = &self.gl;
-        // SAFETY: plain state changes, and an upload no larger than the buffer.
+        // SAFETY: plain state changes.
         unsafe {
             gl.viewport(x, y, w as i32, h as i32);
             gl.enable(glow::SCISSOR_TEST);
@@ -500,6 +627,13 @@ impl Renderer {
             gl.depth_mask(true);
             gl.clear_color(0.0, 0.0, 0.0, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        }
+        if let Some(waves) = &painter.waves {
+            self.waves(waves)?;
+        }
+        let gl = &self.gl;
+        // SAFETY: an upload no larger than the buffer.
+        unsafe {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.sprite_buffer));
             let size = painter.sprites.len();
             self.capacity = self.capacity.max(size.next_power_of_two()).max(256);
@@ -510,7 +644,7 @@ impl Renderer {
         }
         let split = painter.split.min(painter.sprites.len());
         self.sprites(0, split, painter.size);
-        self.models(painter)?;
+        self.planes(painter, x, y);
         self.sprites(split, painter.sprites.len() - split, painter.size);
         Ok(())
     }

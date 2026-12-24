@@ -1,11 +1,13 @@
 package dev.thor.cartigan;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.Presentation;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -29,12 +31,20 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -46,7 +56,8 @@ import org.json.JSONObject;
  * the controller, so touching it can't interrupt a game.
  */
 public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener {
-    private static final int PICK_ROMS = 1, PICK_ES_DE = 2;
+    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5;
+    private static final int MAX_BACKUP = 8 << 20;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     /** On its own, so a slow app list never delays a game. */
@@ -60,7 +71,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Every view on screen, for both arrangements. Written on the main thread. */
     private volatile ScreenView[] views = {};
     private boolean swapped, homePressed, started;
-    /** Another app came in front since the player pressed Play. */
+    /** Another app is in front, so a game that is about to start must wait for the player. */
     private boolean interrupted;
     private volatile boolean closed;
     /** A game that uses both screens is running, so the second window stays away. */
@@ -70,6 +81,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onCreate(state);
         Native.start(getFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), Native.now());
         folders = new Folders(this);
+        showFolders();
         launcher = new Launcher(this);
         pictures = new Pictures(this, this::settled);
         sounds = new Sounds();
@@ -198,6 +210,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onResume() {
         super.onResume();
+        interrupted = false;
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         if (yielded) {
             yielded = false;
@@ -213,6 +226,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onPause() {
         interrupted = true;
+        Native.behind();
         pad.release();
         // The second window keeps drawing. It is the Now Playing panel during a game.
         for (ScreenView view : views) if (second == null || view.getContext() == this) view.onPause();
@@ -254,7 +268,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             battery = level < 0 || scale <= 0 ? -1 : level * 100 / scale;
             charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
         }
-        Native.status(DateFormat.getTimeFormat(this).format(new Date()), battery, charging);
+        Date time = new Date();
+        String pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd");
+        Native.status(DateFormat.getTimeFormat(this).format(time), DateFormat.format(pattern, time).toString(), battery, charging);
         settled();
     }
 
@@ -262,9 +278,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         PackageManager packages = getPackageManager();
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         Map<String, String> labels = new LinkedHashMap<>();
+        Set<String> media = new HashSet<>();
         for (ResolveInfo row : packages.queryIntentActivities(query, 0)) {
             if (row.activityInfo.packageName.equals(getPackageName())) continue;
             labels.putIfAbsent(row.activityInfo.packageName, row.loadLabel(packages).toString());
+            int category = row.activityInfo.applicationInfo.category;
+            if (category == ApplicationInfo.CATEGORY_AUDIO || category == ApplicationInfo.CATEGORY_VIDEO) {
+                media.add(row.activityInfo.packageName);
+            }
         }
         List<Map.Entry<String, String>> sorted = new ArrayList<>(labels.entrySet());
         Collator order = Collator.getInstance();
@@ -273,8 +294,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         for (Map.Entry<String, String> row : sorted) {
             rows.add(row.getKey());
             rows.add(row.getValue());
+            rows.add(media.contains(row.getKey()) ? "media" : "");
         }
-        Native.setApps(rows.toArray(new String[0]));
+        Native.setApps(rows.toArray(new String[0]), Native.now());
         settled();
     }
 
@@ -302,7 +324,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "launch" -> launch(effect);
             case "forward" -> startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "app" -> openApp(effect.getString("package"));
+            case "any" -> openAny(effect.getString("kind"));
             case "pick" -> pick(effect.getString("kind"));
+            case "backup" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Cartigan backup.json"), SAVE_BACKUP);
+            // Some file apps don't know what a .json file is.
+            case "restore" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), OPEN_BACKUP);
             case "scan" -> scan();
             case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
             case "volume" -> getSystemService(AudioManager.class)
@@ -393,12 +421,30 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
     }
 
+    /** Opens whatever the player uses for this. */
+    private void openAny(String kind) {
+        Intent intent = switch (kind) {
+            case "music" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC);
+            case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
+            case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
+            default -> new Intent(Settings.ACTION_SETTINGS);
+        };
+        try {
+            // In a task of its own, so Home doesn't close it.
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    ActivityOptions.makeBasic().setLaunchDisplayId(upperDisplay()).toBundle());
+        } catch (RuntimeException unavailable) {
+            Native.say("There's no app for that on this device.", Native.now());
+            settled();
+        }
+    }
+
     private void open(Intent intent, int request) {
         try {
             if (request == 0) startActivity(intent);
             else startActivityForResult(intent, request);
         } catch (RuntimeException unavailable) {
-            Native.say("This device has no screen for that.", Native.now());
+            Native.say("There's no app for that on this device.", Native.now());
             settled();
         }
     }
@@ -410,14 +456,61 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                     DocumentsContract.buildDocumentUriUsingTree(current, DocumentsContract.getTreeDocumentId(current)));
         }
-        open(intent, kind.equals(Folders.ROMS) ? PICK_ROMS : PICK_ES_DE);
+        open(intent, kind.equals(Folders.ROMS) ? PICK_ROMS : kind.equals(Folders.MORE) ? PICK_MORE : PICK_ES_DE);
+    }
+
+    private void showFolders() {
+        Native.folders(folders.names(Folders.ROMS), folders.names(Folders.ES_DE));
+    }
+
+    private void saveBackup(Uri file) {
+        // "wt" also shortens a longer file that was there before.
+        try (OutputStream out = getContentResolver().openOutputStream(file, "wt")) {
+            if (out == null) throw new IOException("No file");
+            out.write(Native.backup().getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            Native.say("Backup saved.", Native.now());
+        } catch (IOException | RuntimeException problem) {
+            Native.say("The backup couldn't be saved. Try another place.", Native.now());
+        }
+        settled();
+    }
+
+    private void openBackup(Uri file) {
+        try (InputStream in = getContentResolver().openInputStream(file)) {
+            if (in == null) throw new IOException("No file");
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            byte[] block = new byte[64 * 1024];
+            for (int count; (count = in.read(block)) > 0;) {
+                text.write(block, 0, count);
+                if (text.size() > MAX_BACKUP) throw new IOException("Too large");
+            }
+            Native.restore(new String(text.toByteArray(), StandardCharsets.UTF_8), Native.now());
+        } catch (IOException | RuntimeException problem) {
+            Native.say("That file can't be read, so nothing changed.", Native.now());
+        }
+        settled();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri picked = data.getData();
+        if (request == SAVE_BACKUP || request == OPEN_BACKUP) {
+            work.execute(() -> {
+                if (request == SAVE_BACKUP) saveBackup(picked);
+                else openBackup(picked);
+            });
+            return;
+        }
         try {
-            folders.choose(request == PICK_ROMS ? Folders.ROMS : Folders.ES_DE, data.getData());
+            String kind = request == PICK_ROMS ? Folders.ROMS : request == PICK_MORE ? Folders.MORE : Folders.ES_DE;
+            if (!folders.choose(kind, picked)) {
+                Native.say("Cartigan already reads that folder.", Native.now());
+                settled();
+                return;
+            }
+            showFolders();
         } catch (SecurityException refused) {
             Native.say("Android didn't allow access to that folder. Pick another one.", Native.now());
             settled();
@@ -433,7 +526,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             return;
         }
         new Thread(() -> {
-            Native.scan(folders, folders.trees(), Native.now(), System.currentTimeMillis());
+            int choice = folders.choice();
+            int answer = Native.scan(folders, folders.trees(), Native.now(), System.currentTimeMillis());
+            if (answer == Native.KEPT || answer == Native.REPLACED) {
+                folders.settle(answer == Native.REPLACED, choice);
+                showFolders();
+            }
             settled();
         }, "scan").start();
         settled();

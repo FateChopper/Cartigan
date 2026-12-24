@@ -2,22 +2,22 @@
 
 ## What we are building
 
-Cartigan in Rust for one person's AYN Thor. Other devices come later. The code is in `rust/`. R370 in `downloads/` is a reference for features, not for looks.
+Cartigan in Rust for one person's AYN Thor. Other devices come later. The code is in `rust/`. R370 in `downloads/` is the reference for looks, layout and features.
 
 ## Decided by Costis
 
-- A fresh design. The physical collection is the interface: cartridges, discs and cases you insert, eject and inspect.
-- The top screen is a dark collector's display case with soft spotlights, in every theme.
-- The lower screen opens on a grid of cartridges and discs, recent games and favorites first.
+- R370's 3DS-style interface, unchanged: the same waves, folders, box, cartridges, icons, bar and colors. This replaced a darker design on December 24, 2026.
+- On top of that look come smoother animations and transitions. New ideas must fit the look, not replace it.
+- `rust/skin/run.js` photographs R370's own parts. Compare every screen side by side with R370 before a build goes out.
 - Playing runs the full insert ritual. Any button skips it.
 - Home keeps the game inserted. A resumes it and holding A ejects it.
 - During a single-screen game the lower screen is a Now Playing panel that dims. DS and 3DS games get both screens.
-- Smoothness comes before detail. Aim for 120 Hz on the top screen.
+- Smoothness comes before detail. The top screen is 1920 × 1080 at 120 Hz, the lower one 1240 × 1080 at 60 Hz. Neither can show 4K. A TV over USB-C can, at 60 Hz.
 - Real cartridge, case and disc sounds only. No music and no chimes by default.
 - Missing label art comes from the box art or a screenshot. With no art, the title is printed.
 - ES-DE folders come first and are never changed.
 - Cartigan is the Home app and has a full app drawer.
-- After the core, collection extras come first: opening cases, manuals, custom colors, shelf and spine views.
+- After the core, collection extras come first: opening cases, manuals, custom colors.
 - Early builds go out as soon as they work.
 - Every named inspiration stays in `rust/INSPIRATIONS.md`. 3DS, Cocoon, iiSU and Tandem weigh most.
 

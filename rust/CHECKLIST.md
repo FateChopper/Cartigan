@@ -7,40 +7,40 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Item | State | In the Rust build |
 | --- | --- | --- |
 | Full library | Built | Reads the picked folders into one library and keeps the old one if a scan fails or finds nothing |
-| Native recovery | Part | Redraws after losing its graphics context, and the inserted game survives Cartigan being killed. No recovery screen yet |
-| Welcome tour | Part | Two-step setup on the empty case. No tour |
+| Native recovery | Part | Redraws after losing its graphics context, and the inserted game survives Cartigan being killed. Choices and notes can be saved to a file and brought back. No recovery screen yet |
+| Welcome tour | Part | Two-step setup on the first page. No tour |
 | Every menu | Built | Every menu works with buttons and touch, checked with random input |
 | One logo | Part | New icon. No startup mark |
-| One type system | Built | Two Barlow faces everywhere, other scripts from Android's fonts |
+| One type system | Built | Nunito everywhere, like R370, other scripts from Android's fonts |
 | Upper header | Built | Clock and battery, contrast checked in every theme |
 | Status indicators | Built | Battery level, charging and time |
-| Live wallpapers | Open | The display case replaces them for now |
-| Screen savers | Open | |
-| Fully 3D cartridges | Part | 3D cartridges, cards, discs and cases in the right proportions. No exact mold per system |
-| Cocoon-inspired bottom-screen redesign | Built | The cartridge and disc grid |
+| Live wallpapers | Part | R370's waves and bubbles, moving, in three themes. No other wallpapers yet |
+| Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
+| Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
+| Cocoon-inspired bottom-screen redesign | Built | R370's folders and game tiles |
 | Handheld grid | Built | 3 to 6 per row |
-| Smart folders | Part | Recent and favorites, all games, favorites and one group per system |
-| Folder motion | Open | |
-| Dock and shortcuts | Part | Tabs for Collection, Apps, Search and Settings |
-| Browser | Open | Opens your own browser from the app drawer |
-| Theme changes | Part | Three themes. No imports |
+| Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps. Colors and order can change |
+| Folder motion | Built | Folders open into their games and close again, on both screens at once |
+| Dock and shortcuts | Part | R370's bar. The profile shows play time only, and the trophy button opens the website |
+| Browser | Open | Opens your own browser from the bar |
+| Theme changes | Part | Light, dark and black. No imports |
 | Widgets | Open | |
-| In-game companion | Part | Now Playing with time, volume, dim and eject |
-| Slow rotation | Part | A slow sway that stops to save power. Full turns by stick or finger |
-| Touch companion pages | Part | One page, and the first touch only wakes it |
-| OLED behavior | Part | Dims to a faint clock that moves. No fully black mode |
+| In-game companion | Built | Now Playing with time, volume, notes, the manual, dim and eject |
+| Slow rotation | Built | Swings, turns all the way around, or stands still |
+| Touch companion pages | Built | Notes and the manual open over Now Playing. The first touch only wakes a dark screen |
+| OLED behavior | Built | Stays on, dims to a faint clock that moves, or turns fully black |
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
 | AYN and Quick | Open | |
-| Keyboard | Part | A hardware keyboard works, and search has its own keys |
+| Keyboard | Part | Keys on screen for search, notes and shelf names, with signs. A hardware keyboard types too |
 | Volume rocker | Open | Android handles it |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Part | Sounds and vibration. No music, as chosen |
 | DSP | Open | |
 | Sleep and lighting | Open | |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
-| SD data | Part | Works across a card and internal storage. Removal not tried |
+| SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
 | Default players | Built | Automatic choice or your own per system |
 | Peanuts Native | Part | Finds its files. Launching is not wired up |
 | Settings → Games → Scrape | Open | Uses ES-DE's artwork |
@@ -59,11 +59,11 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Public release | Open | Needs your yes |
 | Update verification | Open | |
 | Live update on the Thor | Open | |
-| Game notes during play | Open | |
+| Game notes during play | Built | Written by touch while the game keeps the controller, and kept with the game |
 | Black companion on the Thor | Open | |
 | Peanuts on the Thor | Open | |
 | Live artwork search | Open | |
-| Manuals and achievements | Part | Reads PDF manuals from ES-DE. No achievements |
+| Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. No achievements |
 | Game-specific hardware settings | Open | |
 | PC shortcuts and companion widgets | Open | |
 | Private social features | Open | |

@@ -67,15 +67,17 @@ impl Preview {
                 .map(|(package, label)| AppEntry {
                     package: (*package).into(),
                     label: (*label).into(),
+                    media: matches!(*label, "Music" | "Video"),
                 })
                 .collect(),
+            0.0,
         );
         self.app.set_games(library::games(count), now);
         self.app.library = LibraryState::Ready;
     }
 
-    pub fn status(&mut self, clock: String, battery: u8) {
-        self.app.status = Status { clock, battery: Some(battery), charging: false };
+    pub fn status(&mut self, clock: String, date: String, battery: u8) {
+        self.app.status = Status { clock, date, battery: Some(battery), charging: false };
         self.app.touch_state();
     }
 
@@ -146,6 +148,11 @@ impl Preview {
             let source = request.fallback.as_ref().unwrap_or(&request.source);
             let image = match source {
                 Source::Page(_, page) => page_image(&self.app.fonts, *page),
+                // There are no real icons here, so each app gets a made-up one.
+                Source::App(name) => {
+                    let name = name.rsplit('.').next().unwrap_or(name);
+                    label(&self.app.fonts, name, "", false, 192, 192)
+                }
                 source => printed(&self.app.fonts, source, request.max),
             };
             self.app.art.put(request.key, image);

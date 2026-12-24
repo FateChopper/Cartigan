@@ -9,11 +9,12 @@ use cartigan_core::{systems, titles};
 use crate::art::{ArtStore, Image, Source};
 use crate::audio::Sound;
 use crate::layout::{self, Action};
-use crate::media::{FINISHES, Form, media, needs_both_screens};
+use crate::media::{FINISHES, die, needs_both_screens};
 use crate::paint::ART_CELL;
-use crate::prefs::{Arrangement, Prefs, Ritual, Session, VOLUMES};
+use crate::prefs::{Motion, Prefs, Ritual, Session, VOLUMES};
+use crate::stage::Piece;
 use crate::text::Fonts;
-use crate::theme::{Theme, ThemeName, theme};
+use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
 use crate::tween::Tween;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,35 +77,58 @@ pub enum Effect {
         player: Option<String>,
     },
     OpenApp(String),
+    /// Open whatever the player uses for this.
+    OpenAny(Any),
     SavePrefs,
     PickRomFolder,
     PickEsDeFolder,
+    /// Pick one more ROMs folder and keep the others.
+    AddRomFolder,
     Rescan,
     ChooseHomeApp,
+    /// Write [`App::backup`] to a file that the player picks.
+    Backup,
+    /// Read a file that the player picks and hand it to [`App::restore`].
+    Restore,
     Volume(i32),
     /// Count the pages of a manual, then call [`App::manual_opened`].
     OpenManual(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Things that some other app does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Any {
+    Music,
+    Browser,
+    /// The RetroAchievements website.
+    Achievements,
+    DeviceSettings,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppEntry {
     pub package: String,
     pub label: String,
+    /// It plays music or videos.
+    pub media: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
+    /// The folders.
+    Home,
+    /// An open folder of games.
     Collection,
+    /// An open folder of apps.
     Apps,
     Search,
     Settings,
 }
 
 impl Tab {
-    pub const ALL: [Self; 4] = [Self::Collection, Self::Apps, Self::Search, Self::Settings];
-
     pub fn label(self) -> &'static str {
         match self {
+            Self::Home => "Home",
             Self::Collection => "Collection",
             Self::Apps => "Apps",
             Self::Search => "Search",
@@ -112,6 +136,64 @@ impl Tab {
         }
     }
 }
+
+/// A button in the bar at the bottom of the lower screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dock {
+    Quick,
+    Keyboard,
+    Profile,
+    Music,
+    Browser,
+    Trophies,
+    Settings,
+    Edit,
+    Back,
+    /// The name of the open folder.
+    Folders,
+    Layout,
+    More,
+}
+
+impl Dock {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Quick => "Quick controls",
+            Self::Keyboard => "Search",
+            Self::Profile => "Your play time",
+            Self::Music => "Music",
+            Self::Browser => "Browser",
+            Self::Trophies => "RetroAchievements",
+            Self::Settings => "Settings",
+            Self::Edit => "Edit folder",
+            Self::Back => "Back",
+            Self::Folders => "Change folder",
+            Self::Layout => "Games per row",
+            Self::More => "Game options",
+        }
+    }
+}
+
+/// A card with a short list, over the lower screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Quick,
+    /// About the chosen folder.
+    Folder,
+    /// Every folder, to go straight to another one.
+    Folders,
+    Profile,
+    Trophies,
+}
+
+/// Groups of settings.
+pub const SETTINGS: [(&str, &str); 5] = [
+    ("Home", "Appearance and layout"),
+    ("Games", "Library and launch"),
+    ("Device", "Sound, touch and screens"),
+    ("Apps", "Emulators"),
+    ("System", "Your choices and notes"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum View {
@@ -130,41 +212,95 @@ pub enum View {
     Paused,
 }
 
+/// A page over the lower screen, opened from a game that is taken out or in the console.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Panel {
+    Closed,
+    Notes {
+        writing: bool,
+    },
+    /// Which shelves the game stands on.
+    Shelves,
+    /// Naming a new shelf.
+    Name,
+    Menu(Menu),
+    /// The manual, while the game has the upper screen.
+    Manual {
+        page: usize,
+        count: usize,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Filter {
-    /// The games played last, then the favorites. The first page after pressing Home.
-    Current,
     All,
     Favorites,
+    /// The games played last.
+    Recent,
+    /// Apps that play music or videos.
+    Media,
+    /// A group that the player made.
+    Shelf(String),
     System(String),
+    /// Every app.
+    Android,
     Search,
+}
+
+/// What a closed folder shows.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Folder {
+    pub count: usize,
+    /// The games that stick out when it is chosen, by index. In a folder of apps, the apps.
+    pub inside: Vec<usize>,
+    pub color: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     Theme,
-    Arrangement,
+    Waves,
     Columns,
     Ritual,
+    Louder,
+    Quieter,
     Sounds,
     Haptics,
+    Motion,
     ReducedMotion,
+    Saver,
     Dim,
     Swap,
     RomFolder,
+    AddRomFolder,
     EsDeFolder,
     Rescan,
     HomeApp,
+    Backup,
+    Restore,
     Player(String),
+    FolderColor,
+    /// Move the chosen folder toward the front or the back.
+    FolderEarlier,
+    FolderLater,
+    /// Go to a folder by its place.
+    Folder(usize),
+    AllApps,
+    AllSettings,
+    DeviceSettings,
+    Achievements,
+    /// Something to read, with nothing to change.
+    Fact(&'static str, String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Play,
-    Case,
     Flip,
     Finish,
     Favorite,
+    Shelves,
+    Notes,
     Manual,
 }
 
@@ -174,6 +310,8 @@ pub enum PlayTool {
     Browse,
     VolumeDown,
     VolumeUp,
+    Manual,
+    Notes,
     Dim,
     Eject,
 }
@@ -188,7 +326,10 @@ pub enum LibraryState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    /// Such as "3:13 PM".
     pub clock: String,
+    /// Such as "Thu, Dec 24".
+    pub date: String,
     pub battery: Option<u8>,
     pub charging: bool,
 }
@@ -217,23 +358,48 @@ struct Drag {
 
 /// Seconds without input before the Now Playing panel dims.
 const DIM_AFTER: f64 = 8.0;
-/// How long the selected game keeps swaying before the screens go still to save power.
-const SWAY: f64 = 6.0;
-pub(crate) const RITUAL_FULL: f32 = 3.4;
-/// Where the quick ritual joins the full one: the game is out of its case.
-pub(crate) const RITUAL_INSERT: f32 = 1.4;
-const RITUAL_SOUNDS: [(f32, Sound); 3] =
-    [(0.35, Sound::CaseOpen), (2.24, Sound::Insert), (2.5, Sound::PowerOn)];
+/// The same while a page is open on it, because reading takes longer.
+const DIM_READING: f64 = 120.0;
+/// Both lists in one: the first in its order, and what only the second has behind its neighbor there.
+fn joined(first: &[String], second: &[String]) -> Vec<String> {
+    let mut all = first.to_vec();
+    let mut at = 0;
+    for key in second {
+        if let Some(place) = all.iter().position(|k| k == key) {
+            at = place + 1;
+        } else {
+            all.insert(at, key.clone());
+            at += 1;
+        }
+    }
+    all
+}
+
+/// Seconds that the screen saver shows each game.
+const SAVER_EACH: f64 = 12.0;
+const MAX_NOTE: usize = 2000;
+const MAX_SHELVES: usize = 40;
+const MAX_SHELF_NAME: usize = 20;
+/// ROMs folders that Cartigan reads.
+pub const MAX_ROM_FOLDERS: usize = 4;
+/// How long a game takes to go from the upper screen into the slot at the hinge.
+pub(crate) const RITUAL_FULL: f32 = 1.1;
+/// Where the quick insert joins the full one: the game faces the player.
+pub(crate) const RITUAL_INSERT: f32 = 0.4;
+const RITUAL_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::PowerOn)];
+/// Seconds for a folder to open and to close.
+pub(crate) const OPENING: f64 = 0.39;
+pub(crate) const CLOSING: f64 = 0.335;
 /// How long A must be held to eject a paused game.
 const HOLD: f64 = 0.65;
-/// How long the game takes to come out of the console.
-pub(crate) const EJECT: f64 = 0.55;
+/// How long the game takes to come out of the slot.
+pub(crate) const EJECT: f64 = 0.6;
 /// Seconds that a card may take to answer before the game goes back in its case.
 const PATIENCE: f64 = 10.0;
 /// Seconds in which a second press swaps the inserted game for another one.
 const SWAP: f64 = 6.0;
-/// Recent games that lead the first page.
-const LEADING: usize = 12;
+/// Games in the Recent folder.
+const RECENT: usize = 12;
 
 pub struct App {
     pub prefs: Prefs,
@@ -242,6 +408,8 @@ pub struct App {
     pub apps: Vec<AppEntry>,
     /// Installed packages, to offer emulators that exist.
     pub installed: std::collections::HashSet<String>,
+    /// Names of the chosen ROMs folders and ES-DE folder.
+    pub folders: [Vec<String>; 2],
     pub art: ArtStore,
     pub fonts: Fonts,
     pub(crate) games: Vec<Game>,
@@ -249,12 +417,43 @@ pub struct App {
     keys: Vec<String>,
     pub(crate) filters: Vec<Filter>,
     pub(crate) filter: usize,
+    /// What each filter looks like as a folder.
+    pub(crate) closed: Vec<Folder>,
     /// Indexes into `games` that match the filter.
     pub(crate) shown: Vec<usize>,
     pub(crate) selected: usize,
     pub(crate) view: View,
-    /// The tab strip has focus instead of the page above it.
-    pub(crate) tabs_focused: Option<usize>,
+    /// A folder is open, or was before the page that is showing now.
+    pub(crate) inside: bool,
+    pub(crate) panel: Panel,
+    pub(crate) panel_row: usize,
+    /// The on-screen keyboard shows signs instead of letters.
+    pub(crate) symbols: bool,
+    /// The name of a new shelf while it is typed.
+    pub(crate) draft: String,
+    /// The game whose manual was asked for.
+    reading: Option<String>,
+    /// How far the open manual page reaches past the screen, in pixels.
+    pub(crate) page_overflow: f32,
+    away: bool,
+    /// When the screen saver started.
+    pub(crate) saver: Option<f64>,
+    /// The bar at the bottom has focus instead of the page above it.
+    pub(crate) dock: Option<usize>,
+    /// Where the frame around the choice comes from, and how far it has got.
+    pub(crate) glide_from: usize,
+    pub(crate) glide: Tween,
+    /// What stands on the upper screen, what stood there before, and since when.
+    pub(crate) piece: Piece,
+    pub(crate) before: Option<Piece>,
+    pub(crate) changed: f64,
+    /// Which way the newest piece came from.
+    pub(crate) forward: bool,
+    /// When a folder began to open, or to close.
+    pub(crate) flight: Option<(f64, bool)>,
+    /// The scroll position of the folders while one of them is open.
+    pub(crate) home_scroll: f32,
+    pub(crate) settings_tab: usize,
     pub(crate) app_selected: usize,
     pub(crate) row_selected: usize,
     pub(crate) tool_selected: usize,
@@ -264,14 +463,13 @@ pub struct App {
     pub(crate) key: (usize, usize),
     pub(crate) scroll: Tween,
     pub(crate) page_scroll: Tween,
-    pub(crate) filter_scroll: Tween,
-    /// 0 to 1 as a newly selected game arrives on the upper screen.
-    pub(crate) arrive: Tween,
     pub(crate) lift: Tween,
+    /// How far a sheet still has to come in, from 1 to 0.
+    sheet: Tween,
+    /// The scroll position of the last open folder, for its way back.
+    pub(crate) grid_scroll: f32,
     pub(crate) yaw: Tween,
     pub(crate) pitch: Tween,
-    pub(crate) open: Tween,
-    pub(crate) sway_until: f64,
     pub(crate) last_input: f64,
     pub(crate) toast: Option<(String, f64)>,
     sizes: [(f32, f32); 2],
@@ -310,6 +508,7 @@ impl App {
             library: LibraryState::Missing,
             apps: Vec::new(),
             installed: Default::default(),
+            folders: Default::default(),
             art: ArtStore::default(),
             fonts,
             games: Vec::new(),
@@ -317,10 +516,29 @@ impl App {
             keys: Vec::new(),
             filters: vec![Filter::All],
             filter: 0,
+            closed: vec![Folder::default()],
             shown: Vec::new(),
             selected: 0,
-            view: View::Tab(Tab::Collection),
-            tabs_focused: None,
+            view: View::Tab(Tab::Home),
+            inside: false,
+            panel: Panel::Closed,
+            panel_row: 0,
+            symbols: false,
+            draft: String::new(),
+            reading: None,
+            page_overflow: 0.0,
+            away: false,
+            saver: None,
+            dock: None,
+            glide_from: 0,
+            glide: Tween::still(1.0),
+            piece: Piece::Nothing,
+            before: None,
+            changed: f64::MIN,
+            forward: true,
+            flight: None,
+            home_scroll: 0.0,
+            settings_tab: 0,
             app_selected: 0,
             row_selected: 0,
             tool_selected: 0,
@@ -330,13 +548,11 @@ impl App {
             key: (1, 0),
             scroll: Tween::still(0.0),
             page_scroll: Tween::still(0.0),
-            filter_scroll: Tween::still(0.0),
-            arrive: Tween::still(1.0),
             lift: Tween::still(1.0),
+            sheet: Tween::still(0.0),
+            grid_scroll: 0.0,
             yaw: Tween::still(0.0),
             pitch: Tween::still(0.0),
-            open: Tween::still(0.0),
-            sway_until: 0.0,
             last_input: 0.0,
             toast: None,
             sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
@@ -365,6 +581,22 @@ impl App {
     }
     pub fn view(&self) -> View {
         self.view
+    }
+    /// There is nothing to play yet, so the home page asks for the folders.
+    pub(crate) fn needs_setup(&self) -> bool {
+        self.games.is_empty()
+    }
+    /// Where the way back leads: the open folder, or the folders.
+    pub(crate) fn page(&self) -> View {
+        let apps = matches!(self.filters[self.filter], Filter::Media | Filter::Android);
+        View::Tab(match (self.inside, apps) {
+            (false, _) => Tab::Home,
+            (true, false) => Tab::Collection,
+            (true, true) => Tab::Apps,
+        })
+    }
+    pub fn panel(&self) -> Panel {
+        self.panel
     }
     pub fn size(&self, screen: Screen) -> (f32, f32) {
         self.sizes[screen as usize]
@@ -410,6 +642,17 @@ impl App {
         if now < self.active_until[screen as usize] {
             return Some(now);
         }
+        if let Some(since) = self.saver {
+            if screen == Screen::Lower {
+                return None;
+            }
+            let next = SAVER_EACH - (now - since).max(0.0) % SAVER_EACH;
+            // Half the usual pace is plenty for a slow turn.
+            return Some(now + if self.prefs.reduced_motion { next } else { 1.0 / 60.0 });
+        }
+        if self.moving(screen) {
+            return Some(now);
+        }
         let mut wake: Option<f64> = None;
         let mut at = |time: f64| {
             if time > now {
@@ -425,13 +668,77 @@ impl App {
         if self.view == View::Playing {
             let played = self.session_seconds(now);
             if self.dim(now) < 1.0 {
-                at(self.last_input + DIM_AFTER);
+                if self.prefs.dim_while_playing {
+                    at(self.last_input + self.dim_after());
+                }
                 at(now + 1.0 - played.fract());
-            } else {
+            } else if !self.prefs.black_when_dim {
                 at(now + 60.0 - played % 60.0);
             }
         }
+        if let Some(time) = self.saver_at() {
+            at(time);
+        }
         wake
+    }
+
+    /// Whether something on a screen never stops: the waves, or the game that turns.
+    fn moving(&self, screen: Screen) -> bool {
+        if self.away || self.prefs.reduced_motion {
+            return false;
+        }
+        let pages = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused);
+        match screen {
+            Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
+            Screen::Lower => {
+                let open = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
+                open && self.panel == Panel::Closed && self.prefs.waves
+            }
+        }
+    }
+
+    /// When the screen saver starts if nothing happens until then.
+    fn saver_at(&self) -> Option<f64> {
+        let resting = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused)
+            && self.panel == Panel::Closed
+            && !self.away
+            && self.toast.is_none()
+            && self.hold.is_none()
+            && self.eject.is_none()
+            && self.library != LibraryState::Scanning;
+        let after = 60.0 * f64::from(self.prefs.saver_minutes);
+        (resting && after > 0.0 && !self.games.is_empty()).then_some(self.last_input + after)
+    }
+
+    /// The game that the screen saver shows, and for how many seconds it has been there.
+    pub(crate) fn saver_game(&self, now: f64) -> Option<(usize, f32)> {
+        let time = (now - self.saver?).max(0.0);
+        // A folder of apps has no games to show, so all of them take turns.
+        let all: Vec<usize>;
+        let games = if self.shown.is_empty() {
+            all = (0..self.games.len()).collect();
+            &all
+        } else {
+            &self.shown
+        };
+        let count = games.len();
+        // A stride that visits every game before it repeats one.
+        let stride = [7, 5, 3].into_iter().find(|n| count % n != 0).unwrap_or(1);
+        let place =
+            (self.selected + (time / SAVER_EACH) as usize % count.max(1) * stride) % count.max(1);
+        Some((*games.get(place)?, (time % SAVER_EACH) as f32))
+    }
+
+    /// Notes that the player is here. Returns whether that only woke a dark screen.
+    fn wake(&mut self, now: f64) -> bool {
+        let dark = self.dim(now) >= 1.0 || self.saver.is_some();
+        self.last_input = now;
+        if self.saver.take().is_some() {
+            self.show(now);
+        } else if dark {
+            self.animate(now, 0.05);
+        }
+        dark
     }
 
     fn animate(&mut self, now: f64, seconds: f64) {
@@ -491,134 +798,344 @@ impl App {
         if first {
             self.filter = 0;
         }
-        self.apply_filter(current.as_deref(), now);
+        // The saver waits until the player saw what the scan found.
+        self.last_input = now;
+        // Everything has a new place, so what stood there can't leave in style.
+        self.piece = Piece::Nothing;
+        self.show_game(current.as_deref(), now);
+        self.before = None;
         if self.pending.as_ref().is_some_and(|p| !self.games.iter().any(|g| g.id == p.id)) {
             self.pending = None;
-            self.view = View::Tab(Tab::Collection);
+            self.view = self.page();
         }
         // Android can close Cartigan while a game runs. The game is still in the console then.
         if self.session_game().is_none() {
+            self.stop_clock(now);
             self.prefs.session = None;
             if matches!(self.view, View::Playing | View::Paused) {
+                self.panel = Panel::Closed;
                 self.eject = None;
-                self.view = View::Tab(Tab::Collection);
+                self.view = self.page();
             }
-        } else if self.view == View::Tab(Tab::Collection) && current.is_none() {
+        } else if first && matches!(self.view, View::Tab(Tab::Home | Tab::Collection)) {
             self.pause(now);
         }
     }
 
-    pub fn set_apps(&mut self, apps: Vec<AppEntry>) {
+    pub fn set_apps(&mut self, apps: Vec<AppEntry>, now: f64) {
+        let open = self.filters[self.filter].clone();
         self.installed.extend(apps.iter().map(|app| app.package.clone()));
         self.installed.retain(|package| apps.iter().any(|app| app.package == *package));
-        self.app_selected = self.app_selected.min(apps.len().saturating_sub(1));
         self.apps = apps;
         self.apps_ready = true;
+        self.rebuild_filters();
+        // The open folder can lose its last app.
+        if self.filters[self.filter] != open {
+            if matches!(self.view, View::Tab(Tab::Apps)) {
+                self.view = self.page();
+            }
+            self.apply_filter(None, now);
+        }
         self.revision += 1;
     }
 
+    /// Lists the folders again after the games, the apps or the player's groups changed.
     fn rebuild_filters(&mut self) {
         let current = self.filters.get(self.filter).cloned();
+        let standing = match self.piece {
+            Piece::Folder(index) => self.filters.get(index).cloned(),
+            _ => None,
+        };
         let present: BTreeSet<&str> = self.games.iter().map(|game| game.system.as_str()).collect();
         let known = |id: &String| self.games.iter().any(|game| game.id == *id);
-        let mut filters = Vec::new();
-        let favorites = self.prefs.favorites.iter().any(known);
-        if favorites || self.prefs.recent.iter().any(known) {
-            filters.push(Filter::Current);
-        }
-        filters.push(Filter::All);
-        if favorites {
+        let mut filters = vec![Filter::All];
+        if self.prefs.favorites.iter().any(known) {
             filters.push(Filter::Favorites);
         }
-        // Built-in order first, then systems the player imported.
-        let built_in: Vec<&str> = systems::names().filter(|name| present.contains(name)).collect();
-        let imported = present.iter().filter(|name| !built_in.contains(name)).copied();
-        filters.extend(
-            built_in.iter().copied().chain(imported).map(|name| Filter::System(name.to_owned())),
-        );
+        if self.prefs.recent.iter().any(known) {
+            filters.push(Filter::Recent);
+        }
+        if self.apps.iter().any(|app| app.media) {
+            filters.push(Filter::Media);
+        }
+        let shelves = self.prefs.shelves.iter().filter(|(_, games)| games.iter().any(known));
+        filters.extend(shelves.map(|(name, _)| Filter::Shelf(name.clone())));
+        // Systems by name, whether Cartigan knows them or the player imported them.
+        let mut names: Vec<&str> = present.into_iter().collect();
+        names.sort_by_cached_key(|name| name.to_lowercase());
+        filters.extend(names.into_iter().map(|name| Filter::System(name.to_owned())));
+        if !self.apps.is_empty() {
+            filters.push(Filter::Android);
+        }
+        // Folders go in the player's order. New ones join behind their usual neighbor.
+        let usual: Vec<String> = filters.iter().filter_map(folder_key).collect();
+        let order = joined(&self.prefs.folder_order, &usual);
+        let place = |filter: &Filter| {
+            let key = folder_key(filter);
+            order.iter().position(|k| Some(k) == key.as_ref()).unwrap_or(order.len())
+        };
+        filters.sort_by_key(place);
         if !self.query.is_empty() {
             filters.push(Filter::Search);
         }
         self.filter =
             filters.iter().position(|filter| Some(filter) == current.as_ref()).unwrap_or(0);
         self.filters = filters;
+        // The upper screen knows its folder by place too.
+        if let Piece::Folder(index) = &mut self.piece {
+            let place = self.filters.iter().position(|filter| Some(filter) == standing.as_ref());
+            *index = place.unwrap_or(self.filter);
+            self.before = None;
+        }
+        self.closed = (0..self.filters.len()).map(|index| self.close(index)).collect();
+        self.app_selected = self.app_selected.min(self.apps_shown().len().saturating_sub(1));
     }
 
-    fn apply_filter(&mut self, keep: Option<&str>, now: f64) {
-        let query = titles::key(&self.query);
+    /// What a folder looks like while it is closed.
+    fn close(&self, index: usize) -> Folder {
+        let filter = &self.filters[index];
+        let games = self.matching(filter);
+        let count = match filter {
+            Filter::Media => self.apps.iter().filter(|app| app.media).count(),
+            Filter::Android => self.apps.len(),
+            _ => games.len(),
+        };
+        let chosen = folder_key(filter).and_then(|key| self.prefs.folder_colors.get(&key).copied());
+        // Colors go by the usual order, so moving a folder doesn't change its color.
+        let usual = match filter {
+            Filter::All | Filter::Search => 0,
+            Filter::Favorites => 1,
+            Filter::Recent => 2,
+            Filter::Media => 3,
+            Filter::Android => 11,
+            Filter::Shelf(name) => 5 + name.bytes().map(usize::from).sum::<usize>(),
+            Filter::System(name) => {
+                let before = |f: &&Filter| matches!(f, Filter::System(other) if other < name);
+                4 + self.filters.iter().filter(before).count()
+            }
+        };
+        let color = chosen.unwrap_or(usual) % FOLDERS.len();
+        let inside = match filter {
+            Filter::Media => (0..self.apps.len()).filter(|i| self.apps[*i].media).take(3).collect(),
+            Filter::Android => (0..self.apps.len()).take(3).collect(),
+            _ => games.into_iter().take(3).collect(),
+        };
+        Folder { count, inside, color }
+    }
+
+    /// The games in a folder, in the order they are shown.
+    fn matching(&self, filter: &Filter) -> Vec<usize> {
         let all = 0..self.games.len();
-        self.shown = match &self.filters[self.filter] {
+        match filter {
             Filter::All => all.collect(),
             Filter::Favorites => {
                 all.filter(|i| self.prefs.favorites.contains(&self.games[*i].id)).collect()
             }
-            Filter::Current => {
-                let recent = self.prefs.recent.iter();
-                let mut shown: Vec<usize> = recent
-                    .filter_map(|id| self.games.iter().position(|game| game.id == *id))
-                    .take(LEADING)
-                    .collect();
-                let favorites: Vec<usize> = all
-                    .filter(|i| self.prefs.favorites.contains(&self.games[*i].id))
-                    .filter(|i| !shown.contains(i))
-                    .collect();
-                shown.extend(favorites);
-                shown
+            Filter::Recent => {
+                let place = |id: &String| self.games.iter().position(|game| game.id == *id);
+                self.prefs.recent.iter().filter_map(place).take(RECENT).collect()
+            }
+            Filter::Shelf(name) => {
+                let games = self.prefs.shelves.get(name);
+                let on = |i: &usize| games.is_some_and(|ids| ids.contains(&self.games[*i].id));
+                all.filter(on).collect()
             }
             Filter::System(name) => all.filter(|i| self.games[*i].system == *name).collect(),
-            Filter::Search => all.filter(|i| self.keys[*i].contains(&query)).collect(),
-        };
+            Filter::Search => {
+                let query = titles::key(&self.query);
+                all.filter(|i| self.keys[*i].contains(&query)).collect()
+            }
+            Filter::Media | Filter::Android => Vec::new(),
+        }
+    }
+
+    /// The apps in the open folder.
+    pub(crate) fn apps_shown(&self) -> Vec<usize> {
+        let media = self.filters[self.filter] == Filter::Media;
+        (0..self.apps.len()).filter(|index| !media || self.apps[*index].media).collect()
+    }
+
+    pub(crate) fn folder_color(&self, index: usize) -> Color {
+        Color::hex(FOLDERS[self.closed.get(index).map_or(0, |folder| folder.color)].1)
+    }
+
+    fn apply_filter(&mut self, keep: Option<&str>, now: f64) {
+        self.shown = self.matching(&self.filters[self.filter]);
         self.selected = keep
             .and_then(|id| self.shown.iter().position(|index| self.games[*index].id == id))
             .unwrap_or(0);
         self.follow_selection(now, true);
-        self.arrive(now);
+        self.show(now);
+    }
+
+    /// Keeps a game selected after the library changed. A game in the player's hand stays there,
+    /// if need be by going to the page of all games.
+    fn show_game(&mut self, id: Option<&str>, now: f64) {
+        self.apply_filter(id, now);
+        let in_hand = matches!(self.view, View::Inspect | View::Manual { .. });
+        let shows = |app: &Self| app.game().map(|game| game.id.as_str()) == id;
+        if !in_hand || shows(self) {
+            return;
+        }
+        self.filter = self.place_of(&Filter::All);
+        self.apply_filter(id, now);
+        if !shows(self) {
+            self.panel = Panel::Closed;
+            self.view = self.page();
+        }
     }
 
     pub(crate) fn filter_label(&self, index: usize) -> String {
         match &self.filters[index] {
             Filter::All => "All games".into(),
             Filter::Favorites => "Favorites".into(),
-            Filter::Current => "Recent and favorites".into(),
-            Filter::System(name) => name.clone(),
+            Filter::Recent => "Recent".into(),
+            Filter::Media => "Media".into(),
+            Filter::Android => "Android".into(),
+            Filter::Shelf(name) | Filter::System(name) => name.clone(),
             Filter::Search => format!("“{}”", self.query),
         }
     }
 
-    fn set_filter(&mut self, index: usize, now: f64) {
+    pub(crate) fn place_of(&self, filter: &Filter) -> usize {
+        self.filters.iter().position(|f| f == filter).unwrap_or(0)
+    }
+
+    /// Chooses a folder on the home page without opening it.
+    fn choose_folder(&mut self, index: usize, now: f64) {
         if index == self.filter || index >= self.filters.len() {
-            self.sound(Sound::Edge);
-            return;
+            return self.sound(Sound::Edge);
+        }
+        self.glide(self.filter, now);
+        self.forward = index > self.filter;
+        self.filter = index;
+        self.apply_filter(None, now);
+        self.app_selected = 0;
+        self.follow_folder(now, false);
+        self.sound(Sound::Move);
+    }
+
+    /// Goes from one open folder to another.
+    fn change_folder(&mut self, index: usize, now: f64) {
+        if index == self.filter || index >= self.filters.len() {
+            return self.sound(Sound::Edge);
         }
         let keep = self.game().map(|game| game.id.clone());
+        self.forward = index > self.filter;
         self.filter = index;
+        self.inside = true;
+        self.view = self.page();
+        self.page_scroll = Tween::still(0.0);
+        self.app_selected = 0;
         self.apply_filter(keep.as_deref(), now);
-        let target = layout::filter_scroll(self);
-        let time = self.seconds(0.22);
-        self.filter_scroll.go(now, target, time);
-        self.animate(now, 0.25);
         self.sound(Sound::Select);
+    }
+
+    fn open_folder(&mut self, now: f64) {
+        self.inside = true;
+        self.dock = None;
+        self.view = self.page();
+        self.home_scroll = self.scroll.target();
+        self.page_scroll = Tween::still(0.0);
+        self.follow_selection(now, true);
+        self.fly(true, now);
+        self.show(now);
+        self.sound(Sound::CaseOpen);
+    }
+
+    fn close_folder(&mut self, now: f64) {
+        self.inside = false;
+        self.dock = None;
+        self.view = View::Tab(Tab::Home);
+        if self.filters[self.filter] == Filter::Search {
+            self.query.clear();
+            self.rebuild_filters();
+            self.apply_filter(None, now);
+        }
+        self.grid_scroll = self.scroll.target();
+        self.scroll = Tween::still(self.home_scroll);
+        self.follow_folder(now, true);
+        self.fly(false, now);
+        self.show(now);
+        self.sound(Sound::CaseClose);
+    }
+
+    fn fly(&mut self, opening: bool, now: f64) {
+        if !self.prefs.reduced_motion {
+            self.flight = Some((now, opening));
+            self.animate(now, OPENING + 0.02);
+        }
+    }
+
+    /// How far a folder has opened or closed, and which of the two.
+    pub(crate) fn flight(&self, now: f64) -> Option<(f32, bool)> {
+        let (start, opening) = self.flight?;
+        let t = ((now - start) / if opening { OPENING } else { CLOSING }) as f32;
+        (0.0..1.0).contains(&t).then_some((t, opening))
+    }
+
+    /// Lets a sheet come in.
+    fn unfold(&mut self, now: f64) {
+        self.sheet = Tween::still(1.0);
+        let time = self.seconds(0.22);
+        self.sheet.go(now, 0.0, time);
+        self.animate(now, 0.24);
+    }
+
+    pub(crate) fn sheet_shift(&self, now: f64) -> f32 {
+        self.sheet.at(now)
+    }
+
+    /// Lets the frame around the choice travel from where it is.
+    fn glide(&mut self, from: usize, now: f64) {
+        self.glide_from = from;
+        self.glide = Tween::still(0.0);
+        let time = self.seconds(0.2);
+        self.glide.go(now, 1.0, time);
+        self.lift = Tween::still(0.0);
+        let time = self.seconds(0.26);
+        self.lift.go(now, 1.0, time);
+        self.animate(now, 0.28);
+    }
+
+    /// Keeps the chosen folder on screen.
+    fn follow_folder(&mut self, now: f64, jump: bool) {
+        let home = layout::home(self);
+        let row = (self.filter / home.columns) as f32;
+        let last = (home.rows(self.filters.len()) as f32 - home.visible).max(0.0);
+        let scroll = self.scroll.target().clamp((row + 1.0 - home.visible).max(0.0), row).min(last);
+        let time = if jump { 0.0 } else { self.seconds(0.24) };
+        self.scroll.go(now, scroll, time);
     }
 
     // Selection ---------------------------------------------------------------------------------
 
-    fn arrive(&mut self, now: f64) {
-        self.arrive = Tween::still(0.0);
-        let (arrive, lift) = (self.seconds(0.34), self.seconds(0.16));
-        self.arrive.go(now, 1.0, arrive);
-        self.lift = Tween::still(0.0);
-        self.lift.go(now, 1.0, lift);
-        for tween in [&mut self.yaw, &mut self.pitch, &mut self.open] {
+    /// Puts what the pages are about on the upper screen.
+    fn show(&mut self, now: f64) {
+        let folder = matches!(self.view, View::Tab(Tab::Home | Tab::Apps | Tab::Settings));
+        let game = match self.view {
+            View::Paused | View::Playing => self.session_game(),
+            _ => self.shown.get(self.selected).copied(),
+        };
+        let piece = match game {
+            Some(game) if !folder => Piece::Game(game),
+            _ if self.needs_setup() => Piece::Nothing,
+            _ => Piece::Folder(self.filter),
+        };
+        for tween in [&mut self.yaw, &mut self.pitch] {
             *tween = Tween::still(0.0);
         }
-        self.animate(now, 0.36);
-        if !self.prefs.reduced_motion {
-            self.sway_until = now + SWAY;
-            self.animate_upper(now, SWAY);
+        if piece != self.piece {
+            self.before = Some(std::mem::replace(&mut self.piece, piece));
+            self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
         }
+        self.animate(now, 0.45);
     }
 
     fn follow_selection(&mut self, now: f64, jump: bool) {
+        if !self.inside {
+            return;
+        }
         let grid = layout::grid(self);
         let row = (self.selected / grid.columns) as f32;
         let last = (grid.rows(self.shown.len()) as f32 - grid.visible).max(0.0);
@@ -632,9 +1149,11 @@ impl App {
             self.sound(Sound::Edge);
             return;
         }
+        self.glide(self.selected, now);
+        self.forward = index > self.selected;
         self.selected = index;
         self.follow_selection(now, false);
-        self.arrive(now);
+        self.show(now);
         self.sound(Sound::Move);
     }
 
@@ -651,13 +1170,18 @@ impl App {
         self.save();
         let (place, filter) = (self.selected, self.filters[self.filter].clone());
         self.rebuild_filters();
-        if matches!(filter, Filter::Favorites | Filter::Current) {
+        // A game in the player's hand stays there. The page behind it changes when it goes back.
+        if self.view != View::Inspect && matches!(filter, Filter::Favorites) {
             self.apply_filter(Some(&id), now);
             if self.game().is_none_or(|game| game.id != id) {
                 // It left this page, so its neighbor takes its place.
                 self.selected = place.min(self.shown.len().saturating_sub(1));
                 self.follow_selection(now, true);
+                self.show(now);
             }
+        }
+        if self.shown.is_empty() && self.view == View::Tab(Tab::Collection) {
+            self.close_folder(now);
         }
     }
 
@@ -704,7 +1228,6 @@ impl App {
             self.say("Still looking for your emulators. Try again in a moment.", now);
             return self.sound(Sound::Edge);
         }
-        self.open = Tween::still(0.0);
         self.ritual_quick = self.prefs.ritual == Ritual::Quick;
         let skipped = match self.prefs.ritual {
             _ if self.prefs.reduced_motion => RITUAL_FULL,
@@ -745,8 +1268,22 @@ impl App {
 
     fn cancel_ritual(&mut self, now: f64) {
         self.pending = None;
-        self.view = View::Tab(Tab::Collection);
-        self.arrive(now);
+        self.put_back(now);
+        self.changed = f64::MIN;
+    }
+
+    /// Shows the page that the current game came from, or its neighbor if the game left that page.
+    fn put_back(&mut self, now: f64) {
+        self.close_panel(now);
+        self.view = self.page();
+        let id = self.game().map(|game| game.id.clone());
+        let place = self.selected;
+        self.apply_filter(id.as_deref(), now);
+        if self.game().map(|game| &game.id) != id.as_ref() {
+            self.selected = place.min(self.shown.len().saturating_sub(1));
+            self.follow_selection(now, true);
+            self.show(now);
+        }
     }
 
     /// The platform looked for the game's file and its emulator.
@@ -793,6 +1330,9 @@ impl App {
 
     fn show_playing(&mut self, now: f64) {
         self.save();
+        self.panel = Panel::Closed;
+        // The game needs the memory more than the pictures of the upper screen do.
+        self.art.drop_large();
         self.view = View::Playing;
         self.play_selected = 0;
         self.last_input = now;
@@ -828,28 +1368,56 @@ impl App {
     /// Home was pressed. A running game stays in the console. Otherwise this is the way back to
     /// the first page.
     pub fn home(&mut self, now: f64) {
-        self.last_input = now;
-        self.tabs_focused = None;
-        self.withdraw();
+        self.away = false;
+        self.wake(now);
+        self.close_panel(now);
+        self.dock = None;
+        self.withdraw(now);
         self.hold = None;
         self.eject = None;
         if self.session_game().is_some() && self.view != View::Paused {
             self.pause(now);
             return;
         }
-        self.view = View::Tab(Tab::Collection);
+        // Only the first folder can close here, because home chooses it.
+        let open = self.inside && self.filter == 0;
+        self.grid_scroll = self.scroll.target();
+        self.inside = false;
+        self.query.clear();
+        self.rebuild_filters();
+        self.view = View::Tab(Tab::Home);
         self.filter = 0;
+        self.home_scroll = 0.0;
+        self.scroll = Tween::still(0.0);
         self.apply_filter(None, now);
-        self.filter_scroll = Tween::still(0.0);
+        if open {
+            self.fly(false, now);
+        }
     }
 
     fn pause(&mut self, now: f64) {
+        self.close_panel(now);
+        self.last_input = now;
         self.stop_clock(now);
         self.view = View::Paused;
+        self.dock = None;
         self.play_selected = 0;
         self.hold = None;
         self.eject = None;
-        self.arrive(now);
+        self.show(now);
+        self.rise(now);
+    }
+
+    /// The game comes up from the slot instead of from where the last one stood.
+    fn rise(&mut self, now: f64) {
+        self.before = None;
+        self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
+        self.animate(now, 0.45);
+    }
+
+    /// The device restarted since the game in the console ran, so it will start from the beginning.
+    pub(crate) fn fresh(&self) -> bool {
+        self.prefs.session.as_ref().is_some_and(|session| session.boot != self.boot)
     }
 
     fn resume(&mut self, now: f64) {
@@ -857,7 +1425,7 @@ impl App {
         let player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
         let player = player.or_else(|| self.player(&game.system));
         // After a restart nothing runs any more, so the game starts from the beginning.
-        let running = self.prefs.session.as_ref().is_some_and(|s| s.boot == self.boot);
+        let running = !self.fresh();
         if let Some(session) = &mut self.prefs.session {
             session.since = Some(now);
             session.boot = self.boot;
@@ -892,15 +1460,20 @@ impl App {
     }
 
     /// Takes back an attempt that never reached the emulator.
-    fn withdraw(&mut self) {
+    fn withdraw(&mut self, now: f64) {
         self.pending = None;
+        if matches!(self.view, View::Ritual { .. }) {
+            self.view = self.page();
+            self.show(now);
+        }
         if self.view != View::Playing || self.begun {
             return;
         }
         self.effects.retain(|effect| !matches!(effect, Effect::Launch { .. }));
         if !self.resuming {
             self.prefs.session = self.replaced.take();
-            self.view = View::Tab(Tab::Collection);
+            self.view = self.page();
+            self.show(now);
         }
     }
 
@@ -919,14 +1492,16 @@ impl App {
     /// Takes the game out of the console and goes back to the collection.
     fn put_away(&mut self, now: f64) {
         self.stop_clock(now);
+        self.close_panel(now);
+        self.last_input = now;
         self.eject = None;
-        self.view = View::Tab(Tab::Collection);
+        self.view = self.page();
         if let Some(session) = self.prefs.session.take() {
             self.save();
             self.rebuild_filters();
             self.apply_filter(Some(&session.id), now);
         }
-        self.arrive(now);
+        self.show(now);
     }
 
     /// The emulator for a system: the player's choice if it is still installed, or the best match.
@@ -972,6 +1547,8 @@ impl App {
         }
         self.asleep = asleep;
         self.revision += 1;
+        self.saver = None;
+        self.last_input = now;
         if self.view != View::Playing {
             return;
         }
@@ -985,14 +1562,23 @@ impl App {
 
     /// Android rebuilt the window. A game that ran until then stays in the console.
     pub fn rebuilt(&mut self, now: f64) {
-        self.withdraw();
+        self.away = false;
+        self.wake(now);
+        self.withdraw(now);
         if self.view == View::Playing {
             self.pause(now);
         }
     }
 
-    /// The game closed by itself.
+    /// Another app covers the upper screen, so the lower one must not go dark by itself.
+    pub fn behind(&mut self) {
+        self.away = true;
+    }
+
+    /// Cartigan is in front again without the Home button. A running game closed by itself then.
     pub fn returned(&mut self, now: f64) {
+        self.away = false;
+        self.wake(now);
         if self.view == View::Playing && self.begun {
             self.sound(Sound::Eject);
             self.haptic(0.6);
@@ -1005,13 +1591,21 @@ impl App {
         if self.view != View::Playing || !self.prefs.dim_while_playing {
             return 0.0;
         }
-        if now - self.last_input >= DIM_AFTER { 1.0 } else { 0.0 }
+        if now - self.last_input >= self.dim_after() { 1.0 } else { 0.0 }
+    }
+
+    fn dim_after(&self) -> f64 {
+        if self.panel == Panel::Closed { DIM_AFTER } else { DIM_READING }
     }
 
     /// Advances whatever runs by itself. Call before drawing.
     pub fn tick(&mut self, now: f64) {
         if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.toast = None;
+            self.revision += 1;
+        }
+        if self.saver.is_none() && !self.asleep && self.saver_at().is_some_and(|at| now >= at) {
+            self.saver = Some(now);
             self.revision += 1;
         }
         if self.view != View::Paused {
@@ -1032,7 +1626,7 @@ impl App {
                 RITUAL_SOUNDS.get(self.ritual_sound).filter(|(at, _)| t >= *at)
             {
                 let _ = at;
-                let disc = self.game().is_some_and(|g| media(&g.system).form == Form::Disc);
+                let disc = self.game().is_some_and(|game| die(&game.system).is_disc());
                 self.sound(if disc && *sound == Sound::PowerOn { Sound::DiscSpin } else { *sound });
                 if *sound == Sound::Insert {
                     self.haptic(1.0);
@@ -1048,7 +1642,8 @@ impl App {
     // Inspecting --------------------------------------------------------------------------------
 
     pub(crate) fn tools(&self) -> Vec<Tool> {
-        let mut tools = vec![Tool::Play, Tool::Case, Tool::Flip, Tool::Finish, Tool::Favorite];
+        let mut tools =
+            vec![Tool::Play, Tool::Flip, Tool::Finish, Tool::Favorite, Tool::Shelves, Tool::Notes];
         if self.game().is_some_and(|game| game.manual.is_some()) {
             tools.push(Tool::Manual);
         }
@@ -1058,14 +1653,19 @@ impl App {
     pub(crate) fn tool_label(&self, tool: Tool) -> String {
         match tool {
             Tool::Play => "Play".into(),
-            Tool::Case if self.open.target() > 0.5 => "Close case".into(),
-            Tool::Case => "Open case".into(),
             Tool::Flip => "Turn over".into(),
             Tool::Finish => format!("Color: {}", FINISHES[self.finish()].0),
             Tool::Favorite if self.game().is_some_and(|game| self.is_favorite(&game.id)) => {
                 "Remove favorite".into()
             }
             Tool::Favorite => "Add to favorites".into(),
+            Tool::Shelves => match self.shelves_of_game() {
+                0 => "Put on a shelf".into(),
+                1 => "On 1 shelf".into(),
+                count => format!("On {count} shelves"),
+            },
+            Tool::Notes if self.note().is_empty() => "Write a note".into(),
+            Tool::Notes => "Read your note".into(),
             Tool::Manual => "Read manual".into(),
         }
     }
@@ -1108,56 +1708,66 @@ impl App {
     fn use_tool(&mut self, tool: Tool, now: f64) {
         match tool {
             Tool::Play => self.play(now),
-            Tool::Case => {
-                let open = self.open.target() < 0.5;
-                // The case opens facing the player.
-                let front =
-                    (self.yaw.target() / std::f32::consts::TAU).round() * std::f32::consts::TAU;
-                let time = self.seconds(0.55);
-                self.yaw.go(now, front, time);
-                self.pitch.go(now, 0.0, time);
-                self.open.go(now, if open { 1.0 } else { 0.0 }, time);
-                self.animate(now, 0.6);
-                self.sound(if open { Sound::CaseOpen } else { Sound::CaseClose });
-            }
             Tool::Flip => {
-                if self.open.target() > 0.5 {
-                    self.use_tool(Tool::Case, now);
-                }
                 self.turn(std::f32::consts::PI, 0.0, 0.5, now);
                 self.sound(Sound::Move);
             }
             Tool::Finish => self.change_finish(1, now),
             Tool::Favorite => self.toggle_favorite(now),
-            Tool::Manual => {
-                if let Some(uri) = self.game().and_then(|game| game.manual.clone()) {
-                    self.effects.push(Effect::OpenManual(uri));
-                    self.sound(Sound::Select);
-                }
-            }
+            Tool::Shelves => self.open_panel(Panel::Shelves, now),
+            Tool::Notes => self.open_notes(now),
+            Tool::Manual => self.open_manual(),
+        }
+    }
+
+    fn open_manual(&mut self) {
+        let Some(game) = self.subject().map(|index| &self.games[index]) else { return };
+        if let Some(uri) = game.manual.clone() {
+            self.reading = Some(game.id.clone());
+            self.effects.push(Effect::OpenManual(uri));
+            self.sound(Sound::Select);
         }
     }
 
     /// The platform counted a manual's pages, or couldn't open it.
     pub fn manual_opened(&mut self, count: usize, now: f64) {
-        if self.view != View::Inspect {
+        let id = self.subject().map(|index| self.games[index].id.clone());
+        let Some(id) = self.reading.take().filter(|asked| Some(asked) == id.as_ref()) else {
+            return;
+        };
+        let over_game = matches!(self.view, View::Playing | View::Paused);
+        if !over_game && self.view != View::Inspect {
             return;
         }
         if count == 0 {
             self.say("This manual can't be opened. Check the PDF in your ES-DE folder.", now);
             return;
         }
-        self.view = View::Manual { page: 0, count };
+        // It opens where the player left it.
+        let page = self.prefs.pages.get(&id).copied().unwrap_or(0).min(count - 1);
+        if over_game {
+            self.panel = Panel::Manual { page, count };
+        } else {
+            self.panel = Panel::Closed;
+            self.view = View::Manual { page, count };
+        }
         self.page_scroll = Tween::still(0.0);
         self.animate(now, 0.05);
     }
 
     fn turn_page(&mut self, forward: bool, now: f64) {
-        let View::Manual { page, count } = &mut self.view else { return };
+        let (page, count) = match (&mut self.view, &mut self.panel) {
+            (View::Manual { page, count }, _) | (_, Panel::Manual { page, count }) => (page, count),
+            _ => return,
+        };
         let next = if forward { *page + 1 } else { page.wrapping_sub(1) };
         if next < *count {
             *page = next;
             self.page_scroll = Tween::still(0.0);
+            if let Some(index) = self.subject() {
+                self.prefs.pages.insert(self.games[index].id.clone(), next);
+                self.save();
+            }
             self.sound(Sound::Move);
         } else {
             self.sound(Sound::Edge);
@@ -1165,58 +1775,391 @@ impl App {
         self.animate(now, 0.05);
     }
 
+    fn scroll_page(&mut self, down: bool, now: f64) {
+        let to = self.page_scroll.target() + if down { 0.34 } else { -0.34 };
+        let time = self.seconds(0.2);
+        self.page_scroll.go(now, to.clamp(0.0, 1.0), time);
+        self.animate(now, 0.22);
+    }
+
+    // Pages over the lower screen ---------------------------------------------------------------
+
+    /// The game that a page is about: the one in the console, or the one taken out.
+    pub(crate) fn subject(&self) -> Option<usize> {
+        match self.view {
+            View::Playing | View::Paused => self.session_game(),
+            _ => self.shown.get(self.selected).copied(),
+        }
+    }
+
+    pub(crate) fn note(&self) -> &str {
+        let note = self.subject().and_then(|index| self.prefs.notes.get(&self.games[index].id));
+        note.map_or("", String::as_str)
+    }
+
+    /// Whether the game stands on a shelf.
+    pub(crate) fn on_shelf(&self, name: &str) -> bool {
+        let Some(id) = self.subject().map(|index| &self.games[index].id) else { return false };
+        self.prefs.shelves.get(name).is_some_and(|games| games.contains(id))
+    }
+
+    fn shelves_of_game(&self) -> usize {
+        self.prefs.shelves.keys().filter(|name| self.on_shelf(name)).count()
+    }
+
+    /// Rows on the page of shelves: every shelf, then a new one.
+    pub(crate) fn shelf_rows(&self) -> usize {
+        self.prefs.shelves.len() + 1
+    }
+
+    fn open_panel(&mut self, panel: Panel, now: f64) {
+        self.panel = panel;
+        self.panel_row = 0;
+        self.symbols = false;
+        self.key = (1, 0);
+        self.page_scroll = Tween::still(0.0);
+        self.sound(Sound::Select);
+        self.unfold(now);
+    }
+
+    fn open_notes(&mut self, now: f64) {
+        let writing = self.note().is_empty();
+        self.open_panel(Panel::Notes { writing }, now);
+    }
+
+    fn open_menu(&mut self, menu: Menu, now: f64) {
+        self.open_panel(Panel::Menu(menu), now);
+        self.dock = None;
+        if menu == Menu::Folders {
+            self.panel_row = self.filter;
+            self.follow_menu(now);
+        }
+    }
+
+    fn close_panel(&mut self, now: f64) {
+        match std::mem::replace(&mut self.panel, Panel::Closed) {
+            Panel::Closed => return,
+            Panel::Menu(_) => {}
+            Panel::Shelves | Panel::Name => {
+                // A shelf disappears when its last game is taken off.
+                self.prefs.shelves.retain(|_, games| !games.is_empty());
+                self.rebuild_filters();
+            }
+            Panel::Notes { .. } => {
+                if let Some(id) = self.subject().map(|index| self.games[index].id.clone()) {
+                    if self.note().trim().is_empty() {
+                        self.prefs.notes.remove(&id);
+                    }
+                }
+            }
+            Panel::Manual { .. } => self.art.keep_page(None),
+        }
+        self.save();
+        self.animate(now, 0.05);
+    }
+
+    /// Labels of the buttons below a page.
+    pub(crate) fn bar(&self) -> &'static [&'static str] {
+        match self.panel {
+            Panel::Closed | Panel::Menu(_) => &[],
+            Panel::Notes { writing: false } => &["Close", "Write"],
+            Panel::Notes { writing: true } if self.symbols => &["Letters", "Done"],
+            Panel::Notes { writing: true } => &["Signs", "Done"],
+            Panel::Shelves => &["Done"],
+            Panel::Name => &["Cancel"],
+            Panel::Manual { .. } => &["Previous", "Close", "Next"],
+        }
+    }
+
+    fn use_bar(&mut self, index: usize, now: f64) {
+        match (self.panel, index) {
+            (Panel::Notes { writing: false }, 1) => {
+                self.panel = Panel::Notes { writing: true };
+                self.sound(Sound::Select);
+                self.animate(now, 0.05);
+            }
+            (Panel::Notes { writing: true }, 0) => {
+                self.symbols = !self.symbols;
+                self.sound(Sound::Move);
+            }
+            (Panel::Name, _) => self.open_panel(Panel::Shelves, now),
+            (Panel::Manual { .. }, 0) => self.turn_page(false, now),
+            (Panel::Manual { .. }, 2) => self.turn_page(true, now),
+            _ => {
+                self.close_panel(now);
+                self.sound(Sound::Back);
+            }
+        }
+    }
+
+    fn use_shelf(&mut self, row: usize, now: f64) {
+        let Some(id) = self.subject().map(|index| self.games[index].id.clone()) else { return };
+        self.panel_row = row;
+        if let Some((_, games)) = self.prefs.shelves.iter_mut().nth(row) {
+            if !games.remove(&id) {
+                games.insert(id);
+            }
+            self.save();
+            self.sound(Sound::Select);
+            self.animate(now, 0.05);
+        } else if row >= MAX_SHELVES {
+            self.say("That's as many shelves as fit.", now);
+            self.sound(Sound::Edge);
+        } else {
+            self.draft.clear();
+            self.open_panel(Panel::Name, now);
+        }
+    }
+
+    /// Types into the note or the name of a new shelf.
+    fn write(&mut self, c: char, now: f64) {
+        let naming = self.panel == Panel::Name;
+        let Some(id) = self.subject().map(|index| self.games[index].id.clone()) else { return };
+        if naming && c == layout::DONE {
+            let name = self.draft.trim().to_owned();
+            if name.is_empty() {
+                return self.sound(Sound::Edge);
+            }
+            self.prefs.shelves.entry(name).or_default().insert(id);
+            self.save();
+            return self.open_panel(Panel::Shelves, now);
+        }
+        let text = if naming { &mut self.draft } else { self.prefs.notes.entry(id).or_default() };
+        let limit = if naming { MAX_SHELF_NAME } else { MAX_NOTE };
+        let changed = match c {
+            layout::ERASE => text.pop().is_some(),
+            _ if text.chars().count() >= limit => false,
+            layout::DONE => {
+                text.push('\n');
+                true
+            }
+            c if c.is_control() => false,
+            ' ' if text.is_empty() => false,
+            c => {
+                let start = text.trim_end_matches(' ');
+                let sentence = text.is_empty()
+                    || text.ends_with('\n')
+                    || (start.len() < text.len() && start.ends_with(['.', '!', '?']));
+                if sentence || naming && text.ends_with(' ') {
+                    text.extend(c.to_uppercase());
+                } else {
+                    text.push(c);
+                }
+                true
+            }
+        };
+        // Often enough that little is lost if Android closes Cartigan.
+        if changed && !naming && matches!(c, ' ' | layout::DONE) {
+            self.save();
+        }
+        self.sound(if changed { Sound::Move } else { Sound::Edge });
+        self.animate(now, 0.05);
+    }
+
+    fn panel_button(&mut self, button: Button, now: f64) {
+        use Button::{A, B, Down, L1, Left, R1, Right, Start, Up, X, Y};
+        match (self.panel, button) {
+            (Panel::Closed, _) => {}
+            (Panel::Manual { .. }, Left | L1) => self.turn_page(false, now),
+            (Panel::Manual { .. }, Right | R1 | A) => self.turn_page(true, now),
+            (Panel::Manual { .. }, Up | Down) => self.scroll_page(button == Down, now),
+            (Panel::Notes { writing: false }, Up | Down) => self.scroll_page(button == Down, now),
+            (Panel::Notes { writing: false }, A | Y) => self.use_bar(1, now),
+            (Panel::Shelves, Up | Down) => {
+                match Self::step(self.panel_row, self.shelf_rows(), 1, button) {
+                    Some(next) => {
+                        self.panel_row = next;
+                        let page = layout::shelves(self);
+                        let row = next as f32;
+                        let top = (row + 1.0 - page.visible).max(0.0);
+                        let time = self.seconds(0.18);
+                        self.page_scroll.go(now, self.page_scroll.target().clamp(top, row), time);
+                        self.sound(Sound::Move);
+                        self.animate(now, 0.2);
+                    }
+                    None => self.sound(Sound::Edge),
+                }
+            }
+            (Panel::Menu(menu), Up | Down | Left | Right | A) => {
+                let rows = self.menu_rows(menu);
+                match (button, Self::step(self.panel_row, rows.len(), 1, button)) {
+                    (Up | Down, Some(next)) => {
+                        self.panel_row = next;
+                        self.follow_menu(now);
+                        self.sound(Sound::Move);
+                    }
+                    (Up | Down, None) => self.sound(Sound::Edge),
+                    _ => self.use_row(&rows[self.panel_row.min(rows.len() - 1)], button, now),
+                }
+            }
+            (Panel::Shelves, A) => self.use_shelf(self.panel_row, now),
+            (Panel::Name, B) => self.use_bar(0, now),
+            (_, B) => {
+                self.close_panel(now);
+                self.sound(Sound::Back);
+            }
+            (Panel::Notes { writing: true }, Start) => self.use_bar(1, now),
+            (Panel::Notes { writing: true }, L1 | R1) => self.use_bar(0, now),
+            (Panel::Name, Start) => self.write(layout::DONE, now),
+            (Panel::Notes { writing: true } | Panel::Name, _) => match button {
+                A => {
+                    let (row, column) = self.key;
+                    let key = layout::keys(self)[row].chars().nth(column).unwrap_or(' ');
+                    self.write(key, now);
+                }
+                X => self.write(layout::ERASE, now),
+                Y => self.write(' ', now),
+                _ => {
+                    let moved = self.move_key(button);
+                    self.sound(if moved { Sound::Move } else { Sound::Edge });
+                }
+            },
+            _ => self.sound(Sound::Edge),
+        }
+    }
+
     // Settings ----------------------------------------------------------------------------------
 
+    /// The settings in the group that is showing.
     pub(crate) fn rows(&self) -> Vec<Row> {
-        let mut rows = vec![
-            Row::Theme,
-            Row::Arrangement,
-            Row::Columns,
-            Row::Ritual,
-            Row::Sounds,
-            Row::Haptics,
-            Row::ReducedMotion,
-            Row::Dim,
-            Row::Swap,
-            Row::RomFolder,
-            Row::EsDeFolder,
-            Row::Rescan,
-            Row::HomeApp,
-        ];
-        rows.extend(self.filters.iter().filter_map(|filter| match filter {
-            Filter::System(name) => Some(Row::Player(name.clone())),
-            _ => None,
-        }));
-        rows
+        match self.settings_tab {
+            0 => vec![Row::HomeApp, Row::Theme, Row::Waves, Row::Motion, Row::Columns],
+            1 => {
+                let mut rows = vec![Row::Ritual, Row::RomFolder];
+                if (1..MAX_ROM_FOLDERS).contains(&self.folders[0].len()) {
+                    rows.push(Row::AddRomFolder);
+                }
+                rows.extend([Row::EsDeFolder, Row::Rescan]);
+                rows
+            }
+            2 => vec![
+                Row::Sounds,
+                Row::Haptics,
+                Row::ReducedMotion,
+                Row::Saver,
+                Row::Dim,
+                Row::Swap,
+                Row::DeviceSettings,
+            ],
+            3 => {
+                let systems = self.filters.iter().filter_map(|filter| match filter {
+                    Filter::System(name) => Some(Row::Player(name.clone())),
+                    _ => None,
+                });
+                let mut rows: Vec<Row> = systems.collect();
+                rows.push(Row::AllApps);
+                rows
+            }
+            _ => vec![Row::Backup, Row::Restore],
+        }
+    }
+
+    pub(crate) fn menu_title(&self, menu: Menu) -> (String, String) {
+        let count = self.closed.get(self.filter).map_or(0, |folder| folder.count);
+        let titles = if count == 1 { "1 title".to_owned() } else { format!("{count} titles") };
+        match menu {
+            Menu::Quick => ("Quick controls".into(), "Left and right change a choice".into()),
+            Menu::Folder => (self.filter_label(self.filter), titles),
+            Menu::Folders => ("Folders".into(), "Go straight to another folder".into()),
+            Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
+            Menu::Trophies => (
+                "RetroAchievements".into(),
+                "Your account isn't connected in this build yet".into(),
+            ),
+        }
+    }
+
+    pub(crate) fn menu_rows(&self, menu: Menu) -> Vec<Row> {
+        match menu {
+            Menu::Quick => vec![
+                Row::Louder,
+                Row::Quieter,
+                Row::Theme,
+                Row::Sounds,
+                Row::Dim,
+                Row::Swap,
+                Row::AllApps,
+                Row::DeviceSettings,
+                Row::AllSettings,
+            ],
+            Menu::Folder => {
+                vec![Row::FolderColor, Row::FolderEarlier, Row::FolderLater, Row::Columns]
+            }
+            Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
+            Menu::Trophies => vec![Row::Achievements],
+            Menu::Profile => {
+                let time = |seconds| duration(seconds).unwrap_or_else(|| "Under a minute".into());
+                let played = &self.prefs.play_seconds;
+                let mut rows = vec![Row::Fact("All games", time(played.values().sum()))];
+                let mut most: Vec<(usize, u64)> = (0..self.games.len())
+                    .filter_map(|i| Some((i, *played.get(&self.games[i].id)?)))
+                    .collect();
+                most.sort_by_key(|(_, seconds)| std::cmp::Reverse(*seconds));
+                let places = ["Played most", "Second", "Third"];
+                rows.extend(places.into_iter().zip(most).map(|(place, (game, seconds))| {
+                    Row::Fact(place, format!("{}, {}", self.names[game], time(seconds)))
+                }));
+                rows.push(Row::Fact("Favorites", self.prefs.favorites.len().to_string()));
+                rows
+            }
+        }
+    }
+
+    fn follow_menu(&mut self, now: f64) {
+        let Panel::Menu(menu) = self.panel else { return };
+        let page = layout::menu(self, menu);
+        let row = self.panel_row as f32;
+        let scroll = self.page_scroll.target().clamp((row + 1.0 - page.visible).max(0.0), row);
+        let time = self.seconds(0.18);
+        self.page_scroll.go(now, scroll, time);
+        self.animate(now, 0.2);
+    }
+
+    /// Presses a row with A, or moves its choice with left and right.
+    fn use_row(&mut self, row: &Row, button: Button, now: f64) {
+        let choice = matches!(
+            row,
+            Row::Theme
+                | Row::Waves
+                | Row::Columns
+                | Row::Ritual
+                | Row::Sounds
+                | Row::Haptics
+                | Row::Motion
+                | Row::ReducedMotion
+                | Row::Saver
+                | Row::Dim
+                | Row::Swap
+                | Row::Player(_)
+                | Row::FolderColor
+        );
+        if choice || button == Button::A {
+            self.change_row(row, button != Button::Left, now);
+        } else {
+            self.sound(Sound::Edge);
+        }
     }
 
     pub(crate) fn row_text(&self, row: &Row) -> (String, String) {
         let on = |value: bool| if value { "On" } else { "Off" }.to_owned();
+        let folder = |kind: usize| match self.folders[kind].join(", ") {
+            names if names.is_empty() => "Choose".to_owned(),
+            names => names,
+        };
         let (label, value): (&str, String) = match row {
-            Row::Theme => (
-                "Theme",
-                match self.prefs.theme {
-                    ThemeName::Case => "Display case".into(),
-                    ThemeName::Shell => "Shell".into(),
-                    ThemeName::Midnight => "Midnight".into(),
-                },
-            ),
-            Row::Arrangement => (
-                "Collection view",
-                match self.prefs.arrangement {
-                    Arrangement::Tray => "Cartridges and discs".into(),
-                    Arrangement::Spines => "Spines on a shelf".into(),
-                },
-            ),
+            Row::Theme => ("Theme", self.prefs.theme.label().into()),
+            Row::Waves => ("Moving waves", on(self.prefs.waves)),
             Row::Columns => ("Games per row", self.prefs.columns.to_string()),
             Row::Ritual => (
                 "When you press Play",
                 match self.prefs.ritual {
-                    Ritual::Full => "Open case and insert".into(),
-                    Ritual::Quick => "Insert only".into(),
+                    Ritual::Full => "Insert the game".into(),
+                    Ritual::Quick => "Insert it quickly".into(),
                     Ritual::Off => "Start right away".into(),
                 },
             ),
+            Row::Louder => ("Volume up", String::new()),
+            Row::Quieter => ("Volume down", String::new()),
             Row::Sounds => (
                 "Cartridge and disc sounds",
                 match self.prefs.volume {
@@ -1227,16 +2170,60 @@ impl App {
                 },
             ),
             Row::Haptics => ("Vibration", on(self.prefs.haptics)),
+            Row::Motion => (
+                "Game on the upper screen",
+                match self.prefs.motion {
+                    Motion::Sway => "Swings slowly".into(),
+                    Motion::Turn => "Turns all the way".into(),
+                    Motion::Still => "Stands still".into(),
+                },
+            ),
             Row::ReducedMotion => ("Reduce motion", on(self.prefs.reduced_motion)),
-            Row::Dim => ("Dim lower screen while playing", on(self.prefs.dim_while_playing)),
+            Row::Saver => (
+                "Screen saver",
+                match self.prefs.saver_minutes {
+                    0 => "Off".into(),
+                    1 => "After 1 minute".into(),
+                    minutes => format!("After {minutes} minutes"),
+                },
+            ),
+            Row::Dim => (
+                "Lower screen while playing",
+                match (self.prefs.dim_while_playing, self.prefs.black_when_dim) {
+                    (false, _) => "Stays on".into(),
+                    (true, false) => "Dims to a clock".into(),
+                    (true, true) => "Turns black".into(),
+                },
+            ),
             Row::Swap => ("Swap screens", on(self.prefs.swap_screens)),
-            Row::RomFolder => ("ROMs folder", "Choose".into()),
-            Row::EsDeFolder => ("ES-DE folder", "Choose".into()),
+            Row::RomFolder => (
+                if self.folders[0].len() > 1 { "Replace ROMs folders" } else { "ROMs folder" },
+                folder(0),
+            ),
+            Row::AddRomFolder => ("Another ROMs folder", "Add".into()),
+            Row::EsDeFolder => ("ES-DE folder", folder(1)),
             Row::Rescan => (
                 "Look for new games",
                 if self.library == LibraryState::Scanning { "Scanning" } else { "Scan" }.into(),
             ),
             Row::HomeApp => ("Android Home app", "Choose".into()),
+            Row::Backup => ("Back up your choices and notes", "Save".into()),
+            Row::Restore => ("Bring back a backup", "Open".into()),
+            Row::FolderColor => {
+                let color = self.closed.get(self.filter).map_or(0, |folder| folder.color);
+                ("Folder color", FOLDERS[color].0.into())
+            }
+            Row::FolderEarlier => ("Move forward", String::new()),
+            Row::FolderLater => ("Move back", String::new()),
+            Row::Folder(index) => {
+                let count = self.closed.get(*index).map_or(0, |folder| folder.count);
+                return (self.filter_label(*index), count.to_string());
+            }
+            Row::AllApps => ("All apps", self.apps.len().to_string()),
+            Row::AllSettings => ("All settings", String::new()),
+            Row::DeviceSettings => ("Android settings", "Open".into()),
+            Row::Achievements => ("Open the website", "In your browser".into()),
+            Row::Fact(label, value) => return ((*label).to_owned(), value.clone()),
             Row::Player(system) => {
                 let value = match (self.prefs.players.get(system), self.player(system)) {
                     (_, None) => "No emulator found".into(),
@@ -1261,17 +2248,10 @@ impl App {
         let prefs = &mut self.prefs;
         match row {
             Row::Theme => {
-                const ORDER: [ThemeName; 3] =
-                    [ThemeName::Case, ThemeName::Shell, ThemeName::Midnight];
-                let at = ORDER.iter().position(|t| *t == prefs.theme).unwrap_or(0);
-                prefs.theme = ORDER[(at + if forward { 1 } else { 2 }) % 3];
+                let at = ThemeName::ALL.iter().position(|t| *t == prefs.theme).unwrap_or(0);
+                prefs.theme = ThemeName::ALL[(at + if forward { 1 } else { 2 }) % 3];
             }
-            Row::Arrangement => {
-                prefs.arrangement = match prefs.arrangement {
-                    Arrangement::Tray => Arrangement::Spines,
-                    Arrangement::Spines => Arrangement::Tray,
-                }
-            }
+            Row::Waves => prefs.waves = !prefs.waves,
             Row::Columns => {
                 prefs.columns = 3 + (prefs.columns - 3 + if forward { 1 } else { 3 }) % 4;
             }
@@ -1286,10 +2266,60 @@ impl App {
             }
             Row::Haptics => prefs.haptics = !prefs.haptics,
             Row::ReducedMotion => prefs.reduced_motion = !prefs.reduced_motion,
-            Row::Dim => prefs.dim_while_playing = !prefs.dim_while_playing,
+            Row::Motion => {
+                const ORDER: [Motion; 3] = [Motion::Sway, Motion::Turn, Motion::Still];
+                let at = ORDER.iter().position(|m| *m == prefs.motion).unwrap_or(0);
+                prefs.motion = ORDER[(at + if forward { 1 } else { 2 }) % 3];
+            }
+            Row::Saver => {
+                const ORDER: [u8; 4] = [0, 1, 3, 10];
+                let at = ORDER.iter().position(|m| *m == prefs.saver_minutes).unwrap_or(1);
+                prefs.saver_minutes = ORDER[(at + if forward { 1 } else { 3 }) % 4];
+            }
+            Row::Dim => {
+                const ORDER: [(bool, bool); 3] = [(true, false), (true, true), (false, false)];
+                let state = (prefs.dim_while_playing, prefs.black_when_dim);
+                let at = ORDER.iter().position(|o| *o == state).unwrap_or(2);
+                (prefs.dim_while_playing, prefs.black_when_dim) =
+                    ORDER[(at + if forward { 1 } else { 2 }) % 3];
+            }
             Row::Swap => prefs.swap_screens = !prefs.swap_screens,
+            Row::Louder | Row::Quieter => {
+                self.effects.push(Effect::Volume(if *row == Row::Louder { 1 } else { -1 }));
+                return self.sound(Sound::Move);
+            }
+            Row::FolderColor => {
+                let Some(key) = folder_key(&self.filters[self.filter]) else { return };
+                let step = if forward { 1 } else { FOLDERS.len() - 1 };
+                let color = (self.closed[self.filter].color + step) % FOLDERS.len();
+                prefs.folder_colors.insert(key, color);
+                self.rebuild_filters();
+            }
+            Row::FolderEarlier | Row::FolderLater => {
+                return self.move_folder(*row == Row::FolderLater, now);
+            }
+            Row::Folder(index) => {
+                self.close_panel(now);
+                return self.change_folder(*index, now);
+            }
+            Row::AllApps => {
+                self.close_panel(now);
+                return self.open_apps(now);
+            }
+            Row::AllSettings => {
+                self.close_panel(now);
+                return self.open_tab(Tab::Settings, now);
+            }
+            Row::DeviceSettings => {
+                return self.effects.push(Effect::OpenAny(Any::DeviceSettings));
+            }
+            Row::Achievements => return self.effects.push(Effect::OpenAny(Any::Achievements)),
+            Row::Fact(..) => return,
             Row::RomFolder => return self.effects.push(Effect::PickRomFolder),
+            Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
+            Row::Backup => return self.effects.push(Effect::Backup),
+            Row::Restore => return self.effects.push(Effect::Restore),
             Row::Rescan => return self.effects.push(Effect::Rescan),
             Row::HomeApp => return self.effects.push(Effect::ChooseHomeApp),
             Row::Player(system) => {
@@ -1311,16 +2341,142 @@ impl App {
         self.animate(now, 0.05);
     }
 
+    fn move_folder(&mut self, later: bool, now: f64) {
+        let last = self.filters.iter().rposition(|f| *f != Filter::Search).unwrap_or(0);
+        let to = if later { self.filter + 1 } else { self.filter.wrapping_sub(1) };
+        if to > last || self.filter > last {
+            return self.sound(Sound::Edge);
+        }
+        let mut order: Vec<String> = self.filters.iter().filter_map(folder_key).collect();
+        order.swap(self.filter, to);
+        // A folder whose card is out keeps its place.
+        self.prefs.folder_order = joined(&order, &self.prefs.folder_order);
+        self.rebuild_filters();
+        self.piece = Piece::Folder(self.filter);
+        self.before = None;
+        self.follow_folder(now, false);
+        self.save();
+        self.sound(Sound::Move);
+        self.animate(now, 0.3);
+    }
+
+    /// Opens the folder with every app.
+    fn open_apps(&mut self, now: f64) {
+        let index = self.place_of(&Filter::Android);
+        if self.filters[index] != Filter::Android {
+            self.say("Still looking for your apps. Try again in a moment.", now);
+            return self.sound(Sound::Edge);
+        }
+        self.filter = index;
+        self.app_selected = 0;
+        self.apply_filter(None, now);
+        self.open_folder(now);
+    }
+
+    /// Everything the player chose, wrote and played, for a file of their own.
+    pub fn backup(&self) -> String {
+        format!("{{\"cartigan\":1,\"choices\":{}}}", self.prefs.to_json())
+    }
+
+    /// The choices in a backup, or `None` if `text` isn't one.
+    pub fn read_backup(text: &str) -> Option<Prefs> {
+        let file: serde_json::Value = serde_json::from_str(text).ok()?;
+        file.get("cartigan")?;
+        Prefs::parse(&file.get("choices")?.to_string())
+    }
+
+    /// Brings back a backup. The game in the console and the clock stay as they are. Returns
+    /// whether `text` was a backup.
+    pub fn restore(&mut self, text: &str, now: f64) -> bool {
+        let Some(mut prefs) = Self::read_backup(text) else {
+            self.say("That file isn't a Cartigan backup, so nothing changed.", now);
+            return false;
+        };
+        self.close_panel(now);
+        prefs.session = self.prefs.session.take();
+        self.prefs = prefs;
+        let id = self.game().map(|game| game.id.clone());
+        self.rebuild_filters();
+        self.show_game(id.as_deref(), now);
+        self.save();
+        self.say("Your choices and notes are back.", now);
+        true
+    }
+
     // Input -------------------------------------------------------------------------------------
 
     fn open_tab(&mut self, tab: Tab, now: f64) {
         self.view = View::Tab(tab);
-        self.tabs_focused = None;
+        self.dock = None;
         self.page_scroll = Tween::still(0.0);
         self.row_selected = 0;
         self.follow_page(now);
         self.sound(Sound::Select);
-        self.animate(now, 0.05);
+        self.show(now);
+        self.unfold(now);
+    }
+
+    /// Leaves the settings or the search for the page before it.
+    fn leave(&mut self, now: f64) {
+        if !self.inside && self.filters[self.filter] == Filter::Search {
+            self.query.clear();
+            self.rebuild_filters();
+            self.apply_filter(None, now);
+        }
+        self.view = self.page();
+        self.dock = None;
+        self.sound(Sound::Back);
+        self.show(now);
+    }
+
+    /// The buttons at the bottom of the page that is showing.
+    pub(crate) fn dock_items(&self) -> &'static [Dock] {
+        use Dock::{
+            Back, Browser, Edit, Folders, Keyboard, Layout, More, Music, Profile, Quick, Settings,
+            Trophies,
+        };
+        // While a game goes in, the page that it came from stays.
+        match self.lower_page() {
+            View::Tab(Tab::Home) => {
+                &[Quick, Keyboard, Profile, Music, Browser, Trophies, Settings, Edit]
+            }
+            View::Tab(Tab::Collection) => &[Quick, Back, Folders, Layout, More],
+            View::Tab(Tab::Apps) => &[Quick, Back, Folders, Keyboard, Settings],
+            _ => &[],
+        }
+    }
+
+    fn use_dock(&mut self, item: Dock, now: f64) {
+        match item {
+            Dock::Quick => self.open_menu(Menu::Quick, now),
+            Dock::Keyboard => self.open_tab(Tab::Search, now),
+            Dock::Profile => self.open_menu(Menu::Profile, now),
+            Dock::Music => self.open_any(Any::Music),
+            Dock::Browser => self.open_any(Any::Browser),
+            Dock::Trophies => self.open_menu(Menu::Trophies, now),
+            Dock::Settings => self.open_tab(Tab::Settings, now),
+            Dock::Edit => self.open_menu(Menu::Folder, now),
+            Dock::Back => self.close_folder(now),
+            Dock::Folders => self.open_menu(Menu::Folders, now),
+            Dock::Layout => self.change_row(&Row::Columns, true, now),
+            Dock::More => self.inspect(now),
+        }
+    }
+
+    fn open_any(&mut self, any: Any) {
+        self.effects.push(Effect::OpenAny(any));
+        self.sound(Sound::Select);
+    }
+
+    fn inspect(&mut self, now: f64) {
+        if self.game().is_none() {
+            return self.sound(Sound::Edge);
+        }
+        self.view = View::Inspect;
+        self.dock = None;
+        self.tool_selected = 0;
+        self.sound(Sound::Select);
+        self.show(now);
     }
 
     /// Keeps the selected app or setting on screen.
@@ -1360,22 +2516,24 @@ impl App {
         if self.eject.is_some() {
             return;
         }
-        let was_dim = self.dim(now) >= 1.0;
-        self.last_input = now;
-        if was_dim {
-            // The first press only wakes the panel.
-            self.animate(now, 0.05);
+        // The first press only wakes a dark screen.
+        if self.wake(now) {
             return;
         }
+        if self.panel != Panel::Closed {
+            return self.panel_button(button, now);
+        }
         use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
-        if let Some(tab) = self.tabs_focused {
+        if let Some(place) = self.dock {
+            let items = self.dock_items();
             match button {
-                Left if tab > 0 => self.tabs_focused = Some(tab - 1),
-                Right if tab + 1 < Tab::ALL.len() => self.tabs_focused = Some(tab + 1),
-                A => return self.open_tab(Tab::ALL[tab], now),
-                Up | B => self.tabs_focused = None,
+                Left if place > 0 => self.dock = Some(place - 1),
+                Right if place + 1 < items.len() => self.dock = Some(place + 1),
+                A if place < items.len() => return self.use_dock(items[place], now),
+                Up | B => self.dock = None,
                 _ => return self.sound(Sound::Edge),
             }
+            self.animate(now, 0.05);
             return self.sound(Sound::Move);
         }
         match self.view {
@@ -1395,11 +2553,15 @@ impl App {
                         self.play_selected = next.unwrap_or(self.play_selected);
                     }
                     // Resuming waits for the release, because holding A ejects.
-                    A if tools[self.play_selected] == PlayTool::Resume => {
+                    A if tools.get(self.play_selected) == Some(&PlayTool::Resume) => {
                         self.hold = Some(now);
                         self.animate(now, HOLD + 0.05);
                     }
-                    A => self.use_play_tool(tools[self.play_selected], now),
+                    A => {
+                        if let Some(tool) = tools.get(self.play_selected) {
+                            self.use_play_tool(*tool, now);
+                        }
+                    }
                     B if self.view == View::Paused => self.use_play_tool(PlayTool::Browse, now),
                     _ => {}
                 }
@@ -1407,14 +2569,10 @@ impl App {
             View::Manual { .. } => match button {
                 Left | L1 => self.turn_page(false, now),
                 Right | R1 | A => self.turn_page(true, now),
-                Up | Down => {
-                    let to = self.page_scroll.target() + if button == Down { 0.34 } else { -0.34 };
-                    let time = self.seconds(0.2);
-                    self.page_scroll.go(now, to.clamp(0.0, 1.0), time);
-                    self.animate_upper(now, 0.22);
-                }
+                Up | Down => self.scroll_page(button == Down, now),
                 B => {
                     self.view = View::Inspect;
+                    self.art.keep_page(None);
                     self.sound(Sound::Back);
                     self.animate(now, 0.05);
                 }
@@ -1427,12 +2585,11 @@ impl App {
                     }
                 }
                 B => {
-                    self.view = View::Tab(Tab::Collection);
                     self.sound(Sound::Back);
-                    self.arrive(now);
+                    self.put_back(now);
                 }
                 X => self.toggle_favorite(now),
-                Y => self.use_tool(Tool::Case, now),
+                Y => self.use_tool(Tool::Flip, now),
                 L1 => self.turn(-0.5, 0.0, 0.25, now),
                 R1 => self.turn(0.5, 0.0, 0.25, now),
                 L2 => self.change_finish(FINISHES.len() - 1, now),
@@ -1447,35 +2604,53 @@ impl App {
                 },
             },
             View::Tab(tab) => match (button, tab) {
-                (Start, _) => self.open_tab(
-                    if tab == Tab::Settings { Tab::Collection } else { Tab::Settings },
-                    now,
-                ),
-                (Select, _) => {
-                    self.open_tab(if tab == Tab::Apps { Tab::Collection } else { Tab::Apps }, now)
-                }
-                (_, Tab::Collection) if self.games.is_empty() => match button {
-                    Up | Down if self.setup_selected == usize::from(button == Up) => {
-                        self.setup_selected = 1 - self.setup_selected;
-                        self.sound(Sound::Move);
+                (Start, Tab::Settings) => self.leave(now),
+                (Start, _) => self.open_tab(Tab::Settings, now),
+                (Select, Tab::Apps) => self.close_folder(now),
+                (Select, _) => self.open_apps(now),
+                (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
+                (_, Tab::Home) => match button {
+                    A => self.open_folder(now),
+                    X => self.open_menu(Menu::Folder, now),
+                    Y => self.open_tab(Tab::Search, now),
+                    L1 | R1 => {
+                        let page = 2 * layout::home(self).columns;
+                        let last = self.filters.len() - 1;
+                        let to = if button == R1 {
+                            (self.filter + page).min(last)
+                        } else {
+                            self.filter.saturating_sub(page)
+                        };
+                        self.choose_folder(to, now);
                     }
-                    A => self.act(Action::Setup(self.setup_selected), now),
-                    Down => self.focus_tabs(tab),
-                    _ => self.sound(Sound::Edge),
+                    B if self.filter != 0 => self.choose_folder(0, now),
+                    _ => {
+                        let columns = layout::home(self).columns;
+                        match Self::step(self.filter, self.filters.len(), columns, button) {
+                            Some(next) => self.choose_folder(next, now),
+                            None if button == Down => {
+                                self.focus_dock(self.filter % columns * 8 / columns);
+                            }
+                            None => self.sound(Sound::Edge),
+                        }
+                    }
                 },
                 (_, Tab::Collection) => self.collection_button(button, now),
                 (_, Tab::Apps) => match button {
                     A => self.act(Action::App(self.app_selected), now),
-                    B => self.open_tab(Tab::Collection, now),
+                    B => self.close_folder(now),
+                    L1 | R1 => self.next_folder(button == R1, now),
                     _ => {
                         let columns = layout::apps(self).columns;
-                        match Self::step(self.app_selected, self.apps.len(), columns, button) {
+                        let count = self.apps_shown().len();
+                        match Self::step(self.app_selected, count, columns, button) {
                             Some(next) => {
+                                self.glide(self.app_selected, now);
                                 self.app_selected = next;
                                 self.follow_page(now);
                                 self.sound(Sound::Move);
                             }
-                            None if button == Down => self.focus_tabs(tab),
+                            None if button == Down => self.focus_dock(1),
                             None => self.sound(Sound::Edge),
                         }
                     }
@@ -1485,16 +2660,22 @@ impl App {
                     match button {
                         A | Right | Left => {
                             let row = rows[self.row_selected.min(rows.len() - 1)].clone();
-                            self.change_row(&row, button != Left, now);
+                            self.use_row(&row, button, now);
                         }
-                        B => self.open_tab(Tab::Collection, now),
+                        B => self.leave(now),
+                        L1 | R1 => {
+                            let step = if button == R1 { 1 } else { SETTINGS.len() - 1 };
+                            self.act(
+                                Action::Group((self.settings_tab + step) % SETTINGS.len()),
+                                now,
+                            );
+                        }
                         _ => match Self::step(self.row_selected, rows.len(), 1, button) {
                             Some(next) => {
                                 self.row_selected = next;
                                 self.follow_page(now);
                                 self.sound(Sound::Move);
                             }
-                            None if button == Down => self.focus_tabs(tab),
                             None => self.sound(Sound::Edge),
                         },
                     }
@@ -1516,44 +2697,64 @@ impl App {
         }
     }
 
-    pub(crate) fn play_tools(&self) -> &'static [PlayTool] {
-        if self.view == View::Paused {
-            &[PlayTool::Resume, PlayTool::Browse, PlayTool::Eject]
+    pub(crate) fn play_tools(&self) -> Vec<PlayTool> {
+        let paused = self.view == View::Paused;
+        let mut tools = if paused {
+            vec![PlayTool::Resume, PlayTool::Browse]
         } else {
-            &[PlayTool::VolumeDown, PlayTool::VolumeUp, PlayTool::Dim, PlayTool::Eject]
+            vec![PlayTool::VolumeDown, PlayTool::VolumeUp]
+        };
+        if self.subject().is_some_and(|index| self.games[index].manual.is_some()) {
+            tools.push(PlayTool::Manual);
+        }
+        tools.push(PlayTool::Notes);
+        if !paused {
+            tools.push(PlayTool::Dim);
+        }
+        tools.push(PlayTool::Eject);
+        tools
+    }
+
+    fn focus_dock(&mut self, place: usize) {
+        self.dock = Some(place);
+        self.sound(Sound::Move);
+    }
+
+    /// The first start, before there is anything to show.
+    fn setup_button(&mut self, button: Button, now: f64) {
+        match button {
+            Button::Up | Button::Down
+                if self.setup_selected == usize::from(button == Button::Up) =>
+            {
+                self.setup_selected = 1 - self.setup_selected;
+                self.sound(Sound::Move);
+            }
+            Button::A if self.library != LibraryState::Scanning => {
+                self.act(Action::Setup(self.setup_selected), now)
+            }
+            _ => self.sound(Sound::Edge),
         }
     }
 
-    fn focus_tabs(&mut self, tab: Tab) {
-        self.tabs_focused = Tab::ALL.iter().position(|t| *t == tab);
-        self.sound(Sound::Move);
+    fn next_folder(&mut self, forward: bool, now: f64) {
+        let count = self.filters.len();
+        let step = if forward { 1 } else { count - 1 };
+        self.change_folder((self.filter + step) % count, now);
     }
 
     fn collection_button(&mut self, button: Button, now: f64) {
         match button {
-            Button::A => self.play(now),
-            Button::B if self.filter != 0 => self.set_filter(0, now),
+            Button::A => self.act(Action::Game(self.selected), now),
+            Button::B => self.close_folder(now),
             Button::X => self.toggle_favorite(now),
-            Button::Y if self.game().is_some() => {
-                self.view = View::Inspect;
-                self.tool_selected = 0;
-                self.sound(Sound::Select);
-                let time = self.seconds(0.35);
-                self.arrive = Tween::still(0.0);
-                self.arrive.go(now, 1.0, time);
-                self.animate(now, 0.4);
-            }
-            Button::L1 | Button::R1 => {
-                let count = self.filters.len();
-                let step = if button == Button::R1 { 1 } else { count - 1 };
-                self.set_filter((self.filter + step) % count, now);
-            }
+            Button::Y => self.inspect(now),
+            Button::L1 | Button::R1 => self.next_folder(button == Button::R1, now),
             Button::L2 | Button::R2 => self.jump(button == Button::R2, now),
             _ => {
                 let columns = layout::grid(self).columns;
                 match Self::step(self.selected, self.shown.len(), columns, button) {
                     Some(next) => self.select(next, now),
-                    None if button == Button::Down => self.focus_tabs(Tab::Collection),
+                    None if button == Button::Down => self.focus_dock(1),
                     None => self.sound(Sound::Edge),
                 }
             }
@@ -1562,34 +2763,55 @@ impl App {
 
     fn search_button(&mut self, button: Button, now: f64) {
         let (row, column) = self.key;
-        let keys = layout::KEYS;
-        let width = |row: usize| keys[row].chars().count();
-        // Moving between rows keeps the finger's place, not the column number.
-        let across = |to: usize| (column * width(to) + width(to) / 2) / width(row);
+        let keys = layout::keys(self);
         match button {
             Button::A => {
                 let key = keys[row].chars().nth(column).unwrap_or(' ');
-                return self.act(Action::Key(key), now);
+                self.act(Action::Key(key), now);
             }
-            Button::X => return self.act(Action::Key(layout::ERASE), now),
-            Button::Y => return self.act(Action::Key(' '), now),
-            Button::B => return self.open_tab(Tab::Collection, now),
-            Button::R1 | Button::R2 => return self.act(Action::Key(layout::DONE), now),
+            Button::X => self.act(Action::Key(layout::ERASE), now),
+            Button::Y => self.act(Action::Key(' '), now),
+            Button::B => {
+                self.query.clear();
+                let folder = self.filters[self.filter].clone();
+                self.rebuild_filters();
+                if folder == Filter::Search {
+                    self.inside = false;
+                    self.apply_filter(None, now);
+                }
+                self.leave(now);
+            }
+            Button::R1 | Button::R2 => self.act(Action::Key(layout::DONE), now),
+            _ => {
+                let moved = self.move_key(button);
+                self.sound(if moved { Sound::Move } else { Sound::Edge });
+            }
+        }
+    }
+
+    /// Moves over the on-screen keyboard. Returns whether there was a key in that direction.
+    fn move_key(&mut self, button: Button) -> bool {
+        let (row, column) = self.key;
+        let keys = layout::keys(self);
+        let width = |row: usize| keys[row].chars().count();
+        // Moving between rows keeps the finger's place, not the column number.
+        let across =
+            |to: usize| ((column * width(to) + width(to) / 2) / width(row)).min(width(to) - 1);
+        match button {
             Button::Left if column > 0 => self.key.1 -= 1,
             Button::Right if column + 1 < width(row) => self.key.1 += 1,
-            Button::Up if row > 0 => self.key = (row - 1, across(row - 1).min(width(row - 1) - 1)),
-            Button::Down if row + 1 < keys.len() => {
-                self.key = (row + 1, across(row + 1).min(width(row + 1) - 1));
-            }
-            Button::Down => return self.focus_tabs(Tab::Search),
-            _ => return self.sound(Sound::Edge),
+            Button::Up if row > 0 => self.key = (row - 1, across(row - 1)),
+            Button::Down if row + 1 < keys.len() => self.key = (row + 1, across(row + 1)),
+            _ => return false,
         }
-        self.sound(Sound::Move);
+        true
     }
 
     /// Types a character from a hardware keyboard into the search field.
     pub fn type_char(&mut self, c: char, now: f64) {
-        if self.view == View::Tab(Tab::Search) {
+        let writing = matches!(self.panel, Panel::Notes { writing: true } | Panel::Name);
+        if writing || self.view == View::Tab(Tab::Search) {
+            self.wake(now);
             self.act(Action::Key(c), now);
         }
     }
@@ -1599,7 +2821,6 @@ impl App {
         let index = self.filters.iter().position(|f| *f == Filter::Search).unwrap_or(0);
         self.filter = index;
         self.apply_filter(None, now);
-        self.filter_scroll = Tween::still(layout::filter_scroll(self));
     }
 
     fn use_play_tool(&mut self, tool: PlayTool, now: f64) {
@@ -1607,14 +2828,20 @@ impl App {
             PlayTool::VolumeDown => self.effects.push(Effect::Volume(-1)),
             PlayTool::VolumeUp => self.effects.push(Effect::Volume(1)),
             PlayTool::Dim => {
-                self.last_input = now - DIM_AFTER;
+                self.last_input = now - self.dim_after();
                 self.animate(now, 0.02);
             }
+            PlayTool::Manual => self.open_manual(),
+            PlayTool::Notes => self.open_notes(now),
             PlayTool::Resume => self.resume(now),
             PlayTool::Browse => {
-                self.view = View::Tab(Tab::Collection);
-                self.filter = 0;
-                self.apply_filter(None, now);
+                self.view = self.page();
+                if self.inside {
+                    self.follow_selection(now, true);
+                } else {
+                    self.follow_folder(now, true);
+                }
+                self.show(now);
                 self.sound(Sound::Back);
             }
             PlayTool::Eject => {
@@ -1622,7 +2849,8 @@ impl App {
                     self.effects.push(Effect::ComeForward);
                     self.stop_clock(now);
                     self.view = View::Paused;
-                    self.arrive(now);
+                    self.show(now);
+                    self.rise(now);
                 }
                 self.start_eject(now);
             }
@@ -1631,12 +2859,30 @@ impl App {
 
     pub(crate) fn act(&mut self, action: Action, now: f64) {
         match action {
+            // Nobody aims at a game while its folder still opens.
+            Action::Game(_) | Action::App(_) if self.flight(now).is_some() => {}
             Action::Game(index) if index == self.selected => self.play(now),
             Action::Game(index) => self.select(index, now),
-            Action::Filter(index) => self.set_filter(index, now),
-            Action::Tab(tab) => self.open_tab(tab, now),
+            Action::Folder(index) if index == self.filter => self.open_folder(now),
+            Action::Folder(index) => self.choose_folder(index, now),
+            Action::Dock(item) => self.use_dock(item, now),
+            Action::Group(index) => {
+                self.settings_tab = index;
+                self.row_selected = 0;
+                self.page_scroll = Tween::still(0.0);
+                self.sound(Sound::Move);
+                self.animate(now, 0.05);
+            }
+            Action::Menu(row) => {
+                let Panel::Menu(menu) = self.panel else { return };
+                self.panel_row = row;
+                if let Some(row) = self.menu_rows(menu).get(row).cloned() {
+                    self.change_row(&row, true, now);
+                }
+            }
             Action::App(index) => {
-                if let Some(app) = self.apps.get(index) {
+                let app = self.apps_shown().get(index).map(|app| self.apps[*app].clone());
+                if let Some(app) = app {
                     self.app_selected = index;
                     self.effects.push(Effect::OpenApp(app.package.clone()));
                     self.sound(Sound::Select);
@@ -1661,12 +2907,18 @@ impl App {
                 self.effects.push(effect);
                 self.sound(Sound::Select);
             }
+            Action::Bar(index) => self.use_bar(index, now),
+            Action::Shelf(row) => self.use_shelf(row, now),
+            Action::Key(c) if self.panel != Panel::Closed => self.write(c, now),
             Action::Key(layout::ERASE) => {
                 let sound = if self.query.pop().is_some() { Sound::Move } else { Sound::Edge };
                 self.sound(sound);
                 self.search(now);
             }
-            Action::Key(layout::DONE) => self.open_tab(Tab::Collection, now),
+            Action::Key(layout::DONE) if self.shown.is_empty() || self.query.is_empty() => {
+                self.sound(Sound::Edge);
+            }
+            Action::Key(layout::DONE) => self.open_folder(now),
             Action::Key(c) => {
                 if self.query.chars().count() < 24
                     && !c.is_control()
@@ -1693,16 +2945,13 @@ impl App {
         let unit = layout::unit(self.size(screen), screen);
         match touch {
             Touch::Down => {
-                let was_dim = self.dim(now) >= 1.0;
-                self.last_input = now;
-                if was_dim {
-                    self.animate(now, 0.05);
+                if self.wake(now) {
                     return;
                 }
-                self.tabs_focused = None;
+                self.dock = None;
                 let action = layout::hit(self, screen, x, y, now);
                 // A finger on a moving list stops it.
-                for tween in [&mut self.scroll, &mut self.page_scroll, &mut self.filter_scroll] {
+                for tween in [&mut self.scroll, &mut self.page_scroll] {
                     *tween = Tween::still(tween.at(now));
                 }
                 self.drag = Some(Drag {
@@ -1723,7 +2972,7 @@ impl App {
                 }
                 if drag.moved {
                     let (dx, dy) = (x - drag.last.0, y - drag.last.1);
-                    self.drag_by(screen, drag.y, dx, dy, now, &mut drag.velocity, now - drag.time);
+                    self.drag_by(screen, dx, dy, now, &mut drag.velocity, now - drag.time);
                     drag.last = (x, y);
                     drag.time = now;
                 }
@@ -1746,13 +2995,36 @@ impl App {
     fn drag_by(
         &mut self,
         screen: Screen,
-        from_y: f32,
         dx: f32,
         dy: f32,
         now: f64,
         velocity: &mut f32,
         elapsed: f64,
     ) {
+        let on_lower = screen == Screen::Lower;
+        match (self.view, self.panel) {
+            (View::Manual { .. }, _) if !on_lower => return self.drag_page(dy, now),
+            (_, Panel::Manual { .. } | Panel::Notes { writing: false }) if on_lower => {
+                return self.drag_page(dy, now);
+            }
+            (_, Panel::Shelves) if on_lower => {
+                let page = layout::shelves(self);
+                let limit = (self.shelf_rows() as f32 - page.visible).max(0.0);
+                let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
+                self.page_scroll = Tween::still(to);
+                return;
+            }
+            (_, Panel::Menu(menu)) if on_lower => {
+                let page = layout::menu(self, menu);
+                let limit = (self.menu_rows(menu).len() as f32 - page.visible).max(0.0);
+                let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
+                self.page_scroll = Tween::still(to);
+                return;
+            }
+            (_, Panel::Closed) => {}
+            _ if on_lower => return,
+            _ => {}
+        }
         if self.view == View::Inspect {
             let size = self.size(screen);
             self.turn(dx / size.1 * 4.0, dy / size.1 * 3.0, 0.0, now);
@@ -1763,15 +3035,8 @@ impl App {
             return;
         }
         let page = match self.view {
-            View::Tab(Tab::Collection) => {
-                if from_y < layout::grid(self).area.y {
-                    let limit = layout::filter_scroll_limit(self);
-                    let to = (self.filter_scroll.at(now) - dx).clamp(0.0, limit);
-                    self.filter_scroll = Tween::still(to);
-                    return;
-                }
-                layout::grid(self)
-            }
+            View::Tab(Tab::Home) => layout::home(self),
+            View::Tab(Tab::Collection) => layout::grid(self),
             View::Tab(Tab::Apps) => layout::apps(self),
             View::Tab(Tab::Settings) => layout::settings(self),
             _ => return,
@@ -1782,7 +3047,7 @@ impl App {
         if elapsed > 0.0 {
             *velocity = *velocity * 0.4 + 0.6 * rows / elapsed as f32;
         }
-        let scroll = if self.view == View::Tab(Tab::Collection) {
+        let scroll = if matches!(self.view, View::Tab(Tab::Home | Tab::Collection)) {
             &mut self.scroll
         } else {
             &mut self.page_scroll
@@ -1790,17 +3055,29 @@ impl App {
         *scroll = Tween::still((scroll.at(now) + rows).clamp(0.0, limit));
     }
 
+    fn drag_page(&mut self, dy: f32, now: f64) {
+        if self.page_overflow > 0.0 {
+            let to = (self.page_scroll.at(now) - dy / self.page_overflow).clamp(0.0, 1.0);
+            self.page_scroll = Tween::still(to);
+        }
+    }
+
     fn page_count(&self) -> usize {
         match self.view {
+            View::Tab(Tab::Home) => self.filters.len(),
             View::Tab(Tab::Collection) => self.shown.len(),
-            View::Tab(Tab::Apps) => self.apps.len(),
+            View::Tab(Tab::Apps) => self.apps_shown().len(),
             View::Tab(Tab::Settings) => self.rows().len(),
             _ => 0,
         }
     }
 
     fn fling(&mut self, velocity: f32, now: f64) {
+        if self.panel != Panel::Closed {
+            return;
+        }
         let page = match self.view {
+            View::Tab(Tab::Home) => layout::home(self),
             View::Tab(Tab::Collection) => layout::grid(self),
             View::Tab(Tab::Apps) => layout::apps(self),
             View::Tab(Tab::Settings) => layout::settings(self),
@@ -1810,7 +3087,7 @@ impl App {
             return;
         }
         let limit = (page.rows(self.page_count()) as f32 - page.visible).max(0.0);
-        let scroll = if self.view == View::Tab(Tab::Collection) {
+        let scroll = if matches!(self.view, View::Tab(Tab::Home | Tab::Collection)) {
             &mut self.scroll
         } else {
             &mut self.page_scroll
@@ -1823,7 +3100,13 @@ impl App {
 
     /// Turns the inspected game with an analog stick. `dt` is the time since the last call.
     pub fn stick(&mut self, x: f32, y: f32, dt: f32, now: f64) {
-        if self.view == View::Inspect && x.hypot(y) > 0.15 {
+        if x.hypot(y) <= 0.15 {
+            return;
+        }
+        if self.saver.is_some() || self.view == View::Inspect {
+            self.wake(now);
+        }
+        if self.view == View::Inspect {
             self.turn(x * dt * 3.5, y * dt * 2.5, 0.0, now);
             self.animate_upper(now, 0.05);
         }
@@ -1848,27 +3131,38 @@ impl App {
         })
     }
 
-    /// The picture on the cartridge or disc: its own scan, else the cover, else a printed title
-    /// in the shape of the label.
+    /// The picture on the front of the cartridge or disc: its own scan, or else the cover.
     pub(crate) fn label_art(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
         let game = &self.games[index];
-        let kind = media(&game.system);
+        let on_disc = die(&game.system).is_disc();
+        let scan = match (&game.media_image, &game.adjacent) {
+            (Some(scan), _) => Some(scan.clone()),
+            // Printed for its round shape.
+            (None, None) if on_disc => None,
+            _ => return self.cover(index, large),
+        };
         let key = format!("{}:label:{}", if large { "large" } else { "small" }, game.id);
         self.art.get(&key, || {
-            let max = if large { (512, 656) } else { ART_CELL };
+            let max = match (large, on_disc) {
+                (true, true) => (704, 704),
+                (true, false) => (704, 1024),
+                (false, _) => ART_CELL,
+            };
             let printed = Source::Label {
                 title: self.names[index].clone(),
                 system: game.system.clone(),
-                on_disc: kind.form == Form::Disc,
+                on_disc,
             };
-            match game.media_image.as_ref().or(game.adjacent.as_ref()) {
-                Some(uri) => (Source::Uri(uri.clone()), Some(printed), max),
-                None => {
-                    let width = (max.0 as f32).min(max.1 as f32 * kind.label_aspect());
-                    (printed, None, (width as u32, (width / kind.label_aspect()) as u32))
-                }
+            match scan {
+                Some(scan) => (Source::Uri(scan), Some(printed), max),
+                None => (printed, None, max),
             }
         })
+    }
+
+    pub(crate) fn app_icon(&mut self, index: usize) -> Option<Arc<Image>> {
+        let package = self.apps[index].package.clone();
+        self.art.get(&format!("app:{package}"), || (Source::App(package.clone()), None, (192, 192)))
     }
 
     pub(crate) fn back_cover(&mut self, index: usize) -> Option<Arc<Image>> {
@@ -1888,6 +3182,30 @@ impl App {
     /// Total play time by game, for tests and exports.
     pub fn play_seconds(&self) -> &BTreeMap<String, u64> {
         &self.prefs.play_seconds
+    }
+}
+
+/// Names a folder in the saved choices. Search results aren't a folder.
+fn folder_key(filter: &Filter) -> Option<String> {
+    Some(match filter {
+        Filter::All => "all".into(),
+        Filter::Favorites => "favorites".into(),
+        Filter::Recent => "recent".into(),
+        Filter::Media => "media".into(),
+        Filter::Android => "android".into(),
+        Filter::Shelf(name) => format!("shelf:{name}"),
+        Filter::System(name) => format!("system:{name}"),
+        Filter::Search => return None,
+    })
+}
+
+/// "2 h 5 min", or `None` for less than a minute.
+pub fn duration(seconds: u64) -> Option<String> {
+    match (seconds / 3600, seconds / 60 % 60) {
+        (0, 0) => None,
+        (0, minutes) => Some(format!("{minutes} min")),
+        (hours, 0) => Some(format!("{hours} h")),
+        (hours, minutes) => Some(format!("{hours} h {minutes} min")),
     }
 }
 

@@ -17,21 +17,25 @@ pub const APPS: [(&str, &str); 12] = [
     ("com.example.video", "Video"),
 ];
 
-const SYSTEMS: [&str; 14] = [
-    "SNES",
-    "GBA",
+const SYSTEMS: [&str; 18] = [
+    "3DS",
+    "Switch",
     "NDS",
+    "GBA",
+    "PS2",
+    "Dreamcast",
+    "SNES",
     "PS1",
     "N64",
     "GB",
-    "3DS",
     "Genesis",
     "PSP",
     "NES",
     "GameCube",
-    "Dreamcast",
     "GBC",
-    "PS2",
+    "Lynx",
+    "PC Engine",
+    "Atari 2600",
 ];
 const FIRST: [&str; 16] = [
     "Lantern", "Copper", "Moss", "Orbit", "Velvet", "Thunder", "Paper", "Glass", "Marble",
@@ -57,13 +61,15 @@ const GENRES: [&str; 5] = ["Role-playing", "Platformer", "Racing", "Puzzle", "St
 pub fn games(count: usize) -> Vec<Game> {
     (0..count)
         .map(|i| {
+            // A small library has a few games of each system.
+            let systems = if count > 12 { SYSTEMS.len() } else { 6 };
             let title = format!("{} {}", FIRST[i * 7 % 16], SECOND[i * 5 % 13]);
             Game {
                 id: format!("demo-{i}"),
                 uri: format!("demo:{i}"),
                 path: format!("{title}.rom"),
                 title,
-                system: SYSTEMS[i % SYSTEMS.len()].into(),
+                system: SYSTEMS[i % systems].into(),
                 genre: Some(GENRES[i % 5].into()),
                 developer: Some("Demo Works".into()),
                 release_date: Some(format!("{}0412T000000", 1990 + i % 18)),
