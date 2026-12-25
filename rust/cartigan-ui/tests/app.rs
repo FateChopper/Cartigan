@@ -2342,7 +2342,7 @@ fn a_cartridge_shows_its_title_until_its_picture_is_there() {
         press(&mut app, Button::A, 1.0);
         let mut painter = Painter::new(Fonts::new(None));
         for step in 0..4 {
-            app.draw(Screen::Upper, &mut painter, 3.0 + f64::from(step));
+            app.draw(Screen::Upper, &mut painter, 1.6 + 0.2 * f64::from(step));
             while let Some(request) = app.art.next_request().filter(|_| pictures) {
                 let image = printed(&Fonts::new(None), &request.source, request.max);
                 app.art.put(&request, image);

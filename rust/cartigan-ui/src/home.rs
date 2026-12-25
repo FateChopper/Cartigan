@@ -358,7 +358,8 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.quad_clip = Rect { y: clip.y - 8.0 * c, h: clip.h + 8.0 * c, ..clip };
     let range = page.range(app.filters.len(), scroll);
     // The chosen one comes last, in front of its neighbors.
-    let order = range.clone().filter(|i| *i != chosen).chain(range.clone().filter(|i| *i == chosen));
+    let order =
+        range.clone().filter(|i| *i != chosen).chain(range.clone().filter(|i| *i == chosen));
     for index in order {
         let cell = page.rect(index, scroll);
         let near = weight(index);
