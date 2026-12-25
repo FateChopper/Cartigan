@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T16:16:41+00:00",
+ "updated": "2026-12-25T16:32:41+00:00",
  "pending": "Nothing on this list has been confirmed on a Thor. 0.7.0 had a first try on one, and what came back went into 0.7.1. Everything since was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.12.0",
+   "date": "2026-12-25T16:26:00Z",
+   "tag": "Newest build",
+   "title": "Quick controls over any game",
+   "summary": "The AYN button opens a quick menu on top of any app or game, and one slider sets the brightness of both screens."
+  },
+  {
    "id": "0.11.0",
    "date": "2026-12-25T15:36:37Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Friends, Steam and more of the console",
    "summary": "See which Steam friends are playing, keep your Steam games on the shelf, open any app below a running game and give widgets a page of their own."
   },
@@ -130,6 +137,16 @@
   }
  ],
  "changes": [
+  [
+   "AYN menu in every app",
+   "0.12.0",
+   "Volume, brightness, Wi-Fi, Bluetooth, mute, a screenshot, recent apps and sleep, on top of whatever is running. You turn it on once in Android’s accessibility settings."
+  ],
+  [
+   "One brightness for both screens",
+   "0.12.0",
+   "One slider moves both screens together, in every app. It hasn’t been compared on a Thor’s real screens yet."
+  ],
   [
    "Steam friends and library",
    "0.11.0",
@@ -658,7 +675,7 @@
    "id": "task-41",
    "title": "AYN and Quick",
    "state": "Part",
-   "text": "The AYN button opens a strip of quick controls, over a game too. The player has to turn on an accessibility service for it. Only tried with a simulated key."
+   "text": "The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key."
   },
   {
    "id": "task-42",
@@ -694,7 +711,7 @@
    "id": "task-47",
    "title": "Sleep and lighting",
    "state": "Part",
-   "text": "Brightness, a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from a Thor."
+   "text": "One brightness for both screens in every app, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from a Thor."
   },
   {
    "id": "task-48",
