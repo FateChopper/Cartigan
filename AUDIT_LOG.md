@@ -296,3 +296,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Run on a software Android 13 with two displays: updated from 0.13.2 with the keyboard and the AYN button still on, a game started in a stand-in for the emulator, the lower screen went on and settled, Symbols on both screens, and a cover search with the real servers.
 - That run found a mistake: when only GitHub's lists couldn't be reached, the whole search ended with "No connection". It goes on without them now, and a test checks it. A sentence on that page was cut off and is shorter.
 - That GitHub answers the app's question for those lists hasn't been seen, because this machine's proxy only lets it ask about this repository.
+
+## 2026-12-25, after 0.14.0: JamesDSP
+
+- Costis asked for JamesDSP. It is GPL-3.0 and Cartigan is MIT, so its code can't be built in. It takes no orders from other apps either. Cartigan now has a switch that turns its own equalizer off and opens the JamesDSP app, or its page at F-Droid. The coordinator picked this way for Costis. Cartigan's equalizer stays the default, and the switch says that games sound a little later with JamesDSP.
+- When the JamesDSP app is removed, Cartigan's equalizer comes back by itself.
+- Checked: 116 app tests, 71 browser scenes and the live page, clippy for all three targets, javac. Not tried: the real JamesDSP app, and how much later games sound on a Thor.
+- Discord only gives out its Social SDK after someone with access to the app's page fills in a form there.

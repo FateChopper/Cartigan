@@ -741,6 +741,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Intent intent = switch (kind) {
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
             case "autoeq" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app/"));
+            case "jamesdsp" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/me.timschneeberger.rootlessjamesdsp/"));
             case "steam" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"));
             case "gridkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"));
             case "igdbkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps"));

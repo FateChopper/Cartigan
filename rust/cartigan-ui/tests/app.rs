@@ -3038,6 +3038,45 @@ fn the_equalizer_keeps_one_choice_for_the_speakers_and_one_for_headphones() {
 }
 
 #[test]
+fn jamesdsp_takes_the_sound_over_and_gives_it_back() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_levels(levels(9), 1.0);
+    let equalizer = |app: &mut App, now: f64| {
+        room(app, QUICK, now);
+        (0..2).for_each(|_| app.button(Button::Down, now));
+        app.button(Button::A, now);
+    };
+    equalizer(&mut app, 1.0);
+    app.button(Button::Up, 2.0);
+    let shape = tone(&mut app).flatten().expect("Cartigan's own");
+    // Without the app there is only the way to get it.
+    app.button(Button::Start, 3.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Dsp));
+    app.button(Button::A, 3.1);
+    assert!(app.take_effects().contains(&Effect::OpenAny(Any::JamesDsp)));
+    assert!(!app.prefs.james_dsp);
+    let james = "me.timschneeberger.rootlessjamesdsp";
+    app.set_apps(vec![app_entry(&james)], 4.0);
+    assert_eq!(tone(&mut app), None, "it is there, but nobody chose it");
+    app.button(Button::A, 5.0);
+    let effects = app.take_effects();
+    assert!(effects.contains(&Effect::Tone(None)));
+    assert!(effects.contains(&Effect::OpenApp(james.into())));
+    // While it does the sound, the way to the equalizer leads to its switch.
+    app.button(Button::B, 6.0);
+    assert_eq!(app.panel(), Panel::Closed);
+    equalizer(&mut app, 7.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Dsp));
+    app.button(Button::A, 8.0);
+    assert_eq!(tone(&mut app), Some(Some(shape.clone())));
+    app.button(Button::A, 9.0);
+    app.take_effects();
+    // Whoever removes the app hears Cartigan's equalizer again.
+    app.set_apps(vec![app_entry(&"com.retroarch")], 10.0);
+    assert_eq!(tone(&mut app), Some(Some(shape)));
+}
+
+#[test]
 fn a_finger_drags_a_band_and_y_turns_the_equalizer_off() {
     let mut app = home(Prefs::default(), 20);
     app.set_levels(levels(9), 1.0);
