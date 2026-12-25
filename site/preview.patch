@@ -1,11 +1,11 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 79e8368..408273d 100644
+index d01a5b5..fd022bf 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -1188,6 +1188,16 @@ impl App {
-     pub fn game_name(&self) -> &str {
+@@ -477,6 +477,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
+ 
 +    /// The chosen folder while they are closed, otherwise the chosen game or app.
 +    pub fn chosen_name(&self) -> String {
 +        match self.view {

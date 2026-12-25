@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T19:26:58+00:00",
- "pending": "Nothing on this list has been confirmed on a Thor. Earlier builds were tried on one, and what came back went into 0.7.1 and 0.13.1. Everything else was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-25T20:28:49+00:00",
+ "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.13.2",
+   "date": "2026-12-25T20:26:59Z",
+   "tag": "Newest build",
+   "title": "The keyboard, and your notifications",
+   "summary": "The keyboard now comes up even when Android counts the Thor’s buttons as a real one, and the AYN menu shows your notifications on top of the game."
+  },
   {
    "id": "0.13.1",
    "date": "2026-12-25T19:24:38Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Repairs, and one volume for both screens",
    "summary": "A repair for letters that went missing on the lower screen, one volume beside the one brightness, and a glossy keyboard that fills the lower screen."
   },
@@ -152,9 +159,24 @@
  ],
  "changes": [
   [
+   "Keyboard beside real buttons",
+   "0.13.2",
+   "Android hides on-screen keyboards when it counts the Thor’s buttons as a real one. Cartigan’s now comes up anyway. It worked on a simulated device and still needs a try on a Thor."
+  ],
+  [
+   "Notifications in the AYN menu",
+   "0.13.2",
+   "Read them on top of your game, and press Y to clear them all. The menu also has keys for the keyboard and for settings."
+  ],
+  [
+   "Eject with Y",
+   "0.13.2",
+   "Press Y on a paused game to take it out. The buttons there show their letters."
+  ],
+  [
    "Repair for missing letters",
    "0.13.1",
-   "On a Thor, some words on the lower screen had letters missing, and the character didn’t show. Cartigan now sends them to the screen again. The fault never showed up in tests, so this needs a try on the device."
+   "On a Thor, some words on the lower screen had letters missing, and the character didn’t show. Cartigan now sends them to the screen again. On the same Thor, no letters are missing any more."
   ],
   [
    "One volume for both screens",
@@ -184,7 +206,7 @@
   [
    "One brightness for both screens",
    "0.12.0",
-   "One slider moves both screens together, in every app. On a Thor it only moved the lower one, so 0.13.1 sets the upper one another way."
+   "One slider moves both screens together, in every app. On a Thor it only moved the lower one at first. Since 0.13.1 it moves both there, once you allow Cartigan to change the brightness."
   ],
   [
    "Steam friends and library",
@@ -714,7 +736,7 @@
    "id": "task-41",
    "title": "AYN and Quick",
    "state": "Part",
-   "text": "The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key."
+   "text": "The AYN button opens a quick menu on top of any app or game, with volume, brightness, notifications, the keyboard and eight more keys, also after Android closed Cartigan. You turn on an accessibility service for it once."
   },
   {
    "id": "task-42",
@@ -750,7 +772,7 @@
    "id": "task-47",
    "title": "Sleep and lighting",
    "state": "Part",
-   "text": "One brightness for both screens in every app, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from a Thor."
+   "text": "One brightness for both screens in every app, seen working on a Thor, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from a Thor."
   },
   {
    "id": "task-48",
