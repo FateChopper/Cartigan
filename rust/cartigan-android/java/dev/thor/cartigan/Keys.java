@@ -21,10 +21,13 @@ final class Keys extends View {
     private static final String LAST = "\u000f,\u0011 \u0012.\n";
     /** The first one of each is the plain one. */
     private static final String[] ACCENTS = {"aáàâäãåæ", "cç", "eéèêë", "iíìîï", "nñ", "oóòôöõøœ", "sß", "uúùûü", "yýÿ"};
-    private static final int WIDE = 58, HIGH = 54, STRIP = 44;
+    private static final int WIDE = 58;
+    /** Above the keys: the text and three bubbles. On a screen of its own there are hints below. */
+    private static final int HIGH = 54, STRIP = 50, CARD = 104, FOOT = 40;
+    private static final int[] COLORS = {0xff3f97f0, 0xff8f7bf0, 0xff64748b};
     private static final long WAIT = 420, AGAIN = 55, HOLD = 380, SHOWN = 420;
     private static final String[] TOOLS = {"screens", "keyboard", "down"};
-    private static final String[][] HINTS = {{"X", "Delete"}, {"Y", "Space"}, {"L2", "Signs"}, {"R2", "Shift"}};
+    private static final String[][] HINTS = {{"A", "Type"}, {"X", "Delete"}, {"Y", "Space"}, {"L2", "Signs"}, {"R2", "Shift"}, {"B", "Close"}};
 
     /** Who gets the text. */
     interface Owner {
@@ -34,6 +37,8 @@ final class Keys extends View {
         void accent();
         void done();
         String doneName();
+        /** What the field is for, or whose it is. */
+        String hint();
         void hide();
         void change();
         void moveAway();
@@ -54,6 +59,8 @@ final class Keys extends View {
     }
 
     private final Owner owner;
+    /** Whether the whole lower screen is for it. */
+    private final boolean alone;
     private final Look look;
     private final Paint paint;
     private final SparseArray<Press> fingers = new SparseArray<>();
@@ -75,7 +82,9 @@ final class Keys extends View {
     private boolean framed = true;
     private final float[] frame = new float[4];
     private long framedAt;
-    private String done = "Enter";
+    private String done = "Enter", hint = "";
+    /** Around the cursor. Never kept anywhere else. */
+    private String before, after;
     /** The accents over a held letter, and which one the finger is on. */
     private String accents;
     private Press lettered;
@@ -92,9 +101,10 @@ final class Keys extends View {
     };
     private final Runnable held = this::offerAccents;
 
-    Keys(Context context, Owner owner) {
+    Keys(Context context, Owner owner, boolean alone) {
         super(context);
         this.owner = owner;
+        this.alone = alone;
         look = new Look(context);
         paint = look.paint;
         setContentDescription("Cartigan keyboard");
@@ -114,6 +124,8 @@ final class Keys extends View {
         row = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE || type == InputType.TYPE_CLASS_DATETIME ? 0 : 1;
         column = 0;
         done = owner.doneName();
+        hint = owner.hint();
+        before = after = null;
         canMove = owner.canMove();
         frame[2] = 0;
         release();
@@ -125,6 +137,22 @@ final class Keys extends View {
         done = owner.doneName();
         canMove = owner.canMove();
         invalidate();
+    }
+
+    /** What stands around the cursor, only to be looked at. Null for an app that doesn't tell. */
+    void text(CharSequence before, CharSequence after) {
+        String first = line(before), last = line(after);
+        if (java.util.Objects.equals(first, this.before) && java.util.Objects.equals(last, this.after)) return;
+        this.before = first;
+        this.after = last;
+        invalidate();
+    }
+
+    /** Lines become one, and a password becomes dots. */
+    private String line(CharSequence text) {
+        if (text == null) return null;
+        String own = text.toString();
+        return secret ? "\u2022".repeat(own.codePointCount(0, own.length())) : own.replace('\n', ' ');
     }
 
     void capital(boolean wanted) {
@@ -264,10 +292,20 @@ final class Keys extends View {
 
     // Measures, in the units of layout.rs -------------------------------------------------------
 
-    private float unit = 1;
+    private float unit = 1, high = HIGH, first = STRIP;
 
     @Override protected void onMeasure(int width, int height) {
         int wide = MeasureSpec.getSize(width), most = getResources().getDisplayMetrics().heightPixels;
+        if (alone) {
+            int whole = MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED ? most : MeasureSpec.getSize(height);
+            // The keys get whatever the text and the hints leave.
+            unit = Math.min(wide / 596f, whole / (5f * HIGH + CARD + FOOT));
+            first = CARD;
+            high = Math.min(78, (whole / unit - CARD - FOOT) / 5);
+            page = null;
+            setMeasuredDimension(wide, whole);
+            return;
+        }
         float all = 5 * HIGH + STRIP + 12;
         unit = Math.min(wide / 596f, 0.7f * most / all);
         // Over an app on the same screen it leaves half of that.
@@ -306,13 +344,15 @@ final class Keys extends View {
             if (i < column) before += wide(keys.charAt(i));
             whole += wide(keys.charAt(i));
         }
-        float w = WIDE * unit, left = (getWidth() - whole * w) / 2 + before * w, top = (STRIP + row * HIGH) * unit, gap = 3 * unit;
-        return new RectF(left + gap, top + gap, left + wide(keys.charAt(column)) * w - gap, top + HIGH * unit - gap);
+        float w = WIDE * unit, left = (getWidth() - whole * w) / 2 + before * w, top = (first + row * high) * unit, gap = 3 * unit;
+        return new RectF(left + gap, top + gap, left + wide(keys.charAt(column)) * w - gap, top + high * unit - gap);
     }
 
     private RectF tool(int index) {
-        float right = getWidth() / 2f + 5 * WIDE * unit, side = 46 * unit;
-        return new RectF(right - (TOOLS.length - index) * side, 4 * unit, right - (TOOLS.length - 1 - index) * side, 42 * unit);
+        // As large as the bubbles of HOME, or a little smaller over an app.
+        float half = (alone ? 24 : 18) * unit, step = 2 * half + 8 * unit;
+        float x = getWidth() / 2f + 5 * WIDE * unit - 3 * unit - half - (TOOLS.length - 1 - index) * step, y = (alone ? 52 : 26) * unit;
+        return new RectF(x - half, y - half, x + half, y + half);
     }
 
     private RectF accent(int index) {
@@ -358,9 +398,9 @@ final class Keys extends View {
 
     private void down(int id, float x, float y) {
         for (int i = 0; i < TOOLS.length; i++) if (tool(i).contains(x, y) && (i > 0 || canMove)) tool = i;
-        if (tool >= 0 || y < (STRIP - 4) * unit) return;
+        if (tool >= 0 || y < (first - 4) * unit) return;
         String[] rows = rows();
-        int hit = Math.max(0, Math.min(rows.length - 1, (int) ((y / unit - STRIP) / HIGH)));
+        int hit = Math.max(0, Math.min(rows.length - 1, (int) ((y / unit - first) / high)));
         // The gaps between keys belong to the nearest one.
         float best = Float.MAX_VALUE;
         int over = 0;
@@ -478,8 +518,12 @@ final class Keys extends View {
     @Override protected void onDraw(Canvas canvas) {
         long now = SystemClock.uptimeMillis();
         float u = unit;
-        look.fill(canvas, new RectF(0, 0, getWidth(), getHeight() + 30 * u), 22 * u, look.panel);
-        strip(canvas, u);
+        // A sheet with round corners over an app, and a whole page on its own screen.
+        box.set(0, 0, getWidth(), getHeight() + (alone ? 0 : 30 * u));
+        look.gradient(canvas, box, alone ? 0 : 24 * u, look.sky, look.ground);
+        card(canvas, u);
+        tools(canvas, u);
+        if (alone) hints(canvas, u);
         String[] rows = rows();
         for (int r = 0; r < rows.length; r++) for (int c = 0; c < rows[r].length(); c++) key(canvas, rows[r].charAt(c), key(r, c), now, u);
         boolean moving = now - times[at] < SHOWN;
@@ -494,38 +538,85 @@ final class Keys extends View {
         if (moving) postInvalidateOnAnimation();
     }
 
-    private void strip(Canvas canvas, float u) {
-        float left = getWidth() / 2f - 5 * WIDE * u + 6 * u;
-        for (int i = 0; i < HINTS.length; i++) {
-            float x = left + i * 104 * u, y = 23 * u, half = 10 * u, wide = HINTS[i][0].length() > 1 ? 13 * u : half;
-            look.fill(canvas, new RectF(x, y - half, x + 2 * wide, y + half), half, look.muted);
-            look.text(canvas, HINTS[i][0], x + wide, y, 12 * u, 2 * wide - 4 * u, look.panel, Paint.Align.CENTER);
-            look.text(canvas, HINTS[i][1], x + 2 * wide + 6 * u, y, 14 * u, 70 * u, look.muted, Paint.Align.LEFT);
+    /** What is written so far, with the cursor in it. */
+    private void card(Canvas canvas, float u) {
+        float left = getWidth() / 2f - 5 * WIDE * u + 3 * u, right = tool(canMove ? 0 : 1).left - 12 * u;
+        RectF place = new RectF(left, (alone ? 16 : 7) * u, right, (alone ? 88 : 45) * u);
+        look.cap(canvas, place, (alone ? 20 : 15) * u, 0, false, 0, u);
+        float from = left + 16 * u, room = right - from - 16 * u, size = (alone ? 23 : 18) * u, y = place.centerY();
+        boolean told = before != null, empty = !told || before.isEmpty() && (after == null || after.isEmpty());
+        if (alone && !empty) {
+            look.text(canvas, look.fit(hint, 13 * u, room), from, place.top + 19 * u, 13 * u, room, look.muted, Paint.Align.LEFT);
+            y = place.top + 47 * u;
         }
+        if (empty) {
+            look.text(canvas, look.fit(hint, size, room - 8 * u), from + (told ? 8 * u : 0), y, size, room, look.muted, Paint.Align.LEFT);
+            if (told) caret(canvas, from, y, size, u);
+            return;
+        }
+        // The start of a long text goes out of sight, so the cursor never does.
+        paint.setTextSize(size);
+        String first = before;
+        int over = first.length() - paint.breakText(first, false, room - 4 * u, null);
+        if (over > 0) first = first.substring(Character.isLowSurrogate(first.charAt(over)) ? over + 1 : over);
+        float wide = paint.measureText(first);
+        look.text(canvas, first, from, y, size, room, look.ink, Paint.Align.LEFT);
+        caret(canvas, from + wide, y, size, u);
+        if (after == null || after.isEmpty()) return;
+        paint.setTextSize(size);
+        float rest = room - wide - 4 * u;
+        String last = after.substring(0, paint.breakText(after, true, Math.max(0, rest), null));
+        if (!last.isEmpty()) look.text(canvas, last, from + wide + 4 * u, y, size, rest, look.ink, Paint.Align.LEFT);
+    }
+
+    private void caret(Canvas canvas, float x, float y, float size, float u) {
+        look.fill(canvas, new RectF(x + 0.8f * u, y - 0.62f * size, x + 3.2f * u, y + 0.62f * size), 1.2f * u, look.accent);
+    }
+
+    private void tools(Canvas canvas, float u) {
         for (int i = canMove ? 0 : 1; i < TOOLS.length; i++) {
             RectF place = tool(i);
-            if (tool == i) look.fill(canvas, place, 12 * u, look.groove);
-            look.icon(canvas, TOOLS[i], place.centerX(), place.centerY(), 23 * u, look.ink);
+            float push = tool == i ? 1 : 0;
+            place.inset(0.05f * push * place.width(), 0.05f * push * place.height());
+            look.cap(canvas, place, place.height() / 2, COLORS[i], true, push, u);
+            look.icon(canvas, TOOLS[i], place.centerX(), place.centerY(), 0.54f * place.height(), Color.WHITE);
+        }
+    }
+
+    /** What the buttons do, spread over the width like the ones of Cartigan. */
+    private void hints(Canvas canvas, float u) {
+        float y = (first + 5 * high + (getHeight() / u - first - 5 * high) / 2) * u, half = 10.5f * u, size = 14.5f * u, whole = 0;
+        paint.setTextSize(size);
+        float[] wide = new float[HINTS.length];
+        for (int i = 0; i < wide.length; i++) whole += wide[i] = 2 * half + (HINTS[i][0].length() > 1 ? 7 * u : 0) + 5 * u + paint.measureText(HINTS[i][1]);
+        float gap = (10 * WIDE * u - 12 * u - whole) / (wide.length - 1), x = getWidth() / 2f - 5 * WIDE * u + 6 * u;
+        for (int i = 0; i < wide.length; i++) {
+            float badge = 2 * half + (HINTS[i][0].length() > 1 ? 7 * u : 0);
+            box.set(x, y - half, x + badge, y + half);
+            look.fill(canvas, box, half, look.ink);
+            look.text(canvas, HINTS[i][0], x + badge / 2, y, 12.5f * u, badge - 4 * u, look.sky, Paint.Align.CENTER);
+            look.text(canvas, HINTS[i][1], x + badge + 5 * u, y, size, 90 * u, look.ink, Paint.Align.LEFT);
+            x += wide[i] + gap;
         }
     }
 
     private void key(Canvas canvas, char key, RectF rect, long now, float u) {
-        float deep = deep(key, now), glow = Math.max(0, deep), round = 10 * u;
-        boolean special = key == SHIFT || key == SIGNS || key == ERASE || key == LEFT || key == RIGHT;
-        boolean on = key == DONE || key == SHIFT && (shift > 0 || large()) || key == SIGNS && signs;
-        // One rectangle for all of them, so a key costs nothing to draw.
+        float deep = deep(key, now), push = Math.max(0, deep);
+        int own = switch (key) {
+            case SHIFT -> 0xffff9d3c;
+            case SIGNS -> 0xff3f97f0;
+            case ERASE -> 0xfff2618f;
+            case DONE -> look.accent;
+            default -> 0;
+        };
+        boolean full = key == DONE || key == ERASE || key == SHIFT && (shift > 0 || large()) || key == SIGNS && signs;
+        // One rectangle for all of them, so a key costs little to draw. It gives way under the thumb.
         RectF top = box;
         top.set(rect);
-        top.offset(0, 3 * u);
-        look.fill(canvas, top, round, on ? Look.mix(look.accent, Color.BLACK, 0.3f) : look.edge);
-        // The key itself goes down onto its lip, and gives a little.
-        top.set(rect);
         top.inset(rect.width() * 0.0275f * deep, rect.height() * 0.0275f * deep);
-        top.offset(0, 3 * deep * u);
-        int color = on ? Look.mix(look.accent, Color.BLACK, 0.16f * glow)
-                : Look.mix(special ? Look.mix(look.row, look.edge, 0.42f) : look.row, look.accent, 0.55f * glow);
-        look.fill(canvas, top, round, color);
-        int ink = on ? look.onAccent : Look.mix(look.ink, look.onAccent, 0.9f * glow);
+        top.offset(0, 2.4f * deep * u);
+        look.cap(canvas, top, key == DONE ? Math.min(top.height() / 2, 28 * u) : 13 * u, own, full, push, u);
+        int ink = own == 0 ? look.ink : key == DONE ? look.onAccent : full ? Color.WHITE : Look.mix(own, look.ink, 0.72f);
         String icon = switch (key) {
             case SHIFT -> shift == 2 ? "check" : "up";
             case LEFT -> "prev";
@@ -533,7 +624,7 @@ final class Keys extends View {
             default -> null;
         };
         if (icon != null) {
-            look.icon(canvas, icon, top.centerX(), top.centerY(), 24 * u, ink);
+            look.icon(canvas, icon, top.centerX(), top.centerY(), 25 * u, ink);
             return;
         }
         String label = switch (key) {
@@ -543,7 +634,7 @@ final class Keys extends View {
             case SIGNS -> signs ? "ABC" : "?123";
             default -> shown(key);
         };
-        look.text(canvas, label, top.centerX(), top.centerY(), (label.length() > 1 ? 16 : 23) * u, top.width() - 8 * u, ink, Paint.Align.CENTER);
+        look.text(canvas, label, top.centerX(), top.centerY(), (label.length() > 1 ? 17 : alone ? 26 : 23) * u, top.width() - 12 * u, ink, Paint.Align.CENTER);
     }
 
     private void above(Canvas canvas, char key, RectF rect, long now, float u) {
@@ -556,20 +647,21 @@ final class Keys extends View {
         RectF card = new RectF(rect.centerX() - w / 2, top, rect.centerX() + w / 2, top + h);
         int alpha = Math.round(255 * seen);
         paint.setShadowLayer(8 * u, 0, 3 * u, Color.argb(Math.round(76 * seen), 0, 0, 0));
-        look.fill(canvas, card, 14 * u, look.accent & 0xffffff | alpha << 24);
+        look.fill(canvas, card, 14 * u, Look.clear(look.accent, seen));
         paint.clearShadowLayer();
+        look.gradient(canvas, card, 14 * u, Look.clear(Look.mix(look.accent, Color.WHITE, 0.24f), seen), Look.clear(look.accent, seen));
         look.text(canvas, shown(key), card.centerX(), card.centerY(), 33 * grow * u, card.width(), look.onAccent & 0xffffff | alpha << 24, Paint.Align.CENTER);
     }
 
     private void accents(Canvas canvas, float u) {
         RectF first = accent(0), last = accent(accents.length() - 1);
         paint.setShadowLayer(8 * u, 0, 3 * u, 0x4d000000);
-        look.fill(canvas, new RectF(first.left - 3 * u, first.top, last.right + 3 * u, first.bottom), 14 * u, look.groove);
+        look.fill(canvas, new RectF(first.left - 3 * u, first.top, last.right + 3 * u, first.bottom), 16 * u, look.panel);
         paint.clearShadowLayer();
         for (int i = 0; i < accents.length(); i++) {
             RectF place = accent(i);
             place.inset(3 * u, 4 * u);
-            if (i == accented) look.fill(canvas, place, 11 * u, look.accent);
+            if (i == accented) look.cap(canvas, place, 12 * u, look.accent, true, 0, u);
             String letter = String.valueOf(accents.charAt(i));
             look.text(canvas, large() ? large(letter) : letter, place.centerX(), place.centerY(), 24 * u, place.width(), i == accented ? look.onAccent : look.ink, Paint.Align.CENTER);
         }
@@ -592,7 +684,7 @@ final class Keys extends View {
         rect.inset(-3.6f * u, -3.6f * u);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f * u);
-        look.fill(canvas, rect, 13 * u, 0xff00c6da);
+        look.fill(canvas, rect, 16.6f * u, Look.CURSOR);
         paint.setStyle(Paint.Style.FILL);
         return moving;
     }

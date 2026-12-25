@@ -12,7 +12,7 @@ use crate::hub::CURSOR;
 use crate::layout::{self, Action, DONE, ERASE};
 use crate::paint::{Align, Painter};
 use crate::skin_data as data;
-use crate::theme::{Color, Theme};
+use crate::theme::{Color, Theme, ThemeName};
 use crate::tween::{Tween, ease_out};
 
 pub const SHIFT: char = '\u{e}';
@@ -528,12 +528,71 @@ impl App {
     }
 }
 
+const SHIFTS: Color = Color::hex(0xff9d3c);
+const SIGNED: Color = Color::hex(0x3f97f0);
+const ERASES: Color = Color::hex(0xf2618f);
+
+/// A key of the same glossy plastic as the bubbles of HOME. One with a color shows all of it, or
+/// only a breath of it while it is off.
+fn cap(
+    p: &mut Painter,
+    t: &Theme,
+    u: f32,
+    rect: Rect,
+    round: f32,
+    color: Option<(Color, bool)>,
+    push: f32,
+) {
+    let light = t.name == ThemeName::Light;
+    let (plain_top, plain_low) = if light {
+        (Color::WHITE, Color::hex(0xe6f1f9))
+    } else {
+        (t.row.mix(Color::WHITE, 0.13), t.row.mix(Color::BLACK, 0.12))
+    };
+    let (top, low, gloss) = match color {
+        Some((color, true)) => (
+            color.mix(Color::WHITE, 0.26 - 0.16 * push),
+            color.mix(Color::BLACK, 0.03 + 0.1 * push),
+            0.42 - 0.2 * push,
+        ),
+        Some((color, false)) if light => {
+            (color.mix(Color::WHITE, 0.74), color.mix(Color::WHITE, 0.46), 0.42)
+        }
+        Some((color, false)) => (plain_top.mix(color, 0.26), plain_low.mix(color, 0.42), 0.3),
+        None => (plain_top.mix(CURSOR, 0.3 * push), plain_low.mix(CURSOR, 0.45 * push), 0.0),
+    };
+    let shadow = match color {
+        Some((color, true)) => color.alpha(0.42),
+        _ if light => Color::hex(0x4d86ad).alpha(0.3),
+        _ => Color::BLACK.alpha(0.34),
+    };
+    let near = 1.0 - 0.7 * push;
+    p.soft(rect.offset(0.0, 2.6 * near * u), round, 5.0 * near * u, shadow);
+    p.gradient(rect, round, top, low);
+    if gloss > 0.0 {
+        let gloss = if light { gloss } else { gloss * 0.6 };
+        let shine = Rect::new(
+            rect.x + 0.35 * round,
+            rect.y + 0.05 * rect.h,
+            rect.w - 0.7 * round,
+            0.42 * rect.h,
+        );
+        let round = (0.7 * round).min(shine.h / 2.0);
+        p.gradient(shine, round, Color::WHITE.alpha(gloss), Color::WHITE.alpha(0.02));
+    }
+}
+
+/// What the written text stands on.
+pub fn card(p: &mut Painter, t: &Theme, u: f32, rect: Rect) {
+    cap(p, t, u, rect, 18.0 * u, None, 0.0);
+}
+
 /// The keyboard with its suggestions. `done` names its last key, which stands out if `finishes`.
 pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes: bool, now: f64) {
     for (index, word) in app.typing.guesses.iter().enumerate() {
         let rect = layout::guess(app, index);
         let rect = rect.scaled(1.0 - 0.06 * app.push(Action::Guess(index), now));
-        p.fill(rect, rect.h / 2.0, t.accent.mix(t.panel, 0.78));
+        cap(p, t, u, rect, rect.h / 2.0, Some((t.accent, false)), 0.0);
         p.text_fit(16.0 * u, rect.inset(5.0 * u), Align::Center, t.ink, word);
     }
     let capital = app.capital();
@@ -542,26 +601,28 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
         for (column, key) in keys.chars().enumerate() {
             let (deep, seen) = app.strike(key, now);
             let rect = layout::key(app, row, column);
-            let round = 10.0 * u;
+            let round = 13.0 * u;
             let special = matches!(key, SHIFT | SIGNS | ERASE | LEFT | RIGHT);
             let on = key == DONE && finishes
                 || key == SHIFT && app.typing.shift != Shift::Off
                 || key == SIGNS && app.typing.signs;
-            let lip = if on { t.accent.mix(crate::theme::Color::BLACK, 0.3) } else { t.edge };
-            // The key itself goes down onto its lip, and gives a little.
-            p.fill(rect.offset(0.0, 3.0 * u), round, lip);
-            let face = rect.scaled(1.0 - 0.055 * deep).offset(0.0, 3.0 * deep * u);
-            let color = match (on, special) {
-                (true, _) => t.accent,
-                (_, true) => t.row.mix(t.edge, 0.42),
-                _ => t.row,
+            let own = match key {
+                DONE => Some(t.accent),
+                SHIFT => Some(SHIFTS),
+                SIGNS => Some(SIGNED),
+                ERASE => Some(ERASES),
+                _ => None,
             };
-            let glow = deep.max(0.0);
-            p.fill(face, round, color.mix(t.accent, if on { 0.0 } else { 0.55 * glow }));
-            if on {
-                p.fill(face, round, Color::BLACK.alpha(0.16 * glow));
-            }
-            let ink = if on { t.on_accent } else { t.ink.mix(t.on_accent, 0.9 * glow) };
+            let face = rect.scaled(1.0 - 0.055 * deep).offset(0.0, 2.4 * deep * u);
+            let round = if key == DONE { face.h / 2.0 } else { round };
+            let full = on || key == ERASE;
+            cap(p, t, u, face, round, own.map(|color| (color, full)), deep.max(0.0));
+            let ink = match own {
+                Some(color) if color == t.accent && on => t.on_accent,
+                Some(_) if full => Color::WHITE,
+                Some(color) => color.mix(t.ink, 0.72),
+                None => t.ink,
+            };
             let side = 24.0 * u;
             let icon = match key {
                 SHIFT if app.typing.shift == Shift::Locked => Some(&data::LINE_CHECK),
@@ -594,7 +655,7 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
     }
     if let Some(frame) = &app.typing.frame {
         let [x, y, w, h] = frame.each_ref().map(|tween| tween.at(now));
-        let round = if app.key.0 == GUESSES { h / 2.0 + 3.6 * u } else { 13.0 * u };
+        let round = if app.key.0 == GUESSES { h / 2.0 + 3.6 * u } else { 16.6 * u };
         p.stroke(Rect::new(x, y, w, h).inset(-3.6 * u), round, 3.2 * u, CURSOR);
     }
     // The letter rises above the key, where no thumb is in the way.
@@ -605,7 +666,8 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
         let card = Rect::new(rect.center().0 - w / 2.0, y, w, h);
         let round = 14.0 * u;
         p.soft(card.offset(0.0, 3.0 * u), round, 8.0 * u, Color::BLACK.alpha(0.3 * seen));
-        p.fill(card, round, t.accent.alpha(seen));
+        let top = t.accent.mix(Color::WHITE, 0.24);
+        p.gradient(card, round, top.alpha(seen), t.accent.alpha(seen));
         p.text_fit(33.0 * grow * u, card, Align::Center, t.on_accent.alpha(seen), &label);
     }
 }

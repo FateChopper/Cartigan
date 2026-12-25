@@ -47,6 +47,8 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     private final java.util.Set<Integer> down = new java.util.HashSet<>();
     /** Where the cursor is, or -1 if the app doesn't tell. */
     private int start = -1, end = -1;
+    /** This app took too long to tell what is written. */
+    private boolean slow;
     private final Runnable asking = this::ask;
     private final Runnable again = new Runnable() {
         @Override public void run() {
@@ -106,11 +108,11 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         Display display = lower();
         if (service == null || display == null || places().getBoolean(field.packageName, false)) return false;
         Context on = service.createDisplayContext(display);
-        Keys view = new Keys(on, this);
+        Keys view = new Keys(on, this, true);
         // Left to itself, Android measures this with the width of the main screen.
         android.graphics.Point size = new android.graphics.Point();
         display.getRealSize(size);
-        WindowManager.LayoutParams form = new WindowManager.LayoutParams(size.x, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams form = new WindowManager.LayoutParams(size.x, size.y, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
@@ -146,7 +148,7 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
                 }
             });
         } else {
-            keys = new Keys(this, this);
+            keys = new Keys(this, this, false);
             setInputView(keys);
         }
         keys.begin(field);
@@ -171,7 +173,10 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         start = info.initialSelStart;
         end = info.initialSelEnd;
         if (same) keys.refresh();
-        else place();
+        else {
+            slow = false;
+            place();
+        }
         capital();
     }
 
@@ -292,7 +297,30 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     private void ask() {
         InputConnection to = getCurrentInputConnection();
         if (keys == null) return;
-        keys.capital(to != null && !plain() && to.getCursorCapsMode(field.inputType) != 0);
+        if (to == null || plain()) {
+            keys.capital(false);
+            keys.text(null, null);
+            return;
+        }
+        keys.capital(to.getCursorCapsMode(field.inputType) != 0);
+        if (slow) return;
+        // Only to be shown while it is written. An app that takes long is left alone after that.
+        long from = android.os.SystemClock.uptimeMillis();
+        CharSequence before = to.getTextBeforeCursor(120, 0), after = before == null ? null : to.getTextAfterCursor(60, 0);
+        slow = android.os.SystemClock.uptimeMillis() - from > 300;
+        if (slow) before = after = null;
+        keys.text(before, after);
+    }
+
+    @Override public String hint() {
+        if (field.hintText != null && field.hintText.length() > 0) return field.hintText.toString();
+        if (field.label != null && field.label.length() > 0) return field.label.toString();
+        try {
+            android.content.pm.PackageManager apps = getPackageManager();
+            return apps.getApplicationLabel(apps.getApplicationInfo(field.packageName, 0)).toString();
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException unknown) {
+            return "Your text";
+        }
     }
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int newStart, int newEnd, int from, int to) {

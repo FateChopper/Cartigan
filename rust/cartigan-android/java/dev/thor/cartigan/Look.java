@@ -5,11 +5,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.util.LongSparseArray;
 import android.util.SparseArray;
 import java.io.File;
 import java.io.IOException;
@@ -24,12 +27,18 @@ final class Look {
     private static Typeface face;
     private static final Map<String, Bitmap> pictures = new HashMap<>();
 
+    static final int CURSOR = 0xff00c6da;
+
     final int panel, row, ink, muted, accent, onAccent, edge, groove;
     /** QWERTY and the like, as in typing.rs. */
     final String letters;
-    final boolean still;
+    final boolean still, bright;
+    /** From the top of a page to its end, as on HOME. */
+    final int sky, ground;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Context context;
+    private final SparseArray<LongSparseArray<Shader>> shades = new SparseArray<>();
+    private final RectF part = new RectF();
     private final SparseArray<PorterDuffColorFilter> tints = new SparseArray<>();
 
     Look(Context context) {
@@ -43,7 +52,8 @@ final class Look {
         String theme = word(text, "theme", "Light");
         letters = word(text, "letters", "Qwerty");
         still = text.contains("\"reduced_motion\":true");
-        boolean bright = theme.equals("Light"), black = theme.equals("Amoled");
+        bright = theme.equals("Light");
+        boolean black = theme.equals("Amoled");
         panel = bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47;
         row = bright ? 0xfff4fbfb : black ? 0xff33383e : 0xff1f3753;
         ink = bright ? 0xff1c413e : 0xfff6ffff;
@@ -52,6 +62,8 @@ final class Look {
         onAccent = bright ? Color.WHITE : Color.BLACK;
         edge = bright ? 0xff8bc5bf : black ? 0xff63807f : 0xff39878a;
         groove = bright ? 0xffcfe6e2 : black ? 0xff454c53 : 0xff2b4c66;
+        sky = bright ? 0xfffbfdfe : black ? Color.BLACK : 0xff17273f;
+        ground = bright ? 0xffcfe5f6 : black ? 0xff0b1118 : 0xff0e2140;
         if (face == null) {
             try {
                 face = Typeface.createFromAsset(context.getAssets(), "Nunito-Bold.ttf");
@@ -79,6 +91,71 @@ final class Look {
         canvas.drawRoundRect(rect, round, round, paint);
     }
 
+    static int clear(int color, float alpha) {
+        return color & 0xffffff | Math.round(255 * Math.max(0, Math.min(1, alpha))) << 24;
+    }
+
+    /** From one color at the top to another at the end. */
+    void gradient(Canvas canvas, RectF rect, float round, int top, int low) {
+        int high = Math.max(1, Math.round(rect.height()));
+        long colors = (long) top << 32 | low & 0xffffffffL;
+        LongSparseArray<Shader> own = shades.get(high);
+        if (own == null) {
+            // A pressed key passes through many heights.
+            if (shades.size() > 40) shades.clear();
+            shades.put(high, own = new LongSparseArray<>());
+        }
+        Shader shade = own.get(colors);
+        if (shade == null) {
+            if (own.size() > 40) own.clear();
+            own.put(colors, shade = new LinearGradient(0, 0, 0, high, top, low, Shader.TileMode.CLAMP));
+        }
+        // The shade starts at 0, so one of them does for every key.
+        paint.setColor(Color.BLACK);
+        paint.setShader(shade);
+        canvas.translate(0, rect.top);
+        canvas.drawRoundRect(rect.left, 0, rect.right, rect.height(), round, round, paint);
+        canvas.translate(0, -rect.top);
+        paint.setShader(null);
+    }
+
+    /**
+     * A key of the same glossy plastic as the bubbles of HOME, as in typing.rs. Without a color it is
+     * plain. One that is off has only a breath of its color.
+     */
+    void cap(Canvas canvas, RectF rect, float round, int color, boolean full, float push, float u) {
+        boolean plain = color == 0;
+        int from = bright ? Color.WHITE : mix(row, Color.WHITE, 0.13f), to = bright ? 0xffe6f1f9 : mix(row, Color.BLACK, 0.12f);
+        int top, low;
+        float gloss = 0;
+        if (plain) {
+            top = mix(from, CURSOR, 0.3f * push);
+            low = mix(to, CURSOR, 0.45f * push);
+        } else if (full) {
+            top = mix(color, Color.WHITE, 0.26f - 0.16f * push);
+            low = mix(color, Color.BLACK, 0.03f + 0.1f * push);
+            gloss = 0.42f - 0.2f * push;
+        } else {
+            top = bright ? mix(color, Color.WHITE, 0.74f) : mix(from, color, 0.26f);
+            low = bright ? mix(color, Color.WHITE, 0.46f) : mix(to, color, 0.42f);
+            gloss = bright ? 0.42f : 0.3f;
+        }
+        int shadow = !plain && full ? color : bright ? 0xff4d86ad : Color.BLACK;
+        float near = 1 - 0.7f * push;
+        // Four thin layers look as soft as a blur, and cost far less.
+        for (int i = 0; i < 4; i++) {
+            float grow = (i - 0.6f) * 1.1f * near * u;
+            part.set(rect.left - grow, rect.top - grow + 2.4f * near * u, rect.right + grow, rect.bottom + grow + 2.4f * near * u);
+            fill(canvas, part, round + grow, clear(shadow, !plain && full ? 0.13f : 0.09f));
+        }
+        gradient(canvas, rect, round, top, low);
+        if (gloss == 0) return;
+        if (!bright) gloss *= 0.6f;
+        float high = 0.42f * rect.height();
+        part.set(rect.left + 0.35f * round, rect.top + 0.05f * rect.height(), rect.right - 0.35f * round, rect.top + 0.05f * rect.height() + high);
+        gradient(canvas, part, Math.min(0.7f * round, high / 2), clear(Color.WHITE, gloss), clear(Color.WHITE, 0.02f));
+    }
+
     void icon(Canvas canvas, String name, float x, float y, float side, int color) {
         Bitmap picture = pictures.computeIfAbsent(name, which -> {
             try (InputStream in = context.getAssets().open("quick/" + which + ".png")) {
@@ -98,6 +175,13 @@ final class Look {
         paint.setColorFilter(tint);
         canvas.drawBitmap(picture, null, new RectF(x - side / 2, y - side / 2, x + side / 2, y + side / 2), paint);
         paint.setColorFilter(null);
+    }
+
+    /** As much of a line as fits. */
+    String fit(String text, float size, float room) {
+        paint.setTextSize(size);
+        if (paint.measureText(text) <= room) return text;
+        return text.substring(0, paint.breakText(text, true, Math.max(0, room - paint.measureText("\u2026")), null)).trim() + "\u2026";
     }
 
     void text(Canvas canvas, String text, float x, float y, float size, float room, int color, Paint.Align align) {

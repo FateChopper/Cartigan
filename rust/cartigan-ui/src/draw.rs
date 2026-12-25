@@ -614,9 +614,10 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     p.unclip(before);
 }
 
-fn search(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
+fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
     let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
+    home::floor(app, p, t, now);
+    let app = &*app;
     p.foreground();
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, 220.0 * c, "Search");
     hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
@@ -719,7 +720,11 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         return;
     }
     let name = name.unwrap_or_default();
-    p.fill(area, 0.0, t.panel);
+    if matches!(app.panel, Panel::Name) {
+        home::floor(app, p, t, now);
+    } else {
+        p.fill(area, 0.0, t.panel);
+    }
     let left = 24.0 * u;
     let title = |p: &mut Painter, text: &str| {
         let text = p.fonts.fit(27.0 * u, text, area.w - 2.0 * left - 38.0 * u);
@@ -904,8 +909,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
 
 /// A line of text with the cursor in it.
 fn text_field(app: &App, p: &mut Painter, t: &Theme, u: f32, field: Rect, text: &str, hint: &str) {
-    p.fill(field, 12.0 * u, t.row);
-    p.stroke(field, 12.0 * u, 2.0 * u, t.accent);
+    typing::card(p, t, u, field);
     let inside = field.inset(16.0 * u);
     let px = 22.0 * u;
     // The start of a long text goes out of sight, so the cursor never does.
