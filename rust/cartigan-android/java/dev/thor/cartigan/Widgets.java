@@ -221,6 +221,11 @@ final class Widgets {
         host.startListening();
     }
 
+    /** The view below them has another place now. */
+    void moved() {
+        rebuild();
+    }
+
     private void rebuild() {
         if (room != null) show(below, room);
     }

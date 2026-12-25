@@ -133,8 +133,12 @@ impl App {
             return self.close_strip(now);
         }
         // Whatever covers the upper screen, the lower one still belongs to Cartigan.
-        // On the only one, that half has more room.
-        let covered = self.is_away() || self.view == View::Playing || self.is_alone();
+        // On the only one, that half has more room, unless a game that goes in pushed it out.
+        let covered = if self.is_alone() {
+            !self.is_spread()
+        } else {
+            self.is_away() || self.view == View::Playing
+        };
         let screen = if covered { Screen::Lower } else { Screen::Upper };
         self.strip.open = Some((screen, now));
         self.strip.leaves = None;

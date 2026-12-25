@@ -3639,3 +3639,61 @@ fn a_second_screen_can_come_and_go_at_any_time() {
         }
     }
 }
+
+#[test]
+fn a_tap_counts_while_the_halves_slide() {
+    let mut app = alone((1920.0, 1080.0), Prefs::default());
+    let now = run(&mut app, 1.0, 0.5);
+    press(&mut app, Button::A, now);
+    app.tick(now + 0.02);
+    let edge = app.halves(now + 0.05).expect("halves")[1].x;
+    app.touch_alone(Touch::Down, edge + 300.0, 500.0, now + 0.05);
+    app.touch_alone(Touch::Move, edge + 300.0, 500.0, now + 0.2);
+    assert!(app.halves(now + 0.2).expect("halves")[1].x > edge + 100.0);
+    app.touch_alone(Touch::Up, edge + 300.0, 500.0, now + 0.22);
+    run(&mut app, now + 0.22, 0.6);
+    assert_eq!(launches(&mut app, now + 0.9).len(), 1, "the tap skips the rest");
+}
+
+#[test]
+fn the_lower_half_comes_back_when_a_game_leaves_cartigan_on_screen() {
+    let mut app = alone((1920.0, 1080.0), Prefs::default());
+    let now = run(&mut app, 1.0, 0.5);
+    let lower = app.halves(now).expect("halves")[1];
+    press(&mut app, Button::A, now);
+    let now = run(&mut app, now, 4.0);
+    assert_eq!(launches(&mut app, now).len(), 1);
+    let now = run(&mut app, now, 0.5);
+    assert_eq!(app.view(), View::Playing);
+    assert!(app.halves(now).expect("halves")[1].x >= 1920.0);
+    let now = run(&mut app, now, 5.0);
+    assert_eq!(app.halves(now).expect("halves")[1], lower);
+}
+
+#[test]
+fn a_list_ends_with_its_last_row_after_the_phone_turns() {
+    // What is on the page after turning has to be the same as after scrolling to the end there.
+    let end = |app: &mut App, now: f64| {
+        app.touch_alone(Touch::Down, 1700.0, 900.0, now);
+        app.touch_alone(Touch::Move, 1700.0, -90000.0, now + 0.1);
+        app.touch_alone(Touch::Cancel, 1700.0, -90000.0, now + 0.2);
+    };
+    let picture = |app: &mut App| {
+        let mut painter = Painter::new(Fonts::new(None));
+        app.draw(Screen::Lower, &mut painter, 20.0);
+        painter.quads.len()
+    };
+    let mut app = alone((2400.0, 1080.0), Prefs::default());
+    app.set_apps((0..80).map(|i| app_entry(&&*format!("App {i:02}"))).collect(), 0.5);
+    press(&mut app, Button::Select, 1.0);
+    let now = run(&mut app, 1.0, 0.5);
+    end(&mut app, now);
+    app.stand_alone(Some((1080.0, 2400.0)));
+    run(&mut app, 10.0, 1.0);
+    let turned = picture(&mut app);
+    app.touch_alone(Touch::Down, 500.0, 2000.0, 12.0);
+    app.touch_alone(Touch::Move, 500.0, 1900.0, 12.1);
+    app.touch_alone(Touch::Cancel, 500.0, 1900.0, 12.2);
+    run(&mut app, 12.2, 1.0);
+    assert_eq!(turned, picture(&mut app));
+}

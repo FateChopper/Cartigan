@@ -3,12 +3,15 @@
 //! In a wide window they stand side by side, in a tall one the upper half is above the lower one.
 //! The halves don't know about it: each gets a part of the window as its screen.
 
-use crate::app::{App, Row, Screen, Touch, View};
+use crate::app::{App, Panel, Row, Screen, Tab, Touch, View};
 use crate::geometry::Rect;
+use crate::layout;
 use crate::tween::Tween;
 
 /// Seconds that the upper half takes to fill the window, or to make room again.
 const SPREAD: f64 = 0.42;
+/// Seconds that a game gets to cover Cartigan before the lower half comes back.
+const HOLD: f64 = 3.0;
 /// Width of the lower half for its height, as on the Thor.
 const LOWER: f32 = 1240.0 / 1080.0;
 
@@ -17,8 +20,11 @@ pub(crate) struct Alone {
     size: (f32, f32),
     /// 1 when the upper half has a wide window to itself.
     spread: Tween,
-    /// The half that a finger went down on. It keeps the finger until that comes up.
-    finger: Option<Screen>,
+    /// The half that a finger went down on, and where that was then. It keeps the finger until
+    /// that comes up.
+    finger: Option<(Screen, Rect)>,
+    /// Until when a game that started may still cover the window.
+    held: Option<f64>,
 }
 
 /// Whether the halves are above each other.
@@ -98,18 +104,44 @@ impl App {
         self.alone = size.map(|size| {
             // Only a device that changed its mind keeps what was there.
             let spread = Tween::still(self.wants_all());
-            Alone { size, spread, finger: None }
+            Alone { size, spread, finger: None, held: None }
         });
         // Another arrangement has other places for everything.
         self.forget_finger();
         self.revision += 1;
         self.arrange_halves(self.clock);
+        self.end_lists();
+    }
+
+    /// Another window can show more rows, so a list may have to end sooner.
+    fn end_lists(&mut self) {
+        let end = |scroll: &mut Tween, limit: f32| {
+            if scroll.target() > limit {
+                *scroll = Tween::still(limit);
+            }
+        };
+        let apps = layout::apps(self).limit(self.apps_shown().len());
+        end(&mut self.app_scroll, apps);
+        let rows = match self.panel {
+            Panel::Menu(open) => layout::menu(self, open).limit(self.menu_rows(open).len()),
+            Panel::Shelves => layout::shelves(self).limit(self.shelf_rows()),
+            Panel::Closed if self.view == View::Tab(Tab::Settings) => {
+                layout::settings(self).limit(self.rows().len())
+            }
+            _ => return,
+        };
+        end(&mut self.page_scroll, rows);
     }
 
     /// Whether the lower half has nothing to say: 1 while a game goes in, and for the screen saver.
     fn wants_all(&self) -> f32 {
         let all = self.saver.is_some() || matches!(self.view, View::Ritual { .. });
         f32::from(u8::from(all))
+    }
+
+    /// Whether the upper half has the window to itself, or soon will.
+    pub(crate) fn is_spread(&self) -> bool {
+        self.alone.is_some_and(|alone| !is_tall(alone.size) && alone.spread.target() > 0.5)
     }
 
     /// The size of the only window.
@@ -140,11 +172,20 @@ impl App {
 
     /// Gives both halves their size at this moment.
     pub(crate) fn arrange_halves(&mut self, now: f64) {
-        // A game that starts is about to cover everything, so nothing moves back before that.
-        let playing = self.view == View::Playing;
+        let (playing, away) = (self.view == View::Playing, self.is_away());
         let (all, time) = (self.wants_all(), self.seconds(SPREAD));
         let Some(alone) = &mut self.alone else { return };
-        if !playing && alone.spread.target().to_bits() != all.to_bits() {
+        // A game that starts is about to cover everything, so nothing moves back before that. In a
+        // split screen it never does, and then the player needs the other half again.
+        let fresh = playing && alone.held.is_none();
+        let until = playing.then(|| alone.held.unwrap_or(now + HOLD));
+        alone.held = until;
+        let stays = until.is_some_and(|until| away || now < until);
+        if fresh {
+            self.animate(now, HOLD + 0.03);
+        }
+        let Some(alone) = &mut self.alone else { return };
+        if !stays && alone.spread.target().to_bits() != all.to_bits() {
             alone.spread.go(now, all, time);
             self.animate(now, time + 0.03);
         }
@@ -158,13 +199,14 @@ impl App {
     pub fn touch_alone(&mut self, touch: Touch, x: f32, y: f32, now: f64) {
         let Some(halves) = self.halves(now) else { return };
         let over = if halves[1].contains(x, y) { Screen::Lower } else { Screen::Upper };
+        // A half that slides below a finger doesn't move the finger.
+        let over = (over, halves[over as usize]);
         let Some(alone) = &mut self.alone else { return };
-        let screen = match touch {
+        let (screen, half) = match touch {
             Touch::Down => *alone.finger.insert(over),
             Touch::Move => alone.finger.unwrap_or(over),
             Touch::Up | Touch::Cancel => alone.finger.take().unwrap_or(over),
         };
-        let half = halves[screen as usize];
         self.touch(screen, touch, x - half.x, y - half.y, now);
     }
 

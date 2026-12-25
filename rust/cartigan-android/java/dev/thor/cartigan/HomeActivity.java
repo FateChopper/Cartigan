@@ -90,6 +90,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private volatile boolean closed;
     /** A game that uses both screens is running, so the second window stays away. */
     private boolean yielded;
+    /** A game that needs both screens runs, so Cartigan opens no window on a screen that turns on. */
+    private boolean lent;
     /** Another app stands on the lower screen below a game, so the second window stays away too. */
     private boolean beside;
     private boolean resumed, onTop;
@@ -210,6 +212,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         FrameLayout room = new FrameLayout(this);
         room.setBackgroundColor(Color.BLACK);
         room.addView(view);
+        // Turned around, the camera is on the other side. The view moves but keeps its size.
+        view.addOnLayoutChangeListener((same, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (left != oldLeft || top != oldTop) main.post(widgets::moved);
+        });
         room.setOnApplyWindowInsetsListener((same, insets) -> {
             DisplayCutout cutout = insets.getDisplayCutout();
             if (cutout == null) room.setPadding(0, 0, 0, 0);
@@ -261,7 +267,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     /** Only acts when a screen really came or went. Android reports every brightness step too. */
     private void rearrange() {
-        if (yielded || beside || isFinishing()) return;
+        if (yielded || lent || beside || isFinishing()) return;
         // A sleeping screen is still there. Building everything again would only make waking slow.
         if (second != null && second.isShowing() && Displays.attached(this, second.getDisplay())) return;
         Display other = Displays.other(this);
@@ -305,8 +311,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         if (yielded || beside) {
-            yielded = beside = fromWidget = false;
+            yielded = lent = beside = fromWidget = false;
             arrange();
+        } else if (lent) {
+            lent = false;
+            rearrange();
         }
         for (ScreenView view : views) view.onResume();
         Native.front(homePressed, !started, Native.now());
@@ -669,8 +678,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             settled();
             return;
         }
+        lent = effect.getBoolean("both");
         // On the only screen Cartigan has no second window that could be in the way.
-        if (effect.getBoolean("both") && second != null) {
+        if (lent && second != null) {
             yielded = true;
             ScreenView[] all = views;
             closeSecond();
@@ -682,10 +692,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             Native.started(launch);
             return;
         }
-        if (yielded) {
-            yielded = false;
-            arrange();
-        }
+        boolean gave = yielded;
+        yielded = lent = false;
+        if (gave) arrange();
+        else rearrange();
         Native.launchFailed(launch, problem, Native.now());
         settled();
     }
