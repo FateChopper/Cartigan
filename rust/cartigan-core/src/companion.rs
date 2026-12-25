@@ -18,8 +18,8 @@ const MAX_GAMELISTS_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PLAYLISTS_BYTES: usize = 8 * 1024 * 1024;
 const MAX_GAMELIST_BYTES: usize = 16 * 1024 * 1024;
 const MAX_PLAYLIST_BYTES: usize = 65536;
-/// Pictures and manuals. A game can have seven, so this is enough for 20,000 games.
-const MAX_ART: usize = 140_000;
+/// Pictures, videos and manuals. A game can have ten, so this is enough for 20,000 games.
+const MAX_ART: usize = 200_000;
 const MAX_ROWS: usize = 20000;
 const MAX_DEPTH: usize = 10;
 const MAX_GAMELISTS: usize = 128;
@@ -29,6 +29,15 @@ const ART_KINDS: [&str; 4] = ["covers", "miximages", "titlescreens", "screenshot
 const MEDIA_IMAGES: &str = "physicalmedia";
 const BACK_COVERS: &str = "backcovers";
 const MANUALS: &str = "manuals";
+const LOGOS: &str = "marquees";
+const BACKDROPS: &str = "fanart";
+/// Pictures from the game itself, the most telling first.
+const SHOTS: [&str; 2] = ["screenshots", "titlescreens"];
+const VIDEOS: &str = "videos";
+/// What Android plays without help.
+const VIDEO_TYPES: [&str; 4] = [".mp4", ".m4v", ".webm", ".mkv"];
+/// Longest description, which is about two pages.
+const MAX_DESCRIPTION: usize = 1600;
 
 static ALTERNATIVE_EMULATOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?s)\A\s*(?:<\?xml.*?\?>)?\s*<alternativeEmulator>.*?</alternativeEmulator>")
@@ -71,6 +80,8 @@ struct Row {
     developer: String,
     release_date: String,
     minutes: String,
+    players: String,
+    rating: String,
 }
 
 fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
@@ -111,6 +122,8 @@ fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
                 "developer" => &mut row.developer,
                 "releasedate" => &mut row.release_date,
                 "timeToBeatMinutes" => &mut row.minutes,
+                "players" => &mut row.players,
+                "rating" => &mut row.rating,
                 _ => continue,
             };
             let mut value = String::new();
@@ -139,13 +152,23 @@ fn describe(game: &mut Game, row: Row) {
         game.library_title = Some(row.name);
     }
     if !row.description.is_empty() {
-        game.description = Some(truncate16(&row.description, 820).to_owned());
+        game.description = Some(truncate16(&row.description, MAX_DESCRIPTION).to_owned());
     }
     let digits = row.minutes.bytes().all(|b| b.is_ascii_digit());
     if digits && row.minutes.len() <= 6 && !row.minutes.starts_with('0') {
         if let Ok(minutes) = row.minutes.parse() {
             game.time_to_beat_minutes = Some(minutes);
         }
+    }
+    // ES-DE writes a share of five stars, and 0 when nobody rated the game.
+    if let Ok(rating) = row.rating.parse::<f32>() {
+        if rating > 0.0 && rating <= 1.0 {
+            game.rating = Some((rating * 100.0).round() as u8);
+        }
+    }
+    let count = |c: char| c.is_ascii_digit() || matches!(c, '-' | '+' | ' ');
+    if len16(&row.players) <= 12 && row.players.chars().all(count) {
+        fill(&mut game.players, &row.players);
     }
     fill(&mut game.genre, &row.genre);
     fill(&mut game.developer, &row.developer);
@@ -211,15 +234,19 @@ impl CompanionIndex {
         };
         let image = [".png", ".jpg", ".jpeg", ".webp"].iter().any(|end| key.ends_with(end));
         let manual = key.ends_with(".pdf");
-        if self.art.len() >= MAX_ART || !(image || manual) {
+        let video = VIDEO_TYPES.iter().any(|end| key.ends_with(end));
+        if self.art.len() >= MAX_ART || !(image || manual || video) {
             return true;
         }
         let mut parts = rooted[at + MEDIA.len()..].splitn(3, '/');
         if let (Some(system), Some(kind), Some(name)) = (parts.next(), parts.next(), parts.next()) {
             let wanted = if manual {
                 kind == MANUALS
+            } else if video {
+                kind == VIDEOS
             } else {
-                ART_KINDS.contains(&kind) || kind == MEDIA_IMAGES || kind == BACK_COVERS
+                ART_KINDS.contains(&kind)
+                    || [MEDIA_IMAGES, BACK_COVERS, LOGOS, BACKDROPS].contains(&kind)
             };
             if wanted {
                 self.art
@@ -254,6 +281,10 @@ impl CompanionIndex {
             game.media_image = find(MEDIA_IMAGES);
             game.back_cover = find(BACK_COVERS);
             game.manual = find(MANUALS);
+            game.logo = find(LOGOS);
+            game.backdrop = find(BACKDROPS);
+            game.shots = SHOTS.iter().filter_map(|kind| find(kind)).collect();
+            game.video = find(VIDEOS);
         }
         let find = |path: &str| by_path.get(path).copied().flatten();
 

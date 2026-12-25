@@ -26,6 +26,15 @@ pub struct Game {
     pub back_cover: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manual: Option<String>,
+    /// The name as a drawing, a wide picture for behind it, pictures of the screen, and a video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shots: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -34,6 +43,12 @@ pub struct Game {
     pub genre: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub developer: Option<String>,
+    /// How many can play, such as `1-4`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub players: Option<String>,
+    /// From 0 to 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u8>,
     #[serde(default, rename = "releasedate", skip_serializing_if = "Option::is_none")]
     pub release_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
