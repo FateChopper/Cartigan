@@ -1,6 +1,6 @@
 //! Drives the whole interface the way a player does, without a screen.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Any, LibraryState, Menu, Panel, System, Tab, View};
@@ -10,7 +10,7 @@ use cartigan_ui::avatar;
 use cartigan_ui::finds::{Answer, Find};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
-use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Quality, Ritual, Session};
+use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Quality, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::trophies::{Account, Secret};
@@ -819,6 +819,8 @@ fn a_shelf_holds_games_and_goes_away_when_it_is_empty() {
         }
         press(app, Button::A, now);
         assert_eq!(app.panel(), Panel::Shelves);
+        // Behind Playing, Finished and Someday.
+        (0..3).for_each(|_| press(app, Button::Down, now));
         press(app, Button::A, now);
     };
     toggle(&mut app, 1.0);
@@ -1128,17 +1130,20 @@ fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
 fn room(app: &mut App, place: usize, now: f64) {
     press(app, Button::X, now);
     assert_eq!(app.panel(), Panel::Hub);
-    (0..place / 3).for_each(|_| press(app, Button::Down, now));
-    (0..place % 3).for_each(|_| press(app, Button::Right, now));
+    (0..place / 4).for_each(|_| press(app, Button::Down, now));
+    (0..place % 4).for_each(|_| press(app, Button::Right, now));
     press(app, Button::A, now);
 }
-const AVATAR: usize = 0;
-const MUSIC: usize = 1;
-const TROPHIES: usize = 3;
-const DIARY: usize = 4;
-const NOTICES: usize = 5;
-const SEARCH: usize = 6;
-const QUICK: usize = 7;
+const TRAY: usize = 0;
+const PULL: usize = 1;
+const AVATAR: usize = 2;
+const MUSIC: usize = 3;
+const TROPHIES: usize = 5;
+const DIARY: usize = 6;
+const NOTICES: usize = 7;
+const SEARCH: usize = 8;
+const QUICK: usize = 9;
+const SETTINGS: usize = 10;
 
 /// Whether music plays after everything that the interface asked for, or `None` without news.
 fn music(app: &mut App) -> Option<bool> {
@@ -2150,4 +2155,269 @@ fn a_cartridge_shows_its_title_until_its_picture_is_there() {
     };
     // "Game 000" has seven letters that show, and the picture itself is one plane.
     assert_eq!(quads(false), quads(true) + 7 - 1);
+}
+
+#[test]
+fn the_tray_swaps_a_game_with_two_presses() {
+    let recent = ["id-3", "id-5", "gone", "id-7"].map(String::from).to_vec();
+    let mut app = home(Prefs { recent, ..Prefs::default() }, 20);
+    room(&mut app, TRAY, 1.0);
+    assert_eq!(app.panel(), Panel::Tray);
+    press(&mut app, Button::Right, 2.0);
+    press(&mut app, Button::A, 3.0);
+    let launch = number(&mut app);
+    app.checked(launch, None, 3.1);
+    run(&mut app, 3.1, 5.0);
+    assert_eq!((app.view(), inserted(&app)), (View::Playing, Some("id-5")));
+    app.started(launch);
+
+    // From the pause, the tray opens on the one before it.
+    app.home(20.0);
+    app.take_effects();
+    (0..2).for_each(|_| press(&mut app, Button::Right, 21.0));
+    press(&mut app, Button::A, 21.0);
+    assert_eq!(app.panel(), Panel::Tray);
+    press(&mut app, Button::A, 22.0);
+    assert_eq!((app.panel(), inserted(&app)), (Panel::Tray, Some("id-5")), "not at once");
+    // Too late counts as the first press again.
+    press(&mut app, Button::A, 40.0);
+    assert_eq!(app.panel(), Panel::Tray);
+    press(&mut app, Button::A, 41.0);
+    assert!(matches!(app.view(), View::Ritual { .. }));
+    let launch = number(&mut app);
+    app.checked(launch, None, 41.1);
+    run(&mut app, 41.1, 5.0);
+    assert_eq!(inserted(&app), Some("id-3"));
+    app.started(launch);
+
+    // Leaving it changes nothing.
+    app.home(60.0);
+    (0..2).for_each(|_| press(&mut app, Button::Right, 61.0));
+    press(&mut app, Button::A, 61.0);
+    press(&mut app, Button::B, 62.0);
+    assert_eq!(
+        (app.view(), app.panel(), inserted(&app)),
+        (View::Paused, Panel::Closed, Some("id-3"))
+    );
+}
+
+#[test]
+fn pulled_games_were_never_started_and_do_not_come_right_back() {
+    let names = |from: usize, to: usize| (from..to).map(|i| format!("id-{i}"));
+    let starts = names(0, 10).map(|id| (id, 1)).collect();
+    let mut prefs = Prefs { starts, ..Prefs::default() };
+    prefs.progress.insert("id-12".into(), Progress::Someday);
+    prefs.progress.insert("id-13".into(), Progress::Finished);
+    let mut app = home(prefs, 20);
+    room(&mut app, PULL, 1.0);
+    let pulled = |app: &mut App, now: f64| -> BTreeSet<String> {
+        (0..3)
+            .map(|place| {
+                if place > 0 {
+                    press(app, Button::Right, now);
+                }
+                app.tray_choice().expect("a game").id.clone()
+            })
+            .collect()
+    };
+    let first = pulled(&mut app, 2.0);
+    assert!(first.len() == 3 && first.contains("id-12"), "someday comes first");
+    press(&mut app, Button::X, 3.0);
+    let second = pulled(&mut app, 4.0);
+    assert!(first.is_disjoint(&second));
+    let fresh: BTreeSet<String> = names(10, 20).filter(|id| id != "id-13").collect();
+    assert!(first.is_subset(&fresh) && second.is_subset(&fresh));
+    // Y leads to the game itself.
+    let own = app.tray_choice().map(|game| game.title.clone());
+    press(&mut app, Button::Y, 5.0);
+    assert_eq!((app.view(), Some(app.game_name().to_owned())), (View::Inspect, own));
+
+    // With one game there is no choice, and without any nothing opens.
+    let mut one = home(Prefs::default(), 1);
+    room(&mut one, PULL, 1.0);
+    assert_eq!(one.tray_choice().map(|game| game.id.as_str()), Some("id-0"));
+    press(&mut one, Button::X, 2.0);
+    assert!(one.tray_choice().is_some());
+}
+
+#[test]
+fn a_game_stands_on_one_of_the_three_shelves_and_someday_turns_into_playing() {
+    let mut app = app(Prefs::default(), 20);
+    let stage = |app: &App| app.prefs.progress.get("id-0").copied();
+    press(&mut app, Button::Y, 1.0);
+    (0..2).for_each(|_| press(&mut app, Button::Down, 1.0));
+    press(&mut app, Button::A, 1.0);
+    press(&mut app, Button::A, 2.0);
+    assert_eq!(stage(&app), Some(Progress::Playing));
+    (0..2).for_each(|_| press(&mut app, Button::Down, 3.0));
+    press(&mut app, Button::A, 3.0);
+    assert_eq!(stage(&app), Some(Progress::Someday));
+    press(&mut app, Button::A, 3.1);
+    assert_eq!(stage(&app), None);
+    press(&mut app, Button::A, 3.2);
+    (0..2).for_each(|_| press(&mut app, Button::B, 4.0));
+    // All games, then the new folder.
+    press(&mut app, Button::R1, 5.0);
+    assert_eq!((app.shown_count(), app.game_name()), (1, "Game 000"));
+    press(&mut app, Button::A, 6.0);
+    let launch = number(&mut app);
+    app.checked(launch, None, 6.1);
+    run(&mut app, 6.1, 5.0);
+    assert_eq!(stage(&app), Some(Progress::Playing));
+    assert_eq!(Prefs::parse(&app.prefs.to_json()), Some(app.prefs.clone()));
+}
+
+#[test]
+fn the_discs_of_a_game_share_a_case() {
+    let disc = |id: &str, path: &str| Game {
+        id: id.into(),
+        title: path.rsplit('/').next().unwrap_or(path).into(),
+        system: "PS1".into(),
+        uri: format!("uri:{id}"),
+        path: format!("psx/{path}.cue"),
+        ..Game::default()
+    };
+    let games = vec![
+        disc("b", "Far Shore (USA) (Disc 2)"),
+        disc("a", "Far Shore (USA) (Disc 1)"),
+        disc("c", "Far Shore (Europe) (Disc 1)"),
+        // Two versions of one disc, so nobody can tell what belongs together.
+        disc("d", "Night Rail (Disc 1)"),
+        disc("e", "Night Rail (disc 1)"),
+        disc("f", "Night Rail (Disc 2)"),
+    ];
+    let session = Session { id: "b".into(), ..Session::default() };
+    let mut prefs = Prefs { session: Some(session), ..Prefs::default() };
+    prefs.play_seconds = [("a".to_owned(), 60), ("b".to_owned(), 40)].into();
+    let mut app = App::new(prefs, Fonts::new(None));
+    app.set_apps(vec![app_entry(&"com.retroarch")], 0.0);
+    app.set_games(games.clone(), 0.0);
+    let ids: BTreeSet<&str> = app.games().iter().map(|game| game.id.as_str()).collect();
+    assert_eq!(ids, ["a", "c", "d", "e", "f"].into());
+    assert_eq!((inserted(&app), app.prefs.play_seconds["a"]), (Some("a"), 100));
+    assert!(!app.prefs.game_players.contains_key("a"));
+    // The second disc was in, so it goes in again.
+    app.booted(1);
+    app.resize(Screen::Upper, 1920.0, 1080.0);
+    app.resize(Screen::Lower, 1240.0, 1080.0);
+    press(&mut app, Button::A, 1.0);
+    app.button_up(Button::A, 1.1);
+    assert_eq!(launches(&mut app, 1.1)[0].0, "uri:b");
+    // Another scan finds the same.
+    app.set_games(games.clone(), 90.0);
+    assert_eq!((app.games().len(), app.prefs.discs["a"].as_str()), (5, "b"));
+
+    // Choices from before they shared a case know nothing of that.
+    let mut old = Prefs { favorites: ["b".to_owned()].into(), ..Prefs::default() };
+    old.play_seconds = [("a".to_owned(), 60), ("b".to_owned(), 40)].into();
+    app.home(91.0);
+    app.go_back(old, false, 92.0);
+    assert!(app.prefs.favorites.contains("a") && app.prefs.play_seconds["a"] == 100);
+    press(&mut app, Button::A, 94.0);
+    app.button_up(Button::A, 94.1);
+    assert_eq!(launches(&mut app, 94.1)[0].0, "uri:b", "the one in the console stays");
+}
+
+/// Discs 1 to 3 of a game, without those in `gone`.
+fn case(gone: &[usize]) -> Vec<Game> {
+    let left = (1..=3).filter(|number| !gone.contains(number));
+    let game = |number: usize| Game {
+        id: format!("d{number}"),
+        title: "Tide".into(),
+        system: "PS1".into(),
+        uri: format!("uri:{number}"),
+        path: format!("psx/Tide (Disc {number}).cue"),
+        ..Game::default()
+    };
+    left.map(game).collect()
+}
+
+#[test]
+fn another_disc_only_replaces_a_running_one_on_a_second_press() {
+    let mut app = App::new(Prefs::default(), Fonts::new(None));
+    app.booted(1);
+    app.set_apps(vec![app_entry(&"com.retroarch")], 0.0);
+    app.set_games(case(&[]), 0.0);
+    app.resize(Screen::Upper, 1920.0, 1080.0);
+    app.resize(Screen::Lower, 1240.0, 1080.0);
+    app.prefs.discs.insert("d1".into(), "d2".into());
+    let begin = |app: &mut App, now: f64| {
+        let mut asked = Vec::new();
+        for step in 0..100 {
+            let now = now + f64::from(step) * 0.05;
+            app.tick(now);
+            asked.extend(launches(app, now));
+        }
+        assert_eq!(asked.len(), 1);
+        asked.remove(0).0
+    };
+    press(&mut app, Button::A, 1.0);
+    press(&mut app, Button::A, 2.0);
+    assert_eq!(begin(&mut app, 3.1), "uri:2");
+    // Paused, and another disc chosen on its page.
+    app.home(20.0);
+    app.prefs.discs.insert("d1".into(), "d3".into());
+    press(&mut app, Button::B, 21.0);
+    press(&mut app, Button::A, 22.0);
+    app.take_effects();
+    press(&mut app, Button::A, 23.0);
+    assert!(
+        app.toast().is_some_and(|text| text.starts_with("Disc 2 is still")),
+        "{:?}",
+        app.view()
+    );
+    press(&mut app, Button::A, 24.0);
+    assert!(matches!(app.view(), View::Ritual { .. }));
+    assert_eq!(begin(&mut app, 24.1), "uri:3");
+    // A missing disc moves no other, and neither does a new first one.
+    for gone in [&[2][..], &[1, 2], &[]] {
+        app.set_games(case(gone), 50.0);
+    }
+    app.home(60.0);
+    app.prefs.discs.clear();
+    press(&mut app, Button::A, 61.0);
+    app.button_up(Button::A, 61.1);
+    assert_eq!(launches(&mut app, 61.1).last().map(|launch| launch.0.as_str()), Some("uri:3"));
+}
+
+#[test]
+fn a_scan_under_the_open_tray_keeps_the_choice() {
+    let recent = ["id-3", "id-5", "id-7"].map(String::from).to_vec();
+    let mut app = home(Prefs { recent, ..Prefs::default() }, 20);
+    room(&mut app, TRAY, 1.0);
+    (0..2).for_each(|_| press(&mut app, Button::Right, 2.0));
+    let games = app.games().to_vec();
+    let without = |gone: &[&str]| {
+        games.iter().filter(|game| !gone.contains(&&*game.id)).cloned().collect::<Vec<_>>()
+    };
+    let chosen = |app: &App| app.tray_choice().map(|game| game.id.clone());
+    app.set_games(without(&["id-3"]), 3.0);
+    assert_eq!(chosen(&app).as_deref(), Some("id-7"));
+    app.set_games(without(&["id-7"]), 4.0);
+    assert_eq!(chosen(&app).as_deref(), Some("id-5"));
+}
+
+#[test]
+fn going_back_to_before_the_update_can_be_undone() {
+    let mut app = home(Prefs { columns: 6, ..Prefs::default() }, 20);
+    app.kept = Some(20_000);
+    // The last row of the last page in Settings.
+    room(&mut app, SETTINGS, 1.0);
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+    press(&mut app, Button::L1, 1.1);
+    let last = |app: &mut App, now: f64| {
+        (0..4).for_each(|_| press(app, Button::Down, now));
+        app.take_effects();
+        press(app, Button::A, now);
+        app.take_effects()
+    };
+    assert_eq!(last(&mut app, 1.2), [Effect::GoBack { undo: false }]);
+    let newer = app.prefs.clone();
+    app.go_back(Prefs { columns: 3, ..Prefs::default() }, false, 2.0);
+    assert_eq!(app.prefs.columns, 3);
+    assert!(app.take_effects().contains(&Effect::SavePrefs));
+    assert_eq!(last(&mut app, 3.0), [Effect::GoBack { undo: true }]);
+    app.go_back(newer, true, 4.0);
+    assert_eq!(app.prefs.columns, 6);
+    assert_eq!(last(&mut app, 5.0), [Effect::GoBack { undo: false }]);
 }

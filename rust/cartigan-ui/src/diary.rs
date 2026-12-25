@@ -41,7 +41,7 @@ fn date(day: i64) -> (usize, i64) {
     (((month + 2) % 12) as usize, year_day - (153 * month + 2) / 5 + 1)
 }
 
-fn date_text(day: i64) -> String {
+pub(crate) fn date_text(day: i64) -> String {
     let (month, day) = date(day);
     format!("{} {day}", MONTHS[month])
 }

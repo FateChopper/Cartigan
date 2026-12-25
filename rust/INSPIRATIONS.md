@@ -24,13 +24,13 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | iiSU | A curated home, not a dump of games | Favorites and recent games are folders of their own, right after all games | In |
 | iiSU | Sound and nostalgia | Cartridge, case and disc sounds, no music | In |
 | iiSU | Grid, XMB and carousel | Folders and a grid now. R370's other layouts come back next | Next |
-| iiSU | Scheduled backups | A backup before every update, one press to restore | Next |
+| iiSU | Scheduled backups | The first start after every update keeps a copy of the choices, and one press in Settings brings it back or undoes that | In |
 | Tandem | One job per screen, X swaps | One job per screen, swap in Settings | In |
 | Tandem | Quick panel, volume for both screens | Quick controls in the bar, volume there and on the Now Playing panel | In |
 | Tandem | Frame rate and judder monitor | Missed frames per screen, less 3D detail when needed | Next |
 | Tandem | Press swaps, hold darkens | The Dim button, and it dims by itself | In |
 | Tandem | Systems in an editable file | Launch rules and systems as data, mistakes explained | Next |
-| Tandem | Random unplayed game | "Pull one for me": three cartridges slide out | Next |
+| Tandem | Random unplayed game | "Pull one for me": three cartridges you never started come up, X pulls three others | In |
 
 ## Handheld frontends
 
@@ -51,7 +51,7 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | Beacon | Clean grid, quick setup | Two folders and done. In |
 | Pegasus | Text metadata, video previews | Later |
 | Konsoru | Guides that reopen where you left off | Next, with manuals |
-| OnionOS | Flip through recent games | A tray of recent cartridges next |
+| OnionOS | Flip through recent games | The last eight cartridges in a tray. Two presses swap the one in the console. In |
 | Analogue 3D | Shell colors that match your own cartridges | Next |
 | NeoStation | Survives a removed card | A failed scan keeps the old library. In |
 | GammaOS Nano, WatermelonDS, EmuLnk, Emufii, Blip, Emu, Thor Wayfinder | See the scout | Later |

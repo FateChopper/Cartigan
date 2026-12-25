@@ -10,6 +10,7 @@ use crate::art::{ArtStore, Image, Source};
 use crate::audio::Sound;
 use crate::avatar::Stance;
 use crate::ayn::{Grip, Strip};
+use crate::diary::date_text;
 use crate::finds::{Finds, Reading, Scraper};
 use crate::geometry::Rect;
 use crate::hub::BUBBLES;
@@ -21,13 +22,16 @@ use crate::music::{TRACKS, Tune};
 use crate::notices::Notices;
 use crate::paint::ART_CELL;
 use crate::passage::{Page as PageKind, Place, Way};
-use crate::prefs::{Arrange, Face, Motion, Prefs, Quality, Ritual, Session, Sort, VOLUMES};
+use crate::prefs::{
+    Arrange, Face, Motion, Prefs, Progress, Quality, Ritual, Session, Sort, VOLUMES,
+};
 use crate::profile::MAX_NICKNAME;
 use crate::rooms::{self, Draft, Music, SWATCHES, Spot};
 use crate::scene::Wallpaper;
 use crate::stage::Piece;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
+use crate::tray::Tray;
 use crate::trophies::{Account, PARTS, Secret, State, Trophies};
 use crate::tween::Tween;
 use crate::typing::{Letters, Typing};
@@ -109,6 +113,11 @@ pub enum Effect {
     Backup,
     /// Read a file that the player picks and hand it to [`App::restore`].
     Restore,
+    /// Hand the copy from before the last update to [`App::go_back`]. `undo` asks for what that
+    /// replaced instead.
+    GoBack {
+        undo: bool,
+    },
     /// Set one of the volumes in [`crate::mixer::Levels`].
     Level {
         stream: usize,
@@ -239,6 +248,10 @@ pub enum Dock {
     Activity,
     /// Notifications of other apps.
     Notices,
+    /// The cartridges that were played last.
+    Tray,
+    /// Three games that wait for the player.
+    Pull,
     /// One kind of apps, or `None` for all.
     Kind(Option<Kind>),
 }
@@ -246,6 +259,8 @@ pub enum Dock {
 impl Dock {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Tray => "Recent games",
+            Self::Pull => "Pull one",
             Self::Quick => "Quick controls",
             Self::Keyboard => "Search",
             Self::Profile => "Avatar",
@@ -335,6 +350,49 @@ fn pair_prepared(games: &mut Vec<Game>) -> (BTreeMap<String, String>, Vec<(Strin
     (pairs, left)
 }
 
+/// One of the discs in a case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Disc {
+    /// What its file would be called if it was alone.
+    id: String,
+    uri: String,
+    number: usize,
+}
+
+/// The discs of each game that has more than one, in order.
+type Discs = BTreeMap<String, Vec<Disc>>;
+
+/// Puts the discs of a game in one case, if no playlist did that already. The first disc stays, and
+/// the second answer says which id each one that left had, and the one it belongs to now.
+fn stack_discs(games: &mut Vec<Game>) -> (Discs, Vec<(String, String)>) {
+    let mut cases: BTreeMap<(String, String), Vec<(usize, usize)>> = BTreeMap::new();
+    for (index, game) in games.iter().enumerate() {
+        if let Some((number, rest)) = titles::disc_of(&game.path) {
+            cases.entry((game.system.clone(), rest)).or_default().push((number, index));
+        }
+    }
+    let (mut discs, mut left) = (Discs::new(), Vec::new());
+    for case in cases.values_mut() {
+        case.sort_unstable();
+        // Two files with one number are two versions, and nobody can tell which belong together.
+        if case.len() < 2 || case.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+            continue;
+        }
+        let first = games[case[0].1].id.clone();
+        let others = case[1..].iter().map(|(_, index)| (games[*index].id.clone(), first.clone()));
+        left.extend(others);
+        games[case[0].1].disc_count = Some(case.len());
+        let disc = |(number, index): &(usize, usize)| {
+            let Game { id, uri, .. } = &games[*index];
+            Disc { id: id.clone(), uri: uri.clone(), number: *number }
+        };
+        discs.insert(first, case.iter().map(disc).collect());
+    }
+    let gone: BTreeSet<&String> = left.iter().map(|(from, _)| from).collect();
+    games.retain(|game| !gone.contains(&game.id));
+    (discs, left)
+}
+
 /// Groups of settings.
 pub const SETTINGS: [(&str, &str); 5] = [
     ("Home", "Appearance and layout"),
@@ -385,6 +443,8 @@ pub enum Panel {
     Activity,
     /// Everything else, behind Menu.
     Hub,
+    /// Recent cartridges, and a few that wait for the player.
+    Tray,
     /// Every volume.
     Mixer,
     /// Notifications of other apps.
@@ -428,6 +488,8 @@ pub enum Filter {
     Recent,
     /// Apps that play music or videos.
     Media,
+    /// How far the player got.
+    Progress(Progress),
     /// A group that the player made.
     Shelf(String),
     System(String),
@@ -479,6 +541,8 @@ pub enum Row {
     HomeApp,
     Backup,
     Restore,
+    /// To the copy from before the last update, or away from it again.
+    GoBack,
     Player(String),
     /// One of the choices for it. Nothing means that Cartigan picks.
     Runs(Option<String>),
@@ -524,12 +588,16 @@ pub enum Tool {
     Cover,
     Runs,
     Manual,
+    /// Which disc of the game goes in.
+    Disc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlayTool {
     Resume,
     Browse,
+    /// To the tray of recent cartridges.
+    Swap,
     Volume,
     Manual,
     Notes,
@@ -691,6 +759,10 @@ pub struct App {
     pub account: Option<Account>,
     /// The player's own key for SteamGridDB. Not part of the choices either.
     pub grid_key: Option<Secret>,
+    /// The day of the copy from before the last update, if there is one.
+    pub kept: Option<i64>,
+    /// That copy is back, and what it replaced is still there.
+    pub returned: bool,
     /// What was found online, by game.
     pub finds: Finds,
     /// Where the pictures are, as an address that ends in a slash.
@@ -797,6 +869,11 @@ pub struct App {
     /// How long the best quality takes: when the last picture of a movement was drawn on each
     /// screen, how many there were, and their seconds together.
     strain: [(Option<f64>, u32, f64); 2],
+    pub(crate) tray: Tray,
+    /// Every disc of the games that have more than one file.
+    discs: Discs,
+    /// Entries that went into another one at the last scan, from Peanuts Native and other discs.
+    joined: [Vec<(String, String)>; 2],
     /// The player knows that it is slow here.
     warned: bool,
     /// When A went down on a paused game.
@@ -873,6 +950,8 @@ impl App {
             swipe: 0.0,
             clock: 0.0,
             account: None,
+            kept: None,
+            returned: false,
             grid_key: None,
             finds: Finds::new(),
             art_root: String::new(),
@@ -946,6 +1025,9 @@ impl App {
             pressed: f64::MIN,
             rates: [(0, 0); 2],
             strain: Default::default(),
+            tray: Tray::default(),
+            discs: Discs::new(),
+            joined: [Vec::new(), Vec::new()],
             warned: false,
             hold: None,
             eject: None,
@@ -1054,7 +1136,7 @@ impl App {
         if let Some(pending) = &self.pending {
             at(pending.until);
         }
-        if let Some((_, until)) = &self.toast {
+        for (_, until) in self.toast.iter().chain(&self.swap) {
             at(*until);
         }
         if self.view == View::Playing {
@@ -1200,9 +1282,19 @@ impl App {
     pub fn set_games(&mut self, mut games: Vec<Game>, now: f64) {
         let (prepared, left) = pair_prepared(&mut games);
         self.prepared = prepared;
-        for (from, to) in &left {
-            self.hand_on(from, to);
+        let (discs, others) = stack_discs(&mut games);
+        self.discs = discs;
+        self.joined = [left, others];
+        self.join();
+        let is_there = |id: &String| games.iter().any(|game| game.id == *id);
+        if let Some(session) = &mut self.prefs.session
+            && !is_there(&session.id)
+            && let Some(disc) = session.disc.clone().filter(is_there)
+        {
+            // The other discs are gone, so the one in the console stands alone.
+            session.id = disc;
         }
+        let held = self.tray_choice().map(|game| game.id.clone());
         let first = self.games.is_empty();
         let current = self.game().map(|game| game.id.clone());
         games.sort_by_cached_key(|game| {
@@ -1230,6 +1322,9 @@ impl App {
             self.pending = None;
             self.view = self.page();
         }
+        if let Some(id) = held {
+            self.refill_tray(&id);
+        }
         // Android can close Cartigan while a game runs. The game is still in the console then.
         if self.session_game().is_none() {
             self.stop_clock(now);
@@ -1244,6 +1339,31 @@ impl App {
         }
     }
 
+    /// Hands on what is written down about entries that are part of another one now.
+    fn join(&mut self) {
+        let joined = std::mem::take(&mut self.joined);
+        for (from, to) in &joined[0] {
+            // It ran in Peanuts Native, where its saves are.
+            if self.prefs.play_seconds.contains_key(from) {
+                let own = self.prefs.players.get(systems::PEANUTS).cloned();
+                let own = own.filter(|choice| systems::is_peanuts(choice));
+                let own = own.unwrap_or_else(|| systems::PEANUTS_APP.into());
+                self.prefs.game_players.entry(to.clone()).or_insert(own);
+            }
+            self.hand_on(from, to);
+        }
+        for (from, to) in &joined[1] {
+            if let Some(session) = self.prefs.session.as_mut().filter(|session| session.id == *from)
+            {
+                // The disc in the console stays the one that goes in.
+                let disc = session.disc.get_or_insert_with(|| from.clone()).clone();
+                self.prefs.discs.insert(to.clone(), disc);
+            }
+            self.hand_on(from, to);
+        }
+        self.joined = joined;
+    }
+
     /// Everything that is written down about one entry goes to another one of the same game.
     fn hand_on(&mut self, from: &str, to: &str) {
         fn give<T>(map: &mut BTreeMap<String, T>, from: &str, to: &str) {
@@ -1255,11 +1375,6 @@ impl App {
         let before = prefs.clone();
         if let Some(seconds) = prefs.play_seconds.remove(from) {
             *prefs.play_seconds.entry(to.to_owned()).or_default() += seconds;
-            // It ran in Peanuts Native, where its saves are.
-            let own = prefs.players.get(systems::PEANUTS).cloned();
-            let own = own.filter(|choice| systems::is_peanuts(choice));
-            let own = own.unwrap_or_else(|| systems::PEANUTS_APP.into());
-            prefs.game_players.entry(to.to_owned()).or_insert(own);
         }
         if let Some(count) = prefs.starts.remove(from) {
             *prefs.starts.entry(to.to_owned()).or_default() += count;
@@ -1287,6 +1402,8 @@ impl App {
             kept.push_str(&note);
         }
         give(&mut prefs.finishes, from, to);
+        give(&mut prefs.discs, from, to);
+        give(&mut prefs.progress, from, to);
         give(&mut prefs.pages, from, to);
         give(&mut prefs.game_players, from, to);
         for id in prefs.folder_covers.values_mut().filter(|id| *id == from) {
@@ -1346,6 +1463,10 @@ impl App {
         if self.apps.iter().any(|app| app.media) {
             filters.push(Filter::Media);
         }
+        let stands = |stage: &Progress| {
+            self.prefs.progress.iter().any(|(id, own)| own == stage && known(id))
+        };
+        filters.extend(Progress::ALL.into_iter().filter(stands).map(Filter::Progress));
         let shelves = self.prefs.shelves.iter().filter(|(_, games)| games.iter().any(known));
         filters.extend(shelves.map(|(name, _)| Filter::Shelf(name.clone())));
         // Systems by name, whether Cartigan knows them or the player imported them.
@@ -1399,6 +1520,7 @@ impl App {
             Filter::Recent => 2,
             Filter::Media => 3,
             Filter::Android => 11,
+            Filter::Progress(stage) => 5 + *stage as usize,
             Filter::Shelf(name) => 5 + name.bytes().map(usize::from).sum::<usize>(),
             Filter::System(name) => {
                 let before = |f: &&Filter| matches!(f, Filter::System(other) if other < name);
@@ -1503,6 +1625,10 @@ impl App {
                 let place = |id: &String| self.games.iter().position(|game| game.id == *id);
                 self.prefs.recent.iter().filter_map(place).take(RECENT).collect()
             }
+            Filter::Progress(stage) => {
+                let on = |i: &usize| self.prefs.progress.get(&self.games[*i].id) == Some(stage);
+                all.filter(on).collect()
+            }
             Filter::Shelf(name) => {
                 let games = self.prefs.shelves.get(name);
                 let on = |i: &usize| games.is_some_and(|ids| ids.contains(&self.games[*i].id));
@@ -1577,6 +1703,7 @@ impl App {
             Filter::Recent => "Recent".into(),
             Filter::Media => "Media".into(),
             Filter::Android => "Android".into(),
+            Filter::Progress(stage) => stage.label().into(),
             Filter::Shelf(name) | Filter::System(name) => name.clone(),
             Filter::Search => format!("“{}”", self.query),
         }
@@ -1733,6 +1860,7 @@ impl App {
             _ if self.panel == Panel::Menu(Menu::Folders) => {
                 Piece::Folder(self.panel_row.min(self.filters.len() - 1))
             }
+            _ if self.panel == Panel::Tray => self.tray_game().map_or(Piece::Nothing, Piece::Game),
             _ if self.panel == Panel::Activity && self.logged_game().is_some() => {
                 self.logged_game().map_or(Piece::Nothing, Piece::Game)
             }
@@ -1832,18 +1960,25 @@ impl App {
 
     // Playing -----------------------------------------------------------------------------------
 
-    fn play(&mut self, now: f64) {
+    pub(crate) fn play(&mut self, now: f64) {
         let Some(game) = self.game().cloned() else { return self.sound(Sound::Edge) };
         if let Some(inserted) = self.session_game() {
-            if self.games[inserted].id == game.id {
+            let same = self.games[inserted].id == game.id;
+            let other_disc = same && !self.fresh() && self.disc_in() != self.disc_of(&game.id);
+            if same && !other_disc {
                 return self.resume(now);
             }
             // The inserted game may hold unsaved progress, so it only leaves on a second press.
-            let sure = self.swap.take().is_some_and(|(id, until)| id == game.id && now < until);
+            let sure = self.swaps_to(&game.id, now);
+            self.swap = None;
             if !sure {
-                self.swap = Some((game.id, now + SWAP));
-                let name = self.names[inserted].clone();
+                self.arm_swap(game.id, now);
+                let name = match self.disc_in().filter(|_| other_disc) {
+                    Some(disc) => format!("Disc {}", disc.number),
+                    None => self.names[inserted].clone(),
+                };
                 self.say(format!("{name} is still inserted. Play again to swap it."), now);
+                self.tray.asked = name;
                 return self.sound(Sound::Edge);
             }
         }
@@ -1876,6 +2011,16 @@ impl App {
         let player = player.map(|choice| systems::split(&choice).0.to_owned());
         self.effects.push(Effect::Check { launch, uri, system, player });
         self.animate(now, f64::from(RITUAL_FULL - skipped) + 0.05);
+    }
+
+    /// Whether one more press puts this game in, although another one is there.
+    pub(crate) fn swaps_to(&self, id: &str, now: f64) -> bool {
+        self.swap.as_ref().is_some_and(|(other, until)| other == id && now < *until)
+    }
+
+    pub(crate) fn arm_swap(&mut self, id: String, now: f64) {
+        self.swap = Some((id, now + SWAP));
+        self.animate(now, 0.05);
     }
 
     /// Ends the ritual. The game starts now, or as soon as it has been checked.
@@ -1931,12 +2076,17 @@ impl App {
         self.prefs.recent.retain(|id| *id != game.id);
         self.prefs.recent.insert(0, game.id.clone());
         self.prefs.recent.truncate(30);
+        if self.prefs.progress.get(&game.id) == Some(&Progress::Someday) {
+            // Someday is today.
+            self.prefs.progress.insert(game.id.clone(), Progress::Playing);
+        }
         self.rebuild_filters();
         let session = Session {
             id: game.id.clone(),
             since: Some(now),
             played: 0.0,
             player: pending.player.clone(),
+            disc: self.disc_of(&game.id).map(|disc| disc.id.clone()),
             boot: self.boot,
         };
         self.replaced = self.prefs.session.replace(session);
@@ -2058,10 +2208,13 @@ impl App {
         let running = !self.fresh();
         let player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
         let player = player.filter(|_| running).or_else(|| self.player_of(&game));
+        let disc = if running { self.disc_in() } else { self.disc_of(&game.id) };
+        let disc = disc.map(|disc| disc.id.clone());
         if let Some(session) = &mut self.prefs.session {
             session.since = Some(now);
             session.boot = self.boot;
             session.player.clone_from(&player);
+            session.disc = disc;
         }
         self.launch += 1;
         self.resuming = true;
@@ -2194,7 +2347,37 @@ impl App {
     /// What to hand to the emulator. Peanuts Native gets the game that it prepared itself.
     fn hand_over(&self, game: &Game, player: Option<&str>) -> String {
         let nut = self.prepared.get(&game.id).filter(|_| player.is_some_and(systems::is_peanuts));
-        nut.unwrap_or(&game.uri).clone()
+        // The one in the console, which is the chosen one unless that changed since.
+        let inserted = self.prefs.session.as_ref().is_some_and(|session| session.id == game.id);
+        let disc = if inserted { self.disc_in() } else { self.disc_of(&game.id) };
+        nut.or(disc.map(|disc| &disc.uri)).unwrap_or(&game.uri).clone()
+    }
+
+    /// The disc of a game that goes in. Nothing if it has only one.
+    fn disc_of(&self, id: &str) -> Option<&Disc> {
+        self.disc(id, self.prefs.discs.get(id))
+    }
+
+    /// The disc that is in the console.
+    fn disc_in(&self) -> Option<&Disc> {
+        let session = self.prefs.session.as_ref()?;
+        self.disc(&session.id, session.disc.as_ref())
+    }
+
+    fn disc(&self, game: &str, own: Option<&String>) -> Option<&Disc> {
+        let all = self.discs.get(game)?;
+        all.iter().find(|disc| Some(&disc.id) == own).or_else(|| all.first())
+    }
+
+    fn next_disc(&mut self, now: f64) {
+        let Some(id) = self.game().map(|game| game.id.clone()) else { return };
+        let (Some(all), Some(own)) = (self.discs.get(&id), self.disc_of(&id)) else { return };
+        let mut after = all.iter().skip_while(|disc| disc.id != own.id).skip(1);
+        let next = after.next().or_else(|| all.first()).map(|disc| disc.id.clone());
+        self.prefs.discs.extend(next.map(|next| (id, next)));
+        self.save();
+        self.sound(Sound::Slide);
+        self.animate(now, 0.05);
     }
 
     /// An emulator and its core as text.
@@ -2379,6 +2562,9 @@ impl App {
             Tool::Cover,
             Tool::Runs,
         ];
+        if self.game().is_some_and(|game| self.discs.contains_key(&game.id)) {
+            tools.push(Tool::Disc);
+        }
         if self.game().is_some_and(|game| game.manual.is_some()) {
             tools.push(Tool::Manual);
         }
@@ -2394,10 +2580,11 @@ impl App {
                 "Remove favorite".into()
             }
             Tool::Favorite => "Add to favorites".into(),
-            Tool::Shelves => match self.shelves_of_game() {
-                0 => "Put on a shelf".into(),
-                1 => "On 1 shelf".into(),
-                count => format!("On {count} shelves"),
+            Tool::Shelves => match (self.shelves_of_game(), self.progress()) {
+                (1, Some(stage)) => format!("Shelf: {}", stage.label()),
+                (0, _) => "Put on a shelf".into(),
+                (1, _) => "On 1 shelf".into(),
+                (count, _) => format!("On {count} shelves"),
             },
             Tool::Notes if self.note().is_empty() => "Write a note".into(),
             Tool::Notes => "Read your note".into(),
@@ -2407,6 +2594,11 @@ impl App {
                 game.and_then(|game| Some(self.player_label(&game.system, &self.player_of(game)?)))
                     .unwrap_or_else(|| "No emulator".into())
             }
+            Tool::Disc => self.game().map_or_else(String::new, |game| {
+                let last = self.discs.get(&game.id).and_then(|all| all.last());
+                let number = |disc: Option<&Disc>| disc.map_or(1, |disc| disc.number);
+                format!("Disc {} of {}", number(self.disc_of(&game.id)), number(last))
+            }),
             Tool::Manual => "Read manual".into(),
         }
     }
@@ -2459,6 +2651,7 @@ impl App {
             Tool::Notes => self.open_notes(now),
             Tool::Cover => self.open_picker(now),
             Tool::Runs => self.open_runs(None, now),
+            Tool::Disc => self.next_disc(now),
             Tool::Manual => self.open_manual(),
         }
     }
@@ -2570,12 +2763,19 @@ impl App {
     }
 
     fn shelves_of_game(&self) -> usize {
-        self.prefs.shelves.keys().filter(|name| self.on_shelf(name)).count()
+        let own = self.prefs.shelves.keys().filter(|name| self.on_shelf(name)).count();
+        own + usize::from(self.progress().is_some())
     }
 
-    /// Rows on the page of shelves: every shelf, then a new one.
+    /// How far the player got with the game.
+    pub(crate) fn progress(&self) -> Option<Progress> {
+        let id = &self.games[self.subject()?].id;
+        self.prefs.progress.get(id).copied()
+    }
+
+    /// Rows on the page of shelves: how far the player got, every shelf, then a new one.
     pub(crate) fn shelf_rows(&self) -> usize {
-        self.prefs.shelves.len() + 1
+        Progress::ALL.len() + self.prefs.shelves.len() + 1
     }
 
     pub(crate) fn open_panel(&mut self, panel: Panel, now: f64) {
@@ -2615,6 +2815,7 @@ impl App {
             | Panel::Activity
             | Panel::Mixer
             | Panel::Hub
+            | Panel::Tray
             | Panel::Guide
             | Panel::Notices
             | Panel::Finds => {
@@ -2655,6 +2856,7 @@ impl App {
             | Panel::Activity
             | Panel::Mixer
             | Panel::Hub
+            | Panel::Tray
             | Panel::Guide
             | Panel::Notices
             | Panel::Finds
@@ -2695,6 +2897,16 @@ impl App {
     fn use_shelf(&mut self, row: usize, now: f64) {
         let Some(id) = self.subject().map(|index| self.games[index].id.clone()) else { return };
         self.panel_row = row;
+        if let Some(stage) = Progress::ALL.get(row) {
+            // A game stands on one of the three at most.
+            if self.prefs.progress.remove(&id) != Some(*stage) {
+                self.prefs.progress.insert(id, *stage);
+            }
+            self.save();
+            self.sound(Sound::Select);
+            return self.animate(now, 0.05);
+        }
+        let row = row - Progress::ALL.len();
         if let Some((_, games)) = self.prefs.shelves.iter_mut().nth(row) {
             if !games.remove(&id) {
                 games.insert(id);
@@ -2964,7 +3176,11 @@ impl App {
                 rows.push(Row::AllApps);
                 rows
             }
-            _ => vec![Row::Guide, Row::Backup, Row::Restore],
+            _ => {
+                let mut rows = vec![Row::Guide, Row::Backup, Row::Restore];
+                rows.extend(self.kept.map(|_| Row::GoBack));
+                rows
+            }
         }
     }
 
@@ -3235,6 +3451,10 @@ impl App {
             Row::HomeApp => ("Android Home app", "Choose".into()),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Restore => ("Bring back a backup", "Open".into()),
+            Row::GoBack if self.returned => ("Undo going back", "Undo".into()),
+            Row::GoBack => {
+                ("Go back to before the update", self.kept.map(date_text).unwrap_or_default())
+            }
             Row::FolderName => ("Rename", self.filter_label(self.filter)),
             Row::FolderStudio => {
                 let tint = self.folder_key().and_then(|key| self.prefs.folder_tints.get(&key));
@@ -3489,6 +3709,7 @@ impl App {
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
             Row::Backup => return self.effects.push(Effect::Backup),
             Row::Restore => return self.effects.push(Effect::Restore),
+            Row::GoBack => return self.effects.push(Effect::GoBack { undo: self.returned }),
             Row::Rescan => return self.effects.push(Effect::Rescan),
             Row::Scrape => return self.open_finds(now),
             Row::HomeApp => return self.effects.push(Effect::ChooseHomeApp),
@@ -3577,20 +3798,41 @@ impl App {
     /// Brings back a backup. The game in the console and the clock stay as they are. Returns
     /// whether `text` was a backup.
     pub fn restore(&mut self, text: &str, now: f64) -> bool {
-        let Some(mut prefs) = Self::read_backup(text) else {
+        let Some(prefs) = Self::read_backup(text) else {
             self.say("That file isn't a Cartigan backup, so nothing changed.", now);
             return false;
         };
+        self.take_over(prefs, now);
+        self.say("Your choices and notes are back.", now);
+        true
+    }
+
+    /// Brings back the copy from before the last update, or undoes that.
+    pub fn go_back(&mut self, prefs: Prefs, undo: bool, now: f64) {
+        self.returned = !undo;
+        self.take_over(prefs, now);
+        let text = if undo {
+            "Everything is as it was before you went back."
+        } else {
+            "Everything is as it was before the update."
+        };
+        self.say(text, now);
+    }
+
+    fn take_over(&mut self, mut prefs: Prefs, now: f64) {
         self.close_panel(now);
         prefs.session = self.prefs.session.take();
+        if let Some(Session { id, disc: Some(disc), .. }) = &prefs.session {
+            prefs.discs.insert(id.clone(), disc.clone());
+        }
         self.prefs = prefs;
+        // They can be from before the discs of a game shared a case.
+        self.join();
         let id = self.game().map(|game| game.id.clone());
         self.rebuild_filters();
         self.show_game(id.as_deref(), now);
         self.follow_folder(now, true);
         self.save();
-        self.say("Your choices and notes are back.", now);
-        true
     }
 
     // Input -------------------------------------------------------------------------------------
@@ -3688,6 +3930,11 @@ impl App {
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
             Dock::Notices => self.open_notices(now),
+            Dock::Tray => self.open_tray(now),
+            Dock::Pull => {
+                self.tray = Tray::default();
+                self.pull(now);
+            }
             Dock::Kind(kind) => {
                 let forward = Kind::ALL.iter().position(|k| Some(*k) == kind)
                     > Kind::ALL.iter().position(|k| Some(*k) == self.app_kind);
@@ -3702,7 +3949,7 @@ impl App {
         self.sound(Sound::Select);
     }
 
-    fn inspect(&mut self, now: f64) {
+    pub(crate) fn inspect(&mut self, now: f64) {
         if self.game().is_none() {
             return self.sound(Sound::Edge);
         }
@@ -3876,6 +4123,7 @@ impl App {
                     A => self.open_folder(now),
                     X => self.open_hub(now),
                     Y => self.open_menu(Menu::Folder, now),
+                    Button::R3 => self.open_tray(now),
                     L1 | R1 => {
                         let home = layout::home(self);
                         let page = home.columns * (home.visible as usize).max(3);
@@ -3974,6 +4222,9 @@ impl App {
         let paused = self.view == View::Paused;
         let mut tools =
             if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Volume] };
+        if paused && self.prefs.recent.len() > 1 {
+            tools.push(PlayTool::Swap);
+        }
         if self.subject().is_some_and(|index| self.games[index].manual.is_some()) {
             tools.push(PlayTool::Manual);
         }
@@ -4115,6 +4366,7 @@ impl App {
             PlayTool::Manual => self.open_manual(),
             PlayTool::Notes => self.open_notes(now),
             PlayTool::Resume => self.resume(now),
+            PlayTool::Swap => self.open_tray(now),
             PlayTool::Browse => {
                 self.view = self.page();
                 if self.inside {
@@ -4698,6 +4950,7 @@ fn folder_key(filter: &Filter) -> Option<String> {
         Filter::Recent => "recent".into(),
         Filter::Media => "media".into(),
         Filter::Android => "android".into(),
+        Filter::Progress(stage) => format!("progress:{}", stage.label()),
         Filter::Shelf(name) => format!("shelf:{name}"),
         Filter::System(name) => format!("system:{name}"),
         Filter::Search => return None,

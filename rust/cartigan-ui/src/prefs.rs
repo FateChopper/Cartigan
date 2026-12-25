@@ -165,8 +165,30 @@ pub struct Session {
     pub played: f64,
     /// The emulator it runs in, so it goes back to the same one.
     pub player: Option<String>,
+    /// The disc that is in, by its own id, for a game with more than one.
+    pub disc: Option<String>,
     /// Which start of the device `since` belongs to.
     pub boot: i64,
+}
+
+/// How far the player got with a game, as they see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Progress {
+    Playing,
+    Finished,
+    Someday,
+}
+
+impl Progress {
+    pub const ALL: [Self; 3] = [Self::Playing, Self::Finished, Self::Someday];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Playing => "Playing",
+            Self::Finished => "Finished",
+            Self::Someday => "Someday",
+        }
+    }
 }
 
 /// A choice from a newer version counts as the default instead of spoiling the whole file.
@@ -232,6 +254,12 @@ pub struct Prefs {
     pub pages: BTreeMap<String, usize>,
     /// Groups the player made, with the games in them.
     pub shelves: BTreeMap<String, BTreeSet<String>>,
+    /// How far the player got, by game.
+    #[serde(deserialize_with = "lenient")]
+    pub progress: BTreeMap<String, Progress>,
+    /// The disc that goes in, by game and by its own id. Without one it is the first.
+    #[serde(deserialize_with = "lenient")]
+    pub discs: BTreeMap<String, String>,
     /// Folders that the player moved, from front to back.
     pub folder_order: Vec<String>,
     /// Folder color by folder.
@@ -328,6 +356,8 @@ impl Default for Prefs {
             notes: BTreeMap::new(),
             pages: BTreeMap::new(),
             shelves: BTreeMap::new(),
+            progress: BTreeMap::new(),
+            discs: BTreeMap::new(),
             folder_order: Vec::new(),
             folder_colors: BTreeMap::new(),
             folder_tints: BTreeMap::new(),

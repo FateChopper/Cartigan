@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{diary, finds, guide, hub, mixer, notices};
+use crate::{diary, finds, guide, hub, mixer, notices, tray};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -23,6 +23,10 @@ pub enum Spot {
     // The page behind Menu.
     Room(Dock),
     Own(Own),
+    // The tray.
+    Cart(usize),
+    Pull,
+    Recent,
     // The avatar studio.
     Nickname,
     /// A page of the maker.
@@ -157,6 +161,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Activity
             | Panel::Mixer
             | Panel::Hub
+            | Panel::Tray
             | Panel::Guide
             | Panel::Notices
             | Panel::Finds
@@ -323,6 +328,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Activity => all = diary::spots(app, at),
         Panel::Mixer => all = mixer::spots(at),
         Panel::Hub => all = hub::spots(app, at),
+        Panel::Tray => all = tray::spots(app, at),
         Panel::Guide => all = guide::spots(app, at),
         Panel::Notices => all = notices::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
@@ -403,6 +409,7 @@ impl App {
                 self.use_spot(Spot::Surprise, now);
                 self.spot = spot;
             }
+            (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
             (Panel::Guide, _) => self.guide_button(button, now),
@@ -436,7 +443,10 @@ impl App {
             (Panel::Studio, Start) => self.use_spot(Spot::Save, now),
             (_, Up | Down | Left | Right) => match beside(&spots(self), self.spot, button) {
                 Some(spot) => {
-                    self.spot = spot;
+                    let from = std::mem::replace(&mut self.spot, spot);
+                    if self.panel == Panel::Tray {
+                        self.lean(from, now);
+                    }
                     self.follow_spot(now);
                     self.sound(Sound::Move);
                 }
@@ -480,7 +490,7 @@ impl App {
     }
 
     pub(crate) fn use_spot(&mut self, spot: Spot, now: f64) {
-        if spot != Spot::Back {
+        if !matches!(spot, Spot::Back | Spot::Cart(_)) {
             self.spot = spot;
         }
         match spot {
@@ -513,6 +523,12 @@ impl App {
                 return self.use_dock(room, now);
             }
             Spot::Own(own) => return self.use_own(own, now),
+            Spot::Cart(place) => return self.take(place, now),
+            Spot::Pull => return self.pull(now),
+            Spot::Recent => {
+                self.sound(Sound::Slide);
+                return self.open_tray(now);
+            }
             Spot::Page(_) | Spot::TurnOn => return self.use_guide(spot, now),
             Spot::Week(back) => return self.turn_week(back, now),
             Spot::Log(line) => {
@@ -778,7 +794,7 @@ impl App {
     // Music -------------------------------------------------------------------------------------
 
     /// Not for secrets. The clock is different enough every time.
-    fn random(&self, below: usize, now: f64) -> usize {
+    pub(crate) fn random(&self, below: usize, now: f64) -> usize {
         let bits = (now * 1e4).to_bits() ^ self.revision().rotate_left(32);
         let mixed = (bits ^ (bits >> 31)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
         ((mixed >> 33) % below.max(1) as u64) as usize
@@ -969,6 +985,7 @@ mod tests {
     /// Opens the passport from the menu.
     fn enter(app: &mut App, now: f64) {
         tap(app, Button::X, now);
+        (0..2).for_each(|_| tap(app, Button::Right, now));
         tap(app, Button::A, now);
         assert_eq!(app.panel(), Panel::Passport);
     }

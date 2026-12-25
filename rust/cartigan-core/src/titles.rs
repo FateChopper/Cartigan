@@ -113,3 +113,31 @@ pub fn key(raw: &str) -> String {
     }
     out
 }
+
+/// The number of a disc in the name of its file, and the path without it, which is the same for
+/// all discs of a game.
+pub fn disc_of(path: &str) -> Option<(usize, String)> {
+    static DISC: LazyLock<Regex> = LazyLock::new(|| {
+        let tag = r"(?i)[ _]*[(\[](?:disc|disk|cd)[ _]*([0-9]{1,2})(?:[ _]+of[ _]+[0-9]+)?[)\]]";
+        Regex::new(tag).expect("a valid pattern")
+    });
+    let number = DISC.captures_iter(path).last()?.get(1)?.as_str().parse().ok()?;
+    Some((number, DISC.replace_all(path, "").to_lowercase()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::disc_of;
+
+    #[test]
+    fn discs_of_one_game_share_their_name() {
+        let of = |path| disc_of(path).expect("a disc");
+        let first = of("psx/Far Shore (USA) (Disc 1)/Far Shore (USA) (Disc 1).cue");
+        assert_eq!(first, (1, "psx/far shore (usa)/far shore (usa).cue".into()));
+        assert_eq!(of("psx/Far Shore (USA) (Disc 2)/Far Shore (USA) (Disc 2).cue").1, first.1);
+        assert_eq!(of("a/Far_Shore_[CD2 of 3].iso"), (2, "a/far_shore.iso".into()));
+        assert_ne!(of("psx/Far Shore (Europe) (Disc 1).cue").1, first.1);
+        assert_eq!(disc_of("psx/Disc 2 Fever (USA).cue"), None);
+        assert_eq!(disc_of("psx/Far Shore (USA).cue"), None);
+    }
+}

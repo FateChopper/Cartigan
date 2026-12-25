@@ -19,7 +19,9 @@ use crate::tween::{Tween, ease_out};
 pub(crate) const BUBBLES: [Dock; 5] =
     [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
-const ROOMS: [Dock; 9] = [
+const ROOMS: [Dock; 11] = [
+    Dock::Tray,
+    Dock::Pull,
     Dock::Profile,
     Dock::Music,
     Dock::Browser,
@@ -53,6 +55,8 @@ impl Dock {
             Self::Notices => 0xe0535f,
             Self::Keyboard => 0x2fb0cf,
             Self::Quick => 0x8f7bf0,
+            Self::Tray => 0x2f7fe0,
+            Self::Pull => 0xf0803c,
             Self::Settings | Self::Kind(_) => 0x5f7488,
         }
     }
@@ -68,6 +72,8 @@ impl Dock {
             Self::Settings => &data::LINE_SETTINGS,
             Self::Activity => &data::LINE_CHART,
             Self::Notices => &data::LINE_BELL,
+            Self::Tray => &data::LINE_RECENT,
+            Self::Pull => &data::LINE_SHUFFLE,
             Self::Kind(kind) => match kind {
                 None => &data::LINE_ANDROID,
                 Some(Kind::Emulators) => &data::LINE_STICK,
@@ -96,6 +102,10 @@ impl Dock {
             Self::Settings => "Everything you can change. Start opens them too.",
             Self::Activity => "What you played, day by day and week by week.",
             Self::Notices => "Messages from your other apps, on this device only.",
+            Self::Tray => {
+                "The cartridges you played last. Two presses swap the one in the console."
+            }
+            Self::Pull => "Three games you haven't played yet, for when you can't decide.",
             Self::Kind(_) => "",
         }
     }
@@ -223,7 +233,7 @@ impl App {
     // The page behind Menu ----------------------------------------------------------------------
 
     pub(crate) fn open_hub(&mut self, now: f64) {
-        self.open_room(Panel::Hub, Spot::Room(Dock::Profile), now);
+        self.open_room(Panel::Hub, Spot::Room(Dock::Tray), now);
     }
 
     /// What there is to do with the choice.
@@ -327,8 +337,8 @@ pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count:
 pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
     for (index, room) in ROOMS.into_iter().enumerate() {
-        let (column, row) = ((index % 3) as f32, (index / 3) as f32);
-        all.push((at(18.0 + 128.0 * column, 50.0 + 81.0 * row, 126.0, 79.0), Spot::Room(room)));
+        let (column, row) = ((index % 4) as f32, (index / 4) as f32);
+        all.push((at(13.0 + 98.0 * column, 50.0 + 81.0 * row, 97.0, 79.0), Spot::Room(room)));
     }
     let own = app.owns();
     let wide = 390.0 / own.len() as f32;

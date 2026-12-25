@@ -305,6 +305,12 @@ impl App {
                 SLATE,
                 "Reads such a file and replaces the choices you have now.",
             ),
+            Row::GoBack => (
+                &data::LINE_RECENT,
+                SLATE,
+                "Every update keeps a copy of your choices, notes and play time from just before it. \
+                 This brings that copy back, and a second press undoes it.",
+            ),
             Row::Player(_) => (
                 &data::LINE_STICK,
                 ORANGE,
@@ -412,6 +418,7 @@ impl App {
             Panel::Menu(Menu::Folders) => false,
             Panel::Menu(_) | Panel::Mixer | Panel::Guide | Panel::Hub | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
+            Panel::Tray => self.tray_games().is_empty(),
             Panel::Closed => self.view == View::Tab(Tab::Settings),
             _ => false,
         }
@@ -435,6 +442,10 @@ impl App {
             Panel::Guide => {
                 let step = self.lesson();
                 Card::new(step.icon, step.color, step.title, step.text)
+            }
+            Panel::Tray => {
+                let room = Dock::Tray;
+                Card::new(room.icon(), room.color(), room.label(), room.about())
             }
             Panel::Hub => match self.spot {
                 Spot::Room(room) => {

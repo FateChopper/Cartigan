@@ -37,6 +37,7 @@ mod skin_data;
 mod stage;
 pub mod text;
 pub mod theme;
+mod tray;
 pub mod trophies;
 pub mod tween;
 pub mod typing;

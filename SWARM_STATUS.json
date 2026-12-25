@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Quality pass, build 0.8.0"
+      "last_task": "Living with your collection, build 0.9.0"
     },
     {
-      "agent_id": "a99143be5ba147311",
+      "agent_id": "a0256903d217b936f",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.8.0"
+      "last_task": "Review of build 0.9.0"
     }
   ],
-  "sentinel_session_id": "a99143be5ba147311",
-  "phase": "Build 0.8.0, the quality pass. Next: 0.9.0, the tray of cartridges, shelves for progress and backups",
+  "sentinel_session_id": "a0256903d217b936f",
+  "phase": "Build 0.9.0, living with your collection. Next: console permissions, battery and sleep, performance, brightness, equalizer",
   "open_blockers": [
-    "0.8.0 needs a try on the Thor: transitions, blank cartridges, speed, Best quality",
+    "0.8.0 and 0.9.0 need a try on the Thor: transitions, blank cartridges, speed, Best quality, discs of a game",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
@@ -45,10 +45,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "4 findings, all changed",
-    "thor": "0.7.0 tried by Costis, 0.7.1 and 0.8.0 not run"
+    "sentinel": "7 findings, all changed",
+    "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-25T09:55:00Z",
+  "last_run": "2026-12-25T11:20:00Z",
   "next_scheduled_run": "2026-12-26T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

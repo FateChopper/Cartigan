@@ -111,7 +111,11 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
         CORE.get_or_init(|| {
             let fonts = Fonts::new(Some(Box::new(system_font)));
             let files = Files::new(&root, &secrets);
+            // Before anything else reads or writes them.
+            let kept = files.keep_before(VERSION, day);
             let mut app = App::new(files.prefs(), fonts.clone());
+            app.kept = kept;
+            app.returned = kept.is_some() && files.undo().is_some();
             // Before the games, because the time of an interrupted one is written down with them.
             app.status.day = day;
             app.status.minute = u32::try_from(minute).unwrap_or(0);
@@ -594,6 +598,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::AddRomFolder => json!({"do": "pick", "kind": "more"}),
             Effect::Backup => json!({"do": "backup"}),
             Effect::Restore => json!({"do": "restore"}),
+            Effect::GoBack { undo } => json!({"do": "go_back", "undo": undo}),
             Effect::Rescan => json!({"do": "scan"}),
             Effect::ChooseHomeApp => json!({"do": "home"}),
             Effect::Level { stream, level } => {
@@ -677,6 +682,37 @@ extern "system" fn Java_dev_thor_cartigan_Native_restore(
             return;
         }
         lock(&core.app).restore(&backup, now);
+    })
+}
+
+/// Brings back the choices from before the last update, or undoes that.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_goBack(
+    _: JNIEnv,
+    _: JClass,
+    undo: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let undo = undo != 0;
+        let mut app = lock(&core.app);
+        let Some(prefs) = (if undo { core.files.undo() } else { core.files.kept() }) else {
+            app.say("That copy can't be read, so nothing changed.", now);
+            return;
+        };
+        let before = app.prefs.to_json();
+        let kept =
+            if undo { core.files.keep_replaced(&before) } else { core.files.keep_undo(&before) };
+        if kept.is_err() {
+            app.say("Storage is full, so nothing changed.", now);
+            return;
+        }
+        app.go_back(prefs, undo, now);
+        // The copy goes only once what it holds is safe.
+        if undo && core.files.save_prefs(&app.prefs.to_json()).is_ok() {
+            core.files.drop_undo();
+        }
     })
 }
 

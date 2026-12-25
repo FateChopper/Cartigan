@@ -180,3 +180,16 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: 135 tests, 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13 (ANGLE): the update over 0.7.1 keeps the library, the choices and the inserted game, both screens draw, and a 3DS cartridge shows its real cover.
 - Not tried: a Thor, and how fast Best runs on one.
+
+## 2026-12-25, build 0.9.0: living with your collection
+
+- Menu, Recent games: the last eight cartridges stand in a tray. Swap on the pause page opens it too, and so does a press on the right stick at home. While a game is inserted, another one goes in on the second press.
+- Pull one for me: three cartridges that were never started, of different systems. Those kept for someday come first, and X pulls three others.
+- Playing, Finished and Someday are shelves of their own with a folder each. A Someday game that starts moves to Playing.
+- All discs of a game share a case, unless a playlist did that already. Details has the disc that goes in. Play time, notes and shelves of the single discs come together. Two files with the same number stay apart.
+- The first start of every new version copies the choices, notes and play time before it changes them. Five copies stay. Settings, System, Go back to before the update brings the latest one back, and a second press undoes it, also after a restart. Accounts and keys are never in it.
+- Sentinel review: 7 findings, all changed. The worst: choosing another disc of a paused game would have replaced the running one on a single press.
+- Seen on the pictures and changed: three pulled cartridges shared one label, and the words on the pause buttons were cut.
+- Checked: 153 tests, 55 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: the update over 0.8.0 keeps the choices and makes an identical copy of them. The tray and Pull one work there, and so do going back and undoing that after a restart.
+- Not tried: a Thor, and a real game with several discs.

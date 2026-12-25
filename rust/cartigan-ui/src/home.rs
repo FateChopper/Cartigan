@@ -9,7 +9,7 @@ use crate::hub::{self, CURSOR, bubble};
 use crate::layout::{self, Action, Page};
 use crate::media::sign;
 use crate::paint::{Align, Camera, Painter, Soft};
-use crate::prefs::{Arrange, Face};
+use crate::prefs::{Arrange, Face, Progress};
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -57,6 +57,9 @@ pub fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
 pub fn emblem(filter: &Filter) -> (&'static Skin, f32) {
     match filter {
         Filter::All => (&data::POCKET_ALL, 1.0),
+        Filter::Progress(Progress::Playing) => (&data::LINE_PLAY, 0.9),
+        Filter::Progress(Progress::Finished) => (&data::LINE_CHECK, 0.9),
+        Filter::Progress(Progress::Someday) => (&data::LINE_CLOCK, 0.9),
         Filter::Favorites | Filter::Shelf(_) => (&data::POCKET_FAVORITE, 1.0),
         Filter::Recent => (&data::POCKET_RECENT, 1.0),
         Filter::Media => (&data::POCKET_MEDIA, 1.0),

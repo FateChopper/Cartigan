@@ -15,7 +15,7 @@ use crate::layout::{self, base, unit};
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
-use crate::prefs::{Quality, Ritual};
+use crate::prefs::{Progress, Quality, Ritual};
 use crate::profile;
 use crate::rooms;
 use crate::scene::{Scene, Wallpaper};
@@ -253,7 +253,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         stage::slot(p, u, t, !app.prefs.swap_screens);
     }
     status(app, p, &t, u, now);
-    if app.view == View::Paused {
+    if app.seated() {
         return paused(app, p, &t, u, scene.caption.0);
     }
     match app.piece {
@@ -377,6 +377,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
                 | Panel::Activity
                 | Panel::Mixer
                 | Panel::Hub
+                | Panel::Tray
                 | Panel::Guide
                 | Panel::Notices
                 | Panel::Finds
@@ -652,6 +653,13 @@ fn button(
     let (px, inside) = (18.0 * u, rect.inset(10.0 * u));
     let Some(icon) = icon else { return p.text_fit(px, inside, Center, ink, label) };
     let side = 24.0 * u;
+    if rect.w < p.size.0 * 0.2 && rect.h > 60.0 * u {
+        // One of many in a row, with its name below.
+        let mark = Rect::new(rect.center().0 - side / 2.0, rect.y + 13.0 * u, side, side);
+        p.icon(icon, mark, ink);
+        let line = Rect::new(rect.x + 5.0 * u, rect.y + 42.0 * u, rect.w - 10.0 * u, 24.0 * u);
+        return p.text_fit(16.0 * u, line, Center, ink, label);
+    }
     let room = inside.w - side - 8.0 * u;
     let long = p.fonts.width(px.round(), label).min(room);
     let left = inside.x + (room - long) / 2.0;
@@ -716,6 +724,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::Activity
         | Panel::Mixer
         | Panel::Hub
+        | Panel::Tray
         | Panel::Guide
         | Panel::Notices
         | Panel::Finds
@@ -812,13 +821,22 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                     p.stroke(rect.inset(-u), 11.0 * u, 3.5 * u, t.accent);
                 }
                 let inside = rect.inset(14.0 * u);
-                let shelf = app.prefs.shelves.iter().nth(index);
-                let label = shelf.map_or("New shelf", |(label, _)| label);
-                let count = shelf.map_or(0, |(_, games)| games.len());
+                let stage = Progress::ALL.get(index).copied();
+                let shelf = index.checked_sub(Progress::ALL.len());
+                let shelf = shelf.and_then(|index| app.prefs.shelves.iter().nth(index));
+                let label = match (stage, shelf) {
+                    (Some(stage), _) => stage.label(),
+                    (_, Some((label, _))) => label,
+                    _ => "New shelf",
+                };
+                let on = |stage| app.prefs.progress.values().filter(|own| **own == stage).count();
+                let count = stage.map_or(shelf.map_or(0, |(_, games)| games.len()), on);
+                let own =
+                    if stage.is_some() { app.progress() == stage } else { app.on_shelf(label) };
                 let name = Rect::new(inside.x, inside.y, inside.w * 0.65, inside.h);
                 p.text_fit(18.0 * u, name, Left, t.ink, label);
                 let rest = Rect::new(name.x + name.w, inside.y, inside.w - name.w, inside.h);
-                let (value, color) = match (shelf.is_some(), app.on_shelf(label), count) {
+                let (value, color) = match (stage.is_some() || shelf.is_some(), own, count) {
                     (false, ..) => ("Name it".to_owned(), t.muted),
                     (_, true, _) => ("On this shelf".to_owned(), t.accent.mix(t.ink, 0.35)),
                     (_, _, 1) => ("1 game".to_owned(), t.muted),
@@ -923,6 +941,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
                 Tool::Finish => &data::LINE_PALETTE,
                 Tool::Favorite => &data::LINE_FAVORITE,
                 Tool::Shelves => &data::LINE_FOLDER,
+                Tool::Disc => &data::LINE_RECORD,
                 Tool::Notes => &data::LINE_NOTE,
                 Tool::Cover => &data::LINE_IMAGE,
                 Tool::Runs => &data::LINE_STICK,
@@ -1003,6 +1022,7 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             PlayTool::Manual => (&data::LINE_MEDIA, "Manual"),
             PlayTool::Notes => (&data::LINE_NOTE, "Notes"),
             PlayTool::Browse => (&data::LINE_FOLDER, "Browse"),
+            PlayTool::Swap => (&data::LINE_RECENT, "Swap"),
             PlayTool::Volume => (&data::LINE_SPEAKER, "Volume"),
             PlayTool::Dim => (&data::LINE_MOON, "Dim"),
             PlayTool::Eject => (&data::LINE_EJECT, "Eject"),

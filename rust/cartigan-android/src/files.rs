@@ -10,6 +10,11 @@ use cartigan_ui::finds::Finds;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::trophies::{Account, Secret};
 
+/// The folder with the choices from before each update, and how many of them stay.
+const KEPT: &str = "before-updates";
+const COPIES: usize = 5;
+const UNDO: &str = "prefs.before-going-back.json";
+
 pub struct Files {
     root: PathBuf,
     /// A folder that no backup and no move to another device copies.
@@ -48,6 +53,63 @@ impl Files {
     /// Keeps the choices that a backup is about to replace.
     pub fn keep_replaced(&self, json: &str) -> io::Result<()> {
         self.write("prefs.replaced.json", json.as_bytes())
+    }
+
+    /// The choices from just before the player went back, until they undo it or the next update.
+    pub fn undo(&self) -> Option<Prefs> {
+        Prefs::parse(&fs::read_to_string(self.root.join(UNDO)).ok()?)
+    }
+    pub fn keep_undo(&self, json: &str) -> io::Result<()> {
+        self.write(UNDO, json.as_bytes())
+    }
+    pub fn drop_undo(&self) {
+        let _ = fs::remove_file(self.root.join(UNDO));
+    }
+
+    /// Copies the choices on the first start of a new version, before it can change them. Returns
+    /// the day of the latest copy.
+    pub fn keep_before(&self, version: &str, day: i64) -> Option<i64> {
+        let seen = fs::read_to_string(self.root.join("version.txt")).ok();
+        if seen.as_deref() != Some(version) {
+            let text = fs::read_to_string(self.root.join("prefs.json")).ok();
+            let good = text.filter(|text| Prefs::parse(text).is_some());
+            let saved = good.is_none_or(|text| {
+                let _ = fs::create_dir_all(self.root.join(KEPT));
+                replace(&self.root.join(KEPT), &format!("{day}-{version}.json"), text.as_bytes())
+                    .is_ok()
+            });
+            // Without a copy, the next start tries again.
+            if saved {
+                self.drop_undo();
+                let _ = self.write("version.txt", version.as_bytes());
+            }
+            for (_, old) in self.copies().iter().skip(COPIES) {
+                let _ = fs::remove_file(old);
+            }
+        }
+        self.copies().first().map(|(day, _)| *day)
+    }
+
+    /// The choices from before the last update.
+    pub fn kept(&self) -> Option<Prefs> {
+        Prefs::parse(&fs::read_to_string(&self.copies().first()?.1).ok()?)
+    }
+
+    /// The day and the path of every copy, the latest first.
+    fn copies(&self) -> Vec<(i64, PathBuf)> {
+        let mut all: Vec<((i64, u64), PathBuf)> = fs::read_dir(self.root.join(KEPT))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let (day, version) = name.strip_suffix(".json")?.rsplit_once('-')?;
+                Some(((day.parse().ok()?, version.parse().ok()?), entry.path()))
+            })
+            .collect();
+        // By version, because a clock can be wrong.
+        all.sort_by_key(|((day, version), _)| std::cmp::Reverse((*version, *day)));
+        all.into_iter().map(|((day, _), path)| (day, path)).collect()
     }
 
     /// The light that is being tried, see [`crate::trial::Trial`].
@@ -155,6 +217,43 @@ fn replace(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_update_keeps_the_choices_from_before_it() {
+        let root = std::env::temp_dir().join(format!("cartigan-kept-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let files = Files::new(root.to_str().unwrap(), root.to_str().unwrap());
+        // A new device has nothing to keep.
+        assert_eq!(files.keep_before("7", 100), None);
+        assert_eq!(files.kept(), None);
+        let save = |columns| {
+            files.save_prefs(&Prefs { columns, ..Prefs::default() }.to_json()).unwrap();
+        };
+        save(3);
+        assert_eq!(files.keep_before("7", 101), None, "the same version");
+        // The day is before 1970 while the clock isn't set.
+        assert_eq!(files.keep_before("8", -2), Some(-2));
+        save(5);
+        assert_eq!(files.keep_before("8", 103), Some(-2));
+        assert_eq!(files.kept().unwrap().columns, 3);
+        assert_eq!(files.keep_before("10", 104), Some(104));
+        assert_eq!(files.kept().unwrap().columns, 5);
+        // Damaged choices are no copy, and the good ones stay.
+        fs::write(root.join("prefs.json"), "{").unwrap();
+        assert_eq!(files.keep_before("11", 105), Some(104));
+        save(4);
+        for version in 12..20 {
+            files.keep_before(&version.to_string(), 106);
+        }
+        assert_eq!(files.copies().len(), COPIES);
+        assert_eq!(files.kept().unwrap().columns, 4);
+        files.keep_undo(&Prefs { columns: 6, ..Prefs::default() }.to_json()).unwrap();
+        files.keep_before("19", 107);
+        assert_eq!(files.undo().unwrap().columns, 6);
+        files.keep_before("20", 107);
+        assert_eq!(files.undo(), None, "it belongs to the update before");
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn saves_and_survives_damage() {

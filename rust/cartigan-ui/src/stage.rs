@@ -174,7 +174,17 @@ fn fill(image: &Image, aspect: f32) -> [f32; 4] {
 
 fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose) {
     let camera = camera(p, u);
-    any_game(app, p, camera, index, pose, false);
+    any_game(app, p, camera, index, pose, Detail::Full);
+}
+
+/// How much a game shows. There is one place for the large print of a game, so only one of many
+/// that stand side by side can have it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Detail {
+    Full,
+    /// Everything but the large print.
+    Near,
+    Small,
 }
 
 /// Scale and place for a game on the lower screen that fits into a square of `size` pixels.
@@ -197,7 +207,22 @@ pub fn large_game(
 ) {
     let (camera, at) = fitted(app, index, place, size);
     let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
-    any_game(app, p, camera, index, pose, false);
+    any_game(app, p, camera, index, pose, Detail::Full);
+}
+
+/// One of a few that stand side by side.
+pub fn near_game(
+    app: &mut App,
+    p: &mut Painter,
+    index: usize,
+    place: (f32, f32),
+    size: f32,
+    turn: [f32; 3],
+    opacity: f32,
+) {
+    let (camera, at) = fitted(app, index, place, size);
+    let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
+    any_game(app, p, camera, index, pose, Detail::Near);
 }
 
 /// The same with a small picture, so there can be many.
@@ -212,7 +237,7 @@ pub fn small_game(
 ) {
     let (camera, at) = fitted(app, index, place, size);
     let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
-    any_game(app, p, camera, index, pose, true);
+    any_game(app, p, camera, index, pose, Detail::Small);
 }
 
 /// The soft shell of a game that isn't a disc.
@@ -249,17 +274,25 @@ impl Shell {
     }
 }
 
-fn any_game(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose, small: bool) {
+fn any_game(
+    app: &mut App,
+    p: &mut Painter,
+    camera: Camera,
+    index: usize,
+    pose: Pose,
+    detail: Detail,
+) {
     if pose.opacity <= 0.003 {
         return;
     }
     let kind = die(&app.games[index].system);
     if kind.is_disc() {
-        return disc(app, p, camera, index, pose, small);
+        return disc(app, p, camera, index, pose, detail);
     }
+    let (small, cell) = (detail == Detail::Small, detail != Detail::Full);
     let (system, title) = (app.games[index].system.clone(), app.names[index].clone());
-    let key = small.then(|| app.small_key(index));
-    let cover = app.game_art(index, small);
+    let key = cell.then(|| app.small_key(index));
+    let cover = app.game_art(index, cell);
     let shell = Shell::of(kind);
     let inks = cover.as_ref().map(|image| image.inks);
     let (color, matter) = finish(app.finish_of(index), shell.color, inks);
@@ -492,10 +525,11 @@ fn reverse(
 }
 
 /// A game on a disc: clear plastic with a silver layer, a printed face and a hole.
-fn disc(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose, small: bool) {
+fn disc(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose, detail: Detail) {
+    let (small, cell) = (detail == Detail::Small, detail != Detail::Full);
     let shape = Die::Disc.shape();
-    let key = small.then(|| app.small_key(index));
-    let cover = app.game_art(index, small);
+    let key = cell.then(|| app.small_key(index));
+    let cover = app.game_art(index, cell);
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
     object.lit = !small;
@@ -752,7 +786,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             scene.ground = (scene.ground.0 * shrink, scene.ground.1 * shrink);
             scene.insert = Some(t);
         }
-        (View::Paused, Piece::Game(index)) => {
+        (View::Paused, Piece::Game(index)) if app.seated() => {
             let out =
                 app.eject.map_or(0.0, |since| phase((now - since) as f32, 0.05, EJECT as f32));
             let pressed = app.hold.map_or(0.0, |since| phase((now - since) as f32, 0.15, 0.65));

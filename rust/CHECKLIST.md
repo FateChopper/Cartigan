@@ -19,7 +19,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
 | Cocoon-inspired bottom-screen redesign | Built | A HOME menu of 3D folders that stand on a plain floor, with their games looking out. Two other designs can be picked instead. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons |
 | Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
-| Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
+| Smart folders | Built | All games, favorites, recent, media, Playing, Finished and Someday, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders, pages and menus grow out of what was pressed and shrink back into it. Neighbors slide past while the title and buttons stand still. Two pages never show through each other |
 | Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has nine places and the actions for the page |
 | Browser | Open | Opens your own browser from the bar |

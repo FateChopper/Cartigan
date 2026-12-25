@@ -100,6 +100,7 @@ impl Preview {
     /// Makes up four weeks of play time, so that the activity log has something to show.
     pub fn play_history(&mut self) {
         let today = self.app.status.day;
+        self.app.kept = Some(today - 3);
         let ids: Vec<String> = self.app.games().iter().map(|game| game.id.clone()).collect();
         if !self.app.prefs.play_seconds.is_empty() || ids.is_empty() {
             return;
