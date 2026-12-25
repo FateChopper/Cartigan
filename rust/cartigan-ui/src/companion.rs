@@ -131,6 +131,9 @@ impl App {
         if self.dim(now) < 1.0 {
             // The celebration comes straight out of the dark, and the panel lights up behind it.
             let came = self.companion.party.as_ref().map_or(1.0, |(_, at)| (now - at) as f32 / 1.2);
+            if self.prefs.reduced_motion {
+                return 0.0;
+            }
             return self.companion.dark * (1.0 - ease_in_out(came.clamp(0.0, 1.0)));
         }
         let time = (now - self.last_input - self.dim_after()) / SETTLES;

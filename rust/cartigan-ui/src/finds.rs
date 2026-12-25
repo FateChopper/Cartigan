@@ -1258,8 +1258,10 @@ impl App {
             self.take_answer(id, task, answer, now);
         }
         self.pump(now);
-        // A search can take minutes, and the device may turn off before its end.
-        if self.scraper.running && !(0.0..SAVES).contains(&(now - self.scraper.saved)) {
+        // A search can take minutes, and the device may turn off before its end. Behind another app
+        // only the last few answers still come, and Android may close Cartigan right after them.
+        let due = !(0.0..SAVES).contains(&(now - self.scraper.saved));
+        if self.scraper.running && (due || self.absent()) {
             self.save_finds(now);
         }
         let share = self.scraper.share();

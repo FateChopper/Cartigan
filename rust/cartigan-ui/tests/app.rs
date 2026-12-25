@@ -2003,6 +2003,11 @@ fn a_running_search_is_saved_now_and_then() {
         if now > 21.0 {
             app.behind();
             assert_eq!(saves(&app.take_effects()), 1);
+            // The answers that were still on their way are kept too.
+            let (id, url, reading) = open.pop_front().expect("one is still on its way");
+            let (status, body) = server(&url);
+            app.fetched(id, reading.read(status, &body), now + 0.1);
+            assert_eq!(saves(&app.take_effects()), 1);
             break;
         }
         let (id, url, reading) = open.pop_front().expect("it still runs");

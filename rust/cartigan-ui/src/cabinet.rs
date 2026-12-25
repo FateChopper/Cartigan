@@ -230,6 +230,7 @@ impl App {
             if matches!(self.spot, Spot::Again) {
                 self.spot = self.first_trophy();
             }
+            self.cabinet.chosen = Some(self.spot);
         }
         self.want_badges(now);
         self.animate(now, 0.9);
@@ -386,11 +387,12 @@ impl App {
             self.cabinet.round += 1;
             self.cabinet.state = State::Unknown;
         }
-        self.cabinet.turn(now);
         let place = self.trophies.games.iter().position(|progress| progress.id == game);
         self.spot = place.map_or(Spot::Again, Spot::Trophies);
         self.cabinet.top = 0;
         self.follow_badge(now);
+        self.cabinet.turn(now);
+        self.cabinet.chosen = Some(self.spot);
         self.want_badges(now);
         self.animate(now, 0.9);
         true
