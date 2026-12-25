@@ -23,9 +23,7 @@ use crate::notices::Notices;
 use crate::paint::ART_CELL;
 use crate::passage::{Page as PageKind, Place, Way};
 use crate::power::Power;
-use crate::prefs::{
-    Arrange, Face, Motion, Prefs, Progress, Quality, Ritual, Session, Sort, VOLUMES,
-};
+use crate::prefs::{Arrange, Face, Motion, Prefs, Progress, Ritual, Session, Sort, VOLUMES};
 use crate::profile::MAX_NICKNAME;
 use crate::rooms::{self, Draft, Music, SWATCHES, Spot};
 use crate::scene::Wallpaper;
@@ -211,6 +209,8 @@ pub enum Access {
     Keys,
     /// Brightness and the time until the screens turn off.
     Change,
+    /// The volume of the lower screen.
+    Below,
 }
 
 /// Things that Android does for the strip of the AYN button.
@@ -576,7 +576,6 @@ pub(crate) struct Folder {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    Quality,
     Wear,
     Theme,
     Wallpaper,
@@ -653,6 +652,7 @@ pub enum Row {
     /// What Android lets Cartigan do, and what is on that page.
     Access,
     MayChange,
+    Below,
     MayRead,
     /// The keyboard in other apps.
     Keys,
@@ -975,16 +975,11 @@ pub struct App {
     pub(crate) pressed: f64,
     /// Frames per second and missed refreshes of each screen.
     pub rates: [(u32, u32); 2],
-    /// How long the best quality takes: when the last picture of a movement was drawn on each
-    /// screen, how many there were, and their seconds together.
-    strain: [(Option<f64>, u32, f64); 2],
     pub(crate) tray: Tray,
     /// Every disc of the games that have more than one file.
     discs: Discs,
     /// Entries that went into another one at the last scan, from Peanuts Native and other discs.
     joined: [Vec<(String, String)>; 3],
-    /// The player knows that it is slow here.
-    warned: bool,
     /// When A went down on a paused game.
     pub(crate) hold: Option<f64>,
     /// When a paused game started to come out.
@@ -1012,10 +1007,8 @@ pub struct App {
     pub(crate) revision: u64,
 }
 
-/// The largest a cover gets: enough for a cartridge that fills a 4K screen.
-const LARGE: (u32, u32) = (1408, 2048);
-/// The same while the screen's own pixels are drawn. It takes a quarter of the memory.
-const LARGE_SMOOTH: (u32, u32) = (704, 1024);
+/// The largest a cover gets: enough for a cartridge that fills the upper screen.
+const LARGE: (u32, u32) = (704, 1024);
 
 impl App {
     pub fn new(prefs: Prefs, fonts: Fonts) -> Self {
@@ -1138,11 +1131,9 @@ impl App {
             explained: (String::new(), f64::MIN),
             pressed: f64::MIN,
             rates: [(0, 0); 2],
-            strain: Default::default(),
             tray: Tray::default(),
             discs: Discs::new(),
             joined: Default::default(),
-            warned: false,
             hold: None,
             eject: None,
             ritual_sound: 0,
@@ -2406,6 +2397,7 @@ impl App {
         self.effects.retain(|effect| !matches!(effect, Effect::Launch { .. }));
         if !self.resuming {
             self.prefs.session = self.replaced.take();
+            self.save();
             self.view = self.page();
             self.show(now);
         }
@@ -3313,7 +3305,6 @@ impl App {
                     Row::Theme,
                     Row::Wallpaper,
                     Row::Waves,
-                    Row::Quality,
                     Row::Motion,
                     Row::Wear,
                     Row::Arrange,
@@ -3455,14 +3446,13 @@ impl App {
             }
             Menu::Power => self.power_rows(),
             Menu::Access => {
-                vec![
-                    Row::HomeApp,
-                    Row::Ayn,
-                    Row::Keys,
-                    Row::MayRead,
-                    Row::MayChange,
-                    Row::DeviceSettings,
-                ]
+                let mut rows =
+                    vec![Row::HomeApp, Row::Ayn, Row::Keys, Row::MayRead, Row::MayChange];
+                if self.power.device.below > 0 {
+                    rows.push(Row::Below);
+                }
+                rows.push(Row::DeviceSettings);
+                rows
             }
             Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
             Menu::Runs => {
@@ -3533,8 +3523,7 @@ impl App {
     fn use_row(&mut self, row: &Row, button: Button, now: f64) {
         let choice = matches!(
             row,
-            Row::Quality
-                | Row::Wear
+            Row::Wear
                 | Row::Theme
                 | Row::Wallpaper
                 | Row::Waves
@@ -3585,7 +3574,6 @@ impl App {
             names => names,
         };
         let (label, value): (&str, String) = match row {
-            Row::Quality => ("Picture quality", self.prefs.quality.label().into()),
             Row::Wear => ("Wrap and wear on games", on(self.prefs.wear)),
             Row::Theme => ("Theme", self.prefs.theme.label().into()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
@@ -3685,6 +3673,7 @@ impl App {
             | Row::BatterySaver
             | Row::Access
             | Row::MayChange
+            | Row::Below
             | Row::MayRead
             | Row::Keys
             | Row::Report => self.power_text(row),
@@ -3797,10 +3786,6 @@ impl App {
         let key = self.folder_key();
         let prefs = &mut self.prefs;
         match row {
-            Row::Quality => {
-                prefs.quality = next_of(&Quality::ALL, prefs.quality, forward);
-                self.art.drop_large();
-            }
             Row::Wear => prefs.wear = !prefs.wear,
             Row::Theme => {
                 let at = ThemeName::ALL.iter().position(|t| *t == prefs.theme).unwrap_or(0);
@@ -3955,6 +3940,7 @@ impl App {
             | Row::BatterySaver
             | Row::Access
             | Row::MayChange
+            | Row::Below
             | Row::MayRead
             | Row::Keys
             | Row::Report => return,
@@ -5102,66 +5088,12 @@ impl App {
 
     // Pictures ----------------------------------------------------------------------------------
 
-    /// The size of the pictures for the upper screen.
-    fn large(&self) -> (u32, u32) {
-        match self.prefs.quality {
-            Quality::Best => LARGE,
-            Quality::Smooth => LARGE_SMOOTH,
-        }
-    }
-
-    /// A picture was drawn at `now`, and the next one follows at once if `moving`. Says it once
-    /// if the best quality is too slow for smooth movement here.
-    pub fn drawn(&mut self, screen: Screen, now: f64, moving: bool) {
-        /// Seconds of movement to look at, and pictures per second that are enough.
-        const LOOK: f64 = 4.0;
-        const ENOUGH: f64 = 50.0;
-        /// After this long, Cartigan was away and not slow.
-        const PAUSE: f64 = 2.0;
-        let strain = &mut self.strain[screen as usize];
-        if self.prefs.quality != Quality::Best || self.warned {
-            return *strain = Default::default();
-        }
-        if let Some(last) = strain.0.replace(now).filter(|last| now - last < PAUSE) {
-            strain.1 += 1;
-            strain.2 += (now - last).max(0.0);
-        }
-        if !moving {
-            strain.0 = None;
-        }
-        let (_, count, seconds) = *strain;
-        if seconds < LOOK {
-            return;
-        }
-        *strain = Default::default();
-        let rate = f64::from(count) / seconds;
-        if rate < ENOUGH {
-            self.warned = true;
-            let rate = rate.round().max(1.0);
-            let text = format!(
-                "Best draws {rate} pictures a second here. Smooth is in Settings, Picture quality."
-            );
-            self.say(text, now);
-        }
-    }
-
-    /// The light of the best quality doesn't work on this device.
-    pub fn best_failed(&mut self, now: f64) {
-        if self.prefs.quality == Quality::Best {
-            self.prefs.quality = Quality::Smooth;
-            self.art.drop_large();
-            self.save();
-            self.say("This device can't draw the best quality, so it is on Smooth again.", now);
-        }
-    }
-
     pub(crate) fn cover(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
-        let most = self.large();
         let own = self.cover_uri(index);
         let game = &self.games[index];
         let key = if large { format!("large:{}", game.id) } else { format!("small:{}", game.id) };
         self.art.get(&key, || {
-            let max = if large { most } else { ART_CELL };
+            let max = if large { LARGE } else { ART_CELL };
             let printed = Source::Label {
                 title: self.names[index].clone(),
                 system: game.system.clone(),
@@ -5179,7 +5111,6 @@ impl App {
         let own = self.cover_uri(index);
         let game = &self.games[index];
         let on_disc = die(&game.system).is_disc();
-        let most = self.large();
         let scan = match (&game.media_image, &own) {
             // Cartridges have a label, and a photo of a whole cartridge doesn't belong on it.
             (Some(scan), own) if on_disc || own.is_none() => Some(scan.clone()),
@@ -5190,8 +5121,8 @@ impl App {
         let key = format!("{}:label:{}", if large { "large" } else { "small" }, game.id);
         self.art.get(&key, || {
             let max = match (large, on_disc) {
-                (true, true) => (most.0, most.0),
-                (true, false) => most,
+                (true, true) => (LARGE.0, LARGE.0),
+                (true, false) => LARGE,
                 (false, _) => ART_CELL,
             };
             let printed = Source::Label {
@@ -5217,7 +5148,6 @@ impl App {
     }
 
     pub(crate) fn back_cover(&mut self, index: usize) -> Option<Arc<Image>> {
-        let most = self.large();
         let game = &self.games[index];
         self.art.get(&format!("large:back:{}", game.id), || {
             let printed = Source::Back {
@@ -5225,7 +5155,7 @@ impl App {
                 text: game.description.clone().unwrap_or_default(),
             };
             match &game.back_cover {
-                Some(uri) => (Source::Uri(uri.clone()), Some(printed), most),
+                Some(uri) => (Source::Uri(uri.clone()), Some(printed), LARGE),
                 None => (printed, None, (1056, 1408)),
             }
         })

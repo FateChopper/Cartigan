@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use cartigan_core::scan::{Document, ScanError, scan};
 use cartigan_core::systems;
-use cartigan_gl::{BEST, Renderer};
+use cartigan_gl::Renderer;
 use cartigan_ui::app::{Access, Any, LibraryState, Status, System, View};
 use cartigan_ui::art::{Image, Request, Source, printed};
 use cartigan_ui::audio::numbered;
@@ -28,13 +28,14 @@ use serde_json::json;
 
 use crate::files::Files;
 use crate::tree::{Provider, Tree, Trees, file_path};
-use crate::trial::Trial;
 
 /// One per screen, used only on that screen's drawing thread.
 struct Side {
     painter: Painter,
     pace: Pace,
     renderer: Option<Renderer>,
+    /// The latest view for this screen. An older one that still draws has another context.
+    view: jint,
 }
 
 struct Core {
@@ -48,8 +49,6 @@ struct Core {
     player: Mutex<Player>,
     /// Goes up with every scan, so an older scan stops.
     scan: AtomicU64,
-    /// Whether the graphics driver survives the light.
-    trial: Mutex<Trial>,
 }
 
 /// The number of this version, from `build.sh`.
@@ -139,11 +138,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                     painter: Painter::new(fonts.clone()),
                     pace: Pace::new(120.0),
                     renderer: None,
+                    view: 0,
                 })
             };
-            let trial = Mutex::new(Trial::new(files.light().as_deref(), VERSION));
             Core {
-                trial,
                 app: Mutex::new(app),
                 sides: [side(), side()],
                 fonts: fonts.clone(),
@@ -182,10 +180,15 @@ extern "system" fn Java_dev_thor_cartigan_Native_surfaceCreated(
     mut env: JNIEnv,
     _: JClass,
     index: jint,
+    view: jint,
 ) -> jstring {
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
         let mut side = lock(&core.sides[screen(index) as usize]);
+        if view < side.view {
+            return std::ptr::null_mut();
+        }
+        side.view = view;
         side.painter.reset_textures();
         // SAFETY: GLSurfaceView makes its context current on this thread before calling, and all
         // later drawing for this screen happens on the same thread.
@@ -212,13 +215,19 @@ extern "system" fn Java_dev_thor_cartigan_Native_surfaceChanged(
     _: JNIEnv,
     _: JClass,
     index: jint,
+    view: jint,
     width: jint,
     height: jint,
     hertz: jfloat,
 ) {
     guard((), || {
         if let Some(core) = CORE.get() {
-            lock(&core.sides[screen(index) as usize]).pace = Pace::new(hertz.into());
+            let mut side = lock(&core.sides[screen(index) as usize]);
+            if side.view != view {
+                return;
+            }
+            side.pace = Pace::new(hertz.into());
+            drop(side);
             lock(&core.app).resize(screen(index), width as f32, height as f32);
         }
     })
@@ -230,13 +239,17 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
     _: JNIEnv,
     _: JClass,
     index: jint,
+    view: jint,
     now: jdouble,
 ) -> jdouble {
     guard(-1.0, || {
         let Some(core) = CORE.get() else { return -1.0 };
         let screen = screen(index);
         let mut side = lock(&core.sides[screen as usize]);
-        let Side { painter, pace, renderer: Some(renderer) } = &mut *side else { return -1.0 };
+        if side.view != view {
+            return -1.0;
+        }
+        let Side { painter, pace, renderer: Some(renderer), .. } = &mut *side else { return -1.0 };
         // The shared state is free again before the slower work on the graphics driver.
         let (next, playing) = {
             let time = pace.frame(now);
@@ -245,33 +258,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.tick(now);
             app.draw(screen, painter, time);
             let next = app.next_frame(screen, now);
-            app.drawn(screen, now, next.is_some_and(|time| time <= now));
             (next, app.view() == View::Playing)
         };
-        let trial = lock(&core.trial).most();
-        if let Some(most) = trial {
-            renderer.limit(most);
-            if painter.best && most < BEST {
-                lock(&core.app).best_failed(now);
-            }
-        }
-        if let Some(level) = renderer.untried(painter.best)
-            && let Some(note) = lock(&core.trial).begin(level, VERSION)
-        {
-            // Without it a crash only comes back, like it would have before.
-            let _ = core.files.save_light(Some(&note));
-        }
-        if renderer.draw(painter, 0, 0).is_err() {
+        if let Err(problem) = renderer.draw(painter, 0, 0) {
+            log(&problem);
             return -1.0;
         }
-        if lock(&core.trial).done() {
-            let _ = core.files.save_light(None);
-        }
-        if let Some((best, problem)) = renderer.take_problem() {
+        if let Some(problem) = renderer.take_problem() {
             log(&problem);
-            if best {
-                lock(&core.app).best_failed(now);
-            }
         }
         if playing {
             renderer.rest();
@@ -279,7 +273,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         if painter.take_spoiled() {
             return 0.0;
         }
-        next.map_or(-1.0, |time| (time - now).max(0.0))
+        let next = next.map_or(-1.0, |time| (time - now).max(0.0));
+        // Enough frames follow for what is sent again.
+        if renderer.unsettled() && !(0.0..0.03).contains(&next) { 0.03 } else { next }
     })
 }
 
@@ -287,12 +283,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_revision(_: JNIEnv, _: JClass) -> jni::sys::jlong {
     guard(0, || CORE.get().map_or(0, |core| lock(&core.app).revision() as jni::sys::jlong))
-}
-
-/// Pixels that are drawn for each one on the screen, across and down.
-#[unsafe(no_mangle)]
-extern "system" fn Java_dev_thor_cartigan_Native_fineness(_: JNIEnv, _: JClass) -> jint {
-    guard(1, || CORE.get().map_or(1, |core| lock(&core.app).prefs.quality.fineness().cast_signed()))
 }
 
 // Input -----------------------------------------------------------------------------------------
@@ -654,6 +644,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     Access::Ayn => "ayn",
                     Access::Keys => "keys",
                     Access::Change => "change",
+                    Access::Below => "below",
                 };
                 json!({"do": "allow", "what": what})
             }

@@ -8,7 +8,7 @@ use crate::geometry::Rect;
 use crate::hub::Own;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
-use crate::prefs::{Arrange, Face, Quality};
+use crate::prefs::{Arrange, Face};
 use crate::rooms::Spot;
 use crate::scene::Wallpaper;
 use crate::sheets::Desk;
@@ -156,7 +156,6 @@ impl App {
     /// What there is to choose from in a row.
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
-            Row::Quality => Quality::ALL.iter().map(|quality| quality.label().into()).collect(),
             Row::Theme => ThemeName::ALL.iter().map(|theme| theme.label().into()).collect(),
             Row::Wallpaper => Wallpaper::ALL.iter().map(|paper| paper.label().into()).collect(),
             Row::Letters => Letters::ALL.iter().map(|letters| letters.label().into()).collect(),
@@ -184,13 +183,6 @@ impl App {
 
     fn about(&self, row: &Row) -> Card {
         let (icon, color, text): (&'static Skin, u32, &str) = match row {
-            Row::Quality => (
-                &data::LINE_IMAGE,
-                GREEN,
-                "Best draws four pixels for each one on the screen and follows light with many \
-                 rays. It is made for the fastest chips, today's and later ones. Smooth is for a \
-                 steady 120 Hz.",
-            ),
             Row::Wear => (
                 &data::LINE_FOLDER,
                 ORANGE,
@@ -476,7 +468,7 @@ impl App {
                 "Time left, brightness of each screen, when they turn off, and what each game \
                  takes from the battery.",
             ),
-            Row::Light if self.may_light() => (
+            Row::Light if self.power.device.may_change => (
                 &data::LINE_SUN,
                 ORANGE,
                 "Left and right change it. It turns automatic brightness off and stays after you \
@@ -494,10 +486,16 @@ impl App {
                 "Lets Cartigan set Android's brightness and the time until the screens turn off. \
                  Android opens a page with a switch for it.",
             ),
+            Row::Below => (
+                &data::LINE_MUSIC,
+                BLUE,
+                "The Thor has a volume of its own for the lower screen. A small helper keeps it the \
+                 same as the upper one. It is part of Cartigan, and Android asks before it installs.",
+            ),
             Row::SameLight => (
                 &data::LINE_SUN,
                 ORANGE,
-                "One brightness for both screens, also when you move Android's own slider. Automatic \
+                "One brightness and one volume for both screens, also when you move Android's own. Automatic \
                  brightness stays in charge while it is on. With \
                  the AYN button on, this counts in every app and game.",
             ),

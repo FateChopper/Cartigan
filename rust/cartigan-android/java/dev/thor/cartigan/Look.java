@@ -56,7 +56,7 @@ final class Look {
         boolean black = theme.equals("Amoled");
         panel = bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47;
         row = bright ? 0xfff4fbfb : black ? 0xff33383e : 0xff1f3753;
-        ink = bright ? 0xff1c413e : 0xfff6ffff;
+        ink = bright ? 0xff1c413e : black ? 0xfff6f9fb : 0xfff6ffff;
         muted = bright ? 0xff50736e : black ? 0xffbec7cb : 0xffbcd4ef;
         accent = bright ? 0xff006c62 : black ? 0xffa9e6de : 0xff62f6dc;
         onAccent = bright ? Color.WHITE : Color.BLACK;

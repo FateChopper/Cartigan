@@ -15,7 +15,7 @@ import android.view.KeyEvent;
 final class Levels {
     private static final int[] STREAMS = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM};
     /** Android sends this for every change, but has no public name for it. */
-    private static final String CHANGED = "android.media.VOLUME_CHANGED_ACTION";
+    static final String CHANGED = "android.media.VOLUME_CHANGED_ACTION";
     private final Context context;
     private final AudioManager audio;
     private final Runnable settled;
@@ -57,6 +57,7 @@ final class Levels {
         }
         Native.levels(now, min, max, output(), Native.now());
         settled.run();
+        Below.follow(context);
     }
 
     /** Headphones win over the speakers, as they do in Android. */

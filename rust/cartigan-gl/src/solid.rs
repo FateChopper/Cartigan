@@ -1,10 +1,4 @@
 //! The meshes of solid parts, and the light on them.
-//!
-//! The light is ray traced in the shader: every point of an object sends rays out that meet the
-//! other parts of the object, with the pictures on them, or the light of the page around it. There
-//! are a dozen parts at most, and each has an exact formula, so no other hardware is needed.
-
-use cartigan_ui::paint::BLOCKS;
 
 /// A corner of a mesh. The shader puts it in place, so every size shares the same mesh.
 #[repr(C)]
@@ -144,7 +138,6 @@ layout(location=9) in vec4 a_color;
 layout(location=10) in vec4 a_order;
 layout(location=11) in vec4 a_look;
 uniform vec2 u_size;
-out vec3 v_at;
 out vec3 v_normal;
 out vec3 v_eye;
 // Place on the front, from its middle.
@@ -178,7 +171,6 @@ void main() {
     v_x = normalize(vec3(a_row0.x, a_row1.x, a_row2.x));
     v_y = normalize(vec3(a_row0.y, a_row1.y, a_row2.y));
     v_normal = vec3(dot(a_row0.xyz, normal), dot(a_row1.xyz, normal), dot(a_row2.xyz, normal));
-    v_at = p;
     v_color = a_color;
     v_form = a_form;
     v_size = a_size;
@@ -197,15 +189,10 @@ void main() {
     gl_Position.z = a_order.x * gl_Position.w - a_order.y * (near + a_order.w * gl_Position.w);
 }";
 
-/// The light that reaches a point. `RAYS` are sent for each kind of light.
+/// The light on a surface: from the whole page, and from two windows.
 pub const LIGHT: &str = r"
-uniform highp vec4 u_blocks[ALL];
-uniform int u_count;
-// Some drivers also read for pixels that skip a branch, with whatever is in the index.
-const int LAST = COUNT - 1;
 // From above, from below, the window, and the lamp beside it.
 uniform highp vec3 u_studio[4];
-const highp float TAU = 6.2831853;
 // A wide window above on the left, and a narrow one on the right.
 const highp vec3 LAMP = vec3(-0.40, -0.66, 0.636);
 const highp vec3 LAMP_X = vec3(0.846, 0.0, 0.532);
@@ -246,164 +233,8 @@ highp float key(highp vec3 n) {
     return max(d, 0.0) * 0.78;
 }
 
-struct Hit { highp float t; int block; highp vec3 at; highp vec3 normal; };
-
-highp float solid(highp vec3 p, highp vec4 size, highp float roll) {
-    highp vec2 q = abs(p.xy - size.xy * 0.5) - size.xy * 0.5 + size.w;
-    highp float side = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - size.w;
-    highp vec2 e = vec2(side, abs(p.z + size.z * 0.5) - size.z * 0.5) + roll;
-    return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - roll;
-}
-#if LEVEL > 0
-// The nearest block that a ray meets, other than the one it comes from. A `sharp` ray follows the
-// round edges.
-Hit trace(highp vec3 from, highp vec3 way, int own, bool sharp) {
-    Hit best = Hit(1.0e6, -1, vec3(0.0), vec3(0.0));
-    for (int i = 0; i < u_count; i++) {
-        if (i == own) continue;
-        int b = clamp(i, 0, LAST) * 10;
-        if (u_blocks[b + 9].y < 0.5) continue;
-        highp vec4 size = u_blocks[b + 3];
-        highp vec3 o = vec3(dot(u_blocks[b], vec4(from, 1.0)), dot(u_blocks[b + 1], vec4(from, 1.0)),
-                            dot(u_blocks[b + 2], vec4(from, 1.0)));
-        highp vec3 d = vec3(dot(u_blocks[b].xyz, way), dot(u_blocks[b + 1].xyz, way),
-                            dot(u_blocks[b + 2].xyz, way));
-        d = mix(d, vec3(1.0e-5), lessThan(abs(d), vec3(1.0e-5)));
-        bool disc = size.z < 0.0;
-        size.z = abs(size.z);
-        highp vec3 half_ = size.xyz * 0.5;
-        highp vec3 middle = vec3(half_.xy, -half_.z);
-        highp vec3 inv = 1.0 / d;
-        highp vec3 n = inv * (o - middle);
-        highp vec3 k = abs(inv) * half_;
-        highp vec3 near = -n - k, far = -n + k;
-        highp float t = max(max(near.x, near.y), near.z), end = min(min(far.x, far.y), far.z);
-        if (t > end || end < 0.0 || t > best.t) continue;
-        t = max(t, 0.0);
-        highp vec3 p = o + d * t;
-        highp vec3 face = step(near.yzx, near.xyz) * step(near.zxy, near.xyz) * -sign(d);
-        highp float roll = u_blocks[b + 4].w;
-        if (sharp) {
-            highp float long_ = length(d);
-            bool met = false;
-            for (int s = 0; s < 28; s++) {
-                highp float gap = solid(o + d * t, size, roll);
-                if (gap < 0.05) { met = true; break; }
-                t += gap / long_;
-                if (t > end) break;
-            }
-            if (!met || t > best.t) continue;
-            p = o + d * t;
-            const highp vec2 E = vec2(0.05, -0.05);
-            face = normalize(E.xyy * solid(p + E.xyy, size, roll) + E.yyx * solid(p + E.yyx, size, roll)
-                           + E.yxy * solid(p + E.yxy, size, roll) + E.xxx * solid(p + E.xxx, size, roll));
-        } else {
-            // Past the round corner?
-            highp vec2 q = abs(p.xy - half_.xy) - half_.xy + size.w;
-            if (min(q.x, q.y) > 0.0 && dot(q, q) > size.w * size.w) continue;
-        }
-        if (disc && length(p.xy - half_.xy) < 0.125 * half_.x) continue;
-        best = Hit(t, i, p, face);
-    }
-    return best;
-}
-bool within(highp vec2 p, highp vec4 area) {
-    return p.x > area.x && p.y > area.y && p.x < area.z && p.y < area.w;
-}
-// The color of a block where a ray met it, with the light that falls on it there.
-highp vec3 glow(Hit hit, highp float lod) {
-    int b = clamp(hit.block, 0, LAST) * 10;
-    highp vec3 c = u_blocks[b + 4].rgb;
-    if (hit.normal.z > 0.5) {
-        highp vec4 print = u_blocks[b + 7];
-        if (within(hit.at.xy, u_blocks[b + 5])) c = u_blocks[b + 6].rgb;
-        if (within(hit.at.xy, print)) {
-            highp vec4 uv = u_blocks[b + 8];
-            highp vec2 t = (hit.at.xy - print.xy) / (print.zw - print.xy);
-            vec4 seen = peek(int(u_blocks[b + 9].x + 0.5), mix(uv.xy, uv.zw, t), lod);
-            c = mix(c, seen.rgb, seen.a);
-        }
-    }
-    highp vec3 n = u_blocks[b].xyz * hit.normal.x + u_blocks[b + 1].xyz * hit.normal.y
-                 + u_blocks[b + 2].xyz * hit.normal.z;
-    n = normalize(n);
-    return c * c * (ambient(n) + u_studio[2] * key(n));
-}
-#endif
-highp float chance(highp vec2 at) {
-    return fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
-}
-void frame(highp vec3 n, out highp vec3 a, out highp vec3 b) {
-    highp float s = n.z >= 0.0 ? 1.0 : -1.0;
-    highp float k = -1.0 / (s + n.z), m = n.x * n.y * k;
-    a = vec3(1.0 + s * n.x * n.x * k, s * m, -s * n.x);
-    b = vec3(m, s + n.y * n.y * k, -n.y);
-}
-// All light that falls on a point: from the page, from the lamp past everything in its way, and
-// what the other blocks throw back in their own colors.
-highp vec3 daylight(highp vec3 p, highp vec3 n, int own) {
-    highp vec3 open = ambient(n);
-    highp float lamp = key(n);
-#if LEVEL == 1
-    // The same light, estimated once per block: how close it is above this point, and how far from
-    // its outline the way to the lamp passes through it.
-    for (int i = 0; i < u_count; i++) {
-        int b = clamp(i, 0, LAST) * 10;
-        if (i == own || u_blocks[b + 9].y < 0.5) continue;
-        highp vec4 size = u_blocks[b + 3];
-        size.z = abs(size.z);
-        highp mat4x3 to = transpose(mat3x4(u_blocks[b], u_blocks[b + 1], u_blocks[b + 2]));
-        highp float unit = 1.0 / max(length(u_blocks[b].xyz), 0.0001);
-        highp vec3 o = to * vec4(p, 1.0), l = mat3(to) * LAMP;
-        // Nothing is in the way of a point that lies in front of the whole block.
-        if (o.z * unit > 10.0 && l.z > 0.0) continue;
-        highp float near = solid(o + mat3(to) * n * 12.0, size, u_blocks[b + 4].w) * unit / 12.0;
-        near = 0.14 + 0.86 * clamp(near, 0.0, 1.0);
-        highp vec3 c = u_blocks[b + 4].rgb;
-        open = open * near + open * c * c * (1.0 - near) * 0.4;
-        highp float t = -(o.z + size.z * 0.5) / (abs(l.z) < 0.001 ? 0.001 : l.z);
-        if (t < 2.0) continue;
-        highp vec2 q = abs(o.xy + l.xy * t - size.xy * 0.5) - size.xy * 0.5 + size.w;
-        highp float side = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - size.w;
-        highp float free = smoothstep(-0.32, 0.32, side * unit / t);
-        lamp *= mix(free, 1.0, smoothstep(90.0, 190.0, t));
-    }
-#elif LEVEL == 2
-    if (u_count > 1 || (u_count == 1 && own != 0)) {
-        highp vec3 back = vec3(0.0);
-        highp float free = 0.0, seen = 0.0;
-        highp vec3 a, b;
-        frame(n, a, b);
-        highp float turn = chance(gl_FragCoord.xy);
-        for (int i = 0; i < RAYS; i++) {
-            highp float s = (float(i) + 0.5) / float(RAYS);
-            highp float angle = TAU * fract(float(i) * 0.61803399 + turn);
-            highp float r = sqrt(s);
-            highp vec3 d = (a * cos(angle) + b * sin(angle)) * r + n * sqrt(1.0 - s);
-            Hit hit = trace(p, d, own, false);
-            if (hit.block < 0) free += 1.0;
-            else back += glow(hit, 5.0);
-            // Anywhere in the window.
-            highp vec2 q = vec2(fract(s + turn), fract(float(i) * 0.61803399 + turn * 7.0)) - 0.5;
-            d = LAMP + LAMP_X * q.x * 0.92 + LAMP_Y * q.y * 0.6;
-            if (trace(p, d, own, false).block < 0) seen += 1.0;
-        }
-        const highp float ONE = 1.0 / float(RAYS);
-        open = open * free * ONE + back * ONE * 0.62;
-        lamp *= seen * ONE;
-    }
-#endif
-    return open + u_studio[2] * lamp;
-}
-// What a glossy surface shows.
-highp vec3 mirror(highp vec3 p, highp vec3 d, int own, highp float rough) {
-#if LEVEL == 2
-    if (u_count > 0) {
-        Hit hit = trace(p, d, own, true);
-        if (hit.block >= 0) return glow(hit, 1.0);
-    }
-#endif
-    return around(d, rough);
+highp vec3 daylight(highp vec3 n) {
+    return ambient(n) + u_studio[2] * key(n);
 }
 highp float fresnel(highp float cosine) {
     highp float m = clamp(1.0 - cosine, 0.0, 1.0);
@@ -420,7 +251,6 @@ highp vec3 film(highp vec3 c) {
 pub const FRAGMENT: &str = r"#version 300 es
 precision highp float;
 precision highp int;
-in vec3 v_at;
 in vec3 v_normal;
 in vec3 v_eye;
 in vec3 v_own;
@@ -431,12 +261,8 @@ flat in vec3 v_x;
 flat in vec3 v_y;
 flat in vec4 v_look;
 out vec4 color;
-SAMPLERS
-vec4 peek(int layer, vec2 uv, float lod) {
-    PEEK
-    return vec4(0.0);
-}
 LIGHT
+const highp float TAU = 6.2831853;
 vec3 dice(vec2 cell) {
     vec3 p = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
     p += dot(p, p.yxz + 33.33);
@@ -495,28 +321,8 @@ void main() {
         float sheen = mix(0.34, 0.1, smoothstep(-1.0, 1.0, v_own.y / v_size.x));
         float a = 0.7 * sheen + 0.55 * line + 0.5 * ring;
         vec3 c = v_color.rgb * v_color.rgb * a;
-        // Nothing but the object darkens it.
-        float open = 1.0;
-        float close = 1.0 - smoothstep(0.0, 0.8, r);
-        open -= v_form.y * close;
-        float edge = smoothstep(1.0, 0.72, r);
-#if LEVEL > 0
-        if (u_count > 0) {
-            vec3 full = ambient(n) + u_studio[2] * key(n);
-            vec3 light = daylight(v_at, n, -1);
-            open = clamp(dot(light, vec3(0.333)) / dot(full, vec3(0.333)), 0.0, 1.0);
-            open = mix(1.0, open, 0.9 * smoothstep(1.0, 0.55, r));
-            vec3 d = reflect(-v, n);
-            Hit hit = trace(v_at, d, -1, true);
-            if (hit.block >= 0) {
-                // Closer things are clearer.
-                float clear = edge * exp(-hit.t / 70.0) * 0.72;
-                c = mix(c, glow(hit, 1.0), clear);
-                a = mix(a, 1.0, clear);
-            }
-        }
-#endif
-        float shade = (1.0 - open) * 0.62;
+        // Dark under what stands on it.
+        float shade = v_form.y * (1.0 - smoothstep(0.0, 0.8, r)) * 0.62;
         c *= 1.0 - shade;
         a = 1.0 - (1.0 - a) * (1.0 - shade);
         a = clamp(a, 0.0, 1.0) * inside * v_color.a;
@@ -533,13 +339,13 @@ void main() {
             if (!front) discard;
             bool print = r > 0.335 && r < 0.965;
             vec3 c = tracks(n, v, 0.13, print ? 0.25 : 0.9) * (print ? 0.2 : 0.75);
-            c += fresnel(facing) * mirror(v_at, d, 0, 0.06) * 0.8;
+            c += fresnel(facing) * around(d, 0.06) * 0.8;
             c *= smoothstep(0.125, 0.14, r);
             color = vec4(sqrt(min(c, vec3(1.0))) * 0.0 + min(c, vec3(1.0)) * v_color.a, 0.0);
             return;
         }
-        vec3 light = daylight(v_at, n, 0);
-        vec3 seen = mirror(v_at, d, 0, 0.2);
+        vec3 light = daylight(n);
+        vec3 seen = around(d, 0.2);
         // Silver, that shows the page around it.
         vec3 silver = 0.5 * light + 0.45 * seen;
         float solid_ = 1.0;
@@ -560,7 +366,6 @@ void main() {
         color = vec4(film(c) * a, a);
         return;
     }
-    int own = int(floor(v_form.w + 0.5));
     vec2 place = v_own.xy;
     float matter = v_look.x;
     if (matter == 3.0) {
@@ -589,7 +394,7 @@ void main() {
         float scratch = smoothstep(0.93, 1.0, cloud(vec2(place.x * 2.4 + place.y * 1.9, (place.x - place.y) * 0.03)));
         gloss *= 1.0 - 0.6 * max(rubbed, scratch * wear);
     }
-    vec3 light = daylight(v_at, n, own);
+    vec3 light = daylight(n);
     vec3 c = base * light;
     // Light enters soft plastic and leaves it a little further on, in a richer color.
     float turn = smoothstep(0.55, 0.0, dot(n, LAMP)) * smoothstep(-0.9, -0.1, dot(n, LAMP));
@@ -610,13 +415,13 @@ void main() {
         }
     }
     float f = fresnel(facing) * gloss;
-    c = c * (1.0 - f) + f * mirror(v_at, d, own, 0.1 + 0.3 * wear) + gloss * 0.02 * around(d, 0.8);
+    c = c * (1.0 - f) + f * around(d, 0.1 + 0.3 * wear) + gloss * 0.02 * around(d, 0.8);
     float thick = 1.0;
     if (matter == 1.0) {
         // Clear plastic: what is behind it shows, and light gathers at the edges.
         float edge = pow(1.0 - facing, 1.6);
         vec3 through = around(refract(-v, n, 0.67), 0.5);
-        c = base * (0.22 * light + 0.5 * through) + f * mirror(v_at, d, own, 0.04)
+        c = base * (0.22 * light + 0.5 * through) + f * around(d, 0.04)
           + base * edge * 0.5 * u_studio[0];
         thick = mix(0.34, 0.9, edge);
     }
@@ -624,11 +429,3 @@ void main() {
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
     color = vec4((film(c) + noise / 255.0) * a, a);
 }";
-
-/// Fills in what depends on the quality.
-pub fn light(rays: u32) -> String {
-    LIGHT
-        .replace("RAYS", &rays.to_string())
-        .replace("ALL", &(BLOCKS * 10).to_string())
-        .replace("COUNT", &BLOCKS.to_string())
-}

@@ -83,7 +83,7 @@ pub struct Quad {
     /// Layer, distance to the outline or -1 to fill the shape with the color, corner radius and
     /// opacity.
     pub info: [f32; 4],
-    /// Width and height, the radius of a hole in the middle, and the block that it lies on.
+    /// Width and height, the radius of a hole in the middle, and nothing.
     pub size: [f32; 4],
     /// The direction that it faces, and how much it shines. Without any it keeps its own colors.
     pub face: [f32; 4],
@@ -118,72 +118,12 @@ pub const COAT: f32 = 2.0;
 /// The round platform under an object.
 pub const FLOOR: f32 = 3.0;
 
-/// A solid part as rays of light see it.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[repr(C)]
-pub struct Block {
-    /// The first three rows of the matrix from the screen to its corner.
-    pub rows: [[f32; 4]; 3],
-    /// Width, height, depth and corner radius. A disc has a depth below zero.
-    pub size: [f32; 4],
-    /// How far its edges roll comes last.
-    pub color: [f32; 4],
-    /// Left, top, right and bottom of its label, and the color of that. Empty without one.
-    pub label: [f32; 4],
-    pub paper: [f32; 4],
-    /// The same for a picture, with its place in the texture.
-    pub print: [f32; 4],
-    pub uv: [f32; 4],
-    /// The texture of the picture, and how much shows at all.
-    pub info: [f32; 4],
-}
-
-/// Blocks that rays can meet at once.
-pub const BLOCKS: usize = 12;
-
-impl Block {
-    fn new(at: &Mat4, size: [f32; 4], color: [f32; 4], shown: f32) -> Self {
-        let m = &at.0;
-        // Only turned and scaled, so the columns are the rows of the way back.
-        let rows = [0, 4, 8].map(|column| {
-            let [x, y, z] = [m[column], m[column + 1], m[column + 2]];
-            let long = (x * x + y * y + z * z).max(1e-9);
-            let [x, y, z] = [x / long, y / long, z / long];
-            [x, y, z, -(x * m[12] + y * m[13] + z * m[14])]
-        });
-        let none = [0.0; 4];
-        Self {
-            rows,
-            size,
-            color,
-            label: none,
-            paper: none,
-            print: none,
-            uv: none,
-            info: [0.0, shown, 0.0, 0.0],
-        }
-    }
-
-    /// Where a plane on its front is, if it lies there.
-    fn place(&self, at: &Mat4, (w, h): (f32, f32)) -> Option<[f32; 4]> {
-        let m = &at.0;
-        let to = |x: f32, y: f32| {
-            let point = [0, 1, 2].map(|i| m[i] * x + m[i + 4] * y + m[i + 12]);
-            self.rows.map(|r| r[0] * point[0] + r[1] * point[1] + r[2] * point[2] + r[3])
-        };
-        let ([left, top, front], [right, bottom, _]) = (to(0.0, 0.0), to(w, h));
-        (front.abs() < 1.0 && right > left && bottom > top).then_some([left, top, right, bottom])
-    }
-}
-
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Run {
     pub kind: Kind,
     pub from: usize,
     pub to: usize,
-    /// First and last block that light can meet on its way.
-    pub blocks: (usize, usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -327,9 +267,6 @@ pub struct Object {
     pub over: Option<f32>,
     /// How much the next planes shine.
     pub gloss: f32,
-    /// Light travels between its parts. Not worth it for a small one.
-    pub lit: bool,
-    blocks: Vec<Block>,
     /// What follows fades by itself, so everything behind it has to be there already.
     pub late: bool,
     /// Whose turn it is to be drawn, how close they are, and the planes themselves.
@@ -392,7 +329,6 @@ pub struct Frame<'a> {
     pub quads: &'a [Quad],
     pub bodies: &'a [Body],
     pub runs: &'a [Run],
-    pub blocks: &'a [Block],
     pub studio: Studio,
     pub quad_clip: Rect,
     pub figures: &'a [Figure],
@@ -408,7 +344,6 @@ struct Last {
     quads: Vec<Quad>,
     bodies: Vec<Body>,
     runs: Vec<Run>,
-    blocks: Vec<Block>,
     studio: Studio,
     quad_clip: Rect,
     figures: Vec<Figure>,
@@ -434,12 +369,10 @@ pub struct Painter {
     pub bodies: Vec<Body>,
     /// The order in which planes and bodies are drawn.
     pub runs: Vec<Run>,
-    pub blocks: Vec<Block>,
     pub studio: Studio,
-    /// The renderer may take all the time it needs.
-    pub best: bool,
     /// The part of the screen that objects can cover.
     pub quad_clip: Rect,
+    /// Until a renderer takes them, whatever happens to the frame that needed them.
     pub uploads: Vec<Upload>,
     /// Characters in front of everything else.
     pub figures: Vec<Figure>,
@@ -488,9 +421,7 @@ impl Painter {
             quads: Vec::new(),
             bodies: Vec::new(),
             runs: Vec::new(),
-            blocks: Vec::new(),
             studio: Studio::default(),
-            best: false,
             quad_clip: Rect::default(),
             uploads: Vec::new(),
             figures: Vec::new(),
@@ -523,10 +454,8 @@ impl Painter {
         (last.quad_clip, last.studio) = (self.quad_clip, self.studio);
         std::mem::swap(&mut last.bodies, &mut self.bodies);
         std::mem::swap(&mut last.runs, &mut self.runs);
-        std::mem::swap(&mut last.blocks, &mut self.blocks);
         self.bodies.clear();
         self.runs.clear();
-        self.blocks.clear();
         std::mem::swap(&mut last.sprites, &mut self.sprites);
         std::mem::swap(&mut last.quads, &mut self.quads);
         std::mem::swap(&mut last.figures, &mut self.figures);
@@ -538,7 +467,6 @@ impl Painter {
         self.waves = None;
         self.scene = None;
         self.passage = None;
-        self.uploads.clear();
         // A large one is only worth its memory while it shows.
         self.models.retain(|(_, large), (used, _)| !large || *used == frame);
         // A page of the maker shows up to 20 at once. The one before it is quick to go back to.
@@ -561,7 +489,6 @@ impl Painter {
             quads: &self.quads,
             bodies: &self.bodies,
             runs: &self.runs,
-            blocks: &self.blocks,
             studio: self.studio,
             quad_clip: self.quad_clip,
             figures: &self.figures,
@@ -579,7 +506,6 @@ impl Painter {
             quads: &last.quads,
             bodies: &last.bodies,
             runs: &last.runs,
-            blocks: &last.blocks,
             studio: last.studio,
             quad_clip: last.quad_clip,
             figures: &last.figures,
@@ -846,8 +772,6 @@ impl Painter {
             shade: Color::WHITE,
             over: None,
             gloss: 0.0,
-            lit: false,
-            blocks: Vec::new(),
             late: false,
             planes: Vec::new(),
         }
@@ -900,17 +824,6 @@ impl Painter {
                 (layer, uv, color, color, 0.0, radius)
             }
         };
-        if let Some(block) = object.blocks.last_mut()
-            && layer >= LAYER_ART
-            && radius > 0.0
-            && let Some(place) = block.place(at, size)
-        {
-            if layer < LAYER_FILL {
-                (block.print, block.uv, block.info[0]) = (place, uv, layer as f32);
-            } else if block.label == [0.0; 4] {
-                (block.label, block.paper) = (place, tint.0);
-            }
-        }
         let m = &at.0;
         let long = (m[8] * m[8] + m[9] * m[9] + m[10] * m[10]).sqrt().max(1e-6);
         let quad = Quad {
@@ -919,7 +832,7 @@ impl Painter {
             tint: tint.0,
             to: to.0,
             info: [layer as f32, mask, radius, alpha],
-            size: [size.0, size.1, hole, object.blocks.len() as f32 - 1.0],
+            size: [size.0, size.1, hole, 0.0],
             face: [m[8] / long, m[9] / long, m[10] / long, object.gloss],
             eye: object.camera.eye(),
         };
@@ -983,26 +896,17 @@ impl Painter {
         let [x, y, z, own] = rows[2];
         let middle = x * w / 2.0 + y * h / 2.0 - z * depth / 2.0 + own;
         let [r, g, b, a] = color.0;
-        let mut body = Body {
+        let body = Body {
             rows,
             eye: object.camera.eye(),
             size,
-            form: if form[2] == SLAB { [form[0], form[1], form[2], -1.0] } else { form },
+            form,
             color: [r, g, b, a * object.opacity],
             order: [0.0; 4],
             look,
         };
         let film = look[0] == Matter::Film as u8 as f32;
         let coat = form[2] == COAT || film;
-        if object.lit && !coat {
-            let disc = form[2] == DISC;
-            body.form[3] = if disc { form[3] } else { object.blocks.len() as f32 };
-            let seen = [size[0], size[1], if disc { -size[2] } else { size[2] }, size[3]];
-            let shown =
-                object.opacity * if look[0] == Matter::Clear as u8 as f32 { 0.7 } else { a };
-            let block = Block::new(at, seen, [r, g, b, form[0]], shown);
-            object.blocks.push(block);
-        }
         // What is clear comes after what is inside of it.
         let clear = look[0] == Matter::Clear as u8 as f32;
         let middle = if clear { middle + REACH } else { middle };
@@ -1050,9 +954,6 @@ impl Painter {
         self.objects += 1;
         let half = 1.0 / OBJECTS;
         let middle = 1.0 - (2.0 * slot + 1.0) * half;
-        let from = self.blocks.len();
-        self.blocks.extend(object.blocks.into_iter().take(BLOCKS));
-        let blocks = (from, self.blocks.len());
         let (mut last, mut order) = (f32::NEG_INFINITY, 0.0);
         for (turn, depth, item) in object.planes {
             // Planes in the same place would flicker. The later one is a hair closer.
@@ -1075,16 +976,14 @@ impl Painter {
                 }
             };
             match self.runs.last_mut() {
-                Some(run) if run.kind == kind && run.to == from && run.blocks == blocks => {
-                    run.to += 1;
-                }
-                _ => self.runs.push(Run { kind, from, to: from + 1, blocks }),
+                Some(run) if run.kind == kind && run.to == from => run.to += 1,
+                _ => self.runs.push(Run { kind, from, to: from + 1 }),
             }
         }
     }
 
     /// Puts a round platform under all objects so far. `strength` is how much of it shows, and
-    /// `shadow` how dark it is under something that light can't meet, such as a character.
+    /// `shadow` how dark it is under what stands on it.
     pub fn floor(
         &mut self,
         camera: Camera,
@@ -1105,8 +1004,7 @@ impl Painter {
             look: [0.0; 4],
         });
         let from = self.bodies.len() - 1;
-        let blocks = (self.blocks.len().saturating_sub(BLOCKS), self.blocks.len());
-        self.runs.insert(0, Run { kind: Kind::Floor, from, to: from + 1, blocks });
+        self.runs.insert(0, Run { kind: Kind::Floor, from, to: from + 1 });
     }
 
     fn glyph(&mut self, px: u32, c: char) -> Option<Glyph> {
@@ -1227,8 +1125,7 @@ mod tests {
         p.puff(&mut object, &at, (90.0, 90.0), soft);
         p.puff(&mut object, &(at * Mat4::translate(0.0, 0.0, 9.0)), (50.0, 50.0), soft);
         p.finish(object);
-        let blocks = (0, 0);
-        let slabs = Run { kind: Kind::Slabs, from: 0, to: 2, blocks };
-        assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1, blocks }]);
+        let slabs = Run { kind: Kind::Slabs, from: 0, to: 2 };
+        assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1 }]);
     }
 }

@@ -11,7 +11,7 @@ use cartigan_ui::finds::{Answer, Find};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
-use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Quality, Ritual, Session};
+use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::tones::Shape;
@@ -189,8 +189,13 @@ fn a_paused_game_survives_when_another_one_does_not_start() {
     let launch = number(&mut app);
     app.checked(launch, None, 25.1);
     assert_eq!(inserted(&app), Some("id-1"));
+    app.take_effects();
     app.launch_failed(launch, "Refused", 25.2);
     assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Collection), Some("id-0")));
+    assert!(
+        app.take_effects().contains(&Effect::SavePrefs),
+        "or it is gone when Android ends Cartigan"
+    );
     // The game itself can't come back right now.
     app.home(26.0);
     press(&mut app, Button::A, 27.0);
@@ -662,7 +667,7 @@ fn one_brightness_counts_for_both_screens_and_never_ends_in_the_dark() {
     };
     let mut app = home(Prefs::default(), 20);
     assert!(app.take_effects().contains(&Effect::SameLight(true)), "Android hears it once");
-    // Without Android's permission a slide asks once, and with the AYN button it needs none.
+    // Without Android's permission a slide asks once. The upper screen takes no other way.
     app.set_levels(levels(9), 0.5);
     app.set_device(Device { may_change: false, ..device() }, 1.0);
     app.set_ayn(true, 1.0);
@@ -676,7 +681,7 @@ fn one_brightness_counts_for_both_screens_and_never_ends_in_the_dark() {
     let effects = app.take_effects();
     let asks = effects.iter().filter(|e| **e == Effect::Allow(Access::Change)).count();
     assert_eq!(asks, 1);
-    app.set_ayn(true, 4.0);
+    app.set_device(device(), 4.0);
     (0..60).for_each(|step| app.button(Button::Left, 4.0 + f64::from(step) / 100.0));
     let dark = lights(&mut app);
     assert!(
@@ -697,7 +702,7 @@ fn one_brightness_counts_for_both_screens_and_never_ends_in_the_dark() {
     let two = lights(&mut app);
     assert!(two[0] < 5 && two[1] > 100, "{two:?}");
     // Someone moves Android's own slider.
-    app.set_device(Device { may_change: false, brightness: Some(40), ..device() }, 20.0);
+    app.set_device(Device { brightness: Some(40), ..device() }, 20.0);
     app.button(Button::Right, 21.0);
     assert!((41..70).contains(&lights(&mut app)[0]));
 }
@@ -2134,30 +2139,6 @@ fn nothing_goes_online_by_itself_for_an_older_library_or_during_a_game() {
     let session = Session { id: "id-0".into(), ..Session::default() };
     let mut playing = home(Prefs { session: Some(session), ..Prefs::default() }, 12);
     assert!(!playing.search_first(1.0));
-}
-
-#[test]
-fn a_device_without_the_best_light_goes_back_to_smooth() {
-    let mut app = home(Prefs { quality: Quality::Best, ..Prefs::default() }, 1);
-    app.best_failed(1.0);
-    assert_eq!(app.prefs.quality, Quality::Smooth);
-}
-
-#[test]
-fn the_best_quality_says_once_when_it_is_slow() {
-    let told = |hertz: f64, quality: Quality| {
-        let mut app = home(Prefs { quality, ..Prefs::default() }, 1);
-        (0..2000).any(|i| {
-            // Pauses between the movements, or Android stopping it in one, are not slow pictures.
-            let now = 10.0 + f64::from(i) / hertz + f64::from(i / 30) * 9.0;
-            app.drawn(Screen::Upper, now, i % 60 != 29);
-            app.toast().is_some_and(|text| text.starts_with("Best draws"))
-        })
-    };
-    assert!(told(24.0, Quality::Best));
-    assert!(told(3.0, Quality::Best));
-    assert!(!told(110.0, Quality::Best));
-    assert!(!told(24.0, Quality::Smooth));
 }
 
 #[test]

@@ -14,34 +14,6 @@ use crate::tones::Tone;
 use crate::typing::Letters;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Quality {
-    /// Four times the pixels and a great many rays, whatever the chip makes of it.
-    Best,
-    /// The screen's own pixels and estimated light, for 120 frames a second.
-    #[default]
-    Smooth,
-}
-
-impl Quality {
-    pub const ALL: [Self; 2] = [Self::Best, Self::Smooth];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Best => "Best, without a limit",
-            Self::Smooth => "Smooth, for 120 Hz",
-        }
-    }
-
-    /// How many pixels are drawn for each one on the screen, across and down.
-    pub fn fineness(self) -> u32 {
-        match self {
-            Self::Best => 2,
-            Self::Smooth => 1,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Ritual {
     /// The game turns to the player and slides into the slot.
     #[default]
@@ -216,7 +188,6 @@ pub struct Drain {
 pub struct Prefs {
     /// How much the pictures may ask of the graphics chip.
     #[serde(deserialize_with = "lenient")]
-    pub quality: Quality,
     /// Games that were never opened are wrapped, and those played a lot show it.
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]
@@ -357,7 +328,6 @@ fn look<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Look, D::Error> {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
-            quality: Quality::default(),
             wear: true,
             theme: ThemeName::default(),
             wallpaper: Wallpaper::default(),

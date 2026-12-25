@@ -15,14 +15,15 @@ final class Native {
     /** `secrets` is a folder that Android never copies to another device. */
     static native void start(String root, String secrets, int boot, long day, int minute, double now);
 
-    /** These three belong to the drawing thread of one screen: 0 is upper, 1 is lower. */
-    static native String surfaceCreated(int screen);
-    static native void surfaceChanged(int screen, int width, int height, float hertz);
-    static native double draw(int screen, double now);
+    /**
+     * These three belong to the drawing thread of one screen: 0 is upper, 1 is lower. `view` counts up
+     * with every new one, so an old one that still draws does no harm.
+     */
+    static native String surfaceCreated(int screen, int view);
+    static native void surfaceChanged(int screen, int view, int width, int height, float hertz);
+    static native double draw(int screen, int view, double now);
 
     static native long revision();
-    /** Pixels that are drawn for each one on the screen, across and down. */
-    static native int fineness();
     static native void button(int button, boolean down, double now);
     static native void touch(int screen, int phase, float x, float y, double now);
     static native void stick(float x, float y, float seconds, double now);

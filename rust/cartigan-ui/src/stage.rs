@@ -300,12 +300,10 @@ fn any_game(
     let at = pose.matrix(kind.shape());
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
-    object.lit = !small;
     let half = shell.depth / 2.0;
     let [x, y, w, h] = shell.body;
     if matter == Matter::Clear && !small {
-        // The board inside, with its chips. Too small to stand in the way of light.
-        object.lit = false;
+        // The board inside, with its chips.
         let board = Soft {
             depth: 4.0,
             radius: 6.0,
@@ -326,7 +324,6 @@ fn any_game(
                 p.puff(&mut object, &spot, (wide * (w - 48.0), tall * (h - 34.0)), chip);
             }
         }
-        object.lit = true;
     }
     if shell.plug {
         let depth = shell.depth * 0.56;
@@ -342,7 +339,6 @@ fn any_game(
         let at = at * Mat4::translate(x + 27.0, y + h - 26.0, depth / 2.0);
         p.puff(&mut object, &at, (w - 54.0, 39.0), soft);
         // Contacts of gold.
-        object.lit = false;
         let pin = Soft {
             depth: 3.0,
             radius: 2.0,
@@ -357,7 +353,6 @@ fn any_game(
             let spot = at * Mat4::translate(10.0 + (index as f32 + 0.2) * step, 27.5, 0.9);
             p.puff(&mut object, &spot, (step * 0.6, 9.5), pin);
         }
-        object.lit = !small;
     }
     let soft = Soft {
         depth: shell.depth,
@@ -404,7 +399,6 @@ fn any_game(
             wear: 0.0,
         };
         object.over = Some(half + pose.z + 2.0);
-        object.lit = false;
         let around = at * Mat4::translate(x - 1.5, y - 1.5, deep / 2.0);
         let below = if shell.plug { 14.0 } else { 0.0 };
         p.puff(&mut object, &around, (w + 3.0, h + 3.0 + below), film);
@@ -526,13 +520,12 @@ fn reverse(
 
 /// A game on a disc: clear plastic with a silver layer, a printed face and a hole.
 fn disc(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose, detail: Detail) {
-    let (small, cell) = (detail == Detail::Small, detail != Detail::Full);
+    let cell = detail != Detail::Full;
     let shape = Die::Disc.shape();
     let key = cell.then(|| app.small_key(index));
     let cover = app.game_art(index, cell);
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
-    object.lit = !small;
     let radius = shape.size.0 / 2.0;
     let at = pose.matrix(shape) * Mat4::translate(shape.origin[0], shape.origin[1], 0.0);
     p.disc(&mut object, &(at * Mat4::translate(0.0, 0.0, 0.03 * radius)), radius, false);
@@ -600,7 +593,6 @@ fn folder_piece(
     let (w, h) = FOLIO.size;
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
-    object.lit = true;
     // The back, with its tab.
     let soft = Soft {
         depth: 15.0,
@@ -613,11 +605,8 @@ fn folder_piece(
     let tab = Soft { depth: 13.0, radius: 17.0, edge: 6.5, ..soft };
     // On a small folder only the back and the front stand in the way of light. That is hard to
     // tell apart, and there are many of them.
-    object.lit = !small;
     p.puff(&mut object, &(at * Mat4::translate(14.0, -5.0, -29.0)), (118.0, 60.0), tab);
-    object.lit = true;
     p.puff(&mut object, &(at * Mat4::translate(0.0, 14.0, -28.0)), (w, h - 14.0), soft);
-    object.lit = !small;
     // The games.
     for (insert, place) in order.into_iter().enumerate() {
         let Some((key, image)) = place.and_then(|place| covers.get(place)) else { continue };
@@ -663,7 +652,6 @@ fn folder_piece(
     }
     object.opacity = pose.opacity;
     object.late = false;
-    object.lit = true;
     // The front leans out from its lower edge.
     let front = at
         * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)

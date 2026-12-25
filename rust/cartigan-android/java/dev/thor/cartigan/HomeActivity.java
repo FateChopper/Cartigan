@@ -95,6 +95,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** A widget opened that app, not the player from the keys of a game. */
     private boolean fromWidget;
 
+    private final Runnable checkDevice = () -> {
+        if (!closed) checks.execute(this::device);
+    };
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Native.start(getFilesDir().getPath(), getNoBackupFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0),
@@ -118,7 +122,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         lightWatch = Light.watch(this, () -> {
             if (closed) return;
             lights();
-            checks.execute(this::device);
+            // A finger on the slider changes the light many times a second.
+            main.removeCallbacks(checkDevice);
+            main.postDelayed(checkDevice, 250);
         });
         swapped = Native.swapped();
         arrange();
@@ -256,8 +262,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private void settled() {
         if (closed) return;
         long revision = Native.revision();
-        int fineness = Native.fineness();
-        for (ScreenView view : views) view.follow(revision, fineness);
+        for (ScreenView view : views) view.follow(revision);
         // Several threads get here. Taking work and queueing it is one step, so its order stays.
         synchronized (Native.class) {
             String effects = Native.effects();
@@ -420,6 +425,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                         if (Keyboard.state(this) == 0) open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
                         else getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
                     }
+                    case "below" -> Below.install(this, () -> checks.execute(this::device));
                     case "change" -> open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
                             Uri.fromParts("package", getPackageName(), null)), 0);
                     default -> allow();

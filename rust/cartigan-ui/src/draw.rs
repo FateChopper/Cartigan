@@ -15,7 +15,7 @@ use crate::layout::{self, base, unit};
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
-use crate::prefs::{Progress, Quality, Ritual};
+use crate::prefs::{Progress, Ritual};
 use crate::profile;
 use crate::rooms;
 use crate::scene::{Scene, Wallpaper};
@@ -35,7 +35,6 @@ impl App {
     pub fn draw(&mut self, screen: Screen, painter: &mut Painter, now: f64) {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
-        painter.best = self.prefs.quality == Quality::Best;
         match screen {
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
@@ -253,11 +252,9 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let (left, top) = stage::corner(p, u);
     let (size, strength) = scene.ground;
     if size > 0.01 {
-        // Characters and records have no blocks, so their shadow is a plain one.
-        let shadow = if matches!(app.piece, Piece::Folder(_) | Piece::Game(_)) { 0.0 } else { 0.5 };
         let color = if t.name == ThemeName::Light { Color::WHITE } else { t.waves.crest };
         let middle = (left + 350.55, top + 281.9);
-        p.floor(stage::camera(p, u), middle, 148.0 * size, strength, shadow, color);
+        p.floor(stage::camera(p, u), middle, 148.0 * size, strength, 0.5, color);
     }
     p.foreground();
     if let Some(t) = scene.insert {

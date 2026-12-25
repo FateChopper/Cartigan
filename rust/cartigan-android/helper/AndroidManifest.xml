@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sets the volume of the Thor's lower screen for Cartigan, and nothing else. Android only lets apps
+     made for Android 5 change a setting that the maker of a device added, so it is one. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.thor.cartigan.below">
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <application android:allowBackup="false" android:label="Cartigan, lower volume">
+        <provider
+            android:name="dev.thor.cartigan.below.Volume"
+            android:authorities="dev.thor.cartigan.below"
+            android:exported="true" />
+    </application>
+</manifest>

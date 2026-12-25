@@ -38,6 +38,8 @@ pub struct Device {
     pub may_change: bool,
     /// Cartigan's keyboard: 0 while it is off, 1 while another one is chosen, 2 in use.
     pub keys: u8,
+    /// The volume of the lower screen: 0 if there is none, 1 while its helper is missing, 2 in use.
+    pub below: u8,
     /// Cartigan is the Home app.
     pub home: bool,
 }
@@ -129,14 +131,9 @@ impl App {
         }
     }
 
-    /// Whether Cartigan can change it. The service of the AYN button is enough.
-    pub(crate) fn may_light(&self) -> bool {
-        self.power.device.may_change || self.strip.allowed && self.prefs.same_light
-    }
-
     /// Returns false if the player has to allow it first. Android asks for that.
     pub(crate) fn set_light(&mut self, share: f32, now: f64) -> bool {
-        if !self.may_light() {
+        if !self.power.device.may_change {
             // A finger that slides asks once.
             if self.power.sent.is_none_or(|at| !(0.0..3.0).contains(&(now - at))) {
                 self.power.sent = Some(now);
@@ -269,7 +266,7 @@ impl App {
         match row {
             Row::Light => {
                 let text = device.light().map(|light| format!("{:.0}%", light * 100.0));
-                ("Brightness", text.filter(|_| self.may_light()).unwrap_or("Allow first".into()))
+                ("Brightness", ask(text))
             }
             Row::SameLight => {
                 ("Both screens alike", if self.prefs.same_light { "On" } else { "Off" }.into())
@@ -284,8 +281,12 @@ impl App {
             }
             Row::BatterySaver => ("Battery saver", "Open".into()),
             Row::Power => ("Battery and screen", self.power_line()),
-            Row::Access => ("What Cartigan may do", format!("{} of 5", self.given())),
+            Row::Access => (
+                "What Cartigan may do",
+                format!("{} of {}", self.given(), 5 + usize::from(device.below > 0)),
+            ),
             Row::MayChange => ("Change brightness", given(device.may_change)),
+            Row::Below => ("Volume of both screens", given(device.below == 2)),
             Row::MayRead => ("See notifications", given(self.notices.allowed)),
             Row::Keys => {
                 let text = ["Turn on", "Choose it", "In use"][usize::from(device.keys.min(2))];
@@ -299,18 +300,23 @@ impl App {
     /// How many of the things on the page Android already allows.
     fn given(&self) -> usize {
         let device = &self.power.device;
-        [device.home, self.strip.allowed, device.keys == 2, self.notices.allowed, device.may_change]
-            .into_iter()
-            .filter(|on| *on)
-            .count()
+        [
+            device.home,
+            self.strip.allowed,
+            device.keys == 2,
+            self.notices.allowed,
+            device.may_change,
+            device.below == 2,
+        ]
+        .into_iter()
+        .filter(|on| *on)
+        .count()
     }
 
     /// Does what a row is for. Returns false if the row belongs to someone else.
     pub(crate) fn use_power(&mut self, row: &Row, forward: bool, pressed: bool, now: f64) -> bool {
         match row {
-            Row::Light | Row::Timeout
-                if !self.power.device.may_change && (*row == Row::Timeout || !self.may_light()) =>
-            {
+            Row::Light | Row::Timeout if !self.power.device.may_change => {
                 if pressed {
                     self.effects.push(Effect::Allow(Access::Change));
                 } else {
@@ -362,6 +368,12 @@ impl App {
             }
             Row::SleepNow => {
                 self.effects.push(Effect::Allow(Access::Ayn));
+                return true;
+            }
+            Row::Below => {
+                if self.power.device.below == 1 {
+                    self.effects.push(Effect::Allow(Access::Below));
+                }
                 return true;
             }
             Row::BatterySaver => {

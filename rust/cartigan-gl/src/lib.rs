@@ -26,13 +26,6 @@ use glow::HasContext;
 
 use crate::passage::Pages;
 
-/// Rays per point and kind of light with [`Painter::best`]. With the pixels that share one on the
-/// screen it is four times as many.
-const RAYS: u32 = 40;
-/// How much work goes into the light: without shadows, estimated, or with rays.
-const PLAIN: usize = 0;
-const SMOOTH: usize = 1;
-pub const BEST: usize = 2;
 /// `TEXTURE_MAX_ANISOTROPY_EXT` and the most that a chip offers.
 const ANISOTROPY: u32 = 0x84FE;
 const MOST_ANISOTROPY: u32 = 0x84FF;
@@ -140,7 +133,6 @@ layout(location=9) in vec4 a_face;
 layout(location=10) in vec4 a_eye;
 uniform vec2 u_size;
 out highp vec3 v_eye;
-out highp vec3 v_at;
 flat out highp vec4 v_face;
 flat out highp vec2 v_hole;
 // Edges cross pixels whose middle is outside of the plane, so stay inside for the picture.
@@ -171,10 +163,8 @@ void main() {
         // Back from the screen to the place in space.
         float w = gl_Position.w;
         vec2 q = vec2(gl_Position.x + w, w - gl_Position.y) * u_size / (2.0 * a_eye.w);
-        v_at = vec3(q + a_eye.xy * (1.0 - w), a_eye.z * (1.0 - w));
-        v_eye = a_eye.xyz - v_at;
+        v_eye = a_eye.xyz - vec3(q + a_eye.xy * (1.0 - w), a_eye.z * (1.0 - w));
     } else {
-        v_at = vec3(0.0);
         v_eye = vec3(0.0, 0.0, 1.0);
     }
 }";
@@ -192,7 +182,6 @@ flat in highp vec4 v_to;
 flat in highp vec4 v_info;
 flat in highp vec2 v_half;
 in highp vec3 v_eye;
-in highp vec3 v_at;
 flat in highp vec4 v_face;
 flat in highp vec2 v_hole;
 SAMPLERS
@@ -200,10 +189,6 @@ out vec4 color;
 highp vec2 dx, dy;
 vec4 look(int layer, highp vec2 uv) {
     SAMPLE
-    return vec4(0.0);
-}
-vec4 peek(int layer, highp vec2 uv, highp float lod) {
-    PEEK
     return vec4(0.0);
 }
 LIGHT
@@ -241,13 +226,12 @@ void main() {
     if (v_face.w > 0.0 && c.a > 0.004) {
         // Paper or film on a solid part, in the same light.
         highp vec3 n = v_face.xyz, v = normalize(v_eye);
-        int own = u_count > 0 ? int(v_hole.y + 0.5) : -1;
         highp vec3 even = c.rgb / c.a;
-        even = even * even * daylight(v_at, n, own);
+        even = even * even * daylight(n);
         highp float f = fresnel(max(dot(n, v), 0.0)) * v_face.w;
         // Not quite flat, like the front under it.
         highp vec3 bent = normalize(n + vec3(0.1 * v_local / v_half, 0.0));
-        even = even * (1.0 - f) + f * mirror(v_at, reflect(-v, bent), own, 0.08);
+        even = even * (1.0 - f) + f * around(reflect(-v, bent), 0.08);
         c.rgb = vec3(film(even)) * c.a;
     }
     c *= v_info.w;
@@ -368,8 +352,37 @@ void main() {
     color = vec4(min(c, vec3(1.0)) * a, a);
 }";
 
+/// Frames after which everything that was sent is sent again. A graphics driver can lose what
+/// comes with a heavy frame, and without this a letter or a cover would be missing until the app
+/// starts again.
+const AGAIN: [u32; 2] = [1, 9];
+
+/// What is still to be sent again, and how many frames ago it was sent first.
+struct Sent {
+    upload: Upload,
+    frames: u32,
+}
+
+/// The texture that an upload goes to, and its place there.
+fn place(upload: &Upload) -> (usize, [u32; 4]) {
+    match upload {
+        Upload::Glyph { x, y, w, h, .. } => (LAYER_GLYPHS, [*x, *y, *w, *h]),
+        Upload::Art { x, y, image } => (LAYER_ART, [*x, *y, image.width, image.height]),
+        Upload::Picture { slot, .. } => (LAYER_PICTURE + slot, [0, 0, 1, 1]),
+        Upload::Skin(page) => (*page, [0, 0, 1, 1]),
+    }
+}
+
+/// Whether one takes the place of the other, at least in part.
+fn over(a: &Upload, b: &Upload) -> bool {
+    let ((layer, [x, y, w, h]), (other, [left, top, wide, high])) = (place(a), place(b));
+    layer == other && x < left + wide && left < x + w && y < top + high && top < y + h
+}
+
 /// A character's mesh, for as long as somebody still shows it.
 struct Shape {
+    /// Frames that showed it.
+    frames: u32,
     of: Weak<Model>,
     vao: glow::VertexArray,
     points: glow::Buffer,
@@ -394,7 +407,8 @@ struct SceneShader {
 pub struct Renderer {
     gl: glow::Context,
     /// Made when a wallpaper first shows.
-    scenes: HashMap<Live, SceneShader>,
+    /// `None` for one that this graphics chip doesn't take, so it isn't tried on every frame.
+    scenes: HashMap<Live, Option<SceneShader>>,
     passage_program: glow::Program,
     passage_places: [Option<glow::UniformLocation>; 7],
     /// Made for the first passage, and again when the screen changes its size.
@@ -408,14 +422,11 @@ pub struct Renderer {
     sprite_buffer: glow::Buffer,
     sprite_size: Option<glow::UniformLocation>,
     capacity: usize,
-    /// For [`Painter::best`] and for speed. Made when first needed.
-    /// Made when it is first needed. One that doesn't work stays empty, and is not tried again.
-    lit: [Option<Option<Lit>>; 3],
-    /// The light that is in use, and the most that this device can take.
-    level: usize,
-    most: usize,
-    /// What went wrong with the light, and whether it was the one of the best quality.
-    problem: Option<(bool, String)>,
+    /// For the objects. If the driver can't make it, the rest of the page still shows.
+    lit: Option<Lit>,
+    problem: Option<String>,
+    /// For [`AGAIN`].
+    sent: Vec<Sent>,
     /// How many samples a texture may take along a steep surface.
     sharp: f32,
     solid_vao: glow::VertexArray,
@@ -442,8 +453,6 @@ pub struct Renderer {
 /// Where a shader takes the light from.
 struct LightPlaces {
     size: Option<glow::UniformLocation>,
-    blocks: Option<glow::UniformLocation>,
-    count: Option<glow::UniformLocation>,
     studio: Option<glow::UniformLocation>,
 }
 
@@ -451,12 +460,7 @@ impl LightPlaces {
     fn of(gl: &glow::Context, program: glow::Program) -> Self {
         // SAFETY: the caller made the program on this context.
         let find = |name| unsafe { gl.get_uniform_location(program, name) };
-        Self {
-            size: find("u_size"),
-            blocks: find("u_blocks"),
-            count: find("u_count"),
-            studio: find("u_studio"),
-        }
+        Self { size: find("u_size"), studio: find("u_studio") }
     }
 }
 
@@ -468,7 +472,7 @@ struct Lit {
 
 /// # Safety
 /// The context must be current on this thread.
-unsafe fn lit(gl: &glow::Context, level: usize) -> Result<Lit, String> {
+unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
     let names = (0..LAYER_FILL).map(|i| format!("uniform sampler2D u_layer{i};"));
     let names = names.collect::<Vec<_>>().join("\n");
     let each = |how: &dyn Fn(usize) -> String| {
@@ -487,19 +491,12 @@ unsafe fn lit(gl: &glow::Context, level: usize) -> Result<Lit, String> {
             format!("textureGrad(u_layer{i}, uv, dx, dy)")
         }
     });
-    let peeks = each(&|i| {
-        let uv = if pixels(i) { format!("uv / PAGE(u_layer{i})") } else { "uv".into() };
-        format!("textureLod(u_layer{i}, {uv}, lod)")
-    });
     let samplers = format!("{names}\n#define PAGE(page) vec2(textureSize(page, 0))");
-    let light = solid::light(RAYS);
     let fill = |source: &str| {
         source
             .replace("SAMPLERS", &samplers)
             .replace("SAMPLE", &looks)
-            .replace("PEEK", &peeks)
-            .replace("LIGHT\n", &light)
-            .replace("LEVEL", &level.to_string())
+            .replace("LIGHT\n", solid::LIGHT)
             .replace("FILL", &LAYER_FILL.to_string())
             .replace("GLYPHS", &LAYER_GLYPHS.to_string())
             .replace("ART", &LAYER_ART.to_string())
@@ -635,6 +632,16 @@ unsafe fn cells(gl: &glow::Context) -> Result<glow::Texture, String> {
     }
 }
 
+/// Sends a character's mesh to the bound buffers.
+fn fill(gl: &glow::Context, model: &Model) {
+    // SAFETY: the caller bound the buffers of this model.
+    unsafe {
+        let (points, triangles) = (bytes(&model.points), bytes(&model.triangles));
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, points, glow::STATIC_DRAW);
+        gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, triangles, glow::STATIC_DRAW);
+    }
+}
+
 /// Uploads a character.
 ///
 /// # Safety
@@ -645,17 +652,15 @@ unsafe fn shape(gl: &glow::Context, model: &Arc<Model>) -> Result<Shape, String>
         let (points, triangles) = (gl.create_buffer()?, gl.create_buffer()?);
         gl.bind_vertex_array(Some(vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(points));
-        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&model.points), glow::STATIC_DRAW);
         for (index, (size, offset)) in [(3, 0), (3, 12), (3, 24), (2, 36)].into_iter().enumerate() {
             let (index, stride) = (index as u32, size_of::<Point>() as i32);
             gl.enable_vertex_attrib_array(index);
             gl.vertex_attrib_pointer_f32(index, size, glow::FLOAT, false, stride, offset);
         }
         gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(triangles));
-        let indices = bytes(&model.triangles);
-        gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, indices, glow::STATIC_DRAW);
+        fill(gl, model);
         let count = model.triangles.len() as i32;
-        Ok(Shape { of: Arc::downgrade(model), vao, points, triangles, count })
+        Ok(Shape { frames: 0, of: Arc::downgrade(model), vao, points, triangles, count })
     }
 }
 
@@ -729,6 +734,10 @@ impl Renderer {
                     _ => texture(&gl, None)?,
                 });
             }
+            let (lit, problem) = match lit(&gl) {
+                Ok(lit) => (Some(lit), None),
+                Err(problem) => (None, Some(problem)),
+            };
             let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             Ok(Self {
                 scenes: HashMap::new(),
@@ -743,10 +752,9 @@ impl Renderer {
                 sprite_vao,
                 sprite_buffer,
                 capacity: 0,
-                lit: [None, None, None],
-                level: PLAIN,
-                most: BEST,
-                problem: None,
+                lit,
+                problem,
+                sent: Vec::new(),
                 sharp: if gl
                     .supported_extensions()
                     .iter()
@@ -966,7 +974,7 @@ impl Renderer {
         if painter.runs.is_empty() {
             return;
         }
-        let Some(Some(lit)) = &self.lit[self.level] else { return };
+        let Some(lit) = &self.lit else { return };
         let gl = &self.gl;
         let clip = painter.quad_clip;
         let bottom = painter.size.1 - clip.y - clip.h;
@@ -993,23 +1001,10 @@ impl Renderer {
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.quads), glow::STREAM_DRAW);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.bodies), glow::STREAM_DRAW);
-            let mut blocks = [None; 2];
             for run in painter.runs {
                 let planes = run.kind == Kind::Planes;
-                let (program, places) = programs[usize::from(!planes)];
+                let (program, _) = programs[usize::from(!planes)];
                 gl.use_program(Some(*program));
-                if blocks[usize::from(!planes)].replace(run.blocks) != Some(run.blocks) {
-                    let near = &painter.blocks[run.blocks.0..run.blocks.1];
-                    gl.uniform_1_i32(places.count.as_ref(), near.len() as i32);
-                    if !near.is_empty() {
-                        // SAFETY: a block is 40 numbers without any padding.
-                        let numbers = std::slice::from_raw_parts(
-                            near.as_ptr().cast::<f32>(),
-                            near.len() * 40,
-                        );
-                        gl.uniform_4_f32_slice(places.blocks.as_ref(), numbers);
-                    }
-                }
                 let count = (run.to - run.from) as i32;
                 if planes {
                     gl.disable(glow::CULL_FACE);
@@ -1089,7 +1084,13 @@ impl Renderer {
                         self.shapes.len() - 1
                     }
                 };
-                let shape = &self.shapes[index];
+                let shape = &mut self.shapes[index];
+                if AGAIN.contains(&shape.frames) {
+                    gl.bind_vertex_array(Some(shape.vao));
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(shape.points));
+                    fill(gl, &figure.model);
+                }
+                shape.frames = shape.frames.saturating_add(1);
                 let area = figure.area;
                 let bottom = painter.size.1 - area.y - area.h;
                 let place = [x + area.x as i32, y + bottom as i32, area.w as i32, area.h as i32];
@@ -1140,14 +1141,21 @@ impl Renderer {
                 Entry::Occupied(known) => known.into_mut(),
                 Entry::Vacant(place) => {
                     let source = scene::fragment(scene.wallpaper);
-                    let program = program(gl, scene::VERTEX, &source)?;
-                    place.insert(SceneShader {
+                    let program = match program(gl, scene::VERTEX, &source) {
+                        Ok(program) => program,
+                        Err(problem) => {
+                            place.insert(None);
+                            return Err(problem);
+                        }
+                    };
+                    place.insert(Some(SceneShader {
                         program,
                         view: gl.get_uniform_location(program, "u_view"),
                         colors: gl.get_uniform_location(program, "u_colors"),
-                    })
+                    }))
                 }
             };
+            let Some(shader) = shader else { return Ok(()) };
             gl.disable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
@@ -1259,59 +1267,70 @@ impl Renderer {
         }
     }
 
-    /// Makes the programs for the light, and tells whether they work.
-    fn prepare(&mut self, level: usize) -> bool {
-        let programs = &mut self.lit[level];
-        if programs.is_none() {
-            // SAFETY: the caller of `new` keeps the context current.
-            let made = unsafe { lit(&self.gl, level) };
-            if let Err(problem) = &made {
-                self.problem = Some((level == BEST, problem.clone()));
-            }
-            *programs = Some(made.ok());
+    /// Uploads what is new, and what is due to be sent again.
+    fn send(&mut self, uploads: &mut Vec<Upload>) {
+        self.sent.retain(|old| !uploads.iter().any(|new| over(&old.upload, new)));
+        self.sent.iter_mut().for_each(|sent| sent.frames += 1);
+        let due = self.sent.iter().filter(|sent| AGAIN.contains(&sent.frames));
+        let mut any = !uploads.is_empty();
+        for upload in due.map(|sent| &sent.upload).chain(uploads.iter()) {
+            self.upload(upload);
+            any = true;
         }
-        matches!(programs, Some(Some(_)))
+        self.sent.retain(|sent| sent.frames < AGAIN[1]);
+        // A skin page takes long to unpack, and only comes with the first frames.
+        let again = uploads.drain(..).filter(|upload| !matches!(upload, Upload::Skin(_)));
+        self.sent.extend(again.map(|upload| Sent { upload, frames: 0 }));
+        if !any {
+            return;
+        }
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe {
+            // On its way before the heavier work, whatever becomes of that.
+            self.gl.flush();
+            let code = self.gl.get_error();
+            if code != glow::NO_ERROR {
+                self.problem = Some(format!("Graphics error {code:#x} after an upload"));
+            }
+        }
     }
 
-    fn wanted(&self, best: bool) -> usize {
-        (if best { BEST } else { SMOOTH }).min(self.most)
+    /// Whether something waits to be sent again, so the next frame shouldn't take long.
+    pub fn unsettled(&self) -> bool {
+        !self.sent.is_empty() || self.shapes.iter().any(|shape| shape.frames <= AGAIN[1])
     }
 
-    /// The light that the next frame uses, if it is the first time.
-    pub fn untried(&self, best: bool) -> Option<usize> {
-        let level = self.wanted(best);
-        self.lit[level].is_none().then_some(level)
-    }
-
-    /// Leaves out every light above this one, because the driver didn't survive it.
-    pub fn limit(&mut self, most: usize) {
-        self.most = most;
-    }
-
-    /// What went wrong with the light since the last call, and whether it was the best one.
-    pub fn take_problem(&mut self) -> Option<(bool, String)> {
+    /// What went wrong since the last call.
+    pub fn take_problem(&mut self) -> Option<String> {
         self.problem.take()
     }
 
     /// Draws a finished painter into a part of the screen. `x` and `y` count from the lower left
     /// corner.
-    pub fn draw(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
-        // A driver that can't do the rays still gets the simpler light, and without any light the
-        // rest of the page is still there.
-        self.level = self.wanted(painter.best);
-        while !self.prepare(self.level) && self.level > PLAIN {
-            self.level -= 1;
-        }
+    pub fn draw(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
         let passage = painter.passage.filter(|passage| {
             if passage.begins { self.remember(painter).is_some() } else { self.passing.is_some() }
         });
         // Only now, because the last frame needs the pictures that were there.
-        for upload in &painter.uploads {
-            self.upload(upload);
-        }
-        let (w, h) = (painter.size.0 as i32, painter.size.1 as i32);
+        self.send(&mut painter.uploads);
         let pages = if passage.is_some() { self.pages.take() } else { None };
-        if let Some(pages) = &pages {
+        let drawn = self.paint(painter, (x, y), pages.as_ref().zip(passage.as_ref()));
+        if pages.is_some() {
+            self.pages = pages;
+        }
+        self.passing = passage;
+        drawn
+    }
+
+    /// Draws a page, or two on their way past each other.
+    fn paint(
+        &mut self,
+        painter: &Painter,
+        (x, y): (i32, i32),
+        passage: Option<(&Pages, &Passage)>,
+    ) -> Result<(), String> {
+        let (w, h) = (painter.size.0 as i32, painter.size.1 as i32);
+        if let Some((pages, _)) = passage {
             self.target(Some(pages.canvas), [0, 0, w, h]);
             self.page(&painter.shown(), 0, 0)?;
             // SAFETY: the caller of `new` keeps the context current.
@@ -1322,16 +1341,15 @@ impl Renderer {
             self.waves(waves)?;
         }
         if let Some(scene) = &painter.scene {
-            self.scene(scene, painter.size)?;
+            // A page without its wallpaper is better than none.
+            if let Err(problem) = self.scene(scene, painter.size) {
+                self.problem = Some(problem);
+            }
         }
-        match (&pages, &passage) {
-            (Some(pages), Some(passage)) => self.compose(pages, passage),
-            _ => self.page(&painter.shown(), x, y)?,
+        match passage {
+            Some((pages, passage)) => self.compose(pages, passage),
+            None => self.page(&painter.shown(), x, y)?,
         }
-        if pages.is_some() {
-            self.pages = pages;
-        }
-        self.passing = passage;
         Ok(())
     }
 }

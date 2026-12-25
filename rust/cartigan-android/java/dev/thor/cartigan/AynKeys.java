@@ -28,6 +28,7 @@ public final class AynKeys extends AccessibilityService {
     /** Nothing of Cartigan could show, so the button did what Android does. */
     private boolean passing;
     private Light light;
+    private android.content.BroadcastReceiver volume;
 
     static void watch(HomeActivity activity) {
         home = activity;
@@ -74,6 +75,7 @@ public final class AynKeys extends AccessibilityService {
         setServiceInfo(info);
         running = this;
         light = new Light(this);
+        volume = Below.watch(this);
         if (home != null) home.aynAllowed(true);
     }
 
@@ -93,6 +95,7 @@ public final class AynKeys extends AccessibilityService {
         QuickMenu.drop();
         Keyboard.replace();
         light.close();
+        unregisterReceiver(volume);
         if (home != null) home.aynAllowed(false);
     }
 

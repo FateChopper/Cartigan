@@ -20,12 +20,11 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         void settled(ScreenView from);
     }
 
+    private static int views;
     final int screen;
+    private final int view = ++views;
     private final Host host;
     private volatile long drawn = -1;
-    /** What the surface is made for, and what was last asked for. */
-    private int fine = 1;
-    private volatile int wanted = 1;
     private final Runnable render = this::requestRender;
 
     ScreenView(Context context, int screen, Host host) {
@@ -41,22 +40,6 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         setRenderMode(RENDERMODE_WHEN_DIRTY);
         setContentDescription(screen == 0 ? "Cartigan, selected game" : "Cartigan, collection");
         setFocusable(false);
-        wanted = Native.fineness();
-    }
-
-    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
-        super.onSizeChanged(width, height, oldWidth, oldHeight);
-        fine = 1;
-        refine();
-    }
-
-    /** Draws more pixels than the screen has, and the display hardware joins them. */
-    private void refine() {
-        int next = wanted;
-        if (next == fine || getWidth() == 0 || getHeight() == 0) return;
-        fine = next;
-        if (next > 1) getHolder().setFixedSize(getWidth() * next, getHeight() * next);
-        else getHolder().setSizeFromLayout();
     }
 
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
@@ -65,28 +48,24 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         } catch (SecurityException kept) {
             // The usual priority still works.
         }
-        String problem = Native.surfaceCreated(screen);
+        String problem = Native.surfaceCreated(screen, view);
         if (problem != null) Log.e("Cartigan", "Screen " + screen + " can't draw: " + problem);
     }
 
     @Override public void onSurfaceChanged(GL10 gl, int width, int height) {
-        Native.surfaceChanged(screen, width, height, Displays.pace(getHolder().getSurface(), getDisplay()));
+        Native.surfaceChanged(screen, view, width, height, Displays.pace(getHolder().getSurface(), getDisplay()));
     }
 
     @Override public void onDrawFrame(GL10 gl) {
         drawn = Native.revision();
-        double next = Native.draw(screen, Native.now());
+        double next = Native.draw(screen, view, Native.now());
         removeCallbacks(render);
         if (next == 0) requestRender();
         else if (next > 0) postDelayed(render, (long) Math.ceil(next * 1000));
         host.settled(this);
     }
 
-    void follow(long revision, int fineness) {
-        if (wanted != fineness) {
-            wanted = fineness;
-            post(this::refine);
-        }
+    void follow(long revision) {
         if (drawn != revision) requestRender();
     }
 
@@ -100,10 +79,7 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
             default -> -1;
         };
         if (phase < 0) return true;
-        // In pixels of what is drawn.
-        android.graphics.Rect drawn = getHolder().getSurfaceFrame();
-        float x = event.getX() * drawn.width() / Math.max(1, getWidth());
-        float y = event.getY() * drawn.height() / Math.max(1, getHeight());
+        float x = event.getX(), y = event.getY();
         Native.touch(screen, phase, x, y, Native.now());
         host.settled(this);
         return true;
