@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T22:35:37+00:00",
+ "updated": "2026-12-25T23:27:47+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.14.1",
+   "date": "2026-12-25T23:24:31Z",
+   "tag": "Newest build",
+   "title": "More ways to shape the sound",
+   "summary": "The equalizer page can hand the sound to the free JamesDSP app, covers found so far survive an interrupted search, and the download is 3 MB smaller."
+  },
+  {
    "id": "0.14.0",
    "date": "2026-12-25T22:26:03Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "A lower screen that plays along",
    "summary": "While a game runs, it floats on the lower screen in light of its own colors, beside your time, facts about the game and your next achievement."
   },
@@ -165,6 +172,21 @@
   }
  ],
  "changes": [
+  [
+   "Sound through JamesDSP",
+   "0.14.1",
+   "The equalizer page has a new button for JamesDSP, a separate free app with reverb, wide sound and more. You set it up once with Shizuku or a computer, and games sound a little later with it. Cartigan’s own equalizer stays the default."
+  ],
+  [
+   "Covers stay after an interruption",
+   "0.14.1",
+   "If the device turns off during a cover search, what it found so far is kept."
+  ],
+  [
+   "Smoother and smaller",
+   "0.14.1",
+   "Achievements run more smoothly, and the download is 8 MB instead of 11 MB."
+  ],
   [
    "A living lower screen",
    "0.14.0",
@@ -798,7 +820,7 @@
    "id": "task-46",
    "title": "DSP",
    "state": "Part",
-   "text": "An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. No room effects yet. Apps that go around Android's mixer are not changed."
+   "text": "An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. JamesDSP can take over as its own app, for reverb and more, with a little delay and a one-time setup. Apps that go around Android's mixer are not changed."
   },
   {
    "id": "task-47",
