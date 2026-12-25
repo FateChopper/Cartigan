@@ -100,3 +100,15 @@ Costis asked to continue. The pages that were still missing came back in R370's 
 - Checked: 74 tests, 31 browser scenes, cargo deny and gitleaks. Semgrep is blocked by the network settings.
 - Software Android 13: updates over the older build, keeps the inserted game, says so when RetroAchievements can't be reached, removes the account, plays music, and gives the speakers back when another app covers it.
 - Not tried: a Thor, a real RetroAchievements account, and how the music sounds through real speakers.
+
+## 2026-12-25, build 0.4.0: a character like on the Wii
+
+Costis asked for the avatar to be a Mii, like on the Wii. The flat portrait with six choices is gone.
+
+- `avatar.rs` makes a small 3D person out of 27 choices: body, face, hair, eyebrows, eyes, nose, mouth, glasses, beard and marks, with sizes and places. The shapes are our own. Nothing was taken from Nintendo, and Miis can't be imported.
+- The maker has a page for each part, with the player's own character in every small picture. The character stands on both screens, breathes, blinks, waves and hops after a change. It stands still with reduced motion or still scenes.
+- The portrait chosen in 0.3.0 can't be carried over, so the character starts from the standard one. The nickname stays.
+- Sentinel review: no critical, 5 smaller findings: notices behind the faces, a wave that froze halfway, Surprise that lost the place, rough edges on the lower screen, and memory kept after leaving. All fixed. Four are covered by tests or a check of the code, and the edges were changed by reading only.
+- Checked: 80 tests, 31 browser scenes, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: updates over 0.3.0, keeps the library, shows the character on both screens, and keeps a new haircut after a restart.
+- Not tried: a Thor. How long the page with 20 haircuts takes on its graphics chip is unknown.

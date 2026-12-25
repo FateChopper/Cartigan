@@ -14,18 +14,18 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Missing pages of R370, build 0.3.0"
+      "last_task": "Character like on the Wii, build 0.4.0"
     },
     {
-      "agent_id": "a588e1a23216b242d",
+      "agent_id": "a97586d3c3a6b593c",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.3.0"
+      "last_task": "Review of build 0.4.0"
     }
   ],
-  "sentinel_session_id": "a588e1a23216b242d",
-  "phase": "Build 0.3.0, avatar, music room, folder studio, layouts and RetroAchievements",
+  "sentinel_session_id": "a97586d3c3a6b593c",
+  "phase": "Build 0.4.0, a character like on the Wii with a maker",
   "open_blockers": [
     "Needs a try on the Thor with the real emulators",
     "RetroAchievements was never tried with a real account",
@@ -42,10 +42,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "no critical, 1 high, 3 medium, 3 low, all fixed",
+    "sentinel": "no critical, 5 smaller, all fixed",
     "thor": "not run"
   },
-  "last_run": "2026-12-25T00:15:00Z",
+  "last_run": "2026-12-25T01:36:00Z",
   "next_scheduled_run": "2026-12-25T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

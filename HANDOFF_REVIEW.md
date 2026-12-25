@@ -20,6 +20,7 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 8. `Folders.settle`: any order of choosing folders, scans and restarts that loses access to a folder that is still in use.
 9. `Music.java` and `HomeActivity.settled`: any order of pausing, starting a game and focus changes that leaves music on or a silent thread running.
 10. `Web.java` and `Files.save_account`: any way for the RetroAchievements key to reach a log, a backup or another host.
+11. `avatar.rs` and `figures` in `cartigan-gl`: how long a page with 20 faces takes to build and draw on the Thor's own graphics chip.
 
 **Known gaps:** Peanuts can't be launched yet and semgrep has not run.
 

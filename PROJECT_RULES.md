@@ -31,6 +31,7 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 - Publishing a release or changing GitHub Pages needs Costis's yes.
 - Go online only for a RetroAchievements account that the player entered, and only to retroachievements.org. The account never reaches a log, a backup or Git. (Our choice, not yet confirmed by Costis.)
 - Take ideas from other frontends, never their code or artwork.
+- The player's character is a 3D one in the spirit of the Wii, as Costis asked. Its shapes are our own, made in `avatar.rs`.
 
 ## Gates, in order
 

@@ -21,7 +21,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
 | Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders open into their games and close again, on both screens at once |
-| Dock and shortcuts | Built | R370's bar, with the avatar studio, the music room and achievements |
+| Dock and shortcuts | Built | R370's bar, with the character maker, the music room and achievements |
 | Browser | Open | Opens your own browser from the bar |
 | Theme changes | Part | Light, dark and black. No imports |
 | Widgets | Open | |
@@ -46,7 +46,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Settings → Games → Scrape | Open | Uses ES-DE's artwork |
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online only for a RetroAchievements account that you enter, and only to retroachievements.org. The key stays on the device and out of backups |
-| Media and player lounges | Part | The avatar studio with a player passport and play time. No lounges |
+| Media and player lounges | Part | A character like on the Wii with a maker, on the player passport with play time. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |
