@@ -18,6 +18,7 @@ Don't run `wasm-opt --all-features` on the result: browsers refuse the file it m
 - `folders.js` draws the 3D folders with three.js (MIT, see `three/LICENSE`).
 - `worlds/` holds the tile landscapes. `node tools/backdrops.js` draws them again.
 - `worlds.js` builds those landscapes, and `land.js` moves the one in view. The still picture stays when the browser has no graphics chip or is too slow. Add `?land` to the address to force it.
+- `phone/` holds what phones and tablets load instead: still landscapes, small recordings and small pictures. The `lite` class on the page turns this on.
 - `clips/` holds recordings of the app, 60 frames a second.
 - `check.js` tries every control and screen size in Chromium. It needs Playwright.
 

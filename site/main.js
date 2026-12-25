@@ -1,6 +1,6 @@
 import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js';
-import { makeFolders } from './folders.js';
-import { makeLand } from './land.js';
+import { makeFolders } from './folders.js?v=2';
+import { makeLand } from './land.js?v=2';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -8,6 +8,8 @@ const root = document.documentElement;
 const upper = $('upper'), lower = $('lower'), live = $('live'), note = $('note');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const GAMES = 12;
+// Set in the page's head for phones and tablets.
+const lite = root.classList.contains('lite'), small = here + (lite ? 'phone/' : 'worlds/');
 root.classList.add('js');
 
 /* ---- The other folders ---- */
@@ -20,9 +22,9 @@ const FEATURES = [
   ['Buttons or touch', 'Every menu works with the D-pad, the sticks and your finger.'],
 ];
 $('tiles').innerHTML = FEATURES.map(([name, text], i) =>
-  `<li><div class="folder" style="background-image: url(${here}worlds/folder-${i}.webp)"></div><h3>${name}</h3><p>${text}</p></li>`).join('');
+  `<li><div class="folder" style="background-image: url(${small}folder-${i}.webp)"></div><h3>${name}</h3><p>${text}</p></li>`).join('');
 // Without a mouse they open as they come into view.
-if (matchMedia('(hover: none)').matches) {
+if (!lite && matchMedia('(hover: none)').matches) {
   const open = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => target.classList.toggle('open', isIntersecting)), { rootMargin: '-30% 0px -30%' });
   for (const li of $('tiles').children) open.observe(li);
 }
@@ -42,7 +44,7 @@ for (const section of sections) {
     const block = document.createElement('div');
     block.className = 'loose'; block.setAttribute('aria-hidden', 'true');
     block.style.cssText = `left:${x};top:${y};--s:${s}vw;--far:${far}vw;--t:${3 + i * .4}s`;
-    block.innerHTML = `<img src="${here}worlds/loose-${i}.webp" alt="" loading="lazy" width="560" height="560">`;
+    block.innerHTML = `<img src="${small}loose-${i}.webp" alt="" loading="lazy" width="560" height="560">`;
     section.append(block);
   }
 }
@@ -52,7 +54,7 @@ const movers = [...sections, ...document.querySelectorAll('.giant')];
 let waiting = false;
 function drift() {
   waiting = false;
-  if (calm.matches) return;
+  if (calm.matches || lite) return;
   const spots = movers.map(el => el.getBoundingClientRect());
   movers.forEach((el, i) => {
     const { top, bottom, height } = spots[i];
@@ -71,29 +73,47 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', src: `${here}clips/${name}-${side}.mp4` });
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
   });
   const scene = { el, videos, on: false, timer: 0 };
-  scene.start = () => { clearTimeout(scene.timer); for (const v of videos) { v.currentTime = 0; v.play().catch(() => {}); } };
+  scene.load = () => { for (const v of videos) if (!v.getAttribute('src')) { v.preload = 'auto'; v.src = v.dataset.from; } };
+  // A video holds on to its decoder and its pictures until its address is gone. Phones have few of either.
+  scene.unload = () => { for (const v of videos) if (v.getAttribute('src')) { v.pause(); v.removeAttribute('src'); v.load(); } };
+  scene.start = () => { clearTimeout(scene.timer); scene.load(); for (const v of videos) { v.currentTime = 0; v.play().catch(() => {}); } };
   videos[0].addEventListener('ended', () => { scene.timer = setTimeout(() => scene.on && !paused && scene.start(), 900); });
   // With reduced motion one still picture is enough.
   for (const v of videos) v.addEventListener('loadedmetadata', () => { if (calm.matches) v.currentTime = 2.4; });
   return scene;
 });
 const near = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
-  if (isIntersecting) { near.unobserve(target); for (const v of scenes.find(s => s.el === target).videos) v.preload = 'auto'; }
-}), { rootMargin: '100%' });
-const inView = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
   const scene = scenes.find(s => s.el === target);
-  if (isIntersecting) target.classList.add('seen');
-  if (scene.on === isIntersecting) return;
-  scene.on = isIntersecting;
-  if (!isIntersecting) { clearTimeout(scene.timer); scene.videos.forEach(v => v.pause()); }
-  else if (!paused && !calm.matches) scene.start();
-}), { threshold: .3 });
+  if (isIntersecting) scene.load(); else scene.unload();
+}), { rootMargin: lite ? '35%' : '100%' });
+const shares = new Map();
+/** Plays what is in view. Phones play only the scene that shows the most. */
+function choose() {
+  const most = Math.max(...shares.values());
+  let chosen = false;
+  for (const scene of scenes) {
+    const share = shares.get(scene.el) || 0, on = share >= .3 && (!lite || share === most && !chosen);
+    if (on) chosen = true;
+    if (scene.on === on) continue;
+    scene.on = on;
+    if (!on) { clearTimeout(scene.timer); scene.videos.forEach(v => v.pause()); }
+    else if (!paused && !calm.matches) scene.start();
+  }
+}
+const inView = new IntersectionObserver(list => {
+  for (const { target, intersectionRatio } of list) {
+    shares.set(target, intersectionRatio);
+    if (intersectionRatio >= .3) target.classList.add('seen');
+  }
+  choose();
+}, { threshold: [0, .3, .5, .7, .9] });
 for (const { el } of scenes) { near.observe(el); inView.observe(el); }
 
 /* ---- The 3D folders, first in the hero and then again at the end ---- */
@@ -120,14 +140,14 @@ for (const home of homes) {
 }
 (async () => {
   try {
-    folders = await makeFolders(canvas, async i => { const art = new Image(320, 320); art.src = demoArt(i); await art.decode(); return art; });
+    folders = await makeFolders(canvas, lite, async i => { const art = new Image(320, 320); art.src = demoArt(i); await art.decode(); return art; });
     folders.resize(); new ResizeObserver(() => { folders.resize(); folders.draw(age, 0, 0, calm.matches || age > 2 && paused); }).observe(canvas);
   } catch (error) { console.warn(error); canvas.remove(); folders = null; }
 })();
 
 /* ---- The landscapes. The one behind the live app stays still, so the app gets the whole graphics chip. ---- */
 let land;
-addEventListener('load', () => setTimeout(() => { if (!calm.matches) land = makeLand(sections, ['play']); }, 600));
+addEventListener('load', () => setTimeout(() => { if (!calm.matches && !lite) land = makeLand(sections, ['play']); }, 600));
 
 /* ---- The live app. Times are in seconds. ---- */
 const TOUR = [[1.2, 'Right'], [1.9, 'Right'], [2.6, 'Down'], [3.3, 'Left'], [4.2, 'A'], [6, 'Right'], [6.6, 'Right'], [7.2, 'Down'],
@@ -213,8 +233,8 @@ function hear(index, loudness) {
 // Sharp up to 4K, and less sharp when the device can't keep up. The app's text needs a few pixels.
 let detail = 1, slow = 0, frames = 0;
 function size() {
-  for (const [screen, ratio, least, most] of [[upper, 9 / 16, 960, 3840], [lower, 1080 / 1240, 720, 2480]]) {
-    const width = Math.round(Math.min(Math.max(screen.clientWidth * Math.min(devicePixelRatio, 3) * detail, least), most) / 2) * 2;
+  for (const [screen, ratio, least, most] of [[upper, 9 / 16, lite ? 720 : 960, 3840], [lower, 1080 / 1240, lite ? 620 : 720, 2480]]) {
+    const width = Math.round(Math.min(Math.max(screen.clientWidth * Math.min(devicePixelRatio, lite ? 2 : 3) * detail, least), most) / 2) * 2;
     if (screen.clientWidth && screen.width !== width) { screen.width = width; screen.height = Math.round(width * ratio); app?.redraw(); }
   }
 }
@@ -226,13 +246,14 @@ function loop(now) {
   if (folders && showing) {
     const r = canvas.getBoundingClientRect(); age += passed;
     folders.draw(age, passed, place ? 0 : Math.max(0, Math.min(1, -r.top / r.height)), calm.matches);
+    folders.pace(whole);
   }
   land?.draw(passed, whole);
   if (!app || broken || !seen) return;
   if (whole < 250) {
     slow += whole;
-    if (++frames === 60) {
-      if (slow / 60 > 24 && detail > .5) { detail = Math.max(.5, detail * .75); size(); }
+    if (++frames === 30) {
+      if (slow / 30 > 20 && detail > .5) { detail = Math.max(.5, detail * .75); size(); }
       slow = frames = 0;
     }
   }

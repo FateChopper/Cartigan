@@ -111,6 +111,18 @@ const server = http.createServer((request, response) => {
         assert.deepEqual(wide, [0, 0], `The page is too wide at ${width}`);
       }
     }],
+    ['lite phone: few videos at once, and nothing moves by itself', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
+      await page.ready();
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause']) {
+        await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
+        const [playing, loaded] = await page.evaluate(() => { const all = [...document.querySelectorAll('[data-clip] video')]; return [all.filter(v => !v.paused).length, all.filter(v => v.src).length]; });
+        assert.ok(playing <= 2 && loaded <= 6, `${clip}: ${playing} play and ${loaded} are loaded`);
+      }
+      await page.locator('#get').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+      await page.until(() => ![...document.querySelectorAll('[data-clip] video')].some(v => v.src));
+      assert.equal(await page.evaluate(() => document.querySelectorAll('.land').length + document.getAnimations().filter(a => a.effect.getTiming().iterations === Infinity).length), 0);
+    }],
     ['downloads: the links give real files', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true }, async page => {
       await page.ready();
       for (const [name, least] of [['Download for Android', 8e6], ['Download the app', 8e6], ['Download the trailer, ', 2e7]]) {

@@ -98,7 +98,7 @@ export async function folderKit(cover) {
   };
 }
 
-export async function makeFolders(canvas, cover) {
+export async function makeFolders(canvas, lite, cover) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 1, 100);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
@@ -116,12 +116,20 @@ export async function makeFolders(canvas, cover) {
   });
 
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(9, 9), ease = new THREE.Vector2();
-  let half = 5.36, aspect = 1, over = null;
+  let half = 5.36, aspect = 1, over = null, sharp = lite ? 1.5 : 2, count = -10, spent = 0;
   return {
+    /** Draws fewer pixels when frames take too long. `whole` is the time since the last frame in milliseconds. */
+    pace(whole) {
+      if (whole > 250 || ++count <= 0) return;
+      spent += whole;
+      if (count < 30) return;
+      if (spent / count > 20 && sharp > .8) { sharp *= .75; this.resize(); }
+      count = -5; spent = 0;
+    },
     resize() {
       const { clientWidth: w, clientHeight: h } = canvas;
       if (!w || !h) return;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(devicePixelRatio, sharp));
       renderer.setSize(w, h, false);
       camera.aspect = aspect = w / h; camera.updateProjectionMatrix();
     },
