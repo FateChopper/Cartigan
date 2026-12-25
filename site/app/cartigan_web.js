@@ -324,6 +324,12 @@ export class Preview {
         wasm.preview_touch(this.__wbg_ptr, lower, phase, x, y, now);
     }
     /**
+     * Signs a made-up player in to RetroAchievements.
+     */
+    trophies() {
+        wasm.preview_trophies(this.__wbg_ptr);
+    }
+    /**
      * The tour, as it comes up by itself after the first scan.
      * @param {number} now
      */
