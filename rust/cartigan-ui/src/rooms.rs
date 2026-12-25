@@ -75,6 +75,8 @@ pub enum Spot {
     WidgetEdit,
     /// To the correction for headphones.
     ToFit,
+    /// To JamesDSP.
+    ToDsp,
     // The equalizer.
     Band(usize),
     Preset(usize),
@@ -551,6 +553,7 @@ impl App {
             Spot::ToTones => return self.open_tones(now),
             Spot::WidgetAdd | Spot::WidgetEdit => return self.use_widget_key(spot, now),
             Spot::ToFit => return self.open_fit(now),
+            Spot::ToDsp => return self.open_dsp(now),
             Spot::Band(_) | Spot::Preset(_) | Spot::Tones | Spot::Boost(_) => {
                 return self.use_tone(spot, now);
             }

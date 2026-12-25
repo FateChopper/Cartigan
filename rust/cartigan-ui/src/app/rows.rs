@@ -109,6 +109,14 @@ impl App {
                 "Headphone correction".into(),
                 "Lies under your own bands, on headphones only".into(),
             ),
+            Menu::Dsp => {
+                let text = if self.dsp_on() {
+                    "Does the sound now, Cartigan's equalizer rests"
+                } else {
+                    "Many more effects, but games sound a little later"
+                };
+                ("JamesDSP".into(), text.into())
+            }
             Menu::Beside => {
                 let back = if self.strip.allowed {
                     "AYN button, then Close app, brings you back"
@@ -198,6 +206,7 @@ impl App {
             Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
             Menu::Fit => self.fit_rows(),
+            Menu::Dsp => self.dsp_rows(),
             Menu::WidgetAdd | Menu::WidgetEdit => self.widget_rows(menu),
             Menu::Trophies if !self.signed_in() => vec![Row::SignIn, Row::Achievements],
             Menu::Trophies => vec![Row::Refresh, Row::Achievements, Row::SignOut],
@@ -405,6 +414,7 @@ impl App {
                 return (name, self.kinds.get(*index).map_or("", |kind| kind.label()).into());
             }
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.fit_text(row),
+            Row::DspUse | Row::DspOpen | Row::DspSite => return self.dsp_text(row),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.widget_text(row),
             Row::Friend(name, value) => return (name.clone(), value.clone()),
             Row::SteamLibrary

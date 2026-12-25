@@ -279,6 +279,8 @@ pub struct Prefs {
     /// The equalizer, for the speakers and for headphones.
     #[serde(deserialize_with = "lenient")]
     pub tones: [Tone; 2],
+    /// JamesDSP does the sound instead.
+    pub james_dsp: bool,
     /// Light of the lower screen in percent, on top of Android's.
     #[serde(deserialize_with = "lenient")]
     pub lower_light: u8,
@@ -375,6 +377,7 @@ impl Default for Prefs {
             clicks: false,
             letters: Letters::default(),
             tones: [Tone::default(); 2],
+            james_dsp: false,
             lower_light: 100,
             same_light: true,
             fit: None,

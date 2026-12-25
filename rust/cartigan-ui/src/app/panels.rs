@@ -464,6 +464,7 @@ impl App {
                 // These belong to a page, and lead back to it.
                 match self.panel {
                     Panel::Menu(Menu::Fit) => self.open_tones(now),
+                    Panel::Menu(Menu::Dsp) if !self.dsp_on() => self.open_tones(now),
                     Panel::Menu(Menu::WidgetAdd | Menu::WidgetEdit) => self.open_widgets(now),
                     _ => self.close_panel(now),
                 }

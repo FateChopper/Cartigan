@@ -14,6 +14,7 @@ mod cabinet;
 mod companion;
 mod diary;
 mod draw;
+mod dsp;
 pub mod finds;
 pub mod fit;
 pub mod geometry;

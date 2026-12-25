@@ -165,8 +165,9 @@ pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, S
     for index in 0..count {
         all.push((at(12.0 + step * index as f32, 264.0, step - 4.0, 34.0), Spot::Preset(index)));
     }
-    all.push((at(12.0, 312.0, 128.0, 40.0), Spot::Tones));
-    all.push((at(152.0, 312.0, 44.0, 40.0), Spot::Boost(false)));
+    all.push((at(12.0, 312.0, 74.0, 40.0), Spot::Tones));
+    all.push((at(92.0, 312.0, 106.0, 40.0), Spot::ToDsp));
+    all.push((at(206.0, 312.0, 44.0, 40.0), Spot::Boost(false)));
     all.push((at(362.0, 312.0, 44.0, 40.0), Spot::Boost(true)));
     all
 }
@@ -207,7 +208,7 @@ impl App {
 
     /// Tells Android when something else should happen to the sound than before.
     pub(crate) fn sync_tone(&mut self) {
-        let shape = self.tone().shape(self.fit());
+        let shape = if self.dsp_on() { None } else { self.tone().shape(self.fit()) };
         if shape != self.tones.told {
             self.tones.told.clone_from(&shape);
             self.effects.push(Effect::Tone(shape));
@@ -229,6 +230,9 @@ impl App {
     }
 
     pub(crate) fn open_tones(&mut self, now: f64) {
+        if self.dsp_on() {
+            return self.open_dsp(now);
+        }
         self.follow_bands(now, true);
         self.open_room(Panel::Equalizer, Spot::Band(0), now);
     }
@@ -306,6 +310,7 @@ impl App {
                 self.use_tone(Spot::Preset(next), now);
             }
             Button::Select => return self.open_fit(now),
+            Button::Start => return self.open_dsp(now),
             Button::Y => self.use_tone(Spot::Tones, now),
             Button::L1 | Button::R1 => self.use_tone(Spot::Boost(button == Button::R1), now),
             _ => return self.sound(Sound::Edge),
@@ -319,6 +324,7 @@ impl App {
     pub(crate) fn tone_text(&self) -> String {
         let tone = self.tone();
         match tone.preset() {
+            _ if self.dsp_on() => "JamesDSP".into(),
             _ if !tone.on => "Off".into(),
             Some(index) => PRESETS[index].0.into(),
             None => "Own setting".into(),
@@ -365,6 +371,10 @@ pub(crate) fn draw(
                 let ink = desk.key(p, *rect, *spot, app.fit().is_some() && tone.on);
                 p.text_fit(12.2 * c, rect.inset(4.0 * c), Center, ink, "Headphones");
             }
+            Spot::ToDsp => {
+                let ink = desk.key(p, *rect, *spot, false);
+                p.text_fit(12.2 * c, rect.inset(4.0 * c), Center, ink, "JamesDSP");
+            }
             Spot::Band(index) => {
                 let line = groove(*rect, c);
                 if index == 0 {
@@ -406,7 +416,7 @@ pub(crate) fn draw(
             _ => {}
         }
     }
-    let line = Rect::new(x + 200.0 * c, y + 312.0 * c, 158.0 * c, 40.0 * c);
+    let line = Rect::new(x + 252.0 * c, y + 312.0 * c, 108.0 * c, 40.0 * c);
     let text = match tone.boost {
         0 => "Usual loudness".to_owned(),
         boost => format!("{} dB louder", decibels(f32::from(boost))),

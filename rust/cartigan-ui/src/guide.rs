@@ -436,6 +436,24 @@ impl App {
                  the file. Then load it here.",
             ),
             Row::FitRemove => (&data::LINE_REMOVE, SLATE, "Your own bands stay as they are."),
+            Row::DspUse => (
+                &data::LINE_EQUAL,
+                PINK,
+                "JamesDSP does the sound, and Cartigan's equalizer rests. Games sound a little \
+                 later with it. Turn it off here for games without that.",
+            ),
+            Row::DspOpen => (
+                &data::LINE_EQUAL,
+                PINK,
+                "Start and stop it there, and choose bass, reverb and more. Some apps don't let it \
+                 change their sound.",
+            ),
+            Row::DspSite => (
+                &data::LINE_GLOBE,
+                BLUE,
+                "A free app with bass, reverb, wide sound and more. It is set up once, with Shizuku \
+                 or a computer. Games sound a little later with it.",
+            ),
             Row::Beside(_) => (
                 &data::LINE_WINDOWS,
                 BLUE,

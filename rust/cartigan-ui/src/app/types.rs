@@ -205,6 +205,8 @@ pub enum Any {
     Achievements,
     /// Where corrections for headphones come from.
     AutoEq,
+    /// Where JamesDSP comes from.
+    JamesDsp,
     /// Where Steam gives the player a key of their own.
     SteamKey,
     /// The same at RetroAchievements and at SteamGridDB.
@@ -318,6 +320,8 @@ pub enum Menu {
     WidgetEdit,
     /// A correction for headphones.
     Fit,
+    /// JamesDSP instead of Cartigan's equalizer.
+    Dsp,
     /// Apps for the lower screen while a game runs.
     Beside,
     /// About the chosen app.
@@ -545,6 +549,10 @@ pub enum Row {
     FitOpen,
     FitSite,
     FitRemove,
+    /// JamesDSP: whether it does the sound, the app itself, and where it comes from.
+    DspUse,
+    DspOpen,
+    DspSite,
     /// An app for the lower screen, by its place among all of them.
     Beside(usize),
     /// The Steam library, and what is on that page.
