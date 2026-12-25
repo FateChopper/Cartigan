@@ -1984,6 +1984,41 @@ fn a_search_goes_on_when_one_server_is_out_of_reach() {
 }
 
 #[test]
+fn a_running_search_is_saved_now_and_then() {
+    let mut app = two_games();
+    open_search(&mut app);
+    press(&mut app, Button::A, 20.0);
+    let saves = |effects: &[Effect]| effects.iter().filter(|e| **e == Effect::SaveFinds).count();
+    let mut now = 20.0;
+    let mut saved = 0;
+    let mut open = std::collections::VecDeque::new();
+    loop {
+        let effects = app.take_effects();
+        saved += saves(&effects);
+        open.extend(effects.into_iter().filter_map(|effect| match effect {
+            Effect::Fetch { id, url, reading, .. } => Some((id, url, reading)),
+            _ => None,
+        }));
+        // Another app comes in front in the middle of it, and Android may close Cartigan then.
+        if now > 21.0 {
+            app.behind();
+            assert_eq!(saves(&app.take_effects()), 1);
+            // The answers that were still on their way are kept too.
+            let (id, url, reading) = open.pop_front().expect("one is still on its way");
+            let (status, body) = server(&url);
+            app.fetched(id, reading.read(status, &body), now + 0.1);
+            assert_eq!(saves(&app.take_effects()), 1);
+            break;
+        }
+        let (id, url, reading) = open.pop_front().expect("it still runs");
+        let (status, body) = server(&url);
+        now += 0.3;
+        app.fetched(id, reading.read(status, &body), now);
+    }
+    assert_eq!(saved, 1, "not after every answer");
+}
+
+#[test]
 fn a_box_takes_the_place_of_a_screen() {
     let folder = r#"{"tree": [{"path": "Tide Pool (USA).png"}]}"#;
     let mut app = shelf_of("GBA", &["Tide Pool"]);

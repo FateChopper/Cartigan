@@ -303,3 +303,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - When the JamesDSP app is removed, Cartigan's equalizer comes back by itself.
 - Checked: 116 app tests, 71 browser scenes and the live page, clippy for all three targets, javac. Not tried: the real JamesDSP app, and how much later games sound on a Thor.
 - Discord only gives out its Social SDK after someone with access to the app's page fills in a form there.
+
+## 2026-12-25, for build 0.14.1
+
+- A search for covers is saved every five seconds and when another app comes in front. Before, turning the device off during a search lost everything it had found, which showed when the simulated Android was stopped in the middle of one.
+- A new achievement comes straight out of the dark. Measured frame by frame in the browser: no flash. The list of achievements glides, and a game's page fades in.
+- Checked: all tests, 71 browser scenes and the live page, clippy for all three targets, javac. On the software Android: the update from 0.14.0, Cartigan's equalizer in Android's sound system, and the way to JamesDSP's page.
+- The Sentinel review found no blocker and six smaller things, all fixed: covers that arrived in the first seconds behind another app were not saved, JamesDSP's page offered to get the app until the list of apps was read, its message named an equalizer that was off, the achievements list still slid on the way back from a game and dropped its first highlight, and the light after the dark ignored Reduced motion.

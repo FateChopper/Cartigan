@@ -64,6 +64,8 @@ pub struct Companion {
     had: Option<BTreeSet<(String, Option<String>)>>,
     /// The badge that was unlocked just now.
     party: Option<(Badge, f64)>,
+    /// How dark the panel was when it began.
+    dark: f32,
 }
 
 impl Default for Companion {
@@ -77,6 +79,7 @@ impl Default for Companion {
             looked: None,
             had: None,
             party: None,
+            dark: 0.0,
         }
     }
 }
@@ -126,7 +129,12 @@ impl App {
     /// 0 while the panel is lit, and 1 once it settled into the dark.
     fn settled_by(&self, now: f64) -> f32 {
         if self.dim(now) < 1.0 {
-            return 0.0;
+            // The celebration comes straight out of the dark, and the panel lights up behind it.
+            let came = self.companion.party.as_ref().map_or(1.0, |(_, at)| (now - at) as f32 / 1.2);
+            if self.prefs.reduced_motion {
+                return 0.0;
+            }
+            return self.companion.dark * (1.0 - ease_in_out(came.clamp(0.0, 1.0)));
         }
         let time = (now - self.last_input - self.dim_after()) / SETTLES;
         if self.prefs.reduced_motion { 1.0 } else { ease_in_out((time as f32).clamp(0.0, 1.0)) }
@@ -254,6 +262,7 @@ impl App {
         let wanted = new.iter().chain(next).filter_map(|badge| badge.picture.clone()).collect();
         self.want_pictures(wanted, now);
         if let Some(badge) = new {
+            self.companion.dark = self.settled_by(now);
             self.companion.party = Some((badge, now));
             // A dark panel lights up for it.
             self.last_input = now;
