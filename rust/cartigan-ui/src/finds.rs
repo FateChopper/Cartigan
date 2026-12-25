@@ -1,7 +1,8 @@
 //! Finds covers and facts for games online. The public collections come first and need no account:
 //! libretro for most systems, two more for PlayStation discs and for Switch and Wii U, and Wikidata
-//! for facts. SteamGridDB joins in once the player entered a key of their own. The first search
-//! starts by itself, right after the very first scan. Later ones only start when the player asks.
+//! for facts. Then come the places in [`crate::sources`], and SteamGridDB once the player entered
+//! a key of their own. The first search starts by itself, right after the very first scan. Later
+//! ones only start when the player asks.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -19,10 +20,11 @@ use crate::paint::{ART_CELL, Align, Painter};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
+use crate::sources::{self, Site, TURNS, Turn};
 use crate::stage;
 use crate::steam;
 use crate::theme::Theme;
-use crate::trophies::Secret;
+use crate::trophies::{Account, Secret};
 use crate::tween::{Tween, ease_out};
 
 const THUMBS: &str = "https://raw.githubusercontent.com/libretro-thumbnails/";
@@ -42,8 +44,6 @@ const IDS: [(&str, &str); 2] = [
     ("PS3", "https://www.gametdb.com/ps3tdb.txt?LANG=EN"),
 ];
 const WIKI: &str = "https://query.wikidata.org/sparql?format=json&query=";
-/// Wikidata takes its time for a system, so it gets few questions at once.
-const WIKI_LANES: usize = 2;
 const GRIDS: &str = "https://www.steamgriddb.com/api/v2/";
 /// Upright covers without motion, and nothing for adults.
 const UPRIGHT: &str = "?dimensions=600x900,342x482,660x930&types=static&nsfw=false&humor=false";
@@ -59,6 +59,8 @@ const ROW: usize = 5;
 pub const CHOICES: usize = 8;
 /// Not every game in a list has a picture, so this many releases are tried.
 const TRIES: usize = 4;
+/// Pictures of IGDB on that page, so there is room for others.
+const SOME: usize = 2;
 
 /// What was found for a game. It stays apart from the library, so a scan never loses it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,11 +106,17 @@ pub enum Reading {
     File,
     /// GitHub's list of a folder with pictures.
     Folder,
+    /// The games of a system at RetroAchievements.
+    Medals,
+    /// A page of games from IGDB.
+    Covers,
 }
 
 #[derive(Debug)]
 pub enum Answer {
     Names(Box<Names>),
+    /// A part of a list, and whether it was full, so there may be another one.
+    Page(Box<Names>, bool),
     /// Genre, maker and year.
     Facts(Box<[Names; 3]>),
     Json(Value),
@@ -128,6 +136,8 @@ impl Reading {
             Self::Ids => 4,
             Self::Wiki => 5,
             Self::Folder => 6,
+            Self::Medals => 7,
+            Self::Covers => 8,
         }
     }
 
@@ -139,6 +149,8 @@ impl Reading {
             3 => Self::Facts,
             4 => Self::Ids,
             6 => Self::Folder,
+            7 => Self::Medals,
+            8 => Self::Covers,
             _ => Self::Wiki,
         }
     }
@@ -147,16 +159,19 @@ impl Reading {
         if status != 200 {
             return Answer::Failed(status);
         }
+        let json = || serde_json::from_str(body).unwrap_or(Value::Null);
         match self {
             Self::Pictures => Answer::Names(Box::new(Names::pictures(body))),
             Self::Facts => Answer::Facts(Box::new(Names::facts(body))),
             Self::Ids => Answer::Names(Box::new(Names::titles(body))),
             Self::Folder => Answer::Names(Box::new(Names::folder(body))),
-            Self::Wiki => {
-                let answer = serde_json::from_str(body).unwrap_or(Value::Null);
-                Answer::Facts(Box::new(Names::answers(&answer)))
+            Self::Medals => Answer::Names(Box::new(Names::medals(&json()))),
+            Self::Covers => {
+                let (names, full) = Names::covers(&json());
+                Answer::Page(Box::new(names), full)
             }
-            Self::Json => Answer::Json(serde_json::from_str(body).unwrap_or(Value::Null)),
+            Self::Wiki => Answer::Facts(Box::new(Names::answers(&json()))),
+            Self::Json => Answer::Json(json()),
             Self::File => Answer::Saved,
         }
     }
@@ -193,6 +208,27 @@ enum Task {
         /// Such as `game/12`, or `steam/620` for a number that Steam gave.
         id: String,
     },
+    /// A page of a system's list at one of the other sites.
+    List {
+        site: Site,
+        system: String,
+        page: usize,
+    },
+    /// The box of a game at RetroAchievements, by its number there.
+    Medal {
+        game: String,
+        number: String,
+    },
+    /// A pass for IGDB, which its questions wait for.
+    Pass,
+    /// Look for a game of another system in Steam's store by its name, then for its cover.
+    Named {
+        game: String,
+    },
+    Boxed {
+        game: String,
+        number: u32,
+    },
     /// What Steam's store knows about some of its games, with their numbers there.
     Store {
         games: Vec<(String, u32)>,
@@ -210,6 +246,9 @@ enum Task {
         library: usize,
     },
     Lookup,
+    /// The same at IGDB, and in Steam's store.
+    Cases,
+    Shop,
     Offers {
         id: String,
     },
@@ -225,6 +264,48 @@ enum Task {
     Take {
         url: String,
     },
+}
+
+/// Questions that are slow or counted, so only a few of them are on their way at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lane {
+    /// Wikidata takes its time for a system.
+    Wiki,
+    /// IGDB answers four times a second.
+    Igdb,
+    Medals,
+    Store,
+}
+
+impl Lane {
+    fn width(self) -> usize {
+        match self {
+            Self::Wiki | Self::Medals => 2,
+            Self::Igdb | Self::Store => 1,
+        }
+    }
+}
+
+impl Task {
+    fn lane(&self) -> Option<Lane> {
+        match self {
+            Self::Wiki { .. } => Some(Lane::Wiki),
+            Self::List { site: Site::Igdb, .. } | Self::Cases => Some(Lane::Igdb),
+            Self::List { site: Site::Medals, .. } | Self::Medal { .. } => Some(Lane::Medals),
+            Self::Named { .. } | Self::Shop => Some(Lane::Store),
+            _ => None,
+        }
+    }
+
+    /// The site that a question goes to.
+    fn site(&self) -> Option<Site> {
+        match self {
+            Self::List { site, .. } => Some(*site),
+            Self::Medal { .. } => Some(Site::Medals),
+            Self::Pass | Self::Cases => Some(Site::Igdb),
+            _ => None,
+        }
+    }
 }
 
 /// A picture to choose from.
@@ -263,6 +344,18 @@ pub struct Scraper {
     stock: BTreeMap<&'static str, Names>,
     /// Pictures of the screen, for games whose box nobody has.
     screens: BTreeMap<String, VecDeque<String>>,
+    /// Games that the free collections don't have, and which of [`TURNS`] is next for them.
+    turns: BTreeMap<String, usize>,
+    /// The lists of the other sites, by system, and the games that wait for them.
+    books: BTreeMap<(Site, String), Vec<Names>>,
+    waiting: BTreeMap<(Site, String), Vec<String>>,
+    /// Sites that don't answer or don't accept the key.
+    pub(crate) closed: BTreeSet<Site>,
+    /// Steam's store doesn't want to look for names any more.
+    store_shut: bool,
+    /// What IGDB wants to see with every question, and whether an old one was replaced already.
+    pass: Option<Secret>,
+    renewed: bool,
     /// Games for which a server didn't answer, so a later search looks again.
     unsure: BTreeSet<String>,
     /// The last search went through all games.
@@ -296,6 +389,13 @@ impl Default for Scraper {
             wanted: BTreeSet::new(),
             stock: BTreeMap::new(),
             screens: BTreeMap::new(),
+            turns: BTreeMap::new(),
+            books: BTreeMap::new(),
+            waiting: BTreeMap::new(),
+            closed: BTreeSet::new(),
+            store_shut: false,
+            pass: None,
+            renewed: false,
             unsure: BTreeSet::new(),
             done: false,
             total: 0,
@@ -315,7 +415,7 @@ impl Default for Scraper {
 impl Scraper {
     /// How much is done, from 0 to 1.
     pub(crate) fn share(&self) -> f32 {
-        let open = self.wanted.len() + self.on_the_way();
+        let open = self.wanted.len() + self.turns.len() + self.on_the_way();
         let done = self.total.saturating_sub(open) + self.lists.1;
         let all = self.total + self.lists.0;
         if all == 0 { 1.0 } else { done as f32 / all as f32 }
@@ -323,7 +423,8 @@ impl Scraper {
 
     fn on_the_way(&self) -> usize {
         let all = self.tasks.iter().chain(self.flying.values());
-        all.filter(|task| matches!(task, Task::Cover { .. } | Task::Grids { .. })).count()
+        let sure = |task: &&Task| matches!(task, Task::Cover { game, .. } if !self.turns.contains_key(game));
+        all.filter(sure).count()
     }
 }
 
@@ -363,7 +464,7 @@ fn by_id(system: &str) -> bool {
 }
 
 /// GameTDB's name for the region of a game, from its ID.
-fn region_of(id: &str) -> &'static str {
+pub(crate) fn region_of(id: &str) -> &'static str {
     // `BLUS30443` has it third, where E is Europe. `AXCE` has it last, where E is America.
     match (id.len(), id.as_bytes()) {
         (9, [_, _, b'U', ..]) | (4 | 6, [_, _, _, b'E', ..]) => "US",
@@ -482,14 +583,16 @@ fn grid_url(value: &Value) -> Option<String> {
     number.bytes().all(|b| b.is_ascii_digit()).then(|| url.to_owned())
 }
 
+/// Only the letters and digits of a title.
+pub(crate) fn bare_key(title: &str) -> String {
+    cartigan_core::titles::key(title).chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
 /// The first game with exactly this title.
 fn best_match(answer: &Value, title: &str) -> Option<u64> {
-    let key = |name: &str| -> String {
-        cartigan_core::titles::key(name).chars().filter(|c| c.is_alphanumeric()).collect()
-    };
-    let own = key(title);
+    let own = bare_key(title);
     let games = answer["data"].as_array()?;
-    let named = |game: &&Value| game["name"].as_str().is_some_and(|name| key(name) == own);
+    let named = |game: &&Value| game["name"].as_str().is_some_and(|name| bare_key(name) == own);
     games.iter().find(named)?["id"].as_u64()
 }
 
@@ -659,6 +762,7 @@ impl App {
         self.scraper.next = old.next;
         self.scraper.samples = old.samples;
         self.scraper.files = old.files;
+        self.scraper.pass = old.pass;
         let mut systems: BTreeMap<String, (bool, [bool; 3])> = BTreeMap::new();
         let mut store = Vec::new();
         for index in 0..self.games.len() {
@@ -747,6 +851,9 @@ impl App {
         self.scraper.tasks.clear();
         self.scraper.stock.clear();
         self.scraper.screens.clear();
+        self.scraper.turns.clear();
+        self.scraper.books.clear();
+        self.scraper.waiting.clear();
         self.scraper.flying.clear();
         self.scraper.problem = problem.or(self.scraper.problem);
         self.effects.push(Effect::SaveFinds);
@@ -782,21 +889,119 @@ impl App {
         }
     }
 
-    /// The free collections have no box for a game. SteamGridDB is next, and then its screen.
+    /// The free collections have no box for a game, so the other places get their turns.
     fn nobody_has(&mut self, game: String) {
+        self.scraper.wanted.remove(&game);
         let keeps = self.keeps(&game);
         let screen = self.finds.get(&game).is_some_and(|find| find.screen);
-        if (!keeps || screen) && self.grids_work() {
-            self.scraper.wanted.insert(game.clone());
-            self.search_grids(game);
-        } else {
-            self.show_screen(game);
+        if !keeps || screen {
+            self.next_turn(game);
+        }
+    }
+
+    /// Asks the next place for a game, until one has it.
+    fn next_turn(&mut self, game: String) {
+        let Some(index) = self.index_of(&game) else {
+            self.scraper.turns.remove(&game);
+            return;
+        };
+        let system = self.games[index].system.clone();
+        loop {
+            let place = self.scraper.turns.entry(game.clone()).or_default();
+            let turn = TURNS.get(*place).copied().unwrap_or(Turn::Screen);
+            *place += 1;
+            match turn {
+                Turn::Listed(site) => {
+                    if self.wait_for_list(site, &system, &game) || self.take_from(site, index) {
+                        return;
+                    }
+                }
+                Turn::Grids if self.grids_work() => return self.search_grids(game),
+                Turn::Store if sources::on_steam(&system) && !self.scraper.store_shut => {
+                    return self.scraper.tasks.push_front(Task::Named { game });
+                }
+                Turn::Grids | Turn::Store => {}
+                Turn::Screen => return self.show_screen(game),
+            }
+        }
+    }
+
+    /// Asks for the list of a system if it isn't there yet. The game goes on once it is.
+    fn wait_for_list(&mut self, site: Site, system: &str, game: &str) -> bool {
+        let key = (site, system.to_owned());
+        if let Some(games) = self.scraper.waiting.get_mut(&key) {
+            games.push(game.to_owned());
+            return true;
+        }
+        let there = self.scraper.books.contains_key(&key);
+        if there || !self.site_works(site) || site.link(system, 0, false).is_none() {
+            return false;
+        }
+        self.scraper.tasks.push_front(Task::List { site, system: system.to_owned(), page: 0 });
+        self.scraper.waiting.insert(key, vec![game.to_owned()]);
+        true
+    }
+
+    /// Looks a game up in a list that is there, and asks for its cover.
+    fn take_from(&mut self, site: Site, index: usize) -> bool {
+        let Game { id, system, path, .. } = &self.games[index];
+        if self.scraper.closed.contains(&site) && site == Site::Medals {
+            // It would have to be asked for the cover.
+            return false;
+        }
+        let Some(pages) = self.scraper.books.get(&(site, system.clone())) else { return false };
+        let mut wanted = Wanted::new(path, &self.names[index]);
+        let Some(found) = site.find(system, pages, &mut wanted) else { return false };
+        let game = id.clone();
+        self.scraper.tasks.push_front(match site {
+            Site::Medals => Task::Medal { game, number: found },
+            Site::Igdb => Task::Cover { game, urls: [sources::igdb_cover(&found)].into() },
+            Site::Small => Task::Cover { game, urls: [sources::small_cover(&found)].into() },
+        });
+        true
+    }
+
+    /// A list is through, or as much of it as came. The games that waited for it go on.
+    fn end_list(&mut self, site: Site, system: &str) {
+        let key = (site, system.to_owned());
+        self.scraper.books.entry(key.clone()).or_default();
+        for game in self.scraper.waiting.remove(&key).unwrap_or_default() {
+            let index = self.index_of(&game);
+            if !index.is_some_and(|index| self.take_from(site, index)) {
+                self.next_turn(game);
+            }
+        }
+    }
+
+    /// A site isn't asked any more. What waited for it goes on without it.
+    fn give_up(&mut self, site: Site) {
+        self.scraper.closed.insert(site);
+        let of_site = |task: &Task| task.site() == Some(site);
+        let (gone, rest): (VecDeque<Task>, _) =
+            self.scraper.tasks.drain(..).partition(|task| of_site(task));
+        self.scraper.tasks = rest;
+        let lists: Vec<String> = self
+            .scraper
+            .waiting
+            .keys()
+            .filter(|(of, _)| *of == site)
+            .map(|(_, system)| system.clone())
+            .collect();
+        for system in lists {
+            self.doubt(&system);
+            self.end_list(site, &system);
+        }
+        for task in gone {
+            if let Task::Medal { game, .. } = task {
+                self.next_turn(game);
+            }
         }
     }
 
     /// The last resort for a game without any cover: a picture of its screen, if there is one.
     fn show_screen(&mut self, game: String) {
         self.scraper.wanted.remove(&game);
+        self.scraper.turns.remove(&game);
         let urls = self.scraper.screens.remove(&game).unwrap_or_default();
         if !urls.is_empty() && !self.keeps(&game) {
             self.scraper.tasks.push_front(Task::Cover { game, urls });
@@ -816,18 +1021,39 @@ impl App {
         systems::steam_number(&self.games[self.index_of(id)?].uri)
     }
 
-    /// The store had its turn. Games without a cover there are searched at SteamGridDB.
+    /// The store had its turn. Games without a cover there are looked for elsewhere.
     fn after_store(&mut self, games: Vec<(String, u32)>) {
         self.scraper.lists.1 += 1;
         for (game, _) in games {
-            if !self.scraper.wanted.contains(&game) {
-                continue;
+            if self.scraper.wanted.contains(&game) {
+                self.nobody_has(game);
             }
-            if self.grids_work() {
-                self.search_grids(game);
-            } else {
-                self.scraper.wanted.remove(&game);
+        }
+    }
+
+    /// Whether a question can go now, or has to wait for others of its kind.
+    fn can_go(&self, task: &Task) -> bool {
+        let Some(lane) = task.lane() else { return true };
+        let mut flying = self.scraper.flying.values();
+        if lane == Lane::Igdb && self.scraper.pass.is_none() {
+            return !flying.any(|task| *task == Task::Pass);
+        }
+        flying.filter(|task| task.lane() == Some(lane)).count() < lane.width()
+    }
+
+    /// The key that goes along with a question. Everyone only gets their own.
+    fn key_for(&self, url: &str) -> Option<Secret> {
+        let pair = |one: &str, two: &str| Secret(format!("{one}:{two}"));
+        match url {
+            _ if url.starts_with(GRIDS) => self.grid_key.clone(),
+            _ if url.starts_with(sources::MEDALS) => {
+                self.account.as_ref().map(|account| Secret(account.key.clone()))
             }
+            sources::PASS => self.igdb.as_ref().map(|igdb| pair(&igdb.user, &igdb.key)),
+            _ if url.starts_with(sources::IGDB) => {
+                Some(pair(&self.igdb.as_ref()?.user, &self.scraper.pass.as_ref()?.0))
+            }
+            _ => None,
         }
     }
 
@@ -837,20 +1063,19 @@ impl App {
             return;
         }
         while self.scraper.flying.len() < LANES {
-            let slow = |task: &Task| matches!(task, Task::Wiki { .. });
-            if self.scraper.tasks.front().is_some_and(slow)
-                && self.scraper.flying.values().filter(|task| slow(task)).count() >= WIKI_LANES
-            {
+            let place = self.scraper.tasks.iter().position(|task| self.can_go(task));
+            let Some(mut task) = place.and_then(|place| self.scraper.tasks.remove(place)) else {
                 break;
+            };
+            if task.lane() == Some(Lane::Igdb) && self.scraper.pass.is_none() {
+                self.scraper.tasks.push_front(std::mem::replace(&mut task, Task::Pass));
             }
-            let Some(task) = self.scraper.tasks.pop_front() else { break };
             let Some((url, reading, file)) = self.question(&task) else { continue };
-            let keyed = url.starts_with(GRIDS);
             self.scraper.next += 1;
             let id = self.scraper.next;
             self.scraper.flying.insert(id, task);
             self.scraper.files.extend(file.clone().map(|file| (id, file)));
-            let key = if keyed { self.grid_key.clone() } else { None };
+            let key = self.key_for(&url);
             self.effects.push(Effect::Fetch { id, url, key, reading, file });
         }
         if self.scraper.running && self.scraper.flying.is_empty() && self.scraper.tasks.is_empty() {
@@ -925,6 +1150,28 @@ impl App {
                 (stock_link(&self.games[index].system, *library)?, Reading::Folder, None)
             }
             Task::Shelf { system, library } => list_link(system, *library)?,
+            Task::List { site, system, page } => {
+                let reading = match site {
+                    Site::Medals => Reading::Medals,
+                    Site::Igdb => Reading::Covers,
+                    Site::Small => Reading::Ids,
+                };
+                (site.link(system, *page, true)?, reading, None)
+            }
+            Task::Medal { number, .. } => (sources::medal_question(number), Reading::Json, None),
+            Task::Pass => (sources::PASS.into(), Reading::Json, None),
+            Task::Named { game } => {
+                (sources::store_search(&self.title_of(game)?), Reading::Json, None)
+            }
+            Task::Shop => {
+                let game = self.scraper.picker.game.clone();
+                (sources::store_search(&self.title_of(&game)?), Reading::Json, None)
+            }
+            Task::Cases => {
+                let index = self.picked_game()?;
+                let title = self.title_of(&self.games[index].id.clone())?;
+                (sources::igdb_search(&self.games[index].system, &title)?, Reading::Json, None)
+            }
             Task::Wiki { system } => {
                 let question = scrape::question(scrape::platform(system)?);
                 (format!("{WIKI}{}", escaped(&question)), Reading::Wiki, None)
@@ -955,7 +1202,9 @@ impl App {
                 let numbers: Vec<u32> = games.iter().map(|(_, number)| *number).collect();
                 (steam::store_question(&numbers), Reading::Json, None)
             }
-            Task::StoreItem { number } => (steam::store_question(&[*number]), Reading::Json, None),
+            Task::StoreItem { number } | Task::Boxed { number, .. } => {
+                (steam::store_question(&[*number]), Reading::Json, None)
+            }
             Task::Lookup => {
                 let game = self.scraper.picker.game.clone();
                 (search(self.title_of(&game)?), Reading::Json, None)
@@ -1004,6 +1253,35 @@ impl App {
         self.animate(now, 0.5);
     }
 
+    /// One of the other sites didn't answer. The search goes on without it.
+    fn site_failed(&mut self, task: &Task, site: Site, status: u16) {
+        // A pass gets old. A new one costs a single question.
+        if site == Site::Igdb && status == 401 && *task != Task::Pass && !self.scraper.renewed {
+            self.scraper.renewed = true;
+            self.scraper.pass = None;
+            return self.scraper.tasks.push_front(task.clone());
+        }
+        // One game or one system that a site can't tell something about says nothing about others.
+        if matches!(status, 404 | 500) && *task != Task::Pass {
+            match task {
+                Task::List { system, .. } => self.end_list(site, system),
+                Task::Medal { game, .. } => self.next_turn(game.clone()),
+                _ => {}
+            }
+            return;
+        }
+        let denied = matches!(status, 401 | 403) || (*task == Task::Pass && status == 400);
+        if denied {
+            self.scraper.problem = match site {
+                Site::Medals => Some("RetroAchievements doesn't accept the key. Check it."),
+                Site::Igdb => Some("IGDB doesn't accept the ID or the secret. Check both."),
+                Site::Small => None,
+            };
+        }
+        self.scraper.tasks.push_front(task.clone());
+        self.give_up(site);
+    }
+
     fn fetch_failed(&mut self, task: &Task, status: u16, now: f64) {
         let of_grids = |task: &Task| {
             matches!(
@@ -1015,7 +1293,12 @@ impl App {
         // The slowest of the sources, and the search does well without it.
         let extra = matches!(task, Task::Wiki { .. })
             // GitHub counts these lists, and the search also works without them.
-            || matches!(task, Task::Stock { .. } | Task::Stocks { .. }) && status != 0;
+            || matches!(task, Task::Stock { .. } | Task::Stocks { .. }) && status != 0
+            || status != 0 && (task.site().is_some() || task.lane().is_some())
+            || matches!(task, Task::Boxed { .. }) && status != 0
+            // The same goes for a picture that somebody else has.
+            || matches!(task, Task::Cover { game, .. } if self.scraper.turns.contains_key(game))
+                && status == 429;
         let problem = match status {
             _ if extra => None,
             0 => {
@@ -1027,7 +1310,14 @@ impl App {
             401 | 403 if on_grids => {
                 // The free sources go on without it.
                 self.scraper.refused = true;
-                self.scraper.tasks.retain(|task| !of_grids(task));
+                let all = self.scraper.tasks.drain(..);
+                let (gone, rest): (VecDeque<Task>, _) = all.partition(|task| of_grids(task));
+                self.scraper.tasks = rest;
+                for task in gone {
+                    if let Task::Search { game } | Task::Grids { game, .. } = task {
+                        self.next_turn(game);
+                    }
+                }
                 self.scraper.problem =
                     Some("SteamGridDB doesn't accept the key. Check it and try again.");
                 None
@@ -1041,7 +1331,15 @@ impl App {
             }
             return self.stop_search(problem, now);
         }
+        if let Some(site) = task.site() {
+            return self.site_failed(task, site, status);
+        }
         match task {
+            Task::Named { game } => {
+                self.scraper.store_shut |= status != 404;
+                self.next_turn(game.clone());
+            }
+            Task::Boxed { game, .. } => self.next_turn(game.clone()),
             Task::Stock { system, library } => {
                 let (system, library) = (system.clone(), *library);
                 self.scraper.tasks.push_front(Task::Shelf { system, library });
@@ -1071,9 +1369,7 @@ impl App {
             }
             Task::Cover { game, urls } => {
                 let mut urls = urls.clone();
-                // Those from SteamGridDB come last, so a game is never searched there twice.
                 let last = urls.pop_front().unwrap_or_default();
-                let public = grid_url(&last.as_str().into()).is_none();
                 let game = game.clone();
                 if status != 404 {
                     self.scraper.unsure.insert(game.clone());
@@ -1082,13 +1378,13 @@ impl App {
                     self.scraper.tasks.push_front(Task::Cover { game, urls });
                 } else if is_screen(&last) {
                     self.keeps(&game);
-                } else if public {
-                    self.nobody_has(game);
+                } else if self.scraper.turns.contains_key(&game) {
+                    self.next_turn(game);
                 } else {
-                    self.show_screen(game);
+                    self.nobody_has(game);
                 }
             }
-            Task::Search { game } | Task::Grids { game, .. } => self.show_screen(game.clone()),
+            Task::Search { game } | Task::Grids { game, .. } => self.next_turn(game.clone()),
             // The small print of the same cover.
             Task::Sample { from, url, .. } if url.contains("/coverHQ/") => {
                 let system = self.picked_game().map(|index| self.games[index].system.as_str());
@@ -1141,6 +1437,62 @@ impl App {
                     }
                 }
             }
+            (Task::List { site, system, page }, answer) => {
+                let (names, full) = match answer {
+                    Answer::Names(names) => (names, false),
+                    Answer::Page(names, full) => (names, full),
+                    _ => return self.end_list(site, &system),
+                };
+                self.scraper.books.entry((site, system.clone())).or_default().push(*names);
+                if site.link(&system, page + 1, full).is_some() {
+                    self.scraper.tasks.push_front(Task::List { site, system, page: page + 1 });
+                } else {
+                    self.end_list(site, &system);
+                }
+            }
+            (Task::Medal { game, .. }, Answer::Json(found)) => match sources::medal_cover(&found) {
+                Some(url) => {
+                    self.scraper.tasks.push_front(Task::Cover { game, urls: [url].into() });
+                }
+                None => self.next_turn(game),
+            },
+            (Task::Pass, Answer::Json(found)) => match sources::pass_in(&found) {
+                Some(pass) => self.scraper.pass = Some(Secret(pass)),
+                None => self.give_up(Site::Igdb),
+            },
+            (Task::Named { game }, Answer::Json(found)) => {
+                let title = self.title_of(&game).unwrap_or_default();
+                match sources::store_match(&found, &title) {
+                    Some(number) => {
+                        self.scraper.tasks.push_front(Task::Boxed { game, number });
+                    }
+                    None => self.next_turn(game),
+                }
+            }
+            (Task::Boxed { game, .. }, Answer::Json(found)) => {
+                let item = steam::store_items(&found).into_iter().next();
+                let urls = item.map(|item| item.covers).unwrap_or_default();
+                if urls.is_empty() {
+                    self.next_turn(game);
+                } else {
+                    self.scraper.tasks.push_front(Task::Cover { game, urls });
+                }
+            }
+            (Task::Shop, Answer::Json(found)) => {
+                let title = self.title_of(&self.scraper.picker.game).unwrap_or_default();
+                if let Some(number) = sources::store_match(&found, &title) {
+                    self.scraper.tasks.push_front(Task::StoreItem { number });
+                }
+            }
+            (Task::Cases, Answer::Json(found)) => {
+                for game in found.as_array().into_iter().flatten().take(SOME) {
+                    let one = Value::Array(vec![game.clone()]);
+                    if let Some(picture) = Names::covers(&one).0.first() {
+                        let url = sources::igdb_cover(picture);
+                        self.offer("IGDB", url.clone(), url);
+                    }
+                }
+            }
             (Task::Store { games }, Answer::Json(found)) => {
                 let mut items = steam::store_items(&found);
                 for (game, number) in &games {
@@ -1171,14 +1523,13 @@ impl App {
                 }
             }
             (Task::Search { game }, Answer::Json(found)) => {
-                self.scraper.wanted.remove(&game);
                 let title = self.title_of(&game).unwrap_or_default();
                 match best_match(&found, &title) {
                     Some(id) => {
                         let id = format!("game/{id}");
                         self.scraper.tasks.push_front(Task::Grids { game, id });
                     }
-                    None => self.show_screen(game),
+                    None => self.next_turn(game),
                 }
             }
             (Task::Grids { game, .. }, Answer::Json(found)) => {
@@ -1189,7 +1540,7 @@ impl App {
                     Some(url) => {
                         self.scraper.tasks.push_front(Task::Cover { game, urls: [url].into() });
                     }
-                    None => self.show_screen(game),
+                    None => self.next_turn(game),
                 }
             }
             (Task::Cover { game, urls }, Answer::Saved) => {
@@ -1197,6 +1548,7 @@ impl App {
                 let screen = urls.front().is_some_and(|url| is_screen(url));
                 self.scraper.screens.remove(&game);
                 self.scraper.wanted.remove(&game);
+                self.scraper.turns.remove(&game);
                 self.finds.entry(game.clone()).or_default().screen = screen;
                 self.scraper.covers += 1;
                 self.scraper.latest.push((game, now));
@@ -1319,10 +1671,17 @@ impl App {
         self.scraper.problem = None;
         self.scraper.failures = 0;
         self.scraper.refused = false;
+        self.scraper.closed.clear();
         let game = &self.games[index];
         self.scraper.picker.game.clone_from(&game.id);
         let number = systems::steam_number(&game.uri);
         self.scraper.tasks.extend(number.map(|number| Task::StoreItem { number }));
+        if self.site_works(Site::Igdb) && sources::igdb_search(&game.system, "").is_some() {
+            self.scraper.tasks.push_back(Task::Cases);
+        }
+        if sources::on_steam(&game.system) {
+            self.scraper.tasks.push_back(Task::Shop);
+        }
         if self.grid_key.is_some() {
             self.scraper.tasks.push_back(match number {
                 Some(number) => Task::Offers { id: format!("steam/{number}") },
@@ -1426,7 +1785,29 @@ impl App {
     pub(crate) fn set_grid_key(&mut self, key: &str) {
         self.grid_key = (!key.is_empty()).then(|| Secret(key.to_owned()));
         self.scraper.problem = None;
-        self.effects.push(Effect::SaveGridKey);
+        self.effects.push(Effect::SaveKeys);
+    }
+
+    /// The ID for IGDB, or an empty text to forget the account there. The secret follows.
+    pub(crate) fn set_igdb_id(&mut self, id: &str) -> bool {
+        let user = id.to_owned();
+        self.igdb = (!id.is_empty()).then(|| Account { user, key: String::new() });
+        self.scraper.pass = None;
+        self.scraper.problem = None;
+        self.effects.push(Effect::SaveKeys);
+        self.igdb.is_some()
+    }
+
+    pub(crate) fn set_igdb_secret(&mut self, secret: &str) {
+        if let Some(igdb) = &mut self.igdb {
+            secret.clone_into(&mut igdb.key);
+        }
+        self.effects.push(Effect::SaveKeys);
+    }
+
+    /// What the page says about the account at IGDB.
+    pub(crate) fn igdb_ready(&self) -> bool {
+        self.igdb.as_ref().is_some_and(|igdb| !igdb.key.is_empty())
     }
 }
 
@@ -1434,8 +1815,10 @@ impl App {
 pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 12.0, 82.0, 34.0), Spot::Back)];
     if app.panel == Panel::Finds {
-        all.push((at(11.0, 194.0, 396.0, 38.0), Spot::GridKey));
-        all.push((at(11.0, 304.0, 396.0, 48.0), Spot::Scrape));
+        for (row, spot) in [Spot::Medals, Spot::IgdbKey, Spot::GridKey].into_iter().enumerate() {
+            all.push((at(11.0, 162.0 + 36.0 * row as f32, 396.0, 32.0), spot));
+        }
+        all.push((at(11.0, 314.0, 396.0, 40.0), Spot::Scrape));
         return all;
     }
     for place in 0..app.scraper.picker.offers.len() {
@@ -1450,11 +1833,11 @@ pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(
 }
 
 impl App {
-    pub(crate) fn ask_grid_key(&mut self, now: f64) {
+    pub(crate) fn ask_key(&mut self, naming: Naming, now: f64) {
         if self.scraper.running {
             return self.say("Stop the search first.", now);
         }
-        self.ask_name(Naming::GridKey, String::new(), now);
+        self.ask_name(naming, String::new(), now);
     }
 }
 
@@ -1490,18 +1873,18 @@ pub(crate) fn draw(
         ]
     };
     for (index, (number, label)) in numbers.iter().enumerate() {
-        let card = at(11.0 + 202.0 * index as f32, 56.0, 194.0, 84.0);
+        let card = at(11.0 + 202.0 * index as f32, 54.0, 194.0, 62.0);
         p.fill(card, 14.0 * c, t.panel);
         p.stroke(card, 14.0 * c, 0.9 * c, t.edge);
         let (middle, _) = card.center();
-        p.text(30.0 * c, middle, card.y + 42.0 * c, Center, t.ink, number);
-        let line = Rect::new(card.x + 8.0 * c, card.y + 52.0 * c, card.w - 16.0 * c, 20.0 * c);
+        p.text(26.0 * c, middle, card.y + 32.0 * c, Center, t.ink, number);
+        let line = Rect::new(card.x + 8.0 * c, card.y + 38.0 * c, card.w - 16.0 * c, 18.0 * c);
         p.quiet_fit(11.4 * c, line, Center, t.muted, label);
     }
-    let row = at(11.0, 150.0, 396.0, 38.0);
+    let row = at(11.0, 124.0, 396.0, 32.0);
     p.fill(row, 12.0 * c, t.panel);
     let inside = Rect::new(row.x + 12.0 * c, row.y, row.w - 24.0 * c, row.h);
-    p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, GameTDB, Wikidata");
+    p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, GameTDB, Wikidata, Steam");
     p.quiet_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
     let text = match (app.scraper.problem, running) {
         (Some(problem), _) => problem.to_owned(),
@@ -1510,8 +1893,8 @@ pub(crate) fn draw(
         }
         (None, false) if app.scraper.done => app.outcome(),
         (None, false) => {
-            "Your list of games stays on this device. A server only sees which systems \
-                          and pictures are asked for, and SteamGridDB the titles it searches."
+            "Your list of games stays on this device. Most servers only see systems and \
+                          pictures. Steam and SteamGridDB see titles that nobody else has."
                 .into()
         }
     };
@@ -1520,22 +1903,22 @@ pub(crate) fn draw(
         p.quiet(
             11.4 * c,
             x + 209.0 * c,
-            y + (253.0 + 15.0 * index as f32) * c,
+            y + (284.0 + 14.0 * index as f32) * c,
             Center,
             t.muted,
             line,
         );
     }
     if running || app.scraper.done {
-        let bar = at(11.0, 284.0, 396.0, 8.0);
-        p.fill(bar, 4.0 * c, t.edge);
+        let bar = at(11.0, 304.0, 396.0, 6.0);
+        p.fill(bar, 3.0 * c, t.edge);
         let share = app.scraper.bar.at(now).clamp(0.0, 1.0);
-        p.fill(Rect { w: (bar.w * share).max(bar.h), ..bar }, 4.0 * c, t.accent);
+        p.fill(Rect { w: (bar.w * share).max(bar.h), ..bar }, 3.0 * c, t.accent);
     }
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
-            Spot::GridKey => {
+            Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
                 let chosen = desk.spot == *spot;
                 if chosen {
                     desk.ring(p, *rect, 12.0 * c);
@@ -1544,9 +1927,15 @@ pub(crate) fn draw(
                 let (ink, soft) =
                     if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
                 let inside = Rect::new(rect.x + 12.0 * c, rect.y, rect.w - 24.0 * c, rect.h);
-                p.text_fit(13.0 * c, inside, Left, ink, "SteamGridDB");
-                let value =
-                    if app.grid_key.is_some() { "On, with your key" } else { "Add your free key" };
+                let (name, on, off) = match *spot {
+                    Spot::Medals => ("RetroAchievements", app.signed_in(), "Sign in"),
+                    Spot::IgdbKey => ("IGDB", app.igdb_ready(), "Add your free key"),
+                    _ => ("SteamGridDB", app.grid_key.is_some(), "Add your free key"),
+                };
+                p.text_fit(13.0 * c, inside, Left, ink, name);
+                let own = if *spot == Spot::Medals { "account" } else { "key" };
+                let value = if on { format!("On, with your {own}") } else { off.to_owned() };
+                let value = &value;
                 p.text_fit(11.4 * c, inside, Right, soft, value);
             }
             Spot::Scrape => {
@@ -1646,7 +2035,8 @@ impl App {
     /// Whether the upper screen shows the covers that came in.
     pub(crate) fn shows_finds(&self) -> bool {
         let done = self.scraper.done && !self.scraper.latest.is_empty();
-        self.panel == Panel::Finds && self.spot != Spot::GridKey && (self.scraper.running || done)
+        let explained = matches!(self.spot, Spot::Medals | Spot::IgdbKey | Spot::GridKey);
+        self.panel == Panel::Finds && !explained && (self.scraper.running || done)
     }
 }
 

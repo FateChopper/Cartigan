@@ -150,6 +150,8 @@ impl App {
                 Naming::User
                 | Naming::Key
                 | Naming::GridKey
+                | Naming::IgdbId
+                | Naming::IgdbSecret
                 | Naming::SteamUser
                 | Naming::SteamKey => {
                     if self.key_page().is_some() {
@@ -169,6 +171,7 @@ impl App {
         match self.naming {
             Naming::Key => Some(Any::TrophyKey),
             Naming::GridKey => Some(Any::GridKey),
+            Naming::IgdbId | Naming::IgdbSecret => Some(Any::IgdbKey),
             Naming::SteamKey => Some(Any::SteamKey),
             _ => None,
         }
@@ -246,6 +249,9 @@ impl App {
             Naming::Color => self.open_room(Panel::Studio, Spot::Custom, now),
             Naming::User | Naming::Key => self.open_cabinet(now),
             Naming::GridKey => self.open_room(Panel::Finds, Spot::GridKey, now),
+            Naming::IgdbId | Naming::IgdbSecret => {
+                self.open_room(Panel::Finds, Spot::IgdbKey, now);
+            }
             Naming::SteamUser | Naming::SteamKey => self.open_menu(Menu::Steam, now),
         }
     }
@@ -284,10 +290,25 @@ impl App {
                 self.set_grid_key(&text);
                 return self.named(now);
             }
-            Naming::User | Naming::Key | Naming::SteamUser | Naming::SteamKey
+            Naming::IgdbId => {
+                if self.set_igdb_id(&text) {
+                    self.sound(Sound::Select);
+                    return self.ask_name(Naming::IgdbSecret, String::new(), now);
+                }
+                return self.named(now);
+            }
+            Naming::User
+            | Naming::Key
+            | Naming::IgdbSecret
+            | Naming::SteamUser
+            | Naming::SteamKey
                 if text.is_empty() =>
             {
                 return self.sound(Sound::Edge);
+            }
+            Naming::IgdbSecret => {
+                self.set_igdb_secret(&text);
+                return self.named(now);
             }
             Naming::SteamUser | Naming::SteamKey => {
                 if let Some(next) = self.steam_named(self.naming, &text) {

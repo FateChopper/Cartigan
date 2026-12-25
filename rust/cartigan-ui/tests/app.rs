@@ -1769,8 +1769,24 @@ fn answer_all(app: &mut App, reply: impl Fn(&str) -> (u16, String)) -> Vec<Strin
         let effects = app.take_effects();
         open.extend(effects.into_iter().filter_map(|effect| match effect {
             Effect::Fetch { id, url, key, reading, .. } => {
-                // The key goes to SteamGridDB and nowhere else.
-                assert_eq!(key.is_some(), url.starts_with("https://www.steamgriddb.com/api/v2/"));
+                // Every key goes to its own site and nowhere else.
+                let site = |start: &str| url.starts_with(start);
+                let own = match key.as_ref().map(|key| key.0.as_str()) {
+                    None => ![
+                        "https://www.steamgriddb.com/",
+                        "https://retroachievements.org/",
+                        "https://id.twitch.tv/",
+                        "https://api.igdb.com/",
+                    ]
+                    .into_iter()
+                    .any(site),
+                    Some("medal") => site("https://retroachievements.org/API/"),
+                    Some("id:secret") => url == "https://id.twitch.tv/oauth2/token",
+                    Some("id:pass1" | "id:pass2") => site("https://api.igdb.com/v4/games?"),
+                    Some(_) => site("https://www.steamgriddb.com/api/v2/"),
+                };
+                assert!(own, "{url}");
+                assert!(!url.contains("medal") && !url.contains("secret"));
                 Some((id, url, reading))
             }
             _ => None,
@@ -1936,6 +1952,125 @@ fn a_box_takes_the_place_of_a_screen() {
     assert!(find.cover.is_some() && find.cover != old.cover && !find.screen);
 }
 
+/// A search in which only RetroAchievements and IGDB can help.
+fn with_accounts(system: &str, files: &[&str]) -> App {
+    let mut app = shelf_of(system, &[]);
+    let account = |user: &str, key: &str| Account { user: user.into(), key: key.into() };
+    app.account = Some(account("moss", "medal"));
+    app.igdb = Some(account("id", "secret"));
+    let game = |file: &&str| Game {
+        id: (*file).into(),
+        title: (*file).into(),
+        system: system.into(),
+        path: format!("roms/{file}.zip"),
+        ..Game::default()
+    };
+    app.set_games(files.iter().map(game).collect(), 1.6);
+    press(&mut app, Button::A, 1.7);
+    app
+}
+
+const NO: (u16, String) = (404, String::new());
+
+#[test]
+fn other_sites_have_what_the_free_ones_lack() {
+    let reply = |url: &str| match url {
+        _ if url.contains("API_GetGameList.php?i=5") => {
+            let list =
+                r#"[{"Title": "Harbor Lights", "ID": 12}, {"Title": "Low Water", "ID": 13}]"#;
+            (200, list.into())
+        }
+        _ if url.ends_with("API_GetGame.php?i=12") => {
+            (200, r#"{"ImageBoxArt": "/Images/051872.png"}"#.into())
+        }
+        // Nobody added this box, and what is there instead is no cover.
+        _ if url.ends_with("API_GetGame.php?i=13") => {
+            (200, r#"{"ImageBoxArt": "/Images/000002.png"}"#.into())
+        }
+        _ if url.contains("twitch") => (200, r#"{"access_token": "pass1"}"#.into()),
+        _ if url.contains("offset 0;") => {
+            assert!(url.contains("platforms = (24)"));
+            let game = r#"{"name": "Tide Pool", "cover": {"image_id": "co7"}}"#;
+            // A full page, so there is another one.
+            (200, format!("[{}]", vec![game; 500].join(",")))
+        }
+        _ if url.contains("offset 500;") => {
+            let game = r#"{"name": "Night Ferry", "cover": {"image_id": "co8"}}"#;
+            (200, format!("[{game}]"))
+        }
+        _ if url == "https://media.retroachievements.org/Images/051872.png" => (200, String::new()),
+        _ if url.starts_with("https://images.igdb.com/") => (200, String::new()),
+        _ => NO,
+    };
+    let files = ["Harbor Lights", "Tide Pool", "Night Ferry", "Low Water"];
+    let mut app = with_accounts("GBA", &files);
+    let asked = answer_all(&mut app, reply);
+    let has = |id: &str| app.finds.get(id).is_some_and(|find| find.cover.is_some());
+    assert_eq!(files.map(has), [true, true, true, false], "{asked:?}");
+    let count = |part: &str| asked.iter().filter(|url| url.contains(part)).count();
+    assert_eq!((count("GetGameList"), count("twitch"), count("api.igdb.com")), (1, 1, 2));
+    assert!(!asked.iter().any(|url| url.contains("steam")));
+}
+
+#[test]
+fn a_site_that_fails_stops_nobody_else() {
+    let igdb = r#"[{"name": "Harbor Lights", "cover": {"image_id": "co7"}}]"#;
+    // RetroAchievements doesn't take the key, and the pass for IGDB is an old one.
+    let old = std::cell::Cell::new(true);
+    let reply = |url: &str| match url {
+        _ if url.contains("retroachievements") => (401, String::new()),
+        _ if url.contains("twitch") => {
+            (200, format!(r#"{{"access_token": "pass{}"}}"#, if old.get() { 1 } else { 2 }))
+        }
+        _ if url.contains("api.igdb.com") && old.replace(false) => (401, String::new()),
+        _ if url.contains("api.igdb.com") => (200, igdb.into()),
+        _ if url.contains("images.igdb.com") => (200, String::new()),
+        _ => NO,
+    };
+    let mut app = with_accounts("GBA", &["Harbor Lights", "Tide Pool"]);
+    let asked = answer_all(&mut app, reply);
+    assert!(app.finds["Harbor Lights"].cover.is_some(), "{asked:?}");
+    assert_eq!(asked.iter().filter(|url| url.contains("retroachievements")).count(), 1);
+
+    // Too many questions, a wrong secret or no connection to one site end nothing else.
+    for status in [0, 400, 403, 429, 503] {
+        let mut app = with_accounts("Wii", &["Harbor Lights"]);
+        let asked = answer_all(&mut app, |url| match url {
+            _ if url.contains("retroachievements") || url.contains("twitch") => {
+                (status, String::new())
+            }
+            _ if url.contains("wiitdb") => (200, "RHLE01 = Harbor Lights\n".into()),
+            _ if url.ends_with("/wii/cover/US/RHLE01.png") => (200, String::new()),
+            _ => NO,
+        });
+        assert!(app.finds["Harbor Lights"].cover.is_some(), "{status}: {asked:?}");
+    }
+}
+
+#[test]
+fn games_that_are_on_steam_too_get_its_cover() {
+    let store = r#"{"response": {"store_items": [{"success": 1, "appid": 70, "assets": {
+        "asset_url_format": "steam/apps/70/${FILENAME}?t=1",
+        "library_capsule_2x": "ab/library_600x900_2x.jpg"}}]}}"#;
+    let mut app = shelf_of("Switch", &["Harbor Lights", "Tide Pool"]);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.contains("storesearch") && url.ends_with("Harbor%20Lights") => {
+            let found = r#"{"items": [{"id": 71, "name": "Harbor Lights - Soundtrack"},
+                {"id": 70, "name": "Harbor Lights™"}]}"#;
+            (200, found.into())
+        }
+        _ if url.contains("storesearch") => (200, r#"{"items": []}"#.into()),
+        _ if url.contains("GetItems") => (200, store.into()),
+        _ if url.contains("library_600x900") => (200, String::new()),
+        _ => NO,
+    });
+    assert!(app.finds["Harbor Lights"].cover.is_some(), "{asked:?}");
+    assert!(app.finds.get("Tide Pool").is_none_or(|find| find.cover.is_none()));
+    // A cartridge from long ago isn't in that store, so it never hears of it.
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    assert!(!answer_all(&mut app, |_| NO).iter().any(|url| url.contains("steam")));
+}
+
 #[test]
 fn a_disc_of_the_ps3_goes_by_its_number() {
     let mut app = shelf_of("PS3", &["Night Ferry", "Whatever [BLES00932]"]);
@@ -2005,6 +2140,23 @@ fn every_key_has_a_link_to_its_website() {
     assert_eq!(app.panel(), Panel::Name);
     app.home(10.0);
     assert_eq!(app.panel(), Panel::Closed);
+
+    // IGDB has two parts, and both come from the same page.
+    let mut app = two_games();
+    open_search(&mut app);
+    press(&mut app, Button::Up, 1.4);
+    press(&mut app, Button::Up, 1.5);
+    press(&mut app, Button::A, 1.6);
+    app.take_effects();
+    for part in ["id", "secret"] {
+        tap(&mut app, 0.5, 2.0);
+        let all: Vec<Any> = opened(&mut app);
+        assert_eq!(all, [Any::IgdbKey]);
+        app.paste(part, 2.5);
+        press(&mut app, Button::Start, 2.6);
+    }
+    assert_eq!(app.panel(), Panel::Finds);
+    assert_eq!(app.igdb, Some(Account { user: "id".into(), key: "secret".into() }));
 
     for (place, key) in [(TROPHIES, Any::TrophyKey), (STEAM, Any::SteamKey)] {
         let mut app = home(Prefs::default(), 3);

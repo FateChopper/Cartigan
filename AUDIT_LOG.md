@@ -271,3 +271,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - The keyboard has "Get key" for SteamGridDB, Steam and RetroAchievements. Coming back with Home keeps the keyboard open, so the key can be pasted.
 - Checked: all tests, 62 browser scenes and the live page, clippy and cargo deny.
 - Not tried: a Thor, an Android build, GitHub's list of these collections over the network from the app, and signed in on the three websites. No second reviewer has read this yet.
+
+## 2026-12-25, for build 0.14.0: more places to look for covers
+
+- Costis asked for more scraping services, so that no covers are missed. A game that the free collections don't have is looked for in this order: IGDB, RetroAchievements, SteamGridDB, Steam's store, small scans of GameTDB for Wii and GameCube, and last a picture of its screen.
+- IGDB needs the player's own ID and secret, which Twitch gives for free. RetroAchievements uses the account that is there for the trophies. Both get asked for the whole list of a system, so they never see the player's list. RetroAchievements is then asked for the boxes of single games. Steam's store is asked by title, without an account, and only for PC, Switch, Wii U and PS3.
+- A site that refuses a key, wants fewer questions or doesn't answer is left out for the rest of the search. Before, a wrong SteamGridDB key also dropped the pictures of the screen for the games that waited.
+- The secret goes to id.twitch.tv and the pass that comes back to api.igdb.com, both in the body or a header. The key for RetroAchievements is added in `Web.java`, so no log of questions has it.
+- Asked for real from the build machine, through `Web.java`: a search in Steam's store, pictures of RetroAchievements, IGDB and GameTDB (200), and wrong keys at RetroAchievements, Twitch and IGDB (401, 400, 401).
+- Checked: all tests, 63 browser scenes and the live page, clippy.
+- Not tried: a right key for IGDB or RetroAchievements, an Android build and a Thor. No second reviewer has read this yet.
+- Left out: ScreenScraper wants the maker of an app to register it first. TheGamesDB gives out keys by hand and allows 1,000 questions a month. The Arcade Database asks for a message before an app uses it.

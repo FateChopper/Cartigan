@@ -593,6 +593,21 @@ impl App {
         }
         Some(match self.panel {
             Panel::Finds => match self.spot {
+                Spot::Medals => Card::new(
+                    &data::LINE_TROPHY,
+                    GREEN,
+                    "RetroAchievements",
+                    "Finds boxes of older games with the account that also shows your trophies. \
+                     It is asked for the list of a system, then for the boxes that are missing.",
+                ),
+                Spot::IgdbKey => Card::new(
+                    &data::LINE_IMAGE,
+                    BLUE,
+                    "IGDB",
+                    "Covers for nearly every system. The free key comes from Twitch: press Get \
+                     key on the next page, register an application there with the address \
+                     https://localhost, then copy its client ID and a new secret.",
+                ),
                 Spot::GridKey => Card::new(
                     &data::LINE_IMAGE,
                     BLUE,

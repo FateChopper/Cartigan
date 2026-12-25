@@ -153,7 +153,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         // Whatever was waiting belongs to the next window, but nothing the player changed gets lost.
         work.execute(Native::save);
         work.execute(Native::saveFinds);
-        work.execute(Native::saveGridKey);
+        work.execute(Native::saveKeys);
         work.execute(Native::saveAccount);
         work.execute(Native::saveSteam);
         work.shutdown();
@@ -489,8 +489,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 Native.say("The covers couldn't be saved. Free up some storage.", Native.now());
                 settled();
             });
-            case "gridkey" -> work.execute(() -> {
-                if (Native.saveGridKey()) return;
+            case "keys" -> work.execute(() -> {
+                if (Native.saveKeys()) return;
                 Native.say("The key couldn't be saved. Free up some storage.", Native.now());
                 settled();
             });
@@ -740,6 +740,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "autoeq" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app/"));
             case "steam" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"));
             case "gridkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"));
+            case "igdbkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps"));
             case "trophykey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/settings"));
             case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
             case "saver" -> new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
