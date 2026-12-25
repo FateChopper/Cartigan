@@ -2,7 +2,7 @@
 
 For a reviewer who did not write this code, ideally from another model family.
 
-**Scope:** `rust/`. Start with `cartigan-ui/src/app.rs` (state), `cartigan-android/src/bridge.rs` (JNI) and `cartigan-android/java/dev/thor/cartigan/{HomeActivity,Launcher}.java`.
+**Scope:** `rust/`. Start with `cartigan-ui/src/app.rs` and `app/` (state), `cartigan-android/src/bridge.rs` and `bridge/` (JNI) and `cartigan-android/java/dev/thor/cartigan/{HomeActivity,Launcher}.java`.
 
 The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 
@@ -28,11 +28,11 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 16. `Notices.java`: any way for the text of a notification to reach a file or a log.
 17. `finds.rs` and `Web.java`: any order of stopping, leaving, rescanning and launching that loses a cover, gives it to the wrong game, or asks a server while a game runs.
 
-18. `pair_prepared` in `app.rs` and `Launcher.peanuts`: any name that pairs two different Switch games, and any version of Peanuts Native that answers differently.
+18. `pair_prepared` in `app/library.rs` and `Launcher.peanuts`: any name that pairs two different Switch games, and any version of Peanuts Native that answers differently.
 19. `systems::cores`: names of cores that RetroArch for Android doesn't offer.
 20. `Renderer::send`: any order in which an older upload lands on top of a newer one, or drawing never rests.
 21. `keeps`, `blurry` and `unsure` in `finds.rs`: any order of answers that loses an old cover or asks for the same scan forever.
-22. `stack_discs`, `join` and `disc_in` in `app.rs`: any order of scans, missing discs, restores and restarts that starts another disc than the one in the console, or loses notes and play time.
+22. `stack_discs` and `join` in `app/library.rs`, `disc_in` in `app/game.rs`: any order of scans, missing discs, restores and restarts that starts another disc than the one in the console, or loses notes and play time.
 23. `Files::keep_before` and `goBack`: any order of updates, going back and restarts that loses the only copy of something.
 24. `Tones.java` and `sync_tone`: any order of plugging in headphones, closing and restarting that leaves the wrong equalizer on, or none while the page says On.
 25. `Device.report`: any name or value in the report that says something about the person.

@@ -1,0 +1,340 @@
+//! Fingers on the lower screen, and the right stick.
+
+use super::{App, Button, Drag, List, Panel, Screen, Tab, Touch, View};
+use crate::ayn::Grip;
+use crate::geometry::Rect;
+use crate::layout::{self, Action, Page};
+use crate::mixer::Fader;
+use crate::prefs::{Arrange, Face};
+use crate::rooms::Spot;
+use crate::tween::Tween;
+
+impl App {
+    /// Lets go of a message under a finger, because another one may be there now.
+    pub(crate) fn forget_notice_press(&mut self) {
+        if let Some(drag) = &mut self.drag {
+            if matches!(drag.action, Some(Action::Spot(Spot::Notice(_) | Spot::Dismiss(_)))) {
+                drag.action = None;
+            }
+        }
+    }
+
+    /// Handles a finger. Positions are in pixels of the touched screen.
+    pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
+        self.revision += 1;
+        if self.eject.is_some() {
+            self.drag = None;
+            return;
+        }
+        let unit = layout::unit(self.size(screen), screen);
+        if screen == Screen::Lower {
+            let side = 52.0 * layout::lower(self);
+            self.source = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
+        }
+        match touch {
+            Touch::Down => {
+                if self.wake(now) {
+                    return;
+                }
+                if self.strip_open() {
+                    (self.drag, self.list) = (None, None);
+                    match self.grip(screen, x, y) {
+                        Err(()) => self.close_strip(now),
+                        Ok(None) => {}
+                        Ok(Some(grip)) => {
+                            self.touch_down(Some(Action::Strip(grip)), now);
+                            if let Grip::Level(..) | Grip::Step(..) = grip {
+                                self.use_grip(grip, now);
+                            }
+                            self.drag = Some(Drag {
+                                x,
+                                y,
+                                last: (x, y),
+                                time: now,
+                                velocity: 0.0,
+                                moved: false,
+                                action: Some(Action::Strip(grip)),
+                            });
+                        }
+                    }
+                    return;
+                }
+                if screen == Screen::Lower && self.tap_banner(x, y, now) {
+                    self.drag = None;
+                    return;
+                }
+                self.left_dock = self.dock.take();
+                self.swipe = 0.0;
+                let action = layout::hit(self, screen, x, y, now);
+                // A finger on a moving list stops it.
+                for tween in
+                    [&mut self.scroll, &mut self.page_scroll, &mut self.app_scroll, &mut self.rail]
+                {
+                    *tween = Tween::still(tween.at(now));
+                }
+                let action = match action {
+                    Some(Action::Key(layout::ERASE)) => {
+                        self.hold_erase(now);
+                        None
+                    }
+                    Some(Action::Spot(Spot::Nudge(index, up))) => {
+                        self.spot = Spot::Fader(index);
+                        self.hold_volume(Fader::ALL[index], up, now);
+                        action
+                    }
+                    Some(Action::Band(index, share)) => {
+                        self.spot = Spot::Band(index);
+                        self.set_band(index, share, now);
+                        action
+                    }
+                    Some(Action::Fader(index, share)) => {
+                        self.spot = Spot::Fader(index);
+                        self.set_loudness(Fader::ALL[index], share, now);
+                        action
+                    }
+                    _ => action,
+                };
+                self.list = (screen == Screen::Lower).then(|| self.list_at(x, y)).flatten();
+                self.touch_down(action, now);
+                self.drag = Some(Drag {
+                    x,
+                    y,
+                    last: (x, y),
+                    time: now,
+                    velocity: 0.0,
+                    moved: false,
+                    action,
+                });
+            }
+            Touch::Move => {
+                let Some(mut drag) = self.drag.take() else { return };
+                self.last_input = now;
+                if let Some(Action::Fader(index, _)) = drag.action {
+                    if let Some(share) = crate::mixer::follow(self, index, x) {
+                        drag.action = Some(Action::Fader(index, share));
+                        self.set_loudness(Fader::ALL[index], share, now);
+                    }
+                    self.drag = Some(drag);
+                    return;
+                }
+                if let Some(Action::Band(index, _)) = drag.action {
+                    if let Some(share) = crate::tones::follow(self, index, y) {
+                        self.set_band(index, share, now);
+                    }
+                    self.drag = Some(drag);
+                    return;
+                }
+                if let Some(Action::Strip(Grip::Level(fader, _))) = drag.action {
+                    let grip = Grip::Level(fader, self.along_strip(screen, x));
+                    drag.action = Some(Action::Strip(grip));
+                    self.use_grip(grip, now);
+                    self.drag = Some(drag);
+                    return;
+                }
+                if let Some(Action::Seek(share)) = &mut drag.action {
+                    let bar = layout::seek_bar(self);
+                    *share = ((x - bar.x) / bar.w).clamp(0.0, 0.999);
+                    self.drag = Some(drag);
+                    return;
+                }
+                if (x - drag.x).hypot(y - drag.y) > 10.0 * unit {
+                    drag.moved = true;
+                    self.touch_up(now);
+                }
+                if drag.moved && !matches!(drag.action, Some(Action::Strip(_))) {
+                    let (dx, dy) = (x - drag.last.0, y - drag.last.1);
+                    self.drag_by(screen, dx, dy, now, &mut drag.velocity, now - drag.time);
+                    drag.last = (x, y);
+                    drag.time = now;
+                }
+                self.drag = Some(drag);
+            }
+            Touch::Up => {
+                self.stop_erase();
+                self.release_volume();
+                self.touch_up(now);
+                let Some(drag) = self.drag.take() else { return };
+                if !drag.moved {
+                    // The finger may have stopped a list between two rows.
+                    if self.list == Some(List::Folders) {
+                        self.follow_folder(now, false);
+                    } else {
+                        self.fling(0.0, now);
+                    }
+                    if let Some(action) = drag.action {
+                        self.act(action, now);
+                    }
+                } else {
+                    self.fling(if now - drag.time < 0.08 { drag.velocity } else { 0.0 }, now);
+                }
+            }
+            Touch::Cancel => {
+                self.stop_erase();
+                self.release_volume();
+                self.touch_up(now);
+                let drag = self.drag.take().and_then(|drag| drag.action);
+                if matches!(drag, Some(Action::Band(..) | Action::Fader(..))) {
+                    // The slider moved already.
+                    self.save();
+                }
+                self.fling(0.0, now);
+            }
+        }
+    }
+
+    fn drag_by(
+        &mut self,
+        screen: Screen,
+        dx: f32,
+        dy: f32,
+        now: f64,
+        velocity: &mut f32,
+        elapsed: f64,
+    ) {
+        let on_lower = screen == Screen::Lower;
+        match (self.view, self.panel) {
+            (View::Manual { .. }, _) if !on_lower => return self.drag_page(dy, now),
+            (_, Panel::Manual { .. } | Panel::Notes { writing: false }) if on_lower => {
+                return self.drag_page(dy, now);
+            }
+            (_, Panel::Shelves) if on_lower => {
+                let page = layout::shelves(self);
+                let limit = (self.shelf_rows() as f32 - page.visible).max(0.0);
+                let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
+                self.page_scroll = Tween::still(to);
+                return;
+            }
+            (_, Panel::Menu(menu)) if on_lower => {
+                let page = layout::menu(self, menu);
+                let limit = (self.menu_rows(menu).len() as f32 - page.visible).max(0.0);
+                let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
+                self.page_scroll = Tween::still(to);
+                return;
+            }
+            (_, Panel::Closed) => {}
+            _ if on_lower => return,
+            _ => {}
+        }
+        if self.view == View::Inspect {
+            let size = self.size(screen);
+            self.turn(dx / size.1 * 4.0, dy / size.1 * 3.0, 0.0, now);
+            self.animate(now, 0.02);
+            return;
+        }
+        if screen == Screen::Upper {
+            return;
+        }
+        let Some(list) = self.list else { return };
+        if self.walks(list) {
+            if !self.inside {
+                self.open_folder(now);
+            }
+            self.swipe -= dx / layout::lower(self);
+            // The finger takes the next game along after a part of the way.
+            let far = if self.arrange() == Arrange::Shelf { 62.0 } else { 90.0 };
+            if self.swipe.abs() >= far {
+                let step = if self.swipe > 0.0 { Button::Right } else { Button::Left };
+                self.swipe -= far.copysign(self.swipe);
+                let last = self.shown.len().saturating_sub(1);
+                if self.selected != if step == Button::Right { last } else { 0 } {
+                    self.walk(step, now);
+                }
+            }
+            return;
+        }
+        let (page, count, scroll) = self.moves(list);
+        let limit = page.limit(count);
+        let mut rows = -(if page.across { dx } else { dy }) / page.pitch();
+        if elapsed > 0.0 {
+            *velocity = *velocity * 0.4 + 0.6 * rows / elapsed as f32;
+        }
+        // Beyond the end it follows the finger only a little.
+        let from = scroll.at(now);
+        if from + rows < 0.0 || from + rows > limit {
+            rows *= 0.35;
+        }
+        *scroll = Tween::still((from + rows).clamp(-0.5, limit + 0.5));
+    }
+
+    /// Whether a finger goes through the games one by one, instead of moving a list.
+    fn walks(&self, list: List) -> bool {
+        list == List::Games && matches!(self.arrange(), Arrange::Shelf | Arrange::Physical)
+    }
+
+    /// The list under a finger.
+    fn list_at(&self, x: f32, y: f32) -> Option<List> {
+        let View::Tab(tab) = self.view else { return None };
+        let inside = if self.holds_apps() { List::Apps } else { List::Games };
+        match tab {
+            Tab::Settings => Some(List::Rows),
+            Tab::Search => None,
+            _ if self.needs_setup() => None,
+            _ if self.railed() => {
+                let rail = layout::rail(self).area.contains(x, y);
+                Some(if rail { List::Folders } else { inside })
+            }
+            Tab::Home => Some(List::Folders),
+            _ => Some(inside),
+        }
+    }
+
+    /// The page of a list, how much is in it, and where it is.
+    fn moves(&mut self, list: List) -> (Page, usize, &mut Tween) {
+        match list {
+            List::Folders => (layout::home(self), self.filters.len(), &mut self.rail),
+            List::Games => (layout::grid(self), self.span().len(), &mut self.scroll),
+            List::Apps => (layout::apps(self), self.apps_shown().len(), &mut self.app_scroll),
+            List::Rows => (layout::settings(self), self.rows().len(), &mut self.page_scroll),
+        }
+    }
+
+    fn drag_page(&mut self, dy: f32, now: f64) {
+        if self.page_overflow > 0.0 {
+            let to = (self.page_scroll.at(now) - dy / self.page_overflow).clamp(0.0, 1.0);
+            self.page_scroll = Tween::still(to);
+        }
+    }
+
+    fn fling(&mut self, velocity: f32, now: f64) {
+        let Some(list) = self.list.filter(|list| !self.walks(*list)) else { return };
+        if self.panel != Panel::Closed {
+            return;
+        }
+        let one = list == List::Folders && self.prefs.face == Face::Carousel;
+        let (page, count, scroll) = self.moves(list);
+        let limit = page.limit(count);
+        let from = scroll.at(now);
+        let out = !(-0.001..=limit + 0.001).contains(&from);
+        // An ease-out cubic leaves at three times its average speed, so motion continues smoothly.
+        let mut to = from + velocity * 0.8 / 3.0;
+        // Pages with whole rows also stop on one.
+        let whole = page.across || (page.visible - page.visible.round()).abs() < 0.01;
+        if whole && (to - limit).abs() > (to - to.round()).abs() {
+            to = to.round();
+        } else if velocity.abs() < 0.5 && !out {
+            return;
+        }
+        let to = to.clamp(0.0, limit);
+        let time = if velocity.abs() < 0.5 { 0.24 } else { 0.8 };
+        let time = if one { 0.4 } else { time };
+        scroll.go(now, to, time);
+        if one && to as usize != self.filter {
+            self.choose_folder(to as usize, now);
+        }
+        self.animate(now, time + 0.02);
+    }
+
+    /// Turns the inspected game with an analog stick. `dt` is the time since the last call.
+    pub fn stick(&mut self, x: f32, y: f32, dt: f32, now: f64) {
+        if x.hypot(y) <= 0.15 {
+            return;
+        }
+        if self.saver.is_some() || self.view == View::Inspect {
+            self.wake(now);
+        }
+        if self.view == View::Inspect {
+            self.turn(x * dt * 3.5, y * dt * 2.5, 0.0, now);
+            self.animate_upper(now, 0.05);
+        }
+    }
+}

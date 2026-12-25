@@ -1,0 +1,465 @@
+//! What each button does on each page.
+
+use super::{
+    App, Button, Effect, Filter, LibraryState, Menu, Panel, PlayTool, SETTINGS, Screen, Tab, Tool,
+    View,
+};
+use crate::audio::Sound;
+use crate::ayn::Grip;
+use crate::layout::{self, Action, Page};
+use crate::media::FINISHES;
+use crate::mixer::Fader;
+use crate::prefs::{Arrange, Face};
+use crate::tween::Tween;
+
+/// How long A must be held to eject a paused game.
+pub(super) const HOLD: f64 = 0.65;
+
+impl App {
+    /// Moves within a list of `count` items in rows of `columns`. `None` means it left the list.
+    pub(super) fn step(
+        selected: usize,
+        count: usize,
+        columns: usize,
+        button: Button,
+    ) -> Option<usize> {
+        let next = match button {
+            Button::Left => selected.checked_sub(1)?,
+            Button::Right => selected + 1,
+            Button::Up => selected.checked_sub(columns)?,
+            // From a full row above a short last row, Down still reaches the last item.
+            Button::Down if selected / columns < count.saturating_sub(1) / columns => {
+                (selected + columns).min(count - 1)
+            }
+            _ => return None,
+        };
+        (next < count).then_some(next)
+    }
+
+    /// The same on a page of cells. Left and right stop at the edge of a page beside the systems,
+    /// and a page that goes on to the side is walked column by column.
+    fn step_on(page: &Page, selected: usize, count: usize, button: Button) -> Option<usize> {
+        let (place, last) = (selected % page.columns, page.columns - 1);
+        let button = match (page.across, button) {
+            (false, _) => button,
+            (true, Button::Left) => Button::Up,
+            (true, Button::Right) => Button::Down,
+            (true, Button::Up) if place > 0 => Button::Left,
+            (true, Button::Down) if place < last => Button::Right,
+            _ => return None,
+        };
+        if !page.across && button == Button::Left && place == 0 {
+            return None;
+        }
+        Self::step(selected, count, page.columns, button)
+    }
+
+    pub fn button(&mut self, button: Button, now: f64) {
+        self.revision += 1;
+        if self.eject.is_some() {
+            return;
+        }
+        self.press_from(button);
+        if button == Button::A {
+            self.pressed = now;
+            self.animate_screen(Screen::Lower, now, 0.22);
+        }
+        // The first press only wakes a dark screen.
+        if self.wake(now) {
+            return;
+        }
+        if self.strip_open() {
+            return self.strip_button(button, now);
+        }
+        if self.panel != Panel::Closed {
+            return self.panel_button(button, now);
+        }
+        use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
+        if let Some(place) = self.dock {
+            return self.dock_button(place, button, now);
+        }
+        match self.view {
+            View::Ritual { .. } => match button {
+                B => {
+                    self.sound(Sound::Back);
+                    self.cancel_ritual(now);
+                }
+                _ => self.finish_ritual(now),
+            },
+            View::Playing | View::Paused => {
+                let tools = self.play_tools();
+                match button {
+                    Left | Right => {
+                        let next = Self::step(self.play_selected, tools.len(), tools.len(), button);
+                        self.sound(if next.is_some() { Sound::Move } else { Sound::Edge });
+                        self.play_selected = next.unwrap_or(self.play_selected);
+                    }
+                    // Resuming waits for the release, because holding A ejects.
+                    A if tools.get(self.play_selected) == Some(&PlayTool::Resume) => {
+                        self.hold = Some(now);
+                        self.animate(now, HOLD + 0.05);
+                    }
+                    A => {
+                        if let Some(tool) = tools.get(self.play_selected) {
+                            self.use_play_tool(*tool, now);
+                        }
+                    }
+                    B if self.view == View::Paused => self.use_play_tool(PlayTool::Browse, now),
+                    _ => {}
+                }
+            }
+            View::Manual { .. } => match button {
+                Left | L1 => self.turn_page(false, now),
+                Right | R1 | A => self.turn_page(true, now),
+                Up | Down => self.scroll_page(button == Down, now),
+                B => {
+                    self.view = View::Inspect;
+                    self.art.keep_page(None);
+                    self.sound(Sound::Back);
+                    self.animate(now, 0.05);
+                }
+                _ => {}
+            },
+            View::Inspect => match button {
+                A => {
+                    if let Some(tool) = self.tools().get(self.tool_selected) {
+                        self.use_tool(*tool, now);
+                    }
+                }
+                B => {
+                    self.sound(Sound::Back);
+                    self.put_back(now);
+                }
+                X => self.toggle_favorite(now),
+                Y => self.use_tool(Tool::Flip, now),
+                L1 => self.turn(-0.5, 0.0, 0.25, now),
+                R1 => self.turn(0.5, 0.0, 0.25, now),
+                L2 => self.change_finish(FINISHES.len() - 1, now),
+                R2 => self.change_finish(1, now),
+                Start => self.play(now),
+                _ => match Self::step(self.tool_selected, self.tools().len(), 2, button) {
+                    Some(next) => {
+                        self.tool_selected = next;
+                        self.sound(Sound::Move);
+                    }
+                    None => self.sound(Sound::Edge),
+                },
+            },
+            View::Tab(tab) => match (button, tab) {
+                (Start, Tab::Settings) => self.leave(now),
+                (Start, Tab::Search) => self.search_button(button, now),
+                (Start, _) => self.open_tab(Tab::Settings, now),
+                (Select, Tab::Apps) => self.close_folder(now),
+                (Select, _) => self.open_apps(now),
+                (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
+                (_, Tab::Home) => match button {
+                    A => self.open_folder(now),
+                    X => self.open_hub(now),
+                    Y => self.open_menu(Menu::Folder, now),
+                    Button::R3 => self.open_tray(now),
+                    L1 | R1 => {
+                        let home = layout::home(self);
+                        let page = home.columns * (home.visible as usize).max(3);
+                        let last = self.filters.len() - 1;
+                        let to = if button == R1 {
+                            (self.filter + page).min(last)
+                        } else {
+                            self.filter.saturating_sub(page)
+                        };
+                        self.choose_folder(to, now);
+                    }
+                    L2 | R2 if self.railed() => self.next_kind(button == R2, now),
+                    B if self.filter != 0 => self.choose_folder(0, now),
+                    Right if self.railed() => self.open_folder(now),
+                    Left if self.railed() => self.sound(Sound::Edge),
+                    Down if self.prefs.face == Face::Carousel => self.open_folder(now),
+                    _ => {
+                        let page = layout::home(self);
+                        let next = Self::step_on(&page, self.filter, self.filters.len(), button);
+                        match next {
+                            Some(next) => self.choose_folder(next, now),
+                            None => self.leave_list(button),
+                        }
+                    }
+                },
+                (_, Tab::Collection) => self.collection_button(button, now),
+                (_, Tab::Apps) => match button {
+                    A => self.act(Action::App(self.app_selected), now),
+                    X => self.open_hub(now),
+                    Y if self.chosen_app().is_some() => self.open_menu(Menu::App, now),
+                    B => self.close_folder(now),
+                    L1 | R1 => self.next_folder(button == R1, now),
+                    L2 | R2 => self.next_kind(button == R2, now),
+                    _ => {
+                        let page = layout::apps(self);
+                        let count = self.apps_shown().len();
+                        match Self::step_on(&page, self.app_selected, count, button) {
+                            Some(next) => {
+                                self.glide(self.app_selected, now);
+                                self.app_selected = next;
+                                self.follow_page(now);
+                                self.sound(Sound::Move);
+                            }
+                            None => self.leave_games(button, now),
+                        }
+                    }
+                },
+                (_, Tab::Settings) => {
+                    let rows = self.rows();
+                    match button {
+                        A | Right | Left => {
+                            let row = rows[self.row_selected.min(rows.len() - 1)].clone();
+                            self.use_row(&row, button, now);
+                        }
+                        B => self.leave(now),
+                        L1 | R1 => {
+                            let step = if button == R1 { 1 } else { SETTINGS.len() - 1 };
+                            self.act(
+                                Action::Group((self.settings_tab + step) % SETTINGS.len()),
+                                now,
+                            );
+                        }
+                        _ => match Self::step(self.row_selected, rows.len(), 1, button) {
+                            Some(next) => {
+                                self.row_selected = next;
+                                self.follow_page(now);
+                                self.sound(Sound::Move);
+                            }
+                            None => self.sound(Sound::Edge),
+                        },
+                    }
+                }
+                (_, Tab::Search) => self.search_button(button, now),
+            },
+        }
+    }
+
+    /// Buttons that are down no longer count, for example because another window took over.
+    pub fn let_go(&mut self) {
+        self.hold = None;
+        self.stop_erase();
+        self.release_volume();
+    }
+
+    /// A button came up again. Only a paused game cares, where a short press of A resumes.
+    pub fn button_up(&mut self, button: Button, now: f64) {
+        if button == Button::X {
+            self.stop_erase();
+        }
+        if button == Button::A && self.hold.take().is_some() && self.view == View::Paused {
+            self.resume(now);
+        }
+    }
+
+    /// Above the first and below the last one in a list are the bubbles.
+    fn leave_list(&mut self, button: Button) {
+        if matches!(button, Button::Up | Button::Down) {
+            self.dock = Some(0);
+            self.sound(Sound::Move);
+        } else {
+            self.sound(Sound::Edge);
+        }
+    }
+
+    /// The same for the games and apps, which have the systems on their left.
+    fn leave_games(&mut self, button: Button, now: f64) {
+        if button == Button::Left && self.railed() {
+            self.close_folder(now);
+        } else {
+            self.leave_list(button);
+        }
+    }
+
+    /// The first start, before there is anything to show.
+    fn setup_button(&mut self, button: Button, now: f64) {
+        match button {
+            Button::Up | Button::Down
+                if self.setup_selected == usize::from(button == Button::Up) =>
+            {
+                self.setup_selected = 1 - self.setup_selected;
+                self.sound(Sound::Move);
+            }
+            Button::A if self.library != LibraryState::Scanning => {
+                self.act(Action::Setup(self.setup_selected), now)
+            }
+            _ => self.sound(Sound::Edge),
+        }
+    }
+
+    fn next_folder(&mut self, forward: bool, now: f64) {
+        let count = self.filters.len();
+        let step = if forward { 1 } else { count - 1 };
+        self.change_folder((self.filter + step) % count, now);
+    }
+
+    fn collection_button(&mut self, button: Button, now: f64) {
+        match button {
+            Button::A => self.act(Action::Game(self.selected), now),
+            Button::B => self.close_folder(now),
+            Button::X => self.open_hub(now),
+            Button::Y => self.inspect(now),
+            Button::L1 | Button::R1 => self.next_folder(button == Button::R1, now),
+            Button::L2 | Button::R2 => self.jump(button == Button::R2, now),
+            Button::R3 => self.next_layout(now),
+            _ if self.arrange() != Arrange::Grid => self.walk(button, now),
+            _ => {
+                let page = layout::grid(self);
+                match Self::step_on(&page, self.selected, self.shown.len(), button) {
+                    Some(next) => self.select(next, now),
+                    None => self.leave_games(button, now),
+                }
+            }
+        }
+    }
+
+    /// Moves in a folder that isn't shown as a grid.
+    pub(super) fn walk(&mut self, button: Button, now: f64) {
+        let sideways = matches!(button, Button::Left | Button::Right);
+        let forward = matches!(button, Button::Right | Button::Down);
+        let step = |by: usize| {
+            if forward { Some(self.selected + by) } else { self.selected.checked_sub(by) }
+        };
+        let span = self.span();
+        let next = match (self.arrange(), sideways) {
+            (Arrange::Shelf | Arrange::Physical, true) | (Arrange::List, false) => step(1),
+            (Arrange::List, true) => step(5).or(Some(0)).map(|to| to.min(span.len().max(1) - 1)),
+            (Arrange::Categories, true) if forward => Some(span.end),
+            (Arrange::Categories, true) => span.start.checked_sub(1).and_then(|last| {
+                let all = self.categories();
+                all.iter().find(|(_, range)| range.contains(&last)).map(|(_, range)| range.start)
+            }),
+            (Arrange::Categories, false) => step(1).filter(|to| span.contains(to)),
+            _ => None,
+        };
+        match next.filter(|to| *to < self.shown.len()) {
+            Some(to) if to != self.selected => self.select(to, now),
+            _ => self.leave_games(button, now),
+        }
+    }
+
+    fn search_button(&mut self, button: Button, now: f64) {
+        match button {
+            Button::B => {
+                self.query.clear();
+                let folder = self.filters[self.filter].clone();
+                self.rebuild_filters();
+                if folder == Filter::Search {
+                    self.inside = false;
+                    self.apply_filter(None, now);
+                }
+                self.leave(now);
+            }
+            Button::Start => self.write(layout::DONE, now),
+            _ if self.typing_button(button, now) => {}
+            _ => self.sound(Sound::Edge),
+        }
+    }
+
+    /// Types a character from a hardware keyboard into the search field.
+    pub fn type_char(&mut self, c: char, now: f64) {
+        let writing = matches!(self.panel, Panel::Notes { writing: true } | Panel::Name);
+        if writing || self.view == View::Tab(Tab::Search) {
+            self.wake(now);
+            self.act(Action::Key(c), now);
+        }
+    }
+
+    pub(crate) fn act(&mut self, action: Action, now: f64) {
+        match action {
+            // Nobody aims at a game while its folder still opens.
+            Action::Game(_) | Action::App(_) if now < self.opened + 0.3 => {}
+            // Beside the systems a finger goes straight to the games.
+            Action::Game(index) if !self.inside => {
+                self.open_folder(now);
+                if index != self.selected {
+                    self.select(index, now);
+                }
+            }
+            Action::Game(index) if index == self.selected => self.play(now),
+            Action::Game(index) => self.select(index, now),
+            Action::Folder(index) if self.inside => {
+                let wanted = self.filters.get(index).cloned();
+                self.close_folder(now);
+                let place = self.filters.iter().position(|filter| Some(filter) == wanted.as_ref());
+                if let Some(place) = place.filter(|place| *place != self.filter) {
+                    self.choose_folder(place, now);
+                }
+            }
+            Action::Folder(index) if index == self.filter => self.open_folder(now),
+            Action::Folder(index) => self.choose_folder(index, now),
+            Action::Dock(item) => self.use_dock(item, now),
+            // While a bubble has the buttons, the large key opens that one.
+            Action::Primary => match self.left_dock.take() {
+                Some(place) if place < self.dock_items().len() => {
+                    self.use_dock(self.dock_items()[place], now);
+                }
+                _ => self.button(Button::A, now),
+            },
+            Action::Press(button) => self.button(button, now),
+            Action::Group(index) => {
+                self.settings_tab = index;
+                self.row_selected = 0;
+                self.page_scroll = Tween::still(0.0);
+                self.sound(Sound::Slide);
+                self.animate(now, 0.05);
+            }
+            Action::Menu(row) => {
+                let Panel::Menu(menu) = self.panel else { return };
+                self.panel_row = row;
+                if let Some(row) = self.menu_rows(menu).get(row).cloned() {
+                    self.use_row(&row, Button::A, now);
+                }
+            }
+            Action::App(index) => {
+                let app = self.apps_shown().get(index).map(|app| self.apps[*app].clone());
+                if let Some(app) = app {
+                    self.app_selected = index;
+                    if !self.inside {
+                        self.open_folder(now);
+                    }
+                    self.effects.push(Effect::OpenApp(app.package.clone()));
+                    self.sound(Sound::Select);
+                }
+            }
+            Action::Row(index) => {
+                self.row_selected = index;
+                if let Some(row) = self.rows().get(index).cloned() {
+                    self.use_row(&row, Button::A, now);
+                }
+            }
+            Action::Tool(index) => {
+                self.tool_selected = index;
+                if let Some(tool) = self.tools().get(index) {
+                    self.use_tool(*tool, now);
+                }
+            }
+            Action::Play(tool) => self.use_play_tool(tool, now),
+            Action::Setup(index) => {
+                let effect =
+                    if index == 0 { Effect::PickRomFolder } else { Effect::PickEsDeFolder };
+                self.effects.push(effect);
+                self.sound(Sound::Select);
+            }
+            Action::Bar(index) => self.use_bar(index, now),
+            Action::Shelf(row) => self.use_shelf(row, now),
+            Action::Key(c) => self.write(c, now),
+            Action::Guess(index) => self.take_guess(index, now),
+            // A finger on it already did that.
+            Action::Strip(Grip::Step(..)) => {}
+            Action::Strip(grip) => self.use_grip(grip, now),
+            Action::Fader(index, share) => {
+                self.set_loudness(Fader::ALL[index], share, now);
+                self.save();
+            }
+            // The finger set it on its way.
+            Action::Band(..) => self.save(),
+            Action::Spot(spot) => self.use_spot(spot, now),
+            Action::Seek(share) => {
+                self.seek(f64::from(share) * crate::music::duration(self.track()), now);
+            }
+            Action::Page(forward) => self.turn_page(forward, now),
+            Action::Back => self.button(Button::B, now),
+            Action::Skip => self.finish_ritual(now),
+        }
+    }
+}
