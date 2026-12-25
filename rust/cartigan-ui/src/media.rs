@@ -1,7 +1,7 @@
 //! What each system's games and folder look like.
 
 use crate::paint::Matter;
-use crate::skin::{Shape, Skin};
+use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::theme::Color;
 
@@ -21,15 +21,6 @@ pub enum Die {
 impl Die {
     pub fn is_disc(self) -> bool {
         self == Self::Disc
-    }
-    pub fn shape(self) -> &'static Shape {
-        match self {
-            Self::Standard => &data::STANDARD,
-            Self::Switch => &data::SWITCH,
-            Self::Advance => &data::ADVANCE,
-            Self::Ds => &data::DS,
-            Self::Disc => &data::DISC,
-        }
     }
 }
 

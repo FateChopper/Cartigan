@@ -306,9 +306,9 @@ pub(crate) fn draw(
         let tilt = [mix(-8.0, -3.0, near), mix(-14.0, 6.0, near), 0.0];
         let size = size * mix(0.86, 0.95, near);
         if pulled {
-            stage::near_game(app, p, game, spot, size, tilt, came);
+            stage::game(app, p, game, spot, size, tilt, came, stage::Detail::Near);
         } else {
-            stage::small_game(app, p, game, spot, size, tilt, came);
+            stage::game(app, p, game, spot, size, tilt, came, stage::Detail::Small);
         }
     }
     p.foreground();

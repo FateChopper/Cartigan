@@ -64,6 +64,12 @@ pub fn phase(t: f32, from: f32, to: f32) -> f32 {
     ease_in_out((t - from) / (to - from))
 }
 
+/// There and back again: 0 at the start and end of a period and 1 in its middle.
+pub fn swing(now: f64, period: f64) -> f32 {
+    let t = (now / period).rem_euclid(1.0) as f32 * 2.0;
+    ease_in_out(if t < 1.0 { t } else { 2.0 - t })
+}
+
 pub fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }

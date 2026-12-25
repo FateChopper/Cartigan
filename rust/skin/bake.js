@@ -1,5 +1,5 @@
-// Turns R370's own interface into pictures and planes that the Rust app draws, so that the
-// shapes, colors and light stay exactly as they were.
+// Turns R370's own interface into pictures that the Rust app draws, so that the shapes, colors and
+// light stay exactly as they were.
 //
 //   node rust/skin/bake.js   (needs Playwright and Chromium, and pngjs from Playwright's copy)
 //
@@ -15,7 +15,6 @@ const SCALE = 3;
 const PAGE = 2048;
 
 const pictures = []; // {name, w, h, data (RGBA, premultiplied), cw, ch: size in CSS pixels}
-const models = {};
 
 // ---- PNG -------------------------------------------------------------------------------------
 function decode(buffer) {
@@ -94,93 +93,6 @@ function tinted(black, white) {
   }
   return {w, h: h * 2, data, tint: true};
 }
-// A picture that is the same in every column or row only needs one of them.
-function collapse(p, half) {
-  const at = (x, y) => p.data.readUInt32LE((y * p.w + x) * 4);
-  const near = (a, b) => [0, 8, 16, 24].every(s => Math.abs((a >>> s & 255) - (b >>> s & 255)) <= 3);
-  let {w, h, data} = p;
-  const mid = w >> 1;
-  let same = w > 4;
-  for (let y = 0; same && y < h; y++) for (let x = 0; x < w; x++) if (!near(at(x, y), at(mid, y))) { same = false; break; }
-  if (same) {
-    const out = Buffer.alloc(h * 2 * 4);
-    for (let y = 0; y < h; y++) for (let x = 0; x < 2; x++) out.writeUInt32LE(at(mid, y), (y * 2 + x) * 4);
-    return {...p, w: 2, data: out};
-  }
-  if (half) return p;
-  const my = h >> 1;
-  same = h > 4;
-  for (let x = 0; same && x < w; x++) for (let y = 0; y < h; y++) if (!near(at(x, y), at(x, my))) { same = false; break; }
-  if (same) {
-    const out = Buffer.alloc(w * 2 * 4);
-    for (let y = 0; y < 2; y++) for (let x = 0; x < w; x++) out.writeUInt32LE(at(x, my), (y * w + x) * 4);
-    return {...p, h: 2, data: out};
-  }
-  return p;
-}
-
-/** Parts seldom start on a whole pixel, so the outer lines of a capture are often half empty. Next to
- * another part that shows as a broken line, so they take over the first full line. */
-function trim(p) {
-  const {w, h: all, data} = p, parts = p.tint ? 2 : 1, h = all / parts, off = p.tint ? w * h * 4 : 0;
-  const side = (count, long, at) => {
-    if (count < 8 || long < 3) return;
-    const line = i => {
-      let sum = 0, n = 0;
-      for (let j = Math.floor(long * 0.3); j < Math.ceil(long * 0.7); j++, n++) sum += data[off + at(i, j) * 4 + 3];
-      return sum / n;
-    };
-    const full = line(3);
-    let first = 0;
-    while (first < 3 && line(first) < full * 0.85) first++;
-    if (full < 20) return;
-    for (let part = 0; part < parts; part++) for (let i = 0; i < first; i++) for (let j = 0; j < long; j++)
-      data.writeUInt32LE(data.readUInt32LE((part * w * h + at(first, j)) * 4), (part * w * h + at(i, j)) * 4);
-  };
-  side(w, h, (i, j) => j * w + i);
-  side(w, h, (i, j) => j * w + w - 1 - i);
-  side(h, w, (i, j) => i * w + j);
-  side(h, w, (i, j) => (h - 1 - i) * w + j);
-  return p;
-}
-
-/** Fills the corners outside of a round face with the color next to them. The shape cuts them off. */
-function square(p) {
-  const {w, data} = p, h = p.tint ? p.h / 2 : p.h, off = p.tint ? w * h * 4 : 0, full = (x, y) => data[off + (y * w + x) * 4 + 3] === 255;
-  const todo = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!full(x, y)) {
-    // Toward the middle, at 45 degrees while there is room.
-    let [sx, sy] = [x, y];
-    for (let i = 0; i < 2 * w && !full(sx, sy); i++) { sx += Math.sign((w >> 1) - sx); sy += Math.sign((h >> 1) - sy); }
-    if (full(sx, sy)) todo.push([x, y, sx, sy]);
-  }
-  for (const [x, y, sx, sy] of todo) for (const part of p.tint ? [0, h] : [0])
-    data.writeUInt32LE(data.readUInt32LE(((part + sy) * w + sx) * 4), ((part + y) * w + x) * 4);
-}
-
-/** Lets a highlight run out at its ends and its lower edge, where R370 cuts it off. */
-function melt(p, ends, foot) {
-  const {w, data} = p, h = p.tint ? p.h / 2 : p.h, ease = t => { t = Math.min(1, t); return t * t * (3 - 2 * t); };
-  for (let y = 0; y < p.h; y++) for (let x = 0; x < w; x++) {
-    const by = ease(Math.min(x, w - 1 - x) / ends) * ease((h - 1 - y % h) / foot);
-    for (let k = 0; k < 4; k++) data[(y * w + x) * 4 + k] = Math.round(data[(y * w + x) * 4 + k] * by);
-  }
-}
-
-/** Hidden and plain planes don't need every pixel. */
-function shrink(p, by) {
-  const half = p.tint ? p.h / 2 : p.h, w = Math.max(1, Math.round(p.w / by)), h = Math.max(1, Math.round(half / by));
-  if (p.w <= 4 || half <= 4) return p;
-  const parts = p.tint ? 2 : 1, data = Buffer.alloc(w * h * parts * 4);
-  for (let part = 0; part < parts; part++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) {
-    let sum = 0, n = 0;
-    for (let sy = Math.floor(y * half / h); sy < Math.max(Math.floor(y * half / h) + 1, Math.floor((y + 1) * half / h)); sy++)
-      for (let sx = Math.floor(x * p.w / w); sx < Math.max(Math.floor(x * p.w / w) + 1, Math.floor((x + 1) * p.w / w)); sx++) { sum += p.data[((part * half + sy) * p.w + sx) * 4 + k]; n++; }
-    data[((part * h + y) * w + x) * 4 + k] = Math.round(sum / n);
-  }
-  return {...p, w, h: h * parts, data};
-}
-
 // ---- Capture ---------------------------------------------------------------------------------
 const FLAT = `*,*::before,*::after{transform:none!important;translate:none!important;rotate:none!important;
  scale:none!important;perspective:none!important;animation:none!important;transition:none!important}
@@ -242,113 +154,5 @@ async function restore({page}, frame) {
   await style(frame, 'flat', '');
 }
 
-/** Finds every flat plane of a 3D model with its place in the model. */
-function planes(root) {
-  const list = [], tree = [];
-  const nodes = [root, ...root.querySelectorAll('*')];
-  // Transforms first, then the untransformed layout.
-  const info = new Map(nodes.map(e => {
-    const c = getComputedStyle(e), pseudo = {};
-    for (const p of ['before', 'after']) {
-      const s = getComputedStyle(e, '::' + p);
-      if (s.content === 'none' || s.content === 'normal' || s.display === 'none' || s.opacity === '0') continue;
-      pseudo[p] = {t: s.transform, o: s.transformOrigin, l: parseFloat(s.left), y: parseFloat(s.top),
-        w: parseFloat(s.width), h: parseFloat(s.height), box: s.boxSizing,
-        b: parseFloat(s.borderLeftWidth) || 0, cull: s.backfaceVisibility === 'hidden'};
-    }
-    return [e, {t: e === root ? 'none' : c.transform, o: c.transformOrigin, solid: c.transformStyle === 'preserve-3d',
-      cull: c.backfaceVisibility === 'hidden', b: [parseFloat(c.borderLeftWidth) || 0, parseFloat(c.borderTopWidth) || 0],
-      paint: c.backgroundImage !== 'none' || c.backgroundColor !== 'rgba(0, 0, 0, 0)' || c.boxShadow !== 'none', pseudo}];
-  }));
-  const css = document.createElement('style');
-  css.textContent = '*,*::before,*::after{transform:none!important;translate:none!important;rotate:none!important;scale:none!important;perspective:none!important;animation:none!important}';
-  document.head.append(css);
-  const rects = new Map(nodes.map(e => { const r = e.getBoundingClientRect(); return [e, {x: r.x, y: r.y, w: r.width, h: r.height}]; }));
-  css.remove();
-  const about = (matrix, t, origin, x, y) => {
-    const [ox, oy, oz] = origin.split(' ').map(parseFloat);
-    return matrix.translate(x + ox, y + oy, oz || 0).multiply(new DOMMatrix(t === 'none' ? '' : t)).translate(-ox, -oy, -(oz || 0));
-  };
-  const r0 = rects.get(root);
-  let id = (window.__planes ||= []).length;
-  const add = (e, mode, matrix, box, cull, flat) => {
-    (window.__planes ||= [])[id] = e;
-    // A moulded part is drawn as one solid piece: how round it is, and how deep down to its back.
-    let mould;
-    if (e.matches('.mould-front')) {
-      const depth = [e, e.parentElement.querySelector(':scope > .mould-back')].map(x => new DOMMatrix(getComputedStyle(x).transform).m43);
-      mould = {radius: parseFloat(getComputedStyle(e).borderTopLeftRadius), depth: depth[0] - depth[1]};
-    }
-    list.push({id: id++, mode, mould, m: Array.from(matrix.toFloat32Array()), box, cull, flat,
-      name: (e.getAttribute('class') || e.tagName.toLowerCase()).split(' ').pop()});
-  };
-  const walk = (e, parent, px, py) => {
-    const i = info.get(e), r = rects.get(e);
-    // The bent corners hang on a point without a size of its own.
-    if (e.hidden || !(r.w && r.h || i.solid && e.matches('.case-bend'))) return;
-    const m = about(parent, i.t, i.o, r.x - px, r.y - py);
-    if (!i.solid) return add(e, 'all', m, r, i.cull, true);
-    const moulded = [...e.children].some(c => c.classList.contains('mould-front'));
-    if (i.paint && !moulded && !e.matches('.ld-model')) add(e, 'own', m, r, i.cull);
-    for (const [name, p] of Object.entries(i.pseudo)) {
-      const w = p.w + (p.box === 'border-box' ? 0 : 2 * p.b), h = p.h + (p.box === 'border-box' ? 0 : 2 * p.b);
-      const x = i.b[0] + p.l, y = i.b[1] + p.y;
-      add(e, name, about(m, p.t, p.o, x, y), {x: r.x + x, y: r.y + y, w, h}, p.cull);
-    }
-    for (const c of e.children) walk(c, m, r.x, r.y);
-  };
-  walk(root, new DOMMatrix(), r0.x, r0.y);
-  return {list, w: r0.w, h: r0.h, origin: getComputedStyle(root).transformOrigin.split(' ').map(parseFloat)};
-}
-
-async function model(stage, frame, name, selector, tints, skip) {
-  const root = await frame.$(selector);
-  await root.evaluate((root, skip) => { for (const s of skip) for (const e of root.querySelectorAll(s)) e.dataset.skip = ''; }, skip);
-  const found = await root.evaluate(planes);
-  await isolate(stage, frame);
-  const out = [];
-  for (const plane of found.list) {
-    // The rim goes with the front.
-    if (plane.name === 'mould-edge') continue;
-    // A plane id moves to the last plane of an element, so look the element up by any of them.
-    const handle = await frame.evaluateHandle(id => window.__planes[id], plane.id);
-    if (await handle.evaluate(e => e.closest('[data-skip]') !== null)) { out.push({...plane, picture: null}); continue; }
-    const {box} = plane;
-    const take = async (handle, mode, box) => {
-      if (!tints) return shot(stage, frame, handle, mode, box);
-      await tints(root, '#000000');
-      const black = await shot(stage, frame, handle, mode, box);
-      await tints(root, '#ffffff');
-      const both = tinted(black, await shot(stage, frame, handle, mode, box));
-      const gains = Array.from({length: both.w * both.h / 2}, (_, i) => both.data[i * 4 + 3]);
-      return Math.max(...gains.filter((_, i) => i % 7 === 0)) < 3 ? black : both;
-    };
-    let picture = await take(handle, plane.mode, box);
-    // The faces of a game have a shape of their own.
-    if (!/^ld-/.test(plane.name)) trim(picture);
-    if (/^mould-(front|back)$/.test(plane.name)) square(picture);
-    if (plane.name === 'pocket' && plane.mode === 'before') melt(picture, 36, 5);
-    let any = false;
-    for (let i = 3; i < picture.data.length; i += 4) if (picture.data[i] > 2) { any = true; break; }
-    if (!any) continue;
-    const by = plane.name === 'ld-rim' ? 6 : /mould-back|mould-edge|pack-|^i$|^other$|gusset|cover-back|spine/.test(plane.name) || plane.mode === 'before' && plane.name === 'span' ? 2 : 1;
-    picture = collapse(picture, picture.tint);
-    let rim;
-    if (plane.mould) {
-      // The rim without the light that depends on where it faces. The longest edge is on top.
-      const edge = await handle.evaluateHandle(e => [...e.parentElement.querySelectorAll(':scope > .mould-edge')].pop());
-      await edge.evaluate(e => { e.dataset.light = e.style.getPropertyValue('--facet-light'); e.style.setProperty('--facet-light', 'transparent'); });
-      const r = await edge.evaluate(e => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; });
-      rim = trim(await take(edge, 'own', r));
-      rim = collapse(rim, rim.tint);
-      await edge.evaluate(e => e.style.setProperty('--facet-light', e.dataset.light));
-    }
-    out.push({...plane, picture: by > 1 ? shrink(picture, by) : picture, rim});
-  }
-  await restore(stage, frame);
-  models[name] = {w: found.w, h: found.h, origin: found.origin, planes: out};
-  console.log(name, found.w.toFixed(1), found.h.toFixed(1), out.length, 'planes');
-}
-
-module.exports = {pictures, models, open, style, shot, isolate, restore, planes, model, encode, decode, collapse, tinted, premultiply, SCALE, PAGE, OUT, ROOT};
+module.exports = {pictures, open, style, shot, isolate, restore, encode, decode, tinted, premultiply, SCALE, PAGE, OUT, ROOT};
 if (require.main === module) require('./run.js');

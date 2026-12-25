@@ -82,24 +82,6 @@ impl App {
         self.drop_draft();
         match std::mem::replace(&mut self.panel, Panel::Closed) {
             Panel::Closed => return,
-            Panel::Menu(_) => self.show(now),
-            Panel::Passport
-            | Panel::Music
-            | Panel::Studio
-            | Panel::Covers
-            | Panel::FolderMusic
-            | Panel::Activity
-            | Panel::Mixer
-            | Panel::Equalizer
-            | Panel::Hub
-            | Panel::Tray
-            | Panel::Widgets
-            | Panel::Guide
-            | Panel::Notices
-            | Panel::Trophies
-            | Panel::Finds => {
-                self.show(now);
-            }
             Panel::Picker => {
                 self.drop_picker();
                 self.show(now);
@@ -117,6 +99,7 @@ impl App {
                 }
             }
             Panel::Manual { .. } => self.art.keep_page(None),
+            _ => self.show(now),
         }
         self.save();
         self.animate(now, 0.05);
@@ -125,24 +108,6 @@ impl App {
     /// Labels of the buttons below a page.
     pub(crate) fn bar(&self) -> &'static [&'static str] {
         match self.panel {
-            Panel::Closed
-            | Panel::Menu(_)
-            | Panel::Passport
-            | Panel::Music
-            | Panel::Studio
-            | Panel::Covers
-            | Panel::FolderMusic
-            | Panel::Activity
-            | Panel::Mixer
-            | Panel::Equalizer
-            | Panel::Hub
-            | Panel::Tray
-            | Panel::Widgets
-            | Panel::Guide
-            | Panel::Notices
-            | Panel::Trophies
-            | Panel::Finds
-            | Panel::Picker => &[],
             Panel::Notes { writing: false } => &["Close", "Write"],
             Panel::Notes { writing: true } => &["Done"],
             Panel::Shelves => &["Done"],
@@ -163,6 +128,7 @@ impl App {
                 _ => &["Cancel"],
             },
             Panel::Manual { .. } => &["Previous", "Close", "Next"],
+            _ => &[],
         }
     }
 

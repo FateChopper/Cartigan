@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::geometry::{Mat4, Rect};
 use crate::theme::Color;
+use crate::tween::mix;
 
 // What can be chosen ------------------------------------------------------------------------------
 
@@ -203,10 +204,6 @@ fn unit([x, y, z]: V3) -> V3 {
 fn smooth(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
-}
-
-fn mix(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
 }
 
 /// What a piece is made of.
