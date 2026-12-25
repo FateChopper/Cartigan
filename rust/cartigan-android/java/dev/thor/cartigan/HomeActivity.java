@@ -734,6 +734,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
             case "autoeq" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app/"));
             case "steam" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"));
+            case "gridkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"));
+            case "trophykey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/settings"));
             case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
             case "saver" -> new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
             default -> new Intent(Settings.ACTION_SETTINGS);

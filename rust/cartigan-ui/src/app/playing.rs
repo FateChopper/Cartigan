@@ -223,6 +223,10 @@ impl App {
         // Another app may have had the speakers. It keeps them if it still plays.
         self.music.on |= self.prefs.music_on;
         self.wake(now);
+        if std::mem::take(&mut self.errand) && self.panel == Panel::Name {
+            // Back from the website, with the key to paste.
+            return self.animate(now, 0.05);
+        }
         self.close_panel(now);
         self.dock = None;
         self.withdraw(now);

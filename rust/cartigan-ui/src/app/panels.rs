@@ -1,6 +1,6 @@
 //! The pages over the lower screen: notes, shelves, names and accounts.
 
-use super::{App, Button, Effect, Menu, Naming, Panel, View};
+use super::{Any, App, Button, Effect, Menu, Naming, Panel, View};
 use crate::audio::Sound;
 use crate::layout;
 use crate::prefs::Progress;
@@ -148,10 +148,26 @@ impl App {
                 | Naming::Key
                 | Naming::GridKey
                 | Naming::SteamUser
-                | Naming::SteamKey => &["Cancel", "Paste"],
+                | Naming::SteamKey => {
+                    if self.key_page().is_some() {
+                        &["Cancel", "Get key", "Paste"]
+                    } else {
+                        &["Cancel", "Paste"]
+                    }
+                }
                 _ => &["Cancel"],
             },
             Panel::Manual { .. } => &["Previous", "Close", "Next"],
+        }
+    }
+
+    /// The website that has the key that the keyboard asks for.
+    fn key_page(&self) -> Option<Any> {
+        match self.naming {
+            Naming::Key => Some(Any::TrophyKey),
+            Naming::GridKey => Some(Any::GridKey),
+            Naming::SteamKey => Some(Any::SteamKey),
+            _ => None,
         }
     }
 
@@ -166,6 +182,11 @@ impl App {
             (Panel::Name, 0) => {
                 self.named(now);
                 self.sound(Sound::Back);
+            }
+            (Panel::Name, 1) if self.key_page().is_some() => {
+                self.effects.extend(self.key_page().map(Effect::OpenAny));
+                self.errand = true;
+                self.sound(Sound::Select);
             }
             (Panel::Name, _) => self.effects.push(Effect::Paste),
             (Panel::Manual { .. }, 0) => self.turn_page(false, now),

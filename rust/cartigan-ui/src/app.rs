@@ -169,6 +169,8 @@ pub struct App {
     /// How far the open manual page reaches past the screen, in pixels.
     pub(crate) page_overflow: f32,
     away: bool,
+    /// The player went to a website for a key, and the keyboard waits for it.
+    errand: bool,
     /// When the screen saver started.
     pub(crate) saver: Option<f64>,
     /// The bar at the bottom has focus instead of the page above it.
@@ -352,6 +354,7 @@ impl App {
             reading: None,
             page_overflow: 0.0,
             away: false,
+            errand: false,
             saver: None,
             dock: None,
             glide_from: 0,

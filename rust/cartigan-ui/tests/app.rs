@@ -1684,6 +1684,164 @@ fn a_search_finds_covers_and_facts() {
     assert!(app.finds["Switch/Night Ferry"].cover.is_some());
 }
 
+/// Games of one system, with a search that is about to start.
+fn shelf_of(system: &str, files: &[&str]) -> App {
+    let mut app = two_games();
+    let game = |file: &&str| Game {
+        id: (*file).into(),
+        title: (*file).into(),
+        system: system.into(),
+        path: format!("roms/{file}.zip"),
+        ..Game::default()
+    };
+    app.set_games(files.iter().map(game).collect(), 0.5);
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    app
+}
+
+#[test]
+fn a_search_only_asks_for_pictures_that_are_there() {
+    let list = "game (\nname \"Harbor Lights (Europe)\"\n)\ngame (\nname \"Tide Pool (USA)\"\n)";
+    let folder = r#"{"tree": [{"path": "Harbor Lights (USA).png"},
+        {"path": "Night Ferry II - Low Water (Homebrew).png"}]}"#;
+    let reply = |there: bool| {
+        move |url: &str| match url {
+            _ if url.starts_with("https://api.github.com/") => {
+                assert!(
+                    url.ends_with("Nintendo_-_Game_Boy_Advance/git/trees/master:Named_Boxarts")
+                );
+                if there { (200, folder.to_owned()) } else { (403, String::new()) }
+            }
+            _ if url.contains("no-intro") => (200, list.to_owned()),
+            _ if url.contains("(Europe)") || url.contains("Europe%29.png") => (404, String::new()),
+            _ if url.contains("/Named_Boxarts/Harbor") => (200, String::new()),
+            _ if url.contains("/Named_Boxarts/Night") => (200, String::new()),
+            _ if url.contains("/Named_Snaps/Tide") => (200, String::new()),
+            _ => (404, String::new()),
+        }
+    };
+    let files = ["Harbor Lights (Europe)", "Night Ferry 2 Low Water", "Tide Pool"];
+    let mut app = shelf_of("GBA", &files);
+    let asked = answer_all(&mut app, reply(true));
+    let boxes: Vec<&String> =
+        asked.iter().filter(|url| url.contains("/master/Named_Boxarts/")).collect();
+    assert_eq!(boxes.len(), 2, "one for each game that has a box: {boxes:?}");
+    let find = |app: &App, id: &str| app.finds.get(id).cloned().unwrap_or_default();
+    assert!(files[..2].iter().all(|id| find(&app, id).cover.is_some() && !find(&app, id).screen));
+    // Nobody has the third box, so its screen steps in.
+    assert!(find(&app, files[2]).cover.is_some() && find(&app, files[2]).screen);
+
+    // GitHub answers only so many times an hour. The search does without it then.
+    let mut app = shelf_of("GBA", &files);
+    answer_all(&mut app, reply(false));
+    assert!(find(&app, files[0]).cover.is_none(), "the list only knows the one that is missing");
+    assert!(find(&app, files[2]).screen);
+}
+
+#[test]
+fn a_box_takes_the_place_of_a_screen() {
+    let folder = r#"{"tree": [{"path": "Tide Pool (USA).png"}]}"#;
+    let mut app = shelf_of("GBA", &["Tide Pool"]);
+    let old =
+        Find { cover: Some("old-7.webp".into()), screen: true, sharp: true, ..Find::default() };
+    app.finds.insert("Tide Pool".into(), old.clone());
+    answer_all(&mut app, |_| (404, String::new()));
+    assert_eq!(app.finds["Tide Pool"].cover, old.cover, "it stays while there is no box");
+    press(&mut app, Button::A, 90.0);
+    answer_all(&mut app, |url| match url {
+        _ if url.starts_with("https://api.github.com/") => (200, folder.into()),
+        _ if url.contains("/Named_Boxarts/Tide") => (200, String::new()),
+        _ => (404, String::new()),
+    });
+    let find = &app.finds["Tide Pool"];
+    assert!(find.cover.is_some() && find.cover != old.cover && !find.screen);
+}
+
+#[test]
+fn a_disc_of_the_ps3_goes_by_its_number() {
+    let mut app = shelf_of("PS3", &["Night Ferry", "Whatever [BLES00932]"]);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.contains("ps3tdb.txt") => (200, "BLJM60001 = Night Ferry\n".into()),
+        _ if url.ends_with("/ps3/coverM/JA/BLJM60001.jpg") => (200, String::new()),
+        _ if url.ends_with("/ps3/coverHQ/EN/BLES00932.jpg") => (200, String::new()),
+        _ => (404, String::new()),
+    });
+    assert_eq!(app.finds.values().filter(|find| find.cover.is_some()).count(), 2, "{asked:?}");
+}
+
+#[test]
+fn a_found_cover_is_on_the_cartridge() {
+    for system in ["Switch", "3DS", "NDS"] {
+        let mut app = home(Prefs { guided: true, ..Prefs::default() }, 1);
+        let one = Game { id: "one".into(), title: "One".into(), system: system.into(), ..game(0) };
+        app.set_games(vec![one], 0.0);
+        app.art_root = "file:///art/".into();
+        let find = Find { cover: Some("one-1.webp".into()), sharp: true, ..Find::default() };
+        app.finds.insert("one".into(), find);
+        press(&mut app, Button::A, 1.0);
+        let mut painter = Painter::new(Fonts::new(None));
+        let art = |app: &mut App, painter: &mut Painter, now: f64| {
+            let mut asked = Vec::new();
+            for step in 0..4 {
+                app.draw(Screen::Upper, painter, now + f64::from(step));
+                while let Some(request) = app.art.next_request() {
+                    let pixels =
+                        (0..64 * 80).flat_map(|i| [(i % 251) as u8, 90, 20, 255]).collect();
+                    app.art.put(&request, cartigan_ui::art::Image::new(64, 80, pixels));
+                    asked.push(request.source);
+                }
+            }
+            asked
+        };
+        let asked = art(&mut app, &mut painter, 3.0);
+        let cover = cartigan_ui::art::Source::Uri("file:///art/one-1.webp".into());
+        assert!(asked.contains(&cover), "{system}: {asked:?}");
+        assert!(!painter.quads.is_empty());
+    }
+}
+
+#[test]
+fn every_key_has_a_link_to_its_website() {
+    let opened = |app: &mut App| {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|e| if let Effect::OpenAny(any) = e { Some(any) } else { None }).collect()
+    };
+    let tap = |app: &mut App, part: f32, now: f64| {
+        // The keys below the keyboard: Cancel, Get key, Paste.
+        app.touch(Screen::Lower, Touch::Down, 1240.0 * part, 1050.0, now);
+        app.touch(Screen::Lower, Touch::Up, 1240.0 * part, 1050.0, now + 0.05);
+    };
+    let mut app = two_games();
+    app.take_effects();
+    open_search(&mut app);
+    press(&mut app, Button::Up, 1.4);
+    press(&mut app, Button::A, 1.5);
+    assert_eq!(app.panel(), Panel::Name);
+    tap(&mut app, 0.5, 2.0);
+    let all: Vec<Any> = opened(&mut app);
+    assert_eq!(all, [Any::GridKey]);
+    // Home leads back to the keyboard once, so the key can be pasted.
+    app.behind();
+    app.home(9.0);
+    assert_eq!(app.panel(), Panel::Name);
+    app.home(10.0);
+    assert_eq!(app.panel(), Panel::Closed);
+
+    for (place, key) in [(TROPHIES, Any::TrophyKey), (STEAM, Any::SteamKey)] {
+        let mut app = home(Prefs::default(), 3);
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        room(&mut app, place, 1.0);
+        press(&mut app, Button::A, 3.0);
+        app.paste("moss", 3.1);
+        press(&mut app, Button::Start, 3.2);
+        app.take_effects();
+        tap(&mut app, 0.5, 4.0);
+        let all: Vec<Any> = opened(&mut app);
+        assert_eq!(all, [key]);
+    }
+}
+
 #[test]
 fn free_sources_cover_switch_and_facts() {
     let wiki = r#"{"results": {"bindings": [{"name": {"value": "Night Ferry"},
@@ -2167,7 +2325,7 @@ fn covers_from_an_older_version_get_sharper() {
             _ => (404, String::new()),
         });
         assert!(asked.iter().any(|url| url == scan));
-        assert!(!asked.iter().any(|url| url.contains("Boxarts")), "it has the small one");
+        assert!(!asked.iter().any(|url| url.ends_with(".png")), "it has the small one");
         assert_eq!(app.finds["Other"].cover.as_deref(), Some("old.webp"), "the player's pick");
         let find = app.finds["Tide Pool"].clone();
         (find.cover.expect("a cover") == "old.webp", find.sharp)
