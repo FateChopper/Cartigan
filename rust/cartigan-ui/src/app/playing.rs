@@ -163,15 +163,28 @@ impl App {
         self.begun = false;
         self.show_playing(now);
         let uri = self.hand_over(&game, pending.player.as_deref());
-        let (player, core) = apart(pending.player);
+        self.launch_with(game.system, uri, pending.player, pending.launch, false);
+    }
+
+    /// Asks for the emulator to open.
+    fn launch_with(
+        &mut self,
+        system: String,
+        uri: String,
+        player: Option<String>,
+        launch: u32,
+        resume: bool,
+    ) {
+        let both_screens = needs_both_screens(&system);
+        let (player, core) = apart(player);
         self.effects.push(Effect::Launch {
-            launch: pending.launch,
+            launch,
             player,
             core,
-            both_screens: needs_both_screens(&game.system),
+            both_screens,
             uri,
-            system: game.system,
-            resume: false,
+            system,
+            resume,
         });
     }
 
@@ -295,16 +308,7 @@ impl App {
         self.show_playing(now);
         self.sound(Sound::Select);
         let uri = self.hand_over(&game, player.as_deref());
-        let (player, core) = apart(player);
-        self.effects.push(Effect::Launch {
-            launch: self.launch,
-            player,
-            core,
-            both_screens: needs_both_screens(&game.system),
-            uri,
-            system: game.system,
-            resume: running,
-        });
+        self.launch_with(game.system, uri, player, self.launch, running);
     }
 
     /// Whether the player still wants this attempt. Asked right before the emulator opens.

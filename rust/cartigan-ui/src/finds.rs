@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app::{App, Effect, Naming, Panel, View, display_name};
-use crate::art::{Image, Source};
+use crate::art::{self, Image, Source};
 use crate::audio::Sound;
+use crate::draw;
 use crate::geometry::Rect;
 use crate::paint::{ART_CELL, Align, Painter};
 use crate::rooms::Spot;
@@ -2092,7 +2093,7 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
         let Some(cover) = app.cover(index, false) else { continue };
         let rect = standing(rect, &cover);
         p.soft(rect.offset(0.0, 4.0 * u), 12.0 * u, 12.0 * u, t.title.alpha(0.16 * shown));
-        p.art(&format!("small:{id}"), Some(&cover), rect, 11.0 * u, shown);
+        p.art(&art::small(id), Some(&cover), rect, 11.0 * u, shown);
     }
     let (head, line) = match latest.last() {
         _ if !app.scraper.running => ("All done".to_owned(), app.outcome()),
@@ -2103,9 +2104,8 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
         None => ("Looking for your games".to_owned(), "This can take a few minutes".into()),
     };
     let y = (top + 262.0) * u;
-    let px = 28.96 * u;
+    let px = draw::TITLE * u;
     let name = p.fonts.fit(px.round(), &head, w - 120.0 * u);
-    p.text(px, w / 2.0, y + px * 0.07, Align::Center, t.title_shadow, &name);
-    p.text(px, w / 2.0, y, Align::Center, t.title, &name);
+    draw::title(p, t, px, w / 2.0, y, Align::Center, 1.0, &name);
     p.text(16.0 * u, w / 2.0, y + 27.0 * u, Align::Center, t.title.alpha(0.86), &line);
 }

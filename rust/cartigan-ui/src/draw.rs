@@ -25,8 +25,8 @@ use crate::shelf;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
-use crate::tween::{mix, phase};
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
+use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
 use crate::{ayn, finds, mixer, notices, tones, typing};
 
@@ -172,8 +172,11 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     p.text(17.6 * u, x, base + 0.6 * u, Right, t.title, &app.status.clock);
 }
 
+/// Size of the name of whatever stands on the upper screen.
+pub(crate) const TITLE: f32 = 28.96;
+
 /// Text on the wallpaper, with a shadow under it.
-fn title(
+pub(crate) fn title(
     p: &mut Painter,
     t: &Theme,
     px: f32,
@@ -198,7 +201,7 @@ fn piece_caption(
     line: &str,
 ) {
     let (_, top) = stage::corner(p, u);
-    let px = 28.96 * u;
+    let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, p.size.0 - 90.0 * u);
     let x = p.size.0 / 2.0 + dx * u;
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
@@ -246,8 +249,8 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         p.foreground();
         status(app, p, &t, u, now);
         let name = app.session_game().map_or("", |index| &app.names[index]);
-        let name = p.fonts.fit((28.96 * u).round(), name, w * 0.8);
-        title(p, &t, 28.96 * u, w / 2.0, h * 0.5, Center, 1.0, &name);
+        let name = p.fonts.fit((TITLE * u).round(), name, w * 0.8);
+        title(p, &t, TITLE * u, w / 2.0, h * 0.5, Center, 1.0, &name);
         subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, "Running in your emulator");
         return;
     }
@@ -314,7 +317,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
             let side = 92.0 * u;
             let mark = Rect::new((w - side) / 2.0, h * 0.24, side, side);
             p.icon(&data::BRAND, mark, t.title);
-            title(p, &t, 28.96 * u, w / 2.0, h * 0.61, Center, 1.0, name);
+            title(p, &t, TITLE * u, w / 2.0, h * 0.61, Center, 1.0, name);
             p.text(15.0 * u, w / 2.0, h * 0.61 + 26.0 * u, Center, t.title, text);
         }
     }
@@ -326,8 +329,8 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     let Some(index) = app.session_game() else { return };
     let fresh = app.fresh();
     let x = w / 2.0;
-    let name = p.fonts.fit((28.96 * u).round(), &app.names[index], w - 90.0 * u);
-    title(p, t, 28.96 * u, x, 88.0 * u, Center, alpha, &name);
+    let name = p.fonts.fit((TITLE * u).round(), &app.names[index], w - 90.0 * u);
+    title(p, t, TITLE * u, x, 88.0 * u, Center, alpha, &name);
     let state = if fresh { "Still inserted" } else { "Paused" };
     subtitle(p, t, u, x, 114.0 * u, alpha, state);
     let note = if fresh {
@@ -599,7 +602,7 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 /// A card with a short list, over the page that opened it.
 fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now: f64) {
     let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::hex(0x141f3a).alpha(MENU_DIM));
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, VEIL.alpha(MENU_DIM));
     let card = layout::card(app, menu);
     p.soft(card.offset(0.0, 4.0 * c), 20.0 * c, 14.0 * c, Color::BLACK.alpha(0.3));
     p.fill(card.inset(-c), 21.0 * c, t.edge);
@@ -731,24 +734,6 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         p.text(27.0 * u, left + 38.0 * u, 42.0 * u, Left, t.ink, &text);
     };
     match app.panel {
-        Panel::Closed
-        | Panel::Menu(_)
-        | Panel::Passport
-        | Panel::Music
-        | Panel::Studio
-        | Panel::Covers
-        | Panel::FolderMusic
-        | Panel::Activity
-        | Panel::Mixer
-        | Panel::Equalizer
-        | Panel::Hub
-        | Panel::Tray
-        | Panel::Widgets
-        | Panel::Guide
-        | Panel::Notices
-        | Panel::Trophies
-        | Panel::Finds
-        | Panel::Picker => {}
         Panel::Manual { page, count } => {
             p.fill(area, 0.0, Color::hex(0x101114));
             if let Some(image) = page_image(app, page) {
@@ -908,6 +893,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             p.quiet_fit(16.0 * u, line, Left, t.muted, note);
             typing::draw(app, p, t, u, done, true, now);
         }
+        _ => {}
     }
     for (index, label) in app.bar().iter().enumerate() {
         let rect = layout::bar(app, index).inset(8.0 * u);
@@ -1029,11 +1015,11 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let under = Rect::new(middle - 86.0 * u, stand - 5.0 * u, 172.0 * u, 9.0 * u);
     p.soft(under, 4.5 * u, 9.0 * u, shade);
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
-    let turn = if calm { 0.0 } else { stage::swing(now, 6.4) - 0.5 };
+    let turn = if calm { 0.0 } else { swing(now, 6.4) - 0.5 };
     let turn = [-3.0, -14.0 + 26.0 * turn, 0.0];
     let size = 0.86 * art.h;
     let place = (middle, stand + 1.0 * u - stage::height(app, index, size) / 2.0);
-    stage::small_game(app, p, index, place, size, turn, 1.0);
+    stage::game(app, p, index, place, size, turn, 1.0, stage::Detail::Small);
     p.foreground();
     let x = art.x + art.w + 26.0 * u;
     let room = w - x - 24.0 * u;

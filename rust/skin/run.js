@@ -3,8 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const B = require('./bake.js');
 
-const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc: 'PS2'};
-
 (async () => {
   const browser = await chromium.launch({args: ['--use-angle=swiftshader', '--force-color-profile=srgb']});
   const stage = await B.open(browser);
@@ -57,23 +55,9 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
       if (tone === 'light') {
         await sprite('folder_back', grid, '.ld-folder:not(.chosen) .ld-file', 'all', [4, 8, 4, 8], {tint, skip: ['.ld-samples', '.ld-pocket']});
         await sprite('folder_pocket', grid, '.ld-folder:not(.chosen) .ld-pocket', 'all', [4, 2, 4, 8], {tint, skip: ['.ld-badge', 'b']});
-        await sprite('dash', frames.stage, '#subtitle', 'before', [40, 0, 0, 0]);
       }
-      await sprite('focus_' + tone, grid, '.ld-folder.chosen .ld-file', 'pseudo', [12, 24, 12, 14]);
-      if (tone === 'light') for (let i = 0; i < 4; i++) await sprite('dock_' + ['profile', 'music', 'browser', 'trophies'][i], grid, '.home-ribbon button', 'all', [2, 2, 2, 2], {index: i, flat: false});
       await sprite('ground_' + tone, frames.stage, '#ground', 'all', [12, 8, 12, 8]);
     }
-    await theme('Light');
-    await page.waitForTimeout(500);
-    await grid.evaluate(() => document.querySelector('.ld-folder.chosen').click());
-    await page.waitForTimeout(2500);
-    const poses = await grid.evaluate(() => ['.chosen', ':not(.chosen)'].map(s => {
-      const cart = document.querySelector('.ld-slot' + s + ' .ld-cart'), mesh = cart.querySelector('.case-mesh'), c = getComputedStyle(cart), m = getComputedStyle(mesh);
-      return {cart: c.transform, cartOrigin: c.transformOrigin, mesh: m.transform, meshOrigin: m.transformOrigin, persp: [c.perspective, c.perspectiveOrigin, getComputedStyle(cart.parentElement).perspective, m.perspective], solid: c.transformStyle};
-    }));
-    console.log(JSON.stringify(poses));
-    await B.model(stage, grid, 'tile', '.ld-slot:not(.chosen) .case-mesh', null, ['.ld-label b', '.ld-cover']);
-    B.models.tile.poses = poses;
   };
   // The player passport and the music room, on both screens.
   const rooms = async () => {
@@ -100,7 +84,6 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
     }
     await sprite('sleeve_edge', top, '.rec-seam.bottom', 'all', [0, 0, 0, 0]);
     await sprite('sleeve_back', top, '.rec-pocket', 'all', [0, 0, 0, 0]);
-    await sprite('record_rim', top, '.rec-vinyl span', 'all', [0, 0, 0, 0], {index: 9});
     await sprite('record_shine', top, '.rec-disc', 'after', [0, 0, 0, 0]);
     await B.style(top, 'gloss', '.rec-disc::after{content:none!important}');
     await sprite('record', top, '.rec-disc', 'all', [0, 0, 0, 0], {skip: ['.rec-label']});
@@ -142,6 +125,7 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
     const sheet = await browser.newPage({viewport: {width: 1600, height: 1400}, deviceScaleFactor: 1});
     const all = [];
     for (const [name, d] of Object.entries({...solid, ...big})) all.push(['pocket_' + name.replace(/-/g, '_'), 144, `<svg viewBox="${big[name] ? '0 0 40 40' : '0 0 24 24'}" width="144" height="144" fill="#fff" fill-rule="evenodd"><path d="${d}"/></svg>`]);
+    for (const name of ['more', 'cancel', 'place', 'tv']) delete lines[name];
     for (const [name, d] of Object.entries({...lines, ...extra})) all.push(['line_' + name, 84, `<svg viewBox="0 0 24 24" width="84" height="84" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path ${/^(previous|forward|stop|go)$/.test(name) ? 'fill="#fff" ' : ''}d="${d}"/></svg>`]);
     await sheet.setContent('<style>body{margin:0;display:flex;flex-wrap:wrap;gap:4px;align-content:start}svg{display:block}</style>' + all.map(a => a[2]).join(''));
     const boxes = await sheet.$$eval('svg', l => l.map(e => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; }));
@@ -163,37 +147,6 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowLeft');
   await page.waitForTimeout(1200);
-  const tint = (root, color) => root.evaluate((e, color) => e.style.setProperty('--cloth', color), color);
-  await B.model(stage, frames.stage, 'folio', '#object .folio', tint, ['.pocket > img', '.pocket > svg', '.inserts img', '.inserts b']);
-
-  await sprite('cards', frames.stage, '#subtitle', 'before', [0, 0, 0, 0]);
-  for (const [die, system] of Object.entries(DIES)) {
-    await frames.stage.evaluate(system => { window.__held = true; window.__show({...window.__data, folder: false, hubKey: '', title: 'Alpine Rush', system, id: 'bake-' + system, spin: false}); }, system);
-    await page.waitForTimeout(900);
-    await B.style(frames.stage, 'gloss', '.ld-label::before,.ld-label::after{content:none!important}');
-    await B.model(stage, frames.stage, die, '#object .game-pack', null, ['.ld-label b', '.ld-cover', '.pack-code']);
-    await B.style(frames.stage, 'gloss', '');
-    const label = await frames.stage.evaluate(() => {
-      const css = document.createElement('style');
-      css.textContent = '*{transform:none!important;scale:none!important;perspective:none!important;animation:none!important}';
-      document.head.append(css);
-      const root = document.querySelector('#object .game-pack'), r = s => { const q = root.querySelector(s).getBoundingClientRect(); return {x: q.x, y: q.y, w: q.width, h: q.height}; };
-      const c = s => getComputedStyle(root.querySelector(s));
-      const out = {cart: r('.ld-cart'), label: r('.ld-label'), strip: r('.ld-label b'), cover: r('.ld-cover'), radius: c('.ld-label').borderRadius,
-        stripBg: c('.ld-label b').background, ink: c('.ld-label b').color, icon: r('.ld-label b svg'), text: r('.ld-label b span'), font: c('.ld-label b').font, img: c('.ld-cover img').objectFit, clip: c('.ld-label').clipPath};
-      css.remove();
-      return out;
-    });
-    await B.isolate(stage, frames.stage);
-    await B.style(frames.stage, 'gloss', '.ld-label::before{content:none!important}');
-    const handle = await frames.stage.$('#object .ld-label');
-    const picture = await B.shot(stage, frames.stage, handle, 'after', label.label);
-    await B.restore(stage, frames.stage);
-    await B.style(frames.stage, 'gloss', '');
-    B.models[die].label = label;
-    B.models[die].gloss = picture;
-    console.log(die, JSON.stringify(label));
-  }
   await lower();
   await icons();
   await browser.close();

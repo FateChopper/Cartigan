@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::app::{App, Button, Dock, Filter, Tab, View};
-use crate::art::Image;
+use crate::art::{self, Image};
 use crate::geometry::{Mat4, Rect};
 use crate::hub::{self, CURSOR, bubble};
 use crate::layout::{self, Action, Page};
@@ -14,7 +14,7 @@ use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
-use crate::theme::{Color, Theme, ThemeName};
+use crate::theme::{Color, HEART, SHADOW, Theme, ThemeName};
 use crate::tween::mix;
 
 /// R370 drew the case of a game this large.
@@ -96,7 +96,7 @@ fn folder(app: &mut App, p: &mut Painter, c: f32, index: usize, file: (f32, f32)
     let (x, y) = at(1.9, 1.6);
     p.skin(&data::FOLDER_BACK, x, y, s, tint);
     if fold.chosen && fold.games > 0.0 {
-        let art = app.folder_icons(index);
+        let art = app.folder_art(index, false);
         // The first game is in the middle, in front of the others.
         let places: &[(usize, (f32, f32, f32))] = match art.len() {
             0 => &[],
@@ -196,7 +196,7 @@ fn rail(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // The chosen one opens toward its games.
     let mark = Rect::new(7.0 * c, middle(at) - 30.0 * c, 76.0 * c, 60.0 * c);
     let round = 30.0 * c;
-    p.soft(mark.offset(0.0, 1.5 * c), round, 6.0 * c, Color::hex(0x0b4a50).alpha(0.16));
+    p.soft(mark.offset(0.0, 1.5 * c), round, 6.0 * c, SHADOW.alpha(0.16));
     p.fill(mark, round, t.panel);
     let resting = app.dock.is_some();
     let ring = (1.0 - focus) * if resting { 0.0 } else { 1.0 };
@@ -251,7 +251,7 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let wide = 0.71 * cell.w * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
         // It stands on the ground.
         let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
-        let dark = if light { Color::hex(0x0b4a50).alpha(0.3) } else { Color::BLACK.alpha(0.5) };
+        let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
         p.soft(foot, foot.h / 2.0, 7.0 * c, dark);
         stage::small_folder(app, p, index, (x, y), wide, near, now);
         let name = app.filter_label(index);
@@ -341,7 +341,7 @@ fn taste(app: &mut App, p: &mut Painter, place: usize, at: (f32, f32), side: f32
         case(p, camera, m, alpha, &key, icon.as_ref());
     } else if let Some(game) = app.shown.get(place).copied() {
         let cover = app.cover(game, false);
-        let key = format!("small:{}", app.games[game].id);
+        let key = art::small(&app.games[game].id);
         case(p, camera, m, alpha, &key, cover.as_ref());
     }
 }
@@ -416,7 +416,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
         let id = app.games[game].id.clone();
         let cover = app.cover(game, false);
-        let key = format!("small:{id}");
+        let key = art::small(&id);
         case(p, camera, at, alpha, &key, cover.as_ref());
         if app.is_favorite(&id) {
             hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, alpha));
@@ -428,7 +428,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             |half: f32| Rect::new(x - half * s, y - half * s, 2.0 * half * s, 2.0 * half * s);
         p.soft(spot(7.4).offset(0.0, 0.8 * s), 7.4 * s, 2.0 * s, Color::BLACK.alpha(0.25 * alpha));
         p.fill(spot(7.4), 7.4 * s, Color::WHITE.alpha(alpha));
-        p.fill(spot(5.7), 5.7 * s, Color::hex(0xf0355f).alpha(alpha));
+        p.fill(spot(5.7), 5.7 * s, HEART.alpha(alpha));
         p.icon(&data::POCKET_FAVORITE, spot(4.0), Color::WHITE.alpha(alpha));
     }
     if count == 0 {
@@ -443,7 +443,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 
 /// The frame around what is chosen.
 fn cursor(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
-    let glow = Color::hex(0x00c6da);
+    let glow = hub::CURSOR;
     let round = 14.0 * c;
     p.soft(rect, round, 6.0 * c, glow.alpha(0.34 * alpha));
     let light = if t.name == ThemeName::Light { 0.62 } else { 0.1 };
@@ -633,22 +633,6 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 }
 
 impl App {
-    /// Small pictures of up to three games or apps in a folder, with their names in the atlas.
-    fn folder_icons(&mut self, index: usize) -> Vec<(String, Option<Arc<Image>>)> {
-        let apps = matches!(self.filters[index], Filter::Media | Filter::Android);
-        let inside = self.closed[index].inside.clone();
-        inside
-            .into_iter()
-            .map(|item| {
-                if apps {
-                    (format!("app:{}", self.apps[item].package), self.app_icon(item))
-                } else {
-                    (format!("small:{}", self.games[item].id), self.cover(item, false))
-                }
-            })
-            .collect()
-    }
-
     /// The page that shows on the lower screen, also while a game goes in.
     pub(crate) fn lower_page(&self) -> View {
         if matches!(self.view, View::Ritual { .. }) { self.page() } else { self.view }

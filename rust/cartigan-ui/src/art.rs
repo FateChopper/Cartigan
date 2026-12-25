@@ -263,6 +263,11 @@ const INKS: [[u32; 3]; 8] = [
     [0x2b2d42, 0x8fd3b6, 0xedf6f0],
 ];
 
+/// The name of a game's small picture.
+pub fn small(id: &str) -> String {
+    format!("small:{id}")
+}
+
 /// Prints a label for a game without a cover: a two-ink picture picked by its name, and the title.
 ///
 /// On a disc the title sits below the hole, clear of the round edge.

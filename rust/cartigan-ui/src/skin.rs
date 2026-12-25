@@ -1,9 +1,6 @@
-//! The folders, cartridges, icons and frames of R370, as pictures and flat planes in space.
+//! The folders, records, icons and frames of R370, as pictures.
 //!
-//! `skin/run.js` photographs every part of R370's interface by itself and writes down where it
-//! stands. Drawing the same planes with the same camera gives the same object.
-
-use crate::geometry::Mat4;
+//! `skin/run.js` photographs every part of R370's interface by itself and packs them into pages.
 
 /// A piece of a skin page, in pixels. Skin pages hold premultiplied colors.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -24,54 +21,17 @@ pub struct Skin {
     pub at: [f32; 4],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Plane {
-    pub name: &'static str,
-    /// Column-major, from the plane to the object.
-    pub at: [f32; 16],
-    pub size: (f32, f32),
-    /// Only visible from its front.
-    pub cull: bool,
-    /// `None` where something else goes, such as a cover.
-    pub picture: Option<Picture>,
-    /// For the front of a solid part.
-    pub mould: Option<Mould>,
-}
-
-/// The body behind a front with round corners, down to its back.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Mould {
-    pub radius: f32,
-    pub depth: f32,
-    /// What goes around it, from the front to the back.
-    pub rim: Picture,
-}
-
-impl Plane {
-    pub fn matrix(&self) -> Mat4 {
-        Mat4(self.at)
-    }
-}
-
-/// Where a game's print goes on its front, as left, top, width and height.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Label {
-    pub area: [f32; 4],
-    /// Height of the strip with the system's name.
-    pub strip: f32,
-    pub cover: [f32; 4],
-    pub gloss: Picture,
-}
-
-/// An object made of planes.
+/// The space that a piece takes up, and the point it turns around, in R370's pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shape {
     pub size: (f32, f32),
-    /// The point it turns around.
     pub origin: [f32; 2],
-    pub label: Option<Label>,
-    pub planes: &'static [Plane],
 }
+
+/// The large folder.
+pub const FOLIO: Shape = Shape { size: (292.5469, 198.5938), origin: [146.273, 99.2969] };
+/// Every cartridge and disc.
+pub const CART: Shape = Shape { size: (213.5469, 237.0313), origin: [106.773, 118.516] };
 
 /// Width of every skin page. The heights differ.
 pub const PAGE_WIDTH: u32 = 2048;
@@ -96,28 +56,18 @@ pub fn page(index: usize) -> Page {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::skin_data::{ADVANCE, DISC, DS, FOLIO, PAGES, STANDARD, SWITCH, TILE};
+    use crate::skin_data::{BRAND, FOLDER_BACK, PAGES, RECORD, SLEEVE0};
 
     #[test]
-    fn every_plane_shows_a_part_of_a_page() {
-        let heights: Vec<u32> = (0..PAGES.len()).map(|index| page(index).height).collect();
-        for shape in [FOLIO, STANDARD, SWITCH, ADVANCE, DS, DISC, TILE] {
-            for plane in shape.planes {
-                let rim = plane.mould.map(|mould| mould.rim);
-                for picture in plane.picture.into_iter().chain(rim) {
-                    let [left, top, right, bottom] = picture.uv;
-                    assert!(left <= right && top <= bottom, "{}", plane.name);
-                    assert!(right <= PAGE_WIDTH as f32, "{}", plane.name);
-                    assert!(
-                        bottom + picture.mask <= heights[picture.page] as f32,
-                        "{}",
-                        plane.name
-                    );
-                }
-            }
+    fn pictures_lie_on_their_pages() {
+        let pages: Vec<Page> = (0..PAGES.len()).map(page).collect();
+        for page in &pages {
+            assert_eq!(page.pixels.len(), (PAGE_WIDTH * page.height * 4) as usize);
         }
-        assert!(
-            TILE.planes.iter().flat_map(|p| p.picture).all(|p| p.page < crate::skin_data::UPPER)
-        );
+        for skin in [BRAND, FOLDER_BACK, RECORD, SLEEVE0] {
+            let [left, top, right, bottom] = skin.picture.uv;
+            assert!(left < right && top < bottom && right <= PAGE_WIDTH as f32);
+            assert!(bottom + skin.picture.mask <= pages[skin.picture.page].height as f32);
+        }
     }
 }
