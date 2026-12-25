@@ -7,6 +7,7 @@
 use crate::app::{App, Panel, Row, Screen, Tab, Touch, View};
 use crate::geometry::Rect;
 use crate::layout;
+use crate::prefs::Face;
 use crate::tween::{Tween, mix};
 
 /// Seconds that a card or the row takes to come in.
@@ -109,7 +110,21 @@ impl App {
 
     /// Whether nothing is in front of the scene, or soon will be.
     pub(crate) fn is_bare(&self) -> bool {
-        self.alone.is_some_and(|alone| alone.front == Front::Nothing)
+        self.alone.is_some_and(|alone| {
+            let stays = alone.held.is_some() || self.front() == Front::Nothing;
+            alone.front == Front::Nothing && stays
+        })
+    }
+
+    /// Whether what belongs in front of the scene is there and no longer moves.
+    pub(crate) fn has_arrived(&self) -> bool {
+        self.alone
+            .is_none_or(|alone| alone.front == self.front() && alone.enter.at(self.clock) >= 1.0)
+    }
+
+    /// Whether the folders turn past a large one. One row in front of a wide scene never does.
+    pub(crate) fn is_carousel(&self) -> bool {
+        self.prefs.face == Face::Carousel && !self.is_wide()
     }
 
     /// What belongs in front of the scene now.
@@ -206,6 +221,10 @@ impl App {
             let before = stand(size, front);
             Alone { size, front, enter: Tween::still(1.0), before, finger: None, held: None }
         });
+        if let (true, View::Manual { page, count }) = (self.is_alone(), self.view) {
+            self.view = View::Inspect;
+            self.panel = Panel::Manual { page, count };
+        }
         // Another arrangement has other places for everything.
         self.forget_finger();
         self.revision += 1;
@@ -344,6 +363,21 @@ mod tests {
                 }
             }
             assert!(place((w, h), Front::Nothing, 1.0).x >= w);
+        }
+    }
+
+    #[test]
+    fn the_dock_leaves_room_for_the_keys_beside_it() {
+        for (w, h) in WINDOWS.into_iter().chain([(2176.0, 1812.0), (1180.0, 1024.0)]) {
+            let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+            app.stand_alone(Some((w, h)));
+            let (items, keys) = (app.dock_items().len(), app.actions().len());
+            if !app.is_wide() || items == 0 || keys == 0 {
+                continue;
+            }
+            let last = layout::dock(&app, items - 1);
+            let key = layout::action(&app, keys - 1);
+            assert!(last.x + last.w <= key.x + 0.5, "{w} x {h}: {last:?} {key:?}");
         }
     }
 }

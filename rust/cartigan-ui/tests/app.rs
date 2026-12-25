@@ -3595,9 +3595,11 @@ fn widgets_stay_within_the_lower_half() {
         run(&mut app, 0.5, 0.5);
         app.take_effects();
         room(&mut app, WIDGETS, 1.0);
+        assert!(widget_places(&mut app).is_empty(), "they wait until the card has arrived");
+        run(&mut app, 1.0, 0.5);
         let places = widget_places(&mut app);
         let [Some([left, top, wide, high])] = places[..] else { panic!("{places:?}") };
-        let half = app.halves(1.0).expect("halves")[1];
+        let half = app.halves(1.5).expect("halves")[1];
         assert!(left * window.0 >= half.x && top * window.1 >= half.y, "{window:?}");
         assert!((left + wide) * window.0 <= half.x + half.w + 0.5, "{window:?}");
         assert!((top + high) * window.1 <= half.y + half.h + 0.5, "{window:?}");
@@ -3728,4 +3730,33 @@ fn a_list_ends_with_its_last_row_after_the_phone_turns() {
     app.touch_alone(Touch::Cancel, 500.0, 1900.0, 12.2);
     run(&mut app, 12.2, 1.0);
     assert_eq!(turned, picture(&mut app));
+}
+
+/// Opens the manual of the chosen game from its page.
+fn open_manual(app: &mut App, now: f64) {
+    press(app, Button::Y, now);
+    assert_eq!(app.view(), View::Inspect);
+    // The ninth of the keys, in two columns.
+    (0..4).for_each(|_| press(app, Button::Down, now));
+    press(app, Button::A, now);
+    assert!(app.take_effects().iter().any(|e| matches!(e, Effect::OpenManual(_))));
+    app.manual_opened(9, now);
+}
+
+#[test]
+fn a_manual_is_on_the_card_where_nothing_covers_it() {
+    let open = Panel::Manual { page: 0, count: 9 };
+    for window in WINDOWS {
+        let mut app = alone(window, Prefs::default());
+        open_manual(&mut app, 2.0);
+        assert_eq!((app.view(), app.panel()), (View::Inspect, open));
+        press(&mut app, Button::B, 20.0);
+        assert_eq!((app.view(), app.panel()), (View::Inspect, Panel::Closed));
+    }
+    // The other screen went away while the player was reading.
+    let mut app = app(Prefs::default(), 60);
+    open_manual(&mut app, 2.0);
+    assert_eq!(app.view(), View::Manual { page: 0, count: 9 });
+    app.stand_alone(Some(WINDOWS[0]));
+    assert_eq!((app.view(), app.panel()), (View::Inspect, open));
 }

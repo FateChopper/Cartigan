@@ -146,7 +146,7 @@ pub fn preview(app: &mut App, p: &mut Painter, c: f32, index: usize, at: (f32, f
 /// Where a closed folder is: its cell, its upper left corner and its unit.
 fn folder_place(app: &App, page: &Page, index: usize, scroll: f32) -> (Rect, (f32, f32), f32) {
     let (cell, c) = (page.rect(index, scroll), layout::lower(app));
-    if app.prefs.face == Face::Carousel {
+    if app.is_carousel() {
         let away = index as f32 - scroll;
         let far = away.abs().min(3.0);
         let s = 1.95 * (1.0 - 0.25 * far) * c;
@@ -351,7 +351,7 @@ fn taste(app: &mut App, p: &mut Painter, place: usize, at: (f32, f32), side: f32
 pub fn folder_rect(app: &App, index: usize) -> Rect {
     let (page, scroll) = (layout::home(app), app.rail.target());
     let (cell, (x, y), s) = folder_place(app, &page, index, scroll);
-    if app.prefs.face == Face::Carousel { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
+    if app.is_carousel() { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
 }
 
 /// The games in an open folder.
@@ -461,7 +461,7 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let name = match (own, app.app_kind) {
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
-        _ if closed && (app.is_wide() || app.prefs.face == Face::Carousel) => String::new(),
+        _ if closed && (app.is_wide() || app.is_carousel()) => String::new(),
         (_, Some(kind)) if !app.kinds_shown().is_empty() => kind.label().to_owned(),
         _ => app.filter_label(app.filter),
     };

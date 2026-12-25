@@ -351,8 +351,11 @@ pub fn back_in(app: &App) -> Option<Rect> {
 pub fn dock(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
     if app.is_wide() {
-        let step = 44.0 * c;
         let left = margin(app) + 4.0 * c;
+        // The keys on the other side come first when the window is hardly wider than high.
+        let keys = app.actions().len();
+        let end = if keys == 0 { pane.w } else { action(app, keys - 1).x };
+        let step = (44.0 * c).min((end - left) / app.dock_items().len().max(1) as f32);
         return Rect::new(left + step * index as f32, pane.h - 59.0 * c, step, 54.0 * c);
     }
     let (left, step) = if app.railed() { (9.0, 41.0) } else { (11.0, 46.0) };
@@ -661,7 +664,7 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
             return Some(Action::Folder(index));
         }
     }
-    if closed && app.prefs.face == Face::Carousel {
+    if closed && app.is_carousel() {
         let count = app.tasted();
         let place = find(count, &|i| taste(app, i, count));
         return place.map(if app.holds_apps() { Action::App } else { Action::Game });
