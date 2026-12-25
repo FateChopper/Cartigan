@@ -183,15 +183,10 @@ const HEAD: f32 = 46.0;
 const KINDS: f32 = 36.0;
 const FOOT: f32 = 58.0;
 
-/// Whether the systems stay next to their games.
-fn railed(app: &App) -> bool {
-    app.prefs.face == Face::Together
-}
-
 /// The part of the lower screen that belongs to what is in a folder.
 pub fn pane(app: &App) -> Rect {
     let ((w, h), c) = (app.size(Screen::Lower), lower(app));
-    let left = if railed(app) { RAIL * c } else { 0.0 };
+    let left = if app.railed() { RAIL * c } else { 0.0 };
     Rect::new(left, 0.0, w - left, h)
 }
 
@@ -213,7 +208,7 @@ pub fn tray(app: &App) -> Rect {
 /// What the tray has inside: next to the systems there is less room to give away.
 fn inner(app: &App) -> Rect {
     let (tray, c) = (tray(app), lower(app));
-    let (left, right) = if railed(app) { (18.0, 6.0) } else { (12.0, 12.0) };
+    let (left, right) = if app.railed() { (18.0, 6.0) } else { (12.0, 12.0) };
     Rect::new(tray.x + left * c, tray.y + 3.0 * c, tray.w - (left + right) * c, tray.h - 6.0 * c)
 }
 
@@ -258,14 +253,14 @@ pub fn taste(app: &App, place: usize, count: usize) -> Rect {
 /// The sheet that holds the games of a folder that isn't shown as a grid.
 pub fn window(app: &App) -> Rect {
     let (tray, c) = (tray(app), lower(app));
-    let left = if railed(app) { 20.0 } else { 9.0 };
+    let left = if app.railed() { 20.0 } else { 9.0 };
     Rect::new(tray.x + left * c, tray.y, tray.w - (left + 9.0) * c, tray.h)
 }
 
 /// The title above the games.
 pub fn title(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    let left = if railed(app) { 28.0 } else { 16.0 };
+    let left = if app.railed() { 28.0 } else { 16.0 };
     let right = action(app, app.actions().len().saturating_sub(1)).x;
     Rect::new(pane.x + left * c, 9.0 * c, right - pane.x - (left + 8.0) * c, 32.0 * c)
 }
@@ -288,7 +283,7 @@ pub fn action(app: &App, index: usize) -> Rect {
 /// One of the kinds of apps, below the title.
 pub fn kind(app: &App, index: usize) -> Rect {
     let (tray, c) = (tray(app), lower(app));
-    let left = if railed(app) { 24.0 } else { 12.0 };
+    let left = if app.railed() { 24.0 } else { 12.0 };
     let step = ((tray.w - (left + 10.0) * c) / app.kinds_shown().len().max(1) as f32).min(48.0 * c);
     Rect::new(tray.x + left * c + index as f32 * step, HEAD * c, step, KINDS * c)
 }
@@ -296,14 +291,14 @@ pub fn kind(app: &App, index: usize) -> Rect {
 /// The large button that opens or starts what is chosen.
 pub fn primary(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    let wide = if railed(app) { 108.0 } else { 122.0 } * c;
+    let wide = if app.railed() { 108.0 } else { 122.0 } * c;
     Rect::new(pane.x + pane.w - wide - 11.0 * c, pane.h - 51.0 * c, wide, 40.0 * c)
 }
 
 /// Where a finger finds one of the bubbles. They are drawn smaller.
 pub fn dock(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    let (left, step) = if railed(app) { (9.0, 41.0) } else { (11.0, 46.0) };
+    let (left, step) = if app.railed() { (9.0, 41.0) } else { (11.0, 46.0) };
     let x = pane.x + (left + step * index as f32) * c;
     Rect::new(x, pane.h - 58.0 * c, step * c, 54.0 * c)
 }
@@ -343,7 +338,7 @@ fn tiles(app: &App) -> Page {
     let (inner, c) = (inner(app), lower(app));
     // Next to the systems there is room for one game less. Wider screens get more games, not
     // bigger ones.
-    let columns = if railed(app) {
+    let columns = if app.railed() {
         (app.prefs.columns - 1) as f32 * (inner.w / (318.0 * c)).max(1.0)
     } else {
         app.prefs.columns as f32 * (inner.w / (388.0 * c)).max(1.0)
@@ -594,7 +589,7 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
         return Some(Action::Dock(kinds[index]));
     }
     let closed = app.view() == View::Tab(Tab::Home);
-    if closed || railed(app) {
+    if closed || app.railed() {
         let count = app.filters.len();
         if let Some(index) = home(app).hit(count, app.rail.at(now), x, y) {
             return Some(Action::Folder(index));
@@ -605,7 +600,7 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
         let place = find(count, &|i| taste(app, i, count));
         return place.map(if app.holds_apps() { Action::App } else { Action::Game });
     }
-    if closed && !railed(app) {
+    if closed && !app.railed() {
         return None;
     }
     if app.holds_apps() {

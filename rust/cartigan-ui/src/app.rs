@@ -522,9 +522,4 @@ impl App {
     pub fn touch_state(&mut self) {
         self.revision += 1;
     }
-
-    /// Total play time by game, for tests and exports.
-    pub fn play_seconds(&self) -> &BTreeMap<String, u64> {
-        &self.prefs.play_seconds
-    }
 }

@@ -5,7 +5,7 @@ use cartigan_core::systems;
 use crate::app::{Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, Tab, View};
 use crate::audio::Sound;
 use crate::cabinet;
-use crate::draw::side_room;
+use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::hub::Own;
 use crate::mixer::Fader;
@@ -912,11 +912,10 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
         p.icon(card.icon, icon, Color::WHITE.alpha(shown));
     }
     let drop = 6.0 * u * (1.0 - shown);
-    let px = 28.96 * u;
+    let px = draw::TITLE * u;
     let name = p.fonts.fit(px.round(), &card.title, side_room(p, u, 120.0));
     let y = (top + 193.0) * u + drop;
-    p.text(px, middle, y + px * 0.07, Center, t.title_shadow.alpha(shown), &name);
-    p.text(px, middle, y, Center, t.title.alpha(shown), &name);
+    draw::title(p, t, px, middle, y, Center, shown, &name);
     let px = 16.0 * u;
     let most = if narrow { 9 } else { 4 };
     let lines = p.fonts.wrap(px, &card.text, side_room(p, u, 40.0).min(470.0 * u), most);

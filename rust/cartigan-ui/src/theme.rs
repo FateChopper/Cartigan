@@ -184,6 +184,12 @@ pub const FOLDERS: [(&str, u32); 12] = [
 ];
 
 /// Text on a page that is black in every theme.
+/// What dims a page behind something.
+pub const VEIL: Color = Color::hex(0x141f3a);
+/// The shadow under a light card.
+pub const SHADOW: Color = Color::hex(0x0b4a50);
+/// The heart of a favorite.
+pub const HEART: Color = Color::hex(0xf0355f);
 pub const NIGHT_INK: Color = Color::hex(0xf6ffff);
 pub const NIGHT_MUTED: Color = Color::hex(0xb4c4ca);
 

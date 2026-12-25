@@ -7,7 +7,7 @@ use cartigan_core::systems;
 
 use super::library::is_prepared;
 use super::{App, Disc, Effect, Menu, Panel, Row, Tool, View};
-use crate::art::{Image, Source};
+use crate::art::{self, Image, Source};
 use crate::audio::Sound;
 use crate::media::{FINISHES, die};
 use crate::paint::ART_CELL;
@@ -324,7 +324,7 @@ impl App {
     pub(crate) fn cover(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
         let own = self.cover_uri(index);
         let game = &self.games[index];
-        let key = if large { format!("large:{}", game.id) } else { format!("small:{}", game.id) };
+        let key = if large { format!("large:{}", game.id) } else { art::small(&game.id) };
         self.art.get(&key, || {
             let max = if large { LARGE } else { ART_CELL };
             let printed = Source::Label {

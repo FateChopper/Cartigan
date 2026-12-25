@@ -73,16 +73,8 @@ impl App {
         let prefs = &mut self.prefs;
         match row {
             Row::Wear => prefs.wear = !prefs.wear,
-            Row::Theme => {
-                let at = ThemeName::ALL.iter().position(|t| *t == prefs.theme).unwrap_or(0);
-                prefs.theme = ThemeName::ALL[(at + if forward { 1 } else { 2 }) % 3];
-            }
-            Row::Wallpaper => {
-                let at = Wallpaper::ALL.iter().position(|w| *w == prefs.wallpaper).unwrap_or(0);
-                let count = Wallpaper::ALL.len();
-                prefs.wallpaper =
-                    Wallpaper::ALL[(at + if forward { 1 } else { count - 1 }) % count];
-            }
+            Row::Theme => prefs.theme = next_of(&ThemeName::ALL, prefs.theme, forward),
+            Row::Wallpaper => prefs.wallpaper = next_of(&Wallpaper::ALL, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,
             Row::ShowRate => prefs.show_rate = !prefs.show_rate,
             Row::Columns => {
@@ -90,8 +82,7 @@ impl App {
             }
             Row::Ritual => {
                 const ORDER: [Ritual; 3] = [Ritual::Full, Ritual::Quick, Ritual::Off];
-                let at = ORDER.iter().position(|r| *r == prefs.ritual).unwrap_or(0);
-                prefs.ritual = ORDER[(at + if forward { 1 } else { 2 }) % 3];
+                prefs.ritual = next_of(&ORDER, prefs.ritual, forward);
             }
             Row::MusicOn => {
                 prefs.music_on = !prefs.music_on;
@@ -109,8 +100,7 @@ impl App {
             Row::ReducedMotion => prefs.reduced_motion = !prefs.reduced_motion,
             Row::Motion => {
                 const ORDER: [Motion; 3] = [Motion::Sway, Motion::Turn, Motion::Still];
-                let at = ORDER.iter().position(|m| *m == prefs.motion).unwrap_or(0);
-                prefs.motion = ORDER[(at + if forward { 1 } else { 2 }) % 3];
+                prefs.motion = next_of(&ORDER, prefs.motion, forward);
             }
             Row::Saver => {
                 const ORDER: [u8; 4] = [0, 1, 3, 10];
@@ -119,10 +109,9 @@ impl App {
             }
             Row::Dim => {
                 const ORDER: [(bool, bool); 3] = [(true, false), (true, true), (false, false)];
-                let state = (prefs.dim_while_playing, prefs.black_when_dim);
-                let at = ORDER.iter().position(|o| *o == state).unwrap_or(2);
-                (prefs.dim_while_playing, prefs.black_when_dim) =
-                    ORDER[(at + if forward { 1 } else { 2 }) % 3];
+                let dims = prefs.dim_while_playing;
+                let own = (dims, dims && prefs.black_when_dim);
+                (prefs.dim_while_playing, prefs.black_when_dim) = next_of(&ORDER, own, forward);
             }
             Row::Swap => prefs.swap_screens = !prefs.swap_screens,
             Row::Letters => prefs.letters = next_of(&Letters::ALL, prefs.letters, forward),

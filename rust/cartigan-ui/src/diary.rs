@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::app::{App, Button, Filter, Panel, duration};
+use crate::art;
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::paint::{Align, Painter};
@@ -10,7 +11,7 @@ use crate::prefs::Prefs;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
-use crate::theme::Color;
+use crate::theme::SHADOW;
 use crate::tween::{ease_out, mix};
 
 /// Days with play time that stay in the diary. The totals stay forever.
@@ -249,7 +250,7 @@ pub(crate) fn draw(
     let (t, c) = (desk.t, desk.c);
     p.text(16.0 * c, x + 14.0 * c, y + 35.0 * c, Left, t.ink, "Activity log");
     let card = Rect::new(x + 10.0 * c, y + 55.0 * c, 398.0 * c, 141.0 * c);
-    p.soft(card.offset(0.0, 2.0 * c), 15.0 * c, 6.0 * c, Color::hex(0x0b4a50).alpha(0.12));
+    p.soft(card.offset(0.0, 2.0 * c), 15.0 * c, 6.0 * c, SHADOW.alpha(0.12));
     p.fill(card, 15.0 * c, t.panel);
     p.stroke(card, 15.0 * c, 0.9 * c, t.edge);
     // The week.
@@ -327,7 +328,7 @@ pub(crate) fn draw(
                 let art = Rect::new(rect.x + 4.0 * c, rect.y + 3.0 * c, 28.0 * c, 28.0 * c);
                 let id = app.games[game].id.clone();
                 let cover = app.cover(game, false);
-                p.tilted_art(&format!("small:{id}"), cover.as_ref(), art, 6.0 * c, 0.0, 1.0);
+                p.tilted_art(&art::small(&id), cover.as_ref(), art, 6.0 * c, 0.0, 1.0);
                 let time = duration(seconds).unwrap_or_else(|| "Under a minute".into());
                 let long = p.fonts.width((12.6 * c).round(), &time) + 12.0 * c;
                 let text = Rect::new(

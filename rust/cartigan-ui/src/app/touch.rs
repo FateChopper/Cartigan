@@ -200,6 +200,13 @@ impl App {
         }
     }
 
+    /// Moves the rows of a panel with the finger.
+    fn drag_rows(&mut self, page: &layout::Page, rows: usize, dy: f32, now: f64) {
+        let limit = (rows as f32 - page.visible).max(0.0);
+        let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
+        self.page_scroll = Tween::still(to);
+    }
+
     fn drag_by(
         &mut self,
         screen: Screen,
@@ -216,18 +223,11 @@ impl App {
                 return self.drag_page(dy, now);
             }
             (_, Panel::Shelves) if on_lower => {
-                let page = layout::shelves(self);
-                let limit = (self.shelf_rows() as f32 - page.visible).max(0.0);
-                let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
-                self.page_scroll = Tween::still(to);
-                return;
+                return self.drag_rows(&layout::shelves(self), self.shelf_rows(), dy, now);
             }
             (_, Panel::Menu(menu)) if on_lower => {
-                let page = layout::menu(self, menu);
-                let limit = (self.menu_rows(menu).len() as f32 - page.visible).max(0.0);
-                let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
-                self.page_scroll = Tween::still(to);
-                return;
+                let rows = self.menu_rows(menu).len();
+                return self.drag_rows(&layout::menu(self, menu), rows, dy, now);
             }
             (_, Panel::Closed) => {}
             _ if on_lower => return,

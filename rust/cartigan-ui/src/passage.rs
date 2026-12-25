@@ -5,7 +5,7 @@ use crate::app::{App, Button, Filter, Menu, Panel, Tab, View};
 use crate::geometry::Rect;
 use crate::kinds::Kind;
 use crate::paint::Painter;
-use crate::theme::Color;
+use crate::theme::{Color, VEIL};
 use crate::tween::{Tween, ease_in_out, mix, phase};
 use crate::{Screen, home, layout, rooms};
 
@@ -307,7 +307,7 @@ impl App {
             target: Rect::new(0.0, 0.0, w, h),
             round: (source.h.min(source.w) / 2.0, 0.0),
             tint: self.theme().panel,
-            dim: Color::hex(0x141f3a).alpha(0.3),
+            dim: VEIL.alpha(0.3),
             card: false,
             hold: [0.0; 2],
         }
@@ -323,7 +323,7 @@ impl App {
             target: layout::tray(self),
             round: (20.0 * c, 8.0 * c),
             tint: color.mix(self.theme().panel, 0.7),
-            dim: Color::hex(0x141f3a).alpha(0.0),
+            dim: VEIL.alpha(0.0),
             card: false,
             hold: self.frame_of_tray(),
         }
@@ -340,7 +340,7 @@ impl App {
             target,
             round: (source.h.min(source.w) / 2.0, 20.0 * c),
             tint: self.theme().panel,
-            dim: Color::hex(0x141f3a).alpha(MENU_DIM),
+            dim: VEIL.alpha(MENU_DIM),
             card: true,
             hold: [0.0; 2],
         }

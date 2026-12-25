@@ -21,7 +21,7 @@ use crate::spin::Spin;
 use crate::stage;
 use crate::theme::{Color, Theme, ThemeName, theme};
 use crate::trophies::Badge;
-use crate::tween::{ease_back, ease_in_out, ease_out, mix};
+use crate::tween::{ease_back, ease_in_out, ease_out, mix, swing};
 
 /// Pictures each second while the panel is lit, and once it settled. A finger gets every one that
 /// the screen can show.
@@ -395,7 +395,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     let other = ink.into_iter().map(bright).max_by(|a, b| cool(a).total_cmp(&cool(b)));
     let other = other.filter(|color| cool(color) > 0.1).unwrap_or(Color::hex(0x4c62ff));
     p.fill(whole, 0.0, other.mix(Color::BLACK, 0.78).alpha(0.7));
-    let far = if calm { 0.3 } else { stage::swing(now, 23.0) };
+    let far = if calm { 0.3 } else { swing(now, 23.0) };
     for (color, x, y, reach) in [
         (other, 0.1 + 0.25 * far, 0.22, 0.66),
         (other, 1.0 - 0.3 * far, 0.12 + 0.2 * far, 0.5),
@@ -407,7 +407,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
         p.soft(cloud.inset(0.55 * half), 0.45 * half, half, color.alpha(0.36));
     }
     // It breathes.
-    let breath = if calm { 0.5 } else { stage::swing(now, 7.0) };
+    let breath = if calm { 0.5 } else { swing(now, 7.0) };
     // Nothing stays in one place for hours, so nothing burns in.
     let drift = if calm {
         (0.0, 0.0)
@@ -508,8 +508,8 @@ fn floating(
     let come = (since / 0.9).clamp(0.0, 1.0);
     let fall = 1.0 - ease_back(come);
     let much = 1.0 - app.rested_by(now);
-    let bob = if calm { 0.0 } else { much * (stage::swing(now, 5.2) - 0.5) };
-    let sway = if calm { -0.18 } else { mix(-0.18, stage::swing(now, 9.0) - 0.5, much) };
+    let bob = if calm { 0.0 } else { much * (swing(now, 5.2) - 0.5) };
+    let sway = if calm { -0.18 } else { mix(-0.18, swing(now, 9.0) - 0.5, much) };
     let [yaw, pitch] = app.companion.spin.turned(now);
     let turn = [
         -4.0 + 7.0 * bob - pitch.to_degrees(),
@@ -524,7 +524,7 @@ fn floating(
     p.soft(pool.inset(-c), 5.0 * c, 26.0 * c, glow.alpha(0.55 * come));
     p.soft(pool.inset(8.0 * c), 4.0 * c, 7.0 * c, Color::BLACK.alpha(0.5 * come));
     let place = (x, y + (9.0 * bob - 210.0 * fall) * c);
-    stage::near_game(app, p, index, place, size, turn, 1.0);
+    stage::game(app, p, index, place, size, turn, 1.0, stage::Detail::Near);
 }
 
 /// The title, and the time that rolls on.

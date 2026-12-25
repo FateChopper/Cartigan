@@ -3478,3 +3478,164 @@ fn a_paused_game_has_a_button_for_every_way_out() {
     let mut out = after(Button::Y);
     assert!(out.take_effects().iter().any(|e| matches!(e, Effect::Sound(Sound::Eject, _))));
 }
+
+/// Windows of devices with one screen: phones held both ways, handhelds and a foldable.
+const WINDOWS: [(f32, f32); 6] = [
+    (2400.0, 1080.0),
+    (1080.0, 2400.0),
+    (1920.0, 1080.0),
+    (640.0, 480.0),
+    (720.0, 720.0),
+    (1812.0, 2176.0),
+];
+
+/// Cartigan with the folder of all games open, on a device with one screen.
+fn alone(window: (f32, f32), prefs: Prefs) -> App {
+    let mut app = app(prefs, 60);
+    app.library = LibraryState::Ready;
+    app.stand_alone(Some(window));
+    app
+}
+
+fn tap_alone(app: &mut App, (x, y): (f32, f32), now: f64) {
+    app.touch_alone(Touch::Down, x, y, now);
+    app.touch_alone(Touch::Up, x, y, now + 0.05);
+}
+
+#[test]
+fn on_one_screen_a_game_starts_with_a_finger_and_comes_back() {
+    for window in WINDOWS {
+        let mut app = alone(window, Prefs::default());
+        run(&mut app, 1.0, 1.0);
+        let lower = app.halves(2.0).expect("halves")[1];
+        // The large button in the corner of the collection.
+        let start = (lower.x + 0.86 * lower.w, lower.y + lower.h - 0.08 * lower.w);
+        tap_alone(&mut app, start, 2.0);
+        assert!(matches!(app.view(), View::Ritual { .. }), "{window:?}");
+        assert_eq!(launches(&mut app, 2.1).len(), 0);
+        let wide = window.0 >= 1.15 * window.1;
+        let now = run(&mut app, 2.1, 0.8);
+        let upper = app.halves(now).expect("halves")[0];
+        assert_eq!((upper.w, upper.h) == window, wide, "{window:?}: {upper:?}");
+        let now = run(&mut app, now, 3.0);
+        assert_eq!(launches(&mut app, now).len(), 1, "{window:?}");
+        run(&mut app, now, 1.0);
+        app.behind();
+        app.home(60.0);
+        assert_eq!(app.view(), View::Paused);
+        run(&mut app, 60.0, 1.0);
+        assert_eq!(app.halves(61.0).expect("halves")[1], lower, "{window:?}");
+    }
+}
+
+#[test]
+fn a_finger_stays_with_the_half_where_it_went_down() {
+    let mut app = alone((1920.0, 1080.0), Prefs::default());
+    run(&mut app, 1.0, 0.5);
+    let edge = app.halves(2.0).expect("halves")[1].x;
+    let game = app.game_name().to_owned();
+    // From the large game over to the collection.
+    app.touch_alone(Touch::Down, edge - 200.0, 500.0, 2.0);
+    app.touch_alone(Touch::Move, edge + 500.0, 500.0, 2.1);
+    app.touch_alone(Touch::Up, edge + 500.0, 500.0, 2.2);
+    assert!(matches!(app.view(), View::Tab(Tab::Collection)));
+    assert_eq!(app.game_name(), game);
+}
+
+#[test]
+fn a_game_is_not_put_away_when_cartigan_is_not_the_home_app() {
+    for (home, view) in [(false, View::Paused), (true, View::Tab(Tab::Collection))] {
+        let mut app = playing(Prefs::default());
+        app.stand_alone(Some((1080.0, 2400.0)));
+        app.set_device(Device { home, ..device() }, 50.0);
+        app.behind();
+        app.returned(60.0);
+        assert_eq!(app.view(), view);
+        assert_eq!(inserted(&app).is_some(), !home);
+    }
+}
+
+#[test]
+fn nothing_on_one_screen_needs_a_second_one() {
+    let mut app = alone((1080.0, 2400.0), Prefs { guided: false, ..Prefs::default() });
+    app.home(1.0);
+    app.welcome(1.0);
+    assert_eq!(app.panel(), Panel::Guide);
+    let mut pages = 1;
+    while app.panel() == Panel::Guide {
+        press(&mut app, Button::A, 1.0 + f64::from(pages));
+        pages += 1;
+        assert!(pages < 20);
+    }
+    let effects = app.take_effects();
+    assert!(!effects.contains(&Effect::Allow(Access::Ayn)), "the tour leaves out the AYN button");
+    // With two screens the same page asks for a permission, so it is one longer.
+    assert_eq!(pages, 6);
+}
+
+#[test]
+fn widgets_stay_within_the_lower_half() {
+    for window in WINDOWS {
+        let mut app = alone(window, Prefs::default());
+        app.home(0.5);
+        app.set_widgets(vec!["Clock".into()], 0.5);
+        run(&mut app, 0.5, 0.5);
+        app.take_effects();
+        room(&mut app, WIDGETS, 1.0);
+        let places = widget_places(&mut app);
+        let [Some([left, top, wide, high])] = places[..] else { panic!("{places:?}") };
+        let half = app.halves(1.0).expect("halves")[1];
+        assert!(left * window.0 >= half.x && top * window.1 >= half.y, "{window:?}");
+        assert!((left + wide) * window.0 <= half.x + half.w + 0.5, "{window:?}");
+        assert!((top + high) * window.1 <= half.y + half.h + 0.5, "{window:?}");
+    }
+}
+
+#[test]
+fn a_second_screen_can_come_and_go_at_any_time() {
+    let mut random = {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        move |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 20) as usize % below
+        }
+    };
+    use Button::*;
+    const BUTTONS: [Button; 15] =
+        [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3];
+    let mut painters = [Painter::new(Fonts::new(None)), Painter::new(Fonts::new(None))];
+    for round in 0..30 {
+        let swap_screens = round % 2 == 1;
+        let mut app = alone(WINDOWS[round % 6], Prefs { swap_screens, ..Prefs::default() });
+        let (mut now, mut last) = (1.0, 0);
+        for _ in 0..200 {
+            now += [0.0, 0.004, 0.1, 0.9, 70.0][random(5)];
+            let (x, y) = (random(2400) as f32, random(2400) as f32);
+            match random(24) {
+                0..=11 => app.button(BUTTONS[random(15)], now),
+                12..=18 => {
+                    let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][random(4)];
+                    app.touch_alone(touch, x, y, now);
+                }
+                19 => app.stand_alone(Some(WINDOWS[random(6)])),
+                20 => app.stand_alone(None),
+                21 => app.home(now),
+                22 => app.returned(now),
+                _ => app.checked(last, None, now),
+            }
+            for effect in app.take_effects() {
+                if let Effect::Check { launch, .. } = effect {
+                    last = launch;
+                }
+            }
+            app.tick(now);
+            app.draw(Screen::Upper, &mut painters[0], now);
+            app.draw(Screen::Lower, &mut painters[1], now);
+            if let Some(halves) = app.halves(now) {
+                assert!(halves.iter().all(|half| half.w >= 1.0 && half.h >= 1.0), "{halves:?}");
+            }
+        }
+    }
+}

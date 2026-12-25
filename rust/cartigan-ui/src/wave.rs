@@ -3,7 +3,7 @@
 //! The shapes never change, so the GPU keeps them. A frame only says how far each layer moved.
 
 use crate::theme::{ThemeName, theme};
-use crate::tween::ease_in_out;
+use crate::tween::swing;
 
 /// Width of the drawing. Its height depends on the screen, and it always fills it.
 pub const WIDTH: f32 = 3840.0;
@@ -55,12 +55,6 @@ pub struct Waves {
 
 pub fn height(lower: bool) -> f32 {
     if lower { 2850.0 } else { 2160.0 }
-}
-
-/// There and back again: 0 at the start and end of a period and 1 in its middle.
-fn swing(time: f64, period: f64) -> f32 {
-    let t = (time / period).rem_euclid(1.0) as f32 * 2.0;
-    ease_in_out(if t < 1.0 { t } else { 2.0 - t })
 }
 
 fn between(from: [f32; 3], to: [f32; 3], t: f32) -> [f32; 3] {

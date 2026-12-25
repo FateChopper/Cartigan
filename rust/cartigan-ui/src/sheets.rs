@@ -1,6 +1,7 @@
 //! Draws R370's pages with a layout of their own, and the record on the upper screen.
 
 use crate::app::{App, Panel, Tab, View};
+use crate::art;
 use crate::avatar::{self, BACKDROPS, Pose, STANCES, TABS};
 use crate::geometry::{Mat4, Rect};
 use crate::guide;
@@ -13,8 +14,8 @@ use crate::rooms::{self, SWATCHES, Spot};
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
-use crate::theme::{Color, Theme};
-use crate::tween::{mix, phase};
+use crate::theme::{Color, HEART, SHADOW, Theme, VEIL};
+use crate::tween::{mix, phase, swing};
 use crate::{cabinet, diary, finds, mixer, notices, tones, tray, widgets};
 use crate::{home, hub};
 
@@ -101,11 +102,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     let origin = (x, y + desk.lift);
     if matches!(app.panel, Panel::Passport | Panel::Studio | Panel::Covers) {
         let away = app.sheet_shift(now);
-        p.fill(
-            Rect::new(0.0, 0.0, w, h),
-            0.0,
-            Color::hex(0x141f3a).alpha(0.68 * (1.0 - 0.6 * away)),
-        );
+        p.fill(Rect::new(0.0, 0.0, w, h), 0.0, VEIL.alpha(0.68 * (1.0 - 0.6 * away)));
     }
     match app.panel {
         Panel::Passport => passport(app, p, &desk, origin, &spots),
@@ -298,7 +295,7 @@ fn music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Sp
     let (t, c) = (desk.t, desk.c);
     p.text(16.0 * c, x + 8.4 * c, y + 37.0 * c, Left, t.ink, "Music room");
     let card = |p: &mut Painter, rect: Rect| {
-        p.soft(rect.offset(0.0, 2.0 * c), 15.7 * c, 6.0 * c, Color::hex(0x0b4a50).alpha(0.12));
+        p.soft(rect.offset(0.0, 2.0 * c), 15.7 * c, 6.0 * c, SHADOW.alpha(0.12));
         p.fill(rect, 15.7 * c, t.panel);
         p.stroke(rect, 15.7 * c, 0.9 * c, t.edge);
     };
@@ -410,7 +407,7 @@ fn music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Sp
                     let half = 7.0 * c;
                     let (cx, cy) = rect.center();
                     let heart = Rect::new(cx - half, cy - half, 2.0 * half, 2.0 * half);
-                    p.icon(&data::POCKET_FAVORITE, heart, Color::hex(0xf0355f));
+                    p.icon(&data::POCKET_FAVORITE, heart, HEART);
                 } else {
                     desk.icon(p, *rect, icon, 17.0, if lit { t.accent } else { t.muted });
                 }
@@ -529,7 +526,7 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 let art =
                     Rect::new(rect.center().0 - 35.0 * c, rect.y + 4.0 * c, 70.0 * c, 70.0 * c);
                 let cover = app.cover(game, false);
-                p.art(&format!("small:{id}"), cover.as_ref(), art, 6.0 * c, 1.0);
+                p.art(&art::small(&id), cover.as_ref(), art, 6.0 * c, 1.0);
                 let line =
                     Rect::new(rect.x + 6.0 * c, rect.y + 76.0 * c, rect.w - 12.0 * c, 16.0 * c);
                 let ink = if focused { t.on_accent } else { t.ink };
@@ -601,7 +598,7 @@ pub fn record(
     let middle = (x + w / 2.0, y + SLEEVE / 2.0);
     let camera = Camera { x: middle.0, y: middle.1, distance: SLEEVE * 5.2, scale: u };
     let still = app.prefs.reduced_motion;
-    let sway = if still { 0.4 } else { stage::swing(now, 28.0) };
+    let sway = if still { 0.4 } else { swing(now, 28.0) };
     let mut object = p.object(camera);
     object.opacity = out;
     let at = Mat4::translate(middle.0, middle.1 + 40.0 * (1.0 - out), 0.0)
@@ -701,7 +698,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         let art = Rect::new(art.x + 2.0 * c, art.y, art.h, art.h);
         let cover = app.cover(game, false);
         p.card(art, 7.0 * c, 0.0, Color::WHITE.alpha(shown), c);
-        p.art(&format!("small:{id}"), cover.as_ref(), art.inset(0.9 * c), 6.2 * c, shown);
+        p.art(&art::small(&id), cover.as_ref(), art.inset(0.9 * c), 6.2 * c, shown);
         // The text changes color together with what is under it.
         let near = 1.0 - ((mark.y - rect.y).abs() / rect.h).min(1.0);
         let ink = t.ink.mix(t.on_accent, near).alpha(shown);
@@ -719,7 +716,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         if app.is_favorite(&id) {
             let half = 6.5 * c;
             let heart = Rect::new(end.x - 2.0 * half, middle - half, 2.0 * half, 2.0 * half);
-            p.icon(&data::POCKET_FAVORITE, heart, Color::hex(0xf0355f).mix(ink, near).alpha(shown));
+            p.icon(&data::POCKET_FAVORITE, heart, HEART.mix(ink, near).alpha(shown));
         }
     }
     p.unclip(before);
@@ -754,7 +751,7 @@ fn shelf(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: Rec
         let game = app.shown[place];
         let spot = (middle + away * step, line - 7.0 * c * near);
         let size = step * mix(0.8, 0.9, near);
-        stage::small_game(
+        stage::game(
             app,
             p,
             game,
@@ -762,6 +759,7 @@ fn shelf(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: Rec
             size,
             [-4.0, -14.0 * away.clamp(-1.0, 1.0), 0.0],
             shown,
+            stage::Detail::Small,
         );
     }
     p.foreground();
@@ -801,7 +799,7 @@ fn physical(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: 
     p.quad_clip = clip;
     let before = p.clip(clip);
     let still = app.prefs.reduced_motion;
-    let sway = if still { 0.3 } else { stage::swing(now, 9.0) };
+    let sway = if still { 0.3 } else { swing(now, 9.0) };
     // The rings on the water, like on the upper screen.
     let rings = home::ground(t);
     let [_, _, w, h] = rings.at;
@@ -820,7 +818,7 @@ fn physical(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: 
         let spot = (middle + away * sheet.w * 0.72, line - 4.0 * c * sway);
         let turn = [mix(-6.0, 2.0, sway), mix(-20.0, 20.0, sway) - 40.0 * away, 0.0];
         let alpha = shown * (1.0 - away.abs()).sqrt();
-        stage::large_game(app, p, game, spot, 178.0 * c, turn, alpha);
+        stage::game(app, p, game, spot, 178.0 * c, turn, alpha, stage::Detail::Full);
     }
     p.foreground();
     for (side, icon) in [(-1.0, &data::LINE_PREV), (1.0, &data::LINE_NEXT)] {

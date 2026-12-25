@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
-use crate::art::Image;
+use crate::art::{self, Image};
 use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::media::{Die, die, finish, short_name, sign, strip};
@@ -14,10 +14,10 @@ use crate::paint::{
 use crate::prefs::Motion;
 use crate::profile;
 use crate::sheets;
-use crate::skin::Shape;
-use crate::skin_data::{BRAND, FOLIO, POCKET_ALL};
+use crate::skin::{CART, FOLIO, Shape};
+use crate::skin_data::{BRAND, POCKET_ALL};
 use crate::theme::Color;
-use crate::tween::{ease_in_out, ease_out, mix, phase};
+use crate::tween::{ease_in_out, ease_out, mix, phase, swing};
 
 /// What stands on the upper screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,12 +79,6 @@ fn turned([x, y, z]: [f32; 3]) -> Mat4 {
     Mat4::rotate_x(x.to_radians()) * Mat4::rotate_y(y.to_radians()) * Mat4::rotate_z(z.to_radians())
 }
 
-/// There and back in `period` seconds.
-pub fn swing(now: f64, period: f64) -> f32 {
-    let t = (now / period).rem_euclid(1.0) as f32 * 2.0;
-    ease_in_out(if t < 1.0 { t } else { 2.0 - t })
-}
-
 /// How the large pieces turn on their spot, in degrees around each axis. They start at the front.
 fn idle(app: &App, folder: bool, now: f64) -> [f32; 3] {
     let still = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
@@ -133,13 +127,12 @@ fn game_at(app: &App, index: usize, turn: [f32; 3]) -> (f32, f32) {
 /// How far a game goes down from its middle, its width and its depth.
 fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
     let kind = die(&app.games[index].system);
-    let shape = kind.shape();
     if kind.is_disc() {
-        return (shape.size.0 / 2.0, (0.0, 0.03 * shape.size.0));
+        return (CART.size.0 / 2.0, (0.0, 0.03 * CART.size.0));
     }
     let shell = Shell::of(kind);
     let [_, y, w, h] = shell.body;
-    (y + h + if shell.plug { 13.0 } else { 0.0 } - shape.origin[1], (w, shell.depth))
+    (y + h + if shell.plug { 13.0 } else { 0.0 } - CART.origin[1], (w, shell.depth))
 }
 
 pub fn camera(p: &Painter, u: f32) -> Camera {
@@ -216,16 +209,17 @@ fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose) 
 /// How much a game shows. There is one place for the large print of a game, so only one of many
 /// that stand side by side can have it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Detail {
+pub enum Detail {
     Full,
-    /// Everything but the large print.
+    /// Everything but the large print, for one of a few that stand side by side.
     Near,
+    /// With a small picture, so there can be many.
     Small,
 }
 
 /// Scale and place for a game on the lower screen that fits into a square of `size` pixels.
-fn fitted(app: &App, index: usize, (x, y): (f32, f32), size: f32) -> (Camera, (f32, f32)) {
-    let (w, h) = die(&app.games[index].system).shape().size;
+fn fitted((x, y): (f32, f32), size: f32) -> (Camera, (f32, f32)) {
+    let (w, h) = CART.size;
     let scale = size / w.max(h);
     let at = (x / scale, y / scale);
     (Camera { x: at.0, y: at.1, distance: 945.6, scale }, at)
@@ -233,14 +227,15 @@ fn fitted(app: &App, index: usize, (x, y): (f32, f32), size: f32) -> (Camera, (f
 
 /// How tall a game is that fits into a square of `size` pixels.
 pub fn height(app: &App, index: usize, size: f32) -> f32 {
-    let (w, h) = die(&app.games[index].system).shape().size;
+    let (w, h) = CART.size;
     // A disc has no lower edge that is as wide as its place.
     let round = if die(&app.games[index].system).is_disc() { 0.89 } else { 1.0 };
     round * size * h / w.max(h)
 }
 
-/// A game on the lower screen, as large as `size` pixels.
-pub fn large_game(
+/// A game on the lower screen that fits into a square of `size` pixels.
+#[expect(clippy::too_many_arguments, reason = "each one is part of where and how it stands")]
+pub fn game(
     app: &mut App,
     p: &mut Painter,
     index: usize,
@@ -248,40 +243,11 @@ pub fn large_game(
     size: f32,
     turn: [f32; 3],
     opacity: f32,
+    detail: Detail,
 ) {
-    let (camera, at) = fitted(app, index, place, size);
+    let (camera, at) = fitted(place, size);
     let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
-    any_game(app, p, camera, index, pose, Detail::Full);
-}
-
-/// One of a few that stand side by side.
-pub fn near_game(
-    app: &mut App,
-    p: &mut Painter,
-    index: usize,
-    place: (f32, f32),
-    size: f32,
-    turn: [f32; 3],
-    opacity: f32,
-) {
-    let (camera, at) = fitted(app, index, place, size);
-    let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
-    any_game(app, p, camera, index, pose, Detail::Near);
-}
-
-/// The same with a small picture, so there can be many.
-pub fn small_game(
-    app: &mut App,
-    p: &mut Painter,
-    index: usize,
-    place: (f32, f32),
-    size: f32,
-    turn: [f32; 3],
-    opacity: f32,
-) {
-    let (camera, at) = fitted(app, index, place, size);
-    let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
-    any_game(app, p, camera, index, pose, Detail::Small);
+    any_game(app, p, camera, index, pose, detail);
 }
 
 /// The soft shell of a game that isn't a disc.
@@ -341,7 +307,7 @@ fn any_game(
     let inks = cover.as_ref().map(|image| image.inks);
     let (color, matter) = finish(app.finish_of(index), shell.color, inks);
     let (wear, sealed) = if small { (0.0, false) } else { app.use_of(index) };
-    let at = pose.matrix(kind.shape());
+    let at = pose.matrix(&CART);
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
     let half = shell.depth / 2.0;
@@ -567,13 +533,12 @@ fn reverse(
 /// A game on a disc: clear plastic with a silver layer, a printed face and a hole.
 fn disc(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose, detail: Detail) {
     let cell = detail != Detail::Full;
-    let shape = Die::Disc.shape();
     let key = cell.then(|| app.small_key(index));
     let cover = app.game_art(index, cell);
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
-    let radius = shape.size.0 / 2.0;
-    let at = pose.matrix(shape) * Mat4::translate(shape.origin[0], shape.origin[1], 0.0);
+    let radius = CART.size.0 / 2.0;
+    let at = pose.matrix(&CART) * Mat4::translate(CART.origin[0], CART.origin[1], 0.0);
     p.disc(&mut object, &(at * Mat4::translate(0.0, 0.0, 0.03 * radius)), radius, false);
     // The light on it is drawn after its print.
     let front = |by: f32| at * Mat4::translate(0.0, 0.0, 0.03 * radius + by);
@@ -1138,7 +1103,11 @@ impl App {
     }
 
     /// Name and picture of up to three games or apps in a folder. `None` until loaded.
-    fn folder_art(&mut self, index: usize, large: bool) -> Vec<(String, Option<Arc<Image>>)> {
+    pub(crate) fn folder_art(
+        &mut self,
+        index: usize,
+        large: bool,
+    ) -> Vec<(String, Option<Arc<Image>>)> {
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
         let inside = self.closed.get(index).map(|folder| folder.inside.clone()).unwrap_or_default();
         inside
@@ -1147,7 +1116,7 @@ impl App {
                 if apps {
                     (format!("app:{}", self.apps[item].package), self.app_icon(item))
                 } else {
-                    (format!("small:{}", self.games[item].id), self.cover(item, large))
+                    (art::small(&self.games[item].id), self.cover(item, large))
                 }
             })
             .collect()
