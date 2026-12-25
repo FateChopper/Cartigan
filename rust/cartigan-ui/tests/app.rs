@@ -528,6 +528,9 @@ fn a_still_screen_asks_for_no_frames() {
     };
     assert!((pace(&app, now + 5.0) - 1.0 / 60.0).abs() < 1e-6);
     assert!((pace(&app, now + 60.0) - 1.0 / 30.0).abs() < 1e-6, "calmer in the dark");
+    assert!((pace(&app, now + 300.0) - 1.0).abs() < 1e-6, "the game has the device to itself");
+    app.prefs.motion = Motion::Still;
+    assert!(wait(&app, now + 45.5) < 0.05, "it still goes dark");
     app.prefs.black_when_dim = true;
     assert!(app.next_frame(Screen::Lower, now + 60.0).is_none(), "black costs nothing");
 }

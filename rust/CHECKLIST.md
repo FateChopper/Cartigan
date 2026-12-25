@@ -14,7 +14,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | One type system | Built | M PLUS Rounded 1c everywhere, other scripts from Android's fonts |
 | Upper header | Built | The player's profile picture, the date, clock and battery, contrast checked in every theme |
 | Status indicators | Built | Battery level, charging and time |
-| Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy and R370's waves, all moving, drawn at the screen's own size in three themes |
+| Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy, floating Symbols, a Dot grid and R370's waves, all moving, drawn at the screen's own size in three themes |
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
 | Cocoon-inspired bottom-screen redesign | Built | A HOME menu of 3D folders that stand on a plain floor, with their games looking out. Two other designs can be picked instead. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons |

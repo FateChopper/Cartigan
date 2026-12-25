@@ -63,7 +63,7 @@ impl App {
                     self.drag = None;
                     return;
                 }
-                if screen == Screen::Lower && self.end_party() {
+                if screen == Screen::Lower && self.accompanies() && self.end_party() {
                     self.drag = None;
                     return;
                 }
@@ -343,7 +343,7 @@ impl App {
     /// The large piece rolls on. In someone's hand it stays the way it was turned, and on the shelf
     /// its front comes back.
     fn let_go_of_piece(&mut self, now: f64) {
-        self.companion.spin.release(true, now);
+        self.let_go_of_company(now);
         self.spin.release(self.view != View::Inspect, now);
         self.animate_upper(now, 3.0);
     }

@@ -117,6 +117,8 @@ pub const DISC: f32 = 1.0;
 pub const COAT: f32 = 2.0;
 /// The shadow under what stands on something.
 pub const FLOOR: f32 = 3.0;
+/// The round glass platform on the ground.
+pub const RINGS: f32 = 4.0;
 
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1018,19 +1020,29 @@ impl Painter {
         });
     }
 
-    /// Adds a soft slab below all objects and shadows so far.
-    pub fn beneath(&mut self, camera: Camera, at: &Mat4, size: (f32, f32), soft: Soft) {
-        let mut object = self.object(camera);
-        self.puff(&mut object, at, size, soft);
-        for (_, _, item) in object.planes {
-            if let Item::Body(body) = item {
-                self.below(Body { order: BEHIND, ..body });
-            }
-        }
+    /// Puts a round platform under everything so far. `strength` is how much of it shows.
+    pub fn floor(
+        &mut self,
+        camera: Camera,
+        (x, y): (f32, f32),
+        radius: f32,
+        strength: f32,
+        color: Color,
+    ) {
+        let [r, g, b, _] = color.0;
+        self.below(Body {
+            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
+            eye: camera.eye(),
+            size: [radius, 0.0, 0.0, 0.0],
+            form: [0.0, 0.0, RINGS, 0.0],
+            color: [r, g, b, strength],
+            order: BEHIND,
+            look: [0.0; 4],
+        });
     }
 
     fn below(&mut self, body: Body) {
-        let kind = if body.form[2] == FLOOR { Kind::Floor } else { Kind::Slabs };
+        let kind = if body.form[2] >= FLOOR { Kind::Floor } else { Kind::Slabs };
         self.bodies.push(body);
         let from = self.bodies.len() - 1;
         self.runs.insert(0, Run { kind, from, to: from + 1 });

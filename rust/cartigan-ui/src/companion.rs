@@ -27,6 +27,10 @@ use crate::tween::{ease_back, ease_in_out, ease_out, mix};
 /// the screen can show.
 const LIT: f64 = 1.0 / 60.0;
 const RESTING: f64 = 1.0 / 30.0;
+/// Nobody looks after this many seconds in the dark, so then one picture a second is enough and the
+/// game has the device to itself.
+const RESTS: f64 = 90.0;
+const ASLEEP: f64 = 1.0;
 /// Seconds that it takes to settle.
 const SETTLES: f64 = 1.8;
 /// Seconds that a card stays, and that the next one takes to come.
@@ -128,18 +132,32 @@ impl App {
         if self.prefs.reduced_motion { 1.0 } else { ease_in_out((time as f32).clamp(0.0, 1.0)) }
     }
 
+    /// How far the floating came to rest in the dark, from 0 to 1.
+    fn rested_by(&self, now: f64) -> f32 {
+        if self.dim(now) < 1.0 {
+            return 0.0;
+        }
+        let time = now - self.last_input - self.dim_after() - RESTS + 12.0;
+        ease_in_out((time as f32 / 12.0).clamp(0.0, 1.0))
+    }
+
     /// When the panel needs its next picture, if it moves at all.
     pub(crate) fn company_wake(&self, now: f64) -> Option<f64> {
-        if !self.accompanies() || self.prefs.reduced_motion {
+        let shown = self.accompanies() || self.view == View::Playing && self.dim(now) >= 1.0;
+        if !shown || self.prefs.reduced_motion {
             return None;
         }
         let settled = self.settled_by(now) >= 1.0;
+        if !settled && self.dim(now) >= 1.0 {
+            return Some(beat(now, LIT));
+        }
         if settled && self.prefs.black_when_dim {
             return None;
         }
         // A finger just let go, so what it moved gets every picture.
         let lively = self.companion.spin.is_moving(now) || !self.companion.ripples.is_empty();
         let step = match (settled, lively) {
+            (true, _) if self.rested_by(now) >= 1.0 => ASLEEP,
             (true, _) => RESTING,
             (_, true) => return Some(now),
             _ => LIT,
@@ -159,6 +177,15 @@ impl App {
     /// A finger ends the celebration early. Returns whether there was one.
     pub(crate) fn end_party(&mut self) -> bool {
         self.companion.party.take().is_some()
+    }
+
+    pub(crate) fn let_go_of_company(&mut self, now: f64) {
+        if self.prefs.reduced_motion {
+            // Nothing draws on the way back, so it doesn't travel.
+            self.companion.spin = Spin::new(now, [0.0; 3]);
+        } else {
+            self.companion.spin.release(true, now);
+        }
     }
 
     /// The finger turns the game, or draws on the water.
@@ -245,7 +272,7 @@ impl App {
         }
     }
 
-    fn cards(&self, index: usize) -> Vec<Card> {
+    fn cards(&self, index: usize, now: f64) -> Vec<Card> {
         let mut cards = Vec::new();
         let mut card = |icon, head: String, text: String| {
             if !text.trim().is_empty() {
@@ -261,7 +288,9 @@ impl App {
             .filter_map(|ago| self.prefs.diary.get(&(self.status.day - ago))?.get(&game.id))
             .copied()
             .sum();
-        let session = self.prefs.session.as_ref().map_or(0, |session| session.played as u64);
+        let session = self.prefs.session.as_ref().map_or(0.0, |session| session.played);
+        // The diary has what was played before the last pause.
+        let session = (self.session_seconds(now) - session).max(0.0) as u64;
         if let Some(time) = duration(week.saturating_add(session)).filter(|_| week > 600) {
             card(&data::LINE_CLOCK, "This week".into(), format!("{time} with this game"));
         }
@@ -393,7 +422,12 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
         p.soft(halo.inset(0.45 * half), half, 0.9 * half, glow.alpha(much * (0.7 + 0.3 * lit)));
     }
     if !calm {
-        sparks(p, c, (middle, time, lit), [bright(ink[1]), glow, bright(ink[2])]);
+        sparks(
+            p,
+            c,
+            (middle, time, lit, 1.0 - app.rested_by(now)),
+            [bright(ink[1]), glow, bright(ink[2])],
+        );
         ripples(app, p, c, glow, now);
     }
     floating(app, p, (index, c), (middle, since, glow), now, calm);
@@ -416,7 +450,12 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
 }
 
 /// Motes of light that rise out of the dark.
-fn sparks(p: &mut Painter, c: f32, ((x, y), time, lit): ((f32, f32), f64, f32), inks: [Color; 3]) {
+fn sparks(
+    p: &mut Painter,
+    c: f32,
+    ((x, y), time, lit, much): ((f32, f32), f64, f32, f32),
+    inks: [Color; 3],
+) {
     let (w, h) = p.size;
     for index in 0..SPARKS {
         let seed = index as f64;
@@ -428,7 +467,7 @@ fn sparks(p: &mut Painter, c: f32, ((x, y), time, lit): ((f32, f32), f64, f32), 
         let from = if index % 2 == 0 { x + (left - 0.5) * 170.0 * c } else { left * w };
         let place = (from + sway, mix(h + 10.0 * c, y - 130.0 * c, way));
         let half = (1.4 + (seed * 1.7) % 2.6) as f32 * c;
-        let shown = (way * std::f32::consts::PI).sin().powi(2) * (0.35 + 0.35 * lit);
+        let shown = (way * std::f32::consts::PI).sin().powi(2) * (0.35 + 0.35 * lit) * much;
         let mote = Rect::new(place.0 - half, place.1 - half, 2.0 * half, 2.0 * half);
         let color = inks[index % 3];
         p.soft(mote.inset(-half), 2.0 * half, 2.4 * half, color.alpha(0.5 * shown));
@@ -468,8 +507,9 @@ fn floating(
     // It drops in from the slot above and swings out.
     let come = (since / 0.9).clamp(0.0, 1.0);
     let fall = 1.0 - ease_back(come);
-    let bob = if calm { 0.0 } else { stage::swing(now, 5.2) - 0.5 };
-    let sway = if calm { -0.18 } else { stage::swing(now, 9.0) - 0.5 };
+    let much = 1.0 - app.rested_by(now);
+    let bob = if calm { 0.0 } else { much * (stage::swing(now, 5.2) - 0.5) };
+    let sway = if calm { -0.18 } else { mix(-0.18, stage::swing(now, 9.0) - 0.5, much) };
     let [yaw, pitch] = app.companion.spin.turned(now);
     let turn = [
         -4.0 + 7.0 * bob - pitch.to_degrees(),
@@ -628,7 +668,7 @@ fn about(
     (since, lit): (f32, f32),
     now: f64,
 ) {
-    let cards = app.cards(index);
+    let cards = app.cards(index, now);
     if cards.is_empty() {
         return;
     }

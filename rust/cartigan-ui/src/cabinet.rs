@@ -10,10 +10,10 @@ use crate::audio::Sound;
 use crate::diary;
 use crate::finds::{Answer, Reading};
 use crate::geometry::Rect;
-use crate::home;
 use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
+use crate::shelf;
 use crate::skin_data as data;
 use crate::theme::{Color, Theme};
 use crate::trophies::{Badge, Progress, State, page_of};
@@ -194,9 +194,9 @@ impl App {
                 self.cabinet.badges.insert(game, badges);
                 if self.panel == Panel::Trophies {
                     (self.cabinet.since, self.cabinet.moved) = (now, now);
-                    if !self.open_badges().is_empty() {
-                        self.spot = Spot::Badge(0);
-                    }
+                    self.cabinet.top = 0;
+                    let none = self.open_badges().is_empty();
+                    self.spot = if none { Spot::Back } else { Spot::Badge(0) };
                     self.want_badges(now);
                 }
                 self.company_badges(game, now);
@@ -296,13 +296,15 @@ impl App {
             (Up, Spot::Again | Spot::Keeper | Spot::Website) if games > 0 => {
                 Spot::Trophies(games - 1)
             }
-            (Down, Spot::Badge(index)) if index / COLUMNS < (badges - 1) / COLUMNS => {
-                Spot::Badge((index + COLUMNS).min(badges - 1))
+            (Down, Spot::Badge(index)) if index / COLUMNS < badges.saturating_sub(1) / COLUMNS => {
+                Spot::Badge((index + COLUMNS).min(badges.saturating_sub(1)))
             }
             (Up, Spot::Badge(index)) if index >= COLUMNS => Spot::Badge(index - COLUMNS),
             (Left, Spot::Badge(index)) if index > 0 => Spot::Badge(index - 1),
             (Right, Spot::Badge(index)) if index + 1 < badges => Spot::Badge(index + 1),
-            (R1, Spot::Badge(index)) => Spot::Badge((index + COLUMNS * ROWS).min(badges - 1)),
+            (R1, Spot::Badge(index)) => {
+                Spot::Badge((index + COLUMNS * ROWS).min(badges.saturating_sub(1)))
+            }
             (L1, Spot::Badge(index)) => Spot::Badge(index.saturating_sub(COLUMNS * ROWS)),
             _ => return false,
         };
@@ -493,15 +495,15 @@ fn overview(
     let chosen =
         spots.iter().find(|(_, spot)| *spot == app.spot && matches!(spot, Spot::Unlock(_)));
     let glow = chosen.map(|(rect, _)| (rect.center().0, t.accent, moved));
-    home::plank(p, (t, c), 0.0, (stand, 13.0 * c), glow);
+    shelf::plank(p, (t, c), 0.0, (stand, 13.0 * c), glow);
     let mut name = None;
     for (rect, spot) in spots {
         let Spot::Unlock(index) = *spot else { continue };
         let Some(one) = app.trophies.latest.get(index).cloned() else { continue };
         let own = desk.spot == *spot;
-        let (fall, hit, shown) = home::landed((since - 0.055 * index as f32) / 0.42);
+        let (fall, hit, shown) = shelf::landed((since - 0.055 * index as f32) / 0.42);
         let up = if own { moved } else { 0.0 };
-        home::shadow(p, t, c, (rect.center().0, stand), rect.w, (up + 2.0 * fall, shown));
+        shelf::shadow(p, t, c, (rect.center().0, stand), rect.w, (up + 2.0 * fall, shown));
         let grown = rect.w * (1.0 + 0.14 * up);
         let high = grown * (1.0 - 0.07 * hit);
         let place = Rect::new(
@@ -523,7 +525,7 @@ fn overview(
     }
     if let Some((middle, name)) = name {
         let room = Rect::new(0.0, 0.0, p.size.0, 0.0);
-        home::tag(p, t, c, (middle, stand + 9.5 * c), room, &name, moved);
+        shelf::tag(p, t, c, (middle, stand + 9.5 * c), room, &name, moved);
     }
     if app.trophies.latest.is_empty() {
         let text = match &app.trophies.state {
@@ -702,7 +704,7 @@ fn one_badge(
     let (t, c) = (desk.t, desk.c);
     let Some(one) = app.open_badges().get(index).cloned() else { return };
     let line = (index / COLUMNS - app.cabinet.top.min(index / COLUMNS)) + index % COLUMNS;
-    let (_, hit, shown) = home::landed((since - 0.028 * line as f32) / 0.34);
+    let (_, hit, shown) = shelf::landed((since - 0.028 * line as f32) / 0.34);
     let place = rect.scaled((0.8 + 0.2 * shown) * (1.0 + 0.16 * up + 0.05 * hit));
     let round = 0.17 * place.w;
     p.soft(

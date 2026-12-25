@@ -35,6 +35,7 @@ pub mod room;
 mod rooms;
 pub mod scene;
 mod sheets;
+mod shelf;
 pub mod skin;
 // Generated, and not every piece has a use yet.
 #[allow(dead_code, clippy::approx_constant)]

@@ -15,7 +15,7 @@ use cartigan_ui::art::Image;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
     ART_ATLAS, Body, CELL_STEPS, COAT, FLOOR, Frame, GLYPH_ATLAS, Kind, LAYER_ART, LAYER_FILL,
-    LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, SLAB, Sprite, Upload,
+    LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, RINGS, SLAB, Sprite, Upload,
 };
 use cartigan_ui::passage::Passage;
 use cartigan_ui::scene::{Scene, Wallpaper as Live};
@@ -508,6 +508,7 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             .replace("ART", &LAYER_ART.to_string())
             .replace("SLAB", &format!("{SLAB:.1}"))
             .replace("COAT", &format!("{COAT:.1}"))
+            .replace("RINGS", &format!("{RINGS:.1}"))
             .replace("FLOOR", &format!("{FLOOR:.1}"))
     };
     unsafe {

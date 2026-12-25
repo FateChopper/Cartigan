@@ -202,10 +202,6 @@ pub struct App {
     pub(crate) focus: Tween,
     /// When other games came in.
     pub(crate) swapped: f64,
-    /// The shelves of folders: since when they show, and the last picture they were on.
-    pub(crate) shelves: (f64, u64),
-    /// How many pictures of the lower screen there were.
-    pub(crate) pictures: u64,
     pub(crate) touched: Option<crate::hub::Touched>,
     /// The list that the last finger moved.
     list: Option<List>,
@@ -379,8 +375,6 @@ impl App {
             mark: Tween::still(0.0),
             focus: Tween::still(0.0),
             swapped: f64::MIN,
-            shelves: (f64::MIN, 0),
-            pictures: 0,
             touched: None,
             list: None,
             settings_tab: 0,

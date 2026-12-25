@@ -152,7 +152,7 @@ void main() {
     vec2 half_ = a_size.xy * 0.5;
     float radius = a_size.w;
     vec3 at, normal;
-    if (a_form.z == FLOOR) {
+    if (a_form.z >= FLOOR) {
         vec2 corner = a_ring.zw * a_size.x;
         at = vec3(corner.x, 0.0, corner.y);
         normal = vec3(0.0, -1.0, 0.0);
@@ -322,6 +322,19 @@ void main() {
         float shade = 1.0 - smoothstep(-20.0, 80.0, away);
         float a = (0.5 * touch + 0.34 * shade * shade) * v_color.a;
         color = vec4(vec3(0.0, 0.05, 0.08) * a, a);
+        return;
+    }
+    if (v_form.z == RINGS) {
+        float r = length(v_own.xy) / v_size.x;
+        float px = max(fwidth(r), 0.0001);
+        float inside = clamp((1.0 - r) / px + 0.5, 0.0, 1.0);
+        if (inside <= 0.0) discard;
+        // Clear glass with a bright edge and a ring in it.
+        float line = clamp(1.6 - abs(r - 0.985) / px, 0.0, 1.0);
+        float ring = clamp(1.3 - abs(r - 0.79) / px, 0.0, 1.0);
+        float sheen = mix(0.34, 0.1, smoothstep(-1.0, 1.0, v_own.y / v_size.x));
+        float a = clamp(0.7 * sheen + 0.55 * line + 0.5 * ring, 0.0, 1.0) * inside * v_color.a;
+        color = vec4(v_color.rgb * a, a);
         return;
     }
     bool front = v_own.z > 0.5;

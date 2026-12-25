@@ -332,9 +332,6 @@ fn tiles(app: &App) -> Page {
         app.prefs.columns as f32 * (inner.w / (388.0 * c)).max(1.0)
     };
     let columns = (columns + 0.05) as usize;
-    // A small folder gets larger games, not emptier shelves.
-    let few = app.shown_count().div_ceil(2).max(3);
-    let columns = columns.min(few);
     slots(app, columns, inner.w / columns as f32 * 0.88)
 }
 

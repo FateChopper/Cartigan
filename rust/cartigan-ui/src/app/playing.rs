@@ -237,8 +237,6 @@ impl App {
             self.pause(now);
             return;
         }
-        // Only the first folder can close here, because home chooses it.
-        let open = self.inside && self.filter == 0;
         self.inside = false;
         self.query.clear();
         self.rebuild_filters();
@@ -248,7 +246,6 @@ impl App {
         self.rail = Tween::still(0.0);
         self.app_scroll = Tween::still(0.0);
         self.apply_filter(None, now);
-        if open {}
     }
 
     pub(super) fn pause(&mut self, now: f64) {

@@ -240,6 +240,123 @@ vec3 paint(vec2 at, float px) {
     return mix(c, u_colors[4], 0.2 * exp(-3.0 * dot(sun, sun)) * (0.8 + 0.2 * swing(100.0, 0.0)));
 }";
 
+/// A fine grid like graph paper made of dots, with light that travels over it.
+const DOTS: &str = r"
+vec3 grid(vec2 at, float px, float much) {
+    vec3 c = sky(at.y);
+    vec2 sun = at - vec2(u_view.x * (0.5 + 0.3 * swing(34.0, 0.2)), 0.6 + 0.3 * swing(26.0, 0.0));
+    c = mix(c, u_colors[5], 0.3 * exp(-3.4 * dot(sun, sun)));
+    const float MANY = 30.0;
+    vec2 g = at * MANY + vec2(192.0, 128.0) * u_view.z;
+    vec2 cell = floor(g);
+    vec2 to = g - cell - 0.5;
+    // Two rings of light run through each other, and the dots under them swell.
+    vec2 spot = (cell + 0.5 - vec2(192.0, 128.0) * u_view.z) / MANY;
+    float one = length(spot - vec2(0.2 * u_view.x, 0.1));
+    float two = length(spot - vec2(0.9 * u_view.x, 1.0));
+    float wave = pow(0.5 + 0.5 * sin(one * 6.0 - TURN * fract(240.0 * u_view.z)), 3.0);
+    wave = max(wave, 0.8 * pow(0.5 + 0.5 * sin(two * 5.0 - TURN * fract(190.0 * u_view.z)), 3.0));
+    float r = 0.13 + 0.12 * wave * much;
+    float body = inside(length(to) - r, px * MANY * 1.5);
+    vec3 ink = mix(u_colors[3], mix(u_colors[4], u_colors[5], 0.45), wave * much);
+    return mix(c, ink, body * mix(0.55, 1.0, wave * much));
+}
+";
+
+const PLAIN_DOTS: &str = r"
+vec3 paint(vec2 at, float px) { return grid(at, px, 1.0); }";
+
+/// Small things from a game room float up at three depths. All of them are drawn here.
+const SYMBOLS: &str = r"
+float box(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float line(vec2 p, vec2 a, vec2 b, float r) {
+    vec2 q = p - a, d = b - a;
+    return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)) - r;
+}
+const float LINE = 0.055;
+// About one unit wide.
+float symbol(int kind, vec2 p) {
+    if (kind == 0) {
+        // Directional pad.
+        float d = min(box(p, vec2(0.46, 0.17), 0.07), box(p, vec2(0.17, 0.46), 0.07));
+        return abs(d) - LINE;
+    }
+    if (kind == 1) {
+        // Four round buttons.
+        p = abs(p);
+        p = p.x > p.y ? p : p.yx;
+        return length(p - vec2(0.31, 0.0)) - 0.135;
+    }
+    if (kind == 2) {
+        // A handheld that folds.
+        float d = abs(box(p - vec2(0.0, 0.25), vec2(0.36, 0.21), 0.07)) - LINE;
+        d = min(d, abs(box(p + vec2(0.0, 0.25), vec2(0.42, 0.21), 0.07)) - LINE);
+        d = min(d, box(p - vec2(0.0, 0.25), vec2(0.17, 0.08), 0.02));
+        return min(d, min(length(p - vec2(0.26, -0.25)), length(p + vec2(0.26, 0.25))) - 0.055);
+    }
+    if (kind == 3) {
+        // A cartridge.
+        float d = abs(box(p, vec2(0.36, 0.42), 0.09)) - LINE;
+        d = min(d, box(p - vec2(0.0, 0.09), vec2(0.2, 0.16), 0.03));
+        vec2 q = vec2(abs(p.x) - 0.1, p.y + 0.27);
+        return min(d, box(q, vec2(0.045, 0.06), 0.02));
+    }
+    if (kind == 4) {
+        // A disc.
+        float r = length(p);
+        return min(abs(r - 0.42) - LINE, abs(r - 0.13) - 0.75 * LINE);
+    }
+    if (kind == 5) {
+        // A stick on its base.
+        float d = length(p - vec2(0.0, 0.29)) - 0.16;
+        d = min(d, line(p, vec2(0.0, 0.2), vec2(0.0, -0.2), LINE));
+        return min(d, abs(box(p + vec2(0.0, 0.3), vec2(0.36, 0.11), 0.08)) - LINE);
+    }
+    if (kind == 6) {
+        // A heart.
+        p = vec2(abs(p.x), p.y + 0.4);
+        p /= 0.8;
+        float d = p.x + p.y > 1.0 ? length(p - vec2(0.25, 0.75)) - 0.3536
+            : sqrt(min(dot(p - vec2(0.0, 1.0), p - vec2(0.0, 1.0)),
+                       dot(p - 0.5 * max(p.x + p.y, 0.0), p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+        return abs(0.8 * d) - LINE;
+    }
+    // A coin.
+    float d = abs(length(p) - 0.42) - LINE;
+    return min(d, box(p, vec2(0.06, 0.2), 0.05));
+}
+vec3 paint(vec2 at, float px) {
+    vec3 c = grid(at, px, 0.35);
+    for (int i = 0; i < 3; i++) {
+        // From the far and small ones to a few that are near.
+        float n = float(i);
+        float many = 6.4 - 1.5 * n;
+        vec2 q = at * many;
+        q += vec2(0.25 * swing(50.0 + 14.0 * n, n * 0.37) + n * 3.3, -64.0 * (1.0 + n) * u_view.z);
+        vec2 cell = floor(q);
+        // Most places are free, so they don't stand in rows.
+        vec2 name = vec2(cell.x, mod(cell.y, 64.0));
+        vec3 luck = dice(name + n * 23.0);
+        vec3 more = dice(name + n * 23.0 + 91.0);
+        if (luck.z < 0.6) continue;
+        vec2 to = q - cell - 0.5 - (luck.xy - 0.5) * 0.36;
+        float angle = 0.5 * swing(40.0 + floor(more.x * 50.0), more.y) + 0.5 * (more.z - 0.5);
+        to = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * to;
+        float size = 0.42 + 0.12 * more.y;
+        float d = symbol(int(more.x * 7.999), to / size) * size;
+        float soft = px * many * 1.5;
+        float body = inside(d, soft);
+        vec3 ink = mix(u_colors[2], u_colors[5], step(0.6, more.z));
+        ink = mix(ink, u_colors[4], 0.25 * n * 0.5);
+        c = mix(c, u_colors[3], 0.12 * (1.0 - smoothstep(-0.02, 0.07, d + 0.02)));
+        c = mix(c, ink, body * (0.34 + 0.13 * n));
+    }
+    return c;
+}";
+
 pub fn fragment(wallpaper: Wallpaper) -> String {
     let body = match wallpaper {
         // The waves have a mesh of their own.
@@ -249,12 +366,16 @@ pub fn fragment(wallpaper: Wallpaper) -> String {
         Wallpaper::Ribbons => RIBBONS,
         Wallpaper::Stars => STARS,
         Wallpaper::Candy => CANDY,
+        Wallpaper::Dots => PLAIN_DOTS,
+        Wallpaper::Symbols => SYMBOLS,
     };
+    let grid = if matches!(wallpaper, Wallpaper::Dots | Wallpaper::Symbols) { DOTS } else { "" };
     // How much of the picture there is over the plain sky.
     let calm = match wallpaper {
         Wallpaper::Hills => "0.75",
         Wallpaper::Stars => "0.6",
+        Wallpaper::Dots | Wallpaper::Symbols => "0.8",
         _ => "0.5",
     };
-    format!("{HEAD}{body}{}", TAIL.replace("CALM", calm))
+    format!("{HEAD}{grid}{body}{}", TAIL.replace("CALM", calm))
 }

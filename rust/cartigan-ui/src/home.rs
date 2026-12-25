@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::app::{App, Button, Dock, Filter, Screen, Tab, View};
+use crate::app::{App, Button, Dock, Filter, Tab, View};
 use crate::art::Image;
 use crate::geometry::{Mat4, Rect};
 use crate::hub::{self, CURSOR, bubble};
@@ -15,7 +15,7 @@ use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, Theme, ThemeName};
-use crate::tween::{ease_back, mix};
+use crate::tween::mix;
 
 /// R370 drew the case of a game this large.
 const CASE: f32 = 54.6406;
@@ -46,18 +46,6 @@ pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         _ => (t.back.alpha(0.3), t.back.mix(shade, 0.12).alpha(0.45)),
     };
     p.gradient(Rect::new(0.0, 0.0, w, h), 0.0, top, low);
-}
-
-/// Frosted glass behind the title and behind the bubbles.
-fn glass(p: &mut Painter, t: &Theme, c: f32, rect: Rect) {
-    let round = rect.h / 2.0;
-    let light = t.name == ThemeName::Light;
-    let dark = if light { Color::hex(0x0b3f58).alpha(0.16) } else { Color::BLACK.alpha(0.36) };
-    p.soft(rect.offset(0.0, 2.0 * c), round, 8.0 * c, dark);
-    let pale = if light { 0.74 } else { 0.66 };
-    p.gradient(rect, round, t.panel.mix(Color::WHITE, 0.06).alpha(pale), t.panel.alpha(pale + 0.1));
-    let rim = Color::WHITE.alpha(if light { 0.95 } else { 0.16 });
-    p.stroke(rect.inset(0.6 * c), round - 0.6 * c, 1.2 * c, rim);
 }
 
 /// The sign on a folder, and how large it is compared to the others.
@@ -230,176 +218,55 @@ fn rail(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
 }
 
-/// How far down its cell a folder stands, and how high the shelf below it is, in cells.
-const STAND: f32 = 0.755;
-const PLANK: f32 = 0.165;
-/// How wide a folder is.
-const BODY: f32 = 0.69;
-
-/// How far something still has to fall onto its shelf, how hard it touches down, and how much of it
-/// shows.
-pub(crate) fn landed(t: f32) -> (f32, f32, f32) {
-    let t = t.clamp(0.0, 1.0);
-    let fall = if t < 0.62 { 1.0 - (t / 0.62).powi(2) } else { 0.0 };
-    let hit = if t > 0.62 { ((t - 0.62) / 0.38 * std::f32::consts::PI).sin() } else { 0.0 };
-    (fall, hit, (4.0 * t).min(1.0))
-}
-
-/// A shelf of frosted glass that goes on past both sides of the screen. `at` is where things stand.
-pub(crate) fn plank(
-    p: &mut Painter,
-    (t, c): (&Theme, f32),
-    left: f32,
-    (at, tall): (f32, f32),
-    glow: Option<(f32, Color, f32)>,
-) {
-    let w = p.size.0 - left;
-    let light = t.name == ThemeName::Light;
-    let dark = if light { Color::hex(0x0b3f58).alpha(0.2) } else { Color::BLACK.alpha(0.5) };
-    p.soft(Rect::new(left, at + 0.6 * tall, w + 20.0 * c, tall), 0.0, 10.0 * c, dark);
-    // Its top, seen a little from above.
-    let top = Rect::new(left, at - 7.0 * c, w, 10.0 * c);
-    let (back, front) = if light {
-        (Color::WHITE.alpha(0.5), Color::WHITE.alpha(0.92))
-    } else {
-        (Color::WHITE.alpha(0.07), Color::WHITE.alpha(0.2))
-    };
-    p.gradient(top, 0.0, back, front);
-    // Its front edge, with light along the top.
-    let edge = Rect::new(left, at + 3.0 * c, w, tall);
-    let (high, low) = if light {
-        (Color::hex(0xf4fbff).alpha(0.94), Color::hex(0xc9e2ee).alpha(0.9))
-    } else {
-        (t.panel.mix(Color::WHITE, 0.13).alpha(0.94), t.panel.mix(Color::BLACK, 0.18).alpha(0.94))
-    };
-    p.gradient(edge, 0.0, high, low);
-    let shine = Color::WHITE.alpha(if light { 1.0 } else { 0.32 });
-    p.fill(Rect { h: 1.2 * c, ..edge }, 0.0, shine);
-    // The chosen folder lights up the glass below it.
-    if let Some((x, shade, much)) = glow {
-        let pool = Rect::new(x - 40.0 * c, at - 2.0 * c, 80.0 * c, 4.0 * c);
-        p.soft(pool, 2.0 * c, 12.0 * c, shade.alpha(0.85 * much));
-        let line = Rect::new(x - 46.0 * c, edge.y, 92.0 * c, 1.8 * c);
-        p.soft(line, 0.9 * c, 3.0 * c, shade.mix(Color::WHITE, 0.4).alpha(much));
-    }
-}
-
-/// Folders that stand on two shelves. The chosen one steps forward, its neighbors make room, and all
-/// of them lean while the shelves slide by.
+/// Large folders in two rows, like on a HOME menu.
 fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::home(app);
     let scroll = app.rail.at(now);
     let chosen = app.filter;
-    let still = app.prefs.reduced_motion;
-    if app.shelves.1 + 1 != app.pictures {
-        // The page wasn't there a moment ago, so the folders drop onto their shelves.
-        app.shelves.0 = if still { f64::MIN } else { now };
-        app.animate_screen(Screen::Lower, now, 0.9);
-    }
-    app.shelves.1 = app.pictures;
-    let landing = now - app.shelves.0;
     let focused = app.dock.is_none();
-    let bright = if focused { 1.0 } else { 0.45 };
+    let lift = if focused { app.lift.at(now) } else { 0.24 };
     let clip = layout::tray(app);
-    let before = p.clip(Rect { y: clip.y - 8.0 * c, h: clip.h + 14.0 * c, ..clip });
-    // The mark on the folder before fades while the next one comes forward.
-    let from = app.glide_from;
-    let g = if from == chosen { 1.0 } else { app.glide.at(now).clamp(0.0, 1.0) };
-    let hop = ease_back(app.lift.at(now)) * bright;
-    let weight = |index: usize| {
-        if index == chosen {
-            hop
-        } else if index == from {
-            (1.0 - g) * bright
-        } else {
-            0.0
-        }
-    };
-    let rows = page.columns;
-    let aside = |index: usize| {
-        let push = |of: usize| {
-            let far = (index / rows) as f32 - (of / rows) as f32;
-            let same = index % rows == of % rows && index != of;
-            if same { far.signum() * weight(of) * 13.0 * c / far.abs() } else { 0.0 }
-        };
-        push(chosen) + if from == chosen { 0.0 } else { push(from) }
-    };
-    // How fast the shelves slide, in cells per second.
-    let speed = if still { 0.0 } else { (app.rail.at(now) - app.rail.at(now - 0.02)) / 0.02 };
-    let lean = (2.6 * speed).clamp(-9.0, 9.0);
-    let shade = app.shade(now);
-    let tall = PLANK * page.cell.1;
-    for row in 0..rows {
-        let cell = page.rect(row, 0.0);
-        let glow = (0..2).find_map(|turn| {
-            let index = [chosen, from][turn];
-            let own = index % rows == row && weight(index) > 0.01;
-            let x = page.rect(index, scroll).center().0;
-            own.then(|| (x, shade, weight(index).min(1.0)))
-        });
-        plank(p, (t, c), 0.0, (cell.y + STAND * page.cell.1, tall), glow);
+    let before = p.clip(Rect { y: clip.y - 4.0 * c, h: clip.h + 6.0 * c, ..clip });
+    let light = t.name == ThemeName::Light;
+    // Only what is chosen lies on a plate. It glides from one folder to the next.
+    let (from, to) = (page.rect(app.glide_from, scroll), page.rect(chosen, scroll));
+    let g = app.glide.at(now);
+    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h).inset(4.0 * c);
+    let shown = if focused { 1.0 } else { 0.0 };
+    if shown > 0.0 {
+        let round = 24.0 * c;
+        let shade = app.shade(now);
+        p.soft(plate.offset(0.0, 3.0 * c), round, 15.0 * c, shade.alpha(0.42));
+        let top = if light { Color::WHITE } else { t.panel.mix(shade, 0.12) };
+        p.gradient(plate, round, top, top.mix(shade, if light { 0.1 } else { 0.22 }));
+        p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, CURSOR);
     }
-    p.quad_clip = Rect { y: clip.y - 8.0 * c, h: clip.h + 8.0 * c, ..clip };
-    let range = page.range(app.filters.len(), scroll);
-    // The chosen one comes last, in front of its neighbors.
-    let order =
-        range.clone().filter(|i| *i != chosen).chain(range.clone().filter(|i| *i == chosen));
-    for index in order {
+    p.quad_clip = clip;
+    for index in page.range(app.filters.len(), scroll) {
         let cell = page.rect(index, scroll);
-        let near = weight(index);
+        let on = index == chosen;
+        let near = if on { lift * shown } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
-        let across = ((cell.center().0 - page.area.x) / page.cell.0).max(0.0);
-        // Falls, touches down and springs back a little.
-        let wait = 0.045 * f64::from(across + 1.5 * (index % rows) as f32);
-        let (fall, hit, shown) = landed(((landing - wait) / 0.42) as f32);
-        let foot = (cell.center().0 + aside(index), cell.y + (STAND + 0.012 * near) * cell.h);
-        let wide = BODY * cell.w * (1.0 + 0.2 * near);
-        shadow(p, t, c, foot, wide, (near, shown));
-        // Now and then a breath goes through all of them, from the left to the right.
-        let breath = if still || !app.prefs.waves {
-            0.0
-        } else {
-            let place = (now * 0.32 - 0.09 * f64::from(across)).rem_euclid(3.0) as f32;
-            if place < 1.0 { (place * std::f32::consts::PI).sin().powi(2) } else { 0.0 }
-        };
-        let stand = stage::Stand {
-            foot: (foot.0, foot.1 - (46.0 * fall + 2.6 * breath * (1.0 - near)) * c),
-            width: wide,
-            lift: near,
-            lean: lean + 7.0 * fall,
-            squash: 0.1 * push + 0.09 * hit,
-            shown,
-        };
-        stage::small_folder(app, p, index, stand, now);
+        let (x, y) = (cell.center().0, cell.y + (0.46 - 0.02 * near) * cell.h);
+        let wide = 0.71 * cell.w * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
+        // It stands on the ground.
+        let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
+        let dark = if light { Color::hex(0x0b4a50).alpha(0.3) } else { Color::BLACK.alpha(0.5) };
+        p.soft(foot, foot.h / 2.0, 7.0 * c, dark);
+        stage::small_folder(app, p, index, (x, y), wide, near, now);
+        let name = app.filter_label(index);
+        let line = Rect::new(cell.x + 9.0 * c, cell.y + 0.8 * cell.h, cell.w - 18.0 * c, 16.0 * c);
+        let ink = if on { t.ink } else { t.ink.alpha(0.78) };
+        p.text_fit(12.6 * c, line, Align::Center, ink, &name);
     }
     p.foreground();
-    for index in range {
+    for index in page.range(app.filters.len(), scroll) {
         let cell = page.rect(index, scroll);
-        let near = weight(index).clamp(0.0, 1.0);
-        // While the bubbles have the buttons, no name is marked.
-        let mark = if focused { near } else { 0.0 };
-        let x = cell.center().0 + 0.4 * aside(index);
-        // Its name is on a tag at the edge of the shelf.
-        let name = app.filter_label(index);
-        let px = mix(12.2, 13.2, mark) * c;
-        let long = p.fonts.width(px.round(), &name).min(cell.w - 22.0 * c);
-        let y = cell.y + STAND * cell.h + 3.0 * c + tall / 2.0;
-        let high = 18.0 * c;
-        let tag = Rect::new(x - long / 2.0 - 8.0 * c, y - high / 2.0, long + 16.0 * c, high);
-        if mark > 0.0 {
-            p.soft(tag.offset(0.0, 1.5 * c), high / 2.0, 5.0 * c, shade.alpha(0.5 * mark));
-            p.fill(tag, high / 2.0, t.accent.alpha(mark));
-        }
-        let line = Rect::new(tag.x + 8.0 * c, tag.y, long + c, tag.h);
-        p.text_fit(px, line, Align::Center, t.ink.mix(t.on_accent, mark), &name);
-        // How many games are in it.
         let count = app.closed[index].count.to_string();
-        let px = 10.4 * c;
+        let px = 10.6 * c;
         let wide = (p.fonts.width(px.round(), &count) + 9.0 * c).max(18.0 * c);
-        let body = BODY * cell.w * (1.0 + 0.2 * near);
-        let right = cell.center().0 + aside(index) + 0.5 * body;
-        let top = cell.y + STAND * cell.h - (0.76 + 0.12 * near) * body;
-        let badge = Rect::new(right - wide, top, wide, 18.0 * c);
+        let right = cell.x + 0.86 * cell.w;
+        let badge = Rect::new(right - wide, cell.y + 0.13 * cell.h, wide, 18.0 * c);
         p.soft(badge.offset(0.0, 1.2 * c), 9.0 * c, 2.0 * c, Color::BLACK.alpha(0.24));
         p.fill(badge, 9.0 * c, t.panel);
         p.text_fit(px, badge, Align::Center, t.ink, &count);
@@ -504,69 +371,55 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.quad_clip = clip;
     let before = p.clip(clip);
     let selected = app.selected;
+    let lift = app.lift.at(now);
     let focused = app.dock.is_none();
-    let count = app.shown_count();
-    let shelf = Ledge::new(app, &page, now);
-    let shade = app.shade(now);
-    // All shelves are there, also those that nothing stands on yet.
-    let tall = 11.0 * c;
-    for row in 0..=(page.visible.ceil() as usize + 1) {
-        let row = scroll.floor() + row as f32 - 1.0;
-        if row < 0.0 {
-            continue;
-        }
-        let y = page.area.y + (row - scroll) * page.cell.1 + GAME_STAND * page.cell.1;
-        let glow = (count > 0 && (selected / page.columns) as f32 == row)
-            .then(|| (page.rect(selected, scroll).center().0, shade, shelf.lift * focus));
-        plank(p, (t, c), clip.x, (y, tall), glow);
-    }
     // A case fills most of its slot.
-    let s = (page.cell.0 * 0.8).min(page.cell.1 * 0.74) / CASE;
+    let s = page.cell.0.min(page.cell.1) * 0.8 / CASE;
+    let (from, to) = (page.rect(app.glide_from, scroll), page.rect(selected, scroll));
+    let g = app.glide.at(now);
+    let chosen = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
+    let count = app.shown_count();
+    if count > 0 {
+        let alpha = if focused { 1.0 } else { 0.35 };
+        let (shift, shown) = app.arrival((selected / page.columns) as f32 - scroll, now);
+        // As round as what is in it, and as high as it is wide.
+        let side = chosen.w.min(chosen.h) - 1.0 * c;
+        let (x, y) = chosen.center();
+        let frame = Rect::new(x - side / 2.0 - 1.5 * c, y - side / 2.0, side + 3.0 * c, side);
+        cursor(p, t, c, frame.offset(0.0, shift * 30.0 * c), alpha * focus * shown);
+    }
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
     let mut hearts = Vec::new();
-    let mut chosen = None;
     let range = page.range(count, scroll);
     // The chosen game comes last, so it passes over the others.
     let order = range.clone().filter(|i| *i != selected).chain(range.filter(|i| *i == selected));
     for index in order {
         let cell = page.rect(index, scroll);
         let game = app.shown[index];
-        let near = shelf.weight(index) * focus;
+        let on = index == selected;
+        let (cx, cy) = (cell.center().0 - 0.8 * s, cell.center().1 - 1.6 * s);
         let (shift, alpha) = app.arrival((index / page.columns) as f32 - scroll, now);
-        let scale = s * (1.0 + 0.16 * near);
-        let foot = (
-            cell.center().0 + focus * shelf.aside(index) * c,
-            cell.y + (GAME_STAND + 0.02 * near) * cell.h + 26.0 * shift * c,
-        );
-        let wide = CASE * scale;
-        shadow(p, t, c, foot, wide, (near, alpha));
-        let press = app.push(Action::Game(index), now);
-        let turn = if index == selected && focused { shelf.sway * near } else { 0.0 };
-        let at = Mat4::translate(foot.0, foot.1, 0.0)
-            * Mat4::scale(scale)
-            * Mat4::stretch(1.0 + 0.05 * press, 1.0 - 0.09 * press)
-            * Mat4::rotate_y((-9.0 + 9.0 * near + 13.0 * turn).to_radians())
-            * Mat4::rotate_x(-3.0_f32.to_radians())
-            * Mat4::translate(-CASE / 2.0, -CASE, 0.0);
+        let dy = shift * 30.0 * c;
+        let lift = if on { lift * focus } else { 0.0 };
+        let raise = 1.6 * lift;
+        let scale = (1.0 + 0.04 * lift) * (1.0 - 0.08 * app.push(Action::Game(index), now));
+        let rock = if on && focused && !app.prefs.reduced_motion && app.prefs.waves {
+            let wave = (now * std::f64::consts::TAU / 4.8).sin() as f32;
+            Mat4::rotate_y(0.10 * wave * lift) * Mat4::rotate_x(0.05 * wave * lift)
+        } else {
+            Mat4::IDENTITY
+        };
+        let at = Mat4::translate(cx, cy + dy - raise * s, 0.0)
+            * Mat4::scale(s * scale)
+            * rock
+            * LEAN
+            * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
         let id = app.games[game].id.clone();
         let cover = app.cover(game, false);
         let key = format!("small:{id}");
         case(p, camera, at, alpha, &key, cover.as_ref());
         if app.is_favorite(&id) {
-            hearts.push((foot.0 + 21.0 * scale, foot.1 - 6.0 * scale, alpha));
-        }
-        if index == selected {
-            chosen = Some((foot, wide, near * alpha, app.names[game].clone()));
-        }
-    }
-    p.foreground();
-    if let Some((foot, wide, near, name)) = chosen {
-        let bright = if focused { near } else { 0.35 * near };
-        let frame = Rect::new(foot.0 - wide / 2.0, foot.1 - wide, wide, wide).inset(-2.6 * c);
-        p.stroke(frame, 0.27 * wide, 2.6 * c, CURSOR.alpha(bright));
-        if focused {
-            let edge = (foot.0, foot.1 + 3.0 * c + tall / 2.0);
-            tag(p, t, c, edge, clip, &name, near);
+            hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, alpha));
         }
     }
     p.foreground();
@@ -588,104 +441,18 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.unclip(before);
 }
 
-/// How far down its row a game stands.
-const GAME_STAND: f32 = 0.83;
-
-/// How the chosen thing on a shelf steps forward, and those next to it make room.
-struct Ledge {
-    selected: usize,
-    from: usize,
-    columns: usize,
-    /// How far the chosen one is in front, a little past 1 on its way.
-    lift: f32,
-    /// How far the one before still is.
-    left: f32,
-    /// Where the chosen one is on its way from one side to the other, from -0.5 to 0.5.
-    sway: f32,
-}
-
-impl Ledge {
-    fn new(app: &App, page: &Page, now: f64) -> Self {
-        let apps = app.holds_apps();
-        let selected = if apps { app.app_selected } else { app.selected };
-        let calm = app.prefs.reduced_motion || !app.prefs.waves;
-        let left = if app.glide_from == selected { 0.0 } else { 1.0 - app.glide.at(now) };
-        Self {
-            selected,
-            from: app.glide_from,
-            columns: page.columns,
-            lift: ease_back(app.lift.at(now)),
-            left: left.clamp(0.0, 1.0),
-            sway: if calm { 0.0 } else { stage::swing(now, 4.8) - 0.5 },
-        }
-    }
-    fn weight(&self, index: usize) -> f32 {
-        if index == self.selected {
-            self.lift
-        } else if index == self.from {
-            self.left
-        } else {
-            0.0
-        }
-    }
-    /// How far something moves to the side, in units.
-    fn aside(&self, index: usize) -> f32 {
-        let push = |of: usize, much: f32| {
-            let far = index as f32 - of as f32;
-            let same = index / self.columns == of / self.columns && index != of;
-            if same { 6.0 * much * far.signum() / far.abs() } else { 0.0 }
-        };
-        push(self.selected, self.lift) + push(self.from, self.left)
-    }
-}
-
-/// Where something touches its shelf.
-pub(crate) fn shadow(
-    p: &mut Painter,
-    t: &Theme,
-    c: f32,
-    foot: (f32, f32),
-    wide: f32,
-    (near, shown): (f32, f32),
-) {
-    let dark = if t.name == ThemeName::Light {
-        Color::hex(0x0b3f58).alpha(0.36 * shown)
-    } else {
-        Color::BLACK.alpha(0.6 * shown)
-    };
-    let under = Rect::new(foot.0 - 0.46 * wide, foot.1 - 0.03 * wide, 0.92 * wide, 0.06 * wide);
-    p.soft(under, under.h / 2.0, (3.0 + 5.0 * near).max(1.0) * c, dark);
-}
-
-/// The name of what is chosen, at the edge of its shelf.
-pub(crate) fn tag(
-    p: &mut Painter,
-    t: &Theme,
-    c: f32,
-    at: (f32, f32),
-    room: Rect,
-    name: &str,
-    shown: f32,
-) {
-    let shown = shown.clamp(0.0, 1.0);
-    let px = 12.2 * c;
-    let long = p.fonts.width(px.round(), name).min(210.0 * c);
-    let (wide, high) = (long + 18.0 * c, 17.0 * c);
-    let x = (at.0 - wide / 2.0).clamp(room.x + 6.0 * c, room.x + room.w - wide - 6.0 * c);
-    let plate = Rect::new(x, at.1 - high / 2.0, wide, high);
-    p.soft(plate.offset(0.0, 1.5 * c), high / 2.0, 4.0 * c, Color::BLACK.alpha(0.24 * shown));
-    p.fill(plate, high / 2.0, t.accent.alpha(shown));
-    let line = Rect::new(x + 9.0 * c, plate.y, long + c, high);
-    p.text_fit(px, line, Align::Center, t.on_accent.alpha(shown), name);
+/// The frame around what is chosen.
+fn cursor(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
+    let glow = Color::hex(0x00c6da);
+    let round = 14.0 * c;
+    p.soft(rect, round, 6.0 * c, glow.alpha(0.34 * alpha));
+    let light = if t.name == ThemeName::Light { 0.62 } else { 0.1 };
+    p.fill(rect, round, Color::WHITE.alpha(light * alpha));
+    p.stroke(rect, round, 2.6 * c, glow.alpha(alpha));
 }
 
 /// What is open, and the keys for it.
 fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
-    let pane = layout::pane(app);
-    let face = app.prefs.face;
-    if face == Face::Tiles {
-        glass(p, t, c, Rect::new(pane.x + 6.0 * c, 5.0 * c, pane.w - 12.0 * c, 38.0 * c));
-    }
     let line = layout::title(app);
     let own = app.dock.and_then(|place| app.dock_items().get(place).copied());
     let closed = app.lower_page() == View::Tab(Tab::Home);
@@ -750,18 +517,9 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let items = app.dock_items();
     let ring = app.ring(now);
-    if app.prefs.face == Face::Tiles {
-        let (pane, key) = (layout::pane(app), layout::primary(app));
-        glass(p, t, c, Rect::new(pane.x + 6.0 * c, key.y - 4.0 * c, pane.w - 12.0 * c, 48.0 * c));
-    }
     let disc = |app: &App, index: usize| {
         let (x, _) = layout::dock(app, index).center();
-        // The chosen one grows out of the bar, and those next to it a little too.
-        let near = ring.map_or(0.0, |(at, shown)| {
-            shown * (1.0 - 0.7 * (index as f32 - at).abs()).clamp(0.0, 1.0)
-        });
-        let half = (18.0 + 3.5 * near) * c;
-        let y = layout::primary(app).center().1 - 5.0 * near * c;
+        let (y, half) = (layout::primary(app).center().1, 18.0 * c);
         Rect::new(x - half, y - half, 2.0 * half, 2.0 * half)
     };
     for (index, item) in items.iter().enumerate() {
@@ -772,13 +530,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let last = items.len() - 1;
         let a = disc(app, (at as usize).min(last));
         let b = disc(app, (at.ceil() as usize).min(last));
-        let g = at.fract();
-        let frame = Rect {
-            x: mix(a.x, b.x, g),
-            y: mix(a.y, b.y, g),
-            w: mix(a.w, b.w, g),
-            h: mix(a.h, b.h, g),
-        };
+        let frame = Rect { x: mix(a.x, b.x, at.fract()), ..a };
         let frame = frame.inset(-(3.4 + 5.0 * (1.0 - shown)) * c);
         p.stroke(frame, frame.h / 2.0, 2.8 * c, CURSOR.alpha(shown));
     }
@@ -844,65 +596,34 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let shown = app.apps_shown();
     let focused = app.dock.is_none();
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
-    let shelf = Ledge::new(app, &page, now);
-    let shade = app.shade(now);
-    let tall = 15.0 * c;
-    // The names are on the edges of the shelves.
-    let stand = page.cell.1 - tall - 4.0 * c;
-    for row in 0..=(page.visible.ceil() as usize + 1) {
-        let row = scroll.floor() + row as f32 - 1.0;
-        if row < 0.0 {
-            continue;
-        }
-        let y = page.area.y + (row - scroll) * page.cell.1 + stand;
-        let glow = (!shown.is_empty() && (app.app_selected / page.columns) as f32 == row)
-            .then(|| (page.rect(app.app_selected, scroll).center().0, shade, shelf.lift * focus));
-        plank(p, (t, c), clip.x, (y, tall), glow);
-    }
-    let unit = (stand - 9.0 * c).min(0.72 * page.cell.0) / CASE;
+    let unit = (page.cell.1 - 21.0 * c).min(62.0 * c) / 62.0;
     let mut names = Vec::new();
-    let mut ring = None;
-    let selected = app.app_selected;
-    let range = page.range(shown.len(), scroll);
-    let order = range.clone().filter(|i| *i != selected).chain(range.filter(|i| *i == selected));
-    for index in order {
+    for index in page.range(shown.len(), scroll) {
         let cell = page.rect(index, scroll);
         let entry = shown[index];
-        let near = shelf.weight(index) * focus;
+        let on = index == app.app_selected;
+        let lift = if on { app.lift.at(now) * focus } else { 0.0 };
         let (shift, new) = app.arrival((index / page.columns) as f32 - scroll, now);
-        let scale = unit * (1.0 + 0.14 * near);
-        let aside = focus * shelf.aside(index) * c;
-        let foot = (cell.center().0 + aside, cell.y + stand + (26.0 * shift + 1.5 * near) * c);
-        let wide = CASE * scale;
-        shadow(p, t, c, foot, wide, (near, new));
+        let cell = cell.offset(0.0, shift * 30.0 * c);
         let push = app.push(Action::App(index), now);
-        let turn = if index == selected && focused { shelf.sway * near } else { 0.0 };
-        let at = Mat4::translate(foot.0, foot.1, 0.0)
-            * Mat4::scale(scale)
-            * Mat4::stretch(1.0 + 0.05 * push, 1.0 - 0.09 * push)
-            * Mat4::rotate_y((-9.0 + 9.0 * near + 13.0 * turn).to_radians())
-            * Mat4::rotate_x(-3.0_f32.to_radians())
-            * Mat4::translate(-CASE / 2.0, -CASE, 0.0);
+        let (cx, cy) = (cell.center().0, cell.y + 0.42 * cell.h);
+        if on && focused {
+            cursor(p, t, c, cell.inset(2.4 * c), focus * new * lift.max(0.4));
+        }
+        let at = Mat4::translate(cx, cy - 2.0 * lift * c, 0.0)
+            * Mat4::scale(unit * (1.0 - 0.08 * push))
+            * LEAN
+            * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
         let icon = app.app_icon(entry);
         let key = format!("app:{}", app.apps[entry].package);
         case(p, camera, at, new, &key, icon.as_ref());
-        let name = app.apps[entry].label.clone();
-        let edge = (cell.center().0, cell.y + stand + 3.0 * c + tall / 2.0);
-        if index == selected && focused {
-            ring = Some((foot, wide, near * new, edge, name));
-        } else {
-            let line = Rect::new(cell.x + 3.0 * c, edge.1 - tall / 2.0, cell.w - 6.0 * c, tall);
-            names.push((line, t.ink.alpha(new), name));
-        }
+        let line =
+            Rect::new(cell.x + 3.0 * c, cell.y + cell.h - 18.5 * c, cell.w - 6.0 * c, 14.0 * c);
+        names.push((line, t.ink.alpha(new), app.apps[entry].label.clone()));
     }
     p.foreground();
     for (line, ink, name) in names {
         p.text_fit(10.8 * c, line, Align::Center, ink, &name);
-    }
-    if let Some((foot, wide, near, edge, name)) = ring {
-        let frame = Rect::new(foot.0 - wide / 2.0, foot.1 - wide, wide, wide).inset(-2.6 * c);
-        p.stroke(frame, 0.27 * wide, 2.6 * c, CURSOR.alpha(near.clamp(0.0, 1.0)));
-        tag(p, t, c, edge, clip, &name, near);
     }
     if shown.is_empty() {
         let text = if app.apps_ready { "No apps here" } else { "Loading your apps" };

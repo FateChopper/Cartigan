@@ -68,7 +68,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private final ExecutorService checks = Executors.newSingleThreadExecutor();
     /** On its own too, because a server can take its time. */
     private final ExecutorService web = Executors.newSingleThreadExecutor();
-    /** As many as Rust asks at the same time. */
+    /** Covers and badges. What Rust asks beyond these waits. */
     private final ExecutorService fetches = Executors.newFixedThreadPool(6);
     private Folders folders;
     private Launcher launcher;

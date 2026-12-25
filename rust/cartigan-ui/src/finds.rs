@@ -354,6 +354,8 @@ pub struct Scraper {
     /// Steam's store doesn't want to look for names any more.
     store_shut: bool,
     /// What IGDB wants to see with every question, and whether an old one was replaced already.
+    /// The new ID for IGDB, while its secret is typed.
+    igdb_id: Option<String>,
     pass: Option<Secret>,
     renewed: bool,
     /// Games for which a server didn't answer, so a later search looks again.
@@ -394,6 +396,7 @@ impl Default for Scraper {
             waiting: BTreeMap::new(),
             closed: BTreeSet::new(),
             store_shut: false,
+            igdb_id: None,
             pass: None,
             renewed: false,
             unsure: BTreeSet::new(),
@@ -1789,19 +1792,24 @@ impl App {
     }
 
     /// The ID for IGDB, or an empty text to forget the account there. The secret follows.
+    /// Remembers the ID until its secret is there too, so that a change that is given up keeps the
+    /// old pair. Returns whether the secret is needed.
     pub(crate) fn set_igdb_id(&mut self, id: &str) -> bool {
-        let user = id.to_owned();
-        self.igdb = (!id.is_empty()).then(|| Account { user, key: String::new() });
-        self.scraper.pass = None;
-        self.scraper.problem = None;
-        self.effects.push(Effect::SaveKeys);
-        self.igdb.is_some()
+        self.scraper.igdb_id = (!id.is_empty()).then(|| id.to_owned());
+        if id.is_empty() {
+            self.igdb = None;
+            self.scraper.pass = None;
+            self.scraper.problem = None;
+            self.effects.push(Effect::SaveKeys);
+        }
+        !id.is_empty()
     }
 
     pub(crate) fn set_igdb_secret(&mut self, secret: &str) {
-        if let Some(igdb) = &mut self.igdb {
-            secret.clone_into(&mut igdb.key);
-        }
+        let Some(user) = self.scraper.igdb_id.take() else { return };
+        self.igdb = (!secret.is_empty()).then(|| Account { user, key: secret.to_owned() });
+        self.scraper.pass = None;
+        self.scraper.problem = None;
         self.effects.push(Effect::SaveKeys);
     }
 

@@ -21,6 +21,7 @@ use crate::profile;
 use crate::rooms;
 use crate::scene::{Scene, Wallpaper};
 use crate::sheets;
+use crate::shelf;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
@@ -265,8 +266,15 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         status(app, p, &t, u, now);
         return guide::draw(app, p, &t, u, &card, now);
     }
+    // The rings go under the pieces, but the pieces say when they are there.
     let scene = stage::build(app, p, u, now);
-    stage::shelf(p, &t, u, scene.shelf);
+    if scene.ground > 0.01 {
+        let (left, top) = stage::corner(p, u);
+        let color = if t.name == ThemeName::Light { Color::WHITE } else { t.waves.crest };
+        let middle = (left + 350.55, top + 281.9);
+        let size = 148.0 * scene.ground;
+        p.floor(stage::camera(p, u), middle, size, scene.ground, color);
+    }
     p.foreground();
     if let Some(t) = scene.insert {
         stage::slot(p, u, t, !app.prefs.swap_screens);
@@ -372,7 +380,6 @@ fn manual_page(app: &mut App, p: &mut Painter, page: usize, now: f64) {
 // Lower screen ------------------------------------------------------------------------------------
 
 fn lower(app: &mut App, p: &mut Painter, now: f64) {
-    app.pictures += 1;
     let (w, h) = p.size;
     let u = unit(p.size, Screen::Lower);
     let c = layout::lower(app);
@@ -1015,7 +1022,7 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     // The game itself stands on a shelf, and turns a little while it waits.
     let stand = 316.0 * u;
     let tall = 15.0 * u;
-    home::plank(p, (t, u), 0.0, (stand, tall), None);
+    shelf::plank(p, (t, u), 0.0, (stand, tall), None);
     let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
     let middle = art.center().0;
     let shade = Color::BLACK.alpha(0.34);

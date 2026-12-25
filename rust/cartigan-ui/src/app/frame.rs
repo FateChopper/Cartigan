@@ -87,11 +87,11 @@ impl App {
         wake
     }
 
-    /// Whether something on a screen never stops: the waves, or the game that turns.
     pub(crate) fn is_away(&self) -> bool {
         self.away
     }
 
+    /// Whether something on a screen never stops: the waves, or the game that turns.
     fn moving(&self, screen: Screen) -> bool {
         if self.away || self.prefs.reduced_motion {
             return false;
@@ -100,7 +100,7 @@ impl App {
         match screen {
             Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
             Screen::Lower => {
-                // A manual and a running game stay still.
+                // A manual stays still, and a running game has a pace of its own.
                 let still =
                     matches!(self.panel, Panel::Manual { .. }) || self.view == View::Playing;
                 !still && !matches!(self.view, View::Ritual { .. }) && self.prefs.waves
@@ -282,6 +282,7 @@ impl App {
     /// Cartigan is in front again without the Home button. A running game closed by itself then.
     pub fn returned(&mut self, now: f64) {
         self.away = false;
+        self.errand = false;
         self.wake(now);
         if self.view == View::Playing && self.begun {
             self.sound(Sound::Eject);
