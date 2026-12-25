@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T16:32:41+00:00",
+ "updated": "2026-12-25T17:41:23+00:00",
  "pending": "Nothing on this list has been confirmed on a Thor. 0.7.0 had a first try on one, and what came back went into 0.7.1. Everything since was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.13.0",
+   "date": "2026-12-25T17:38:54Z",
+   "tag": "Newest build",
+   "title": "A keyboard for every app",
+   "summary": "Cartigan’s own keyboard works in every app. It stands on the lower screen while an app on the upper one asks for text."
+  },
+  {
    "id": "0.12.0",
    "date": "2026-12-25T16:26:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Quick controls over any game",
    "summary": "The AYN button opens a quick menu on top of any app or game, and one slider sets the brightness of both screens."
   },
@@ -137,6 +144,11 @@
   }
  ],
  "changes": [
+  [
+   "Cartigan’s keyboard in every app",
+   "0.13.0",
+   "It works by touch and with the controller, in your own theme, and holding a letter offers its accents. What you type goes only to the app that asked. You turn it on once."
+  ],
   [
    "AYN menu in every app",
    "0.12.0",
@@ -681,7 +693,7 @@
    "id": "task-42",
    "title": "Keyboard",
    "state": "Part",
-   "text": "Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. It doesn't work in other apps."
+   "text": "Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after you turn it on, on the lower screen while an app on the upper one asks for text. No word suggestions there."
   },
   {
    "id": "task-43",
