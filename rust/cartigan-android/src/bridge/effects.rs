@@ -1,0 +1,130 @@
+//! Hands the work that Rust wants done to Java.
+
+use cartigan_core::systems;
+use cartigan_ui::Effect;
+use cartigan_ui::app::{Access, Any, System};
+use jni::JNIEnv;
+use jni::objects::JClass;
+use jni::sys::jstring;
+use serde_json::json;
+
+use super::{CORE, guard, java, lock};
+
+/// Takes the work that is waiting, as a JSON list, or null if there is none.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let (effects, clicks) = {
+            let mut app = lock(&core.app);
+            (app.take_effects(), app.prefs.clicks)
+        };
+        if effects.is_empty() {
+            return std::ptr::null_mut();
+        }
+        let list: Vec<_> = effects
+        .into_iter()
+        .map(|effect| match effect {
+            Effect::Sound(sound, loudness) => {
+                let index = sound.index(clicks);
+                json!({"do": "sound", "index": index, "loudness": loudness})
+            }
+            Effect::Haptic(strength) => json!({"do": "haptic", "strength": strength}),
+            Effect::Launch { launch, uri, system, player, core, both_screens, resume } => json!({
+                "do": "launch", "launch": launch, "uri": uri, "system": system, "player": player,
+                "both": both_screens, "resume": resume, "core": systems::core_file(&system, core.as_deref().unwrap_or("")),
+            }),
+            Effect::Check { launch, uri, system, player } => json!({
+                "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
+            }),
+            Effect::ComeForward => json!({"do": "forward"}),
+            Effect::OpenApp(package) => json!({"do": "app", "package": package}),
+            Effect::OpenBeside(package) => json!({"do": "beside", "package": package}),
+            Effect::OpenAny(any) => {
+                let kind = match any {
+                    Any::Browser => "browser",
+                    Any::Achievements => "achievements",
+                    Any::AutoEq => "autoeq",
+                    Any::SteamKey => "steam",
+                    Any::DeviceSettings => "settings",
+                    Any::BatterySaver => "saver",
+                };
+                json!({"do": "any", "kind": kind})
+            }
+            Effect::SavePrefs => json!({"do": "save"}),
+            Effect::PickRomFolder => json!({"do": "pick", "kind": "roms"}),
+            Effect::PickEsDeFolder => json!({"do": "pick", "kind": "esde"}),
+            Effect::AddRomFolder => json!({"do": "pick", "kind": "more"}),
+            Effect::Backup => json!({"do": "backup"}),
+            Effect::Restore => json!({"do": "restore"}),
+            Effect::GoBack { undo } => json!({"do": "go_back", "undo": undo}),
+            Effect::Rescan => json!({"do": "scan"}),
+            Effect::ChooseHomeApp => json!({"do": "home"}),
+            Effect::Level { stream, level } => {
+                json!({"do": "level", "stream": stream, "level": level})
+            }
+            Effect::Allow(access) => {
+                let what = match access {
+                    Access::Notices => "notices",
+                    Access::Ayn => "ayn",
+                    Access::Keys => "keys",
+                    Access::Change => "change",
+                    Access::Below => "below",
+                };
+                json!({"do": "allow", "what": what})
+            }
+            Effect::Device => json!({"do": "device"}),
+            Effect::SameLight(on) => json!({"do": "same_light", "on": on}),
+            Effect::Light(level) => json!({"do": "light", "level": level}),
+            Effect::Timeout(seconds) => json!({"do": "timeout", "seconds": seconds}),
+            Effect::Tone(shape) => {
+                let (edges, gains) = shape.iter().flat_map(|shape| &shape.bands).copied().unzip::<f32, f32, Vec<_>, Vec<_>>();
+                let gain = shape.map_or(0.0, |shape| shape.gain);
+                json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain})
+            }
+            Effect::Widgets(place) => json!({"do": "widgets", "place": place}),
+            Effect::WidgetOffers => json!({"do": "widget_offers"}),
+            Effect::AddWidget(key) => json!({"do": "add_widget", "key": key}),
+            Effect::RemoveWidget(at) => json!({"do": "remove_widget", "at": at}),
+            Effect::PickFit => json!({"do": "fit"}),
+            Effect::Report => json!({"do": "report"}),
+            Effect::System(system) => {
+                let what = match system {
+                    System::Wifi => "wifi",
+                    System::Bluetooth => "bluetooth",
+                    System::Screenshot => "screenshot",
+                    System::Recents => "recents",
+                    System::Sleep => "sleep",
+                };
+                json!({"do": "system", "what": what})
+            }
+            Effect::AppInfo(package) => json!({"do": "about", "package": package}),
+            Effect::Uninstall(package) => json!({"do": "uninstall", "package": package}),
+            Effect::Notice { key, open } => json!({"do": "notice", "key": key, "open": open}),
+            Effect::Music { tune, seek, polite } => {
+                let quiet = tune.is_none();
+                lock(&core.player).set(tune, seek);
+                json!({"do": "music", "on": !quiet, "polite": polite})
+            }
+            Effect::SaveAccount => json!({"do": "account"}),
+            Effect::SaveSteam => json!({"do": "steam"}),
+            Effect::Ask { round, part, url } => {
+                json!({"do": "ask", "round": round, "part": part, "url": url.0})
+            }
+            Effect::Fetch { id, url, key, reading, file } => json!({
+                "do": "fetch", "id": id, "url": url, "key": key.map_or(String::new(), |key| key.0),
+                "reading": reading.number(), "file": file.unwrap_or_default(),
+            }),
+            Effect::SaveFinds => json!({"do": "finds"}),
+            Effect::SaveGridKey => json!({"do": "gridkey"}),
+            Effect::DropArt(files) => {
+                core.files.drop_art(&files);
+                json!({"do": ""})
+            }
+            Effect::Paste => json!({"do": "paste"}),
+            Effect::OpenManual(uri) => json!({"do": "manual", "uri": uri}),
+        })
+        .collect();
+        java(&mut env, &json!(list).to_string())
+    })
+}

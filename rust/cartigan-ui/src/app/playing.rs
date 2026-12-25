@@ -1,0 +1,443 @@
+//! From the insert to the eject: starting, pausing and resuming a game.
+
+use cartigan_core::systems;
+
+use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
+use crate::audio::Sound;
+use crate::media::needs_both_screens;
+use crate::prefs::{Progress, Ritual, Session};
+use crate::tween::Tween;
+
+/// An emulator and its core, each by itself.
+fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
+    let Some(choice) = choice else { return (None, None) };
+    let (package, core) = systems::split(&choice);
+    (Some(package.to_owned()), core.map(str::to_owned))
+}
+
+/// How long a game takes to go from the upper screen into the slot at the hinge.
+pub(crate) const RITUAL_FULL: f32 = 1.1;
+/// Where the quick insert joins the full one: the game faces the player.
+pub(crate) const RITUAL_INSERT: f32 = 0.4;
+pub(super) const RITUAL_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::PowerOn)];
+/// How long the game takes to come out of the slot.
+pub(crate) const EJECT: f64 = 0.6;
+/// Seconds that a card may take to answer before the game goes back in its case.
+const PATIENCE: f64 = 10.0;
+/// Seconds in which a second press swaps the inserted game for another one.
+const SWAP: f64 = 6.0;
+
+impl App {
+    pub(crate) fn play(&mut self, now: f64) {
+        let Some(game) = self.game().cloned() else { return self.sound(Sound::Edge) };
+        if let Some(inserted) = self.session_game() {
+            let same = self.games[inserted].id == game.id;
+            let other_disc = same && !self.fresh() && self.disc_in() != self.disc_of(&game.id);
+            if same && !other_disc {
+                return self.resume(now);
+            }
+            // The inserted game may hold unsaved progress, so it only leaves on a second press.
+            let sure = self.swaps_to(&game.id, now);
+            self.swap = None;
+            if !sure {
+                self.arm_swap(game.id, now);
+                let name = match self.disc_in().filter(|_| other_disc) {
+                    Some(disc) => format!("Disc {}", disc.number),
+                    None => self.names[inserted].clone(),
+                };
+                self.say(format!("{name} is still inserted. Play again to swap it."), now);
+                self.tray.asked = name;
+                return self.sound(Sound::Edge);
+            }
+        }
+        if !self.apps_ready {
+            self.say("Still looking for your emulators. Try again in a moment.", now);
+            return self.sound(Sound::Edge);
+        }
+        self.ritual_quick = self.prefs.ritual == Ritual::Quick;
+        let skipped = match self.prefs.ritual {
+            _ if self.prefs.reduced_motion => RITUAL_FULL,
+            Ritual::Off => RITUAL_FULL,
+            Ritual::Quick => RITUAL_INSERT,
+            Ritual::Full => 0.0,
+        };
+        self.view = View::Ritual { start: now - f64::from(skipped) };
+        self.ritual_sound = RITUAL_SOUNDS.iter().take_while(|(at, _)| *at < skipped).count();
+        self.sound(Sound::Select);
+        self.launch += 1;
+        let player = self.player_of(&game);
+        self.pending = Some(Pending {
+            launch: self.launch,
+            id: game.id.clone(),
+            player: player.clone(),
+            checked: false,
+            until: now + PATIENCE,
+            due: skipped >= RITUAL_FULL,
+        });
+        let uri = self.hand_over(&game, player.as_deref());
+        let (launch, system) = (self.launch, game.system);
+        let player = player.map(|choice| systems::split(&choice).0.to_owned());
+        self.effects.push(Effect::Check { launch, uri, system, player });
+        self.animate(now, f64::from(RITUAL_FULL - skipped) + 0.05);
+    }
+
+    /// Whether one more press puts this game in, although another one is there.
+    pub(crate) fn swaps_to(&self, id: &str, now: f64) -> bool {
+        self.swap.as_ref().is_some_and(|(other, until)| other == id && now < *until)
+    }
+
+    pub(crate) fn arm_swap(&mut self, id: String, now: f64) {
+        self.swap = Some((id, now + SWAP));
+        self.animate(now, 0.05);
+    }
+
+    /// Ends the ritual. The game starts now, or as soon as it has been checked.
+    pub(super) fn finish_ritual(&mut self, now: f64) {
+        let Some(pending) = &mut self.pending else { return };
+        pending.due = true;
+        self.ritual_sound = RITUAL_SOUNDS.len();
+        if pending.checked {
+            self.start(now);
+        } else {
+            self.view = View::Ritual { start: now - f64::from(RITUAL_FULL) };
+            self.animate(now, 0.05);
+        }
+    }
+
+    pub(super) fn cancel_ritual(&mut self, now: f64) {
+        self.pending = None;
+        self.put_back(now);
+        self.changed = f64::MIN;
+    }
+
+    /// Shows the page that the current game came from, or its neighbor if the game left that page.
+    pub(super) fn put_back(&mut self, now: f64) {
+        self.close_panel(now);
+        self.view = self.page();
+        let id = self.game().map(|game| game.id.clone());
+        let place = self.selected;
+        self.apply_filter(id.as_deref(), now);
+        if self.game().map(|game| &game.id) != id.as_ref() {
+            self.selected = place.min(self.shown.len().saturating_sub(1));
+            self.follow_selection(now, true);
+            self.show(now);
+        }
+    }
+
+    /// The platform looked for the game's file and its emulator.
+    pub fn checked(&mut self, launch: u32, problem: Option<&str>, now: f64) {
+        let Some(pending) = self.pending.as_mut().filter(|p| p.launch == launch) else { return };
+        if let Some(problem) = problem {
+            return self.launch_failed(launch, problem, now);
+        }
+        pending.checked = true;
+        if pending.due {
+            self.start(now);
+        }
+    }
+
+    pub(super) fn start(&mut self, now: f64) {
+        let Some(pending) = self.pending.take() else { return };
+        let Some(game) = self.games.iter().find(|game| game.id == pending.id).cloned() else {
+            return self.cancel_ritual(now);
+        };
+        self.prefs.recent.retain(|id| *id != game.id);
+        self.prefs.recent.insert(0, game.id.clone());
+        self.prefs.recent.truncate(30);
+        if self.prefs.progress.get(&game.id) == Some(&Progress::Someday) {
+            // Someday is today.
+            self.prefs.progress.insert(game.id.clone(), Progress::Playing);
+        }
+        self.rebuild_filters();
+        let session = Session {
+            id: game.id.clone(),
+            since: Some(now),
+            played: 0.0,
+            player: pending.player.clone(),
+            disc: self.disc_of(&game.id).map(|disc| disc.id.clone()),
+            boot: self.boot,
+        };
+        self.start_meter();
+        self.replaced = self.prefs.session.replace(session);
+        self.resuming = false;
+        self.begun = false;
+        self.show_playing(now);
+        let uri = self.hand_over(&game, pending.player.as_deref());
+        let (player, core) = apart(pending.player);
+        self.effects.push(Effect::Launch {
+            launch: pending.launch,
+            player,
+            core,
+            both_screens: needs_both_screens(&game.system),
+            uri,
+            system: game.system,
+            resume: false,
+        });
+    }
+
+    fn show_playing(&mut self, now: f64) {
+        self.save();
+        self.panel = Panel::Closed;
+        // The game needs the memory more than the pictures of the upper screen do.
+        self.art.drop_large();
+        self.view = View::Playing;
+        self.play_selected = 0;
+        self.last_input = now;
+        self.hold = None;
+        self.animate(now, 0.3);
+    }
+
+    /// The game that is in the console.
+    pub(crate) fn session_game(&self) -> Option<usize> {
+        let session = self.prefs.session.as_ref()?;
+        self.games.iter().position(|game| game.id == session.id)
+    }
+
+    /// How long the game in the console has been played since it went in.
+    pub(crate) fn session_seconds(&self, now: f64) -> f64 {
+        self.prefs.session.as_ref().map_or(0.0, |session| {
+            session.played + session.since.map_or(0.0, |since| (now - since).max(0.0))
+        })
+    }
+
+    /// Adds the time since the game started or resumed to its total.
+    pub(crate) fn stop_clock(&mut self, now: f64) {
+        let Some(session) = &mut self.prefs.session else { return };
+        // The clock restarts with the device, so an older start can lie in the future.
+        let seconds = session.since.take().map_or(0.0, |since| (now - since).max(0.0));
+        let before = session.played;
+        session.played += seconds;
+        let whole = session.played as u64 - before as u64;
+        *self.prefs.play_seconds.entry(session.id.clone()).or_default() += whole;
+        let id = session.id.clone();
+        self.stop_meter(&id, seconds);
+        self.prefs.note_play(&id, whole, self.status.day, self.status.minute);
+        self.save();
+    }
+
+    /// Home was pressed. A running game stays in the console. Otherwise this is the way back to
+    /// the first page.
+    pub fn home(&mut self, now: f64) {
+        self.away = false;
+        self.drop_strip();
+        // Another app may have had the speakers. It keeps them if it still plays.
+        self.music.on |= self.prefs.music_on;
+        self.wake(now);
+        self.close_panel(now);
+        self.dock = None;
+        self.withdraw(now);
+        self.hold = None;
+        self.eject = None;
+        if self.session_game().is_some() && self.view != View::Paused {
+            self.pause(now);
+            return;
+        }
+        // Only the first folder can close here, because home chooses it.
+        let open = self.inside && self.filter == 0;
+        self.inside = false;
+        self.query.clear();
+        self.rebuild_filters();
+        self.view = View::Tab(Tab::Home);
+        self.filter = 0;
+        self.app_selected = 0;
+        self.rail = Tween::still(0.0);
+        self.app_scroll = Tween::still(0.0);
+        self.apply_filter(None, now);
+        if open {}
+    }
+
+    pub(super) fn pause(&mut self, now: f64) {
+        self.close_panel(now);
+        self.last_input = now;
+        self.stop_clock(now);
+        self.view = View::Paused;
+        self.dock = None;
+        self.play_selected = 0;
+        self.hold = None;
+        self.eject = None;
+        self.show(now);
+        self.rise(now);
+    }
+
+    /// The game comes up from the slot instead of from where the last one stood.
+    fn rise(&mut self, now: f64) {
+        self.before = None;
+        self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
+        self.animate(now, 0.45);
+    }
+
+    /// The device restarted since the game in the console ran, so it will start from the beginning.
+    pub(crate) fn fresh(&self) -> bool {
+        self.prefs.session.as_ref().is_some_and(|session| session.boot != self.boot)
+    }
+
+    pub(crate) fn resume(&mut self, now: f64) {
+        let Some(game) = self.session_game().map(|index| self.games[index].clone()) else { return };
+        // After a restart nothing runs any more, so the game starts from the beginning, in the
+        // emulator that is chosen now.
+        let running = !self.fresh();
+        let player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
+        let player = player.filter(|_| running).or_else(|| self.player_of(&game));
+        let disc = if running { self.disc_in() } else { self.disc_of(&game.id) };
+        let disc = disc.map(|disc| disc.id.clone());
+        if let Some(session) = &mut self.prefs.session {
+            session.since = Some(now);
+            session.boot = self.boot;
+            session.player.clone_from(&player);
+            session.disc = disc;
+        }
+        self.start_meter();
+        self.launch += 1;
+        self.resuming = true;
+        self.begun = false;
+        self.show_playing(now);
+        self.sound(Sound::Select);
+        let uri = self.hand_over(&game, player.as_deref());
+        let (player, core) = apart(player);
+        self.effects.push(Effect::Launch {
+            launch: self.launch,
+            player,
+            core,
+            both_screens: needs_both_screens(&game.system),
+            uri,
+            system: game.system,
+            resume: running,
+        });
+    }
+
+    /// Whether the player still wants this attempt. Asked right before the emulator opens.
+    pub fn wanted(&self, launch: u32) -> bool {
+        launch == self.launch && self.view == View::Playing
+    }
+
+    /// The emulator took the game.
+    pub fn started(&mut self, launch: u32) {
+        if launch == self.launch {
+            let id = self.prefs.session.as_ref().map(|session| session.id.clone());
+            if let Some(id) = id.filter(|_| !self.begun && !self.resuming) {
+                *self.prefs.starts.entry(id).or_default() += 1;
+                self.save();
+            }
+            self.begun = true;
+            self.replaced = None;
+        }
+    }
+
+    /// Takes back an attempt that never reached the emulator.
+    pub(super) fn withdraw(&mut self, now: f64) {
+        self.pending = None;
+        if matches!(self.view, View::Ritual { .. }) {
+            self.view = self.page();
+            self.show(now);
+        }
+        if self.view != View::Playing || self.begun {
+            return;
+        }
+        self.effects.retain(|effect| !matches!(effect, Effect::Launch { .. }));
+        if !self.resuming {
+            self.prefs.session = self.replaced.take();
+            self.save();
+            self.view = self.page();
+            self.show(now);
+        }
+    }
+
+    pub(super) fn start_eject(&mut self, now: f64) {
+        self.hold = None;
+        self.sound(Sound::Eject);
+        self.haptic(0.6);
+        if self.prefs.reduced_motion {
+            self.put_away(now);
+        } else if self.eject.is_none() {
+            self.eject = Some(now);
+            self.animate(now, EJECT);
+        }
+    }
+
+    /// Takes the game out of the console and goes back to the collection.
+    pub(super) fn put_away(&mut self, now: f64) {
+        self.stop_clock(now);
+        self.close_panel(now);
+        self.last_input = now;
+        self.eject = None;
+        self.view = self.page();
+        if let Some(session) = self.prefs.session.take() {
+            self.save();
+            self.rebuild_filters();
+            self.apply_filter(Some(&session.id), now);
+        }
+        self.show(now);
+    }
+
+    /// The platform couldn't start the game. A game that was in the console before stays there.
+    pub fn launch_failed(&mut self, launch: u32, reason: &str, now: f64) {
+        if launch != self.launch {
+            return;
+        }
+        if self.pending.is_some() {
+            self.cancel_ritual(now);
+        } else if self.resuming && self.prefs.session.is_some() {
+            self.pause(now);
+        } else {
+            self.prefs.session = self.replaced.take();
+            self.save();
+            self.cancel_ritual(now);
+        }
+        self.say(reason, now);
+        self.sound(Sound::Edge);
+    }
+
+    pub(crate) fn play_tools(&self) -> Vec<PlayTool> {
+        let paused = self.view == View::Paused;
+        let mut tools =
+            if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Volume] };
+        if paused && self.prefs.recent.len() > 1 {
+            tools.push(PlayTool::Swap);
+        }
+        if self.subject().is_some_and(|index| self.games[index].manual.is_some()) {
+            tools.push(PlayTool::Manual);
+        }
+        tools.push(PlayTool::Notes);
+        if !paused {
+            tools.push(PlayTool::Beside);
+            tools.push(PlayTool::Dim);
+        }
+        tools.push(PlayTool::Eject);
+        tools
+    }
+
+    pub(super) fn use_play_tool(&mut self, tool: PlayTool, now: f64) {
+        match tool {
+            PlayTool::Volume => self.open_mixer(now),
+            PlayTool::Beside => self.open_beside(now),
+            PlayTool::Dim => {
+                self.last_input = now - self.dim_after();
+                self.animate(now, 0.02);
+            }
+            PlayTool::Manual => self.open_manual(),
+            PlayTool::Notes => self.open_notes(now),
+            PlayTool::Resume => self.resume(now),
+            PlayTool::Swap => self.open_tray(now),
+            PlayTool::Browse => {
+                self.view = self.page();
+                if self.inside {
+                    self.follow_selection(now, true);
+                } else {
+                    self.follow_folder(now, true);
+                }
+                self.show(now);
+                self.sound(Sound::Back);
+            }
+            PlayTool::Eject => {
+                if self.view == View::Playing {
+                    self.effects.push(Effect::ComeForward);
+                    self.stop_clock(now);
+                    self.view = View::Paused;
+                    self.show(now);
+                    self.rise(now);
+                }
+                self.start_eject(now);
+            }
+        }
+    }
+}
