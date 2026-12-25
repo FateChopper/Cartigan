@@ -3,15 +3,18 @@
 use std::sync::Arc;
 
 use crate::app::{
-    App, Filter, LibraryState, Menu, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen, Tab,
-    Tool, View, duration,
+    App, Filter, LibraryState, Menu, Naming, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen,
+    Tab, Tool, View, duration,
 };
 use crate::art::{Image, Source};
 use crate::geometry::Rect;
 use crate::home;
 use crate::layout::{self, DONE, ERASE, base, unit};
+use crate::music::TRACKS;
 use crate::paint::{Align, Painter};
 use crate::prefs::Ritual;
+use crate::rooms;
+use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
@@ -182,12 +185,23 @@ fn game_caption(
 ) {
     let name = app.names[index].clone();
     let system = app.games[index].system.clone();
+    piece_caption(p, t, u, (alpha, dx, dy), &name, &system);
+}
+
+fn piece_caption(
+    p: &mut Painter,
+    t: &Theme,
+    u: f32,
+    (alpha, dx, dy): (f32, f32, f32),
+    name: &str,
+    line: &str,
+) {
     let (_, top) = stage::corner(p, u);
     let px = 28.96 * u;
-    let name = p.fonts.fit(px.round(), &name, p.size.0 - 90.0 * u);
+    let name = p.fonts.fit(px.round(), name, p.size.0 - 90.0 * u);
     let x = p.size.0 / 2.0 + dx * u;
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
-    dashed(p, t, u, x, (top + 372.0 + dy) * u, alpha, &system);
+    dashed(p, t, u, x, (top + 372.0 + dy) * u, alpha, line);
 }
 
 /// A smaller line between two dashes.
@@ -268,6 +282,12 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     match app.piece {
         Piece::Folder(index) => folder_caption(app, p, &t, u, index, scene.caption),
         Piece::Game(index) => game_caption(app, p, &t, u, index, scene.caption),
+        Piece::Avatar => piece_caption(p, &t, u, scene.caption, "Avatar studio", "Live preview"),
+        Piece::Record(track) => {
+            let state = if app.hears_music() { "Now playing" } else { "Stopped" };
+            let line = format!("{state} · {:02} / {}", track + 1, TRACKS.len());
+            piece_caption(p, &t, u, scene.caption, TRACKS[track], &line);
+        }
         Piece::Nothing => {
             let (name, text) = if app.library == LibraryState::Scanning {
                 ("Looking for games", "This can take a minute for a large library.")
@@ -355,6 +375,17 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         Panel::Menu(menu) => Some(menu),
         _ => None,
     };
+    if rooms::is_room(app.panel) {
+        if app.panel != Panel::Music && app.panel != Panel::FolderMusic {
+            // The page that opened it stays behind it.
+            app.wallpaper(p, Screen::Lower, now);
+            home::folders(app, p, &t, c, now);
+            home::dock(app, p, &t, c, now);
+        }
+        p.foreground();
+        sheets::draw(app, p, &t, now);
+        return toast(app, p, &t, c);
+    }
     match app.lower_page() {
         View::Playing if app.panel == Panel::Closed || app.dim(now) >= 1.0 => {
             p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
@@ -411,6 +442,12 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
             stage::slot(p, c, t, app.prefs.swap_screens);
         }
     }
+    toast(app, p, &t, c);
+}
+
+/// A short message near the bottom.
+fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32) {
+    let (w, h) = p.size;
     if let Some(text) = app.toast().map(str::to_owned) {
         let px = 12.4 * c;
         let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
@@ -644,7 +681,11 @@ fn setup(app: &App, p: &mut Painter, t: &Theme, u: f32) {
 /// A page over the lower screen, with its buttons below it.
 fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let area = layout::panel_area(app);
-    let Some(name) = app.subject().map(|index| app.names[index].clone()) else { return };
+    let name = app.subject().map(|index| app.names[index].clone());
+    if name.is_none() && app.panel != Panel::Name {
+        return;
+    }
+    let name = name.unwrap_or_default();
     p.fill(area, 0.0, t.panel);
     let left = 24.0 * u;
     let title = |p: &mut Painter, text: &str| {
@@ -653,7 +694,13 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         p.text(27.0 * u, left + 38.0 * u, 42.0 * u, Left, t.ink, &text);
     };
     match app.panel {
-        Panel::Closed | Panel::Menu(_) => {}
+        Panel::Closed
+        | Panel::Menu(_)
+        | Panel::Passport
+        | Panel::Music
+        | Panel::Studio
+        | Panel::Covers
+        | Panel::FolderMusic => {}
         Panel::Manual { page, count } => {
             p.fill(area, 0.0, Color::hex(0x101114));
             if let Some(image) = page_image(app, page) {
@@ -747,11 +794,25 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             p.unclip(before);
         }
         Panel::Name => {
-            title(p, "Name the new shelf");
+            let (heading, hint, done) = match app.naming {
+                Naming::Shelf => ("Name the new shelf", "For example Couch games", "Save"),
+                Naming::Folder => ("Rename the folder", "Leave empty for the usual name", "Save"),
+                Naming::Nickname => ("Nickname", "Player", "Save"),
+                Naming::Color => ("Custom color", "Such as 359ACC", "Save"),
+                Naming::User => ("RetroAchievements name", "Your username there", "Next"),
+                Naming::Key => ("Web API key", "From your settings on the website", "Sign in"),
+            };
+            title(p, heading);
             let field = Rect::new(20.0 * u, 70.0 * u, area.w - 40.0 * u, 60.0 * u);
-            let hint = "For example Couch games";
             text_field(p, t, u, field, &app.draft, hint);
-            keyboard(app, p, t, u, "Save", true);
+            let note = match app.naming {
+                Naming::User => "Only retroachievements.org is asked, and only for this account.",
+                Naming::Key => "It stays on this device and is never part of a backup.",
+                _ => "",
+            };
+            let line = Rect::new(24.0 * u, 134.0 * u, area.w - 48.0 * u, 22.0 * u);
+            p.text_fit(16.0 * u, line, Left, t.muted, note);
+            keyboard(app, p, t, u, done, true);
         }
     }
     for (index, label) in app.bar().iter().enumerate() {
@@ -774,6 +835,7 @@ fn text_field(p: &mut Painter, t: &Theme, u: f32, field: Rect, text: &str, hint:
 
 /// The on-screen keyboard. `done` names its last key, which stands out if `finishes` is set.
 fn keyboard(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes: bool) {
+    let exact = app.panel == Panel::Name && matches!(app.naming, Naming::User | Naming::Key);
     for (row, keys) in layout::keys(app).iter().enumerate() {
         for (column, key) in keys.chars().enumerate() {
             let rect = layout::key(app, row, column);
@@ -787,6 +849,8 @@ fn keyboard(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
                 ' ' => "Space".to_owned(),
                 ERASE => "Delete".to_owned(),
                 DONE => done.to_owned(),
+                // An account name or key has to be exact, so the keys show what they type.
+                key if exact && !app.capitals => key.to_string(),
                 key => key.to_uppercase().to_string(),
             };
             let size = if row == 4 { 18.0 } else { 22.0 };

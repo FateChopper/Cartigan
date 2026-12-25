@@ -3,8 +3,9 @@
 use cartigan_core::game::Game;
 use cartigan_ui::app::{LibraryState, Panel, Tab, View};
 use cartigan_ui::audio::{Sound, render};
-use cartigan_ui::prefs::{Motion, Prefs, Ritual, Session};
+use cartigan_ui::prefs::{Arrange, Motion, Prefs, Ritual, Session};
 use cartigan_ui::text::Fonts;
+use cartigan_ui::trophies::Account;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 
 const SYSTEMS: [&str; 6] = ["SNES", "PS1", "3DS", "GBA", "Switch", "NES"];
@@ -430,7 +431,7 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -840,8 +841,9 @@ fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
     // The second folder moves behind the third.
     press(&mut app, Button::Right, 1.0);
     press(&mut app, Button::X, 2.0);
-    press(&mut app, Button::Down, 2.1);
-    press(&mut app, Button::Down, 2.2);
+    for _ in 0..7 {
+        press(&mut app, Button::Down, 2.1);
+    }
     press(&mut app, Button::A, 2.3);
     press(&mut app, Button::B, 2.4);
     app.home(3.0);
@@ -851,4 +853,209 @@ fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
     app.home(6.0);
     press(&mut app, Button::Right, 7.0);
     assert_eq!(app.shown_count(), 1, "favorites come right after all games");
+}
+
+/// Goes down to the bar of the first page and presses a button there.
+fn dock(app: &mut App, place: usize, now: f64) {
+    for _ in 0..12 {
+        press(app, Button::Down, now);
+    }
+    for _ in 0..12 {
+        press(app, Button::Left, now);
+    }
+    for _ in 0..place {
+        press(app, Button::Right, now);
+    }
+    press(app, Button::A, now);
+}
+
+/// Whether music plays after everything that the interface asked for, or `None` without news.
+fn music(app: &mut App) -> Option<bool> {
+    let effects = app.take_effects();
+    let mut asked = effects.into_iter().filter_map(|effect| match effect {
+        Effect::Music { tune, .. } => Some(tune.is_some()),
+        _ => None,
+    });
+    asked.next_back()
+}
+
+#[test]
+fn music_starts_only_in_the_music_room_and_leaves_the_speakers_to_games() {
+    let mut app = home(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
+    let mut now = run(&mut app, 0.0, 2.0);
+    press(&mut app, Button::A, now);
+    press(&mut app, Button::B, now + 1.0);
+    now = run(&mut app, now, 3.0);
+    assert_ne!(music(&mut app), Some(true), "nothing plays unasked");
+
+    dock(&mut app, 3, now);
+    assert_eq!(app.panel(), Panel::Music);
+    assert_ne!(music(&mut app), Some(true));
+    press(&mut app, Button::A, now + 1.0);
+    assert_eq!(music(&mut app), Some(true));
+    press(&mut app, Button::B, now + 2.0);
+    assert_eq!((app.panel(), music(&mut app)), (Panel::Closed, None), "it goes on outside");
+
+    app.behind();
+    assert_eq!(music(&mut app), Some(false), "another app has the screens");
+    app.returned(now + 4.0);
+    app.tick(now + 4.0);
+    assert_eq!(music(&mut app), Some(true));
+    app.music_lost(now + 4.5);
+    assert_eq!(music(&mut app), Some(false), "another app plays from now on");
+    app.tick(now + 4.6);
+    assert_eq!(music(&mut app), None);
+    dock(&mut app, 3, now + 4.7);
+    press(&mut app, Button::A, now + 4.8);
+    press(&mut app, Button::B, now + 4.9);
+    assert_eq!(music(&mut app), Some(true));
+    app.sleep(true, now + 5.0);
+    assert_eq!(music(&mut app), Some(false));
+    app.sleep(false, now + 6.0);
+    assert_eq!(music(&mut app), Some(true));
+
+    for _ in 0..12 {
+        press(&mut app, Button::Up, now + 7.0);
+    }
+    press(&mut app, Button::A, now + 7.0);
+    press(&mut app, Button::A, now + 8.0);
+    app.tick(now + 8.0);
+    assert_eq!(music(&mut app), Some(false), "a game starts");
+}
+
+#[test]
+fn the_avatar_and_the_name_are_kept() {
+    let mut app = home(Prefs::default(), 20);
+    dock(&mut app, 2, 1.0);
+    assert_eq!(app.panel(), Panel::Passport);
+    press(&mut app, Button::Down, 2.0);
+    press(&mut app, Button::Right, 2.1);
+    press(&mut app, Button::Right, 2.2);
+    press(&mut app, Button::Left, 2.3);
+    assert_eq!(app.prefs.portrait, [1, 0, 0, 0, 0, 0]);
+    press(&mut app, Button::Up, 3.0);
+    press(&mut app, Button::A, 3.1);
+    assert_eq!(app.panel(), Panel::Name);
+    app.paste("Moss", 3.2);
+    press(&mut app, Button::Start, 3.3);
+    assert_eq!((app.prefs.nickname.as_str(), app.panel()), ("Moss", Panel::Passport));
+    let kept = App::read_backup(&app.backup()).unwrap();
+    assert_eq!((kept.nickname.as_str(), kept.portrait), ("Moss", [1, 0, 0, 0, 0, 0]));
+}
+
+#[test]
+fn every_layout_keeps_the_selected_game() {
+    let mut app = app(Prefs::default(), 200);
+    let mut seen = Vec::new();
+    for step in 0..5 {
+        let now = 70.0 + f64::from(step);
+        for _ in 0..7 {
+            press(&mut app, Button::Down, now);
+            press(&mut app, Button::Right, now);
+        }
+        let own = app.game_name().to_owned();
+        press(&mut app, Button::R3, now + 0.1);
+        assert_eq!(app.game_name(), own);
+        app.set_games((0..200).map(game).collect(), now + 0.2);
+        assert_eq!(app.game_name(), own);
+        seen.push(app.prefs.folder_views.values().next().copied().unwrap_or_default());
+    }
+    use Arrange::{Categories, Grid, List, Physical, Shelf};
+    assert_eq!(seen, [Shelf, List, Categories, Physical, Grid]);
+}
+
+/// The parts of RetroAchievements that were asked for.
+fn asked(app: &mut App) -> Vec<(u32, usize, String)> {
+    let found = app.take_effects().into_iter().filter_map(|effect| match effect {
+        Effect::Ask { round, part, url } => Some((round, part, url.0)),
+        _ => None,
+    });
+    found.collect()
+}
+
+#[test]
+fn retroachievements_hears_nothing_before_an_account_and_after_it() {
+    let mut app = home(Prefs::default(), 20);
+    dock(&mut app, 5, 1.0);
+    run(&mut app, 1.0, 1.0);
+    assert!(asked(&mut app).is_empty());
+
+    press(&mut app, Button::A, 3.0);
+    app.paste("moss", 3.1);
+    press(&mut app, Button::Start, 3.2);
+    assert!(asked(&mut app).is_empty(), "a name alone is no account");
+    app.paste(" k&y ", 3.3);
+    press(&mut app, Button::Start, 3.4);
+    let first = asked(&mut app);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].2.starts_with("https://retroachievements.org/API/"));
+    assert!(first[0].2.ends_with("u=moss&y=k%26y"));
+
+    // Neither the backup nor the choices know the key.
+    assert!(!app.backup().contains("k&y") && !app.backup().contains("moss"));
+    let account = app.account.clone().unwrap();
+    assert!(!format!("{account:?}").contains("moss"));
+
+    app.answered(first[0].0, 0, 401, "", 4.0);
+    assert!(asked(&mut app).is_empty(), "a refused key is not tried again");
+    for _ in 0..12 {
+        press(&mut app, Button::Down, 5.0);
+    }
+    press(&mut app, Button::A, 5.1);
+    press(&mut app, Button::A, 5.2);
+    assert_eq!(app.account, None);
+    app.answered(first[0].0, 0, 200, r#"{"User":"moss","TotalPoints":1}"#, 6.0);
+    assert!(asked(&mut app).is_empty(), "a late answer changes nothing");
+}
+
+#[test]
+fn a_kept_account_connects_only_when_its_page_opens() {
+    let mut app = home(Prefs::default(), 20);
+    app.account = Some(Account { user: "moss".into(), key: "key".into() });
+    let now = run(&mut app, 0.0, 3.0);
+    press(&mut app, Button::A, now);
+    press(&mut app, Button::B, now + 1.0);
+    assert!(asked(&mut app).is_empty());
+    dock(&mut app, 5, now + 2.0);
+    assert_eq!(asked(&mut app).len(), 1);
+}
+
+#[test]
+fn the_folder_studio_changes_nothing_until_it_is_saved() {
+    let mut app = home(Prefs::default(), 20);
+    let paint = |app: &mut App, now: f64| {
+        press(app, Button::X, now);
+        press(app, Button::Down, now + 0.1);
+        press(app, Button::A, now + 0.2);
+        assert_eq!(app.panel(), Panel::Studio);
+        press(app, Button::Right, now + 0.3);
+        press(app, Button::A, now + 0.4);
+        assert_eq!(app.prefs.folder_tints.len(), 1);
+    };
+    paint(&mut app, 1.0);
+    app.home(2.0);
+    assert!(app.prefs.folder_tints.is_empty());
+    paint(&mut app, 3.0);
+    press(&mut app, Button::B, 4.0);
+    assert!(app.prefs.folder_tints.is_empty());
+    paint(&mut app, 5.0);
+    for _ in 0..5 {
+        press(&mut app, Button::Down, 6.0);
+    }
+    press(&mut app, Button::A, 6.1);
+    app.home(7.0);
+    assert_eq!((app.panel(), app.prefs.folder_tints.len()), (Panel::Closed, 1));
+}
+
+#[test]
+fn a_lost_answer_never_blocks_the_next_question() {
+    let mut app = home(Prefs::default(), 20);
+    app.account = Some(Account { user: "moss".into(), key: "key".into() });
+    dock(&mut app, 5, 1.0);
+    let old = asked(&mut app);
+    // The first of the rows looks again.
+    press(&mut app, Button::A, 2.0);
+    let new = asked(&mut app);
+    assert_eq!((old.len(), new.len()), (1, 1));
+    assert_ne!(old[0].0, new[0].0);
 }

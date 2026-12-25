@@ -13,9 +13,10 @@ module.exports = B => {
   };
   // The lower screen's pictures come first, so that each screen only loads its own pages.
   const {tile, ...upper} = B.models;
-  for (const p of B.pictures) p.item = place(p);
+  for (const p of B.pictures) if (!p.upper) p.item = place(p);
   for (const q of tile.planes) if (q.picture) q.item = place(q.picture);
   const small = items.length;
+  for (const p of B.pictures) if (p.upper) p.item = place(p);
   for (const m of Object.values(upper)) {
     for (const q of m.planes) {
       if (q.picture) q.item = place(q.picture);
@@ -26,16 +27,19 @@ module.exports = B => {
   const order = items.map((_, i) => i).sort((a, b) => (a >= small) - (b >= small) || items[b].h - items[a].h || items[b].w - items[a].w);
   const pages = [];
   let first = 0;
+  // Sprites only show the first page, so everything flat on the lower screen has to fit on it.
+  const TALL = 2 * PAGE;
   for (const i of order) {
     if (i >= small && !first) first = pages.length;
+    const limit = i >= small ? PAGE : TALL;
     const p = items[i], w = p.w + 2 * PAD, h = p.h + 2 * PAD;
     let at = null;
     for (const page of pages.slice(i >= small ? first : 0)) {
       let shelf = page.shelves.find(s => s.h >= h && s.h <= h * 1.35 + 8 && s.x + w <= PAGE);
-      if (!shelf && page.y + h <= PAGE) { shelf = {x: 0, y: page.y, h}; page.shelves.push(shelf); page.y += h; }
+      if (!shelf && page.y + h <= limit) { shelf = {x: 0, y: page.y, h}; page.shelves.push(shelf); page.y += h; }
       if (shelf) { at = {page, x: shelf.x, y: shelf.y}; shelf.x += w; break; }
     }
-    if (!at) { const page = {shelves: [{x: w, y: 0, h}], y: h, data: Buffer.alloc(PAGE * PAGE * 4)}; pages.push(page); at = {page, x: 0, y: 0}; }
+    if (!at) { const page = {shelves: [{x: w, y: 0, h}], y: h, data: Buffer.alloc(PAGE * limit * 4)}; pages.push(page); at = {page, x: 0, y: 0}; }
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const sx = Math.max(0, Math.min(p.w - 1, x - PAD)), sy = Math.max(0, Math.min(p.h - 1, y - PAD));
       at.page.data.writeUInt32LE(p.data.readUInt32LE((sy * p.w + sx) * 4), ((at.y + y) * PAGE + at.x + x) * 4);

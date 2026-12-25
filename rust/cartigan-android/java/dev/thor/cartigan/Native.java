@@ -3,7 +3,7 @@ package dev.thor.cartigan;
 /** Everything the Rust library offers. Any thread may call these unless noted. */
 final class Native {
     static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, A = 4, B = 5, X = 6, Y = 7,
-            L1 = 8, R1 = 9, L2 = 10, R2 = 11, START = 12, SELECT = 13;
+            L1 = 8, R1 = 9, L2 = 10, R2 = 11, START = 12, SELECT = 13, R3 = 14;
 
     static { System.loadLibrary("cartigan_android"); }
 
@@ -12,7 +12,8 @@ final class Native {
     /** Seconds on a clock that runs until the device restarts, also while it sleeps. */
     static double now() { return android.os.SystemClock.elapsedRealtimeNanos() / 1e9; }
 
-    static native void start(String root, int boot, double now);
+    /** `secrets` is a folder that Android never copies to another device. */
+    static native void start(String root, String secrets, int boot, double now);
 
     /** These three belong to the drawing thread of one screen: 0 is upper, 1 is lower. */
     static native String surfaceCreated(int screen);
@@ -43,6 +44,13 @@ final class Native {
     static native void restore(String backup, double now);
     static native void folders(String[] roms, String[] esDe);
     static native short[] sound(int index);
+    /** Fills both channels in turn. Returns whether anything still sounds. */
+    static native boolean music(short[] out);
+    /** Another app has the speakers for good. */
+    static native void musicLost(double now);
+    static native boolean saveAccount();
+    static native void answered(int round, int part, int status, String body, double now);
+    static native void paste(String text, double now);
     static native String path(String document);
     static native String nextPicture();
     static native void putPicture(String key, int width, int height, byte[] pixels);

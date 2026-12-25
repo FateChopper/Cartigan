@@ -2,271 +2,492 @@
 
 use crate::skin::{Label, Mould, Picture, Plane, Shape, Skin};
 
-pub const PAGES: [&[u8]; 5] = [
+pub const PAGES: [&[u8]; 6] = [
     include_bytes!("../skin/page0.png"),
     include_bytes!("../skin/page1.png"),
     include_bytes!("../skin/page2.png"),
     include_bytes!("../skin/page3.png"),
     include_bytes!("../skin/page4.png"),
+    include_bytes!("../skin/page5.png"),
 ];
 
 /// Pages before this one belong to both screens, the others to the upper one.
 pub const UPPER: usize = 1;
 
+pub const MEDAL_BEZEL: Skin = Skin {
+    picture: Picture { page: 1, uv: [882.0, 2.0, 1716.0, 851.0], mask: 0.0 },
+    at: [-28.5, -28.0, 278.0, 283.0],
+};
+pub const MEDAL_GLASS: Skin = Skin {
+    picture: Picture { page: 3, uv: [1114.0, 1390.0, 1681.0, 1957.0], mask: 0.0 },
+    at: [-0.8125, -0.3125, 189.0, 189.0],
+};
+pub const MEDAL_PIN: Skin = Skin {
+    picture: Picture { page: 1, uv: [1663.0, 1801.0, 1852.0, 1993.0], mask: 0.0 },
+    at: [-8.6406, -4.9844, 63.0, 64.0],
+};
+pub const STAR_SUN: Skin = Skin {
+    picture: Picture { page: 4, uv: [1092.0, 1621.0, 1200.0, 1735.0], mask: 0.0 },
+    at: [-3.4688, -3.8438, 36.0, 38.0],
+};
+pub const STAR_ICE: Skin = Skin {
+    picture: Picture { page: 4, uv: [2.0, 1769.0, 74.0, 1847.0], mask: 0.0 },
+    at: [-3.2344, -3.3281, 24.0, 26.0],
+};
+pub const STAR_SNOW: Skin = Skin {
+    picture: Picture { page: 4, uv: [206.0, 1621.0, 332.0, 1753.0], mask: 0.0 },
+    at: [-3.125, -3.375, 42.0, 44.0],
+};
+pub const STAR_LEMON: Skin = Skin {
+    picture: Picture { page: 4, uv: [78.0, 1769.0, 150.0, 1844.0], mask: 0.0 },
+    at: [-3.8438, -3.6719, 24.0, 25.0],
+};
+pub const PASS: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 2.0, 473.0, 833.0], mask: 0.0 },
+    at: [-6.3594, -4.1406, 157.0, 277.0],
+};
+pub const PASS_FACE: Skin = Skin {
+    picture: Picture { page: 0, uv: [680.0, 837.0, 1073.0, 1230.0], mask: 0.0 },
+    at: [-14.5938, -8.5469, 131.0, 131.0],
+};
+pub const FACE_HAIR0: Skin = Skin {
+    picture: Picture { page: 0, uv: [316.0, 1953.0, 633.0, 2146.0], mask: 0.0 },
+    at: [20.5, 12.75, 79.25, 48.25],
+};
+pub const FACE_HAIR1: Skin = Skin {
+    picture: Picture { page: 0, uv: [1007.0, 1953.0, 1311.0, 2137.0], mask: 0.0 },
+    at: [21.5, 14.0, 76.0, 46.0],
+};
+pub const FACE_HAIR2: Skin = Skin {
+    picture: Picture { page: 0, uv: [637.0, 1953.0, 1003.0, 2138.0], mask: 0.0 },
+    at: [14.0, 10.25, 91.5, 46.25],
+};
+pub const FACE_HAIR3: Skin = Skin {
+    picture: Picture { page: 0, uv: [1315.0, 1953.0, 1616.0, 2125.0], mask: 0.0 },
+    at: [22.25, 15.0, 75.25, 43.0],
+};
+pub const FACE_HAIR4: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 1953.0, 312.0, 2149.0], mask: 0.0 },
+    at: [21.25, 13.0, 77.5, 49.0],
+};
+pub const FACE_MOOD0: Skin = Skin {
+    picture: Picture { page: 0, uv: [158.0, 2767.0, 298.0, 2863.0], mask: 0.0 },
+    at: [42.5, 60.5, 35.0, 24.0],
+};
+pub const FACE_MOOD1: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 2767.0, 154.0, 2863.0], mask: 0.0 },
+    at: [42.5, 60.5, 38.0, 24.0],
+};
+pub const FACE_MOOD2: Skin = Skin {
+    picture: Picture { page: 0, uv: [788.0, 2619.0, 968.0, 2731.0], mask: 0.0 },
+    at: [37.5, 59.5, 45.0, 28.0],
+};
+pub const FACE_MOOD3: Skin = Skin {
+    picture: Picture { page: 0, uv: [513.0, 2767.0, 693.0, 2855.0], mask: 0.0 },
+    at: [37.5, 62.5, 45.0, 22.0],
+};
+pub const FACE_EXTRA0: Skin = Skin {
+    picture: Picture { page: 0, uv: [550.0, 1661.0, 954.0, 1947.0], mask: 0.0 },
+    at: [9.5, 11.0, 101.0, 71.5],
+};
+pub const FACE_EXTRA1: Skin = Skin {
+    picture: Picture { page: 0, uv: [972.0, 2619.0, 1208.0, 2727.0], mask: 0.0 },
+    at: [30.5, 51.5, 59.0, 27.0],
+};
+pub const FACE_EXTRA2: Skin = Skin {
+    picture: Picture { page: 0, uv: [662.0, 2619.0, 784.0, 2737.0], mask: 0.0 },
+    at: [71.75, 24.75, 30.5, 29.5],
+};
+pub const FACE_EXTRA3: Skin = Skin {
+    picture: Picture { page: 0, uv: [14.0, 3043.0, 246.0, 3067.0], mask: 0.0 },
+    at: [31.0, 73.0, 58.0, 6.0],
+};
+pub const FACE_BASE: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 837.0, 450.0, 1317.0], mask: 0.0 },
+    at: [0.0, 0.0, 112.0, 120.0],
+};
+pub const FACE_SKIN: Skin = Skin {
+    picture: Picture { page: 0, uv: [1362.0, 1321.0, 1722.0, 1637.0], mask: 0.0 },
+    at: [15.0, 19.0, 90.0, 79.0],
+};
+pub const FACE_BUNS: Skin = Skin {
+    picture: Picture { page: 0, uv: [298.0, 2619.0, 658.0, 2747.0], mask: 0.0 },
+    at: [15.0, 9.0, 90.0, 32.0],
+};
+pub const SLEEVE0: Skin = Skin {
+    picture: Picture { page: 2, uv: [594.0, 1432.0, 1197.0, 2035.0], mask: 0.0 },
+    at: [0.0, 0.0, 201.0, 201.0],
+};
+pub const SLEEVE_SIDE0: Skin = Skin {
+    picture: Picture { page: 1, uv: [1931.0, 1086.0, 1988.0, 1692.0], mask: 0.0 },
+    at: [-0.5, -0.375, 19.0, 202.0],
+};
+pub const RECORD_LABEL0: Skin = Skin {
+    picture: Picture { page: 4, uv: [2.0, 1365.0, 254.0, 1617.0], mask: 0.0 },
+    at: [-3.0781, -3.25, 84.0, 84.0],
+};
+pub const SLEEVE_SMALL0: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 1321.0, 380.0, 1657.0], mask: 0.0 },
+    at: [-0.0625, -6.0938, 126.0, 112.0],
+};
+pub const SLEEVE1: Skin = Skin {
+    picture: Picture { page: 2, uv: [1201.0, 1432.0, 1804.0, 2035.0], mask: 0.0 },
+    at: [0.0, 0.0, 201.0, 201.0],
+};
+pub const SLEEVE_SIDE1: Skin = Skin {
+    picture: Picture { page: 2, uv: [1931.0, 2.0, 1988.0, 608.0], mask: 0.0 },
+    at: [-0.5, -0.375, 19.0, 202.0],
+};
+pub const RECORD_LABEL1: Skin = Skin {
+    picture: Picture { page: 4, uv: [258.0, 1365.0, 510.0, 1617.0], mask: 0.0 },
+    at: [-3.0781, -3.25, 84.0, 84.0],
+};
+pub const SLEEVE_SMALL1: Skin = Skin {
+    picture: Picture { page: 0, uv: [384.0, 1321.0, 762.0, 1657.0], mask: 0.0 },
+    at: [-0.0625, -6.0938, 126.0, 112.0],
+};
+pub const SLEEVE2: Skin = Skin {
+    picture: Picture { page: 3, uv: [603.0, 717.0, 1206.0, 1320.0], mask: 0.0 },
+    at: [0.0, 0.0, 201.0, 201.0],
+};
+pub const SLEEVE_SIDE2: Skin = Skin {
+    picture: Picture { page: 2, uv: [1931.0, 717.0, 1988.0, 1323.0], mask: 0.0 },
+    at: [-0.5, -0.375, 19.0, 202.0],
+};
+pub const RECORD_LABEL2: Skin = Skin {
+    picture: Picture { page: 4, uv: [514.0, 1365.0, 766.0, 1617.0], mask: 0.0 },
+    at: [-3.0781, -3.25, 84.0, 84.0],
+};
+pub const SLEEVE_SMALL2: Skin = Skin {
+    picture: Picture { page: 0, uv: [766.0, 1321.0, 1144.0, 1657.0], mask: 0.0 },
+    at: [-0.0625, -6.0938, 126.0, 112.0],
+};
+pub const SLEEVE_EDGE: Skin = Skin {
+    picture: Picture { page: 4, uv: [273.0, 1851.0, 861.0, 1908.0], mask: 0.0 },
+    at: [-0.5, -0.6406, 196.0, 19.0],
+};
+pub const SLEEVE_BACK: Skin = Skin {
+    picture: Picture { page: 2, uv: [2.0, 1432.0, 590.0, 2038.0], mask: 0.0 },
+    at: [-0.5, -0.375, 196.0, 202.0],
+};
+pub const RECORD_RIM: Skin = Skin {
+    picture: Picture { page: 4, uv: [615.0, 1974.0, 672.0, 1998.0], mask: 0.0 },
+    at: [-0.6563, -0.8281, 19.0, 8.0],
+};
+pub const RECORD_SHINE: Skin = Skin {
+    picture: Picture { page: 3, uv: [1210.0, 717.0, 1792.0, 1299.0], mask: 0.0 },
+    at: [-0.2188, -0.3906, 194.0, 194.0],
+};
+pub const RECORD: Skin = Skin {
+    picture: Picture { page: 3, uv: [2.0, 1390.0, 584.0, 1972.0], mask: 0.0 },
+    at: [-0.2188, -0.3906, 194.0, 194.0],
+};
 pub const CARDS: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1364.0, 209.0, 1454.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [302.0, 2767.0, 509.0, 2857.0], mask: 0.0 },
     at: [-0.7344, -0.6406, 69.0, 30.0],
 };
 pub const FOLDER_BACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2.0, 224.0, 224.0], mask: 222.0 },
+    picture: Picture { page: 0, uv: [454.0, 837.0, 676.0, 1059.0], mask: 222.0 },
     at: [-4.8594, -8.9688, 74.0, 74.0],
 };
 pub const FOLDER_POCKET: Skin = Skin {
-    picture: Picture { page: 0, uv: [228.0, 2.0, 438.0, 170.0], mask: 168.0 },
+    picture: Picture { page: 0, uv: [1148.0, 1321.0, 1358.0, 1489.0], mask: 168.0 },
     at: [-4.7813, -2.375, 70.0, 56.0],
 };
 pub const DASH: Skin = Skin {
-    picture: Picture { page: 0, uv: [1058.0, 1458.0, 1607.0, 1524.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [618.0, 2955.0, 1167.0, 3021.0], mask: 0.0 },
     at: [-40.5625, -0.375, 183.0, 22.0],
 };
 pub const FOCUS_LIGHT: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 450.0, 272.0, 738.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1726.0, 1321.0, 1996.0, 1609.0], mask: 0.0 },
     at: [-12.9531, -24.9688, 90.0, 96.0],
 };
 pub const DOCK_PROFILE: Skin = Skin {
-    picture: Picture { page: 0, uv: [498.0, 742.0, 657.0, 901.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [166.0, 2153.0, 325.0, 2312.0], mask: 0.0 },
     at: [-2.0313, -2.25, 53.0, 53.0],
 };
 pub const DOCK_MUSIC: Skin = Skin {
-    picture: Picture { page: 0, uv: [661.0, 742.0, 820.0, 901.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [329.0, 2153.0, 488.0, 2312.0], mask: 0.0 },
     at: [-2.5156, -2.25, 53.0, 53.0],
 };
 pub const DOCK_BROWSER: Skin = Skin {
-    picture: Picture { page: 0, uv: [824.0, 742.0, 983.0, 901.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [492.0, 2153.0, 651.0, 2312.0], mask: 0.0 },
     at: [-2.0, -2.25, 53.0, 53.0],
 };
 pub const DOCK_TROPHIES: Skin = Skin {
-    picture: Picture { page: 0, uv: [987.0, 742.0, 1146.0, 901.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [655.0, 2153.0, 814.0, 2312.0], mask: 0.0 },
     at: [-2.4844, -2.25, 53.0, 53.0],
 };
 pub const GROUND_LIGHT: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 908.0, 965.0, 1058.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [818.0, 2153.0, 1781.0, 2303.0], mask: 0.0 },
     at: [-12.1563, -8.1719, 321.0, 50.0],
 };
 pub const FOCUS_DARK: Skin = Skin {
-    picture: Picture { page: 0, uv: [276.0, 450.0, 546.0, 738.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 1661.0, 272.0, 1949.0], mask: 0.0 },
     at: [-12.9531, -24.9688, 90.0, 96.0],
 };
 pub const GROUND_DARK: Skin = Skin {
-    picture: Picture { page: 0, uv: [969.0, 908.0, 1932.0, 1058.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2317.0, 965.0, 2467.0], mask: 0.0 },
     at: [-12.1563, -8.1719, 321.0, 50.0],
 };
 pub const FOCUS_BLACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [550.0, 450.0, 820.0, 738.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [276.0, 1661.0, 546.0, 1949.0], mask: 0.0 },
     at: [-12.9531, -24.9688, 90.0, 96.0],
 };
 pub const GROUND_BLACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1062.0, 965.0, 1212.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [969.0, 2317.0, 1932.0, 2467.0], mask: 0.0 },
     at: [-12.1563, -8.1719, 321.0, 50.0],
 };
 pub const POCKET_SWITCH: Skin = Skin {
-    picture: Picture { page: 0, uv: [1150.0, 742.0, 1294.0, 886.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1785.0, 2153.0, 1929.0, 2297.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_CAST: Skin = Skin {
-    picture: Picture { page: 0, uv: [1298.0, 742.0, 1442.0, 886.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2471.0, 146.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_DS: Skin = Skin {
-    picture: Picture { page: 0, uv: [1446.0, 742.0, 1590.0, 886.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [150.0, 2471.0, 294.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_PS2: Skin = Skin {
-    picture: Picture { page: 0, uv: [1594.0, 742.0, 1738.0, 886.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [298.0, 2471.0, 442.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_GBA: Skin = Skin {
-    picture: Picture { page: 0, uv: [1742.0, 742.0, 1886.0, 886.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [446.0, 2471.0, 590.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_GB: Skin = Skin {
-    picture: Picture { page: 0, uv: [1890.0, 742.0, 2034.0, 886.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [594.0, 2471.0, 738.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_ALL: Skin = Skin {
-    picture: Picture { page: 0, uv: [969.0, 1062.0, 1113.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [742.0, 2471.0, 886.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_FAVORITE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1117.0, 1062.0, 1261.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [890.0, 2471.0, 1034.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_RECENT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1265.0, 1062.0, 1409.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1038.0, 2471.0, 1182.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_MEDIA: Skin = Skin {
-    picture: Picture { page: 0, uv: [1413.0, 1062.0, 1557.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1186.0, 2471.0, 1330.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_ANDROID: Skin = Skin {
-    picture: Picture { page: 0, uv: [1561.0, 1062.0, 1705.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1334.0, 2471.0, 1478.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_PSP: Skin = Skin {
-    picture: Picture { page: 0, uv: [1709.0, 1062.0, 1853.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1482.0, 2471.0, 1626.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_CUBE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1857.0, 1062.0, 2001.0, 1206.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1630.0, 2471.0, 1774.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_WII: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1216.0, 146.0, 1360.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1778.0, 2471.0, 1922.0, 2615.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_GAMEPAD: Skin = Skin {
-    picture: Picture { page: 0, uv: [150.0, 1216.0, 294.0, 1360.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2619.0, 146.0, 2763.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_THREE: Skin = Skin {
-    picture: Picture { page: 0, uv: [298.0, 1216.0, 442.0, 1360.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [150.0, 2619.0, 294.0, 2763.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const LINE_EDIT: Skin = Skin {
-    picture: Picture { page: 0, uv: [213.0, 1364.0, 297.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [697.0, 2767.0, 781.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MORE: Skin = Skin {
-    picture: Picture { page: 0, uv: [301.0, 1364.0, 385.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [785.0, 2767.0, 869.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_BACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [389.0, 1364.0, 473.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [873.0, 2767.0, 957.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SHELF: Skin = Skin {
-    picture: Picture { page: 0, uv: [477.0, 1364.0, 561.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [961.0, 2767.0, 1045.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_CANCEL: Skin = Skin {
-    picture: Picture { page: 0, uv: [565.0, 1364.0, 649.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1049.0, 2767.0, 1133.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLACE: Skin = Skin {
-    picture: Picture { page: 0, uv: [653.0, 1364.0, 737.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1137.0, 2767.0, 1221.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MEDIA: Skin = Skin {
-    picture: Picture { page: 0, uv: [741.0, 1364.0, 825.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1225.0, 2767.0, 1309.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_QUICK: Skin = Skin {
-    picture: Picture { page: 0, uv: [829.0, 1364.0, 913.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1313.0, 2767.0, 1397.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PREV: Skin = Skin {
-    picture: Picture { page: 0, uv: [917.0, 1364.0, 1001.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1401.0, 2767.0, 1485.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_NEXT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1005.0, 1364.0, 1089.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1489.0, 2767.0, 1573.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_GAMEPAD: Skin = Skin {
-    picture: Picture { page: 0, uv: [1093.0, 1364.0, 1177.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1577.0, 2767.0, 1661.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_KEYBOARD: Skin = Skin {
-    picture: Picture { page: 0, uv: [1181.0, 1364.0, 1265.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1665.0, 2767.0, 1749.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SEARCH: Skin = Skin {
-    picture: Picture { page: 0, uv: [1269.0, 1364.0, 1353.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1753.0, 2767.0, 1837.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SETTINGS: Skin = Skin {
-    picture: Picture { page: 0, uv: [1357.0, 1364.0, 1441.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1841.0, 2767.0, 1925.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_ANDROID: Skin = Skin {
-    picture: Picture { page: 0, uv: [1445.0, 1364.0, 1529.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1929.0, 2767.0, 2013.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FOLDER: Skin = Skin {
-    picture: Picture { page: 0, uv: [1533.0, 1364.0, 1617.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2867.0, 86.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_ALL: Skin = Skin {
-    picture: Picture { page: 0, uv: [1621.0, 1364.0, 1705.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [90.0, 2867.0, 174.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FAVORITE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1709.0, 1364.0, 1793.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [178.0, 2867.0, 262.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_RECENT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1797.0, 1364.0, 1881.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [266.0, 2867.0, 350.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLAY: Skin = Skin {
-    picture: Picture { page: 0, uv: [1885.0, 1364.0, 1969.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [354.0, 2867.0, 438.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_TV: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1458.0, 86.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [442.0, 2867.0, 526.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_USER: Skin = Skin {
-    picture: Picture { page: 0, uv: [90.0, 1458.0, 174.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [530.0, 2867.0, 614.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MUSIC: Skin = Skin {
-    picture: Picture { page: 0, uv: [178.0, 1458.0, 262.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [618.0, 2867.0, 702.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_DOWN: Skin = Skin {
-    picture: Picture { page: 0, uv: [266.0, 1458.0, 350.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [706.0, 2867.0, 790.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_CHECK: Skin = Skin {
-    picture: Picture { page: 0, uv: [653.0, 1364.0, 737.0, 1448.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1137.0, 2767.0, 1221.0, 2851.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_NOTE: Skin = Skin {
-    picture: Picture { page: 0, uv: [354.0, 1458.0, 438.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [794.0, 2867.0, 878.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FLIP: Skin = Skin {
-    picture: Picture { page: 0, uv: [442.0, 1458.0, 526.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [882.0, 2867.0, 966.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_VOLUME_DOWN: Skin = Skin {
-    picture: Picture { page: 0, uv: [530.0, 1458.0, 614.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [970.0, 2867.0, 1054.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_VOLUME_UP: Skin = Skin {
-    picture: Picture { page: 0, uv: [618.0, 1458.0, 702.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1058.0, 2867.0, 1142.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_EJECT: Skin = Skin {
-    picture: Picture { page: 0, uv: [706.0, 1458.0, 790.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1146.0, 2867.0, 1230.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MOON: Skin = Skin {
-    picture: Picture { page: 0, uv: [794.0, 1458.0, 878.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1234.0, 2867.0, 1318.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PALETTE: Skin = Skin {
-    picture: Picture { page: 0, uv: [882.0, 1458.0, 966.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1322.0, 2867.0, 1406.0, 2951.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLUS: Skin = Skin {
-    picture: Picture { page: 0, uv: [970.0, 1458.0, 1054.0, 1542.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1410.0, 2867.0, 1494.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_PREVIOUS: Skin = Skin {
+    picture: Picture { page: 0, uv: [1498.0, 2867.0, 1582.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_FORWARD: Skin = Skin {
+    picture: Picture { page: 0, uv: [1586.0, 2867.0, 1670.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_STOP: Skin = Skin {
+    picture: Picture { page: 0, uv: [1674.0, 2867.0, 1758.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_GO: Skin = Skin {
+    picture: Picture { page: 0, uv: [1762.0, 2867.0, 1846.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_SHUFFLE: Skin = Skin {
+    picture: Picture { page: 0, uv: [1850.0, 2867.0, 1934.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_HEART: Skin = Skin {
+    picture: Picture { page: 0, uv: [1938.0, 2867.0, 2022.0, 2951.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_PLAYLIST: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 2955.0, 86.0, 3039.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_RECORD: Skin = Skin {
+    picture: Picture { page: 0, uv: [90.0, 2955.0, 174.0, 3039.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_REMOVE: Skin = Skin {
+    picture: Picture { page: 0, uv: [178.0, 2955.0, 262.0, 3039.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_UP: Skin = Skin {
+    picture: Picture { page: 0, uv: [266.0, 2955.0, 350.0, 3039.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_SLEEP: Skin = Skin {
+    picture: Picture { page: 0, uv: [354.0, 2955.0, 438.0, 3039.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_STAR: Skin = Skin {
+    picture: Picture { page: 0, uv: [442.0, 2955.0, 526.0, 3039.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_SPEAKER: Skin = Skin {
+    picture: Picture { page: 0, uv: [530.0, 2955.0, 614.0, 3039.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const BRAND: Skin = Skin {
-    picture: Picture { page: 0, uv: [334.0, 742.0, 494.0, 902.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2153.0, 162.0, 2313.0], mask: 0.0 },
     at: [0.0, 0.0, 53.0, 53.0],
 };
 
@@ -283,7 +504,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (216.484, 2.9844),
             cull: true,
-            picture: Some(Picture { page: 4, uv: [642.0, 1009.0, 966.0, 1012.0], mask: 0.0 }),
+            picture: Some(Picture { page: 2, uv: [2.0, 2042.0, 326.0, 2045.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -294,7 +515,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (276.328, 164.438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [834.0, 438.0, 1248.0, 684.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [770.0, 1365.0, 1184.0, 1611.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -309,7 +530,7 @@ pub const FOLIO: Shape = Shape {
             mould: Some(Mould {
                 radius: 18.3651,
                 depth: 11.4035,
-                rim: Picture { page: 4, uv: [2042.0, 733.0, 2042.0, 766.0], mask: 33.0 },
+                rim: Picture { page: 3, uv: [1375.0, 1976.0, 1375.0, 2009.0], mask: 33.0 },
             }),
         },
         Plane {
@@ -320,7 +541,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (79.9688, 9.3906),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [943.0, 947.0, 1062.0, 961.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [943.0, 2014.0, 1062.0, 2028.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -331,11 +552,11 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (131.1094, 41.6406),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1252.0, 438.0, 1645.0, 561.0], mask: 123.0 }),
+            picture: Some(Picture { page: 4, uv: [1188.0, 1365.0, 1581.0, 1488.0], mask: 123.0 }),
             mould: Some(Mould {
                 radius: 14.0942,
                 depth: 10.3358,
-                rim: Picture { page: 4, uv: [2043.0, 811.0, 2043.0, 841.0], mask: 30.0 },
+                rim: Picture { page: 4, uv: [1945.0, 1769.0, 1945.0, 1799.0], mask: 30.0 },
             }),
         },
         Plane {
@@ -346,7 +567,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (131.1094, 41.6406),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [206.0, 1856.0, 403.0, 1918.0], mask: 62.0 }),
+            picture: Some(Picture { page: 4, uv: [336.0, 1621.0, 533.0, 1683.0], mask: 62.0 }),
             mould: None,
         },
         Plane {
@@ -368,7 +589,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (292.5469, 180.6563),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [1054.0, 1432.0, 1492.0, 1702.0], mask: 270.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 2.0, 440.0, 272.0], mask: 270.0 }),
             mould: None,
         },
         Plane {
@@ -379,11 +600,11 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (276.9688, 77.2969),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [2.0, 1390.0, 830.0, 1621.0], mask: 231.0 }),
+            picture: Some(Picture { page: 4, uv: [949.0, 2.0, 1777.0, 233.0], mask: 231.0 }),
             mould: Some(Mould {
                 radius: 7.6877,
                 depth: 7.346,
-                rim: Picture { page: 3, uv: [832.0, 2004.0, 832.0, 2025.0], mask: 21.0 },
+                rim: Picture { page: 4, uv: [1843.0, 1851.0, 1843.0, 1872.0], mask: 21.0 },
             }),
         },
         Plane {
@@ -416,7 +637,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (105.5, 144.156),
             cull: true,
-            picture: Some(Picture { page: 4, uv: [2.0, 2.0, 317.0, 434.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [694.0, 546.0, 1009.0, 978.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -427,11 +648,11 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (114.875, 153.5313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [834.0, 1390.0, 1176.0, 1849.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1685.0, 1390.0, 2027.0, 1849.0], mask: 0.0 }),
             mould: Some(Mould {
                 radius: 9.8232,
                 depth: 15.6745,
-                rim: Picture { page: 4, uv: [1874.0, 881.0, 1874.0, 926.0], mask: 0.0 },
+                rim: Picture { page: 4, uv: [1825.0, 1851.0, 1825.0, 1896.0], mask: 0.0 },
             }),
         },
         Plane {
@@ -475,7 +696,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (105.5, 144.156),
             cull: true,
-            picture: Some(Picture { page: 4, uv: [321.0, 2.0, 636.0, 434.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1013.0, 546.0, 1328.0, 978.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -486,11 +707,11 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (114.875, 153.5313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [1180.0, 1390.0, 1522.0, 1849.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 546.0, 344.0, 1005.0], mask: 0.0 }),
             mould: Some(Mould {
                 radius: 9.8232,
                 depth: 15.6745,
-                rim: Picture { page: 4, uv: [1880.0, 881.0, 1880.0, 926.0], mask: 0.0 },
+                rim: Picture { page: 4, uv: [1831.0, 1851.0, 1831.0, 1896.0], mask: 0.0 },
             }),
         },
         Plane {
@@ -534,7 +755,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (105.5, 144.156),
             cull: true,
-            picture: Some(Picture { page: 4, uv: [640.0, 2.0, 955.0, 434.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1332.0, 546.0, 1647.0, 978.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -545,11 +766,11 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (114.875, 153.5313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [1526.0, 1390.0, 1868.0, 1849.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [348.0, 546.0, 690.0, 1005.0], mask: 0.0 }),
             mould: Some(Mould {
                 radius: 9.8232,
                 depth: 15.6745,
-                rim: Picture { page: 4, uv: [1886.0, 881.0, 1886.0, 926.0], mask: 0.0 },
+                rim: Picture { page: 4, uv: [1837.0, 1851.0, 1837.0, 1896.0], mask: 0.0 },
             }),
         },
         Plane {
@@ -582,7 +803,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (65.3594, 96.4531),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [2.0, 1856.0, 100.0, 2000.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 1621.0, 100.0, 1765.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -597,7 +818,7 @@ pub const FOLIO: Shape = Shape {
             mould: Some(Mould {
                 radius: 7.9013,
                 depth: 6.4919,
-                rim: Picture { page: 2, uv: [264.0, 2006.0, 264.0, 2024.0], mask: 18.0 },
+                rim: Picture { page: 4, uv: [1860.0, 1917.0, 1860.0, 1935.0], mask: 18.0 },
             }),
         },
         Plane {
@@ -608,7 +829,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (77.2969, 109.3281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1401.0, 2.0, 1517.0, 166.0], mask: 164.0 }),
+            picture: Some(Picture { page: 4, uv: [444.0, 1009.0, 560.0, 1173.0], mask: 164.0 }),
             mould: None,
         },
         Plane {
@@ -619,7 +840,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (65.3594, 96.4531),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [104.0, 1856.0, 202.0, 2000.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [104.0, 1621.0, 202.0, 1765.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -634,7 +855,7 @@ pub const FOLIO: Shape = Shape {
             mould: Some(Mould {
                 radius: 7.9013,
                 depth: 6.4919,
-                rim: Picture { page: 2, uv: [270.0, 2006.0, 270.0, 2024.0], mask: 18.0 },
+                rim: Picture { page: 4, uv: [1866.0, 1917.0, 1866.0, 1935.0], mask: 18.0 },
             }),
         },
         Plane {
@@ -645,7 +866,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (77.2969, 109.3281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1521.0, 2.0, 1637.0, 166.0], mask: 164.0 }),
+            picture: Some(Picture { page: 4, uv: [564.0, 1009.0, 680.0, 1173.0], mask: 164.0 }),
             mould: None,
         },
         Plane {
@@ -656,7 +877,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (275.891, 7.0469),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [2.0, 2004.0, 827.0, 2025.0], mask: 21.0 }),
+            picture: Some(Picture { page: 4, uv: [792.0, 1917.0, 1617.0, 1938.0], mask: 21.0 }),
             mould: None,
         },
         Plane {
@@ -667,7 +888,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (276.766, 97.1719),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 438.0, 830.0, 729.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [684.0, 1009.0, 1512.0, 1300.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -682,7 +903,7 @@ pub const FOLIO: Shape = Shape {
             mould: Some(Mould {
                 radius: 15.589,
                 depth: 11.617,
-                rim: Picture { page: 4, uv: [718.0, 811.0, 718.0, 844.0], mask: 33.0 },
+                rim: Picture { page: 3, uv: [1381.0, 1976.0, 1381.0, 2009.0], mask: 33.0 },
             }),
         },
         Plane {
@@ -693,7 +914,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (292.5469, 117.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [959.0, 2.0, 1397.0, 178.0], mask: 176.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 1009.0, 440.0, 1185.0], mask: 176.0 }),
             mould: None,
         },
         Plane {
@@ -717,7 +938,7 @@ pub const STANDARD: Shape = Shape {
         area: [19.6406, 21.5625, 174.2656, 190.0625],
         strip: 23.7031,
         cover: [19.6406, 45.2656, 174.2656, 166.3594],
-        gloss: Picture { page: 2, uv: [2.0, 1432.0, 524.0, 2002.0], mask: 0.0 },
+        gloss: Picture { page: 3, uv: [588.0, 1390.0, 1110.0, 1960.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -746,7 +967,7 @@ pub const STANDARD: Shape = Shape {
             at: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
             size: (213.5469, 237.0313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [407.0, 1856.0, 514.0, 1975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [537.0, 1621.0, 644.0, 1740.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -757,7 +978,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (178.0, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [287.0, 811.0, 554.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [914.0, 1976.0, 1181.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -768,7 +989,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (178.0, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1120.0, 999.0, 1387.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1120.0, 22.0, 1387.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -779,7 +1000,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (178.0, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1391.0, 999.0, 1658.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1391.0, 22.0, 1658.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -790,7 +1011,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (71.1875, 15.2344),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [627.0, 2006.0, 734.0, 2029.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [676.0, 1974.0, 783.0, 1997.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -801,7 +1022,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (33.375, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [558.0, 811.0, 608.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1185.0, 1976.0, 1235.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -823,7 +1044,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (33.375, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1996.0, 969.0, 2046.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1996.0, 2036.0, 2046.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -834,7 +1055,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (25.3594, 27.7969),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [1075.0, 2004.0, 1113.0, 2045.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1848.0, 1851.0, 1886.0, 1892.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -845,7 +1066,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (201.5, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1705.0, 733.0, 2007.0, 799.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [323.0, 1976.0, 625.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -856,7 +1077,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (201.5, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [644.0, 969.0, 946.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [644.0, 2036.0, 946.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -867,7 +1088,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (201.5, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [950.0, 969.0, 1252.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [950.0, 2036.0, 1252.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -878,7 +1099,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (84.625, 12.5469),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [138.0, 947.0, 264.0, 965.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [138.0, 2014.0, 264.0, 2032.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -889,7 +1110,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2011.0, 733.0, 2022.0, 799.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1239.0, 1976.0, 1250.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -900,7 +1121,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1067.0, 947.0, 1067.0, 959.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1067.0, 2014.0, 1067.0, 2026.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -911,7 +1132,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1067.0, 947.0, 1067.0, 959.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1067.0, 2014.0, 1067.0, 2026.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -922,7 +1143,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2026.0, 733.0, 2037.0, 799.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1254.0, 1976.0, 1265.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -933,7 +1154,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [417.0, 1009.0, 428.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [417.0, 32.0, 428.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -944,7 +1165,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [432.0, 1009.0, 443.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [432.0, 32.0, 443.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -955,7 +1176,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [612.0, 811.0, 623.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1269.0, 1976.0, 1280.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -966,7 +1187,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [447.0, 1009.0, 458.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [447.0, 32.0, 458.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -977,7 +1198,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [462.0, 1009.0, 473.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [462.0, 32.0, 473.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -988,7 +1209,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (187.8281, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 811.0, 283.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [629.0, 1976.0, 910.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -999,7 +1220,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (187.828, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 999.0, 283.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2.0, 22.0, 283.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1010,7 +1231,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (187.828, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [287.0, 999.0, 568.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [287.0, 22.0, 568.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1021,7 +1242,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (165.2813, 30.4844),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1621.0, 881.0, 1869.0, 926.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [540.0, 1917.0, 788.0, 1962.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1032,7 +1253,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [627.0, 811.0, 638.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1284.0, 1976.0, 1295.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1043,7 +1264,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [477.0, 1009.0, 488.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [477.0, 32.0, 488.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1054,7 +1275,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1073.0, 947.0, 1073.0, 959.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1073.0, 2014.0, 1073.0, 2026.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1065,7 +1286,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [642.0, 811.0, 653.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1299.0, 1976.0, 1310.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1076,7 +1297,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [492.0, 1009.0, 503.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [492.0, 32.0, 503.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1087,7 +1308,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [507.0, 1009.0, 518.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [507.0, 32.0, 518.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1098,7 +1319,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [657.0, 811.0, 668.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1314.0, 1976.0, 1325.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1109,7 +1330,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [522.0, 1009.0, 533.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [522.0, 32.0, 533.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1120,7 +1341,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [537.0, 1009.0, 548.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [537.0, 32.0, 548.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1131,7 +1352,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (211.3125, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1384.0, 733.0, 1701.0, 799.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [2.0, 1976.0, 319.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1142,7 +1363,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (211.312, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 969.0, 319.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 2036.0, 319.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1153,7 +1374,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (211.312, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [323.0, 969.0, 640.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [323.0, 2036.0, 640.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1164,7 +1385,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (88.75, 12.5469),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 947.0, 134.0, 965.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 2014.0, 134.0, 2032.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1175,7 +1396,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [672.0, 811.0, 683.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1329.0, 1976.0, 1340.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1186,7 +1407,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [552.0, 1009.0, 563.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [552.0, 32.0, 563.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1197,7 +1418,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [567.0, 1009.0, 578.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [567.0, 32.0, 578.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1208,7 +1429,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [687.0, 811.0, 698.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1344.0, 1976.0, 1355.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1219,7 +1440,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [582.0, 1009.0, 593.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [582.0, 32.0, 593.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1230,7 +1451,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.7031, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [597.0, 1009.0, 608.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [597.0, 32.0, 608.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1241,7 +1462,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 44.8438),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [702.0, 811.0, 713.0, 877.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1359.0, 1976.0, 1370.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1252,7 +1473,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [612.0, 1009.0, 623.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [612.0, 32.0, 623.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1263,7 +1484,7 @@ pub const STANDARD: Shape = Shape {
             ],
             size: (7.5938, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [627.0, 1009.0, 638.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [627.0, 32.0, 638.0, 38.0], mask: 0.0 }),
             mould: None,
         },
     ],
@@ -1276,7 +1497,7 @@ pub const SWITCH: Shape = Shape {
         area: [19.6406, 21.5625, 174.2656, 190.0625],
         strip: 23.7031,
         cover: [19.6406, 45.2656, 174.2656, 166.3594],
-        gloss: Picture { page: 2, uv: [528.0, 1432.0, 1050.0, 2002.0], mask: 0.0 },
+        gloss: Picture { page: 3, uv: [588.0, 1390.0, 1110.0, 1960.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -1308,7 +1529,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (213.5469, 237.0313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [518.0, 1856.0, 625.0, 1975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [648.0, 1621.0, 755.0, 1740.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1319,7 +1540,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (195.0938, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [686.0, 881.0, 979.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1527.0, 1851.0, 1820.0, 1904.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1330,7 +1551,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (195.094, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [602.0, 989.0, 895.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [602.0, 12.0, 895.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1341,7 +1562,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (195.094, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [899.0, 989.0, 1192.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [899.0, 12.0, 1192.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1352,7 +1573,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (78.0313, 12.1875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [268.0, 947.0, 385.0, 965.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [268.0, 2014.0, 385.0, 2032.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1363,7 +1584,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1280.0, 881.0, 1301.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1950.0, 1769.0, 1971.0, 1822.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1374,7 +1595,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1986.0, 979.0, 2007.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1986.0, 2.0, 2007.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1385,7 +1606,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2011.0, 979.0, 2032.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2011.0, 2.0, 2032.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1396,7 +1617,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (218.5781, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [24.0, 881.0, 351.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [865.0, 1851.0, 1192.0, 1904.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1429,7 +1650,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (91.7969, 10.0313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [661.0, 947.0, 798.0, 962.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [661.0, 2014.0, 798.0, 2029.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1440,7 +1661,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1305.0, 881.0, 1326.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1975.0, 1769.0, 1996.0, 1822.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1451,7 +1672,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1790.0, 989.0, 1811.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1790.0, 12.0, 1811.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1462,7 +1683,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1815.0, 989.0, 1836.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1815.0, 12.0, 1836.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1473,7 +1694,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (195.0938, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [983.0, 881.0, 1276.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 1917.0, 295.0, 1970.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1484,7 +1705,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (195.094, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1196.0, 989.0, 1489.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1196.0, 12.0, 1489.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1495,7 +1716,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (195.094, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1493.0, 989.0, 1786.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1493.0, 12.0, 1786.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1506,7 +1727,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (171.6719, 24.3906),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [2.0, 2006.0, 259.0, 2042.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 1974.0, 259.0, 2010.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1517,7 +1738,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1330.0, 881.0, 1351.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2000.0, 1769.0, 2021.0, 1822.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1528,7 +1749,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1840.0, 989.0, 1861.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1840.0, 12.0, 1861.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1539,7 +1760,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1865.0, 989.0, 1886.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1865.0, 12.0, 1886.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1550,7 +1771,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (218.5781, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [355.0, 881.0, 682.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1196.0, 1851.0, 1523.0, 1904.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1583,7 +1804,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (91.7969, 10.0313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [802.0, 947.0, 939.0, 962.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [802.0, 2014.0, 939.0, 2029.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1594,7 +1815,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 35.875),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1355.0, 881.0, 1376.0, 934.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2025.0, 1769.0, 2046.0, 1822.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1605,7 +1826,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1890.0, 989.0, 1911.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1890.0, 12.0, 1911.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1616,7 +1837,7 @@ pub const SWITCH: Shape = Shape {
             ],
             size: (14.3438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1915.0, 989.0, 1936.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1915.0, 12.0, 1936.0, 18.0], mask: 0.0 }),
             mould: None,
         },
     ],
@@ -1629,7 +1850,7 @@ pub const ADVANCE: Shape = Shape {
         area: [23.0625, 35.4375, 167.4219, 175.9688],
         strip: 23.7031,
         cover: [23.0625, 59.1406, 167.4219, 152.2656],
-        gloss: Picture { page: 2, uv: [1496.0, 1432.0, 1997.0, 1957.0], mask: 0.0 },
+        gloss: Picture { page: 4, uv: [444.0, 2.0, 945.0, 527.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -1662,7 +1883,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (213.5469, 237.0313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [629.0, 1856.0, 736.0, 1975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [759.0, 1621.0, 866.0, 1740.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1673,7 +1894,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (201.5, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 733.0, 304.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [154.0, 1769.0, 456.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1684,7 +1905,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (201.5, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1256.0, 969.0, 1558.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1256.0, 2036.0, 1558.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1695,7 +1916,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (201.5, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1562.0, 969.0, 1864.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1562.0, 2036.0, 1864.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1706,7 +1927,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (80.5938, 16.8281),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [503.0, 2006.0, 623.0, 2030.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [491.0, 1974.0, 611.0, 1998.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1717,7 +1938,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.8281, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1312.0, 733.0, 1326.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1464.0, 1769.0, 1478.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1728,7 +1949,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.8281, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [273.0, 1009.0, 287.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [273.0, 32.0, 287.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1739,7 +1960,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.8281, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [291.0, 1009.0, 305.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [291.0, 32.0, 305.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1750,7 +1971,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (26.3906, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1182.0, 733.0, 1221.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1334.0, 1769.0, 1373.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1761,7 +1982,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (26.3906, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1814.0, 979.0, 1853.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1814.0, 2.0, 1853.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1772,7 +1993,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (26.3906, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1857.0, 979.0, 1896.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1857.0, 2.0, 1896.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1783,7 +2004,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.2969, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1330.0, 733.0, 1344.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1482.0, 1769.0, 1496.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1794,7 +2015,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.2969, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [309.0, 1009.0, 323.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [309.0, 32.0, 323.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1805,7 +2026,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.2969, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [327.0, 1009.0, 341.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [327.0, 32.0, 341.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1816,7 +2037,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (197.2188, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [308.0, 733.0, 604.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [460.0, 1769.0, 756.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1827,7 +2048,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (197.219, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [614.0, 979.0, 910.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [614.0, 2.0, 910.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1838,7 +2059,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (197.219, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [914.0, 979.0, 1210.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [914.0, 2.0, 1210.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1849,7 +2070,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (82.8281, 13.8594),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [738.0, 2006.0, 861.0, 2026.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [787.0, 1974.0, 910.0, 1994.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1860,7 +2081,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (12.8438, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1268.0, 733.0, 1286.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1420.0, 1769.0, 1438.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1871,7 +2092,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1940.0, 989.0, 1958.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1940.0, 12.0, 1958.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1882,7 +2103,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1962.0, 989.0, 1980.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1962.0, 12.0, 1980.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1893,7 +2114,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (180.1406, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [908.0, 733.0, 1178.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1060.0, 1769.0, 1330.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1904,7 +2125,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (180.141, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [572.0, 999.0, 842.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [572.0, 22.0, 842.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1915,7 +2136,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (180.141, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [846.0, 999.0, 1116.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [846.0, 22.0, 1116.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1926,7 +2147,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (158.5156, 33.6719),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1380.0, 881.0, 1617.0, 931.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [299.0, 1917.0, 536.0, 1967.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1937,7 +2158,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (12.8438, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1290.0, 733.0, 1308.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1442.0, 1769.0, 1460.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1948,7 +2169,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1984.0, 989.0, 2002.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1984.0, 12.0, 2002.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1959,7 +2180,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2006.0, 989.0, 2024.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2006.0, 12.0, 2024.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1970,7 +2191,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (197.2188, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [608.0, 733.0, 904.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [760.0, 1769.0, 1056.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1981,7 +2202,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (197.219, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1214.0, 979.0, 1510.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1214.0, 2.0, 1510.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -1992,7 +2213,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (197.219, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1514.0, 979.0, 1810.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1514.0, 2.0, 1810.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2003,7 +2224,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (82.8281, 13.8594),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [865.0, 2006.0, 988.0, 2026.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [914.0, 1974.0, 1037.0, 1994.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2014,7 +2235,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.2969, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1348.0, 733.0, 1362.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1500.0, 1769.0, 1514.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2025,7 +2246,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.2969, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [345.0, 1009.0, 359.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [345.0, 32.0, 359.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2036,7 +2257,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.2969, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [363.0, 1009.0, 377.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [363.0, 32.0, 377.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2047,7 +2268,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (26.3906, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1225.0, 733.0, 1264.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1377.0, 1769.0, 1416.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2058,7 +2279,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (26.3906, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1900.0, 979.0, 1939.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1900.0, 2.0, 1939.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2069,7 +2290,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (26.3906, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1943.0, 979.0, 1982.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1943.0, 2.0, 1982.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2080,7 +2301,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.8281, 49.5313),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1366.0, 733.0, 1380.0, 807.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1518.0, 1769.0, 1532.0, 1843.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2091,7 +2312,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.8281, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [381.0, 1009.0, 395.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [381.0, 32.0, 395.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2102,7 +2323,7 @@ pub const ADVANCE: Shape = Shape {
             ],
             size: (9.8281, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [399.0, 1009.0, 413.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [399.0, 32.0, 413.0, 38.0], mask: 0.0 }),
             mould: None,
         },
     ],
@@ -2115,7 +2336,7 @@ pub const DS: Shape = Shape {
         area: [19.6406, 21.5625, 174.2656, 190.0625],
         strip: 23.7031,
         cover: [19.6406, 45.2656, 174.2656, 166.3594],
-        gloss: Picture { page: 2, uv: [528.0, 1432.0, 1050.0, 2002.0], mask: 0.0 },
+        gloss: Picture { page: 3, uv: [588.0, 1390.0, 1110.0, 1960.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -2144,7 +2365,7 @@ pub const DS: Shape = Shape {
             at: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
             size: (213.5469, 237.0313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [740.0, 1856.0, 847.0, 1975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [870.0, 1621.0, 977.0, 1740.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2155,7 +2376,7 @@ pub const DS: Shape = Shape {
             ],
             size: (197.2188, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1363.0, 811.0, 1659.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1536.0, 1769.0, 1832.0, 1831.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2166,7 +2387,7 @@ pub const DS: Shape = Shape {
             ],
             size: (197.219, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 989.0, 298.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2.0, 12.0, 298.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2177,7 +2398,7 @@ pub const DS: Shape = Shape {
             ],
             size: (197.219, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [302.0, 989.0, 598.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [302.0, 12.0, 598.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2188,7 +2409,7 @@ pub const DS: Shape = Shape {
             ],
             size: (78.875, 13.9375),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [992.0, 2006.0, 1109.0, 2026.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1041.0, 1974.0, 1158.0, 1994.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2199,7 +2420,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1998.0, 811.0, 2016.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [2026.0, 1976.0, 2044.0, 2038.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2210,7 +2431,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2028.0, 989.0, 2046.0, 995.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2028.0, 12.0, 2046.0, 18.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2221,7 +2442,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1933.0, 999.0, 1951.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1933.0, 22.0, 1951.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2232,7 +2453,7 @@ pub const DS: Shape = Shape {
             ],
             size: (220.7188, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [723.0, 811.0, 1053.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1386.0, 1976.0, 1716.0, 2038.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2265,7 +2486,7 @@ pub const DS: Shape = Shape {
             ],
             size: (92.6875, 11.4688),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [389.0, 947.0, 527.0, 964.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [389.0, 2014.0, 527.0, 2031.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2276,7 +2497,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2020.0, 811.0, 2038.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1900.0, 1769.0, 1918.0, 1831.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2287,7 +2508,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1955.0, 999.0, 1973.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1955.0, 22.0, 1973.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2298,7 +2519,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1977.0, 999.0, 1995.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1977.0, 22.0, 1995.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2309,7 +2530,7 @@ pub const DS: Shape = Shape {
             ],
             size: (178.0, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1663.0, 811.0, 1930.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [2.0, 1851.0, 269.0, 1913.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2320,7 +2541,7 @@ pub const DS: Shape = Shape {
             ],
             size: (178.0, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1662.0, 999.0, 1929.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1662.0, 22.0, 1929.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2331,7 +2552,7 @@ pub const DS: Shape = Shape {
             ],
             size: (178.0, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 1009.0, 269.0, 1015.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2.0, 32.0, 269.0, 38.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2342,7 +2563,7 @@ pub const DS: Shape = Shape {
             ],
             size: (156.625, 27.875),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [837.0, 2004.0, 1071.0, 2045.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1621.0, 1917.0, 1855.0, 1958.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2353,7 +2574,7 @@ pub const DS: Shape = Shape {
             ],
             size: (40.0156, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1934.0, 811.0, 1994.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1836.0, 1769.0, 1896.0, 1831.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2364,7 +2585,7 @@ pub const DS: Shape = Shape {
             ],
             size: (40.0156, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1868.0, 969.0, 1928.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1868.0, 2036.0, 1928.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2375,7 +2596,7 @@ pub const DS: Shape = Shape {
             ],
             size: (40.0156, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1932.0, 969.0, 1992.0, 975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1932.0, 2036.0, 1992.0, 2042.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2386,7 +2607,7 @@ pub const DS: Shape = Shape {
             ],
             size: (201.5, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1057.0, 811.0, 1359.0, 873.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1720.0, 1976.0, 2022.0, 2038.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2397,7 +2618,7 @@ pub const DS: Shape = Shape {
             ],
             size: (201.5, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 979.0, 304.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2.0, 2.0, 304.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2408,7 +2629,7 @@ pub const DS: Shape = Shape {
             ],
             size: (201.5, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [308.0, 979.0, 610.0, 985.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [308.0, 2.0, 610.0, 8.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2419,7 +2640,7 @@ pub const DS: Shape = Shape {
             ],
             size: (84.625, 11.4688),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [531.0, 947.0, 657.0, 964.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [531.0, 2014.0, 657.0, 2031.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2430,7 +2651,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 41.0),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2.0, 881.0, 20.0, 943.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [1922.0, 1769.0, 1940.0, 1831.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2441,7 +2662,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [1999.0, 999.0, 2017.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [1999.0, 22.0, 2017.0, 28.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2452,7 +2673,7 @@ pub const DS: Shape = Shape {
             ],
             size: (12.8438, 4.8281),
             cull: false,
-            picture: Some(Picture { page: 4, uv: [2021.0, 999.0, 2039.0, 1005.0], mask: 0.0 }),
+            picture: Some(Picture { page: 5, uv: [2021.0, 22.0, 2039.0, 28.0], mask: 0.0 }),
             mould: None,
         },
     ],
@@ -2498,7 +2719,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (213.5469, 237.0313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [851.0, 1856.0, 958.0, 1975.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [981.0, 1621.0, 1088.0, 1740.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2509,7 +2730,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.25, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [276.0, 2006.0, 276.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [264.0, 1974.0, 264.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2520,7 +2741,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.2031, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [282.0, 2006.0, 282.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [270.0, 1974.0, 270.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2531,7 +2752,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.1094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [288.0, 2006.0, 288.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [276.0, 1974.0, 276.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2542,7 +2763,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.9688, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [294.0, 2006.0, 294.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [282.0, 1974.0, 282.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2553,7 +2774,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.8125, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [300.0, 2006.0, 300.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [288.0, 1974.0, 288.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2564,7 +2785,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.6094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [306.0, 2006.0, 306.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [294.0, 1974.0, 294.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2575,7 +2796,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.4219, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [312.0, 2006.0, 312.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [300.0, 1974.0, 300.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2586,7 +2807,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.2188, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [318.0, 2006.0, 318.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [306.0, 1974.0, 306.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2597,7 +2818,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.0469, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [324.0, 2006.0, 324.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [312.0, 1974.0, 312.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2608,7 +2829,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.8906, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [330.0, 2006.0, 330.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [318.0, 1974.0, 318.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2619,7 +2840,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7969, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [336.0, 2006.0, 336.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [324.0, 1974.0, 324.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2630,7 +2851,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7344, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [342.0, 2006.0, 342.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [330.0, 1974.0, 330.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2641,7 +2862,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7344, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [348.0, 2006.0, 348.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [336.0, 1974.0, 336.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2652,7 +2873,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7969, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [354.0, 2006.0, 354.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [342.0, 1974.0, 342.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2663,7 +2884,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.8906, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [360.0, 2006.0, 360.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [348.0, 1974.0, 348.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2674,7 +2895,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.0469, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [366.0, 2006.0, 366.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [354.0, 1974.0, 354.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2685,7 +2906,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.2188, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [336.0, 2006.0, 336.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [324.0, 1974.0, 324.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2696,7 +2917,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.4219, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [372.0, 2006.0, 372.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [360.0, 1974.0, 360.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2707,7 +2928,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.6094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [378.0, 2006.0, 378.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [366.0, 1974.0, 366.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2718,7 +2939,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.8125, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [306.0, 2006.0, 306.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [294.0, 1974.0, 294.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2729,7 +2950,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.9688, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [384.0, 2006.0, 384.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [372.0, 1974.0, 372.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2740,7 +2961,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.1094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [390.0, 2006.0, 390.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [378.0, 1974.0, 378.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2751,7 +2972,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.2031, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [396.0, 2006.0, 396.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [384.0, 1974.0, 384.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2762,7 +2983,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.25, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [402.0, 2006.0, 402.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [390.0, 1974.0, 390.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2773,7 +2994,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.25, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [408.0, 2006.0, 408.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [396.0, 1974.0, 396.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2784,7 +3005,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.2031, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [414.0, 2006.0, 414.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [402.0, 1974.0, 402.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2795,7 +3016,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.1094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [420.0, 2006.0, 420.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [408.0, 1974.0, 408.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2806,7 +3027,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.9688, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [336.0, 2006.0, 336.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [324.0, 1974.0, 324.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2817,7 +3038,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.8125, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [426.0, 2006.0, 426.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [414.0, 1974.0, 414.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2828,7 +3049,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.6094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [378.0, 2006.0, 378.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [366.0, 1974.0, 366.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2839,7 +3060,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.4219, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [432.0, 2006.0, 432.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [420.0, 1974.0, 420.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2850,7 +3071,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.2188, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [372.0, 2006.0, 372.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [360.0, 1974.0, 360.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2861,7 +3082,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.0469, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [438.0, 2006.0, 438.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [426.0, 1974.0, 426.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2872,7 +3093,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.8906, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [444.0, 2006.0, 444.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [432.0, 1974.0, 432.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2883,7 +3104,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7969, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [450.0, 2006.0, 450.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [438.0, 1974.0, 438.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2894,7 +3115,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7344, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [444.0, 2006.0, 444.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [432.0, 1974.0, 432.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2905,7 +3126,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7344, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [456.0, 2006.0, 456.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [444.0, 1974.0, 444.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2916,7 +3137,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.7969, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [462.0, 2006.0, 462.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [450.0, 1974.0, 450.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2927,7 +3148,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (14.8906, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [282.0, 2006.0, 282.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [270.0, 1974.0, 270.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2938,7 +3159,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.0469, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [444.0, 2006.0, 444.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [432.0, 1974.0, 432.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2949,7 +3170,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.2188, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [468.0, 2006.0, 468.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [456.0, 1974.0, 456.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2960,7 +3181,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.4219, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [318.0, 2006.0, 318.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [306.0, 1974.0, 306.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2971,7 +3192,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.6094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [474.0, 2006.0, 474.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [462.0, 1974.0, 462.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2982,7 +3203,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.8125, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [378.0, 2006.0, 378.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [366.0, 1974.0, 366.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -2993,7 +3214,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (15.9688, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [480.0, 2006.0, 480.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [468.0, 1974.0, 468.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3004,7 +3225,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.1094, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [486.0, 2006.0, 486.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [474.0, 1974.0, 474.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3015,7 +3236,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.2031, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [492.0, 2006.0, 492.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [480.0, 1974.0, 480.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3026,7 +3247,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (16.25, 10.7188),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [336.0, 2006.0, 336.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [324.0, 1974.0, 324.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3037,7 +3258,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3048,7 +3269,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3059,7 +3280,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3070,7 +3291,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3081,7 +3302,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3092,7 +3313,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3103,7 +3324,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3114,7 +3335,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3125,7 +3346,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3136,7 +3357,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3147,7 +3368,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3158,7 +3379,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3169,7 +3390,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3180,7 +3401,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3191,7 +3412,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3202,7 +3423,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3213,7 +3434,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3224,7 +3445,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3235,7 +3456,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3246,7 +3467,7 @@ pub const DISC: Shape = Shape {
             ],
             size: (5.125, 10.6719),
             cull: false,
-            picture: Some(Picture { page: 2, uv: [498.0, 2006.0, 498.0, 2036.0], mask: 0.0 }),
+            picture: Some(Picture { page: 4, uv: [486.0, 1974.0, 486.0, 2004.0], mask: 0.0 }),
             mould: None,
         },
     ],
@@ -3264,7 +3485,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (54.6406, 54.6406),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 742.0, 164.0, 904.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [1620.0, 1953.0, 1782.0, 2115.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3274,7 +3495,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (34.5156, 11.9063),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [3.0, 1546.0, 3.0, 1579.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [3.0, 3043.0, 3.0, 3076.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3285,7 +3506,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (34.5156, 11.9063),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [9.0, 1546.0, 9.0, 1579.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [9.0, 3043.0, 9.0, 3076.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3295,7 +3516,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 34.5156),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [446.0, 1216.0, 479.0, 1318.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [1926.0, 2471.0, 1959.0, 2573.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3306,7 +3527,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 34.5156),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [483.0, 1216.0, 516.0, 1318.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [1963.0, 2471.0, 1996.0, 2573.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3317,7 +3538,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 1584.0, 35.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 3081.0, 35.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3328,7 +3549,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 1584.0, 35.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 3081.0, 35.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3339,7 +3560,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 1584.0, 35.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 3081.0, 35.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3350,7 +3571,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 1584.0, 72.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 3081.0, 72.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3361,7 +3582,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 1584.0, 72.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 3081.0, 72.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3372,7 +3593,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 1584.0, 72.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 3081.0, 72.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3383,7 +3604,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 1584.0, 109.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 3081.0, 109.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3394,7 +3615,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 1584.0, 109.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 3081.0, 109.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3405,7 +3626,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 1584.0, 109.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 3081.0, 109.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3416,7 +3637,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 1584.0, 146.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 3081.0, 146.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3427,7 +3648,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 1584.0, 146.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 3081.0, 146.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3438,7 +3659,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 1584.0, 146.0, 1584.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 3081.0, 146.0, 3081.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3446,7 +3667,7 @@ pub const TILE: Shape = Shape {
             at: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
             size: (54.6406, 54.6406),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [168.0, 742.0, 330.0, 904.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [1786.0, 1953.0, 1948.0, 2115.0], mask: 0.0 }),
             mould: None,
         },
     ],

@@ -18,10 +18,10 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
 | Cocoon-inspired bottom-screen redesign | Built | R370's folders and game tiles |
-| Handheld grid | Built | 3 to 6 per row |
-| Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps. Colors and order can change |
+| Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
+| Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders open into their games and close again, on both screens at once |
-| Dock and shortcuts | Part | R370's bar. The profile shows play time only, and the trophy button opens the website |
+| Dock and shortcuts | Built | R370's bar, with the avatar studio, the music room and achievements |
 | Browser | Open | Opens your own browser from the bar |
 | Theme changes | Part | Light, dark and black. No imports |
 | Widgets | Open | |
@@ -33,10 +33,10 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
 | AYN and Quick | Open | |
-| Keyboard | Part | Keys on screen for search, notes and shelf names, with signs. A hardware keyboard types too |
+| Keyboard | Part | Keys on screen for search, notes and names, with signs. A hardware keyboard types too |
 | Volume rocker | Open | Android handles it |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
-| Music, sound effects and haptics | Part | Sounds and vibration. No music, as chosen |
+| Music, sound effects and haptics | Built | Sounds and vibration. A music room with R370's covers and new music that is made while it plays. It starts only when asked, and stops for games |
 | DSP | Open | |
 | Sleep and lighting | Open | |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
@@ -45,8 +45,8 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Peanuts Native | Part | Finds its files. Launching is not wired up |
 | Settings → Games → Scrape | Open | Uses ES-DE's artwork |
 | Accuracy and speed | Open | |
-| Services and privacy | Built | No internet permission at all |
-| Media and player lounges | Open | |
+| Services and privacy | Built | Goes online only for a RetroAchievements account that you enter, and only to retroachievements.org. The key stays on the device and out of backups |
+| Media and player lounges | Part | The avatar studio with a player passport and play time. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |
@@ -63,7 +63,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Black companion on the Thor | Open | |
 | Peanuts on the Thor | Open | |
 | Live artwork search | Open | |
-| Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. No achievements |
+| Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. RetroAchievements points, latest games and unlocks, never tried with a real account |
 | Game-specific hardware settings | Open | |
 | PC shortcuts and companion widgets | Open | |
 | Private social features | Open | |

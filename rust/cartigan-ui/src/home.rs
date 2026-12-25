@@ -8,6 +8,8 @@ use crate::geometry::{Mat4, Rect};
 use crate::layout::{self, Page};
 use crate::media::sign;
 use crate::paint::{Align, Camera, Paint, Painter};
+use crate::prefs::Arrange;
+use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::theme::{Color, Theme, ThemeName};
@@ -118,6 +120,11 @@ fn folder(app: &mut App, p: &mut Painter, c: f32, index: usize, file: (f32, f32)
     p.fill(badge, 7.7 * s, solid);
     p.fill(badge.inset(s), 6.7 * s, Color::hex(0x113649).alpha(fold.alpha));
     p.text_fit(px, badge, Align::Center, solid, &count);
+}
+
+/// A closed folder by itself, with its games sticking out.
+pub fn preview(app: &mut App, p: &mut Painter, c: f32, index: usize, at: (f32, f32)) {
+    folder(app, p, c, index, at, Fold { chosen: true, out: 0.9, ..REST });
 }
 
 fn folder_place(page: &Page, index: usize, scroll: f32, c: f32) -> (Rect, (f32, f32)) {
@@ -300,6 +307,13 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             leaving(app, p, t, c, flight.ms);
         }
         flying_folder(app, p, c, flight);
+    }
+    if app.arrange() != Arrange::Grid {
+        let shown = phase(ms, 150.0, 330.0);
+        if shown > 0.0 {
+            sheets::arranged(app, p, t, c, now, shown);
+        }
+        return;
     }
     let s = page.cell.0 / 96.1;
     let clip = page.area.inset(-10.0 * c).intersect(&Rect::new(0.0, 0.0, p.size.0, page.area.h));

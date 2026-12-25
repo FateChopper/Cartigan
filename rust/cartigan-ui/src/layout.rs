@@ -2,6 +2,9 @@
 
 use crate::app::{App, Dock, LibraryState, Menu, Panel, PlayTool, SETTINGS, Screen, Tab, View};
 use crate::geometry::Rect;
+use crate::prefs::Arrange;
+pub use crate::rooms::seek_bar;
+use crate::rooms::{self, Spot};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -25,6 +28,10 @@ pub enum Action {
     Bar(usize),
     /// A row on the page of shelves.
     Shelf(usize),
+    /// Something on one of the pages in [`crate::rooms`].
+    Spot(Spot),
+    /// A place in the track, from 0 to 1.
+    Seek(f32),
     Back,
     Skip,
 }
@@ -146,9 +153,44 @@ pub fn home(app: &App) -> Page {
     Page::padded(tray, pad, columns, cell)
 }
 
+/// The sheet that holds the games of a folder that isn't shown as a grid.
+pub fn window(app: &App) -> Rect {
+    let (tray, c) = (tray(app), lower(app));
+    Rect::new(tray.x, 8.0 * c, tray.w, tray.h - 14.0 * c)
+}
+
+/// One of the three systems at the top of the categories: the one before, the open one and the
+/// one behind it.
+pub fn category(app: &App, place: usize) -> Rect {
+    let (sheet, c) = (window(app), lower(app));
+    let width = (sheet.w - 16.0 * c) / 3.0;
+    Rect::new(sheet.x + 8.0 * c + place as f32 * width, sheet.y + 7.0 * c, width, 30.0 * c)
+}
+
+/// How far apart the games on the shelf stand.
+pub fn shelf_step(app: &App) -> f32 {
+    window(app).w / 5.6
+}
+
 /// Games in the open folder.
 pub fn grid(app: &App) -> Page {
     let (tray, c) = (tray(app), lower(app));
+    let top = match app.arrange() {
+        Arrange::List => 8.0,
+        Arrange::Categories => 43.0,
+        _ => return tiles(app, tray, c),
+    };
+    let sheet = window(app);
+    let area = Rect::new(
+        sheet.x + 8.0 * c,
+        sheet.y + top * c,
+        sheet.w - 16.0 * c,
+        sheet.h - (top + 6.0) * c,
+    );
+    Page::new(area, 1, if top > 8.0 { 77.0 } else { 54.0 } * c)
+}
+
+fn tiles(app: &App, tray: Rect, c: f32) -> Page {
     // Wider screens get more games, not bigger ones.
     let columns = app.prefs.columns as f32 * (tray.w / (384.6 * c)).max(1.0);
     let columns = (columns + 0.05) as usize;
@@ -158,10 +200,10 @@ pub fn grid(app: &App) -> Page {
 
 pub fn apps(app: &App) -> Page {
     let c = lower(app);
-    let page = grid(app);
-    let columns = ((page.area.w / (77.0 * c) + 0.05) as usize).max(4);
-    let width = page.area.w / columns as f32;
-    Page::padded(page.area, 19.3 * c, columns, (width, 86.0 * c))
+    let area = tray(app);
+    let columns = ((area.w / (77.0 * c) + 0.05) as usize).max(4);
+    let width = area.w / columns as f32;
+    Page::padded(area, 19.3 * c, columns, (width, 86.0 * c))
 }
 
 /// The bar at the bottom.
@@ -315,6 +357,14 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                 let count = app.menu_rows(open).len();
                 menu(app, open).hit(count, app.page_scroll.at(now), x, y).map(Action::Menu)
             }
+            Panel::Music => {
+                let bar = seek_bar(app);
+                if bar.inset(-0.12 * bar.w).contains(x, y) {
+                    return Some(Action::Seek(((x - bar.x) / bar.w).clamp(0.0, 0.999)));
+                }
+                rooms::hit(app, x, y, now).map(Action::Spot)
+            }
+            panel if rooms::is_room(panel) => rooms::hit(app, x, y, now).map(Action::Spot),
             _ => None,
         };
     }
@@ -348,9 +398,7 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                 Tab::Home => {
                     home(app).hit(app.filters.len(), app.scroll.at(now), x, y).map(Action::Folder)
                 }
-                Tab::Collection => {
-                    grid(app).hit(app.shown_count(), app.scroll.at(now), x, y).map(Action::Game)
-                }
+                Tab::Collection => games(app, x, y, now).map(Action::Game),
                 Tab::Apps => apps(app)
                     .hit(app.apps_shown().len(), app.page_scroll.at(now), x, y)
                     .map(Action::App),
@@ -366,4 +414,37 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
             }
         }
     }
+}
+
+/// The game under a finger in an open folder.
+fn games(app: &App, x: f32, y: f32, now: f64) -> Option<usize> {
+    let sheet = window(app);
+    let (middle, _) = sheet.center();
+    let away = match app.arrange() {
+        Arrange::Shelf if sheet.contains(x, y) => {
+            let place = app.scroll.at(now) + (x - middle) / shelf_step(app);
+            return Some(place.round())
+                .filter(|at| (0.0..app.shown_count() as f32).contains(at))
+                .map(|at| at as usize);
+        }
+        // Beside the game are the ways to the next one and the one before.
+        Arrange::Physical if sheet.contains(x, y) => {
+            ((x - middle) / (sheet.w * 0.29)).clamp(-1.0, 1.0) as isize
+        }
+        Arrange::Shelf | Arrange::Physical => return None,
+        Arrange::Categories => {
+            let place = (0..3).find(|place| category(app, *place).contains(x, y));
+            let Some(place) = place else {
+                let span = app.span();
+                let line = grid(app).hit(span.len(), app.scroll.at(now), x, y);
+                return line.map(|line| span.start + line);
+            };
+            let all = app.categories();
+            let own = all.iter().position(|(_, range)| range.contains(&app.selected))?;
+            let to = (own + place).checked_sub(1).filter(|to| *to != own)?;
+            return all.get(to).map(|(_, range)| range.start);
+        }
+        _ => return grid(app).hit(app.shown_count(), app.scroll.at(now), x, y),
+    };
+    app.selected.checked_add_signed(away).filter(|to| *to < app.shown_count())
 }

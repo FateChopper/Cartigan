@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.Presentation;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -62,10 +64,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     /** On its own, so a slow app list never delays a game. */
     private final ExecutorService checks = Executors.newSingleThreadExecutor();
+    /** On its own too, because a server can take its time. */
+    private final ExecutorService web = Executors.newSingleThreadExecutor();
     private Folders folders;
     private Launcher launcher;
     private Pictures pictures;
     private Sounds sounds;
+    private Music music;
     private Pad pad;
     private Presentation second;
     /** Every view on screen, for both arrangements. Written on the main thread. */
@@ -79,12 +84,16 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Native.start(getFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), Native.now());
+        Native.start(getFilesDir().getPath(), getNoBackupFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), Native.now());
         folders = new Folders(this);
         showFolders();
         launcher = new Launcher(this);
         pictures = new Pictures(this, this::settled);
         sounds = new Sounds();
+        music = new Music(this, () -> {
+            Native.musicLost(Native.now());
+            settled();
+        });
         pad = new Pad(this::settled);
         swapped = Native.swapped();
         arrange();
@@ -109,6 +118,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         checks.shutdown();
         pictures.close();
         sounds.close();
+        music.close();
+        web.shutdownNow();
         super.onDestroy();
     }
 
@@ -197,8 +208,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         if (closed) return;
         long revision = Native.revision();
         for (ScreenView view : views) view.follow(revision);
-        String effects = Native.effects();
-        if (effects != null) main.post(() -> run(effects));
+        // Several threads get here. Taking work and queueing it is one step, so its order stays.
+        synchronized (Native.class) {
+            String effects = Native.effects();
+            if (effects != null) main.post(() -> run(effects));
+        }
     }
 
     // Life cycle --------------------------------------------------------------------------------
@@ -228,6 +242,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         interrupted = true;
         Native.behind();
         pad.release();
+        // The music stops when Cartigan is covered.
+        settled();
         // The second window keeps drawing. It is the Now Playing panel during a game.
         for (ScreenView view : views) if (second == null || view.getContext() == this) view.onPause();
         super.onPause();
@@ -335,12 +351,32 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
             case "volume" -> getSystemService(AudioManager.class)
                     .adjustStreamVolume(AudioManager.STREAM_MUSIC, effect.getInt("step"), 0);
+            case "music" -> music.play(effect.getBoolean("on"));
+            case "account" -> work.execute(() -> {
+                if (Native.saveAccount()) return;
+                Native.say("The account couldn't be saved. Free up some storage.", Native.now());
+                settled();
+            });
+            case "ask" -> web.execute(() -> {
+                Web.Answer answer = Web.get(effect.optString("url"));
+                Native.answered(effect.optInt("round"), effect.optInt("part"), answer.status(), answer.body(), Native.now());
+                settled();
+            });
+            case "paste" -> paste();
             case "manual" -> work.execute(() -> {
                 Native.manualOpened(pictures.pages(effect.optString("uri")), Native.now());
                 settled();
             });
             default -> { }
         }
+    }
+
+    private void paste() {
+        ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(this);
+        if (text == null || text.length() == 0) Native.say("There's nothing to paste.", Native.now());
+        else Native.paste(text.subSequence(0, Math.min(text.length(), 200)).toString(), Native.now());
+        settled();
     }
 
     private void save() {
@@ -424,7 +460,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Opens whatever the player uses for this. */
     private void openAny(String kind) {
         Intent intent = switch (kind) {
-            case "music" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC);
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
             case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
             default -> new Intent(Settings.ACTION_SETTINGS);

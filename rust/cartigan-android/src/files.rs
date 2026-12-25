@@ -7,23 +7,22 @@ use std::{fs, thread};
 use cartigan_core::game::Game;
 use cartigan_core::user_systems::UserSystems;
 use cartigan_ui::prefs::Prefs;
+use cartigan_ui::trophies::Account;
 
 pub struct Files {
     root: PathBuf,
+    /// A folder that no backup and no move to another device copies.
+    secrets: PathBuf,
 }
 
 impl Files {
-    pub fn new(root: &str) -> Self {
-        Self { root: root.into() }
+    pub fn new(root: &str, secrets: &str) -> Self {
+        Self { root: root.into(), secrets: secrets.into() }
     }
 
     /// Replaces a file completely or not at all, so a sudden power loss never leaves half of it.
     fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        let next = self.root.join(format!("{name}.{:?}.next", thread::current().id()));
-        let mut file = fs::File::create(&next)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        fs::rename(next, self.root.join(name))
+        replace(&self.root, name, bytes)
     }
 
     /// A damaged file is kept beside the new one instead of being overwritten.
@@ -55,9 +54,38 @@ impl Files {
         self.write("library.json", &serde_json::to_vec(games)?)
     }
 
+    /// The RetroAchievements account. It is in no other file, so no backup can have it.
+    pub fn account(&self) -> Option<Account> {
+        Account::parse(&fs::read_to_string(self.secrets.join("account.json")).ok()?)
+    }
+    pub fn save_account(&self, account: Option<&Account>) -> io::Result<()> {
+        if let Some(account) = account {
+            return replace(&self.secrets, "account.json", account.to_json().as_bytes());
+        }
+        // Also what a sudden power loss may have left of it.
+        for entry in fs::read_dir(&self.secrets)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with("account.json") {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn user_systems(&self) -> UserSystems {
         UserSystems::default()
     }
+}
+
+fn replace(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let next = folder.join(format!("{name}.{:?}.next", thread::current().id()));
+    let write = || {
+        let mut file = fs::File::create(&next)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&next, folder.join(name))
+    };
+    write().inspect_err(|_| drop(fs::remove_file(&next)))
 }
 
 #[cfg(test)]
@@ -67,8 +95,9 @@ mod tests {
     #[test]
     fn saves_and_survives_damage() {
         let root = std::env::temp_dir().join(format!("cartigan-files-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        let files = Files::new(root.to_str().unwrap());
+        let secrets = root.join("secrets");
+        fs::create_dir_all(&secrets).unwrap();
+        let files = Files::new(root.to_str().unwrap(), secrets.to_str().unwrap());
         assert_eq!(files.prefs(), Prefs::default());
         assert!(files.games().is_none());
 
@@ -78,6 +107,15 @@ mod tests {
         let game = Game { id: "rom-1".into(), title: "One".into(), ..Game::default() };
         files.save_games(std::slice::from_ref(&game)).unwrap();
         assert_eq!(files.games(), Some(vec![game]));
+
+        let account = Account { user: "a".into(), key: "b".into() };
+        files.save_account(Some(&account)).unwrap();
+        assert_eq!(files.account(), Some(account));
+        fs::write(secrets.join("account.json.1.next"), "b").unwrap();
+        files.save_account(None).unwrap();
+        files.save_account(None).unwrap();
+        assert_eq!(fs::read_dir(&secrets).unwrap().count(), 0);
+        assert_eq!(files.account(), None);
 
         fs::write(root.join("prefs.json"), "{\"columns\":").unwrap();
         assert_eq!(files.prefs(), Prefs::default());

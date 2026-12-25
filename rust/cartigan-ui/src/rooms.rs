@@ -1,0 +1,743 @@
+//! R370's pages with a layout of their own: the avatar studio, the music room, the folder studio
+//! with its covers, and folder music. Everything that can be pressed is a [`Spot`], and the buttons
+//! move between spots by where they are.
+
+use crate::app::{
+    App, Button, Effect, Menu, Naming, Panel, Screen, View, duration as duration_text,
+};
+use crate::audio::Sound;
+use crate::geometry::Rect;
+use crate::layout;
+use crate::music::{TRACKS, Tune, duration};
+use crate::prefs::MUSIC_VOLUMES;
+use crate::profile::TRAITS;
+use crate::theme::ThemeName;
+use crate::tween::Tween;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spot {
+    Back,
+    // The avatar studio.
+    Nickname,
+    Trait(usize),
+    Surprise,
+    Original,
+    History,
+    // The music room.
+    ThemeTrack,
+    Volume,
+    Sleep,
+    Previous,
+    Power,
+    Next,
+    Shuffle,
+    /// All, favorites or the playlist.
+    Shelf(usize),
+    Track(usize),
+    Star(usize),
+    Queue(usize),
+    Earlier(usize),
+    Later(usize),
+    // The folder studio.
+    Swatch(usize),
+    Custom,
+    Cover,
+    Save,
+    /// A game for the front, by its place in the folder.
+    Pick(usize),
+    Automatic,
+    Before,
+    After,
+    // Folder music.
+    MainTrack,
+    FolderTrack(usize),
+}
+
+/// R370's folder colors. The first one follows the folder's place.
+pub const SWATCHES: [(&str, u32); 8] = [
+    ("Auto", 0),
+    ("Lagoon", 0x13b8a1),
+    ("Ocean", 0x339afa),
+    ("Iris", 0x907bff),
+    ("Rose", 0xed5482),
+    ("Mango", 0xffb547),
+    ("Lime", 0x8cbd44),
+    ("Copper", 0xe48053),
+];
+/// Covers on a page to choose from.
+pub const COVERS: usize = 6;
+/// Minutes until the music fades out.
+const SLEEPS: [u8; 7] = [0, 5, 15, 30, 45, 60, 90];
+/// Seconds that the fade takes.
+const FADE: f64 = 15.0;
+/// The first place of the avatar studio's list, and from one row to the next.
+const TRAITS_TOP: f32 = 52.4;
+const TRAITS_STEP: f32 = 35.7;
+
+/// The music that plays or would play. It starts only when the player asks for it.
+#[derive(Debug, Clone, Default)]
+pub struct Music {
+    pub on: bool,
+    track: usize,
+    /// Seconds into the track at `since`.
+    at: f64,
+    since: f64,
+    /// It is heard right now.
+    running: bool,
+    /// What the platform was told last.
+    told: Option<(usize, u32)>,
+    /// When it stops by itself.
+    pub until: Option<f64>,
+    sleep: usize,
+    /// A track that is tried out in folder music.
+    pub trial: Option<usize>,
+}
+
+/// What a folder looked like before the studio opened.
+#[derive(Debug, Clone, Default)]
+pub struct Draft {
+    key: String,
+    tint: Option<u32>,
+    color: Option<usize>,
+    cover: Option<String>,
+}
+
+/// Whether a panel is one of the pages here.
+pub fn is_room(panel: Panel) -> bool {
+    matches!(
+        panel,
+        Panel::Passport | Panel::Music | Panel::Studio | Panel::Covers | Panel::FolderMusic
+    )
+}
+
+/// The part of the avatar studio where its list shows.
+pub fn trait_area(app: &App) -> Rect {
+    let (c, x, y) = origin(app);
+    Rect::new(x + 172.0 * c, y + (TRAITS_TOP - 5.0) * c, 231.0 * c, 304.0 * c)
+}
+
+/// Pixels per unit, and where R370's page starts on a screen of another shape.
+pub fn origin(app: &App) -> (f32, f32, f32) {
+    let ((w, h), c) = (app.size(Screen::Lower), layout::lower(app));
+    (c, (w - 418.0 * c) / 2.0, (h - 364.0 * c) / 2.0)
+}
+
+/// The bar that shows how far the track is.
+pub fn seek_bar(app: &App) -> Rect {
+    let (c, x, y) = origin(app);
+    Rect::new(x + 38.3 * c, y + 327.0 * c, 84.5 * c, 7.0 * c)
+}
+
+/// Everything on the open page that can be pressed.
+pub fn spots(app: &App, now: f64) -> Vec<(Rect, Spot)> {
+    let (c, x, y) = origin(app);
+    let at =
+        |left: f32, top: f32, w: f32, h: f32| Rect::new(x + left * c, y + top * c, w * c, h * c);
+    let mut all = Vec::new();
+    match app.panel {
+        Panel::Passport => {
+            let scroll = app.page_scroll.at(now);
+            let rows = [Spot::Nickname]
+                .into_iter()
+                .chain((0..TRAITS.len()).map(Spot::Trait))
+                .chain([Spot::Surprise, Spot::Original, Spot::History]);
+            for (index, spot) in rows.enumerate() {
+                let top = TRAITS_TOP + (index as f32 - scroll) * TRAITS_STEP;
+                all.push((at(176.1, top, 222.5, 27.3), spot));
+            }
+        }
+        Panel::Music => {
+            all.extend([
+                (at(232.2, 15.5, 33.5, 32.5), Spot::ThemeTrack),
+                (at(270.7, 15.5, 35.9, 32.5), Spot::Volume),
+                (at(311.6, 15.5, 33.5, 32.5), Spot::Sleep),
+                (at(350.1, 15.5, 59.6, 32.5), Spot::Back),
+                (at(16.9, 202.8, 57.7, 48.5), Spot::Previous),
+                (at(86.5, 202.8, 57.7, 48.5), Spot::Power),
+                (at(16.9, 256.1, 57.7, 48.5), Spot::Next),
+                (at(86.5, 256.1, 57.7, 48.5), Spot::Shuffle),
+            ]);
+            let width = 240.2 / 3.0;
+            for shelf in 0..3 {
+                all.push((at(165.3 + shelf as f32 * width, 67.6, width, 38.0), Spot::Shelf(shelf)));
+            }
+            for (line, track) in app.music_list().into_iter().enumerate() {
+                let top = 107.6 + 41.5 * line as f32;
+                let mut right = 404.0;
+                let mut buttons = vec![Spot::Queue(track)];
+                if app.music_shelf == 2 {
+                    buttons.extend([Spot::Later(track), Spot::Earlier(track)]);
+                } else {
+                    buttons.push(Spot::Star(track));
+                }
+                let own = 166.8;
+                all.push((
+                    at(own, top, right - 31.0 * buttons.len() as f32 - own, 39.0),
+                    Spot::Track(track),
+                ));
+                for spot in buttons {
+                    right -= 31.0;
+                    all.push((at(right, top + 4.0, 31.0, 31.0), spot));
+                }
+            }
+            if app.music_list().is_empty() {
+                all.push((at(235.0, 216.0, 100.0, 34.0), Spot::Shelf(0)));
+            }
+        }
+        Panel::Studio => {
+            all.push((at(334.0, 40.0, 74.0, 30.0), Spot::Back));
+            for index in 0..SWATCHES.len() {
+                let (column, row) = ((index % 4) as f32, (index / 4) as f32);
+                all.push((
+                    at(214.0 + 50.4 * column, 93.0 + 51.0 * row, 42.0, 42.0),
+                    Spot::Swatch(index),
+                ));
+            }
+            if app.shown.is_empty() {
+                all.push((at(10.4, 208.0, 397.0, 47.5), Spot::Custom));
+            } else {
+                all.push((at(10.4, 208.0, 194.5, 47.5), Spot::Custom));
+                all.push((at(213.0, 208.0, 194.5, 47.5), Spot::Cover));
+            }
+            all.push((at(10.4, 278.0, 397.0, 46.5), Spot::Save));
+        }
+        Panel::Covers => {
+            all.push((at(334.0, 41.0, 74.0, 30.0), Spot::Back));
+            for (index, place) in app.cover_range().enumerate() {
+                let (column, row) = ((index % 3) as f32, (index / 3) as f32);
+                all.push((
+                    at(10.8 + 135.0 * column, 84.0 + 104.0 * row, 126.5, 95.0),
+                    Spot::Pick(place),
+                ));
+            }
+            for (index, spot) in
+                [Spot::Automatic, Spot::Before, Spot::After].into_iter().enumerate()
+            {
+                if index == 0 || app.shown.len() > COVERS {
+                    all.push((at(10.8 + 135.0 * index as f32, 291.0, 126.5, 32.0), spot));
+                }
+            }
+        }
+        Panel::FolderMusic => {
+            all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
+            let rows =
+                [Spot::MainTrack].into_iter().chain((0..TRACKS.len()).map(Spot::FolderTrack));
+            for (index, spot) in rows.enumerate() {
+                all.push((at(164.0, 55.0 + 45.6 * index as f32, 243.0, 42.0), spot));
+            }
+        }
+        _ => {}
+    }
+    all
+}
+
+/// The spot under a finger.
+pub fn hit(app: &App, x: f32, y: f32, now: f64) -> Option<Spot> {
+    if app.panel == Panel::Passport && !trait_area(app).contains(x, y) {
+        // Beside the sheet there is nothing but the way out.
+        let (c, left, top) = origin(app);
+        let sheet = Rect::new(left + 10.5 * c, top + 10.9 * c, 397.1 * c, 342.2 * c);
+        return (!sheet.contains(x, y)).then_some(Spot::Back);
+    }
+    spots(app, now).into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, spot)| spot)
+}
+
+/// Where a press leads from a spot: the closest one that way, and best straight ahead.
+fn beside(all: &[(Rect, Spot)], from: Spot, button: Button) -> Option<Spot> {
+    let own = all.iter().find(|(_, spot)| *spot == from)?.0;
+    let (ox, oy) = own.center();
+    let mut best: Option<(f32, Spot)> = None;
+    for (rect, spot) in all {
+        let (x, y) = rect.center();
+        let (ahead, aside) = match button {
+            Button::Left => (own.x - (rect.x + rect.w), (y - oy).abs() - (rect.h + own.h) / 2.0),
+            Button::Right => (rect.x - (own.x + own.w), (y - oy).abs() - (rect.h + own.h) / 2.0),
+            Button::Up => (own.y - (rect.y + rect.h), (x - ox).abs() - (rect.w + own.w) / 2.0),
+            Button::Down => (rect.y - (own.y + own.h), (x - ox).abs() - (rect.w + own.w) / 2.0),
+            _ => return None,
+        };
+        if *spot == from || ahead < -1.0 {
+            continue;
+        }
+        let near = if matches!(button, Button::Left | Button::Right) { y - oy } else { x - ox };
+        let far = ahead + 4.0 * aside.max(0.0) + 0.05 * near.abs();
+        if best.is_none_or(|(other, _)| far < other) {
+            best = Some((far, *spot));
+        }
+    }
+    best.map(|(_, spot)| spot)
+}
+
+impl App {
+    /// Opens one of these pages with a spot chosen.
+    pub(crate) fn open_room(&mut self, panel: Panel, spot: Spot, now: f64) {
+        self.open_panel(panel, now);
+        self.dock = None;
+        self.spot = spot;
+        self.show(now);
+    }
+
+    pub(crate) fn room_button(&mut self, button: Button, now: f64) {
+        use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Start, Up, X, Y};
+        match (self.panel, button) {
+            (_, B) => self.use_spot(Spot::Back, true, now),
+            (_, A) => self.use_spot(self.spot, true, now),
+            (Panel::Passport, Left | Right) => match self.spot {
+                Spot::Trait(_) => self.use_spot(self.spot, button == Right, now),
+                _ => self.sound(Sound::Edge),
+            },
+            (Panel::Music, L1 | R1) => {
+                let spot = if button == L1 { Spot::Previous } else { Spot::Next };
+                self.use_spot(spot, true, now);
+            }
+            (Panel::Music, L2 | R2) => {
+                let to = self.music_place(now) + if button == R2 { 5.0 } else { -5.0 };
+                self.seek(to.max(0.0), now);
+                self.sound(Sound::Move);
+            }
+            (Panel::Music, X | Y) => {
+                let track = match self.spot {
+                    Spot::Track(track)
+                    | Spot::Star(track)
+                    | Spot::Queue(track)
+                    | Spot::Earlier(track)
+                    | Spot::Later(track) => track,
+                    _ => self.track(),
+                };
+                let spot = if button == X { Spot::Star(track) } else { Spot::Queue(track) };
+                self.use_spot(spot, true, now);
+            }
+            (Panel::Covers, L1 | R1) if self.shown.len() > COVERS => {
+                self.use_spot(if button == L1 { Spot::Before } else { Spot::After }, true, now);
+            }
+            (Panel::Studio, Start) => self.use_spot(Spot::Save, true, now),
+            (_, Up | Down | Left | Right) => match beside(&spots(self, now), self.spot, button) {
+                Some(spot) => {
+                    self.spot = spot;
+                    self.follow_spot(now);
+                    self.sound(Sound::Move);
+                }
+                None => self.sound(Sound::Edge),
+            },
+            _ => self.sound(Sound::Edge),
+        }
+    }
+
+    /// Keeps the chosen spot in sight, and tries out the track under it.
+    fn follow_spot(&mut self, now: f64) {
+        if self.panel == Panel::Passport {
+            let row = match self.spot {
+                Spot::Nickname => 0,
+                Spot::Trait(index) => index + 1,
+                Spot::Surprise => TRAITS.len() + 1,
+                Spot::Original => TRAITS.len() + 2,
+                _ => TRAITS.len() + 3,
+            } as f32;
+            let to = self.page_scroll.target().clamp((row - 7.0).max(0.0), row);
+            let time = self.seconds(0.18);
+            self.page_scroll.go(now, to, time);
+        }
+        self.music.trial = match (self.panel, self.spot) {
+            (Panel::FolderMusic, Spot::FolderTrack(track)) => Some(track),
+            (Panel::FolderMusic, Spot::MainTrack) => Some(self.main_track()),
+            _ => None,
+        };
+        self.animate(now, 0.2);
+    }
+
+    /// Rows that the avatar studio can scroll.
+    pub(crate) fn trait_scroll(&self) -> f32 {
+        TRAITS.len() as f32 + 4.0 - 8.0
+    }
+
+    pub(crate) fn use_spot(&mut self, spot: Spot, forward: bool, now: f64) {
+        if spot != Spot::Back {
+            self.spot = spot;
+        }
+        match spot {
+            Spot::Back => return self.leave_room(now),
+            Spot::Nickname => {
+                let name = self.prefs.nickname.clone();
+                return self.ask_name(Naming::Nickname, name, now);
+            }
+            Spot::Trait(index) => {
+                let count = TRAITS[index].1.len() as u8;
+                let step = if forward { 1 } else { count - 1 };
+                let choice = &mut self.prefs.portrait[index];
+                *choice = (*choice + step) % count;
+            }
+            Spot::Surprise => {
+                let old = self.prefs.portrait;
+                self.prefs.portrait = std::array::from_fn(|index| {
+                    self.random(TRAITS[index].1.len(), now + index as f64) as u8
+                });
+                // A surprise is never what was there.
+                if self.prefs.portrait == old {
+                    self.prefs.portrait[0] = (old[0] + 1) % TRAITS[0].1.len() as u8;
+                }
+            }
+            Spot::Original => self.prefs.portrait = [0; 6],
+            Spot::History => return self.open_menu(Menu::Profile, now),
+            Spot::ThemeTrack => {
+                self.prefs.track = None;
+                self.music.on = true;
+            }
+            Spot::Volume => {
+                let at = MUSIC_VOLUMES.iter().position(|v| *v == self.prefs.music_volume);
+                let next = at.map_or(4, |at| (at + 1) % MUSIC_VOLUMES.len());
+                self.prefs.music_volume = MUSIC_VOLUMES[next];
+            }
+            Spot::Sleep => {
+                self.music.sleep = (self.music.sleep + 1) % SLEEPS.len();
+                let minutes = SLEEPS[self.music.sleep];
+                self.music.until = (minutes > 0).then(|| now + 60.0 * f64::from(minutes));
+                if minutes == 0 {
+                    self.say("The sleep timer is off", now);
+                } else {
+                    self.music.on = true;
+                    self.say(format!("Music fades out in {minutes} minutes"), now);
+                }
+            }
+            Spot::Power => {
+                self.music.on = !self.music.on;
+                if self.prefs.music_volume == 0 && self.music.on {
+                    self.prefs.music_volume = 65;
+                }
+            }
+            Spot::Previous | Spot::Next | Spot::Shuffle => {
+                let list = self.music_list();
+                if list.is_empty() {
+                    self.say("Choose tracks in All first", now);
+                    return self.sound(Sound::Edge);
+                }
+                let (count, own) = (list.len(), self.track());
+                let at = list.iter().position(|track| *track == own);
+                let next = match spot {
+                    Spot::Previous => at.map_or(count - 1, |at| (at + count - 1) % count),
+                    Spot::Next => at.map_or(0, |at| (at + 1) % count),
+                    // Any but the one that plays.
+                    _ if count == 1 => 0,
+                    _ => match (self.random(count - usize::from(at.is_some()), now), at) {
+                        (next, Some(at)) if next >= at => next + 1,
+                        (next, _) => next,
+                    },
+                };
+                self.prefs.track = Some(list[next]);
+                self.music.on = true;
+            }
+            Spot::Track(track) => {
+                self.prefs.track = Some(track);
+                self.music.on = true;
+            }
+            Spot::Shelf(shelf) => self.music_shelf = shelf,
+            Spot::Star(track) => {
+                let stars = &mut self.prefs.music_stars;
+                if !stars.remove(&track) {
+                    stars.insert(track);
+                }
+            }
+            Spot::Queue(track) => {
+                let queue = &mut self.prefs.music_queue;
+                match queue.iter().position(|other| *other == track) {
+                    Some(at) => {
+                        queue.remove(at);
+                    }
+                    None => queue.push(track),
+                }
+            }
+            Spot::Earlier(track) | Spot::Later(track) => {
+                let queue = &mut self.prefs.music_queue;
+                let at = queue.iter().position(|other| *other == track).unwrap_or(0);
+                let to = if matches!(spot, Spot::Later(_)) { at + 1 } else { at.wrapping_sub(1) };
+                if to >= queue.len() {
+                    return self.sound(Sound::Edge);
+                }
+                queue.swap(at, to);
+            }
+            Spot::Swatch(index) => {
+                self.tint_folder((index > 0).then_some(SWATCHES[index].1));
+            }
+            Spot::Custom => {
+                let color = self.closed[self.filter].color;
+                return self.ask_name(Naming::Color, format!("{color:06X}"), now);
+            }
+            Spot::Cover => {
+                self.cover_page = 0;
+                self.panel = Panel::Covers;
+                self.spot = Spot::Pick(0);
+            }
+            Spot::Save => {
+                self.draft_folder = Draft::default();
+                self.close_panel(now);
+                self.say("Folder saved", now);
+            }
+            Spot::Pick(_) | Spot::Automatic => {
+                let chosen = match spot {
+                    Spot::Pick(place) => self.shown.get(place).copied(),
+                    _ => None,
+                };
+                let id = chosen.map(|game| self.games[game].id.clone());
+                self.front_folder(id);
+                self.panel = Panel::Studio;
+                self.spot = Spot::Cover;
+            }
+            Spot::Before | Spot::After => {
+                let pages = self.shown.len().div_ceil(COVERS).max(1);
+                let step = if spot == Spot::After { 1 } else { pages - 1 };
+                self.cover_page = (self.cover_page + step) % pages;
+                if !spots(self, now).iter().any(|(_, other)| *other == self.spot) {
+                    self.spot = Spot::Automatic;
+                }
+            }
+            Spot::MainTrack | Spot::FolderTrack(_) => {
+                if let Some(key) = self.folder_key() {
+                    match spot {
+                        Spot::FolderTrack(track) => self.prefs.folder_tracks.insert(key, track),
+                        _ => self.prefs.folder_tracks.remove(&key),
+                    };
+                }
+                self.close_panel(now);
+                self.say("Folder music saved", now);
+            }
+        }
+        // A list can lose the line that was chosen.
+        if is_room(self.panel) {
+            let all = spots(self, now);
+            if !all.iter().any(|(_, other)| *other == self.spot) {
+                let tab = Spot::Shelf(self.music_shelf);
+                self.spot = if self.panel == Panel::Music { tab } else { all[0].1 };
+            }
+            self.follow_spot(now);
+        }
+        self.sync_music(now);
+        self.show(now);
+        self.save();
+        self.sound(Sound::Select);
+        self.animate(now, 0.3);
+    }
+
+    fn leave_room(&mut self, now: f64) {
+        self.sound(Sound::Back);
+        if self.panel == Panel::Covers {
+            self.panel = Panel::Studio;
+            self.spot = Spot::Cover;
+            return self.animate(now, 0.05);
+        }
+        self.close_panel(now);
+    }
+
+    /// Puts a folder back to how it was before the studio, unless it was saved.
+    pub(crate) fn drop_draft(&mut self) {
+        let Draft { key, tint, color, cover } = std::mem::take(&mut self.draft_folder);
+        if key.is_empty() {
+            return;
+        }
+        let prefs = &mut self.prefs;
+        restore(&mut prefs.folder_tints, &key, tint);
+        restore(&mut prefs.folder_colors, &key, color);
+        restore(&mut prefs.folder_covers, &key, cover);
+        self.rebuild_filters();
+    }
+
+    /// Another app took the speakers for good, so the music stays off until it is asked for.
+    pub fn music_lost(&mut self, now: f64) {
+        self.music.on = false;
+        self.sync_music(now);
+        self.animate(now, 0.05);
+    }
+
+    // The folder studio -------------------------------------------------------------------------
+
+    pub(crate) fn open_studio(&mut self, now: f64) {
+        let Some(key) = self.folder_key() else { return self.sound(Sound::Edge) };
+        let prefs = &self.prefs;
+        self.draft_folder = Draft {
+            tint: prefs.folder_tints.get(&key).copied(),
+            color: prefs.folder_colors.get(&key).copied(),
+            cover: prefs.folder_covers.get(&key).cloned(),
+            key,
+        };
+        let tint = self.draft_folder.tint;
+        let at = SWATCHES.iter().skip(1).position(|(_, color)| Some(*color) == tint);
+        let spot = match (tint, at) {
+            (Some(_), None) => Spot::Custom,
+            (_, at) => Spot::Swatch(at.map_or(0, |at| at + 1)),
+        };
+        self.open_room(Panel::Studio, spot, now);
+    }
+
+    /// Colors the chosen folder, or lets its place decide.
+    pub(crate) fn tint_folder(&mut self, tint: Option<u32>) {
+        let Some(key) = self.folder_key() else { return };
+        self.prefs.folder_colors.remove(&key);
+        restore(&mut self.prefs.folder_tints, &key, tint);
+        self.rebuild_filters();
+    }
+
+    fn front_folder(&mut self, id: Option<String>) {
+        let Some(key) = self.folder_key() else { return };
+        restore(&mut self.prefs.folder_covers, &key, id);
+        self.rebuild_filters();
+    }
+
+    /// The games on the open page of covers, by their place in the folder.
+    pub(crate) fn cover_range(&self) -> std::ops::Range<usize> {
+        let first = self.cover_page * COVERS;
+        first.min(self.shown.len())..(first + COVERS).min(self.shown.len())
+    }
+
+    // Music -------------------------------------------------------------------------------------
+
+    /// Not for secrets. The clock is different enough every time.
+    fn random(&self, below: usize, now: f64) -> usize {
+        let bits = (now * 1e4).to_bits() ^ self.revision().rotate_left(32);
+        let mixed = (bits ^ (bits >> 31)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        ((mixed >> 33) % below.max(1) as u64) as usize
+    }
+
+    /// The tracks on the open shelf of the music room.
+    pub(crate) fn music_list(&self) -> Vec<usize> {
+        match self.music_shelf {
+            0 => (0..TRACKS.len()).collect(),
+            1 => (0..TRACKS.len()).filter(|t| self.prefs.music_stars.contains(t)).collect(),
+            _ => self.prefs.music_queue.clone(),
+        }
+    }
+
+    /// The track outside of folders with music of their own.
+    pub(crate) fn main_track(&self) -> usize {
+        let night = self.prefs.theme != ThemeName::Light;
+        self.prefs.track.unwrap_or(if night { 2 } else { 0 })
+    }
+
+    fn wanted_track(&self) -> usize {
+        if let Some(track) = self.music.trial {
+            return track;
+        }
+        let own = || self.prefs.folder_tracks.get(&self.folder_key()?).copied();
+        // The music room is about the main track, wherever it was opened.
+        let open = self.inside && self.panel != Panel::Music;
+        open.then(own).flatten().unwrap_or_else(|| self.main_track())
+    }
+
+    /// The track that plays, or would.
+    pub(crate) fn track(&self) -> usize {
+        self.music.track
+    }
+
+    pub(crate) fn hears_music(&self) -> bool {
+        self.music.running
+    }
+
+    /// Seconds into the track.
+    pub(crate) fn music_place(&self, now: f64) -> f64 {
+        let ran = if self.music.running { (now - self.music.since).max(0.0) } else { 0.0 };
+        (self.music.at + ran) % duration(self.music.track)
+    }
+
+    pub(crate) fn seek(&mut self, to: f64, now: f64) {
+        self.music.at = to % duration(self.music.track);
+        self.music.since = now;
+        self.touch_state();
+        if self.music.running {
+            self.music.told = None;
+            self.tell_music(true, now);
+        }
+    }
+
+    /// Lets the platform follow whatever changed what should be heard.
+    pub(crate) fn sync_music(&mut self, now: f64) {
+        if self.music.until.is_some_and(|until| now >= until) {
+            self.music.on = false;
+            self.touch_state();
+        }
+        if !self.music.on {
+            (self.music.until, self.music.sleep) = (None, 0);
+        }
+        let track = self.wanted_track();
+        if track != self.music.track {
+            (self.music.track, self.music.at, self.music.since) = (track, 0.0, now);
+            if self.panel == Panel::Music {
+                self.show(now);
+            }
+            self.touch_state();
+        }
+        // A game has the speakers for itself.
+        let busy = matches!(self.view, View::Playing | View::Ritual { .. });
+        let running = self.music.on && self.prefs.music_volume > 0 && !busy && !self.absent();
+        if running != self.music.running {
+            self.music.at = self.music_place(now);
+            self.music.since = now;
+            self.music.running = running;
+            self.touch_state();
+        }
+        self.tell_music(false, now);
+    }
+
+    fn tell_music(&mut self, seek: bool, now: f64) {
+        let left = self.music.until.map_or(FADE, |until| (until - now).clamp(0.0, FADE));
+        // One step per second is smooth enough, because the player glides between them.
+        let volume = f64::from(self.prefs.music_volume) * left.ceil() / FADE;
+        let told = self.music.running.then_some((self.music.track, volume.round() as u32));
+        if told == self.music.told && !seek {
+            return;
+        }
+        self.music.told = told;
+        let tune = told.map(|(track, volume)| Tune {
+            track,
+            at: self.music_place(now),
+            volume: volume as f32 / 100.0,
+        });
+        self.effects.push(Effect::Music { tune, seek });
+    }
+
+    /// When the music needs attention although nobody does anything.
+    pub(crate) fn music_wake(&self, now: f64) -> Option<f64> {
+        if self.panel == Panel::Music && self.music.running {
+            return Some(now + 0.1);
+        }
+        let until = self.music.until?;
+        Some(if until - now > FADE { until - FADE } else { now + 0.5 })
+    }
+
+    /// Minutes that the sleep timer has left.
+    pub(crate) fn sleep_left(&self, now: f64) -> Option<u32> {
+        self.music.until.map(|until| ((until - now).max(0.0) / 60.0).ceil() as u32)
+    }
+
+    pub(crate) fn drag_spots(&mut self, dy: f32, now: f64) {
+        if self.panel == Panel::Passport {
+            let step = TRAITS_STEP * layout::lower(self);
+            let to = (self.page_scroll.at(now) - dy / step).clamp(0.0, self.trait_scroll());
+            self.page_scroll = Tween::still(to);
+        }
+    }
+
+    /// The label and the value of a line in the avatar studio.
+    pub(crate) fn trait_text(&self, spot: Spot) -> (&'static str, String) {
+        match spot {
+            Spot::Nickname => ("Nickname", self.nickname().to_owned()),
+            Spot::Trait(index) => {
+                let (name, options) = TRAITS[index];
+                (name, options[usize::from(self.prefs.portrait[index])].to_owned())
+            }
+            Spot::Surprise => ("Surprise me", String::new()),
+            Spot::Original => ("Restore original", String::new()),
+            _ => {
+                let played = duration_text(self.prefs.play_seconds.values().sum());
+                ("Play history", played.unwrap_or_default())
+            }
+        }
+    }
+
+    pub(crate) fn nickname(&self) -> &str {
+        if self.prefs.nickname.is_empty() { "Player" } else { &self.prefs.nickname }
+    }
+}
+
+fn restore<T>(map: &mut std::collections::BTreeMap<String, T>, key: &str, value: Option<T>) {
+    match value {
+        Some(value) => map.insert(key.to_owned(), value),
+        None => map.remove(key),
+    };
+}

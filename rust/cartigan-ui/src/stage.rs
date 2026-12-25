@@ -9,6 +9,8 @@ use crate::home;
 use crate::media::{Die, die, finish, short_name, sign, strip};
 use crate::paint::{Camera, GAME_SLOT, LAYER_PICTURE, Object, Paint, Painter, REVERSE_SLOT};
 use crate::prefs::Motion;
+use crate::profile;
+use crate::sheets;
 use crate::skin::{Plane, Shape};
 use crate::skin_data::{BRAND, FOLIO, POCKET_ALL, POCKET_THREE};
 use crate::theme::Color;
@@ -22,6 +24,10 @@ pub enum Piece {
     Folder(usize),
     /// A game, by its place in the library.
     Game(usize),
+    /// The player's medal.
+    Avatar,
+    /// The record of a track.
+    Record(usize),
 }
 
 /// The upper screen in R370's units.
@@ -71,7 +77,7 @@ fn turned([x, y, z]: [f32; 3]) -> Mat4 {
 }
 
 /// There and back in `period` seconds.
-fn swing(now: f64, period: f64) -> f32 {
+pub fn swing(now: f64, period: f64) -> f32 {
     let t = (now / period).rem_euclid(1.0) as f32 * 2.0;
     ease_in_out(if t < 1.0 { t } else { 2.0 - t })
 }
@@ -165,16 +171,68 @@ fn fill(image: &Image, aspect: f32) -> [f32; 4] {
 }
 
 fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose, shine: f32) {
+    let camera = camera(p, u);
+    any_game(app, p, camera, index, pose, shine, false);
+}
+
+/// Scale and place for a game on the lower screen that fits into a square of `size` pixels.
+fn fitted(app: &App, index: usize, (x, y): (f32, f32), size: f32) -> (Camera, (f32, f32)) {
+    let (w, h) = die(&app.games[index].system).shape().size;
+    let scale = size / w.max(h);
+    let at = (x / scale, y / scale);
+    (Camera { x: at.0, y: at.1, distance: 945.6, scale }, at)
+}
+
+/// A game on the lower screen, as large as `size` pixels.
+pub fn large_game(
+    app: &mut App,
+    p: &mut Painter,
+    index: usize,
+    place: (f32, f32),
+    size: f32,
+    turn: [f32; 3],
+    opacity: f32,
+) {
+    let (camera, at) = fitted(app, index, place, size);
+    let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
+    any_game(app, p, camera, index, pose, -1.0, false);
+}
+
+/// The same with a small picture, so there can be many.
+pub fn small_game(
+    app: &mut App,
+    p: &mut Painter,
+    index: usize,
+    place: (f32, f32),
+    size: f32,
+    turn: [f32; 3],
+    opacity: f32,
+) {
+    let (camera, at) = fitted(app, index, place, size);
+    let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
+    any_game(app, p, camera, index, pose, -1.0, true);
+}
+
+fn any_game(
+    app: &mut App,
+    p: &mut Painter,
+    camera: Camera,
+    index: usize,
+    pose: Pose,
+    shine: f32,
+    small: bool,
+) {
     if pose.opacity <= 0.003 {
         return;
     }
     let system = app.games[index].system.clone();
     let kind = die(&system);
     let shape = kind.shape();
-    let cover = app.front_art(index);
+    let key = small.then(|| app.small_key(index));
+    let cover = if small { app.small_art(index) } else { app.front_art(index) };
     let panel = app.theme().panel;
     let at = pose.matrix(shape);
-    let mut object = p.object(camera(p, u));
+    let mut object = p.object(camera);
     object.opacity = pose.opacity;
     // A dark shell needs more light to show a color.
     let light = if matches!(kind, Die::Switch | Die::Advance | Die::Ds) { 2.4 } else { 1.0 };
@@ -212,7 +270,8 @@ fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose, 
         object.over = Some(depth);
         match plane.name {
             "ld-cart" => {
-                label(p, &mut object, at, plane, shape, &system, cover.as_ref(), panel, shine)
+                let cover = cover.as_ref().map(|image| (image, key.as_deref()));
+                label(p, &mut object, at, plane, shape, &system, cover, panel, shine)
             }
             "ld-reverse" if app.view == View::Inspect && !kind.is_disc() => {
                 reverse(app, p, &mut object, at, plane, index)
@@ -233,7 +292,7 @@ fn label(
     plane: &Plane,
     shape: &Shape,
     system: &str,
-    cover: Option<&Arc<Image>>,
+    cover: Option<(&Arc<Image>, Option<&str>)>,
     panel: Color,
     shine: f32,
 ) {
@@ -249,7 +308,15 @@ fn label(
         Paint::Fill(panel, panel, round),
         panel,
     );
-    if let Some(image) = cover {
+    if let Some((image, Some(key))) = cover {
+        // A small one from the atlas.
+        let (x, y, w, h) =
+            if round > 0.0 { (0.0, 0.0, size.0, size.1) } else { contain(image, size) };
+        if let Some(paint) = p.art_paint(key, Some(image), w / h, round) {
+            let spot = at * place * Mat4::translate(x, y, 0.2);
+            p.plane(object, &spot, (w, h), true, paint, Color::WHITE);
+        }
+    } else if let Some((image, None)) = cover {
         p.picture(GAME_SLOT, Some(image));
         let layer = LAYER_PICTURE + GAME_SLOT;
         if round > 0.0 {
@@ -535,7 +602,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     let t = 1.0 - ease_out(since as f32 / 0.185);
                     scene.caption = (1.0, side * 7.5 * t, 5.2 * t);
                 }
-                None if since < 0.42 => {
+                None | Some(Piece::Avatar | Piece::Record(_)) if since < 0.42 => {
                     let t = ease_out(since as f32 / 0.42);
                     pose.y += 60.0 * (1.0 - t);
                     pose.opacity = t;
@@ -593,7 +660,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     let t = 1.0 - ease_out(since as f32 / 0.2);
                     scene.caption = (1.0, side * 7.6 * t, 0.0);
                 }
-                None if since < 0.42 => {
+                None | Some(Piece::Avatar | Piece::Record(_)) if since < 0.42 => {
                     let t = ease_out(since as f32 / 0.42);
                     pose.y += 40.0 * (1.0 - t);
                     pose.opacity = t;
@@ -602,6 +669,18 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                 _ => {}
             }
             folder_piece(app, p, u, index, pose, tint, open);
+        }
+        (_, Piece::Avatar | Piece::Record(_)) => {
+            let still = app.prefs.reduced_motion;
+            let came = if still { 1.0 } else { ease_out(since as f32 / 0.5) };
+            if let Piece::Record(track) = app.piece {
+                sheets::record(app, p, u, (left, top), track, came, now);
+            } else {
+                let camera = camera(p, u);
+                profile::medal(app, p, camera, (left, top), came, now);
+            }
+            scene.caption.0 = came;
+            scene.ground.1 *= came;
         }
         _ => {
             scene.caption.0 = 0.0;
@@ -711,6 +790,21 @@ impl App {
             self.label_art(index, true)
         } else {
             self.cover(index, true)
+        }
+    }
+
+    fn small_key(&self, index: usize) -> String {
+        let game = &self.games[index];
+        let own = die(&game.system).is_disc() || game.media_image.is_some();
+        format!("small:{}{}", if own { "label:" } else { "" }, game.id)
+    }
+
+    fn small_art(&mut self, index: usize) -> Option<Arc<Image>> {
+        let game = &self.games[index];
+        if die(&game.system).is_disc() || game.media_image.is_some() {
+            self.label_art(index, false)
+        } else {
+            self.cover(index, false)
         }
     }
 

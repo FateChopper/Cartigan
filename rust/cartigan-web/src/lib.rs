@@ -97,6 +97,7 @@ impl Preview {
             "R2" => Button::R2,
             "Start" => Button::Start,
             "Select" => Button::Select,
+            "R3" => Button::R3,
             _ => return,
         };
         if down {
@@ -137,6 +138,9 @@ impl Preview {
                 }
                 if let Effect::Launch { launch, .. } = effect {
                     self.app.started(launch);
+                }
+                if let Effect::Ask { round, part, .. } = effect {
+                    self.app.answered(round, part, 200, library::ANSWERS[part], now);
                 }
                 if matches!(effect, Effect::OpenManual(_)) {
                     self.app.manual_opened(12, now);

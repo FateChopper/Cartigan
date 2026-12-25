@@ -75,6 +75,65 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
     await B.model(stage, grid, 'tile', '.ld-slot:not(.chosen) .case-mesh', null, ['.ld-label b', '.ld-cover']);
     B.models.tile.poses = poses;
   };
+  // The player passport and the music room, on both screens.
+  const rooms = async () => {
+    const {grid, stage: top} = frames, click = (selector, index = 0) => grid.evaluate(([s, i]) => document.querySelectorAll(s)[i].click(), [selector, index]);
+    await click('.home-ribbon button', 0);
+    await page.waitForTimeout(1500);
+    await sprite('medal_bezel', top, '.pp-bezel', 'all', [28, 28, 28, 34], {skip: ['.pp-lens', '.pp-pin']});
+    await sprite('medal_glass', top, '.pp-lens', 'pseudo', [0, 0, 0, 0], {skip: ['img']});
+    await sprite('medal_pin', top, '.pp-pin', 'all', [8, 4, 8, 12]);
+    for (const star of ['sun', 'ice', 'snow', 'lemon']) await sprite('star_' + star, top, '.pp-' + star, 'all', [3, 3, 3, 5]);
+    await sprite('pass', grid, '.player-pass', 'all', [6, 4, 6, 8], {skip: ['.player-ribbon', '.player-face', '.player-name', '.player-caption']});
+    await sprite('pass_face', grid, '.player-face', 'all', [14, 8, 14, 20], {skip: ['svg']});
+    // The parts of a portrait, white where they take a color.
+    const looks = [...[0, 1, 2, 3, 4, 5].map(i => ['hair', [0, 0, i, 0, 0, 4]]), ...[0, 1, 2, 3].map(i => ['mood', [0, 0, 5, 0, i, 4]]), ...[0, 1, 2, 3].map(i => ['extra', [0, 0, 5, 0, 0, i]]), ['base', [0, 0, 5, 0, 0, 4]], ['skin', [0, 0, 5, 0, 0, 4]], ['buns', [0, 0, 4, 0, 0, 4]]];
+    const parts = await grid.evaluate(looks => looks.map(([kind, style]) => {
+      const svg = new DOMParser().parseFromString(decodeURIComponent(Social.portrait(style).src.split(',').slice(1).join(',')), 'image/svg+xml').documentElement;
+      const all = [...svg.children], buns = all.findIndex(e => e.tagName === 'g' && e.children.length === 2 && e.querySelector('circle[r="16"]')), at = buns < 0 ? 5 : 6;
+      // The backdrop, light, stars, body and collar, then the head, hair and expression.
+      const keep = {base: all.slice(1, 5), buns: [all[buns]], skin: [all[at]], hair: [all[at + 1]], mood: [all[at + 2]], extra: all.slice(at + 3)}[kind];
+      if (/hair|skin|buns/.test(kind)) keep.forEach(e => e.setAttribute('fill', '#fff'));
+      svg.replaceChildren(...keep);
+      return [kind === 'base' || kind === 'skin' || kind === 'buns' ? kind : kind + style[{hair: 2, mood: 4, extra: 5}[kind]], svg.outerHTML];
+    }), looks);
+    const face = await browser.newPage({viewport: {width: 640, height: 640}});
+    for (const [name, svg] of parts) {
+      await face.setContent(`<style>body{margin:0}svg{display:block;width:480px;height:480px;clip-path:circle(50%)}</style>${svg}`);
+      const whole = B.premultiply(B.decode(await face.screenshot({omitBackground: true, clip: {x: 0, y: 0, width: 480, height: 480}})));
+      let [l, t, r, b] = [480, 480, 0, 0];
+      for (let y = 0; y < 480; y++) for (let x = 0; x < 480; x++) if (whole.data[(y * 480 + x) * 4 + 3]) { l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x + 1); b = Math.max(b, y + 1); }
+      if (r <= l) { console.log('empty', name); continue; }
+      const w = r - l, h = b - t, data = Buffer.alloc(w * h * 4);
+      for (let y = 0; y < h; y++) whole.data.copy(data, y * w * 4, ((t + y) * 480 + l) * 4, ((t + y) * 480 + r) * 4);
+      B.pictures.push({name: 'face_' + name, w, h, data, x: l / 4, y: t / 4, cw: w / 4, ch: h / 4});
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
+    await click('.home-ribbon button', 1);
+    await page.waitForTimeout(1500);
+    for (const track of [0, 1, 2]) {
+      await click('.mr-line:nth-of-type(' + (track + 1) + ') button', 0);
+      await page.waitForTimeout(900);
+      // Its print has turns of its own, which a flat capture would lose.
+      const print = await top.evaluate(() => [document.querySelector('.rec-frame').getAttribute('style'), document.querySelector('.rec-jacket svg').outerHTML]);
+      await face.setContent(`<style>body{margin:0}svg{display:block;width:603px;height:603px}</style><div style="${print[0]}">${print[1]}</div>`);
+      B.pictures.push({name: 'sleeve' + track, ...B.premultiply(B.decode(await face.screenshot({omitBackground: true, clip: {x: 0, y: 0, width: 603, height: 603}}))), x: 0, y: 0, cw: 201, ch: 201});
+      await sprite('sleeve_side' + track, top, '.rec-binding', 'all', [0, 0, 0, 0]);
+      await sprite('record_label' + track, top, '.rec-label', 'all', [3, 3, 3, 3]);
+      await sprite('sleeve_small' + track, grid, '.mr-art', 'all', [0, 6, 0, 12], {flat: false});
+    }
+    await sprite('sleeve_edge', top, '.rec-seam.bottom', 'all', [0, 0, 0, 0]);
+    await sprite('sleeve_back', top, '.rec-pocket', 'all', [0, 0, 0, 0]);
+    await sprite('record_rim', top, '.rec-vinyl span', 'all', [0, 0, 0, 0], {index: 9});
+    await sprite('record_shine', top, '.rec-disc', 'after', [0, 0, 0, 0]);
+    await B.style(top, 'gloss', '.rec-disc::after{content:none!important}');
+    await sprite('record', top, '.rec-disc', 'all', [0, 0, 0, 0], {skip: ['.rec-label']});
+    await B.style(top, 'gloss', '');
+    await face.close();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
+  };
   const icons = async () => {
     const source = fs.readFileSync(path.join(process.env.R370 || '/tmp/r370/Cartigan', 'app/src/main/assets/ui.js'), 'utf8');
     const cut = (from, to) => { const i = source.indexOf(from); return source.slice(i + from.length, source.indexOf(to, i)); };
@@ -89,11 +148,16 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
       user: 'M12 3.5a4.5 4.5 0 1 1-.01 0M4 21c0-9 16-9 16 0', music: 'M9 18V6l11-3v12M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 15a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
       down: 'M5 9l7 7 7-7', check: 'M4 12l6 6L21 6', note: 'M6 3h9l4 4v14H6ZM9 11h7M9 15h7', flip: 'M4 12a8 8 0 0 1 14-5l2 2m0-6v6h-6M20 12a8 8 0 0 1-14 5l-2-2m0 6v-6h6',
       volume_down: 'M3 9h4l5-4v14l-5-4H3ZM16 12h5', volume_up: 'M3 9h4l5-4v14l-5-4H3ZM16 12h5M18.500 9.500v5', eject: 'M12 4 21 14H3ZM4 19h16', moon: 'M20 14.500A8.500 8.500 0 1 1 9.500 4 7 7 0 0 0 20 14.500Z',
-      palette: 'M12 3a9 9 0 1 0 0 18q2.500 0 2-2.500t1.500-2.500H18q3 0 3-4a9 9 0 0 0-9-9ZM7.500 11h.1M10 7.500h.1M14.500 7.500h.1M17 11h.1', plus: 'M12 5v14M5 12h14'};
+      palette: 'M12 3a9 9 0 1 0 0 18q2.500 0 2-2.500t1.500-2.500H18q3 0 3-4a9 9 0 0 0-9-9ZM7.500 11h.1M10 7.500h.1M14.500 7.500h.1M17 11h.1', plus: 'M12 5v14M5 12h14',
+      previous: 'M6 5v14m13-14L9 12l10 7z', forward: 'M18 5v14M5 5l10 7-10 7z', stop: 'M6 6h12v12H6z', go: 'M6 4l13 8-13 8z',
+      shuffle: 'M3 6h2.500c5 0 7 12 12 12H21m-3-3 3 3-3 3M3 18h2.500q2 0 4-3m5-6q1.800-3 4-3H21m-3-3 3 3-3 3', heart: 'M12 20C6 15 2 12 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 4-4 7-10 12Z',
+      playlist: 'M3 5h12M3 10h9M3 15h6m11 1V6h2m-2 10a3.600 3.600 0 1 1-7.200 0 3.600 3.600 0 1 1 7.200 0', record: 'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20m0 7a3 3 0 1 1 0 6 3 3 0 1 1 0-6',
+      remove: 'M6 6l12 12M18 6 6 18', up: 'M5 15l7-7 7 7', sleep: 'M20 14A9 9 0 0 1 10 3a9.250 9.250 0 1 0 10 11ZM15 4h6l-6 6h6', star: 'M12 2l2.800 7.200L22 12l-7.200 2.800L12 22l-2.800-7.200L2 12l7.200-2.800z',
+      speaker: 'M3 9h4l5-5v16l-5-5H3zm13-1q4 4 0 8m3-11q6 7 0 14'};
     const sheet = await browser.newPage({viewport: {width: 1600, height: 1400}, deviceScaleFactor: 1});
     const all = [];
     for (const [name, d] of Object.entries({...solid, ...big})) all.push(['pocket_' + name.replace(/-/g, '_'), 144, `<svg viewBox="${big[name] ? '0 0 40 40' : '0 0 24 24'}" width="144" height="144" fill="#fff" fill-rule="evenodd"><path d="${d}"/></svg>`]);
-    for (const [name, d] of Object.entries({...lines, ...extra})) all.push(['line_' + name, 84, `<svg viewBox="0 0 24 24" width="84" height="84" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`]);
+    for (const [name, d] of Object.entries({...lines, ...extra})) all.push(['line_' + name, 84, `<svg viewBox="0 0 24 24" width="84" height="84" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path ${/^(previous|forward|stop|go)$/.test(name) ? 'fill="#fff" ' : ''}d="${d}"/></svg>`]);
     await sheet.setContent('<style>body{margin:0;display:flex;flex-wrap:wrap;gap:4px;align-content:start}svg{display:block}</style>' + all.map(a => a[2]).join(''));
     const boxes = await sheet.$$eval('svg', l => l.map(e => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; }));
     const whole = B.premultiply(B.decode(await sheet.screenshot({omitBackground: true})));
@@ -109,6 +173,8 @@ const DIES = {standard: '3DS', switch: 'Switch', advance: 'GBA', ds: 'NDS', disc
     await mark.waitForTimeout(200);
     B.pictures.push({name: 'brand', ...B.premultiply(B.decode(await mark.screenshot({omitBackground: true}))), x: 0, y: 0, cw: 53, ch: 53});
   };
+  await rooms();
+  for (const p of B.pictures) p.upper = /^(medal|star_|sleeve(?!_small)|record)/.test(p.name);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowLeft');
   await page.waitForTimeout(1200);

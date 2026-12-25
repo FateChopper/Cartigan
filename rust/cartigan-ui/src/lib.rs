@@ -11,8 +11,12 @@ pub mod geometry;
 mod home;
 mod layout;
 pub mod media;
+pub mod music;
 pub mod paint;
 pub mod prefs;
+pub mod profile;
+mod rooms;
+mod sheets;
 pub mod skin;
 // Generated, and not every piece has a use yet.
 #[allow(dead_code, clippy::approx_constant)]
@@ -20,6 +24,7 @@ mod skin_data;
 mod stage;
 pub mod text;
 pub mod theme;
+pub mod trophies;
 pub mod tween;
 pub mod wave;
 

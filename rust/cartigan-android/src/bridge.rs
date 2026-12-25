@@ -11,9 +11,12 @@ use cartigan_gl::Renderer;
 use cartigan_ui::app::{Any, LibraryState, Status};
 use cartigan_ui::art::{Image, Request, Source, printed};
 use cartigan_ui::audio::{Sound, render};
+use cartigan_ui::music::Player;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JObjectArray, JString, JValue};
+use jni::objects::{
+    GlobalRef, JByteArray, JClass, JObject, JObjectArray, JShortArray, JString, JValue,
+};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jshortArray, jstring};
 use jni::{JNIEnv, JavaVM};
 use serde_json::json;
@@ -34,6 +37,8 @@ struct Core {
     files: Files,
     /// Requests handed to Java, by key, for when the picture can't be decoded.
     loading: Mutex<HashMap<String, Request>>,
+    /// Makes the music, a block at a time, on the thread that plays it.
+    player: Mutex<Player>,
     /// Goes up with every scan, so an older scan stops.
     scan: AtomicU64,
 }
@@ -80,16 +85,19 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
     mut env: JNIEnv,
     _: JClass,
     root: JString,
+    secrets: JString,
     boot: jint,
     now: jdouble,
 ) {
     guard((), || {
         let root = text(&mut env, &root);
+        let secrets = text(&mut env, &secrets);
         CORE.get_or_init(|| {
             let fonts = Fonts::new(Some(Box::new(system_font)));
-            let files = Files::new(&root);
+            let files = Files::new(&root, &secrets);
             let mut app = App::new(files.prefs(), fonts.clone());
             app.booted(boot.into());
+            app.account = files.account();
             if let Some(games) = files.games() {
                 app.set_games(games, now);
             }
@@ -100,6 +108,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                 fonts: fonts.clone(),
                 files,
                 loading: Mutex::default(),
+                player: Mutex::default(),
                 scan: AtomicU64::new(0),
             }
         });
@@ -208,8 +217,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_button(
     guard((), || {
         use Button::*;
         // The order of the constants in Native.java.
-        const BUTTONS: [Button; 14] =
-            [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select];
+        const BUTTONS: [Button; 15] =
+            [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3];
         let (Some(core), Some(button)) = (CORE.get(), BUTTONS.get(button as usize)) else { return };
         let mut app = lock(&core.app);
         if down != 0 { app.button(*button, now) } else { app.button_up(*button, now) }
@@ -481,7 +490,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
             Effect::OpenAny(any) => {
                 let kind = match any {
-                    Any::Music => "music",
                     Any::Browser => "browser",
                     Any::Achievements => "achievements",
                     Any::DeviceSettings => "settings",
@@ -497,6 +505,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Rescan => json!({"do": "scan"}),
             Effect::ChooseHomeApp => json!({"do": "home"}),
             Effect::Volume(step) => json!({"do": "volume", "step": step}),
+            Effect::Music { tune, seek } => {
+                let quiet = tune.is_none();
+                lock(&core.player).set(tune, seek);
+                json!({"do": "music", "on": !quiet})
+            }
+            Effect::SaveAccount => json!({"do": "account"}),
+            Effect::Ask { round, part, url } => {
+                json!({"do": "ask", "round": round, "part": part, "url": url.0})
+            }
+            Effect::Paste => json!({"do": "paste"}),
             Effect::OpenManual(uri) => json!({"do": "manual", "uri": uri}),
         })
         .collect();
@@ -574,6 +592,75 @@ extern "system" fn Java_dev_thor_cartigan_Native_sound(
         };
         let _ = env.set_short_array_region(&array, 0, &samples);
         array.into_raw()
+    })
+}
+
+/// Fills `out` with music for both ears. Returns whether anything still sounds.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_music(
+    env: JNIEnv,
+    _: JClass,
+    out: JShortArray,
+) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let length = env.get_array_length(&out).unwrap_or(0).clamp(0, 1 << 16) as usize;
+        let mut samples = vec![0i16; length];
+        let sounds = lock(&core.player).fill(&mut samples);
+        (sounds && env.set_short_array_region(&out, 0, &samples).is_ok()).into()
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_musicLost(_: JNIEnv, _: JClass, now: jdouble) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).music_lost(now);
+        }
+    })
+}
+
+/// Keeps the RetroAchievements account in a file of its own, or removes that file.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveAccount(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let account = lock(&core.app).account.clone();
+        core.files.save_account(account.as_ref()).is_ok().into()
+    })
+}
+
+/// What RetroAchievements said. `status` is 0 without a connection.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_answered(
+    mut env: JNIEnv,
+    _: JClass,
+    round: jint,
+    part: jint,
+    status: jint,
+    body: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let body = text(&mut env, &body);
+        let Some(core) = CORE.get() else { return };
+        let status = u16::try_from(status).unwrap_or(0);
+        lock(&core.app).answered(round as u32, part.max(0) as usize, status, &body, now);
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_paste(
+    mut env: JNIEnv,
+    _: JClass,
+    clip: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let clip = text(&mut env, &clip);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).paste(&clip, now);
+        }
     })
 }
 

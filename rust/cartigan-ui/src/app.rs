@@ -10,11 +10,15 @@ use crate::art::{ArtStore, Image, Source};
 use crate::audio::Sound;
 use crate::layout::{self, Action};
 use crate::media::{FINISHES, die, needs_both_screens};
+use crate::music::{TRACKS, Tune};
 use crate::paint::ART_CELL;
-use crate::prefs::{Motion, Prefs, Ritual, Session, VOLUMES};
+use crate::prefs::{Arrange, Motion, Prefs, Ritual, Session, Sort, VOLUMES};
+use crate::profile::MAX_NICKNAME;
+use crate::rooms::{self, Draft, Music, SWATCHES, Spot};
 use crate::stage::Piece;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
+use crate::trophies::{Account, PARTS, Secret, State, Trophies};
 use crate::tween::Tween;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +43,8 @@ pub enum Button {
     R2,
     Start,
     Select,
+    /// The right stick, pressed.
+    R3,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +97,21 @@ pub enum Effect {
     /// Read a file that the player picks and hand it to [`App::restore`].
     Restore,
     Volume(i32),
+    /// Play this from now on, or nothing. Without `seek`, a track that plays already goes on.
+    Music {
+        tune: Option<Tune>,
+        seek: bool,
+    },
+    /// Keep [`App::account`] in a file of its own, or remove the file.
+    SaveAccount,
+    /// Ask retroachievements.org, then call [`App::answered`] with the same numbers.
+    Ask {
+        round: u32,
+        part: usize,
+        url: Secret,
+    },
+    /// Type what is on the clipboard with [`App::paste`].
+    Paste,
     /// Count the pages of a manual, then call [`App::manual_opened`].
     OpenManual(String),
 }
@@ -98,7 +119,6 @@ pub enum Effect {
 /// Things that some other app does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Any {
-    Music,
     Browser,
     /// The RetroAchievements website.
     Achievements,
@@ -160,15 +180,15 @@ impl Dock {
         match self {
             Self::Quick => "Quick controls",
             Self::Keyboard => "Search",
-            Self::Profile => "Your play time",
-            Self::Music => "Music",
+            Self::Profile => "Avatar",
+            Self::Music => "Music room",
             Self::Browser => "Browser",
             Self::Trophies => "RetroAchievements",
             Self::Settings => "Settings",
             Self::Edit => "Edit folder",
             Self::Back => "Back",
             Self::Folders => "Change folder",
-            Self::Layout => "Games per row",
+            Self::Layout => "Change layout",
             Self::More => "Game options",
         }
     }
@@ -221,14 +241,38 @@ pub enum Panel {
     },
     /// Which shelves the game stands on.
     Shelves,
-    /// Naming a new shelf.
+    /// Typing a name, for whatever [`Naming`] says.
     Name,
     Menu(Menu),
+    /// The avatar studio.
+    Passport,
+    /// The music room.
+    Music,
+    /// Color and cover of the chosen folder.
+    Studio,
+    /// A game for the front of the chosen folder.
+    Covers,
+    /// The track that plays in the chosen folder.
+    FolderMusic,
     /// The manual, while the game has the upper screen.
     Manual {
         page: usize,
         count: usize,
     },
+}
+
+/// What the text on the page with the keyboard is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Naming {
+    /// A new shelf.
+    Shelf,
+    Folder,
+    Nickname,
+    /// A folder color, like in a drawing program.
+    Color,
+    /// The RetroAchievements account.
+    User,
+    Key,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,7 +297,7 @@ pub(crate) struct Folder {
     pub count: usize,
     /// The games that stick out when it is chosen, by index. In a folder of apps, the apps.
     pub inside: Vec<usize>,
-    pub color: usize,
+    pub color: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -279,7 +323,17 @@ pub enum Row {
     Backup,
     Restore,
     Player(String),
-    FolderColor,
+    FolderName,
+    FolderStudio,
+    FolderMusic,
+    FolderSort,
+    FolderView,
+    /// How the folders without a choice of their own open.
+    Arrange,
+    MusicRoom,
+    SignIn,
+    SignOut,
+    Refresh,
     /// Move the chosen folder toward the front or the back.
     FolderEarlier,
     FolderLater,
@@ -380,6 +434,9 @@ const SAVER_EACH: f64 = 12.0;
 const MAX_NOTE: usize = 2000;
 const MAX_SHELVES: usize = 40;
 const MAX_SHELF_NAME: usize = 20;
+const MAX_FOLDER_NAME: usize = 32;
+/// Characters of an account name or key.
+const MAX_KEY: usize = 64;
 /// ROMs folders that Cartigan reads.
 pub const MAX_ROM_FOLDERS: usize = 4;
 /// How long a game takes to go from the upper screen into the slot at the hinge.
@@ -431,6 +488,25 @@ pub struct App {
     pub(crate) symbols: bool,
     /// The name of a new shelf while it is typed.
     pub(crate) draft: String,
+    pub(crate) naming: Naming,
+    /// The keyboard types capital letters.
+    pub(crate) capitals: bool,
+    /// What is chosen on a page of [`rooms`].
+    pub(crate) spot: Spot,
+    pub(crate) music: Music,
+    /// All, favorites or the playlist.
+    pub(crate) music_shelf: usize,
+    pub(crate) cover_page: usize,
+    pub(crate) draft_folder: Draft,
+    /// How far a finger went sideways since it last chose a game.
+    swipe: f32,
+    /// The time of the last call that had one.
+    clock: f64,
+    /// The RetroAchievements account. Not part of the choices, so no backup has it.
+    pub account: Option<Account>,
+    pub(crate) trophies: Trophies,
+    /// Answers to older questions are late.
+    round: u32,
     /// The game whose manual was asked for.
     reading: Option<String>,
     /// How far the open manual page reaches past the screen, in pixels.
@@ -495,7 +571,7 @@ pub struct App {
     boot: i64,
     asleep: bool,
     drag: Option<Drag>,
-    effects: Vec<Effect>,
+    pub(crate) effects: Vec<Effect>,
     active_until: [f64; 2],
     revision: u64,
 }
@@ -525,6 +601,18 @@ impl App {
             panel_row: 0,
             symbols: false,
             draft: String::new(),
+            naming: Naming::Shelf,
+            capitals: false,
+            spot: Spot::Back,
+            music: Music::default(),
+            music_shelf: 0,
+            cover_page: 0,
+            draft_folder: Draft::default(),
+            swipe: 0.0,
+            clock: 0.0,
+            account: None,
+            trophies: Trophies::default(),
+            round: 0,
             reading: None,
             page_overflow: 0.0,
             away: false,
@@ -679,6 +767,9 @@ impl App {
         if let Some(time) = self.saver_at() {
             at(time);
         }
+        if let Some(time) = self.music_wake(now) {
+            at(time);
+        }
         wake
     }
 
@@ -741,7 +832,7 @@ impl App {
         dark
     }
 
-    fn animate(&mut self, now: f64, seconds: f64) {
+    pub(crate) fn animate(&mut self, now: f64, seconds: f64) {
         self.revision += 1;
         for until in &mut self.active_until {
             *until = until.max(now + seconds);
@@ -751,10 +842,10 @@ impl App {
         self.revision += 1;
         self.active_until[0] = self.active_until[0].max(now + seconds);
     }
-    fn seconds(&self, seconds: f64) -> f64 {
+    pub(crate) fn seconds(&self, seconds: f64) -> f64 {
         if self.prefs.reduced_motion { 0.0 } else { seconds }
     }
-    fn sound(&mut self, sound: Sound) {
+    pub(crate) fn sound(&mut self, sound: Sound) {
         if self.prefs.volume > 0 {
             let loudness = f32::from(self.prefs.volume) / f32::from(VOLUMES);
             self.effects.push(Effect::Sound(sound, loudness * loudness));
@@ -765,7 +856,7 @@ impl App {
             self.effects.push(Effect::Haptic(strength));
         }
     }
-    fn save(&mut self) {
+    pub(crate) fn save(&mut self) {
         self.effects.push(Effect::SavePrefs);
     }
     pub fn say(&mut self, text: impl Into<String>, now: f64) {
@@ -840,7 +931,7 @@ impl App {
     }
 
     /// Lists the folders again after the games, the apps or the player's groups changed.
-    fn rebuild_filters(&mut self) {
+    pub(crate) fn rebuild_filters(&mut self) {
         let current = self.filters.get(self.filter).cloned();
         let standing = match self.piece {
             Piece::Folder(index) => self.filters.get(index).cloned(),
@@ -895,12 +986,15 @@ impl App {
     fn close(&self, index: usize) -> Folder {
         let filter = &self.filters[index];
         let games = self.matching(filter);
+        let key = folder_key(filter);
         let count = match filter {
             Filter::Media => self.apps.iter().filter(|app| app.media).count(),
             Filter::Android => self.apps.len(),
             _ => games.len(),
         };
-        let chosen = folder_key(filter).and_then(|key| self.prefs.folder_colors.get(&key).copied());
+        let of = |map: &BTreeMap<String, usize>| map.get(key.as_ref()?).copied();
+        let chosen = of(&self.prefs.folder_colors);
+        let tint = key.as_ref().and_then(|key| self.prefs.folder_tints.get(key).copied());
         // Colors go by the usual order, so moving a folder doesn't change its color.
         let usual = match filter {
             Filter::All | Filter::Search => 0,
@@ -914,17 +1008,94 @@ impl App {
                 4 + self.filters.iter().filter(before).count()
             }
         };
-        let color = chosen.unwrap_or(usual) % FOLDERS.len();
+        let color = tint.unwrap_or(FOLDERS[chosen.unwrap_or(usual) % FOLDERS.len()].1);
+        // The game that the player put in front comes first.
+        let front = key.as_ref().and_then(|key| self.prefs.folder_covers.get(key));
+        let front = games.iter().copied().find(|game| Some(&self.games[*game].id) == front);
         let inside = match filter {
             Filter::Media => (0..self.apps.len()).filter(|i| self.apps[*i].media).take(3).collect(),
             Filter::Android => (0..self.apps.len()).take(3).collect(),
-            _ => games.into_iter().take(3).collect(),
+            _ => front
+                .into_iter()
+                .chain(games.into_iter().filter(|game| Some(*game) != front))
+                .take(3)
+                .collect(),
         };
         Folder { count, inside, color }
     }
 
     /// The games in a folder, in the order they are shown.
     fn matching(&self, filter: &Filter) -> Vec<usize> {
+        let mut games = self.members(filter);
+        let id = |game: &usize| &self.games[*game].id;
+        match self.sort_of(filter) {
+            Sort::Original => {}
+            // The library is sorted by title.
+            Sort::Title => games.sort_unstable(),
+            Sort::TitleBack => games.sort_unstable_by(|a, b| b.cmp(a)),
+            Sort::Recent => {
+                let recent = &self.prefs.recent;
+                let place = |game: &usize| recent.iter().position(|other| other == id(game));
+                games.sort_by_cached_key(|game| place(game).unwrap_or(usize::MAX));
+            }
+            Sort::MostPlayed => {
+                let played = |game: &usize| self.prefs.play_seconds.get(id(game)).copied();
+                games.sort_by_cached_key(|game| std::cmp::Reverse(played(game).unwrap_or(0)));
+            }
+            Sort::System => games.sort_by_key(|game| &self.games[*game].system),
+        }
+        if self.arrange_of(filter) == Arrange::Categories {
+            games.sort_by_key(|game| &self.games[*game].system);
+        }
+        games
+    }
+
+    fn sort_of(&self, filter: &Filter) -> Sort {
+        let key = folder_key(filter);
+        key.and_then(|key| self.prefs.folder_sorts.get(&key).copied()).unwrap_or_default()
+    }
+
+    fn arrange_of(&self, filter: &Filter) -> Arrange {
+        // Search results are few and change with every letter.
+        let Some(key) = folder_key(filter) else { return Arrange::Grid };
+        self.prefs.folder_views.get(&key).copied().unwrap_or(self.prefs.arrange)
+    }
+
+    /// How the open folder shows its games.
+    pub(crate) fn arrange(&self) -> Arrange {
+        self.arrange_of(&self.filters[self.filter])
+    }
+
+    /// The systems in the open folder, with the games of each. Only in order when the folder shows
+    /// them as categories.
+    pub(crate) fn categories(&self) -> Vec<(&str, std::ops::Range<usize>)> {
+        let mut all: Vec<(&str, std::ops::Range<usize>)> = Vec::new();
+        for (place, game) in self.shown.iter().enumerate() {
+            let system = self.games[*game].system.as_str();
+            match all.last_mut() {
+                Some((name, range)) if *name == system => range.end = place + 1,
+                _ => all.push((system, place..place + 1)),
+            }
+        }
+        all
+    }
+
+    /// The games that the page lists: all of them, or those of one system.
+    pub(crate) fn span(&self) -> std::ops::Range<usize> {
+        if self.arrange() == Arrange::Categories {
+            let all = self.categories();
+            if let Some((_, range)) = all.into_iter().find(|(_, r)| r.contains(&self.selected)) {
+                return range;
+            }
+        }
+        0..self.shown.len()
+    }
+
+    pub(crate) fn folder_key(&self) -> Option<String> {
+        folder_key(&self.filters[self.filter])
+    }
+
+    fn members(&self, filter: &Filter) -> Vec<usize> {
         let all = 0..self.games.len();
         match filter {
             Filter::All => all.collect(),
@@ -956,7 +1127,7 @@ impl App {
     }
 
     pub(crate) fn folder_color(&self, index: usize) -> Color {
-        Color::hex(FOLDERS[self.closed.get(index).map_or(0, |folder| folder.color)].1)
+        Color::hex(self.closed.get(index).map_or(FOLDERS[0].1, |folder| folder.color))
     }
 
     fn apply_filter(&mut self, keep: Option<&str>, now: f64) {
@@ -986,6 +1157,14 @@ impl App {
     }
 
     pub(crate) fn filter_label(&self, index: usize) -> String {
+        let name = folder_key(&self.filters[index]);
+        if let Some(name) = name.and_then(|key| self.prefs.folder_names.get(&key)) {
+            return name.clone();
+        }
+        self.usual_label(index)
+    }
+
+    fn usual_label(&self, index: usize) -> String {
         match &self.filters[index] {
             Filter::All => "All games".into(),
             Filter::Favorites => "Favorites".into(),
@@ -1111,13 +1290,16 @@ impl App {
     // Selection ---------------------------------------------------------------------------------
 
     /// Puts what the pages are about on the upper screen.
-    fn show(&mut self, now: f64) {
+    pub(crate) fn show(&mut self, now: f64) {
         let folder = matches!(self.view, View::Tab(Tab::Home | Tab::Apps | Tab::Settings));
         let game = match self.view {
             View::Paused | View::Playing => self.session_game(),
             _ => self.shown.get(self.selected).copied(),
         };
         let piece = match game {
+            _ if self.panel == Panel::Passport => Piece::Avatar,
+            _ if self.panel == Panel::Name && self.naming == Naming::Nickname => Piece::Avatar,
+            _ if self.panel == Panel::Music => Piece::Record(self.track()),
             Some(game) if !folder => Piece::Game(game),
             _ if self.needs_setup() => Piece::Nothing,
             _ => Piece::Folder(self.filter),
@@ -1136,9 +1318,13 @@ impl App {
         if !self.inside {
             return;
         }
-        let grid = layout::grid(self);
-        let row = (self.selected / grid.columns) as f32;
-        let last = (grid.rows(self.shown.len()) as f32 - grid.visible).max(0.0);
+        if matches!(self.arrange(), Arrange::Shelf | Arrange::Physical) {
+            let time = if jump { 0.0 } else { self.seconds(0.26) };
+            return self.scroll.go(now, self.selected as f32, time);
+        }
+        let (grid, span) = (layout::grid(self), self.span());
+        let row = ((self.selected - span.start.min(self.selected)) / grid.columns) as f32;
+        let last = (grid.rows(span.len()) as f32 - grid.visible).max(0.0);
         let scroll = self.scroll.target().clamp((row + 1.0 - grid.visible).max(0.0), row).min(last);
         let time = if jump { 0.0 } else { self.seconds(0.2) };
         self.scroll.go(now, scroll, time);
@@ -1151,8 +1337,10 @@ impl App {
         }
         self.glide(self.selected, now);
         self.forward = index > self.selected;
+        let before = self.span();
         self.selected = index;
-        self.follow_selection(now, false);
+        // Another category is another list.
+        self.follow_selection(now, self.span() != before);
         self.show(now);
         self.sound(Sound::Move);
     }
@@ -1546,6 +1734,7 @@ impl App {
             return;
         }
         self.asleep = asleep;
+        self.sync_music(now);
         self.revision += 1;
         self.saver = None;
         self.last_input = now;
@@ -1563,6 +1752,10 @@ impl App {
     /// Android rebuilt the window. A game that ran until then stays in the console.
     pub fn rebuilt(&mut self, now: f64) {
         self.away = false;
+        if self.trophies.state == State::Asking {
+            // The answer went to the old window.
+            self.trophies.state = State::Unknown;
+        }
         self.wake(now);
         self.withdraw(now);
         if self.view == View::Playing {
@@ -1573,6 +1766,12 @@ impl App {
     /// Another app covers the upper screen, so the lower one must not go dark by itself.
     pub fn behind(&mut self) {
         self.away = true;
+        self.sync_music(self.clock);
+    }
+
+    /// Nobody can see Cartigan.
+    pub(crate) fn absent(&self) -> bool {
+        self.away || self.asleep
     }
 
     /// Cartigan is in front again without the Home button. A running game closed by itself then.
@@ -1600,6 +1799,8 @@ impl App {
 
     /// Advances whatever runs by itself. Call before drawing.
     pub fn tick(&mut self, now: f64) {
+        self.clock = now;
+        self.sync_music(now);
         if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.toast = None;
             self.revision += 1;
@@ -1812,7 +2013,7 @@ impl App {
         self.prefs.shelves.len() + 1
     }
 
-    fn open_panel(&mut self, panel: Panel, now: f64) {
+    pub(crate) fn open_panel(&mut self, panel: Panel, now: f64) {
         self.panel = panel;
         self.panel_row = 0;
         self.symbols = false;
@@ -1827,7 +2028,7 @@ impl App {
         self.open_panel(Panel::Notes { writing }, now);
     }
 
-    fn open_menu(&mut self, menu: Menu, now: f64) {
+    pub(crate) fn open_menu(&mut self, menu: Menu, now: f64) {
         self.open_panel(Panel::Menu(menu), now);
         self.dock = None;
         if menu == Menu::Folders {
@@ -1836,10 +2037,15 @@ impl App {
         }
     }
 
-    fn close_panel(&mut self, now: f64) {
+    pub(crate) fn close_panel(&mut self, now: f64) {
+        self.music.trial = None;
+        self.drop_draft();
         match std::mem::replace(&mut self.panel, Panel::Closed) {
             Panel::Closed => return,
             Panel::Menu(_) => {}
+            Panel::Passport | Panel::Music | Panel::Studio | Panel::Covers | Panel::FolderMusic => {
+                self.show(now);
+            }
             Panel::Shelves | Panel::Name => {
                 // A shelf disappears when its last game is taken off.
                 self.prefs.shelves.retain(|_, games| !games.is_empty());
@@ -1861,12 +2067,26 @@ impl App {
     /// Labels of the buttons below a page.
     pub(crate) fn bar(&self) -> &'static [&'static str] {
         match self.panel {
-            Panel::Closed | Panel::Menu(_) => &[],
+            Panel::Closed
+            | Panel::Menu(_)
+            | Panel::Passport
+            | Panel::Music
+            | Panel::Studio
+            | Panel::Covers
+            | Panel::FolderMusic => &[],
             Panel::Notes { writing: false } => &["Close", "Write"],
             Panel::Notes { writing: true } if self.symbols => &["Letters", "Done"],
             Panel::Notes { writing: true } => &["Signs", "Done"],
             Panel::Shelves => &["Done"],
-            Panel::Name => &["Cancel"],
+            Panel::Name => match self.naming {
+                Naming::Color => &["Cancel"],
+                Naming::User | Naming::Key if self.capitals => {
+                    &["Cancel", "Small letters", "Paste"]
+                }
+                Naming::User | Naming::Key => &["Cancel", "Capitals", "Paste"],
+                _ if self.symbols => &["Cancel", "Letters"],
+                _ => &["Cancel", "Signs"],
+            },
             Panel::Manual { .. } => &["Previous", "Close", "Next"],
         }
     }
@@ -1882,7 +2102,19 @@ impl App {
                 self.symbols = !self.symbols;
                 self.sound(Sound::Move);
             }
-            (Panel::Name, _) => self.open_panel(Panel::Shelves, now),
+            (Panel::Name, 0) => {
+                self.named(now);
+                self.sound(Sound::Back);
+            }
+            (Panel::Name, 1) if matches!(self.naming, Naming::User | Naming::Key) => {
+                self.capitals = !self.capitals;
+                self.sound(Sound::Move);
+            }
+            (Panel::Name, 1) => {
+                self.symbols = !self.symbols;
+                self.sound(Sound::Move);
+            }
+            (Panel::Name, _) => self.effects.push(Effect::Paste),
             (Panel::Manual { .. }, 0) => self.turn_page(false, now),
             (Panel::Manual { .. }, 2) => self.turn_page(true, now),
             _ => {
@@ -1906,26 +2138,102 @@ impl App {
             self.say("That's as many shelves as fit.", now);
             self.sound(Sound::Edge);
         } else {
-            self.draft.clear();
-            self.open_panel(Panel::Name, now);
+            self.ask_name(Naming::Shelf, String::new(), now);
         }
     }
 
-    /// Types into the note or the name of a new shelf.
+    /// Opens the keyboard for a short text that starts out as `draft`.
+    pub(crate) fn ask_name(&mut self, naming: Naming, draft: String, now: f64) {
+        self.naming = naming;
+        self.draft = draft;
+        self.capitals = false;
+        self.open_panel(Panel::Name, now);
+    }
+
+    /// Leaves the keyboard for the page that opened it.
+    fn named(&mut self, now: f64) {
+        self.draft.clear();
+        match self.naming {
+            Naming::Shelf => self.open_panel(Panel::Shelves, now),
+            Naming::Folder => self.open_menu(Menu::Folder, now),
+            Naming::Nickname => self.open_room(Panel::Passport, Spot::Nickname, now),
+            Naming::Color => self.open_room(Panel::Studio, Spot::Custom, now),
+            Naming::User | Naming::Key => self.open_menu(Menu::Trophies, now),
+        }
+    }
+
+    /// Takes the text from the keyboard. What isn't right yet stays there.
+    fn finish_name(&mut self, now: f64) {
+        let text = self.draft.trim().to_owned();
+        match self.naming {
+            Naming::Shelf => {
+                let game = self.subject().map(|index| self.games[index].id.clone());
+                let Some(id) = game.filter(|_| !text.is_empty()) else {
+                    return self.sound(Sound::Edge);
+                };
+                self.prefs.shelves.entry(text).or_default().insert(id);
+            }
+            Naming::Folder => {
+                let Some(key) = self.folder_key() else { return self.named(now) };
+                if text.is_empty() || text == self.usual_label(self.filter) {
+                    self.prefs.folder_names.remove(&key);
+                } else {
+                    self.prefs.folder_names.insert(key, text);
+                }
+            }
+            Naming::Nickname => self.prefs.nickname = text,
+            Naming::Color => {
+                let digits = text.trim_start_matches('#');
+                match u32::from_str_radix(digits, 16) {
+                    Ok(color) if digits.len() == 6 => self.tint_folder(Some(color)),
+                    _ => {
+                        self.say("Enter a color such as 359ACC", now);
+                        return self.sound(Sound::Edge);
+                    }
+                }
+            }
+            Naming::User | Naming::Key if text.is_empty() => return self.sound(Sound::Edge),
+            Naming::User => {
+                // The key follows, and only both together are an account.
+                self.trophies = Trophies::default();
+                self.account = Some(Account { user: text, key: String::new() });
+                return self.ask_name(Naming::Key, String::new(), now);
+            }
+            Naming::Key => {
+                if let Some(account) = &mut self.account {
+                    account.key = text;
+                }
+                self.effects.push(Effect::SaveAccount);
+                self.named(now);
+                return self.ask_trophies(now);
+            }
+        }
+        self.save();
+        self.named(now);
+    }
+
+    /// Types into the note, or the name that was asked for.
     fn write(&mut self, c: char, now: f64) {
         let naming = self.panel == Panel::Name;
-        let Some(id) = self.subject().map(|index| self.games[index].id.clone()) else { return };
         if naming && c == layout::DONE {
-            let name = self.draft.trim().to_owned();
-            if name.is_empty() {
-                return self.sound(Sound::Edge);
-            }
-            self.prefs.shelves.entry(name).or_default().insert(id);
-            self.save();
-            return self.open_panel(Panel::Shelves, now);
+            return self.finish_name(now);
         }
-        let text = if naming { &mut self.draft } else { self.prefs.notes.entry(id).or_default() };
-        let limit = if naming { MAX_SHELF_NAME } else { MAX_NOTE };
+        let limit = match self.naming {
+            _ if !naming => MAX_NOTE,
+            Naming::Shelf => MAX_SHELF_NAME,
+            Naming::Folder => MAX_FOLDER_NAME,
+            Naming::Nickname => MAX_NICKNAME,
+            Naming::Color => 7,
+            Naming::User | Naming::Key => MAX_KEY,
+        };
+        let exact = naming && matches!(self.naming, Naming::Color | Naming::User | Naming::Key);
+        let c = if exact && self.capitals { c.to_ascii_uppercase() } else { c };
+        let text = if naming {
+            &mut self.draft
+        } else {
+            let Some(index) = self.subject() else { return };
+            self.prefs.notes.entry(self.games[index].id.clone()).or_default()
+        };
         let changed = match c {
             layout::ERASE => text.pop().is_some(),
             _ if text.chars().count() >= limit => false,
@@ -1934,7 +2242,11 @@ impl App {
                 true
             }
             c if c.is_control() => false,
-            ' ' if text.is_empty() => false,
+            ' ' if text.is_empty() || exact => false,
+            c if exact => {
+                text.push(c);
+                true
+            }
             c => {
                 let start = text.trim_end_matches(' ');
                 let sentence = text.is_empty()
@@ -1956,8 +2268,71 @@ impl App {
         self.animate(now, 0.05);
     }
 
+    /// Adds what was on the clipboard to the open text.
+    pub fn paste(&mut self, text: &str, now: f64) {
+        if self.panel != Panel::Name {
+            return;
+        }
+        let room = MAX_KEY.saturating_sub(self.draft.chars().count());
+        let text = text.trim().chars().filter(|c| !c.is_control() && !c.is_whitespace());
+        self.draft.extend(text.take(room));
+        self.sound(Sound::Move);
+        self.animate(now, 0.05);
+    }
+
+    // RetroAchievements -------------------------------------------------------------------------
+
+    /// Whether there is a whole account. Without one, nobody is asked anything.
+    fn signed_in(&self) -> bool {
+        self.account.as_ref().is_some_and(|account| !account.key.is_empty())
+    }
+
+    fn ask_trophies(&mut self, now: f64) {
+        if !self.signed_in() || self.trophies.state == State::Asking {
+            return;
+        }
+        self.round += 1;
+        self.trophies.state = State::Asking;
+        self.ask_part(0);
+        self.animate(now, 0.05);
+    }
+
+    fn ask_part(&mut self, part: usize) {
+        if let Some(account) = &self.account {
+            let url = account.url(part);
+            self.effects.push(Effect::Ask { round: self.round, part, url });
+        }
+    }
+
+    /// Takes an answer from RetroAchievements. `status` is the HTTP status, or 0 if there was no
+    /// connection.
+    pub fn answered(&mut self, round: u32, part: usize, status: u16, body: &str, now: f64) {
+        let Some(account) = self.account.as_ref().filter(|_| round == self.round) else { return };
+        if self.trophies.state != State::Asking {
+            return;
+        }
+        self.trophies.answer(account, part, status, body);
+        if self.trophies.state == State::Asking && part + 1 < PARTS {
+            self.ask_part(part + 1);
+        }
+        self.animate(now, 0.05);
+    }
+
+    fn sign_out(&mut self, now: f64) {
+        self.round += 1;
+        self.account = None;
+        self.trophies = Trophies::default();
+        self.panel_row = 0;
+        self.page_scroll = Tween::still(0.0);
+        self.effects.push(Effect::SaveAccount);
+        self.say("Your account is gone from this device", now);
+    }
+
     fn panel_button(&mut self, button: Button, now: f64) {
-        use Button::{A, B, Down, L1, Left, R1, Right, Start, Up, X, Y};
+        use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Start, Up, X, Y};
+        if rooms::is_room(self.panel) {
+            return self.room_button(button, now);
+        }
         match (self.panel, button) {
             (Panel::Closed, _) => {}
             (Panel::Manual { .. }, Left | L1) => self.turn_page(false, now),
@@ -2001,6 +2376,8 @@ impl App {
             (Panel::Notes { writing: true }, Start) => self.use_bar(1, now),
             (Panel::Notes { writing: true }, L1 | R1) => self.use_bar(0, now),
             (Panel::Name, Start) => self.write(layout::DONE, now),
+            (Panel::Name, L1 | R1) if self.bar().len() > 1 => self.use_bar(1, now),
+            (Panel::Name, L2 | R2) if self.bar().len() > 2 => self.use_bar(2, now),
             (Panel::Notes { writing: true } | Panel::Name, _) => match button {
                 A => {
                     let (row, column) = self.key;
@@ -2023,7 +2400,9 @@ impl App {
     /// The settings in the group that is showing.
     pub(crate) fn rows(&self) -> Vec<Row> {
         match self.settings_tab {
-            0 => vec![Row::HomeApp, Row::Theme, Row::Waves, Row::Motion, Row::Columns],
+            0 => {
+                vec![Row::HomeApp, Row::Theme, Row::Waves, Row::Motion, Row::Arrange, Row::Columns]
+            }
             1 => {
                 let mut rows = vec![Row::Ritual, Row::RomFolder];
                 if (1..MAX_ROM_FOLDERS).contains(&self.folders[0].len()) {
@@ -2062,10 +2441,16 @@ impl App {
             Menu::Folder => (self.filter_label(self.filter), titles),
             Menu::Folders => ("Folders".into(), "Go straight to another folder".into()),
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
-            Menu::Trophies => (
-                "RetroAchievements".into(),
-                "Your account isn't connected in this build yet".into(),
-            ),
+            Menu::Trophies => {
+                let text = match (&self.account, &self.trophies.state) {
+                    _ if !self.signed_in() => "Optional. Nothing connects until you sign in.",
+                    (_, State::Asking) => "Asking RetroAchievements",
+                    (_, State::Failed(why)) => why,
+                    (Some(account), _) => &account.user,
+                    _ => "",
+                };
+                ("RetroAchievements".into(), text.into())
+            }
         }
     }
 
@@ -2074,6 +2459,7 @@ impl App {
             Menu::Quick => vec![
                 Row::Louder,
                 Row::Quieter,
+                Row::MusicRoom,
                 Row::Theme,
                 Row::Sounds,
                 Row::Dim,
@@ -2083,10 +2469,36 @@ impl App {
                 Row::AllSettings,
             ],
             Menu::Folder => {
-                vec![Row::FolderColor, Row::FolderEarlier, Row::FolderLater, Row::Columns]
+                let mut rows = vec![Row::FolderName, Row::FolderStudio, Row::FolderMusic];
+                if !self.shown.is_empty() {
+                    rows.extend([Row::FolderSort, Row::FolderView, Row::Columns]);
+                }
+                rows.extend([Row::FolderEarlier, Row::FolderLater]);
+                rows
             }
             Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
-            Menu::Trophies => vec![Row::Achievements],
+            Menu::Trophies if !self.signed_in() => vec![Row::SignIn, Row::Achievements],
+            Menu::Trophies => {
+                let trophies = &self.trophies;
+                let mut rows = Vec::new();
+                if trophies.state == State::Ready {
+                    rows.push(Row::Fact("Hardcore points", trophies.points.to_string()));
+                    if trophies.softcore > 0 {
+                        rows.push(Row::Fact("Softcore points", trophies.softcore.to_string()));
+                    }
+                    rows.extend(trophies.games.iter().map(|game| {
+                        Row::Fact("Played", format!("{}, {} of {}", game.title, game.got, game.of))
+                    }));
+                    rows.extend(
+                        trophies
+                            .latest
+                            .iter()
+                            .map(|(name, game)| Row::Fact("Unlocked", format!("{name}, {game}"))),
+                    );
+                }
+                rows.extend([Row::Refresh, Row::Achievements, Row::SignOut]);
+                rows
+            }
             Menu::Profile => {
                 let time = |seconds| duration(seconds).unwrap_or_else(|| "Under a minute".into());
                 let played = &self.prefs.play_seconds;
@@ -2131,7 +2543,9 @@ impl App {
                 | Row::Dim
                 | Row::Swap
                 | Row::Player(_)
-                | Row::FolderColor
+                | Row::FolderSort
+                | Row::FolderView
+                | Row::Arrange
         );
         if choice || button == Button::A {
             self.change_row(row, button != Button::Left, now);
@@ -2209,10 +2623,36 @@ impl App {
             Row::HomeApp => ("Android Home app", "Choose".into()),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Restore => ("Bring back a backup", "Open".into()),
-            Row::FolderColor => {
-                let color = self.closed.get(self.filter).map_or(0, |folder| folder.color);
-                ("Folder color", FOLDERS[color].0.into())
+            Row::FolderName => ("Rename", self.filter_label(self.filter)),
+            Row::FolderStudio => {
+                let tint = self.folder_key().and_then(|key| self.prefs.folder_tints.get(&key));
+                let name = SWATCHES.iter().find(|(_, color)| Some(color) == tint);
+                let usual = if tint.is_some() { "Custom color" } else { "Color and cover" };
+                ("Folder studio", name.map_or(usual, |(name, _)| name).into())
             }
+            Row::FolderMusic => {
+                let own = self.folder_key().and_then(|key| self.prefs.folder_tracks.get(&key));
+                ("Folder music", own.map_or("Main", |track| TRACKS[*track]).into())
+            }
+            Row::FolderSort => {
+                ("Sort games", self.sort_of(&self.filters[self.filter]).label().into())
+            }
+            Row::FolderView => {
+                let own = self.folder_key().and_then(|key| self.prefs.folder_views.get(&key));
+                let value = match own {
+                    Some(view) => view.label().into(),
+                    None => format!("Default ({})", self.prefs.arrange.label()),
+                };
+                ("Open as", value)
+            }
+            Row::Arrange => ("Open folders as", self.prefs.arrange.label().into()),
+            Row::MusicRoom => (
+                "Music room",
+                if self.hears_music() { TRACKS[self.track()].into() } else { String::new() },
+            ),
+            Row::SignIn => ("Sign in", "Name and web API key".into()),
+            Row::SignOut => ("Remove the account", "From this device".into()),
+            Row::Refresh => ("Look again", String::new()),
             Row::FolderEarlier => ("Move forward", String::new()),
             Row::FolderLater => ("Move back", String::new()),
             Row::Folder(index) => {
@@ -2245,6 +2685,7 @@ impl App {
     }
 
     fn change_row(&mut self, row: &Row, forward: bool, now: f64) {
+        let key = self.folder_key();
         let prefs = &mut self.prefs;
         match row {
             Row::Theme => {
@@ -2288,12 +2729,47 @@ impl App {
                 self.effects.push(Effect::Volume(if *row == Row::Louder { 1 } else { -1 }));
                 return self.sound(Sound::Move);
             }
-            Row::FolderColor => {
-                let Some(key) = folder_key(&self.filters[self.filter]) else { return };
-                let step = if forward { 1 } else { FOLDERS.len() - 1 };
-                let color = (self.closed[self.filter].color + step) % FOLDERS.len();
-                prefs.folder_colors.insert(key, color);
-                self.rebuild_filters();
+            Row::FolderName => {
+                let own = self.folder_key().and_then(|key| self.prefs.folder_names.get(&key));
+                let name = own.cloned().unwrap_or_default();
+                return self.ask_name(Naming::Folder, name, now);
+            }
+            Row::FolderStudio => return self.open_studio(now),
+            Row::FolderMusic => {
+                let own = self.folder_key().and_then(|key| self.prefs.folder_tracks.get(&key));
+                let spot = own.map_or(Spot::MainTrack, |track| Spot::FolderTrack(*track));
+                return self.open_room(Panel::FolderMusic, spot, now);
+            }
+            Row::FolderSort => {
+                let Some(key) = self.folder_key() else { return };
+                let own = self.sort_of(&self.filters[self.filter]);
+                let next = next_of(&Sort::ALL, own, forward);
+                self.prefs.folder_sorts.insert(key, next);
+                self.rearrange(now);
+            }
+            Row::FolderView => {
+                let Some(key) = key else { return };
+                let mut options = vec![None];
+                options.extend(Arrange::ALL.map(Some));
+                let own = prefs.folder_views.get(&key).copied();
+                match next_of(&options, own, forward) {
+                    Some(view) => prefs.folder_views.insert(key, view),
+                    None => prefs.folder_views.remove(&key),
+                };
+                self.rearrange(now);
+            }
+            Row::Arrange => {
+                prefs.arrange = next_of(&Arrange::ALL, prefs.arrange, forward);
+                self.rearrange(now);
+            }
+            Row::MusicRoom => return self.open_room(Panel::Music, Spot::Power, now),
+            Row::SignIn => return self.ask_name(Naming::User, String::new(), now),
+            Row::SignOut => self.sign_out(now),
+            Row::Refresh => {
+                self.panel_row = 0;
+                self.page_scroll = Tween::still(0.0);
+                self.trophies.state = State::Unknown;
+                self.ask_trophies(now);
             }
             Row::FolderEarlier | Row::FolderLater => {
                 return self.move_folder(*row == Row::FolderLater, now);
@@ -2339,6 +2815,26 @@ impl App {
         self.save();
         self.sound(Sound::Select);
         self.animate(now, 0.05);
+    }
+
+    /// Shows the same game after the folder got another order or layout.
+    fn rearrange(&mut self, now: f64) {
+        let id = self.game().map(|game| game.id.clone());
+        self.rebuild_filters();
+        // A closed folder always starts at its first game.
+        self.apply_filter(id.as_deref().filter(|_| self.inside), now);
+    }
+
+    /// Shows the open folder in the next way there is.
+    fn next_layout(&mut self, now: f64) {
+        let Some(key) = self.folder_key() else { return self.sound(Sound::Edge) };
+        let next = next_of(&Arrange::ALL, self.arrange(), true);
+        self.prefs.folder_views.insert(key, next);
+        self.rearrange(now);
+        self.unfold(now);
+        self.say(next.label(), now);
+        self.sound(Sound::Select);
+        self.save();
     }
 
     fn move_folder(&mut self, later: bool, now: f64) {
@@ -2450,15 +2946,20 @@ impl App {
         match item {
             Dock::Quick => self.open_menu(Menu::Quick, now),
             Dock::Keyboard => self.open_tab(Tab::Search, now),
-            Dock::Profile => self.open_menu(Menu::Profile, now),
-            Dock::Music => self.open_any(Any::Music),
+            Dock::Profile => self.open_room(Panel::Passport, Spot::Nickname, now),
+            Dock::Music => self.open_room(Panel::Music, Spot::Power, now),
             Dock::Browser => self.open_any(Any::Browser),
-            Dock::Trophies => self.open_menu(Menu::Trophies, now),
+            Dock::Trophies => {
+                self.open_menu(Menu::Trophies, now);
+                if self.trophies.state != State::Ready {
+                    self.ask_trophies(now);
+                }
+            }
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Edit => self.open_menu(Menu::Folder, now),
             Dock::Back => self.close_folder(now),
             Dock::Folders => self.open_menu(Menu::Folders, now),
-            Dock::Layout => self.change_row(&Row::Columns, true, now),
+            Dock::Layout => self.next_layout(now),
             Dock::More => self.inspect(now),
         }
     }
@@ -2523,7 +3024,7 @@ impl App {
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
         }
-        use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
+        use Button::{A, B, Down, L1, L2, Left, R1, R2, R3, Right, Select, Start, Up, X, Y};
         if let Some(place) = self.dock {
             let items = self.dock_items();
             match button {
@@ -2531,6 +3032,7 @@ impl App {
                 Right if place + 1 < items.len() => self.dock = Some(place + 1),
                 A if place < items.len() => return self.use_dock(items[place], now),
                 Up | B => self.dock = None,
+                R3 if self.view == View::Tab(Tab::Collection) => return self.next_layout(now),
                 _ => return self.sound(Sound::Edge),
             }
             self.animate(now, 0.05);
@@ -2750,6 +3252,8 @@ impl App {
             Button::Y => self.inspect(now),
             Button::L1 | Button::R1 => self.next_folder(button == Button::R1, now),
             Button::L2 | Button::R2 => self.jump(button == Button::R2, now),
+            Button::R3 => self.next_layout(now),
+            _ if self.arrange() != Arrange::Grid => self.walk(button, now),
             _ => {
                 let columns = layout::grid(self).columns;
                 match Self::step(self.selected, self.shown.len(), columns, button) {
@@ -2758,6 +3262,32 @@ impl App {
                     None => self.sound(Sound::Edge),
                 }
             }
+        }
+    }
+
+    /// Moves in a folder that isn't shown as a grid.
+    fn walk(&mut self, button: Button, now: f64) {
+        let sideways = matches!(button, Button::Left | Button::Right);
+        let forward = matches!(button, Button::Right | Button::Down);
+        let step = |by: usize| {
+            if forward { Some(self.selected + by) } else { self.selected.checked_sub(by) }
+        };
+        let span = self.span();
+        let next = match (self.arrange(), sideways) {
+            (Arrange::Shelf | Arrange::Physical, true) | (Arrange::List, false) => step(1),
+            (Arrange::List, true) => step(5).or(Some(0)).map(|to| to.min(span.len().max(1) - 1)),
+            (Arrange::Categories, true) if forward => Some(span.end),
+            (Arrange::Categories, true) => span.start.checked_sub(1).and_then(|last| {
+                let all = self.categories();
+                all.iter().find(|(_, range)| range.contains(&last)).map(|(_, range)| range.start)
+            }),
+            (Arrange::Categories, false) => step(1).filter(|to| span.contains(to)),
+            _ => None,
+        };
+        match next.filter(|to| *to < self.shown.len()) {
+            Some(to) => self.select(to, now),
+            None if button == Button::Down => self.focus_dock(1),
+            None => self.sound(Sound::Edge),
         }
     }
 
@@ -2929,6 +3459,10 @@ impl App {
                     self.search(now);
                 }
             }
+            Action::Spot(spot) => self.use_spot(spot, true, now),
+            Action::Seek(share) => {
+                self.seek(f64::from(share) * crate::music::duration(self.track()), now);
+            }
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),
@@ -2949,6 +3483,7 @@ impl App {
                     return;
                 }
                 self.dock = None;
+                self.swipe = 0.0;
                 let action = layout::hit(self, screen, x, y, now);
                 // A finger on a moving list stops it.
                 for tween in [&mut self.scroll, &mut self.page_scroll] {
@@ -2967,6 +3502,12 @@ impl App {
             Touch::Move => {
                 let Some(mut drag) = self.drag.take() else { return };
                 self.last_input = now;
+                if let Some(Action::Seek(share)) = &mut drag.action {
+                    let bar = layout::seek_bar(self);
+                    *share = ((x - bar.x) / bar.w).clamp(0.0, 0.999);
+                    self.drag = Some(drag);
+                    return;
+                }
                 if (x - drag.x).hypot(y - drag.y) > 10.0 * unit {
                     drag.moved = true;
                 }
@@ -3022,6 +3563,7 @@ impl App {
                 return;
             }
             (_, Panel::Closed) => {}
+            (_, Panel::Passport) if on_lower => return self.drag_spots(dy, now),
             _ if on_lower => return,
             _ => {}
         }
@@ -3032,6 +3574,18 @@ impl App {
             return;
         }
         if screen == Screen::Upper {
+            return;
+        }
+        let walks = matches!(self.arrange(), Arrange::Shelf | Arrange::Physical);
+        if walks && self.view == View::Tab(Tab::Collection) {
+            self.swipe -= dx / layout::lower(self);
+            // The finger takes the next game along after a part of the way.
+            let far = if self.arrange() == Arrange::Shelf { 62.0 } else { 90.0 };
+            if self.swipe.abs() >= far {
+                let step = if self.swipe > 0.0 { Button::Right } else { Button::Left };
+                self.swipe -= far.copysign(self.swipe);
+                self.walk(step, now);
+            }
             return;
         }
         let page = match self.view {
@@ -3065,7 +3619,7 @@ impl App {
     fn page_count(&self) -> usize {
         match self.view {
             View::Tab(Tab::Home) => self.filters.len(),
-            View::Tab(Tab::Collection) => self.shown.len(),
+            View::Tab(Tab::Collection) => self.span().len(),
             View::Tab(Tab::Apps) => self.apps_shown().len(),
             View::Tab(Tab::Settings) => self.rows().len(),
             _ => 0,
@@ -3073,7 +3627,8 @@ impl App {
     }
 
     fn fling(&mut self, velocity: f32, now: f64) {
-        if self.panel != Panel::Closed {
+        let walks = matches!(self.arrange(), Arrange::Shelf | Arrange::Physical);
+        if self.panel != Panel::Closed || walks && self.view == View::Tab(Tab::Collection) {
             return;
         }
         let page = match self.view {
@@ -3183,6 +3738,12 @@ impl App {
     pub fn play_seconds(&self) -> &BTreeMap<String, u64> {
         &self.prefs.play_seconds
     }
+}
+
+/// The choice after or before one, around the end.
+fn next_of<T: Copy + PartialEq>(options: &[T], own: T, forward: bool) -> T {
+    let at = options.iter().position(|option| *option == own).unwrap_or(0);
+    options[(at + if forward { 1 } else { options.len() - 1 }) % options.len()]
 }
 
 /// Names a folder in the saved choices. Search results aren't a folder.

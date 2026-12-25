@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::music::TRACKS;
+use crate::profile::{MAX_NICKNAME, TRAITS};
 use crate::theme::ThemeName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -26,7 +28,72 @@ pub enum Motion {
     Still,
 }
 
+/// How an open folder shows its games.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Arrange {
+    #[default]
+    Grid,
+    /// One row to walk along.
+    Shelf,
+    List,
+    /// A list for every system in the folder.
+    Categories,
+    /// One game at a time, as large as it fits.
+    Physical,
+}
+
+impl Arrange {
+    pub const ALL: [Self; 5] =
+        [Self::Grid, Self::Shelf, Self::List, Self::Categories, Self::Physical];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Grid => "Grid",
+            Self::Shelf => "Horizontal shelf",
+            Self::List => "Vertical list",
+            Self::Categories => "XMB categories",
+            Self::Physical => "Physical",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Sort {
+    #[default]
+    Original,
+    Title,
+    TitleBack,
+    /// Played last comes first.
+    Recent,
+    MostPlayed,
+    System,
+}
+
+impl Sort {
+    pub const ALL: [Self; 6] = [
+        Self::Original,
+        Self::Title,
+        Self::TitleBack,
+        Self::Recent,
+        Self::MostPlayed,
+        Self::System,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Original => "Original",
+            Self::Title => "Title A–Z",
+            Self::TitleBack => "Title Z–A",
+            Self::Recent => "Recently played",
+            Self::MostPlayed => "Most played",
+            Self::System => "System",
+        }
+    }
+}
+
 pub const VOLUMES: u8 = 3;
+/// Loudness of the music to choose from, in percent.
+pub const MUSIC_VOLUMES: [u8; 7] = [0, 15, 35, 50, 65, 80, 100];
 
 /// A game that was started and not taken out yet. Saved, so it survives Android closing Cartigan.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -92,6 +159,32 @@ pub struct Prefs {
     pub folder_order: Vec<String>,
     /// Folder color by folder.
     pub folder_colors: BTreeMap<String, usize>,
+    /// Folder color by folder, as RGB. It goes before the one above.
+    pub folder_tints: BTreeMap<String, u32>,
+    /// Names that the player gave to folders.
+    pub folder_names: BTreeMap<String, String>,
+    /// The game in front, by folder.
+    pub folder_covers: BTreeMap<String, String>,
+    /// The track that plays in a folder.
+    pub folder_tracks: BTreeMap<String, usize>,
+    #[serde(deserialize_with = "lenient")]
+    pub folder_sorts: BTreeMap<String, Sort>,
+    /// How a folder opens, if not like the others.
+    #[serde(deserialize_with = "lenient")]
+    pub folder_views: BTreeMap<String, Arrange>,
+    #[serde(deserialize_with = "lenient")]
+    pub arrange: Arrange,
+    /// Empty until the player chooses one.
+    pub nickname: String,
+    /// The look of the avatar, by place in each of [`crate::profile::TRAITS`].
+    #[serde(deserialize_with = "lenient")]
+    pub portrait: [u8; 6],
+    /// The main track, or `None` for the one that goes with the theme.
+    pub track: Option<usize>,
+    /// Loudness of the music in percent.
+    pub music_volume: u8,
+    pub music_stars: BTreeSet<usize>,
+    pub music_queue: Vec<usize>,
     /// Emulator package by system.
     pub players: BTreeMap<String, String>,
     /// The game in the console.
@@ -122,6 +215,19 @@ impl Default for Prefs {
             shelves: BTreeMap::new(),
             folder_order: Vec::new(),
             folder_colors: BTreeMap::new(),
+            folder_tints: BTreeMap::new(),
+            folder_names: BTreeMap::new(),
+            folder_covers: BTreeMap::new(),
+            folder_tracks: BTreeMap::new(),
+            folder_sorts: BTreeMap::new(),
+            folder_views: BTreeMap::new(),
+            arrange: Arrange::default(),
+            nickname: String::new(),
+            portrait: [0; 6],
+            track: None,
+            music_volume: 65,
+            music_stars: BTreeSet::new(),
+            music_queue: Vec::new(),
             players: BTreeMap::new(),
             session: None,
         }
@@ -135,6 +241,17 @@ impl Prefs {
         prefs.columns = prefs.columns.clamp(3, 6);
         prefs.recent.truncate(30);
         prefs.volume = prefs.volume.min(VOLUMES);
+        prefs.music_volume = prefs.music_volume.min(100);
+        for (choice, (_, options)) in prefs.portrait.iter_mut().zip(TRAITS) {
+            *choice = (*choice).min(options.len() as u8 - 1);
+        }
+        prefs.nickname = prefs.nickname.chars().take(MAX_NICKNAME).collect();
+        let known = |track: &usize| *track < TRACKS.len();
+        prefs.track = prefs.track.filter(known);
+        prefs.music_stars.retain(known);
+        prefs.folder_tracks.retain(|_, track| known(track));
+        let mut seen = BTreeSet::new();
+        prefs.music_queue.retain(|track| known(track) && seen.insert(*track));
         Some(prefs)
     }
 

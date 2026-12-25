@@ -85,3 +85,10 @@ pub fn games(count: usize) -> Vec<Game> {
         })
         .collect()
 }
+
+/// What RetroAchievements could say about a made-up player called "a".
+pub const ANSWERS: [&str; 3] = [
+    r#"{"User":"a","TotalPoints":4820,"TotalSoftcorePoints":310}"#,
+    r#"[{"Title":"Paper Kingdom","NumAchieved":31,"NumPossibleAchievements":54},{"Title":"Comet Rally","NumAchieved":12,"NumPossibleAchievements":40}]"#,
+    r#"[{"Title":"First Light","GameTitle":"Paper Kingdom"}]"#,
+];
