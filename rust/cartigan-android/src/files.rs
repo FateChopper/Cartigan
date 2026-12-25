@@ -154,6 +154,17 @@ impl Files {
         }
     }
 
+    /// The ID and the secret for IGDB. Without the secret there is nothing to keep yet.
+    pub fn igdb(&self) -> Option<Account> {
+        Account::parse(&fs::read_to_string(self.secrets.join("igdb.json")).ok()?)
+    }
+    pub fn save_igdb(&self, account: Option<&Account>) -> io::Result<()> {
+        match account.filter(|account| !account.key.is_empty()) {
+            Some(account) => replace(&self.secrets, "igdb.json", account.to_json().as_bytes()),
+            None => self.forget("igdb.json"),
+        }
+    }
+
     /// Removes a secret, and also what a sudden power loss may have left of it.
     fn forget(&self, name: &str) -> io::Result<()> {
         for entry in fs::read_dir(&self.secrets)? {
@@ -290,6 +301,11 @@ mod tests {
         assert_eq!(files.grid_key(), Some(key));
         files.save_grid_key(None).unwrap();
         assert_eq!(files.grid_key(), None);
+        let igdb = Account { user: "id".into(), key: "s".into() };
+        files.save_igdb(Some(&igdb)).unwrap();
+        assert_eq!(files.igdb().as_ref(), Some(&igdb));
+        files.save_igdb(Some(&Account { key: String::new(), ..igdb })).unwrap();
+        assert_eq!(files.igdb(), None);
         for name in ["used.webp", "try-1-0.webp"] {
             fs::write(root.join("art").join(name), "x").unwrap();
         }

@@ -874,6 +874,12 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::GridKey => {
                     ("SteamGridDB key", "From steamgriddb.com, Preferences, API", "Save")
                 }
+                Naming::IgdbId => {
+                    ("IGDB client ID", "From dev.twitch.tv, your application", "Next")
+                }
+                Naming::IgdbSecret => {
+                    ("IGDB client secret", "From the same page, New Secret", "Save")
+                }
                 Naming::SteamUser => {
                     ("Steam profile", "The name in its address, or the whole address", "Next")
                 }
@@ -887,9 +893,11 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             text_field(app, p, t, u, field, &app.draft, hint);
             let note = match app.naming {
                 Naming::User => "Only retroachievements.org is asked, and only for this account.",
-                Naming::GridKey => "It stays on this device. Leave it empty to remove it.",
+                Naming::GridKey | Naming::IgdbId => {
+                    "It stays on this device. Leave it empty to remove it."
+                }
                 Naming::SteamUser => "Only Steam is asked. Cartigan never wants your password.",
-                Naming::Key | Naming::SteamKey => {
+                Naming::Key | Naming::SteamKey | Naming::IgdbSecret => {
                     "It stays on this device and is never part of a backup."
                 }
                 _ => "",

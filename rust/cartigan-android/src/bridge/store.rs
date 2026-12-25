@@ -167,12 +167,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_saveFinds(_: JNIEnv, _: JClass)
     })
 }
 
-/// Keeps the key for SteamGridDB in a file of its own, or removes that file.
+/// Keeps the keys for SteamGridDB and IGDB in files of their own, or removes those files.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_thor_cartigan_Native_saveGridKey(_: JNIEnv, _: JClass) -> jboolean {
+extern "system" fn Java_dev_thor_cartigan_Native_saveKeys(_: JNIEnv, _: JClass) -> jboolean {
     guard(0, || {
         let Some(core) = CORE.get() else { return 0 };
-        let key = lock(&core.app).grid_key.clone();
-        core.files.save_grid_key(key.as_ref()).is_ok().into()
+        let (key, igdb) = {
+            let app = lock(&core.app);
+            (app.grid_key.clone(), app.igdb.clone())
+        };
+        let kept = [core.files.save_grid_key(key.as_ref()), core.files.save_igdb(igdb.as_ref())];
+        kept.iter().all(Result::is_ok).into()
     })
 }

@@ -115,6 +115,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.booted(boot.into());
             app.account = files.account();
             app.grid_key = files.grid_key();
+            app.igdb = files.igdb();
             app.set_steam(files.steam());
             app.set_finds(files.finds(), |file| files.has_art(file));
             app.art_root = files.art_root();

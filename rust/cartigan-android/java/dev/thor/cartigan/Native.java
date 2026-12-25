@@ -77,7 +77,7 @@ final class Native {
     /** An answer for the search for covers and facts. `reading` says how to understand it. */
     static native void fetched(int id, int reading, int status, String body, double now);
     static native boolean saveFinds();
-    static native boolean saveGridKey();
+    static native boolean saveKeys();
     static native void paste(String text, double now);
     static native String path(String document);
     static native String nextPicture();

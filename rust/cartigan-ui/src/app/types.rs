@@ -148,8 +148,10 @@ pub enum Effect {
         part: usize,
         url: Secret,
     },
-    /// Get this address and call [`App::fetched`] with the same number. The key goes along in the
-    /// header, to SteamGridDB only. With a file, the answer is a picture for the art folder.
+    /// Get this address and call [`App::fetched`] with the same number. The key only ever goes
+    /// to the site of the address: in a header to SteamGridDB, at the end of the address to
+    /// RetroAchievements, as `id:secret` to Twitch for a pass, and as `id:pass` to IGDB. What
+    /// follows the question mark for IGDB is the body of the question. With a file, the answer is a picture for the art folder.
     Fetch {
         id: u32,
         url: String,
@@ -161,8 +163,8 @@ pub enum Effect {
     SaveFinds,
     /// Remove these files from the art folder.
     DropArt(Vec<String>),
-    /// Keep [`App::grid_key`] in a file of its own, or remove the file.
-    SaveGridKey,
+    /// Keep [`App::grid_key`] and [`App::igdb`] in files of their own, or remove the files.
+    SaveKeys,
     /// Type what is on the clipboard with [`App::paste`].
     Paste,
     /// Count the pages of a manual, then call [`App::manual_opened`].
@@ -206,6 +208,8 @@ pub enum Any {
     /// The same at RetroAchievements and at SteamGridDB.
     TrophyKey,
     GridKey,
+    /// Where Twitch gives out keys for IGDB.
+    IgdbKey,
     DeviceSettings,
     BatterySaver,
 }
@@ -412,6 +416,9 @@ pub enum Naming {
     Key,
     /// The key for SteamGridDB.
     GridKey,
+    /// The ID and the secret for IGDB.
+    IgdbId,
+    IgdbSecret,
     /// The Steam account.
     SteamUser,
     SteamKey,
