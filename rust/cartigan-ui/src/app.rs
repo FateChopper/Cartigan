@@ -794,6 +794,11 @@ pub struct App {
     pub(crate) pressed: f64,
     /// Frames per second and missed refreshes of each screen.
     pub rates: [(u32, u32); 2],
+    /// How long the best quality takes: when the last picture of a movement was drawn on each
+    /// screen, how many there were, and their seconds together.
+    strain: [(Option<f64>, u32, f64); 2],
+    /// The player knows that it is slow here.
+    warned: bool,
     /// When A went down on a paused game.
     pub(crate) hold: Option<f64>,
     /// When a paused game started to come out.
@@ -940,6 +945,8 @@ impl App {
             explained: (String::new(), f64::MIN),
             pressed: f64::MIN,
             rates: [(0, 0); 2],
+            strain: Default::default(),
+            warned: false,
             hold: None,
             eject: None,
             ritual_sound: 0,
@@ -3212,7 +3219,11 @@ impl App {
                 "Game art and info",
                 match self.bare() {
                     _ if self.scraper.running => "Searching".into(),
-                    0 => "Every game has a cover".into(),
+                    0 => match self.dull() {
+                        0 => "Every game has a cover".into(),
+                        1 => "1 cover may get sharper".into(),
+                        dull => format!("{dull} covers may get sharper"),
+                    },
                     1 => "1 cover missing".into(),
                     count => format!("{count} covers missing"),
                 },
@@ -4543,6 +4554,41 @@ impl App {
         match self.prefs.quality {
             Quality::Best => LARGE,
             Quality::Smooth => LARGE_SMOOTH,
+        }
+    }
+
+    /// A picture was drawn at `now`, and the next one follows at once if `moving`. Says it once
+    /// if the best quality is too slow for smooth movement here.
+    pub fn drawn(&mut self, screen: Screen, now: f64, moving: bool) {
+        /// Seconds of movement to look at, and pictures per second that are enough.
+        const LOOK: f64 = 4.0;
+        const ENOUGH: f64 = 50.0;
+        /// After this long, Cartigan was away and not slow.
+        const PAUSE: f64 = 2.0;
+        let strain = &mut self.strain[screen as usize];
+        if self.prefs.quality != Quality::Best || self.warned {
+            return *strain = Default::default();
+        }
+        if let Some(last) = strain.0.replace(now).filter(|last| now - last < PAUSE) {
+            strain.1 += 1;
+            strain.2 += (now - last).max(0.0);
+        }
+        if !moving {
+            strain.0 = None;
+        }
+        let (_, count, seconds) = *strain;
+        if seconds < LOOK {
+            return;
+        }
+        *strain = Default::default();
+        let rate = f64::from(count) / seconds;
+        if rate < ENOUGH {
+            self.warned = true;
+            let rate = rate.round().max(1.0);
+            let text = format!(
+                "Best draws {rate} pictures a second here. Smooth is in Settings, Picture quality."
+            );
+            self.say(text, now);
         }
     }
 

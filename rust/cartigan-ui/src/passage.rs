@@ -63,6 +63,8 @@ pub struct Sheet {
     pub shadow: f32,
     /// The new page is the one on top.
     pub rising: bool,
+    /// How visible it is. It melts into the button that it goes back to.
+    pub weight: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -92,28 +94,31 @@ impl Growth {
     /// The page on top, the page below and what is between them. `open` runs from 0 to 1.
     fn at(&self, open: f32, size: (f32, f32), rising: bool) -> (Pose, Pose, Sheet) {
         let (from, to) = (self.source, self.target);
-        let least = (from.w / to.w).max(from.h / to.h).clamp(0.08, 0.6);
-        let scale = mix(least, 1.0, open);
-        // It grows around a point of its own that starts on the button.
-        let middle = |a: f32, b: f32| mix(a, b, open);
-        let (fx, fy) = from.center();
-        let (tx, ty) = to.center();
-        let (x, y) = (middle(fx, tx), middle(fy, ty));
-        let (w, h) = (to.w * scale, to.h * scale);
-        let rect = Rect::new(x - w / 2.0, y - h / 2.0, w, h);
+        let between = |a: f32, b: f32| mix(a, b, open);
+        // It has the shape of the button there, and the page fills it without being squeezed.
+        let rect = Rect::new(
+            between(from.x, to.x),
+            between(from.y, to.y),
+            between(from.w, to.w).max(1.0),
+            between(from.h, to.h).max(1.0),
+        );
+        let scale = (rect.w / to.w).max(rect.h / to.h);
+        let ((x, y), (tx, ty)) = (rect.center(), to.center());
         let shift = [
             (x - size.0 / 2.0 - (tx - size.0 / 2.0) * scale) / size.0,
             (y - size.1 / 2.0 - (ty - size.1 / 2.0) * scale) / size.1,
         ];
-        let top = Pose { scale, shift, weight: phase(open, 0.06, 0.5) };
+        let top = Pose { scale, shift, weight: phase(open, 0.0, 0.36) };
         let tint = self.tint.alpha(self.tint.0[3] * (1.0 - phase(open, 0.3, 1.0)));
         let sheet = Sheet {
             rect,
-            round: mix(self.round.0, self.round.1, phase(open, 0.0, 1.0)).min(rect.h / 2.0),
+            round: mix(self.round.0, self.round.1, phase(open, 0.0, 1.0))
+                .min(rect.h.min(rect.w) / 2.0),
             tint: if self.card { self.tint } else { tint },
             dim: self.dim.alpha(self.dim.0[3] * open),
             shadow: if self.card { 1.0 } else { 1.0 - phase(open, 0.7, 1.0) },
             rising,
+            weight: phase(open, 0.0, 0.2),
         };
         (top, REST, sheet)
     }
@@ -318,7 +323,7 @@ impl App {
             source,
             target: layout::tray(self),
             round: (20.0 * c, 8.0 * c),
-            tint: color.mix(self.theme().panel, 0.35),
+            tint: color.mix(self.theme().panel, 0.7),
             dim: Color::hex(0x141f3a).alpha(0.0),
             card: false,
             hold: self.frame_of_tray(),
@@ -510,10 +515,11 @@ mod tests {
             };
             let sheet = |way: Way, t| way.passage(t, SIZE).sheet.expect("a sheet");
             let (first, last) = (sheet(Way::In(growth), 0.0), sheet(Way::In(growth), 1.0));
-            assert_eq!(first.rect.center(), growth.source.center());
-            assert!(first.rect.w < 0.3 * SIZE.0 && near(last.rect, growth.target));
+            assert!(near(first.rect, growth.source) && near(last.rect, growth.target));
+            assert!(first.weight == 0.0 && last.weight == 1.0, "nothing pops up or away");
             assert!(near(sheet(Way::Out(growth), 0.0).rect, growth.target));
-            assert_eq!(sheet(Way::Out(growth), 1.0).rect.center(), growth.source.center());
+            let end = sheet(Way::Out(growth), 1.0);
+            assert!(near(end.rect, growth.source) && end.weight < 0.01);
             // In place, the page is exactly what the next frame draws.
             let new = Way::In(growth).passage(1.0, SIZE).new;
             assert!((new.scale - 1.0).abs() < 0.001 && new.weight == 1.0);

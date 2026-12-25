@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
 use crate::art::Image;
-use crate::geometry::Mat4;
+use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::media::{Die, die, finish, short_name, sign, strip};
 use crate::paint::{
@@ -257,7 +257,7 @@ fn any_game(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: 
     if kind.is_disc() {
         return disc(app, p, camera, index, pose, small);
     }
-    let system = app.games[index].system.clone();
+    let (system, title) = (app.games[index].system.clone(), app.names[index].clone());
     let key = small.then(|| app.small_key(index));
     let cover = app.game_art(index, small);
     let shell = Shell::of(kind);
@@ -351,7 +351,7 @@ fn any_game(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: 
         }
     }
     let cover = cover.as_ref().map(|image| (image, key.as_deref()));
-    label(p, &mut object, front, (wide, tall), &system, cover);
+    label(p, &mut object, front, (wide, tall), (&system, &title), cover);
     if app.view == View::Inspect {
         let mut turn = Mat4::IDENTITY;
         (turn.0[0], turn.0[10]) = (-1.0, -1.0);
@@ -385,29 +385,41 @@ fn label(
     object: &mut Object,
     at: Mat4,
     size: (f32, f32),
-    system: &str,
+    (system, title): (&str, &str),
     cover: Option<(&Arc<Image>, Option<&str>)>,
 ) {
     let (w, h) = size;
-    let [paper, _, icon, ink] = strip(system);
-    let raise = |x: f32, y: f32, by: f32| Mat4::translate(x, y, by);
+    let [wash, _, icon, ink] = strip(system);
+    // The paper takes the strongest color of the cover, so the two belong together.
+    let (mut paper, mut icon, mut ink) = ([wash, wash], icon, ink);
+    if let Some((image, _)) = cover
+        && die(system) != Die::Switch
+    {
+        paper = [0.66, 0.4].map(|white| image.inks[0].mix(Color::WHITE, white));
+        let dark = image.inks[0].mix(Color::hex(0x10151c), 0.82);
+        ink = if dark.contrast(paper[0]) >= 4.5 { dark } else { ink };
+        icon = ink;
+    }
+    let raise = |x: f32, y: f32, by: f32| at * Mat4::translate(x, y, by);
     object.gloss = 0.7;
-    let sheet = Paint::Fill(paper, paper, Shell::ROUND);
-    p.plane(object, &(at * raise(0.0, 0.0, 0.1)), size, true, sheet, paper);
-    let px = 12.5;
-    let side = px * 1.25;
-    let name = p.fonts.fit(px, &short_name(system).to_uppercase(), w - side - px * 2.4);
-    let left = (w - p.fonts.width(px, &name) - side - px * 0.36) / 2.0;
-    let line = Shell::LINE;
-    let spot = at * raise(left, (line - side) / 2.0 + 1.0, 0.3);
-    p.plane(object, &spot, (side, side), true, Paint::Ink(sign(system).0.picture), icon);
-    let base = line / 2.0 + 1.0 + px * 0.35;
-    let start = left + side + px * 0.36;
-    p.plane_text(object, &(at * raise(0.0, 0.0, 0.3)), px, start, base, ink, &name);
+    let sheet = Paint::Fill(paper[0], paper[1], Shell::ROUND);
+    p.plane(object, &raise(0.0, 0.0, 0.1), size, true, sheet, paper[0]);
+    // On a wide label a high cover stands on the left, and the words beside it.
+    let beside = w > 1.4 * h && cover.is_some_and(|(image, _)| image.height * 6 > image.width * 5);
     let gap = 7.0;
-    let space = (w - 2.0 * gap, h - line - gap);
+    let line = Shell::LINE;
+    let area = if beside {
+        Rect::new(gap, gap, h - 2.0 * gap, h - 2.0 * gap)
+    } else {
+        Rect::new(gap, line, w - 2.0 * gap, h - line - gap)
+    };
+    let mut right = 0.0;
     if let Some((image, key)) = cover {
-        let (x, y, w, h) = contain(image, space);
+        let (mut x, y, w, h) = contain(image, (area.w, area.h));
+        if beside {
+            x = 0.0;
+        }
+        right = area.x + x + w;
         let round = 9.0;
         let paint = match key {
             // A small one from the atlas.
@@ -418,8 +430,40 @@ fn label(
             }
         };
         if let Some(paint) = paint {
-            let spot = at * raise(gap + x, line + y, 0.2);
-            p.plane(object, &spot, (w, h), true, paint, Color::WHITE);
+            p.plane(object, &raise(area.x + x, area.y + y, 0.2), (w, h), true, paint, Color::WHITE);
+        }
+    }
+    let px = 12.5;
+    let side = px * 1.25;
+    let room = if beside { w - right - 2.4 * gap } else { w - px * 2.4 };
+    let name = p.fonts.fit(px, &short_name(system).to_uppercase(), room - side);
+    let long = side + px * 0.36 + p.fonts.width(px, &name);
+    let (left, top) = if beside {
+        (right + 1.4 * gap, 1.6 * gap)
+    } else {
+        ((w - long) / 2.0, (line - side) / 2.0 + 1.0)
+    };
+    let mark = Paint::Ink(sign(system).0.picture);
+    p.plane(object, &raise(left, top, 0.3), (side, side), true, mark, icon);
+    let words = raise(0.0, 0.0, 0.3);
+    let base = top + side / 2.0 + px * 0.35;
+    p.plane_text(object, &words, px, left + side + px * 0.36, base, ink, &name);
+    if beside {
+        let px = 14.0;
+        for (row, text) in p.fonts.wrap(px, title, room, 4).iter().enumerate() {
+            let base = top + side + 17.0 + row as f32 * 1.16 * px;
+            p.plane_text(object, &words, px, left, base, ink, text);
+        }
+    }
+    if cover.is_none() {
+        // A cartridge is never blank: its title is on it until the picture is there.
+        let px = 21.0;
+        let rows = p.fonts.wrap(px, title, area.w - 2.0 * gap, 4);
+        let first = area.y + area.h / 2.0 - (rows.len() as f32 / 2.0 - 0.8) * 1.16 * px;
+        for (row, text) in rows.iter().enumerate() {
+            let left = area.x + (area.w - p.fonts.width(px, text)) / 2.0;
+            let base = first + row as f32 * 1.16 * px;
+            p.plane_text(object, &words, px, left, base, ink, text);
         }
     }
     object.gloss = 0.0;

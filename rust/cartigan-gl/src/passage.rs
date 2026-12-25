@@ -24,7 +24,7 @@ in vec2 v_new;
 uniform vec4 u_old;
 uniform vec4 u_new;
 uniform vec4 u_rect;   // middle and half size of the sheet, in pixels from the top left
-uniform vec4 u_sheet;  // corner radius, shadow, which page is on top (1 the new one), unit
+uniform vec4 u_sheet;  // corner radius, shadow, 1 + weight (below 0 the old page is on top), unit
 uniform vec4 u_tint;
 uniform vec4 u_dim;
 uniform vec4 u_view;   // size in pixels, and the heights of the bands
@@ -48,7 +48,7 @@ void main() {
         color = a + b;
         return;
     }
-    vec4 top = u_sheet.z > 0.5 ? b : a, below = u_sheet.z > 0.5 ? a : b;
+    vec4 top = u_sheet.z > 0.0 ? b : a, below = u_sheet.z > 0.0 ? a : b;
     vec2 far = abs(at - u_rect.xy) - u_rect.zw + u_sheet.x;
     float away = length(max(far, 0.0)) + min(max(far.x, far.y), 0.0) - u_sheet.x;
     // The shadow falls a little downward.
@@ -57,7 +57,7 @@ void main() {
     float shade = 0.34 * u_sheet.y * exp(-max(fall, 0.0) / (11.0 * u_sheet.w));
     below = over(u_dim, below);
     below = over(vec4(0.03, 0.08, 0.16, 1.0) * shade, below);
-    color = mix(over(top, u_tint), below, clamp(away + 0.5, 0.0, 1.0));
+    color = mix(below, over(top, u_tint), clamp(0.5 - away, 0.0, 1.0) * (abs(u_sheet.z) - 1.0));
 }";
 
 /// Where pages are drawn before they go on the screen.
@@ -190,7 +190,8 @@ pub fn values(passage: &Passage, size: (f32, f32)) -> [[f32; 4]; 7] {
     let (x, y) = sheet.rect.center();
     let rect = [x, y, sheet.rect.w / 2.0, sheet.rect.h / 2.0];
     let unit = size.1 / 364.0;
-    let shape = [sheet.round, sheet.shadow, f32::from(u8::from(sheet.rising)), unit];
+    let side = if sheet.rising { 1.0 } else { -1.0 };
+    let shape = [sheet.round, sheet.shadow * sheet.weight, side * (1.0 + sheet.weight), unit];
     [old, new, rect, shape, clear(sheet.tint), clear(sheet.dim), view]
 }
 

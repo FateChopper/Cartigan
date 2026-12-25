@@ -236,7 +236,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.rates[screen as usize] = pace.rate();
             app.tick(now);
             app.draw(screen, painter, time);
-            (app.next_frame(screen, now), app.view() == View::Playing)
+            let next = app.next_frame(screen, now);
+            app.drawn(screen, now, next.is_some_and(|time| time <= now));
+            (next, app.view() == View::Playing)
         };
         let trial = lock(&core.trial).most();
         if let Some(most) = trial {

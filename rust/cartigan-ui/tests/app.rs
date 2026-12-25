@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Any, LibraryState, Menu, Panel, System, Tab, View};
+use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::finds::{Answer, Find};
@@ -1628,7 +1629,7 @@ fn free_sources_cover_switch_and_facts() {
         } else if url.contains("Q188642") {
             // One busy server doesn't stop the others.
             return (429, String::new());
-        } else if !url.ends_with("/switch/coverM/EN/AAACA.jpg") {
+        } else if !url.ends_with("/switch/coverHQ/EN/AAACA.jpg") {
             return (404, String::new());
         } else {
             ""
@@ -2077,4 +2078,76 @@ fn a_device_without_the_best_light_goes_back_to_smooth() {
     let mut app = home(Prefs { quality: Quality::Best, ..Prefs::default() }, 1);
     app.best_failed(1.0);
     assert_eq!(app.prefs.quality, Quality::Smooth);
+}
+
+#[test]
+fn the_best_quality_says_once_when_it_is_slow() {
+    let told = |hertz: f64, quality: Quality| {
+        let mut app = home(Prefs { quality, ..Prefs::default() }, 1);
+        (0..2000).any(|i| {
+            // Pauses between the movements, or Android stopping it in one, are not slow pictures.
+            let now = 10.0 + f64::from(i) / hertz + f64::from(i / 30) * 9.0;
+            app.drawn(Screen::Upper, now, i % 60 != 29);
+            app.toast().is_some_and(|text| text.starts_with("Best draws"))
+        })
+    };
+    assert!(told(24.0, Quality::Best));
+    assert!(told(3.0, Quality::Best));
+    assert!(!told(110.0, Quality::Best));
+    assert!(!told(24.0, Quality::Smooth));
+}
+
+#[test]
+fn covers_from_an_older_version_get_sharper() {
+    let list = "game (\nname \"Tide Pool (Europe)\"\nserial \"CTR-P-AXCP\"\n)";
+    let scan = "https://art.gametdb.com/3ds/coverHQ/EN/AXCP.jpg";
+    let search = |status: u16| {
+        let mut app = two_games();
+        let game = |name: &str| Game {
+            id: name.into(),
+            title: name.into(),
+            system: "3DS".into(),
+            path: format!("3ds/{name} (Europe).3ds"),
+            ..Game::default()
+        };
+        app.set_games(vec![game("Tide Pool"), game("Other")], 0.5);
+        for (id, chosen) in [("Tide Pool", false), ("Other", true)] {
+            let old = Find { cover: Some("old.webp".into()), chosen, ..Find::default() };
+            app.finds.insert(id.into(), old);
+        }
+        open_search(&mut app);
+        press(&mut app, Button::A, 1.5);
+        let asked = answer_all(&mut app, |url| match url {
+            _ if url.contains("no-intro") => (200, list.into()),
+            _ if url == scan => (status, String::new()),
+            _ => (404, String::new()),
+        });
+        assert!(asked.iter().any(|url| url == scan));
+        assert!(!asked.iter().any(|url| url.contains("Boxarts")), "it has the small one");
+        assert_eq!(app.finds["Other"].cover.as_deref(), Some("old.webp"), "the player's pick");
+        let find = app.finds["Tide Pool"].clone();
+        (find.cover.expect("a cover") == "old.webp", find.sharp)
+    };
+    assert_eq!(search(200), (false, true));
+    assert_eq!(search(404), (true, true), "nobody has to look twice");
+    assert_eq!(search(503), (true, false), "a busy server gets another chance");
+}
+
+#[test]
+fn a_cartridge_shows_its_title_until_its_picture_is_there() {
+    let quads = |pictures: bool| {
+        let mut app = home(Prefs::default(), 1);
+        press(&mut app, Button::A, 1.0);
+        let mut painter = Painter::new(Fonts::new(None));
+        for step in 0..4 {
+            app.draw(Screen::Upper, &mut painter, 3.0 + f64::from(step));
+            while let Some(request) = app.art.next_request().filter(|_| pictures) {
+                let image = printed(&Fonts::new(None), &request.source, request.max);
+                app.art.put(&request, image);
+            }
+        }
+        painter.quads.len()
+    };
+    // "Game 000" has seven letters that show, and the picture itself is one plane.
+    assert_eq!(quads(false), quads(true) + 7 - 1);
 }

@@ -27,8 +27,12 @@ const THUMBS: &str = "https://raw.githubusercontent.com/libretro-thumbnails/";
 const LISTS: &str = "https://raw.githubusercontent.com/libretro/libretro-database/master/";
 /// Another public collection, which goes by the number on the disc.
 const DISCS: &str = "https://raw.githubusercontent.com/xlenore/";
-/// Covers of Switch and Wii U games by their ID, and the list of those IDs.
+/// Covers of Nintendo's games by their ID, and the list of the IDs of Switch games.
 const CASES: &str = "https://art.gametdb.com/";
+/// The systems with large scans there, and their folders. The other collection has their covers
+/// with 512 pixels at most.
+const SHARP: [(&str, &str); 4] =
+    [("Switch", "switch"), ("3DS", "3ds"), ("NDS", "ds"), ("Wii U", "wiiu")];
 const IDS: &str = "https://www.gametdb.com/switchtdb.txt?LANG=EN";
 const WIKI: &str = "https://query.wikidata.org/sparql?format=json&query=";
 /// Wikidata takes its time for a system, so it gets few questions at once.
@@ -59,6 +63,9 @@ pub struct Find {
     /// The player picked it, so it also replaces a cover from their own folders.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub chosen: bool,
+    /// The large scans were looked through for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sharp: bool,
     /// The title of an arcade game, which its file doesn't have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -220,6 +227,8 @@ pub struct Scraper {
     refused: bool,
     /// Games that still have no cover and no way to one.
     wanted: BTreeSet<String>,
+    /// Games for which a server didn't answer, so a later search looks again.
+    unsure: BTreeSet<String>,
     /// The last search went through all games.
     pub(crate) done: bool,
     pub(crate) total: usize,
@@ -249,6 +258,7 @@ impl Default for Scraper {
             files: BTreeMap::new(),
             refused: false,
             wanted: BTreeSet::new(),
+            unsure: BTreeSet::new(),
             done: false,
             total: 0,
             covers: 0,
@@ -310,15 +320,30 @@ fn cover_links(system: &str, library: usize, releases: &[(&str, &str)]) -> VecDe
         "PS2" => Some("ps2-covers"),
         _ => None,
     };
+    // The large scans come first. Where one is missing, the smaller pictures step in.
     let mut links = VecDeque::new();
+    let regions = ["US", "EN", "JA"];
     if system == "Switch" {
-        for (id, _) in releases.iter().take(TRIES) {
-            links
-                .extend(["US", "EN", "JA"].map(|to| format!("{CASES}switch/coverM/{to}/{id}.jpg")));
+        for size in ["coverHQ", "coverM"] {
+            for (id, _) in releases.iter().take(TRIES) {
+                links.extend(regions.map(|to| format!("{CASES}switch/{size}/{to}/{id}.jpg")));
+            }
         }
         return links;
     }
+    let shelf = SHARP.iter().find(|(name, _)| *name == system).map(|(_, shelf)| *shelf);
     for (file, serial) in releases.iter().take(TRIES) {
+        // Cards have a number such as `CTR-P-AXCJ`, and only its end counts here.
+        let id = serial.rsplit('-').next().unwrap_or_default();
+        let shelf = shelf
+            .filter(|_| matches!(id.len(), 4 | 6) && id.bytes().all(|b| b.is_ascii_alphanumeric()));
+        let region = match id.as_bytes().get(3) {
+            Some(b'E') => "US",
+            Some(b'J') => "JA",
+            Some(b'K') => "KO",
+            _ => "EN",
+        };
+        links.extend(shelf.map(|shelf| format!("{CASES}{shelf}/coverHQ/{region}/{id}.jpg")));
         links.extend(picture_link(system, library, "Named_Boxarts", file));
         if let (Some(discs), Some(number)) = (discs, scrape::disc_number(serial)) {
             let link = format!("{DISCS}{discs}/main/covers/default/{number}.jpg");
@@ -326,14 +351,8 @@ fn cover_links(system: &str, library: usize, releases: &[(&str, &str)]) -> VecDe
                 links.push_back(link);
             }
         }
-        let id = serial.len() == 6 && serial.bytes().all(|b| b.is_ascii_alphanumeric());
-        if system == "Wii U" && id {
-            let region = match serial.as_bytes()[3] {
-                b'E' => "US",
-                b'J' => "JA",
-                _ => "EN",
-            };
-            links.push_back(format!("{CASES}wiiu/coverM/{region}/{serial}.jpg"));
+        if system == "Wii U" {
+            links.extend(shelf.map(|shelf| format!("{CASES}{shelf}/coverM/{region}/{id}.jpg")));
         }
     }
     links
@@ -432,6 +451,29 @@ impl App {
         (0..self.games.len()).filter(|index| self.cover_uri(*index).is_none()).count()
     }
 
+    /// Its cover comes from an older version, which didn't know the large scans.
+    fn blurry(&self, index: usize) -> bool {
+        let game = &self.games[index];
+        SHARP.iter().any(|(system, _)| *system == game.system)
+            && game.adjacent.is_none()
+            && self
+                .finds
+                .get(&game.id)
+                .is_some_and(|find| find.cover.is_some() && !find.chosen && !find.sharp)
+    }
+
+    /// Games whose cover may be there in a sharper print.
+    pub(crate) fn dull(&self) -> usize {
+        (0..self.games.len()).filter(|index| self.blurry(*index)).count()
+    }
+
+    /// Every collection was asked, and the game keeps the cover that it has. Says if it has one.
+    fn keeps(&mut self, game: &str) -> bool {
+        let sure = !self.scraper.unsure.contains(game);
+        let find = self.finds.get_mut(game).filter(|find| find.cover.is_some());
+        find.map(|find| find.sharp = sure).is_some()
+    }
+
     /// Games that miss the maker, the year or the genre.
     pub(crate) fn vague(&self) -> usize {
         (0..self.games.len()).filter(|index| self.lacks(*index, None)).count()
@@ -488,6 +530,7 @@ impl App {
             let bare = self.cover_uri(index).is_none();
             let vague = [0, 1, 2].map(|field| self.lacks(index, Some(field)));
             let game = &self.games[index];
+            let bare = bare || self.blurry(index);
             if bare {
                 self.scraper.wanted.insert(game.id.clone());
             }
@@ -585,7 +628,7 @@ impl App {
             .map(|game| game.id.clone())
             .collect();
         for game in rest {
-            if self.grids_work() {
+            if !self.keeps(&game) && self.grids_work() {
                 self.scraper.tasks.push_front(Task::Search { game });
             } else {
                 self.scraper.wanted.remove(&game);
@@ -769,21 +812,38 @@ impl App {
         }
         match task {
             // A system without a list there, or a list that got lost.
-            Task::Shelf { system, library } => self.next_shelf(system, library + 1),
+            Task::Shelf { system, library } => {
+                if status != 404 {
+                    let games = self.games.iter().filter(|game| game.system == *system);
+                    self.scraper.unsure.extend(games.map(|game| game.id.clone()));
+                }
+                self.next_shelf(system, library + 1);
+            }
             Task::Facts { .. } | Task::Wiki { .. } => self.scraper.lists.1 += 1,
             Task::Cover { game, urls } => {
                 let mut urls = urls.clone();
                 // Those from SteamGridDB come last, so a game is never searched there twice.
                 let public = urls.pop_front().is_some_and(|url| grid_url(&url.into()).is_none());
                 let game = game.clone();
+                if status != 404 {
+                    self.scraper.unsure.insert(game.clone());
+                }
                 if !urls.is_empty() {
                     self.scraper.tasks.push_front(Task::Cover { game, urls });
-                } else if public && self.grids_work() {
+                } else if !self.keeps(&game) && public && self.grids_work() {
                     self.scraper.tasks.push_front(Task::Search { game });
                 }
             }
             Task::Search { game } | Task::Grids { game, .. } => {
                 self.scraper.wanted.remove(game);
+            }
+            // The small print of the same cover.
+            Task::Sample { from, url, .. } if url.contains("/coverHQ/") => {
+                let system = self.picked_game().map(|index| self.games[index].system.as_str());
+                if matches!(system, Some("Switch" | "Wii U")) {
+                    let url = url.replace("/coverHQ/", "/coverM/");
+                    self.scraper.tasks.push_front(Task::Sample { from, small: url.clone(), url });
+                }
             }
             Task::Take { .. } => {
                 self.scraper.picker.taking = None;
@@ -803,7 +863,11 @@ impl App {
                         continue;
                     }
                     let releases = names.all(&game.path, &self.names[index]);
-                    let urls = cover_links(&system, library, &releases);
+                    let mut urls = cover_links(&system, library, &releases);
+                    if self.finds.get(&game.id).is_some_and(|find| find.cover.is_some()) {
+                        // It has the small print already.
+                        urls.retain(|url| url.contains("/coverHQ/"));
+                    }
                     if !urls.is_empty() {
                         covers.push_back(Task::Cover { game: game.id.clone(), urls });
                     }
@@ -867,7 +931,9 @@ impl App {
                 let game = &self.games[index];
                 let system = game.system.clone();
                 let files = names.all(&game.path, &self.names[index]);
-                for url in cover_links(&system, library, &files) {
+                // A small print is only asked for when the large scan isn't there.
+                let links = cover_links(&system, library, &files);
+                for url in links.into_iter().filter(|url| !url.contains("/coverM/")) {
                     self.offer("Box", url.clone(), url);
                 }
                 for (kind, from) in
@@ -922,6 +988,7 @@ impl App {
         let file = file_name(game, number);
         let old = find.cover.replace(file.clone()).filter(|old| *old != file);
         find.chosen = chosen;
+        find.sharp = !self.scraper.unsure.contains(game);
         self.effects.extend(old.map(|old| Effect::DropArt(vec![old])));
         self.art.forget(game);
     }
@@ -1071,15 +1138,15 @@ pub(crate) fn draw(
     let running = app.scraper.running;
     let numbers = if running || app.scraper.done {
         [
-            (
-                app.scraper.covers.to_string(),
-                format!("of {} missing covers found", app.scraper.total),
-            ),
+            (app.scraper.covers.to_string(), format!("of {} covers found", app.scraper.total)),
             (app.scraper.facts.len().to_string(), "games with new facts".to_owned()),
         ]
     } else {
         [
-            (app.bare().to_string(), "games without a cover".to_owned()),
+            match (app.bare(), app.dull()) {
+                (0, dull) if dull > 0 => (dull.to_string(), "covers may get sharper".to_owned()),
+                (bare, _) => (bare.to_string(), "games without a cover".to_owned()),
+            },
             (app.vague().to_string(), "without genre, maker or year".to_owned()),
         ]
     };

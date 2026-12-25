@@ -165,3 +165,18 @@ Costis tried 0.7.0 on their Thor: menu transitions were awful, RetroArch cores w
 - Because Cartigan is Home, a light that ends the app twice in a row is left out until the next version (`trial.rs`, with tests). The plain light behind it was looked at in the browser.
 - Checked: unit and app tests, parity with R370 (21,000 of 21,000), 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Not tried: this build on a Thor, the Best quality on any device, a real Peanuts Native, and a real RetroArch with these cores.
+
+## 2026-12-25, build 0.8.0: the quality pass
+
+Costis asked for high resolution everything, polish, ray tracing and global illumination, on their Thor alone and without a limit.
+
+- Settings, Picture quality, Best: 40 rays per point for soft light, shadows and color that bounces, and 16 samples per pixel. Cartigan's own shader does it, not the ray tracing unit of the Pro. Smooth stays the default, with one estimate of the same light per block. The skins and wallpapers are drawn ahead of time.
+- If Best draws fewer than 50 pictures a second while things move, Cartigan says so once.
+- Cartridge labels take the color of the cover. Wide ones show it large, with the title beside it.
+- Switch, 3DS, DS and Wii U try the large scans of GameTDB first. Small covers from an older version get replaced by the next search that the player starts, and they stay if there is nothing better. In a sample, 11 of 14 3DS games and 4 of 14 DS games had one, mostly not the Japanese ones.
+- Sentinel review: 4 findings, all changed. The worst: a server that didn't answer once used up a game's only chance for a sharper cover.
+- The thread that films the builds saw a plain blue slab when a folder closes on the HOME menu. Pages now have the exact shape of what they grow out of, and melt into it on the way back. This also goes for menus and Details.
+- Found on the simulated device: a cartridge stayed blank until its picture arrived, a minute there. Its title is on it now until then. This may be what Costis saw.
+- Checked: 135 tests, 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13 (ANGLE): the update over 0.7.1 keeps the library, the choices and the inserted game, both screens draw, and a 3DS cartridge shows its real cover.
+- Not tried: a Thor, and how fast Best runs on one.

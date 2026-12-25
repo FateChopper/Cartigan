@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Feedback from the Thor, build 0.7.1"
+      "last_task": "Quality pass, build 0.8.0"
     },
     {
-      "agent_id": "ac9c433c0de32ac58",
+      "agent_id": "a99143be5ba147311",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.7.1"
+      "last_task": "Review of build 0.8.0"
     }
   ],
-  "sentinel_session_id": "ac9c433c0de32ac58",
-  "phase": "Build 0.7.1, feedback from the Thor. Next: 0.8.0, the ray traced quality and the assets",
+  "sentinel_session_id": "a99143be5ba147311",
+  "phase": "Build 0.8.0, the quality pass. Next: 0.9.0, the tray of cartridges, shelves for progress and backups",
   "open_blockers": [
-    "0.7.1 needs a try on the Thor: transitions, blank cartridges, speed",
+    "0.8.0 needs a try on the Thor: transitions, blank cartridges, speed, Best quality",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
@@ -45,10 +45,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "9 findings, all changed",
-    "thor": "0.7.0 tried by Costis, 0.7.1 not run"
+    "sentinel": "4 findings, all changed",
+    "thor": "0.7.0 tried by Costis, 0.7.1 and 0.8.0 not run"
   },
-  "last_run": "2026-12-25T08:20:00Z",
+  "last_run": "2026-12-25T09:55:00Z",
   "next_scheduled_run": "2026-12-26T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

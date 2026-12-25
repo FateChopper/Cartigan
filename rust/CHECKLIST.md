@@ -43,14 +43,14 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
 | Default players | Built | Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list |
 | Peanuts Native | Built | Its prepared games are among the Switch games, and it can be chosen instead of Eden in Settings, Apps, or for one game. Written after its own instructions for launchers. Never tried with the real app |
-| Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB and Wikidata, all without an account. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
+| Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB (large scans first) and Wikidata, all without an account. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online for covers once after the very first scan, later only when you start a search, and for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
 | Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |
-| Performance and quality | Part | Draws only when something changes. Speed on the Thor is unknown |
+| Performance and quality | Part | Draws only when something changes. Picture quality has Smooth, and Best with traced light and 16 samples per pixel, which says so if it is slow. Speed on the Thor is unknown |
 | Distribution | Part | Signed test build. No release |
 | Final alpha and trailer | Open | |
 | Handheld display rates | Part | Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and a setting shows the frame rate |

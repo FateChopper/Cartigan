@@ -31,6 +31,7 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 18. `pair_prepared` in `app.rs` and `Launcher.peanuts`: any name that pairs two different Switch games, and any version of Peanuts Native that answers differently.
 19. `systems::cores`: names of cores that RetroArch for Android doesn't offer.
 20. `trial.rs` and `Renderer::prepare`: any crash of a graphics driver that keeps coming back, and any harmless restart that takes the light away.
+21. `keeps`, `blurry` and `unsure` in `finds.rs`: any order of answers that loses an old cover or asks for the same scan forever.
 
 **Known gaps:** Peanuts Native was never tried with the real app and semgrep has not run.
 
