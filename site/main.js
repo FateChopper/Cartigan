@@ -1,7 +1,7 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=4';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=5';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=4';
-import { makeLand } from './land.js?v=4';
+import { makeFolders } from './folders.js?v=5';
+import { makeLand } from './land.js?v=5';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -78,8 +78,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=4` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=4`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=5` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=5`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -347,7 +347,7 @@ function controls() {
 }
 
 async function load() {
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=4', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=5', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
