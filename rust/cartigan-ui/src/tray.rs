@@ -83,7 +83,8 @@ impl App {
             .map(|index| {
                 let id = &self.games[index].id;
                 let fresh = !self.prefs.starts.contains_key(id)
-                    && self.prefs.play_seconds.get(id).is_none_or(|seconds| *seconds == 0);
+                    && self.prefs.play_seconds.get(id).is_none_or(|seconds| *seconds == 0)
+                    && self.steam_seconds(&self.games[index]).is_none();
                 let rank = match self.prefs.progress.get(id) {
                     Some(Progress::Finished) => 5,
                     Some(Progress::Someday) => 0,

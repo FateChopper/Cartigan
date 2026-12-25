@@ -705,6 +705,6 @@ mod tests {
     fn every_library_belongs_to_a_known_system() {
         let without: Vec<_> =
             crate::systems::names().filter(|name| libraries(name).is_empty()).collect();
-        assert_eq!(without, ["Peanuts Native", "PC-88"]);
+        assert_eq!(without, ["Peanuts Native", "Steam", "PC", "PC-88"]);
     }
 }

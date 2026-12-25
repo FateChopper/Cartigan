@@ -1,6 +1,7 @@
 //! A made-up library. None of these games exist.
 
 use cartigan_core::game::Game;
+use serde_json::json;
 
 pub const APPS: [(&str, &str); 12] = [
     ("com.retroarch.aarch64", "RetroArch"),
@@ -85,6 +86,61 @@ pub fn games(count: usize) -> Vec<Game> {
             }
         })
         .collect()
+}
+
+const ON_STEAM: [(&str, u32); 6] = [
+    ("Northern Signal", 2610),
+    ("Paper Fleet", 745),
+    ("Static Garden", 0),
+    ("Under the Glass Hill", 1320),
+    ("Kiln", 95),
+    ("Last Train to Amber", 0),
+];
+
+/// A made-up player who signed in to Steam before.
+pub fn steam_kept() -> String {
+    let games = ON_STEAM.iter().enumerate();
+    let games = games
+        .map(|(at, (name, minutes))| json!({"number": 10 + at, "name": name, "minutes": minutes}));
+    json!({
+        "account": {"user": "76561190000000001", "key": "made-up"},
+        "games": games.collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+/// What Steam could say about a made-up player and their friends.
+pub fn steam_answer(part: usize) -> String {
+    let people = [
+        ("Mira", 1, "Northern Signal"),
+        ("Jonah", 1, "Paper Fleet"),
+        ("Tess", 1, ""),
+        ("Okan", 3, ""),
+        ("Lin", 0, ""),
+    ];
+    let id = |at: usize| format!("7656119000000{:04}", at + 1);
+    let answer = match part {
+        0 => json!({"response": {"steamid": id(0), "success": 1}}),
+        1 => {
+            let games = ON_STEAM.iter().enumerate().map(
+                |(at, (name, minutes))| json!({"appid": 10 + at, "name": name, "playtime_forever": minutes}),
+            );
+            json!({"response": {"game_count": 6, "games": games.collect::<Vec<_>>()}})
+        }
+        2 => {
+            let friends = (1..=people.len()).map(|at| json!({"steamid": id(at)}));
+            json!({"friendslist": {"friends": friends.collect::<Vec<_>>()}})
+        }
+        _ => {
+            let mut all = vec![json!({"steamid": id(0), "personaname": "Player One"})];
+            all.extend(people.iter().enumerate().map(|(at, (name, state, game))| {
+                json!({"steamid": id(at + 1), "personaname": name, "personastate": state,
+                       "gameextrainfo": game})
+            }));
+            json!({"response": {"players": all}})
+        }
+    };
+    answer.to_string()
 }
 
 /// What RetroAchievements could say about a made-up player called "a".

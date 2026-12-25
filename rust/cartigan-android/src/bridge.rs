@@ -17,6 +17,7 @@ use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::pace::Pace;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::widgets::Offer;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use jni::objects::{
     GlobalRef, JByteArray, JClass, JFloatArray, JObject, JObjectArray, JString, JValue,
@@ -122,6 +123,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.booted(boot.into());
             app.account = files.account();
             app.grid_key = files.grid_key();
+            app.set_steam(files.steam());
             app.set_finds(files.finds(), |file| files.has_art(file));
             app.art_root = files.art_root();
             files.sweep_art(|file| app.uses_art(file));
@@ -129,6 +131,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                 app.settled();
                 app.set_games(games, now);
                 app.welcome(now);
+            } else {
+                app.gather(now);
             }
             let side = || {
                 Mutex::new(Side {
@@ -620,10 +624,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             }),
             Effect::ComeForward => json!({"do": "forward"}),
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
+            Effect::OpenBeside(package) => json!({"do": "beside", "package": package}),
             Effect::OpenAny(any) => {
                 let kind = match any {
                     Any::Browser => "browser",
                     Any::Achievements => "achievements",
+                    Any::AutoEq => "autoeq",
+                    Any::SteamKey => "steam",
                     Any::DeviceSettings => "settings",
                     Any::BatterySaver => "saver",
                 };
@@ -657,6 +664,11 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 let gain = shape.map_or(0.0, |shape| shape.gain);
                 json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain})
             }
+            Effect::Widgets(place) => json!({"do": "widgets", "place": place}),
+            Effect::WidgetOffers => json!({"do": "widget_offers"}),
+            Effect::AddWidget(key) => json!({"do": "add_widget", "key": key}),
+            Effect::RemoveWidget(at) => json!({"do": "remove_widget", "at": at}),
+            Effect::PickFit => json!({"do": "fit"}),
             Effect::Report => json!({"do": "report"}),
             Effect::System(system) => {
                 let what = match system {
@@ -677,6 +689,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 json!({"do": "music", "on": !quiet, "polite": polite})
             }
             Effect::SaveAccount => json!({"do": "account"}),
+            Effect::SaveSteam => json!({"do": "steam"}),
             Effect::Ask { round, part, url } => {
                 json!({"do": "ask", "round": round, "part": part, "url": url.0})
             }
@@ -826,6 +839,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_musicLost(_: JNIEnv, _: JClass,
     })
 }
 
+/// Keeps the Steam account and library in a file of their own, or removes that file.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveSteam(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let kept = lock(&core.app).steam_kept().cloned();
+        core.files.save_steam(kept.as_ref()).is_ok().into()
+    })
+}
+
 /// Keeps the RetroAchievements account in a file of its own, or removes that file.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_saveAccount(_: JNIEnv, _: JClass) -> jboolean {
@@ -949,7 +972,73 @@ extern "system" fn Java_dev_thor_cartigan_Native_ayn(
         let mut app = lock(&core.app);
         match state {
             0 | 1 => app.set_ayn(state == 1, now),
+            3 => app.beside_over(now),
             _ => app.ayn(now),
+        }
+    })
+}
+
+/// The names of the widgets on their page.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_widgets(
+    mut env: JNIEnv,
+    _: JClass,
+    names: JObjectArray,
+    now: jdouble,
+) {
+    guard((), || {
+        let names = strings(&mut env, &names).unwrap_or_default();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_widgets(names, now);
+        }
+    })
+}
+
+/// The views below the widgets went away.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_widgetsGone(_: JNIEnv, _: JClass) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).forget_widgets();
+        }
+    })
+}
+
+/// Key, name, app and package of each widget that can be added.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_widgetOffers(
+    mut env: JNIEnv,
+    _: JClass,
+    rows: JObjectArray,
+    now: jdouble,
+) {
+    guard((), || {
+        let rows = strings(&mut env, &rows).unwrap_or_default();
+        let offers = rows.chunks_exact(4).map(|row| Offer {
+            key: row[0].clone(),
+            label: row[1].clone(),
+            app: row[2].clone(),
+            package: row[3].clone(),
+        });
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_widget_offers(offers.collect(), now);
+        }
+    })
+}
+
+/// The file with a correction for headphones that the player picked.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_fit(
+    mut env: JNIEnv,
+    _: JClass,
+    file: JString,
+    body: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let (file, body) = (text(&mut env, &file), text(&mut env, &body));
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_fit(&file, &body, now);
         }
     })
 }
@@ -1226,9 +1315,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
             app.library = LibraryState::Scanning;
             app.touch_state();
             for (tree, filled) in trees.iter().zip(&mut filled) {
-                *filled = app.games().iter().any(|game| tree.holds(&game.uri));
+                *filled = app.scanned().iter().any(|game| tree.holds(game.document()));
             }
-            app.games().iter().map(|game| (game.id.clone(), game.added_at)).collect()
+            app.scanned().iter().map(|game| (game.id.clone(), game.added_at)).collect()
         };
         let (Ok(vm), Ok(folders)) = (env.get_java_vm(), env.new_global_ref(folders)) else {
             return KEPT;
@@ -1244,7 +1333,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
         // The same goes for one of several folders.
         let emptied = result.as_ref().ok().and_then(|games| {
             let mut had = trees.iter().zip(&filled).filter(|(_, filled)| **filled);
-            had.find(|(tree, _)| !games.iter().any(|game| tree.holds(&game.uri)))
+            had.find(|(tree, _)| !games.iter().any(|game| tree.holds(game.document())))
         });
         let empty = emptied.is_some()
             || matches!(&result, Ok(games) if games.is_empty()) && !added.is_empty();

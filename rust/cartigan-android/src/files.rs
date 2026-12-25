@@ -8,6 +8,7 @@ use cartigan_core::game::Game;
 use cartigan_core::user_systems::UserSystems;
 use cartigan_ui::finds::Finds;
 use cartigan_ui::prefs::Prefs;
+use cartigan_ui::steam::Kept;
 use cartigan_ui::trophies::{Account, Secret};
 
 /// The folder with the choices from before each update, and how many of them stay.
@@ -139,6 +140,17 @@ impl Files {
             return replace(&self.secrets, "account.json", account.to_json().as_bytes());
         }
         self.forget("account.json")
+    }
+
+    /// The Steam account and the games that it owns, kept like the account above.
+    pub fn steam(&self) -> Option<Kept> {
+        Kept::parse(&fs::read_to_string(self.secrets.join("steam.json")).ok()?)
+    }
+    pub fn save_steam(&self, kept: Option<&Kept>) -> io::Result<()> {
+        match kept {
+            Some(kept) => replace(&self.secrets, "steam.json", kept.to_json().as_bytes()),
+            None => self.forget("steam.json"),
+        }
     }
 
     /// The key for SteamGridDB, kept like the account.
@@ -280,6 +292,11 @@ mod tests {
         assert_eq!(fs::read_dir(&secrets).unwrap().count(), 0);
         assert_eq!(files.account(), None);
         let key = Secret("k".into());
+        let steam = r#"{"account":{"user":"mira","key":"b"},"games":[]}"#;
+        files.save_steam(Kept::parse(steam).as_ref()).unwrap();
+        assert_eq!(files.steam().unwrap().account.user, "mira");
+        files.save_steam(None).unwrap();
+        assert!(files.steam().is_none());
         files.save_grid_key(Some(&key)).unwrap();
         assert_eq!(files.grid_key(), Some(key));
         files.save_grid_key(None).unwrap();

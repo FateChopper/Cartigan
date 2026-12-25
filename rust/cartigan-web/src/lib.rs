@@ -13,6 +13,7 @@ use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{Prefs, Quality};
+use cartigan_ui::steam;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use wasm_bindgen::prelude::*;
@@ -91,6 +92,12 @@ impl Preview {
         );
         self.app.set_games(library::games(count), now);
         self.app.library = LibraryState::Ready;
+    }
+
+    /// Signs a made-up player in to Steam.
+    pub fn steam(&mut self, now: f64) {
+        self.app.set_steam(steam::Kept::parse(&library::steam_kept()));
+        self.app.gather(now);
     }
 
     /// The tour, as it comes up by itself after the first scan.
@@ -261,7 +268,11 @@ impl Preview {
                     self.app.started(launch);
                 }
                 if let Effect::Ask { round, part, .. } = effect {
-                    self.app.answered(round, part, 200, library::ANSWERS[part], now);
+                    let answer = match part.checked_sub(steam::FIRST) {
+                        Some(part) => library::steam_answer(part),
+                        None => library::ANSWERS[part].into(),
+                    };
+                    self.app.answered(round, part, 200, &answer, now);
                 }
                 if let Effect::Fetch { id, reading, .. } = &effect {
                     // Nothing goes online here. The answers are made up and take their time.

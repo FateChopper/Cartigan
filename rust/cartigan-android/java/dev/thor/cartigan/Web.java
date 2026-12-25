@@ -12,11 +12,15 @@ import javax.net.ssl.HttpsURLConnection;
 final class Web {
     /** Achievements of the player's own account. The address has the key, so it leads nowhere else. */
     private static final String TROPHIES = "https://retroachievements.org/API/";
+    /** The player's own Steam account, by the same rule. */
+    private static final String STEAM = "https://api.steampowered.com/";
     /** Searches with the player's own key, which goes into a header. */
     private static final String GRIDS = "https://www.steamgriddb.com/api/v2/";
     /** Public lists and pictures, without any account. */
     private static final Pattern OPEN = Pattern.compile(
-            "https://(cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/switchtdb\\.txt"
+            "https://(shared\\.akamai\\.steamstatic\\.com/store_item_assets/"
+            + "|api\\.steampowered\\.com/IStoreBrowseService/GetItems/v1/\\?input_json="
+            + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/switchtdb\\.txt"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
     private static final int LIMIT = 12 << 20;
@@ -56,7 +60,7 @@ final class Web {
     static Answer get(String address, String key) {
         boolean open = OPEN.matcher(address).matches();
         boolean keyed = !key.isEmpty() && address.startsWith(GRIDS);
-        if (!open && !keyed && !address.startsWith(TROPHIES)) return new Answer(REFUSED, NOTHING);
+        if (!open && !keyed && !address.startsWith(TROPHIES) && !address.startsWith(STEAM)) return new Answer(REFUSED, NOTHING);
         long start = System.nanoTime();
         try {
             URL place = new URL(address);

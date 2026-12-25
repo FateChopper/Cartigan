@@ -116,6 +116,9 @@ impl App {
         if let Some(day) = self.prefs.first_played(id) {
             parts.push(format!("first {}", ago(day, self.status.day)));
         }
+        if let Some(time) = self.steam_seconds(&self.games[game]).and_then(duration) {
+            parts.push(format!("{time} on Steam"));
+        }
         if parts.is_empty() { self.games[game].system.clone() } else { parts.join(", ") }
     }
 
@@ -126,7 +129,10 @@ impl App {
             (Some(time), Some(day)) => format!("{time}, last {}", ago(day, self.status.day)),
             (Some(time), None) => format!("{time} played"),
             (None, Some(day)) => format!("played {}", ago(day, self.status.day)),
-            (None, None) => "not played yet".into(),
+            (None, None) => match self.steam_time(id) {
+                Some(time) => format!("{time} on Steam"),
+                None => "not played yet".into(),
+            },
         }
     }
 

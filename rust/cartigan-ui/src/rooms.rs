@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{diary, finds, guide, hub, mixer, notices, tones, tray};
+use crate::{diary, finds, guide, hub, mixer, notices, tones, tray, widgets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -71,6 +71,10 @@ pub enum Spot {
     Nudge(usize, bool),
     /// To the equalizer.
     ToTones,
+    WidgetAdd,
+    WidgetEdit,
+    /// To the correction for headphones.
+    ToFit,
     // The equalizer.
     Band(usize),
     Preset(usize),
@@ -172,6 +176,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Equalizer
             | Panel::Hub
             | Panel::Tray
+            | Panel::Widgets
             | Panel::Guide
             | Panel::Notices
             | Panel::Finds
@@ -340,6 +345,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Equalizer => all = tones::spots(app, at),
         Panel::Hub => all = hub::spots(app, at),
         Panel::Tray => all = tray::spots(app, at),
+        Panel::Widgets => all = widgets::spots(app, at),
         Panel::Guide => all = guide::spots(app, at),
         Panel::Notices => all = notices::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
@@ -523,6 +529,8 @@ impl App {
                 return self.save();
             }
             Spot::ToTones => return self.open_tones(now),
+            Spot::WidgetAdd | Spot::WidgetEdit => return self.use_widget_key(spot, now),
+            Spot::ToFit => return self.open_fit(now),
             Spot::Band(_) | Spot::Preset(_) | Spot::Tones | Spot::Boost(_) => {
                 return self.use_tone(spot, now);
             }

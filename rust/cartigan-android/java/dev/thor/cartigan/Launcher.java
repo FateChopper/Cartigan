@@ -43,13 +43,16 @@ final class Launcher {
 
     /** Starts a game on a display. Returns what went wrong, or null. */
     String play(String uri, String system, String player, String core, boolean resume, int display) {
-        if (player == null) return "No emulator for " + system + " is installed. Pick one in Settings.";
+        if (player == null) return computer(uri) ? "This is a computer game. Install GameNative to play it here." : "No emulator for " + system + " is installed. Pick one in Settings.";
         try {
+            // Asking again could start a computer game a second time.
+            if (resume && computer(uri) && bringBack(player, display)) return null;
             Intent intent = intent(Uri.parse(uri), system, player, core);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             // RetroArch compares the game itself and keeps running if it is the same one. The
             // others start over when their task is cleared.
-            if (!resume && !player.startsWith("com.retroarch")) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            if (computer(uri)) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            else if (!resume && !player.startsWith("com.retroarch")) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
             if (resume && !player.startsWith("com.retroarch") && !repeatable(intent) && bringBack(player, display)) return null;
             activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
             return null;
@@ -98,6 +101,7 @@ final class Launcher {
 
     private Intent intent(Uri game, String system, String p, String core) {
         String uri = game.toString();
+        if (computer(uri)) return computer(game, p);
         Intent i = new Intent(Intent.ACTION_VIEW, game).setPackage(p)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         i.setClipData(ClipData.newRawUri("Game", game));
@@ -139,6 +143,23 @@ final class Launcher {
             i.putExtra("bootPath", uri);
         }
         return i;
+    }
+
+    /** Whether a link leads to a game for a computer, by the number that its shop gave it. */
+    static boolean computer(String uri) {
+        return uri.startsWith("gamenative:");
+    }
+
+    /** GameNative and GameHub install a game themselves if it isn't there yet. */
+    private Intent computer(Uri game, String p) {
+        String number = game.getQueryParameter("appid");
+        if (p.equals("gamehub.lite")) {
+            return new Intent("gamehub.lite.LAUNCH_GAME")
+                    .setClassName(p, "com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity")
+                    .putExtra("steamAppId", number).putExtra("localGameId", number).putExtra("autoStartGame", true);
+        }
+        return new Intent("app.gamenative.LAUNCH_GAME").setClassName(p, "app.gamenative.MainActivity")
+                .putExtra("app_id", Integer.parseInt(number)).putExtra("game_source", game.getQueryParameter("gamesource"));
     }
 
     private Intent retroArch(Intent i, Uri game, String p, String core) {

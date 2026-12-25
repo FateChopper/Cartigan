@@ -766,9 +766,9 @@ fn the_cursor_moves_and_a_held_delete_keeps_going() {
 #[test]
 fn a_note_written_during_a_game_stays_with_that_game() {
     let mut app = playing(Prefs::default());
-    // The lower screen is touched, because the game has the controller. Five buttons in a row,
+    // The lower screen is touched, because the game has the controller. Six buttons in a row,
     // with Notes in the third place.
-    tap(&mut app, 620.0, 980.0, 11.0);
+    tap(&mut app, 520.0, 980.0, 11.0);
     assert_eq!(app.panel(), Panel::Notes { writing: true });
     write(&mut app, "the key is under the boat. ask mira", 12.0);
     assert_eq!(app.prefs.notes["id-0"], "The key is under the boat. Ask mira");
@@ -1132,8 +1132,8 @@ fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
 fn room(app: &mut App, place: usize, now: f64) {
     press(app, Button::X, now);
     assert_eq!(app.panel(), Panel::Hub);
-    (0..place / 4).for_each(|_| press(app, Button::Down, now));
-    (0..place % 4).for_each(|_| press(app, Button::Right, now));
+    (0..place / 5).for_each(|_| press(app, Button::Down, now));
+    (0..place % 5).for_each(|_| press(app, Button::Right, now));
     press(app, Button::A, now);
 }
 const TRAY: usize = 0;
@@ -1141,12 +1141,14 @@ const PULL: usize = 1;
 const AVATAR: usize = 2;
 const MUSIC: usize = 3;
 const TROPHIES: usize = 5;
-const DIARY: usize = 6;
-const NOTICES: usize = 7;
-const SEARCH: usize = 8;
-const QUICK: usize = 9;
-const POWER: usize = 10;
-const SETTINGS: usize = 11;
+const STEAM: usize = 6;
+const DIARY: usize = 7;
+const NOTICES: usize = 8;
+const SEARCH: usize = 9;
+const WIDGETS: usize = 10;
+const QUICK: usize = 11;
+const POWER: usize = 12;
+const SETTINGS: usize = 13;
 
 /// Whether music plays after everything that the interface asked for, or `None` without news.
 fn music(app: &mut App) -> Option<bool> {
@@ -2447,7 +2449,7 @@ fn the_equalizer_keeps_one_choice_for_the_speakers_and_one_for_headphones() {
     (0..3).for_each(|_| app.button(Button::Up, 3.0));
     let shape = tone(&mut app).flatten().expect("it turns on by itself");
     let most = shape.bands.iter().map(|(_, gain)| *gain).fold(0.0, f32::max);
-    assert!((most - 3.0).abs() < 0.2 && shape.gain == -3.0, "{shape:?}");
+    assert!((most - 3.0).abs() < 0.2 && (shape.gain + 3.0).abs() < 0.01, "{shape:?}");
     assert_eq!(app.prefs.tones[0].bands[..3], [0, 3, 0]);
     // Headphones have their own, and nobody changed that yet.
     app.set_levels(Levels { output: "Headphones".into(), ..levels(9) }, 4.0);
@@ -2570,4 +2572,280 @@ fn the_bands_follow_whatever_the_sound_comes_out_of() {
     app.set_levels(Levels { output: "Headphones".into(), ..levels(9) }, 4.0);
     assert!(app.revision() > before);
     assert!(app.next_frame(Screen::Lower, 4.1).is_some_and(|next| next <= 4.1), "they glide over");
+}
+
+const MIRA: &str = "76561190000000002";
+
+/// Steam as it is for one made-up player.
+fn steam(url: &str) -> (u16, String) {
+    let body = if url.contains("ResolveVanityURL") {
+        r#"{"response": {"success": 1, "steamid": "76561190000000001"}}"#.to_owned()
+    } else if url.contains("GetOwnedGames") {
+        assert!(url.contains("steamid=76561190000000001&"));
+        r#"{"response": {"game_count": 2, "games": [
+            {"appid": 620, "name": "Amber Road", "playtime_forever": 600},
+            {"appid": 70, "name": "Kiln: Remastered (2019)", "playtime_forever": 0}]}}"#
+            .to_owned()
+    } else if url.contains("GetFriendList") {
+        format!(
+            r#"{{"friendslist": {{"friends": [{{"steamid": "{MIRA}"}}, {{"steamid": "x"}}]}}}}"#
+        )
+    } else if url.contains("GetPlayerSummaries") {
+        assert!(url.ends_with("steamids=76561190000000001,76561190000000002"));
+        format!(
+            r#"{{"response": {{"players": [
+                {{"steamid": "{MIRA}", "personaname": "Mira", "personastate": 1,
+                  "gameextrainfo": "Amber Road"}},
+                {{"steamid": "76561190000000001", "personaname": "Moss", "personastate": 0}}]}}}}"#
+        )
+    } else {
+        return (404, String::new());
+    };
+    (200, body)
+}
+
+fn answer_steam(app: &mut App, now: f64) -> Vec<String> {
+    let mut urls = Vec::new();
+    loop {
+        let all = asked(app);
+        if all.is_empty() {
+            return urls;
+        }
+        for (round, part, url) in all {
+            let (status, body) = steam(&url);
+            app.answered(round, part, status, &body, now);
+            urls.push(url);
+        }
+    }
+}
+
+fn sign_in_to_steam(app: &mut App) -> Vec<String> {
+    room(app, STEAM, 1.0);
+    run(app, 1.0, 1.0);
+    assert!(asked(app).is_empty(), "nothing connects before there is an account");
+    press(app, Button::A, 3.0);
+    app.paste("https://steamcommunity.com/id/moss/", 3.1);
+    press(app, Button::Start, 3.2);
+    assert!(asked(app).is_empty(), "a profile alone is no account");
+    app.paste("0123KEY", 3.3);
+    press(app, Button::Start, 3.4);
+    answer_steam(app, 4.0)
+}
+
+#[test]
+fn a_steam_library_stands_among_the_other_games() {
+    let mut app = home(Prefs::default(), 20);
+    let urls = sign_in_to_steam(&mut app);
+    assert_eq!(urls.len(), 4);
+    assert!(urls.iter().all(|url| url.starts_with("https://api.steampowered.com/")));
+    assert!(urls[0].contains("vanityurl=moss"));
+    assert_eq!(app.games().len(), 22);
+    assert!(app.games().iter().any(|game| game.system == "Steam"
+        && game.uri == "gamenative://run?appid=70&gamesource=STEAM"
+        && game.library_title.as_deref() == Some("Kiln: Remastered (2019)")));
+    let kept = app.steam_kept().unwrap();
+    assert_eq!((&*kept.name, kept.games.len()), ("Moss", 2));
+    assert!(!app.backup().contains("0123KEY") && !app.backup().contains("moss"));
+
+    // A new scan of the folders keeps them, and a game with a file of its own is there once.
+    let own = Game {
+        id: "file".into(),
+        title: "Amber Road".into(),
+        system: "Steam".into(),
+        uri: "gamenative://run?appid=620&gamesource=STEAM".into(),
+        ..Game::default()
+    };
+    app.set_games((0..5).map(game).chain([own]).collect(), 5.0);
+    assert_eq!(app.games().len(), 7);
+    assert_eq!(app.scanned().len(), 6);
+
+    // Below the friend, a press hides the library, and a second one brings it back.
+    (0..2).for_each(|_| press(&mut app, Button::Down, 5.5));
+    press(&mut app, Button::A, 6.0);
+    assert_eq!(app.games().len(), 6);
+    press(&mut app, Button::A, 6.1);
+    assert_eq!(app.games().len(), 7);
+
+    // The last one forgets everything.
+    (0..20).for_each(|_| press(&mut app, Button::Down, 7.0));
+    press(&mut app, Button::A, 7.1);
+    assert!(app.steam_kept().is_none());
+    assert_eq!(app.games().len(), 6);
+}
+
+#[test]
+fn a_private_steam_profile_keeps_what_is_there() {
+    let mut app = home(Prefs::default(), 20);
+    sign_in_to_steam(&mut app);
+    press(&mut app, Button::B, 5.0);
+    app.home(5.5);
+    room(&mut app, STEAM, 6.0);
+    let all = asked(&mut app);
+    // The number of the profile is known by now.
+    assert!(all.len() == 1 && all[0].2.contains("GetOwnedGames"), "{all:?}");
+    app.answered(all[0].0, all[0].1, 200, r#"{"response": {}}"#, 6.1);
+    assert!(asked(&mut app).is_empty());
+    assert_eq!(app.games().len(), 22);
+}
+
+#[test]
+fn steam_games_get_covers_from_the_store() {
+    let store = r#"{"response": {"store_items": [
+        {"appid": 620, "success": 1,
+         "assets": {"asset_url_format": "steam/apps/620/${FILENAME}?t=1",
+                    "library_capsule_2x": "ab/library_600x900_2x.jpg"},
+         "release": {"steam_release_date": 1303171200},
+         "basic_info": {"developers": [{"name": "Tidewater"}]}}]}}"#;
+    let reply = |url: &str| {
+        if url.contains("IStoreBrowseService") {
+            (200, store.to_owned())
+        } else if url.contains("ab/library_600x900_2x.jpg") {
+            (200, String::new())
+        } else if url.contains("grids/steam/70") {
+            (200, r#"{"data": [{"url": "https://cdn2.steamgriddb.com/grid/k.png"}]}"#.to_owned())
+        } else if url.ends_with("k.png") {
+            (200, String::new())
+        } else {
+            (404, String::new())
+        }
+    };
+    for key in [None, Some(Secret("mine".into()))] {
+        let mut app = home(Prefs { guided: true, ..Prefs::default() }, 1);
+        sign_in_to_steam(&mut app);
+        press(&mut app, Button::B, 5.0);
+        app.home(5.0);
+        app.grid_key.clone_from(&key);
+        open_search(&mut app);
+        press(&mut app, Button::A, 5.5);
+        let urls = answer_all(&mut app, reply);
+        assert!(!urls.iter().any(|url| url.contains("0123KEY")));
+        let find = &app.finds["steam:620"];
+        assert!(find.cover.is_some());
+        assert_eq!(find.developer.as_deref(), Some("Tidewater"));
+        assert_eq!(find.year.as_deref(), Some("2011"));
+        let other = app.finds.get("steam:70").is_some_and(|find| find.cover.is_some());
+        assert_eq!(other, key.is_some());
+    }
+}
+
+#[test]
+fn an_app_opens_below_the_game_and_the_button_brings_the_clock_back() {
+    let mut app = playing(Prefs::default());
+    app.set_apps(["discord", "guide"].iter().map(app_entry).collect(), 10.5);
+    // The fourth of six keys.
+    tap(&mut app, 720.0, 980.0, 11.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Beside));
+    press(&mut app, Button::A, 12.0);
+    let opened = app.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::OpenBeside(package) => Some(package),
+        _ => None,
+    });
+    let opened = opened.expect("an app opens");
+    assert_eq!(app.prefs.beside, [opened]);
+    assert_eq!((app.view(), app.panel()), (View::Playing, Panel::Closed));
+    app.beside_over(70.0);
+    assert_eq!(app.view(), View::Playing);
+}
+
+fn widget_places(app: &mut App) -> Vec<Option<[f32; 4]>> {
+    let effects = app.take_effects().into_iter();
+    effects
+        .filter_map(|e| if let Effect::Widgets(place) = e { Some(place) } else { None })
+        .collect()
+}
+
+#[test]
+fn widgets_stand_only_on_their_open_page() {
+    let mut app = home(Prefs::default(), 20);
+    app.take_effects();
+    app.set_widgets(vec!["Clock".into(), "Weather".into()], 0.5);
+    assert!(widget_places(&mut app).is_empty(), "nothing shows before the page opens");
+    room(&mut app, WIDGETS, 1.0);
+    assert_eq!(app.panel(), Panel::Widgets);
+    let places = widget_places(&mut app);
+    let [Some([left, top, wide, high])] = places[..] else { panic!("{places:?}") };
+    assert!(left > 0.0 && top > 0.0 && left + wide < 1.0 && top + high < 1.0);
+    assert!(widget_places(&mut app).is_empty(), "it is said once");
+
+    // The list of offers takes the place, and leads back.
+    press(&mut app, Button::Left, 2.0);
+    press(&mut app, Button::A, 2.1);
+    assert_eq!(app.panel(), Panel::Menu(Menu::WidgetAdd));
+    let effects = app.take_effects();
+    assert!(effects.contains(&Effect::WidgetOffers) && effects.contains(&Effect::Widgets(None)));
+    press(&mut app, Button::B, 2.5);
+    assert_eq!(app.panel(), Panel::Widgets);
+    assert!(matches!(widget_places(&mut app)[..], [Some(_)]));
+
+    press(&mut app, Button::Left, 3.0);
+    press(&mut app, Button::A, 3.1);
+    let offer = |n: usize| cartigan_ui::widgets::Offer {
+        key: format!("key-{n}"),
+        label: format!("Widget {n}"),
+        app: "App".into(),
+        package: "app".into(),
+    };
+    app.set_widget_offers((0..3).map(offer).collect(), 3.2);
+    press(&mut app, Button::Down, 3.3);
+    press(&mut app, Button::A, 3.4);
+    assert!(app.take_effects().contains(&Effect::AddWidget("key-1".into())));
+    assert_eq!(app.panel(), Panel::Widgets);
+
+    // Removing one says which.
+    press(&mut app, Button::Left, 4.0);
+    press(&mut app, Button::Left, 4.1);
+    press(&mut app, Button::A, 4.2);
+    assert_eq!(app.panel(), Panel::Menu(Menu::WidgetEdit));
+    press(&mut app, Button::Down, 4.3);
+    press(&mut app, Button::A, 4.4);
+    assert!(app.take_effects().contains(&Effect::RemoveWidget(1)));
+
+    // A new window starts without them.
+    app.rebuilt(4.6);
+    assert!(matches!(widget_places(&mut app)[..], [Some(_)]));
+    press(&mut app, Button::B, 5.0);
+    assert_eq!(widget_places(&mut app), [None]);
+}
+
+#[test]
+fn a_steam_game_stays_in_the_console_whatever_happens_to_the_library() {
+    let mut app = home(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
+    sign_in_to_steam(&mut app);
+    let owned = |app: &App| app.games().iter().filter(|game| game.system == "Steam").count();
+    press(&mut app, Button::B, 5.0);
+    app.prefs.favorites.insert("steam:620".into());
+    app.prefs.play_seconds.insert("steam:620".into(), 60);
+    app.prefs.session = Some(Session { id: "steam:620".into(), ..Session::default() });
+    // Hidden, only the one in the console is left.
+    let row = |app: &mut App, up: usize, now: f64| {
+        room(app, STEAM, now);
+        (0..20).for_each(|_| press(app, Button::Down, now + 0.1));
+        (0..up).for_each(|_| press(app, Button::Up, now + 0.2));
+        press(app, Button::A, now + 0.3);
+        press(app, Button::B, now + 0.5);
+    };
+    row(&mut app, 2, 10.0);
+    assert!(!app.prefs.steam_library);
+    assert_eq!((owned(&app), inserted(&app)), (1, Some("steam:620")));
+    // The account can't go below it.
+    row(&mut app, 0, 20.0);
+    assert!(app.steam_kept().is_some());
+    assert_eq!(inserted(&app), Some("steam:620"));
+
+    // A file with the same game takes over what is known, and gives it back.
+    let file = Game {
+        id: "file".into(),
+        title: "Amber Road".into(),
+        system: "Steam".into(),
+        uri: "gamenative://run?appid=620&gamesource=STEAM".into(),
+        ..Game::default()
+    };
+    app.set_games(vec![file], 30.0);
+    assert_eq!(inserted(&app), Some("file"));
+    assert!(app.prefs.favorites.contains("file"));
+    assert_eq!(app.prefs.play_seconds.get("file"), Some(&60));
+    assert!(!app.prefs.steam_library);
+    app.set_games(vec![game(1)], 40.0);
+    assert_eq!(inserted(&app), Some("steam:620"));
+    assert!(app.prefs.favorites.contains("steam:620"));
 }

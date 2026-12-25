@@ -21,10 +21,10 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
 | Smart folders | Built | All games, favorites, recent, media, Playing, Finished and Someday, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders, pages and menus grow out of what was pressed and shrink back into it. Neighbors slide past while the title and buttons stand still. Two pages never show through each other |
-| Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has nine places and the actions for the page |
+| Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has fourteen places and the actions for the page |
 | Browser | Open | Opens your own browser from the bar |
 | Theme changes | Part | Light, dark and black. No imports |
-| Widgets | Open | |
+| Widgets | Built | A page on the lower screen for widgets of other apps, by touch. Android asks once before it lets Cartigan show them. An app that opens from one gets the lower screen |
 | In-game companion | Built | Now Playing with time, volume, notes, the manual, dim and eject |
 | Slow rotation | Built | Swings, turns all the way around, or stands still |
 | Touch companion pages | Built | Notes and the manual open over Now Playing. The first touch only wakes a dark screen |
@@ -37,7 +37,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Volume rocker | Built | An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
-| DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. No room effects and no AutoEQ files yet. Apps that go around Android's mixer are not changed |
+| DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. No room effects yet. Apps that go around Android's mixer are not changed |
 | Sleep and lighting | Part | Brightness, a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from the Thor |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
@@ -65,8 +65,8 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Live artwork search | Built | Details, Change cover. Boxes, title screens and scenes to choose from |
 | Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. RetroAchievements points, latest games and unlocks, never tried with a real account |
 | Game-specific hardware settings | Open | |
-| PC shortcuts and companion widgets | Open | |
-| Private social features | Open | |
+| PC shortcuts and companion widgets | Part | Files for Steam, Epic, GOG and Amazon games start in GameNative, Steam ones also in GameHub Lite, and your own Steam library stands among them. Widgets have a page. Never tried with either app |
+| Private social features | Part | Steam friends and what they play, with your own key. Any app opens below a running game. Discord can't show the game yet |
 | Manual and touch on the Thor | Open | Needs the device |
 | Input during play | Built | The lower screen never takes the controller. Needs the device |
 | Notifications | Built | A list on the lower screen with counts on the menu. Needs Android's notification access. Contents stay in memory only |

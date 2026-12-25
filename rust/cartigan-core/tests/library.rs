@@ -258,3 +258,24 @@ fn hashes_only_complete_dumps() {
     }
     assert_eq!(fingerprint::digest("abc".as_bytes(), None, &|| true).unwrap(), None);
 }
+
+#[test]
+fn computer_games_start_by_the_number_in_their_file() {
+    let library = Memory::new(&[
+        ("steam/Amber Road.steam", "620\n"),
+        ("pc/Blue Harbor.gog", "1207658924"),
+        ("steam/Broken.steam", "not a number"),
+        ("steam/Long.steam", &"1".repeat(80)),
+        ("steam/Setup.zip", ""),
+    ]);
+    let games = scan(&library, &UserSystems::default(), &HashMap::new(), 0, &|| false).unwrap();
+    let mut found: Vec<_> = games.iter().map(|g| (&*g.title, &*g.system, &*g.uri)).collect();
+    found.sort_unstable();
+    assert_eq!(
+        found,
+        [
+            ("Amber Road", "Steam", "gamenative://run?appid=620&gamesource=STEAM"),
+            ("Blue Harbor", "PC", "gamenative://run?appid=1207658924&gamesource=GOG"),
+        ]
+    );
+}

@@ -73,7 +73,7 @@ pub fn die(system: &str) -> Die {
         "GBA" => Die::Advance,
         "NDS" => Die::Ds,
         "PS1" | "PS2" | "PS3" | "Dreamcast" | "NAOMI" | "Wii" | "Wii U" | "GameCube" | "GC"
-        | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i" => Die::Disc,
+        | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i" | "Steam" | "PC" => Die::Disc,
         _ => Die::Standard,
     }
 }
@@ -105,6 +105,8 @@ fn hue(system: &str) -> f32 {
         "NDS" => 194.0,
         "GB" | "GBC" => 275.0,
         "GBA" => 248.0,
+        "Steam" => 207.0,
+        "PC" => 168.0,
         "PSP" => 216.0,
         "GameCube" | "GC" => 259.0,
         "Wii" | "Wii U" => 194.0,

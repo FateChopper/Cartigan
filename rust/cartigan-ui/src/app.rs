@@ -30,6 +30,7 @@ use crate::profile::MAX_NICKNAME;
 use crate::rooms::{self, Draft, Music, SWATCHES, Spot};
 use crate::scene::Wallpaper;
 use crate::stage::Piece;
+use crate::steam::{self, Steam};
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
 use crate::tones::{Shape, Tones};
@@ -37,6 +38,7 @@ use crate::tray::Tray;
 use crate::trophies::{Account, PARTS, Secret, State, Trophies};
 use crate::tween::Tween;
 use crate::typing::{Letters, Typing};
+use crate::widgets::Widgets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -102,6 +104,8 @@ pub enum Effect {
         player: Option<String>,
     },
     OpenApp(String),
+    /// Open an app on the lower screen, below the running game.
+    OpenBeside(String),
     /// Open whatever the player uses for this.
     OpenAny(Any),
     SavePrefs,
@@ -135,6 +139,16 @@ pub enum Effect {
     Timeout(u32),
     /// What to do to all sound, then call [`App::toned`]. Without it, everything sounds as usual.
     Tone(Option<Shape>),
+    /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
+    /// that, take them away.
+    Widgets(Option<[f32; 4]>),
+    /// Tell [`App::set_widget_offers`] what the apps have.
+    WidgetOffers,
+    /// Add the one with this key, or remove one by its place, then call [`App::set_widgets`].
+    AddWidget(String),
+    RemoveWidget(usize),
+    /// Read a file with a correction for headphones and hand it to [`App::set_fit`].
+    PickFit,
     /// Write what the device calls its fan, modes and lights to a file that the player picks.
     Report,
     /// Something that Android itself does.
@@ -156,7 +170,9 @@ pub enum Effect {
     },
     /// Keep [`App::account`] in a file of its own, or remove the file.
     SaveAccount,
-    /// Ask retroachievements.org, then call [`App::answered`] with the same numbers.
+    /// Keep [`App::steam_kept`] in a file of its own, or remove the file.
+    SaveSteam,
+    /// Ask retroachievements.org or Steam, then call [`App::answered`] with the same numbers.
     Ask {
         round: u32,
         part: usize,
@@ -209,6 +225,10 @@ pub enum Any {
     Browser,
     /// The RetroAchievements website.
     Achievements,
+    /// Where corrections for headphones come from.
+    AutoEq,
+    /// Where Steam gives the player a key of their own.
+    SteamKey,
     DeviceSettings,
     BatterySaver,
 }
@@ -258,6 +278,8 @@ pub enum Dock {
     Music,
     Browser,
     Trophies,
+    /// The player's Steam library and friends.
+    Steam,
     Settings,
     /// What was played, and when.
     Activity,
@@ -269,6 +291,8 @@ pub enum Dock {
     Pull,
     /// Battery, light and sleep.
     Power,
+    /// Widgets of other apps.
+    Widgets,
     /// One kind of apps, or `None` for all.
     Kind(Option<Kind>),
 }
@@ -284,9 +308,11 @@ impl Dock {
             Self::Music => "Music",
             Self::Browser => "Web",
             Self::Trophies => "Trophies",
+            Self::Steam => "Steam",
             Self::Settings => "Settings",
             Self::Activity => "Activity log",
             Self::Power => "Battery",
+            Self::Widgets => "Widgets",
             Self::Notices => "Notifications",
             Self::Kind(kind) => kind.map_or("All apps", Kind::label),
         }
@@ -303,6 +329,14 @@ pub enum Menu {
     Folders,
     Profile,
     Trophies,
+    Steam,
+    /// The widgets that apps offer, and those on the page.
+    WidgetAdd,
+    WidgetEdit,
+    /// A correction for headphones.
+    Fit,
+    /// Apps for the lower screen while a game runs.
+    Beside,
     /// About the chosen app.
     App,
     /// Everything that can open a system's games, or one of them.
@@ -467,6 +501,8 @@ pub enum Panel {
     Hub,
     /// Recent cartridges, and a few that wait for the player.
     Tray,
+    /// Widgets of other apps.
+    Widgets,
     /// Every volume.
     Mixer,
     /// Ten bands for all sound.
@@ -502,6 +538,9 @@ pub enum Naming {
     Key,
     /// The key for SteamGridDB.
     GridKey,
+    /// The Steam account.
+    SteamUser,
+    SteamKey,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -610,6 +649,23 @@ pub enum Row {
     MayChange,
     MayRead,
     Report,
+    /// A widget that an app offers, and one on the page, by their places.
+    WidgetAdd(usize),
+    WidgetRemove(usize),
+    /// A correction for headphones, and what is on that page.
+    FitOpen,
+    FitSite,
+    FitRemove,
+    /// An app for the lower screen, by its place among all of them.
+    Beside(usize),
+    /// The Steam library, and what is on that page.
+    SteamLibrary,
+    SteamSignIn,
+    SteamSignOut,
+    SteamRefresh,
+    SteamSite,
+    /// Someone on Steam, and what they are doing.
+    Friend(String, String),
     /// Something to read, with nothing to change.
     Fact(&'static str, String),
 }
@@ -638,6 +694,8 @@ pub enum PlayTool {
     Volume,
     Manual,
     Notes,
+    /// Another app on the lower screen.
+    Beside,
     Dim,
     Eject,
 }
@@ -808,6 +866,10 @@ pub struct App {
     pub art_root: String,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
+    pub(crate) steam: Steam,
+    pub(crate) widgets: Widgets,
+    /// What the scan of the folders found. The library has the player's Steam games too.
+    scanned: Vec<Game>,
     /// Answers to older questions are late.
     round: u32,
     /// The game whose manual was asked for.
@@ -912,7 +974,7 @@ pub struct App {
     /// Every disc of the games that have more than one file.
     discs: Discs,
     /// Entries that went into another one at the last scan, from Peanuts Native and other discs.
-    joined: [Vec<(String, String)>; 2],
+    joined: [Vec<(String, String)>; 3],
     /// The player knows that it is slow here.
     warned: bool,
     /// When A went down on a paused game.
@@ -998,6 +1060,9 @@ impl App {
             art_root: String::new(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),
+            steam: Steam::default(),
+            widgets: Widgets::default(),
+            scanned: Vec::new(),
             round: 0,
             reading: None,
             page_overflow: 0.0,
@@ -1068,7 +1133,7 @@ impl App {
             strain: Default::default(),
             tray: Tray::default(),
             discs: Discs::new(),
-            joined: [Vec::new(), Vec::new()],
+            joined: Default::default(),
             warned: false,
             hold: None,
             eject: None,
@@ -1138,6 +1203,7 @@ impl App {
     pub fn take_effects(&mut self) -> Vec<Effect> {
         // Whatever changed the choices, the sound follows.
         self.sync_tone();
+        self.sync_widgets();
         std::mem::take(&mut self.effects)
     }
 
@@ -1325,12 +1391,26 @@ impl App {
 
     // Library -----------------------------------------------------------------------------------
 
-    pub fn set_games(&mut self, mut games: Vec<Game>, now: f64) {
+    pub fn set_games(&mut self, games: Vec<Game>, now: f64) {
+        self.scanned = games;
+        self.arrange_games(now);
+    }
+
+    /// What the scan of the folders found.
+    pub fn scanned(&self) -> &[Game] {
+        &self.scanned
+    }
+
+    pub(crate) fn arrange_games(&mut self, now: f64) {
+        let mut games = self.scanned.clone();
+        let owned = self.steam_games(&games);
+        let same = self.same_on_steam(&games, &owned);
+        games.extend(owned);
         let (prepared, left) = pair_prepared(&mut games);
         self.prepared = prepared;
         let (discs, others) = stack_discs(&mut games);
         self.discs = discs;
-        self.joined = [left, others];
+        self.joined = [left, others, same];
         self.join();
         let is_there = |id: &String| games.iter().any(|game| game.id == *id);
         if let Some(session) = &mut self.prefs.session
@@ -1405,6 +1485,9 @@ impl App {
                 let disc = session.disc.get_or_insert_with(|| from.clone()).clone();
                 self.prefs.discs.insert(to.clone(), disc);
             }
+            self.hand_on(from, to);
+        }
+        for (from, to) in &joined[2] {
             self.hand_on(from, to);
         }
         self.joined = joined;
@@ -2179,7 +2262,7 @@ impl App {
     }
 
     /// Adds the time since the game started or resumed to its total.
-    fn stop_clock(&mut self, now: f64) {
+    pub(crate) fn stop_clock(&mut self, now: f64) {
         let Some(session) = &mut self.prefs.session else { return };
         // The clock restarts with the device, so an older start can lie in the future.
         let seconds = session.since.take().map_or(0.0, |since| (now - since).max(0.0));
@@ -2249,7 +2332,7 @@ impl App {
         self.prefs.session.as_ref().is_some_and(|session| session.boot != self.boot)
     }
 
-    fn resume(&mut self, now: f64) {
+    pub(crate) fn resume(&mut self, now: f64) {
         let Some(game) = self.session_game().map(|index| self.games[index].clone()) else { return };
         // After a restart nothing runs any more, so the game starts from the beginning, in the
         // emulator that is chosen now.
@@ -2503,6 +2586,8 @@ impl App {
     pub fn rebuilt(&mut self, now: f64) {
         self.away = false;
         self.forget_tone();
+        self.forget_widgets();
+        self.forget_steam_question();
         if self.trophies.state == State::Asking {
             // The answer went to the old window.
             self.trophies.state = State::Unknown;
@@ -2869,6 +2954,7 @@ impl App {
             | Panel::Equalizer
             | Panel::Hub
             | Panel::Tray
+            | Panel::Widgets
             | Panel::Guide
             | Panel::Notices
             | Panel::Finds => {
@@ -2911,6 +2997,7 @@ impl App {
             | Panel::Equalizer
             | Panel::Hub
             | Panel::Tray
+            | Panel::Widgets
             | Panel::Guide
             | Panel::Notices
             | Panel::Finds
@@ -2919,7 +3006,11 @@ impl App {
             Panel::Notes { writing: true } => &["Done"],
             Panel::Shelves => &["Done"],
             Panel::Name => match self.naming {
-                Naming::User | Naming::Key | Naming::GridKey => &["Cancel", "Paste"],
+                Naming::User
+                | Naming::Key
+                | Naming::GridKey
+                | Naming::SteamUser
+                | Naming::SteamKey => &["Cancel", "Paste"],
                 _ => &["Cancel"],
             },
             Panel::Manual { .. } => &["Previous", "Close", "Next"],
@@ -2993,6 +3084,7 @@ impl App {
             Naming::Color => self.open_room(Panel::Studio, Spot::Custom, now),
             Naming::User | Naming::Key => self.open_menu(Menu::Trophies, now),
             Naming::GridKey => self.open_room(Panel::Finds, Spot::GridKey, now),
+            Naming::SteamUser | Naming::SteamKey => self.open_menu(Menu::Steam, now),
         }
     }
 
@@ -3030,7 +3122,19 @@ impl App {
                 self.set_grid_key(&text);
                 return self.named(now);
             }
-            Naming::User | Naming::Key if text.is_empty() => return self.sound(Sound::Edge),
+            Naming::User | Naming::Key | Naming::SteamUser | Naming::SteamKey
+                if text.is_empty() =>
+            {
+                return self.sound(Sound::Edge);
+            }
+            Naming::SteamUser | Naming::SteamKey => {
+                if let Some(next) = self.steam_named(self.naming, &text) {
+                    self.sound(Sound::Select);
+                    return self.ask_name(next, String::new(), now);
+                }
+                self.named(now);
+                return self.ask_steam(now);
+            }
             Naming::User => {
                 // The key follows, and only both together are an account.
                 self.trophies = Trophies::default();
@@ -3059,7 +3163,7 @@ impl App {
             (Panel::Name, Naming::Folder) => MAX_FOLDER_NAME,
             (Panel::Name, Naming::Nickname) => MAX_NICKNAME,
             (Panel::Name, Naming::Color) => 7,
-            (Panel::Name, Naming::User | Naming::Key | Naming::GridKey) => MAX_KEY,
+            (Panel::Name, _) => MAX_KEY,
             _ => MAX_NOTE,
         }
     }
@@ -3104,6 +3208,9 @@ impl App {
     /// Takes an answer from RetroAchievements. `status` is the HTTP status, or 0 if there was no
     /// connection.
     pub fn answered(&mut self, round: u32, part: usize, status: u16, body: &str, now: f64) {
+        if part >= steam::FIRST {
+            return self.steam_answered(round, part, status, body, now);
+        }
         let Some(account) = self.account.as_ref().filter(|_| round == self.round) else { return };
         if self.trophies.state != State::Asking {
             return;
@@ -3167,8 +3274,13 @@ impl App {
             (Panel::Shelves, A) => self.use_shelf(self.panel_row, now),
             (Panel::Name, B) => self.use_bar(0, now),
             (_, B) => {
-                self.close_panel(now);
                 self.sound(Sound::Back);
+                // These belong to a page, and lead back to it.
+                match self.panel {
+                    Panel::Menu(Menu::Fit) => self.open_tones(now),
+                    Panel::Menu(Menu::WidgetAdd | Menu::WidgetEdit) => self.open_widgets(now),
+                    _ => self.close_panel(now),
+                }
             }
             (Panel::Notes { writing: true }, Start) => self.use_bar(0, now),
             (Panel::Name, Start) => self.write(layout::DONE, now),
@@ -3265,6 +3377,21 @@ impl App {
                 ("What Cartigan may do".into(), "Android asks you for each of them".into())
             }
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
+            Menu::Steam => ("Steam".into(), self.steam_line()),
+            Menu::WidgetAdd => ("Add a widget".into(), "What your apps offer".into()),
+            Menu::WidgetEdit => ("Your widgets".into(), "Press A to remove one".into()),
+            Menu::Fit => (
+                "Headphone correction".into(),
+                "Lies under your own bands, on headphones only".into(),
+            ),
+            Menu::Beside => {
+                let back = if self.strip.allowed {
+                    "The AYN button brings you back"
+                } else {
+                    "Tap the game, then press Home to come back"
+                };
+                ("App below the game".into(), back.into())
+            }
             Menu::Trophies => {
                 let text = match (&self.account, &self.trophies.state) {
                     _ if !self.signed_in() => "Optional. Nothing connects until you sign in.",
@@ -3328,6 +3455,10 @@ impl App {
                 }
                 std::iter::once(None).chain(all.into_iter().map(Some)).map(Row::Runs).collect()
             }
+            Menu::Steam => self.steam_rows(),
+            Menu::Beside => self.beside_rows(),
+            Menu::Fit => self.fit_rows(),
+            Menu::WidgetAdd | Menu::WidgetEdit => self.widget_rows(menu),
             Menu::Trophies if !self.signed_in() => vec![Row::SignIn, Row::Achievements],
             Menu::Trophies => {
                 let trophies = &self.trophies;
@@ -3412,6 +3543,7 @@ impl App {
                 | Row::Light
                 | Row::LowerLight
                 | Row::Timeout
+                | Row::SteamLibrary
         );
         match (row, button) {
             (Row::Mixer, Button::A) => return self.open_mixer(now),
@@ -3588,6 +3720,18 @@ impl App {
             Row::Uninstall => ("Uninstall", "Android asks first".into()),
             Row::Achievements => ("Open the website", "In your browser".into()),
             Row::Fact(label, value) => return ((*label).to_owned(), value.clone()),
+            Row::Beside(index) => {
+                let name = self.apps.get(*index).map_or_else(String::new, |app| app.label.clone());
+                return (name, self.kinds.get(*index).map_or("", |kind| kind.label()).into());
+            }
+            Row::FitOpen | Row::FitSite | Row::FitRemove => return self.fit_text(row),
+            Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.widget_text(row),
+            Row::Friend(name, value) => return (name.clone(), value.clone()),
+            Row::SteamLibrary
+            | Row::SteamSignIn
+            | Row::SteamSignOut
+            | Row::SteamRefresh
+            | Row::SteamSite => return self.steam_text(row),
             Row::Player(system) => {
                 let player = self.player(system);
                 let value = player.map(|player| self.player_label(system, &player));
@@ -3732,6 +3876,14 @@ impl App {
             }
             Row::Guide => return self.open_guide(now),
             Row::MusicRoom => return self.open_room(Panel::Music, Spot::Power, now),
+            Row::FitOpen | Row::FitSite | Row::FitRemove => return self.use_fit(row, now),
+            Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.use_widget(row, now),
+            Row::Beside(index) => return self.use_beside(*index, now),
+            Row::SteamLibrary
+            | Row::SteamSignIn
+            | Row::SteamSignOut
+            | Row::SteamRefresh
+            | Row::SteamSite => return self.use_steam(row, now),
             Row::SignIn => return self.ask_name(Naming::User, String::new(), now),
             Row::SignOut => self.sign_out(now),
             Row::Refresh => {
@@ -3772,6 +3924,7 @@ impl App {
             }
             // They went to [`App::use_power`].
             Row::Fact(..)
+            | Row::Friend(..)
             | Row::Equalizer
             | Row::Power
             | Row::Light
@@ -3921,12 +4074,16 @@ impl App {
     fn take_over(&mut self, mut prefs: Prefs, now: f64) {
         self.close_panel(now);
         prefs.session = self.prefs.session.take();
+        let shelf = prefs.steam_library != self.prefs.steam_library;
         if let Some(Session { id, disc: Some(disc), .. }) = &prefs.session {
             prefs.discs.insert(id.clone(), disc.clone());
         }
         self.prefs = prefs;
         // They can be from before the discs of a game shared a case.
         self.join();
+        if shelf {
+            self.gather(now);
+        }
         let id = self.game().map(|game| game.id.clone());
         self.rebuild_filters();
         self.show_game(id.as_deref(), now);
@@ -4026,9 +4183,11 @@ impl App {
                     self.ask_trophies(now);
                 }
             }
+            Dock::Steam => self.open_steam(now),
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
             Dock::Power => self.open_menu(Menu::Power, now),
+            Dock::Widgets => self.open_widgets(now),
             Dock::Notices => self.open_notices(now),
             Dock::Tray => self.open_tray(now),
             Dock::Pull => {
@@ -4330,6 +4489,7 @@ impl App {
         }
         tools.push(PlayTool::Notes);
         if !paused {
+            tools.push(PlayTool::Beside);
             tools.push(PlayTool::Dim);
         }
         tools.push(PlayTool::Eject);
@@ -4459,6 +4619,7 @@ impl App {
     fn use_play_tool(&mut self, tool: PlayTool, now: f64) {
         match tool {
             PlayTool::Volume => self.open_mixer(now),
+            PlayTool::Beside => self.open_beside(now),
             PlayTool::Dim => {
                 self.last_input = now - self.dim_after();
                 self.animate(now, 0.02);

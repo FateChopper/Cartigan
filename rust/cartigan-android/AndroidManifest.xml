@@ -17,6 +17,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Apps that only have widgets. -->
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
         <!-- Its page for other launchers has no filter, so Android has to be told that it is meant. -->
         <package android:name="dev.nxnative.android.peanuts" />
         <package android:name="dev.nxnative.android" />

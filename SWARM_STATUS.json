@@ -14,25 +14,27 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "More like a console, build 0.10.0"
+      "last_task": "Friends, Steam and more of the console, build 0.11.0"
     },
     {
-      "agent_id": "a3d6312e985da2a93",
+      "agent_id": "a512cf0312e41ca8e",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.10.0"
+      "last_task": "Review of build 0.11.0"
     }
   ],
-  "sentinel_session_id": "a3d6312e985da2a93",
-  "phase": "Build 0.10.0, more like a console. Next: fan, performance and lights after the device report, system-wide keyboard, Steam, Discord",
+  "sentinel_session_id": "a512cf0312e41ca8e",
+  "phase": "Build 0.11.0, friends, Steam and more of the console. Next: fan, performance and lights after the device report, system-wide keyboard, Discord's own display of the game",
   "open_blockers": [
-    "0.8.0 to 0.10.0 need a try on the Thor: transitions, blank cartridges, speed, Best quality, discs of a game, equalizer, brightness",
+    "0.8.0 to 0.11.0 need a try on the Thor: transitions, blank cartridges, speed, Best quality, discs of a game, equalizer, brightness, widgets, apps below a game",
     "Fan, performance and stick lights need the device report from the Thor",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
     "SteamGridDB was never tried with a real key",
+    "Steam was never tried with a real account, nor GameNative and GameHub Lite with a real game",
+    "Discord can only show the game with an application that Costis registers there",
     "Reddit posts can't be read from here",
     "semgrep rules are blocked by the network settings"
   ],
@@ -46,10 +48,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "9 findings, all changed",
+    "sentinel": "11 findings, all changed",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-25T12:30:00Z",
+  "last_run": "2026-12-25T13:45:00Z",
   "next_scheduled_run": "2026-12-26T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

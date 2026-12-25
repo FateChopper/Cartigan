@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Button, Effect, Panel};
 use crate::audio::Sound;
+use crate::fit::Fit;
 use crate::geometry::Rect;
 use crate::paint::{Align, Painter};
 use crate::rooms::{self, Spot};
@@ -23,6 +24,11 @@ const MOST: i8 = 12;
 const LOUDEST: i8 = 9;
 /// Bands that Android gets, three for each octave.
 pub const FINE: usize = 31;
+/// The middle of a fine band in hertz.
+pub(crate) fn middle_of(index: usize) -> f32 {
+    1000.0 * 2.0_f32.powf((index as f32 - 17.0) / 3.0)
+}
+
 /// The upper edge of each fine band above its middle: a sixth of an octave.
 const EDGE: f32 = 1.122_462;
 
@@ -77,20 +83,22 @@ impl Tone {
         mix(f32::from(self.bands[low]), f32::from(self.bands[low + 1]), part)
     }
 
-    pub fn shape(self) -> Option<Shape> {
+    pub fn shape(self, fit: Option<&Fit>) -> Option<Shape> {
         let tone = self.sane();
-        if !tone.on || (tone.boost == 0 && tone.bands == [0; 10]) {
+        let idle = tone.boost == 0 && tone.bands == [0; 10] && fit.is_none();
+        if !tone.on || idle {
             return None;
         }
-        let bands = (0..FINE)
+        let bands: Vec<(f32, f32)> = (0..FINE)
             .map(|index| {
-                let middle = 1000.0 * 2.0_f32.powf((index as f32 - 17.0) / 3.0);
-                (middle * EDGE, tone.at(middle))
+                let middle = middle_of(index);
+                let under = fit.map_or(0.0, |fit| fit.gain(index));
+                (middle * EDGE, tone.at(middle) + under)
             })
             .collect();
         // What goes up needs room first, so the limiter only has to catch the boost.
-        let top = tone.bands.into_iter().max().unwrap_or(0).max(0);
-        Some(Shape { bands, gain: f32::from(tone.boost - top) })
+        let top = bands.iter().map(|(_, gain)| *gain).fold(0.0, f32::max);
+        Some(Shape { bands, gain: f32::from(tone.boost) - top })
     }
 
     fn preset(&self) -> Option<usize> {
@@ -141,7 +149,8 @@ fn groove(column: Rect, c: f32) -> Rect {
 
 /// Every place on the page that can be pressed.
 pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
-    let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
+    let mut all =
+        vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back), (at(222.0, 10.0, 98.0, 34.0), Spot::ToFit)];
     for index in 0..BANDS.len() {
         all.push((at(12.0 + 39.4 * index as f32, 54.0, 39.4, 200.0), Spot::Band(index)));
     }
@@ -185,9 +194,14 @@ impl App {
         self.prefs.tones[self.ear()]
     }
 
+    /// The correction for what is plugged in.
+    fn fit(&self) -> Option<&Fit> {
+        self.prefs.fit.as_ref().filter(|_| self.ear() == 1)
+    }
+
     /// Tells Android when something else should happen to the sound than before.
     pub(crate) fn sync_tone(&mut self) {
-        let shape = self.tone().shape();
+        let shape = self.tone().shape(self.fit());
         if shape != self.tones.told {
             self.tones.told.clone_from(&shape);
             self.effects.push(Effect::Tone(shape));
@@ -285,6 +299,7 @@ impl App {
                     self.tone().choice().map_or(0, |at| (at + 1) % self.tone().choices().len());
                 self.use_tone(Spot::Preset(next), now);
             }
+            Button::Select => return self.open_fit(now),
             Button::Y => self.use_tone(Spot::Tones, now),
             Button::L1 | Button::R1 => self.use_tone(Spot::Boost(button == Button::R1), now),
             _ => return self.sound(Sound::Edge),
@@ -330,9 +345,9 @@ pub(crate) fn draw(
     let (w, h) = p.size;
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let tone = app.tone();
-    let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 296.0 * c, 24.0 * c);
+    let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 196.0 * c, 24.0 * c);
     p.text_fit(18.0 * c, line, Left, t.ink, "Equalizer");
-    let hint = format!("{}. X changes the preset, Y turns it on or off", app.ear_name());
+    let hint = format!("{}. X preset, Y on or off", app.ear_name());
     p.text_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, t.muted, &hint);
     let card = Rect::new(x + 12.0 * c, y + 54.0 * c, 394.0 * c, 200.0 * c);
     p.fill(card.offset(0.0, 1.8 * c), 16.0 * c, t.edge);
@@ -342,6 +357,10 @@ pub(crate) fn draw(
         let ring = desk.spot == *spot;
         match *spot {
             Spot::Back => desk.back(p, *rect),
+            Spot::ToFit => {
+                let ink = desk.key(p, *rect, *spot, app.fit().is_some() && tone.on);
+                p.text_fit(12.2 * c, rect.inset(4.0 * c), Center, ink, "Headphones");
+            }
             Spot::Band(index) => {
                 let line = groove(*rect, c);
                 if index == 0 {
@@ -405,12 +424,21 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (left, middle, reach) = ((w - wide) / 2.0, (top + 150.0) * u, 82.0 * u);
     let step = wide / BARS as f32;
     let gains = app.tones.shown.map(|band| band.at(now));
+    let fit = app.fit();
     for index in 0..BARS {
         let place = index as f32 / (BARS - 1) as f32 * 9.0;
         let low = (place as usize).min(8);
         let part = place - low as f32;
         let part = part * part * (3.0 - 2.0 * part);
-        let gain = mix(gains[low], gains[low + 1], part);
+        // The fine bands begin a little below the first of the ten.
+        let fine = 2.0 + place * 3.0;
+        let under = fit.map_or(0.0, |fit| {
+            let below = (fine as usize).min(FINE - 1);
+            let above = (below + 1).min(FINE - 1);
+            mix(fit.gain(below), fit.gain(above), fine - below as f32)
+        });
+        let gain = mix(gains[low], gains[low + 1], part) + under;
+        let gain = gain.clamp(-1.3 * f32::from(MOST), 1.3 * f32::from(MOST));
         let lift = reach * gain / f32::from(MOST);
         let x = left + step * index as f32;
         let bar =
@@ -436,7 +464,8 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     }
     let px = 28.96 * u;
     let y = (top + 322.0) * u;
-    let name = format!("{}, {}", app.ear_name(), app.tone_text().to_lowercase());
+    let ear = fit.map_or(app.ear_name(), |fit| &fit.name);
+    let name = format!("{ear}, {}", app.tone_text().to_lowercase());
     let name = p.fonts.fit(px.round(), &name, w - 120.0 * u);
     p.text(px, w / 2.0, y + px * 0.07, Align::Center, t.title_shadow, &name);
     p.text(px, w / 2.0, y, Align::Center, t.title, &name);
@@ -454,15 +483,15 @@ mod tests {
 
     #[test]
     fn a_shape_never_goes_over_what_is_clean() {
-        assert_eq!(Tone::default().shape(), None);
-        assert_eq!(Tone { on: true, ..Tone::default() }.shape(), None, "nothing to do");
+        assert_eq!(Tone::default().shape(None), None);
+        assert_eq!(Tone { on: true, ..Tone::default() }.shape(None), None, "nothing to do");
         let tone = Tone {
             on: true,
             bands: [99, 0, 0, 0, 0, 6, 0, 0, 0, -99],
             boost: 50,
             ..Tone::default()
         };
-        let shape = tone.shape().unwrap();
+        let shape = tone.shape(None).unwrap();
         assert_eq!(shape.bands.len(), FINE);
         assert!(shape.bands.windows(2).all(|pair| pair[0].0 < pair[1].0));
         assert!(shape.bands[0].0 < 30.0 && shape.bands[FINE - 1].0 > 20_000.0);

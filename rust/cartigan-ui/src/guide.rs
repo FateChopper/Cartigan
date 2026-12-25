@@ -363,6 +363,56 @@ impl App {
             ),
             Row::SignOut => (&data::LINE_REMOVE, SLATE, "Forgets your name and key right away."),
             Row::Refresh => (&data::LINE_TROPHY, GREEN, "Asks RetroAchievements for news."),
+            Row::SteamLibrary => (
+                &data::LINE_GAMEPAD,
+                BLUE,
+                "Everything you own on Steam, in a folder of its own. GameNative or GameHub Lite \
+                 runs them. Install a game there first, then put it in here.",
+            ),
+            Row::SteamSignIn => (
+                &data::LINE_USER,
+                BLUE,
+                "Your profile and a free key of your own, never your password. Both stay on this \
+                 device, and nothing connects before you enter them.",
+            ),
+            Row::SteamSignOut => (
+                &data::LINE_REMOVE,
+                SLATE,
+                "Forgets your profile, your key and the list of your games right away.",
+            ),
+            Row::SteamRefresh => (&data::LINE_SEARCH, GREEN, "Asks Steam for games and friends."),
+            Row::SteamSite => (
+                &data::LINE_GLOBE,
+                BLUE,
+                "Opens steamcommunity.com/dev/apikey. Sign in there, enter any domain such as \
+                 localhost, and copy the key.",
+            ),
+            Row::WidgetAdd(_) => (
+                &data::LINE_ALL,
+                ORANGE,
+                "Stands on your Widgets page. Android may ask you once whether Cartigan may show it.",
+            ),
+            Row::WidgetRemove(_) => (&data::LINE_REMOVE, SLATE, "Takes it off the page."),
+            Row::FitOpen => (
+                &data::LINE_MUSIC,
+                PINK,
+                "A text file that evens out one model of headphones: ParametricEQ or GraphicEQ, as \
+                 AutoEq and Equalizer APO write them.",
+            ),
+            Row::FitSite => (
+                &data::LINE_GLOBE,
+                BLUE,
+                "Pick your model there, choose EqualizerAPO ParametricEq as the app, and download \
+                 the file. Then load it here.",
+            ),
+            Row::FitRemove => (&data::LINE_REMOVE, SLATE, "Your own bands stay as they are."),
+            Row::Beside(_) => (
+                &data::LINE_WINDOWS,
+                BLUE,
+                "Opens on the lower screen, and the game goes on above. Touch a screen to give it \
+                 the buttons.",
+            ),
+            Row::Friend(..) => (&data::LINE_USER, GREEN, "A friend of yours on Steam."),
             Row::FolderEarlier => (&data::LINE_PREV, BLUE, "One place toward the first folder."),
             Row::FolderLater => (&data::LINE_NEXT, BLUE, "One place toward the last folder."),
             Row::Folder(_) => (&data::LINE_FOLDER, BLUE, ""),
@@ -501,7 +551,12 @@ impl App {
         match self.panel {
             Panel::Menu(Menu::Folders) => false,
             Panel::Equalizer => true,
-            Panel::Menu(_) | Panel::Mixer | Panel::Guide | Panel::Hub | Panel::Finds => true,
+            Panel::Widgets
+            | Panel::Menu(_)
+            | Panel::Mixer
+            | Panel::Guide
+            | Panel::Hub
+            | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Tray => self.tray_games().is_empty(),
             Panel::Closed => self.view == View::Tab(Tab::Settings),
@@ -554,6 +609,10 @@ impl App {
                 }
                 _ => Card::new(&data::LINE_BACK, SLATE, "Back", "To your games."),
             },
+            Panel::Widgets => {
+                let room = Dock::Widgets;
+                Card::new(room.icon(), room.color(), room.label(), room.about())
+            }
             Panel::Equalizer => self.about(&Row::Equalizer),
             Panel::Mixer => {
                 let fader = match self.spot {
@@ -583,6 +642,15 @@ impl App {
             Panel::Menu(menu) => {
                 let rows = self.menu_rows(menu);
                 let mut card = self.about(rows.get(self.panel_row.min(rows.len() - 1))?);
+                card.package = match rows.get(self.panel_row.min(rows.len() - 1)) {
+                    Some(Row::Beside(index)) => {
+                        self.apps.get(*index).map(|app| app.package.clone())
+                    }
+                    Some(Row::WidgetAdd(index)) => {
+                        self.widgets.offers.get(*index).map(|offer| offer.package.clone())
+                    }
+                    _ => None,
+                };
                 if menu == Menu::App {
                     let app = self.chosen_app()?;
                     card.package = Some(app.package.clone());

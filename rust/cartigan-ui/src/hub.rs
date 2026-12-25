@@ -19,16 +19,18 @@ use crate::tween::{Tween, ease_out};
 pub(crate) const BUBBLES: [Dock; 5] =
     [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
-const ROOMS: [Dock; 12] = [
+const ROOMS: [Dock; 14] = [
     Dock::Tray,
     Dock::Pull,
     Dock::Profile,
     Dock::Music,
     Dock::Browser,
     Dock::Trophies,
+    Dock::Steam,
     Dock::Activity,
     Dock::Notices,
     Dock::Keyboard,
+    Dock::Widgets,
     Dock::Quick,
     Dock::Power,
     Dock::Settings,
@@ -52,6 +54,7 @@ impl Dock {
             Self::Music => 0xf2618f,
             Self::Browser => 0x3f97f0,
             Self::Trophies => 0x17b3a2,
+            Self::Steam => 0x2a5d9c,
             Self::Activity => 0x7cb342,
             Self::Notices => 0xe0535f,
             Self::Keyboard => 0x2fb0cf,
@@ -59,6 +62,7 @@ impl Dock {
             Self::Tray => 0x2f7fe0,
             Self::Pull => 0xf0803c,
             Self::Power => 0x3fae6b,
+            Self::Widgets => 0xe0953a,
             Self::Settings | Self::Kind(_) => 0x5f7488,
         }
     }
@@ -69,6 +73,7 @@ impl Dock {
             Self::Music => &data::LINE_MUSIC,
             Self::Browser => &data::LINE_GLOBE,
             Self::Trophies => &data::LINE_TROPHY,
+            Self::Steam => &data::LINE_GAMEPAD,
             Self::Quick => &data::LINE_QUICK,
             Self::Keyboard => &data::LINE_SEARCH,
             Self::Settings => &data::LINE_SETTINGS,
@@ -77,6 +82,7 @@ impl Dock {
             Self::Tray => &data::LINE_RECENT,
             Self::Pull => &data::LINE_SHUFFLE,
             Self::Power => &data::LINE_BATTERY,
+            Self::Widgets => &data::LINE_ALL,
             Self::Kind(kind) => match kind {
                 None => &data::LINE_ANDROID,
                 Some(Kind::Emulators) => &data::LINE_STICK,
@@ -100,6 +106,7 @@ impl Dock {
             Self::Music => "All tracks, your favorites, a playlist and a timer.",
             Self::Browser => "Opens the web browser of this device.",
             Self::Trophies => "Your trophies from RetroAchievements.",
+            Self::Steam => "Your Steam library, and which friends are playing.",
             Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",
             Self::Keyboard => "Finds a game by a part of its title.",
             Self::Settings => "Everything you can change. Start opens them too.",
@@ -109,6 +116,9 @@ impl Dock {
                 "The cartridges you played last. Two presses swap the one in the console."
             }
             Self::Pull => "Three games you haven't played yet, for when you can't decide.",
+            Self::Widgets => {
+                "Clocks, weather, players and more. When one opens its app, tap up here to come back."
+            }
             Self::Power => "Time left, brightness of each screen, and when they sleep.",
             Self::Kind(_) => "",
         }
@@ -341,8 +351,8 @@ pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count:
 pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
     for (index, room) in ROOMS.into_iter().enumerate() {
-        let (column, row) = ((index % 4) as f32, (index / 4) as f32);
-        all.push((at(13.0 + 98.0 * column, 50.0 + 81.0 * row, 97.0, 79.0), Spot::Room(room)));
+        let (column, row) = ((index % 5) as f32, (index / 5) as f32);
+        all.push((at(13.0 + 78.5 * column, 50.0 + 81.0 * row, 77.5, 79.0), Spot::Room(room)));
     }
     let own = app.owns();
     let wide = 390.0 / own.len() as f32;
@@ -382,7 +392,7 @@ pub(crate) fn draw(
                 }
                 let line = Rect::new(rect.x, disc.y + side + 4.5 * c, rect.w, 17.0 * c);
                 let ink = if desk.spot == *spot { t.ink } else { t.muted };
-                p.text_fit(12.4 * c, line, Align::Center, ink, room.label());
+                p.text_fit(11.6 * c, line, Align::Center, ink, room.label());
             }
             Spot::Own(which) => {
                 let Some((_, label, icon)) = own.iter().find(|(own, ..)| *own == which) else {

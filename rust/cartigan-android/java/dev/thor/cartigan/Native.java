@@ -46,7 +46,7 @@ final class Native {
     static native void refused(double now);
     static native void toned(boolean worked, double now);
     static native void rocker(int step, double now);
-    static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2;
+    static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2, AYN_BACK = 3;
     static native void ayn(int state, double now);
     /** An empty text instead of a list means that Android isn't ready yet. */
     static native void notices(boolean allowed, String list, double now);
@@ -65,6 +65,13 @@ final class Native {
     /** Another app has the speakers for good. */
     static native void musicLost(double now);
     static native boolean saveAccount();
+    static native boolean saveSteam();
+    static native void widgetsGone();
+    /** The names of the widgets on the page. */
+    static native void widgets(String[] names, double now);
+    /** Key, name, app and package of each widget that can be added. */
+    static native void widgetOffers(String[] rows, double now);
+    static native void fit(String file, String text, double now);
     static native void answered(int round, int part, int status, String body, double now);
     /** An answer for the search for covers and facts. `reading` says how to understand it. */
     static native void fetched(int id, int reading, int status, String body, double now);

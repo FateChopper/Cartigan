@@ -390,6 +390,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
                 | Panel::Equalizer
                 | Panel::Hub
                 | Panel::Tray
+                | Panel::Widgets
                 | Panel::Guide
                 | Panel::Notices
                 | Panel::Finds
@@ -546,7 +547,7 @@ fn row(
 
 /// Whether A does something with a row.
 fn uses(row: &Row) -> bool {
-    !matches!(row, Row::Fact(..))
+    !matches!(row, Row::Fact(..) | Row::Friend(..))
 }
 
 fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
@@ -738,6 +739,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::Equalizer
         | Panel::Hub
         | Panel::Tray
+        | Panel::Widgets
         | Panel::Guide
         | Panel::Notices
         | Panel::Finds
@@ -869,6 +871,12 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::GridKey => {
                     ("SteamGridDB key", "From steamgriddb.com, Preferences, API", "Save")
                 }
+                Naming::SteamUser => {
+                    ("Steam profile", "The name in its address, or the whole address", "Next")
+                }
+                Naming::SteamKey => {
+                    ("Steam web API key", "From steamcommunity.com/dev/apikey", "Sign in")
+                }
                 Naming::Key => ("Web API key", "From your settings on the website", "Sign in"),
             };
             title(p, heading);
@@ -877,7 +885,10 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             let note = match app.naming {
                 Naming::User => "Only retroachievements.org is asked, and only for this account.",
                 Naming::GridKey => "It stays on this device. Leave it empty to remove it.",
-                Naming::Key => "It stays on this device and is never part of a backup.",
+                Naming::SteamUser => "Only Steam is asked. Cartigan never wants your password.",
+                Naming::Key | Naming::SteamKey => {
+                    "It stays on this device and is never part of a backup."
+                }
                 _ => "",
             };
             let line = Rect::new(24.0 * u, 134.0 * u, area.w - 48.0 * u, 22.0 * u);
@@ -1037,6 +1048,7 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             PlayTool::Browse => (&data::LINE_FOLDER, "Browse"),
             PlayTool::Swap => (&data::LINE_RECENT, "Swap"),
             PlayTool::Volume => (&data::LINE_SPEAKER, "Volume"),
+            PlayTool::Beside => (&data::LINE_CHAT, "App"),
             PlayTool::Dim => (&data::LINE_MOON, "Dim"),
             PlayTool::Eject => (&data::LINE_EJECT, "Eject"),
         };

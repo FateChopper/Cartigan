@@ -37,6 +37,10 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 24. `Tones.java` and `sync_tone`: any order of plugging in headphones, closing and restarting that leaves the wrong equalizer on, or none while the page says On.
 25. `Device.report`: any name or value in the report that says something about the person.
 26. `start_meter` and `stop_meter` in `power.rs`: any order that charges the battery use of browsing to a game.
+27. `steam_games` and `same_on_steam`: any order of scans, sign-outs and hiding that ejects an inserted game or loses its notes.
+28. `Web.java` for `api.steampowered.com`: any way for the key to reach a redirect, a log or a backup.
+29. `makeRoom`, `cover` and `onTopResumedActivityChanged` in `HomeActivity`: any order that leaves the lower screen to an app with no way back.
+30. `Widgets.java`: any order of asking, closing and restarting that loses a widget or keeps a stray one.
 
 **Known gaps:** whether Android's brightness moves one or both screens of a Thor is unknown. A playlist that is added for a game with history takes its discs away, and their play time and notes stay under the old entries. Peanuts Native was never tried with the real app and semgrep has not run.
 

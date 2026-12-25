@@ -68,6 +68,19 @@ impl From<io::Error> for ScanError {
     }
 }
 
+/// The link to a game for a computer, whose file only has a number in its first line.
+fn pc_game(library: &dyn Library, name: &str, uri: &str) -> io::Result<Option<String>> {
+    let mut text = Vec::new();
+    library.open(uri)?.take(65).read_to_end(&mut text)?;
+    if text.len() > 64 {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&text);
+    let number = text.trim_start_matches('\u{feff}').lines().next().unwrap_or_default().trim();
+    let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
+    Ok(systems::pc_link(extension, number))
+}
+
 /// Builds the library index.
 ///
 /// `added` holds the time each known game was first seen. New games get `now`, in milliseconds.
@@ -119,6 +132,21 @@ pub fn scan(
             if !seen.insert(id.clone()) {
                 continue;
             }
+            let mut file = None;
+            let uri = if systems::is_pc(system) {
+                match pc_game(library, &name, &uri) {
+                    // It holds something else.
+                    Ok(None) => continue,
+                    Ok(Some(link)) => {
+                        file = Some(uri);
+                        link
+                    }
+                    // It stays, so one file that can't be read now doesn't cost its notes.
+                    Err(_) => uri,
+                }
+            } else {
+                uri
+            };
             let id = rom_id(library.authority(), &id);
             let game = Game {
                 added_at: added.get(&id).copied().unwrap_or(now),
@@ -127,6 +155,7 @@ pub fn scan(
                 system: system.to_owned(),
                 uri,
                 path,
+                file,
                 ..Game::default()
             };
             size += json_len(&game) + 1;

@@ -9,6 +9,11 @@ pub const PEANUTS: &str = "Peanuts Native";
 /// Its usual package name.
 pub const PEANUTS_APP: &str = "dev.nxnative.android.peanuts";
 
+/// Games for a computer, which GameNative and GameHub run. What stands in a folder for them is a
+/// small file with the number that their shop gave them.
+pub const STEAM: &str = "Steam";
+pub const PC: &str = "PC";
+
 struct Platform {
     name: &'static str,
     /// Space-separated folder names, already reduced by [`folder_key`].
@@ -81,6 +86,8 @@ const PLATFORMS: &[Platform] = &[
     Platform { name: "ScummVM", folders: "scumm", formats: "scummvm", scoped: "", core: Some("scummvm"), players: &[] },
     Platform { name: "Doom", folders: "prboom doom2", formats: "", scoped: "wad", core: Some("prboom"), players: &[] },
     Platform { name: "Sharp X68000", folders: "x68000 x68k", formats: "dim", scoped: "d88 hdf xdf", core: Some("px68k"), players: &[] },
+    Platform { name: STEAM, folders: "", formats: "steam", scoped: "", core: None, players: &["app.gamenative", "app.gamenative.gold", "gamehub.lite"] },
+    Platform { name: PC, folders: "", formats: "epic gog amazon pcgame", scoped: "", core: None, players: &["app.gamenative", "app.gamenative.gold"] },
     Platform { name: "PC-88", folders: "pc8801 necpc88", formats: "", scoped: "d88", core: Some("quasi88"), players: &[] },
 ];
 
@@ -101,7 +108,10 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     let mut index =
         Index { folders: HashMap::new(), formats: HashMap::new(), names: HashMap::new() };
     for platform in PLATFORMS {
-        index.folders.insert(folder_key(platform.name), platform);
+        // A folder called PC says nothing about what is in it.
+        if !is_pc(platform.name) {
+            index.folders.insert(folder_key(platform.name), platform);
+        }
         for alias in platform.folders.split_whitespace() {
             index.folders.insert(alias.to_owned(), platform);
         }
@@ -163,14 +173,42 @@ pub fn detect(relative_path: &str) -> Option<&'static str> {
     known.then_some(platform.name)
 }
 
+/// Whether the games of a system are for a computer.
+pub fn is_pc(system: &str) -> bool {
+    system == STEAM || system == PC
+}
+
+/// The link that starts a game by the number that its shop gave it. GameNative understands it as it
+/// is. Nothing for any other number than one from 1 up.
+pub fn pc_link(extension: &str, number: &str) -> Option<String> {
+    let shop = match extension.to_ascii_lowercase().as_str() {
+        "steam" => "STEAM",
+        "epic" => "EPIC",
+        "gog" => "GOG",
+        "amazon" => "AMAZON",
+        "pcgame" => "CUSTOM_GAME",
+        _ => return None,
+    };
+    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+    let number = number.parse::<i32>().ok().filter(|number| digits && *number > 0)?;
+    Some(format!("{PC_LINK}{number}&gamesource={shop}"))
+}
+
+const PC_LINK: &str = "gamenative://run?appid=";
+
+/// The number of a game on Steam, from its link.
+pub fn steam_number(link: &str) -> Option<u32> {
+    link.strip_prefix(PC_LINK)?.strip_suffix("&gamesource=STEAM")?.parse().ok()
+}
+
 /// Installed players for a system, in order of preference.
 ///
 /// RetroArch is offered automatically only when the system has a known core. A manual choice may
 /// pick it for any system except native Peanuts shortcuts.
 pub fn players(system: &str, installed: &HashSet<String>, manual: bool) -> Vec<&'static str> {
     let platform = INDEX.names.get(system);
-    let retroarch =
-        (manual && system != PEANUTS) || platform.is_some_and(|platform| platform.core.is_some());
+    let retroarch = (manual && system != PEANUTS && !is_pc(system))
+        || platform.is_some_and(|platform| platform.core.is_some());
     platform
         .map_or(&[][..], |platform| platform.players)
         .iter()
@@ -293,6 +331,24 @@ mod tests {
                 assert_eq!(core_file(platform.name, file), Some(expected));
             }
         }
+    }
+
+    #[test]
+    fn computer_games_go_by_number() {
+        assert_eq!(detect("roms/windows/Portal.steam"), Some(STEAM));
+        assert_eq!(detect("roms/pc/Harbor.gog"), Some(PC));
+        // Nothing here can open these.
+        assert_eq!(detect("roms/pc/Harbor.zip"), None);
+        assert_eq!(detect("roms/steam/Harbor.iso"), None);
+        let link = pc_link("Steam", "620").unwrap();
+        assert_eq!(link, "gamenative://run?appid=620&gamesource=STEAM");
+        assert_eq!(steam_number(&link), Some(620));
+        assert_eq!(steam_number(&pc_link("gog", "620").unwrap()), None);
+        for number in ["", "0", "-4", "+4", "4 5", "x", "99999999999", "4&gamesource=GOG"] {
+            assert_eq!(pc_link("steam", number), None, "{number}");
+        }
+        let all: HashSet<String> = RETROARCH.iter().map(|p| (*p).to_owned()).collect();
+        assert!(players(STEAM, &all, true).is_empty());
     }
 
     #[test]

@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.database.Cursor;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,6 +24,7 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.format.DateFormat;
 import android.view.Display;
@@ -58,7 +60,7 @@ import org.json.JSONObject;
  * the controller, so touching it can't interrupt a game.
  */
 public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener {
-    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6;
+    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6, OPEN_FIT = 7;
     private static final int MAX_BACKUP = 8 << 20;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -76,6 +78,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Pad pad;
     private Levels levels;
     private Tones tones;
+    private Widgets widgets;
     private Presentation second;
     /** Every view on screen, for both arrangements. Written on the main thread. */
     private volatile ScreenView[] views = {};
@@ -85,6 +88,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private volatile boolean closed;
     /** A game that uses both screens is running, so the second window stays away. */
     private boolean yielded;
+    /** Another app stands on the lower screen below a game, so the second window stays away too. */
+    private boolean beside;
+    private boolean resumed, onTop;
+    /** A widget opened that app, not the player from the keys of a game. */
+    private boolean fromWidget;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -105,6 +113,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             Native.toned(worked, Native.now());
             settled();
         });
+        widgets = new Widgets(this, this::settled);
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
@@ -122,6 +131,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         unregisterReceiver(clock);
         levels.close();
         tones.close();
+        widgets.hide();
         Notices.unwatch(this);
         AynKeys.unwatch(this);
         closeSecond();
@@ -130,6 +140,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         work.execute(Native::save);
         work.execute(Native::saveFinds);
         work.execute(Native::saveGridKey);
+        work.execute(Native::saveAccount);
+        work.execute(Native::saveSteam);
         work.shutdown();
         checks.shutdown();
         pictures.close();
@@ -147,6 +159,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private void arrange() {
         // A finger or button on a view that goes away never comes up again.
         if (pad != null) pad.release();
+        // They hang on the views that go away. Rust asks for them again.
+        widgets.hide();
+        Native.widgetsGone();
         closeSecond();
         Display own = getWindowManager().getDefaultDisplay();
         Display other = yielded ? null : Displays.other(this);
@@ -170,6 +185,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         immersive(getWindow());
         Displays.pace(getWindow(), own);
+    }
+
+    /** The view with the lower half of Cartigan. */
+    private ScreenView lower() {
+        for (ScreenView view : views) if (view.screen == 1) return view;
+        return null;
     }
 
     private boolean openSecond(Display display, int screen) {
@@ -208,7 +229,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     /** Only acts when a screen really came or went. Android reports every brightness step too. */
     private void rearrange() {
-        if (yielded || isFinishing()) return;
+        if (yielded || beside || isFinishing()) return;
         // A sleeping screen is still there. Building everything again would only make waking slow.
         if (second != null && second.isShowing() && Displays.attached(this, second.getDisplay())) return;
         Display other = Displays.other(this);
@@ -245,10 +266,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         interrupted = false;
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
-        if (yielded) {
-            yielded = false;
+        if (yielded || beside) {
+            yielded = beside = fromWidget = false;
             arrange();
         }
         for (ScreenView view : views) view.onResume();
@@ -273,6 +295,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         // The second window keeps drawing. It is the Now Playing panel during a game.
         for (ScreenView view : views) if (second == null || view.getContext() == this) view.onPause();
         super.onPause();
+        resumed = false;
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -367,6 +390,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "launch" -> launch(effect);
             case "forward" -> startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             case "app" -> openApp(effect.getString("package"));
+            case "beside" -> openBeside(effect.getString("package"));
             case "any" -> openAny(effect.getString("kind"));
             case "pick" -> pick(effect.getString("kind"));
             case "backup" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -390,6 +414,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "light" -> changed(Device.light(this, effect.getInt("level")));
             case "timeout" -> changed(Device.timeout(this, effect.getInt("seconds")));
             case "tone" -> tones.set(effect);
+            case "widgets" -> widgets.show(lower(), effect.optJSONArray("place"));
+            case "widget_offers" -> widgets.offers();
+            case "add_widget" -> widgets.add(effect.getString("key"));
+            case "remove_widget" -> widgets.remove(effect.getInt("at"));
+            case "fit" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), OPEN_FIT);
             case "report" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "Cartigan device report.txt"), SAVE_REPORT);
             case "system" -> system(effect.getString("what"));
@@ -405,6 +435,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "account" -> work.execute(() -> {
                 if (Native.saveAccount()) return;
                 Native.say("The account couldn't be saved. Free up some storage.", Native.now());
+                settled();
+            });
+            case "steam" -> work.execute(() -> {
+                if (Native.saveSteam()) return;
+                Native.say("Your Steam account couldn't be saved. Free up some storage.", Native.now());
                 settled();
             });
             case "ask" -> web.execute(() -> {
@@ -483,6 +518,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** The AYN button, from its service. Returns false where nothing of Cartigan could show. */
     boolean ayn() {
         if (closed || yielded) return false;
+        if (beside) {
+            cover();
+            return true;
+        }
         Native.ayn(Native.AYN_PRESSED, Native.now());
         settled();
         return true;
@@ -546,9 +585,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Runs while the case opens, so a problem shows before the screens change. */
     private void check(JSONObject effect) {
         String player = player(effect), system = effect.optString("system"), problem = null;
+        boolean computer = Launcher.computer(effect.optString("uri"));
         if (player == null || !launcher.installed(player)) {
-            problem = "No emulator for " + system + " is installed. Pick one in Settings.";
-        } else if (!folders.exists(effect.optString("uri"))) {
+            problem = computer ? "This is a computer game. Install GameNative to play it here." : "No emulator for " + system + " is installed. Pick one in Settings.";
+        } else if (!computer && !folders.exists(effect.optString("uri"))) {
             problem = "This game's file is missing. Check the card, or scan again in Settings.";
         }
         Native.checked(effect.optInt("launch"), problem, Native.now());
@@ -597,10 +637,64 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
     }
 
+    /** Puts an app on the lower screen. The game above goes on. */
+    private void openBeside(String name) {
+        // Only the second window can make room. The first one is covered by the game.
+        if (second == null || !second.isShowing()) {
+            Native.say("That needs both screens of the Thor.", Native.now());
+        } else if (launcher.open(name, second.getDisplay().getDisplayId())) {
+            // It goes after the app was asked for, because Android only lets a visible app open others.
+            makeRoom();
+        } else {
+            Native.say("That app isn't available any more.", Native.now());
+            work.execute(this::readApps);
+        }
+        settled();
+    }
+
+    /** Leaves the lower screen to the app that is behind the second window. */
+    private void makeRoom() {
+        beside = true;
+        ScreenView[] all = views;
+        closeSecond();
+        views = new ScreenView[] {all[0]};
+    }
+
+    /** A tap on a widget opens its app on the same screen, where the second window would hide it. */
+    @Override public void onTopResumedActivityChanged(boolean top) {
+        onTop = top;
+        // Android ignores Home while the lower screen has the focus, so a tap up here leads back.
+        if (top && beside && fromWidget && !closed) cover();
+        if (top || widgets == null || !widgets.used()) return;
+        main.postDelayed(() -> {
+            if (closed || onTop || !resumed || beside || second == null || !widgets.used()) return;
+            widgets.hide();
+            makeRoom();
+            fromWidget = true;
+            settled();
+        }, 250);
+    }
+
+    /** Covers the app on the lower screen with Cartigan again. */
+    private void cover() {
+        beside = fromWidget = false;
+        Display other = Displays.other(this);
+        int mine = Displays.isLower(getWindowManager().getDefaultDisplay()) != swapped ? 1 : 0;
+        if (other != null && openSecond(other, 1 - mine)) {
+            views = new ScreenView[] {views[0], (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")};
+        }
+        // The new window has none of them yet.
+        Native.widgetsGone();
+        Native.ayn(Native.AYN_BACK, Native.now());
+        settled();
+    }
+
     /** Opens whatever the player uses for this. */
     private void openAny(String kind) {
         Intent intent = switch (kind) {
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
+            case "autoeq" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app/"));
+            case "steam" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"));
             case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
             case "saver" -> new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
             default -> new Intent(Settings.ACTION_SETTINGS);
@@ -654,16 +748,38 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
     }
 
-    private void openBackup(Uri file) {
+    private String read(Uri file, int most) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(file)) {
             if (in == null) throw new IOException("No file");
             ByteArrayOutputStream text = new ByteArrayOutputStream();
             byte[] block = new byte[64 * 1024];
             for (int count; (count = in.read(block)) > 0;) {
                 text.write(block, 0, count);
-                if (text.size() > MAX_BACKUP) throw new IOException("Too large");
+                if (text.size() > most) throw new IOException("Too large");
             }
-            Native.restore(new String(text.toByteArray(), StandardCharsets.UTF_8), Native.now());
+            return new String(text.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** A correction for headphones. Its file is named after them. */
+    private void openFit(Uri file) {
+        String name = "";
+        try (Cursor row = getContentResolver().query(file, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (row != null && row.moveToFirst() && !row.isNull(0)) name = row.getString(0);
+        } catch (RuntimeException unnamed) {
+            // The correction works without one.
+        }
+        try {
+            Native.fit(name, read(file, 256 * 1024), Native.now());
+        } catch (IOException | RuntimeException problem) {
+            Native.say("That file can't be read, so nothing changed.", Native.now());
+        }
+        settled();
+    }
+
+    private void openBackup(Uri file) {
+        try {
+            Native.restore(read(file, MAX_BACKUP), Native.now());
         } catch (IOException | RuntimeException problem) {
             Native.say("That file can't be read, so nothing changed.", Native.now());
         }
@@ -672,10 +788,18 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == Widgets.BIND || request == Widgets.CONFIGURE) {
+            widgets.answered(request, result == RESULT_OK);
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri picked = data.getData();
         if (request == SAVE_REPORT) {
             work.execute(() -> save(picked, Device.report(this), "report"));
+            return;
+        }
+        if (request == OPEN_FIT) {
+            work.execute(() -> openFit(picked));
             return;
         }
         if (request == SAVE_BACKUP || request == OPEN_BACKUP) {

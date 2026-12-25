@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
 use cartigan_core::scrape::{self, Facts, Names, escaped, libraries};
+use cartigan_core::systems;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -19,6 +20,7 @@ use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
 use crate::stage;
+use crate::steam;
 use crate::theme::Theme;
 use crate::trophies::Secret;
 use crate::tween::{Tween, ease_out};
@@ -170,7 +172,12 @@ enum Task {
     },
     Grids {
         game: String,
-        id: u64,
+        /// Such as `game/12`, or `steam/620` for a number that Steam gave.
+        id: String,
+    },
+    /// What Steam's store knows about some of its games, with their numbers there.
+    Store {
+        games: Vec<(String, u32)>,
     },
     /// The first of these pictures that is there.
     Cover {
@@ -183,7 +190,11 @@ enum Task {
     },
     Lookup,
     Offers {
-        id: u64,
+        id: String,
+    },
+    /// Pictures of one game from Steam's store.
+    StoreItem {
+        number: u32,
     },
     Sample {
         from: &'static str,
@@ -526,6 +537,7 @@ impl App {
         self.scraper.samples = old.samples;
         self.scraper.files = old.files;
         let mut systems: BTreeMap<String, (bool, [bool; 3])> = BTreeMap::new();
+        let mut store = Vec::new();
         for index in 0..self.games.len() {
             let bare = self.cover_uri(index).is_none();
             let vague = [0, 1, 2].map(|field| self.lacks(index, Some(field)));
@@ -534,6 +546,13 @@ impl App {
             if bare {
                 self.scraper.wanted.insert(game.id.clone());
             }
+            if let Some(number) = systems::steam_number(&game.uri) {
+                // Its store has everything but the genre.
+                if bare || vague[1] || vague[2] {
+                    store.push((game.id.clone(), number));
+                }
+                continue;
+            }
             let system = systems.entry(game.system.clone()).or_default();
             system.0 |= bare;
             for (all, one) in system.1.iter_mut().zip(vague) {
@@ -541,7 +560,8 @@ impl App {
             }
         }
         self.scraper.total = self.scraper.wanted.len();
-        let mut facts = VecDeque::new();
+        let store = store.chunks(steam::BATCH).map(|games| Task::Store { games: games.to_vec() });
+        let mut facts: VecDeque<Task> = store.collect();
         // After the lists, so it only fills what they leave open.
         let mut wiki = VecDeque::new();
         for (system, (bare, vague)) in systems {
@@ -629,7 +649,36 @@ impl App {
             .collect();
         for game in rest {
             if !self.keeps(&game) && self.grids_work() {
-                self.scraper.tasks.push_front(Task::Search { game });
+                self.search_grids(game);
+            } else {
+                self.scraper.wanted.remove(&game);
+            }
+        }
+    }
+
+    /// Looks for a cover at SteamGridDB, which knows the games of Steam by their number.
+    fn search_grids(&mut self, game: String) {
+        let task = match self.steam_number_of(&game) {
+            Some(number) => Task::Grids { game, id: format!("steam/{number}") },
+            None => Task::Search { game },
+        };
+        self.scraper.tasks.push_front(task);
+    }
+
+    fn steam_number_of(&self, id: &str) -> Option<u32> {
+        let game = self.games.iter().find(|game| game.id == id)?;
+        systems::steam_number(&game.uri)
+    }
+
+    /// The store had its turn. Games without a cover there are searched at SteamGridDB.
+    fn after_store(&mut self, games: Vec<(String, u32)>) {
+        self.scraper.lists.1 += 1;
+        for (game, _) in games {
+            if !self.scraper.wanted.contains(&game) {
+                continue;
+            }
+            if self.grids_work() {
+                self.search_grids(game);
             } else {
                 self.scraper.wanted.remove(&game);
             }
@@ -707,7 +756,7 @@ impl App {
     /// The address for a task, how to read the answer, and the file for a picture.
     fn question(&mut self, task: &Task) -> Option<(String, Reading, Option<String>)> {
         let search = |title: String| format!("{GRIDS}search/autocomplete/{}", escaped(&title));
-        let covers = |id: &u64| format!("{GRIDS}grids/game/{id}{UPRIGHT}");
+        let covers = |id: &String| format!("{GRIDS}grids/{id}{UPRIGHT}");
         Some(match task {
             Task::Shelf { system, library } => list_link(system, *library)?,
             Task::Wiki { system } => {
@@ -736,6 +785,11 @@ impl App {
                 let index = self.picked_game()?;
                 list_link(&self.games[index].system, *library)?
             }
+            Task::Store { games } => {
+                let numbers: Vec<u32> = games.iter().map(|(_, number)| *number).collect();
+                (steam::store_question(&numbers), Reading::Json, None)
+            }
+            Task::StoreItem { number } => (steam::store_question(&[*number]), Reading::Json, None),
             Task::Lookup => {
                 let game = self.scraper.picker.game.clone();
                 (search(self.title_of(&game)?), Reading::Json, None)
@@ -820,6 +874,10 @@ impl App {
                 self.next_shelf(system, library + 1);
             }
             Task::Facts { .. } | Task::Wiki { .. } => self.scraper.lists.1 += 1,
+            Task::Store { games } => {
+                self.scraper.unsure.extend(games.iter().map(|(game, _)| game.clone()));
+                self.after_store(games.clone());
+            }
             Task::Cover { game, urls } => {
                 let mut urls = urls.clone();
                 // Those from SteamGridDB come last, so a game is never searched there twice.
@@ -831,7 +889,7 @@ impl App {
                 if !urls.is_empty() {
                     self.scraper.tasks.push_front(Task::Cover { game, urls });
                 } else if !self.keeps(&game) && public && self.grids_work() {
-                    self.scraper.tasks.push_front(Task::Search { game });
+                    self.search_grids(game);
                 }
             }
             Task::Search { game } | Task::Grids { game, .. } => {
@@ -900,11 +958,44 @@ impl App {
                     }
                 }
             }
+            (Task::Store { games }, Answer::Json(found)) => {
+                let mut items = steam::store_items(&found);
+                for (game, number) in &games {
+                    let Some(item) = items.iter_mut().find(|item| item.number == *number) else {
+                        continue;
+                    };
+                    let Some(index) = self.games.iter().position(|own| own.id == *game) else {
+                        continue;
+                    };
+                    let facts = [None, item.developer.take(), item.year.take()];
+                    for (field, value) in facts.into_iter().enumerate() {
+                        let Some(value) = value.filter(|_| self.lacks(index, Some(field))) else {
+                            continue;
+                        };
+                        let find = self.finds.entry(game.clone()).or_default();
+                        *[&mut find.genre, &mut find.developer, &mut find.year][field] =
+                            Some(value);
+                        self.scraper.facts.insert(game.clone());
+                    }
+                    let urls = std::mem::take(&mut item.covers);
+                    if !urls.is_empty() && self.scraper.wanted.remove(game) {
+                        self.scraper.tasks.push_front(Task::Cover { game: game.clone(), urls });
+                    }
+                }
+                self.after_store(games);
+            }
+            (Task::StoreItem { .. }, Answer::Json(found)) => {
+                for item in steam::store_items(&found) {
+                    for url in item.covers.into_iter().take(1).chain(item.wide) {
+                        self.offer("Steam", url.clone(), url);
+                    }
+                }
+            }
             (Task::Search { game }, Answer::Json(found)) => {
                 self.scraper.wanted.remove(&game);
                 let title = self.title_of(&game).unwrap_or_default();
                 if let Some(id) = best_match(&found, &title) {
-                    self.scraper.tasks.push_front(Task::Grids { game, id });
+                    self.scraper.tasks.push_front(Task::Grids { game, id: format!("game/{id}") });
                 }
             }
             (Task::Grids { game, .. }, Answer::Json(found)) => {
@@ -949,7 +1040,7 @@ impl App {
             (Task::Lookup, Answer::Json(found)) => {
                 let title = self.title_of(&self.scraper.picker.game).unwrap_or_default();
                 if let Some(id) = best_match(&found, &title) {
-                    self.scraper.tasks.push_front(Task::Offers { id });
+                    self.scraper.tasks.push_front(Task::Offers { id: format!("game/{id}") });
                 }
             }
             (Task::Offers { .. }, Answer::Json(found)) => {
@@ -1011,8 +1102,13 @@ impl App {
         self.scraper.refused = false;
         let game = &self.games[index];
         self.scraper.picker.game.clone_from(&game.id);
+        let number = systems::steam_number(&game.uri);
+        self.scraper.tasks.extend(number.map(|number| Task::StoreItem { number }));
         if self.grid_key.is_some() {
-            self.scraper.tasks.push_back(Task::Lookup);
+            self.scraper.tasks.push_back(match number {
+                Some(number) => Task::Offers { id: format!("steam/{number}") },
+                None => Task::Lookup,
+            });
         }
         for library in 0..libraries(&game.system).len() {
             self.scraper.tasks.push_back(Task::Shelves { library });

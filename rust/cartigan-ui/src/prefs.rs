@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::avatar::{self, Look};
 use crate::diary::Diary;
+use crate::fit::Fit;
 use crate::music::TRACKS;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
@@ -312,6 +313,12 @@ pub struct Prefs {
     /// Light of the lower screen in percent, on top of Android's.
     #[serde(deserialize_with = "lenient")]
     pub lower_light: u8,
+    /// A correction for the player's headphones, from a file.
+    pub fit: Option<Fit>,
+    /// Apps that stood below a running game, the latest last.
+    pub beside: Vec<String>,
+    /// The games that the player owns on Steam stand among the others.
+    pub steam_library: bool,
     /// What each game took from the battery.
     #[serde(deserialize_with = "lenient")]
     pub drain: BTreeMap<String, Drain>,
@@ -395,6 +402,9 @@ impl Default for Prefs {
             letters: Letters::default(),
             tones: [Tone::default(); 2],
             lower_light: 100,
+            fit: None,
+            beside: Vec::new(),
+            steam_library: true,
             drain: BTreeMap::new(),
             banners: true,
             music_volume: 65,
@@ -427,6 +437,7 @@ impl Prefs {
         prefs.columns = prefs.columns.clamp(3, 6);
         prefs.recent.truncate(30);
         prefs.tones = prefs.tones.map(Tone::sane);
+        prefs.fit.take_if(|fit| !fit.is_sane());
         if !(20..=100).contains(&prefs.lower_light) {
             prefs.lower_light = 100;
         }

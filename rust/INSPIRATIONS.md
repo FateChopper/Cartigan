@@ -79,7 +79,7 @@ Ideas only. Tandem, slot., Boxshelf and SleepManager are GPL, and Thor Wayfinder
 | Wii, Switch | A profile picture on the home screen | In, with nine poses |
 | Thor Wayfinder | Quick panel with performance, fan, refresh rate and stick lights | Next, after a device report from the Thor |
 | Thor Wayfinder | Volume and brightness per screen, keyboard and trackpad below | Part: brightness, and a darker lower screen |
-| Thor Wayfinder | Speaker and headphone equalizer with AutoEQ files | In, without AutoEQ files |
+| Thor Wayfinder | Speaker and headphone equalizer with AutoEQ files | In |
 | Thor Wayfinder | Charging stops at 80 percent, lid guard | Next |
 | SleepManager | Wi-Fi, Bluetooth and battery saver change in sleep and come back only if they were changed | Next |
 | JamesDSP | Bass, room and convolution for all sound. Needs root or Shizuku, so Android's own effects come first | Next |

@@ -205,3 +205,16 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: 160 tests, 58 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: after the update over 0.9.0, Android runs the equalizer on its main output and brings it back when Cartigan restarts. Brightness and the time until sleep change for real, and the report saves.
 - Not tried: a Thor, so neither how the equalizer sounds, nor whether the brightness moves one or both screens, nor the numbers for watts and time left.
+
+## 2026-12-25, build 0.11.0: friends, Steam and more of the console
+
+- Steam: with a profile and a key of their own, the player sees friends and what they play, and their library as a folder of its own with the time played. Covers come from Steam's store without an account. GameNative or GameHub Lite runs the games. The key is in a file that never leaves the device, and goes to Steam only.
+- During a game, App in the lower screen's keys opens any app below it, such as Discord or a guide. The AYN button covers it again.
+- Headphones in the equalizer reads a file from AutoEq or Equalizer APO. It lies under the player's own bands.
+- Widgets has a page on the lower screen. Android draws them, so Cartigan never sees what is in them.
+- Sentinel review: 11 findings. All changed. The worst: hiding the Steam library or removing the account ejected a Steam game that was inserted.
+- Checked: 174 tests, 60 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: the update over 0.10.0 keeps the library. A real clock widget was added after Android's question, runs, opens its app on the lower screen, and Cartigan comes back over it.
+- With a stand-in for a game, an app opened below it. Found there and changed: Android ignores Home while the lower screen has the focus, so a tap on the upper screen leads back, and the page says so. A widget stayed empty after that.
+- Steam's real store answered for 6 of 6 games, with covers of 600 by 900, and refused a wrong key as expected.
+- Not tried: a Thor, a real Steam account, GameNative, GameHub Lite, and how a headphone file sounds.

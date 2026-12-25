@@ -138,7 +138,7 @@ impl App {
     /// Whether the text has to be exact, like the name of an account.
     pub(crate) fn exact(&self) -> bool {
         self.panel == Panel::Name
-            && matches!(self.naming, Naming::Color | Naming::User | Naming::Key | Naming::GridKey)
+            && !matches!(self.naming, Naming::Shelf | Naming::Folder | Naming::Nickname)
     }
 
     /// The five rows of keys that are showing.

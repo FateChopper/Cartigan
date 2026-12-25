@@ -9,6 +9,9 @@ pub struct Game {
     pub system: String,
     pub uri: String,
     pub path: String,
+    /// The document that names the game, if `uri` is something else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     #[serde(default)]
     pub added_at: i64,
     /// Cover image found next to the game or in an imported media folder.
@@ -40,6 +43,13 @@ pub struct Game {
     pub offline_catalog: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offline_bytes: Option<u64>,
+}
+
+impl Game {
+    /// The document that the scan found.
+    pub fn document(&self) -> &str {
+        self.file.as_deref().unwrap_or(&self.uri)
+    }
 }
 
 /// Size of a value in the saved index.

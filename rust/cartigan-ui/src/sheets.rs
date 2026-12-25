@@ -15,7 +15,7 @@ use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, Theme};
 use crate::tween::{mix, phase};
-use crate::{diary, finds, mixer, notices, tones, tray};
+use crate::{diary, finds, mixer, notices, tones, tray, widgets};
 use crate::{home, hub};
 
 use Align::{Center, Left, Right};
@@ -111,6 +111,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Passport => passport(app, p, &desk, origin, &spots),
         Panel::Music => music(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
+        Panel::Widgets => widgets::draw(app, p, &desk, origin, &spots),
         Panel::Tray => tray::draw(app, p, &desk, origin, &spots, now),
         Panel::Mixer => mixer::draw(app, p, &desk, origin, &spots, now),
         Panel::Equalizer => tones::draw(app, p, &desk, origin, &spots, now),

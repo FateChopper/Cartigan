@@ -8,9 +8,11 @@ pub mod art;
 pub mod audio;
 pub mod avatar;
 pub mod ayn;
+mod beside;
 mod diary;
 mod draw;
 pub mod finds;
+pub mod fit;
 pub mod geometry;
 mod guide;
 mod home;
@@ -36,6 +38,7 @@ pub mod skin;
 #[allow(dead_code, clippy::approx_constant)]
 mod skin_data;
 mod stage;
+pub mod steam;
 pub mod text;
 pub mod theme;
 pub mod tones;
@@ -44,6 +47,7 @@ pub mod trophies;
 pub mod tween;
 pub mod typing;
 pub mod wave;
+pub mod widgets;
 
 pub use app::{App, AppEntry, Button, Effect, Screen, Touch};
 pub use paint::Painter;

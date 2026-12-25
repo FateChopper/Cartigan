@@ -83,6 +83,7 @@
   status();
   app.play_history();
   app.samples(now());
+  if (params.has('steam')) app.steam(now());
   if (params.has('guide')) app.welcome(now());
   if (!test) setInterval(status, 20000);
 
