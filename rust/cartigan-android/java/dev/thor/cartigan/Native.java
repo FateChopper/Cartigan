@@ -58,6 +58,10 @@ final class Native {
     static native void musicLost(double now);
     static native boolean saveAccount();
     static native void answered(int round, int part, int status, String body, double now);
+    /** An answer for the search for covers and facts. `reading` says how to understand it. */
+    static native void fetched(int id, int reading, int status, String body, double now);
+    static native boolean saveFinds();
+    static native boolean saveGridKey();
     static native void paste(String text, double now);
     static native String path(String document);
     static native String nextPicture();

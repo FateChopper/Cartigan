@@ -70,8 +70,9 @@ pub fn games(count: usize) -> Vec<Game> {
                 path: format!("{title}.rom"),
                 title,
                 system: SYSTEMS[i % systems].into(),
-                genre: Some(GENRES[i % 5].into()),
-                developer: Some("Demo Works".into()),
+                // Some have no facts, so that the search has something to do.
+                genre: (i % 4 != 1).then(|| GENRES[i % 5].into()),
+                developer: (i % 4 != 1).then(|| "Demo Works".into()),
                 release_date: Some(format!("{}0412T000000", 1990 + i % 18)),
                 time_to_beat_minutes: (i % 3 != 0).then_some(240 + i as u64 * 17),
                 description: Some(

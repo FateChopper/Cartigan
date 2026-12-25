@@ -11,6 +11,7 @@ use cartigan_gl::Renderer;
 use cartigan_ui::app::{Access, Any, LibraryState, Status, System, View};
 use cartigan_ui::art::{Image, Request, Source, printed};
 use cartigan_ui::audio::numbered;
+use cartigan_ui::finds::{Answer, Reading};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
@@ -107,6 +108,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.status.minute = u32::try_from(minute).unwrap_or(0);
             app.booted(boot.into());
             app.account = files.account();
+            app.grid_key = files.grid_key();
+            app.set_finds(files.finds(), |file| files.has_art(file));
+            app.art_root = files.art_root();
+            files.sweep_art(|file| app.uses_art(file));
             if let Some(games) = files.games() {
                 app.set_games(games, now);
                 app.welcome(now);
@@ -564,6 +569,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Ask { round, part, url } => {
                 json!({"do": "ask", "round": round, "part": part, "url": url.0})
             }
+            Effect::Fetch { id, url, key, reading, file } => json!({
+                "do": "fetch", "id": id, "url": url, "key": key.map_or(String::new(), |key| key.0),
+                "reading": reading.number(), "file": file.unwrap_or_default(),
+            }),
+            Effect::SaveFinds => json!({"do": "finds"}),
+            Effect::SaveGridKey => json!({"do": "gridkey"}),
+            Effect::DropArt(files) => {
+                core.files.drop_art(&files);
+                json!({"do": ""})
+            }
             Effect::Paste => json!({"do": "paste"}),
             Effect::OpenManual(uri) => json!({"do": "manual", "uri": uri}),
         })
@@ -695,6 +710,48 @@ extern "system" fn Java_dev_thor_cartigan_Native_answered(
         let Some(core) = CORE.get() else { return };
         let status = u16::try_from(status).unwrap_or(0);
         lock(&core.app).answered(round as u32, part.max(0) as usize, status, &body, now);
+    })
+}
+
+/// An answer for the search for covers and facts.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_fetched(
+    mut env: JNIEnv,
+    _: JClass,
+    id: jint,
+    reading: jint,
+    status: jint,
+    body: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let body = text(&mut env, &body);
+        let reading = Reading::numbered(usize::try_from(reading).unwrap_or(0));
+        // A long list takes a while, and the screens go on meanwhile.
+        let status = u16::try_from(status).unwrap_or(0);
+        // The search has to hear back in any case, or it would wait forever.
+        let answer = guard(Answer::Failed(500), || reading.read(status, &body));
+        let Some(core) = CORE.get() else { return };
+        lock(&core.app).fetched(id as u32, answer, now);
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveFinds(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let finds = lock(&core.app).finds.clone();
+        core.files.save_finds(&finds).is_ok().into()
+    })
+}
+
+/// Keeps the key for SteamGridDB in a file of its own, or removes that file.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveGridKey(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let key = lock(&core.app).grid_key.clone();
+        core.files.save_grid_key(key.as_ref()).is_ok().into()
     })
 }
 

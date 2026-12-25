@@ -33,7 +33,7 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 - Never lose an inserted game. It leaves the console only when the player ejects it, swaps it with a second press, or the game closes itself.
 - Publishing a release or changing GitHub Pages needs Costis's yes.
 - Costis wants Steam, SteamGridDB and Discord too, and as many permissions as a console needs. Ask for each one where it is used and say what it is for. Say plainly what needs root, Shizuku or another app.
-- Go online only for a RetroAchievements account that the player entered, and only to retroachievements.org. The account never reaches a log, a backup or Git. (Our choice, not yet confirmed by Costis.)
+- Go online only when the player starts a search for covers and facts, or for a RetroAchievements account that they entered, and only to the servers that `Web.java` lists. Never ask anything while a game runs. Prefer free sources without an account. Accounts and keys never reach a log, a backup or Git. (Our choice, not yet confirmed by Costis.)
 - What notifications say is never saved, logged or sent.
 - Take ideas from other frontends, never their code or artwork.
 - The player's character is a 3D one in the spirit of the Wii, as Costis asked. Its shapes are our own, made in `avatar.rs`.

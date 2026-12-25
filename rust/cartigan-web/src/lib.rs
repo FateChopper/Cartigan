@@ -7,6 +7,7 @@ use cartigan_gl::Renderer;
 use cartigan_ui::app::{LibraryState, Status, View};
 use cartigan_ui::art::{Image, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
+use cartigan_ui::finds::Reading;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
@@ -32,6 +33,8 @@ pub struct Preview {
     log: Vec<String>,
     player: Player,
     sounds: Vec<f32>,
+    /// Made-up answers, and when they arrive.
+    later: Vec<(f64, u32, Reading)>,
 }
 
 fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
@@ -59,8 +62,10 @@ impl Preview {
     ) -> Result<Self, JsValue> {
         let fonts = Fonts::new(None);
         let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
-        let app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
-        Ok(Self { app, sides, log: Vec::new(), player: Player::default(), sounds: Vec::new() })
+        let mut app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
+        app.art_root = "art/".into();
+        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
+        Ok(Self { app, sides, log, player: Player::default(), sounds, later })
     }
 
     /// Fills the library with made-up games.
@@ -239,22 +244,39 @@ impl Preview {
                 if let Effect::Ask { round, part, .. } = effect {
                     self.app.answered(round, part, 200, library::ANSWERS[part], now);
                 }
+                if let Effect::Fetch { id, reading, .. } = &effect {
+                    // Nothing goes online here. The answers are made up and take their time.
+                    self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
+                }
                 if matches!(effect, Effect::OpenManual(_)) {
                     self.app.manual_opened(12, now);
                 }
                 self.log.push(format!("{effect:?}"));
             }
         }
+        let (due, later) = std::mem::take(&mut self.later).into_iter().partition(|l| now >= l.0);
+        self.later = later;
+        let due: Vec<(f64, u32, Reading)> = due;
+        for (_, id, reading) in due {
+            let answer = reading.read(200, &self.made_up(reading));
+            self.app.fetched(id, answer, now);
+        }
         while let Some(request) = self.app.art.next_request() {
             let source = request.fallback.as_ref().unwrap_or(&request.source);
-            let image = match source {
-                Source::Page(_, page) => page_image(&self.app.fonts, *page),
-                // There are no real icons here, so each app gets a made-up one.
-                Source::App(name) => {
-                    let name = name.rsplit('.').next().unwrap_or(name);
-                    label(&self.app.fonts, name, "", false, 192, 192)
+            let image = match (&request.source, source) {
+                // A cover that was found looks different from a printed one.
+                (Source::Uri(uri), Source::Label { title, system, .. })
+                    if uri.starts_with("art/") =>
+                {
+                    let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
+                    label(&self.app.fonts, &format!("{title} "), system, false, w, h)
                 }
-                source => printed(&self.app.fonts, source, request.max),
+                (Source::Uri(uri), _) if uri.contains("try-") => {
+                    let place = uri.len() + uri.bytes().map(usize::from).sum::<usize>() % 7;
+                    let title = format!("{}{}", self.app.game_name(), " ".repeat(place));
+                    label(&self.app.fonts, &title, "", false, request.max.0, request.max.1)
+                }
+                _ => self.stand_in(source, request.max),
             };
             self.app.art.put(request.key, image);
             self.app.touch_state();
@@ -274,6 +296,38 @@ impl Preview {
             drawn += 1;
         }
         Ok(drawn)
+    }
+
+    fn stand_in(&self, source: &Source, max: (u32, u32)) -> Option<Image> {
+        match source {
+            Source::Page(_, page) => page_image(&self.app.fonts, *page),
+            // There are no real icons here, so each app gets a made-up one.
+            Source::App(name) => {
+                let name = name.rsplit('.').next().unwrap_or(name);
+                label(&self.app.fonts, name, "", false, 192, 192)
+            }
+            source => printed(&self.app.fonts, source, max),
+        }
+    }
+
+    /// What a server could say. Most games are on the list, but not all.
+    fn made_up(&self, reading: Reading) -> String {
+        let games = self.app.games().iter().enumerate().filter(|(index, _)| index % 9 != 4);
+        let titles = games.map(|(_, game)| &game.title);
+        match reading {
+            Reading::Pictures | Reading::Facts => titles
+                .map(|title| {
+                    format!(
+                        "game (\nname \"{title} (USA)\"\ngenre \"Adventure\"\n\
+                         developer \"Tidewater\"\nreleaseyear 2004\n)\n"
+                    )
+                })
+                .collect(),
+            Reading::Ids => {
+                titles.enumerate().map(|(at, title)| format!("A{at:04} = {title}\n")).collect()
+            }
+            _ => "{}".into(),
+        }
     }
 
     /// The next pairs of left and right samples of the music.

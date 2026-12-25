@@ -138,3 +138,15 @@ Costis found the backgrounds too busy, the 3D parts too boxy and the 3DS, Wii U 
 - Checked: 108 tests, 48 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: updates over an earlier build, keeps the library, shows all in one, the menu and the settings on both screens, and a held volume key goes from 15 to 10.
 - Not tried: a Thor. The AYN button, the speed and the look of the real screens are unknown. 3DS, Wii U and Cocoon were compared from notes, not from pictures.
+
+## 2026-12-25, build 0.7.0: covers and facts from free sources
+
+Costis asked for scraping, then for free scrapers without an account that are fast and cover a lot. They allowed query.wikidata.org, www.gametdb.com and art.gametdb.com for tests.
+
+- Sources: libretro's lists and pictures on GitHub, xlenore's PS1 and PS2 covers, GameTDB for Switch and Wii U, Wikidata for genre, maker and year. SteamGridDB with the player's own key. The old libretro picture server answers 404 for everything, so it isn't used.
+- Matching happens on the device. Six questions at once, two at most for Wikidata.
+- Arcade files get their real title. Square and wide boxes show whole.
+- Sentinel review: 12 findings, all changed but one that the title check already prevented. The worst: a cover picked twice, with a restart in between, deleted itself. New tests cover it, a rebuilt window, other apps in front, and a refused key.
+- Checked: 123 tests, 50 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13, real servers: 17 of 17 real titles got a cover, a maker and a year, and 16 got a genre. The files were empty stand-ins with real names. Sampled apart from the app, about nine in ten US and European releases had a picture for GBA, PS1, PS2, GameCube, 3DS and SNES.
+- Not tried: a Thor, a real SteamGridDB key, and a library of thousands of games.

@@ -1,6 +1,6 @@
 //! Pictures: requests, a bounded store, and printed labels for games without a cover.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ab_glyph::{Font, PxScale, point};
@@ -71,6 +71,8 @@ const MAX_LARGE: usize = 8;
 pub struct ArtStore {
     images: HashMap<String, (u64, Option<Arc<Image>>)>,
     waiting: HashMap<String, u64>,
+    /// Pictures that were being read when their game got a new one. What comes is the old one.
+    stale: HashSet<String>,
     queue: Vec<Request>,
     clock: u64,
 }
@@ -110,6 +112,9 @@ impl ArtStore {
 
     /// Stores a result. `None` records a failure, so it isn't retried on every frame.
     pub fn put(&mut self, key: String, image: Option<Image>) {
+        if self.stale.remove(&key) {
+            return;
+        }
         self.waiting.remove(&key);
         self.clock += 1;
         self.images.insert(key, (self.clock, image.map(Arc::new)));
@@ -137,6 +142,18 @@ impl ArtStore {
     /// Forgets every manual page but this one. A page takes as much memory as 50 small covers.
     pub fn keep_page(&mut self, page: Option<&str>) {
         self.images.retain(|key, _| !key.starts_with("large:page:") || Some(key.as_str()) == page);
+    }
+
+    /// Forgets the pictures of one game, because it has a new cover.
+    pub fn forget(&mut self, game: &str) {
+        let of_game = |key: &str| key.strip_suffix(game).is_some_and(|rest| rest.ends_with(':'));
+        self.images.retain(|key, _| !of_game(key));
+        let queue = &self.queue;
+        let read =
+            |key: &&String| of_game(key) && !queue.iter().any(|request| request.key == **key);
+        self.stale.extend(self.waiting.keys().filter(read).cloned());
+        self.waiting.retain(|key, _| !of_game(key));
+        self.queue.retain(|request| !of_game(&request.key));
     }
 
     pub fn clear(&mut self) {

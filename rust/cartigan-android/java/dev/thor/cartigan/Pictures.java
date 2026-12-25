@@ -95,6 +95,32 @@ final class Pictures {
         return new Size(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
     }
 
+    /** Shrinks a downloaded picture to what the upper screen can show. Returns an HTTP status for it. */
+    static int keep(byte[] bytes, java.io.File file) {
+        Bitmap picture;
+        try {
+            picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),
+                    (decoder, info, source) -> {
+                        Size size = fit(info.getSize().getWidth(), info.getSize().getHeight(), 704, 1024);
+                        decoder.setTargetSize(size.getWidth(), size.getHeight());
+                        decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    });
+        } catch (IOException | RuntimeException unreadable) {
+            return 415;
+        }
+        java.io.File part = new java.io.File(file.getPath() + ".part");
+        boolean written = false;
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
+            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, out);
+        } catch (IOException full) {
+            // Below.
+        }
+        picture.recycle();
+        if (written && part.renameTo(file)) return 200;
+        part.delete();
+        return 507;
+    }
+
     private Bitmap image(Uri uri, int width, int height) throws IOException {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.getContentResolver(), uri),
                 (decoder, info, source) -> {

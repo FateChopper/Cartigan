@@ -1,15 +1,18 @@
 //! Drives the whole interface the way a player does, without a screen.
 
+use std::collections::VecDeque;
+
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Any, LibraryState, Menu, Panel, System, Tab, View};
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
+use cartigan_ui::finds::Answer;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
-use cartigan_ui::trophies::Account;
+use cartigan_ui::trophies::{Account, Secret};
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 
 const SYSTEMS: [&str; 6] = ["SNES", "PS1", "3DS", "GBA", "Switch", "NES"];
@@ -1508,4 +1511,323 @@ fn what_the_screen_shows_is_what_opens() {
 
 fn app_with_games() -> App {
     app(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20)
+}
+
+/// Answers every question of a search until it ends. Returns the addresses.
+fn answer_all(app: &mut App, reply: impl Fn(&str) -> (u16, String)) -> Vec<String> {
+    let mut asked = Vec::new();
+    let mut open = VecDeque::new();
+    for step in 0..500 {
+        let effects = app.take_effects();
+        open.extend(effects.into_iter().filter_map(|effect| match effect {
+            Effect::Fetch { id, url, key, reading, .. } => {
+                // The key goes to SteamGridDB and nowhere else.
+                assert_eq!(key.is_some(), url.starts_with("https://www.steamgriddb.com/api/v2/"));
+                Some((id, url, reading))
+            }
+            _ => None,
+        }));
+        assert!(open.len() <= 6, "too many at once");
+        let Some((id, url, reading)) = open.pop_front() else { break };
+        let (status, body) = reply(&url);
+        asked.push(url);
+        app.fetched(id, reading.read(status, &body), 2.0 + f64::from(step) * 0.1);
+    }
+    asked
+}
+
+fn open_search(app: &mut App) {
+    press(app, Button::Start, 1.0);
+    press(app, Button::R1, 1.1);
+    (0..3).for_each(|_| press(app, Button::Down, 1.2));
+    press(app, Button::A, 1.3);
+    assert_eq!(app.panel(), Panel::Finds);
+}
+
+fn two_games() -> App {
+    let mut app =
+        App::new(Prefs { ritual: Ritual::Off, guided: true, ..Prefs::default() }, Fonts::new(None));
+    let game = |system: &str, title: &str| Game {
+        id: format!("{system}/{title}"),
+        title: title.into(),
+        system: system.into(),
+        uri: format!("content://{title}"),
+        path: format!("{system}/{title} (Europe).rom"),
+        ..Game::default()
+    };
+    app.set_apps(vec![app_entry(&"com.retroarch")], 0.0);
+    app.set_games(vec![game("GBA", "Harbor Lights"), game("Switch", "Night Ferry")], 0.0);
+    app.resize(Screen::Upper, 1920.0, 1080.0);
+    app.resize(Screen::Lower, 1240.0, 1080.0);
+    app
+}
+
+fn server(url: &str) -> (u16, String) {
+    let body = if url.ends_with("/metadat/no-intro/Nintendo%20-%20Game%20Boy%20Advance.dat") {
+        "game (\nname \"Harbor Lights (Europe)\"\n)\ngame (\nname \"Harbor Lights (USA)\"\n)"
+    } else if url.contains("/genre/") {
+        "game (\ncomment \"Harbor Lights (USA)\"\ngenre \"Puzzle\"\n)"
+    } else if url.contains("autocomplete") {
+        r#"{"data": [{"id": 7, "name": "Night Ferry 2"}, {"id": 8, "name": "Night Ferry"}]}"#
+    } else if url.contains("grids/game/8") {
+        r#"{"data": [{"url": "https://evil.example/a.png"},
+            {"url": "https://cdn2.steamgriddb.com/grid/a.png", "thumb": "https://cdn2.steamgriddb.com/thumb/a.png"}]}"#
+    } else if url.contains(".png") && !url.contains("Europe") {
+        ""
+    } else {
+        return (404, String::new());
+    };
+    (200, body.into())
+}
+
+#[test]
+fn a_search_finds_covers_and_facts() {
+    let mut app = two_games();
+    app.take_effects();
+    open_search(&mut app);
+    // Nothing goes online before the player starts it.
+    assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Fetch { .. })));
+    press(&mut app, Button::A, 1.5);
+    let asked = answer_all(&mut app, server);
+    // The game's own release has no picture there, so another one steps in.
+    let boxes = "https://raw.githubusercontent.com/libretro-thumbnails/\
+        Nintendo_-_Game_Boy_Advance/master/Named_Boxarts/Harbor%20Lights";
+    let covers: Vec<&String> = asked.iter().filter(|url| url.ends_with(".png")).collect();
+    assert_eq!(
+        covers,
+        [&format!("{boxes}%20%28Europe%29.png"), &format!("{boxes}%20%28USA%29.png")]
+    );
+    assert!(!asked.iter().any(|url| url.contains("steamgriddb")), "there is no key");
+    let find = &app.finds["GBA/Harbor Lights"];
+    assert!(find.cover.is_some() && !find.chosen);
+    assert_eq!(find.genre.as_deref(), Some("Puzzle"));
+    assert!(!app.finds.contains_key("Switch/Night Ferry"));
+
+    // With a key, SteamGridDB has the rest, and only from its own servers.
+    let mut app = two_games();
+    app.grid_key = Some(Secret("mine".into()));
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let asked = answer_all(&mut app, server);
+    assert!(asked.iter().any(|url| url == "https://cdn2.steamgriddb.com/grid/a.png"));
+    assert!(!asked.iter().any(|url| url.contains("evil")));
+    assert!(app.finds["Switch/Night Ferry"].cover.is_some());
+}
+
+#[test]
+fn free_sources_cover_switch_and_facts() {
+    let wiki = r#"{"results": {"bindings": [{"name": {"value": "Night Ferry"},
+        "genre": {"value": "puzzle video game"}, "developer": {"value": "Tidewater"},
+        "year": {"value": "2019"}}]}}"#;
+    let reply = |url: &str| {
+        let body = if url.contains("switchtdb.txt") {
+            "AAACA = Night Ferry"
+        } else if url.contains("Q19610114") {
+            wiki
+        } else if url.contains("Q188642") {
+            // One busy server doesn't stop the others.
+            return (429, String::new());
+        } else if !url.ends_with("/switch/coverM/EN/AAACA.jpg") {
+            return (404, String::new());
+        } else {
+            ""
+        };
+        (200, body.to_owned())
+    };
+    let mut app = two_games();
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let asked = answer_all(&mut app, reply);
+    assert!(!asked.iter().any(|url| url.contains("steamgriddb")));
+    let find = &app.finds["Switch/Night Ferry"];
+    assert!(find.cover.is_some());
+    assert_eq!(find.genre.as_deref(), Some("Puzzle"));
+    assert_eq!(find.developer.as_deref(), Some("Tidewater"));
+    assert_eq!(find.year.as_deref(), Some("2019"));
+}
+
+#[test]
+fn arcade_games_learn_their_titles() {
+    let list = "game (\nname \"Harbor Patrol (World)\"\nyear \"1984\"\n\
+        rom ( name hpatrol.zip size 1 )\n)";
+    let mut app = two_games();
+    let file = Game {
+        id: "a".into(),
+        title: "hpatrol".into(),
+        system: "Arcade".into(),
+        path: "arcade/hpatrol.zip".into(),
+        ..Game::default()
+    };
+    app.set_games(vec![file.clone()], 0.5);
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    answer_all(&mut app, |url| match url.ends_with("MAME.dat") {
+        true => (200, list.into()),
+        false => (404, String::new()),
+    });
+    assert_eq!(app.finds["a"].title.as_deref(), Some("Harbor Patrol"));
+    assert_eq!(app.finds["a"].year.as_deref(), Some("1984"));
+    app.set_games(vec![file.clone()], 90.0);
+    assert_eq!(app.game_name(), "Harbor Patrol");
+    // A name from ES-DE comes first.
+    app.set_games(vec![Game { title: "Patrol!".into(), ..file.clone() }], 91.0);
+    assert_eq!(app.game_name(), "Patrol!");
+    // The found title also counts for the order.
+    let other = Game { id: "b".into(), title: "Harbor Zone".into(), ..Game::default() };
+    let short = Game { title: "hpatrol".into(), ..file };
+    app.set_games(vec![other, short], 92.0);
+    let order: Vec<&str> = app.games().iter().map(|game| game.id.as_str()).collect();
+    assert_eq!(order, ["a", "b"]);
+}
+
+fn dropped(effects: &[Effect], file: &str) -> bool {
+    effects.iter().any(|e| matches!(e, Effect::DropArt(files) if files.iter().any(|f| f == file)))
+}
+
+fn pick_cover(app: &mut App) {
+    press(app, Button::A, 0.9);
+    press(app, Button::Y, 1.0);
+    (0..3).for_each(|_| press(app, Button::Down, 1.1));
+    press(app, Button::A, 1.2);
+    answer_all(app, server);
+    press(app, Button::A, 80.0);
+}
+
+#[test]
+fn a_new_cover_after_a_restart_stays() {
+    let mut app = two_games();
+    pick_cover(&mut app);
+    answer_all(&mut app, server);
+    let first = app.finds["GBA/Harbor Lights"].cover.clone().unwrap();
+    // The same steps in a new process lead to another file, and only the old one goes.
+    let mut next = two_games();
+    next.set_finds(app.finds.clone(), |_| true);
+    pick_cover(&mut next);
+    let Some(Effect::Fetch { id, .. }) =
+        next.take_effects().into_iter().find(|e| matches!(e, Effect::Fetch { .. }))
+    else {
+        panic!("nothing asked");
+    };
+    next.fetched(id, Answer::Saved, 81.0);
+    let second = next.finds["GBA/Harbor Lights"].cover.clone().unwrap();
+    assert_ne!(first, second);
+    let effects = next.take_effects();
+    assert!(dropped(&effects, &first) && !dropped(&effects, &second));
+    // A file that went missing doesn't count as a cover.
+    next.set_finds(app.finds.clone(), |_| false);
+    assert_eq!(next.finds["GBA/Harbor Lights"].cover, None);
+}
+
+#[test]
+fn a_search_survives_a_new_window_and_waits_behind_other_apps() {
+    let mut app = two_games();
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let fetches = |app: &mut App| {
+        let effects = app.take_effects().into_iter();
+        let ask = |e| if let Effect::Fetch { id, url, .. } = e { Some((id, url)) } else { None };
+        effects.filter_map(ask).collect::<Vec<_>>()
+    };
+    let lost = fetches(&mut app);
+    assert!(!lost.is_empty());
+    // Another app is in front, so an answer leads to no new question.
+    app.behind();
+    app.fetched(lost[0].0, Answer::Failed(404), 2.0);
+    app.tick(3.0);
+    assert!(fetches(&mut app).is_empty());
+    // The window that would have carried the others is gone. They are asked once more.
+    app.rebuilt(4.0);
+    app.tick(4.1);
+    let again = fetches(&mut app);
+    assert!(lost[1..].iter().all(|(_, url)| again.iter().any(|(_, new)| new == url)));
+    // A picture that nobody waits for any more doesn't stay on the device.
+    let mut app = two_games();
+    pick_cover(&mut app);
+    let effects = app.take_effects();
+    let Some(Effect::Fetch { id, file: Some(file), .. }) =
+        effects.into_iter().find(|e| matches!(e, Effect::Fetch { file: Some(_), .. }))
+    else {
+        panic!("nothing asked");
+    };
+    press(&mut app, Button::B, 81.0);
+    app.fetched(id, Answer::Saved, 82.0);
+    assert!(dropped(&app.take_effects(), &file));
+    assert!(app.finds.is_empty());
+}
+
+#[test]
+fn a_refused_key_leaves_the_free_sources_alone() {
+    let mut app = two_games();
+    app.grid_key = Some(Secret("old".into()));
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    answer_all(&mut app, |url| match url.contains("www.steamgriddb.com") {
+        true => (401, String::new()),
+        false => server(url),
+    });
+    assert!(app.finds["GBA/Harbor Lights"].cover.is_some());
+}
+
+#[test]
+fn a_search_gives_up_and_waits() {
+    // Without a connection it stops soon.
+    let mut app = two_games();
+    app.grid_key = Some(Secret("mine".into()));
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    assert!(answer_all(&mut app, |_| (0, String::new())).len() <= 8);
+    // A second press stops it, and a late answer changes nothing.
+    press(&mut app, Button::A, 100.0);
+    let late: Vec<_> = app.take_effects();
+    press(&mut app, Button::A, 101.0);
+    for effect in late {
+        if let Effect::Fetch { id, url, reading, .. } = effect {
+            let (status, body) = server(&url);
+            app.fetched(id, reading.read(status, &body), 102.0);
+        }
+    }
+    assert!(app.finds.is_empty());
+    // Nothing is asked while a game runs, and it goes on after that.
+    press(&mut app, Button::A, 103.0);
+    let waiting = app.take_effects();
+    press(&mut app, Button::B, 104.0);
+    press(&mut app, Button::B, 104.1);
+    press(&mut app, Button::A, 104.5);
+    press(&mut app, Button::A, 105.0);
+    launches(&mut app, 105.0);
+    assert_eq!(app.view(), View::Playing);
+    app.take_effects();
+    for effect in waiting {
+        if let Effect::Fetch { id, url, reading, .. } = effect {
+            let (status, body) = server(&url);
+            app.fetched(id, reading.read(status, &body), 106.0);
+        }
+    }
+    app.tick(107.0);
+    assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Fetch { .. })));
+    app.returned(108.0);
+    app.tick(108.1);
+    assert!(app.take_effects().iter().any(|e| matches!(e, Effect::Fetch { .. })));
+}
+
+#[test]
+fn one_game_gets_the_cover_that_the_player_picks() {
+    let mut app = two_games();
+    press(&mut app, Button::A, 0.9);
+    press(&mut app, Button::Y, 1.0);
+    (0..3).for_each(|_| press(&mut app, Button::Down, 1.1));
+    press(&mut app, Button::A, 1.2);
+    assert_eq!(app.panel(), Panel::Picker);
+    answer_all(&mut app, server);
+    press(&mut app, Button::A, 80.0);
+    answer_all(&mut app, server);
+    assert_eq!(app.panel(), Panel::Closed);
+    let find = &app.finds["GBA/Harbor Lights"];
+    assert!(find.chosen && find.cover.is_some());
+    // And back again.
+    press(&mut app, Button::A, 90.0);
+    answer_all(&mut app, |_| (404, String::new()));
+    press(&mut app, Button::Down, 91.0);
+    press(&mut app, Button::A, 92.0);
+    assert_eq!(app.finds["GBA/Harbor Lights"].cover, None);
 }

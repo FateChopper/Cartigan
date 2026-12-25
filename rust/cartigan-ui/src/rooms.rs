@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{diary, guide, hub, mixer, notices};
+use crate::{diary, finds, guide, hub, mixer, notices};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -74,6 +74,12 @@ pub enum Spot {
     /// A pose for it, and what is behind.
     Stance(usize),
     Backdrop(usize),
+    // Covers and facts from the internet.
+    /// Starts or stops the search.
+    Scrape,
+    GridKey,
+    Offer(usize),
+    OwnCover,
     // The folder studio.
     Swatch(usize),
     Custom,
@@ -153,6 +159,8 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Hub
             | Panel::Guide
             | Panel::Notices
+            | Panel::Finds
+            | Panel::Picker
     )
 }
 
@@ -317,6 +325,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Hub => all = hub::spots(app, at),
         Panel::Guide => all = guide::spots(app, at),
         Panel::Notices => all = notices::spots(app, at),
+        Panel::Finds | Panel::Picker => all = finds::spots(app, at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
             let rows =
@@ -494,6 +503,10 @@ impl App {
             Spot::Allow | Spot::Banners | Spot::ClearAll | Spot::Notice(_) | Spot::Dismiss(_) => {
                 return self.use_notice(spot, now);
             }
+            Spot::Scrape => return self.toggle_search(now),
+            Spot::GridKey => return self.ask_grid_key(now),
+            Spot::Offer(place) => return self.use_offer(place, now),
+            Spot::OwnCover => return self.use_own_cover(now),
             Spot::Room(room) => {
                 // What opens next leads back to the games.
                 self.close_panel(now);
@@ -692,7 +705,7 @@ impl App {
         self.animate(now, 0.3);
     }
 
-    fn leave_room(&mut self, now: f64) {
+    pub(crate) fn leave_room(&mut self, now: f64) {
         self.sound(Sound::Back);
         if self.panel == Panel::Covers {
             self.panel = Panel::Studio;

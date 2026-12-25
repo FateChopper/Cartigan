@@ -66,6 +66,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private final ExecutorService checks = Executors.newSingleThreadExecutor();
     /** On its own too, because a server can take its time. */
     private final ExecutorService web = Executors.newSingleThreadExecutor();
+    /** As many as Rust asks at the same time. */
+    private final ExecutorService fetches = Executors.newFixedThreadPool(6);
     private Folders folders;
     private Launcher launcher;
     private Pictures pictures;
@@ -120,12 +122,16 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         closed = true;
         // Whatever was waiting belongs to the next window, but nothing the player changed gets lost.
         work.execute(Native::save);
+        work.execute(Native::saveFinds);
+        work.execute(Native::saveGridKey);
         work.shutdown();
         checks.shutdown();
         pictures.close();
         sounds.close();
         music.close();
         web.shutdownNow();
+        // Rust waits for the answers that are on their way.
+        fetches.shutdown();
         super.onDestroy();
     }
 
@@ -382,8 +388,19 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 settled();
             });
             case "ask" -> web.execute(() -> {
-                Web.Answer answer = Web.get(effect.optString("url"));
-                Native.answered(effect.optInt("round"), effect.optInt("part"), answer.status(), answer.body(), Native.now());
+                Web.Answer answer = Web.get(effect.optString("url"), "");
+                Native.answered(effect.optInt("round"), effect.optInt("part"), answer.status(), answer.text(), Native.now());
+                settled();
+            });
+            case "fetch" -> fetches.execute(() -> fetch(effect));
+            case "finds" -> work.execute(() -> {
+                if (Native.saveFinds()) return;
+                Native.say("The covers couldn't be saved. Free up some storage.", Native.now());
+                settled();
+            });
+            case "gridkey" -> work.execute(() -> {
+                if (Native.saveGridKey()) return;
+                Native.say("The key couldn't be saved. Free up some storage.", Native.now());
                 settled();
             });
             case "paste" -> paste();
@@ -393,6 +410,28 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             });
             default -> { }
         }
+    }
+
+    /** Gets a list or a picture for the search. A picture goes into the art folder right here. */
+    private void fetch(JSONObject effect) {
+        String url = effect.optString("url"), key = effect.optString("key");
+        String file = effect.optString("file"), body = "";
+        int status;
+        try {
+            Web.Answer answer = file.isEmpty() ? Web.get(url, key) : Web.picture(url, key);
+            status = answer.status();
+            if (status == 200 && !file.isEmpty()) {
+                status = Pictures.keep(answer.body(), new java.io.File(new java.io.File(getFilesDir(), "art"), file));
+            } else if (status == 200) {
+                body = answer.text();
+            }
+        } catch (OutOfMemoryError tooBig) {
+            // The search goes on with the next one, and never waits for an answer that can't come.
+            status = 413;
+            body = "";
+        }
+        Native.fetched(effect.optInt("id"), effect.optInt("reading"), status, body, Native.now());
+        settled();
     }
 
     private static Uri packageUri(JSONObject effect) throws JSONException {

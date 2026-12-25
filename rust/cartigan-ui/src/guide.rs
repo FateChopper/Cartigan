@@ -261,6 +261,12 @@ impl App {
                 "Covers, titles and manuals that ES-DE already found come from here. Cartigan \
                  never changes them.",
             ),
+            Row::Scrape => (
+                &data::LINE_IMAGE,
+                PINK,
+                "Finds covers, genres, makers and years for games that have none. You start it, and it \
+                 never touches your own files.",
+            ),
             Row::Rescan => (
                 &data::LINE_SEARCH,
                 GREEN,
@@ -369,7 +375,7 @@ impl App {
     pub(crate) fn has_card(&self) -> bool {
         match self.panel {
             Panel::Menu(Menu::Folders) => false,
-            Panel::Menu(_) | Panel::Mixer | Panel::Guide | Panel::Hub => true,
+            Panel::Menu(_) | Panel::Mixer | Panel::Guide | Panel::Hub | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Closed => self.view == View::Tab(Tab::Settings),
             _ => false,
@@ -381,6 +387,16 @@ impl App {
             return None;
         }
         Some(match self.panel {
+            Panel::Finds => match self.spot {
+                Spot::GridKey => Card::new(
+                    &data::LINE_IMAGE,
+                    BLUE,
+                    "SteamGridDB",
+                    "More covers to choose from. Make a free account on steamgriddb.com, open \
+                     Preferences, then API, and copy the key. It stays on this device.",
+                ),
+                _ => self.about(&Row::Scrape),
+            },
             Panel::Guide => {
                 let step = self.lesson();
                 Card::new(step.icon, step.color, step.title, step.text)

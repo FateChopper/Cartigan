@@ -14,22 +14,23 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Lower screen in three designs, AYN button, mixer, notifications, build 0.6.0"
+      "last_task": "Covers and facts from free sources, build 0.7.0"
     },
     {
-      "agent_id": "a4439e58148313026",
+      "agent_id": "aa168631fbfe7696e",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.6.0"
+      "last_task": "Review of build 0.7.0"
     }
   ],
-  "sentinel_session_id": "a4439e58148313026",
-  "phase": "Build 0.6.0, refinement and a lower screen with three designs. Next: scraping, 0.7.0",
+  "sentinel_session_id": "aa168631fbfe7696e",
+  "phase": "Build 0.7.0, covers and facts. Next: 0.8.0, a quality pass over everything visible and audible",
   "open_blockers": [
     "Needs a try on the Thor with the real emulators",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
+    "SteamGridDB was never tried with a real key",
     "Reddit posts can't be read from here",
     "semgrep rules are blocked by the network settings"
   ],

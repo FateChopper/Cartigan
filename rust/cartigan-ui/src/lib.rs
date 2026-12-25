@@ -10,6 +10,7 @@ pub mod avatar;
 pub mod ayn;
 mod diary;
 mod draw;
+pub mod finds;
 pub mod geometry;
 mod guide;
 mod home;

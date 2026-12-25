@@ -43,9 +43,9 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
 | Default players | Built | Automatic choice or your own per system |
 | Peanuts Native | Part | Finds its files. Launching is not wired up |
-| Settings → Games → Scrape | Open | Uses ES-DE's artwork |
+| Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB and Wikidata, all without an account. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
 | Accuracy and speed | Open | |
-| Services and privacy | Built | Goes online only for a RetroAchievements account that you enter, and only to retroachievements.org. The key stays on the device and out of backups |
+| Services and privacy | Built | Goes online only when you start a search for covers, or for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
 | Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
@@ -62,7 +62,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Game notes during play | Built | Written by touch while the game keeps the controller, and kept with the game |
 | Black companion on the Thor | Open | |
 | Peanuts on the Thor | Open | |
-| Live artwork search | Open | |
+| Live artwork search | Built | Details, Change cover. Boxes, title screens and scenes to choose from |
 | Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. RetroAchievements points, latest games and unlocks, never tried with a real account |
 | Game-specific hardware settings | Open | |
 | PC shortcuts and companion widgets | Open | |

@@ -10,6 +10,7 @@ use crate::art::{ArtStore, Image, Source};
 use crate::audio::Sound;
 use crate::avatar::Stance;
 use crate::ayn::{Grip, Strip};
+use crate::finds::{Finds, Reading, Scraper};
 use crate::hub::BUBBLES;
 use crate::kinds::Kind;
 use crate::layout::{self, Action, Page};
@@ -137,6 +138,21 @@ pub enum Effect {
         part: usize,
         url: Secret,
     },
+    /// Get this address and call [`App::fetched`] with the same number. The key goes along in the
+    /// header, to SteamGridDB only. With a file, the answer is a picture for the art folder.
+    Fetch {
+        id: u32,
+        url: String,
+        key: Option<Secret>,
+        reading: Reading,
+        file: Option<String>,
+    },
+    /// Write down [`App::finds`].
+    SaveFinds,
+    /// Remove these files from the art folder.
+    DropArt(Vec<String>),
+    /// Keep [`App::grid_key`] in a file of its own, or remove the file.
+    SaveGridKey,
     /// Type what is on the clipboard with [`App::paste`].
     Paste,
     /// Count the pages of a manual, then call [`App::manual_opened`].
@@ -309,6 +325,10 @@ pub enum Panel {
     Mixer,
     /// Notifications of other apps.
     Notices,
+    /// The search for covers and facts.
+    Finds,
+    /// Covers to choose from for one game.
+    Picker,
     /// The tour of both screens.
     Guide,
     /// The track that plays in the chosen folder.
@@ -332,6 +352,8 @@ pub enum Naming {
     /// The RetroAchievements account.
     User,
     Key,
+    /// The key for SteamGridDB.
+    GridKey,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -386,6 +408,8 @@ pub enum Row {
     AddRomFolder,
     EsDeFolder,
     Rescan,
+    /// Covers and facts from the internet.
+    Scrape,
     HomeApp,
     Backup,
     Restore,
@@ -429,6 +453,7 @@ pub enum Tool {
     Favorite,
     Shelves,
     Notes,
+    Cover,
     Manual,
 }
 
@@ -556,7 +581,7 @@ pub struct App {
     pub fonts: Fonts,
     pub(crate) games: Vec<Game>,
     pub(crate) names: Vec<String>,
-    keys: Vec<String>,
+    pub(crate) keys: Vec<String>,
     pub(crate) filters: Vec<Filter>,
     pub(crate) filter: usize,
     /// What each filter looks like as a folder.
@@ -597,6 +622,13 @@ pub struct App {
     clock: f64,
     /// The RetroAchievements account. Not part of the choices, so no backup has it.
     pub account: Option<Account>,
+    /// The player's own key for SteamGridDB. Not part of the choices either.
+    pub grid_key: Option<Secret>,
+    /// What was found online, by game.
+    pub finds: Finds,
+    /// Where the pictures are, as an address that ends in a slash.
+    pub art_root: String,
+    pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
     /// Answers to older questions are late.
     round: u32,
@@ -751,6 +783,10 @@ impl App {
             swipe: 0.0,
             clock: 0.0,
             account: None,
+            grid_key: None,
+            finds: Finds::new(),
+            art_root: String::new(),
+            scraper: Scraper::default(),
             trophies: Trophies::default(),
             round: 0,
             reading: None,
@@ -1057,9 +1093,9 @@ impl App {
         let first = self.games.is_empty();
         let current = self.game().map(|game| game.id.clone());
         games.sort_by_cached_key(|game| {
-            (titles::key(&display_name(game)), game.system.clone(), game.id.clone())
+            (titles::key(&self.name_for(game)), game.system.clone(), game.id.clone())
         });
-        self.names = games.iter().map(display_name).collect();
+        self.names = games.iter().map(|game| self.name_for(game)).collect();
         self.keys = self.names.iter().map(|name| titles::key(name)).collect();
         self.learn_words();
         self.games = games;
@@ -2013,6 +2049,7 @@ impl App {
         }
         self.wake(now);
         self.withdraw(now);
+        self.ask_again();
         if self.view == View::Playing {
             self.pause(now);
         }
@@ -2060,6 +2097,10 @@ impl App {
         self.sync_music(now);
         self.keep_erasing(now);
         self.keep_nudging(now);
+        if self.scraper.running {
+            // It waited while a game ran.
+            self.pump(now);
+        }
         if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.toast = None;
             self.revision += 1;
@@ -2102,8 +2143,15 @@ impl App {
     // Inspecting --------------------------------------------------------------------------------
 
     pub(crate) fn tools(&self) -> Vec<Tool> {
-        let mut tools =
-            vec![Tool::Play, Tool::Flip, Tool::Finish, Tool::Favorite, Tool::Shelves, Tool::Notes];
+        let mut tools = vec![
+            Tool::Play,
+            Tool::Flip,
+            Tool::Finish,
+            Tool::Favorite,
+            Tool::Shelves,
+            Tool::Notes,
+            Tool::Cover,
+        ];
         if self.game().is_some_and(|game| game.manual.is_some()) {
             tools.push(Tool::Manual);
         }
@@ -2126,6 +2174,7 @@ impl App {
             },
             Tool::Notes if self.note().is_empty() => "Write a note".into(),
             Tool::Notes => "Read your note".into(),
+            Tool::Cover => "Change cover".into(),
             Tool::Manual => "Read manual".into(),
         }
     }
@@ -2176,6 +2225,7 @@ impl App {
             Tool::Favorite => self.toggle_favorite(now),
             Tool::Shelves => self.open_panel(Panel::Shelves, now),
             Tool::Notes => self.open_notes(now),
+            Tool::Cover => self.open_picker(now),
             Tool::Manual => self.open_manual(),
         }
     }
@@ -2310,7 +2360,12 @@ impl App {
             | Panel::Mixer
             | Panel::Hub
             | Panel::Guide
-            | Panel::Notices => {
+            | Panel::Notices
+            | Panel::Finds => {
+                self.show(now);
+            }
+            Panel::Picker => {
+                self.drop_picker();
                 self.show(now);
             }
             Panel::Shelves | Panel::Name => {
@@ -2345,12 +2400,14 @@ impl App {
             | Panel::Mixer
             | Panel::Hub
             | Panel::Guide
-            | Panel::Notices => &[],
+            | Panel::Notices
+            | Panel::Finds
+            | Panel::Picker => &[],
             Panel::Notes { writing: false } => &["Close", "Write"],
             Panel::Notes { writing: true } => &["Done"],
             Panel::Shelves => &["Done"],
             Panel::Name => match self.naming {
-                Naming::User | Naming::Key => &["Cancel", "Paste"],
+                Naming::User | Naming::Key | Naming::GridKey => &["Cancel", "Paste"],
                 _ => &["Cancel"],
             },
             Panel::Manual { .. } => &["Previous", "Close", "Next"],
@@ -2413,6 +2470,7 @@ impl App {
             Naming::Nickname => self.open_room(Panel::Passport, Spot::Nickname, now),
             Naming::Color => self.open_room(Panel::Studio, Spot::Custom, now),
             Naming::User | Naming::Key => self.open_menu(Menu::Trophies, now),
+            Naming::GridKey => self.open_room(Panel::Finds, Spot::GridKey, now),
         }
     }
 
@@ -2446,6 +2504,10 @@ impl App {
                     }
                 }
             }
+            Naming::GridKey => {
+                self.set_grid_key(&text);
+                return self.named(now);
+            }
             Naming::User | Naming::Key if text.is_empty() => return self.sound(Sound::Edge),
             Naming::User => {
                 // The key follows, and only both together are an account.
@@ -2475,7 +2537,7 @@ impl App {
             (Panel::Name, Naming::Folder) => MAX_FOLDER_NAME,
             (Panel::Name, Naming::Nickname) => MAX_NICKNAME,
             (Panel::Name, Naming::Color) => 7,
-            (Panel::Name, Naming::User | Naming::Key) => MAX_KEY,
+            (Panel::Name, Naming::User | Naming::Key | Naming::GridKey) => MAX_KEY,
             _ => MAX_NOTE,
         }
     }
@@ -2617,7 +2679,7 @@ impl App {
                 if (1..MAX_ROM_FOLDERS).contains(&self.folders[0].len()) {
                     rows.push(Row::AddRomFolder);
                 }
-                rows.extend([Row::EsDeFolder, Row::Rescan]);
+                rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan]);
                 rows
             }
             2 => vec![
@@ -2874,6 +2936,15 @@ impl App {
             ),
             Row::AddRomFolder => ("Another ROMs folder", "Add".into()),
             Row::EsDeFolder => ("ES-DE folder", folder(1)),
+            Row::Scrape => (
+                "Game art and info",
+                match self.bare() {
+                    _ if self.scraper.running => "Searching".into(),
+                    0 => "Every game has a cover".into(),
+                    1 => "1 cover missing".into(),
+                    count => format!("{count} covers missing"),
+                },
+            ),
             Row::Rescan => (
                 "Look for new games",
                 if self.library == LibraryState::Scanning { "Scanning" } else { "Scan" }.into(),
@@ -3090,6 +3161,7 @@ impl App {
             Row::Backup => return self.effects.push(Effect::Backup),
             Row::Restore => return self.effects.push(Effect::Restore),
             Row::Rescan => return self.effects.push(Effect::Rescan),
+            Row::Scrape => return self.open_finds(now),
             Row::HomeApp => return self.effects.push(Effect::ChooseHomeApp),
             Row::Player(system) => {
                 // Automatic, then every installed emulator that can open this system.
@@ -4148,6 +4220,7 @@ impl App {
     // Pictures ----------------------------------------------------------------------------------
 
     pub(crate) fn cover(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
+        let own = self.cover_uri(index);
         let game = &self.games[index];
         let key = if large { format!("large:{}", game.id) } else { format!("small:{}", game.id) };
         self.art.get(&key, || {
@@ -4157,8 +4230,8 @@ impl App {
                 system: game.system.clone(),
                 on_disc: false,
             };
-            match &game.adjacent {
-                Some(uri) => (Source::Uri(uri.clone()), Some(printed), max),
+            match own {
+                Some(uri) => (Source::Uri(uri), Some(printed), max),
                 None => (printed, None, max),
             }
         })
@@ -4166,9 +4239,10 @@ impl App {
 
     /// The picture on the front of the cartridge or disc: its own scan, or else the cover.
     pub(crate) fn label_art(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
+        let own = self.cover_uri(index);
         let game = &self.games[index];
         let on_disc = die(&game.system).is_disc();
-        let scan = match (&game.media_image, &game.adjacent) {
+        let scan = match (&game.media_image, &own) {
             (Some(scan), _) => Some(scan.clone()),
             // Printed for its round shape.
             (None, None) if on_disc => None,
@@ -4253,7 +4327,7 @@ pub fn duration(seconds: u64) -> Option<String> {
     }
 }
 
-fn display_name(game: &Game) -> String {
+pub(crate) fn display_name(game: &Game) -> String {
     let cleaned = || Some(titles::clean(&game.title)).filter(|name| !name.is_empty());
     game.library_title.clone().or_else(cleaned).unwrap_or_else(|| game.title.clone())
 }

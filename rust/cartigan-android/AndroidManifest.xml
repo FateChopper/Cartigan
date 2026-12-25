@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.thor.cartigan.rust">
-    <!-- Only for a RetroAchievements account, if the player adds one. See Web.java. -->
+    <!-- For covers and facts when the player starts a search, and for a RetroAchievements account if
+         the player adds one. See Web.java. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only asks. Android shows its own question before an app goes. -->

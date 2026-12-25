@@ -5,45 +5,110 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 
-/** The only way out to the internet. It leads to RetroAchievements and nowhere else. */
+/** The only way out to the internet, and only to the few places below. */
 final class Web {
-    private static final String ONLY = "https://retroachievements.org/API/";
-    private static final int LIMIT = 1 << 20;
+    /** Achievements of the player's own account. The address has the key, so it leads nowhere else. */
+    private static final String TROPHIES = "https://retroachievements.org/API/";
+    /** Searches with the player's own key, which goes into a header. */
+    private static final String GRIDS = "https://www.steamgriddb.com/api/v2/";
+    /** Public lists and pictures, without any account. */
+    private static final Pattern OPEN = Pattern.compile(
+            "https://(cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/switchtdb\\.txt"
+            + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
+            + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
+    private static final int LIMIT = 12 << 20;
 
     /** The HTTP status, or 0 without a connection, and what the server said. */
-    record Answer(int status, String body) {}
+    record Answer(int status, byte[] body) {
+        String text() { return new String(body, StandardCharsets.UTF_8); }
+    }
+
+    private static final byte[] NOTHING = {};
+    /** Nothing was asked, because the address or the key can't be right. */
+    private static final int REFUSED = 400;
+    /** No answer may take longer than this, however slowly it drips in. */
+    private static final long PATIENCE = 120_000_000_000L;
 
     private Web() {}
 
-    static Answer get(String address) {
-        if (!address.startsWith(ONLY)) return new Answer(0, "");
-        HttpsURLConnection line = null;
+    /** The other picture that a file in the public collection stands for, or null for a real one. */
+    private static String link(String address, byte[] body) {
+        if (body.length > 400 || !address.endsWith(".png")) return null;
+        String name = new String(body, StandardCharsets.UTF_8).trim();
+        if (!name.endsWith(".png") || name.contains("/") || name.chars().anyMatch(Character::isISOControl)) return null;
+        return address.substring(0, address.lastIndexOf('/') + 1) + android.net.Uri.encode(name);
+    }
+
+    /** A picture. Games that share one are links to each other. */
+    static Answer picture(String address, String key) {
+        Answer answer = get(address, key);
+        for (int hops = 0; hops < 3 && answer.status() == 200; hops++) {
+            address = link(address, answer.body());
+            if (address == null) return answer;
+            answer = get(address, key);
+        }
+        return answer;
+    }
+
+    static Answer get(String address, String key) {
+        boolean open = OPEN.matcher(address).matches();
+        boolean keyed = !key.isEmpty() && address.startsWith(GRIDS);
+        if (!open && !keyed && !address.startsWith(TROPHIES)) return new Answer(REFUSED, NOTHING);
+        long start = System.nanoTime();
         try {
-            line = (HttpsURLConnection) new URL(address).openConnection();
-            // A redirect could carry the key somewhere else.
-            line.setInstanceFollowRedirects(false);
-            line.setUseCaches(false);
-            line.setConnectTimeout(8_000);
-            line.setReadTimeout(10_000);
-            line.setRequestProperty("User-Agent", "Cartigan Android");
-            int status = line.getResponseCode();
-            if (status != 200) return new Answer(status, "");
-            try (InputStream in = line.getInputStream()) {
-                ByteArrayOutputStream text = new ByteArrayOutputStream();
-                byte[] block = new byte[16 * 1024];
-                for (int count; (count = in.read(block)) > 0;) {
-                    text.write(block, 0, count);
-                    if (text.size() > LIMIT) return new Answer(0, "");
+            URL place = new URL(address);
+            for (int hops = 0; hops < 3; hops++) {
+                HttpsURLConnection line = (HttpsURLConnection) place.openConnection();
+                // An open connection saves a second or so for the next of hundreds of pictures.
+                boolean reuse = false;
+                try {
+                    // A redirect could carry a key somewhere else, so only the open places may send on.
+                    line.setInstanceFollowRedirects(false);
+                    line.setUseCaches(false);
+                    line.setConnectTimeout(8_000);
+                    // Wikidata thinks for up to a minute about a system with many games.
+                    line.setReadTimeout(place.getHost().equals("query.wikidata.org") ? 65_000 : 15_000);
+                    line.setRequestProperty("User-Agent", "Cartigan Android");
+                    if (keyed) line.setRequestProperty("Authorization", "Bearer " + key);
+                    int status = line.getResponseCode();
+                    String next = line.getHeaderField("Location");
+                    if (open && status >= 301 && status <= 308 && next != null) {
+                        place = new URL(place, next);
+                        if (!OPEN.matcher(place.toString()).matches()) return new Answer(404, NOTHING);
+                        continue;
+                    }
+                    if (status != 200) {
+                        // What isn't read to the end can't be used for the next question.
+                        try (InputStream rest = line.getErrorStream()) {
+                            if (rest != null) rest.skip(16 * 1024);
+                        }
+                        reuse = true;
+                        return new Answer(status, NOTHING);
+                    }
+                    try (InputStream in = line.getInputStream()) {
+                        ByteArrayOutputStream body = new ByteArrayOutputStream();
+                        byte[] block = new byte[16 * 1024];
+                        for (int count; (count = in.read(block)) > 0;) {
+                            body.write(block, 0, count);
+                            if (System.nanoTime() - start > PATIENCE) return new Answer(0, NOTHING);
+                            if (body.size() > LIMIT) return new Answer(413, NOTHING);
+                        }
+                        reuse = true;
+                        return new Answer(200, body.toByteArray());
+                    }
+                } finally {
+                    if (!reuse) line.disconnect();
                 }
-                return new Answer(200, new String(text.toByteArray(), StandardCharsets.UTF_8));
             }
-        } catch (IOException | RuntimeException offline) {
-            // Never shown or logged, because the text of some errors has the address with the key.
-            return new Answer(0, "");
-        } finally {
-            if (line != null) line.disconnect();
+            return new Answer(404, NOTHING);
+            // Errors are never shown or logged, because the text of some has the address with the key.
+        } catch (IOException offline) {
+            return new Answer(0, NOTHING);
+        } catch (RuntimeException impossible) {
+            return new Answer(REFUSED, NOTHING);
         }
     }
 }

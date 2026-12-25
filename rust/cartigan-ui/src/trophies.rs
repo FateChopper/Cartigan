@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use cartigan_core::scrape::escaped;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -52,19 +53,6 @@ impl Account {
         ][part.min(PARTS - 1)];
         Secret(format!("{SERVER}{question}u={}&y={}", escaped(&self.user), escaped(&self.key)))
     }
-}
-
-fn escaped(text: &str) -> String {
-    use fmt::Write;
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
-    out
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

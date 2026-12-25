@@ -9,6 +9,7 @@ pub mod fingerprint;
 pub mod game;
 pub mod offline_catalog;
 pub mod scan;
+pub mod scrape;
 pub mod systems;
 mod text;
 pub mod titles;

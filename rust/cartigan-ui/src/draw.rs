@@ -25,7 +25,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
-use crate::{ayn, mixer, notices, typing};
+use crate::{ayn, finds, mixer, notices, typing};
 
 use Align::{Center, Left, Right};
 
@@ -223,6 +223,11 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, "Running in your emulator");
         return;
     }
+    if app.shows_finds() {
+        p.foreground();
+        status(app, p, &t, u, now);
+        return finds::upper(app, p, &t, u, now);
+    }
     if let Some(card) = app.card() {
         p.foreground();
         status(app, p, &t, u, now);
@@ -372,6 +377,8 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
                 | Panel::Hub
                 | Panel::Guide
                 | Panel::Notices
+                | Panel::Finds
+                | Panel::Picker
         ) {
             // The page that opened it stays behind it.
             quiet_wallpaper(app, p, &t, now);
@@ -706,7 +713,9 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::Mixer
         | Panel::Hub
         | Panel::Guide
-        | Panel::Notices => {}
+        | Panel::Notices
+        | Panel::Finds
+        | Panel::Picker => {}
         Panel::Manual { page, count } => {
             p.fill(area, 0.0, Color::hex(0x101114));
             if let Some(image) = page_image(app, page) {
@@ -822,6 +831,9 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::Nickname => ("Nickname", "Player", "Save"),
                 Naming::Color => ("Custom color", "Such as 359ACC", "Save"),
                 Naming::User => ("RetroAchievements name", "Your username there", "Next"),
+                Naming::GridKey => {
+                    ("SteamGridDB key", "From steamgriddb.com, Preferences, API", "Save")
+                }
                 Naming::Key => ("Web API key", "From your settings on the website", "Sign in"),
             };
             title(p, heading);
@@ -829,6 +841,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             text_field(app, p, t, u, field, &app.draft, hint);
             let note = match app.naming {
                 Naming::User => "Only retroachievements.org is asked, and only for this account.",
+                Naming::GridKey => "It stays on this device. Leave it empty to remove it.",
                 Naming::Key => "It stays on this device and is never part of a backup.",
                 _ => "",
             };
@@ -868,15 +881,13 @@ fn text_field(app: &App, p: &mut Painter, t: &Theme, u: f32, field: Rect, text: 
 fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let (w, _) = p.size;
     let Some(game) = app.game() else { return };
+    let Some(index) = app.shown.get(app.selected).copied() else { return };
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, w - 115.0 * c, app.game_name());
     hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
     let mut y = 82.0 * u;
-    let year = game.release_date.as_deref().and_then(|date| date.get(..4)).filter(|y| *y != "0000");
-    let maker = match (&game.developer, year) {
-        (Some(maker), Some(year)) => Some(format!("{maker}, {year}")),
-        (Some(maker), None) => Some(maker.clone()),
-        (None, year) => year.map(str::to_owned),
-    };
+    let facts = [app.developer_of(index), app.year_of(index), app.genre_of(index)];
+    let facts: Vec<&str> = facts.into_iter().flatten().collect();
+    let maker = (!facts.is_empty()).then(|| facts.join(", "));
     if let Some(maker) = maker {
         p.text_fit(
             18.0 * u,
@@ -909,6 +920,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
                 Tool::Favorite => &data::LINE_FAVORITE,
                 Tool::Shelves => &data::LINE_FOLDER,
                 Tool::Notes => &data::LINE_NOTE,
+                Tool::Cover => &data::LINE_IMAGE,
                 Tool::Manual => &data::LINE_MEDIA,
             }),
             &app.tool_label(*tool),

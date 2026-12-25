@@ -94,6 +94,8 @@ const scenes = {
   search: { steps: [1, 'X', 'Down', 'Down', 'A', 'A', 1], state: /^Search\|/ },
   note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
   shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },
+  finds: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'A', 0.5, 0.5, 0.5], state: /^Settings|^Home/, log: /Fetch .*libretro-database/ },
+  picker: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Down', 'A', 0.5, 0.5, 0.5, 0.5, 0.5, 'Right', 0.5], state: /^Inspect|^Collection/, log: /Fetch .*Named_Boxarts/ },
   saver: { steps: [1, 'Down', 1, 65, 9], state: /^Home/, dark: true, off: true },
   empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
 };
