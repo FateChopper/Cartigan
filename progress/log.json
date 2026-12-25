@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T17:41:23+00:00",
- "pending": "Nothing on this list has been confirmed on a Thor. 0.7.0 had a first try on one, and what came back went into 0.7.1. Everything since was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-25T19:26:58+00:00",
+ "pending": "Nothing on this list has been confirmed on a Thor. Earlier builds were tried on one, and what came back went into 0.7.1 and 0.13.1. Everything else was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.13.1",
+   "date": "2026-12-25T19:24:38Z",
+   "tag": "Newest build",
+   "title": "Repairs, and one volume for both screens",
+   "summary": "A repair for letters that went missing on the lower screen, one volume beside the one brightness, and a glossy keyboard that fills the lower screen."
+  },
   {
    "id": "0.13.0",
    "date": "2026-12-25T17:38:54Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "A keyboard for every app",
    "summary": "Cartigan’s own keyboard works in every app. It stands on the lower screen while an app on the upper one asks for text."
   },
@@ -41,8 +48,8 @@
    "id": "0.8.0",
    "date": "2026-12-25T10:32:18Z",
    "tag": "Early build",
-   "title": "Sharper covers and better light",
-   "summary": "Large cover scans come first, cartridge labels take the color of their cover, and the Best picture quality traces its light."
+   "title": "Sharper covers",
+   "summary": "Large cover scans come first, and cartridge labels take the color of their cover."
   },
   {
    "id": "0.7.1",
@@ -145,6 +152,26 @@
  ],
  "changes": [
   [
+   "Repair for missing letters",
+   "0.13.1",
+   "On a Thor, some words on the lower screen had letters missing, and the character didn’t show. Cartigan now sends them to the screen again. The fault never showed up in tests, so this needs a try on the device."
+  ],
+  [
+   "One volume for both screens",
+   "0.13.1",
+   "The lower screen’s volume follows the upper one. A small helper app does that, and Android asks before it installs."
+  ],
+  [
+   "A glossy keyboard",
+   "0.13.1",
+   "The keys fill the whole lower screen and show the text you are writing."
+  ],
+  [
+   "Very large libraries",
+   "0.13.1",
+   "Covers no longer go missing in libraries with thousands of games."
+  ],
+  [
    "Cartigan’s keyboard in every app",
    "0.13.0",
    "It works by touch and with the controller, in your own theme, and holding a letter offers its accents. What you type goes only to the app that asked. You turn it on once."
@@ -157,7 +184,7 @@
   [
    "One brightness for both screens",
    "0.12.0",
-   "One slider moves both screens together, in every app. It hasn’t been compared on a Thor’s real screens yet."
+   "One slider moves both screens together, in every app. On a Thor it only moved the lower one, so 0.13.1 sets the upper one another way."
   ],
   [
    "Steam friends and library",
@@ -200,9 +227,9 @@
    "The first start of a new version copies your choices, notes and play time. Settings can bring the last copy back."
   ],
   [
-   "Sharper covers and traced light",
+   "Sharper covers",
    "0.8.0",
-   "Large scans come first for Switch, 3DS, DS and Wii U. Best quality traces soft light and shadows, and says so if it is too slow for your device."
+   "Large scans come first for Switch, 3DS, DS and Wii U, and cartridge labels take the color of their cover."
   ],
   [
    "Solid folders and calmer pages",
@@ -699,7 +726,7 @@
    "id": "task-43",
    "title": "Volume rocker",
    "state": "Built",
-   "text": "An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going."
+   "text": "One volume for both screens. An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going."
   },
   {
    "id": "task-44",
@@ -795,7 +822,7 @@
    "id": "task-59",
    "title": "Performance and quality",
    "state": "Part",
-   "text": "Draws only when something changes. Picture quality has Smooth, and Best with traced light and 16 samples per pixel, which says so if it is slow. Speed on the Thor is unknown."
+   "text": "Draws only when something changes. Speed on the Thor is unknown."
   },
   {
    "id": "task-60",

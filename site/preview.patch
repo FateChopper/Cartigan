@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index d7b5179..5685d68 100644
+index 79e8368..408273d 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -1189,6 +1189,16 @@ impl App {
+@@ -1188,6 +1188,16 @@ impl App {
      pub fn game_name(&self) -> &str {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
@@ -20,7 +20,7 @@ index d7b5179..5685d68 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index e7b0f89..d2e8691 100644
+index 99c01f2..cab05aa 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -20,6 +20,8 @@
@@ -32,7 +32,7 @@ index e7b0f89..d2e8691 100644
  <script type="module">
    import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
    const params = new URLSearchParams(location.search);
-@@ -35,6 +37,33 @@
+@@ -34,6 +36,33 @@
    let saved = '';
    try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
    const app = new Preview(upper, lower, params.get('prefs') || saved);
@@ -67,11 +67,11 @@ index e7b0f89..d2e8691 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index d4241c2..a8a553a 100644
+index c4f1cb4..15ae289 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
- use cartigan_ui::prefs::{Prefs, Quality};
+ use cartigan_ui::prefs::Prefs;
  use cartigan_ui::steam;
  use cartigan_ui::text::Fonts;
 +use cartigan_ui::theme::ThemeName;
@@ -96,8 +96,8 @@ index d4241c2..a8a553a 100644
  }
  
  fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
-@@ -71,8 +78,68 @@ impl Preview {
-         }
+@@ -67,8 +74,68 @@ impl Preview {
+         let own = Prefs::parse(prefs).unwrap_or_default();
          let mut app = App::new(own, fonts);
          app.art_root = "art/".into();
 -        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
@@ -167,7 +167,7 @@ index d4241c2..a8a553a 100644
      }
  
      /// Fills the library with made-up games.
-@@ -80,6 +147,7 @@ impl Preview {
+@@ -76,6 +143,7 @@ impl Preview {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -175,7 +175,7 @@ index d4241c2..a8a553a 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -90,7 +158,7 @@ impl Preview {
+@@ -86,7 +154,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -184,7 +184,7 @@ index d4241c2..a8a553a 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -247,6 +315,40 @@ impl Preview {
+@@ -245,6 +313,40 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -225,7 +225,7 @@ index d4241c2..a8a553a 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          self.app.tick(now);
-@@ -274,8 +376,17 @@ impl Preview {
+@@ -272,8 +374,17 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -244,7 +244,7 @@ index d4241c2..a8a553a 100644
                      self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
                  }
                  if matches!(effect, Effect::OpenManual(_)) {
-@@ -291,25 +402,9 @@ impl Preview {
+@@ -289,25 +400,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
@@ -273,7 +273,7 @@ index d4241c2..a8a553a 100644
          }
          let mut drawn = 0;
          for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
-@@ -321,6 +416,12 @@ impl Preview {
+@@ -319,6 +414,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -283,10 +283,10 @@ index d4241c2..a8a553a 100644
 +                side.painter.scene = scene;
 +                side.painter.waves = waves;
 +            }
-             side.renderer.draw(&side.painter, 0, 0)?;
+             side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -328,21 +429,9 @@ impl Preview {
+@@ -326,21 +427,9 @@ impl Preview {
          Ok(drawn)
      }
  
@@ -309,7 +309,7 @@ index d4241c2..a8a553a 100644
          let titles = games.map(|(_, game)| &game.title);
          match reading {
              Reading::Pictures | Reading::Facts => titles
-@@ -404,6 +493,34 @@ pub fn sample_rate() -> u32 {
+@@ -402,6 +491,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
