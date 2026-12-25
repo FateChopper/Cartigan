@@ -20,16 +20,20 @@ import android.view.animation.DecelerateInterpolator;
 import java.util.List;
 
 /**
- * What the AYN button opens on top of any app or game: volume, brightness and seven keys. It looks
- * like the strip that Rust draws on Cartigan's own pages, see ayn.rs, but needs nothing of Cartigan
- * to run. While it is open the buttons belong to it, and the game keeps running below.
+ * What the AYN button opens on top of any app or game: volume, brightness, ten keys and the
+ * notifications, which open right in it. It looks like the strip in ayn.rs but needs nothing of
+ * Cartigan to run. While it is open the buttons belong to it, and the game keeps running below.
  */
 final class QuickMenu extends View {
     /** Seconds without a touch until it leaves by itself. */
     private static final long STAYS = 15_000;
     private static final int KEYS = 2, SLOW = 330, FAST = 90;
-    private static final String[] ICONS = {"home", "wifi", "bluetooth", "quiet", "screenshot", "recents", "sleep"};
-    private static final String[] NAMES = {"Home", "Wi-Fi", "Bluetooth", "Mute", "Capture", "Recents", "Sleep"};
+    /** Two rows of keys. */
+    private static final int ACROSS = 5;
+    private static final String[] ICONS = {"home", "bell", "keyboard", "recents", "sleep", "wifi", "bluetooth", "quiet", "screenshot", "settings"};
+    private static final String[] NAMES = {"Home", "Notifications", "Keyboard", "Recents", "Sleep", "Wi-Fi", "Bluetooth", "Mute", "Capture", "Settings"};
+    /** How high the menu, one notification, and what is above and below the list are. */
+    private static final float SHORT = 236, LINE = 50, HEAD = 46, FOOT = 34;
     private static QuickMenu open;
 
     private final AccessibilityService service;
@@ -39,6 +43,17 @@ final class QuickMenu extends View {
     private final Paint paint;
     /** 0 is the volume, 1 the brightness, and 2 the keys. */
     private int row, key, held, dragged = -1;
+    /** The notifications are open. They stay in memory only while that is so. */
+    private boolean listed;
+    /** Null while the player doesn't allow them. */
+    private List<Notices.Line> lines = List.of();
+    private int line;
+    /** How far the list is scrolled, and the menu has grown to hold it from 0 to 1. */
+    private float top, grown;
+    private float fingerY, fromTop;
+    private boolean scrolls;
+    private ValueAnimator growing;
+    private final java.util.Map<String, android.graphics.drawable.Drawable> icons = new java.util.HashMap<>();
     /** The keys that went down while it was open. The game gets the end of every other one. */
     private final java.util.Set<Integer> down = new java.util.HashSet<>();
     /** The stick has been at rest, so what it does now is meant for this. */
@@ -132,6 +147,11 @@ final class QuickMenu extends View {
         return open != null && open.take(event);
     }
 
+    /** Another app posted or removed a notification. */
+    static void noticed() {
+        if (open != null) open.read();
+    }
+
     static void drop() {
         if (open != null) open.gone();
     }
@@ -149,6 +169,7 @@ final class QuickMenu extends View {
         setContentDescription("Quick menu");
         stay();
         post(watch);
+        read();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -170,7 +191,8 @@ final class QuickMenu extends View {
 
     private void stay() {
         removeCallbacks(leave);
-        postDelayed(leave, STAYS);
+        // A list takes longer to read.
+        postDelayed(leave, listed ? 4 * STAYS : STAYS);
     }
 
     private void close() {
@@ -242,8 +264,9 @@ final class QuickMenu extends View {
             // The first levels are far apart for the eye, so a step is never less than one of them.
             setLight(way < 0 ? Math.min(to, share(level - 1)) : Math.max(to, share(level + 1)));
         } else {
-            int next = Math.max(0, Math.min(ICONS.length - 1, key + way));
-            if (next == key) return false;
+            int next = key + way;
+            // Each row ends at its own end.
+            if (next < 0 || next / ACROSS != key / ACROSS) return false;
             key = next;
             invalidate();
         }
@@ -266,22 +289,26 @@ final class QuickMenu extends View {
     private void use(int which) {
         stay();
         key = which;
-        if (which == 3) {
+        if (ICONS[which].equals("quiet")) {
             mute();
+            return;
+        }
+        if (ICONS[which].equals("bell")) {
+            list(true);
             return;
         }
         // It is not part of a picture, and gives the buttons back before anything opens.
         gone();
-        switch (which) {
-            case 0 -> {
+        switch (ICONS[which]) {
+            case "home" -> {
                 if (covers()) below.cover();
                 else home();
             }
-            case 1 -> start(new Intent(android.provider.Settings.Panel.ACTION_WIFI));
-            case 2 -> start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
-            case 4 -> AynKeys.perform("screenshot");
-            case 5 -> AynKeys.perform("recents");
-            default -> AynKeys.perform("sleep");
+            case "wifi" -> start(new Intent(android.provider.Settings.Panel.ACTION_WIFI));
+            case "bluetooth" -> start(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+            case "settings" -> start(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            case "keyboard" -> Keyboard.summon(service);
+            default -> AynKeys.perform(ICONS[which]);
         }
     }
 
@@ -297,10 +324,102 @@ final class QuickMenu extends View {
         }
     }
 
+    // Notifications -----------------------------------------------------------------------------
+
+    private void read() {
+        lines = Notices.lines(service);
+        int count = lines == null ? 0 : lines.size();
+        line = Math.max(0, Math.min(count - 1, line));
+        keep(false);
+        invalidate();
+    }
+
+    /** Opens or closes the list inside the menu. What runs below notices nothing of it. */
+    private void list(boolean on) {
+        if (listed == on) return;
+        listed = on;
+        stay();
+        hold(0);
+        if (on) {
+            line = 0;
+            top = 0;
+            read();
+        }
+        if (growing != null) growing.cancel();
+        growing = ValueAnimator.ofFloat(grown, on ? 1 : 0);
+        growing.setDuration(230);
+        growing.setInterpolator(new DecelerateInterpolator(1.8f));
+        growing.addUpdateListener(at -> {
+            grown = (float) at.getAnimatedValue();
+            invalidate();
+        });
+        growing.start();
+    }
+
+    /** The part of the menu that the list has, once it is open. */
+    private RectF room() {
+        RectF sheet = sheet(1);
+        float u = unit();
+        return new RectF(sheet.left, sheet.top + HEAD * u, sheet.right, sheet.bottom - FOOT * u);
+    }
+
+    private float bottom() {
+        return lines == null ? 0 : Math.max(0, lines.size() * LINE * unit() - room().height());
+    }
+
+    /** Scrolls no further than the list goes, and with `chosen` to where that one can be seen. */
+    private void keep(boolean chosen) {
+        float u = unit();
+        if (chosen) top = Math.max((line + 1) * LINE * u - room().height(), Math.min(line * LINE * u, top));
+        top = Math.max(0, Math.min(bottom(), top));
+    }
+
+    private void openLine() {
+        if (lines == null) {
+            gone();
+            start(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            return;
+        }
+        if (line >= lines.size()) return;
+        String which = lines.get(line).key();
+        // Only now something else comes in front, because the player asked for it.
+        gone();
+        Notices.use(service, which, true, Displays.own(service).get(0).getDisplayId());
+    }
+
+    private void remove(boolean all) {
+        if (lines == null || line >= lines.size()) return;
+        Notices.use(service, all ? "" : lines.get(line).key(), false, 0);
+        stay();
+    }
+
+    private int lineAt(float x, float y) {
+        RectF room = room();
+        if (lines == null || !room.contains(x, y)) return -1;
+        int at = (int) ((y - room.top + top) / (LINE * unit()));
+        return at < lines.size() ? at : -1;
+    }
+
+    private void tapLine(float x, float y) {
+        RectF sheet = sheet(1);
+        float u = unit();
+        if (y < sheet.top + HEAD * u) {
+            if (x > sheet.right - 112 * u && lines != null) remove(true);
+            else if (x < sheet.left + 60 * u) list(false);
+            return;
+        }
+        int at = lineAt(x, y);
+        if (lines == null) openLine();
+        if (at < 0) return;
+        line = at;
+        if (x > sheet.right - 46 * u) remove(false);
+        else openLine();
+    }
+
     // Input -------------------------------------------------------------------------------------
 
     private void hold(int way) {
-        if (held == way) return;
+        if (held == way || listed && way != 0) return;
         held = way;
         removeCallbacks(again);
         if (way == 0 || leaving) return;
@@ -309,8 +428,19 @@ final class QuickMenu extends View {
     }
 
     private void move(int way) {
-        row = Math.max(0, Math.min(KEYS, row + way));
         stay();
+        if (listed) {
+            line = Math.max(0, Math.min(lines == null ? 0 : lines.size() - 1, line + way));
+            keep(true);
+            invalidate();
+            return;
+        }
+        int next = key + way * ACROSS;
+        if (row == KEYS && next >= 0 && next < ICONS.length) key = next;
+        else {
+            if (row < KEYS && row + way == KEYS) key %= ACROSS;
+            row = Math.max(0, Math.min(KEYS, row + way));
+        }
         invalidate();
     }
 
@@ -328,10 +458,18 @@ final class QuickMenu extends View {
             if (!down.remove(code)) return false;
             if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) hold(0);
             // On the way up, so the game doesn't get half of the press.
-            if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) close();
+            if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                if (listed) list(false);
+                else close();
+            }
             return true;
         }
-        if (event.getRepeatCount() > 0) return down.contains(code);
+        if (event.getRepeatCount() > 0) {
+            boolean ours = down.contains(code);
+            if (ours && listed && !leaving && code == KeyEvent.KEYCODE_DPAD_UP) move(-1);
+            if (ours && listed && !leaving && code == KeyEvent.KEYCODE_DPAD_DOWN) move(1);
+            return ours;
+        }
         down.add(code);
         if (leaving) return true;
         switch (code) {
@@ -340,6 +478,8 @@ final class QuickMenu extends View {
             case KeyEvent.KEYCODE_DPAD_UP -> move(-1);
             case KeyEvent.KEYCODE_DPAD_DOWN -> move(1);
             case KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> press();
+            case KeyEvent.KEYCODE_BUTTON_X -> { if (listed) remove(false); }
+            case KeyEvent.KEYCODE_BUTTON_Y -> { if (listed) remove(true); }
             default -> { }
         }
         return true;
@@ -347,7 +487,8 @@ final class QuickMenu extends View {
 
     private void press() {
         stay();
-        if (row == 0) mute();
+        if (listed) openLine();
+        else if (row == 0) mute();
         else if (row == 1) setLight(light > 0.15f ? 0.1f : 0.7f);
         else use(key);
     }
@@ -383,6 +524,14 @@ final class QuickMenu extends View {
                     close();
                     return true;
                 }
+                scrolls = false;
+                fingerY = y;
+                fromTop = top;
+                if (listed) {
+                    if (lineAt(x, y) >= 0) line = lineAt(x, y);
+                    invalidate();
+                    return true;
+                }
                 for (int at = 0; at < KEYS; at++) {
                     RectF line = track(at);
                     if (Math.abs(y - line.centerY()) > 17 * unit()) continue;
@@ -402,8 +551,18 @@ final class QuickMenu extends View {
                 }
                 invalidate();
             }
-            case MotionEvent.ACTION_MOVE -> { if (dragged >= 0) slide(x); }
+            case MotionEvent.ACTION_MOVE -> {
+                if (dragged >= 0) slide(x);
+                if (!listed) return true;
+                scrolls |= Math.abs(y - fingerY) > 9 * unit();
+                if (scrolls) top = Math.max(0, Math.min(bottom(), fromTop + fingerY - y));
+                invalidate();
+            }
             case MotionEvent.ACTION_UP -> {
+                if (listed) {
+                    if (!scrolls) tapLine(x, y);
+                    return true;
+                }
                 boolean free = dragged < 0 && held == 0;
                 dragged = -1;
                 hold(0);
@@ -438,8 +597,13 @@ final class QuickMenu extends View {
     }
 
     private RectF sheet() {
-        float u = unit(), wide = Math.min(388 * u, getWidth() - 16 * u), left = (getWidth() - wide) / 2, top = 10 * u;
-        return new RectF(left, top, left + wide, top + 163 * u);
+        return sheet(grown);
+    }
+
+    private RectF sheet(float grown) {
+        float u = unit(), wide = Math.min(388 * u, getWidth() - 16 * u), left = (getWidth() - wide) / 2, over = 10 * u;
+        float tall = Math.max(SHORT * u, Math.min(330 * u, getHeight() - 20 * u));
+        return new RectF(left, over, left + wide, over + SHORT * u + (tall - SHORT * u) * grown);
     }
 
     private RectF track(int at) {
@@ -450,8 +614,9 @@ final class QuickMenu extends View {
 
     private RectF place(int at) {
         RectF sheet = sheet();
-        float u = unit(), slot = (sheet.width() - 20 * u) / ICONS.length, left = sheet.left + 10 * u + at * slot;
-        return new RectF(left, sheet.top + 85 * u, left + slot, sheet.top + 157 * u);
+        float u = unit(), slot = (sheet.width() - 20 * u) / ACROSS, left = sheet.left + 10 * u + at % ACROSS * slot;
+        float over = sheet.top + (85 + 73 * (at / ACROSS)) * u;
+        return new RectF(left, over, left + slot, over + 72 * u);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -463,20 +628,102 @@ final class QuickMenu extends View {
         paint.setShadowLayer(14 * u, 0, 5 * u, 0x57000000);
         look.fill(canvas, sheet, 24 * u, look.panel);
         paint.clearShadowLayer();
+        if (grown > 0.02f) {
+            canvas.saveLayerAlpha(sheet, (int) (255 * grown));
+            notices(canvas);
+            canvas.restore();
+        }
+        if (grown < 0.98f) {
+            canvas.saveLayerAlpha(sheet, (int) (255 * (1 - grown)));
+            keys(canvas);
+            canvas.restore();
+        }
+        canvas.restore();
+    }
+
+    private void notices(Canvas canvas) {
+        float u = unit();
+        RectF sheet = sheet(1), room = room();
+        boolean some = lines != null && !lines.isEmpty();
+        look.icon(canvas, "prev", sheet.left + 26 * u, sheet.top + 24 * u, 20 * u, look.muted);
+        look.text(canvas, "Notifications", sheet.left + 46 * u, sheet.top + 24 * u, 17 * u, 200 * u, look.ink, Paint.Align.LEFT);
+        if (some) {
+            RectF clear = new RectF(sheet.right - 106 * u, sheet.top + 9 * u, sheet.right - 12 * u, sheet.top + 39 * u);
+            look.fill(canvas, clear, 15 * u, look.row);
+            letter(canvas, "Y", clear.left + 16 * u, clear.centerY());
+            look.text(canvas, "Clear all", clear.left + 30 * u, clear.centerY(), 13 * u, 60 * u, look.ink, Paint.Align.LEFT);
+        }
+        if (!some) {
+            String[] says = lines == null
+                    ? new String[] {"Cartigan may not see them yet", "Press A and turn on Cartigan in Android's list."}
+                    : new String[] {"Nothing new", "What your apps send you comes here."};
+            look.icon(canvas, "bell", room.centerX(), room.centerY() - 40 * u, 34 * u, look.muted);
+            look.text(canvas, says[0], room.centerX(), room.centerY(), 16 * u, room.width() - 40 * u, look.ink, Paint.Align.CENTER);
+            look.text(canvas, says[1], room.centerX(), room.centerY() + 22 * u, 12.5f * u, room.width() - 40 * u, look.muted, Paint.Align.CENTER);
+        }
+        canvas.save();
+        canvas.clipRect(room);
+        for (int at = 0; some && at < lines.size(); at++) {
+            float over = room.top + at * LINE * u - top;
+            if (over > room.bottom || over + LINE * u < room.top) continue;
+            Notices.Line each = lines.get(at);
+            boolean chosen = at == line;
+            RectF card = new RectF(sheet.left + 10 * u, over + 2 * u, sheet.right - 10 * u, over + (LINE - 2) * u);
+            look.fill(canvas, card, 15 * u, chosen ? look.accent : look.row);
+            int ink = chosen ? look.onAccent : look.ink, soft = chosen ? look.onAccent : look.muted;
+            float y = card.centerY(), left = card.left + 48 * u, most = card.right - 44 * u;
+            picture(canvas, each.app(), new RectF(card.left + 10 * u, y - 15 * u, card.left + 40 * u, y + 15 * u));
+            String title = each.title().isEmpty() ? each.label() : each.title();
+            look.text(canvas, look.fit(title, 14 * u, most - left - 58 * u), left, y - 9 * u, 14 * u, most - left, ink, Paint.Align.LEFT);
+            look.text(canvas, each.when(), most, y - 9 * u, 11 * u, 54 * u, soft, Paint.Align.RIGHT);
+            look.text(canvas, look.fit(each.text().isEmpty() ? each.label() : each.text(), 12 * u, most - left), left, y + 10 * u, 12 * u, most - left + u, soft, Paint.Align.LEFT);
+            if (chosen) letter(canvas, "X", card.right - 21 * u, y);
+            else look.icon(canvas, "close", card.right - 21 * u, y, 15 * u, soft);
+        }
+        canvas.restore();
+        String keys = some ? "A  Open     X  Clear     B  Back" : lines == null ? "A  Allow     B  Back" : "B  Back";
+        look.text(canvas, keys, sheet.centerX(), sheet.bottom - FOOT / 2 * u, 12 * u, sheet.width() - 30 * u, look.muted, Paint.Align.CENTER);
+    }
+
+    /** Which button of the controller does the same. */
+    private void letter(Canvas canvas, String button, float x, float y) {
+        float u = unit(), half = 9 * u;
+        look.fill(canvas, new RectF(x - half, y - half, x + half, y + half), half, look.ink);
+        look.text(canvas, button, x, y, 11.5f * u, 2 * half, look.panel, Paint.Align.CENTER);
+    }
+
+    private void picture(Canvas canvas, String app, RectF at) {
+        android.graphics.drawable.Drawable icon = icons.computeIfAbsent(app, name -> {
+            try {
+                return service.getPackageManager().getApplicationIcon(name);
+            } catch (android.content.pm.PackageManager.NameNotFoundException hidden) {
+                return service.getPackageManager().getDefaultActivityIcon();
+            }
+        });
+        icon.setBounds((int) at.left, (int) at.top, (int) at.right, (int) at.bottom);
+        icon.draw(canvas);
+    }
+
+    private void keys(Canvas canvas) {
+        float u = unit();
         boolean quiet = loud() == 0;
         slider(canvas, 0, quiet ? "quiet" : "loud", loud());
         slider(canvas, 1, "sun", light);
         for (int at = 0; at < ICONS.length; at++) {
             RectF slot = place(at);
-            boolean chosen = row == KEYS && key == at, back = at == 0 && covers();
+            boolean chosen = row == KEYS && key == at, back = at == 0 && covers(), mute = ICONS[at].equals("quiet");
             float x = slot.centerX(), y = slot.top + 24 * u;
             if (chosen) look.fill(canvas, new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u), 22 * u, look.accent);
-            String picture = back ? "close" : at == 3 && quiet ? "loud" : ICONS[at];
+            String picture = back ? "close" : mute && quiet ? "loud" : ICONS[at];
             look.icon(canvas, picture, x, y, 24 * u, chosen ? look.onAccent : look.ink);
-            String name = back ? "Close app" : at == 3 && quiet ? "Sound on" : NAMES[at];
+            String name = back ? "Close app" : mute && quiet ? "Sound on" : NAMES[at];
             look.text(canvas, name, x, y + 33 * u, 11.2f * u, slot.width() - 2 * u, chosen ? look.ink : look.muted, Paint.Align.CENTER);
+            int count = lines == null || !ICONS[at].equals("bell") ? 0 : lines.size();
+            if (count == 0) continue;
+            float half = 8 * u;
+            look.fill(canvas, new RectF(x + 8 * u, y - 19 * u, x + 8 * u + 2 * half, y - 19 * u + 2 * half), half, 0xffe5484d);
+            look.text(canvas, count > 9 ? "9+" : String.valueOf(count), x + 16 * u, y - 11 * u, 10 * u, 2 * half, Color.WHITE, Paint.Align.CENTER);
         }
-        canvas.restore();
     }
 
     private void slider(Canvas canvas, int at, String picture, float share) {

@@ -74,6 +74,10 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         Displays.manager(this).registerDisplayListener(this, main);
     }
 
+    static boolean runs() {
+        return running != null;
+    }
+
     /** What stood on the lower screen went away with the service of the AYN button. */
     static void replace() {
         if (running != null && running.below != null) running.place();
@@ -84,6 +88,66 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
 
     @Override public void onDisplayChanged(int id) {
         if (below != null && lower() == null) place();
+    }
+
+    /**
+     * The Thor's own buttons can count as a keyboard. Android then keeps every other one away, unless
+     * the player finds a switch for that. Whoever chose this keyboard wants to see it.
+     */
+    @Override public boolean onEvaluateInputViewShown() {
+        super.onEvaluateInputViewShown();
+        return true;
+    }
+
+    @Override public boolean onShowInputRequested(int flags, boolean configChange) {
+        return true;
+    }
+
+    /** Shown for an app that has no text field of its own, so nothing began yet. */
+    @Override public void onWindowShown() {
+        super.onWindowShown();
+        if (keys != null) return;
+        EditorInfo info = getCurrentInputEditorInfo();
+        field = info == null ? new EditorInfo() : info;
+        start = end = -1;
+        place();
+    }
+
+    /** In use from now on, without a page of Android. Only the AYN button's service may do that. */
+    static boolean choose(Context context) {
+        if (state(context) == 2) return true;
+        AccessibilityService service = AynKeys.service();
+        if (service == null || android.os.Build.VERSION.SDK_INT < 30) return false;
+        String name = new android.content.ComponentName(context, Keyboard.class).flattenToShortString();
+        AccessibilityService.SoftKeyboardController boards = service.getSoftKeyboardController();
+        try {
+            if (state(context) == 0 && (android.os.Build.VERSION.SDK_INT < 33 || boards.setInputMethodEnabled(name, true)
+                    != AccessibilityService.SoftKeyboardController.ENABLE_IME_SUCCESS)) return false;
+            return boards.switchToInputMethod(name);
+        } catch (RuntimeException refused) {
+            return false;
+        }
+    }
+
+    /** Comes up over any app or game, even one that never asks for text. */
+    static void summon(Context context) {
+        if (!choose(context)) {
+            boolean on = state(context) == 1;
+            if (on) context.getSystemService(InputMethodManager.class).showInputMethodPicker();
+            else context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        // The app has to have the buttons back first, and a new keyboard takes a moment to start.
+        Handler main = new Handler(Looper.getMainLooper());
+        main.postDelayed(new Runnable() {
+            private int tries;
+
+            @Override public void run() {
+                if (running != null) running.requestShowSelf(InputMethodManager.SHOW_FORCED);
+                if ((running == null || running.keys == null) && ++tries < 8) main.postDelayed(this, 250);
+            }
+        }, 250);
     }
 
     // Where it stands ---------------------------------------------------------------------------
@@ -103,10 +167,15 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         return AynKeys.service() != null && lower() != null;
     }
 
+    /** Some apps don't tell their name. */
+    private String app() {
+        return field.packageName == null ? "" : field.packageName;
+    }
+
     private boolean placeBelow() {
         AccessibilityService service = AynKeys.service();
         Display display = lower();
-        if (service == null || display == null || places().getBoolean(field.packageName, false)) return false;
+        if (service == null || display == null || places().getBoolean(app(), false)) return false;
         Context on = service.createDisplayContext(display);
         Keys view = new Keys(on, this, true);
         // Left to itself, Android measures this with the width of the main screen.
@@ -349,8 +418,8 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     @Override public void moveAway() {
         // Kept for this app only, and only while it differs.
         SharedPreferences.Editor places = places().edit();
-        if (below != null) places.putBoolean(field.packageName, true);
-        else places.remove(field.packageName);
+        if (below != null) places.putBoolean(app(), true);
+        else places.remove(app());
         places.apply();
         place();
     }

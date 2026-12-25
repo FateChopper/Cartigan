@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Cartigan Rust</string>
+    <string name="app_name">Cartigan</string>
     <string name="ayn_name">Cartigan: AYN button</string>
     <string name="ayn_summary">Opens Cartigan\'s quick menu with the AYN button, in every app.</string>
-    <string name="ayn_about">With this on, the AYN button opens a quick menu on top of any app or game, with volume, brightness for both screens, Wi-Fi, Bluetooth, screenshot, recent apps and sleep. The brightness and the Cartigan keyboard on the lower screen need it too. While the menu is open, the controller belongs to it. Otherwise Cartigan only looks at that one button. It reads no text and no screens of other apps, and it saves and sends nothing. Turn it off here at any time.</string>
+    <string name="ayn_about">With this on, the AYN button opens a quick menu on top of any app or game, with volume, brightness for both screens, your notifications, the keyboard, Wi-Fi, Bluetooth, screenshot, recent apps and sleep. The brightness and the Cartigan keyboard on the lower screen need it too. While the menu is open, the controller belongs to it. Otherwise Cartigan only looks at that one button. It can choose the Cartigan keyboard for you when you ask for it. It reads no text and no screens of other apps, and it saves and sends nothing. Turn it off here at any time.</string>
     <string name="keys_name">Cartigan keyboard</string>
     <style name="Home" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>

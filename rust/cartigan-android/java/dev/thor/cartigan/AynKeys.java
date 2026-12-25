@@ -108,7 +108,7 @@ public final class AynKeys extends AccessibilityService {
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
                 && !event.isCanceled() && event.getDownTime() > pressed) {
             pressed = event.getDownTime();
-            passing = !QuickMenu.shut() && (home == null || !home.ayn()) && !QuickMenu.show(this, home);
+            passing = !QuickMenu.shut() && !QuickMenu.show(this, home) && (home == null || !home.ayn());
         }
         return !passing;
     }

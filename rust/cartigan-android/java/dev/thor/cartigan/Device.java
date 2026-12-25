@@ -114,6 +114,7 @@ final class Device {
         StringBuilder text = new StringBuilder("Cartigan device report\n\n");
         text.append("Only the names of settings about the fan, power, lights and screens, with numbers and switches. Other values are left out.\n\n");
         text.append("Cartigan: ").append(version(activity)).append('\n');
+        keyboard(activity, text);
         text.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         text.append("Firmware: ").append(Build.DISPLAY).append(", Android ").append(Build.VERSION.RELEASE).append('\n');
         if (Build.VERSION.SDK_INT >= 31) text.append("Chip: ").append(Build.SOC_MODEL).append('\n');
@@ -138,7 +139,7 @@ final class Device {
         for (String name : NAMED) text.append("  ").append(name).append(" = ").append(named(activity, name)).append('\n');
         boolean allowed = Settings.System.canWrite(activity);
         text.append("\nBrightness test:\n  May change brightness: ").append(allowed)
-                .append("\n  AYN button on: ").append(Light.everywhere())
+                .append("\n  AYN button on: ").append(AynKeys.service() != null)
                 .append("\n  Both screens alike: ").append(Light.same(activity)).append('\n');
         measure(activity, "before", text);
         if (!allowed) return;
@@ -177,6 +178,30 @@ final class Device {
             }
         }
         text.append('\n');
+    }
+
+    /** Why a keyboard stays away: Android hides it while it believes that a real one is there. */
+    private static void keyboard(Activity activity, StringBuilder text) {
+        android.content.res.Configuration now = activity.getResources().getConfiguration();
+        text.append("Cartigan keyboard: ").append(new String[] {"off", "on, another one is chosen", "in use"}[Keyboard.state(activity)])
+                .append(Keyboard.runs() ? ", running" : ", not running").append('\n');
+        text.append("Real keyboard: kind ").append(now.keyboard).append(", hidden ").append(now.hardKeyboardHidden)
+                .append(", show the other one anyway ")
+                .append(anyway(activity)).append('\n');
+        for (int id : android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice device = android.view.InputDevice.getDevice(id);
+            if (device == null || device.isVirtual() || device.isExternal()) continue;
+            text.append("  Built in: ").append(device.getName()).append(", keyboard ").append(device.getKeyboardType())
+                    .append(", sources ").append(Integer.toHexString(device.getSources())).append('\n');
+        }
+    }
+
+    private static String anyway(Context context) {
+        try {
+            return String.valueOf(Settings.Secure.getInt(context.getContentResolver(), "show_ime_with_hard_keyboard", -1));
+        } catch (RuntimeException hidden) {
+            return "hidden";
+        }
     }
 
     private static String version(Context context) {

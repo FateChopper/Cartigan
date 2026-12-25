@@ -282,8 +282,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onResume();
         resumed = true;
         interrupted = false;
-        // Cartigan's own strip takes over here.
-        QuickMenu.drop();
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         if (yielded || beside) {
@@ -424,7 +422,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 switch (effect.getString("what")) {
                     case "ayn" -> open(AynKeys.settings(this), 0);
                     case "keys" -> {
-                        if (Keyboard.state(this) == 0) open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
+                        // With the AYN button on, one press does it all.
+                        if (Keyboard.state(this) < 2 && Keyboard.choose(this)) main.postDelayed(checkDevice, 400);
+                        else if (Keyboard.state(this) == 0) open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
                         else getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
                     }
                     case "below" -> Below.install(this, () -> main.post(checkDevice));
