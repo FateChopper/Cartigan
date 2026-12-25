@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{diary, finds, guide, hub, mixer, notices, tray};
+use crate::{diary, finds, guide, hub, mixer, notices, tones, tray};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -69,6 +69,15 @@ pub enum Spot {
     Mute(usize),
     /// One step louder or quieter, and on while it is held.
     Nudge(usize, bool),
+    /// To the equalizer.
+    ToTones,
+    // The equalizer.
+    Band(usize),
+    Preset(usize),
+    /// On or off.
+    Tones,
+    /// Everything louder or quieter.
+    Boost(bool),
     // The notifications.
     Allow,
     Banners,
@@ -160,6 +169,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::FolderMusic
             | Panel::Activity
             | Panel::Mixer
+            | Panel::Equalizer
             | Panel::Hub
             | Panel::Tray
             | Panel::Guide
@@ -327,6 +337,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         }
         Panel::Activity => all = diary::spots(app, at),
         Panel::Mixer => all = mixer::spots(at),
+        Panel::Equalizer => all = tones::spots(app, at),
         Panel::Hub => all = hub::spots(app, at),
         Panel::Tray => all = tray::spots(app, at),
         Panel::Guide => all = guide::spots(app, at),
@@ -412,6 +423,7 @@ impl App {
             (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
+            (Panel::Equalizer, _) => self.tone_button(button, now),
             (Panel::Guide, _) => self.guide_button(button, now),
             (Panel::Notices, _) if self.notice_button(button, now) => {}
             (Panel::Activity, L1 | R1) => self.turn_week(button == L1, now),
@@ -509,6 +521,10 @@ impl App {
                 self.spot = Spot::Fader(index);
                 self.mute(Fader::ALL[index], now);
                 return self.save();
+            }
+            Spot::ToTones => return self.open_tones(now),
+            Spot::Band(_) | Spot::Preset(_) | Spot::Tones | Spot::Boost(_) => {
+                return self.use_tone(spot, now);
             }
             Spot::Allow | Spot::Banners | Spot::ClearAll | Spot::Notice(_) | Spot::Dismiss(_) => {
                 return self.use_notice(spot, now);

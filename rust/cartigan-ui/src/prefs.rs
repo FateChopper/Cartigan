@@ -9,6 +9,7 @@ use crate::music::TRACKS;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
 use crate::theme::ThemeName;
+use crate::tones::Tone;
 use crate::typing::Letters;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -199,6 +200,14 @@ fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+/// What a game took from the battery while nothing charged it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Drain {
+    pub percent: u32,
+    pub seconds: u32,
+}
+
 /// Everything the player chose or earned. Unknown and missing fields are fine, so an older or
 /// newer file still opens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -297,6 +306,15 @@ pub struct Prefs {
     pub clicks: bool,
     #[serde(deserialize_with = "lenient")]
     pub letters: Letters,
+    /// The equalizer, for the speakers and for headphones.
+    #[serde(deserialize_with = "lenient")]
+    pub tones: [Tone; 2],
+    /// Light of the lower screen in percent, on top of Android's.
+    #[serde(deserialize_with = "lenient")]
+    pub lower_light: u8,
+    /// What each game took from the battery.
+    #[serde(deserialize_with = "lenient")]
+    pub drain: BTreeMap<String, Drain>,
     /// New notifications come up for a moment.
     pub banners: bool,
     /// Loudness of the music in percent.
@@ -375,6 +393,9 @@ impl Default for Prefs {
             music_on: true,
             clicks: false,
             letters: Letters::default(),
+            tones: [Tone::default(); 2],
+            lower_light: 100,
+            drain: BTreeMap::new(),
             banners: true,
             music_volume: 65,
             music_stars: BTreeSet::new(),
@@ -405,6 +426,10 @@ impl Prefs {
         }
         prefs.columns = prefs.columns.clamp(3, 6);
         prefs.recent.truncate(30);
+        prefs.tones = prefs.tones.map(Tone::sane);
+        if !(20..=100).contains(&prefs.lower_light) {
+            prefs.lower_light = 100;
+        }
         prefs.volume = prefs.volume.min(VOLUMES);
         prefs.music_volume = prefs.music_volume.min(100);
         prefs.nickname = prefs.nickname.chars().take(MAX_NICKNAME).collect();

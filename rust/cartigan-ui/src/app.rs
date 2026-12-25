@@ -22,6 +22,7 @@ use crate::music::{TRACKS, Tune};
 use crate::notices::Notices;
 use crate::paint::ART_CELL;
 use crate::passage::{Page as PageKind, Place, Way};
+use crate::power::Power;
 use crate::prefs::{
     Arrange, Face, Motion, Prefs, Progress, Quality, Ritual, Session, Sort, VOLUMES,
 };
@@ -31,6 +32,7 @@ use crate::scene::Wallpaper;
 use crate::stage::Piece;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
+use crate::tones::{Shape, Tones};
 use crate::tray::Tray;
 use crate::trophies::{Account, PARTS, Secret, State, Trophies};
 use crate::tween::Tween;
@@ -125,6 +127,16 @@ pub enum Effect {
     },
     /// Open the page of Android where the player allows this.
     Allow(Access),
+    /// Tell [`App::set_device`] about the device.
+    Device,
+    /// Android's brightness, from 1 to 255.
+    Light(u8),
+    /// Seconds until Android turns the screens off.
+    Timeout(u32),
+    /// What to do to all sound, then call [`App::toned`]. Without it, everything sounds as usual.
+    Tone(Option<Shape>),
+    /// Write what the device calls its fan, modes and lights to a file that the player picks.
+    Report,
     /// Something that Android itself does.
     System(System),
     /// Android's page about an app, or the question whether to remove it.
@@ -177,6 +189,8 @@ pub enum Access {
     Notices,
     /// The AYN button.
     Ayn,
+    /// Brightness and the time until the screens turn off.
+    Change,
 }
 
 /// Things that Android does for the strip of the AYN button.
@@ -196,6 +210,7 @@ pub enum Any {
     /// The RetroAchievements website.
     Achievements,
     DeviceSettings,
+    BatterySaver,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -252,6 +267,8 @@ pub enum Dock {
     Tray,
     /// Three games that wait for the player.
     Pull,
+    /// Battery, light and sleep.
+    Power,
     /// One kind of apps, or `None` for all.
     Kind(Option<Kind>),
 }
@@ -269,6 +286,7 @@ impl Dock {
             Self::Trophies => "Trophies",
             Self::Settings => "Settings",
             Self::Activity => "Activity log",
+            Self::Power => "Battery",
             Self::Notices => "Notifications",
             Self::Kind(kind) => kind.map_or("All apps", Kind::label),
         }
@@ -289,6 +307,10 @@ pub enum Menu {
     App,
     /// Everything that can open a system's games, or one of them.
     Runs,
+    /// Battery, light and sleep.
+    Power,
+    /// What Android lets Cartigan do.
+    Access,
 }
 
 /// An emulator and its core, each by itself.
@@ -399,7 +421,7 @@ pub const SETTINGS: [(&str, &str); 5] = [
     ("Games", "Library and launch"),
     ("Device", "Sound, touch and screens"),
     ("Apps", "Emulators"),
-    ("System", "Your choices and notes"),
+    ("System", "This device, choices and notes"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -447,6 +469,8 @@ pub enum Panel {
     Tray,
     /// Every volume.
     Mixer,
+    /// Ten bands for all sound.
+    Equalizer,
     /// Notifications of other apps.
     Notices,
     /// The search for covers and facts.
@@ -573,6 +597,19 @@ pub enum Row {
     OpenApp,
     AppInfo,
     Uninstall,
+    /// Battery, light and sleep, and what is on that page.
+    Power,
+    Light,
+    LowerLight,
+    Timeout,
+    SleepNow,
+    BatterySaver,
+    Equalizer,
+    /// What Android lets Cartigan do, and what is on that page.
+    Access,
+    MayChange,
+    MayRead,
+    Report,
     /// Something to read, with nothing to change.
     Fact(&'static str, String),
 }
@@ -731,6 +768,8 @@ pub struct App {
     pub(crate) panel_row: usize,
     pub(crate) typing: Typing,
     pub(crate) mixer: Mixer,
+    pub(crate) tones: Tones,
+    pub(crate) power: Power,
     pub(crate) notices: Notices,
     pub(crate) strip: Strip,
     /// The page of the tour.
@@ -896,11 +935,11 @@ pub struct App {
     pub(crate) apps_ready: bool,
     /// Changes with every restart of the device, because the clock starts over.
     boot: i64,
-    asleep: bool,
+    pub(crate) asleep: bool,
     drag: Option<Drag>,
     pub(crate) effects: Vec<Effect>,
     pub(crate) active_until: [f64; 2],
-    revision: u64,
+    pub(crate) revision: u64,
 }
 
 /// The largest a cover gets: enough for a cartridge that fills a 4K screen.
@@ -935,6 +974,8 @@ impl App {
             panel_row: 0,
             typing: Typing::default(),
             mixer: Mixer::default(),
+            tones: Tones::default(),
+            power: Power::default(),
             notices: Notices::default(),
             strip: Strip::default(),
             draft: String::new(),
@@ -1095,6 +1136,8 @@ impl App {
 
     /// Takes the work that piled up since the last call.
     pub fn take_effects(&mut self) -> Vec<Effect> {
+        // Whatever changed the choices, the sound follows.
+        self.sync_tone();
         std::mem::take(&mut self.effects)
     }
 
@@ -1154,6 +1197,9 @@ impl App {
             at(time);
         }
         if let Some(time) = self.music_wake(now) {
+            at(time);
+        }
+        if let Some(time) = self.device_wake() {
             at(time);
         }
         wake
@@ -2089,6 +2135,7 @@ impl App {
             disc: self.disc_of(&game.id).map(|disc| disc.id.clone()),
             boot: self.boot,
         };
+        self.start_meter();
         self.replaced = self.prefs.session.replace(session);
         self.resuming = false;
         self.begun = false;
@@ -2141,6 +2188,7 @@ impl App {
         let whole = session.played as u64 - before as u64;
         *self.prefs.play_seconds.entry(session.id.clone()).or_default() += whole;
         let id = session.id.clone();
+        self.stop_meter(&id, seconds);
         self.prefs.note_play(&id, whole, self.status.day, self.status.minute);
         self.save();
     }
@@ -2216,6 +2264,7 @@ impl App {
             session.player.clone_from(&player);
             session.disc = disc;
         }
+        self.start_meter();
         self.launch += 1;
         self.resuming = true;
         self.begun = false;
@@ -2445,6 +2494,7 @@ impl App {
             self.stop_clock(now);
         } else if let Some(session) = &mut self.prefs.session {
             session.since = Some(now);
+            self.start_meter();
             self.save();
         }
     }
@@ -2452,6 +2502,7 @@ impl App {
     /// Android rebuilt the window. A game that ran until then stays in the console.
     pub fn rebuilt(&mut self, now: f64) {
         self.away = false;
+        self.forget_tone();
         if self.trophies.state == State::Asking {
             // The answer went to the old window.
             self.trophies.state = State::Unknown;
@@ -2506,6 +2557,7 @@ impl App {
         self.sync_music(now);
         self.keep_erasing(now);
         self.keep_nudging(now);
+        self.watch_device(now);
         if self.scraper.running {
             // It waited while a game ran.
             self.pump(now);
@@ -2814,6 +2866,7 @@ impl App {
             | Panel::FolderMusic
             | Panel::Activity
             | Panel::Mixer
+            | Panel::Equalizer
             | Panel::Hub
             | Panel::Tray
             | Panel::Guide
@@ -2855,6 +2908,7 @@ impl App {
             | Panel::FolderMusic
             | Panel::Activity
             | Panel::Mixer
+            | Panel::Equalizer
             | Panel::Hub
             | Panel::Tray
             | Panel::Guide
@@ -3153,8 +3207,10 @@ impl App {
                 rows
             }
             2 => vec![
+                Row::Power,
                 Row::MusicOn,
                 Row::Mixer,
+                Row::Equalizer,
                 Row::Sounds,
                 Row::Clicks,
                 Row::Letters,
@@ -3177,7 +3233,8 @@ impl App {
                 rows
             }
             _ => {
-                let mut rows = vec![Row::Guide, Row::Backup, Row::Restore];
+                let mut rows =
+                    vec![Row::Guide, Row::Access, Row::Report, Row::Backup, Row::Restore];
                 rows.extend(self.kept.map(|_| Row::GoBack));
                 rows
             }
@@ -3202,6 +3259,10 @@ impl App {
                     Some(game) => (self.names[game].clone(), "Opens with".into()),
                     None => (format!("{system} games"), "Open with".into()),
                 }
+            }
+            Menu::Power => ("Battery and screen".into(), self.power_line()),
+            Menu::Access => {
+                ("What Cartigan may do".into(), "Android asks you for each of them".into())
             }
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
             Menu::Trophies => {
@@ -3233,6 +3294,8 @@ impl App {
                 let mut rows = if self.strip.allowed { vec![] } else { vec![Row::Ayn] };
                 rows.extend([
                     Row::Mixer,
+                    Row::Equalizer,
+                    Row::Power,
                     Row::MusicRoom,
                     Row::Face,
                     Row::Theme,
@@ -3252,6 +3315,10 @@ impl App {
                 }
                 rows.extend([Row::FolderEarlier, Row::FolderLater]);
                 rows
+            }
+            Menu::Power => self.power_rows(),
+            Menu::Access => {
+                vec![Row::HomeApp, Row::Ayn, Row::MayRead, Row::MayChange, Row::DeviceSettings]
             }
             Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
             Menu::Runs => {
@@ -3342,6 +3409,9 @@ impl App {
                 | Row::Arrange
                 | Row::Mixer
                 | Row::Letters
+                | Row::Light
+                | Row::LowerLight
+                | Row::Timeout
         );
         match (row, button) {
             (Row::Mixer, Button::A) => return self.open_mixer(now),
@@ -3349,6 +3419,9 @@ impl App {
             _ => {}
         }
         if choice || button == Button::A {
+            if self.use_power(row, button != Button::Left, button == Button::A, now) {
+                return;
+            }
             self.change_row(row, button != Button::Left, now);
         } else {
             self.sound(Sound::Edge);
@@ -3448,7 +3521,21 @@ impl App {
                 "Look for new games",
                 if self.library == LibraryState::Scanning { "Scanning" } else { "Scan" }.into(),
             ),
-            Row::HomeApp => ("Android Home app", "Choose".into()),
+            Row::HomeApp => {
+                let home = if self.power.device.home { "Cartigan" } else { "Choose" };
+                ("Android Home app", home.into())
+            }
+            Row::Equalizer => ("Equalizer", self.tone_text()),
+            Row::Power
+            | Row::Light
+            | Row::LowerLight
+            | Row::Timeout
+            | Row::SleepNow
+            | Row::BatterySaver
+            | Row::Access
+            | Row::MayChange
+            | Row::MayRead
+            | Row::Report => self.power_text(row),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Restore => ("Bring back a backup", "Open".into()),
             Row::GoBack if self.returned => ("Undo going back", "Undo".into()),
@@ -3683,7 +3770,19 @@ impl App {
                     _ => Effect::Uninstall(app.package),
                 });
             }
-            Row::Fact(..) => return,
+            // They went to [`App::use_power`].
+            Row::Fact(..)
+            | Row::Equalizer
+            | Row::Power
+            | Row::Light
+            | Row::LowerLight
+            | Row::Timeout
+            | Row::SleepNow
+            | Row::BatterySaver
+            | Row::Access
+            | Row::MayChange
+            | Row::MayRead
+            | Row::Report => return,
             Row::Runs(choice) => {
                 let inserted = self.session_game();
                 let before = inserted.and_then(|index| self.player_of(&self.games[index]));
@@ -3929,6 +4028,7 @@ impl App {
             }
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
+            Dock::Power => self.open_menu(Menu::Power, now),
             Dock::Notices => self.open_notices(now),
             Dock::Tray => self.open_tray(now),
             Dock::Pull => {
@@ -4477,6 +4577,8 @@ impl App {
                 self.set_loudness(Fader::ALL[index], share, now);
                 self.save();
             }
+            // The finger set it on its way.
+            Action::Band(..) => self.save(),
             Action::Spot(spot) => self.use_spot(spot, now),
             Action::Seek(share) => {
                 self.seek(f64::from(share) * crate::music::duration(self.track()), now);
@@ -4559,6 +4661,11 @@ impl App {
                         self.hold_volume(Fader::ALL[index], up, now);
                         action
                     }
+                    Some(Action::Band(index, share)) => {
+                        self.spot = Spot::Band(index);
+                        self.set_band(index, share, now);
+                        action
+                    }
                     Some(Action::Fader(index, share)) => {
                         self.spot = Spot::Fader(index);
                         self.set_loudness(Fader::ALL[index], share, now);
@@ -4585,6 +4692,13 @@ impl App {
                     if let Some(share) = crate::mixer::follow(self, index, x) {
                         drag.action = Some(Action::Fader(index, share));
                         self.set_loudness(Fader::ALL[index], share, now);
+                    }
+                    self.drag = Some(drag);
+                    return;
+                }
+                if let Some(Action::Band(index, _)) = drag.action {
+                    if let Some(share) = crate::tones::follow(self, index, y) {
+                        self.set_band(index, share, now);
                     }
                     self.drag = Some(drag);
                     return;
@@ -4637,7 +4751,11 @@ impl App {
                 self.stop_erase();
                 self.release_volume();
                 self.touch_up(now);
-                self.drag = None;
+                let drag = self.drag.take().and_then(|drag| drag.action);
+                if matches!(drag, Some(Action::Band(..) | Action::Fader(..))) {
+                    // The slider moved already.
+                    self.save();
+                }
                 self.fling(0.0, now);
             }
         }

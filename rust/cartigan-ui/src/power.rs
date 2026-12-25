@@ -1,0 +1,335 @@
+//! Battery, light and sleep: what Android says about the device, and what Cartigan may change.
+
+use serde::Deserialize;
+
+use crate::app::{Access, App, Effect, Menu, Panel, Row, System, duration};
+use crate::audio::Sound;
+
+/// Seconds between two looks at the device while its page is open.
+const LOOKS: f64 = 5.0;
+/// Reports in this time after a change of its own can be older than the change.
+const ECHO: f64 = 1.5;
+/// What Android's brightness goes by, so that every step looks as large as the others.
+const CURVE: f32 = 2.2;
+/// Seconds until Android turns the screens off.
+const TIMEOUTS: [u32; 7] = [15, 30, 60, 120, 300, 600, 1800];
+/// Steps of the light on the lower screen, in percent.
+pub(crate) const LIGHTS: [u8; 9] = [20, 30, 40, 50, 60, 70, 80, 90, 100];
+/// A game says little about the battery before it ran this long.
+const FAIR: u32 = 15 * 60;
+
+/// What Android says about the device. Everything can be missing.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Device {
+    /// What goes out of the battery or into it.
+    pub watts: Option<f32>,
+    pub celsius: Option<f32>,
+    /// Until it is empty, or full while it charges.
+    pub minutes: Option<u32>,
+    /// Bytes on the internal storage.
+    pub free: u64,
+    pub total: u64,
+    /// Seconds until the screens turn off.
+    pub timeout: u32,
+    /// As Android keeps it, from 0 to 255.
+    pub brightness: Option<u8>,
+    /// The player let Cartigan change Android's settings.
+    pub may_change: bool,
+    /// Cartigan is the Home app.
+    pub home: bool,
+}
+
+/// What the page remembers.
+#[derive(Debug, Clone, Default)]
+pub struct Power {
+    pub(crate) device: Device,
+    /// When Android was asked last.
+    asked: Option<f64>,
+    /// When Cartigan changed something last.
+    changed: Option<f64>,
+    /// The battery when the game started, as long as nothing charged it.
+    meter: Option<u8>,
+}
+
+impl Device {
+    /// From 0 to 1, as it looks.
+    fn light(&self) -> Option<f32> {
+        self.brightness.map(|level| (f32::from(level.max(1) - 1) / 254.0).powf(1.0 / CURVE))
+    }
+}
+
+impl App {
+    /// What Android says about the device.
+    pub fn set_device(&mut self, mut device: Device, now: f64) {
+        let power = &mut self.power;
+        if power.changed.is_some_and(|at| (0.0..ECHO).contains(&(now - at))) {
+            device.brightness = power.device.brightness;
+            device.timeout = power.device.timeout;
+        }
+        if power.device != device {
+            power.device = device;
+            // The list can be shorter now.
+            if let Panel::Menu(menu @ (Menu::Power | Menu::Access)) = self.panel {
+                self.panel_row = self.panel_row.min(self.menu_rows(menu).len() - 1);
+            }
+            self.revision += 1;
+        }
+    }
+
+    /// Android didn't take a change, so whatever it says next is right.
+    pub fn refused(&mut self, now: f64) {
+        self.power.changed = None;
+        self.say("Android didn't let Cartigan change that.", now);
+    }
+
+    /// Whether a page shows numbers that change by themselves.
+    fn watches_device(&self) -> bool {
+        matches!(self.panel, Panel::Menu(Menu::Power | Menu::Access)) && !self.asleep
+    }
+
+    pub(crate) fn watch_device(&mut self, now: f64) {
+        if !self.watches_device() {
+            self.power.asked = None;
+        } else if self.power.asked.is_none_or(|at| !(0.0..LOOKS).contains(&(now - at))) {
+            self.power.asked = Some(now);
+            self.effects.push(Effect::Device);
+        }
+    }
+
+    pub(crate) fn device_wake(&self) -> Option<f64> {
+        self.power.asked.filter(|_| self.watches_device()).map(|at| at + LOOKS)
+    }
+
+    // Battery -----------------------------------------------------------------------------------
+
+    /// A game starts or goes on, so its share of the battery counts from here.
+    pub(crate) fn start_meter(&mut self) {
+        self.power.meter = self.status.battery.filter(|_| !self.status.charging);
+    }
+
+    /// The battery or the clock moved.
+    pub fn set_status(&mut self, status: crate::app::Status) {
+        if status.charging {
+            self.power.meter = None;
+        }
+        if self.status != status {
+            self.status = status;
+            self.revision += 1;
+        }
+    }
+
+    /// Adds what the game took since it started.
+    pub(crate) fn stop_meter(&mut self, id: &str, seconds: f64) {
+        let (Some(from), Some(to)) = (self.power.meter.take(), self.status.battery) else { return };
+        // A game that never came back up took nothing.
+        if seconds <= 0.0 || to > from || self.status.charging {
+            return;
+        }
+        let drain = self.prefs.drain.entry(id.to_owned()).or_default();
+        drain.percent = drain.percent.saturating_add(u32::from(from - to));
+        drain.seconds = drain.seconds.saturating_add(seconds as u32);
+    }
+
+    /// Percent of the battery that a game takes in an hour, once that is fair to say.
+    pub(crate) fn drain_of(&self, id: &str) -> Option<u32> {
+        let drain = self.prefs.drain.get(id).filter(|drain| drain.seconds >= FAIR)?;
+        let share = f64::from(drain.percent) * 3600.0 / f64::from(drain.seconds);
+        Some(share.round() as u32)
+    }
+
+    // Pages -------------------------------------------------------------------------------------
+
+    pub(crate) fn power_rows(&self) -> Vec<Row> {
+        let device = &self.power.device;
+        let mut rows = vec![
+            Row::Light,
+            Row::LowerLight,
+            Row::Timeout,
+            Row::Saver,
+            Row::Dim,
+            Row::SleepNow,
+            Row::BatterySaver,
+        ];
+        if let Some(watts) = device.watts {
+            let label = if self.status.charging { "Charges with" } else { "Uses now" };
+            rows.push(Row::Fact(label, format!("{watts:.1} W")));
+        }
+        if let Some(celsius) = device.celsius {
+            let text = format!("{celsius:.0} °C, {:.0} °F", celsius * 1.8 + 32.0);
+            rows.push(Row::Fact("Battery temperature", text));
+        }
+        if device.total > 0 {
+            let size = |bytes: u64| (bytes as f64 / 1e9).round() as u64;
+            let text = format!("{} GB of {} GB", size(device.free), size(device.total));
+            rows.push(Row::Fact("Free storage", text));
+        }
+        let mut hungry: Vec<_> = self
+            .games()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, game)| Some((self.drain_of(&game.id)?, index)))
+            .collect();
+        hungry.sort_by_key(|(share, _)| std::cmp::Reverse(*share));
+        rows.extend(hungry.into_iter().take(5).map(|(share, index)| {
+            Row::Fact("Battery in an hour", format!("{share}%, {}", self.names[index]))
+        }));
+        rows
+    }
+
+    pub(crate) fn power_line(&self) -> String {
+        let device = &self.power.device;
+        let left = device.minutes.and_then(|minutes| duration(u64::from(minutes) * 60));
+        match (self.status.battery, left) {
+            (Some(level), Some(time)) if self.status.charging => {
+                format!("{level}%, full in about {time}")
+            }
+            (Some(level), Some(time)) => format!("{level}%, about {time} left"),
+            (Some(level), None) => format!("{level}%"),
+            _ => String::new(),
+        }
+    }
+
+    pub(crate) fn power_text(&self, row: &Row) -> (&'static str, String) {
+        let device = &self.power.device;
+        let ask = |text: Option<String>| match text {
+            Some(text) if device.may_change => text,
+            _ => "Allow first".to_owned(),
+        };
+        let given = |on: bool| if on { "Allowed" } else { "Turn on" }.to_owned();
+        match row {
+            Row::Light => {
+                ("Brightness", ask(device.light().map(|light| format!("{:.0}%", light * 100.0))))
+            }
+            Row::LowerLight => ("Lower screen", format!("{}%", self.prefs.lower_light)),
+            Row::Timeout => {
+                ("Screens turn off", ask((device.timeout > 0).then(|| after(device.timeout))))
+            }
+            Row::SleepNow => {
+                let text = if self.strip.allowed { "" } else { "Needs the AYN button" };
+                ("Sleep now", text.into())
+            }
+            Row::BatterySaver => ("Battery saver", "Open".into()),
+            Row::Power => ("Battery and screen", self.power_line()),
+            Row::Access => ("What Cartigan may do", format!("{} of 4", self.given())),
+            Row::MayChange => ("Change brightness", given(device.may_change)),
+            Row::MayRead => ("See notifications", given(self.notices.allowed)),
+            Row::Report => ("Device report", "Save as a file".into()),
+            _ => ("", String::new()),
+        }
+    }
+
+    /// How many of the things on the page Android already allows.
+    fn given(&self) -> usize {
+        let device = &self.power.device;
+        [device.home, self.strip.allowed, self.notices.allowed, device.may_change]
+            .into_iter()
+            .filter(|on| *on)
+            .count()
+    }
+
+    /// Does what a row is for. Returns false if the row belongs to someone else.
+    pub(crate) fn use_power(&mut self, row: &Row, forward: bool, pressed: bool, now: f64) -> bool {
+        match row {
+            Row::Light | Row::Timeout if !self.power.device.may_change => {
+                if pressed {
+                    self.effects.push(Effect::Allow(Access::Change));
+                } else {
+                    self.sound(Sound::Edge);
+                }
+                return true;
+            }
+            Row::Light => {
+                let light = self.power.device.light().unwrap_or(0.5);
+                let step = if forward { 0.05 } else { -0.05 };
+                // A goes around. It never ends in the dark.
+                let next = if pressed && light > 0.99 { 0.1 } else { light + step };
+                let next = ((next * 20.0).round() / 20.0).clamp(0.1, 1.0);
+                let level = (1.0 + 254.0 * next.powf(CURVE)).round() as u8;
+                if self.power.device.brightness == Some(level) {
+                    self.sound(Sound::Edge);
+                    return true;
+                }
+                self.power.device.brightness = Some(level);
+                self.effects.push(Effect::Light(level));
+            }
+            Row::Timeout => {
+                let own = self.power.device.timeout;
+                let at = TIMEOUTS.iter().rposition(|time| *time <= own).unwrap_or(0);
+                let count = TIMEOUTS.len();
+                let next = TIMEOUTS[(at + if forward { 1 } else { count - 1 }) % count];
+                self.power.device.timeout = next;
+                self.effects.push(Effect::Timeout(next));
+            }
+            Row::LowerLight => {
+                let own = self.prefs.lower_light;
+                let at = LIGHTS.iter().rposition(|light| *light <= own).unwrap_or(0);
+                let next = if forward { at + 1 } else { at.wrapping_sub(1) };
+                let next = if pressed { next % LIGHTS.len() } else { next };
+                let Some(light) = LIGHTS.get(next) else {
+                    self.sound(Sound::Edge);
+                    return true;
+                };
+                self.prefs.lower_light = *light;
+                self.save();
+            }
+            Row::SleepNow if self.strip.allowed => {
+                self.effects.push(Effect::System(System::Sleep));
+                return true;
+            }
+            Row::SleepNow => {
+                self.effects.push(Effect::Allow(Access::Ayn));
+                return true;
+            }
+            Row::BatterySaver => {
+                self.effects.push(Effect::OpenAny(crate::app::Any::BatterySaver));
+                return true;
+            }
+            Row::MayChange => {
+                self.effects.push(Effect::Allow(Access::Change));
+                return true;
+            }
+            Row::MayRead => {
+                self.effects.push(Effect::Allow(Access::Notices));
+                return true;
+            }
+            Row::Report => {
+                self.effects.push(Effect::Report);
+                return true;
+            }
+            Row::Power => {
+                self.open_menu(Menu::Power, now);
+                return true;
+            }
+            Row::Access => {
+                self.open_menu(Menu::Access, now);
+                return true;
+            }
+            Row::Equalizer => {
+                self.open_tones(now);
+                return true;
+            }
+            _ => return false,
+        }
+        if !matches!(row, Row::LowerLight) {
+            self.power.changed = Some(now);
+        }
+        self.sound(Sound::Toggle);
+        self.animate(now, 0.05);
+        true
+    }
+}
+
+pub(crate) fn timeouts() -> Vec<String> {
+    TIMEOUTS.into_iter().map(after).collect()
+}
+
+fn after(seconds: u32) -> String {
+    if seconds > 86_400 {
+        "Never".into()
+    } else if seconds < 60 {
+        format!("After {seconds} s")
+    } else {
+        format!("After {} min", seconds / 60)
+    }
+}

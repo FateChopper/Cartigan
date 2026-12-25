@@ -193,3 +193,15 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: 153 tests, 55 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: the update over 0.8.0 keeps the choices and makes an identical copy of them. The tray and Pull one work there, and so do going back and undoing that after a restart.
 - Not tried: a Thor, and a real game with several discs.
+
+## 2026-12-25, build 0.10.0: more like a console
+
+- Equalizer: ten bands, six presets and up to 9 dB more for everything the device plays. The speakers and headphones each keep their own, and a preset never loses what was set by hand. Android's own effect does it, without root. Apps with a sound output of their own go around it.
+- Menu, Battery: time left, Android's brightness, a darker lower screen, when the screens turn off, sleep, the battery saver, watts, temperature, storage, and what each game takes from the battery in an hour.
+- Settings, System, What Cartigan may do: Home app, AYN button, notifications and brightness on one page, each with what it is good for and whether it is on.
+- Settings, System, Device report: a text file with the names that this device uses for its fan, modes, lights and screens. Only numbers and switches get in, and names that say something about a person stay out. Fan, performance and stick lights wait for it.
+- Sentinel review: 9 findings, all changed. The worst: the sliders kept showing the speakers after headphones were plugged in, and the report listed settings that have nothing to do with the hardware.
+- Seen on the simulated device and changed: a screen that never turns off was called "After 35791 min".
+- Checked: 160 tests, 58 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: after the update over 0.9.0, Android runs the equalizer on its main output and brings it back when Cartigan restarts. Brightness and the time until sleep change for real, and the report saves.
+- Not tried: a Thor, so neither how the equalizer sounds, nor whether the brightness moves one or both screens, nor the numbers for watts and time left.

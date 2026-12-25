@@ -166,6 +166,7 @@ impl App {
             Row::Face => Face::ALL.iter().map(|face| face.label().into()).collect(),
             Row::Ritual => words(&["Insert the game", "Insert it quickly", "Start right away"]),
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
+            Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
@@ -397,7 +398,90 @@ impl App {
                 PINK,
                 "Removes the app and its data from the device. Android asks you once more.",
             ),
+            Row::Fact("Battery in an hour", _) => (
+                &data::LINE_BATTERY,
+                GREEN,
+                "Measured while the game ran and nothing charged the device.",
+            ),
+            Row::Fact("Charges with", _) => {
+                (&data::LINE_BOLT, ORANGE, "What goes into the battery at this moment.")
+            }
+            Row::Fact("Uses now", _) => {
+                (&data::LINE_BOLT, ORANGE, "What the whole device takes at this moment.")
+            }
+            Row::Fact("Battery temperature", _) => {
+                (&data::LINE_FAN, BLUE, "Up to about 45 °C is usual while you play and charge.")
+            }
+            Row::Fact("Free storage", _) => (&data::LINE_FOLDER, SLATE, "Without the memory card."),
             Row::Fact(..) => (&data::LINE_CHART, GREEN, ""),
+            Row::Equalizer => (
+                &data::LINE_EQUAL,
+                PINK,
+                "Ten bands and more loudness for games, videos and music in every app. The \
+                 speakers and headphones each keep their own.",
+            ),
+            Row::Power => (
+                &data::LINE_BATTERY,
+                GREEN,
+                "Time left, brightness of each screen, when they turn off, and what each game \
+                 takes from the battery.",
+            ),
+            Row::Light if self.power.device.may_change => (
+                &data::LINE_TV,
+                ORANGE,
+                "Android's own brightness. Left and right change it. It turns \
+                 automatic brightness off and stays after you leave Cartigan.",
+            ),
+            Row::Timeout if self.power.device.may_change => (
+                &data::LINE_CLOCK,
+                BLUE,
+                "How long Android waits before both screens turn off and the Thor sleeps. A game \
+                 can keep them on.",
+            ),
+            Row::Light | Row::Timeout | Row::MayChange => (
+                &data::LINE_TV,
+                ORANGE,
+                "Lets Cartigan set Android's brightness and the time until the screens turn off. \
+                 Android opens a page with a switch for it.",
+            ),
+            Row::LowerLight => (
+                &data::LINE_MOON,
+                PURPLE,
+                "Makes only the lower screen darker, on top of Android's brightness. It counts \
+                 wherever Cartigan draws there, also during a game.",
+            ),
+            Row::SleepNow if self.strip.allowed => {
+                (&data::LINE_SLEEP, PURPLE, "Turns both screens off, like the power button.")
+            }
+            Row::SleepNow => (
+                &data::LINE_SLEEP,
+                PURPLE,
+                "Android only lets Cartigan do this after you turn on its AYN button.",
+            ),
+            Row::BatterySaver => (
+                &data::LINE_BATTERY,
+                GREEN,
+                "Opens Android's battery saver. It slows games down, so it is best for browsing.",
+            ),
+            Row::Access => (
+                &data::LINE_CHECK,
+                BLUE,
+                "Everything Android can let Cartigan do, what you get for it, and whether it is \
+                 on.",
+            ),
+            Row::MayRead => (
+                &data::LINE_BELL,
+                PINK,
+                "Shows messages of your other apps in Cartigan and as a banner while you play. \
+                 They stay on this device and are never saved.",
+            ),
+            Row::Report => (
+                &data::LINE_FAN,
+                SLATE,
+                "Writes down what this device calls its fan, performance modes, lights and \
+                 screens. Read it first, then send it to Claude, so Cartigan can learn to control \
+                 them.",
+            ),
         };
         let (label, value) = self.row_text(row);
         let mut card = Card::new(icon, color, &label, text);
@@ -416,6 +500,7 @@ impl App {
     pub(crate) fn has_card(&self) -> bool {
         match self.panel {
             Panel::Menu(Menu::Folders) => false,
+            Panel::Equalizer => true,
             Panel::Menu(_) | Panel::Mixer | Panel::Guide | Panel::Hub | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Tray => self.tray_games().is_empty(),
@@ -469,6 +554,7 @@ impl App {
                 }
                 _ => Card::new(&data::LINE_BACK, SLATE, "Back", "To your games."),
             },
+            Panel::Equalizer => self.about(&Row::Equalizer),
             Panel::Mixer => {
                 let fader = match self.spot {
                     Spot::Fader(index) => Fader::ALL[index],

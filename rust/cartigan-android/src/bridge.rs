@@ -505,10 +505,46 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
             minute: u32::try_from(minute).unwrap_or(0),
         };
         let Some(core) = CORE.get() else { return };
-        let mut app = lock(&core.app);
-        if app.status != status {
-            app.status = status;
-            app.touch_state();
+        lock(&core.app).set_status(status);
+    })
+}
+
+/// What Android says about the battery, the screens and the storage.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_device(
+    mut env: JNIEnv,
+    _: JClass,
+    facts: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let facts = text(&mut env, &facts);
+        if let (Some(core), Ok(device)) = (CORE.get(), serde_json::from_str(&facts)) {
+            lock(&core.app).set_device(device, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_refused(_: JNIEnv, _: JClass, now: jdouble) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).refused(now);
+        }
+    })
+}
+
+/// Whether Android did what the equalizer asked for.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_toned(
+    _: JNIEnv,
+    _: JClass,
+    worked: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).toned(worked != 0, now);
         }
     })
 }
@@ -589,6 +625,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     Any::Browser => "browser",
                     Any::Achievements => "achievements",
                     Any::DeviceSettings => "settings",
+                    Any::BatterySaver => "saver",
                 };
                 json!({"do": "any", "kind": kind})
             }
@@ -605,8 +642,22 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 json!({"do": "level", "stream": stream, "level": level})
             }
             Effect::Allow(access) => {
-                json!({"do": "allow", "ayn": access == Access::Ayn})
+                let what = match access {
+                    Access::Notices => "notices",
+                    Access::Ayn => "ayn",
+                    Access::Change => "change",
+                };
+                json!({"do": "allow", "what": what})
             }
+            Effect::Device => json!({"do": "device"}),
+            Effect::Light(level) => json!({"do": "light", "level": level}),
+            Effect::Timeout(seconds) => json!({"do": "timeout", "seconds": seconds}),
+            Effect::Tone(shape) => {
+                let (edges, gains) = shape.iter().flat_map(|shape| &shape.bands).copied().unzip::<f32, f32, Vec<_>, Vec<_>>();
+                let gain = shape.map_or(0.0, |shape| shape.gain);
+                json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain})
+            }
+            Effect::Report => json!({"do": "report"}),
             Effect::System(system) => {
                 let what = match system {
                     System::Wifi => "wifi",

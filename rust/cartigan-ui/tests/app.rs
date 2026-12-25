@@ -3,16 +3,18 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
-use cartigan_ui::app::{Any, LibraryState, Menu, Panel, System, Tab, View};
+use cartigan_ui::app::{Access, Any, LibraryState, Menu, Panel, Status, System, Tab, View};
 use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::finds::{Answer, Find};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
+use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Quality, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::tones::Shape;
 use cartigan_ui::trophies::{Account, Secret};
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 
@@ -1143,7 +1145,8 @@ const DIARY: usize = 6;
 const NOTICES: usize = 7;
 const SEARCH: usize = 8;
 const QUICK: usize = 9;
-const SETTINGS: usize = 10;
+const POWER: usize = 10;
+const SETTINGS: usize = 11;
 
 /// Whether music plays after everything that the interface asked for, or `None` without news.
 fn music(app: &mut App) -> Option<bool> {
@@ -2406,7 +2409,7 @@ fn going_back_to_before_the_update_can_be_undone() {
     assert_eq!(app.view(), View::Tab(Tab::Settings));
     press(&mut app, Button::L1, 1.1);
     let last = |app: &mut App, now: f64| {
-        (0..4).for_each(|_| press(app, Button::Down, now));
+        (0..8).for_each(|_| press(app, Button::Down, now));
         app.take_effects();
         press(app, Button::A, now);
         app.take_effects()
@@ -2420,4 +2423,151 @@ fn going_back_to_before_the_update_can_be_undone() {
     app.go_back(newer, true, 4.0);
     assert_eq!(app.prefs.columns, 6);
     assert_eq!(last(&mut app, 5.0), [Effect::GoBack { undo: false }]);
+}
+
+/// What Android was asked to do to all sound last. `None` without news.
+fn tone(app: &mut App) -> Option<Option<Shape>> {
+    app.take_effects().into_iter().rev().find_map(|effect| match effect {
+        Effect::Tone(shape) => Some(shape),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_equalizer_keeps_one_choice_for_the_speakers_and_one_for_headphones() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_levels(levels(9), 1.0);
+    room(&mut app, QUICK, 1.0);
+    (0..2).for_each(|_| app.button(Button::Down, 2.0));
+    app.button(Button::A, 2.0);
+    assert_eq!(app.panel(), Panel::Equalizer);
+    assert_eq!(tone(&mut app), None, "looking at it changes nothing");
+    // The second band goes up by three.
+    app.button(Button::Right, 3.0);
+    (0..3).for_each(|_| app.button(Button::Up, 3.0));
+    let shape = tone(&mut app).flatten().expect("it turns on by itself");
+    let most = shape.bands.iter().map(|(_, gain)| *gain).fold(0.0, f32::max);
+    assert!((most - 3.0).abs() < 0.2 && shape.gain == -3.0, "{shape:?}");
+    assert_eq!(app.prefs.tones[0].bands[..3], [0, 3, 0]);
+    // Headphones have their own, and nobody changed that yet.
+    app.set_levels(Levels { output: "Headphones".into(), ..levels(9) }, 4.0);
+    assert_eq!(tone(&mut app), Some(None));
+    app.button(Button::X, 5.0);
+    app.button(Button::R1, 5.0);
+    assert_eq!((app.prefs.tones[1].bands[1], app.prefs.tones[1].boost), (6, 1));
+    assert_eq!(app.prefs.tones[0].bands[1], 3);
+    app.set_levels(levels(9), 6.0);
+    assert_eq!(tone(&mut app), Some(Some(shape)));
+    // A new window has to hear about it again.
+    app.rebuilt(6.5);
+    assert!(matches!(tone(&mut app), Some(Some(_))));
+}
+
+#[test]
+fn a_finger_drags_a_band_and_y_turns_the_equalizer_off() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_levels(levels(9), 1.0);
+    room(&mut app, QUICK, 1.0);
+    (0..2).for_each(|_| app.button(Button::Down, 2.0));
+    app.button(Button::A, 2.0);
+    let c = 1240.0 / 418.0;
+    let (x, top) = ((12.0 + 39.4 * 4.5) * c, 60.0);
+    app.touch(Screen::Lower, Touch::Down, x, top + 154.0 * c, 3.0);
+    app.touch(Screen::Lower, Touch::Move, x + 300.0, 0.0, 3.1);
+    app.touch(Screen::Lower, Touch::Up, x + 300.0, 0.0, 3.2);
+    assert_eq!(app.prefs.tones[0].bands, [0, 0, 0, 0, 12, 0, 0, 0, 0, 0], "it stays on its band");
+    assert!(app.prefs.tones[0].on);
+    app.take_effects();
+    app.button(Button::Y, 4.0);
+    assert_eq!(tone(&mut app), Some(None));
+    app.toned(false, 5.0);
+    app.button(Button::B, 6.0);
+    assert_eq!(app.panel(), Panel::Closed);
+}
+
+fn device() -> Device {
+    Device { timeout: 60, brightness: Some(255), may_change: true, ..Device::default() }
+}
+
+#[test]
+fn brightness_and_sleep_need_the_player_first_and_then_follow_the_buttons() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_device(Device { may_change: false, ..device() }, 1.0);
+    room(&mut app, POWER, 1.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Power));
+    // The page asks for fresh numbers, but not all the time.
+    for (now, asks) in [(1.1, true), (2.0, false), (7.0, true)] {
+        app.tick(now);
+        assert_eq!(app.take_effects().contains(&Effect::Device), asks, "at {now}");
+    }
+    // The battery is unknown here, so the brightness comes first.
+    app.button(Button::A, 7.1);
+    assert!(app.take_effects().contains(&Effect::Allow(Access::Change)));
+    app.set_device(device(), 8.0);
+    app.button(Button::Left, 9.0);
+    let light = app.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Light(level) => Some(level),
+        _ => None,
+    });
+    // One step of 5% as the eye sees it.
+    assert_eq!(light, Some(228));
+    // An older report doesn't take it back.
+    app.set_device(device(), 9.2);
+    app.button(Button::Left, 9.3);
+    assert!(app.take_effects().iter().any(|e| matches!(e, Effect::Light(level) if *level < 228)));
+    (0..40).for_each(|_| app.button(Button::Left, 9.4));
+    app.take_effects();
+    app.button(Button::Left, 9.5);
+    assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Light(_))), "never all dark");
+    app.button(Button::Down, 10.0);
+    app.button(Button::Left, 10.0);
+    assert_eq!(app.prefs.lower_light, 90);
+    app.button(Button::Down, 11.0);
+    app.button(Button::Right, 11.0);
+    assert!(app.take_effects().contains(&Effect::Timeout(120)));
+    (0..3).for_each(|_| app.button(Button::Down, 12.0));
+    app.button(Button::A, 12.0);
+    assert!(app.take_effects().contains(&Effect::Allow(Access::Ayn)));
+    app.set_ayn(true, 13.0);
+    app.button(Button::A, 13.0);
+    assert!(app.take_effects().contains(&Effect::System(System::Sleep)));
+}
+
+#[test]
+fn a_game_only_counts_what_it_took_from_the_battery_itself() {
+    let status = |battery: u8, charging: bool| Status {
+        battery: Some(battery),
+        charging,
+        ..Status::default()
+    };
+    let mut app = app(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
+    app.set_status(status(80, false));
+    press(&mut app, Button::A, 2.0);
+    launches(&mut app, 2.0);
+    let id = inserted(&app).expect("a game runs").to_owned();
+    app.set_status(status(74, false));
+    app.home(1802.0);
+    let drain = app.prefs.drain[&id];
+    assert_eq!((drain.percent, drain.seconds / 60), (6, 30));
+    // Plugged in for a while: that stretch says nothing.
+    app.button(Button::A, 1900.0);
+    launches(&mut app, 1901.0);
+    app.set_status(status(76, true));
+    app.set_status(status(70, false));
+    app.home(4000.0);
+    assert_eq!(app.prefs.drain[&id], drain);
+}
+
+#[test]
+fn the_bands_follow_whatever_the_sound_comes_out_of() {
+    let mut app = home(Prefs::default(), 20);
+    app.prefs.tones[0].bands[4] = 9;
+    app.set_levels(levels(9), 1.0);
+    room(&mut app, QUICK, 1.0);
+    (0..2).for_each(|_| app.button(Button::Down, 2.0));
+    app.button(Button::A, 2.0);
+    let before = app.revision();
+    app.set_levels(Levels { output: "Headphones".into(), ..levels(9) }, 4.0);
+    assert!(app.revision() > before);
+    assert!(app.next_frame(Screen::Lower, 4.1).is_some_and(|next| next <= 4.1), "they glide over");
 }

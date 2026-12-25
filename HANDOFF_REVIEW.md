@@ -34,7 +34,10 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 21. `keeps`, `blurry` and `unsure` in `finds.rs`: any order of answers that loses an old cover or asks for the same scan forever.
 22. `stack_discs`, `join` and `disc_in` in `app.rs`: any order of scans, missing discs, restores and restarts that starts another disc than the one in the console, or loses notes and play time.
 23. `Files::keep_before` and `goBack`: any order of updates, going back and restarts that loses the only copy of something.
+24. `Tones.java` and `sync_tone`: any order of plugging in headphones, closing and restarting that leaves the wrong equalizer on, or none while the page says On.
+25. `Device.report`: any name or value in the report that says something about the person.
+26. `start_meter` and `stop_meter` in `power.rs`: any order that charges the battery use of browsing to a game.
 
-**Known gaps:** a playlist that is added for a game with history takes its discs away, and their play time and notes stay under the old entries. Peanuts Native was never tried with the real app and semgrep has not run.
+**Known gaps:** whether Android's brightness moves one or both screens of a Thor is unknown. A playlist that is added for a game with history takes its discs away, and their play time and notes stay under the old entries. Peanuts Native was never tried with the real app and semgrep has not run.
 
 Commands for every gate are in `rust/README.md`.

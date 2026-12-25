@@ -26,7 +26,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
-use crate::{ayn, finds, mixer, notices, typing};
+use crate::{ayn, finds, mixer, notices, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -57,6 +57,12 @@ impl App {
         }
         if self.saver.is_none() {
             ayn::draw(self, painter, screen, &t, now);
+        }
+        if screen == Screen::Lower && self.prefs.lower_light < 100 {
+            // The Thor's lower screen is an OLED too, so darker pixels really take less.
+            let dark = 1.0 - f32::from(self.prefs.lower_light) / 100.0;
+            painter.above_figures();
+            painter.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK.alpha(dark));
         }
         if self.prefs.show_rate {
             rate(self, painter, screen);
@@ -232,6 +238,11 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         status(app, p, &t, u, now);
         return finds::upper(app, p, &t, u, now);
     }
+    if app.panel == Panel::Equalizer {
+        p.foreground();
+        status(app, p, &t, u, now);
+        return tones::upper(app, p, &t, u, now);
+    }
     if let Some(card) = app.card() {
         p.foreground();
         status(app, p, &t, u, now);
@@ -376,6 +387,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
                 | Panel::FolderMusic
                 | Panel::Activity
                 | Panel::Mixer
+                | Panel::Equalizer
                 | Panel::Hub
                 | Panel::Tray
                 | Panel::Guide
@@ -723,6 +735,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::FolderMusic
         | Panel::Activity
         | Panel::Mixer
+        | Panel::Equalizer
         | Panel::Hub
         | Panel::Tray
         | Panel::Guide

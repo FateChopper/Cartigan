@@ -58,7 +58,7 @@ import org.json.JSONObject;
  * the controller, so touching it can't interrupt a game.
  */
 public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener {
-    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5;
+    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6;
     private static final int MAX_BACKUP = 8 << 20;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -75,6 +75,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Music music;
     private Pad pad;
     private Levels levels;
+    private Tones tones;
     private Presentation second;
     /** Every view on screen, for both arrangements. Written on the main thread. */
     private volatile ScreenView[] views = {};
@@ -100,6 +101,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         });
         pad = new Pad(this::settled);
         levels = new Levels(this, this::settled);
+        tones = new Tones(worked -> {
+            Native.toned(worked, Native.now());
+            settled();
+        });
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
@@ -116,6 +121,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Displays.manager(this).unregisterDisplayListener(this);
         unregisterReceiver(clock);
         levels.close();
+        tones.close();
         Notices.unwatch(this);
         AynKeys.unwatch(this);
         closeSecond();
@@ -252,8 +258,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         levels.read();
         Notices.watch(this, this::settled);
         AynKeys.watch(this);
+        tones.check();
         settled();
         work.execute(this::readApps);
+        checks.execute(this::device);
     }
 
     @Override protected void onPause() {
@@ -371,9 +379,19 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
             case "level" -> levels.set(effect.getInt("stream"), effect.getInt("level"));
             case "allow" -> {
-                if (effect.getBoolean("ayn")) open(AynKeys.settings(this), 0);
-                else allow();
+                switch (effect.getString("what")) {
+                    case "ayn" -> open(AynKeys.settings(this), 0);
+                    case "change" -> open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                            Uri.fromParts("package", getPackageName(), null)), 0);
+                    default -> allow();
+                }
             }
+            case "device" -> checks.execute(this::device);
+            case "light" -> changed(Device.light(this, effect.getInt("level")));
+            case "timeout" -> changed(Device.timeout(this, effect.getInt("seconds")));
+            case "tone" -> tones.set(effect);
+            case "report" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "Cartigan device report.txt"), SAVE_REPORT);
             case "system" -> system(effect.getString("what"));
             case "about" -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(effect)), 0);
             case "uninstall" -> open(new Intent(Intent.ACTION_DELETE, packageUri(effect)), 0);
@@ -438,6 +456,19 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     private static Uri packageUri(JSONObject effect) throws JSONException {
         return Uri.fromParts("package", effect.getString("package"), null);
+    }
+
+    private void device() {
+        Native.device(Device.facts(this), Native.now());
+        settled();
+    }
+
+    /** The player can take the permission back at any time. */
+    private void changed(boolean worked) {
+        if (worked) return;
+        Native.refused(Native.now());
+        checks.execute(this::device);
+        settled();
     }
 
     /** What the AYN strip hands to Android. */
@@ -571,6 +602,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Intent intent = switch (kind) {
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
             case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
+            case "saver" -> new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
             default -> new Intent(Settings.ACTION_SETTINGS);
         };
         try {
@@ -607,15 +639,17 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Native.folders(folders.names(Folders.ROMS), folders.names(Folders.ES_DE));
     }
 
-    private void saveBackup(Uri file) {
+    private void saveBackup(Uri file) { save(file, Native.backup(), "backup"); }
+
+    private void save(Uri file, String text, String what) {
         // "wt" also shortens a longer file that was there before.
         try (OutputStream out = getContentResolver().openOutputStream(file, "wt")) {
             if (out == null) throw new IOException("No file");
-            out.write(Native.backup().getBytes(StandardCharsets.UTF_8));
+            out.write(text.getBytes(StandardCharsets.UTF_8));
             out.flush();
-            Native.say("Backup saved.", Native.now());
+            Native.say("The " + what + " is saved.", Native.now());
         } catch (IOException | RuntimeException problem) {
-            Native.say("The backup couldn't be saved. Try another place.", Native.now());
+            Native.say("The " + what + " couldn't be saved. Try another place.", Native.now());
         }
         settled();
     }
@@ -640,6 +674,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri picked = data.getData();
+        if (request == SAVE_REPORT) {
+            work.execute(() -> save(picked, Device.report(this), "report"));
+            return;
+        }
         if (request == SAVE_BACKUP || request == OPEN_BACKUP) {
             work.execute(() -> {
                 if (request == SAVE_BACKUP) saveBackup(picked);

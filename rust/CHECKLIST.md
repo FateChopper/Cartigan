@@ -37,8 +37,8 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Volume rocker | Built | An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
-| DSP | Open | |
-| Sleep and lighting | Open | |
+| DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. No room effects and no AutoEQ files yet. Apps that go around Android's mixer are not changed |
+| Sleep and lighting | Part | Brightness, a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from the Thor |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
 | Default players | Built | Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list |

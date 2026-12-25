@@ -145,7 +145,10 @@ fn ends(line: Rect, c: f32) -> [Rect; 2] {
 
 /// Every place on the page that can be pressed.
 pub fn spots(at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
-    let mut all = vec![(at(326.0, 12.0, 82.0, 34.0), Spot::Back)];
+    let mut all = vec![
+        (at(326.0, 12.0, 82.0, 34.0), Spot::Back),
+        (at(214.0, 12.0, 104.0, 34.0), Spot::ToTones),
+    ];
     for index in 0..Fader::ALL.len() {
         let y = 57.0 + 60.0 * index as f32;
         // The button to mute lies on its row, so it goes first.
@@ -193,7 +196,12 @@ impl App {
         }
         let known = self.mixer.levels.max[0] > 0;
         let louder = self.mixer.levels.now[0] != levels.now[0];
+        let moved = self.mixer.levels.output != levels.output;
         self.mixer.levels = levels;
+        if moved {
+            // The speakers and headphones have their own sound.
+            self.follow_bands(now, false);
+        }
         for fader in [Fader::Media, Fader::Notices, Fader::Alarm] {
             self.follow_fader(fader, now);
         }
@@ -399,6 +407,7 @@ impl App {
                 self.sound(Sound::Move);
                 self.animate(now, 0.1);
             }
+            (Button::Y, _) => self.open_tones(now),
             _ => self.sound(Sound::Edge),
         }
     }
@@ -486,10 +495,10 @@ pub(crate) fn draw(
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     p.text(16.0 * c, x + 14.0 * c, y + 28.0 * c, Left, t.ink, "Volume");
     let output = match app.mixer.levels.output.as_str() {
-        "" => "Left and right change it, A mutes".to_owned(),
-        name => format!("{name}. Left and right change it, A mutes"),
+        "" => "A mutes".to_owned(),
+        name => format!("{name}. A mutes"),
     };
-    let line = Rect::new(x + 14.0 * c, y + 33.0 * c, 300.0 * c, 15.0 * c);
+    let line = Rect::new(x + 14.0 * c, y + 33.0 * c, 194.0 * c, 15.0 * c);
     p.text_fit(10.4 * c, line, Left, t.muted, &output);
     // Rows first, then what lies on them.
     for (rect, spot) in spots {
@@ -521,6 +530,10 @@ pub(crate) fn draw(
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
+            Spot::ToTones => {
+                let ink = desk.key(p, *rect, *spot, app.tone().on);
+                p.text_fit(12.0 * c, rect.inset(4.0 * c), Align::Center, ink, "Y  Equalizer");
+            }
             Spot::Mute(index) => {
                 let fader = Fader::ALL[index];
                 let quiet = app.loudness(fader) == 0.0;

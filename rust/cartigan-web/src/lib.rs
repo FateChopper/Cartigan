@@ -11,6 +11,7 @@ use cartigan_ui::finds::Reading;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
+use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{Prefs, Quality};
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
@@ -124,6 +125,18 @@ impl Preview {
         let levels =
             Levels { now: [9, 5, 6], min: [0, 0, 1], max: [15, 7, 7], output: "Speakers".into() };
         self.app.set_levels(levels, now);
+        let device = Device {
+            watts: Some(4.6),
+            celsius: Some(33.0),
+            minutes: Some(312),
+            free: 402_000_000_000,
+            total: 512_000_000_000,
+            timeout: 120,
+            brightness: Some(131),
+            may_change: true,
+            home: true,
+        };
+        self.app.set_device(device, now);
         self.app.set_ayn(true, now);
         let notice = |at: usize, app: &str, title: &str, text: &str, when: &str| Notice {
             key: format!("sample-{at}"),

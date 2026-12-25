@@ -36,6 +36,8 @@ pub enum Action {
     Strip(Grip),
     /// A volume, and how far along its slider the finger is.
     Fader(usize, f32),
+    /// A band of the equalizer, and how high the finger is.
+    Band(usize, f32),
     /// Turn a page of the manual, forward or back.
     Page(bool),
     /// A button below a page over the lower screen.
@@ -499,6 +501,10 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
             }
             Panel::Mixer => match crate::mixer::grab(app, x, y) {
                 Some((index, share)) => Some(Action::Fader(index, share)),
+                None => rooms::hit(app, x, y).map(Action::Spot),
+            },
+            Panel::Equalizer => match crate::tones::grab(app, x, y) {
+                Some((index, share)) => Some(Action::Band(index, share)),
                 None => rooms::hit(app, x, y).map(Action::Spot),
             },
             panel if rooms::is_room(panel) => rooms::hit(app, x, y).map(Action::Spot),

@@ -40,6 +40,11 @@ final class Native {
     /** Android's volumes for media, notifications and the alarm. */
     static native void levels(byte[] levels, byte[] min, byte[] max, String output, double now);
     /** The volume buttons: 1, -1, 0 to mute, or 2 when one came up again. */
+    /** What Device.facts says. */
+    static native void device(String facts, double now);
+    /** Brightness or the time until the screens turn off didn't change. */
+    static native void refused(double now);
+    static native void toned(boolean worked, double now);
     static native void rocker(int step, double now);
     static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2;
     static native void ayn(int state, double now);

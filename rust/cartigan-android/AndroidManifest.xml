@@ -4,6 +4,11 @@
          the player adds one. See Web.java. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The equalizer for all sound, see Tones.java. It can't record anything. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Brightness and the time until the screens turn off, after the player allows it on a page of
+         Android. See Device.java. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Only asks. Android shows its own question before an app goes. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />

@@ -19,7 +19,7 @@ use crate::tween::{Tween, ease_out};
 pub(crate) const BUBBLES: [Dock; 5] =
     [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
-const ROOMS: [Dock; 11] = [
+const ROOMS: [Dock; 12] = [
     Dock::Tray,
     Dock::Pull,
     Dock::Profile,
@@ -30,6 +30,7 @@ const ROOMS: [Dock; 11] = [
     Dock::Notices,
     Dock::Keyboard,
     Dock::Quick,
+    Dock::Power,
     Dock::Settings,
 ];
 
@@ -57,6 +58,7 @@ impl Dock {
             Self::Quick => 0x8f7bf0,
             Self::Tray => 0x2f7fe0,
             Self::Pull => 0xf0803c,
+            Self::Power => 0x3fae6b,
             Self::Settings | Self::Kind(_) => 0x5f7488,
         }
     }
@@ -74,6 +76,7 @@ impl Dock {
             Self::Notices => &data::LINE_BELL,
             Self::Tray => &data::LINE_RECENT,
             Self::Pull => &data::LINE_SHUFFLE,
+            Self::Power => &data::LINE_BATTERY,
             Self::Kind(kind) => match kind {
                 None => &data::LINE_ANDROID,
                 Some(Kind::Emulators) => &data::LINE_STICK,
@@ -106,6 +109,7 @@ impl Dock {
                 "The cartridges you played last. Two presses swap the one in the console."
             }
             Self::Pull => "Three games you haven't played yet, for when you can't decide.",
+            Self::Power => "Time left, brightness of each screen, and when they sleep.",
             Self::Kind(_) => "",
         }
     }
