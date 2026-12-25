@@ -19,6 +19,11 @@ impl App {
         }
     }
 
+    /// Forgets a finger, because what was under it is somewhere else now.
+    pub(crate) fn forget_finger(&mut self) {
+        self.drag = None;
+    }
+
     /// Handles a finger. Positions are in pixels of the touched screen.
     pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
         self.revision += 1;

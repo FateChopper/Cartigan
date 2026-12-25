@@ -9,6 +9,7 @@ use crate::geometry::Rect;
 use crate::prefs::{Arrange, Face};
 pub use crate::rooms::seek_bar;
 use crate::rooms::{self, Spot};
+use crate::tween::{mix, phase};
 use crate::typing::{SHIFT, SIGNS};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,6 +76,22 @@ pub fn base(size: (f32, f32), screen: Screen) -> f32 {
         Screen::Lower => (size.0 / 418.0).min(size.1 / 364.0),
     }
 }
+
+/// Pixels per unit of R370's layout on the upper half. Next to the lower half it is narrow, so what
+/// stands in the middle decides, not the empty room around it.
+pub fn upper(app: &App) -> f32 {
+    let size = app.size(Screen::Upper);
+    if app.is_alone() {
+        // Without room at its sides, a game must not reach the line at the top.
+        let high = mix(426.0, 394.0, phase(size.0 / size.1, 1.1, 1.6));
+        (size.0 / NARROW).min(size.1 / high)
+    } else {
+        base(size, Screen::Upper)
+    }
+}
+
+/// Units that the upper half needs at least from side to side.
+const NARROW: f32 = 366.0;
 
 /// A scrolling page of equal cells.
 #[derive(Debug, Clone, Copy)]

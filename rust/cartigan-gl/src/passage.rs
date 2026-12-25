@@ -27,6 +27,7 @@ uniform vec4 u_rect;   // middle and half size of the sheet, in pixels from the 
 uniform vec4 u_sheet;  // corner radius, shadow, 1 + weight (below 0 the old page is on top), unit
 uniform vec4 u_tint;
 uniform vec4 u_dim;
+uniform vec2 u_corner; // where this part of the screen begins, in pixels from the lower left
 uniform vec4 u_view;   // size in pixels, and the heights of the bands
 uniform sampler2D u_from;
 uniform sampler2D u_to;
@@ -37,9 +38,9 @@ vec4 look(sampler2D page, vec2 at, float weight) {
 }
 vec4 over(vec4 top, vec4 below) { return top + below * (1.0 - top.a); }
 void main() {
-    vec2 at = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
+    vec2 here = gl_FragCoord.xy - u_corner, at = vec2(here.x, u_view.y - here.y);
     if (at.y < u_view.z || at.y > u_view.y - u_view.w) {
-        color = texture(u_to, gl_FragCoord.xy / u_view.xy);
+        color = texture(u_to, here / u_view.xy);
         return;
     }
     vec4 a = look(u_from, v_old, u_old.w), b = look(u_to, v_new, u_new.w);

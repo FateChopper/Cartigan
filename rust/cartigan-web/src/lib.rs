@@ -33,6 +33,8 @@ struct Side {
 pub struct Preview {
     app: App,
     sides: [Side; 2],
+    /// Both sides draw on the same canvas, like on a device with one screen.
+    alone: bool,
     log: Vec<String>,
     player: Player,
     sounds: Vec<f32>,
@@ -40,15 +42,20 @@ pub struct Preview {
     later: Vec<(f64, u32, Reading)>,
 }
 
-fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
+/// Gets the one context of a canvas.
+fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
     let options = WebGlContextAttributes::new();
     options.set_alpha(false);
     options.set_antialias(true);
     options.set_preserve_drawing_buffer(true);
-    let context: WebGl2RenderingContext = canvas
+    let context = canvas
         .get_context_with_context_options("webgl2", &options)?
-        .ok_or("This browser has no WebGL 2")?
-        .dyn_into()?;
+        .ok_or("This browser has no WebGL 2")?;
+    Ok(context.dyn_into()?)
+}
+
+fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
+    let context = context(&canvas)?;
     // SAFETY: a WebGL context is always current.
     let renderer = unsafe { Renderer::new(glow::Context::from_webgl2_context(context)) }?;
     Ok(Side { canvas, renderer, painter: Painter::new(fonts.clone()), drawn: u64::MAX, wake: None })
@@ -64,12 +71,13 @@ impl Preview {
         prefs: &str,
     ) -> Result<Self, JsValue> {
         let fonts = Fonts::new(None);
+        let alone = upper == lower;
         let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
         let own = Prefs::parse(prefs).unwrap_or_default();
         let mut app = App::new(own, fonts);
         app.art_root = "art/".into();
         let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
-        Ok(Self { app, sides, log, player: Player::default(), sounds, later })
+        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later })
     }
 
     /// Fills the library with made-up games.
@@ -240,7 +248,11 @@ impl Preview {
     pub fn touch(&mut self, lower: bool, phase: u8, x: f32, y: f32, now: f64) {
         let screen = if lower { Screen::Lower } else { Screen::Upper };
         let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][usize::from(phase.min(3))];
-        self.app.touch(screen, touch, x, y, now);
+        if self.alone {
+            self.app.touch_alone(touch, x, y, now);
+        } else {
+            self.app.touch(screen, touch, x, y, now);
+        }
     }
 
     pub fn home(&mut self, now: f64) {
@@ -253,6 +265,11 @@ impl Preview {
 
     /// Draws what changed. Returns how many screens were drawn.
     pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+        if self.alone {
+            let canvas = &self.sides[0].canvas;
+            let size = (canvas.width() as f32, canvas.height() as f32);
+            self.app.stand_alone(Some(size), now);
+        }
         self.app.tick(now);
         for effect in self.app.take_effects() {
             if let Effect::Sound(sound, loudness) = effect {
@@ -317,6 +334,9 @@ impl Preview {
             self.app.art.put(&request, image);
             self.app.touch_state();
         }
+        if self.alone {
+            return self.frame_alone(now);
+        }
         let mut drawn = 0;
         for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
             let size = (side.canvas.width() as f32, side.canvas.height() as f32);
@@ -332,6 +352,29 @@ impl Preview {
             drawn += 1;
         }
         Ok(drawn)
+    }
+
+    /// Draws both halves into the only canvas.
+    fn frame_alone(&mut self, now: f64) -> Result<u32, JsValue> {
+        let due = self.sides[0].wake.is_some_and(|wake| now >= wake);
+        let Some(halves) = self.app.halves(now) else { return Ok(0) };
+        if self.sides[0].drawn == self.app.revision() && !due {
+            return Ok(0);
+        }
+        self.sides[0].drawn = self.app.revision();
+        let (wide, high) = (self.sides[0].canvas.width() as f32, self.sides[0].canvas.height());
+        for ((side, half), screen) in
+            self.sides.iter_mut().zip(halves).zip([Screen::Upper, Screen::Lower])
+        {
+            if half.x >= wide || half.x + half.w <= 0.0 {
+                continue;
+            }
+            self.app.draw(screen, &mut side.painter, now);
+            let below = high as f32 - half.y - half.h;
+            side.renderer.draw(&mut side.painter, half.x as i32, below as i32)?;
+        }
+        self.sides[0].wake = self.app.next_alone(now);
+        Ok(2)
     }
 
     fn stand_in(&self, source: &Source, max: (u32, u32)) -> Option<Image> {

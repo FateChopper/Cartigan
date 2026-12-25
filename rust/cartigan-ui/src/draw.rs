@@ -12,7 +12,7 @@ use crate::companion;
 use crate::geometry::Rect;
 use crate::guide;
 use crate::home;
-use crate::layout::{self, base, unit};
+use crate::layout::{self, unit};
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
@@ -50,7 +50,7 @@ impl App {
             self.wallpaper(painter, screen, now);
         }
         let t = self.theme();
-        let u = if screen == Screen::Upper { base((w, h), screen) } else { layout::lower(self) };
+        let u = if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) };
         // Below, only where the upper screen belongs to a game.
         if self.saver.is_none() && (screen == Screen::Upper || self.view == View::Playing) {
             notices::banner(self, painter, screen, &t, u, now);
@@ -59,7 +59,8 @@ impl App {
         if self.saver.is_none() {
             ayn::draw(self, painter, screen, &t, now);
         }
-        if screen == Screen::Lower && !self.prefs.same_light && self.prefs.lower_light < 100 {
+        let own_light = !self.prefs.same_light && !self.is_alone();
+        if screen == Screen::Lower && own_light && self.prefs.lower_light < 100 {
             // The Thor's lower screen is an OLED too, so darker pixels really take less.
             let dark = 1.0 - f32::from(self.prefs.lower_light) / 100.0;
             painter.above_figures();
@@ -115,7 +116,7 @@ fn quiet_floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
 
 /// How smoothly the screen really runs.
 fn rate(app: &App, p: &mut Painter, screen: Screen) {
-    let u = if screen == Screen::Upper { base(p.size, screen) } else { layout::lower(app) };
+    let u = if screen == Screen::Upper { layout::upper(app) } else { layout::lower(app) };
     let (frames, missed) = app.rates[screen as usize];
     let text = format!("{frames} fps, {missed} missed");
     p.above_figures();
@@ -139,7 +140,8 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let base = 32.2 * u;
     let mut x = 62.0 * u;
     x += p.text(14.4 * u, x, base, Left, t.title, &app.status.date) + 16.0 * u;
-    if app.notice_count() > 0 {
+    // The menu shows how many there are, too.
+    if app.notice_count() > 0 && w > 400.0 * u {
         let side = 16.0 * u;
         p.icon(&data::LINE_BELL, Rect::new(x, base - 13.2 * u, side, side), t.title);
         let count = app.notice_count().min(99).to_string();
@@ -187,6 +189,12 @@ fn title(
     p.text(px, x, y, align, t.title.alpha(alpha), text)
 }
 
+/// How wide a line on the upper half can be. `margin` is what stays free on a screen of its own.
+pub(crate) fn side_room(p: &Painter, u: f32, margin: f32) -> f32 {
+    let narrow = p.size.0 < 600.0 * u;
+    p.size.0 - if narrow { margin.min(28.0) } else { margin } * u
+}
+
 /// The name of whatever stands on the upper screen, and one line about it. Folders, games and all
 /// the others look the same here.
 fn piece_caption(
@@ -199,7 +207,7 @@ fn piece_caption(
 ) {
     let (_, top) = stage::corner(p, u);
     let px = 28.96 * u;
-    let name = p.fonts.fit(px.round(), name, p.size.0 - 90.0 * u);
+    let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));
     let x = p.size.0 / 2.0 + dx * u;
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
     subtitle(p, t, u, x, (top + 370.0 + dy) * u, alpha, line);
@@ -207,7 +215,7 @@ fn piece_caption(
 
 fn subtitle(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text: &str) {
     let px = 15.4 * u;
-    let text = p.fonts.fit(px.round(), text, p.size.0 - 90.0 * u);
+    let text = p.fonts.fit(px.round(), text, side_room(p, u, 90.0));
     title(p, t, px, x, y, Center, 0.74 * alpha, &text);
 }
 
@@ -222,7 +230,7 @@ fn hint(p: &mut Painter, u: f32, x: f32, y: f32, colors: [Color; 3], key: &str, 
 
 fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let (w, h) = p.size;
-    let u = base(p.size, Screen::Upper);
+    let u = layout::upper(app);
     let t = app.theme();
     if let View::Manual { page, .. } = app.view {
         p.drop_pictures();
@@ -277,7 +285,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     }
     p.foreground();
     if let Some(t) = scene.insert {
-        stage::slot(p, u, t, !app.prefs.swap_screens);
+        stage::slot(p, u, t, !app.upside_down());
     }
     status(app, p, &t, u, now);
     if app.seated() {
@@ -309,7 +317,9 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
             let (name, text) = if app.library == LibraryState::Scanning {
                 ("Looking for games", "This can take a minute for a large library.")
             } else {
-                ("Cartigan", "Pick your ROMs folder on the lower screen.")
+                let alone = "Pick your ROMs folder to begin.";
+                let usual = "Pick your ROMs folder on the lower screen.";
+                ("Cartigan", if app.is_alone() { alone } else { usual })
             };
             let side = 92.0 * u;
             let mark = Rect::new((w - side) / 2.0, h * 0.24, side, side);
@@ -335,6 +345,16 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     } else {
         "Android can close a paused game when memory runs low. Save in your emulator to keep your progress."
     };
+    if app.is_alone() {
+        // The buttons are right beside it, or below.
+        let px = 13.0 * u;
+        for (i, line) in p.fonts.wrap(px, note, (w - 40.0 * u).min(440.0 * u), 4).iter().enumerate()
+        {
+            let y = (140.0 + 18.0 * i as f32) * u;
+            p.text(px, x, y, Center, t.title.alpha(0.86 * alpha), line);
+        }
+        return;
+    }
     let px = 12.0 * u;
     for (i, line) in p.fonts.wrap(px, note, 190.0 * u, 6).iter().enumerate() {
         let y = h - 128.0 * u + 16.5 * u * i as f32;
@@ -448,7 +468,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     if let View::Ritual { start } = app.view {
         if app.prefs.ritual != Ritual::Off && !app.prefs.reduced_motion {
             let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
-            stage::slot(p, c, t, app.prefs.swap_screens);
+            stage::slot(p, c, t, app.upside_down());
         }
     }
     toast(app, p, &t, c);

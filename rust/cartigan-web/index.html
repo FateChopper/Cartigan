@@ -23,11 +23,20 @@
 <script type="module">
   import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
   const params = new URLSearchParams(location.search);
-  const upper = document.getElementById('upper'), lower = document.getElementById('lower');
+  const upper = document.getElementById('upper');
+  // ?one=2400x1080 is a device with a single screen of that size.
+  const one = /^(\d{3,4})x(\d{3,4})$/.exec(params.get('one') ?? '');
+  const lower = one ? upper : document.getElementById('lower');
+  if (one) {
+    document.getElementById('lower').remove();
+    [upper.width, upper.height] = [Number(one[1]), Number(one[2])];
+    upper.style.cssText = `aspect-ratio: ${one[1]}/${one[2]}; width: min(94vw, ${80 * one[1] / one[2]}vh)`;
+    upper.setAttribute('aria-label', 'Both halves of Cartigan');
+  }
   const test = params.has('test');
   // ?scale=2 draws 3840 × 2160 and 2480 × 2160, for a video. It is slow without a graphics chip.
   const scale = Math.min(Math.max(Number(params.get('scale')) || 1, 0.5), 2);
-  for (const canvas of [upper, lower]) { canvas.width *= scale; canvas.height *= scale; }
+  for (const canvas of new Set([upper, lower])) { canvas.width *= scale; canvas.height *= scale; }
   let clock = 0;
   const now = () => test ? clock : performance.now() / 1000;
   await init();
@@ -104,7 +113,7 @@
       app.button(name, down, now());
     });
   }
-  for (const [canvas, isLower] of [[upper, false], [lower, true]]) {
+  for (const [canvas, isLower] of one ? [[upper, false]] : [[upper, false], [lower, true]]) {
     const send = phase => event => {
       const box = canvas.getBoundingClientRect();
       if (phase === 0) { wake(); canvas.setPointerCapture(event.pointerId); }

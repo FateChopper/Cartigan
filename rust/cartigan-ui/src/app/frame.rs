@@ -323,6 +323,7 @@ impl App {
             self.saver = Some(now);
             self.revision += 1;
         }
+        self.arrange_halves(now);
         if self.view != View::Paused {
             self.hold = None;
         }

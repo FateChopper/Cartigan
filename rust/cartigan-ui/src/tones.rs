@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Button, Effect, Panel};
 use crate::audio::Sound;
+use crate::draw::side_room;
 use crate::fit::Fit;
 use crate::geometry::Rect;
 use crate::mixer;
@@ -419,7 +420,7 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (w, _) = p.size;
     let (_, top) = stage::corner(p, u);
     let tone = app.tone();
-    let wide = (w - 140.0 * u).min(820.0 * u);
+    let wide = side_room(p, u, 140.0).min(820.0 * u) - if app.is_alone() { 50.0 * u } else { 0.0 };
     let (left, middle, reach) = ((w - wide) / 2.0, (top + 150.0) * u, 82.0 * u);
     let step = wide / BARS as f32;
     let gains = app.tones.shown.map(|band| band.at(now));
@@ -462,7 +463,7 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let y = (top + 322.0) * u;
     let ear = fit.map_or(app.ear_name(), |fit| &fit.name);
     let name = format!("{ear}, {}", app.tone_text().to_lowercase());
-    let name = p.fonts.fit(px.round(), &name, w - 120.0 * u);
+    let name = p.fonts.fit(px.round(), &name, side_room(p, u, 120.0));
     p.text(px, w / 2.0, y + px * 0.07, Align::Center, t.title_shadow, &name);
     p.text(px, w / 2.0, y, Align::Center, t.title, &name);
     let line = if app.tones.refused {
@@ -470,7 +471,11 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     } else {
         "For games, videos and music in every app. A few apps go around it."
     };
-    p.text(15.0 * u, w / 2.0, y + 27.0 * u, Align::Center, t.title.alpha(0.86), line);
+    let px = 15.0 * u;
+    for (index, line) in p.fonts.wrap(px, line, side_room(p, u, 40.0), 4).iter().enumerate() {
+        let y = y + (27.0 + 20.0 * index as f32) * u;
+        p.text(px, w / 2.0, y, Align::Center, t.title.alpha(0.86), line);
+    }
 }
 
 #[cfg(test)]

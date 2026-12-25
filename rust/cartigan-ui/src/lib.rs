@@ -3,6 +3,7 @@
 //! [`App`] holds everything the two screens share. Each screen owns a [`Painter`], which turns the
 //! state into sprites and planes that any GPU backend can draw. Nothing here touches the platform.
 
+mod alone;
 pub mod app;
 pub mod art;
 pub mod audio;
