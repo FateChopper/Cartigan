@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- Draws the pictures in worlds/. `node tools/backdrops.js` opens this page and saves them. -->
+<canvas id="c"></canvas>
+<script src="../app/covers.js"></script>
+<script type="module">
+import * as THREE from '../three/three.module.min.js';
+import { RoomEnvironment } from '../three/RoomEnvironment.js';
+import { GLYPHS, folderKit } from '../folders.js';
+import { makeWorlds, block, glyph, SHAPE } from '../worlds.js';
+
+const renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true });
+const room = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const worlds = makeWorlds(renderer);
+window.draw = (name, w) => {
+  const { scene, camera } = worlds.get(name);
+  renderer.setSize(w, Math.round(w * SHAPE), false); renderer.render(scene, camera);
+  return c.toDataURL('image/png');
+};
+
+// One loose block for the foreground.
+window.loose = (i, color, turn) => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .5, 50), group = new THREE.Group();
+  renderer.setSize(560, 560, false); renderer.setClearColor(0, 0); scene.environment = room; scene.environmentIntensity = .65;
+  const sun = new THREE.DirectionalLight('#fff', 2.1); sun.position.set(-3, 5, 6); scene.add(sun, group);
+  group.add(new THREE.Mesh(block(1.5, .3, .36, .1, 6), new THREE.MeshPhysicalMaterial({ color, roughness: .26, clearcoat: .8, clearcoatRoughness: .2 })));
+  const sign = new THREE.Mesh(glyph(Object.values(GLYPHS)[i], .84), new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: .3 })); group.add(sign);
+  group.position.z = 0; group.rotation.set(...turn); camera.position.set(0, 0, 5.6);
+  renderer.render(scene, camera);
+  return c.toDataURL('image/png');
+};
+
+// A folder that opens, as a strip of small pictures.
+window.strip = async (sign, color, turn, seed) => {
+  const FRAMES = 16, SIZE = 480, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .5, 50);
+  const make = await folderKit(async i => { const art = new Image(320, 320); art.src = demoArt(i); await art.decode(); return art; });
+  scene.environment = room; scene.environmentIntensity = .62;
+  const sun = new THREE.DirectionalLight('#fff', 1.75), folder = make(sign, color, seed), { cards, pocket } = folder.userData;
+  sun.position.set(-3, 6, 8); scene.add(sun, folder); camera.position.set(0, .22, 9);
+  renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0, 0);
+  const sheet = document.createElement('canvas'), pen = sheet.getContext('2d'); sheet.width = SIZE * FRAMES; sheet.height = SIZE;
+  for (let i = 0; i < FRAMES; i++) {
+    const x = i / (FRAMES - 1) - 1, u = 1 + 2.4 * x ** 3 + 1.4 * x ** 2;
+    folder.rotation.set(.2 - u * .02, turn * (1 - u * .55), -.05 + u * .05); folder.position.y = -u * .22; folder.scale.setScalar(1 + u * .04);
+    pocket.rotation.x = .1 + u * .2;
+    cards.forEach((card, j) => { card.position.y = card.userData.y - .15 + u * (.62 + j * .14); card.rotation.z = (j ? -.1 : .13) * (1 + u * .7); });
+    renderer.render(scene, camera); pen.drawImage(c, i * SIZE, 0);
+  }
+  return sheet.toDataURL('image/png');
+};
+window.ready = true;
+</script>

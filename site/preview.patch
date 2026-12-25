@@ -1,0 +1,283 @@
+diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
+index cb8202a..7d79d6e 100644
+--- a/rust/cartigan-ui/src/app.rs
++++ b/rust/cartigan-ui/src/app.rs
+@@ -610,6 +610,14 @@ impl App {
+     pub fn game_name(&self) -> &str {
+         self.shown.get(self.selected).map_or("", |index| &self.names[*index])
+     }
++    /// The chosen folder while they are closed, otherwise the chosen game.
++    pub fn chosen_name(&self) -> String {
++        if self.view == View::Tab(Tab::Home) {
++            self.filter_label(self.filter)
++        } else {
++            self.game_name().to_owned()
++        }
++    }
+     pub fn shown_count(&self) -> usize {
+         self.shown.len()
+     }
+diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
+index 1f17791..749786a 100644
+--- a/rust/cartigan-web/index.html
++++ b/rust/cartigan-web/index.html
+@@ -20,6 +20,7 @@
+   <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2. You can also use a controller, touch or a mouse. The games are made up.</p>
+   <button id="home">Home button</button>
+ </main>
++<script src="art.js"></script>
+ <script type="module">
+   import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
+   const params = new URLSearchParams(location.search);
+@@ -34,6 +35,12 @@
+   let saved = '';
+   try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
+   const app = new Preview(upper, lower, params.get('prefs') || saved);
++  for (let i = 0; i < 12; i++) {
++    const picture = new Image(); picture.src = demoArt(i); await picture.decode();
++    const c = document.createElement('canvas'); c.width = c.height = 768;
++    const g = c.getContext('2d'); g.drawImage(picture, 0, 0, 768, 768);
++    app.cover(`cover:${i}`, 768, 768, new Uint8Array(g.getImageData(0, 0, 768, 768).data.buffer));
++  }
+   if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
+ 
+   let audio;
+diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
+index 4394206..9182fb0 100644
+--- a/rust/cartigan-web/src/lib.rs
++++ b/rust/cartigan-web/src/lib.rs
+@@ -9,6 +9,7 @@ use cartigan_ui::art::{Image, Source, label, printed};
+ use cartigan_ui::audio::{SAMPLE_RATE, Sound, render};
+ use cartigan_ui::prefs::Prefs;
+ use cartigan_ui::text::Fonts;
++use cartigan_ui::theme::ThemeName;
+ use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
+ use wasm_bindgen::prelude::*;
+ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes};
+@@ -26,8 +27,10 @@ struct Side {
+ pub struct Preview {
+     app: App,
+     sides: [Side; 2],
++    skip: bool,
+     log: Vec<String>,
+     sounds: Vec<f32>,
++    covers: std::collections::BTreeMap<String, Image>,
+ }
+ 
+ fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
+@@ -56,7 +59,56 @@ impl Preview {
+         let fonts = Fonts::new(None);
+         let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
+         let app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
+-        Ok(Self { app, sides, log: Vec::new(), sounds: Vec::new() })
++        Ok(Self { app, sides, skip: false, log: Vec::new(), sounds: Vec::new(), covers: Default::default() })
++    }
++
++    /// Moves on without drawing, to get to a later part of a recording quickly.
++    pub fn skip(&mut self, on: bool) {
++        self.skip = on;
++    }
++
++    /// Starts over on the folders with other choices, keeping the covers.
++    pub fn reset(&mut self, prefs: &str, count: usize, now: f64) {
++        let fonts = self.app.fonts.clone();
++        let status = self.app.status.clone();
++        self.app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
++        self.app.status = status;
++        for side in &mut self.sides {
++            side.drawn = u64::MAX;
++            side.wake = None;
++        }
++        self.load(count, now);
++    }
++
++    /// Switches between "Light", "Dark" and "AMOLED".
++    pub fn theme(&mut self, name: &str) {
++        if let Some(theme) = ThemeName::ALL.into_iter().find(|theme| theme.label() == name) {
++            self.app.prefs.theme = theme;
++            self.app.touch_state();
++        }
++    }
++
++    /// Draws both screens at the next frame, for a canvas that was cleared.
++    pub fn redraw(&mut self) {
++        for side in &mut self.sides {
++            side.drawn = u64::MAX;
++        }
++    }
++
++    /// The chosen folder or game, for a screen reader.
++    pub fn selected(&self) -> String {
++        self.app.chosen_name()
++    }
++
++    pub fn shown_theme(&self) -> String {
++        self.app.prefs.theme.label().to_owned()
++    }
++
++    /// A sample cover for the video, as RGBA.
++    pub fn cover(&mut self, uri: String, width: u32, height: u32, pixels: Vec<u8>) {
++        if let Some(image) = Image::new(width, height, pixels) {
++            self.covers.insert(uri, image);
++        }
+     }
+ 
+     /// Fills the library with made-up games.
+@@ -64,6 +116,7 @@ impl Preview {
+         self.app.set_apps(
+             library::APPS
+                 .iter()
++                .filter(|(_, label)| count != 12 || matches!(*label, "Music" | "Video"))
+                 .map(|(package, label)| AppEntry {
+                     package: (*package).into(),
+                     label: (*label).into(),
+@@ -121,6 +174,34 @@ impl Preview {
+         self.app.returned(now);
+     }
+ 
++    /// Hands over the pictures that the last drawing asked for.
++    pub fn serve(&mut self) -> bool {
++        let mut any = false;
++        while let Some(request) = self.app.art.next_request() {
++            any = true;
++            if let Source::Uri(uri) = &request.source {
++                if let Some(image) = self.covers.get(uri) {
++                    self.app.art.put(request.key, shrink(image, request.max.0.min(request.max.1)));
++                    self.app.touch_state();
++                    continue;
++                }
++            }
++            let source = request.fallback.as_ref().unwrap_or(&request.source);
++            let image = match source {
++                Source::Page(_, page) => page_image(&self.app.fonts, *page),
++                // There are no real icons here, so each app gets a made-up one.
++                Source::App(name) => {
++                    let name = name.rsplit('.').next().unwrap_or(name);
++                    label(&self.app.fonts, name, "", false, 192, 192)
++                }
++                source => printed(&self.app.fonts, source, request.max),
++            };
++            self.app.art.put(request.key, image);
++            self.app.touch_state();
++        }
++        any
++    }
++
+     /// Draws what changed. Returns how many screens were drawn.
+     pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+         self.app.tick(now);
+@@ -144,19 +225,9 @@ impl Preview {
+                 self.log.push(format!("{effect:?}"));
+             }
+         }
+-        while let Some(request) = self.app.art.next_request() {
+-            let source = request.fallback.as_ref().unwrap_or(&request.source);
+-            let image = match source {
+-                Source::Page(_, page) => page_image(&self.app.fonts, *page),
+-                // There are no real icons here, so each app gets a made-up one.
+-                Source::App(name) => {
+-                    let name = name.rsplit('.').next().unwrap_or(name);
+-                    label(&self.app.fonts, name, "", false, 192, 192)
+-                }
+-                source => printed(&self.app.fonts, source, request.max),
+-            };
+-            self.app.art.put(request.key, image);
+-            self.app.touch_state();
++        self.serve();
++        if self.skip {
++            return Ok(0);
+         }
+         let mut drawn = 0;
+         for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
+@@ -213,6 +284,33 @@ pub fn sample_rate() -> u32 {
+     SAMPLE_RATE
+ }
+ 
++/// Averages the picture down to at most `side`, like Android's decoder does.
++fn shrink(image: &Image, side: u32) -> Option<Image> {
++    if image.width <= side {
++        return Some(image.clone());
++    }
++    let (from, to) = (image.width as usize, side as usize);
++    let mut pixels = Vec::with_capacity(to * to * 4);
++    for y in 0..to {
++        let (y0, y1) = (y * from / to, ((y + 1) * from).div_ceil(to));
++        for x in 0..to {
++            let (x0, x1) = (x * from / to, ((x + 1) * from).div_ceil(to));
++            let mut sum = [0u32; 4];
++            for row in y0..y1 {
++                for column in x0..x1 {
++                    let at = (row * from + column) * 4;
++                    for (total, value) in sum.iter_mut().zip(&image.pixels[at..at + 4]) {
++                        *total += u32::from(*value);
++                    }
++                }
++            }
++            let n = ((y1 - y0) * (x1 - x0)) as u32;
++            pixels.extend(sum.map(|v| (v / n) as u8));
++        }
++    }
++    Image::new(side, side, pixels)
++}
++
+ /// Stands in for a scanned page.
+ fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
+     let mut image =
+diff --git a/rust/cartigan-web/src/library.rs b/rust/cartigan-web/src/library.rs
+index 331a045..2084689 100644
+--- a/rust/cartigan-web/src/library.rs
++++ b/rust/cartigan-web/src/library.rs
+@@ -63,25 +63,49 @@ pub fn games(count: usize) -> Vec<Game> {
+         .map(|i| {
+             // A small library has a few games of each system.
+             let systems = if count > 12 { SYSTEMS.len() } else { 6 };
+-            let title = format!("{} {}", FIRST[i * 7 % 16], SECOND[i * 5 % 13]);
++            let mut title = format!("{} {}", FIRST[i * 7 % 16], SECOND[i * 5 % 13]);
++            let mut story = None;
++            if count == 12 {
++                title = SAMPLES[i].0.into();
++                story = Some(SAMPLES[i].1.to_owned());
++            }
++            let art = (count == 12).then(|| format!("cover:{i}"));
+             Game {
+                 id: format!("demo-{i}"),
+                 uri: format!("demo:{i}"),
+                 path: format!("{title}.rom"),
+                 title,
+-                system: SYSTEMS[i % systems].into(),
++                system: if count == 12 { SAMPLE_SYSTEMS[i % 6] } else { SYSTEMS[i % systems] }.into(),
++                adjacent: art.clone(),
++                media_image: art,
+                 genre: Some(GENRES[i % 5].into()),
+                 developer: Some("Demo Works".into()),
+                 release_date: Some(format!("{}0412T000000", 1990 + i % 18)),
+                 time_to_beat_minutes: (i % 3 != 0).then_some(240 + i as u64 * 17),
+-                description: Some(
++                description: story.or(Some(
+                     "A quiet town, a broken lighthouse and one long night to put it right. Follow the coast, \
+                      trade with strangers and find out who has been moving the tide."
+                         .into(),
+-                ),
++                )),
+                 manual: (i % 2 == 0).then(|| format!("demo:manual:{i}")),
+                 ..Game::default()
+             }
+         })
+         .collect()
+ }
++
++const SAMPLES: [(&str, &str); 12] = [
++    ("Alpine Rush", "Carve a line through the switchbacks before the last lift closes. Follow the blue flags for the ridge shortcut."),
++    ("Ember Vale", "Guide a lantern through a forest of cooling lava. Collect sparks to bring the old furnaces back to life."),
++    ("Orbital Drift", "Coast through the outer rings and use a moon’s gravity to slip past the patrol."),
++    ("Tropic Rally", "Race a coastal circuit from the palms to the boardwalk. Time your drift before the tide crosses the road."),
++    ("Moonlit Harbor", "Steer the night ferry between the harbor lights and bring the last passengers home."),
++    ("Bloom Brigade", "Grow winding paths of wildflowers to reunite a colony of wandering beetles."),
++    ("Circuit 84", "Chase a lap record through a neon city. Chain clean corners to recharge your boost."),
++    ("Cloudbound", "Ride rising currents between drifting islands and recover the missing weather balloons."),
++    ("Bamboo Run", "Leap between bamboo stems and follow the river to a hidden grove."),
++    ("Deep Dive", "Chart a submerged canyon in a tiny research sub. Save enough air for the return trip."),
++    ("Star Cabin", "Restore an abandoned observatory and learn which constellations point to the next valley."),
++    ("Desert Echo", "Follow the echoes of a lost caravan through shifting dunes and ancient courtyards."),
++];
++const SAMPLE_SYSTEMS: [&str; 6] = ["3DS", "Switch", "Dreamcast", "NDS", "PS2", "GBA"];
