@@ -13,11 +13,11 @@ final class Native {
     static double now() { return android.os.SystemClock.elapsedRealtimeNanos() / 1e9; }
 
     /** `secrets` is a folder that Android never copies to another device. */
-    static native void start(String root, String secrets, int boot, double now);
+    static native void start(String root, String secrets, int boot, long day, int minute, double now);
 
     /** These three belong to the drawing thread of one screen: 0 is upper, 1 is lower. */
     static native String surfaceCreated(int screen);
-    static native void surfaceChanged(int screen, int width, int height);
+    static native void surfaceChanged(int screen, int width, int height, float hertz);
     static native double draw(int screen, double now);
 
     static native long revision();
@@ -34,7 +34,7 @@ final class Native {
     static native void checked(int launch, String problem, double now);
     static native void launchFailed(int launch, String reason, double now);
     static native void say(String message, double now);
-    static native void status(String clock, String date, int battery, boolean charging);
+    static native void status(String clock, String date, int battery, boolean charging, long day, int minute);
     static native void setApps(String[] rows, double now);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();
@@ -43,9 +43,9 @@ final class Native {
     static native String backup();
     static native void restore(String backup, double now);
     static native void folders(String[] roms, String[] esDe);
-    static native short[] sound(int index);
+    static native float[] sound(int index);
     /** Fills both channels in turn. Returns whether anything still sounds. */
-    static native boolean music(short[] out);
+    static native boolean music(float[] out);
     /** Another app has the speakers for good. */
     static native void musicLost(double now);
     static native boolean saveAccount();

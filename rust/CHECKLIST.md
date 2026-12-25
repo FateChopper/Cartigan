@@ -12,14 +12,14 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Every menu | Built | Every menu works with buttons and touch, checked with random input |
 | One logo | Part | New icon. No startup mark |
 | One type system | Built | Nunito everywhere, like R370, other scripts from Android's fonts |
-| Upper header | Built | Clock and battery, contrast checked in every theme |
+| Upper header | Built | The player's profile picture, the date, clock and battery, contrast checked in every theme |
 | Status indicators | Built | Battery level, charging and time |
-| Live wallpapers | Part | R370's waves and bubbles, moving, in three themes. No other wallpapers yet |
+| Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy and R370's waves, all moving, drawn at the screen's own size in three themes |
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
-| Cocoon-inspired bottom-screen redesign | Built | R370's folders and game tiles |
+| Cocoon-inspired bottom-screen redesign | Built | A 3DS tray for folders and games, a row of buttons above it and a bar below that says what A does |
 | Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
-| Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps. Name, color, front cover, music, sorting, layout and order can change |
+| Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders open into their games and close again, on both screens at once |
 | Dock and shortcuts | Built | R370's bar, with the character maker, the music room and achievements |
 | Browser | Open | Opens your own browser from the bar |
@@ -36,7 +36,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Keyboard | Part | Keys on screen for search, notes and names, with signs. A hardware keyboard types too |
 | Volume rocker | Open | Android handles it |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
-| Music, sound effects and haptics | Built | Sounds and vibration. A music room with R370's covers and new music that is made while it plays. It starts only when asked, and stops for games |
+| Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
 | DSP | Open | |
 | Sleep and lighting | Open | |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
@@ -46,14 +46,14 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Settings → Games → Scrape | Open | Uses ES-DE's artwork |
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online only for a RetroAchievements account that you enter, and only to retroachievements.org. The key stays on the device and out of backups |
-| Media and player lounges | Part | A character like on the Wii with a maker, on the player passport with play time. No lounges |
+| Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |
 | Performance and quality | Part | Draws only when something changes. Speed on the Thor is unknown |
 | Distribution | Part | Signed test build. No release |
 | Final alpha and trailer | Open | |
-| Handheld display rates | Part | Asks for 120 Hz, each screen paced by itself |
+| Handheld display rates | Part | Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and a setting shows the frame rate |
 | Cartridge motion on the Thor | Open | Needs the device |
 | Listening session | Open | Needs the device |
 | Public release | Open | Needs your yes |

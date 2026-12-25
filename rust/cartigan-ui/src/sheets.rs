@@ -1,7 +1,8 @@
 //! Draws R370's pages with a layout of their own, and the record on the upper screen.
 
 use crate::app::{App, Panel};
-use crate::avatar::{self, Pose, TABS};
+use crate::avatar::{self, BACKDROPS, Pose, STANCES, TABS};
+use crate::diary;
 use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::layout;
@@ -23,24 +24,24 @@ const PASS_TOP: Color = Color::hex(0x0f8a78);
 const PASS_LOW: Color = Color::hex(0x1b2f57);
 
 /// What the parts of these pages have in common.
-struct Desk<'a> {
-    t: &'a Theme,
-    c: f32,
+pub(crate) struct Desk<'a> {
+    pub t: &'a Theme,
+    pub c: f32,
     /// How far the page still has to rise.
     lift: f32,
-    spot: Spot,
+    pub spot: Spot,
 }
 
 impl Desk<'_> {
     /// The two lines around whatever is chosen.
-    fn ring(&self, p: &mut Painter, rect: Rect, round: f32) {
+    pub fn ring(&self, p: &mut Painter, rect: Rect, round: f32) {
         let c = self.c;
         p.fill(rect.inset(-3.0 * c), round + 3.0 * c, self.t.ink);
         p.fill(rect.inset(-1.9 * c), round + 1.9 * c, self.t.panel);
     }
 
     /// A round button. `on` fills it with the accent color.
-    fn key(&self, p: &mut Painter, rect: Rect, spot: Spot, on: bool) -> Color {
+    pub fn key(&self, p: &mut Painter, rect: Rect, spot: Spot, on: bool) -> Color {
         let (t, c) = (self.t, self.c);
         let round = (rect.h / 2.0).min(24.0 * c);
         if self.spot == spot {
@@ -55,13 +56,13 @@ impl Desk<'_> {
         if on { t.on_accent } else { t.ink }
     }
 
-    fn icon(&self, p: &mut Painter, rect: Rect, icon: &Skin, side: f32, ink: Color) {
+    pub fn icon(&self, p: &mut Painter, rect: Rect, icon: &Skin, side: f32, ink: Color) {
         let ((x, y), half) = (rect.center(), side * self.c / 2.0);
         p.icon(icon, Rect::new(x - half, y - half, 2.0 * half, 2.0 * half), ink);
     }
 
     /// The way back, with the button that does the same.
-    fn back(&self, p: &mut Painter, rect: Rect) {
+    pub fn back(&self, p: &mut Painter, rect: Rect) {
         let c = self.c;
         let ink = self.key(p, rect, Spot::Back, false);
         let badge = Rect::new(rect.x + 5.0 * c, rect.center().1 - 9.0 * c, 18.0 * c, 18.0 * c);
@@ -108,6 +109,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     match app.panel {
         Panel::Passport => passport(app, p, &desk, origin, &spots),
         Panel::Music => music(app, p, &desk, origin, &spots, now),
+        Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
         Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots),
         _ => folder_music(app, p, &desk, origin, &spots),
     }
@@ -176,6 +178,32 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                 let pose = Pose { close: near, yaw: 0.1, ..Pose::default() };
                 p.figure(&other, false, rect.inset(1.5 * c), pose);
             }
+            Spot::Stance(index) => {
+                let own = index == app.prefs.stance;
+                let round = 12.0 * c;
+                if desk.spot == *spot {
+                    desk.ring(p, *rect, round);
+                }
+                p.fill(*rect, round, if own { t.accent } else { t.row.mix(t.edge, 0.16) });
+                let side = rect.h - 17.0 * c;
+                let face = Rect::new(rect.center().0 - side / 2.0, rect.y + 3.0 * c, side, side);
+                profile::portrait(app, p, face, STANCES[index].1, (0.0, 0.0));
+                let line = Rect::new(rect.x, rect.y + rect.h - 14.0 * c, rect.w, 12.0 * c);
+                let ink = if own { t.on_accent } else { t.ink };
+                p.text_fit(9.2 * c, line, Center, ink, STANCES[index].0);
+            }
+            Spot::Backdrop(index) => {
+                let round = rect.w / 2.0;
+                if desk.spot == *spot {
+                    desk.ring(p, *rect, round);
+                }
+                p.fill(*rect, round, Color::hex(BACKDROPS[index]));
+                p.stroke(*rect, round, 0.9 * c, t.edge);
+                if index == app.prefs.backdrop {
+                    let ink = if index == 6 { Color::hex(0x1d2a33) } else { Color::WHITE };
+                    desk.icon(p, *rect, &data::LINE_CHECK, 13.0, ink);
+                }
+            }
             Spot::Tint(color) => {
                 let Some((part, colors)) = tab.tint else { continue };
                 let round = rect.w / 2.0;
@@ -237,6 +265,7 @@ const MAKER_ICONS: [&Skin; TABS.len()] = [
     &data::LINE_GLASSES,
     &data::LINE_BEARD,
     &data::LINE_MARKS,
+    &data::LINE_IMAGE,
 ];
 
 /// A sleeve with its record next to it, as wide as `rect`.

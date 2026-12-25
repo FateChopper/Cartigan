@@ -78,7 +78,10 @@ pub struct Tab {
     pub close: bool,
 }
 
-pub const TABS: [Tab; 11] = [
+/// The last page of the maker, for the picture and not for the character.
+pub const PORTRAIT: usize = 11;
+
+pub const TABS: [Tab; 12] = [
     Tab { name: "Your character", part: None, tint: None, steps: &[], close: false },
     Tab {
         name: "Body",
@@ -132,6 +135,7 @@ pub const TABS: [Tab; 11] = [
     },
     Tab { name: "Beard", part: Some(BEARD), tint: None, steps: &[], close: true },
     Tab { name: "Marks", part: Some(MARKS), tint: None, steps: &[], close: true },
+    Tab { name: "Profile picture", part: None, tint: None, steps: &[], close: false },
 ];
 
 /// Makes a saved look safe, whatever is in it.
@@ -181,6 +185,8 @@ pub struct Figure {
     pub view: Mat4,
     /// In pixels, from the lower end of the area.
     pub fade: f32,
+    /// Cut to a circle.
+    pub round: bool,
 }
 
 type V3 = [f32; 3];
@@ -1262,6 +1268,127 @@ fn marks(pen: &mut Pen, design: u8) {
     }
 }
 
+/// How the character holds itself in the profile picture. Angles are in radians.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Stance {
+    /// Each arm away from the body, and to the front.
+    pub arms: [[f32; 2]; 2],
+    /// The head to its side, down, and around.
+    pub head: [f32; 3],
+    pub yaw: f32,
+    /// How far the eyes are closed.
+    pub lids: f32,
+    /// Moves of a hand, the head and the whole character while it holds the pose.
+    pub lively: [f32; 3],
+}
+
+const LAX: [f32; 2] = [0.3, 0.0];
+
+pub const STANCES: [(&str, Stance); 9] = [
+    (
+        "Relaxed",
+        Stance { arms: [LAX, LAX], head: [0.0; 3], yaw: 0.0, lids: 0.0, lively: [0.0, 0.02, 0.0] },
+    ),
+    (
+        "Hello",
+        Stance {
+            arms: [LAX, [2.45, 0.1]],
+            head: [0.12, 0.0, 0.0],
+            yaw: 0.1,
+            lids: 0.0,
+            lively: [0.3, 0.03, 0.0],
+        },
+    ),
+    (
+        "Hooray",
+        Stance {
+            arms: [[2.55, 0.1], [2.55, 0.1]],
+            head: [0.0, -0.16, 0.0],
+            yaw: 0.0,
+            lids: 0.0,
+            lively: [0.12, 0.02, 0.12],
+        },
+    ),
+    (
+        "Cool",
+        Stance {
+            arms: [[0.55, 0.0], [0.55, 0.0]],
+            head: [-0.14, 0.05, -0.35],
+            yaw: 0.62,
+            lids: 0.42,
+            lively: [0.0, 0.02, 0.0],
+        },
+    ),
+    (
+        "Thinking",
+        Stance {
+            arms: [LAX, [-0.36, 2.35]],
+            head: [-0.18, -0.12, 0.3],
+            yaw: -0.24,
+            lids: 0.0,
+            lively: [0.03, 0.05, 0.0],
+        },
+    ),
+    (
+        "Shy",
+        Stance {
+            arms: [[-0.3, 0.6], [-0.3, 0.6]],
+            head: [0.2, 0.24, -0.25],
+            yaw: 0.3,
+            lids: 0.25,
+            lively: [0.02, 0.05, 0.0],
+        },
+    ),
+    (
+        "Ta-da",
+        Stance {
+            arms: [[1.55, 0.25], [1.55, 0.25]],
+            head: [0.1, -0.08, 0.0],
+            yaw: 0.0,
+            lids: 0.0,
+            lively: [0.05, 0.03, 0.03],
+        },
+    ),
+    (
+        "Hero",
+        Stance {
+            arms: [[0.75, -0.1], [2.95, 0.0]],
+            head: [0.0, -0.22, 0.15],
+            yaw: -0.4,
+            lids: 0.0,
+            lively: [0.0, 0.01, 0.0],
+        },
+    ),
+    (
+        "Asleep",
+        Stance {
+            arms: [[0.24, 0.0], [0.24, 0.0]],
+            head: [0.3, 0.2, 0.0],
+            yaw: 0.12,
+            lids: 1.0,
+            lively: [0.0, 0.05, 0.0],
+        },
+    ),
+];
+
+/// What is behind the character in the profile picture.
+pub const BACKDROPS: [u32; 8] =
+    [0x35c6d6, 0x4f9df5, 0x9a80f5, 0xf2699a, 0xffb040, 0x74c55c, 0xe9f3f6, 0x26364d];
+
+impl Stance {
+    /// On the way from one to another.
+    pub fn toward(&self, to: &Self, t: f32) -> Self {
+        let arm = |i: usize| std::array::from_fn(|j| mix(self.arms[i][j], to.arms[i][j], t));
+        Self {
+            arms: [arm(0), arm(1)],
+            head: std::array::from_fn(|i| mix(self.head[i], to.head[i], t)),
+            yaw: mix(self.yaw, to.yaw, t),
+            lids: mix(self.lids, to.lids, t),
+            lively: std::array::from_fn(|i| mix(self.lively[i], to.lively[i], t)),
+        }
+    }
+}
+
 /// How the character stands.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Pose {
@@ -1281,11 +1408,14 @@ pub struct Pose {
     pub close: f32,
     /// How much of its space, from below, fades into what is behind it.
     pub fade: f32,
+    /// It poses for its picture instead of waving.
+    pub stance: Option<Stance>,
+    pub round: bool,
 }
 
 /// Puts a character into a part of the screen.
 pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
-    let Pose { yaw, blink, wave, sway, breath, hop, squash, close, fade } = pose;
+    let Pose { yaw, blink, wave, sway, breath, hop, squash, close, fade, stance, round } = pose;
     let stretch = |x: f32, y: f32| {
         let mut m = Mat4::IDENTITY;
         (m.0[0], m.0[5], m.0[10]) = (x, y, x);
@@ -1296,8 +1426,14 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
         * stretch(1.0 + 0.4 * squash, 1.0 - squash);
     let head = body
         * Mat4::translate(0.0, model.neck + 0.012 * breath, 0.0)
-        * Mat4::rotate_z(0.03 * breath + 0.1 * wave)
-        * Mat4::rotate_y(0.25 * yaw);
+        * match stance {
+            Some(Stance { head: [side, down, around], lively, .. }) => {
+                Mat4::rotate_z(side + lively[1] * sway)
+                    * Mat4::rotate_y(around)
+                    * Mat4::rotate_x(down)
+            }
+            None => Mat4::rotate_z(0.03 * breath + 0.1 * wave) * Mat4::rotate_y(0.25 * yaw),
+        };
     let lids = head
         * Mat4::translate(0.0, model.eyes, 0.0)
         * {
@@ -1307,11 +1443,17 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
         }
         * Mat4::translate(0.0, -model.eyes, 0.0);
     let arm = |side: f32| {
+        let shoulder = Mat4::translate(side * model.shoulder.0, model.shoulder.1, 0.0);
+        if let Some(stance) = stance {
+            let [out, ahead] = stance.arms[usize::from(side > 0.0)];
+            // The hand that is up moves the most.
+            let moved = 0.03 * breath + stance.lively[0] * sway * (out - 0.3).clamp(0.0, 1.0);
+            return shoulder * Mat4::rotate_z(side * (out + moved)) * Mat4::rotate_x(-ahead);
+        }
         // Only one hand waves.
         let up = if side > 0.0 { wave } else { 0.0 };
         let angle = 0.3 + 0.03 * breath + up * (1.8 + 0.28 * sway);
-        Mat4::translate(side * model.shoulder.0, model.shoulder.1, 0.0)
-            * Mat4::rotate_z(side * angle)
+        shoulder * Mat4::rotate_z(side * angle)
     };
     // The eye is far away, so the face stays round.
     let far = 22.0;
@@ -1334,6 +1476,7 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
         bones: [body, head, lids, body * arm(-1.0), body * arm(1.0)],
         view,
         fade: fade * area.h,
+        round,
     }
 }
 

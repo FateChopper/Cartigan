@@ -38,13 +38,32 @@
 
   let audio;
   const buffers = new Map();
+  function stereo(data) {
+    const buffer = audio.createBuffer(2, data.length / 2, sample_rate());
+    for (const side of [0, 1]) {
+      const channel = buffer.getChannelData(side);
+      for (let i = 0; i < channel.length; i++) channel[i] = data[2 * i + side];
+    }
+    return buffer;
+  }
+  // The music is made a fifth of a second at a time, a little ahead.
+  let next = 0;
+  setInterval(() => {
+    if (!audio || audio.state !== 'running') return;
+    while (next < audio.currentTime + 0.6) {
+      const source = audio.createBufferSource();
+      source.buffer = stereo(app.music(sample_rate() / 5));
+      source.connect(audio.destination);
+      next = Math.max(next, audio.currentTime + 0.05);
+      source.start(next);
+      next += 0.2;
+    }
+  }, 100);
   function play(index, loudness) {
     if (!audio) return;
     if (!buffers.has(index)) {
       const data = sound_samples(index);
-      const buffer = audio.createBuffer(1, data.length, sample_rate());
-      buffer.copyToChannel(data, 0);
-      buffers.set(index, buffer);
+      buffers.set(index, stereo(data));
     }
     const source = audio.createBufferSource(), gain = audio.createGain();
     source.buffer = buffers.get(index);
@@ -57,9 +76,11 @@
   function status() {
     const date = new Date();
     app.status(test ? '3:13 PM' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      test ? 'Thu, Dec 24' : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), 86);
+      test ? 'Thu, Dec 24' : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), 86,
+      test ? 20811 : Math.floor((date - date.getTimezoneOffset() * 60000) / 86400000));
   }
   status();
+  app.play_history();
   if (!test) setInterval(status, 20000);
 
   const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', Backspace: 'B', Escape: 'B',

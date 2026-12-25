@@ -14,18 +14,18 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Character like on the Wii, build 0.4.0"
+      "last_task": "Lower screen, wallpapers, motion, sound and play time, build 0.5.0"
     },
     {
-      "agent_id": "a97586d3c3a6b593c",
+      "agent_id": "a4439e58148313026",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.4.0"
+      "last_task": "Review of build 0.5.0"
     }
   ],
-  "sentinel_session_id": "a97586d3c3a6b593c",
-  "phase": "Build 0.4.0, a character like on the Wii with a maker",
+  "sentinel_session_id": "a4439e58148313026",
+  "phase": "Build 0.5.0, a new lower screen, live wallpapers, transitions, music and an activity log",
   "open_blockers": [
     "Needs a try on the Thor with the real emulators",
     "RetroAchievements was never tried with a real account",
@@ -42,10 +42,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "no critical, 5 smaller, all fixed",
+    "sentinel": "no critical, 2 high, 4 medium, 6 low, all changed",
     "thor": "not run"
   },
-  "last_run": "2026-12-25T01:36:00Z",
+  "last_run": "2026-12-25T03:22:00Z",
   "next_scheduled_run": "2026-12-25T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

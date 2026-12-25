@@ -6,14 +6,14 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 
 ## Decided by Costis
 
-- R370's 3DS-style interface, unchanged: the same waves, folders, box, cartridges, icons, bar and colors. This replaced a darker design on December 24, 2026.
+- R370's 3DS-style interface: the same folders, box, cartridges and colors. This replaced a darker design on December 24, 2026. A day later Costis asked for a better lower screen and new 3DS wallpapers, so those two are new.
 - On top of that look come smoother animations and transitions. New ideas must fit the look, not replace it.
 - `rust/skin/run.js` photographs R370's own parts. Compare every screen side by side with R370 before a build goes out.
 - Playing runs the full insert ritual. Any button skips it.
 - Home keeps the game inserted. A resumes it and holding A ejects it.
 - During a single-screen game the lower screen is a Now Playing panel that dims. DS and 3DS games get both screens.
-- Smoothness comes before detail. The top screen is 1920 × 1080 at 120 Hz, the lower one 1240 × 1080 at 60 Hz. Neither can show 4K. A TV over USB-C can, at 60 Hz.
-- Real cartridge, case and disc sounds only. No music and no chimes by default. Music starts only when the player asks for it in the music room, and never plays during a game.
+- Smoothness comes before detail. The top screen is 1920 × 1080 at 120 Hz. The lower one is 1240 × 1080, sold as 60 Hz and overclocked by Costis. Never cap either screen. Draw at the display's own size, so a 4K TV gets 4K.
+- Music plays while browsing and never during a game. Games make real cartridge, case and disc sounds, and the interface has soft chimes. Both must be warm: Costis called a first draft "too screechy" and liked `trailer-music-2`.
 - Missing label art comes from the box art or a screenshot. With no art, the title is printed.
 - ES-DE folders come first and are never changed.
 - Cartigan is the Home app and has a full app drawer.
@@ -29,6 +29,7 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 - Never stop Home. Every screen must draw with any library and any input, and every function that Java calls catches panics.
 - Never lose an inserted game. It leaves the console only when the player ejects it, swaps it with a second press, or the game closes itself.
 - Publishing a release or changing GitHub Pages needs Costis's yes.
+- Costis wants Steam, SteamGridDB and Discord too, and as many permissions as a console needs. Ask for each one where it is used and say what it is for. Say plainly what needs root, Shizuku or another app.
 - Go online only for a RetroAchievements account that the player entered, and only to retroachievements.org. The account never reaches a log, a backup or Git. (Our choice, not yet confirmed by Costis.)
 - Take ideas from other frontends, never their code or artwork.
 - The player's character is a 3D one in the spirit of the Wii, as Costis asked. Its shapes are our own, made in `avatar.rs`.

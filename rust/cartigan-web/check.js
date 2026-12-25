@@ -59,15 +59,16 @@ const scenes = {
   paused: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
   resumed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
   closed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Home\|/ },
-  passport: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
-  music: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 1/ },
-  account: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
+  passport: { query: 'games=12', steps: [1, 'Up', 'Right', 'Right', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
+  music: { query: 'games=12', steps: [1, 'Up', 'Right', 'Right', 'Right', 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 4/ },
+  account: { query: 'games=12', steps: [1, 'Up', 'Right', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
   studio: { steps: [1, 'X', 0.5, 'Down', 'A', 1, 'Right', 'Right', 'A', 1], state: /^Home\|/ },
   row: { steps: [1, 'A', 1, 'R3', 'Right', 'Right', 1], state: /^Collection\|140\|/ },
   list: { steps: [1, 'A', 1, 'R3', 'R3', 'Down', 1], state: /^Collection\|140\|/ },
   categories: { steps: [1, 'A', 1, 'R3', 'R3', 'R3', 'Right', 'Down', 1], state: /^Collection\|140\|/ },
   physical: { steps: [1, 'A', 1, 'R3', 'R3', 'R3', 'R3', 'Right', 1], state: /^Collection\|140\|/ },
-  quick: { query: 'games=12', steps: [1, 'Down', 'Down', 'Left', 'Left', 'A', 1], state: /^Home\|/ },
+  quick: { query: 'games=12', steps: [1, 'Up', 'A', 1], state: /^Home\|/ },
+  activity: { steps: [1, 'Up', 'Right', 'Right', 'Right', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
   apps: { steps: [1, 'Select', 1], state: /^Apps/ },
   settings: { steps: [1, 'Start', 1], state: /^Settings/ },
   search: { steps: [1, 'Y', 'A', 1], state: /^Search\|/ },
@@ -126,8 +127,8 @@ const scenes = {
     assert.equal(await state(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
-    // Settings in the bar, then the row that changes the theme.
-    await page.mouse.click(box.x + box.width * 0.79, box.y + box.height * 0.91);
+    // Settings in the row of buttons, then the row that changes the theme.
+    await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.06);
     await page.waitForTimeout(400);
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.53);
     await page.waitForTimeout(400);

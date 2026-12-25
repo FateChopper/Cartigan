@@ -14,13 +14,15 @@ use crate::layout::{self, DONE, ERASE, base, unit};
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter};
 use crate::prefs::Ritual;
+use crate::profile;
 use crate::rooms;
+use crate::scene::{Scene, Wallpaper};
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme};
-use crate::tween::phase;
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
+use crate::tween::{mix, phase};
 use crate::wave::Waves;
 
 use Align::{Center, Left, Right};
@@ -37,30 +39,67 @@ impl App {
         if painter.split == usize::MAX {
             painter.foreground();
         }
+        self.pass(screen, painter, now);
+        if painter.passage.is_some() && painter.waves.is_none() && painter.scene.is_none() {
+            // Around a page that is still growing.
+            self.wallpaper(painter, screen, now);
+        }
+        if self.prefs.show_rate {
+            rate(self, painter, screen);
+        }
     }
 
     /// The wallpaper. Both screens show the same moment, so the waves line up.
-    fn wallpaper(&self, painter: &mut Painter, screen: Screen, now: f64) {
+    fn wallpaper(&mut self, painter: &mut Painter, screen: Screen, now: f64) {
         // Where they stand still, they stand like this.
         let time = if self.prefs.waves && !self.prefs.reduced_motion { now } else { 3.2 };
-        painter.waves = Some(Waves::at(self.prefs.theme, screen == Screen::Lower, time));
+        let (theme, lower) = (self.prefs.theme, screen == Screen::Lower);
+        if self.prefs.wallpaper == Wallpaper::Waves {
+            painter.waves = Some(Waves::at(theme, lower, time));
+        } else {
+            let shade = self.shade(now);
+            let scene = Scene::at(self.prefs.wallpaper, theme, shade, lower, time);
+            painter.scene = Some(scene);
+        }
     }
+}
+
+/// How smoothly the screen really runs.
+fn rate(app: &App, p: &mut Painter, screen: Screen) {
+    let u = if screen == Screen::Upper { base(p.size, screen) } else { layout::lower(app) };
+    let (frames, missed) = app.rates[screen as usize];
+    let text = format!("{frames} fps, {missed} missed");
+    p.above_figures();
+    let px = 11.0 * u;
+    let wide = p.fonts.width(px.round(), &text) + 16.0 * u;
+    let rect = Rect::new(8.0 * u, p.size.1 - 26.0 * u, wide, 18.0 * u);
+    p.fill(rect, 9.0 * u, Color::BLACK.alpha(0.72));
+    p.text_fit(px, rect, Center, Color::WHITE, &text);
 }
 
 // Upper screen ------------------------------------------------------------------------------------
 
 /// The date on the left, and the time and battery on the right.
-fn status(app: &App, p: &mut Painter, t: &Theme, u: f32) {
+fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (w, _) = p.size;
     let shadow = Color([0.024, 0.094, 0.208, 0.25]);
     let pill = |p: &mut Painter, rect: Rect| {
         p.soft(rect.offset(0.0, 1.16 * u), rect.h / 2.0, 2.6 * u, shadow);
         p.fill(rect, rect.h / 2.0, t.panel);
     };
+    // The player, like the account on a console.
+    let face = Rect::new(17.0 * u, 7.0 * u, 42.0 * u, 42.0 * u);
+    p.soft(face.offset(0.0, 1.6 * u), 21.0 * u, 3.6 * u, shadow);
+    p.fill(face, 21.0 * u, if t.name == ThemeName::Light { Color::WHITE } else { t.panel });
+    let still = app.prefs.reduced_motion;
+    let time = if still { 0.0 } else { now };
+    let breath = (time * std::f64::consts::TAU / 3.6).sin() as f32;
+    let sway = (time * std::f64::consts::TAU / 1.25).sin() as f32;
+    profile::portrait(app, p, face.inset(2.4 * u), app.held(now), (breath, sway));
     if !app.status.date.is_empty() {
         let px = 15.0 * u;
         let long = p.fonts.width(px.round(), &app.status.date);
-        let rect = Rect::new(21.0 * u, 10.7 * u, long + 43.0 * u, 27.0 * u);
+        let rect = Rect::new(67.0 * u, 10.7 * u, long + 43.0 * u, 27.0 * u);
         pill(p, rect);
         let side = 16.2 * u;
         let icon = Rect::new(rect.x + 9.8 * u, rect.y + (rect.h - side) / 2.0, side, side);
@@ -252,7 +291,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     if app.view == View::Playing {
         p.drop_pictures();
         p.foreground();
-        status(app, p, &t, u);
+        status(app, p, &t, u, now);
         let name = app.session_game().map_or("", |index| &app.names[index]);
         let name = p.fonts.fit((28.96 * u).round(), name, w * 0.8);
         title(p, &t, 28.96 * u, w / 2.0, h * 0.5, Center, 1.0, &name);
@@ -276,12 +315,16 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     if let Some(t) = scene.insert {
         stage::slot(p, u, t, !app.prefs.swap_screens);
     }
-    status(app, p, &t, u);
+    status(app, p, &t, u, now);
     if app.view == View::Paused {
         return paused(app, p, &t, u, scene.caption.0);
     }
     match app.piece {
         Piece::Folder(index) => folder_caption(app, p, &t, u, index, scene.caption),
+        Piece::Game(index) if app.panel == Panel::Activity => {
+            let (name, facts) = (app.names[index].clone(), app.play_facts(index));
+            piece_caption(p, &t, u, scene.caption, &name, &facts);
+        }
         Piece::Game(index) => game_caption(app, p, &t, u, index, scene.caption),
         Piece::Avatar => {
             let page = TABS[app.maker].name;
@@ -380,7 +423,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         _ => None,
     };
     if rooms::is_room(app.panel) {
-        if app.panel != Panel::Music && app.panel != Panel::FolderMusic {
+        if !matches!(app.panel, Panel::Music | Panel::FolderMusic | Panel::Activity) {
             // The page that opened it stays behind it.
             app.wallpaper(p, Screen::Lower, now);
             home::folders(app, p, &t, c, now);
@@ -484,38 +527,65 @@ fn sheet_title(p: &mut Painter, t: &Theme, c: f32, x: f32, y: f32, room: f32, te
 
 /// A row of a list. The chosen one is filled and says which button uses it.
 #[allow(clippy::too_many_arguments)]
+fn row_box(c: f32, cell: Rect) -> Rect {
+    Rect::new(cell.x + 3.5 * c, cell.y + 2.3 * c, cell.w - 7.0 * c, 46.4 * c)
+}
+
+/// The rows of a page, with a frame that glides to the chosen one.
+fn rows(
+    app: &mut App,
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    page: &layout::Page,
+    scroll: f32,
+    (dx, dy): (f32, f32),
+    (list, chosen): (&[Row], usize),
+    now: f64,
+) {
+    let at = app.pointer(chosen, now);
+    let shown = page.range(list.len(), scroll);
+    for index in shown.clone() {
+        let rect = row_box(c, page.rect(index, scroll).offset(dx, dy));
+        p.fill(rect, 12.0 * c, t.row);
+    }
+    if !list.is_empty() {
+        let (from, to) = (page.rect(at as usize, scroll), page.rect(at.ceil() as usize, scroll));
+        let cell = Rect { y: mix(from.y, to.y, at.fract()), ..from }.offset(dx, dy);
+        let rect = row_box(c, cell);
+        p.fill(rect.inset(-3.4 * c), 14.5 * c, t.ink);
+        p.fill(rect.inset(-2.4 * c), 13.8 * c, t.panel);
+        p.fill(rect, 12.0 * c, t.accent);
+    }
+    for index in shown {
+        // The ink changes when half of the row is covered, so it is never lost on the other color.
+        let near = phase(1.0 - (index as f32 - at).abs(), 0.35, 0.65);
+        let (label, value) = app.row_text(&list[index]);
+        let rect = row_box(c, page.rect(index, scroll).offset(dx, dy));
+        row(p, t, c, rect, &label, &value, near, uses(&list[index]));
+    }
+}
+
 fn row(
     p: &mut Painter,
     t: &Theme,
     c: f32,
-    cell: Rect,
+    rect: Rect,
     label: &str,
     value: &str,
-    chosen: bool,
+    near: f32,
     uses: bool,
 ) {
-    let rect = Rect::new(cell.x + 3.5 * c, cell.y + 2.3 * c, cell.w - 7.0 * c, 46.4 * c);
-    let (ink, soft) = if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
-    if chosen {
-        p.fill(rect.inset(-3.4 * c), 14.5 * c, t.ink);
-        p.fill(rect.inset(-2.4 * c), 13.8 * c, t.panel);
-        p.fill(rect, 12.0 * c, t.accent);
-    } else {
-        p.fill(rect, 12.0 * c, t.row);
-    }
+    let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
     let mut right = rect.x + rect.w - 11.0 * c;
     if uses {
-        if chosen {
-            let badge = Rect::new(right - 21.0 * c, rect.center().1 - 10.5 * c, 21.0 * c, 21.0 * c);
-            p.fill(badge, 10.5 * c, t.on_accent);
-            p.text_fit(12.0 * c, badge, Center, t.accent, "A");
-            right = badge.x - 7.0 * c;
-        } else {
-            let side = 13.0 * c;
-            let arrow = Rect::new(right - side, rect.center().1 - side / 2.0, side, side);
-            p.icon(&data::LINE_NEXT, arrow, t.muted.alpha(0.8));
-            right = arrow.x - 13.0 * c;
-        }
+        let badge = Rect::new(right - 21.0 * c, rect.center().1 - 10.5 * c, 21.0 * c, 21.0 * c);
+        p.fill(badge.scaled(near.max(0.01)), 10.5 * c, t.on_accent.alpha(near));
+        p.text_fit(12.0 * c, badge, Center, t.accent.alpha(near), "A");
+        let side = 13.0 * c;
+        let arrow = Rect::new(right - side, rect.center().1 - side / 2.0, side, side);
+        p.icon(&data::LINE_NEXT, arrow, t.muted.alpha(0.8 * (1.0 - near)));
+        right = badge.x - 7.0 * c;
     }
     let left = rect.x + 14.0 * c;
     let long = p.fonts.width((13.0 * c).round(), label).min((right - left) * 0.68);
@@ -530,20 +600,16 @@ fn uses(row: &Row) -> bool {
     !matches!(row, Row::Fact(..))
 }
 
-fn settings(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let (w, h) = p.size;
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
     p.foreground();
     let page = layout::settings(app);
     let scroll = app.page_scroll.at(now);
-    let rows = app.rows();
+    let list = app.rows();
     let before = p.clip(Rect::new(0.0, page.area.y - 3.0 * c, w, h));
     let slide = app.sheet_shift(now) * 9.0 * c;
-    for index in page.range(rows.len(), scroll) {
-        let (label, value) = app.row_text(&rows[index]);
-        let cell = page.rect(index, scroll).offset(slide, 0.0);
-        row(p, t, c, cell, &label, &value, index == app.row_selected, uses(&rows[index]));
-    }
+    rows(app, p, t, c, &page, scroll, (slide, 0.0), (&list, app.row_selected), now);
     p.unclip(before);
     sheet_title(p, t, c, 11.0 * c, 23.0 * c, 180.0 * c, "Settings");
     let colors = [t.ink, t.panel, t.ink];
@@ -570,12 +636,12 @@ fn settings(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 }
 
 /// A card with a short list, over the page that opened it.
-fn menu_card(app: &App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now: f64) {
+fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now: f64) {
     let (w, h) = p.size;
     let away = app.sheet_shift(now);
     let dim = Color::hex(0x141f3a).alpha(0.68 * (1.0 - away));
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, dim);
-    let lift = 16.0 * c * away;
+    let lift = 34.0 * c * away;
     let card = layout::card(app, menu).offset(0.0, lift);
     p.soft(card.offset(0.0, 4.0 * c), 20.0 * c, 14.0 * c, Color::BLACK.alpha(0.3));
     p.fill(card.inset(-c), 21.0 * c, t.edge);
@@ -586,15 +652,11 @@ fn menu_card(app: &App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now: f64
     p.text_fit(12.4 * c, line, Left, t.muted, &text);
     let page = layout::menu(app, menu);
     let scroll = app.page_scroll.at(now);
-    let rows = app.menu_rows(menu);
+    let list = app.menu_rows(menu);
     // The rows can be cut by the card, but never its round corners.
     let inside = Rect::new(card.x, card.y + 67.0 * c, card.w, card.h - 73.0 * c);
     let before = p.clip(inside);
-    for index in page.range(rows.len(), scroll) {
-        let (label, value) = app.row_text(&rows[index]);
-        let cell = page.rect(index, scroll).offset(0.0, lift);
-        row(p, t, c, cell, &label, &value, index == app.panel_row, uses(&rows[index]));
-    }
+    rows(app, p, t, c, &page, scroll, (0.0, lift), (&list, app.panel_row), now);
     p.unclip(before);
 }
 
@@ -705,7 +767,8 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::Music
         | Panel::Studio
         | Panel::Covers
-        | Panel::FolderMusic => {}
+        | Panel::FolderMusic
+        | Panel::Activity => {}
         Panel::Manual { page, count } => {
             p.fill(area, 0.0, Color::hex(0x101114));
             if let Some(image) = page_image(app, page) {

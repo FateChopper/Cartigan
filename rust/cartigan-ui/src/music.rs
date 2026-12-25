@@ -1,11 +1,12 @@
-//! R370's three original scores, played note by note. No recordings.
+//! Original scores, played note by note: R370's three, and three more. No recordings.
 
-use std::collections::VecDeque;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, SQRT_2, TAU};
 
 use crate::audio::SAMPLE_RATE;
+use crate::room::{Room, Warmth, soften};
 
-pub const TRACKS: [&str; 3] = ["Low Tide", "Paper Kite", "Night Ferry"];
+pub const TRACKS: [&str; 6] =
+    ["Low Tide", "Paper Kite", "Night Ferry", "Plaza Morning", "Bubble Shop", "Star Map"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Style {
@@ -25,7 +26,7 @@ struct Score {
     lead: &'static str,
 }
 
-const SCORES: [Score; 3] = [
+const SCORES: [Score; 6] = [
     Score {
         key: 0.0,
         bpm: 78.0,
@@ -49,6 +50,30 @@ const SCORES: [Score; 3] = [
         style: Style::Harp,
         harmony: "Am9 Em Fmaj7 Cmaj9 Dm9 Am G6 G9 Am9 G/B Cmaj7 C6 Fmaj7 Dm9 Em E7",
         lead: "6..3.. 5..... 4.3.1. ..2.3. 4....2 3.1... 2..5.. ....7. 8..6.. 7..5.. 3..7.. 6..... 4..3.. 2.4.6. 5...3. ....3.",
+    },
+    Score {
+        key: 5.0,
+        bpm: 116.0,
+        swing: 0.06,
+        style: Style::Keys,
+        harmony: "C6 Am9 Dm9 G9 Cmaj7 C/E Fmaj7 Gsus Am9 Em Fmaj7 C/E Dm9 G9sus G9 C6",
+        lead: "5.35.8.. 7.6.5... 4.46.8.. 7.5.2... 3.5.8.7. 5...3.5. 6.4.6.8. 5....... 8.7.6.5. 3...5... 6.5.4.3. 5...3... 2.4.6.5. 4...2... 5.4.2.7. 8.......",
+    },
+    Score {
+        key: -2.0,
+        bpm: 126.0,
+        swing: 0.12,
+        style: Style::Keys,
+        harmony: "Fmaj7 Em Dm9 C6 Fmaj7 G9 Em Am9 Dm9 G9sus C6 Am Dm9 G/B C6 G9",
+        lead: "..6.6.8. 7..5.... ..4.4.6. 5..3.... 6.6.8.9. 7.5..... ..5.7.8. 6....... 4.4.6.5. 4..2.... 3.5.8.5. 6..5.... 4.3.2.4. 7..5.... 8..5.3.. 2.5.....",
+    },
+    Score {
+        key: 2.0,
+        bpm: 66.0,
+        swing: 0.01,
+        style: Style::Cloud,
+        harmony: "Am9 Fmaj7 Cmaj9 G6 Am9 Dm9 Fmaj7 G9sus C/E Fmaj7 Am Em Dm9 Fmaj7 G9 Cmaj9",
+        lead: "3...6... 8...5... 7...3... 2....... 3...6... 9...8... 6...4... 5....... 5..3..8. 6....... 3..6..5. 7....... 4..2..6. 5...4... 2...7... 8.......",
     },
 ];
 
@@ -98,6 +123,9 @@ pub struct Tune {
     pub volume: f32,
 }
 
+/// What is left of the knock after one sample. It is gone after a sixth of a second.
+const KNOCK: f32 = 0.999_54;
+
 struct Tone {
     /// Samples until it starts.
     wait: u32,
@@ -116,6 +144,14 @@ struct Tone {
     shine: f32,
     fade: f32,
     high: f32,
+    /// A second string, a hair off, that makes long notes wide.
+    twin: Option<f32>,
+    /// How far off it is.
+    apart: f32,
+    /// The soft knock of a mallet at the very start: how loud it is, and where in its wave.
+    knock: (f32, f32),
+    /// How much of it reaches the left and the right.
+    side: (f32, f32),
 }
 
 impl Tone {
@@ -140,13 +176,22 @@ impl Tone {
             shine,
             fade: if shine > 0.0 { fall(shine, 0.0001, length * 0.47) } else { 0.0 },
             high: 0.0,
+            twin: (note > -9.0).then_some(if attack > 0.03 { 0.25 } else { 0.0 }),
+            apart: if attack > 0.03 { 1.0024 } else { 1.0014 },
+            knock: (if note > -9.0 && attack < 0.02 { 0.11 } else { 0.0 }, 0.0),
+            side: {
+                // Low notes stay in the middle, and the others have places of their own.
+                let place = if note < -9.0 { 0.0 } else { (note * 0.91).sin() * 0.5 };
+                let angle = (place + 1.0) * FRAC_PI_2 / 2.0;
+                (angle.cos() * SQRT_2, angle.sin() * SQRT_2)
+            },
         }
     }
 
-    fn next(&mut self) -> f32 {
+    fn next(&mut self) -> (f32, f32) {
         if self.wait > 0 {
             self.wait -= 1;
-            return 0.0;
+            return (0.0, 0.0);
         }
         self.age += 1;
         self.level = if self.age <= self.attack {
@@ -161,7 +206,20 @@ impl Tone {
             wave += (self.high * TAU).sin() * self.shine;
             self.shine *= self.fade;
         }
-        wave * self.level
+        let (knock, at) = &mut self.knock;
+        if *knock > 0.0003 {
+            *at = (*at + self.step * 3.99).fract();
+            wave += (*at * TAU).sin() * *knock;
+            *knock *= KNOCK;
+        }
+        let (left, right) = self.side;
+        let Some(twin) = &mut self.twin else {
+            return (wave * self.level * left, wave * self.level * right);
+        };
+        *twin = (*twin + self.step * self.apart).fract();
+        let other = (*twin * TAU).sin();
+        let part = self.level * 0.72;
+        ((wave + 0.6 * other) * part * left, (wave - 0.6 * other) * part * right)
     }
 }
 
@@ -238,7 +296,6 @@ impl Bed {
             let length = if float { 4.3 } else { 3.25 };
             let attack = if float { 0.033 } else { 0.008 };
             hit(note, 0.005, length, if j > 0 { 0.049 } else { 0.057 }, attack, 0.19);
-            hit(note + 24.0, 0.005, 0.44, 0.006, 0.003, 0.0);
             if (answer || float) && j == 0 {
                 hit(note - 12.0, 0.022, length * 0.92, 0.024, 0.019, 0.12);
             }
@@ -273,12 +330,14 @@ pub struct Player {
     brush: Vec<f32>,
     volume: f32,
     target: f32,
-    /// What was played lately, for the room around it.
-    past: VecDeque<f32>,
+    room: Room,
+    warmth: [Warmth; 2],
 }
 
-/// The two reflections: samples back, and how much of each reaches the left and right.
-const ROOM: [(usize, f32, f32); 2] = [(4_896, 0.106, 0.028), (7_632, 0.028, 0.106)];
+/// How much of the room is heard next to the notes themselves.
+const AIR: f32 = 0.34;
+/// The scores are written quietly.
+const GAIN: f32 = 1.7;
 
 impl Default for Player {
     fn default() -> Self {
@@ -301,7 +360,8 @@ impl Default for Player {
             brush,
             volume: 0.0,
             target: 0.0,
-            past: std::iter::repeat_n(0.0, ROOM[1].0).collect(),
+            room: Room::new(0.82),
+            warmth: Default::default(),
         }
     }
 }
@@ -357,43 +417,38 @@ impl Player {
     }
 
     /// Fills `out` with pairs of left and right samples. Returns whether anything still plays.
-    pub fn fill(&mut self, out: &mut [i16]) -> bool {
+    pub fn fill(&mut self, out: &mut [f32]) -> bool {
         let ease = 1.0 - (-1.0 / (0.026 * SAMPLE_RATE as f32)).exp();
         for pair in out.chunks_exact_mut(2) {
-            let mut sum = 0.0;
+            let mut sum = (0.0, 0.0);
             for bed in &mut self.beds {
                 if bed.until <= 0.0 {
                     bed.beat(&self.chords[bed.track], &self.lead[bed.track]);
                 }
                 bed.until -= 1.0;
-                let mut own = 0.0;
+                let mut own = (0.0, 0.0);
                 for tone in &mut bed.tones {
-                    own += tone.next();
+                    let (left, right) = tone.next();
+                    own = (own.0 + left, own.1 + right);
                 }
                 for (at, level) in &mut bed.brushes {
                     if let Some(sample) = usize::try_from(*at).ok().and_then(|i| self.brush.get(i))
                     {
-                        own += sample * *level;
+                        own = (own.0 + sample * *level * 0.8, own.1 + sample * *level * 1.2);
                     }
                     *at += 1;
                 }
                 bed.fade = (bed.fade + bed.change).clamp(0.0, 1.0);
-                sum += own * (bed.fade * FRAC_PI_2).sin();
+                let fade = (bed.fade * FRAC_PI_2).sin();
+                sum = (sum.0 + own.0 * fade, sum.1 + own.1 * fade);
             }
             self.volume += (self.target - self.volume) * ease;
-            sum *= self.volume;
-            let (mut left, mut right) = (sum, sum);
-            let count = self.past.len();
-            for (back, l, r) in ROOM {
-                let echo = self.past[count - back];
-                left += echo * l;
-                right += echo * r;
-            }
-            self.past.pop_front();
-            self.past.push_back(sum);
-            for (to, value) in pair.iter_mut().zip([left, right]) {
-                *to = (value.clamp(-0.98, 0.98) * f32::from(i16::MAX)) as i16;
-            }
+            let level = self.volume * GAIN;
+            let (left, right) = (sum.0 * level, sum.1 * level);
+            let (near, far) = self.room.next(left, right);
+            let [one, other] = &mut self.warmth;
+            pair[0] = soften(one.next(left + near * AIR));
+            pair[1] = soften(other.next(right + far * AIR));
         }
         for bed in &mut self.beds {
             bed.tones.retain(|tone| tone.age < tone.length);
@@ -401,7 +456,7 @@ impl Player {
             bed.brushes.retain(|(at, _)| *at < count);
         }
         self.beds.retain(|bed| bed.fade > 0.0 || bed.change > 0.0);
-        !self.beds.is_empty() || self.past.iter().any(|value| value.abs() > 0.0001)
+        !self.beds.is_empty() || !self.room.is_quiet()
     }
 }
 
@@ -409,21 +464,28 @@ impl Player {
 mod tests {
     use super::*;
 
-    fn loudest(player: &mut Player, seconds: f32) -> i32 {
-        let mut block = vec![0; (seconds * SAMPLE_RATE as f32) as usize * 2];
+    fn loudest(player: &mut Player, seconds: f32) -> f32 {
+        let mut block = vec![0.0; (seconds * SAMPLE_RATE as f32) as usize * 2];
         for part in block.chunks_mut(2048) {
             player.fill(part);
         }
-        block.iter().map(|v| i32::from(*v).abs()).max().unwrap_or(0)
+        block.iter().fold(0.0, |loud, v| v.abs().max(loud))
     }
 
     #[test]
     fn every_track_plays_whole_and_never_clips() {
-        for track in 0..TRACKS.len() {
+        for (track, score) in SCORES.iter().enumerate() {
             let mut player = Player::default();
             player.set(Some(Tune { track, at: 0.0, volume: 1.0 }), false);
             let loud = loudest(&mut player, duration(track) as f32 + 1.0);
-            assert!((3000..32_000).contains(&loud), "{track}: {loud}");
+            assert_eq!(score.lead.split(' ').count(), score.harmony.split(' ').count());
+            assert!(score.lead.split(' ').all(|bar| bar.len() == size(score).0), "{track}");
+            let mut part = vec![0.0; 20 * SAMPLE_RATE as usize];
+            player.set(Some(Tune { track, at: 20.0, volume: 1.0 }), true);
+            player.fill(&mut part);
+            let harsh = crate::room::harshness(&part);
+            assert!(harsh < 0.06, "{track} is shrill: {harsh}");
+            assert!((0.15..0.9).contains(&loud), "{track}: {loud}");
         }
     }
 
@@ -437,14 +499,14 @@ mod tests {
     fn it_fades_out_and_stops() {
         let mut player = Player::default();
         player.set(Some(Tune { track: 1, at: 20.0, volume: 0.6 }), false);
-        assert!(loudest(&mut player, 1.0) > 1000);
+        assert!(loudest(&mut player, 1.0) > 0.05);
         player.set(Some(Tune { track: 2, at: 0.0, volume: 0.6 }), false);
         assert_eq!(player.beds.len(), 2);
         loudest(&mut player, 1.0);
         assert_eq!(player.beds.len(), 1);
         player.set(None, false);
-        loudest(&mut player, 0.5);
-        assert!(!player.fill(&mut [0; 512]));
-        assert_eq!(loudest(&mut player, 0.1), 0);
+        loudest(&mut player, 4.0);
+        assert!(!player.fill(&mut [0.0; 512]));
+        assert!(loudest(&mut player, 0.1) < 0.001);
     }
 }

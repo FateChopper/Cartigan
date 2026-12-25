@@ -9,6 +9,8 @@ use ab_glyph::{Font, PxScale, point};
 use crate::art::Image;
 use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::geometry::{Mat4, Rect};
+use crate::passage::Passage;
+use crate::scene::Scene;
 use crate::skin::{Mould, Picture, Skin};
 use crate::skin_data::PAGES;
 use crate::text::{Fonts, font_scale};
@@ -205,6 +207,30 @@ struct Shelf {
     height: u32,
 }
 
+/// Everything a screen shows, apart from the wallpaper.
+#[derive(Clone, Copy)]
+pub struct Frame<'a> {
+    pub size: (f32, f32),
+    pub sprites: &'a [Sprite],
+    pub split: usize,
+    pub over: usize,
+    pub quads: &'a [Quad],
+    pub quad_clip: Rect,
+    pub figures: &'a [Figure],
+}
+
+/// The frame before this one, for the passage to another page.
+#[derive(Default)]
+struct Last {
+    size: (f32, f32),
+    sprites: Vec<Sprite>,
+    split: usize,
+    over: usize,
+    quads: Vec<Quad>,
+    quad_clip: Rect,
+    figures: Vec<Figure>,
+}
+
 pub struct Painter {
     pub fonts: Fonts,
     /// Screen size in pixels.
@@ -212,6 +238,10 @@ pub struct Painter {
     pub sprites: Vec<Sprite>,
     /// The wallpaper, behind everything else.
     pub waves: Option<Waves>,
+    pub scene: Option<Scene>,
+    /// Another page is coming in.
+    pub passage: Option<Passage>,
+    last: Last,
     /// Sprites before this index are behind the objects.
     pub split: usize,
     /// The first sprite in front of the figures.
@@ -256,6 +286,9 @@ impl Painter {
             size: (1.0, 1.0),
             sprites: Vec::new(),
             waves: None,
+            scene: None,
+            passage: None,
+            last: Last::default(),
             split: 0,
             over: 0,
             quads: Vec::new(),
@@ -280,17 +313,25 @@ impl Painter {
 
     /// Starts a frame. Keeps every buffer, so steady browsing doesn't allocate.
     pub fn begin(&mut self, width: f32, height: f32) {
-        self.size = (width, height);
-        self.sprites.clear();
-        self.quads.clear();
-        self.objects = 0;
-        self.waves = None;
-        self.uploads.clear();
         let frame = self.frame;
         if self.figures.is_empty() {
             self.models.clear();
         }
+        let last = &mut self.last;
+        (last.size, last.split, last.over) = (self.size, self.split, self.over);
+        last.quad_clip = self.quad_clip;
+        std::mem::swap(&mut last.sprites, &mut self.sprites);
+        std::mem::swap(&mut last.quads, &mut self.quads);
+        std::mem::swap(&mut last.figures, &mut self.figures);
+        self.size = (width, height);
+        self.sprites.clear();
+        self.quads.clear();
         self.figures.clear();
+        self.objects = 0;
+        self.waves = None;
+        self.scene = None;
+        self.passage = None;
+        self.uploads.clear();
         // A large one is only worth its memory while it shows.
         self.models.retain(|(_, large), (used, _)| !large || *used == frame);
         // A page of the maker shows up to 20 at once. The one before it is quick to go back to.
@@ -302,6 +343,32 @@ impl Painter {
         self.clip = Rect::new(0.0, 0.0, width, height);
         self.quad_clip = self.clip;
         self.frame += 1;
+    }
+
+    pub fn shown(&self) -> Frame<'_> {
+        Frame {
+            size: self.size,
+            sprites: &self.sprites,
+            split: self.split,
+            over: self.over,
+            quads: &self.quads,
+            quad_clip: self.quad_clip,
+            figures: &self.figures,
+        }
+    }
+
+    /// The frame before this one, if the screen had the same size.
+    pub fn before(&self) -> Option<Frame<'_>> {
+        let last = &self.last;
+        (last.size == self.size && !last.sprites.is_empty()).then_some(Frame {
+            size: last.size,
+            sprites: &last.sprites,
+            split: last.split,
+            over: last.over,
+            quads: &last.quads,
+            quad_clip: last.quad_clip,
+            figures: &last.figures,
+        })
     }
 
     /// Forgets every texture, for a renderer that lost its graphics context.

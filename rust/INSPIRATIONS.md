@@ -68,3 +68,18 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | Xbox | Quick Resume | One game at a time now, several next |
 | SteamOS | Settings saved per game | Later |
 | Playnite Fullscreen | Playing, finished and someday | Later |
+
+## For the next builds, read on December 25, 2026
+
+Ideas only. Tandem, slot., Boxshelf and SleepManager are GPL, and Thor Wayfinder forbids reuse.
+
+| Source | Idea | State |
+| --- | --- | --- |
+| 3DS | Activity Log | In, with a week chart and time per game |
+| Wii, Switch | A profile picture on the home screen | In, with nine poses |
+| Thor Wayfinder | Quick panel with performance, fan, refresh rate and stick lights | Next |
+| Thor Wayfinder | Volume and brightness per screen, keyboard and trackpad below | Next |
+| Thor Wayfinder | Speaker and headphone equalizer with AutoEQ files | Next |
+| Thor Wayfinder | Charging stops at 80 percent, lid guard | Next |
+| SleepManager | Wi-Fi, Bluetooth and battery saver change in sleep and come back only if they were changed | Next |
+| JamesDSP | Bass, room and convolution for all sound. Needs root or Shizuku, so Android's own effects come first | Next |

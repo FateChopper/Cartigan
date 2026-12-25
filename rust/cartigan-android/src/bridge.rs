@@ -8,16 +8,17 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use cartigan_core::scan::{Document, ScanError, scan};
 use cartigan_core::systems;
 use cartigan_gl::Renderer;
-use cartigan_ui::app::{Any, LibraryState, Status};
+use cartigan_ui::app::{Any, LibraryState, Status, View};
 use cartigan_ui::art::{Image, Request, Source, printed};
-use cartigan_ui::audio::{Sound, render};
+use cartigan_ui::audio::numbered;
 use cartigan_ui::music::Player;
+use cartigan_ui::pace::Pace;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use jni::objects::{
-    GlobalRef, JByteArray, JClass, JObject, JObjectArray, JShortArray, JString, JValue,
+    GlobalRef, JByteArray, JClass, JFloatArray, JObject, JObjectArray, JString, JValue,
 };
-use jni::sys::{jboolean, jdouble, jfloat, jint, jshortArray, jstring};
+use jni::sys::{jboolean, jdouble, jfloat, jfloatArray, jint, jlong, jstring};
 use jni::{JNIEnv, JavaVM};
 use serde_json::json;
 
@@ -27,6 +28,7 @@ use crate::tree::{Provider, Tree, Trees, file_path};
 /// One per screen, used only on that screen's drawing thread.
 struct Side {
     painter: Painter,
+    pace: Pace,
     renderer: Option<Renderer>,
 }
 
@@ -87,6 +89,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
     root: JString,
     secrets: JString,
     boot: jint,
+    day: jlong,
+    minute: jint,
     now: jdouble,
 ) {
     guard((), || {
@@ -96,12 +100,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             let fonts = Fonts::new(Some(Box::new(system_font)));
             let files = Files::new(&root, &secrets);
             let mut app = App::new(files.prefs(), fonts.clone());
+            // Before the games, because the time of an interrupted one is written down with them.
+            app.status.day = day;
+            app.status.minute = u32::try_from(minute).unwrap_or(0);
             app.booted(boot.into());
             app.account = files.account();
             if let Some(games) = files.games() {
                 app.set_games(games, now);
             }
-            let side = || Mutex::new(Side { painter: Painter::new(fonts.clone()), renderer: None });
+            let side = || {
+                Mutex::new(Side {
+                    painter: Painter::new(fonts.clone()),
+                    pace: Pace::new(120.0),
+                    renderer: None,
+                })
+            };
             Core {
                 app: Mutex::new(app),
                 sides: [side(), side()],
@@ -160,9 +173,11 @@ extern "system" fn Java_dev_thor_cartigan_Native_surfaceChanged(
     index: jint,
     width: jint,
     height: jint,
+    hertz: jfloat,
 ) {
     guard((), || {
         if let Some(core) = CORE.get() {
+            lock(&core.sides[screen(index) as usize]).pace = Pace::new(hertz.into());
             lock(&core.app).resize(screen(index), width as f32, height as f32);
         }
     })
@@ -180,16 +195,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         let Some(core) = CORE.get() else { return -1.0 };
         let screen = screen(index);
         let mut side = lock(&core.sides[screen as usize]);
-        let Side { painter, renderer: Some(renderer) } = &mut *side else { return -1.0 };
+        let Side { painter, pace, renderer: Some(renderer) } = &mut *side else { return -1.0 };
         // The shared state is free again before the slower work on the graphics driver.
-        let next = {
+        let (next, playing) = {
+            let time = pace.frame(now);
             let mut app = lock(&core.app);
+            app.rates[screen as usize] = pace.rate();
             app.tick(now);
-            app.draw(screen, painter, now);
-            app.next_frame(screen, now)
+            app.draw(screen, painter, time);
+            (app.next_frame(screen, now), app.view() == View::Playing)
         };
         if renderer.draw(painter, 0, 0).is_err() {
             return -1.0;
+        }
+        if playing {
+            renderer.rest();
         }
         if painter.take_spoiled() {
             return 0.0;
@@ -405,6 +425,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
     date: JString,
     battery: jint,
     charging: jboolean,
+    day: jlong,
+    minute: jint,
 ) {
     guard((), || {
         let status = Status {
@@ -412,6 +434,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
             date: text(&mut env, &date),
             battery: u8::try_from(battery).ok(),
             charging: charging != 0,
+            day,
+            minute: u32::try_from(minute).unwrap_or(0),
         };
         let Some(core) = CORE.get() else { return };
         let mut app = lock(&core.app);
@@ -422,7 +446,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
     })
 }
 
-/// `rows` holds package, label, and "media" or nothing in turn.
+/// `rows` holds package, label, and the number of the category in turn.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_setApps(
     mut env: JNIEnv,
@@ -435,7 +459,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_setApps(
         let apps = rows.chunks_exact(3).map(|row| AppEntry {
             package: row[0].clone(),
             label: row[1].clone(),
-            media: row[2] == "media",
+            media: matches!(row[2].as_str(), "1" | "2"),
+            category: row[2].parse().unwrap_or(-1),
         });
         if let Some(core) = CORE.get() {
             lock(&core.app).set_apps(apps.collect(), now);
@@ -467,7 +492,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_swapped(_: JNIEnv, _: JClass) -
 extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
-        let effects = lock(&core.app).take_effects();
+        let (effects, clicks) = {
+            let mut app = lock(&core.app);
+            (app.take_effects(), app.prefs.clicks)
+        };
         if effects.is_empty() {
             return std::ptr::null_mut();
         }
@@ -475,7 +503,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
         .into_iter()
         .map(|effect| match effect {
             Effect::Sound(sound, loudness) => {
-                let index = Sound::ALL.iter().position(|s| *s == sound);
+                let index = sound.index(clicks);
                 json!({"do": "sound", "index": index, "loudness": loudness})
             }
             Effect::Haptic(strength) => json!({"do": "haptic", "strength": strength}),
@@ -505,10 +533,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Rescan => json!({"do": "scan"}),
             Effect::ChooseHomeApp => json!({"do": "home"}),
             Effect::Volume(step) => json!({"do": "volume", "step": step}),
-            Effect::Music { tune, seek } => {
+            Effect::Music { tune, seek, polite } => {
                 let quiet = tune.is_none();
                 lock(&core.player).set(tune, seek);
-                json!({"do": "music", "on": !quiet})
+                json!({"do": "music", "on": !quiet, "polite": polite})
             }
             Effect::SaveAccount => json!({"do": "account"}),
             Effect::Ask { round, part, url } => {
@@ -583,14 +611,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_sound(
     env: JNIEnv,
     _: JClass,
     index: jint,
-) -> jshortArray {
+) -> jfloatArray {
     guard(std::ptr::null_mut(), || {
-        let samples =
-            Sound::ALL.get(index as usize).map(|sound| render(*sound)).unwrap_or_default();
-        let Ok(array) = env.new_short_array(samples.len() as i32) else {
+        let samples = usize::try_from(index).map(numbered).unwrap_or_default();
+        let Ok(array) = env.new_float_array(samples.len() as i32) else {
             return std::ptr::null_mut();
         };
-        let _ = env.set_short_array_region(&array, 0, &samples);
+        let _ = env.set_float_array_region(&array, 0, &samples);
         array.into_raw()
     })
 }
@@ -600,14 +627,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_sound(
 extern "system" fn Java_dev_thor_cartigan_Native_music(
     env: JNIEnv,
     _: JClass,
-    out: JShortArray,
+    out: JFloatArray,
 ) -> jboolean {
     guard(0, || {
         let Some(core) = CORE.get() else { return 0 };
         let length = env.get_array_length(&out).unwrap_or(0).clamp(0, 1 << 16) as usize;
-        let mut samples = vec![0i16; length];
+        let mut samples = vec![0.0f32; length];
         let sounds = lock(&core.player).fill(&mut samples);
-        (sounds && env.set_short_array_region(&out, 0, &samples).is_ok()).into()
+        (sounds && env.set_float_array_region(&out, 0, &samples).is_ok()).into()
     })
 }
 

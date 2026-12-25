@@ -1,7 +1,7 @@
 //! The player's character on the upper screen, and the passport's heading.
 
 use crate::app::App;
-use crate::avatar::Pose;
+use crate::avatar::{BACKDROPS, PORTRAIT, Pose, Stance};
 use crate::geometry::{Mat4, Rect};
 use crate::paint::{Align, Camera, Paint, Painter};
 use crate::prefs::Motion;
@@ -55,6 +55,27 @@ fn alive(app: &App, since: f64, now: f64) -> Pose {
     }
 }
 
+/// The round profile picture: the character from the chest up, holding a pose. `alive` is its breath
+/// and its sway, from -1 to 1.
+pub fn portrait(app: &App, p: &mut Painter, area: Rect, stance: Stance, alive: (f32, f32)) {
+    let back = Color::hex(BACKDROPS.get(app.prefs.backdrop).copied().unwrap_or(BACKDROPS[0]));
+    let top = back.mix(Color::WHITE, 0.42);
+    p.gradient(area, area.h / 2.0, top, back);
+    let (breath, sway) = alive;
+    let pose = Pose {
+        yaw: stance.yaw,
+        blink: stance.lids,
+        breath,
+        sway,
+        hop: stance.lively[2] * (0.5 + 0.5 * sway),
+        close: 0.92,
+        stance: Some(stance),
+        round: true,
+        ..Pose::default()
+    };
+    p.figure(&app.prefs.look, area.h > 90.0, area, pose);
+}
+
 /// The character with sparks around it. `rise` runs from 0 to 1 while it comes in.
 pub fn character(
     app: &App,
@@ -69,6 +90,14 @@ pub fn character(
     let mut pose = if still { Pose::default() } else { alive(app, since, now) };
     pose.close = app.closeup.at(now);
     pose.fade = 0.16 * pose.close;
+    if app.maker == PORTRAIT {
+        let stance = app.held(now);
+        (pose.stance, pose.wave) = (Some(stance), 0.0);
+        pose.yaw = stance.yaw;
+        pose.blink = pose.blink.max(stance.lids);
+        pose.sway = (now * std::f64::consts::TAU / 1.25).sin() as f32;
+        pose.hop += stance.lively[2] * (0.5 + 0.5 * pose.sway);
+    }
     pose.yaw += 2.4 * (1.0 - rise);
     let (x, ground, high) = PLACE;
     let u = camera.scale;

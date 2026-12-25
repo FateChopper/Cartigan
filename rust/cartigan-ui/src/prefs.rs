@@ -4,8 +4,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::avatar::{self, Look};
+use crate::diary::Diary;
 use crate::music::TRACKS;
 use crate::profile::MAX_NICKNAME;
+use crate::scene::Wallpaper;
 use crate::theme::ThemeName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -127,8 +129,12 @@ fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
 pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
+    #[serde(deserialize_with = "lenient")]
+    pub wallpaper: Wallpaper,
     /// The wallpaper moves.
     pub waves: bool,
+    /// The frame rate shows on both screens.
+    pub show_rate: bool,
     pub columns: usize,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
@@ -148,6 +154,12 @@ pub struct Prefs {
     /// Most recent first.
     pub recent: Vec<String>,
     pub play_seconds: BTreeMap<String, u64>,
+    /// What was played on which day.
+    #[serde(deserialize_with = "lenient")]
+    pub diary: Diary,
+    /// How often each game was started.
+    #[serde(deserialize_with = "lenient")]
+    pub starts: BTreeMap<String, u32>,
     /// Finish index by game.
     pub finishes: BTreeMap<String, usize>,
     /// What the player wrote about a game.
@@ -180,8 +192,17 @@ pub struct Prefs {
     /// The player's character.
     #[serde(deserialize_with = "look")]
     pub look: Look,
+    /// The pose in the profile picture, and what is behind it.
+    #[serde(deserialize_with = "lenient")]
+    pub stance: usize,
+    #[serde(deserialize_with = "lenient")]
+    pub backdrop: usize,
     /// The main track, or `None` for the one that goes with the theme.
     pub track: Option<usize>,
+    /// Music plays while the player browses.
+    pub music_on: bool,
+    /// Clicks instead of chimes.
+    pub clicks: bool,
     /// Loudness of the music in percent.
     pub music_volume: u8,
     pub music_stars: BTreeSet<usize>,
@@ -207,7 +228,9 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: ThemeName::default(),
+            wallpaper: Wallpaper::default(),
             waves: true,
+            show_rate: false,
             columns: 4,
             ritual: Ritual::default(),
             volume: 2,
@@ -221,6 +244,8 @@ impl Default for Prefs {
             favorites: BTreeSet::new(),
             recent: Vec::new(),
             play_seconds: BTreeMap::new(),
+            diary: BTreeMap::new(),
+            starts: BTreeMap::new(),
             finishes: BTreeMap::new(),
             notes: BTreeMap::new(),
             pages: BTreeMap::new(),
@@ -236,7 +261,11 @@ impl Default for Prefs {
             arrange: Arrange::default(),
             nickname: String::new(),
             look: avatar::START,
+            stance: 1,
+            backdrop: 0,
             track: None,
+            music_on: true,
+            clicks: false,
             music_volume: 65,
             music_stars: BTreeSet::new(),
             music_queue: Vec::new(),

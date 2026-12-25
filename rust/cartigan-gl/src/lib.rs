@@ -3,18 +3,27 @@
 //! A frame is a few draw calls: the wallpaper, what is behind the objects, every plane of
 //! every object, what is in front of them, and one more for every character.
 
+mod passage;
+mod scene;
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::{Arc, Weak};
 
 use cartigan_ui::Painter;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
-    ART_ATLAS, CORE, FACE, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE,
+    ART_ATLAS, CORE, FACE, Frame, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE,
     PAGE_SLOT, PICTURES, Quad, Sprite, Upload, WALL,
 };
+use cartigan_ui::passage::Passage;
+use cartigan_ui::scene::{Scene, Wallpaper as Live};
 use cartigan_ui::skin::{self, PAGE_WIDTH, Page};
 use cartigan_ui::theme::ThemeName;
 use cartigan_ui::wave::{self, GROUPS, Vertex};
 use glow::HasContext;
+
+use crate::passage::Pages;
 
 const SPRITE_VS: &str = r"#version 300 es
 precision highp float;
@@ -311,6 +320,8 @@ in vec3 v_color;
 in float v_shine;
 // The lower end of the space, and how high it fades. Zero for not at all.
 uniform vec2 u_fade;
+// Middle and radius of the circle that it is cut to, or a radius of zero.
+uniform vec3 u_round;
 out vec4 color;
 void main() {
     vec3 n = normalize(v_normal);
@@ -325,6 +336,9 @@ void main() {
     float gleam = max(dot(n, normalize(vec3(-0.18, 0.36, 0.92))), 0.0);
     c += v_shine * 0.42 * pow(gleam, 46.0);
     float a = u_fade.y > 0.0 ? smoothstep(0.0, 1.0, (gl_FragCoord.y - u_fade.x) / u_fade.y) : 1.0;
+    if (u_round.z > 0.0) {
+        a *= clamp(u_round.z - length(gl_FragCoord.xy - u_round.xy) + 0.5, 0.0, 1.0);
+    }
     color = vec4(min(c, vec3(1.0)) * a, a);
 }";
 
@@ -344,9 +358,26 @@ struct Wallpaper {
     count: i32,
 }
 
+/// The shader of a live wallpaper.
+struct SceneShader {
+    program: glow::Program,
+    view: Option<glow::UniformLocation>,
+    colors: Option<glow::UniformLocation>,
+}
+
 pub struct Renderer {
     gl: glow::Context,
+    /// Made when a wallpaper first shows.
+    scenes: HashMap<Live, SceneShader>,
+    passage_program: glow::Program,
+    passage_poses: [Option<glow::UniformLocation>; 2],
+    /// Made for the first passage, and again when the screen changes its size.
+    pages: Option<Pages>,
+    /// The passage in the last frame.
+    passing: Option<Passage>,
     sprite_program: glow::Program,
+    /// For shaders that make their own corners.
+    empty_vao: glow::VertexArray,
     sprite_vao: glow::VertexArray,
     sprite_buffer: glow::Buffer,
     sprite_size: Option<glow::UniformLocation>,
@@ -363,6 +394,7 @@ pub struct Renderer {
     figure_bones: Option<glow::UniformLocation>,
     figure_view: Option<glow::UniformLocation>,
     figure_fade: Option<glow::UniformLocation>,
+    figure_round: Option<glow::UniformLocation>,
     shapes: Vec<Shape>,
     /// Skin pages, glyphs, small pictures and large pictures, in the order of the layers.
     layers: Vec<glow::Texture>,
@@ -510,6 +542,12 @@ impl Renderer {
                 program(&gl, &WAVE_VS.replace("GROUPS", &GROUPS.to_string()), WAVE_FS)?;
             let figure_program =
                 program(&gl, &FIGURE_VS.replace("BONES", &BONES.to_string()), FIGURE_FS)?;
+            let passage_program = program(&gl, passage::VERTEX, passage::FRAGMENT)?;
+            gl.use_program(Some(passage_program));
+            for (unit, name) in ["u_from", "u_to"].iter().enumerate() {
+                let name = gl.get_uniform_location(passage_program, name);
+                gl.uniform_1_i32(name.as_ref(), unit as i32);
+            }
             gl.use_program(Some(plane_program));
             for unit in 0..LAYER_FILL {
                 let name = gl.get_uniform_location(plane_program, &format!("u_layer{unit}"));
@@ -551,8 +589,15 @@ impl Renderer {
             }
             let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             Ok(Self {
+                scenes: HashMap::new(),
+                passage_poses: ["u_old", "u_new"]
+                    .map(|name| gl.get_uniform_location(passage_program, name)),
+                passage_program,
+                pages: None,
+                passing: None,
                 sprite_size: gl.get_uniform_location(sprite_program, "u_size"),
                 sprite_program,
+                empty_vao: gl.create_vertex_array()?,
                 sprite_vao,
                 sprite_buffer,
                 capacity: 0,
@@ -566,6 +611,7 @@ impl Renderer {
                 wallpaper: None,
                 figure_bones: gl.get_uniform_location(figure_program, "u_bones"),
                 figure_view: gl.get_uniform_location(figure_program, "u_view"),
+                figure_round: gl.get_uniform_location(figure_program, "u_round"),
                 figure_fade: gl.get_uniform_location(figure_program, "u_fade"),
                 figure_program,
                 shapes: Vec::new(),
@@ -717,7 +763,7 @@ impl Renderer {
         Ok(())
     }
 
-    fn planes(&self, painter: &Painter, x: i32, y: i32) {
+    fn planes(&self, painter: &Frame, x: i32, y: i32) {
         if painter.quads.is_empty() {
             return;
         }
@@ -739,18 +785,19 @@ impl Renderer {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.bind_vertex_array(Some(self.plane_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&painter.quads), glow::STREAM_DRAW);
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.quads), glow::STREAM_DRAW);
             gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, painter.quads.len() as i32);
             gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
         }
     }
 
     /// Draws the characters, each into its own part of the screen.
-    fn figures(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
+    fn figures(&mut self, painter: &Frame, x: i32, y: i32) -> Result<(), String> {
         let gl = &self.gl;
         // SAFETY: the attributes match the fields of `Point`, every index is within its mesh, and
         // the counts are the lengths of what was uploaded.
         unsafe {
+            // Up to two frames can still need one.
             self.shapes.retain(|shape| {
                 let used = shape.of.strong_count() > 0;
                 if !used {
@@ -769,7 +816,7 @@ impl Renderer {
             gl.disable(glow::CULL_FACE);
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
-            for figure in &painter.figures {
+            for figure in painter.figures {
                 let of = Arc::as_ptr(&figure.model);
                 let known = self.shapes.iter().position(|shape| shape.of.as_ptr() == of);
                 let index = match known {
@@ -802,6 +849,9 @@ impl Renderer {
                 );
                 gl.uniform_matrix_4_f32_slice(self.figure_view.as_ref(), false, &figure.view.0);
                 gl.uniform_2_f32(self.figure_fade.as_ref(), low as f32, figure.fade);
+                let half = if figure.round { wide.min(high) as f32 / 2.0 } else { 0.0 };
+                let middle = (left as f32 + wide as f32 / 2.0, low as f32 + high as f32 / 2.0);
+                gl.uniform_3_f32(self.figure_round.as_ref(), middle.0, middle.1, half);
                 gl.bind_vertex_array(Some(shape.vao));
                 if figure.fade > 0.0 {
                     // Only the closest surface may fade, or what is inside would show through.
@@ -818,44 +868,166 @@ impl Renderer {
         Ok(())
     }
 
-    /// Draws a finished painter into a part of the current framebuffer. `x` and `y` count from
-    /// the lower left corner.
-    pub fn draw(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
-        for upload in &painter.uploads {
-            self.upload(upload);
-        }
-        let (w, h) = painter.size;
+    /// Draws a live wallpaper over the whole viewport.
+    fn scene(&mut self, scene: &Scene, (w, h): (f32, f32)) -> Result<(), String> {
         let gl = &self.gl;
-        // SAFETY: plain state changes.
+        // SAFETY: the shader draws four corners without any buffer.
         unsafe {
-            gl.viewport(x, y, w as i32, h as i32);
-            gl.enable(glow::SCISSOR_TEST);
-            gl.scissor(x, y, w as i32, h as i32);
-            gl.depth_mask(true);
-            gl.clear_color(0.0, 0.0, 0.0, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            let shader = match self.scenes.entry(scene.wallpaper) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(place) => {
+                    let source = scene::fragment(scene.wallpaper);
+                    let program = program(gl, scene::VERTEX, &source)?;
+                    place.insert(SceneShader {
+                        program,
+                        view: gl.get_uniform_location(program, "u_view"),
+                        colors: gl.get_uniform_location(program, "u_colors"),
+                    })
+                }
+            };
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.disable(glow::BLEND);
+            gl.use_program(Some(shader.program));
+            let lower = f32::from(u8::from(scene.lower));
+            gl.uniform_4_f32(shader.view.as_ref(), w / h, lower, scene.phase, 1.0 / h);
+            gl.uniform_3_f32_slice(shader.colors.as_ref(), &scene.colors);
+            gl.bind_vertex_array(Some(self.empty_vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
         }
-        if let Some(waves) = &painter.waves {
-            self.waves(waves)?;
-        }
+        Ok(())
+    }
+
+    /// Draws everything but the wallpaper.
+    fn page(&mut self, frame: &Frame, x: i32, y: i32) -> Result<(), String> {
         let gl = &self.gl;
         // SAFETY: an upload no larger than the buffer.
         unsafe {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.sprite_buffer));
-            let size = painter.sprites.len();
+            let size = frame.sprites.len();
             self.capacity = self.capacity.max(size.next_power_of_two()).max(256);
             // Orphan the old storage so the driver never waits for the previous frame.
             let total = (self.capacity * size_of::<Sprite>()) as i32;
             gl.buffer_data_size(glow::ARRAY_BUFFER, total, glow::STREAM_DRAW);
-            gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes(&painter.sprites));
+            gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes(frame.sprites));
         }
-        let split = painter.split.min(painter.sprites.len());
-        self.sprites(0, split, painter.size);
-        self.planes(painter, x, y);
-        let over = painter.over.clamp(split, painter.sprites.len());
-        self.sprites(split, over - split, painter.size);
-        self.figures(painter, x, y)?;
-        self.sprites(over, painter.sprites.len() - over, painter.size);
+        let split = frame.split.min(frame.sprites.len());
+        self.sprites(0, split, frame.size);
+        self.planes(frame, x, y);
+        let over = frame.over.clamp(split, frame.sprites.len());
+        self.sprites(split, over - split, frame.size);
+        self.figures(frame, x, y)?;
+        self.sprites(over, frame.sprites.len() - over, frame.size);
+        Ok(())
+    }
+
+    /// Clears a target and prepares it for drawing. `None` is the screen.
+    fn target(&self, target: Option<glow::Framebuffer>, rect: [i32; 4]) {
+        let (gl, [x, y, w, h]) = (&self.gl, rect);
+        // SAFETY: plain state changes.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, target);
+            gl.viewport(x, y, w, h);
+            gl.enable(glow::SCISSOR_TEST);
+            gl.scissor(x, y, w, h);
+            gl.depth_mask(true);
+            gl.clear_color(0.0, 0.0, 0.0, if target.is_none() { 1.0 } else { 0.0 });
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        }
+    }
+
+    /// Draws both pictures over what is there.
+    fn compose(&self, pages: &Pages, passage: &Passage) {
+        let gl = &self.gl;
+        // SAFETY: the shader draws four corners without any buffer.
+        unsafe {
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            gl.use_program(Some(self.passage_program));
+            for (unit, texture) in pages.textures.iter().enumerate() {
+                gl.active_texture(glow::TEXTURE0 + unit as u32);
+                gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
+            }
+            for (place, pose) in self.passage_poses.iter().zip(passage::poses(passage)) {
+                gl.uniform_4_f32_slice(place.as_ref(), &pose);
+            }
+            gl.bind_vertex_array(Some(self.empty_vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+    }
+
+    /// Keeps a picture of the last frame, for the passage that begins. Without one the new page
+    /// just shows.
+    fn remember(&mut self, painter: &Painter) -> Option<()> {
+        let last = painter.before()?;
+        let size = (last.size.0 as i32, last.size.1 as i32);
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe {
+            if self.pages.as_ref().is_none_or(|pages| pages.size != size) {
+                if let Some(old) = self.pages.take() {
+                    old.delete(&self.gl);
+                    self.passing = None;
+                }
+                self.pages = Some(Pages::new(&self.gl, size).ok()?);
+            }
+        }
+        let canvas = self.pages.as_ref()?.canvas;
+        self.target(Some(canvas), [0, 0, size.0, size.1]);
+        match self.passing {
+            // The pictures of the passage that this one cuts short are still there.
+            Some(passage) => self.compose(self.pages.as_ref()?, &passage),
+            None => self.page(&last, 0, 0).ok()?,
+        }
+        // SAFETY: as above.
+        unsafe { self.pages.as_ref()?.keep(&self.gl, 0) };
+        Some(())
+    }
+
+    /// Gives back the memory that passages need, because a game wants it more.
+    pub fn rest(&mut self) {
+        if self.passing.is_none()
+            && let Some(pages) = self.pages.take()
+        {
+            // SAFETY: the caller of `new` keeps the context current.
+            unsafe { pages.delete(&self.gl) };
+        }
+    }
+
+    /// Draws a finished painter into a part of the screen. `x` and `y` count from the lower left
+    /// corner.
+    pub fn draw(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
+        let passage = painter.passage.filter(|passage| {
+            if passage.begins { self.remember(painter).is_some() } else { self.passing.is_some() }
+        });
+        // Only now, because the last frame needs the pictures that were there.
+        for upload in &painter.uploads {
+            self.upload(upload);
+        }
+        let (w, h) = (painter.size.0 as i32, painter.size.1 as i32);
+        let pages = if passage.is_some() { self.pages.take() } else { None };
+        if let Some(pages) = &pages {
+            self.target(Some(pages.canvas), [0, 0, w, h]);
+            self.page(&painter.shown(), 0, 0)?;
+            // SAFETY: the caller of `new` keeps the context current.
+            unsafe { pages.keep(&self.gl, 1) };
+        }
+        self.target(None, [x, y, w, h]);
+        if let Some(waves) = &painter.waves {
+            self.waves(waves)?;
+        }
+        if let Some(scene) = &painter.scene {
+            self.scene(scene, painter.size)?;
+        }
+        match (&pages, &passage) {
+            (Some(pages), Some(passage)) => self.compose(pages, passage),
+            _ => self.page(&painter.shown(), x, y)?,
+        }
+        if pages.is_some() {
+            self.pages = pages;
+        }
+        self.passing = passage;
         Ok(())
     }
 }

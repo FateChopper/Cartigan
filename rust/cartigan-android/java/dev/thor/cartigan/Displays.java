@@ -3,8 +3,10 @@ package dev.thor.cartigan;
 import android.app.Activity;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.PowerManager;
 import android.view.Display;
+import android.view.Surface;
 import android.view.Window;
 import android.view.WindowManager;
 
@@ -36,22 +38,44 @@ final class Displays {
         return null;
     }
 
-    /** Asks for the panel's best rate up to 120 Hz at its current resolution. */
+    /** The fastest rate a screen reports at its current resolution, or null while saving power. */
+    private static Display.Mode fastest(Context context, Display display) {
+        PowerManager power = context.getSystemService(PowerManager.class);
+        if (power != null && power.isPowerSaveMode()) return null;
+        Display.Mode active = display.getMode(), best = active;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == active.getPhysicalWidth()
+                    && mode.getPhysicalHeight() == active.getPhysicalHeight()
+                    && mode.getRefreshRate() > best.getRefreshRate()) best = mode;
+        }
+        return best;
+    }
+
+    /**
+     * Asks for a screen's fastest mode. An overclocked screen can run faster than anything it reports,
+     * so a slow mode is never asked for: that would hold the screen back.
+     */
     static void pace(Window window, Display display) {
-        float best = 0;
-        PowerManager power = window.getContext().getSystemService(PowerManager.class);
-        if (power == null || !power.isPowerSaveMode()) {
-            Display.Mode active = display.getMode();
-            for (Display.Mode mode : display.getSupportedModes()) {
-                boolean same = mode.getPhysicalWidth() == active.getPhysicalWidth()
-                        && mode.getPhysicalHeight() == active.getPhysicalHeight();
-                if (same && mode.getRefreshRate() <= 120.5f) best = Math.max(best, mode.getRefreshRate());
+        Display.Mode best = fastest(window.getContext(), display);
+        boolean quick = best != null && best.getRefreshRate() >= 90;
+        int mode = quick ? best.getModeId() : 0;
+        WindowManager.LayoutParams wanted = window.getAttributes();
+        if (wanted.preferredDisplayModeId == mode) return;
+        wanted.preferredDisplayModeId = mode;
+        window.setAttributes(wanted);
+    }
+
+    /** Tells Android how fast this surface changes, and returns the rate that the screen reports. */
+    static float pace(Surface surface, Display display) {
+        float reported = display == null ? 60 : display.getRefreshRate();
+        if (Build.VERSION.SDK_INT >= 30 && surface.isValid()) {
+            try {
+                surface.setFrameRate(Math.max(120, reported), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            } catch (RuntimeException gone) {
+                // The surface went away meanwhile.
             }
         }
-        WindowManager.LayoutParams wanted = window.getAttributes();
-        if (wanted.preferredRefreshRate == best) return;
-        wanted.preferredRefreshRate = best;
-        window.setAttributes(wanted);
+        return reported;
     }
 
     static DisplayManager manager(Context context) { return context.getSystemService(DisplayManager.class); }

@@ -3,6 +3,7 @@ package dev.thor.cartigan;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.opengl.GLSurfaceView;
+import android.os.Process;
 import android.util.Log;
 import android.view.MotionEvent;
 import javax.microedition.khronos.egl.EGL10;
@@ -40,12 +41,17 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+        try {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+        } catch (SecurityException kept) {
+            // The usual priority still works.
+        }
         String problem = Native.surfaceCreated(screen);
         if (problem != null) Log.e("Cartigan", "Screen " + screen + " can't draw: " + problem);
     }
 
     @Override public void onSurfaceChanged(GL10 gl, int width, int height) {
-        Native.surfaceChanged(screen, width, height);
+        Native.surfaceChanged(screen, width, height, Displays.pace(getHolder().getSurface(), getDisplay()));
     }
 
     @Override public void onDrawFrame(GL10 gl) {

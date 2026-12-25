@@ -27,7 +27,9 @@ fn home(prefs: Prefs, count: usize) -> App {
     let mut app = App::new(prefs, Fonts::new(None));
     let players = ["com.retroarch.aarch64", "org.azahar_emu.azahar", "dev.eden.eden_emulator"];
     app.set_apps(
-        players.map(|p| AppEntry { package: p.into(), label: p.into(), media: false }).into(),
+        players
+            .map(|p| AppEntry { package: p.into(), label: p.into(), media: false, category: -1 })
+            .into(),
         0.0,
     );
     app.set_games((0..count).map(game).collect(), 0.0);
@@ -274,6 +276,46 @@ fn only_time_in_the_game_counts() {
 }
 
 #[test]
+fn the_activity_log_knows_what_was_played_and_leads_to_the_game() {
+    let mut app = playing(Prefs::default());
+    app.status.day = 20_811;
+    app.status.minute = 600;
+    app.home(80.0);
+    let seconds = app.prefs.play_seconds["id-0"];
+    assert!(seconds > 0);
+    assert_eq!(app.prefs.diary[&20_811]["id-0"], seconds);
+    assert_eq!(app.prefs.starts["id-0"], 1);
+    app.home(82.0);
+    assert_eq!(app.view(), View::Tab(Tab::Home));
+    // The last button of the row, from the first one.
+    press(&mut app, Button::Up, 83.0);
+    for step in 0..7 {
+        press(&mut app, Button::Right, 83.1 + 0.1 * f64::from(step));
+    }
+    press(&mut app, Button::A, 84.0);
+    assert_eq!(app.panel(), Panel::Activity);
+    press(&mut app, Button::A, 85.0);
+    assert_eq!((app.panel(), app.view()), (Panel::Closed, View::Tab(Tab::Collection)));
+}
+
+#[test]
+fn home_in_the_app_folder_never_points_past_the_first_folder() {
+    let mut app =
+        home(Prefs { folder_order: vec!["media".into(), "all".into()], ..Prefs::default() }, 3);
+    let names = ["alarm", "atlas", "music", "notes", "paint", "radio"];
+    app.set_apps(names.iter().map(app_entry).collect(), 0.0);
+    press(&mut app, Button::Select, 1.0);
+    for step in 0..4 {
+        press(&mut app, Button::Right, 1.1 + 0.1 * f64::from(step));
+    }
+    app.home(2.0);
+    press(&mut app, Button::A, 3.0);
+    run(&mut app, 3.0, 1.0);
+    let fonts = Fonts::new(None);
+    app.draw(Screen::Lower, &mut Painter::new(fonts), 4.0);
+}
+
+#[test]
 fn nothing_interrupts_or_outlives_an_eject() {
     let mut app = playing(Prefs::default());
     app.home(20.0);
@@ -432,7 +474,7 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..5 {
+    for _ in 0..6 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -491,11 +533,11 @@ fn the_first_touch_only_wakes_a_dimmed_panel() {
 #[test]
 fn sounds_are_short_clean_and_follow_the_volume() {
     for sound in Sound::ALL {
-        let samples = render(sound);
-        assert!((400..70_000).contains(&samples.len()), "{sound:?} {}", samples.len());
-        assert!(samples.iter().any(|v| v.abs() > 1500), "{sound:?} is silent");
+        let samples = render(sound, false);
+        assert!((4_000..300_000).contains(&samples.len()), "{sound:?} {}", samples.len());
+        assert!(samples.iter().any(|v| v.abs() > 0.03), "{sound:?} is silent");
         // It ends quietly, so stopping doesn't click.
-        assert!(samples[samples.len() - 40..].iter().all(|v| v.abs() < 900), "{sound:?}");
+        assert!(samples[samples.len() - 40..].iter().all(|v| v.abs() < 0.01), "{sound:?}");
     }
     let mut app = app(Prefs { volume: 0, ..Prefs::default() }, 20);
     press(&mut app, Button::Right, 1.0);
@@ -693,7 +735,7 @@ fn coming_back_from_another_app_does_not_start_the_screen_saver() {
 }
 
 fn app_entry(name: &&str) -> AppEntry {
-    AppEntry { package: (*name).into(), label: (*name).into(), media: **name > *"b" }
+    AppEntry { package: (*name).into(), label: (*name).into(), media: **name > *"b", category: -1 }
 }
 
 /// Presses and touches at random for a long time. Cartigan is the Home screen, so nothing a player
@@ -859,7 +901,7 @@ fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
 /// Goes down to the bar of the first page and presses a button there.
 fn dock(app: &mut App, place: usize, now: f64) {
     for _ in 0..12 {
-        press(app, Button::Down, now);
+        press(app, Button::Up, now);
     }
     for _ in 0..12 {
         press(app, Button::Left, now);
@@ -881,17 +923,19 @@ fn music(app: &mut App) -> Option<bool> {
 }
 
 #[test]
-fn music_starts_only_in_the_music_room_and_leaves_the_speakers_to_games() {
+fn music_plays_while_browsing_and_leaves_the_speakers_to_games() {
     let mut app = home(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
     let mut now = run(&mut app, 0.0, 2.0);
     press(&mut app, Button::A, now);
     press(&mut app, Button::B, now + 1.0);
     now = run(&mut app, now, 3.0);
-    assert_ne!(music(&mut app), Some(true), "nothing plays unasked");
+    assert_eq!(music(&mut app), Some(true), "it plays from the start");
 
     dock(&mut app, 3, now);
     assert_eq!(app.panel(), Panel::Music);
-    assert_ne!(music(&mut app), Some(true));
+    press(&mut app, Button::A, now + 0.5);
+    assert_eq!(music(&mut app), Some(false), "it can be turned off");
+    assert!(!app.prefs.music_on);
     press(&mut app, Button::A, now + 1.0);
     assert_eq!(music(&mut app), Some(true));
     press(&mut app, Button::B, now + 2.0);
@@ -915,9 +959,7 @@ fn music_starts_only_in_the_music_room_and_leaves_the_speakers_to_games() {
     app.sleep(false, now + 6.0);
     assert_eq!(music(&mut app), Some(true));
 
-    for _ in 0..12 {
-        press(&mut app, Button::Up, now + 7.0);
-    }
+    press(&mut app, Button::B, now + 6.5);
     press(&mut app, Button::A, now + 7.0);
     press(&mut app, Button::A, now + 8.0);
     app.tick(now + 8.0);

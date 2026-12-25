@@ -112,3 +112,17 @@ Costis asked for the avatar to be a Mii, like on the Wii. The flat portrait with
 - Checked: 80 tests, 31 browser scenes, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: updates over 0.3.0, keeps the library, shows the character on both screens, and keeps a new haircut after a restart.
 - Not tried: a Thor. How long the page with 20 haircuts takes on its graphics chip is unknown.
+
+## 2026-12-25, build 0.5.0: a new lower screen, live wallpapers, motion, sound and an activity log
+
+Costis called the lower screen awful and the wallpapers bad, and asked for game tracking, app categories, 120 Hz on both screens, smooth transitions, music and sound effects, and a profile picture with poses.
+
+- Lower screen: a 3DS tray, a row of buttons above it and a bar that says what A does. Android apps are sorted into seven kinds.
+- Six new wallpapers are drawn by shaders at the display's own size. R370's waves stay as a choice.
+- Pages move into each other: the old page is kept as a picture and passes the new one. Each screen gets even frame times, measured from the screen itself.
+- Music plays while browsing by default, which reverses an earlier choice. It leaves the speakers to an app that already plays. All sounds are stereo with a small room and softened highs, compared by spectrum with the trailer music that Costis liked.
+- The activity log keeps the time per day and game, on the device and in the player's own backup only.
+- Sentinel review: no critical, 2 high, 4 medium and 6 low findings. All changed. The worst were our own sounds switching the music off, and a lower screen that stopped drawing after Home in the app folder. The second one and the counting of play time have tests. The Java changes and the freed picture memory were checked by reading and on software Android only.
+- Checked: 95 tests, 32 browser scenes, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: updates over 0.4.0, keeps the library and choices, draws both screens, starts a game in a stand-in emulator and writes its time into the log.
+- Not tried: a Thor. Nobody has measured the frame rate, the heat or the battery there, or heard the sound through its speakers.

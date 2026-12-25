@@ -2,16 +2,16 @@
 //! with its covers, and folder music. Everything that can be pressed is a [`Spot`], and the buttons
 //! move between spots by where they are.
 
-use crate::app::{
-    App, Button, Effect, Menu, Naming, Panel, Screen, View, duration as duration_text,
-};
+use crate::app::{App, Button, Effect, Naming, Panel, Screen, View, duration as duration_text};
 use crate::audio::Sound;
-use crate::avatar::{self, Look, TABS};
+use crate::avatar::{self, BACKDROPS, Look, PORTRAIT, STANCES, Stance, TABS};
+use crate::diary;
 use crate::geometry::Rect;
 use crate::layout;
 use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
+use crate::tween::Tween;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -43,6 +43,16 @@ pub enum Spot {
     Queue(usize),
     Earlier(usize),
     Later(usize),
+    /// To the page of the profile picture.
+    Portrait,
+    // The activity log.
+    /// A week back, or forward again.
+    Week(bool),
+    /// A played game, by its rank.
+    Log(usize),
+    /// A pose for it, and what is behind.
+    Stance(usize),
+    Backdrop(usize),
     // The folder studio.
     Swatch(usize),
     Custom,
@@ -78,10 +88,12 @@ const FADE: f64 = 15.0;
 /// Left, top, width and lower end of the maker, next to the passport.
 const MAKER: (f32, f32, f32, f32) = (172.0, 50.0, 226.0, 342.0);
 
-/// The music that plays or would play. It starts only when the player asks for it.
+/// The music that plays or would play.
 #[derive(Debug, Clone, Default)]
 pub struct Music {
     pub on: bool,
+    /// The player asked for it, so it may take the speakers from another app.
+    pub asked: bool,
     track: usize,
     /// Seconds into the track at `since`.
     at: f64,
@@ -110,7 +122,12 @@ pub struct Draft {
 pub fn is_room(panel: Panel) -> bool {
     matches!(
         panel,
-        Panel::Passport | Panel::Music | Panel::Studio | Panel::Covers | Panel::FolderMusic
+        Panel::Passport
+            | Panel::Music
+            | Panel::Studio
+            | Panel::Covers
+            | Panel::FolderMusic
+            | Panel::Activity
     )
 }
 
@@ -176,8 +193,22 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
                     all.push((place, Spot::Choice(index as u8)));
                 }
             }
+            if app.maker == PORTRAIT {
+                let (w, h) = (wide / 3.0, 74.0);
+                for index in 0..STANCES.len() {
+                    let (x, y) = ((index % 3) as f32 * w, (index / 3) as f32 * h);
+                    let place = at(left + x + 2.0, top + y + 2.0, w - 4.0, h - 4.0);
+                    all.push((place, Spot::Stance(index)));
+                }
+                let share = wide / BACKDROPS.len() as f32;
+                for index in 0..BACKDROPS.len() {
+                    let x = left + index as f32 * share + (share - 23.0) / 2.0;
+                    all.push((at(x, top + 3.0 * h + 8.0, 23.0, 23.0), Spot::Backdrop(index)));
+                }
+            }
             if app.maker == 0 {
-                let rows = [Spot::Nickname, Spot::Surprise, Spot::Original, Spot::History];
+                let rows =
+                    [Spot::Nickname, Spot::Portrait, Spot::Surprise, Spot::Original, Spot::History];
                 for (index, spot) in rows.into_iter().enumerate() {
                     let top = top + 6.0 + index as f32 * 35.7;
                     all.push((at(left + 4.0, top, wide - 8.0, 27.3), spot));
@@ -256,12 +287,13 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
                 }
             }
         }
+        Panel::Activity => all = diary::spots(app, at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
             let rows =
                 [Spot::MainTrack].into_iter().chain((0..TRACKS.len()).map(Spot::FolderTrack));
             for (index, spot) in rows.enumerate() {
-                all.push((at(164.0, 55.0 + 45.6 * index as f32, 243.0, 42.0), spot));
+                all.push((at(164.0, 55.0 + 43.0 * index as f32, 243.0, 40.0), spot));
             }
         }
         _ => {}
@@ -331,6 +363,8 @@ impl App {
                 self.use_spot(Spot::Surprise, now);
                 self.spot = spot;
             }
+            (Panel::Activity, L1 | R1) => self.turn_week(button == L1, now),
+            (Panel::Activity, Up | Down) if self.move_log(button, now) => {}
             (Panel::Music, L1 | R1) => {
                 let spot = if button == L1 { Spot::Previous } else { Spot::Next };
                 self.use_spot(spot, now);
@@ -375,12 +409,16 @@ impl App {
             (Panel::FolderMusic, Spot::MainTrack) => Some(self.main_track()),
             _ => None,
         };
+        if let Spot::Log(line) = self.spot {
+            self.choose_log(line, now);
+        }
         self.animate(now, 0.2);
     }
 
     /// Opens a page of the maker, and moves the upper screen close to the face if it is about it.
     fn open_tab_of_maker(&mut self, index: usize, now: f64) {
         self.maker = index;
+        self.sound(Sound::Slide);
         let time = self.seconds(0.45);
         self.closeup.go(now, f32::from(u8::from(TABS[index].close)), time);
         self.animate(now, 0.5);
@@ -405,6 +443,25 @@ impl App {
                 return self.ask_name(Naming::Nickname, name, now);
             }
             Spot::Tab(index) => self.open_tab_of_maker(index, now),
+            Spot::Week(back) => return self.turn_week(back, now),
+            Spot::Log(line) => {
+                if line != self.log_line {
+                    self.choose_log(line, now);
+                    return self.sound(Sound::Move);
+                }
+                return self.find_logged(now);
+            }
+            Spot::Portrait => self.open_tab_of_maker(PORTRAIT, now),
+            Spot::Stance(index) => {
+                if index != self.prefs.stance {
+                    self.stance = (self.held(now), Tween::still(0.0));
+                    self.prefs.stance = index;
+                    let time = self.seconds(0.45);
+                    self.stance.1.go(now, 1.0, time);
+                    self.animate(now, 0.5);
+                }
+            }
+            Spot::Backdrop(index) => self.prefs.backdrop = index,
             Spot::Choice(choice) => {
                 if let Some(part) = TABS[self.maker].part {
                     let mut look = self.prefs.look;
@@ -438,10 +495,10 @@ impl App {
                 self.change_look(look, now);
             }
             Spot::Original => self.change_look(avatar::START, now),
-            Spot::History => return self.open_menu(Menu::Profile, now),
+            Spot::History => return self.open_diary(now),
             Spot::ThemeTrack => {
                 self.prefs.track = None;
-                self.music.on = true;
+                self.start_music(true);
             }
             Spot::Volume => {
                 let at = MUSIC_VOLUMES.iter().position(|v| *v == self.prefs.music_volume);
@@ -455,12 +512,12 @@ impl App {
                 if minutes == 0 {
                     self.say("The sleep timer is off", now);
                 } else {
-                    self.music.on = true;
+                    self.start_music(true);
                     self.say(format!("Music fades out in {minutes} minutes"), now);
                 }
             }
             Spot::Power => {
-                self.music.on = !self.music.on;
+                self.start_music(!self.music.on);
                 if self.prefs.music_volume == 0 && self.music.on {
                     self.prefs.music_volume = 65;
                 }
@@ -484,11 +541,11 @@ impl App {
                     },
                 };
                 self.prefs.track = Some(list[next]);
-                self.music.on = true;
+                self.start_music(true);
             }
             Spot::Track(track) => {
                 self.prefs.track = Some(track);
-                self.music.on = true;
+                self.start_music(true);
             }
             Spot::Shelf(shelf) => self.music_shelf = shelf,
             Spot::Star(track) => {
@@ -602,7 +659,7 @@ impl App {
 
     /// Another app took the speakers for good, so the music stays off until it is asked for.
     pub fn music_lost(&mut self, now: f64) {
-        self.music.on = false;
+        (self.music.on, self.music.asked) = (false, false);
         self.sync_music(now);
         self.animate(now, 0.05);
     }
@@ -656,6 +713,13 @@ impl App {
         ((mixed >> 33) % below.max(1) as u64) as usize
     }
 
+    /// The player turns the music on or off, also for the next time.
+    pub(crate) fn start_music(&mut self, on: bool) {
+        self.music.on = on;
+        self.music.asked = on;
+        self.prefs.music_on = on;
+    }
+
     /// The tracks on the open shelf of the music room.
     pub(crate) fn music_list(&self) -> Vec<usize> {
         match self.music_shelf {
@@ -668,7 +732,7 @@ impl App {
     /// The track outside of folders with music of their own.
     pub(crate) fn main_track(&self) -> usize {
         let night = self.prefs.theme != ThemeName::Light;
-        self.prefs.track.unwrap_or(if night { 2 } else { 0 })
+        self.prefs.track.unwrap_or(if night { 5 } else { 3 })
     }
 
     fn wanted_track(&self) -> usize {
@@ -749,7 +813,7 @@ impl App {
             at: self.music_place(now),
             volume: volume as f32 / 100.0,
         });
-        self.effects.push(Effect::Music { tune, seek });
+        self.effects.push(Effect::Music { tune, seek, polite: !self.music.asked });
     }
 
     /// When the music needs attention although nobody does anything.
@@ -788,6 +852,10 @@ impl App {
     pub(crate) fn maker_text(&self, spot: Spot) -> (&'static str, String) {
         match spot {
             Spot::Nickname => ("Nickname", self.nickname().to_owned()),
+            Spot::Portrait => {
+                let own = STANCES.get(self.prefs.stance).unwrap_or(&STANCES[0]);
+                ("Profile picture", own.0.to_owned())
+            }
             Spot::Surprise => ("Surprise me", "X".to_owned()),
             Spot::Original => ("Start over", String::new()),
             _ => {
@@ -795,6 +863,12 @@ impl App {
                 ("Play history", played.unwrap_or_default())
             }
         }
+    }
+
+    /// How the character holds itself in the picture, also on the way to another pose.
+    pub(crate) fn held(&self, now: f64) -> Stance {
+        let own = STANCES.get(self.prefs.stance).unwrap_or(&STANCES[0]);
+        self.stance.0.toward(&own.1, self.stance.1.at(now))
     }
 
     pub(crate) fn nickname(&self) -> &str {
@@ -823,7 +897,7 @@ mod tests {
 
     /// Opens the passport from the bar.
     fn enter(app: &mut App, now: f64) {
-        for button in [Button::Down, Button::Left] {
+        for button in [Button::Up, Button::Left] {
             (0..12).for_each(|_| tap(app, button, now));
         }
         for button in [Button::Right, Button::Right, Button::A] {

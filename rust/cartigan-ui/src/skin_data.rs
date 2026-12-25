@@ -115,7 +115,7 @@ pub const FOLDER_POCKET: Skin = Skin {
     at: [-4.7813, -2.375, 70.0, 56.0],
 };
 pub const DASH: Skin = Skin {
-    picture: Picture { page: 0, uv: [1146.0, 2381.0, 1695.0, 2447.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [354.0, 2469.0, 903.0, 2535.0], mask: 0.0 },
     at: [-40.5625, -0.375, 183.0, 22.0],
 };
 pub const FOCUS_LIGHT: Skin = Skin {
@@ -446,8 +446,64 @@ pub const LINE_MINUS: Skin = Skin {
     picture: Picture { page: 0, uv: [970.0, 2381.0, 1054.0, 2465.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
-pub const LINE_SPEAKER: Skin = Skin {
+pub const LINE_GLOBE: Skin = Skin {
     picture: Picture { page: 0, uv: [1058.0, 2381.0, 1142.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_TROPHY: Skin = Skin {
+    picture: Picture { page: 0, uv: [1146.0, 2381.0, 1230.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_STICK: Skin = Skin {
+    picture: Picture { page: 0, uv: [1234.0, 2381.0, 1318.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BAG: Skin = Skin {
+    picture: Picture { page: 0, uv: [1322.0, 2381.0, 1406.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_CHAT: Skin = Skin {
+    picture: Picture { page: 0, uv: [1410.0, 2381.0, 1494.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_WRENCH: Skin = Skin {
+    picture: Picture { page: 0, uv: [1498.0, 2381.0, 1582.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BELL: Skin = Skin {
+    picture: Picture { page: 0, uv: [1586.0, 2381.0, 1670.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BATTERY: Skin = Skin {
+    picture: Picture { page: 0, uv: [1674.0, 2381.0, 1758.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_CHART: Skin = Skin {
+    picture: Picture { page: 0, uv: [1762.0, 2381.0, 1846.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_CLOCK: Skin = Skin {
+    picture: Picture { page: 0, uv: [1850.0, 2381.0, 1934.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_IMAGE: Skin = Skin {
+    picture: Picture { page: 0, uv: [1938.0, 2381.0, 2022.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_FAN: Skin = Skin {
+    picture: Picture { page: 0, uv: [2.0, 2469.0, 86.0, 2553.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_EQUAL: Skin = Skin {
+    picture: Picture { page: 0, uv: [90.0, 2469.0, 174.0, 2553.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BOLT: Skin = Skin {
+    picture: Picture { page: 0, uv: [178.0, 2469.0, 262.0, 2553.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_SPEAKER: Skin = Skin {
+    picture: Picture { page: 0, uv: [266.0, 2469.0, 350.0, 2553.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const BRAND: Skin = Skin {
@@ -1461,7 +1517,7 @@ pub const SWITCH: Shape = Shape {
         area: [19.6406, 21.5625, 174.2656, 190.0625],
         strip: 23.7031,
         cover: [19.6406, 45.2656, 174.2656, 166.3594],
-        gloss: Picture { page: 3, uv: [1114.0, 1390.0, 1636.0, 1960.0], mask: 0.0 },
+        gloss: Picture { page: 3, uv: [588.0, 1390.0, 1110.0, 1960.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -3459,7 +3515,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (34.5156, 11.9063),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [3.0, 2469.0, 3.0, 2502.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [3.0, 2557.0, 3.0, 2590.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3470,7 +3526,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (34.5156, 11.9063),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [9.0, 2469.0, 9.0, 2502.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [9.0, 2557.0, 9.0, 2590.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3502,7 +3558,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 2507.0, 35.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 2595.0, 35.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3513,7 +3569,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 2507.0, 35.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 2595.0, 35.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3524,7 +3580,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 2507.0, 35.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 2595.0, 35.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3535,7 +3591,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 2507.0, 72.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 2595.0, 72.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3546,7 +3602,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 2507.0, 72.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 2595.0, 72.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3557,7 +3613,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 2507.0, 72.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 2595.0, 72.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3568,7 +3624,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 2507.0, 109.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 2595.0, 109.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3579,7 +3635,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 2507.0, 109.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 2595.0, 109.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3590,7 +3646,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 2507.0, 109.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 2595.0, 109.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3601,7 +3657,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 2507.0, 146.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 2595.0, 146.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3612,7 +3668,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 2507.0, 146.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 2595.0, 146.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3623,7 +3679,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 2507.0, 146.0, 2507.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 2595.0, 146.0, 2595.0], mask: 0.0 }),
             mould: None,
         },
         Plane {

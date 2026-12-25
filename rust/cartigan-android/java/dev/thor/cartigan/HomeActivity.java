@@ -9,7 +9,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -41,12 +40,11 @@ import java.nio.charset.StandardCharsets;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -84,7 +82,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Native.start(getFilesDir().getPath(), getNoBackupFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), Native.now());
+        Native.start(getFilesDir().getPath(), getNoBackupFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0),
+                java.time.LocalDate.now().toEpochDay(), java.time.LocalTime.now().toSecondOfDay() / 60, Native.now());
         folders = new Folders(this);
         showFolders();
         launcher = new Launcher(this);
@@ -286,7 +285,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         Date time = new Date();
         String pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd");
-        Native.status(DateFormat.getTimeFormat(this).format(time), DateFormat.format(pattern, time).toString(), battery, charging);
+        Native.status(DateFormat.getTimeFormat(this).format(time), DateFormat.format(pattern, time).toString(), battery, charging,
+                java.time.LocalDate.now().toEpochDay(), java.time.LocalTime.now().toSecondOfDay() / 60);
         settled();
     }
 
@@ -294,14 +294,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         PackageManager packages = getPackageManager();
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         Map<String, String> labels = new LinkedHashMap<>();
-        Set<String> media = new HashSet<>();
+        Map<String, Integer> kinds = new HashMap<>();
         for (ResolveInfo row : packages.queryIntentActivities(query, 0)) {
             if (row.activityInfo.packageName.equals(getPackageName())) continue;
             labels.putIfAbsent(row.activityInfo.packageName, row.loadLabel(packages).toString());
-            int category = row.activityInfo.applicationInfo.category;
-            if (category == ApplicationInfo.CATEGORY_AUDIO || category == ApplicationInfo.CATEGORY_VIDEO) {
-                media.add(row.activityInfo.packageName);
-            }
+            kinds.put(row.activityInfo.packageName, row.activityInfo.applicationInfo.category);
         }
         List<Map.Entry<String, String>> sorted = new ArrayList<>(labels.entrySet());
         Collator order = Collator.getInstance();
@@ -310,7 +307,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         for (Map.Entry<String, String> row : sorted) {
             rows.add(row.getKey());
             rows.add(row.getValue());
-            rows.add(media.contains(row.getKey()) ? "media" : "");
+            rows.add(String.valueOf(kinds.get(row.getKey())));
         }
         Native.setApps(rows.toArray(new String[0]), Native.now());
         settled();
@@ -351,7 +348,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
             case "volume" -> getSystemService(AudioManager.class)
                     .adjustStreamVolume(AudioManager.STREAM_MUSIC, effect.getInt("step"), 0);
-            case "music" -> music.play(effect.getBoolean("on"));
+            case "music" -> music.play(effect.getBoolean("on"), effect.getBoolean("polite"));
             case "account" -> work.execute(() -> {
                 if (Native.saveAccount()) return;
                 Native.say("The account couldn't be saved. Free up some storage.", Native.now());

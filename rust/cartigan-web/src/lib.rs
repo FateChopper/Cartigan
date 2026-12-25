@@ -6,7 +6,8 @@ mod library;
 use cartigan_gl::Renderer;
 use cartigan_ui::app::{LibraryState, Status, View};
 use cartigan_ui::art::{Image, Source, label, printed};
-use cartigan_ui::audio::{SAMPLE_RATE, Sound, render};
+use cartigan_ui::audio::{SAMPLE_RATE, numbered};
+use cartigan_ui::music::Player;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
@@ -27,6 +28,7 @@ pub struct Preview {
     app: App,
     sides: [Side; 2],
     log: Vec<String>,
+    player: Player,
     sounds: Vec<f32>,
 }
 
@@ -56,7 +58,7 @@ impl Preview {
         let fonts = Fonts::new(None);
         let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
         let app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
-        Ok(Self { app, sides, log: Vec::new(), sounds: Vec::new() })
+        Ok(Self { app, sides, log: Vec::new(), player: Player::default(), sounds: Vec::new() })
     }
 
     /// Fills the library with made-up games.
@@ -68,6 +70,7 @@ impl Preview {
                     package: (*package).into(),
                     label: (*label).into(),
                     media: matches!(*label, "Music" | "Video"),
+                    category: -1,
                 })
                 .collect(),
             0.0,
@@ -76,8 +79,31 @@ impl Preview {
         self.app.library = LibraryState::Ready;
     }
 
-    pub fn status(&mut self, clock: String, date: String, battery: u8) {
-        self.app.status = Status { clock, date, battery: Some(battery), charging: false };
+    /// Makes up four weeks of play time, so that the activity log has something to show.
+    pub fn play_history(&mut self) {
+        let today = self.app.status.day;
+        let ids: Vec<String> = self.app.games().iter().map(|game| game.id.clone()).collect();
+        if !self.app.prefs.play_seconds.is_empty() || ids.is_empty() {
+            return;
+        }
+        let prefs = &mut self.app.prefs;
+        for back in (0..28).rev() {
+            // A few games a day, less on some days, and the first ones more often.
+            for turn in 0..back * 5 % 4 {
+                let id = &ids[((back * back + turn * 4) % 11) as usize % ids.len()];
+                let seconds = 900 + (back * 37 + turn * 53) as u64 % 90 * 60;
+                *prefs.play_seconds.entry(id.clone()).or_default() += seconds;
+                *prefs.starts.entry(id.clone()).or_default() += 1;
+                prefs.note_play(id, seconds, today - back, 1300);
+            }
+        }
+        self.app.touch_state();
+    }
+
+    pub fn status(&mut self, clock: String, date: String, battery: u8, day: i32) {
+        let day = i64::from(day);
+        self.app.status =
+            Status { clock, date, battery: Some(battery), charging: false, day, minute: 913 };
         self.app.touch_state();
     }
 
@@ -127,9 +153,12 @@ impl Preview {
         self.app.tick(now);
         for effect in self.app.take_effects() {
             if let Effect::Sound(sound, loudness) = effect {
-                let index = Sound::ALL.iter().position(|s| *s == sound).unwrap_or(0);
+                let index = sound.index(self.app.prefs.clicks);
                 self.sounds.extend([index as f32, loudness]);
             } else {
+                if let Effect::Music { tune, seek, .. } = effect {
+                    self.player.set(tune, seek);
+                }
                 if matches!(effect, Effect::PickRomFolder) {
                     self.load(140, now);
                 }
@@ -179,6 +208,13 @@ impl Preview {
         Ok(drawn)
     }
 
+    /// The next pairs of left and right samples of the music.
+    pub fn music(&mut self, pairs: usize) -> Vec<f32> {
+        let mut out = vec![0.0; 2 * pairs];
+        self.player.fill(&mut out);
+        out
+    }
+
     pub fn prefs(&self) -> String {
         self.app.prefs.to_json()
     }
@@ -205,11 +241,10 @@ impl Preview {
     }
 }
 
+/// Pairs of left and right samples.
 #[wasm_bindgen]
 pub fn sound_samples(index: usize) -> Vec<f32> {
-    Sound::ALL.get(index).map_or_else(Vec::new, |sound| {
-        render(*sound).iter().map(|v| f32::from(*v) / f32::from(i16::MAX)).collect()
-    })
+    numbered(index)
 }
 
 #[wasm_bindgen]
