@@ -1,0 +1,447 @@
+//! What the rows of the menus and Settings say.
+
+use cartigan_core::systems;
+
+use super::{App, Filter, LibraryState, Menu, Panel, Row, duration};
+use crate::diary::date_text;
+use crate::layout;
+use crate::music::TRACKS;
+use crate::prefs::{Motion, Ritual};
+use crate::rooms::SWATCHES;
+use crate::trophies::State;
+
+/// ROMs folders that Cartigan reads.
+pub const MAX_ROM_FOLDERS: usize = 4;
+
+impl App {
+    /// The settings in the group that is showing.
+    pub(crate) fn rows(&self) -> Vec<Row> {
+        match self.settings_tab {
+            0 => {
+                vec![
+                    Row::HomeApp,
+                    Row::Face,
+                    Row::Theme,
+                    Row::Wallpaper,
+                    Row::Waves,
+                    Row::Motion,
+                    Row::Wear,
+                    Row::Arrange,
+                    Row::Columns,
+                ]
+            }
+            1 => {
+                let mut rows = vec![Row::Ritual, Row::RomFolder];
+                if (1..MAX_ROM_FOLDERS).contains(&self.folders[0].len()) {
+                    rows.push(Row::AddRomFolder);
+                }
+                rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan]);
+                rows
+            }
+            2 => vec![
+                Row::Power,
+                Row::MusicOn,
+                Row::Mixer,
+                Row::Equalizer,
+                Row::Sounds,
+                Row::Clicks,
+                Row::Letters,
+                Row::Haptics,
+                Row::ReducedMotion,
+                Row::Saver,
+                Row::Dim,
+                Row::Swap,
+                Row::ShowRate,
+                Row::Ayn,
+                Row::DeviceSettings,
+            ],
+            3 => {
+                let systems = self.filters.iter().filter_map(|filter| match filter {
+                    Filter::System(name) => Some(Row::Player(name.clone())),
+                    _ => None,
+                });
+                let mut rows: Vec<Row> = systems.collect();
+                rows.push(Row::AllApps);
+                rows
+            }
+            _ => {
+                let mut rows =
+                    vec![Row::Guide, Row::Access, Row::Report, Row::Backup, Row::Restore];
+                rows.extend(self.kept.map(|_| Row::GoBack));
+                rows
+            }
+        }
+    }
+
+    pub(crate) fn menu_title(&self, menu: Menu) -> (String, String) {
+        let count = self.closed.get(self.filter).map_or(0, |folder| folder.count);
+        let titles = if count == 1 { "1 title".to_owned() } else { format!("{count} titles") };
+        match menu {
+            Menu::Quick => ("Quick controls".into(), "Left and right change a choice".into()),
+            Menu::Folder => (self.filter_label(self.filter), titles),
+            Menu::Folders => ("Folders".into(), "Go straight to another folder".into()),
+            Menu::App => self.chosen_app().map_or_else(Default::default, |app| {
+                let kind = self.kinds[self.apps_shown()[self.app_selected]].label();
+                (app.label.clone(), kind.to_owned())
+            }),
+            Menu::Runs => {
+                let (system, game) = &self.runs;
+                let game = game.as_ref().and_then(|id| self.games.iter().position(|g| g.id == *id));
+                match game {
+                    Some(game) => (self.names[game].clone(), "Opens with".into()),
+                    None => (format!("{system} games"), "Open with".into()),
+                }
+            }
+            Menu::Power => ("Battery and screen".into(), self.power_line()),
+            Menu::Access => {
+                ("What Cartigan may do".into(), "Android asks you for each of them".into())
+            }
+            Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
+            Menu::Steam => ("Steam".into(), self.steam_line()),
+            Menu::WidgetAdd => ("Add a widget".into(), "What your apps offer".into()),
+            Menu::WidgetEdit => ("Your widgets".into(), "Press A to remove one".into()),
+            Menu::Fit => (
+                "Headphone correction".into(),
+                "Lies under your own bands, on headphones only".into(),
+            ),
+            Menu::Beside => {
+                let back = if self.strip.allowed {
+                    "AYN button, then Close app, brings you back"
+                } else {
+                    "Tap the game, then press Home to come back"
+                };
+                ("App below the game".into(), back.into())
+            }
+            Menu::Trophies => {
+                let text = match (&self.account, &self.trophies.state) {
+                    _ if !self.signed_in() => "Optional. Nothing connects until you sign in.",
+                    (_, State::Asking) => "Asking RetroAchievements",
+                    (_, State::Failed(why)) => why,
+                    (Some(account), _) => &account.user,
+                    _ => "",
+                };
+                ("RetroAchievements".into(), text.into())
+            }
+        }
+    }
+
+    pub(crate) fn menu_rows(&self, menu: Menu) -> Vec<Row> {
+        match menu {
+            Menu::App => {
+                let kept = self.chosen_app().is_some_and(|app| app.built_in);
+                let last = if kept {
+                    Row::Fact("Uninstall", "It came with the device".into())
+                } else {
+                    Row::Uninstall
+                };
+                vec![Row::OpenApp, Row::AppInfo, last]
+            }
+            Menu::Quick => {
+                // As long as it does nothing, it comes first.
+                let mut rows = if self.strip.allowed { vec![] } else { vec![Row::Ayn] };
+                rows.extend([
+                    Row::Mixer,
+                    Row::Equalizer,
+                    Row::Power,
+                    Row::MusicRoom,
+                    Row::Face,
+                    Row::Theme,
+                    Row::Sounds,
+                    Row::Dim,
+                    Row::Swap,
+                    Row::AllApps,
+                    Row::DeviceSettings,
+                    Row::AllSettings,
+                ]);
+                rows
+            }
+            Menu::Folder => {
+                let mut rows = vec![Row::FolderName, Row::FolderStudio, Row::FolderMusic];
+                if !self.shown.is_empty() {
+                    rows.extend([Row::FolderSort, Row::FolderView, Row::Columns]);
+                }
+                rows.extend([Row::FolderEarlier, Row::FolderLater]);
+                rows
+            }
+            Menu::Power => self.power_rows(),
+            Menu::Access => {
+                let mut rows =
+                    vec![Row::HomeApp, Row::Ayn, Row::Keys, Row::MayRead, Row::MayChange];
+                if self.power.device.below > 0 {
+                    rows.push(Row::Below);
+                }
+                rows.push(Row::DeviceSettings);
+                rows
+            }
+            Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
+            Menu::Runs => {
+                let mut all = systems::choices(&self.runs.0, &self.installed);
+                if self.runs_prepared() {
+                    all.retain(|choice| systems::is_peanuts(choice));
+                }
+                std::iter::once(None).chain(all.into_iter().map(Some)).map(Row::Runs).collect()
+            }
+            Menu::Steam => self.steam_rows(),
+            Menu::Beside => self.beside_rows(),
+            Menu::Fit => self.fit_rows(),
+            Menu::WidgetAdd | Menu::WidgetEdit => self.widget_rows(menu),
+            Menu::Trophies if !self.signed_in() => vec![Row::SignIn, Row::Achievements],
+            Menu::Trophies => {
+                let trophies = &self.trophies;
+                let mut rows = Vec::new();
+                if trophies.state == State::Ready {
+                    rows.push(Row::Fact("Hardcore points", trophies.points.to_string()));
+                    if trophies.softcore > 0 {
+                        rows.push(Row::Fact("Softcore points", trophies.softcore.to_string()));
+                    }
+                    rows.extend(trophies.games.iter().map(|game| {
+                        Row::Fact("Played", format!("{}, {} of {}", game.title, game.got, game.of))
+                    }));
+                    rows.extend(
+                        trophies
+                            .latest
+                            .iter()
+                            .map(|(name, game)| Row::Fact("Unlocked", format!("{name}, {game}"))),
+                    );
+                }
+                rows.extend([Row::Refresh, Row::Achievements, Row::SignOut]);
+                rows
+            }
+            Menu::Profile => {
+                let time = |seconds| duration(seconds).unwrap_or_else(|| "Under a minute".into());
+                let played = &self.prefs.play_seconds;
+                let mut rows = vec![Row::Fact("All games", time(played.values().sum()))];
+                let mut most: Vec<(usize, u64)> = (0..self.games.len())
+                    .filter_map(|i| Some((i, *played.get(&self.games[i].id)?)))
+                    .collect();
+                most.sort_by_key(|(_, seconds)| std::cmp::Reverse(*seconds));
+                let places = ["Played most", "Second", "Third"];
+                rows.extend(places.into_iter().zip(most).map(|(place, (game, seconds))| {
+                    Row::Fact(place, format!("{}, {}", self.names[game], time(seconds)))
+                }));
+                rows.push(Row::Fact("Favorites", self.prefs.favorites.len().to_string()));
+                rows
+            }
+        }
+    }
+
+    pub(super) fn follow_menu(&mut self, now: f64) {
+        let Panel::Menu(menu) = self.panel else { return };
+        let page = layout::menu(self, menu);
+        let row = self.panel_row as f32;
+        let scroll = self.page_scroll.target().clamp((row + 1.0 - page.visible).max(0.0), row);
+        let time = self.seconds(0.18);
+        self.page_scroll.go(now, scroll, time);
+        self.animate(now, 0.2);
+        if menu == Menu::Folders {
+            self.show(now);
+        }
+    }
+
+    pub(crate) fn row_text(&self, row: &Row) -> (String, String) {
+        let on = |value: bool| if value { "On" } else { "Off" }.to_owned();
+        let folder = |kind: usize| match self.folders[kind].join(", ") {
+            names if names.is_empty() => "Choose".to_owned(),
+            names => names,
+        };
+        let (label, value): (&str, String) = match row {
+            Row::Wear => ("Wrap and wear on games", on(self.prefs.wear)),
+            Row::Theme => ("Theme", self.prefs.theme.label().into()),
+            Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
+            Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
+            Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
+            Row::Columns => {
+                // Next to the systems there is room for one less.
+                let count = self.prefs.columns - usize::from(self.railed());
+                ("Games per row", count.to_string())
+            }
+            Row::Face => ("Lower screen", self.prefs.face.label().into()),
+            Row::Ritual => (
+                "When you press Play",
+                match self.prefs.ritual {
+                    Ritual::Full => "Insert the game".into(),
+                    Ritual::Quick => "Insert it quickly".into(),
+                    Ritual::Off => "Start right away".into(),
+                },
+            ),
+            Row::Mixer => ("Volume", self.loudness_text()),
+            Row::Letters => ("Keyboard letters", self.prefs.letters.label().into()),
+            Row::MusicOn => ("Music while you browse", on(self.prefs.music_on)),
+            Row::Clicks => (
+                "Sound style",
+                if self.prefs.clicks { "Cartridge clicks" } else { "Chimes" }.into(),
+            ),
+            Row::Sounds => (
+                "Sound effects",
+                match self.prefs.volume {
+                    0 => "Off".into(),
+                    1 => "Quiet".into(),
+                    2 => "Medium".into(),
+                    _ => "Loud".into(),
+                },
+            ),
+            Row::Haptics => ("Vibration", on(self.prefs.haptics)),
+            Row::Motion => (
+                "Game on the upper screen",
+                match self.prefs.motion {
+                    Motion::Sway => "Swings slowly".into(),
+                    Motion::Turn => "Turns all the way".into(),
+                    Motion::Still => "Stands still".into(),
+                },
+            ),
+            Row::ReducedMotion => ("Reduce motion", on(self.prefs.reduced_motion)),
+            Row::Saver => (
+                "Screen saver",
+                match self.prefs.saver_minutes {
+                    0 => "Off".into(),
+                    1 => "After 1 minute".into(),
+                    minutes => format!("After {minutes} minutes"),
+                },
+            ),
+            Row::Dim => (
+                "Lower screen while playing",
+                match (self.prefs.dim_while_playing, self.prefs.black_when_dim) {
+                    (false, _) => "Stays on".into(),
+                    (true, false) => "Dims to a clock".into(),
+                    (true, true) => "Turns black".into(),
+                },
+            ),
+            Row::Swap => ("Swap screens", on(self.prefs.swap_screens)),
+            Row::RomFolder => (
+                if self.folders[0].len() > 1 { "Replace ROMs folders" } else { "ROMs folder" },
+                folder(0),
+            ),
+            Row::AddRomFolder => ("Another ROMs folder", "Add".into()),
+            Row::EsDeFolder => ("ES-DE folder", folder(1)),
+            Row::Scrape => (
+                "Game art and info",
+                match self.bare() {
+                    _ if self.scraper.running => "Searching".into(),
+                    0 => match self.dull() {
+                        0 => "Every game has a cover".into(),
+                        1 => "1 cover may get sharper".into(),
+                        dull => format!("{dull} covers may get sharper"),
+                    },
+                    1 => "1 cover missing".into(),
+                    count => format!("{count} covers missing"),
+                },
+            ),
+            Row::Rescan => (
+                "Look for new games",
+                if self.library == LibraryState::Scanning { "Scanning" } else { "Scan" }.into(),
+            ),
+            Row::HomeApp => {
+                let home = if self.power.device.home { "Cartigan" } else { "Choose" };
+                ("Android Home app", home.into())
+            }
+            Row::Equalizer => ("Equalizer", self.tone_text()),
+            Row::Power
+            | Row::Light
+            | Row::LowerLight
+            | Row::SameLight
+            | Row::Timeout
+            | Row::SleepNow
+            | Row::BatterySaver
+            | Row::Access
+            | Row::MayChange
+            | Row::Below
+            | Row::MayRead
+            | Row::Keys
+            | Row::Report => self.power_text(row),
+            Row::Backup => ("Back up your choices and notes", "Save".into()),
+            Row::Restore => ("Bring back a backup", "Open".into()),
+            Row::GoBack if self.returned => ("Undo going back", "Undo".into()),
+            Row::GoBack => {
+                ("Go back to before the update", self.kept.map(date_text).unwrap_or_default())
+            }
+            Row::FolderName => ("Rename", self.filter_label(self.filter)),
+            Row::FolderStudio => {
+                let tint = self.folder_key().and_then(|key| self.prefs.folder_tints.get(&key));
+                let name = SWATCHES.iter().find(|(_, color)| Some(color) == tint);
+                let usual = if tint.is_some() { "Custom color" } else { "Color and cover" };
+                ("Folder studio", name.map_or(usual, |(name, _)| name).into())
+            }
+            Row::FolderMusic => {
+                let own = self.folder_key().and_then(|key| self.prefs.folder_tracks.get(&key));
+                ("Folder music", own.map_or("Main", |track| TRACKS[*track]).into())
+            }
+            Row::FolderSort => {
+                ("Sort games", self.sort_of(&self.filters[self.filter]).label().into())
+            }
+            Row::FolderView => {
+                let own = self.folder_key().and_then(|key| self.prefs.folder_views.get(&key));
+                let value = match own {
+                    Some(view) => view.label().into(),
+                    None => format!("Default ({})", self.prefs.arrange.label()),
+                };
+                ("Open as", value)
+            }
+            Row::Arrange => ("Open folders as", self.prefs.arrange.label().into()),
+            Row::MusicRoom => (
+                "Music room",
+                if self.hears_music() { TRACKS[self.track()].into() } else { String::new() },
+            ),
+            Row::SignIn => ("Sign in", "Name and web API key".into()),
+            Row::SignOut => ("Remove the account", "From this device".into()),
+            Row::Refresh => ("Look again", String::new()),
+            Row::FolderEarlier => ("Move forward", String::new()),
+            Row::FolderLater => ("Move back", String::new()),
+            Row::Folder(index) => {
+                let count = self.closed.get(*index).map_or(0, |folder| folder.count);
+                return (self.filter_label(*index), count.to_string());
+            }
+            Row::AllApps => ("All apps", self.apps.len().to_string()),
+            Row::AllSettings => ("All settings", String::new()),
+            Row::Guide => ("How Cartigan works", "Take the tour".into()),
+            Row::DeviceSettings => ("Android settings", "Open".into()),
+            Row::Ayn => ("AYN button", if self.strip.allowed { "On" } else { "Turn on" }.into()),
+            Row::OpenApp => ("Open", String::new()),
+            Row::AppInfo => ("App info", "Storage and permissions".into()),
+            Row::Uninstall => ("Uninstall", "Android asks first".into()),
+            Row::Achievements => ("Open the website", "In your browser".into()),
+            Row::Fact(label, value) => return ((*label).to_owned(), value.clone()),
+            Row::Beside(index) => {
+                let name = self.apps.get(*index).map_or_else(String::new, |app| app.label.clone());
+                return (name, self.kinds.get(*index).map_or("", |kind| kind.label()).into());
+            }
+            Row::FitOpen | Row::FitSite | Row::FitRemove => return self.fit_text(row),
+            Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.widget_text(row),
+            Row::Friend(name, value) => return (name.clone(), value.clone()),
+            Row::SteamLibrary
+            | Row::SteamSignIn
+            | Row::SteamSignOut
+            | Row::SteamRefresh
+            | Row::SteamSite => return self.steam_text(row),
+            Row::Player(system) => {
+                let player = self.player(system);
+                let value = player.map(|player| self.player_label(system, &player));
+                let label =
+                    if system == "Switch" { "Switch games open in".into() } else { system.clone() };
+                return (label, value.unwrap_or_else(|| "No emulator found".into()));
+            }
+            Row::Runs(choice) => {
+                let (system, game) = &self.runs;
+                let label = match (choice, game) {
+                    (Some(choice), _) => self.player_label(system, choice),
+                    (None, Some(_)) => format!("Like all {system} games"),
+                    (None, None) => "Automatic".into(),
+                };
+                let on = self.is_running_with(row);
+                let value = match choice {
+                    _ if on => "Chosen".to_owned(),
+                    Some(_) => String::new(),
+                    None => {
+                        let usual = if game.is_some() {
+                            self.usual_player(system, self.runs_prepared())
+                        } else {
+                            systems::choices(system, &self.installed).into_iter().next()
+                        };
+                        usual.map_or_else(String::new, |usual| self.player_label(system, &usual))
+                    }
+                };
+                return (label, value);
+            }
+        };
+        (label.to_owned(), value)
+    }
+}

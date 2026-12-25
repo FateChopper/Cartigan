@@ -1,0 +1,337 @@
+//! When each screen draws, dims and sleeps, and what happens as time passes.
+
+use super::buttons::HOLD;
+use super::playing::{EJECT, RITUAL_FULL, RITUAL_SOUNDS};
+use super::{App, Effect, LibraryState, Panel, Screen, Tab, View};
+use crate::audio::Sound;
+use crate::geometry::Rect;
+use crate::media::die;
+use crate::prefs::{Motion, VOLUMES};
+use crate::trophies::State;
+
+/// Seconds without input before the Now Playing panel dims.
+const DIM_AFTER: f64 = 8.0;
+/// The same while a page is open on it, because reading takes longer.
+const DIM_READING: f64 = 120.0;
+/// Seconds that the screen saver shows each game.
+const SAVER_EACH: f64 = 12.0;
+
+impl App {
+    /// When a screen must be drawn again if nothing else happens. `now` or earlier means the next
+    /// frame. A still screen costs nothing.
+    pub fn next_frame(&self, screen: Screen, now: f64) -> Option<f64> {
+        if self.asleep {
+            return None;
+        }
+        if now < self.active_until[screen as usize] || self.is_erasing() || self.is_holding_volume()
+        {
+            return Some(now);
+        }
+        if let Some(since) = self.saver {
+            if screen == Screen::Lower {
+                return None;
+            }
+            let next = SAVER_EACH - (now - since).max(0.0) % SAVER_EACH;
+            // Half the usual pace is plenty for a slow turn.
+            return Some(now + if self.prefs.reduced_motion { next } else { 1.0 / 60.0 });
+        }
+        if self.moving(screen) {
+            return Some(now);
+        }
+        let mut wake: Option<f64> = None;
+        let mut at = |time: f64| {
+            if time > now {
+                wake = Some(wake.map_or(time, |w| w.min(time)));
+            }
+        };
+        if let Some(pending) = &self.pending {
+            at(pending.until);
+        }
+        for (_, until) in self.toast.iter().chain(&self.swap) {
+            at(*until);
+        }
+        if self.view == View::Playing {
+            let played = self.session_seconds(now);
+            if self.dim(now) < 1.0 {
+                if self.prefs.dim_while_playing {
+                    at(self.last_input + self.dim_after());
+                }
+                at(now + 1.0 - played.fract());
+            } else if !self.prefs.black_when_dim {
+                at(now + 60.0 - played % 60.0);
+            }
+        }
+        if let Some(time) = self.saver_at() {
+            at(time);
+        }
+        if let Some(time) = self.music_wake(now) {
+            at(time);
+        }
+        if let Some(time) = self.device_wake() {
+            at(time);
+        }
+        wake
+    }
+
+    /// Whether something on a screen never stops: the waves, or the game that turns.
+    pub(crate) fn is_away(&self) -> bool {
+        self.away
+    }
+
+    fn moving(&self, screen: Screen) -> bool {
+        if self.away || self.prefs.reduced_motion {
+            return false;
+        }
+        let pages = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused);
+        match screen {
+            Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
+            Screen::Lower => {
+                let open = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
+                open && self.panel == Panel::Closed && self.prefs.waves
+            }
+        }
+    }
+
+    /// When the screen saver starts if nothing happens until then.
+    fn saver_at(&self) -> Option<f64> {
+        let resting = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused)
+            && self.panel == Panel::Closed
+            && !self.away
+            && self.toast.is_none()
+            && self.hold.is_none()
+            && self.eject.is_none()
+            && self.library != LibraryState::Scanning;
+        let after = 60.0 * f64::from(self.prefs.saver_minutes);
+        (resting && after > 0.0 && !self.games.is_empty()).then_some(self.last_input + after)
+    }
+
+    /// The game that the screen saver shows, and for how many seconds it has been there.
+    pub(crate) fn saver_game(&self, now: f64) -> Option<(usize, f32)> {
+        let time = (now - self.saver?).max(0.0);
+        // A folder of apps has no games to show, so all of them take turns.
+        let all: Vec<usize>;
+        let games = if self.shown.is_empty() {
+            all = (0..self.games.len()).collect();
+            &all
+        } else {
+            &self.shown
+        };
+        let count = games.len();
+        // A stride that visits every game before it repeats one.
+        let stride = [7, 5, 3].into_iter().find(|n| count % n != 0).unwrap_or(1);
+        let place =
+            (self.selected + (time / SAVER_EACH) as usize % count.max(1) * stride) % count.max(1);
+        Some((*games.get(place)?, (time % SAVER_EACH) as f32))
+    }
+
+    /// Notes that the player is here. Returns whether that only woke a dark screen.
+    pub(crate) fn wake(&mut self, now: f64) -> bool {
+        let dark = self.dim(now) >= 1.0 || self.saver.is_some();
+        self.last_input = now;
+        if self.saver.take().is_some() {
+            self.show(now);
+        } else if dark {
+            self.animate(now, 0.05);
+        }
+        dark
+    }
+
+    pub(crate) fn animate(&mut self, now: f64, seconds: f64) {
+        self.revision += 1;
+        for until in &mut self.active_until {
+            *until = until.max(now + seconds);
+        }
+    }
+
+    /// Keeps one screen drawing. The other one has nothing new to show.
+    pub(crate) fn animate_screen(&mut self, screen: Screen, now: f64, seconds: f64) {
+        let until = &mut self.active_until[screen as usize];
+        *until = until.max(now + seconds);
+    }
+
+    pub(super) fn animate_upper(&mut self, now: f64, seconds: f64) {
+        self.revision += 1;
+        self.active_until[0] = self.active_until[0].max(now + seconds);
+    }
+
+    pub(crate) fn seconds(&self, seconds: f64) -> f64 {
+        if self.prefs.reduced_motion { 0.0 } else { seconds }
+    }
+
+    pub(crate) fn sound(&mut self, sound: Sound) {
+        if self.prefs.volume > 0 {
+            let loudness = f32::from(self.prefs.volume) / f32::from(VOLUMES);
+            self.effects.push(Effect::Sound(sound, loudness * loudness));
+        }
+    }
+
+    pub(crate) fn haptic(&mut self, strength: f32) {
+        if self.prefs.haptics {
+            self.effects.push(Effect::Haptic(strength));
+        }
+    }
+
+    pub(crate) fn save(&mut self) {
+        self.effects.push(Effect::SavePrefs);
+    }
+
+    pub fn say(&mut self, text: impl Into<String>, now: f64) {
+        self.toast = Some((text.into(), now + 4.0));
+        self.revision += 1;
+    }
+
+    pub fn resize(&mut self, screen: Screen, width: f32, height: f32) {
+        if self.sizes[screen as usize] != (width, height) && width > 0.0 && height > 0.0 {
+            let old = std::mem::replace(&mut self.sizes[screen as usize], (width, height));
+            if screen == Screen::Lower {
+                // Another picture quality has other pixels for the same places.
+                let (x, y) = (width / old.0, height / old.1);
+                let scale = |r: &mut Rect| *r = Rect::new(r.x * x, r.y * y, r.w * x, r.h * y);
+                self.origins.iter_mut().for_each(|(_, place)| scale(place));
+                scale(&mut self.source);
+                scale(&mut self.last_card.0);
+                scale(&mut self.last_card.1);
+            }
+            self.follow_selection(0.0, true);
+            self.follow_folder(0.0, true);
+            self.revision += 1;
+        }
+    }
+
+    /// The device restarted if `boot` changed. Its clock started over, so time since the game began
+    /// means nothing.
+    pub fn booted(&mut self, boot: i64) {
+        self.sound(Sound::Welcome);
+        self.boot = boot;
+        if let Some(session) = self.prefs.session.as_mut().filter(|s| s.boot != boot) {
+            session.since = None;
+        }
+    }
+
+    /// The device went to sleep or woke up. Sleep doesn't count as playing.
+    pub fn sleep(&mut self, asleep: bool, now: f64) {
+        if self.asleep == asleep {
+            return;
+        }
+        self.asleep = asleep;
+        self.sync_music(now);
+        self.revision += 1;
+        self.saver = None;
+        self.last_input = now;
+        if self.view != View::Playing {
+            return;
+        }
+        if asleep {
+            self.stop_clock(now);
+        } else if let Some(session) = &mut self.prefs.session {
+            session.since = Some(now);
+            self.start_meter();
+            self.save();
+        }
+    }
+
+    /// Android rebuilt the window. A game that ran until then stays in the console.
+    pub fn rebuilt(&mut self, now: f64) {
+        self.away = false;
+        self.forget_tone();
+        self.forget_widgets();
+        self.forget_light();
+        self.forget_steam_question();
+        if self.trophies.state == State::Asking {
+            // The answer went to the old window.
+            self.trophies.state = State::Unknown;
+        }
+        self.wake(now);
+        self.withdraw(now);
+        self.ask_again();
+        if self.view == View::Playing {
+            self.pause(now);
+        }
+    }
+
+    /// Another app covers the upper screen, so the lower one must not go dark by itself.
+    pub fn behind(&mut self) {
+        self.away = true;
+        self.drop_strip();
+        self.music.asked = false;
+        self.sync_music(self.clock);
+    }
+
+    /// Nobody can see Cartigan.
+    pub(crate) fn absent(&self) -> bool {
+        self.away || self.asleep
+    }
+
+    /// Cartigan is in front again without the Home button. A running game closed by itself then.
+    pub fn returned(&mut self, now: f64) {
+        self.away = false;
+        self.wake(now);
+        if self.view == View::Playing && self.begun {
+            self.sound(Sound::Eject);
+            self.haptic(0.6);
+            self.put_away(now);
+        }
+    }
+
+    /// 0 when the Now Playing panel is fully lit, 1 when it is dimmed.
+    pub fn dim(&self, now: f64) -> f32 {
+        if self.view != View::Playing || !self.prefs.dim_while_playing {
+            return 0.0;
+        }
+        if now - self.last_input >= self.dim_after() { 1.0 } else { 0.0 }
+    }
+
+    pub(super) fn dim_after(&self) -> f64 {
+        if self.panel == Panel::Closed { DIM_AFTER } else { DIM_READING }
+    }
+
+    /// Advances whatever runs by itself. Call before drawing.
+    pub fn tick(&mut self, now: f64) {
+        self.clock = now;
+        self.sync_music(now);
+        self.keep_erasing(now);
+        self.keep_nudging(now);
+        self.watch_device(now);
+        if self.scraper.running {
+            // It waited while a game ran.
+            self.pump(now);
+        }
+        if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
+            self.toast = None;
+            self.revision += 1;
+        }
+        if self.saver.is_none() && !self.asleep && self.saver_at().is_some_and(|at| now >= at) {
+            self.saver = Some(now);
+            self.revision += 1;
+        }
+        if self.view != View::Paused {
+            self.hold = None;
+        }
+        if self.hold.is_some_and(|since| now - since >= HOLD) {
+            self.start_eject(now);
+        }
+        if self.eject.is_some_and(|since| now - since >= EJECT) {
+            self.put_away(now);
+        }
+        if let Some(late) = self.pending.as_ref().filter(|p| now >= p.until) {
+            self.launch_failed(late.launch, "The card didn't answer. Check it and try again.", now);
+        }
+        if let View::Ritual { start } = self.view {
+            let t = (now - start) as f32;
+            while let Some((at, sound)) =
+                RITUAL_SOUNDS.get(self.ritual_sound).filter(|(at, _)| t >= *at)
+            {
+                let _ = at;
+                let disc = self.game().is_some_and(|game| die(&game.system).is_disc());
+                self.sound(if disc && *sound == Sound::PowerOn { Sound::DiscSpin } else { *sound });
+                if *sound == Sound::Insert {
+                    self.haptic(1.0);
+                }
+                self.ritual_sound += 1;
+            }
+            if t >= RITUAL_FULL && self.pending.as_ref().is_some_and(|p| !p.due) {
+                self.finish_ritual(now);
+            }
+        }
+    }
+}
