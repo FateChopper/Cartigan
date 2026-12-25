@@ -16,7 +16,7 @@ use crate::{Cancelled, Open, check};
 /// What all gamelists together, and all playlists together, may hold.
 const MAX_GAMELISTS_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PLAYLISTS_BYTES: usize = 8 * 1024 * 1024;
-const MAX_GAMELIST_BYTES: usize = 4 * 1024 * 1024;
+const MAX_GAMELIST_BYTES: usize = 16 * 1024 * 1024;
 const MAX_PLAYLIST_BYTES: usize = 65536;
 /// Pictures and manuals. A game can have seven, so this is enough for 20,000 games.
 const MAX_ART: usize = 140_000;

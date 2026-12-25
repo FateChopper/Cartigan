@@ -65,6 +65,7 @@ public final class Notices extends NotificationListenerService {
 
     @Override public void onListenerConnected() {
         running = this;
+        labels.clear();
         send();
     }
 
@@ -85,8 +86,6 @@ public final class Notices extends NotificationListenerService {
 
     /** A download can change its notification many times a second. */
     private void soon() {
-        // A window that comes later asks for the whole list.
-        if (watcher == null) return;
         if (!main.hasCallbacks(changed)) main.postDelayed(changed, 150);
     }
 
@@ -118,7 +117,7 @@ public final class Notices extends NotificationListenerService {
                 String title = text(extras, Notification.EXTRA_TITLE), text = text(extras, Notification.EXTRA_TEXT);
                 if (title.isEmpty() && text.isEmpty()) continue;
                 list.put(new JSONObject().put("key", each.getKey()).put("package", each.getPackageName())
-                        .put("app", labels.computeIfAbsent(each.getPackageName(), this::label)).put("title", title).put("text", text)
+                        .put("app", label(each.getPackageName())).put("title", title).put("text", text)
                         .put("when", DateFormat.getTimeFormat(this).format(new Date(each.getPostTime())))
                         .put("silent", silent(rankings, each.getKey()))
                         .put("once", (each.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0));
@@ -140,9 +139,13 @@ public final class Notices extends NotificationListenerService {
     }
 
     private String label(String name) {
+        String known = labels.get(name);
+        if (known != null) return known;
         PackageManager packages = getPackageManager();
         try {
-            return packages.getApplicationInfo(name, 0).loadLabel(packages).toString();
+            String label = packages.getApplicationInfo(name, 0).loadLabel(packages).toString();
+            labels.put(name, label);
+            return label;
         } catch (PackageManager.NameNotFoundException hidden) {
             return name;
         }

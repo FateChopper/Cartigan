@@ -167,7 +167,7 @@ fn a_large_library_keeps_all_of_its_art_and_names() {
         "backcovers",
         "manuals",
     ];
-    let about = "What this game is about. ".repeat(120);
+    let about = "What this game is about. ".repeat(240);
     let mut files = Vec::new();
     for system in ["gba", "nds", "psx", "snes"] {
         let mut list = String::from("<gameList>");
