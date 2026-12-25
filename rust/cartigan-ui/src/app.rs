@@ -21,6 +21,7 @@ use crate::art::ArtStore;
 use crate::avatar::Stance;
 use crate::ayn::Strip;
 use crate::cabinet::Cabinet;
+use crate::companion::Companion;
 use crate::finds::{Finds, Scraper};
 use crate::geometry::Rect;
 use crate::kinds::Kind;
@@ -160,6 +161,7 @@ pub struct App {
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
+    pub(crate) companion: Companion,
     pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
     /// What the scan of the folders found. The library has the player's Steam games too.
@@ -350,6 +352,7 @@ impl App {
             scraper: Scraper::default(),
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),
+            companion: Companion::default(),
             steam: Steam::default(),
             widgets: Widgets::default(),
             scanned: Vec::new(),

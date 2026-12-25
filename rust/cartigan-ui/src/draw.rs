@@ -8,6 +8,7 @@ use crate::app::{
 };
 use crate::art::{Image, Source};
 use crate::avatar::TABS;
+use crate::companion;
 use crate::geometry::Rect;
 use crate::guide;
 use crate::home;
@@ -23,7 +24,7 @@ use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, theme};
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
 use crate::{ayn, finds, mixer, notices, tones, typing};
@@ -70,10 +71,21 @@ impl App {
 
     /// The wallpaper. Both screens show the same moment, so the waves line up.
     fn wallpaper(&mut self, painter: &mut Painter, screen: Screen, now: f64) {
+        self.wallpaper_in(painter, screen, self.prefs.theme, now);
+    }
+
+    /// The wallpaper in the colors of any theme.
+    pub(crate) fn wallpaper_in(
+        &mut self,
+        painter: &mut Painter,
+        screen: Screen,
+        theme: ThemeName,
+        now: f64,
+    ) {
         // Where they stand still, they stand like this.
         let time = if self.prefs.waves && !self.prefs.reduced_motion { now } else { 3.2 };
-        let (theme, lower) = (self.prefs.theme, screen == Screen::Lower);
-        let all = self.theme().waves;
+        let lower = screen == Screen::Lower;
+        let all = crate::theme::theme(theme).waves;
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
         if self.prefs.wallpaper == Wallpaper::Waves {
@@ -392,8 +404,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     }
     match app.lower_page() {
         View::Playing if app.panel == Panel::Closed || app.dim(now) >= 1.0 => {
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
-            now_playing(app, p, &t, u, now);
+            companion::draw(app, p, now);
         }
         _ if app.panel != Panel::Closed && menu.is_none() => {
             quiet_floor(app, p, &t, now);
@@ -988,35 +999,21 @@ fn letter(button: Button) -> Option<&'static str> {
 }
 
 fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
-    let (w, h) = p.size;
-    let paused = app.view == View::Paused;
-    // The panel is black during a game and has the theme's color while it is paused.
-    let (ink, muted) = if paused { (t.ink, t.muted) } else { (NIGHT_INK, NIGHT_MUTED) };
-    let accent = if paused { t.accent.mix(t.ink, 0.2) } else { t.accent.mix(NIGHT_INK, 0.2) };
+    let (w, _) = p.size;
+    let (ink, muted) = (t.ink, t.muted);
+    let accent = t.accent.mix(t.ink, 0.2);
     let seconds = app.session_seconds(now) as u64;
-    if app.dim(now) >= 1.0 {
-        if app.prefs.black_when_dim {
-            return;
-        }
-        // Only a faint clock, moved every minute so it can't burn in.
-        let step = (seconds / 60 % 9) as f32;
-        let x = w * (0.3 + 0.05 * step);
-        let y = h * (0.35 + 0.04 * (step * 4.0 % 9.0));
-        p.text(44.0 * u, x, y, Center, Color::WHITE.alpha(0.22), &app.status.clock);
-        return;
-    }
     let Some(index) = app.session_game() else { return };
     // The game itself stands on a shelf, and turns a little while it waits.
     let stand = 316.0 * u;
     let tall = 15.0 * u;
-    let night = theme(ThemeName::Amoled);
-    home::plank(p, (if paused { t } else { &night }, u), 0.0, (stand, tall), None);
+    home::plank(p, (t, u), 0.0, (stand, tall), None);
     let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
     let middle = art.center().0;
-    let shade = Color::BLACK.alpha(if paused { 0.34 } else { 0.7 });
+    let shade = Color::BLACK.alpha(0.34);
     let under = Rect::new(middle - 86.0 * u, stand - 5.0 * u, 172.0 * u, 9.0 * u);
     p.soft(under, 4.5 * u, 9.0 * u, shade);
-    let calm = !paused || app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
+    let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let turn = if calm { 0.0 } else { stage::swing(now, 6.4) - 0.5 };
     let turn = [-3.0, -14.0 + 26.0 * turn, 0.0];
     let size = 0.86 * art.h;
@@ -1044,14 +1041,12 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let line = Rect::new(x, 262.0 * u, room, 28.0 * u);
     p.quiet_fit(18.0 * u, line, Left, muted, &total);
     p.text(22.0 * u, w - 24.0 * u, 366.0 * u, Right, muted, &app.status.clock);
-    if paused {
-        let state = if app.fresh() { "Starts from the beginning" } else { "Paused" };
-        let wide = p.fonts.width((19.0 * u).round(), state) + 30.0 * u;
-        let chip = Rect::new(24.0 * u, 344.0 * u, wide, 32.0 * u);
-        p.fill(chip, chip.h / 2.0, t.accent);
-        p.text_fit(19.0 * u, chip, Center, t.on_accent, state);
-    }
-    let main = if paused { PlayTool::Resume } else { PlayTool::Eject };
+    let state = if app.fresh() { "Starts from the beginning" } else { "Paused" };
+    let wide = p.fonts.width((19.0 * u).round(), state) + 30.0 * u;
+    let chip = Rect::new(24.0 * u, 344.0 * u, wide, 32.0 * u);
+    p.fill(chip, chip.h / 2.0, t.accent);
+    p.text_fit(19.0 * u, chip, Center, t.on_accent, state);
+    let main = PlayTool::Resume;
     for (index, tool) in app.play_tools().iter().enumerate() {
         let (icon, label) = match tool {
             PlayTool::Resume if app.fresh() => (&data::LINE_PLAY, "Start"),
@@ -1060,10 +1055,7 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             PlayTool::Notes => (&data::LINE_NOTE, "Notes"),
             PlayTool::Browse => (&data::LINE_FOLDER, "Browse"),
             PlayTool::Swap => (&data::LINE_RECENT, "Swap"),
-            PlayTool::Volume => (&data::LINE_SPEAKER, "Volume"),
-            PlayTool::Beside => (&data::LINE_CHAT, "App"),
-            PlayTool::Dim => (&data::LINE_MOON, "Dim"),
-            PlayTool::Eject => (&data::LINE_EJECT, "Eject"),
+            _ => (&data::LINE_EJECT, "Eject"),
         };
         button(
             p,
@@ -1075,7 +1067,7 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             app.play_selected == index,
             *tool == main,
         );
-        let key = tool.key().filter(|_| paused);
+        let key = tool.key();
         if let Some(letter) = key.and_then(letter) {
             // The button that does it, on the corner.
             let spot = layout::play_tool(app, index);

@@ -63,9 +63,16 @@ impl App {
                     self.drag = None;
                     return;
                 }
+                if screen == Screen::Lower && self.end_party() {
+                    self.drag = None;
+                    return;
+                }
                 let action = layout::hit(self, screen, x, y, now);
                 if screen == Screen::Lower {
                     self.left_dock = self.dock.take();
+                    if self.accompanies() && action.is_none() {
+                        self.touch_company(x, y, now);
+                    }
                 } else if action.is_none() && self.turns() {
                     self.spin.hold(now);
                 }
@@ -221,6 +228,9 @@ impl App {
             _ if on_lower => return,
             _ => {}
         }
+        if on_lower && self.accompanies() {
+            return self.drag_company((dx, dy), now);
+        }
         if self.view == View::Inspect || !on_lower && self.turns() {
             let size = self.size(screen);
             self.spin.drag([dx / size.1 * 4.0, dy / size.1 * 3.0], now);
@@ -333,6 +343,7 @@ impl App {
     /// The large piece rolls on. In someone's hand it stays the way it was turned, and on the shelf
     /// its front comes back.
     fn let_go_of_piece(&mut self, now: f64) {
+        self.companion.spin.release(true, now);
         self.spin.release(self.view != View::Inspect, now);
         self.animate_upper(now, 3.0);
     }

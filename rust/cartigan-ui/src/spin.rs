@@ -60,6 +60,12 @@ impl Spin {
         })
     }
 
+    /// Whether it still rolls out after a finger let go, or a finger is on it.
+    pub fn is_moving(&self, now: f64) -> bool {
+        let far = self.turned(now);
+        self.held.is_some() || (0..2).any(|i| (far[i] - self.goal[i]).abs() > 0.004)
+    }
+
     pub fn hold(&mut self, now: f64) {
         self.at = self.turned(now);
         self.speed = [0.0; 2];

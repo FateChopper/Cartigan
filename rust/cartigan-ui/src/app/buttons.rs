@@ -439,6 +439,7 @@ impl App {
                 }
             }
             Action::Play(tool) => self.use_play_tool(tool, now),
+            Action::Card => self.turn_card(now),
             Action::Setup(index) => {
                 let effect =
                     if index == 0 { Effect::PickRomFolder } else { Effect::PickEsDeFolder };

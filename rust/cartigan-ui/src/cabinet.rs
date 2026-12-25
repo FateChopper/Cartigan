@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
-use crate::app::{Any, App, Button, Effect, Menu, Panel};
+use crate::app::{Any, App, Button, Effect, Menu, Panel, View};
 use crate::art::{Image, Source};
 use crate::audio::Sound;
 use crate::diary;
@@ -15,7 +15,7 @@ use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
-use crate::theme::Color;
+use crate::theme::{Color, Theme};
 use crate::trophies::{Badge, Progress, State, page_of};
 use crate::tween::ease_out;
 
@@ -34,13 +34,15 @@ const LANES: usize = 6;
 const PIXELS: (u32, u32) = (128, 128);
 /// Where the badges on the shelf stand.
 const STAND: f32 = 113.0;
-const GOLD: Color = Color([1.0, 0.72, 0.16, 1.0]);
+pub(crate) const GOLD: Color = Color([1.0, 0.72, 0.16, 1.0]);
 
 #[derive(Debug, Default)]
 pub struct Cabinet {
     /// The game whose badges are open.
     pub(crate) game: Option<u32>,
     state: State,
+    /// The game that was asked about last.
+    asked: u32,
     round: u32,
     badges: BTreeMap<u32, Vec<Badge>>,
     /// The first line that shows.
@@ -172,8 +174,9 @@ impl App {
         self.animate(now, 0.9);
     }
 
-    fn ask_badges(&mut self, game: u32) {
+    pub(crate) fn ask_badges(&mut self, game: u32) {
         let Some(account) = &self.account else { return };
+        self.cabinet.asked = game;
         self.cabinet.round += 1;
         self.cabinet.state = State::Asking;
         let url = account.page_url(game);
@@ -181,10 +184,10 @@ impl App {
     }
 
     pub(crate) fn badges_answered(&mut self, round: u32, status: u16, body: &str, now: f64) {
-        let Some(game) = self.cabinet.game.filter(|_| round == self.cabinet.round) else { return };
-        if self.cabinet.state != State::Asking {
+        if round != self.cabinet.round || self.cabinet.state != State::Asking {
             return;
         }
+        let game = self.cabinet.asked;
         match page_of(game, status, body) {
             Ok(badges) => {
                 self.cabinet.state = State::Ready;
@@ -196,6 +199,7 @@ impl App {
                     }
                     self.want_badges(now);
                 }
+                self.company_badges(game, now);
             }
             Err(why) => self.cabinet.state = State::Failed(why),
         }
@@ -204,6 +208,7 @@ impl App {
 
     /// More of the first page is known.
     pub(crate) fn trophies_came(&mut self, now: f64) {
+        self.company_known(now);
         if self.panel != Panel::Trophies || self.cabinet.game.is_some() {
             return;
         }
@@ -228,6 +233,10 @@ impl App {
             wanted.extend(latest.filter_map(|badge| badge.picture.clone()));
             wanted.extend(self.trophies.games.iter().filter_map(|game| game.icon.clone()));
         }
+        self.want_pictures(wanted, now);
+    }
+
+    pub(crate) fn want_pictures(&mut self, wanted: Vec<String>, now: f64) {
         let cabinet = &self.cabinet;
         let new = |picture: &String| {
             !cabinet.there.contains(picture) && !cabinet.flying.values().any(|one| one == picture)
@@ -237,7 +246,8 @@ impl App {
     }
 
     fn fetch_badges(&mut self, now: f64) {
-        while self.cabinet.flying.len() < LANES && self.panel == Panel::Trophies {
+        let seen = self.panel == Panel::Trophies || self.view == View::Playing;
+        while self.cabinet.flying.len() < LANES && seen {
             let Some(picture) = self.cabinet.waiting.pop_front() else { break };
             if self.cabinet.flying.values().any(|one| *one == picture) {
                 continue;
@@ -375,6 +385,16 @@ impl App {
     }
 }
 
+impl App {
+    pub(crate) fn is_asking_badges(&self) -> bool {
+        self.cabinet.state == State::Asking
+    }
+
+    pub(crate) fn badges_of(&self, game: u32) -> &[Badge] {
+        self.cabinet.badges.get(&game).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// A badge or an icon, or an empty place until the picture is there.
 fn badge(
     app: &mut App,
@@ -384,7 +404,19 @@ fn badge(
     rect: Rect,
     much: f32,
 ) {
-    let (t, round) = (desk.t, rect.w * 0.17);
+    self::picture(app, p, desk.t, picture, rect, much);
+}
+
+/// The same for a page that isn't a room.
+pub(crate) fn picture(
+    app: &mut App,
+    p: &mut Painter,
+    t: &Theme,
+    picture: Option<&str>,
+    rect: Rect,
+    much: f32,
+) {
+    let round = rect.w * 0.17;
     let image = picture.and_then(|picture| app.badge_image(picture));
     match (picture, image) {
         (Some(picture), Some(image)) => {
@@ -392,8 +424,10 @@ fn badge(
         }
         _ => {
             p.fill(rect, round, t.panel.mix(t.edge, 0.5).alpha(0.9 * much));
-            let sign = rect.w / desk.c * 0.46;
-            desk.icon(p, rect, &data::LINE_TROPHY, sign, t.muted.alpha(0.6 * much));
+            let half = 0.23 * rect.w;
+            let (x, y) = rect.center();
+            let sign = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+            p.icon(&data::LINE_TROPHY, sign, t.muted.alpha(0.6 * much));
         }
     }
 }

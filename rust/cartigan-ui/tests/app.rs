@@ -514,13 +514,76 @@ fn a_still_screen_asks_for_no_frames() {
         app.draw(screen, &mut painter, now);
         assert_eq!(app.next_frame(screen, now), None);
     }
-    // The clock on the Now Playing panel moves once a second, and once a minute when dimmed.
+    // A running game keeps the panel moving, but only as fast as it needs.
     app.prefs.ritual = Ritual::Off;
     press(&mut app, Button::A, now);
     assert_eq!(launches(&mut app, now).len(), 1);
     let wait = |app: &App, now: f64| app.next_frame(Screen::Lower, now).unwrap() - now;
-    assert!(wait(&app, now + 2.0) > 0.4);
-    assert!(wait(&app, now + 30.0) > 20.0);
+    let clock = wait(&app, now + 5.0);
+    assert!(clock > 0.0 && clock <= 1.0, "nothing but the clock moves: {clock}");
+    app.prefs.motion = Motion::Sway;
+    assert!((wait(&app, now + 5.0) - 1.0 / 60.0).abs() < 1e-6);
+    assert!((wait(&app, now + 60.0) - 1.0 / 30.0).abs() < 1e-6, "calmer in the dark");
+    app.prefs.black_when_dim = true;
+    assert!(app.next_frame(Screen::Lower, now + 60.0).is_none(), "black costs nothing");
+}
+
+#[test]
+fn the_panel_of_a_running_game_follows_fingers_and_celebrates_a_new_badge() {
+    let mut app = playing(Prefs::default());
+    let mut painter = Painter::new(Fonts::new(None));
+    let mut look = |app: &mut App, now: f64| {
+        app.tick(now);
+        app.draw(Screen::Lower, &mut painter, now);
+        (painter.sprites.len(), painter.bodies.len() + painter.quads.len())
+    };
+    let (_, pieces) = look(&mut app, 12.0);
+    assert!(pieces > 0, "the game floats there");
+    // Every bubble has something to do, and a tap beside them only makes rings.
+    app.take_effects();
+    tap(&mut app, 900.0, 300.0, 13.0);
+    assert_eq!((app.panel(), app.view()), (Panel::Closed, View::Playing));
+    tap(&mut app, 106.0, 980.0, 14.0);
+    assert_eq!(app.panel(), Panel::Mixer);
+    press(&mut app, Button::B, 15.0);
+    // A finger on the game turns it, and it rolls on at the full rate.
+    app.touch(Screen::Lower, Touch::Down, 290.0, 360.0, 20.0);
+    app.touch(Screen::Lower, Touch::Move, 500.0, 360.0, 20.1);
+    app.touch(Screen::Lower, Touch::Up, 500.0, 360.0, 20.12);
+    assert_eq!(app.next_frame(Screen::Lower, 20.2), Some(20.2));
+
+    // Without an account nothing is asked.
+    assert!(asked(&mut app).is_empty());
+    app.account = Some(Account { user: "moss".into(), key: "key".into() });
+    app.tick(400.0);
+    let name = app.game_name().to_owned();
+    let list = format!(r#"[{{"GameID":7,"Title":"{name}","NumPossibleAchievements":2}}]"#);
+    let question = asked(&mut app);
+    app.answered(question[0].0, question[0].1, 200, r#"{"User":"moss"}"#, 400.1);
+    let question = asked(&mut app);
+    app.answered(question[0].0, question[0].1, 200, &list, 400.2);
+    let page = |day: &str| {
+        format!(
+            r#"{{"ID":7,"Achievements":{{"1":{{"Title":"First","BadgeName":"11"{day}}},
+                "2":{{"Title":"Second","BadgeName":"12"}}}}}}"#
+        )
+    };
+    let question = asked(&mut app);
+    let badges = question.iter().find(|question| question.2.contains("g=7&")).unwrap();
+    app.answered(badges.0, badges.1, 200, &page(""), 400.5);
+    let calm = look(&mut app, 401.0).0;
+    app.tick(500.0);
+    let question = asked(&mut app);
+    let badges = question.iter().find(|question| question.2.contains("g=7&")).unwrap();
+    assert_eq!(app.dim(500.0), 1.0);
+    app.answered(badges.0, badges.1, 200, &page(r#","DateEarned":"2026-12-25 10:00:00""#), 500.2);
+    assert_eq!(app.dim(500.3), 0.0, "the panel lights up for it");
+    assert!(look(&mut app, 501.0).0 > calm + 30);
+    // The first tap only ends the celebration.
+    tap(&mut app, 1100.0, 980.0, 502.0);
+    assert_eq!(app.view(), View::Playing);
+    tap(&mut app, 1100.0, 980.0, 503.0);
+    assert_ne!(app.view(), View::Playing);
 }
 
 #[test]
@@ -542,11 +605,11 @@ fn touch_acts_on_release_and_not_after_a_drag() {
 #[test]
 fn the_first_touch_only_wakes_a_dimmed_panel() {
     let mut app = playing(Prefs::default());
-    assert_eq!(app.dim(30.0), 1.0);
-    app.touch(Screen::Lower, Touch::Down, 1100.0, 980.0, 30.0);
-    app.touch(Screen::Lower, Touch::Up, 1100.0, 980.0, 30.1);
+    assert_eq!(app.dim(60.0), 1.0);
+    app.touch(Screen::Lower, Touch::Down, 1100.0, 980.0, 60.0);
+    app.touch(Screen::Lower, Touch::Up, 1100.0, 980.0, 60.1);
     assert_eq!(app.view(), View::Playing);
-    assert_eq!(app.dim(30.2), 0.0);
+    assert_eq!(app.dim(60.2), 0.0);
 }
 
 #[test]
@@ -871,7 +934,7 @@ fn a_note_written_during_a_game_stays_with_that_game() {
     let mut app = playing(Prefs::default());
     // The lower screen is touched, because the game has the controller. Six buttons in a row,
     // with Notes in the third place.
-    tap(&mut app, 520.0, 980.0, 11.0);
+    tap(&mut app, 436.0, 980.0, 11.0);
     assert_eq!(app.panel(), Panel::Notes { writing: true });
     write(&mut app, "the key is under the boat. ask mira", 12.0);
     assert_eq!(app.prefs.notes["id-0"], "The key is under the boat. Ask mira");
@@ -894,7 +957,7 @@ fn a_note_written_during_a_game_stays_with_that_game() {
 fn a_manual_opens_below_a_running_game_on_the_page_it_was_left_on() {
     let mut app = playing(Prefs::default());
     let open = |app: &mut App, now: f64| {
-        tap(app, 372.0, 980.0, now);
+        tap(app, 271.0, 980.0, now);
         assert!(app.take_effects().iter().any(|e| matches!(e, Effect::OpenManual(_))));
         app.manual_opened(9, now);
     };
@@ -3044,7 +3107,7 @@ fn an_app_opens_below_the_game_and_the_button_brings_the_clock_back() {
     let mut app = playing(Prefs::default());
     app.set_apps(["discord", "guide"].iter().map(app_entry).collect(), 10.5);
     // The fourth of six keys.
-    tap(&mut app, 720.0, 980.0, 11.0);
+    tap(&mut app, 601.0, 980.0, 11.0);
     assert_eq!(app.panel(), Panel::Menu(Menu::Beside));
     press(&mut app, Button::A, 12.0);
     let opened = app.take_effects().into_iter().find_map(|effect| match effect {

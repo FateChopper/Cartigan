@@ -4,6 +4,7 @@ use crate::app::{
     App, Button, Dock, LibraryState, Menu, Panel, PlayTool, SETTINGS, Screen, Tab, View,
 };
 use crate::ayn::Grip;
+use crate::companion;
 use crate::geometry::Rect;
 use crate::prefs::{Arrange, Face};
 pub use crate::rooms::seek_bar;
@@ -28,6 +29,8 @@ pub enum Action {
     Menu(usize),
     Tool(usize),
     Play(PlayTool),
+    /// What is told about the game that runs.
+    Card,
     Setup(usize),
     Key(char),
     /// A suggested word.
@@ -516,7 +519,10 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
     }
     match app.view() {
         View::Ritual { .. } => Some(Action::Skip),
-        View::Playing | View::Paused => find(app.play_tools().len(), &|i| play_tool(app, i))
+        View::Playing => find(app.play_tools().len(), &|i| companion::tool(app, i))
+            .map(|i| Action::Play(app.play_tools()[i]))
+            .or_else(|| companion::card_place(app).contains(x, y).then_some(Action::Card)),
+        View::Paused => find(app.play_tools().len(), &|i| play_tool(app, i))
             .map(|i| Action::Play(app.play_tools()[i])),
         View::Inspect => {
             if leave(app).contains(x, y) {

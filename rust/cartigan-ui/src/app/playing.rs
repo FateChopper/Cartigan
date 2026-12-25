@@ -184,7 +184,8 @@ impl App {
         self.play_selected = 0;
         self.last_input = now;
         self.hold = None;
-        self.animate(now, 0.3);
+        self.begin_company(now);
+        self.animate(now, 1.4);
     }
 
     /// The game that is in the console.

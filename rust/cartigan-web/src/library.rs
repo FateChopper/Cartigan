@@ -1,5 +1,7 @@
 //! A made-up library. None of these games exist.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use cartigan_core::game::Game;
 use cartigan_ui::art::Image;
 use serde_json::json;
@@ -147,13 +149,15 @@ pub fn steam_answer(part: usize) -> String {
 /// What RetroAchievements could say about a made-up player called "a".
 /// Games with badges: name, system, how many are unlocked, in hardcore, and how many there are.
 const WITH_BADGES: [(&str, &str, u32, u32, u32); 6] = [
-    ("Paper Kingdom", "SNES/Super Famicom", 31, 24, 54),
-    ("Comet Rally", "Nintendo 64", 37, 0, 40),
+    ("Harbor Rally", "SNES/Super Famicom", 31, 24, 54),
+    ("Cinder Brigade", "GameCube", 37, 0, 40),
     ("Harbor of Glass", "Game Boy Advance", 28, 28, 28),
-    ("Moss and Lantern", "Nintendo DS", 12, 3, 61),
+    ("Cinder Drift", "Atari Lynx", 12, 3, 61),
     ("Signal Peak", "PlayStation", 4, 4, 33),
     ("Tin Orchard", "Mega Drive", 0, 0, 25),
 ];
+/// How often badges were asked for.
+static ASKED: AtomicU32 = AtomicU32::new(0);
 const FEATS: [(&str, &str); 14] = [
     ("First Light", "Reach the lighthouse before the first night ends."),
     ("No Lantern Needed", "Cross the marsh in the dark."),
@@ -195,6 +199,8 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
             let number = url.split("g=").nth(1).and_then(|rest| rest.split('&').next());
             let id = number.and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
             let (title, _, got, hard, of) = WITH_BADGES[(id - 1) % WITH_BADGES.len()];
+            // One more is unlocked each time, so that a game that runs has something to celebrate.
+            let got = (got + ASKED.fetch_add(1, Ordering::Relaxed)).min(of);
             let badges = (0..of).map(|at| {
                 let mut badge = json!({
                     "Title": feat(at as usize).0, "Description": feat(at as usize).1,
@@ -202,7 +208,8 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
                     "Points": ([5, 10, 25, 3, 50][at as usize % 5]), "NumAwarded": 900 - 16 * at,
                 });
                 if at < got {
-                    badge["DateEarned"] = json!(format!("2026-11-{:02} 20:00:00", 1 + at % 28));
+                    badge["DateEarned"] =
+                        json!(format!("2026-11-{:02} 20:00:00", 1 + at * 28 / of));
                 }
                 if at < hard {
                     badge["DateEarnedHardcore"] = badge["DateEarned"].clone();

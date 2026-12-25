@@ -10,7 +10,7 @@ use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
 
 /// Seconds without input before the Now Playing panel dims.
-const DIM_AFTER: f64 = 8.0;
+const DIM_AFTER: f64 = 45.0;
 /// The same while a page is open on it, because reading takes longer.
 const DIM_READING: f64 = 120.0;
 /// Seconds that the screen saver shows each game.
@@ -49,6 +49,9 @@ impl App {
         }
         for (_, until) in self.toast.iter().chain(&self.swap) {
             at(*until);
+        }
+        if let Some(time) = self.company_wake(now) {
+            return Some(time);
         }
         if self.view == View::Playing {
             let played = self.session_seconds(now);
@@ -284,7 +287,7 @@ impl App {
         if now - self.last_input >= self.dim_after() { 1.0 } else { 0.0 }
     }
 
-    pub(super) fn dim_after(&self) -> f64 {
+    pub(crate) fn dim_after(&self) -> f64 {
         if self.panel == Panel::Closed { DIM_AFTER } else { DIM_READING }
     }
 
@@ -295,6 +298,7 @@ impl App {
         self.keep_erasing(now);
         self.keep_nudging(now);
         self.watch_device(now);
+        self.keep_company(now);
         if self.scraper.running {
             // It waited while a game ran.
             self.pump(now);

@@ -173,7 +173,7 @@ impl App {
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
-            Row::Dim => words(&["Dims to a clock", "Turns black", "Stays on"]),
+            Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
             Row::Waves
             | Row::Wear
             | Row::ShowRate

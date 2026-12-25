@@ -10,6 +10,7 @@ pub mod avatar;
 pub mod ayn;
 mod beside;
 mod cabinet;
+mod companion;
 mod diary;
 mod draw;
 pub mod finds;

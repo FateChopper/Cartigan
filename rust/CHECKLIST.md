@@ -25,10 +25,10 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Browser | Open | Opens your own browser from the bar |
 | Theme changes | Part | Light, dark and black. No imports |
 | Widgets | Built | A page on the lower screen for widgets of other apps, by touch. Android asks once before it lets Cartigan show them. An app that opens from one gets the lower screen |
-| In-game companion | Built | Now Playing with time, volume, notes, the manual, dim and eject |
+| In-game companion | Built | The game floats in light of its own colors, with a rolling clock, cards about it, achievements as they unlock, sound, notes, the manual, dim and eject |
 | Slow rotation | Built | Swings, turns all the way around, or stands still |
 | Touch companion pages | Built | Notes and the manual open over Now Playing. The first touch only wakes a dark screen |
-| OLED behavior | Built | Stays on, dims to a faint clock that moves, or turns fully black |
+| OLED behavior | Built | Stays on, settles into the dark and drifts, or turns fully black |
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |

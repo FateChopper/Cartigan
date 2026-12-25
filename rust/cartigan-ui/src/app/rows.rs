@@ -283,7 +283,7 @@ impl App {
                 "Lower screen while playing",
                 match (self.prefs.dim_while_playing, self.prefs.black_when_dim) {
                     (false, _) => "Stays on".into(),
-                    (true, false) => "Dims to a clock".into(),
+                    (true, false) => "Settles into the dark".into(),
                     (true, true) => "Turns black".into(),
                 },
             ),
