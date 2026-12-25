@@ -157,6 +157,7 @@ impl App {
             Row::Guide => return self.open_guide(now),
             Row::MusicRoom => return self.open_room(Panel::Music, Spot::Power, now),
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.use_fit(row, now),
+            Row::DspUse | Row::DspOpen | Row::DspSite => return self.use_dsp(row, now),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.use_widget(row, now),
             Row::Beside(index) => return self.use_beside(*index, now),
             Row::SteamLibrary

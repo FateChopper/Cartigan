@@ -37,7 +37,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Volume rocker | Built | One volume for both screens. An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
-| DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. No room effects yet. Apps that go around Android's mixer are not changed |
+| DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. JamesDSP can take over as its own app, for reverb and more. It adds some lag, and its setup needs Shizuku or a computer once. Apps that go around Android's mixer are not changed |
 | Sleep and lighting | Part | One brightness for both screens in every app, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from the Thor |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |

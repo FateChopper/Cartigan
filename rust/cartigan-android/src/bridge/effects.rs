@@ -45,6 +45,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     Any::Browser => "browser",
                     Any::Achievements => "achievements",
                     Any::AutoEq => "autoeq",
+                    Any::JamesDsp => "jamesdsp",
                     Any::SteamKey => "steam",
                     Any::TrophyKey => "trophykey",
                     Any::GridKey => "gridkey",
