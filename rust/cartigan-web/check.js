@@ -59,7 +59,7 @@ const scenes = {
   paused: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
   resumed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
   closed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Home\|/ },
-  passport: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Right', 1], state: /^Home\|/, log: /SavePrefs/ },
+  passport: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   music: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 1/ },
   account: { query: 'games=12', steps: [1, 'Down', 'Down', 'Down', 'Right', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
   studio: { steps: [1, 'X', 0.5, 'Down', 'A', 1, 'Right', 'Right', 'A', 1], state: /^Home\|/ },

@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::avatar::{self, Look};
 use crate::music::TRACKS;
-use crate::profile::{MAX_NICKNAME, TRAITS};
+use crate::profile::MAX_NICKNAME;
 use crate::theme::ThemeName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -176,9 +177,9 @@ pub struct Prefs {
     pub arrange: Arrange,
     /// Empty until the player chooses one.
     pub nickname: String,
-    /// The look of the avatar, by place in each of [`crate::profile::TRAITS`].
-    #[serde(deserialize_with = "lenient")]
-    pub portrait: [u8; 6],
+    /// The player's character.
+    #[serde(deserialize_with = "look")]
+    pub look: Look,
     /// The main track, or `None` for the one that goes with the theme.
     pub track: Option<usize>,
     /// Loudness of the music in percent.
@@ -189,6 +190,17 @@ pub struct Prefs {
     pub players: BTreeMap<String, String>,
     /// The game in the console.
     pub session: Option<Session>,
+}
+
+/// Every part that makes sense stays, and the others start over.
+fn look<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Look, D::Error> {
+    let saved = serde_json::Value::deserialize(from)?;
+    let parts = saved
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|part| part.as_u64().map_or(u8::MAX, |v| v.min(255) as u8));
+    Ok(avatar::sane(&parts.collect::<Vec<_>>()))
 }
 
 impl Default for Prefs {
@@ -223,7 +235,7 @@ impl Default for Prefs {
             folder_views: BTreeMap::new(),
             arrange: Arrange::default(),
             nickname: String::new(),
-            portrait: [0; 6],
+            look: avatar::START,
             track: None,
             music_volume: 65,
             music_stars: BTreeSet::new(),
@@ -242,9 +254,6 @@ impl Prefs {
         prefs.recent.truncate(30);
         prefs.volume = prefs.volume.min(VOLUMES);
         prefs.music_volume = prefs.music_volume.min(100);
-        for (choice, (_, options)) in prefs.portrait.iter_mut().zip(TRAITS) {
-            *choice = (*choice).min(options.len() as u8 - 1);
-        }
         prefs.nickname = prefs.nickname.chars().take(MAX_NICKNAME).collect();
         let known = |track: &usize| *track < TRACKS.len();
         prefs.track = prefs.track.filter(known);

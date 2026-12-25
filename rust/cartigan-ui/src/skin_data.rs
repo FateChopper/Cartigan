@@ -14,18 +14,6 @@ pub const PAGES: [&[u8]; 6] = [
 /// Pages before this one belong to both screens, the others to the upper one.
 pub const UPPER: usize = 1;
 
-pub const MEDAL_BEZEL: Skin = Skin {
-    picture: Picture { page: 1, uv: [882.0, 2.0, 1716.0, 851.0], mask: 0.0 },
-    at: [-28.5, -28.0, 278.0, 283.0],
-};
-pub const MEDAL_GLASS: Skin = Skin {
-    picture: Picture { page: 3, uv: [1114.0, 1390.0, 1681.0, 1957.0], mask: 0.0 },
-    at: [-0.8125, -0.3125, 189.0, 189.0],
-};
-pub const MEDAL_PIN: Skin = Skin {
-    picture: Picture { page: 1, uv: [1663.0, 1801.0, 1852.0, 1993.0], mask: 0.0 },
-    at: [-8.6406, -4.9844, 63.0, 64.0],
-};
 pub const STAR_SUN: Skin = Skin {
     picture: Picture { page: 4, uv: [1092.0, 1621.0, 1200.0, 1735.0], mask: 0.0 },
     at: [-3.4688, -3.8438, 36.0, 38.0],
@@ -46,74 +34,6 @@ pub const PASS: Skin = Skin {
     picture: Picture { page: 0, uv: [2.0, 2.0, 473.0, 833.0], mask: 0.0 },
     at: [-6.3594, -4.1406, 157.0, 277.0],
 };
-pub const PASS_FACE: Skin = Skin {
-    picture: Picture { page: 0, uv: [680.0, 837.0, 1073.0, 1230.0], mask: 0.0 },
-    at: [-14.5938, -8.5469, 131.0, 131.0],
-};
-pub const FACE_HAIR0: Skin = Skin {
-    picture: Picture { page: 0, uv: [316.0, 1953.0, 633.0, 2146.0], mask: 0.0 },
-    at: [20.5, 12.75, 79.25, 48.25],
-};
-pub const FACE_HAIR1: Skin = Skin {
-    picture: Picture { page: 0, uv: [1007.0, 1953.0, 1311.0, 2137.0], mask: 0.0 },
-    at: [21.5, 14.0, 76.0, 46.0],
-};
-pub const FACE_HAIR2: Skin = Skin {
-    picture: Picture { page: 0, uv: [637.0, 1953.0, 1003.0, 2138.0], mask: 0.0 },
-    at: [14.0, 10.25, 91.5, 46.25],
-};
-pub const FACE_HAIR3: Skin = Skin {
-    picture: Picture { page: 0, uv: [1315.0, 1953.0, 1616.0, 2125.0], mask: 0.0 },
-    at: [22.25, 15.0, 75.25, 43.0],
-};
-pub const FACE_HAIR4: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1953.0, 312.0, 2149.0], mask: 0.0 },
-    at: [21.25, 13.0, 77.5, 49.0],
-};
-pub const FACE_MOOD0: Skin = Skin {
-    picture: Picture { page: 0, uv: [158.0, 2767.0, 298.0, 2863.0], mask: 0.0 },
-    at: [42.5, 60.5, 35.0, 24.0],
-};
-pub const FACE_MOOD1: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2767.0, 154.0, 2863.0], mask: 0.0 },
-    at: [42.5, 60.5, 38.0, 24.0],
-};
-pub const FACE_MOOD2: Skin = Skin {
-    picture: Picture { page: 0, uv: [788.0, 2619.0, 968.0, 2731.0], mask: 0.0 },
-    at: [37.5, 59.5, 45.0, 28.0],
-};
-pub const FACE_MOOD3: Skin = Skin {
-    picture: Picture { page: 0, uv: [513.0, 2767.0, 693.0, 2855.0], mask: 0.0 },
-    at: [37.5, 62.5, 45.0, 22.0],
-};
-pub const FACE_EXTRA0: Skin = Skin {
-    picture: Picture { page: 0, uv: [550.0, 1661.0, 954.0, 1947.0], mask: 0.0 },
-    at: [9.5, 11.0, 101.0, 71.5],
-};
-pub const FACE_EXTRA1: Skin = Skin {
-    picture: Picture { page: 0, uv: [972.0, 2619.0, 1208.0, 2727.0], mask: 0.0 },
-    at: [30.5, 51.5, 59.0, 27.0],
-};
-pub const FACE_EXTRA2: Skin = Skin {
-    picture: Picture { page: 0, uv: [662.0, 2619.0, 784.0, 2737.0], mask: 0.0 },
-    at: [71.75, 24.75, 30.5, 29.5],
-};
-pub const FACE_EXTRA3: Skin = Skin {
-    picture: Picture { page: 0, uv: [14.0, 3043.0, 246.0, 3067.0], mask: 0.0 },
-    at: [31.0, 73.0, 58.0, 6.0],
-};
-pub const FACE_BASE: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 837.0, 450.0, 1317.0], mask: 0.0 },
-    at: [0.0, 0.0, 112.0, 120.0],
-};
-pub const FACE_SKIN: Skin = Skin {
-    picture: Picture { page: 0, uv: [1362.0, 1321.0, 1722.0, 1637.0], mask: 0.0 },
-    at: [15.0, 19.0, 90.0, 79.0],
-};
-pub const FACE_BUNS: Skin = Skin {
-    picture: Picture { page: 0, uv: [298.0, 2619.0, 658.0, 2747.0], mask: 0.0 },
-    at: [15.0, 9.0, 90.0, 32.0],
-};
 pub const SLEEVE0: Skin = Skin {
     picture: Picture { page: 2, uv: [594.0, 1432.0, 1197.0, 2035.0], mask: 0.0 },
     at: [0.0, 0.0, 201.0, 201.0],
@@ -127,7 +47,7 @@ pub const RECORD_LABEL0: Skin = Skin {
     at: [-3.0781, -3.25, 84.0, 84.0],
 };
 pub const SLEEVE_SMALL0: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1321.0, 380.0, 1657.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [228.0, 837.0, 606.0, 1173.0], mask: 0.0 },
     at: [-0.0625, -6.0938, 126.0, 112.0],
 };
 pub const SLEEVE1: Skin = Skin {
@@ -143,7 +63,7 @@ pub const RECORD_LABEL1: Skin = Skin {
     at: [-3.0781, -3.25, 84.0, 84.0],
 };
 pub const SLEEVE_SMALL1: Skin = Skin {
-    picture: Picture { page: 0, uv: [384.0, 1321.0, 762.0, 1657.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [610.0, 837.0, 988.0, 1173.0], mask: 0.0 },
     at: [-0.0625, -6.0938, 126.0, 112.0],
 };
 pub const SLEEVE2: Skin = Skin {
@@ -159,7 +79,7 @@ pub const RECORD_LABEL2: Skin = Skin {
     at: [-3.0781, -3.25, 84.0, 84.0],
 };
 pub const SLEEVE_SMALL2: Skin = Skin {
-    picture: Picture { page: 0, uv: [766.0, 1321.0, 1144.0, 1657.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [992.0, 837.0, 1370.0, 1173.0], mask: 0.0 },
     at: [-0.0625, -6.0938, 126.0, 112.0],
 };
 pub const SLEEVE_EDGE: Skin = Skin {
@@ -183,311 +103,355 @@ pub const RECORD: Skin = Skin {
     at: [-0.2188, -0.3906, 194.0, 194.0],
 };
 pub const CARDS: Skin = Skin {
-    picture: Picture { page: 0, uv: [302.0, 2767.0, 509.0, 2857.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2199.0, 209.0, 2289.0], mask: 0.0 },
     at: [-0.7344, -0.6406, 69.0, 30.0],
 };
 pub const FOLDER_BACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [454.0, 837.0, 676.0, 1059.0], mask: 222.0 },
+    picture: Picture { page: 0, uv: [2.0, 837.0, 224.0, 1059.0], mask: 222.0 },
     at: [-4.8594, -8.9688, 74.0, 74.0],
 };
 pub const FOLDER_POCKET: Skin = Skin {
-    picture: Picture { page: 0, uv: [1148.0, 1321.0, 1358.0, 1489.0], mask: 168.0 },
+    picture: Picture { page: 0, uv: [1374.0, 837.0, 1584.0, 1005.0], mask: 168.0 },
     at: [-4.7813, -2.375, 70.0, 56.0],
 };
 pub const DASH: Skin = Skin {
-    picture: Picture { page: 0, uv: [618.0, 2955.0, 1167.0, 3021.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1146.0, 2381.0, 1695.0, 2447.0], mask: 0.0 },
     at: [-40.5625, -0.375, 183.0, 22.0],
 };
 pub const FOCUS_LIGHT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1726.0, 1321.0, 1996.0, 1609.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 1285.0, 272.0, 1573.0], mask: 0.0 },
     at: [-12.9531, -24.9688, 90.0, 96.0],
 };
 pub const DOCK_PROFILE: Skin = Skin {
-    picture: Picture { page: 0, uv: [166.0, 2153.0, 325.0, 2312.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [498.0, 1577.0, 657.0, 1736.0], mask: 0.0 },
     at: [-2.0313, -2.25, 53.0, 53.0],
 };
 pub const DOCK_MUSIC: Skin = Skin {
-    picture: Picture { page: 0, uv: [329.0, 2153.0, 488.0, 2312.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [661.0, 1577.0, 820.0, 1736.0], mask: 0.0 },
     at: [-2.5156, -2.25, 53.0, 53.0],
 };
 pub const DOCK_BROWSER: Skin = Skin {
-    picture: Picture { page: 0, uv: [492.0, 2153.0, 651.0, 2312.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [824.0, 1577.0, 983.0, 1736.0], mask: 0.0 },
     at: [-2.0, -2.25, 53.0, 53.0],
 };
 pub const DOCK_TROPHIES: Skin = Skin {
-    picture: Picture { page: 0, uv: [655.0, 2153.0, 814.0, 2312.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [987.0, 1577.0, 1146.0, 1736.0], mask: 0.0 },
     at: [-2.4844, -2.25, 53.0, 53.0],
 };
 pub const GROUND_LIGHT: Skin = Skin {
-    picture: Picture { page: 0, uv: [818.0, 2153.0, 1781.0, 2303.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 1743.0, 965.0, 1893.0], mask: 0.0 },
     at: [-12.1563, -8.1719, 321.0, 50.0],
 };
 pub const FOCUS_DARK: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 1661.0, 272.0, 1949.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [276.0, 1285.0, 546.0, 1573.0], mask: 0.0 },
     at: [-12.9531, -24.9688, 90.0, 96.0],
 };
 pub const GROUND_DARK: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2317.0, 965.0, 2467.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [969.0, 1743.0, 1932.0, 1893.0], mask: 0.0 },
     at: [-12.1563, -8.1719, 321.0, 50.0],
 };
 pub const FOCUS_BLACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [276.0, 1661.0, 546.0, 1949.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [550.0, 1285.0, 820.0, 1573.0], mask: 0.0 },
     at: [-12.9531, -24.9688, 90.0, 96.0],
 };
 pub const GROUND_BLACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [969.0, 2317.0, 1932.0, 2467.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 1897.0, 965.0, 2047.0], mask: 0.0 },
     at: [-12.1563, -8.1719, 321.0, 50.0],
 };
 pub const POCKET_SWITCH: Skin = Skin {
-    picture: Picture { page: 0, uv: [1785.0, 2153.0, 1929.0, 2297.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1150.0, 1577.0, 1294.0, 1721.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_CAST: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2471.0, 146.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1298.0, 1577.0, 1442.0, 1721.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_DS: Skin = Skin {
-    picture: Picture { page: 0, uv: [150.0, 2471.0, 294.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1446.0, 1577.0, 1590.0, 1721.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_PS2: Skin = Skin {
-    picture: Picture { page: 0, uv: [298.0, 2471.0, 442.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1594.0, 1577.0, 1738.0, 1721.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_GBA: Skin = Skin {
-    picture: Picture { page: 0, uv: [446.0, 2471.0, 590.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1742.0, 1577.0, 1886.0, 1721.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_GB: Skin = Skin {
-    picture: Picture { page: 0, uv: [594.0, 2471.0, 738.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1890.0, 1577.0, 2034.0, 1721.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_ALL: Skin = Skin {
-    picture: Picture { page: 0, uv: [742.0, 2471.0, 886.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [969.0, 1897.0, 1113.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_FAVORITE: Skin = Skin {
-    picture: Picture { page: 0, uv: [890.0, 2471.0, 1034.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1117.0, 1897.0, 1261.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_RECENT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1038.0, 2471.0, 1182.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1265.0, 1897.0, 1409.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_MEDIA: Skin = Skin {
-    picture: Picture { page: 0, uv: [1186.0, 2471.0, 1330.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1413.0, 1897.0, 1557.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_ANDROID: Skin = Skin {
-    picture: Picture { page: 0, uv: [1334.0, 2471.0, 1478.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1561.0, 1897.0, 1705.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_PSP: Skin = Skin {
-    picture: Picture { page: 0, uv: [1482.0, 2471.0, 1626.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1709.0, 1897.0, 1853.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_CUBE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1630.0, 2471.0, 1774.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1857.0, 1897.0, 2001.0, 2041.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_WII: Skin = Skin {
-    picture: Picture { page: 0, uv: [1778.0, 2471.0, 1922.0, 2615.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2051.0, 146.0, 2195.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_GAMEPAD: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2619.0, 146.0, 2763.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [150.0, 2051.0, 294.0, 2195.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const POCKET_THREE: Skin = Skin {
-    picture: Picture { page: 0, uv: [150.0, 2619.0, 294.0, 2763.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [298.0, 2051.0, 442.0, 2195.0], mask: 0.0 },
     at: [0.0, 0.0, 48.0, 48.0],
 };
 pub const LINE_EDIT: Skin = Skin {
-    picture: Picture { page: 0, uv: [697.0, 2767.0, 781.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [213.0, 2199.0, 297.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MORE: Skin = Skin {
-    picture: Picture { page: 0, uv: [785.0, 2767.0, 869.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [301.0, 2199.0, 385.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_BACK: Skin = Skin {
-    picture: Picture { page: 0, uv: [873.0, 2767.0, 957.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [389.0, 2199.0, 473.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SHELF: Skin = Skin {
-    picture: Picture { page: 0, uv: [961.0, 2767.0, 1045.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [477.0, 2199.0, 561.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_CANCEL: Skin = Skin {
-    picture: Picture { page: 0, uv: [1049.0, 2767.0, 1133.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [565.0, 2199.0, 649.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLACE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1137.0, 2767.0, 1221.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [653.0, 2199.0, 737.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MEDIA: Skin = Skin {
-    picture: Picture { page: 0, uv: [1225.0, 2767.0, 1309.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [741.0, 2199.0, 825.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_QUICK: Skin = Skin {
-    picture: Picture { page: 0, uv: [1313.0, 2767.0, 1397.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [829.0, 2199.0, 913.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PREV: Skin = Skin {
-    picture: Picture { page: 0, uv: [1401.0, 2767.0, 1485.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [917.0, 2199.0, 1001.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_NEXT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1489.0, 2767.0, 1573.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1005.0, 2199.0, 1089.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_GAMEPAD: Skin = Skin {
-    picture: Picture { page: 0, uv: [1577.0, 2767.0, 1661.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1093.0, 2199.0, 1177.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_KEYBOARD: Skin = Skin {
-    picture: Picture { page: 0, uv: [1665.0, 2767.0, 1749.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1181.0, 2199.0, 1265.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SEARCH: Skin = Skin {
-    picture: Picture { page: 0, uv: [1753.0, 2767.0, 1837.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1269.0, 2199.0, 1353.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SETTINGS: Skin = Skin {
-    picture: Picture { page: 0, uv: [1841.0, 2767.0, 1925.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1357.0, 2199.0, 1441.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_ANDROID: Skin = Skin {
-    picture: Picture { page: 0, uv: [1929.0, 2767.0, 2013.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1445.0, 2199.0, 1529.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FOLDER: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2867.0, 86.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1533.0, 2199.0, 1617.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_ALL: Skin = Skin {
-    picture: Picture { page: 0, uv: [90.0, 2867.0, 174.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1621.0, 2199.0, 1705.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FAVORITE: Skin = Skin {
-    picture: Picture { page: 0, uv: [178.0, 2867.0, 262.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1709.0, 2199.0, 1793.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_RECENT: Skin = Skin {
-    picture: Picture { page: 0, uv: [266.0, 2867.0, 350.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1797.0, 2199.0, 1881.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLAY: Skin = Skin {
-    picture: Picture { page: 0, uv: [354.0, 2867.0, 438.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1885.0, 2199.0, 1969.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_TV: Skin = Skin {
-    picture: Picture { page: 0, uv: [442.0, 2867.0, 526.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2293.0, 86.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_USER: Skin = Skin {
-    picture: Picture { page: 0, uv: [530.0, 2867.0, 614.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [90.0, 2293.0, 174.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MUSIC: Skin = Skin {
-    picture: Picture { page: 0, uv: [618.0, 2867.0, 702.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [178.0, 2293.0, 262.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_DOWN: Skin = Skin {
-    picture: Picture { page: 0, uv: [706.0, 2867.0, 790.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [266.0, 2293.0, 350.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_CHECK: Skin = Skin {
-    picture: Picture { page: 0, uv: [1137.0, 2767.0, 1221.0, 2851.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [653.0, 2199.0, 737.0, 2283.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_NOTE: Skin = Skin {
-    picture: Picture { page: 0, uv: [794.0, 2867.0, 878.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [354.0, 2293.0, 438.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FLIP: Skin = Skin {
-    picture: Picture { page: 0, uv: [882.0, 2867.0, 966.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [442.0, 2293.0, 526.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_VOLUME_DOWN: Skin = Skin {
-    picture: Picture { page: 0, uv: [970.0, 2867.0, 1054.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [530.0, 2293.0, 614.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_VOLUME_UP: Skin = Skin {
-    picture: Picture { page: 0, uv: [1058.0, 2867.0, 1142.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [618.0, 2293.0, 702.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_EJECT: Skin = Skin {
-    picture: Picture { page: 0, uv: [1146.0, 2867.0, 1230.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [706.0, 2293.0, 790.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_MOON: Skin = Skin {
-    picture: Picture { page: 0, uv: [1234.0, 2867.0, 1318.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [794.0, 2293.0, 878.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PALETTE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1322.0, 2867.0, 1406.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [882.0, 2293.0, 966.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLUS: Skin = Skin {
-    picture: Picture { page: 0, uv: [1410.0, 2867.0, 1494.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [970.0, 2293.0, 1054.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PREVIOUS: Skin = Skin {
-    picture: Picture { page: 0, uv: [1498.0, 2867.0, 1582.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1058.0, 2293.0, 1142.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_FORWARD: Skin = Skin {
-    picture: Picture { page: 0, uv: [1586.0, 2867.0, 1670.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1146.0, 2293.0, 1230.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_STOP: Skin = Skin {
-    picture: Picture { page: 0, uv: [1674.0, 2867.0, 1758.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1234.0, 2293.0, 1318.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_GO: Skin = Skin {
-    picture: Picture { page: 0, uv: [1762.0, 2867.0, 1846.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1322.0, 2293.0, 1406.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SHUFFLE: Skin = Skin {
-    picture: Picture { page: 0, uv: [1850.0, 2867.0, 1934.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1410.0, 2293.0, 1494.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_HEART: Skin = Skin {
-    picture: Picture { page: 0, uv: [1938.0, 2867.0, 2022.0, 2951.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1498.0, 2293.0, 1582.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_PLAYLIST: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2955.0, 86.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1586.0, 2293.0, 1670.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_RECORD: Skin = Skin {
-    picture: Picture { page: 0, uv: [90.0, 2955.0, 174.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1674.0, 2293.0, 1758.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_REMOVE: Skin = Skin {
-    picture: Picture { page: 0, uv: [178.0, 2955.0, 262.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1762.0, 2293.0, 1846.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_UP: Skin = Skin {
-    picture: Picture { page: 0, uv: [266.0, 2955.0, 350.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1850.0, 2293.0, 1934.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SLEEP: Skin = Skin {
-    picture: Picture { page: 0, uv: [354.0, 2955.0, 438.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1938.0, 2293.0, 2022.0, 2377.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_STAR: Skin = Skin {
-    picture: Picture { page: 0, uv: [442.0, 2955.0, 526.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [2.0, 2381.0, 86.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_FACE: Skin = Skin {
+    picture: Picture { page: 0, uv: [90.0, 2381.0, 174.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_HAIR: Skin = Skin {
+    picture: Picture { page: 0, uv: [178.0, 2381.0, 262.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BROW: Skin = Skin {
+    picture: Picture { page: 0, uv: [266.0, 2381.0, 350.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_EYE: Skin = Skin {
+    picture: Picture { page: 0, uv: [354.0, 2381.0, 438.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_NOSE: Skin = Skin {
+    picture: Picture { page: 0, uv: [442.0, 2381.0, 526.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_MOUTH: Skin = Skin {
+    picture: Picture { page: 0, uv: [530.0, 2381.0, 614.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_GLASSES: Skin = Skin {
+    picture: Picture { page: 0, uv: [618.0, 2381.0, 702.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BEARD: Skin = Skin {
+    picture: Picture { page: 0, uv: [706.0, 2381.0, 790.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_MARKS: Skin = Skin {
+    picture: Picture { page: 0, uv: [794.0, 2381.0, 878.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_BODY: Skin = Skin {
+    picture: Picture { page: 0, uv: [882.0, 2381.0, 966.0, 2465.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_MINUS: Skin = Skin {
+    picture: Picture { page: 0, uv: [970.0, 2381.0, 1054.0, 2465.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const LINE_SPEAKER: Skin = Skin {
-    picture: Picture { page: 0, uv: [530.0, 2955.0, 614.0, 3039.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [1058.0, 2381.0, 1142.0, 2465.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
 pub const BRAND: Skin = Skin {
-    picture: Picture { page: 0, uv: [2.0, 2153.0, 162.0, 2313.0], mask: 0.0 },
+    picture: Picture { page: 0, uv: [334.0, 1577.0, 494.0, 1737.0], mask: 0.0 },
     at: [0.0, 0.0, 53.0, 53.0],
 };
 
@@ -648,7 +612,7 @@ pub const FOLIO: Shape = Shape {
             ],
             size: (114.875, 153.5313),
             cull: false,
-            picture: Some(Picture { page: 3, uv: [1685.0, 1390.0, 2027.0, 1849.0], mask: 0.0 }),
+            picture: Some(Picture { page: 3, uv: [1640.0, 1390.0, 1982.0, 1849.0], mask: 0.0 }),
             mould: Some(Mould {
                 radius: 9.8232,
                 depth: 15.6745,
@@ -1497,7 +1461,7 @@ pub const SWITCH: Shape = Shape {
         area: [19.6406, 21.5625, 174.2656, 190.0625],
         strip: 23.7031,
         cover: [19.6406, 45.2656, 174.2656, 166.3594],
-        gloss: Picture { page: 3, uv: [588.0, 1390.0, 1110.0, 1960.0], mask: 0.0 },
+        gloss: Picture { page: 3, uv: [1114.0, 1390.0, 1636.0, 1960.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -2336,7 +2300,7 @@ pub const DS: Shape = Shape {
         area: [19.6406, 21.5625, 174.2656, 190.0625],
         strip: 23.7031,
         cover: [19.6406, 45.2656, 174.2656, 166.3594],
-        gloss: Picture { page: 3, uv: [588.0, 1390.0, 1110.0, 1960.0], mask: 0.0 },
+        gloss: Picture { page: 3, uv: [1114.0, 1390.0, 1636.0, 1960.0], mask: 0.0 },
     }),
     planes: &[
         Plane {
@@ -3485,7 +3449,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (54.6406, 54.6406),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [1620.0, 1953.0, 1782.0, 2115.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 1577.0, 164.0, 1739.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3495,7 +3459,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (34.5156, 11.9063),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [3.0, 3043.0, 3.0, 3076.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [3.0, 2469.0, 3.0, 2502.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3506,7 +3470,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (34.5156, 11.9063),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [9.0, 3043.0, 9.0, 3076.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [9.0, 2469.0, 9.0, 2502.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3516,7 +3480,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 34.5156),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [1926.0, 2471.0, 1959.0, 2573.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [446.0, 2051.0, 479.0, 2153.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3527,7 +3491,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 34.5156),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [1963.0, 2471.0, 1996.0, 2573.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [483.0, 2051.0, 516.0, 2153.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3538,7 +3502,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 3081.0, 35.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 2507.0, 35.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3549,7 +3513,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 3081.0, 35.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 2507.0, 35.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3560,7 +3524,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [2.0, 3081.0, 35.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [2.0, 2507.0, 35.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3571,7 +3535,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 3081.0, 72.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 2507.0, 72.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3582,7 +3546,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 3081.0, 72.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 2507.0, 72.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3593,7 +3557,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [39.0, 3081.0, 72.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [39.0, 2507.0, 72.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3604,7 +3568,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 3081.0, 109.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 2507.0, 109.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3615,7 +3579,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 3081.0, 109.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 2507.0, 109.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3626,7 +3590,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [76.0, 3081.0, 109.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [76.0, 2507.0, 109.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3637,7 +3601,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 3081.0, 146.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 2507.0, 146.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3648,7 +3612,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9062, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 3081.0, 146.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 2507.0, 146.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3659,7 +3623,7 @@ pub const TILE: Shape = Shape {
             ],
             size: (11.9063, 5.5625),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [113.0, 3081.0, 146.0, 3081.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [113.0, 2507.0, 146.0, 2507.0], mask: 0.0 }),
             mould: None,
         },
         Plane {
@@ -3667,7 +3631,7 @@ pub const TILE: Shape = Shape {
             at: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
             size: (54.6406, 54.6406),
             cull: false,
-            picture: Some(Picture { page: 0, uv: [1786.0, 1953.0, 1948.0, 2115.0], mask: 0.0 }),
+            picture: Some(Picture { page: 0, uv: [168.0, 1577.0, 330.0, 1739.0], mask: 0.0 }),
             mould: None,
         },
     ],

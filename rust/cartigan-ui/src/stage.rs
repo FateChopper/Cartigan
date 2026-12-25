@@ -677,7 +677,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                 sheets::record(app, p, u, (left, top), track, came, now);
             } else {
                 let camera = camera(p, u);
-                profile::medal(app, p, camera, (left, top), came, now);
+                profile::character(app, p, camera, (left, top), came, now);
             }
             scene.caption.0 = came;
             scene.ground.1 *= came;

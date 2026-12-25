@@ -7,6 +7,7 @@ use crate::app::{
     Tab, Tool, View, duration,
 };
 use crate::art::{Image, Source};
+use crate::avatar::TABS;
 use crate::geometry::Rect;
 use crate::home;
 use crate::layout::{self, DONE, ERASE, base, unit};
@@ -282,7 +283,10 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     match app.piece {
         Piece::Folder(index) => folder_caption(app, p, &t, u, index, scene.caption),
         Piece::Game(index) => game_caption(app, p, &t, u, index, scene.caption),
-        Piece::Avatar => piece_caption(p, &t, u, scene.caption, "Avatar studio", "Live preview"),
+        Piece::Avatar => {
+            let page = TABS[app.maker].name;
+            piece_caption(p, &t, u, scene.caption, app.nickname(), page);
+        }
         Piece::Record(track) => {
             let state = if app.hears_music() { "Now playing" } else { "Stopped" };
             let line = format!("{state} · {:02} / {}", track + 1, TRACKS.len());
@@ -449,6 +453,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
 fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32) {
     let (w, h) = p.size;
     if let Some(text) = app.toast().map(str::to_owned) {
+        p.above_figures();
         let px = 12.4 * c;
         let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
         let long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);

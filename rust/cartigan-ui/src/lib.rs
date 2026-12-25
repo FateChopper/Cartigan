@@ -6,6 +6,7 @@
 pub mod app;
 pub mod art;
 pub mod audio;
+pub mod avatar;
 mod draw;
 pub mod geometry;
 mod home;

@@ -31,8 +31,8 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         setEGLContextClientVersion(3);
         // Coming back from a game shows the first frame right away.
         setPreserveEGLContextOnPause(true);
-        // Only the upper screen has 3D edges to smooth. Text and tiles smooth their own.
-        setEGLConfigChooser(new Chooser(screen == 0 ? 4 : 0));
+        // For the edges of what is in 3D: both screens show the character.
+        setEGLConfigChooser(new Chooser(4));
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
         setContentDescription(screen == 0 ? "Cartigan, selected game" : "Cartigan, collection");

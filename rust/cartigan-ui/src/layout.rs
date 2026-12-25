@@ -362,9 +362,9 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                 if bar.inset(-0.12 * bar.w).contains(x, y) {
                     return Some(Action::Seek(((x - bar.x) / bar.w).clamp(0.0, 0.999)));
                 }
-                rooms::hit(app, x, y, now).map(Action::Spot)
+                rooms::hit(app, x, y).map(Action::Spot)
             }
-            panel if rooms::is_room(panel) => rooms::hit(app, x, y, now).map(Action::Spot),
+            panel if rooms::is_room(panel) => rooms::hit(app, x, y).map(Action::Spot),
             _ => None,
         };
     }

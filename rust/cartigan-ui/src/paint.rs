@@ -7,6 +7,7 @@ use std::sync::{Arc, Weak};
 use ab_glyph::{Font, PxScale, point};
 
 use crate::art::Image;
+use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::geometry::{Mat4, Rect};
 use crate::skin::{Mould, Picture, Skin};
 use crate::skin_data::PAGES;
@@ -213,11 +214,17 @@ pub struct Painter {
     pub waves: Option<Waves>,
     /// Sprites before this index are behind the objects.
     pub split: usize,
+    /// The first sprite in front of the figures.
+    pub over: usize,
     /// Every object's planes, from far to near.
     pub quads: Vec<Quad>,
     /// The part of the screen that objects can cover.
     pub quad_clip: Rect,
     pub uploads: Vec<Upload>,
+    /// Characters in front of everything else.
+    pub figures: Vec<Figure>,
+    /// Finished characters, with the frame that last used each.
+    models: HashMap<(Look, bool), (u64, Arc<Model>)>,
     clip: Rect,
     glyphs: HashMap<(u32, char), Glyph>,
     shelf: Shelf,
@@ -250,9 +257,12 @@ impl Painter {
             sprites: Vec::new(),
             waves: None,
             split: 0,
+            over: 0,
             quads: Vec::new(),
             quad_clip: Rect::default(),
             uploads: Vec::new(),
+            figures: Vec::new(),
+            models: HashMap::new(),
             clip: Rect::default(),
             glyphs: HashMap::new(),
             shelf: Shelf { x: 0, y: 0, height: 0 },
@@ -276,7 +286,19 @@ impl Painter {
         self.objects = 0;
         self.waves = None;
         self.uploads.clear();
+        let frame = self.frame;
+        if self.figures.is_empty() {
+            self.models.clear();
+        }
+        self.figures.clear();
+        // A large one is only worth its memory while it shows.
+        self.models.retain(|(_, large), (used, _)| !large || *used == frame);
+        // A page of the maker shows up to 20 at once. The one before it is quick to go back to.
+        if self.models.len() > 64 {
+            self.models.retain(|_, (used, _)| *used == frame);
+        }
         self.split = usize::MAX;
+        self.over = usize::MAX;
         self.clip = Rect::new(0.0, 0.0, width, height);
         self.quad_clip = self.clip;
         self.frame += 1;
@@ -290,6 +312,11 @@ impl Painter {
     /// Everything after this call is drawn in front of the objects.
     pub fn foreground(&mut self) {
         self.split = self.sprites.len();
+    }
+
+    /// Everything after this call is drawn in front of the figures.
+    pub fn above_figures(&mut self) {
+        self.over = self.sprites.len();
     }
 
     pub fn clip(&mut self, rect: Rect) -> Rect {
@@ -511,6 +538,17 @@ impl Painter {
     pub fn page(&mut self, image: &Arc<Image>, rect: Rect) {
         self.picture(PAGE_SLOT, Some(image));
         self.push(rect, [0.0, 0.0, 1.0, 1.0], [Color::WHITE; 2], [0.0, 0.0, 0.0, KIND_PAGE]);
+    }
+
+    /// Shows a character. `large` is for one that fills much of the screen.
+    pub fn figure(&mut self, look: &Look, large: bool, area: Rect, pose: Pose) {
+        let frame = self.frame;
+        let (used, model) = self
+            .models
+            .entry((*look, large))
+            .or_insert_with(|| (frame, Arc::new(Model::new(look, large))));
+        *used = frame;
+        self.figures.push(avatar::figure(model, area, pose));
     }
 
     // Objects -----------------------------------------------------------------------------------
@@ -872,6 +910,24 @@ impl Painter {
 mod tests {
     use super::*;
     use crate::skin_data::FOLIO;
+
+    #[test]
+    fn a_character_only_takes_memory_while_it_shows() {
+        let mut p = Painter::new(Fonts::new(None));
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let mut look = avatar::START;
+        for color in 0..9 {
+            p.begin(100.0, 100.0);
+            look[avatar::SHIRT] = color;
+            p.figure(&look, true, area, Pose::default());
+            p.figure(&look, false, area, Pose::default());
+        }
+        // The one before stays until the next frame knows that it isn't needed.
+        assert_eq!(p.models.keys().filter(|(_, large)| *large).count(), 2);
+        p.begin(100.0, 100.0);
+        p.begin(100.0, 100.0);
+        assert!(p.models.is_empty());
+    }
 
     #[test]
     fn a_solid_part_has_no_gaps_and_comes_before_what_lies_on_it() {

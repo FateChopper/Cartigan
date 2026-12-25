@@ -3,6 +3,7 @@
 use cartigan_core::game::Game;
 use cartigan_ui::app::{LibraryState, Panel, Tab, View};
 use cartigan_ui::audio::{Sound, render};
+use cartigan_ui::avatar;
 use cartigan_ui::prefs::{Arrange, Motion, Prefs, Ritual, Session};
 use cartigan_ui::text::Fonts;
 use cartigan_ui::trophies::Account;
@@ -924,23 +925,49 @@ fn music_starts_only_in_the_music_room_and_leaves_the_speakers_to_games() {
 }
 
 #[test]
-fn the_avatar_and_the_name_are_kept() {
+fn the_character_and_the_name_are_kept() {
     let mut app = home(Prefs::default(), 20);
     dock(&mut app, 2, 1.0);
     assert_eq!(app.panel(), Panel::Passport);
-    press(&mut app, Button::Down, 2.0);
-    press(&mut app, Button::Right, 2.1);
-    press(&mut app, Button::Right, 2.2);
-    press(&mut app, Button::Left, 2.3);
-    assert_eq!(app.prefs.portrait, [1, 0, 0, 0, 0, 0]);
-    press(&mut app, Button::Up, 3.0);
     press(&mut app, Button::A, 3.1);
     assert_eq!(app.panel(), Panel::Name);
     app.paste("Moss", 3.2);
     press(&mut app, Button::Start, 3.3);
     assert_eq!((app.prefs.nickname.as_str(), app.panel()), ("Moss", Panel::Passport));
+
+    // The second page has shirts, and the first of them is right below the tabs.
+    press(&mut app, Button::R1, 4.0);
+    press(&mut app, Button::Down, 4.1);
+    press(&mut app, Button::A, 4.2);
+    let wanted = app.prefs.look;
+    assert_ne!(wanted, avatar::START);
     let kept = App::read_backup(&app.backup()).unwrap();
-    assert_eq!((kept.nickname.as_str(), kept.portrait), ("Moss", [1, 0, 0, 0, 0, 0]));
+    assert_eq!((kept.nickname.as_str(), kept.look), ("Moss", wanted));
+}
+
+#[test]
+fn a_notice_lies_in_front_of_the_characters() {
+    let mut app = home(Prefs::default(), 20);
+    dock(&mut app, 2, 1.0);
+    app.say("Found 140 games", 2.0);
+    let mut p = Painter::new(Fonts::new(None));
+    p.begin(1240.0, 1080.0);
+    app.draw(Screen::Lower, &mut p, 2.5);
+    assert!(!p.figures.is_empty());
+    assert!(p.over < p.sprites.len());
+}
+
+#[test]
+fn choices_from_an_older_version_or_a_damaged_file_still_open() {
+    let old: Prefs =
+        serde_json::from_str(r#"{"nickname":"Moss","portrait":[1,2,3,0,0,1]}"#).unwrap();
+    assert_eq!((old.nickname.as_str(), old.look), ("Moss", avatar::START));
+    for look in ["[]", "[250,1]", "\"x\"", "null", "[-1,3.5,900]", "{}"] {
+        let text = format!(r#"{{"nickname":"Moss","look":{look}}}"#);
+        let read: Prefs = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.nickname, "Moss", "{look}");
+        assert_eq!(read.look, avatar::sane(&read.look), "{look}");
+    }
 }
 
 #[test]

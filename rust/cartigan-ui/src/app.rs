@@ -498,6 +498,10 @@ pub struct App {
     pub(crate) music_shelf: usize,
     pub(crate) cover_page: usize,
     pub(crate) draft_folder: Draft,
+    /// The open page of the avatar maker, and how close the upper screen is to the face.
+    pub(crate) maker: usize,
+    pub(crate) closeup: Tween,
+    pub(crate) look_changed: f64,
     /// How far a finger went sideways since it last chose a game.
     swipe: f32,
     /// The time of the last call that had one.
@@ -608,6 +612,9 @@ impl App {
             music_shelf: 0,
             cover_page: 0,
             draft_folder: Draft::default(),
+            maker: 0,
+            closeup: Tween::still(0.0),
+            look_changed: f64::NEG_INFINITY,
             swipe: 0.0,
             clock: 0.0,
             account: None,
@@ -2946,7 +2953,11 @@ impl App {
         match item {
             Dock::Quick => self.open_menu(Menu::Quick, now),
             Dock::Keyboard => self.open_tab(Tab::Search, now),
-            Dock::Profile => self.open_room(Panel::Passport, Spot::Nickname, now),
+            Dock::Profile => {
+                self.maker = 0;
+                self.closeup = Tween::still(0.0);
+                self.open_room(Panel::Passport, Spot::Nickname, now);
+            }
             Dock::Music => self.open_room(Panel::Music, Spot::Power, now),
             Dock::Browser => self.open_any(Any::Browser),
             Dock::Trophies => {
@@ -3459,7 +3470,7 @@ impl App {
                     self.search(now);
                 }
             }
-            Action::Spot(spot) => self.use_spot(spot, true, now),
+            Action::Spot(spot) => self.use_spot(spot, now),
             Action::Seek(share) => {
                 self.seek(f64::from(share) * crate::music::duration(self.track()), now);
             }
@@ -3563,7 +3574,6 @@ impl App {
                 return;
             }
             (_, Panel::Closed) => {}
-            (_, Panel::Passport) if on_lower => return self.drag_spots(dy, now),
             _ if on_lower => return,
             _ => {}
         }

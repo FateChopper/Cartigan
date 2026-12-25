@@ -1,6 +1,7 @@
 //! Draws R370's pages with a layout of their own, and the record on the upper screen.
 
 use crate::app::{App, Panel};
+use crate::avatar::{self, Pose, TABS};
 use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::layout;
@@ -91,7 +92,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     let (w, h) = p.size;
     let (c, x, y) = rooms::origin(app);
     let desk = Desk { t, c, lift: 14.0 * c * app.sheet_shift(now), spot: app.spot };
-    let mut spots = rooms::spots(app, now);
+    let mut spots = rooms::spots(app);
     for (rect, _) in &mut spots {
         rect.y += desk.lift;
     }
@@ -127,33 +128,116 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
     p.skin(&data::PASS, x + 19.4 * c, y + 21.1 * c, c, Color::WHITE);
     let middle = x + 91.4 * c;
     profile::ribbon(p, c, (middle, y + 52.8 * c), "PLAYER PASSPORT");
-    let circle = Rect::new(x + 40.6 * c, y + 78.5 * c, 101.7 * c, 101.7 * c);
-    profile::face(p, app.prefs.portrait, circle);
-    p.skin(&data::PASS_FACE, circle.x, circle.y, c, Color::WHITE);
-    let name = Rect::new(x + 27.0 * c, y + 198.0 * c, 129.0 * c, 20.0 * c);
+    let card = Rect::new(x + 26.0 * c, y + 62.0 * c, 131.0 * c, 196.0 * c);
+    p.soft(
+        Rect::new(middle - 34.0 * c, card.y + card.h - 11.0 * c, 68.0 * c, 9.0 * c),
+        4.5 * c,
+        7.0 * c,
+        Color::BLACK.alpha(0.34),
+    );
+    let look = app.prefs.look;
+    p.figure(&look, true, card, Pose { yaw: 0.16, ..Pose::default() });
+    let name = Rect::new(x + 27.0 * c, y + 263.0 * c, 129.0 * c, 20.0 * c);
     p.text_fit(13.2 * c, name, Center, Color::WHITE, app.nickname());
-    for (line, text) in
-        ["Left and right change styles.", "Changes save by themselves."].iter().enumerate()
-    {
-        let place =
-            Rect::new(x + 25.0 * c, y + (234.0 + 11.5 * line as f32) * c, 133.0 * c, 13.0 * c);
-        p.text_fit(8.8 * c, place, Center, Color::hex(0xd2faf1), text);
-    }
-    let icon = Rect::new(x + 176.0 * c, y + 23.0 * c, 17.0 * c, 17.0 * c);
-    p.icon(&data::LINE_USER, icon, t.accent);
-    let title = Rect::new(x + 200.0 * c, y + 17.0 * c, 130.0 * c, 28.0 * c);
-    p.text_fit(16.5 * c, title, Left, t.ink, "Avatar studio");
-    let before = p.clip(rooms::trait_area(app));
+    let hint = Rect::new(x + 14.0 * c, y + 312.0 * c, 155.0 * c, 13.0 * c);
+    p.text_fit(8.8 * c, hint, Center, t.muted, "L1 and R1 change pages.");
+    p.text_fit(8.8 * c, hint.offset(0.0, 11.5 * c), Center, t.muted, "Changes save by themselves.");
+    let tab = &TABS[app.maker];
+    let title = Rect::new(x + 175.0 * c, y + 17.0 * c, 220.0 * c, 28.0 * c);
+    p.text_fit(16.5 * c, title, Left, t.ink, tab.name);
     for (rect, spot) in spots {
-        let (label, value) = app.trait_text(*spot);
-        desk.line(p, *rect, *spot, label, &value);
-        if desk.spot != *spot {
-            let under = Rect::new(rect.x, rect.y + rect.h + 4.0 * c, rect.w, 0.8 * c);
-            p.fill(under, 0.0, t.edge.alpha(0.45));
+        match *spot {
+            Spot::Tab(index) => {
+                let open = index == app.maker;
+                if desk.spot == *spot {
+                    desk.ring(p, rect.inset(1.0 * c), 8.0 * c);
+                }
+                if open {
+                    p.fill(rect.inset(1.0 * c), 8.0 * c, t.accent);
+                }
+                let ink = if open { t.on_accent } else { t.ink.alpha(0.75) };
+                desk.icon(p, *rect, MAKER_ICONS[index], 14.5, ink);
+            }
+            Spot::Choice(choice) => {
+                let own = tab.part.is_some_and(|part| look[part] == choice);
+                let round = 10.0 * c;
+                if desk.spot == *spot {
+                    desk.ring(p, *rect, round);
+                }
+                let back = if own { t.accent } else { t.row.mix(t.edge, 0.16) };
+                p.fill(*rect, round, back);
+                p.stroke(*rect, round, 0.9 * c, if own { t.accent } else { t.edge.alpha(0.7) });
+                let mut other = look;
+                if let Some(part) = tab.part {
+                    other[part] = choice;
+                }
+                let near =
+                    if matches!(tab.part, Some(avatar::FACE | avatar::HAIR)) { 1.0 } else { 1.55 };
+                let pose = Pose { close: near, yaw: 0.1, ..Pose::default() };
+                p.figure(&other, false, rect.inset(1.5 * c), pose);
+            }
+            Spot::Tint(color) => {
+                let Some((part, colors)) = tab.tint else { continue };
+                let round = rect.w / 2.0;
+                if desk.spot == *spot {
+                    desk.ring(p, *rect, round);
+                }
+                p.fill(*rect, round, Color::hex(colors[usize::from(color)]));
+                p.stroke(*rect, round, 0.9 * c, t.edge);
+                if look[part] == color {
+                    let paint = Color::hex(colors[usize::from(color)]);
+                    let ink =
+                        if paint.luminance() > 0.45 { Color::hex(0x1d2a33) } else { Color::WHITE };
+                    desk.icon(p, *rect, &data::LINE_CHECK, 0.56 * rect.w / c, ink);
+                }
+            }
+            Spot::Step(index, up) => {
+                let ink = desk.key(p, *rect, *spot, false);
+                let icon = if up { &data::LINE_PLUS } else { &data::LINE_MINUS };
+                desk.icon(p, *rect, icon, 12.0, ink);
+                if !up {
+                    let (part, label) = tab.steps[index];
+                    let share = 226.0 / tab.steps.len() as f32;
+                    let text = Rect::new(rect.x + rect.w, rect.y, (share - 48.0) * c, 13.0 * c);
+                    p.text_fit(8.4 * c, text, Center, t.ink, label);
+                    // Seven small dots say how far it goes.
+                    let gap = (text.w / 7.0).min(5.0 * c);
+                    for dot in 0..7u8 {
+                        let on = dot == look[part];
+                        let side = if on { 4.2 } else { 2.2 } * c;
+                        let x = text.x + text.w / 2.0 + (f32::from(dot) - 3.0) * gap;
+                        let y = rect.y + 18.0 * c;
+                        let place = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
+                        p.fill(place, side / 2.0, if on { t.accent } else { t.muted.alpha(0.6) });
+                    }
+                }
+            }
+            _ => {
+                let (label, value) = app.maker_text(*spot);
+                desk.line(p, *rect, *spot, label, &value);
+                if desk.spot != *spot {
+                    let under = Rect::new(rect.x, rect.y + rect.h + 4.0 * c, rect.w, 0.8 * c);
+                    p.fill(under, 0.0, t.edge.alpha(0.45));
+                }
+            }
         }
     }
-    p.unclip(before);
 }
+
+/// One for every page of the maker.
+const MAKER_ICONS: [&Skin; TABS.len()] = [
+    &data::LINE_USER,
+    &data::LINE_BODY,
+    &data::LINE_FACE,
+    &data::LINE_HAIR,
+    &data::LINE_BROW,
+    &data::LINE_EYE,
+    &data::LINE_NOSE,
+    &data::LINE_MOUTH,
+    &data::LINE_GLASSES,
+    &data::LINE_BEARD,
+    &data::LINE_MARKS,
+];
 
 /// A sleeve with its record next to it, as wide as `rect`.
 fn sleeve(p: &mut Painter, track: usize, rect: Rect) {

@@ -1,9 +1,12 @@
 //! OpenGL ES 3 and WebGL 2 renderer. Each screen has its own renderer and context.
 //!
-//! A frame is at most four draw calls: the wallpaper, what is behind the objects, every plane of
-//! every object, and what is in front of them.
+//! A frame is a few draw calls: the wallpaper, what is behind the objects, every plane of
+//! every object, what is in front of them, and one more for every character.
+
+use std::sync::{Arc, Weak};
 
 use cartigan_ui::Painter;
+use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
     ART_ATLAS, CORE, FACE, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE,
     PAGE_SLOT, PICTURES, Quad, Sprite, Upload, WALL,
@@ -282,6 +285,58 @@ void main() {
     color = vec4(c * a + noise / 255.0 * a, a);
 }";
 
+const FIGURE_VS: &str = r"#version 300 es
+precision highp float;
+layout(location=0) in vec3 a_at;
+layout(location=1) in vec3 a_normal;
+layout(location=2) in vec3 a_color;
+layout(location=3) in vec2 a_info;
+uniform mat4 u_bones[BONES];
+uniform mat4 u_view;
+out vec3 v_normal;
+out vec3 v_color;
+out float v_shine;
+void main() {
+    mat4 bone = u_bones[int(a_info.x + 0.5)];
+    v_normal = mat3(bone) * a_normal;
+    v_color = a_color;
+    v_shine = a_info.y;
+    gl_Position = u_view * bone * vec4(a_at, 1.0);
+}";
+
+const FIGURE_FS: &str = r"#version 300 es
+precision highp float;
+in vec3 v_normal;
+in vec3 v_color;
+in float v_shine;
+// The lower end of the space, and how high it fades. Zero for not at all.
+uniform vec2 u_fade;
+out vec4 color;
+void main() {
+    vec3 n = normalize(v_normal);
+    // Every surface shows its outside, whichever way it was made.
+    if (n.z < 0.0) n = -n;
+    float lit = dot(n, normalize(vec3(-0.34, 0.62, 0.71))) * 0.5 + 0.5;
+    float shade = smoothstep(0.12, 0.92, lit);
+    // Shade is a little cooler and richer than the color itself.
+    vec3 dark = v_color * mix(vec3(0.6, 0.62, 0.74), v_color, 0.2);
+    vec3 c = mix(dark, v_color * 1.03, shade);
+    c += 0.1 * pow(max(1.0 - n.z, 0.0), 3.0) * smoothstep(-0.2, 0.6, n.y);
+    float gleam = max(dot(n, normalize(vec3(-0.18, 0.36, 0.92))), 0.0);
+    c += v_shine * 0.42 * pow(gleam, 46.0);
+    float a = u_fade.y > 0.0 ? smoothstep(0.0, 1.0, (gl_FragCoord.y - u_fade.x) / u_fade.y) : 1.0;
+    color = vec4(min(c, vec3(1.0)) * a, a);
+}";
+
+/// A character's mesh, for as long as somebody still shows it.
+struct Shape {
+    of: Weak<Model>,
+    vao: glow::VertexArray,
+    points: glow::Buffer,
+    triangles: glow::Buffer,
+    count: i32,
+}
+
 struct Wallpaper {
     of: (ThemeName, bool),
     vao: glow::VertexArray,
@@ -304,13 +359,18 @@ pub struct Renderer {
     wave_size: Option<glow::UniformLocation>,
     wave_colors: Option<glow::UniformLocation>,
     wallpaper: Option<Wallpaper>,
+    figure_program: glow::Program,
+    figure_bones: Option<glow::UniformLocation>,
+    figure_view: Option<glow::UniformLocation>,
+    figure_fade: Option<glow::UniformLocation>,
+    shapes: Vec<Shape>,
     /// Skin pages, glyphs, small pictures and large pictures, in the order of the layers.
     layers: Vec<glow::Texture>,
 }
 
 /// Views plain vertex data as bytes for upload.
 fn bytes<T: Copy>(data: &[T]) -> &[u8] {
-    // SAFETY: only used with `repr(C)` structs of f32, which have no padding.
+    // SAFETY: only used with numbers and `repr(C)` structs of f32, which have no padding.
     unsafe { std::slice::from_raw_parts(data.as_ptr().cast(), size_of_val(data)) }
 }
 
@@ -390,6 +450,30 @@ unsafe fn texture(
     }
 }
 
+/// Uploads a character.
+///
+/// # Safety
+/// The context must be current on this thread.
+unsafe fn shape(gl: &glow::Context, model: &Arc<Model>) -> Result<Shape, String> {
+    unsafe {
+        let vao = gl.create_vertex_array()?;
+        let (points, triangles) = (gl.create_buffer()?, gl.create_buffer()?);
+        gl.bind_vertex_array(Some(vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(points));
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&model.points), glow::STATIC_DRAW);
+        for (index, (size, offset)) in [(3, 0), (3, 12), (3, 24), (2, 36)].into_iter().enumerate() {
+            let (index, stride) = (index as u32, size_of::<Point>() as i32);
+            gl.enable_vertex_attrib_array(index);
+            gl.vertex_attrib_pointer_f32(index, size, glow::FLOAT, false, stride, offset);
+        }
+        gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(triangles));
+        let indices = bytes(&model.triangles);
+        gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, indices, glow::STATIC_DRAW);
+        let count = model.triangles.len() as i32;
+        Ok(Shape { of: Arc::downgrade(model), vao, points, triangles, count })
+    }
+}
+
 impl Renderer {
     /// Prepares shaders, buffers and textures.
     ///
@@ -424,6 +508,8 @@ impl Renderer {
             let plane_program = program(&gl, &kinds(PLANE_VS), &kinds(&fragment))?;
             let wave_program =
                 program(&gl, &WAVE_VS.replace("GROUPS", &GROUPS.to_string()), WAVE_FS)?;
+            let figure_program =
+                program(&gl, &FIGURE_VS.replace("BONES", &BONES.to_string()), FIGURE_FS)?;
             gl.use_program(Some(plane_program));
             for unit in 0..LAYER_FILL {
                 let name = gl.get_uniform_location(plane_program, &format!("u_layer{unit}"));
@@ -478,6 +564,11 @@ impl Renderer {
                 wave_colors: wave("u_colors"),
                 wave_program,
                 wallpaper: None,
+                figure_bones: gl.get_uniform_location(figure_program, "u_bones"),
+                figure_view: gl.get_uniform_location(figure_program, "u_view"),
+                figure_fade: gl.get_uniform_location(figure_program, "u_fade"),
+                figure_program,
+                shapes: Vec::new(),
                 layers,
                 gl,
             })
@@ -654,6 +745,79 @@ impl Renderer {
         }
     }
 
+    /// Draws the characters, each into its own part of the screen.
+    fn figures(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
+        let gl = &self.gl;
+        // SAFETY: the attributes match the fields of `Point`, every index is within its mesh, and
+        // the counts are the lengths of what was uploaded.
+        unsafe {
+            self.shapes.retain(|shape| {
+                let used = shape.of.strong_count() > 0;
+                if !used {
+                    gl.delete_vertex_array(shape.vao);
+                    gl.delete_buffer(shape.points);
+                    gl.delete_buffer(shape.triangles);
+                }
+                used
+            });
+            if painter.figures.is_empty() {
+                return Ok(());
+            }
+            gl.use_program(Some(self.figure_program));
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            for figure in &painter.figures {
+                let of = Arc::as_ptr(&figure.model);
+                let known = self.shapes.iter().position(|shape| shape.of.as_ptr() == of);
+                let index = match known {
+                    Some(index) => index,
+                    None => {
+                        self.shapes.push(shape(gl, &figure.model)?);
+                        self.shapes.len() - 1
+                    }
+                };
+                let shape = &self.shapes[index];
+                let area = figure.area;
+                let bottom = painter.size.1 - area.y - area.h;
+                let place = [x + area.x as i32, y + bottom as i32, area.w as i32, area.h as i32];
+                let [left, low, wide, high] = place;
+                gl.viewport(left, low, wide, high);
+                // Not beyond this half of the framebuffer.
+                let (right, top) = (x + painter.size.0 as i32, y + painter.size.1 as i32);
+                let (from, floor) = (left.max(x), low.max(y));
+                let (w, h) = ((left + wide).min(right) - from, (low + high).min(top) - floor);
+                if w <= 0 || h <= 0 {
+                    continue;
+                }
+                gl.scissor(from, floor, w, h);
+                gl.clear(glow::DEPTH_BUFFER_BIT);
+                let bones: [[f32; 16]; BONES] = figure.bones.map(|bone| bone.0);
+                gl.uniform_matrix_4_f32_slice(
+                    self.figure_bones.as_ref(),
+                    false,
+                    bones.as_flattened(),
+                );
+                gl.uniform_matrix_4_f32_slice(self.figure_view.as_ref(), false, &figure.view.0);
+                gl.uniform_2_f32(self.figure_fade.as_ref(), low as f32, figure.fade);
+                gl.bind_vertex_array(Some(shape.vao));
+                if figure.fade > 0.0 {
+                    // Only the closest surface may fade, or what is inside would show through.
+                    gl.color_mask(false, false, false, false);
+                    gl.draw_elements(glow::TRIANGLES, shape.count, glow::UNSIGNED_SHORT, 0);
+                    gl.color_mask(true, true, true, true);
+                }
+                gl.draw_elements(glow::TRIANGLES, shape.count, glow::UNSIGNED_SHORT, 0);
+            }
+            gl.bind_vertex_array(None);
+            gl.viewport(x, y, painter.size.0 as i32, painter.size.1 as i32);
+            gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
+        }
+        Ok(())
+    }
+
     /// Draws a finished painter into a part of the current framebuffer. `x` and `y` count from
     /// the lower left corner.
     pub fn draw(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
@@ -688,7 +852,10 @@ impl Renderer {
         let split = painter.split.min(painter.sprites.len());
         self.sprites(0, split, painter.size);
         self.planes(painter, x, y);
-        self.sprites(split, painter.sprites.len() - split, painter.size);
+        let over = painter.over.clamp(split, painter.sprites.len());
+        self.sprites(split, over - split, painter.size);
+        self.figures(painter, x, y)?;
+        self.sprites(over, painter.sprites.len() - over, painter.size);
         Ok(())
     }
 }
