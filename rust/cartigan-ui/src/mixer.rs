@@ -1,6 +1,6 @@
 //! Everything that makes a noise, with a slider each, and the bar for the volume buttons.
 
-use crate::app::{App, Button, Effect, Panel, Screen};
+use crate::app::{Access, App, Button, Effect, Panel, Screen};
 use crate::audio::Sound;
 use crate::ayn::Grip;
 use crate::geometry::Rect;
@@ -317,7 +317,15 @@ impl App {
         }
     }
 
+    /// Whether Android still has to let Cartigan change it. Then every touch leads to its page.
+    pub(crate) fn is_locked(&self, fader: Fader) -> bool {
+        fader == Fader::Light && !self.power.device.may_change
+    }
+
     pub(crate) fn loudness_label(&self, fader: Fader) -> String {
+        if self.is_locked(fader) {
+            return "Allow first".into();
+        }
         let share = self.loudness(fader);
         // Android never lets some of them go silent.
         let least = fader.stream().is_some_and(|at| self.mixer.levels.min[at] > 0);
@@ -431,6 +439,9 @@ impl App {
                 self.animate(now, 0.1);
             }
             (Button::Y, _) => self.open_tones(now),
+            (Button::X, _) if self.power.device.below == 1 => {
+                self.effects.push(Effect::Allow(Access::Below));
+            }
             _ => self.sound(Sound::Edge),
         }
     }
@@ -510,6 +521,14 @@ pub(crate) fn strip_slider(
     } else {
         p.icon(fader.icon(), icon.scaled(1.0 + 0.16 * kick), t.ink);
     }
+    if app.is_locked(fader) {
+        // One large key instead of a slider that would do nothing.
+        let key = Rect::new(line.x - 36.0 * u, line.center().1 - 14.0 * u, 0.0, 28.0 * u);
+        let key = Rect { w: line.x + line.w + 82.0 * u - key.x, ..key };
+        let (fill, ink) = if chosen { (t.accent, t.on_accent) } else { (t.row, t.ink) };
+        p.fill(key, key.h / 2.0, fill);
+        return p.text_fit(13.0 * u, key, Align::Center, ink, "Let Cartigan change the brightness");
+    }
     slider(p, t, u, line, (share, kick), chosen);
     for (up, rect) in [false, true].into_iter().zip(ends(line, u)) {
         let push = app.push(Action::Strip(Grip::Step(fader, up)), now);
@@ -537,6 +556,7 @@ pub(crate) fn draw(
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     p.text(16.0 * c, x + 14.0 * c, y + 28.0 * c, Left, t.ink, "Sound and light");
     let output = match app.mixer.levels.output.as_str() {
+        _ if app.power.device.below == 1 => "Upper screen only. X adds the lower one".to_owned(),
         "" => "A mutes".to_owned(),
         name => format!("{name}. A mutes"),
     };

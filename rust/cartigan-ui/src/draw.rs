@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use crate::app::{
-    App, LibraryState, Menu, Naming, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen, Tab,
-    Tool, View, duration,
+    App, Button, LibraryState, Menu, Naming, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen,
+    Tab, Tool, View, duration,
 };
 use crate::art::{Image, Source};
 use crate::avatar::TABS;
@@ -323,9 +323,10 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     }
     let colors = [t.ink, t.panel, t.title].map(|color| color.alpha(alpha));
     let right = w - 190.0 * u;
-    let act = if fresh { "Start, hold to eject" } else { "Resume, hold to eject" };
-    hint(p, u, right, h - 54.0 * u, colors, "A", act);
-    hint(p, u, right, h - 30.0 * u, colors, "B", "Browse your folders");
+    let act = if fresh { "Start" } else { "Resume" };
+    hint(p, u, right, h - 78.0 * u, colors, "A", act);
+    hint(p, u, right, h - 54.0 * u, colors, "B", "Browse your folders");
+    hint(p, u, right, h - 30.0 * u, colors, "Y", "Eject");
 }
 
 fn page_image(app: &mut App, page: usize) -> Option<Arc<Image>> {
@@ -991,6 +992,17 @@ fn manual_controls(app: &App, p: &mut Painter, t: &Theme, u: f32, page: usize, c
     }
 }
 
+/// What stands on a button of the Thor.
+fn letter(button: Button) -> Option<&'static str> {
+    match button {
+        Button::A => Some("A"),
+        Button::B => Some("B"),
+        Button::X => Some("X"),
+        Button::Y => Some("Y"),
+        _ => None,
+    }
+}
+
 fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (w, h) = p.size;
     let paused = app.view == View::Paused;
@@ -1063,5 +1075,15 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             app.play_selected == index,
             *tool == main,
         );
+        let key = tool.key().filter(|_| paused);
+        if let Some(letter) = key.and_then(letter) {
+            // The button that does it, on the corner.
+            let spot = layout::play_tool(app, index);
+            let side = 24.0 * u;
+            let badge = Rect::new(spot.x + 6.0 * u, spot.y - 7.0 * u, side, side);
+            p.fill(badge.inset(-2.0 * u), side / 2.0 + 2.0 * u, t.panel);
+            p.fill(badge, side / 2.0, t.ink);
+            p.text_fit(14.0 * u, badge, Center, t.panel, letter);
+        }
     }
 }

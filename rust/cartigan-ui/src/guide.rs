@@ -454,6 +454,12 @@ impl App {
             Row::Fact("Battery temperature", _) => {
                 (&data::LINE_FAN, BLUE, "Up to about 45 °C is usual while you play and charge.")
             }
+            Row::Fact("Version", _) => (
+                &data::LINE_NOTE,
+                SLATE,
+                "The build of Cartigan that runs right now. A new one is installed over it and \
+                 keeps everything.",
+            ),
             Row::Fact("Free storage", _) => (&data::LINE_FOLDER, SLATE, "Without the memory card."),
             Row::Fact(..) => (&data::LINE_CHART, GREEN, ""),
             Row::Equalizer => (
@@ -541,7 +547,7 @@ impl App {
                 &data::LINE_FAN,
                 SLATE,
                 "Writes down what this device calls its fan, performance modes, lights and \
-                 screens. Read it first, then send it to Claude, so Cartigan can learn to control \
+                 screens, and changes the brightness for two seconds to see what happens. Read it first, then send it to Claude, so Cartigan can learn to control \
                  them.",
             ),
         };
@@ -632,7 +638,18 @@ impl App {
                     _ => Fader::Media,
                 };
                 let own = fader == crate::mixer::Fader::Light && !self.prefs.same_light;
-                let about = if own { "The brightness of the upper screen." } else { fader.about() };
+                let about = match fader {
+                    _ if self.is_locked(fader) => {
+                        "Android first has to let Cartigan change it. Press A or move the slider, \
+                         and the page with the switch opens."
+                    }
+                    Fader::Media if self.power.device.below == 1 => {
+                        "How loud games and videos are, on the upper screen. X adds the lower \
+                         one. Android asks a few questions for that: allow each of them."
+                    }
+                    _ if own => "The brightness of the upper screen.",
+                    _ => fader.about(),
+                };
                 let mut card = Card::new(fader.icon(), PINK, fader.name(), about);
                 card.options = vec![self.loudness_label(fader)];
                 card

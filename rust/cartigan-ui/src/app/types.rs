@@ -578,6 +578,19 @@ pub enum PlayTool {
     Eject,
 }
 
+impl PlayTool {
+    /// The button that does it at once while a game is paused.
+    pub(crate) fn key(self) -> Option<Button> {
+        match self {
+            Self::Resume => Some(Button::A),
+            Self::Browse => Some(Button::B),
+            Self::Swap => Some(Button::X),
+            Self::Eject => Some(Button::Y),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryState {
     /// Nobody has picked a folder yet.

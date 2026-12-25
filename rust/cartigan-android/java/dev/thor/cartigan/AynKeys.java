@@ -29,6 +29,12 @@ public final class AynKeys extends AccessibilityService {
     private boolean passing;
     private Light light;
     private android.content.BroadcastReceiver volume;
+    /** Nothing stays open while the device sleeps. */
+    private final android.content.BroadcastReceiver asleep = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            QuickMenu.drop();
+        }
+    };
 
     static void watch(HomeActivity activity) {
         home = activity;
@@ -76,6 +82,7 @@ public final class AynKeys extends AccessibilityService {
         running = this;
         light = new Light(this);
         volume = Below.watch(this);
+        registerReceiver(asleep, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         if (home != null) home.aynAllowed(true);
     }
 
@@ -96,6 +103,7 @@ public final class AynKeys extends AccessibilityService {
         Keyboard.replace();
         light.close();
         unregisterReceiver(volume);
+        unregisterReceiver(asleep);
         if (home != null) home.aynAllowed(false);
     }
 
@@ -108,7 +116,7 @@ public final class AynKeys extends AccessibilityService {
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
                 && !event.isCanceled() && event.getDownTime() > pressed) {
             pressed = event.getDownTime();
-            passing = !QuickMenu.shut() && (home == null || !home.ayn()) && !QuickMenu.show(this, home);
+            passing = !QuickMenu.shut() && !QuickMenu.show(this, home) && (home == null || !home.ayn());
         }
         return !passing;
     }

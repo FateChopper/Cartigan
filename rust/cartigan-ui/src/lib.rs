@@ -51,3 +51,6 @@ pub mod widgets;
 
 pub use app::{App, AppEntry, Button, Effect, Screen, Touch};
 pub use paint::Painter;
+
+/// The version that this is part of, from `build.sh`.
+pub const VERSION: Option<&str> = option_env!("VERSION_NAME");

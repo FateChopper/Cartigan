@@ -104,7 +104,12 @@ impl App {
                             self.use_play_tool(*tool, now);
                         }
                     }
-                    B if self.view == View::Paused => self.use_play_tool(PlayTool::Browse, now),
+                    X | Y | B if self.view == View::Paused => {
+                        match tools.iter().find(|tool| tool.key() == Some(button)) {
+                            Some(tool) => self.use_play_tool(*tool, now),
+                            None => self.sound(Sound::Edge),
+                        }
+                    }
                     _ => {}
                 }
             }

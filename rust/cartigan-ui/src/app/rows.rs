@@ -65,8 +65,9 @@ impl App {
                 rows
             }
             _ => {
+                let version = Row::Fact("Version", crate::VERSION.unwrap_or("Preview").to_owned());
                 let mut rows =
-                    vec![Row::Guide, Row::Access, Row::Report, Row::Backup, Row::Restore];
+                    vec![version, Row::Guide, Row::Access, Row::Report, Row::Backup, Row::Restore];
                 rows.extend(self.kept.map(|_| Row::GoBack));
                 rows
             }

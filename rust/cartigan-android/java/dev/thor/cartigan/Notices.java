@@ -73,6 +73,7 @@ public final class Notices extends NotificationListenerService {
         if (running == this) running = null;
         main.removeCallbacks(changed);
         tell(allowed(this), "");
+        QuickMenu.noticed();
     }
 
     @Override public void onDestroy() {
@@ -107,8 +108,17 @@ public final class Notices extends NotificationListenerService {
         return all.size() > MOST ? all.subList(0, MOST) : all;
     }
 
-    private void send() {
-        JSONArray list = new JSONArray();
+    /** What stands on one notification. Only for the screen, like everything here. */
+    record Line(String key, String app, String label, String title, String text, String when, boolean silent, boolean once) {}
+
+    /** What the quick menu shows, newest first, or null while the player doesn't allow it. */
+    static List<Line> lines(Context context) {
+        if (!allowed(context)) return null;
+        return running == null ? List.of() : running.read();
+    }
+
+    private List<Line> read() {
+        List<Line> list = new ArrayList<>();
         RankingMap rankings = getCurrentRanking();
         for (StatusBarNotification each : all()) {
             // One that can't be read must not hide the others.
@@ -116,16 +126,29 @@ public final class Notices extends NotificationListenerService {
                 Bundle extras = each.getNotification().extras;
                 String title = text(extras, Notification.EXTRA_TITLE), text = text(extras, Notification.EXTRA_TEXT);
                 if (title.isEmpty() && text.isEmpty()) continue;
-                list.put(new JSONObject().put("key", each.getKey()).put("package", each.getPackageName())
-                        .put("app", label(each.getPackageName())).put("title", title).put("text", text)
-                        .put("when", DateFormat.getTimeFormat(this).format(new Date(each.getPostTime())))
-                        .put("silent", silent(rankings, each.getKey()))
-                        .put("once", (each.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0));
-            } catch (JSONException | RuntimeException unreadable) {
+                list.add(new Line(each.getKey(), each.getPackageName(), label(each.getPackageName()), title, text,
+                        DateFormat.getTimeFormat(this).format(new Date(each.getPostTime())), silent(rankings, each.getKey()),
+                        (each.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0));
+            } catch (RuntimeException unreadable) {
                 // Nothing about it is written down.
             }
         }
+        return list;
+    }
+
+    private void send() {
+        JSONArray list = new JSONArray();
+        try {
+            for (Line line : read()) {
+                list.put(new JSONObject().put("key", line.key).put("package", line.app).put("app", line.label)
+                        .put("title", line.title).put("text", line.text).put("when", line.when)
+                        .put("silent", line.silent).put("once", line.once));
+            }
+        } catch (JSONException impossible) {
+            // Every value is there.
+        }
         tell(true, list.toString());
+        QuickMenu.noticed();
     }
 
     /** One line, without control characters. */
