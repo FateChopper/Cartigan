@@ -25,3 +25,9 @@ Don't run `wasm-opt --all-features` on the result: browsers refuse the file it m
 The font is Nunito, under the SIL Open Font License in `../FONT-LICENSE.txt`.
 
 The download buttons point at files in `downloads/`. Change them in `index.html` for every new build or trailer.
+
+## Progress page
+
+`progress/log.json` drives `progress/index.html`. For a new build, add it first under `revisions`, add its pictures as `progress/<version>top.webp` (1280 px wide) and `progress/<version>lower.webp` (930 px wide), add what changed under `changes`, and update the state of each checklist item (`Built`, `Part`, `Open`, or `R370` for checks that belong to the older app). The version also stands in `progress/index.html`: the headline, both pictures, the download with its checksum, the sidebar and the `?v=` of `progress.js`.
+
+`progress/r370/` is the page as it was for R370, with its own log and script.

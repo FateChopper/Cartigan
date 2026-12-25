@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cartigan · Development log</title>
-<meta name="description" content="Follow Cartigan's dual-screen launcher development, compare revision previews and check release testing.">
+<meta name="description" content="See every build of Cartigan, what changed in each one and what is still missing.">
 <link rel="icon" href="./brand.webp"><link rel="stylesheet" href="./type.css">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f8fbfa;color:#102f38;font:16px/1.5 Nunito,system-ui,sans-serif}a{color:inherit;text-underline-offset:.26em}h1,h2,h3,p,figure{margin:0}a,button,input{touch-action:manipulation}button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #1973db;outline-offset:4px}h1,h2,h3{line-height:1.1;letter-spacing:-.045em}header,.wrap,footer{width:min(calc(100% - 68px),1120px);margin:auto}
@@ -26,26 +26,29 @@ details{border-bottom:1px solid #d6e0df;padding:15px 0}summary{cursor:pointer}de
 .actions{gap:9px 12px}
 @media(max-width:410px),(min-width:656px) and (max-width:900px){.actions{gap:6px}.actions a,#apk{font-size:14px;padding:12px 11px}#apk svg{display:none}}
 @media(max-width:355px),(min-width:656px) and (max-width:730px){.actions a,#apk{font-size:13px;padding:12px 8px}}
+.meter u{background:#8fd0bf}.line.part:before{background:#8fd0bf}aside p a{margin-top:0}aside p+p{margin-top:12px}[hidden]{display:none!important}
+h1{white-space:nowrap}.earlier{margin:38px 0 6px!important}.note{margin-bottom:16px!important;color:#4b6569}.note a{color:#006956}
+summary small.isPart{color:#71481b}summary small.isOpen{color:#8a3b2b}
 </style></head>
 <body>
-<header><a class="brand" href="../"><img src="./brand.webp" alt="">Cartigan</a><nav><a id="latest" href="./r370.html?rev=883590a6">Play R370</a><a href="https://github.com/FateChopper/Cartigan/releases">Releases</a><a href="https://github.com/FateChopper/Cartigan">GitHub ↗</a></nav></header>
+<header><a class="brand" href="../"><img src="./brand.webp" alt="">Cartigan</a><nav><a href="../">Website</a><a href="./r370/">R370</a><a href="https://github.com/FateChopper/Cartigan">GitHub ↗</a></nav></header>
 <main><section class="mast"><div class="wrap split"><div>
 <div class="badge" id="state">Development log</div>
-<h1 id="rev">R370</h1>
-<h2 class="intro" id="intro">A closer look at Classic</h2>
-<p class="copy" id="summary">See how the two screens are changing, compare builds and follow the remaining release checks.</p>
-<div class="actions"><a id="preview" href="./r370.html?rev=883590a6">Try R370 ↗</a><a id="apk" href="https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk" download="Cartigan-0.0.9-Alpha-R370.apk" referrerpolicy="no-referrer" aria-label="Download APK, Cartigan Alpha 0.0.9 R370"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>Download APK <small>R370</small></a><button id="compare">Compare revisions</button></div>
-<div class="clock" id="updated" role="status" aria-live="polite">Loading revision history…</div></div>
-<figure class="display"><div class="panel"><img id="top" alt="Upper display showing the selected folder" src="370top.webp"></div><div class="panel lower"><img id="lower" alt="Lower display showing the library grid" src="370lower.webp"></div><figcaption id="caption">Classic · R370</figcaption></figure>
+<h1 id="rev">0.11.0</h1>
+<h2 class="intro" id="intro">Friends, Steam and more of the console</h2>
+<p class="copy" id="summary">See every build so far, what changed in each one and what is still missing.</p>
+<div class="actions"><a id="preview" href="../#play">Try 0.11.0 ↗</a><a id="apk" href="../downloads/Cartigan-0.11.0-Early-Build.apk" download aria-label="Download APK, Cartigan 0.11.0 early build"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>Download APK <small>0.11.0</small></a><button id="back" hidden>Back to 0.11.0</button><button id="compare">See all builds</button></div>
+<div class="clock" id="updated" role="status" aria-live="polite">Loading the log…</div></div>
+<figure class="display"><div class="panel"><img id="top" alt="Upper screen of Cartigan 0.11.0" src="0.11.0top.webp"></div><div class="panel lower"><img id="lower" alt="Lower screen of Cartigan 0.11.0" src="0.11.0lower.webp"></div><figcaption id="caption">Cartigan 0.11.0</figcaption></figure>
 </div></section>
-<section class="wrap content" id="activity"><div role="group" aria-label="Development log" class="tabs"><button data-page="changes" aria-pressed="true">What changed</button><button data-page="history" aria-pressed="false">Revisions</button><button data-page="list" aria-pressed="false">Checklist</button></div>
-<div class="body"><section class="feed" id="feed" aria-label="Revision activity"></section>
-<aside><h2>Release checklist</h2><p class="number" id="count">90 <small>of 153 checked</small></p>
-<div class="meter" aria-hidden="true"><i id="bar"></i><b></b></div>
-<div class="line">Earlier software checks<strong id="done">90</strong></div><div class="line open">Awaiting acceptance<strong id="open">63</strong></div>
-<hr><p id="pending"></p><p><a href="../downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256" download>R370 checksum · SHA-256</a></p><a id="release" href="https://github.com/FateChopper/Cartigan/releases/tag/v0.0.8-alpha">Previous release notes · R366 ↗</a></aside>
+<section class="wrap content" id="activity"><div role="group" aria-label="Development log" class="tabs"><button data-page="changes" aria-pressed="true">What changed</button><button data-page="history" aria-pressed="false">Builds</button><button data-page="list" aria-pressed="false">Checklist</button></div>
+<div class="body"><section class="feed" id="feed" aria-label="Log"></section>
+<aside><h2>Where 0.11.0 stands</h2><p class="number" id="count">0 <small>built</small></p>
+<div class="meter" aria-hidden="true"><i id="bar"></i><u id="half"></u><b></b></div>
+<div class="line">Built<strong id="built"></strong></div><div class="line part">Partly there<strong id="part"></strong></div><div class="line open">Not started, or needs a Thor<strong id="open"></strong></div>
+<hr><p id="pending"></p><p><a href="../downloads/Cartigan-0.11.0-Early-Build.apk.sha256" download>0.11.0 checksum · SHA-256</a></p><p>0.11.0 installs next to R370, so you can keep both. <a href="./r370/">The R370 page</a> still has its log, checklist and download.</p></aside>
 </div></section></main>
 <footer><span>Cartigan for AYN Thor</span><span>Checks for updates every minute while open</span></footer>
-<noscript>Enable JavaScript to compare revisions and browse the checklist.</noscript>
-<script src="./progress.js?v=370signed"></script>
+<noscript>Enable JavaScript to see the builds and the checklist.</noscript>
+<script src="./progress.js?v=0.11.0"></script>
 </body></html>
