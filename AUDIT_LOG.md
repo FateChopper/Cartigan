@@ -161,5 +161,7 @@ Costis tried 0.7.0 on their Thor: menu transitions were awful, RetroArch cores w
 - Blank cartridges: not reproduced here. Three likely causes are gone: an answer to an old request, an empty scan that counted as a label, and prints that fell behind the plastic.
 - Sentinel review: 9 findings, all changed. The worst: a prepared Switch game that joined its twin lost its play time, notes and place in the console.
 - Our own check found two more: the new light took eight times the drawing work of 0.7.0 on a software renderer, now about 1.5 times, and the list of cores stayed hidden when it was opened from a game.
+- Software Android 13: its older graphics driver (SwiftShader for GLES) crashed on the new light, twice. Every index in the shader is held in range since, but the crash was not explained. With its other driver (ANGLE) the update over 0.7.0 keeps library, session and covers, both screens draw, and a 3DS cartridge shows its scraped cover.
+- Because Cartigan is Home, a light that ends the app twice in a row is left out until the next version (`trial.rs`, with tests). The plain light behind it was looked at in the browser.
 - Checked: unit and app tests, parity with R370 (21,000 of 21,000), 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
-- Not tried: this build on a Thor, a real Peanuts Native, and a real RetroArch with these cores.
+- Not tried: this build on a Thor, the Best quality on any device, a real Peanuts Native, and a real RetroArch with these cores.

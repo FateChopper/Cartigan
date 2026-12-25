@@ -5,6 +5,7 @@
 
 pub mod files;
 pub mod tree;
+pub mod trial;
 
 #[cfg(target_os = "android")]
 mod bridge;

@@ -29,6 +29,10 @@ use crate::passage::Pages;
 /// Rays per point and kind of light with [`Painter::best`]. With the pixels that share one on the
 /// screen it is four times as many.
 const RAYS: u32 = 40;
+/// How much work goes into the light: without shadows, estimated, or with rays.
+const PLAIN: usize = 0;
+const SMOOTH: usize = 1;
+pub const BEST: usize = 2;
 /// `TEXTURE_MAX_ANISOTROPY_EXT` and the most that a chip offers.
 const ANISOTROPY: u32 = 0x84FE;
 const MOST_ANISOTROPY: u32 = 0x84FF;
@@ -406,10 +410,12 @@ pub struct Renderer {
     capacity: usize,
     /// For [`Painter::best`] and for speed. Made when first needed.
     /// Made when it is first needed. One that doesn't work stays empty, and is not tried again.
-    lit: [Option<Option<Lit>>; 2],
+    lit: [Option<Option<Lit>>; 3],
+    /// The light that is in use, and the most that this device can take.
+    level: usize,
+    most: usize,
     /// What went wrong with the light, and whether it was the one of the best quality.
     problem: Option<(bool, String)>,
-    best: bool,
     /// How many samples a texture may take along a steep surface.
     sharp: f32,
     solid_vao: glow::VertexArray,
@@ -462,7 +468,7 @@ struct Lit {
 
 /// # Safety
 /// The context must be current on this thread.
-unsafe fn lit(gl: &glow::Context, rays: u32) -> Result<Lit, String> {
+unsafe fn lit(gl: &glow::Context, level: usize) -> Result<Lit, String> {
     let names = (0..LAYER_FILL).map(|i| format!("uniform sampler2D u_layer{i};"));
     let names = names.collect::<Vec<_>>().join("\n");
     let each = |how: &dyn Fn(usize) -> String| {
@@ -486,13 +492,14 @@ unsafe fn lit(gl: &glow::Context, rays: u32) -> Result<Lit, String> {
         format!("textureLod(u_layer{i}, {uv}, lod)")
     });
     let samplers = format!("{names}\n#define PAGE(page) vec2(textureSize(page, 0))");
-    let light = solid::light(rays);
+    let light = solid::light(RAYS);
     let fill = |source: &str| {
         source
             .replace("SAMPLERS", &samplers)
             .replace("SAMPLE", &looks)
             .replace("PEEK", &peeks)
             .replace("LIGHT\n", &light)
+            .replace("LEVEL", &level.to_string())
             .replace("FILL", &LAYER_FILL.to_string())
             .replace("GLYPHS", &LAYER_GLYPHS.to_string())
             .replace("ART", &LAYER_ART.to_string())
@@ -736,9 +743,10 @@ impl Renderer {
                 sprite_vao,
                 sprite_buffer,
                 capacity: 0,
-                lit: [None, None],
+                lit: [None, None, None],
+                level: PLAIN,
+                most: BEST,
                 problem: None,
-                best: false,
                 sharp: if gl
                     .supported_extensions()
                     .iter()
@@ -958,7 +966,7 @@ impl Renderer {
         if painter.runs.is_empty() {
             return;
         }
-        let Some(Some(lit)) = &self.lit[usize::from(self.best)] else { return };
+        let Some(Some(lit)) = &self.lit[self.level] else { return };
         let gl = &self.gl;
         let clip = painter.quad_clip;
         let bottom = painter.size.1 - clip.y - clip.h;
@@ -1252,18 +1260,32 @@ impl Renderer {
     }
 
     /// Makes the programs for the light, and tells whether they work.
-    fn prepare(&mut self, best: bool) -> bool {
-        let programs = &mut self.lit[usize::from(best)];
+    fn prepare(&mut self, level: usize) -> bool {
+        let programs = &mut self.lit[level];
         if programs.is_none() {
-            let rays = if best { RAYS } else { 0 };
             // SAFETY: the caller of `new` keeps the context current.
-            let made = unsafe { lit(&self.gl, rays) };
+            let made = unsafe { lit(&self.gl, level) };
             if let Err(problem) = &made {
-                self.problem = Some((best, problem.clone()));
+                self.problem = Some((level == BEST, problem.clone()));
             }
             *programs = Some(made.ok());
         }
         matches!(programs, Some(Some(_)))
+    }
+
+    fn wanted(&self, best: bool) -> usize {
+        (if best { BEST } else { SMOOTH }).min(self.most)
+    }
+
+    /// The light that the next frame uses, if it is the first time.
+    pub fn untried(&self, best: bool) -> Option<usize> {
+        let level = self.wanted(best);
+        self.lit[level].is_none().then_some(level)
+    }
+
+    /// Leaves out every light above this one, because the driver didn't survive it.
+    pub fn limit(&mut self, most: usize) {
+        self.most = most;
     }
 
     /// What went wrong with the light since the last call, and whether it was the best one.
@@ -1276,9 +1298,9 @@ impl Renderer {
     pub fn draw(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
         // A driver that can't do the rays still gets the simpler light, and without any light the
         // rest of the page is still there.
-        self.best = painter.best && self.prepare(true);
-        if !self.best {
-            self.prepare(false);
+        self.level = self.wanted(painter.best);
+        while !self.prepare(self.level) && self.level > PLAIN {
+            self.level -= 1;
         }
         let passage = painter.passage.filter(|passage| {
             if passage.begins { self.remember(painter).is_some() } else { self.passing.is_some() }

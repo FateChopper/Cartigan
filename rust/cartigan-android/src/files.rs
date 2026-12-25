@@ -50,6 +50,17 @@ impl Files {
         self.write("prefs.replaced.json", json.as_bytes())
     }
 
+    /// The light that is being tried, see [`crate::trial::Trial`].
+    pub fn light(&self) -> Option<String> {
+        fs::read_to_string(self.root.join("light.txt")).ok()
+    }
+    pub fn save_light(&self, note: Option<&str>) -> io::Result<()> {
+        match note {
+            Some(note) => self.write("light.txt", note.as_bytes()),
+            None => fs::remove_file(self.root.join("light.txt")),
+        }
+    }
+
     pub fn games(&self) -> Option<Vec<Game>> {
         self.read("library.json", |text| serde_json::from_str(text).ok())
     }

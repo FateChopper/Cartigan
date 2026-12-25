@@ -201,6 +201,8 @@ void main() {
 pub const LIGHT: &str = r"
 uniform highp vec4 u_blocks[ALL];
 uniform int u_count;
+// Some drivers also read for pixels that skip a branch, with whatever is in the index.
+const int LAST = COUNT - 1;
 // From above, from below, the window, and the lamp beside it.
 uniform highp vec3 u_studio[4];
 const highp float TAU = 6.2831853;
@@ -252,13 +254,14 @@ highp float solid(highp vec3 p, highp vec4 size, highp float roll) {
     highp vec2 e = vec2(side, abs(p.z + size.z * 0.5) - size.z * 0.5) + roll;
     return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - roll;
 }
+#if LEVEL > 0
 // The nearest block that a ray meets, other than the one it comes from. A `sharp` ray follows the
 // round edges.
 Hit trace(highp vec3 from, highp vec3 way, int own, bool sharp) {
     Hit best = Hit(1.0e6, -1, vec3(0.0), vec3(0.0));
     for (int i = 0; i < u_count; i++) {
         if (i == own) continue;
-        int b = i * 10;
+        int b = clamp(i, 0, LAST) * 10;
         if (u_blocks[b + 9].y < 0.5) continue;
         highp vec4 size = u_blocks[b + 3];
         highp vec3 o = vec3(dot(u_blocks[b], vec4(from, 1.0)), dot(u_blocks[b + 1], vec4(from, 1.0)),
@@ -309,7 +312,7 @@ bool within(highp vec2 p, highp vec4 area) {
 }
 // The color of a block where a ray met it, with the light that falls on it there.
 highp vec3 glow(Hit hit, highp float lod) {
-    int b = hit.block * 10;
+    int b = clamp(hit.block, 0, LAST) * 10;
     highp vec3 c = u_blocks[b + 4].rgb;
     if (hit.normal.z > 0.5) {
         highp vec4 print = u_blocks[b + 7];
@@ -326,6 +329,7 @@ highp vec3 glow(Hit hit, highp float lod) {
     n = normalize(n);
     return c * c * (ambient(n) + u_studio[2] * key(n));
 }
+#endif
 highp float chance(highp vec2 at) {
     return fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
 }
@@ -340,11 +344,11 @@ void frame(highp vec3 n, out highp vec3 a, out highp vec3 b) {
 highp vec3 daylight(highp vec3 p, highp vec3 n, int own) {
     highp vec3 open = ambient(n);
     highp float lamp = key(n);
-#if RAYS == 0
+#if LEVEL == 1
     // The same light, estimated once per block: how close it is above this point, and how far from
     // its outline the way to the lamp passes through it.
     for (int i = 0; i < u_count; i++) {
-        int b = i * 10;
+        int b = clamp(i, 0, LAST) * 10;
         if (i == own || u_blocks[b + 9].y < 0.5) continue;
         highp vec4 size = u_blocks[b + 3];
         size.z = abs(size.z);
@@ -364,7 +368,7 @@ highp vec3 daylight(highp vec3 p, highp vec3 n, int own) {
         highp float free = smoothstep(-0.32, 0.32, side * unit / t);
         lamp *= mix(free, 1.0, smoothstep(90.0, 190.0, t));
     }
-#else
+#elif LEVEL == 2
     if (u_count > 1 || (u_count == 1 && own != 0)) {
         highp vec3 back = vec3(0.0);
         highp float free = 0.0, seen = 0.0;
@@ -393,7 +397,7 @@ highp vec3 daylight(highp vec3 p, highp vec3 n, int own) {
 }
 // What a glossy surface shows.
 highp vec3 mirror(highp vec3 p, highp vec3 d, int own, highp float rough) {
-#if RAYS > 0
+#if LEVEL == 2
     if (u_count > 0) {
         Hit hit = trace(p, d, own, true);
         if (hit.block >= 0) return glow(hit, 1.0);
@@ -496,6 +500,7 @@ void main() {
         float close = 1.0 - smoothstep(0.0, 0.8, r);
         open -= v_form.y * close;
         float edge = smoothstep(1.0, 0.72, r);
+#if LEVEL > 0
         if (u_count > 0) {
             vec3 full = ambient(n) + u_studio[2] * key(n);
             vec3 light = daylight(v_at, n, -1);
@@ -510,6 +515,7 @@ void main() {
                 a = mix(a, 1.0, clear);
             }
         }
+#endif
         float shade = (1.0 - open) * 0.62;
         c *= 1.0 - shade;
         a = 1.0 - (1.0 - a) * (1.0 - shade);
@@ -621,5 +627,8 @@ void main() {
 
 /// Fills in what depends on the quality.
 pub fn light(rays: u32) -> String {
-    LIGHT.replace("RAYS", &rays.to_string()).replace("ALL", &(BLOCKS * 10).to_string())
+    LIGHT
+        .replace("RAYS", &rays.to_string())
+        .replace("ALL", &(BLOCKS * 10).to_string())
+        .replace("COUNT", &BLOCKS.to_string())
 }

@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use cartigan_core::scan::{Document, ScanError, scan};
 use cartigan_core::systems;
-use cartigan_gl::Renderer;
+use cartigan_gl::{BEST, Renderer};
 use cartigan_ui::app::{Access, Any, LibraryState, Status, System, View};
 use cartigan_ui::art::{Image, Request, Source, printed};
 use cartigan_ui::audio::numbered;
@@ -27,6 +27,7 @@ use serde_json::json;
 
 use crate::files::Files;
 use crate::tree::{Provider, Tree, Trees, file_path};
+use crate::trial::Trial;
 
 /// One per screen, used only on that screen's drawing thread.
 struct Side {
@@ -46,7 +47,15 @@ struct Core {
     player: Mutex<Player>,
     /// Goes up with every scan, so an older scan stops.
     scan: AtomicU64,
+    /// Whether the graphics driver survives the light.
+    trial: Mutex<Trial>,
 }
+
+/// The number of this version, from `build.sh`.
+const VERSION: &str = match option_env!("VERSION_CODE") {
+    Some(code) => code,
+    None => "0",
+};
 
 static CORE: OnceLock<Core> = OnceLock::new();
 
@@ -124,7 +133,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                     renderer: None,
                 })
             };
+            let trial = Mutex::new(Trial::new(files.light().as_deref(), VERSION));
             Core {
+                trial,
                 app: Mutex::new(app),
                 sides: [side(), side()],
                 fonts: fonts.clone(),
@@ -227,8 +238,24 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.draw(screen, painter, time);
             (app.next_frame(screen, now), app.view() == View::Playing)
         };
+        let trial = lock(&core.trial).most();
+        if let Some(most) = trial {
+            renderer.limit(most);
+            if painter.best && most < BEST {
+                lock(&core.app).best_failed(now);
+            }
+        }
+        if let Some(level) = renderer.untried(painter.best)
+            && let Some(note) = lock(&core.trial).begin(level, VERSION)
+        {
+            // Without it a crash only comes back, like it would have before.
+            let _ = core.files.save_light(Some(&note));
+        }
         if renderer.draw(painter, 0, 0).is_err() {
             return -1.0;
+        }
+        if lock(&core.trial).done() {
+            let _ = core.files.save_light(None);
         }
         if let Some((best, problem)) = renderer.take_problem() {
             log(&problem);
