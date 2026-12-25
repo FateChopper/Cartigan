@@ -484,6 +484,14 @@ final class QuickMenu extends View {
         RectF line = track(at);
         boolean chosen = row == at;
         look.icon(canvas, picture, line.left - 57 * u, line.centerY(), 22 * u, look.ink);
+        if (at == 1 && !android.provider.Settings.System.canWrite(service)) {
+            // One large key instead of a slider that would do nothing. Every press opens Android's page.
+            RectF key = new RectF(line.left - 36 * u, line.centerY() - 14 * u, line.right + 90 * u, line.centerY() + 14 * u);
+            look.fill(canvas, key, 14 * u, chosen ? look.accent : look.row);
+            look.text(canvas, "Let Cartigan change the brightness", key.centerX(), key.centerY(), 13 * u, key.width() - 20 * u,
+                    chosen ? look.onAccent : look.ink, Paint.Align.CENTER);
+            return;
+        }
         for (int end = -1; end <= 1; end += 2) {
             float x = end < 0 ? line.left - 22 * u : line.right + 22 * u, half = (held == end && chosen ? 12.6f : 14) * u;
             look.fill(canvas, new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half), half, look.groove);

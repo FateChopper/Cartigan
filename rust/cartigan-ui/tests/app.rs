@@ -2887,3 +2887,17 @@ fn a_steam_game_stays_in_the_console_whatever_happens_to_the_library() {
     assert_eq!(inserted(&app), Some("steam:620"));
     assert!(app.prefs.favorites.contains("steam:620"));
 }
+
+#[test]
+fn a_paused_game_has_a_button_for_every_way_out() {
+    let after = |button| {
+        let mut app = playing(Prefs::default());
+        app.home(100.0);
+        app.take_effects();
+        app.button(button, 101.0);
+        app
+    };
+    assert!(matches!(after(Button::B).view(), View::Tab(_)));
+    let mut out = after(Button::Y);
+    assert!(out.take_effects().iter().any(|e| matches!(e, Effect::Sound(Sound::Eject, _))));
+}

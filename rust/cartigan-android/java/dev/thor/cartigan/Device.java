@@ -113,6 +113,7 @@ final class Device {
     static String report(Activity activity) {
         StringBuilder text = new StringBuilder("Cartigan device report\n\n");
         text.append("Only the names of settings about the fan, power, lights and screens, with numbers and switches. Other values are left out.\n\n");
+        text.append("Cartigan: ").append(version(activity)).append('\n');
         text.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         text.append("Firmware: ").append(Build.DISPLAY).append(", Android ").append(Build.VERSION.RELEASE).append('\n');
         if (Build.VERSION.SDK_INT >= 31) text.append("Chip: ").append(Build.SOC_MODEL).append('\n');
@@ -123,7 +124,67 @@ final class Device {
             }
         }
         for (String table : new String[] {"system", "global", "secure"}) table(activity, table, text);
+        lights(activity, text);
         return text.toString();
+    }
+
+    /** Settings that other apps for the Thor speak of. Android may hide them from a list. */
+    private static final String[] NAMED = {"sub_screen_brightness", "dual_screen_brightness_level", "secondary_screen_volume_level",
+            "fan_mode", "performance_mode"};
+
+    /** What each screen does when the brightness moves. Everything is as before in the end. */
+    private static void lights(Activity activity, StringBuilder text) {
+        text.append("\nSettings by name:\n");
+        for (String name : NAMED) text.append("  ").append(name).append(" = ").append(named(activity, name)).append('\n');
+        boolean allowed = Settings.System.canWrite(activity);
+        text.append("\nBrightness test:\n  May change brightness: ").append(allowed)
+                .append("\n  AYN button on: ").append(Light.everywhere())
+                .append("\n  Both screens alike: ").append(Light.same(activity)).append('\n');
+        measure(activity, "before", text);
+        if (!allowed) return;
+        int before = Light.level(activity);
+        try {
+            for (int level : new int[] {20, 200}) {
+                activity.runOnUiThread(() -> Light.set(activity, level));
+                android.os.SystemClock.sleep(900);
+                measure(activity, "at " + level, text);
+            }
+        } finally {
+            activity.runOnUiThread(() -> Light.set(activity, before));
+        }
+    }
+
+    private static String named(Context context, String name) {
+        try {
+            String value = Settings.System.getString(context.getContentResolver(), name);
+            return value == null ? "none" : PLAIN.matcher(value).matches() ? value : "(left out)";
+        } catch (RuntimeException hidden) {
+            return "there, but hidden";
+        }
+    }
+
+    private static void measure(Activity activity, String when, StringBuilder text) {
+        text.append("  ").append(when).append(": setting ").append(named(activity, Settings.System.SCREEN_BRIGHTNESS))
+                .append(", lower ").append(named(activity, "dual_screen_brightness_level"));
+        for (String panel : new String[] {"panel0-backlight", "panel1-backlight"}) {
+            text.append(", ").append(panel).append(' ');
+            try {
+                String value = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/sys/class/backlight/" + panel + "/brightness")),
+                        java.nio.charset.StandardCharsets.UTF_8).trim();
+                text.append(PLAIN.matcher(value).matches() ? value : "(left out)");
+            } catch (java.io.IOException | RuntimeException closed) {
+                text.append("not readable");
+            }
+        }
+        text.append('\n');
+    }
+
+    private static String version(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException never) {
+            return "unknown";
+        }
     }
 
     private static void table(Context context, String table, StringBuilder text) {
