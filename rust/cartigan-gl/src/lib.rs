@@ -1206,7 +1206,7 @@ impl Renderer {
     }
 
     /// Clears a target and prepares it for drawing. `None` is the screen.
-    fn target(&self, target: Option<glow::Framebuffer>, rect: [i32; 4]) {
+    fn target(&self, target: Option<glow::Framebuffer>, rect: [i32; 4], keep: bool) {
         let (gl, [x, y, w, h]) = (&self.gl, rect);
         // SAFETY: plain state changes.
         unsafe {
@@ -1216,7 +1216,7 @@ impl Renderer {
             gl.scissor(x, y, w, h);
             gl.depth_mask(true);
             gl.clear_color(0.0, 0.0, 0.0, if target.is_none() { 1.0 } else { 0.0 });
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.clear(if keep { 0 } else { glow::COLOR_BUFFER_BIT } | glow::DEPTH_BUFFER_BIT);
         }
     }
 
@@ -1260,7 +1260,7 @@ impl Renderer {
             }
         }
         let canvas = self.pages.as_ref()?.canvas;
-        self.target(Some(canvas), [0, 0, size.0, size.1]);
+        self.target(Some(canvas), [0, 0, size.0, size.1], false);
         match self.passing {
             // The pictures of the passage that this one cuts short are still there.
             Some(passage) => self.compose(self.pages.as_ref()?, &passage, (0, 0)),
@@ -1361,12 +1361,12 @@ impl Renderer {
     ) -> Result<(), String> {
         let (w, h) = (painter.size.0 as i32, painter.size.1 as i32);
         if let Some((pages, _)) = passage {
-            self.target(Some(pages.canvas), [0, 0, w, h]);
+            self.target(Some(pages.canvas), [0, 0, w, h], false);
             self.page(&painter.shown(), 0, 0)?;
             // SAFETY: the caller of `new` keeps the context current.
             unsafe { pages.keep(&self.gl, 1) };
         }
-        self.target(None, [x, y, w, h]);
+        self.target(None, [x, y, w, h], painter.over_all);
         if let Some(waves) = &painter.waves {
             // A page without its wallpaper is better than none.
             if let Err(problem) = self.waves(waves) {

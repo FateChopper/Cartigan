@@ -56,6 +56,31 @@ impl App {
         self.alone.is_some()
     }
 
+    /// Whether the window is wide enough for one scene with everything on it.
+    pub(crate) fn is_solo(&self) -> bool {
+        self.alone.is_some_and(|alone| !is_tall(alone.size))
+    }
+
+    /// Whether the folders or games stand in a row on that scene. Other pages are cards on it.
+    pub(crate) fn has_row(&self) -> bool {
+        matches!(self.lower_page(), View::Tab(Tab::Home | Tab::Collection | Tab::Apps))
+            && matches!(self.panel, Panel::Closed | Panel::Menu(_))
+            && !self.needs_setup()
+    }
+
+    /// The part of the scene where the large piece stands.
+    pub(crate) fn stage(&self) -> Rect {
+        let (w, h) = self.size(Screen::Upper);
+        if !self.is_solo() || self.wants_all() > 0.0 {
+            return Rect::new(0.0, 0.0, w, h);
+        }
+        if self.has_row() {
+            return Rect::new(0.52 * w, 0.06 * h, 0.44 * w, 0.56 * h);
+        }
+        let card = self.halves(self.clock).map_or(w, |halves| halves[1].x);
+        Rect::new(0.0, 0.0, card, h)
+    }
+
     /// Whether the upper half is really below the lower one, so games leave it at the top.
     pub(crate) fn upside_down(&self) -> bool {
         self.prefs.swap_screens && self.alone.is_none_or(|alone| is_tall(alone.size))
@@ -152,6 +177,20 @@ impl App {
     /// Where both halves are in the only window. A part of the lower one can be beyond its edge.
     pub fn halves(&self, now: f64) -> Option<[Rect; 2]> {
         let alone = self.alone?;
+        if self.is_solo() {
+            let (w, h) = alone.size;
+            let full = Rect::new(0.0, 0.0, w, h);
+            let lower = if self.wants_all() > 0.0 {
+                full.offset(w, 0.0)
+            } else if self.has_row() {
+                full
+            } else {
+                let high = 0.84 * h;
+                let wide = (high * LOWER).min(0.56 * w);
+                Rect::new(w - wide - 0.025 * h, 0.135 * h, wide, high)
+            };
+            return Some([full, lower]);
+        }
         Some(split(alone.size, alone.spread.at(now), self.prefs.swap_screens))
     }
 

@@ -357,6 +357,10 @@ pub struct Painter {
     pub fonts: Fonts,
     /// Screen size in pixels.
     pub size: (f32, f32),
+    /// The part of the screen where the large piece stands. Usually all of it.
+    pub stage: Rect,
+    /// It goes over what is on the screen already, so that is not cleared.
+    pub over_all: bool,
     pub sprites: Vec<Sprite>,
     /// The wallpaper, behind everything else.
     pub waves: Option<Waves>,
@@ -420,6 +424,8 @@ impl Painter {
         Self {
             fonts,
             size: (1.0, 1.0),
+            stage: Rect::new(0.0, 0.0, 1.0, 1.0),
+            over_all: false,
             sprites: Vec::new(),
             waves: None,
             scene: None,
@@ -469,6 +475,8 @@ impl Painter {
         std::mem::swap(&mut last.quads, &mut self.quads);
         std::mem::swap(&mut last.figures, &mut self.figures);
         self.size = (width, height);
+        self.stage = Rect::new(0.0, 0.0, width, height);
+        self.over_all = false;
         self.sprites.clear();
         self.quads.clear();
         self.figures.clear();

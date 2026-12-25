@@ -37,6 +37,12 @@ impl App {
     pub fn draw(&mut self, screen: Screen, painter: &mut Painter, now: f64) {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
+        if self.is_solo() {
+            painter.over_all = screen == Screen::Lower;
+            if screen == Screen::Upper {
+                painter.stage = self.stage();
+            }
+        }
         match screen {
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
@@ -44,7 +50,9 @@ impl App {
         if painter.split == usize::MAX {
             painter.foreground();
         }
-        self.pass(screen, painter, now);
+        if !self.is_solo() {
+            self.pass(screen, painter, now);
+        }
         if painter.passage.is_some() && painter.waves.is_none() && painter.scene.is_none() {
             // Around a page that is still growing.
             self.wallpaper(painter, screen, now);
@@ -103,6 +111,17 @@ impl App {
 
 /// The pages of the folders stand before the same moving wallpaper as the upper screen.
 fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+    if app.is_solo() {
+        // The scene is there already, but its light falls on the small pieces too. Only a page of
+        // its own needs a card.
+        app.wallpaper(p, Screen::Lower, now);
+        (p.waves, p.scene) = (None, None);
+        if !app.has_row() {
+            let (w, h) = p.size;
+            p.fill(Rect::new(0.0, 0.0, w, h), 0.05 * h, t.panel.alpha(0.93));
+        }
+        return;
+    }
     app.wallpaper(p, Screen::Lower, now);
     home::veil(app, p, t, now);
 }
@@ -110,6 +129,9 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
 /// The same behind a page full of text, under a thicker haze.
 fn quiet_floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     floor(app, p, t, now);
+    if app.is_solo() {
+        return;
+    }
     let much = if t.name == ThemeName::Light { 0.5 } else { 0.42 };
     p.fill(Rect::new(0.0, 0.0, p.size.0, p.size.1), 0.0, t.back.alpha(much));
 }
@@ -131,6 +153,7 @@ fn rate(app: &App, p: &mut Painter, screen: Screen) {
 
 /// The player and the date on the left, and the time and battery on the right.
 fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
+    let u = if app.is_solo() { p.size.1 / 460.0 } else { u };
     let (w, _) = p.size;
     // The player, like the account on a console.
     let face = Rect::new(17.0 * u, 9.0 * u, 36.0 * u, 36.0 * u);
@@ -209,9 +232,29 @@ fn piece_caption(
     line: &str,
 ) {
     let (_, top) = stage::corner(p, u);
+    if p.stage.x > 0.0 {
+        // Beside the piece, like the logo of a game.
+        let (x, y) = (0.055 * p.size.0 + dx * u, (0.34 * p.size.1) + dy * u);
+        let room = 0.47 * p.size.0;
+        let large = 0.085 * p.size.1;
+        let long = p.fonts.wrap(large, name, room, 3).len() > 2;
+        let size = if long { 0.068 * p.size.1 } else { large };
+        let lines = p.fonts.wrap(size, name, room, 2);
+        let first = y - (lines.len() as f32 - 1.0) * 0.6 * size;
+        for (at, text) in lines.iter().enumerate() {
+            title(p, t, size, x, first + at as f32 * 1.12 * size, Left, alpha, text);
+        }
+        let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
+        title(p, t, 0.042 * p.size.1, x, below, Left, 0.78 * alpha, line);
+        return;
+    }
+    if p.stage.w < p.size.0 {
+        // The card beside it has the name.
+        return;
+    }
     let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));
-    let x = p.size.0 / 2.0 + dx * u;
+    let x = p.stage.center().0 + dx * u;
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
     subtitle(p, t, u, x, (top + 370.0 + dy) * u, alpha, line);
 }
@@ -335,12 +378,14 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
 
 /// The game is still in the slot, half out of sight.
 fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
-    let (w, h) = p.size;
+    let (w, h) = (p.stage.w, p.size.1);
     let Some(index) = app.session_game() else { return };
     let fresh = app.fresh();
     let x = w / 2.0;
-    let name = p.fonts.fit((TITLE * u).round(), &app.names[index], w - 90.0 * u);
-    title(p, t, TITLE * u, x, 88.0 * u, Center, alpha, &name);
+    if !app.is_solo() {
+        let name = p.fonts.fit((TITLE * u).round(), &app.names[index], w - 90.0 * u);
+        title(p, t, TITLE * u, x, 88.0 * u, Center, alpha, &name);
+    }
     let state = if fresh { "Still inserted" } else { "Paused" };
     subtitle(p, t, u, x, 114.0 * u, alpha, state);
     let note = if fresh {
@@ -1028,20 +1073,28 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     // The game itself stands on a shelf, and turns a little while it waits.
     let stand = 316.0 * u;
     let tall = 15.0 * u;
-    shelf::plank(p, (t, u), 0.0, (stand, tall), None);
+    if !app.is_solo() {
+        shelf::plank(p, (t, u), 0.0, (stand, tall), None);
+    }
+    // On the only screen it is large beside this already.
+    let solo = app.is_solo();
     let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
     let middle = art.center().0;
     let shade = Color::BLACK.alpha(0.34);
     let under = Rect::new(middle - 86.0 * u, stand - 5.0 * u, 172.0 * u, 9.0 * u);
-    p.soft(under, 4.5 * u, 9.0 * u, shade);
+    if !solo {
+        p.soft(under, 4.5 * u, 9.0 * u, shade);
+    }
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let turn = if calm { 0.0 } else { swing(now, 6.4) - 0.5 };
     let turn = [-3.0, -14.0 + 26.0 * turn, 0.0];
     let size = 0.86 * art.h;
     let place = (middle, stand + 1.0 * u - stage::height(app, index, size) / 2.0);
-    stage::game(app, p, index, place, size, turn, 1.0, stage::Detail::Small);
+    if !solo {
+        stage::game(app, p, index, place, size, turn, 1.0, stage::Detail::Small);
+    }
     p.foreground();
-    let x = art.x + art.w + 26.0 * u;
+    let x = if solo { 28.0 * u } else { art.x + art.w + 26.0 * u };
     let room = w - x - 24.0 * u;
     let mut y = 66.0 * u;
     for line in p.fonts.wrap(31.0 * u, &app.names[index], room, 3) {

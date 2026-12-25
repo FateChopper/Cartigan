@@ -168,6 +168,7 @@ pub fn page(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         content(app, p, t, c, now);
     } else {
         match app.prefs.face {
+            _ if app.is_solo() => tiles(app, p, t, c, now),
             Face::Carousel => carousel(app, p, t, c, now),
             _ => tiles(app, p, t, c, now),
         }
@@ -460,7 +461,7 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let name = match (own, app.app_kind) {
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
-        _ if closed && app.prefs.face == Face::Carousel => String::new(),
+        _ if closed && (app.is_solo() || app.prefs.face == Face::Carousel) => String::new(),
         (_, Some(kind)) if !app.kinds_shown().is_empty() => kind.label().to_owned(),
         _ => app.filter_label(app.filter),
     };
@@ -517,6 +518,18 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let items = app.dock_items();
     let ring = app.ring(now);
+    if app.is_solo() && !items.is_empty() {
+        let (first, last) = (layout::dock(app, 0), layout::dock(app, items.len() - 1));
+        let y = layout::primary(app).center().1;
+        let plate = Rect::new(
+            first.x - 4.0 * c,
+            y - 23.0 * c,
+            last.x + last.w - first.x + 8.0 * c,
+            46.0 * c,
+        );
+        p.soft(plate.offset(0.0, 2.0 * c), 23.0 * c, 7.0 * c, SHADOW.alpha(0.18));
+        p.fill(plate, 23.0 * c, t.panel.alpha(0.78));
+    }
     let disc = |app: &App, index: usize| {
         let (x, _) = layout::dock(app, index).center();
         let (y, half) = (layout::primary(app).center().1, 18.0 * c);

@@ -81,7 +81,12 @@ pub fn base(size: (f32, f32), screen: Screen) -> f32 {
 /// stands in the middle decides, not the empty room around it.
 pub fn upper(app: &App) -> f32 {
     let size = app.size(Screen::Upper);
-    if app.is_alone() {
+    if app.is_solo() {
+        // Under the piece there is no name when a row of games is there.
+        let stage = app.stage();
+        let high = if app.has_row() { 316.0 } else { 394.0 };
+        (stage.w / NARROW).min(stage.h / high)
+    } else if app.is_alone() {
         // Without room at its sides, a game must not reach the line at the top.
         let high = mix(426.0, 394.0, phase(size.0 / size.1, 1.1, 1.6));
         (size.0 / NARROW).min(size.1 / high)
@@ -173,7 +178,24 @@ fn page_area(app: &App, top: f32) -> Rect {
 
 /// Pixels per unit of R370's layout on the lower screen.
 pub fn lower(app: &App) -> f32 {
-    base(app.size(Screen::Lower), Screen::Lower)
+    let size = app.size(Screen::Lower);
+    let small = if app.is_solo() && app.has_row() { 0.8 } else { 1.0 };
+    small * base(size, Screen::Lower)
+}
+
+/// Where the row of folders or games is, as shares of the height of a scene with everything on it.
+const ROW: (f32, f32) = (0.575, 0.265);
+
+/// The room at both ends of that row.
+fn margin(app: &App) -> f32 {
+    24.0 * lower(app)
+}
+
+/// The row of folders or games on a scene with everything on it.
+fn row(app: &App) -> Page {
+    let (w, h) = app.size(Screen::Lower);
+    let high = ROW.1 * h;
+    Page::sideways(Rect::new(0.0, ROW.0 * h, w, high), margin(app), 1, (high, high))
 }
 
 /// Width of the systems on the left.
@@ -201,6 +223,9 @@ pub fn rail(app: &App) -> Page {
 /// Where the folders and games are, between the title and the bubbles.
 pub fn tray(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
+    if app.is_solo() {
+        return Rect::new(0.0, ROW.0 * pane.h, pane.w, ROW.1 * pane.h);
+    }
     let top = if app.kinds_shown().is_empty() { HEAD } else { HEAD + KINDS };
     Rect::new(pane.x, top * c, pane.w, pane.h - (top + FOOT) * c)
 }
@@ -222,6 +247,9 @@ fn slots(app: &App, columns: usize, high: f32) -> Page {
 /// The folders.
 pub fn home(app: &App) -> Page {
     let (tray, c) = (tray(app), lower(app));
+    if app.is_solo() {
+        return row(app);
+    }
     match app.prefs.face {
         Face::Together => rail(app),
         Face::Tiles => {
@@ -260,6 +288,9 @@ pub fn window(app: &App) -> Rect {
 /// The title above the games.
 pub fn title(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
+    if app.is_solo() {
+        return Rect::new(margin(app) + 6.0 * c, 0.515 * pane.h, 0.42 * pane.w, 32.0 * c);
+    }
     let left = if app.railed() { 28.0 } else { 16.0 };
     let right = action(app, app.actions().len().saturating_sub(1)).x;
     Rect::new(pane.x + left * c, 9.0 * c, right - pane.x - (left + 8.0) * c, 32.0 * c)
@@ -268,7 +299,9 @@ pub fn title(app: &App) -> Rect {
 /// The keys next to the title, from the right.
 pub fn action(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    let mut right = pane.x + pane.w - 8.0 * c;
+    let solo = app.is_solo();
+    let mut right = if solo { primary(app).x - 6.0 * c } else { pane.x + pane.w - 8.0 * c };
+    let top = if solo { primary(app).y } else { 5.0 * c };
     let mut wide = 0.0;
     for (at, (_, label)) in app.actions().iter().enumerate().take(index + 1) {
         right -= wide;
@@ -277,7 +310,7 @@ pub fn action(app: &App, index: usize) -> Rect {
             break;
         }
     }
-    Rect::new(right - wide, 5.0 * c, wide, 40.0 * c)
+    Rect::new(right - wide, top, wide, 40.0 * c)
 }
 
 /// One of the kinds of apps, below the title.
@@ -292,12 +325,21 @@ pub fn kind(app: &App, index: usize) -> Rect {
 pub fn primary(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
     let wide = if app.railed() { 108.0 } else { 122.0 } * c;
+    if app.is_solo() {
+        let right = pane.w - margin(app);
+        return Rect::new(right - wide, pane.h - 52.0 * c, wide, 40.0 * c);
+    }
     Rect::new(pane.x + pane.w - wide - 11.0 * c, pane.h - 51.0 * c, wide, 40.0 * c)
 }
 
 /// Where a finger finds one of the bubbles. They are drawn smaller.
 pub fn dock(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
+    if app.is_solo() {
+        let step = 44.0 * c;
+        let left = margin(app) + 4.0 * c;
+        return Rect::new(left + step * index as f32, pane.h - 59.0 * c, step, 54.0 * c);
+    }
     let (left, step) = if app.railed() { (9.0, 41.0) } else { (11.0, 46.0) };
     let x = pane.x + (left + step * index as f32) * c;
     Rect::new(x, pane.h - 58.0 * c, step * c, 54.0 * c)
@@ -335,6 +377,9 @@ pub fn grid(app: &App) -> Page {
 }
 
 fn tiles(app: &App) -> Page {
+    if app.is_solo() {
+        return row(app);
+    }
     let (inner, c) = (inner(app), lower(app));
     // Next to the systems there is room for one game less. Wider screens get more games, not
     // bigger ones.

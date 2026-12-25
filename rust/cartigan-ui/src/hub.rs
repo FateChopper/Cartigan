@@ -145,7 +145,7 @@ impl App {
 
     /// Whether the systems stay on the left while a folder is open.
     pub(crate) fn railed(&self) -> bool {
-        self.prefs.face == Face::Together
+        self.prefs.face == Face::Together && !self.is_solo()
     }
 
     /// The kinds of apps to choose from, if the page shows them.

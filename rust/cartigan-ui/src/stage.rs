@@ -142,7 +142,8 @@ pub fn camera(p: &Painter, u: f32) -> Camera {
 
 /// Where R370's page starts on a screen of another shape, in its units.
 pub fn corner(p: &Painter, u: f32) -> (f32, f32) {
-    ((p.size.0 / u - WIDTH) / 2.0, (p.size.1 / u - HEIGHT) / 2.0)
+    let stage = p.stage;
+    ((stage.x + stage.w / 2.0) / u - WIDTH / 2.0, (stage.y + stage.h / 2.0) / u - HEIGHT / 2.0)
 }
 
 /// Pose of a piece: where its middle is, how it is turned, and how large it is.
