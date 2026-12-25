@@ -132,10 +132,13 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     /** Comes up over any app or game, even one that never asks for text. */
     static void summon(Context context) {
         if (!choose(context)) {
-            boolean on = state(context) == 1;
-            if (on) context.getSystemService(InputMethodManager.class).showInputMethodPicker();
-            else context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            try {
+                if (state(context) == 1) context.getSystemService(InputMethodManager.class).showInputMethodPicker();
+                else context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException missing) {
+                // Nothing opens, and the game goes on.
+            }
             return;
         }
         // The app has to have the buttons back first, and a new keyboard takes a moment to start.
@@ -144,7 +147,7 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
             private int tries;
 
             @Override public void run() {
-                if (running != null) running.requestShowSelf(InputMethodManager.SHOW_FORCED);
+                if (running != null) running.requestShowSelf(0);
                 if ((running == null || running.keys == null) && ++tries < 8) main.postDelayed(this, 250);
             }
         }, 250);

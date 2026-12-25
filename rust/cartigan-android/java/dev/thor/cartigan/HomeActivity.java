@@ -282,6 +282,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onResume();
         resumed = true;
         interrupted = false;
+        QuickMenu.drop();
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         if (yielded || beside) {

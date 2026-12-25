@@ -251,3 +251,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13 with a made-up setting for the lower volume: installing the helper, both volumes after each change, the brightness of both screens, and typing.
 - Not tried: a Thor. Whether the letters stay, and whether both real screens and speakers follow, only Costis can see.
+
+## 2026-12-25, build 0.13.2
+
+- Found: `Keyboard.java` followed Android's rule that hides an on-screen keyboard while a hardware keyboard is attached. The Thor's built-in buttons may count as one. Now the keyboard answers Android's question with yes.
+- Checked on the simulated Thor (Android 13) with a hardware keyboard reported ("qwerty") and `show_ime_with_hard_keyboard` 0: the keyboard comes up for the search field of Android's settings. The quick menu's Keyboard key turned it on, chose it and showed it over a page without a text field, after it had been switched off.
+- Checked there too: the quick menu's ten keys, the notifications list, Back, and Clear all.
+- Sentinel review: 1 blocking finding (notifications readable on the lock screen) and 10 smaller ones, fixed. One stays for 0.14.0: the touch area of the locked brightness key in the preview's own strip.
+- Confirmed by the player on the real Thor with 0.13.1: brightness on both screens once "Change brightness" is allowed, and no missing letters.
+- Not checked: the keyboard and the quick menu of this build on a real Thor.

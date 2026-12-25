@@ -73,6 +73,7 @@ public final class Notices extends NotificationListenerService {
         if (running == this) running = null;
         main.removeCallbacks(changed);
         tell(allowed(this), "");
+        QuickMenu.noticed();
     }
 
     @Override public void onDestroy() {

@@ -52,10 +52,12 @@ final class QuickMenu extends View {
     private float top, grown;
     private float fingerY, fromTop;
     private boolean scrolls;
+    /** Where the finger came down. */
+    private String touched;
     private ValueAnimator growing;
     private final java.util.Map<String, android.graphics.drawable.Drawable> icons = new java.util.HashMap<>();
-    /** The keys that went down while it was open. The game gets the end of every other one. */
-    private final java.util.Set<Integer> down = new java.util.HashSet<>();
+    /** The keys that went down while a menu was open. Their end belongs here too, even after it left. */
+    private static final java.util.Set<Integer> down = new java.util.HashSet<>();
     /** The stick has been at rest, so what it does now is meant for this. */
     private boolean calmX, calmY;
     private boolean moved, started;
@@ -144,7 +146,10 @@ final class QuickMenu extends View {
 
     /** A button on either screen, before any app hears of it. Returns true if it belongs here. */
     static boolean press(KeyEvent event) {
-        return open != null && open.take(event);
+        if (open != null) return open.take(event);
+        // One that begins now is the game's from start to end.
+        boolean ours = down.remove(event.getKeyCode());
+        return ours && event.getAction() == KeyEvent.ACTION_UP;
     }
 
     /** Another app posted or removed a notification. */
@@ -257,6 +262,9 @@ final class QuickMenu extends View {
             int before = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
             setLoud(before + way);
             if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == before) return false;
+        } else if (row == 1 && !android.provider.Settings.System.canWrite(service)) {
+            setLight(light);
+            return false;
         } else if (row == 1) {
             int level = Light.level(service);
             if (way < 0 ? level <= 1 : level >= 255) return false;
@@ -327,11 +335,23 @@ final class QuickMenu extends View {
     // Notifications -----------------------------------------------------------------------------
 
     private void read() {
-        lines = Notices.lines(service);
-        int count = lines == null ? 0 : lines.size();
-        line = Math.max(0, Math.min(count - 1, line));
+        String chosen = lines == null || line >= lines.size() ? null : lines.get(line).key();
+        // Nobody reads them on a locked device.
+        lines = locked() ? List.of() : Notices.lines(service);
+        int count = lines == null ? 0 : lines.size(), same = find(chosen);
+        line = same >= 0 ? same : Math.max(0, Math.min(count - 1, line));
         keep(false);
         invalidate();
+    }
+
+    private boolean locked() {
+        return service.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+    }
+
+    /** New ones come in at the top while the player looks at another one. */
+    private int find(String which) {
+        for (int at = 0; which != null && lines != null && at < lines.size(); at++) if (lines.get(at).key().equals(which)) return at;
+        return -1;
     }
 
     /** Opens or closes the list inside the menu. What runs below notices nothing of it. */
@@ -340,6 +360,7 @@ final class QuickMenu extends View {
         listed = on;
         stay();
         hold(0);
+        dragged = -1;
         if (on) {
             line = 0;
             top = 0;
@@ -380,11 +401,12 @@ final class QuickMenu extends View {
             start(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             return;
         }
-        if (line >= lines.size()) return;
+        List<Display> screens = Displays.own(service);
+        if (line >= lines.size() || screens.isEmpty()) return;
         String which = lines.get(line).key();
         // Only now something else comes in front, because the player asked for it.
         gone();
-        Notices.use(service, which, true, Displays.own(service).get(0).getDisplayId());
+        Notices.use(service, which, true, screens.get(0).getDisplayId());
     }
 
     private void remove(boolean all) {
@@ -408,8 +430,11 @@ final class QuickMenu extends View {
             else if (x < sheet.left + 60 * u) list(false);
             return;
         }
-        int at = lineAt(x, y);
-        if (lines == null) openLine();
+        if (lines == null) {
+            openLine();
+            return;
+        }
+        int at = find(touched);
         if (at < 0) return;
         line = at;
         if (x > sheet.right - 46 * u) remove(false);
@@ -528,7 +553,9 @@ final class QuickMenu extends View {
                 fingerY = y;
                 fromTop = top;
                 if (listed) {
-                    if (lineAt(x, y) >= 0) line = lineAt(x, y);
+                    int at = lineAt(x, y);
+                    touched = at < 0 ? null : lines.get(at).key();
+                    if (at >= 0) line = at;
                     invalidate();
                     return true;
                 }
@@ -536,6 +563,10 @@ final class QuickMenu extends View {
                     RectF line = track(at);
                     if (Math.abs(y - line.centerY()) > 17 * unit()) continue;
                     row = at;
+                    if (at == 1 && !android.provider.Settings.System.canWrite(service)) {
+                        setLight(light);
+                        return true;
+                    }
                     float reach = 9 * unit();
                     if (x < line.left - reach && x > line.left - 42 * unit()) hold(-1);
                     else if (x > line.right + reach && x < line.right + 42 * unit()) hold(1);
@@ -656,7 +687,7 @@ final class QuickMenu extends View {
         if (!some) {
             String[] says = lines == null
                     ? new String[] {"Cartigan may not see them yet", "Press A and turn on Cartigan in Android's list."}
-                    : new String[] {"Nothing new", "What your apps send you comes here."};
+                    : new String[] {locked() ? "Unlock the Thor to see them" : "Nothing new", "What your apps send you comes here."};
             look.icon(canvas, "bell", room.centerX(), room.centerY() - 40 * u, 34 * u, look.muted);
             look.text(canvas, says[0], room.centerX(), room.centerY(), 16 * u, room.width() - 40 * u, look.ink, Paint.Align.CENTER);
             look.text(canvas, says[1], room.centerX(), room.centerY() + 22 * u, 12.5f * u, room.width() - 40 * u, look.muted, Paint.Align.CENTER);

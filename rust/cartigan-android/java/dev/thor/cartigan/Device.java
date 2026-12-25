@@ -144,6 +144,7 @@ final class Device {
         measure(activity, "before", text);
         if (!allowed) return;
         int before = Light.level(activity);
+        int mode = Settings.System.getInt(activity.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
         try {
             for (int level : new int[] {20, 200}) {
                 activity.runOnUiThread(() -> Light.set(activity, level));
@@ -151,7 +152,10 @@ final class Device {
                 measure(activity, "at " + level, text);
             }
         } finally {
-            activity.runOnUiThread(() -> Light.set(activity, before));
+            activity.runOnUiThread(() -> {
+                Light.set(activity, before);
+                put(activity, Settings.System.SCREEN_BRIGHTNESS_MODE, mode);
+            });
         }
     }
 
