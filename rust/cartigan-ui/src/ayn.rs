@@ -135,7 +135,7 @@ impl App {
         // Whatever covers the upper screen, the lower one still belongs to Cartigan.
         // On the only one, that half has more room, unless a game that goes in pushed it out.
         let covered = if self.is_alone() {
-            !self.is_spread()
+            !self.is_bare()
         } else {
             self.is_away() || self.view == View::Playing
         };

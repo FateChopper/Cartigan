@@ -395,6 +395,10 @@ impl App {
         let index = screen as usize;
         let place = self.place(screen);
         let before = self.places[index].replace(place);
+        if self.is_alone() {
+            // The halves move in front of one scene instead.
+            return;
+        }
         let way = before.filter(|old| *old != place).and_then(|old| self.way(screen, old, place));
         let begins = way.is_some() && !self.prefs.reduced_motion;
         if begins {

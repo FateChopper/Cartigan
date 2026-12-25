@@ -359,6 +359,8 @@ pub struct Painter {
     pub size: (f32, f32),
     /// The part of the screen where the large piece stands. Usually all of it.
     pub stage: Rect,
+    /// Whether the name of that piece goes beside it, and how much of the name shows.
+    pub caption: (bool, f32),
     /// It goes over what is on the screen already, so that is not cleared.
     pub over_all: bool,
     pub sprites: Vec<Sprite>,
@@ -426,6 +428,7 @@ impl Painter {
             size: (1.0, 1.0),
             stage: Rect::new(0.0, 0.0, 1.0, 1.0),
             over_all: false,
+            caption: (false, 1.0),
             sprites: Vec::new(),
             waves: None,
             scene: None,
@@ -477,6 +480,7 @@ impl Painter {
         self.size = (width, height);
         self.stage = Rect::new(0.0, 0.0, width, height);
         self.over_all = false;
+        self.caption = (false, 1.0);
         self.sprites.clear();
         self.quads.clear();
         self.figures.clear();

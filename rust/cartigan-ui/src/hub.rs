@@ -145,7 +145,7 @@ impl App {
 
     /// Whether the systems stay on the left while a folder is open.
     pub(crate) fn railed(&self) -> bool {
-        self.prefs.face == Face::Together && !self.is_solo()
+        self.prefs.face == Face::Together && !self.is_wide()
     }
 
     /// The kinds of apps to choose from, if the page shows them.
@@ -255,7 +255,7 @@ impl App {
         let folder = (Own::Folder, "Edit folder", &data::LINE_EDIT);
         let layout = (Own::Layout, "Layout", &data::LINE_SHELF);
         let apps = (Own::Apps, "All apps", &data::LINE_ANDROID);
-        match self.lower_page() {
+        let mut owns = match self.lower_page() {
             View::Tab(Tab::Collection) if self.something_chosen() => {
                 let loved = self.game().is_some_and(|game| self.is_favorite(&game.id));
                 let label = if loved { "Unfavorite" } else { "Favorite" };
@@ -266,7 +266,10 @@ impl App {
             }
             _ if self.holds_apps() => vec![folder, apps],
             _ => vec![layout, folder, apps],
-        }
+        };
+        // A wide scene has only one.
+        owns.retain(|(own, ..)| *own != Own::Layout || !self.is_wide());
+        owns
     }
 
     pub(crate) fn use_own(&mut self, own: Own, now: f64) {

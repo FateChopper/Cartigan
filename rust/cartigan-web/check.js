@@ -123,7 +123,7 @@ const scenes = {
   oneWide: { one: '2400x1080', steps: [1, 'Down', 1], state: /^Home\|/ },
   oneTall: { one: '1080x2400', steps: [1, 'A', 1, 'Down', 1], state: /^Collection\|140\|/ },
   oneSquare: { one: '720x720', steps: [1, 'Start', 0.5, 'Down', 1], state: /^Settings/ },
-  oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
+  oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
 };
 

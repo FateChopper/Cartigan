@@ -100,7 +100,8 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         rect.y += desk.lift;
     }
     let origin = (x, y + desk.lift);
-    if matches!(app.panel, Panel::Passport | Panel::Studio | Panel::Covers) {
+    let over = matches!(app.panel, Panel::Passport | Panel::Studio | Panel::Covers);
+    if over && !app.is_alone() {
         let away = app.sheet_shift(now);
         p.fill(Rect::new(0.0, 0.0, w, h), 0.0, VEIL.alpha(0.68 * (1.0 - 0.6 * away)));
     }

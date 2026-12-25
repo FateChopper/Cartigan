@@ -886,7 +886,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     }
     let since = ((now - app.explained.1) / 0.26) as f32;
     let shown = if app.prefs.reduced_motion { 1.0 } else { ease_out(since.clamp(0.0, 1.0)) };
-    let (w, _) = p.size;
+    let w = p.stage.w;
     let narrow = w < 600.0 * u;
     let (_, top) = stage::corner(p, u);
     let middle = w / 2.0;

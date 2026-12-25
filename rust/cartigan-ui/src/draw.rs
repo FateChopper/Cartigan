@@ -37,12 +37,10 @@ impl App {
     pub fn draw(&mut self, screen: Screen, painter: &mut Painter, now: f64) {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
-        if self.is_solo() {
-            painter.over_all = screen == Screen::Lower;
-            if screen == Screen::Upper {
-                painter.stage = self.stage();
-            }
+        if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
+            (painter.stage, painter.caption) = (stage, self.caption());
         }
+        painter.over_all = self.is_alone() && screen == Screen::Lower;
         match screen {
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
@@ -50,9 +48,7 @@ impl App {
         if painter.split == usize::MAX {
             painter.foreground();
         }
-        if !self.is_solo() {
-            self.pass(screen, painter, now);
-        }
+        self.pass(screen, painter, now);
         if painter.passage.is_some() && painter.waves.is_none() && painter.scene.is_none() {
             // Around a page that is still growing.
             self.wallpaper(painter, screen, now);
@@ -111,14 +107,16 @@ impl App {
 
 /// The pages of the folders stand before the same moving wallpaper as the upper screen.
 fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
-    if app.is_solo() {
+    if app.is_alone() {
         // The scene is there already, but its light falls on the small pieces too. Only a page of
         // its own needs a card.
         app.wallpaper(p, Screen::Lower, now);
         (p.waves, p.scene) = (None, None);
-        if !app.has_row() {
-            let (w, h) = p.size;
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.05 * h, t.panel.alpha(0.93));
+        if app.is_card() {
+            // In a tall window its lower corners are below the edge.
+            let ((w, h), c) = (p.size, layout::lower(app));
+            let below = if app.is_wide() { 0.0 } else { 30.0 * c };
+            p.fill(Rect::new(0.0, 0.0, w, h + below), 18.0 * c, t.panel.alpha(0.94));
         }
         return;
     }
@@ -129,7 +127,7 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
 /// The same behind a page full of text, under a thicker haze.
 fn quiet_floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     floor(app, p, t, now);
-    if app.is_solo() {
+    if app.is_alone() {
         return;
     }
     let much = if t.name == ThemeName::Light { 0.5 } else { 0.42 };
@@ -153,7 +151,7 @@ fn rate(app: &App, p: &mut Painter, screen: Screen) {
 
 /// The player and the date on the left, and the time and battery on the right.
 fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
-    let u = if app.is_solo() { p.size.1 / 460.0 } else { u };
+    let u = if app.is_wide() { p.size.1 / 460.0 } else { u };
     let (w, _) = p.size;
     // The player, like the account on a console.
     let face = Rect::new(17.0 * u, 9.0 * u, 36.0 * u, 36.0 * u);
@@ -217,8 +215,8 @@ pub(crate) fn title(
 
 /// How wide a line on the upper half can be. `margin` is what stays free on a screen of its own.
 pub(crate) fn side_room(p: &Painter, u: f32, margin: f32) -> f32 {
-    let narrow = p.size.0 < 600.0 * u;
-    p.size.0 - if narrow { margin.min(28.0) } else { margin } * u
+    let narrow = p.stage.w < 600.0 * u;
+    p.stage.w - if narrow { margin.min(28.0) } else { margin } * u
 }
 
 /// The name of whatever stands on the upper screen, and one line about it. Folders, games and all
@@ -232,7 +230,12 @@ fn piece_caption(
     line: &str,
 ) {
     let (_, top) = stage::corner(p, u);
-    if p.stage.x > 0.0 {
+    let (beside, shown) = p.caption;
+    if beside {
+        let alpha = alpha * shown;
+        if alpha <= 0.0 {
+            return;
+        }
         // Beside the piece, like the logo of a game.
         let (x, y) = (0.055 * p.size.0 + dx * u, (0.34 * p.size.1) + dy * u);
         let room = 0.47 * p.size.0;
@@ -246,10 +249,6 @@ fn piece_caption(
         }
         let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
         title(p, t, 0.042 * p.size.1, x, below, Left, 0.78 * alpha, line);
-        return;
-    }
-    if p.stage.w < p.size.0 {
-        // The card beside it has the name.
         return;
     }
     let px = TITLE * u;
@@ -299,6 +298,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         p.drop_pictures();
         p.foreground();
         status(app, p, &t, u, now);
+        let (w, h) = (p.stage.w, p.stage.h);
         let name = app.session_game().map_or("", |index| &app.names[index]);
         let name = p.fonts.fit((TITLE * u).round(), name, w * 0.8);
         title(p, &t, TITLE * u, w / 2.0, h * 0.5, Center, 1.0, &name);
@@ -367,6 +367,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
                 let usual = "Pick your ROMs folder on the lower screen.";
                 ("Cartigan", if app.is_alone() { alone } else { usual })
             };
+            let (w, h) = (p.stage.w, p.stage.h);
             let side = 92.0 * u;
             let mark = Rect::new((w - side) / 2.0, h * 0.24, side, side);
             p.icon(&data::BRAND, mark, t.title);
@@ -378,11 +379,11 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
 
 /// The game is still in the slot, half out of sight.
 fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
-    let (w, h) = (p.stage.w, p.size.1);
+    let (w, h) = (p.stage.w, p.stage.h);
     let Some(index) = app.session_game() else { return };
     let fresh = app.fresh();
     let x = w / 2.0;
-    if !app.is_solo() {
+    if !app.is_alone() {
         let name = p.fonts.fit((TITLE * u).round(), &app.names[index], w - 90.0 * u);
         title(p, t, TITLE * u, x, 88.0 * u, Center, alpha, &name);
     }
@@ -469,7 +470,9 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         if matches!(app.panel, Panel::Passport | Panel::Studio | Panel::Covers) {
             // The page that opened it stays behind it.
             floor(app, p, &t, now);
-            home::page(app, p, &t, c, now);
+            if !app.is_alone() {
+                home::page(app, p, &t, c, now);
+            }
         } else {
             quiet_floor(app, p, &t, now);
         }
@@ -1073,11 +1076,11 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     // The game itself stands on a shelf, and turns a little while it waits.
     let stand = 316.0 * u;
     let tall = 15.0 * u;
-    if !app.is_solo() {
+    if !app.is_wide() {
         shelf::plank(p, (t, u), 0.0, (stand, tall), None);
     }
     // On the only screen it is large beside this already.
-    let solo = app.is_solo();
+    let solo = app.is_wide();
     let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
     let middle = art.center().0;
     let shade = Color::BLACK.alpha(0.34);

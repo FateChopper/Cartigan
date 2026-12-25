@@ -3505,26 +3505,37 @@ fn tap_alone(app: &mut App, (x, y): (f32, f32), now: f64) {
 #[test]
 fn on_one_screen_a_game_starts_with_a_finger_and_comes_back() {
     for window in WINDOWS {
+        let (w, h) = window;
         let mut app = alone(window, Prefs::default());
-        run(&mut app, 1.0, 1.0);
-        let lower = app.halves(2.0).expect("halves")[1];
-        // The large button in the corner of the collection.
-        let start = (lower.x + 0.86 * lower.w, lower.y + lower.h - 0.08 * lower.w);
-        tap_alone(&mut app, start, 2.0);
+        let mut now = run(&mut app, 1.0, 1.0);
+        let lower = app.halves(now).expect("halves")[1];
+        // The large button in the corner. In a wide window it opens the folder first.
+        let wide = w >= 1.15 * h;
+        let high = if wide { 0.07 * h } else { 0.08 * w };
+        let start = (0.88 * w, h - high);
+        if matches!(app.view(), View::Tab(Tab::Home)) {
+            tap_alone(&mut app, start, now);
+            now = run(&mut app, now + 0.1, 0.5);
+        }
+        tap_alone(&mut app, start, now);
         assert!(matches!(app.view(), View::Ritual { .. }), "{window:?}");
-        assert_eq!(launches(&mut app, 2.1).len(), 0);
-        let wide = window.0 >= 1.15 * window.1;
-        let now = run(&mut app, 2.1, 0.8);
-        let upper = app.halves(now).expect("halves")[0];
-        assert_eq!((upper.w, upper.h) == window, wide, "{window:?}: {upper:?}");
-        let now = run(&mut app, now, 3.0);
+        assert_eq!(launches(&mut app, now + 0.1).len(), 0);
+        now = run(&mut app, now + 0.1, 0.8);
+        let [upper, front] = app.halves(now).expect("halves");
+        assert_eq!((upper.w, upper.h), window);
+        assert!(front.x >= w, "nothing is in front of the slot: {front:?}");
+        now = run(&mut app, now, 3.0);
         assert_eq!(launches(&mut app, now).len(), 1, "{window:?}");
         run(&mut app, now, 1.0);
         app.behind();
         app.home(60.0);
         assert_eq!(app.view(), View::Paused);
-        run(&mut app, 60.0, 1.0);
-        assert_eq!(app.halves(61.0).expect("halves")[1], lower, "{window:?}");
+        now = run(&mut app, 60.0, 1.0);
+        let card = app.halves(now).expect("halves")[1];
+        assert!(card.x + card.w <= w && card.y + card.h <= h, "{window:?}: {card:?}");
+        press(&mut app, Button::B, now);
+        now = run(&mut app, now, 1.0);
+        assert_eq!(app.halves(now).expect("halves")[1], lower, "{window:?}");
     }
 }
 
@@ -3532,14 +3543,16 @@ fn on_one_screen_a_game_starts_with_a_finger_and_comes_back() {
 fn a_finger_stays_with_the_half_where_it_went_down() {
     let mut app = alone((1920.0, 1080.0), Prefs::default());
     run(&mut app, 1.0, 0.5);
-    let edge = app.halves(2.0).expect("halves")[1].x;
     let game = app.game_name().to_owned();
-    // From the large game over to the collection.
-    app.touch_alone(Touch::Down, edge - 200.0, 500.0, 2.0);
-    app.touch_alone(Touch::Move, edge + 500.0, 500.0, 2.1);
-    app.touch_alone(Touch::Up, edge + 500.0, 500.0, 2.2);
+    // From the large game down to the row.
+    app.touch_alone(Touch::Down, 1400.0, 300.0, 2.0);
+    app.touch_alone(Touch::Move, 900.0, 740.0, 2.1);
+    app.touch_alone(Touch::Up, 900.0, 740.0, 2.2);
     assert!(matches!(app.view(), View::Tab(Tab::Collection)));
     assert_eq!(app.game_name(), game);
+    // The same place chooses a game when the finger goes down there.
+    tap_alone(&mut app, (900.0, 740.0), 3.0);
+    assert_ne!(app.game_name(), game);
 }
 
 #[test]
@@ -3641,25 +3654,28 @@ fn a_second_screen_can_come_and_go_at_any_time() {
 }
 
 #[test]
-fn a_tap_counts_while_the_halves_slide() {
+fn a_tap_counts_while_a_card_slides_in() {
     let mut app = alone((1920.0, 1080.0), Prefs::default());
     let now = run(&mut app, 1.0, 0.5);
-    press(&mut app, Button::A, now);
+    press(&mut app, Button::Start, now);
     app.tick(now + 0.02);
-    let edge = app.halves(now + 0.05).expect("halves")[1].x;
-    app.touch_alone(Touch::Down, edge + 300.0, 500.0, now + 0.05);
-    app.touch_alone(Touch::Move, edge + 300.0, 500.0, now + 0.2);
-    assert!(app.halves(now + 0.2).expect("halves")[1].x > edge + 100.0);
-    app.touch_alone(Touch::Up, edge + 300.0, 500.0, now + 0.22);
-    run(&mut app, now + 0.22, 0.6);
-    assert_eq!(launches(&mut app, now + 0.9).len(), 1, "the tap skips the rest");
+    let card = app.halves(now + 0.12).expect("halves")[1];
+    // The row with the theme.
+    let spot = (card.x + 0.3 * card.w, card.y + 0.53 * card.h);
+    app.touch_alone(Touch::Down, spot.0, spot.1, now + 0.12);
+    app.touch_alone(Touch::Move, spot.0, spot.1, now + 0.2);
+    let later = app.halves(now + 0.2).expect("halves")[1];
+    assert!(later.x < card.x - 20.0, "{card:?} {later:?}");
+    app.touch_alone(Touch::Up, spot.0, spot.1, now + 0.22);
+    assert_eq!(app.prefs.theme, cartigan_ui::theme::ThemeName::Dark);
 }
 
 #[test]
-fn the_lower_half_comes_back_when_a_game_leaves_cartigan_on_screen() {
+fn the_card_comes_back_when_a_game_leaves_cartigan_on_screen() {
     let mut app = alone((1920.0, 1080.0), Prefs::default());
     let now = run(&mut app, 1.0, 0.5);
-    let lower = app.halves(now).expect("halves")[1];
+    press(&mut app, Button::A, now);
+    let now = run(&mut app, now, 0.5);
     press(&mut app, Button::A, now);
     let now = run(&mut app, now, 4.0);
     assert_eq!(launches(&mut app, now).len(), 1);
@@ -3667,7 +3683,23 @@ fn the_lower_half_comes_back_when_a_game_leaves_cartigan_on_screen() {
     assert_eq!(app.view(), View::Playing);
     assert!(app.halves(now).expect("halves")[1].x >= 1920.0);
     let now = run(&mut app, now, 5.0);
-    assert_eq!(app.halves(now).expect("halves")[1], lower);
+    let card = app.halves(now).expect("halves")[1];
+    assert!(card.x + card.w <= 1920.0, "{card:?}");
+}
+
+#[test]
+fn a_finger_jumps_back_into_the_game_that_waits() {
+    let mut app = playing(Prefs::default());
+    app.stand_alone(Some((1920.0, 1080.0)));
+    app.behind();
+    app.home(60.0);
+    press(&mut app, Button::B, 60.5);
+    let now = run(&mut app, 60.5, 1.0);
+    assert!(matches!(app.view(), View::Tab(_)));
+    app.take_effects();
+    tap_alone(&mut app, (900.0, 1005.0), now);
+    assert_eq!(app.view(), View::Playing);
+    assert!(launches(&mut app, now + 0.1).iter().any(|(_, resume)| *resume));
 }
 
 #[test]

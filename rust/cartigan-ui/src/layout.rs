@@ -9,7 +9,6 @@ use crate::geometry::Rect;
 use crate::prefs::{Arrange, Face};
 pub use crate::rooms::seek_bar;
 use crate::rooms::{self, Spot};
-use crate::tween::{mix, phase};
 use crate::typing::{SHIFT, SIGNS};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,6 +53,8 @@ pub enum Action {
     Seek(f32),
     Back,
     Skip,
+    /// Back into the game that waits.
+    BackIn,
 }
 
 pub const ERASE: char = '\u{8}';
@@ -80,18 +81,9 @@ pub fn base(size: (f32, f32), screen: Screen) -> f32 {
 /// Pixels per unit of R370's layout on the upper half. Next to the lower half it is narrow, so what
 /// stands in the middle decides, not the empty room around it.
 pub fn upper(app: &App) -> f32 {
-    let size = app.size(Screen::Upper);
-    if app.is_solo() {
-        // Under the piece there is no name when a row of games is there.
-        let stage = app.stage();
-        let high = if app.has_row() { 316.0 } else { 394.0 };
-        (stage.w / NARROW).min(stage.h / high)
-    } else if app.is_alone() {
-        // Without room at its sides, a game must not reach the line at the top.
-        let high = mix(426.0, 394.0, phase(size.0 / size.1, 1.1, 1.6));
-        (size.0 / NARROW).min(size.1 / high)
-    } else {
-        base(size, Screen::Upper)
+    match app.stand() {
+        Some((stage, high)) => (stage.w / NARROW).min(stage.h / high),
+        None => base(app.size(Screen::Upper), Screen::Upper),
     }
 }
 
@@ -179,7 +171,7 @@ fn page_area(app: &App, top: f32) -> Rect {
 /// Pixels per unit of R370's layout on the lower screen.
 pub fn lower(app: &App) -> f32 {
     let size = app.size(Screen::Lower);
-    let small = if app.is_solo() && app.has_row() { 0.8 } else { 1.0 };
+    let small = if app.is_wide() && !app.is_card() { 0.8 } else { 1.0 };
     small * base(size, Screen::Lower)
 }
 
@@ -223,7 +215,7 @@ pub fn rail(app: &App) -> Page {
 /// Where the folders and games are, between the title and the bubbles.
 pub fn tray(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    if app.is_solo() {
+    if app.is_wide() {
         return Rect::new(0.0, ROW.0 * pane.h, pane.w, ROW.1 * pane.h);
     }
     let top = if app.kinds_shown().is_empty() { HEAD } else { HEAD + KINDS };
@@ -247,7 +239,7 @@ fn slots(app: &App, columns: usize, high: f32) -> Page {
 /// The folders.
 pub fn home(app: &App) -> Page {
     let (tray, c) = (tray(app), lower(app));
-    if app.is_solo() {
+    if app.is_wide() {
         return row(app);
     }
     match app.prefs.face {
@@ -288,7 +280,7 @@ pub fn window(app: &App) -> Rect {
 /// The title above the games.
 pub fn title(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    if app.is_solo() {
+    if app.is_wide() {
         return Rect::new(margin(app) + 6.0 * c, 0.515 * pane.h, 0.42 * pane.w, 32.0 * c);
     }
     let left = if app.railed() { 28.0 } else { 16.0 };
@@ -299,7 +291,7 @@ pub fn title(app: &App) -> Rect {
 /// The keys next to the title, from the right.
 pub fn action(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    let solo = app.is_solo();
+    let solo = app.is_wide();
     let mut right = if solo { primary(app).x - 6.0 * c } else { pane.x + pane.w - 8.0 * c };
     let top = if solo { primary(app).y } else { 5.0 * c };
     let mut wide = 0.0;
@@ -316,6 +308,16 @@ pub fn action(app: &App, index: usize) -> Rect {
 /// One of the kinds of apps, below the title.
 pub fn kind(app: &App, index: usize) -> Rect {
     let (tray, c) = (tray(app), lower(app));
+    if app.is_wide() {
+        // On the line above the row, where the large piece leaves room.
+        let step = 40.0 * c;
+        return Rect::new(
+            margin(app) + (138.0 + 40.0 * index as f32) * c,
+            tray.y - KINDS * c,
+            step,
+            KINDS * c,
+        );
+    }
     let left = if app.railed() { 24.0 } else { 12.0 };
     let step = ((tray.w - (left + 10.0) * c) / app.kinds_shown().len().max(1) as f32).min(48.0 * c);
     Rect::new(tray.x + left * c + index as f32 * step, HEAD * c, step, KINDS * c)
@@ -325,17 +327,30 @@ pub fn kind(app: &App, index: usize) -> Rect {
 pub fn primary(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
     let wide = if app.railed() { 108.0 } else { 122.0 } * c;
-    if app.is_solo() {
+    if app.is_wide() {
         let right = pane.w - margin(app);
         return Rect::new(right - wide, pane.h - 52.0 * c, wide, 40.0 * c);
     }
     Rect::new(pane.x + pane.w - wide - 11.0 * c, pane.h - 51.0 * c, wide, 40.0 * c)
 }
 
+/// The way back into a game that waits, between the bubbles and the keys of a wide scene.
+pub fn back_in(app: &App) -> Option<Rect> {
+    let (items, keys) = (app.dock_items().len(), app.actions().len());
+    if !app.is_wide() || app.session_game().is_none() || items == 0 || keys == 0 {
+        return None;
+    }
+    let (last, c) = (dock(app, items - 1), lower(app));
+    let (left, right) = (last.x + last.w + 14.0 * c, action(app, keys - 1).x - 10.0 * c);
+    let wide = (right - left).min(170.0 * c);
+    let key = primary(app);
+    (wide >= 104.0 * c).then(|| Rect::new((left + right - wide) / 2.0, key.y, wide, key.h))
+}
+
 /// Where a finger finds one of the bubbles. They are drawn smaller.
 pub fn dock(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    if app.is_solo() {
+    if app.is_wide() {
         let step = 44.0 * c;
         let left = margin(app) + 4.0 * c;
         return Rect::new(left + step * index as f32, pane.h - 59.0 * c, step, 54.0 * c);
@@ -377,7 +392,7 @@ pub fn grid(app: &App) -> Page {
 }
 
 fn tiles(app: &App) -> Page {
-    if app.is_solo() {
+    if app.is_wide() {
         return row(app);
     }
     let (inner, c) = (inner(app), lower(app));
@@ -393,6 +408,9 @@ fn tiles(app: &App) -> Page {
 }
 
 pub fn apps(app: &App) -> Page {
+    if app.is_wide() {
+        return row(app);
+    }
     let c = lower(app);
     let columns = ((inner(app).w / (78.0 * c) + 0.05) as usize).max(3);
     slots(app, columns, 82.0 * c)
@@ -624,6 +642,9 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
     }
     if app.something_chosen() && primary(app).inset(-5.0 * lower(app)).contains(x, y) {
         return Some(Action::Primary);
+    }
+    if back_in(app).is_some_and(|rect| rect.contains(x, y)) {
+        return Some(Action::BackIn);
     }
     let keys = app.actions();
     if let Some(index) = find(keys.len(), &|i| action(app, i)) {

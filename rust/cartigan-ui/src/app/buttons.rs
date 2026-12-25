@@ -466,6 +466,7 @@ impl App {
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),
+            Action::BackIn => self.resume(now),
         }
     }
 }

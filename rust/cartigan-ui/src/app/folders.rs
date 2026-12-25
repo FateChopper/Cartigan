@@ -177,6 +177,10 @@ impl App {
     }
 
     fn arrange_of(&self, filter: &Filter) -> Arrange {
+        // A wide scene has one row for them.
+        if self.is_wide() {
+            return Arrange::Grid;
+        }
         // Search results are few and change with every letter.
         let Some(key) = folder_key(filter) else { return Arrange::Grid };
         self.prefs.folder_views.get(&key).copied().unwrap_or(self.prefs.arrange)
@@ -408,6 +412,9 @@ impl App {
 
     /// Shows the open folder in the next way there is.
     pub(crate) fn next_layout(&mut self, now: f64) {
+        if self.is_wide() {
+            return self.sound(Sound::Edge);
+        }
         let Some(key) = self.folder_key() else { return self.sound(Sound::Edge) };
         let next = next_of(&Arrange::ALL, self.arrange(), true);
         self.prefs.folder_views.insert(key, next);
