@@ -7,13 +7,14 @@ use crate::app::{App, Button, Effect, Panel};
 use crate::audio::Sound;
 use crate::fit::Fit;
 use crate::geometry::Rect;
+use crate::mixer;
 use crate::paint::{Align, Painter};
 use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
 use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, Theme};
-use crate::tween::{Tween, mix};
+use crate::tween::{Tween, ease_in_out, mix};
 
 /// The middle of each band, in hertz.
 pub const BANDS: [f32; 10] =
@@ -63,6 +64,13 @@ pub struct Shape {
     pub gain: f32,
 }
 
+/// The gain at a place between the bands, which count from 0 to 9. It bends softly from one to the
+/// next.
+fn between(bands: &[f32; 10], place: f32) -> f32 {
+    let low = (place as usize).min(8);
+    mix(bands[low], bands[low + 1], ease_in_out(place - low as f32))
+}
+
 impl Tone {
     /// Only what a file can't break.
     pub(crate) fn sane(self) -> Self {
@@ -77,10 +85,7 @@ impl Tone {
     /// The gain at a frequency. It bends softly from band to band.
     fn at(&self, hertz: f32) -> f32 {
         let place = (hertz / BANDS[0]).log2().clamp(0.0, 9.0);
-        let low = (place as usize).min(8);
-        let part = place - low as f32;
-        let part = part * part * (3.0 - 2.0 * part);
-        mix(f32::from(self.bands[low]), f32::from(self.bands[low + 1]), part)
+        between(&self.bands.map(f32::from), place)
     }
 
     pub fn shape(self, fit: Option<&Fit>) -> Option<Shape> {
@@ -379,11 +384,7 @@ pub(crate) fn draw(
                 let ink = t.edge.mix(t.accent, live);
                 p.fill(bar, 2.0 * c, ink);
                 let side = if ring { 21.0 } else { 18.0 } * c;
-                let knob = Rect::new(line.center().0 - side / 2.0, to - side / 2.0, side, side);
-                p.soft(knob.offset(0.0, 1.8 * c), side / 2.0, 3.0 * c, Color::BLACK.alpha(0.28));
-                p.fill(knob, side / 2.0, Color::WHITE);
-                p.stroke(knob, side / 2.0, 0.9 * c, t.edge);
-                p.fill(knob.inset(side * 0.32), side, ink);
+                mixer::knob(p, t, c, (line.center().0, to), side, ink);
                 let text = Rect::new(rect.x, rect.y + 3.0 * c, rect.w, 14.0 * c);
                 p.text_fit(9.6 * c, text, Center, t.ink, &decibels(gain));
                 let text = text.offset(0.0, rect.h - 19.0 * c);
@@ -427,9 +428,6 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let fit = app.fit();
     for index in 0..BARS {
         let place = index as f32 / (BARS - 1) as f32 * 9.0;
-        let low = (place as usize).min(8);
-        let part = place - low as f32;
-        let part = part * part * (3.0 - 2.0 * part);
         // The fine bands begin a little below the first of the ten.
         let fine = 2.0 + place * 3.0;
         let under = fit.map_or(0.0, |fit| {
@@ -437,7 +435,7 @@ pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             let above = (below + 1).min(FINE - 1);
             mix(fit.gain(below), fit.gain(above), fine - below as f32)
         });
-        let gain = mix(gains[low], gains[low + 1], part) + under;
+        let gain = between(&gains, place) + under;
         let gain = gain.clamp(-1.3 * f32::from(MOST), 1.3 * f32::from(MOST));
         let lift = reach * gain / f32::from(MOST);
         let x = left + step * index as f32;

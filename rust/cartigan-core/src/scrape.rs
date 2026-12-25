@@ -300,6 +300,21 @@ pub struct Names {
     entries: Vec<Item>,
 }
 
+/// A game to look for in one or more lists, with its names in the form that the lists use.
+pub struct Wanted {
+    stem: String,
+    /// The title of the file, then the title on the screen.
+    keys: [String; 2],
+}
+
+impl Wanted {
+    pub fn new(file: &str, title: &str) -> Self {
+        let stem = stem(file);
+        let keys = [title_key(parts(&stem).0), title_key(parts(&plain(title)).0)];
+        Self { stem, keys }
+    }
+}
+
 /// The title before the first tag, and the tags.
 fn parts(name: &str) -> (&str, &str) {
     let cut = [" (", " ["].iter().filter_map(|open| name.find(open)).min().unwrap_or(name.len());
@@ -390,7 +405,7 @@ fn value(text: &str) -> &str {
 }
 
 /// Text from a server for a line on the screen: not endless, and without signs that turn it around.
-fn printable(text: &str, most: usize) -> String {
+pub fn printable(text: &str, most: usize) -> String {
     let odd = |c: char| {
         c.is_control()
             || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -521,8 +536,8 @@ impl Names {
     }
 
     /// The entry for a game: the same file name first, then the same title in the best release.
-    pub fn find(&self, file: &str, title: &str) -> Option<&str> {
-        self.all(file, title).first().map(|(value, _)| *value)
+    pub fn find(&self, game: &Wanted) -> Option<&str> {
+        self.all(game).first().map(|(value, _)| *value)
     }
 
     /// The real title of an arcade game, whose file only has a short name such as `mslug.zip`.
@@ -532,13 +547,10 @@ impl Names {
     }
 
     /// The value and the serial number of every entry with the title of a game, best first.
-    pub fn all(&self, file: &str, title: &str) -> Vec<(&str, &str)> {
-        let stem = stem(file);
-        let whole = self.whole.get(&stem).copied();
-        let (own_title, own_tags) = parts(&stem);
-        let title = plain(title);
-        let keys = [title_key(own_title), title_key(parts(&title).0)];
-        let found = keys.iter().find_map(|key| self.titles.get(key));
+    pub fn all(&self, game: &Wanted) -> Vec<(&str, &str)> {
+        let whole = self.whole.get(&game.stem).copied();
+        let own_tags = parts(&game.stem).1;
+        let found = game.keys.iter().find_map(|key| self.titles.get(key));
         let mut places: Vec<usize> = found.into_iter().flatten().copied().collect();
         places.extend(whole.filter(|at| !places.contains(at)));
         places.sort_by_key(|at| (Some(*at) != whole, rank(&self.entries[*at].tags, own_tags), *at));
@@ -589,7 +601,7 @@ mod tests {
             "Legend of Copper, The - Tom & Ann (World)",
         ]));
         assert_eq!(names.entries.len(), 5);
-        let find = |file, title| names.find(file, title);
+        let find = |file, title| names.find(&Wanted::new(file, title));
         assert_eq!(
             find("gba/Harbor Lights (Japan).gba", ""),
             Some("Harbor%20Lights%20%28Japan%29.png")
@@ -613,12 +625,15 @@ mod tests {
         let list = "game (\n\tname \"Harbor Patrol (World, set 1)\"\n\tyear \"1984\"\n\t\
             developer \"Tidewater\"\n\trom ( name hpatrol.zip size 9 crc 1 )\n)\n";
         let cover = "Harbor%20Patrol%20%28World%2C%20set%201%29.png";
-        assert_eq!(Names::pictures(list).find("arcade/hpatrol.zip", "hpatrol"), Some(cover));
+        assert_eq!(
+            Names::pictures(list).find(&Wanted::new("arcade/hpatrol.zip", "hpatrol")),
+            Some(cover)
+        );
         assert_eq!(Names::pictures(list).arcade_title("hpatrol.zip"), Some("Harbor Patrol"));
         let [genre, developer, year] = Names::facts(list);
         assert!(genre.is_empty());
-        assert_eq!(developer.find("HPATROL.zip", ""), Some("Tidewater"));
-        assert_eq!(year.find("hpatrol.zip", ""), Some("1984"));
+        assert_eq!(developer.find(&Wanted::new("HPATROL.zip", "")), Some("Tidewater"));
+        assert_eq!(year.find(&Wanted::new("hpatrol.zip", "")), Some("1984"));
     }
 
     #[test]
@@ -640,7 +655,7 @@ mod tests {
         let list = "clrmamepro (\n\tname \"Genres\"\n)\n\ngame (\n\tcomment \"Orbital (USA)\"\n\t\
             genre \"Puzzle\"\n\treleaseyear 199?\n\trom ( crc 1 )\n)\n\ngame (\n\tgenre \"Lost\"\n)\n";
         let [genre, _, year] = Names::facts(list);
-        assert_eq!(genre.find("Orbital (Europe).gba", ""), Some("Puzzle"));
+        assert_eq!(genre.find(&Wanted::new("Orbital (Europe).gba", "")), Some("Puzzle"));
         assert_eq!(genre.entries.len(), 1);
         assert!(year.is_empty());
     }
@@ -649,7 +664,7 @@ mod tests {
     fn discs_have_numbers() {
         let list = "game (\n\tname \"Orbital (USA)\"\n\tserial \"SLUS-20312GH\"\n)\n";
         let names = Names::pictures(list);
-        let found = names.all("Orbital.chd", "");
+        let found = names.all(&Wanted::new("Orbital.chd", ""));
         assert_eq!(found, [("Orbital%20%28USA%29.png", "SLUS-20312GH")]);
         assert_eq!(disc_number(found[0].1), Some("SLUS-20312"));
         for other in ["", "ASVP52", "SLUS-2031", "SLUS-2031/../", "slus-20312", "SLÜS-20312"] {
@@ -662,8 +677,11 @@ mod tests {
         let list = "TITLES = https://example.org (type: Switch)\n\
             AAAC3 = Orbital Drift [Starter Pack]\nAAACA = Orbital Drift\nnot a line\n";
         let names = Names::titles(list);
-        let ids: Vec<&str> =
-            names.all("Orbital Drift [0100000].nsp", "").iter().map(|(id, _)| *id).collect();
+        let ids: Vec<&str> = names
+            .all(&Wanted::new("Orbital Drift [0100000].nsp", ""))
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
         assert_eq!(ids, ["AAACA", "AAAC3"]);
 
         let answer = serde_json::json!({"results": {"bindings": [
@@ -674,9 +692,10 @@ mod tests {
              "year": {"value": "-1"}},
         ]}});
         let facts = Names::answers(&answer);
-        let found = facts.each_ref().map(|names| names.find("Orbital Drift (USA).chd", ""));
+        let found =
+            facts.each_ref().map(|names| names.find(&Wanted::new("Orbital Drift (USA).chd", "")));
         assert_eq!(found, [Some("Role-playing"), Some("Tidewater"), Some("1998")]);
-        assert!(facts.iter().all(|names| names.find("Night Ferry", "").is_none()));
+        assert!(facts.iter().all(|names| names.find(&Wanted::new("Night Ferry", "")).is_none()));
         // Whatever it is, it's no list of games.
         assert!(Names::answers(&serde_json::Value::Null)[0].is_empty());
     }

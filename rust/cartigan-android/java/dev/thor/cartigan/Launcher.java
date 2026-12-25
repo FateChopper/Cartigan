@@ -10,6 +10,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.DocumentsContract;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -54,7 +55,7 @@ final class Launcher {
             if (computer(uri)) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
             else if (!resume && !player.startsWith("com.retroarch")) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
             if (resume && !player.startsWith("com.retroarch") && !repeatable(intent) && bringBack(player, display)) return null;
-            activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
+            activity.startActivity(intent, on(display));
             return null;
         } catch (ActivityNotFoundException missing) {
             return "This emulator can't open games from Cartigan. Pick another one in Settings.";
@@ -82,18 +83,15 @@ final class Launcher {
     private boolean bringBack(String player, int display) {
         Intent running = packages.getLaunchIntentForPackage(player);
         if (running == null) return false;
-        activity.startActivity(running.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
-                ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
+        activity.startActivity(running.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), on(display));
         return true;
     }
 
+    private static Bundle on(int display) { return ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle(); }
+
     boolean open(String player, int display) {
-        Intent intent = packages.getLaunchIntentForPackage(player);
-        if (intent == null) return false;
         try {
-            activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
-                    ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle());
-            return true;
+            return bringBack(player, display);
         } catch (RuntimeException unavailable) {
             return false;
         }

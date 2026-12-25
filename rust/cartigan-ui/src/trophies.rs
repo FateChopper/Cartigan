@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use cartigan_core::scrape::escaped;
+use cartigan_core::scrape::{escaped, printable};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -91,8 +91,7 @@ fn number(value: &Value, name: &str) -> u64 {
 }
 
 fn text(value: &Value, name: &str) -> String {
-    let text = value[name].as_str().unwrap_or("");
-    text.chars().filter(|c| !c.is_control()).take(80).collect()
+    printable(value[name].as_str().unwrap_or(""), 80)
 }
 
 impl Trophies {

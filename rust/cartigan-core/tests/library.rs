@@ -157,6 +157,43 @@ fn reads_an_es_de_folder_beside_the_roms() {
 }
 
 #[test]
+fn a_large_library_keeps_all_of_its_art_and_names() {
+    const KINDS: [&str; 7] = [
+        "covers",
+        "miximages",
+        "titlescreens",
+        "screenshots",
+        "physicalmedia",
+        "backcovers",
+        "manuals",
+    ];
+    let about = "What this game is about. ".repeat(240);
+    let mut files = Vec::new();
+    for system in ["gba", "nds", "psx", "snes"] {
+        let mut list = String::from("<gameList>");
+        for game in 0..800 {
+            files.push((format!("ROMs/{system}/Game {game}.zip"), String::new()));
+            for kind in KINDS {
+                let end = if kind == "manuals" { "pdf" } else { "png" };
+                let path = format!("ES-DE/downloaded_media/{system}/{kind}/Game {game}.{end}");
+                files.push((path, String::new()));
+            }
+            list += &format!(
+                "<game><path>./Game {game}.zip</path><name>Name {game}</name><desc>{about}</desc></game>"
+            );
+        }
+        files.push((format!("ES-DE/gamelists/{system}/gamelist.xml"), list + "</gameList>"));
+    }
+    let library = Memory { files: files.into_iter().collect(), ..Memory::default() };
+    let games = index(&library);
+    assert_eq!(games.len(), 3200);
+    for game in games.values() {
+        assert!(game.library_title.is_some() && game.adjacent.is_some(), "{}", game.path);
+        assert!(game.manual.is_some() && game.back_cover.is_some(), "{}", game.path);
+    }
+}
+
+#[test]
 fn damaged_metadata_never_hides_a_game() {
     let deep = format!("{}{}", "[".repeat(90), "]".repeat(90));
     let huge = format!("{ROMM}{}", " ".repeat(2 * 1024 * 1024));

@@ -459,11 +459,16 @@ fn slider(p: &mut Painter, t: &Theme, c: f32, line: Rect, (share, kick): (f32, f
         let halo = Rect::new(x - glow / 2.0, line.center().1 - glow / 2.0, glow, glow);
         p.fill(halo, glow / 2.0, t.accent.alpha(0.26 * kick));
     }
-    let knob = Rect::new(x - side / 2.0, line.center().1 - side / 2.0, side, side);
+    let dot = if chosen { t.accent } else { t.edge };
+    knob(p, t, c, (x, line.center().1), side, dot);
+}
+
+/// The white knob of a slider, with a dot in the middle.
+pub(crate) fn knob(p: &mut Painter, t: &Theme, c: f32, (x, y): (f32, f32), side: f32, dot: Color) {
+    let knob = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
     p.soft(knob.offset(0.0, 1.8 * c), side / 2.0, 3.0 * c, Color::BLACK.alpha(0.3));
     p.fill(knob, side / 2.0, Color::WHITE);
     p.stroke(knob, side / 2.0, 0.9 * c, t.edge);
-    let dot = if chosen { t.accent } else { t.edge };
     p.fill(knob.inset(side * 0.32), side, dot);
 }
 

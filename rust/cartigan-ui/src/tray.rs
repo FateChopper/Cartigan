@@ -46,8 +46,7 @@ pub(crate) struct Tray {
 impl App {
     /// The games in the tray, by their place in the library.
     pub(crate) fn tray_games(&self) -> Vec<usize> {
-        let place = |id: &String| self.games.iter().position(|game| game.id == *id);
-        self.tray.games.iter().filter_map(place).collect()
+        self.tray.games.iter().filter_map(|id| self.index_of(id)).collect()
     }
 
     /// The one that the player is about to take.
@@ -62,7 +61,7 @@ impl App {
     }
 
     pub(crate) fn open_tray(&mut self, now: f64) {
-        let known = |id: &&String| self.games.iter().any(|game| game.id == **id);
+        let known = |id: &&String| self.index_of(id).is_some();
         let games = self.prefs.recent.iter().filter(known).take(PLACES).cloned().collect();
         self.tray = Tray { games, ..Tray::default() };
         // The second one, because the first one is what was played just now.

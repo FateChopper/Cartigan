@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use cartigan_core::game::Game;
-use cartigan_core::scrape::escaped;
+use cartigan_core::scrape::{escaped, printable};
 use cartigan_core::systems::{self, STEAM};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::app::{App, Effect, LibraryState, Menu, Naming, Row, duration};
 use crate::audio::Sound;
+use crate::diary;
 use crate::trophies::{Account, Secret, State};
 use crate::tween::Tween;
 
@@ -114,8 +115,7 @@ fn profile_of(text: &str) -> &str {
 }
 
 fn plain(text: &Value) -> String {
-    let text = text.as_str().unwrap_or("");
-    text.chars().filter(|c| !c.is_control()).take(100).collect::<String>().trim().to_owned()
+    printable(text.as_str().unwrap_or(""), 100).trim().to_owned()
 }
 
 fn question(account: &Account, part: usize, friends: &[String]) -> Secret {
@@ -175,14 +175,7 @@ pub(crate) struct Item {
 
 /// The year of a day, given in seconds since 1970.
 fn year_of(seconds: i64) -> Option<String> {
-    let day = seconds.div_euclid(86_400);
-    let first = |year: i64| {
-        let before = year - 1;
-        365 * (year - 1970) + (before / 4 - before / 100 + before / 400)
-            - (1969 / 4 - 1969 / 100 + 1969 / 400)
-    };
-    let year = 1970 + day.div_euclid(366);
-    let year = (year..year + 3).rev().find(|year| first(*year) <= day)?;
+    let (year, ..) = diary::date(seconds.div_euclid(86_400));
     (1980..=2100).contains(&year).then(|| year.to_string())
 }
 
@@ -260,7 +253,7 @@ impl App {
         match id.strip_prefix("steam:") {
             Some(number) => number.parse().ok(),
             // From a file.
-            None => systems::steam_number(&self.games.iter().find(|game| game.id == *id)?.uri),
+            None => systems::steam_number(&self.games[self.index_of(id)?].uri),
         }
     }
 
@@ -306,8 +299,7 @@ impl App {
         if self.steam.minutes.is_empty() {
             return None;
         }
-        let game = self.games.iter().find(|game| game.id == id)?;
-        duration(self.steam_seconds(game)?)
+        duration(self.steam_seconds(&self.games[self.index_of(id)?])?)
     }
 
     pub(crate) fn ask_steam(&mut self, now: f64) {

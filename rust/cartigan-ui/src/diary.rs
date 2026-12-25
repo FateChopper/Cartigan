@@ -31,18 +31,20 @@ fn weekday(day: i64) -> usize {
     (day + 3).rem_euclid(7) as usize
 }
 
-/// Month and day of the month.
-fn date(day: i64) -> (usize, i64) {
+/// Year, month from 0, and day of the month.
+pub(crate) fn date(day: i64) -> (i64, usize, i64) {
     // Years that start in March have their odd day at the end.
-    let era_day = (day + 719_468).rem_euclid(146_097);
+    let day = day + 719_468;
+    let era_day = day.rem_euclid(146_097);
     let year_of_era = (era_day - era_day / 1460 + era_day / 36_524 - era_day / 146_096) / 365;
     let year_day = era_day - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month = (5 * year_day + 2) / 153;
-    (((month + 2) % 12) as usize, year_day - (153 * month + 2) / 5 + 1)
+    let year = 400 * day.div_euclid(146_097) + year_of_era + i64::from(month >= 10);
+    (year, ((month + 2) % 12) as usize, year_day - (153 * month + 2) / 5 + 1)
 }
 
 pub(crate) fn date_text(day: i64) -> String {
-    let (month, day) = date(day);
+    let (_, month, day) = date(day);
     format!("{} {day}", MONTHS[month])
 }
 
@@ -125,7 +127,10 @@ impl App {
     /// The time and the day that a game was last played, for the bar below the games.
     pub(crate) fn play_line(&self, id: &str) -> String {
         let time = self.prefs.play_seconds.get(id).copied().and_then(duration);
-        match (time, self.prefs.last_played(id)) {
+        // Looking through the whole diary takes a while, and this runs for every picture.
+        let played = self.prefs.play_seconds.contains_key(id) || self.prefs.starts.contains_key(id);
+        let day = played.then(|| self.prefs.last_played(id)).flatten();
+        match (time, day) {
             (Some(time), Some(day)) => format!("{time}, last {}", ago(day, self.status.day)),
             (Some(time), None) => format!("{time} played"),
             (None, Some(day)) => format!("played {}", ago(day, self.status.day)),
