@@ -9,13 +9,17 @@ use cartigan_core::{systems, titles};
 use crate::art::{ArtStore, Image, Source};
 use crate::audio::Sound;
 use crate::avatar::Stance;
+use crate::ayn::{Grip, Strip};
+use crate::hub::BUBBLES;
 use crate::kinds::Kind;
-use crate::layout::{self, Action};
+use crate::layout::{self, Action, Page};
 use crate::media::{FINISHES, die, needs_both_screens};
+use crate::mixer::{Fader, Mixer};
 use crate::music::{TRACKS, Tune};
+use crate::notices::Notices;
 use crate::paint::ART_CELL;
 use crate::passage::{Place, Way};
-use crate::prefs::{Arrange, Motion, Prefs, Ritual, Session, Sort, VOLUMES};
+use crate::prefs::{Arrange, Face, Motion, Prefs, Ritual, Session, Sort, VOLUMES};
 use crate::profile::MAX_NICKNAME;
 use crate::rooms::{self, Draft, Music, SWATCHES, Spot};
 use crate::scene::Wallpaper;
@@ -24,6 +28,7 @@ use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
 use crate::trophies::{Account, PARTS, Secret, State, Trophies};
 use crate::tween::Tween;
+use crate::typing::{Letters, Typing};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -100,7 +105,23 @@ pub enum Effect {
     Backup,
     /// Read a file that the player picks and hand it to [`App::restore`].
     Restore,
-    Volume(i32),
+    /// Set one of the volumes in [`crate::mixer::Levels`].
+    Level {
+        stream: usize,
+        level: u8,
+    },
+    /// Open the page of Android where the player allows this.
+    Allow(Access),
+    /// Something that Android itself does.
+    System(System),
+    /// Android's page about an app, or the question whether to remove it.
+    AppInfo(String),
+    Uninstall(String),
+    /// Open or remove a notification. An empty key means all of them.
+    Notice {
+        key: String,
+        open: bool,
+    },
     /// Play this from now on, or nothing. Without `seek`, a track that plays already goes on.
     Music {
         tune: Option<Tune>,
@@ -122,6 +143,24 @@ pub enum Effect {
     OpenManual(String),
 }
 
+/// What Android only gives after the player turned it on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Notices,
+    /// The AYN button.
+    Ayn,
+}
+
+/// Things that Android does for the strip of the AYN button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum System {
+    Wifi,
+    Bluetooth,
+    Screenshot,
+    Recents,
+    Sleep,
+}
+
 /// Things that some other app does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Any {
@@ -139,6 +178,8 @@ pub struct AppEntry {
     pub media: bool,
     /// What it says it is, as Android numbers it. -1 for nothing.
     pub category: i32,
+    /// It came with the device, so it can't be removed.
+    pub built_in: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,10 +218,8 @@ pub enum Dock {
     Settings,
     /// What was played, and when.
     Activity,
-    Back,
-    /// The name of the open folder.
-    Folders,
-    Layout,
+    /// Notifications of other apps.
+    Notices,
     /// One kind of apps, or `None` for all.
     Kind(Option<Kind>),
 }
@@ -191,14 +230,12 @@ impl Dock {
             Self::Quick => "Quick controls",
             Self::Keyboard => "Search",
             Self::Profile => "Avatar",
-            Self::Music => "Music room",
-            Self::Browser => "Browser",
-            Self::Trophies => "RetroAchievements",
+            Self::Music => "Music",
+            Self::Browser => "Web",
+            Self::Trophies => "Trophies",
             Self::Settings => "Settings",
             Self::Activity => "Activity log",
-            Self::Back => "Back",
-            Self::Folders => "Change folder",
-            Self::Layout => "Change layout",
+            Self::Notices => "Notifications",
             Self::Kind(kind) => kind.map_or("All apps", Kind::label),
         }
     }
@@ -214,6 +251,8 @@ pub enum Menu {
     Folders,
     Profile,
     Trophies,
+    /// About the chosen app.
+    App,
 }
 
 /// Groups of settings.
@@ -264,6 +303,14 @@ pub enum Panel {
     Covers,
     /// What was played, and when.
     Activity,
+    /// Everything else, behind Menu.
+    Hub,
+    /// Every volume.
+    Mixer,
+    /// Notifications of other apps.
+    Notices,
+    /// The tour of both screens.
+    Guide,
     /// The track that plays in the chosen folder.
     FolderMusic,
     /// The manual, while the game has the upper screen.
@@ -319,9 +366,13 @@ pub enum Row {
     Waves,
     ShowRate,
     Columns,
+    /// How the first page looks.
+    Face,
     Ritual,
-    Louder,
-    Quieter,
+    /// The media volume. A opens the page with all of them.
+    Mixer,
+    /// The order of the letters on the keyboard.
+    Letters,
     MusicOn,
     Clicks,
     Sounds,
@@ -358,7 +409,14 @@ pub enum Row {
     AllApps,
     AllSettings,
     DeviceSettings,
+    /// The tour of both screens.
+    Guide,
     Achievements,
+    /// Whether the AYN button belongs to Cartigan.
+    Ayn,
+    OpenApp,
+    AppInfo,
+    Uninstall,
     /// Something to read, with nothing to change.
     Fact(&'static str, String),
 }
@@ -378,8 +436,7 @@ pub enum Tool {
 pub enum PlayTool {
     Resume,
     Browse,
-    VolumeDown,
-    VolumeUp,
+    Volume,
     Manual,
     Notes,
     Dim,
@@ -417,6 +474,15 @@ struct Pending {
     due: bool,
     /// When to stop waiting for the check.
     until: f64,
+}
+
+/// The lists on the lower screen that a finger can move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum List {
+    Folders,
+    Games,
+    Apps,
+    Rows,
 }
 
 struct Drag {
@@ -503,13 +569,17 @@ pub struct App {
     pub(crate) inside: bool,
     pub(crate) panel: Panel,
     pub(crate) panel_row: usize,
-    /// The on-screen keyboard shows signs instead of letters.
-    pub(crate) symbols: bool,
+    pub(crate) typing: Typing,
+    pub(crate) mixer: Mixer,
+    pub(crate) notices: Notices,
+    pub(crate) strip: Strip,
+    /// The page of the tour.
+    pub(crate) guide: usize,
+    /// What the upper screen explains, and since when.
+    pub(crate) explained: (String, f64),
     /// The name of a new shelf while it is typed.
     pub(crate) draft: String,
     pub(crate) naming: Naming,
-    /// The keyboard types capital letters.
-    pub(crate) capitals: bool,
     /// What is chosen on a page of [`rooms`].
     pub(crate) spot: Spot,
     pub(crate) music: Music,
@@ -546,22 +616,38 @@ pub struct App {
     pub(crate) piece: Piece,
     pub(crate) before: Option<Piece>,
     pub(crate) changed: f64,
+    /// Folders and games follow each other on a belt. This is how far it has come, in pieces.
+    pub(crate) belt: Tween,
+    /// Swaps with every game, so the one that leaves keeps its picture.
+    pub(crate) other_slot: bool,
     /// Which way the newest piece came from.
     pub(crate) forward: bool,
     /// When a folder began to open, or to close.
     pub(crate) flight: Option<(f64, bool)>,
     /// The scroll position of the folders while one of them is open.
-    pub(crate) home_scroll: f32,
+    /// Where the list of the folders is.
+    pub(crate) rail: Tween,
+    pub(crate) mark: Tween,
+    pub(crate) focus: Tween,
+    /// When other games came in.
+    pub(crate) swapped: f64,
+    pub(crate) touched: Option<crate::hub::Touched>,
+    /// The list that the last finger moved.
+    list: Option<List>,
     pub(crate) settings_tab: usize,
     pub(crate) app_selected: usize,
     pub(crate) row_selected: usize,
     pub(crate) tool_selected: usize,
     pub(crate) play_selected: usize,
     pub(crate) setup_selected: usize,
-    pub(crate) query: String,
+    pub query: String,
     pub(crate) key: (usize, usize),
     pub(crate) scroll: Tween,
     pub(crate) page_scroll: Tween,
+    /// The apps have a place of their own, because settings and menus open over them.
+    pub(crate) app_scroll: Tween,
+    /// The bubble that had the buttons when a finger came down.
+    left_dock: Option<usize>,
     /// The kind of apps that shows.
     pub(crate) app_kind: Option<Kind>,
     /// The kind of each app.
@@ -569,8 +655,6 @@ pub struct App {
     pub(crate) lift: Tween,
     /// How far a sheet still has to come in, from 1 to 0.
     sheet: Tween,
-    /// The scroll position of the last open folder, for its way back.
-    pub(crate) grid_scroll: f32,
     pub(crate) yaw: Tween,
     pub(crate) pitch: Tween,
     pub(crate) last_input: f64,
@@ -591,6 +675,9 @@ pub struct App {
     pub(crate) log_top: usize,
     pub(crate) log_week: i64,
     pub(crate) log_since: f64,
+    /// How much of each day was the game before this one, and since when it is another.
+    pub(crate) log_from: [f32; 7],
+    pub(crate) log_moved: f64,
     /// When A went down last.
     pub(crate) pressed: f64,
     /// Frames per second and missed refreshes of each screen.
@@ -647,10 +734,12 @@ impl App {
             inside: false,
             panel: Panel::Closed,
             panel_row: 0,
-            symbols: false,
+            typing: Typing::default(),
+            mixer: Mixer::default(),
+            notices: Notices::default(),
+            strip: Strip::default(),
             draft: String::new(),
             naming: Naming::Shelf,
-            capitals: false,
             spot: Spot::Back,
             music,
             music_shelf: 0,
@@ -674,9 +763,16 @@ impl App {
             piece: Piece::Nothing,
             before: None,
             changed: f64::MIN,
+            belt: Tween::still(0.0),
+            other_slot: false,
             forward: true,
             flight: None,
-            home_scroll: 0.0,
+            rail: Tween::still(0.0),
+            mark: Tween::still(0.0),
+            focus: Tween::still(0.0),
+            swapped: f64::MIN,
+            touched: None,
+            list: None,
             settings_tab: 0,
             app_selected: 0,
             row_selected: 0,
@@ -687,11 +783,12 @@ impl App {
             key: (1, 0),
             scroll: Tween::still(0.0),
             page_scroll: Tween::still(0.0),
+            app_scroll: Tween::still(0.0),
+            left_dock: None,
             app_kind: None,
             kinds: Vec::new(),
             lift: Tween::still(1.0),
             sheet: Tween::still(0.0),
-            grid_scroll: 0.0,
             yaw: Tween::still(0.0),
             pitch: Tween::still(0.0),
             last_input: 0.0,
@@ -709,6 +806,10 @@ impl App {
             log_top: 0,
             log_week: 0,
             log_since: f64::MIN,
+            log_from: [0.0; 7],
+            log_moved: f64::MIN,
+            guide: 0,
+            explained: (String::new(), f64::MIN),
             pressed: f64::MIN,
             rates: [(0, 0); 2],
             hold: None,
@@ -794,7 +895,8 @@ impl App {
         if self.asleep {
             return None;
         }
-        if now < self.active_until[screen as usize] {
+        if now < self.active_until[screen as usize] || self.is_erasing() || self.is_holding_volume()
+        {
             return Some(now);
         }
         if let Some(since) = self.saver {
@@ -841,6 +943,10 @@ impl App {
     }
 
     /// Whether something on a screen never stops: the waves, or the game that turns.
+    pub(crate) fn is_away(&self) -> bool {
+        self.away
+    }
+
     fn moving(&self, screen: Screen) -> bool {
         if self.away || self.prefs.reduced_motion {
             return false;
@@ -888,7 +994,7 @@ impl App {
     }
 
     /// Notes that the player is here. Returns whether that only woke a dark screen.
-    fn wake(&mut self, now: f64) -> bool {
+    pub(crate) fn wake(&mut self, now: f64) -> bool {
         let dark = self.dim(now) >= 1.0 || self.saver.is_some();
         self.last_input = now;
         if self.saver.take().is_some() {
@@ -923,7 +1029,7 @@ impl App {
             self.effects.push(Effect::Sound(sound, loudness * loudness));
         }
     }
-    fn haptic(&mut self, strength: f32) {
+    pub(crate) fn haptic(&mut self, strength: f32) {
         if self.prefs.haptics {
             self.effects.push(Effect::Haptic(strength));
         }
@@ -940,6 +1046,7 @@ impl App {
         if self.sizes[screen as usize] != (width, height) && width > 0.0 && height > 0.0 {
             self.sizes[screen as usize] = (width, height);
             self.follow_selection(0.0, true);
+            self.follow_folder(0.0, true);
             self.revision += 1;
         }
     }
@@ -954,6 +1061,7 @@ impl App {
         });
         self.names = games.iter().map(display_name).collect();
         self.keys = self.names.iter().map(|name| titles::key(name)).collect();
+        self.learn_words();
         self.games = games;
         self.library = LibraryState::Ready;
         self.clamp_log();
@@ -967,6 +1075,7 @@ impl App {
         // Everything has a new place, so what stood there can't leave in style.
         self.piece = Piece::Nothing;
         self.show_game(current.as_deref(), now);
+        self.follow_folder(now, true);
         self.before = None;
         if self.pending.as_ref().is_some_and(|p| !self.games.iter().any(|g| g.id == p.id)) {
             self.pending = None;
@@ -1003,6 +1112,9 @@ impl App {
             }
             self.apply_filter(None, now);
         }
+        self.app_selected = self.app_selected.min(self.apps_shown().len().saturating_sub(1));
+        self.follow_folder(now, true);
+        self.follow_apps(now);
         self.revision += 1;
     }
 
@@ -1207,6 +1319,10 @@ impl App {
         (0..self.apps.len()).filter(fits).collect()
     }
 
+    pub(crate) fn chosen_app(&self) -> Option<&AppEntry> {
+        self.apps.get(*self.apps_shown().get(self.app_selected)?)
+    }
+
     pub(crate) fn folder_color(&self, index: usize) -> Color {
         Color::hex(self.closed.get(index).map_or(FOLDERS[0].1, |folder| folder.color))
     }
@@ -1269,8 +1385,10 @@ impl App {
         self.glide(self.filter, now);
         self.forward = index > self.filter;
         self.filter = index;
-        self.apply_filter(None, now);
         self.app_selected = 0;
+        self.app_scroll = Tween::still(0.0);
+        self.apply_filter(None, now);
+        self.swap(now);
         self.follow_folder(now, false);
         self.sound(Sound::Move);
     }
@@ -1285,9 +1403,11 @@ impl App {
         self.filter = index;
         self.inside = true;
         self.view = self.page();
-        self.page_scroll = Tween::still(0.0);
+        self.app_scroll = Tween::still(0.0);
         self.app_selected = 0;
         self.apply_filter(keep.as_deref(), now);
+        self.swap(now);
+        self.follow_folder(now, false);
         self.sound(Sound::Slide);
     }
 
@@ -1298,16 +1418,14 @@ impl App {
         self.dock = None;
         self.view = self.page();
         self.apply_filter(Some(id), now);
+        self.follow_folder(now, true);
     }
 
-    fn open_folder(&mut self, now: f64) {
+    pub(crate) fn open_folder(&mut self, now: f64) {
         self.inside = true;
-        self.app_selected = 0;
         self.dock = None;
         self.view = self.page();
-        self.home_scroll = self.scroll.target();
-        self.page_scroll = Tween::still(0.0);
-        self.follow_selection(now, true);
+        self.follow_folder(now, true);
         self.fly(true, now);
         self.show(now);
         self.sound(Sound::CaseOpen);
@@ -1322,8 +1440,6 @@ impl App {
             self.rebuild_filters();
             self.apply_filter(None, now);
         }
-        self.grid_scroll = self.scroll.target();
-        self.scroll = Tween::still(self.home_scroll);
         self.follow_folder(now, true);
         self.fly(false, now);
         self.show(now);
@@ -1337,8 +1453,13 @@ impl App {
         }
     }
 
-    /// How far a folder has opened or closed, and which of the two.
+    /// How far a folder has opened or closed, and which of the two. Next to the systems nothing has
+    /// to fly.
     pub(crate) fn flight(&self, now: f64) -> Option<(f32, bool)> {
+        if self.railed() { None } else { self.flying(now) }
+    }
+
+    fn flying(&self, now: f64) -> Option<(f32, bool)> {
         let (start, opening) = self.flight?;
         let t = ((now - start) / if opening { OPENING } else { CLOSING }) as f32;
         (0.0..1.0).contains(&t).then_some((t, opening))
@@ -1372,13 +1493,37 @@ impl App {
     fn follow_folder(&mut self, now: f64, jump: bool) {
         let home = layout::home(self);
         let row = (self.filter / home.columns) as f32;
-        let last = (home.rows(self.filters.len()) as f32 - home.visible).max(0.0);
-        let scroll = self.scroll.target().clamp((row + 1.0 - home.visible).max(0.0), row).min(last);
-        let time = if jump { 0.0 } else { self.seconds(0.24) };
-        self.scroll.go(now, scroll, time);
+        // The one before and the one behind stay in sight.
+        let near = if home.visible > 3.0 && !home.across { 0.6 } else { 0.0 };
+        let low = (row + 1.0 + near - home.visible).max(0.0);
+        let scroll = self.rail.target().clamp(low, (row - near).max(low));
+        let scroll = scroll.min(home.limit(self.filters.len()));
+        let time = if jump { 0.0 } else { self.seconds(0.28) };
+        self.rail.go(now, scroll, time);
     }
 
     // Selection ---------------------------------------------------------------------------------
+
+    /// Moves the belt on by one piece if a piece of the same kind follows. Holding a direction keeps
+    /// it running evenly.
+    fn roll(&mut self, now: f64) {
+        let alike = match (self.before, self.piece) {
+            (Some(Piece::Game(_)), Piece::Game(_)) => {
+                self.other_slot = !self.other_slot;
+                true
+            }
+            (Some(Piece::Folder(_)), Piece::Folder(_)) => true,
+            _ => false,
+        };
+        if !alike || now >= self.belt.end() {
+            self.belt = Tween::still(0.0);
+        }
+        if alike {
+            let next = self.belt.target() + if self.forward { 1.0 } else { -1.0 };
+            let time = self.seconds(0.44);
+            self.belt.go(now, next, time);
+        }
+    }
 
     /// Puts what the pages are about on the upper screen.
     pub(crate) fn show(&mut self, now: f64) {
@@ -1391,6 +1536,12 @@ impl App {
             _ if self.panel == Panel::Passport => Piece::Avatar,
             _ if self.panel == Panel::Name && self.naming == Naming::Nickname => Piece::Avatar,
             _ if self.panel == Panel::Music => Piece::Record(self.track()),
+            _ if self.panel == Panel::FolderMusic => {
+                Piece::Record(self.music.trial.unwrap_or_else(|| self.track()))
+            }
+            _ if self.panel == Panel::Menu(Menu::Folders) => {
+                Piece::Folder(self.panel_row.min(self.filters.len() - 1))
+            }
             _ if self.panel == Panel::Activity && self.logged_game().is_some() => {
                 self.logged_game().map_or(Piece::Nothing, Piece::Game)
             }
@@ -1403,15 +1554,13 @@ impl App {
         }
         if piece != self.piece {
             self.before = Some(std::mem::replace(&mut self.piece, piece));
+            self.roll(now);
             self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
         }
-        self.animate(now, 0.45);
+        self.animate(now, 0.46);
     }
 
     fn follow_selection(&mut self, now: f64, jump: bool) {
-        if !self.inside {
-            return;
-        }
         if matches!(self.arrange(), Arrange::Shelf | Arrange::Physical) {
             let time = if jump { 0.0 } else { self.seconds(0.26) };
             return self.scroll.go(now, self.selected as f32, time);
@@ -1439,7 +1588,7 @@ impl App {
         self.sound(Sound::Move);
     }
 
-    fn toggle_favorite(&mut self, now: f64) {
+    pub(crate) fn toggle_favorite(&mut self, now: f64) {
         let Some(id) = self.game().map(|game| game.id.clone()) else { return };
         let name = self.game_name().to_owned();
         if self.prefs.favorites.remove(&id) {
@@ -1654,6 +1803,7 @@ impl App {
     /// the first page.
     pub fn home(&mut self, now: f64) {
         self.away = false;
+        self.drop_strip();
         // Another app may have had the speakers. It keeps them if it still plays.
         self.music.on |= self.prefs.music_on;
         self.wake(now);
@@ -1668,15 +1818,14 @@ impl App {
         }
         // Only the first folder can close here, because home chooses it.
         let open = self.inside && self.filter == 0;
-        self.grid_scroll = self.scroll.target();
         self.inside = false;
         self.query.clear();
         self.rebuild_filters();
         self.view = View::Tab(Tab::Home);
         self.filter = 0;
         self.app_selected = 0;
-        self.home_scroll = 0.0;
-        self.scroll = Tween::still(0.0);
+        self.rail = Tween::still(0.0);
+        self.app_scroll = Tween::still(0.0);
         self.apply_filter(None, now);
         if open {
             self.fly(false, now);
@@ -1872,6 +2021,7 @@ impl App {
     /// Another app covers the upper screen, so the lower one must not go dark by itself.
     pub fn behind(&mut self) {
         self.away = true;
+        self.drop_strip();
         self.music.asked = false;
         self.sync_music(self.clock);
     }
@@ -1908,6 +2058,8 @@ impl App {
     pub fn tick(&mut self, now: f64) {
         self.clock = now;
         self.sync_music(now);
+        self.keep_erasing(now);
+        self.keep_nudging(now);
         if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.toast = None;
             self.revision += 1;
@@ -2123,8 +2275,7 @@ impl App {
     pub(crate) fn open_panel(&mut self, panel: Panel, now: f64) {
         self.panel = panel;
         self.panel_row = 0;
-        self.symbols = false;
-        self.key = (1, 0);
+        self.begin_typing();
         self.page_scroll = Tween::still(0.0);
         self.sound(Sound::Open);
         self.unfold(now);
@@ -2149,13 +2300,17 @@ impl App {
         self.drop_draft();
         match std::mem::replace(&mut self.panel, Panel::Closed) {
             Panel::Closed => return,
-            Panel::Menu(_) => {}
+            Panel::Menu(_) => self.show(now),
             Panel::Passport
             | Panel::Music
             | Panel::Studio
             | Panel::Covers
             | Panel::FolderMusic
-            | Panel::Activity => {
+            | Panel::Activity
+            | Panel::Mixer
+            | Panel::Hub
+            | Panel::Guide
+            | Panel::Notices => {
                 self.show(now);
             }
             Panel::Shelves | Panel::Name => {
@@ -2186,19 +2341,17 @@ impl App {
             | Panel::Studio
             | Panel::Covers
             | Panel::FolderMusic
-            | Panel::Activity => &[],
+            | Panel::Activity
+            | Panel::Mixer
+            | Panel::Hub
+            | Panel::Guide
+            | Panel::Notices => &[],
             Panel::Notes { writing: false } => &["Close", "Write"],
-            Panel::Notes { writing: true } if self.symbols => &["Letters", "Done"],
-            Panel::Notes { writing: true } => &["Signs", "Done"],
+            Panel::Notes { writing: true } => &["Done"],
             Panel::Shelves => &["Done"],
             Panel::Name => match self.naming {
-                Naming::Color => &["Cancel"],
-                Naming::User | Naming::Key if self.capitals => {
-                    &["Cancel", "Small letters", "Paste"]
-                }
-                Naming::User | Naming::Key => &["Cancel", "Capitals", "Paste"],
-                _ if self.symbols => &["Cancel", "Letters"],
-                _ => &["Cancel", "Signs"],
+                Naming::User | Naming::Key => &["Cancel", "Paste"],
+                _ => &["Cancel"],
             },
             Panel::Manual { .. } => &["Previous", "Close", "Next"],
         }
@@ -2208,24 +2361,13 @@ impl App {
         match (self.panel, index) {
             (Panel::Notes { writing: false }, 1) => {
                 self.panel = Panel::Notes { writing: true };
+                self.begin_typing();
                 self.sound(Sound::Select);
                 self.animate(now, 0.05);
-            }
-            (Panel::Notes { writing: true }, 0) => {
-                self.symbols = !self.symbols;
-                self.sound(Sound::Move);
             }
             (Panel::Name, 0) => {
                 self.named(now);
                 self.sound(Sound::Back);
-            }
-            (Panel::Name, 1) if matches!(self.naming, Naming::User | Naming::Key) => {
-                self.capitals = !self.capitals;
-                self.sound(Sound::Move);
-            }
-            (Panel::Name, 1) => {
-                self.symbols = !self.symbols;
-                self.sound(Sound::Move);
             }
             (Panel::Name, _) => self.effects.push(Effect::Paste),
             (Panel::Manual { .. }, 0) => self.turn_page(false, now),
@@ -2259,7 +2401,6 @@ impl App {
     pub(crate) fn ask_name(&mut self, naming: Naming, draft: String, now: f64) {
         self.naming = naming;
         self.draft = draft;
-        self.capitals = false;
         self.open_panel(Panel::Name, now);
     }
 
@@ -2276,7 +2417,7 @@ impl App {
     }
 
     /// Takes the text from the keyboard. What isn't right yet stays there.
-    fn finish_name(&mut self, now: f64) {
+    pub(crate) fn finish_name(&mut self, now: f64) {
         let text = self.draft.trim().to_owned();
         match self.naming {
             Naming::Shelf => {
@@ -2326,59 +2467,17 @@ impl App {
     }
 
     /// Types into the note, or the name that was asked for.
-    fn write(&mut self, c: char, now: f64) {
-        let naming = self.panel == Panel::Name;
-        if naming && c == layout::DONE {
-            return self.finish_name(now);
+    /// How many letters fit into the text that is open.
+    pub(crate) fn typing_limit(&self) -> usize {
+        match (self.panel, self.naming) {
+            (Panel::Closed, _) => 40,
+            (Panel::Name, Naming::Shelf) => MAX_SHELF_NAME,
+            (Panel::Name, Naming::Folder) => MAX_FOLDER_NAME,
+            (Panel::Name, Naming::Nickname) => MAX_NICKNAME,
+            (Panel::Name, Naming::Color) => 7,
+            (Panel::Name, Naming::User | Naming::Key) => MAX_KEY,
+            _ => MAX_NOTE,
         }
-        let limit = match self.naming {
-            _ if !naming => MAX_NOTE,
-            Naming::Shelf => MAX_SHELF_NAME,
-            Naming::Folder => MAX_FOLDER_NAME,
-            Naming::Nickname => MAX_NICKNAME,
-            Naming::Color => 7,
-            Naming::User | Naming::Key => MAX_KEY,
-        };
-        let exact = naming && matches!(self.naming, Naming::Color | Naming::User | Naming::Key);
-        let c = if exact && self.capitals { c.to_ascii_uppercase() } else { c };
-        let text = if naming {
-            &mut self.draft
-        } else {
-            let Some(index) = self.subject() else { return };
-            self.prefs.notes.entry(self.games[index].id.clone()).or_default()
-        };
-        let changed = match c {
-            layout::ERASE => text.pop().is_some(),
-            _ if text.chars().count() >= limit => false,
-            layout::DONE => {
-                text.push('\n');
-                true
-            }
-            c if c.is_control() => false,
-            ' ' if text.is_empty() || exact => false,
-            c if exact => {
-                text.push(c);
-                true
-            }
-            c => {
-                let start = text.trim_end_matches(' ');
-                let sentence = text.is_empty()
-                    || text.ends_with('\n')
-                    || (start.len() < text.len() && start.ends_with(['.', '!', '?']));
-                if sentence || naming && text.ends_with(' ') {
-                    text.extend(c.to_uppercase());
-                } else {
-                    text.push(c);
-                }
-                true
-            }
-        };
-        // Often enough that little is lost if Android closes Cartigan.
-        if changed && !naming && matches!(c, ' ' | layout::DONE) {
-            self.save();
-        }
-        self.sound(if changed { Sound::Type } else { Sound::Edge });
-        self.animate(now, 0.05);
     }
 
     /// Adds what was on the clipboard to the open text.
@@ -2389,6 +2488,7 @@ impl App {
         let room = MAX_KEY.saturating_sub(self.draft.chars().count());
         let text = text.trim().chars().filter(|c| !c.is_control() && !c.is_whitespace());
         self.draft.extend(text.take(room));
+        self.typing.behind = 0;
         self.sound(Sound::Move);
         self.animate(now, 0.05);
     }
@@ -2442,7 +2542,7 @@ impl App {
     }
 
     fn panel_button(&mut self, button: Button, now: f64) {
-        use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Start, Up, X, Y};
+        use Button::{A, B, Down, L1, Left, R1, Right, Start, Up, Y};
         if rooms::is_room(self.panel) {
             return self.room_button(button, now);
         }
@@ -2486,24 +2586,11 @@ impl App {
                 self.close_panel(now);
                 self.sound(Sound::Back);
             }
-            (Panel::Notes { writing: true }, Start) => self.use_bar(1, now),
-            (Panel::Notes { writing: true }, L1 | R1) => self.use_bar(0, now),
+            (Panel::Notes { writing: true }, Start) => self.use_bar(0, now),
             (Panel::Name, Start) => self.write(layout::DONE, now),
-            (Panel::Name, L1 | R1) if self.bar().len() > 1 => self.use_bar(1, now),
-            (Panel::Name, L2 | R2) if self.bar().len() > 2 => self.use_bar(2, now),
-            (Panel::Notes { writing: true } | Panel::Name, _) => match button {
-                A => {
-                    let (row, column) = self.key;
-                    let key = layout::keys(self)[row].chars().nth(column).unwrap_or(' ');
-                    self.write(key, now);
-                }
-                X => self.write(layout::ERASE, now),
-                Y => self.write(' ', now),
-                _ => {
-                    let moved = self.move_key(button);
-                    self.sound(if moved { Sound::Move } else { Sound::Edge });
-                }
-            },
+            (Panel::Name, Button::Select) if self.bar().len() > 1 => self.use_bar(1, now),
+            (Panel::Notes { writing: true } | Panel::Name, _)
+                if self.typing_button(button, now) => {}
             _ => self.sound(Sound::Edge),
         }
     }
@@ -2516,6 +2603,7 @@ impl App {
             0 => {
                 vec![
                     Row::HomeApp,
+                    Row::Face,
                     Row::Theme,
                     Row::Wallpaper,
                     Row::Waves,
@@ -2534,14 +2622,17 @@ impl App {
             }
             2 => vec![
                 Row::MusicOn,
+                Row::Mixer,
                 Row::Sounds,
                 Row::Clicks,
+                Row::Letters,
                 Row::Haptics,
                 Row::ReducedMotion,
                 Row::Saver,
                 Row::Dim,
                 Row::Swap,
                 Row::ShowRate,
+                Row::Ayn,
                 Row::DeviceSettings,
             ],
             3 => {
@@ -2553,7 +2644,7 @@ impl App {
                 rows.push(Row::AllApps);
                 rows
             }
-            _ => vec![Row::Backup, Row::Restore],
+            _ => vec![Row::Guide, Row::Backup, Row::Restore],
         }
     }
 
@@ -2564,6 +2655,10 @@ impl App {
             Menu::Quick => ("Quick controls".into(), "Left and right change a choice".into()),
             Menu::Folder => (self.filter_label(self.filter), titles),
             Menu::Folders => ("Folders".into(), "Go straight to another folder".into()),
+            Menu::App => self.chosen_app().map_or_else(Default::default, |app| {
+                let kind = self.kinds[self.apps_shown()[self.app_selected]].label();
+                (app.label.clone(), kind.to_owned())
+            }),
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
             Menu::Trophies => {
                 let text = match (&self.account, &self.trophies.state) {
@@ -2580,18 +2675,32 @@ impl App {
 
     pub(crate) fn menu_rows(&self, menu: Menu) -> Vec<Row> {
         match menu {
-            Menu::Quick => vec![
-                Row::Louder,
-                Row::Quieter,
-                Row::MusicRoom,
-                Row::Theme,
-                Row::Sounds,
-                Row::Dim,
-                Row::Swap,
-                Row::AllApps,
-                Row::DeviceSettings,
-                Row::AllSettings,
-            ],
+            Menu::App => {
+                let kept = self.chosen_app().is_some_and(|app| app.built_in);
+                let last = if kept {
+                    Row::Fact("Uninstall", "It came with the device".into())
+                } else {
+                    Row::Uninstall
+                };
+                vec![Row::OpenApp, Row::AppInfo, last]
+            }
+            Menu::Quick => {
+                // As long as it does nothing, it comes first.
+                let mut rows = if self.strip.allowed { vec![] } else { vec![Row::Ayn] };
+                rows.extend([
+                    Row::Mixer,
+                    Row::MusicRoom,
+                    Row::Face,
+                    Row::Theme,
+                    Row::Sounds,
+                    Row::Dim,
+                    Row::Swap,
+                    Row::AllApps,
+                    Row::DeviceSettings,
+                    Row::AllSettings,
+                ]);
+                rows
+            }
             Menu::Folder => {
                 let mut rows = vec![Row::FolderName, Row::FolderStudio, Row::FolderMusic];
                 if !self.shown.is_empty() {
@@ -2649,6 +2758,9 @@ impl App {
         let time = self.seconds(0.18);
         self.page_scroll.go(now, scroll, time);
         self.animate(now, 0.2);
+        if menu == Menu::Folders {
+            self.show(now);
+        }
     }
 
     /// Presses a row with A, or moves its choice with left and right.
@@ -2660,6 +2772,7 @@ impl App {
                 | Row::Waves
                 | Row::ShowRate
                 | Row::Columns
+                | Row::Face
                 | Row::Ritual
                 | Row::MusicOn
                 | Row::Clicks
@@ -2674,7 +2787,12 @@ impl App {
                 | Row::FolderSort
                 | Row::FolderView
                 | Row::Arrange
+                | Row::Mixer
+                | Row::Letters
         );
+        if *row == Row::Mixer && button == Button::A {
+            return self.open_mixer(now);
+        }
         if choice || button == Button::A {
             self.change_row(row, button != Button::Left, now);
         } else {
@@ -2693,7 +2811,12 @@ impl App {
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
-            Row::Columns => ("Games per row", self.prefs.columns.to_string()),
+            Row::Columns => {
+                // Next to the systems there is room for one less.
+                let count = self.prefs.columns - usize::from(self.railed());
+                ("Games per row", count.to_string())
+            }
+            Row::Face => ("Lower screen", self.prefs.face.label().into()),
             Row::Ritual => (
                 "When you press Play",
                 match self.prefs.ritual {
@@ -2702,8 +2825,8 @@ impl App {
                     Ritual::Off => "Start right away".into(),
                 },
             ),
-            Row::Louder => ("Volume up", String::new()),
-            Row::Quieter => ("Volume down", String::new()),
+            Row::Mixer => ("Volume", self.loudness_text()),
+            Row::Letters => ("Keyboard letters", self.prefs.letters.label().into()),
             Row::MusicOn => ("Music while you browse", on(self.prefs.music_on)),
             Row::Clicks => (
                 "Sound style",
@@ -2796,7 +2919,12 @@ impl App {
             }
             Row::AllApps => ("All apps", self.apps.len().to_string()),
             Row::AllSettings => ("All settings", String::new()),
+            Row::Guide => ("How Cartigan works", "Take the tour".into()),
             Row::DeviceSettings => ("Android settings", "Open".into()),
+            Row::Ayn => ("AYN button", if self.strip.allowed { "On" } else { "Turn on" }.into()),
+            Row::OpenApp => ("Open", String::new()),
+            Row::AppInfo => ("App info", "Storage and permissions".into()),
+            Row::Uninstall => ("Uninstall", "Android asks first".into()),
             Row::Achievements => ("Open the website", "In your browser".into()),
             Row::Fact(label, value) => return ((*label).to_owned(), value.clone()),
             Row::Player(system) => {
@@ -2875,10 +3003,8 @@ impl App {
                     ORDER[(at + if forward { 1 } else { 2 }) % 3];
             }
             Row::Swap => prefs.swap_screens = !prefs.swap_screens,
-            Row::Louder | Row::Quieter => {
-                self.effects.push(Effect::Volume(if *row == Row::Louder { 1 } else { -1 }));
-                return self.sound(Sound::Move);
-            }
+            Row::Letters => prefs.letters = next_of(&Letters::ALL, prefs.letters, forward),
+            Row::Mixer => return self.nudge(Fader::Media, forward, now),
             Row::FolderName => {
                 let own = self.folder_key().and_then(|key| self.prefs.folder_names.get(&key));
                 let name = own.cloned().unwrap_or_default();
@@ -2908,10 +3034,16 @@ impl App {
                 };
                 self.rearrange(now);
             }
+            Row::Face => {
+                prefs.face = next_of(&Face::ALL, prefs.face, forward);
+                self.follow_folder(now, true);
+                self.follow_selection(now, true);
+            }
             Row::Arrange => {
                 prefs.arrange = next_of(&Arrange::ALL, prefs.arrange, forward);
                 self.rearrange(now);
             }
+            Row::Guide => return self.open_guide(now),
             Row::MusicRoom => return self.open_room(Panel::Music, Spot::Power, now),
             Row::SignIn => return self.ask_name(Naming::User, String::new(), now),
             Row::SignOut => self.sign_out(now),
@@ -2940,6 +3072,17 @@ impl App {
                 return self.effects.push(Effect::OpenAny(Any::DeviceSettings));
             }
             Row::Achievements => return self.effects.push(Effect::OpenAny(Any::Achievements)),
+            Row::Ayn => return self.effects.push(Effect::Allow(Access::Ayn)),
+            Row::OpenApp | Row::AppInfo | Row::Uninstall => {
+                let Some(app) = self.chosen_app().cloned() else { return };
+                self.close_panel(now);
+                self.sound(Sound::Select);
+                return self.effects.push(match row {
+                    Row::OpenApp => Effect::OpenApp(app.package),
+                    Row::AppInfo => Effect::AppInfo(app.package),
+                    _ => Effect::Uninstall(app.package),
+                });
+            }
             Row::Fact(..) => return,
             Row::RomFolder => return self.effects.push(Effect::PickRomFolder),
             Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
@@ -2976,7 +3119,7 @@ impl App {
     }
 
     /// Shows the open folder in the next way there is.
-    fn next_layout(&mut self, now: f64) {
+    pub(crate) fn next_layout(&mut self, now: f64) {
         let Some(key) = self.folder_key() else { return self.sound(Sound::Edge) };
         let next = next_of(&Arrange::ALL, self.arrange(), true);
         self.prefs.folder_views.insert(key, next);
@@ -3007,14 +3150,16 @@ impl App {
     }
 
     /// Opens the folder with every app.
-    fn open_apps(&mut self, now: f64) {
+    pub(crate) fn open_apps(&mut self, now: f64) {
         let index = self.place_of(&Filter::Android);
         if self.filters[index] != Filter::Android {
             self.say("Still looking for your apps. Try again in a moment.", now);
             return self.sound(Sound::Edge);
         }
         self.filter = index;
+        self.app_kind = None;
         self.app_selected = 0;
+        self.app_scroll = Tween::still(0.0);
         self.apply_filter(None, now);
         self.open_folder(now);
     }
@@ -3044,6 +3189,7 @@ impl App {
         let id = self.game().map(|game| game.id.clone());
         self.rebuild_filters();
         self.show_game(id.as_deref(), now);
+        self.follow_folder(now, true);
         self.save();
         self.say("Your choices and notes are back.", now);
         true
@@ -3057,6 +3203,9 @@ impl App {
         self.page_scroll = Tween::still(0.0);
         self.row_selected = 0;
         self.follow_page(now);
+        if tab == Tab::Search {
+            self.begin_typing();
+        }
         self.sound(Sound::Open);
         self.show(now);
         self.unfold(now);
@@ -3068,6 +3217,7 @@ impl App {
             self.query.clear();
             self.rebuild_filters();
             self.apply_filter(None, now);
+            self.follow_folder(now, true);
         }
         self.view = self.page();
         self.dock = None;
@@ -3077,32 +3227,10 @@ impl App {
 
     /// The buttons at the bottom of the page that is showing.
     pub(crate) fn dock_items(&self) -> Vec<Dock> {
-        use Dock::{
-            Activity, Back, Browser, Folders, Keyboard, Layout, Music, Profile, Quick, Settings,
-            Trophies,
-        };
         // While a game goes in, the page that it came from stays.
         match self.lower_page() {
-            View::Tab(Tab::Home) => {
-                vec![Quick, Keyboard, Profile, Music, Browser, Trophies, Settings, Activity]
-            }
-            View::Tab(Tab::Collection) => vec![Back, Folders, Layout, Quick],
-            View::Tab(Tab::Apps) if self.filters[self.filter] == Filter::Android => {
-                let kinds = Kind::ALL.into_iter().filter(|kind| self.kinds.contains(kind));
-                let kinds = std::iter::once(None).chain(kinds.map(Some)).map(Dock::Kind);
-                std::iter::once(Back).chain(kinds).collect()
-            }
-            View::Tab(Tab::Apps) => vec![Back, Folders, Quick],
+            View::Tab(Tab::Home | Tab::Collection | Tab::Apps) => BUBBLES.to_vec(),
             _ => Vec::new(),
-        }
-    }
-
-    /// Whether a button in the row shows its name.
-    pub(crate) fn is_wide(&self, item: Dock) -> bool {
-        match item {
-            Dock::Folders => true,
-            Dock::Kind(kind) => kind == self.app_kind,
-            _ => false,
         }
     }
 
@@ -3116,30 +3244,22 @@ impl App {
         }
     }
 
-    /// The other button for what is chosen, and the key that does the same.
-    pub(crate) fn second_label(&self) -> Option<(&'static str, Button)> {
-        match self.lower_page() {
-            View::Tab(Tab::Home) => Some(("Edit", Button::X)),
-            View::Tab(Tab::Collection) => Some(("Details", Button::Y)),
-            _ => None,
-        }
-    }
-
     fn choose_kind(&mut self, kind: Option<Kind>, now: f64) {
         if kind == self.app_kind {
             return self.sound(Sound::Edge);
         }
         self.app_kind = kind;
         self.app_selected = 0;
-        self.page_scroll = Tween::still(0.0);
+        self.app_scroll = Tween::still(0.0);
         self.glide(0, now);
+        self.swap(now);
         self.sound(Sound::Slide);
     }
 
     /// The next kind of apps, or the one before.
     fn next_kind(&mut self, forward: bool, now: f64) {
         let kinds: Vec<_> = self
-            .dock_items()
+            .kinds_shown()
             .into_iter()
             .filter_map(|item| if let Dock::Kind(kind) = item { Some(kind) } else { None })
             .collect();
@@ -3150,7 +3270,7 @@ impl App {
         self.choose_kind(kinds[(own + step) % kinds.len()], now);
     }
 
-    fn use_dock(&mut self, item: Dock, now: f64) {
+    pub(crate) fn use_dock(&mut self, item: Dock, now: f64) {
         match item {
             Dock::Quick => self.open_menu(Menu::Quick, now),
             Dock::Keyboard => self.open_tab(Tab::Search, now),
@@ -3169,14 +3289,12 @@ impl App {
             }
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
-            Dock::Back => self.close_folder(now),
-            Dock::Folders => self.open_menu(Menu::Folders, now),
-            Dock::Layout => self.next_layout(now),
+            Dock::Notices => self.open_notices(now),
             Dock::Kind(kind) => {
+                let forward = Kind::ALL.iter().position(|k| Some(*k) == kind)
+                    > Kind::ALL.iter().position(|k| Some(*k) == self.app_kind);
+                self.forward = forward;
                 self.choose_kind(kind, now);
-                // The one that opened is wider, but it stays where it was in the row.
-                let place = self.dock_items().iter().position(|other| *other == item);
-                self.dock = self.dock.and(place);
             }
         }
     }
@@ -3199,18 +3317,29 @@ impl App {
 
     /// Keeps the selected app or setting on screen.
     fn follow_page(&mut self, now: f64) {
-        let page = match self.view {
-            View::Tab(Tab::Apps) => layout::apps(self),
-            View::Tab(Tab::Settings) => layout::settings(self),
-            _ => return,
-        };
-        let row = match self.view {
-            View::Tab(Tab::Apps) => self.app_selected / page.columns,
-            _ => self.row_selected,
-        } as f32;
-        let scroll = self.page_scroll.target().clamp((row + 1.0 - page.visible).max(0.0), row);
+        match self.view {
+            View::Tab(Tab::Apps) => self.follow_apps(now),
+            View::Tab(Tab::Settings) => {
+                let page = layout::settings(self);
+                let row = self.row_selected as f32;
+                let low = (row + 1.0 - page.visible).max(0.0);
+                let scroll = self.page_scroll.target().clamp(low, row.max(low));
+                let time = self.seconds(0.18);
+                self.page_scroll.go(now, scroll, time);
+                self.animate(now, 0.2);
+            }
+            _ => {}
+        }
+    }
+
+    fn follow_apps(&mut self, now: f64) {
+        let page = layout::apps(self);
+        let row = (self.app_selected / page.columns) as f32;
+        let low = (row + 1.0 - page.visible).max(0.0);
+        let limit = page.limit(self.apps_shown().len());
+        let scroll = self.app_scroll.target().clamp(low, row.max(low)).min(limit);
         let time = self.seconds(0.18);
-        self.page_scroll.go(now, scroll, time);
+        self.app_scroll.go(now, scroll, time);
         self.animate(now, 0.2);
     }
 
@@ -3229,6 +3358,24 @@ impl App {
         (next < count).then_some(next)
     }
 
+    /// The same on a page of cells. Left and right stop at the edge of a page beside the systems,
+    /// and a page that goes on to the side is walked column by column.
+    fn step_on(page: &Page, selected: usize, count: usize, button: Button) -> Option<usize> {
+        let (place, last) = (selected % page.columns, page.columns - 1);
+        let button = match (page.across, button) {
+            (false, _) => button,
+            (true, Button::Left) => Button::Up,
+            (true, Button::Right) => Button::Down,
+            (true, Button::Up) if place > 0 => Button::Left,
+            (true, Button::Down) if place < last => Button::Right,
+            _ => return None,
+        };
+        if !page.across && button == Button::Left && place == 0 {
+            return None;
+        }
+        Self::step(selected, count, page.columns, button)
+    }
+
     pub fn button(&mut self, button: Button, now: f64) {
         self.revision += 1;
         if self.eject.is_some() {
@@ -3242,22 +3389,15 @@ impl App {
         if self.wake(now) {
             return;
         }
+        if self.strip_open() {
+            return self.strip_button(button, now);
+        }
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
         }
-        use Button::{A, B, Down, L1, L2, Left, R1, R2, R3, Right, Select, Start, Up, X, Y};
+        use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
         if let Some(place) = self.dock {
-            let items = self.dock_items();
-            match button {
-                Left if place > 0 => self.dock = Some(place - 1),
-                Right if place + 1 < items.len() => self.dock = Some(place + 1),
-                A if place < items.len() => return self.use_dock(items[place], now),
-                Down | B => self.dock = None,
-                R3 if self.view == View::Tab(Tab::Collection) => return self.next_layout(now),
-                _ => return self.sound(Sound::Edge),
-            }
-            self.animate(now, 0.05);
-            return self.sound(Sound::Move);
+            return self.dock_button(place, button, now);
         }
         match self.view {
             View::Ritual { .. } => match button {
@@ -3328,16 +3468,18 @@ impl App {
             },
             View::Tab(tab) => match (button, tab) {
                 (Start, Tab::Settings) => self.leave(now),
+                (Start, Tab::Search) => self.search_button(button, now),
                 (Start, _) => self.open_tab(Tab::Settings, now),
                 (Select, Tab::Apps) => self.close_folder(now),
                 (Select, _) => self.open_apps(now),
                 (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
                 (_, Tab::Home) => match button {
                     A => self.open_folder(now),
-                    X => self.open_menu(Menu::Folder, now),
-                    Y => self.open_tab(Tab::Search, now),
+                    X => self.open_hub(now),
+                    Y => self.open_menu(Menu::Folder, now),
                     L1 | R1 => {
-                        let page = 2 * layout::home(self).columns;
+                        let home = layout::home(self);
+                        let page = home.columns * (home.visible as usize).max(3);
                         let last = self.filters.len() - 1;
                         let to = if button == R1 {
                             (self.filter + page).min(last)
@@ -3346,36 +3488,39 @@ impl App {
                         };
                         self.choose_folder(to, now);
                     }
+                    L2 | R2 if self.railed() => self.next_kind(button == R2, now),
                     B if self.filter != 0 => self.choose_folder(0, now),
+                    Right if self.railed() => self.open_folder(now),
+                    Left if self.railed() => self.sound(Sound::Edge),
+                    Down if self.prefs.face == Face::Carousel => self.open_folder(now),
                     _ => {
-                        let columns = layout::home(self).columns;
-                        match Self::step(self.filter, self.filters.len(), columns, button) {
+                        let page = layout::home(self);
+                        let next = Self::step_on(&page, self.filter, self.filters.len(), button);
+                        match next {
                             Some(next) => self.choose_folder(next, now),
-                            None if button == Up => {
-                                self.focus_dock(self.filter % columns * 8 / columns);
-                            }
-                            None => self.sound(Sound::Edge),
+                            None => self.leave_list(button),
                         }
                     }
                 },
                 (_, Tab::Collection) => self.collection_button(button, now),
                 (_, Tab::Apps) => match button {
                     A => self.act(Action::App(self.app_selected), now),
+                    X => self.open_hub(now),
+                    Y if self.chosen_app().is_some() => self.open_menu(Menu::App, now),
                     B => self.close_folder(now),
                     L1 | R1 => self.next_folder(button == R1, now),
                     L2 | R2 => self.next_kind(button == R2, now),
                     _ => {
-                        let columns = layout::apps(self).columns;
+                        let page = layout::apps(self);
                         let count = self.apps_shown().len();
-                        match Self::step(self.app_selected, count, columns, button) {
+                        match Self::step_on(&page, self.app_selected, count, button) {
                             Some(next) => {
                                 self.glide(self.app_selected, now);
                                 self.app_selected = next;
                                 self.follow_page(now);
                                 self.sound(Sound::Move);
                             }
-                            None if button == Up => self.focus_dock(1),
-                            None => self.sound(Sound::Edge),
+                            None => self.leave_games(button, now),
                         }
                     }
                 },
@@ -3412,10 +3557,15 @@ impl App {
     /// Buttons that are down no longer count, for example because another window took over.
     pub fn let_go(&mut self) {
         self.hold = None;
+        self.stop_erase();
+        self.release_volume();
     }
 
     /// A button came up again. Only a paused game cares, where a short press of A resumes.
     pub fn button_up(&mut self, button: Button, now: f64) {
+        if button == Button::X {
+            self.stop_erase();
+        }
         if button == Button::A && self.hold.take().is_some() && self.view == View::Paused {
             self.resume(now);
         }
@@ -3423,11 +3573,8 @@ impl App {
 
     pub(crate) fn play_tools(&self) -> Vec<PlayTool> {
         let paused = self.view == View::Paused;
-        let mut tools = if paused {
-            vec![PlayTool::Resume, PlayTool::Browse]
-        } else {
-            vec![PlayTool::VolumeDown, PlayTool::VolumeUp]
-        };
+        let mut tools =
+            if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Volume] };
         if self.subject().is_some_and(|index| self.games[index].manual.is_some()) {
             tools.push(PlayTool::Manual);
         }
@@ -3439,9 +3586,23 @@ impl App {
         tools
     }
 
-    fn focus_dock(&mut self, place: usize) {
-        self.dock = Some(place);
-        self.sound(Sound::Move);
+    /// Above the first and below the last one in a list are the bubbles.
+    fn leave_list(&mut self, button: Button) {
+        if matches!(button, Button::Up | Button::Down) {
+            self.dock = Some(0);
+            self.sound(Sound::Move);
+        } else {
+            self.sound(Sound::Edge);
+        }
+    }
+
+    /// The same for the games and apps, which have the systems on their left.
+    fn leave_games(&mut self, button: Button, now: f64) {
+        if button == Button::Left && self.railed() {
+            self.close_folder(now);
+        } else {
+            self.leave_list(button);
+        }
     }
 
     /// The first start, before there is anything to show.
@@ -3470,18 +3631,17 @@ impl App {
         match button {
             Button::A => self.act(Action::Game(self.selected), now),
             Button::B => self.close_folder(now),
-            Button::X => self.toggle_favorite(now),
+            Button::X => self.open_hub(now),
             Button::Y => self.inspect(now),
             Button::L1 | Button::R1 => self.next_folder(button == Button::R1, now),
             Button::L2 | Button::R2 => self.jump(button == Button::R2, now),
             Button::R3 => self.next_layout(now),
             _ if self.arrange() != Arrange::Grid => self.walk(button, now),
             _ => {
-                let columns = layout::grid(self).columns;
-                match Self::step(self.selected, self.shown.len(), columns, button) {
+                let page = layout::grid(self);
+                match Self::step_on(&page, self.selected, self.shown.len(), button) {
                     Some(next) => self.select(next, now),
-                    None if button == Button::Up => self.focus_dock(1),
-                    None => self.sound(Sound::Edge),
+                    None => self.leave_games(button, now),
                 }
             }
         }
@@ -3507,22 +3667,13 @@ impl App {
             _ => None,
         };
         match next.filter(|to| *to < self.shown.len()) {
-            Some(to) => self.select(to, now),
-            None if button == Button::Up => self.focus_dock(1),
-            None => self.sound(Sound::Edge),
+            Some(to) if to != self.selected => self.select(to, now),
+            _ => self.leave_games(button, now),
         }
     }
 
     fn search_button(&mut self, button: Button, now: f64) {
-        let (row, column) = self.key;
-        let keys = layout::keys(self);
         match button {
-            Button::A => {
-                let key = keys[row].chars().nth(column).unwrap_or(' ');
-                self.act(Action::Key(key), now);
-            }
-            Button::X => self.act(Action::Key(layout::ERASE), now),
-            Button::Y => self.act(Action::Key(' '), now),
             Button::B => {
                 self.query.clear();
                 let folder = self.filters[self.filter].clone();
@@ -3533,30 +3684,10 @@ impl App {
                 }
                 self.leave(now);
             }
-            Button::R1 | Button::R2 => self.act(Action::Key(layout::DONE), now),
-            _ => {
-                let moved = self.move_key(button);
-                self.sound(if moved { Sound::Move } else { Sound::Edge });
-            }
+            Button::Start => self.write(layout::DONE, now),
+            _ if self.typing_button(button, now) => {}
+            _ => self.sound(Sound::Edge),
         }
-    }
-
-    /// Moves over the on-screen keyboard. Returns whether there was a key in that direction.
-    fn move_key(&mut self, button: Button) -> bool {
-        let (row, column) = self.key;
-        let keys = layout::keys(self);
-        let width = |row: usize| keys[row].chars().count();
-        // Moving between rows keeps the finger's place, not the column number.
-        let across =
-            |to: usize| ((column * width(to) + width(to) / 2) / width(row)).min(width(to) - 1);
-        match button {
-            Button::Left if column > 0 => self.key.1 -= 1,
-            Button::Right if column + 1 < width(row) => self.key.1 += 1,
-            Button::Up if row > 0 => self.key = (row - 1, across(row - 1)),
-            Button::Down if row + 1 < keys.len() => self.key = (row + 1, across(row + 1)),
-            _ => return false,
-        }
-        true
     }
 
     /// Types a character from a hardware keyboard into the search field.
@@ -3568,7 +3699,7 @@ impl App {
         }
     }
 
-    fn search(&mut self, now: f64) {
+    pub(crate) fn search(&mut self, now: f64) {
         self.rebuild_filters();
         let index = self.filters.iter().position(|f| *f == Filter::Search).unwrap_or(0);
         self.filter = index;
@@ -3577,8 +3708,7 @@ impl App {
 
     fn use_play_tool(&mut self, tool: PlayTool, now: f64) {
         match tool {
-            PlayTool::VolumeDown => self.effects.push(Effect::Volume(-1)),
-            PlayTool::VolumeUp => self.effects.push(Effect::Volume(1)),
+            PlayTool::Volume => self.open_mixer(now),
             PlayTool::Dim => {
                 self.last_input = now - self.dim_after();
                 self.animate(now, 0.02);
@@ -3612,18 +3742,36 @@ impl App {
     pub(crate) fn act(&mut self, action: Action, now: f64) {
         match action {
             // Nobody aims at a game while its folder still opens.
-            Action::Game(_) | Action::App(_) if self.flight(now).is_some() => {}
+            Action::Game(_) | Action::App(_)
+                if self.flying(now).is_some_and(|(_, opens)| opens) => {}
+            // Beside the systems a finger goes straight to the games.
+            Action::Game(index) if !self.inside => {
+                self.open_folder(now);
+                if index != self.selected {
+                    self.select(index, now);
+                }
+            }
             Action::Game(index) if index == self.selected => self.play(now),
             Action::Game(index) => self.select(index, now),
+            Action::Folder(index) if self.inside => {
+                let wanted = self.filters.get(index).cloned();
+                self.close_folder(now);
+                let place = self.filters.iter().position(|filter| Some(filter) == wanted.as_ref());
+                if let Some(place) = place.filter(|place| *place != self.filter) {
+                    self.choose_folder(place, now);
+                }
+            }
             Action::Folder(index) if index == self.filter => self.open_folder(now),
             Action::Folder(index) => self.choose_folder(index, now),
             Action::Dock(item) => self.use_dock(item, now),
-            Action::Primary => self.button(Button::A, now),
-            Action::Second => {
-                if let Some((_, button)) = self.second_label() {
-                    self.button(button, now);
+            // While a bubble has the buttons, the large key opens that one.
+            Action::Primary => match self.left_dock.take() {
+                Some(place) if place < self.dock_items().len() => {
+                    self.use_dock(self.dock_items()[place], now);
                 }
-            }
+                _ => self.button(Button::A, now),
+            },
+            Action::Press(button) => self.button(button, now),
             Action::Group(index) => {
                 self.settings_tab = index;
                 self.row_selected = 0;
@@ -3635,13 +3783,16 @@ impl App {
                 let Panel::Menu(menu) = self.panel else { return };
                 self.panel_row = row;
                 if let Some(row) = self.menu_rows(menu).get(row).cloned() {
-                    self.change_row(&row, true, now);
+                    self.use_row(&row, Button::A, now);
                 }
             }
             Action::App(index) => {
                 let app = self.apps_shown().get(index).map(|app| self.apps[*app].clone());
                 if let Some(app) = app {
                     self.app_selected = index;
+                    if !self.inside {
+                        self.open_folder(now);
+                    }
                     self.effects.push(Effect::OpenApp(app.package.clone()));
                     self.sound(Sound::Select);
                 }
@@ -3649,7 +3800,7 @@ impl App {
             Action::Row(index) => {
                 self.row_selected = index;
                 if let Some(row) = self.rows().get(index).cloned() {
-                    self.change_row(&row, true, now);
+                    self.use_row(&row, Button::A, now);
                 }
             }
             Action::Tool(index) => {
@@ -3667,25 +3818,14 @@ impl App {
             }
             Action::Bar(index) => self.use_bar(index, now),
             Action::Shelf(row) => self.use_shelf(row, now),
-            Action::Key(c) if self.panel != Panel::Closed => self.write(c, now),
-            Action::Key(layout::ERASE) => {
-                let sound = if self.query.pop().is_some() { Sound::Type } else { Sound::Edge };
-                self.sound(sound);
-                self.search(now);
-            }
-            Action::Key(layout::DONE) if self.shown.is_empty() || self.query.is_empty() => {
-                self.sound(Sound::Edge);
-            }
-            Action::Key(layout::DONE) => self.open_folder(now),
-            Action::Key(c) => {
-                if self.query.chars().count() < 24
-                    && !c.is_control()
-                    && !(c == ' ' && self.query.is_empty())
-                {
-                    self.query.push(c);
-                    self.sound(Sound::Type);
-                    self.search(now);
-                }
+            Action::Key(c) => self.write(c, now),
+            Action::Guess(index) => self.take_guess(index, now),
+            // A finger on it already did that.
+            Action::Strip(Grip::Step(_)) => {}
+            Action::Strip(grip) => self.use_grip(grip, now),
+            Action::Fader(index, share) => {
+                self.set_loudness(Fader::ALL[index], share, now);
+                self.save();
             }
             Action::Spot(spot) => self.use_spot(spot, now),
             Action::Seek(share) => {
@@ -3694,6 +3834,15 @@ impl App {
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),
+        }
+    }
+
+    /// Lets go of a message under a finger, because another one may be there now.
+    pub(crate) fn forget_notice_press(&mut self) {
+        if let Some(drag) = &mut self.drag {
+            if matches!(drag.action, Some(Action::Spot(Spot::Notice(_) | Spot::Dismiss(_)))) {
+                drag.action = None;
+            }
         }
     }
 
@@ -3710,13 +3859,61 @@ impl App {
                 if self.wake(now) {
                     return;
                 }
-                self.dock = None;
+                if self.strip_open() {
+                    (self.drag, self.list) = (None, None);
+                    match self.grip(screen, x, y) {
+                        Err(()) => self.close_strip(now),
+                        Ok(None) => {}
+                        Ok(Some(grip)) => {
+                            self.touch_down(Some(Action::Strip(grip)), now);
+                            if let Grip::Level(_) | Grip::Step(_) = grip {
+                                self.use_grip(grip, now);
+                            }
+                            self.drag = Some(Drag {
+                                x,
+                                y,
+                                last: (x, y),
+                                time: now,
+                                velocity: 0.0,
+                                moved: false,
+                                action: Some(Action::Strip(grip)),
+                            });
+                        }
+                    }
+                    return;
+                }
+                if screen == Screen::Lower && self.tap_banner(x, y, now) {
+                    self.drag = None;
+                    return;
+                }
+                self.left_dock = self.dock.take();
                 self.swipe = 0.0;
                 let action = layout::hit(self, screen, x, y, now);
                 // A finger on a moving list stops it.
-                for tween in [&mut self.scroll, &mut self.page_scroll] {
+                for tween in
+                    [&mut self.scroll, &mut self.page_scroll, &mut self.app_scroll, &mut self.rail]
+                {
                     *tween = Tween::still(tween.at(now));
                 }
+                let action = match action {
+                    Some(Action::Key(layout::ERASE)) => {
+                        self.hold_erase(now);
+                        None
+                    }
+                    Some(Action::Spot(Spot::Nudge(index, up))) => {
+                        self.spot = Spot::Fader(index);
+                        self.hold_volume(Fader::ALL[index], up, now);
+                        action
+                    }
+                    Some(Action::Fader(index, share)) => {
+                        self.spot = Spot::Fader(index);
+                        self.set_loudness(Fader::ALL[index], share, now);
+                        action
+                    }
+                    _ => action,
+                };
+                self.list = (screen == Screen::Lower).then(|| self.list_at(x, y)).flatten();
+                self.touch_down(action, now);
                 self.drag = Some(Drag {
                     x,
                     y,
@@ -3730,6 +3927,21 @@ impl App {
             Touch::Move => {
                 let Some(mut drag) = self.drag.take() else { return };
                 self.last_input = now;
+                if let Some(Action::Fader(index, _)) = drag.action {
+                    if let Some(share) = crate::mixer::follow(self, index, x) {
+                        drag.action = Some(Action::Fader(index, share));
+                        self.set_loudness(Fader::ALL[index], share, now);
+                    }
+                    self.drag = Some(drag);
+                    return;
+                }
+                if let Some(Action::Strip(Grip::Level(_))) = drag.action {
+                    let grip = Grip::Level(self.along_strip(screen, x));
+                    drag.action = Some(Action::Strip(grip));
+                    self.use_grip(grip, now);
+                    self.drag = Some(drag);
+                    return;
+                }
                 if let Some(Action::Seek(share)) = &mut drag.action {
                     let bar = layout::seek_bar(self);
                     *share = ((x - bar.x) / bar.w).clamp(0.0, 0.999);
@@ -3738,8 +3950,9 @@ impl App {
                 }
                 if (x - drag.x).hypot(y - drag.y) > 10.0 * unit {
                     drag.moved = true;
+                    self.touch_up(now);
                 }
-                if drag.moved {
+                if drag.moved && !matches!(drag.action, Some(Action::Strip(_))) {
                     let (dx, dy) = (x - drag.last.0, y - drag.last.1);
                     self.drag_by(screen, dx, dy, now, &mut drag.velocity, now - drag.time);
                     drag.last = (x, y);
@@ -3748,10 +3961,17 @@ impl App {
                 self.drag = Some(drag);
             }
             Touch::Up => {
+                self.stop_erase();
+                self.release_volume();
+                self.touch_up(now);
                 let Some(drag) = self.drag.take() else { return };
                 if !drag.moved {
                     // The finger may have stopped a list between two rows.
-                    self.fling(0.0, now);
+                    if self.list == Some(List::Folders) {
+                        self.follow_folder(now, false);
+                    } else {
+                        self.fling(0.0, now);
+                    }
                     if let Some(action) = drag.action {
                         self.act(action, now);
                     }
@@ -3760,6 +3980,9 @@ impl App {
                 }
             }
             Touch::Cancel => {
+                self.stop_erase();
+                self.release_volume();
+                self.touch_up(now);
                 self.drag = None;
                 self.fling(0.0, now);
             }
@@ -3808,37 +4031,68 @@ impl App {
         if screen == Screen::Upper {
             return;
         }
-        let walks = matches!(self.arrange(), Arrange::Shelf | Arrange::Physical);
-        if walks && self.view == View::Tab(Tab::Collection) {
+        let Some(list) = self.list else { return };
+        if self.walks(list) {
+            if !self.inside {
+                self.open_folder(now);
+            }
             self.swipe -= dx / layout::lower(self);
             // The finger takes the next game along after a part of the way.
             let far = if self.arrange() == Arrange::Shelf { 62.0 } else { 90.0 };
             if self.swipe.abs() >= far {
                 let step = if self.swipe > 0.0 { Button::Right } else { Button::Left };
                 self.swipe -= far.copysign(self.swipe);
-                self.walk(step, now);
+                let last = self.shown.len().saturating_sub(1);
+                if self.selected != if step == Button::Right { last } else { 0 } {
+                    self.walk(step, now);
+                }
             }
             return;
         }
-        let page = match self.view {
-            View::Tab(Tab::Home) => layout::home(self),
-            View::Tab(Tab::Collection) => layout::grid(self),
-            View::Tab(Tab::Apps) => layout::apps(self),
-            View::Tab(Tab::Settings) => layout::settings(self),
-            _ => return,
-        };
-        let count = self.page_count();
-        let limit = (page.rows(count) as f32 - page.visible).max(0.0);
-        let rows = -dy / page.cell.1;
+        let (page, count, scroll) = self.moves(list);
+        let limit = page.limit(count);
+        let mut rows = -(if page.across { dx } else { dy }) / page.pitch();
         if elapsed > 0.0 {
             *velocity = *velocity * 0.4 + 0.6 * rows / elapsed as f32;
         }
-        let scroll = if matches!(self.view, View::Tab(Tab::Home | Tab::Collection)) {
-            &mut self.scroll
-        } else {
-            &mut self.page_scroll
-        };
-        *scroll = Tween::still((scroll.at(now) + rows).clamp(0.0, limit));
+        // Beyond the end it follows the finger only a little.
+        let from = scroll.at(now);
+        if from + rows < 0.0 || from + rows > limit {
+            rows *= 0.35;
+        }
+        *scroll = Tween::still((from + rows).clamp(-0.5, limit + 0.5));
+    }
+
+    /// Whether a finger goes through the games one by one, instead of moving a list.
+    fn walks(&self, list: List) -> bool {
+        list == List::Games && matches!(self.arrange(), Arrange::Shelf | Arrange::Physical)
+    }
+
+    /// The list under a finger.
+    fn list_at(&self, x: f32, y: f32) -> Option<List> {
+        let View::Tab(tab) = self.view else { return None };
+        let inside = if self.holds_apps() { List::Apps } else { List::Games };
+        match tab {
+            Tab::Settings => Some(List::Rows),
+            Tab::Search => None,
+            _ if self.needs_setup() => None,
+            _ if self.railed() => {
+                let rail = layout::rail(self).area.contains(x, y);
+                Some(if rail { List::Folders } else { inside })
+            }
+            Tab::Home => Some(List::Folders),
+            _ => Some(inside),
+        }
+    }
+
+    /// The page of a list, how much is in it, and where it is.
+    fn moves(&mut self, list: List) -> (Page, usize, &mut Tween) {
+        match list {
+            List::Folders => (layout::home(self), self.filters.len(), &mut self.rail),
+            List::Games => (layout::grid(self), self.span().len(), &mut self.scroll),
+            List::Apps => (layout::apps(self), self.apps_shown().len(), &mut self.app_scroll),
+            List::Rows => (layout::settings(self), self.rows().len(), &mut self.page_scroll),
+        }
     }
 
     fn drag_page(&mut self, dy: f32, now: f64) {
@@ -3848,45 +4102,32 @@ impl App {
         }
     }
 
-    fn page_count(&self) -> usize {
-        match self.view {
-            View::Tab(Tab::Home) => self.filters.len(),
-            View::Tab(Tab::Collection) => self.span().len(),
-            View::Tab(Tab::Apps) => self.apps_shown().len(),
-            View::Tab(Tab::Settings) => self.rows().len(),
-            _ => 0,
-        }
-    }
-
     fn fling(&mut self, velocity: f32, now: f64) {
-        let walks = matches!(self.arrange(), Arrange::Shelf | Arrange::Physical);
-        if self.panel != Panel::Closed || walks && self.view == View::Tab(Tab::Collection) {
+        let Some(list) = self.list.filter(|list| !self.walks(*list)) else { return };
+        if self.panel != Panel::Closed {
             return;
         }
-        let page = match self.view {
-            View::Tab(Tab::Home) => layout::home(self),
-            View::Tab(Tab::Collection) => layout::grid(self),
-            View::Tab(Tab::Apps) => layout::apps(self),
-            View::Tab(Tab::Settings) => layout::settings(self),
-            _ => return,
-        };
-        let limit = (page.rows(self.page_count()) as f32 - page.visible).max(0.0);
-        let scroll = if matches!(self.view, View::Tab(Tab::Home | Tab::Collection)) {
-            &mut self.scroll
-        } else {
-            &mut self.page_scroll
-        };
+        let one = list == List::Folders && self.prefs.face == Face::Carousel;
+        let (page, count, scroll) = self.moves(list);
+        let limit = page.limit(count);
+        let from = scroll.at(now);
+        let out = !(-0.001..=limit + 0.001).contains(&from);
         // An ease-out cubic leaves at three times its average speed, so motion continues smoothly.
-        let mut to = scroll.at(now) + velocity * 0.8 / 3.0;
+        let mut to = from + velocity * 0.8 / 3.0;
         // Pages with whole rows also stop on one.
-        let whole = (page.visible - page.visible.round()).abs() < 0.01;
-        if whole {
+        let whole = page.across || (page.visible - page.visible.round()).abs() < 0.01;
+        if whole && (to - limit).abs() > (to - to.round()).abs() {
             to = to.round();
-        } else if velocity.abs() < 0.5 {
+        } else if velocity.abs() < 0.5 && !out {
             return;
         }
+        let to = to.clamp(0.0, limit);
         let time = if velocity.abs() < 0.5 { 0.24 } else { 0.8 };
-        scroll.go(now, to.clamp(0.0, limit), time);
+        let time = if one { 0.4 } else { time };
+        scroll.go(now, to, time);
+        if one && to as usize != self.filter {
+            self.choose_folder(to as usize, now);
+        }
         self.animate(now, time + 0.02);
     }
 
@@ -3954,7 +4195,12 @@ impl App {
 
     pub(crate) fn app_icon(&mut self, index: usize) -> Option<Arc<Image>> {
         let package = self.apps[index].package.clone();
-        self.art.get(&format!("app:{package}"), || (Source::App(package.clone()), None, (192, 192)))
+        self.package_icon(&package)
+    }
+
+    pub(crate) fn package_icon(&mut self, package: &str) -> Option<Arc<Image>> {
+        let source = || (Source::App(package.to_owned()), None, (192, 192));
+        self.art.get(&format!("app:{package}"), source)
     }
 
     pub(crate) fn back_cover(&mut self, index: usize) -> Option<Arc<Image>> {

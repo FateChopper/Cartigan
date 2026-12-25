@@ -126,3 +126,15 @@ Costis called the lower screen awful and the wallpapers bad, and asked for game 
 - Checked: 95 tests, 32 browser scenes, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: updates over 0.4.0, keeps the library and choices, draws both screens, starts a game in a stand-in emulator and writes its time into the log.
 - Not tried: a Thor. Nobody has measured the frame rate, the heat or the battery there, or heard the sound through its speakers.
+
+## 2026-12-25, build 0.6.0: refinement and a lower screen with three designs
+
+Costis found the backgrounds too busy, the 3D parts too boxy and the 3DS, Wii U and Cocoon spirit gone, missed the AYN button, and called a high-class lower screen necessary. They chose design 3 of three, with the bubbles and Start button of design 2, and a setting to swap.
+
+- Lower screen: all in one, HOME menu and carousel, with a menu page behind X. A test presses every control in all three by touch and by buttons.
+- AYN button through an accessibility service, a mixer, a volume bar that keeps going while a key is held, notifications, uninstalling apps, a tour, and settings and menus on both screens.
+- Keyboard keys sink, spring back and show their letter. Folders, cartridges and cases have round, soft edges. The background is calm.
+- Sentinel review: 11 findings, all changed. The worst were an app list that could come back empty after settings and a large key that ignored the bubble in focus. Seven are covered by tests or a run, the others were checked by reading.
+- Checked: 108 tests, 48 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: updates over an earlier build, keeps the library, shows all in one, the menu and the settings on both screens, and a held volume key goes from 15 to 10.
+- Not tried: a Thor. The AYN button, the speed and the look of the real screens are unknown. 3DS, Wii U and Cocoon were compared from notes, not from pictures.

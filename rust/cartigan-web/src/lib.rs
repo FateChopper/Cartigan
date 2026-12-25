@@ -7,7 +7,9 @@ use cartigan_gl::Renderer;
 use cartigan_ui::app::{LibraryState, Status, View};
 use cartigan_ui::art::{Image, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
+use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
+use cartigan_ui::notices::Notice;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
@@ -71,12 +73,18 @@ impl Preview {
                     label: (*label).into(),
                     media: matches!(*label, "Music" | "Video"),
                     category: -1,
+                    built_in: matches!(*label, "Music" | "Settings" | "Phone"),
                 })
                 .collect(),
             0.0,
         );
         self.app.set_games(library::games(count), now);
         self.app.library = LibraryState::Ready;
+    }
+
+    /// The tour, as it comes up by itself after the first scan.
+    pub fn welcome(&mut self, now: f64) {
+        self.app.welcome(now);
     }
 
     /// Makes up four weeks of play time, so that the activity log has something to show.
@@ -98,6 +106,66 @@ impl Preview {
             }
         }
         self.app.touch_state();
+    }
+
+    /// Volumes and a few messages, as a device would report them.
+    pub fn samples(&mut self, now: f64) {
+        let levels =
+            Levels { now: [9, 5, 6], min: [0, 0, 1], max: [15, 7, 7], output: "Speakers".into() };
+        self.app.set_levels(levels, now);
+        self.app.set_ayn(true, now);
+        let notice = |at: usize, app: &str, title: &str, text: &str, when: &str| Notice {
+            key: format!("sample-{at}"),
+            package: format!("sample.{}", app.to_lowercase()),
+            app: app.into(),
+            title: title.into(),
+            text: text.into(),
+            when: when.into(),
+            silent: false,
+            once: false,
+        };
+        let all = vec![
+            notice(
+                1,
+                "Messages",
+                "Mira",
+                "Are you still stuck on the lighthouse level?",
+                "3:09 PM",
+            ),
+            notice(2, "Mail", "Your order has shipped", "The parcel arrives on Friday.", "2:41 PM"),
+            notice(3, "Calendar", "Game night", "Tomorrow at 7 PM, at Jonah's", "1:30 PM"),
+        ];
+        self.app.set_notices(true, all, now);
+    }
+
+    /// One more message, for its banner.
+    pub fn message(&mut self, now: f64) {
+        let mut all = self.app.notices().to_vec();
+        all.insert(
+            0,
+            Notice {
+                key: format!("later-{}", all.len()),
+                package: "sample.messages".into(),
+                app: "Messages".into(),
+                title: "Jonah".into(),
+                text: "Bring the second controller tomorrow!".into(),
+                when: "3:13 PM".into(),
+                silent: false,
+                once: false,
+            },
+        );
+        self.app.set_notices(true, all, now);
+    }
+
+    /// The Thor's AYN button.
+    pub fn ayn(&mut self, now: f64) {
+        self.app.ayn(now);
+    }
+
+    /// The volume buttons of the device.
+    pub fn rocker(&mut self, step: i32, now: f64) {
+        // 2 when the button came up again.
+        if step == 2 { self.app.release_volume() } else { self.app.rocker(step, now) }
     }
 
     pub fn status(&mut self, clock: String, date: String, battery: u8, day: i32) {

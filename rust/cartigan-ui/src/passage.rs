@@ -97,6 +97,8 @@ enum Page {
     Saver,
     Room(std::mem::Discriminant<Panel>),
     Pieces,
+    /// What a list on the lower screen is about.
+    Card,
 }
 
 impl App {
@@ -111,6 +113,7 @@ impl App {
                 View::Manual { page, .. } => at(1, Page::Manual, page),
                 View::Playing => at(0, Page::Playing, 0),
                 View::Paused => at(0, Page::Paused, 0),
+                _ if self.has_card() => at(0, Page::Card, 0),
                 _ => at(0, Page::Pieces, 0),
             };
         }
@@ -121,6 +124,10 @@ impl App {
             return at(depth + over, Page::Room(std::mem::discriminant(&self.panel)), order);
         }
         let place = match self.lower_page() {
+            // Beside the systems only the games change, and they have their own way in.
+            View::Tab(Tab::Home | Tab::Collection | Tab::Apps) if self.railed() => {
+                at(0, Page::Home, 0)
+            }
             View::Tab(Tab::Home) => at(0, Page::Home, 0),
             View::Tab(Tab::Collection) => at(1, Page::Folder, self.filter * 100),
             View::Tab(Tab::Apps) => {
@@ -221,14 +228,6 @@ impl App {
         }
         let alpha = shown.at(now);
         (alpha > 0.01).then(|| (place.at(now), alpha))
-    }
-
-    /// The slow pulse of the frame around the choice, from 0 to 1.
-    pub(crate) fn beat(&self, now: f64) -> f32 {
-        if self.prefs.reduced_motion || !self.prefs.waves {
-            return 0.5;
-        }
-        0.5 + 0.5 * (now * std::f64::consts::TAU / 1.6).sin() as f32
     }
 
     /// The color that the wallpaper takes from the chosen folder. It flows from one to the next.

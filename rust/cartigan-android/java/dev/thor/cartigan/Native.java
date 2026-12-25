@@ -35,6 +35,14 @@ final class Native {
     static native void launchFailed(int launch, String reason, double now);
     static native void say(String message, double now);
     static native void status(String clock, String date, int battery, boolean charging, long day, int minute);
+    /** Android's volumes for media, notifications and the alarm. */
+    static native void levels(byte[] levels, byte[] min, byte[] max, String output, double now);
+    /** The volume buttons: 1, -1, 0 to mute, or 2 when one came up again. */
+    static native void rocker(int step, double now);
+    static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2;
+    static native void ayn(int state, double now);
+    /** An empty text instead of a list means that Android isn't ready yet. */
+    static native void notices(boolean allowed, String list, double now);
     static native void setApps(String[] rows, double now);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();

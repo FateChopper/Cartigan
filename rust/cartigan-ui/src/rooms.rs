@@ -2,20 +2,27 @@
 //! with its covers, and folder music. Everything that can be pressed is a [`Spot`], and the buttons
 //! move between spots by where they are.
 
-use crate::app::{App, Button, Effect, Naming, Panel, Screen, View, duration as duration_text};
+use crate::app::{
+    App, Button, Dock, Effect, Naming, Panel, Screen, View, duration as duration_text,
+};
 use crate::audio::Sound;
 use crate::avatar::{self, BACKDROPS, Look, PORTRAIT, STANCES, Stance, TABS};
-use crate::diary;
 use crate::geometry::Rect;
+use crate::hub::Own;
 use crate::layout;
+use crate::mixer::Fader;
 use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
+use crate::{diary, guide, hub, mixer, notices};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
     Back,
+    // The page behind Menu.
+    Room(Dock),
+    Own(Own),
     // The avatar studio.
     Nickname,
     /// A page of the maker.
@@ -50,6 +57,20 @@ pub enum Spot {
     Week(bool),
     /// A played game, by its rank.
     Log(usize),
+    // The tour.
+    Page(bool),
+    TurnOn,
+    // The volumes.
+    Fader(usize),
+    Mute(usize),
+    /// One step louder or quieter, and on while it is held.
+    Nudge(usize, bool),
+    // The notifications.
+    Allow,
+    Banners,
+    ClearAll,
+    Notice(usize),
+    Dismiss(usize),
     /// A pose for it, and what is behind.
     Stance(usize),
     Backdrop(usize),
@@ -128,6 +149,10 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Covers
             | Panel::FolderMusic
             | Panel::Activity
+            | Panel::Mixer
+            | Panel::Hub
+            | Panel::Guide
+            | Panel::Notices
     )
 }
 
@@ -288,6 +313,10 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
             }
         }
         Panel::Activity => all = diary::spots(app, at),
+        Panel::Mixer => all = mixer::spots(at),
+        Panel::Hub => all = hub::spots(app, at),
+        Panel::Guide => all = guide::spots(app, at),
+        Panel::Notices => all = notices::spots(app, at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
             let rows =
@@ -328,7 +357,9 @@ fn beside(all: &[(Rect, Spot)], from: Spot, button: Button) -> Option<Spot> {
             Button::Down => (rect.y - (own.y + own.h), (x - ox).abs() - (rect.w + own.w) / 2.0),
             _ => return None,
         };
-        if *spot == from || ahead < -1.0 {
+        // Small buttons on a row are for fingers. The row does the same with a button of its own.
+        let small = matches!(spot, Spot::Dismiss(_) | Spot::Mute(_) | Spot::Nudge(..));
+        if *spot == from || ahead < -1.0 || small {
             continue;
         }
         let near = if matches!(button, Button::Left | Button::Right) { y - oy } else { x - ox };
@@ -363,6 +394,10 @@ impl App {
                 self.use_spot(Spot::Surprise, now);
                 self.spot = spot;
             }
+            (Panel::Hub, X) => self.use_spot(Spot::Back, now),
+            (Panel::Mixer, _) => self.mixer_button(button, now),
+            (Panel::Guide, _) => self.guide_button(button, now),
+            (Panel::Notices, _) if self.notice_button(button, now) => {}
             (Panel::Activity, L1 | R1) => self.turn_week(button == L1, now),
             (Panel::Activity, Up | Down) if self.move_log(button, now) => {}
             (Panel::Music, L1 | R1) => {
@@ -412,6 +447,9 @@ impl App {
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
         }
+        if self.panel == Panel::FolderMusic {
+            self.show(now);
+        }
         self.animate(now, 0.2);
     }
 
@@ -443,6 +481,26 @@ impl App {
                 return self.ask_name(Naming::Nickname, name, now);
             }
             Spot::Tab(index) => self.open_tab_of_maker(index, now),
+            // A finger on it already did that.
+            Spot::Nudge(index, _) => {
+                self.spot = Spot::Fader(index);
+                return self.save();
+            }
+            Spot::Fader(index) | Spot::Mute(index) => {
+                self.spot = Spot::Fader(index);
+                self.mute(Fader::ALL[index], now);
+                return self.save();
+            }
+            Spot::Allow | Spot::Banners | Spot::ClearAll | Spot::Notice(_) | Spot::Dismiss(_) => {
+                return self.use_notice(spot, now);
+            }
+            Spot::Room(room) => {
+                // What opens next leads back to the games.
+                self.close_panel(now);
+                return self.use_dock(room, now);
+            }
+            Spot::Own(own) => return self.use_own(own, now),
+            Spot::Page(_) | Spot::TurnOn => return self.use_guide(spot, now),
             Spot::Week(back) => return self.turn_week(back, now),
             Spot::Log(line) => {
                 if line != self.log_line {
@@ -895,14 +953,10 @@ mod tests {
         app.button_up(button, now);
     }
 
-    /// Opens the passport from the bar.
+    /// Opens the passport from the menu.
     fn enter(app: &mut App, now: f64) {
-        for button in [Button::Up, Button::Left] {
-            (0..12).for_each(|_| tap(app, button, now));
-        }
-        for button in [Button::Right, Button::Right, Button::A] {
-            tap(app, button, now);
-        }
+        tap(app, Button::X, now);
+        tap(app, Button::A, now);
         assert_eq!(app.panel(), Panel::Passport);
     }
 

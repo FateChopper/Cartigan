@@ -1,0 +1,680 @@
+//! What the upper screen says about the choice on the lower one, and the tour of both screens.
+
+use crate::app::{Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, Tab, View};
+use crate::audio::Sound;
+use crate::geometry::Rect;
+use crate::hub::Own;
+use crate::mixer::Fader;
+use crate::paint::{Align, Painter};
+use crate::prefs::{Arrange, Face};
+use crate::rooms::Spot;
+use crate::scene::Wallpaper;
+use crate::sheets::Desk;
+use crate::skin::Skin;
+use crate::skin_data as data;
+use crate::stage;
+use crate::theme::{Color, Theme, ThemeName};
+use crate::tween::ease_out;
+use crate::typing::Letters;
+
+use Align::{Center, Left};
+
+/// The colors of the round tiles, from the buttons in the top row.
+const ORANGE: u32 = 0xff9d3c;
+const PINK: u32 = 0xf2618f;
+const BLUE: u32 = 0x3f97f0;
+const GREEN: u32 = 0x17b3a2;
+const PURPLE: u32 = 0x8f7bf0;
+const SLATE: u32 = 0x5f7488;
+
+/// What the upper screen shows next to a list.
+#[derive(Debug, Clone)]
+pub(crate) struct Card {
+    icon: &'static Skin,
+    color: u32,
+    /// The app whose own icon goes there instead.
+    package: Option<String>,
+    title: String,
+    text: String,
+    /// Everything there is to choose from, and which one it is now.
+    options: Vec<String>,
+    own: usize,
+}
+
+impl Card {
+    fn new(icon: &'static Skin, color: u32, title: &str, text: &str) -> Self {
+        Self {
+            icon,
+            color,
+            package: None,
+            title: title.into(),
+            text: text.into(),
+            options: Vec::new(),
+            own: 0,
+        }
+    }
+}
+
+/// A page of the tour: what it is about, and the buttons that go with it.
+struct Step {
+    icon: &'static Skin,
+    color: u32,
+    title: &'static str,
+    text: &'static str,
+    keys: &'static [(&'static str, &'static str)],
+}
+
+/// The second page of the tour if the systems aren't on the left.
+const FOLDERS: Step = Step {
+    icon: &data::LINE_FOLDER,
+    color: BLUE,
+    title: "Every system has a folder",
+    text: "Open one to get to its games. Give it its own name, color, cover and music. Your files \
+           stay as they are.",
+    keys: &[
+        ("+", "Left and right for the folders"),
+        ("A", "Open the folder"),
+        ("Y", "Edit the folder"),
+        ("B", "Back to the folders"),
+    ],
+};
+
+const TOUR: [Step; 6] = [
+    Step {
+        icon: &data::BRAND,
+        color: GREEN,
+        title: "Two screens, one console",
+        text: "The upper screen shows what you chose. You choose it on the lower one, with the \
+               buttons or with a finger.",
+        keys: &[
+            ("A", "Open or start"),
+            ("B", "Go back"),
+            ("+", "Move around"),
+            ("Y", "More about what you chose"),
+        ],
+    },
+    Step {
+        icon: &data::LINE_FOLDER,
+        color: BLUE,
+        title: "Every system has a folder",
+        text: "Pick one on the left and its games are there right away. Give it its own name, \
+               color, cover and music. Your files stay as they are.",
+        keys: &[
+            ("+", "Up and down for the systems"),
+            ("A", "Go to the games"),
+            ("Y", "Edit the folder"),
+            ("B", "Back to the systems"),
+        ],
+    },
+    Step {
+        icon: &data::LINE_GAMEPAD,
+        color: ORANGE,
+        title: "Put a game in",
+        text: "The game slides into the slot between the screens and starts. Press Home and it \
+               waits there for you.",
+        keys: &[
+            ("A", "Start, or resume a waiting game"),
+            ("A", "Hold to take a waiting game out"),
+            ("Y", "Turn it around, notes and manual"),
+            ("R", "The next system"),
+        ],
+    },
+    Step {
+        icon: &data::LINE_QUICK,
+        color: PINK,
+        title: "Everything else is behind Menu",
+        text: "Your avatar, music, activity log, notifications, search and settings. The ones \
+               you need most are also below your games.",
+        keys: &[("X", "Menu"), ("≡", "Start opens the settings"), ("−", "Select opens your apps")],
+    },
+    Step {
+        icon: &data::LINE_BOLT,
+        color: PURPLE,
+        title: "The AYN button",
+        text: "Volume, Wi-Fi, Bluetooth, screenshots, recent apps and sleep, over any game. \
+               Android asks you to turn it on once. If it says restricted, open App info for \
+               Cartigan, then the menu, then Allow restricted settings.",
+        keys: &[("+", "Up and down change the volume"), ("A", "Use what you chose")],
+    },
+    Step {
+        icon: &data::LINE_PALETTE,
+        color: GREEN,
+        title: "Make it yours",
+        text: "Pick a theme, a wallpaper and a main track, and build your avatar. You find this \
+               tour again in Settings, under System.",
+        keys: &[("≡", "Settings"), ("A", "Start playing")],
+    },
+];
+
+fn words(options: &[&str]) -> Vec<String> {
+    options.iter().map(|option| (*option).to_owned()).collect()
+}
+
+impl App {
+    /// What there is to choose from in a row.
+    fn options(&self, row: &Row) -> Vec<String> {
+        match row {
+            Row::Theme => ThemeName::ALL.iter().map(|theme| theme.label().into()).collect(),
+            Row::Wallpaper => Wallpaper::ALL.iter().map(|paper| paper.label().into()).collect(),
+            Row::Letters => Letters::ALL.iter().map(|letters| letters.label().into()).collect(),
+            Row::Arrange => Arrange::ALL.iter().map(|view| view.label().into()).collect(),
+            Row::Columns if self.railed() => words(&["2", "3", "4", "5"]),
+            Row::Columns => words(&["3", "4", "5", "6"]),
+            Row::Face => Face::ALL.iter().map(|face| face.label().into()).collect(),
+            Row::Ritual => words(&["Insert the game", "Insert it quickly", "Start right away"]),
+            Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
+            Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
+            Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
+            Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
+            Row::Dim => words(&["Dims to a clock", "Turns black", "Stays on"]),
+            Row::Waves
+            | Row::ShowRate
+            | Row::MusicOn
+            | Row::Haptics
+            | Row::ReducedMotion
+            | Row::Swap => words(&["Off", "On"]),
+            _ => Vec::new(),
+        }
+    }
+
+    fn about(&self, row: &Row) -> Card {
+        let (icon, color, text): (&'static Skin, u32, &str) = match row {
+            Row::Theme => (&data::LINE_PALETTE, PURPLE, "The colors of both screens."),
+            Row::Wallpaper => (
+                &data::LINE_IMAGE,
+                BLUE,
+                "What moves behind everything. Waves is the calm one. It changes while you choose.",
+            ),
+            Row::Waves => {
+                (&data::LINE_IMAGE, BLUE, "Off keeps the wallpaper still and saves some battery.")
+            }
+            Row::ShowRate => (
+                &data::LINE_CHART,
+                SLATE,
+                "Shows how many pictures each screen gets per second. A smooth screen says 120.",
+            ),
+            Row::Face => (
+                &data::LINE_WINDOWS,
+                BLUE,
+                "All in one keeps the systems next to their games. HOME menu has large folders to \
+                 the side. Carousel shows one large folder and its games.",
+            ),
+            Row::Columns => {
+                (&data::LINE_ALL, GREEN, "How many games stand next to each other in a folder.")
+            }
+            Row::Ritual => (
+                &data::LINE_GAMEPAD,
+                ORANGE,
+                "What you see before a game starts. Any button skips it.",
+            ),
+            Row::Mixer => (
+                &data::LINE_SPEAKER,
+                PINK,
+                "Left and right change it. A opens every volume: games, music, sounds, \
+                 notifications and the alarm.",
+            ),
+            Row::Letters => {
+                (&data::LINE_KEYBOARD, SLATE, "The order of the letters on Cartigan's keyboard.")
+            }
+            Row::MusicOn => {
+                (&data::LINE_MUSIC, PINK, "Plays while you browse and stops when a game starts.")
+            }
+            Row::Clicks => {
+                (&data::LINE_MUSIC, PINK, "Warm chimes, or the clicks of a real cartridge.")
+            }
+            Row::Sounds => (&data::LINE_SPEAKER, PINK, "How loud the buttons and menus are."),
+            Row::Haptics => (&data::LINE_BOLT, ORANGE, "A short tick when you move and press."),
+            Row::Motion => (
+                &data::LINE_FLIP,
+                ORANGE,
+                "How the game or folder on this screen moves while you look at it.",
+            ),
+            Row::ReducedMotion => (
+                &data::LINE_STOP,
+                SLATE,
+                "Pages change at once, and nothing swings, floats or flies.",
+            ),
+            Row::Saver => (
+                &data::LINE_MOON,
+                PURPLE,
+                "Shows your games one after the other when nothing happens for a while.",
+            ),
+            Row::Dim => (
+                &data::LINE_CLOCK,
+                PURPLE,
+                "What the lower screen does during a game that only needs the upper one.",
+            ),
+            Row::Swap => (
+                &data::LINE_WINDOWS,
+                BLUE,
+                "Turns the pictures around, so the slot is on the other side.",
+            ),
+            Row::RomFolder | Row::AddRomFolder => (
+                &data::LINE_FOLDER,
+                BLUE,
+                "The folder that holds one folder per system. Cartigan reads it and never changes \
+                 it.",
+            ),
+            Row::EsDeFolder => (
+                &data::LINE_IMAGE,
+                BLUE,
+                "Covers, titles and manuals that ES-DE already found come from here. Cartigan \
+                 never changes them.",
+            ),
+            Row::Rescan => (
+                &data::LINE_SEARCH,
+                GREEN,
+                "Looks through your folders again. Favorites, notes and play time stay.",
+            ),
+            Row::HomeApp => (
+                &data::BRAND,
+                GREEN,
+                "Choose Cartigan here, and the Home button and every restart lead to it.",
+            ),
+            Row::Backup => (
+                &data::LINE_NOTE,
+                SLATE,
+                "Writes your choices, notes and play time to a file. Accounts and keys are never \
+                 in it.",
+            ),
+            Row::Restore => (
+                &data::LINE_NOTE,
+                SLATE,
+                "Reads such a file and replaces the choices you have now.",
+            ),
+            Row::Player(_) => (
+                &data::LINE_STICK,
+                ORANGE,
+                "Which emulator opens these games. Left and right go through the installed ones.",
+            ),
+            Row::FolderName => (&data::LINE_EDIT, ORANGE, "Only the name you see here changes."),
+            Row::FolderStudio => {
+                (&data::LINE_PALETTE, PURPLE, "Give the folder a color and a game for its front.")
+            }
+            Row::FolderMusic => {
+                (&data::LINE_MUSIC, PINK, "A track of its own that plays while the folder is open.")
+            }
+            Row::FolderSort => (&data::LINE_SHUFFLE, GREEN, "The order of the games in it."),
+            Row::FolderView => {
+                (&data::LINE_SHELF, GREEN, "A grid, a shelf, a list or the real collection.")
+            }
+            Row::Arrange => (
+                &data::LINE_SHELF,
+                GREEN,
+                "How the folders without a choice of their own open. Press the right stick to \
+                 change it while you look.",
+            ),
+            Row::MusicRoom => {
+                (&data::LINE_RECORD, PINK, "All tracks, your favorites, a playlist and a timer.")
+            }
+            Row::SignIn => (
+                &data::LINE_TROPHY,
+                GREEN,
+                "Your name and web API key stay on this device. Nothing connects before you enter \
+                 them.",
+            ),
+            Row::SignOut => (&data::LINE_REMOVE, SLATE, "Forgets your name and key right away."),
+            Row::Refresh => (&data::LINE_TROPHY, GREEN, "Asks RetroAchievements for news."),
+            Row::FolderEarlier => (&data::LINE_PREV, BLUE, "One place toward the first folder."),
+            Row::FolderLater => (&data::LINE_NEXT, BLUE, "One place toward the last folder."),
+            Row::Folder(_) => (&data::LINE_FOLDER, BLUE, ""),
+            Row::AllApps => {
+                (&data::LINE_ANDROID, GREEN, "Every app on the device, sorted into kinds.")
+            }
+            Row::AllSettings => (&data::LINE_SETTINGS, SLATE, "Everything you can change."),
+            Row::DeviceSettings => {
+                (&data::LINE_SETTINGS, SLATE, "Opens the settings of Android itself.")
+            }
+            Row::Achievements => {
+                (&data::LINE_TROPHY, GREEN, "Opens RetroAchievements in your browser.")
+            }
+            Row::Ayn if self.strip.allowed => (
+                &data::LINE_BOLT,
+                PURPLE,
+                "It is on. The AYN button opens volume, Wi-Fi, Bluetooth, screenshots, recent \
+                 apps and sleep over any game.",
+            ),
+            Row::Ayn => (
+                &data::LINE_BOLT,
+                PURPLE,
+                "Android asks you to turn on Cartigan in a list. If it says restricted, open App \
+                 info for Cartigan, then the menu, then Allow restricted settings.",
+            ),
+            Row::Guide => (&data::LINE_STAR, ORANGE, "A short tour of both screens."),
+            Row::OpenApp => (&data::LINE_PLAY, GREEN, "Starts the app."),
+            Row::AppInfo => {
+                (&data::LINE_SETTINGS, SLATE, "Storage, permissions and notifications of the app.")
+            }
+            Row::Uninstall => (
+                &data::LINE_REMOVE,
+                PINK,
+                "Removes the app and its data from the device. Android asks you once more.",
+            ),
+            Row::Fact(..) => (&data::LINE_CHART, GREEN, ""),
+        };
+        let (label, value) = self.row_text(row);
+        let mut card = Card::new(icon, color, &label, text);
+        card.options = self.options(row);
+        match card.options.iter().position(|option| *option == value) {
+            Some(own) => card.own = own,
+            None => {
+                card.own = 0;
+                card.options = if value.is_empty() { Vec::new() } else { vec![value] };
+            }
+        }
+        card
+    }
+
+    /// Whether the upper screen has a page that goes with the one below.
+    pub(crate) fn has_card(&self) -> bool {
+        match self.panel {
+            Panel::Menu(Menu::Folders) => false,
+            Panel::Menu(_) | Panel::Mixer | Panel::Guide | Panel::Hub => true,
+            Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
+            Panel::Closed => self.view == View::Tab(Tab::Settings),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn card(&self) -> Option<Card> {
+        if !self.has_card() {
+            return None;
+        }
+        Some(match self.panel {
+            Panel::Guide => {
+                let step = self.lesson();
+                Card::new(step.icon, step.color, step.title, step.text)
+            }
+            Panel::Hub => match self.spot {
+                Spot::Room(room) => {
+                    let mut card = Card::new(room.icon(), room.color(), room.label(), room.about());
+                    if room == Dock::Notices && self.notice_count() > 0 {
+                        card.options = vec![format!("{} new", self.notice_count())];
+                    }
+                    card
+                }
+                Spot::Own(own) => {
+                    let (_, label, icon) =
+                        self.owns().into_iter().find(|(other, ..)| *other == own)?;
+                    let text = match own {
+                        Own::Favorite => "Keeps the game in the Favorites folder.",
+                        Own::Layout => "Shows the games as a grid, a shelf, a list or one by one.",
+                        Own::Folder => "Its name, color, cover, music, order and place.",
+                        Own::App => "Open it, look at its info, or uninstall it.",
+                        Own::Apps => "Every app on the device, sorted into kinds.",
+                    };
+                    Card::new(icon, BLUE, label, text)
+                }
+                _ => Card::new(&data::LINE_BACK, SLATE, "Back", "To your games."),
+            },
+            Panel::Mixer => {
+                let fader = match self.spot {
+                    Spot::Fader(index) => Fader::ALL[index],
+                    _ => Fader::Media,
+                };
+                let mut card = Card::new(fader.icon(), PINK, fader.name(), fader.about());
+                card.options = vec![self.loudness_label(fader)];
+                card
+            }
+            Panel::Notices => {
+                let Some(notice) = self.chosen_notice() else {
+                    return Some(Card::new(
+                        &data::LINE_BELL,
+                        PINK,
+                        "Notifications",
+                        "Messages from your other apps, here and as a banner while you play. They \
+                         stay on this device and are never saved.",
+                    ));
+                };
+                let title = if notice.title.is_empty() { &notice.app } else { &notice.title };
+                let mut card = Card::new(&data::LINE_BELL, PINK, title, &notice.text);
+                card.package = Some(notice.package.clone());
+                card.options = vec![format!("{}, {}", notice.app, notice.when)];
+                card
+            }
+            Panel::Menu(menu) => {
+                let rows = self.menu_rows(menu);
+                let mut card = self.about(rows.get(self.panel_row.min(rows.len() - 1))?);
+                if menu == Menu::App {
+                    let app = self.chosen_app()?;
+                    card.package = Some(app.package.clone());
+                    card.title.clone_from(&app.label);
+                    card.options.clear();
+                }
+                card
+            }
+            _ => {
+                let rows = self.rows();
+                self.about(rows.get(self.row_selected.min(rows.len() - 1))?)
+            }
+        })
+    }
+
+    // The tour ----------------------------------------------------------------------------------
+
+    /// Shows the tour by itself, once.
+    pub fn welcome(&mut self, now: f64) {
+        let resting = self.view == View::Tab(Tab::Home) && self.panel == Panel::Closed;
+        if !self.prefs.guided && resting && !self.needs_setup() {
+            self.open_guide(now);
+        }
+    }
+
+    pub(crate) fn open_guide(&mut self, now: f64) {
+        self.guide = 0;
+        self.prefs.guided = true;
+        self.save();
+        self.open_room(Panel::Guide, Spot::Page(true), now);
+    }
+
+    pub(crate) fn turn_guide(&mut self, forward: bool, now: f64) {
+        let next = if forward { self.guide + 1 } else { self.guide.wrapping_sub(1) };
+        if next >= TOUR.len() {
+            return self.sound(Sound::Edge);
+        }
+        self.guide = next;
+        self.spot = if self.asks_for_ayn() { Spot::TurnOn } else { Spot::Page(true) };
+        self.sound(Sound::Slide);
+        self.animate(now, 0.3);
+    }
+
+    fn lesson(&self) -> &'static Step {
+        if self.guide == 1 && !self.railed() { &FOLDERS } else { &TOUR[self.guide] }
+    }
+
+    /// Whether the page about the AYN button can turn it on.
+    fn asks_for_ayn(&self) -> bool {
+        self.guide == 4 && !self.strip.allowed
+    }
+
+    pub(crate) fn guide_button(&mut self, button: Button, now: f64) {
+        match button {
+            Button::Left | Button::L1 => self.turn_guide(false, now),
+            Button::Right | Button::R1 => self.turn_guide(true, now),
+            Button::Up | Button::Down if self.asks_for_ayn() => {
+                let up = button == Button::Up;
+                self.spot = if up { Spot::TurnOn } else { Spot::Page(true) };
+                self.sound(Sound::Move);
+                self.animate(now, 0.1);
+            }
+            _ => self.sound(Sound::Edge),
+        }
+    }
+
+    pub(crate) fn use_guide(&mut self, spot: Spot, now: f64) {
+        match spot {
+            Spot::TurnOn if self.asks_for_ayn() => {
+                self.effects.push(Effect::Allow(Access::Ayn));
+                self.sound(Sound::Select);
+            }
+            Spot::Page(true) | Spot::TurnOn if self.guide + 1 == TOUR.len() => {
+                self.close_panel(now);
+                self.sound(Sound::Select);
+            }
+            Spot::Page(forward) => self.turn_guide(forward, now),
+            _ => self.turn_guide(true, now),
+        }
+    }
+}
+
+/// A round tile of colored plastic.
+fn tile(p: &mut Painter, rect: Rect, color: Color, alpha: f32) {
+    let (u, round) = (rect.h / 84.0, rect.h * 0.34);
+    p.soft(
+        rect.offset(0.0, 6.0 * u),
+        round,
+        14.0 * u,
+        color.mix(Color::BLACK, 0.5).alpha(0.4 * alpha),
+    );
+    let low = color.mix(Color::BLACK, 0.16);
+    p.gradient(rect, round, color.mix(Color::WHITE, 0.24).alpha(alpha), low.alpha(alpha));
+    let gloss = Rect::new(rect.x + 7.0 * u, rect.y + 5.0 * u, rect.w - 14.0 * u, 34.0 * u);
+    let shine = Color::WHITE;
+    p.gradient(gloss, 24.0 * u, shine.alpha(0.42 * alpha), shine.alpha(0.03 * alpha));
+}
+
+/// The upper screen next to a list: what the chosen row is, and what it can be.
+pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Card, now: f64) {
+    if app.explained.0 != card.title {
+        app.explained = (card.title.clone(), now);
+        app.animate_screen(Screen::Upper, now, 0.3);
+    }
+    let since = ((now - app.explained.1) / 0.26) as f32;
+    let shown = if app.prefs.reduced_motion { 1.0 } else { ease_out(since.clamp(0.0, 1.0)) };
+    let (w, _) = p.size;
+    let (_, top) = stage::corner(p, u);
+    let middle = w / 2.0;
+    let side = 88.0 * u;
+    // The tile settles, the words follow it by a hair.
+    let grow = 0.9 + 0.1 * shown;
+    let rect = Rect::new(middle - side / 2.0, (top + 62.0) * u, side, side).scaled(grow);
+    if let Some(package) = &card.package {
+        let image = app.package_icon(package);
+        p.tilted_art(&format!("app:{package}"), image.as_ref(), rect, 28.0 * u, 0.0, shown);
+    } else {
+        tile(p, rect, Color::hex(card.color), shown);
+        let half = 23.0 * u * grow;
+        let (x, y) = rect.center();
+        let icon = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+        p.icon(card.icon, icon, Color::WHITE.alpha(shown));
+    }
+    let drop = 6.0 * u * (1.0 - shown);
+    let px = 28.96 * u;
+    let name = p.fonts.fit(px.round(), &card.title, w - 120.0 * u);
+    let y = (top + 193.0) * u + drop;
+    p.text(px, middle, y + px * 0.07, Center, t.title_shadow.alpha(shown), &name);
+    p.text(px, middle, y, Center, t.title.alpha(shown), &name);
+    let px = 16.0 * u;
+    let lines = p.fonts.wrap(px, &card.text, 470.0 * u, 4);
+    for (index, line) in lines.iter().enumerate() {
+        let y = y + (27.0 + 21.5 * index as f32) * u;
+        p.text(px, middle, y, Center, t.title.alpha(0.86 * shown), line);
+    }
+    // Everything it can be, in as many rows as it takes.
+    let px = 14.6 * u;
+    let (gap, high, room) = (8.0 * u, 30.0 * u, 600.0 * u);
+    let mut rows: Vec<(f32, Vec<(f32, usize)>)> = vec![(0.0, Vec::new())];
+    for (index, option) in card.options.iter().enumerate() {
+        let long = (p.fonts.width(px.round(), option) + 26.0 * u).min(room);
+        let row = rows.len() - 1;
+        if rows[row].0 + long > room && !rows[row].1.is_empty() {
+            rows.push((0.0, Vec::new()));
+        }
+        if let Some((width, row)) = rows.last_mut() {
+            row.push((long, index));
+            *width += long + gap;
+        }
+    }
+    let first = (top + 348.0) * u - (rows.len() as f32 - 1.0) * (high + 6.0 * u);
+    for (index, (width, row)) in rows.into_iter().enumerate() {
+        let mut x = middle - (width - gap) / 2.0;
+        for (long, option) in row {
+            let pill =
+                Rect::new(x, first + index as f32 * (high + 6.0 * u) - high / 2.0, long, high);
+            let own = option == card.own;
+            let ink = if own {
+                p.fill(pill, high / 2.0, t.accent.alpha(shown));
+                t.on_accent
+            } else {
+                t.title.alpha(0.85)
+            };
+            p.text_fit(px, pill, Center, ink.alpha(ink.0[3] * shown), &card.options[option]);
+            x += long + gap;
+        }
+    }
+}
+
+/// Every place on the page of the tour that can be pressed.
+pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
+    let mut all = vec![
+        (at(12.0, 312.0, 84.0, 36.0), Spot::Back),
+        (at(300.0, 312.0, 106.0, 36.0), Spot::Page(true)),
+    ];
+    if app.asks_for_ayn() {
+        all.push((at(109.0, 224.0, 200.0, 44.0), Spot::TurnOn));
+    }
+    all
+}
+
+/// The lower screen of the tour: the buttons that do it.
+pub(crate) fn tour(
+    app: &App,
+    p: &mut Painter,
+    desk: &Desk,
+    (x, y): (f32, f32),
+    spots: &[(Rect, Spot)],
+) {
+    let (t, c) = (desk.t, desk.c);
+    let (w, h) = p.size;
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
+    let step = app.lesson();
+    let gap = 56.0 * c;
+    let tall = gap * step.keys.len() as f32;
+    let first = if app.asks_for_ayn() { y + 78.0 * c } else { y + 162.0 * c - tall / 2.0 };
+    for (index, (key, what)) in step.keys.iter().enumerate() {
+        let middle = first + gap * (index as f32 + 0.5);
+        let side = 38.0 * c;
+        let disc = Rect::new(x + 62.0 * c, middle - side / 2.0, side, side);
+        p.soft(disc.offset(0.0, 2.0 * c), side / 2.0, 4.0 * c, Color::BLACK.alpha(0.22));
+        p.gradient(disc, side / 2.0, t.ink.mix(Color::WHITE, 0.18), t.ink);
+        match *key {
+            // The buttons with a sign instead of a letter.
+            "+" => {
+                let arm = 5.6 * c;
+                let (cx, cy) = disc.center();
+                let long = 10.0 * c;
+                p.fill(Rect::new(cx - long, cy - arm / 2.0, 2.0 * long, arm), 1.6 * c, t.panel);
+                p.fill(Rect::new(cx - arm / 2.0, cy - long, arm, 2.0 * long), 1.6 * c, t.panel);
+            }
+            "≡" | "−" => {
+                let count = if *key == "≡" { 3 } else { 1 };
+                let (cx, cy) = disc.center();
+                for bar in 0..count {
+                    let at = cy + (bar as f32 - (count - 1) as f32 / 2.0) * 5.4 * c;
+                    let line = Rect::new(cx - 8.0 * c, at - 1.2 * c, 16.0 * c, 2.4 * c);
+                    p.fill(line, 1.2 * c, t.panel);
+                }
+            }
+            letter => p.text_fit(18.0 * c, disc, Center, t.panel, letter),
+        }
+        let line = Rect::new(disc.x + side + 16.0 * c, middle - 14.0 * c, 280.0 * c, 28.0 * c);
+        p.text_fit(15.6 * c, line, Left, t.ink, what);
+    }
+    let middle = (x + 199.0 * c, y + 330.0 * c);
+    crate::sheets::dots(p, t, c, middle, app.guide as f32, TOUR.len(), 1.0);
+    for (rect, spot) in spots {
+        match *spot {
+            Spot::Back => desk.back(p, *rect),
+            Spot::Page(_) => {
+                let last = app.guide + 1 == TOUR.len();
+                let ink = desk.key(p, *rect, *spot, desk.spot == *spot);
+                p.text_fit(14.0 * c, *rect, Center, ink, if last { "Done" } else { "Next" });
+            }
+            Spot::TurnOn => {
+                let ink = desk.key(p, *rect, *spot, true);
+                p.text_fit(14.0 * c, *rect, Center, ink, "Turn it on");
+            }
+            _ => {}
+        }
+    }
+}

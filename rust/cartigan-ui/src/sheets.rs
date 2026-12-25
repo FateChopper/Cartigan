@@ -1,10 +1,9 @@
 //! Draws R370's pages with a layout of their own, and the record on the upper screen.
 
-use crate::app::{App, Panel};
+use crate::app::{App, Panel, Tab, View};
 use crate::avatar::{self, BACKDROPS, Pose, STANCES, TABS};
-use crate::diary;
 use crate::geometry::{Mat4, Rect};
-use crate::home;
+use crate::guide;
 use crate::layout;
 use crate::music::{TRACKS, duration};
 use crate::paint::{Align, Camera, Paint, Painter};
@@ -14,8 +13,10 @@ use crate::rooms::{self, SWATCHES, Spot};
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
-use crate::theme::{Color, Theme, ThemeName};
+use crate::theme::{Color, Theme};
 use crate::tween::{mix, phase};
+use crate::{diary, mixer, notices};
+use crate::{home, hub};
 
 use Align::{Center, Left, Right};
 
@@ -109,6 +110,10 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     match app.panel {
         Panel::Passport => passport(app, p, &desk, origin, &spots),
         Panel::Music => music(app, p, &desk, origin, &spots, now),
+        Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
+        Panel::Mixer => mixer::draw(app, p, &desk, origin, &spots, now),
+        Panel::Guide => guide::tour(app, p, &desk, origin, &spots),
+        Panel::Notices => notices::draw(app, p, &desk, origin, &spots),
         Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
         Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots),
         _ => folder_music(app, p, &desk, origin, &spots),
@@ -639,11 +644,6 @@ pub fn record(
 /// The games of the open folder on a sheet, in the layout that the player chose for it.
 pub fn arranged(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32) {
     let sheet = layout::window(app).offset(0.0, 10.0 * c * (1.0 - shown));
-    let round = 14.0 * c;
-    p.soft(sheet.offset(0.0, 2.0 * c), round, 8.0 * c, Color::hex(0x0b4a60).alpha(0.16 * shown));
-    let low = t.panel.mix(Color::hex(0xcfe6ff), if t.name == ThemeName::Light { 0.4 } else { 0.0 });
-    p.gradient(sheet, round, t.panel.alpha(shown), low.alpha(shown));
-    p.stroke(sheet, round, 1.0 * c, t.edge.alpha(0.7 * shown));
     if app.shown.is_empty() {
         let text = "No games here yet";
         return p.text_fit(14.0 * c, sheet, Center, t.ink.alpha(shown), text);
@@ -674,7 +674,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         }
     }
     let scroll = app.scroll.at(now);
-    let focused = app.dock.is_none();
+    let focused = app.dock.is_none() && app.lower_page() != View::Tab(Tab::Home);
     let before = p.clip(page.area);
     let row = |line: usize| page.rect(line, scroll).inset(2.6 * c);
     // The filled row travels with the choice.
@@ -682,13 +682,8 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
     let to = row(own);
     let from = if span.contains(&app.glide_from) { row(app.glide_from - span.start) } else { to };
     let mark = Rect::new(to.x, mix(from.y, to.y, app.glide.at(now)), to.w, to.h);
-    for line in page.range(span.len(), scroll) {
-        let rect = row(line);
-        p.fill(rect, 11.0 * c, t.row.alpha(shown));
-        p.stroke(rect, 11.0 * c, 0.9 * c, t.edge.alpha(shown));
-    }
     let fill = if focused { t.accent } else { t.accent.mix(t.panel, 0.35) };
-    p.fill(mark, 11.0 * c, fill.alpha(shown));
+    p.fill(mark, 14.0 * c, fill.alpha(shown));
     for line in page.range(span.len(), scroll) {
         let rect = row(line);
         let game = app.shown[span.start + line];
@@ -742,12 +737,6 @@ fn shelf(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: Rec
     let board = Rect::new(sheet.x + 14.0 * c, line + 42.0 * c, sheet.w - 28.0 * c, 5.0 * c);
     p.fill(board.offset(0.0, 1.6 * c), 2.5 * c, t.edge.alpha(shown));
     p.fill(board, 2.5 * c, t.row.alpha(shown));
-    let side = step * 0.98;
-    let frame = Rect::new(middle - side / 2.0, line - side / 2.0 - 7.0 * c, side, side + 8.0 * c);
-    if app.dock.is_none() {
-        p.fill(frame, 11.0 * c, t.row.alpha(shown));
-        p.stroke(frame, 11.0 * c, 2.0 * c, t.accent.alpha(shown));
-    }
     let count = app.shown.len();
     let first = (at - 4.0).max(0.0) as usize;
     for place in first..((at + 5.0) as usize).min(count) {
@@ -773,7 +762,15 @@ fn shelf(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: Rec
 }
 
 /// One dot per game, or a moving window of them. The chosen one is wide.
-fn dots(p: &mut Painter, t: &Theme, c: f32, (x, y): (f32, f32), at: f32, count: usize, shown: f32) {
+pub fn dots(
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    (x, y): (f32, f32),
+    at: f32,
+    count: usize,
+    shown: f32,
+) {
     const MOST: usize = 11;
     let many = count.min(MOST);
     let first = (at.round() as usize).saturating_sub(MOST / 2).min(count - many);
@@ -824,9 +821,7 @@ fn physical(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: 
         }
         let (x, half) = (middle + side * (sheet.w / 2.0 - 32.0 * c), 19.0 * c);
         let key = Rect::new(x - half, line - half, 2.0 * half, 2.0 * half);
-        p.soft(key.offset(0.0, 2.0 * c), 11.0 * c, 5.0 * c, Color::BLACK.alpha(0.14 * shown));
-        p.fill(key, 11.0 * c, t.panel.alpha(shown));
-        let arrow = key.inset(11.0 * c);
+        let arrow = key.inset(8.0 * c);
         p.icon(icon, arrow, t.ink.alpha(shown));
     }
     name_plate(app, p, t, c, (middle, sheet.y + sheet.h * 0.8), shown);

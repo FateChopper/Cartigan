@@ -3,14 +3,15 @@
 use std::sync::Arc;
 
 use crate::app::{
-    App, Filter, LibraryState, Menu, Naming, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen,
-    Tab, Tool, View, duration,
+    App, LibraryState, Menu, Naming, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen, Tab,
+    Tool, View, duration,
 };
 use crate::art::{Image, Source};
 use crate::avatar::TABS;
 use crate::geometry::Rect;
+use crate::guide;
 use crate::home;
-use crate::layout::{self, DONE, ERASE, base, unit};
+use crate::layout::{self, base, unit};
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter};
 use crate::prefs::Ritual;
@@ -24,6 +25,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
+use crate::{ayn, mixer, notices, typing};
 
 use Align::{Center, Left, Right};
 
@@ -44,6 +46,16 @@ impl App {
             // Around a page that is still growing.
             self.wallpaper(painter, screen, now);
         }
+        let t = self.theme();
+        let u = if screen == Screen::Upper { base((w, h), screen) } else { layout::lower(self) };
+        // Below, only where the upper screen belongs to a game.
+        if self.saver.is_none() && (screen == Screen::Upper || self.view == View::Playing) {
+            notices::banner(self, painter, screen, &t, u, now);
+            mixer::bar(self, painter, screen, &t, u, now);
+        }
+        if self.saver.is_none() {
+            ayn::draw(self, painter, screen, &t, now);
+        }
         if self.prefs.show_rate {
             rate(self, painter, screen);
         }
@@ -55,13 +67,22 @@ impl App {
         let time = if self.prefs.waves && !self.prefs.reduced_motion { now } else { 3.2 };
         let (theme, lower) = (self.prefs.theme, screen == Screen::Lower);
         if self.prefs.wallpaper == Wallpaper::Waves {
-            painter.waves = Some(Waves::at(theme, lower, time));
+            // Slow enough to forget.
+            painter.waves = Some(Waves::at(theme, lower, 0.45 * time));
         } else {
             let shade = self.shade(now);
             let scene = Scene::at(self.prefs.wallpaper, theme, shade, lower, time);
             painter.scene = Some(scene);
         }
     }
+}
+
+/// The wallpaper of the lower screen, pale enough to put things right on it.
+fn quiet_wallpaper(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+    app.wallpaper(p, Screen::Lower, now);
+    let (w, h) = p.size;
+    let veil = if t.name == ThemeName::Light { 0.52 } else { 0.38 };
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back.alpha(veil));
 }
 
 /// How smoothly the screen really runs.
@@ -79,83 +100,48 @@ fn rate(app: &App, p: &mut Painter, screen: Screen) {
 
 // Upper screen ------------------------------------------------------------------------------------
 
-/// The date on the left, and the time and battery on the right.
+/// The player and the date on the left, and the time and battery on the right.
 fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (w, _) = p.size;
-    let shadow = Color([0.024, 0.094, 0.208, 0.25]);
-    let pill = |p: &mut Painter, rect: Rect| {
-        p.soft(rect.offset(0.0, 1.16 * u), rect.h / 2.0, 2.6 * u, shadow);
-        p.fill(rect, rect.h / 2.0, t.panel);
-    };
     // The player, like the account on a console.
-    let face = Rect::new(17.0 * u, 7.0 * u, 42.0 * u, 42.0 * u);
-    p.soft(face.offset(0.0, 1.6 * u), 21.0 * u, 3.6 * u, shadow);
-    p.fill(face, 21.0 * u, if t.name == ThemeName::Light { Color::WHITE } else { t.panel });
-    let still = app.prefs.reduced_motion;
-    let time = if still { 0.0 } else { now };
-    let breath = (time * std::f64::consts::TAU / 3.6).sin() as f32;
-    let sway = (time * std::f64::consts::TAU / 1.25).sin() as f32;
-    profile::portrait(app, p, face.inset(2.4 * u), app.held(now), (breath, sway));
-    if !app.status.date.is_empty() {
-        let px = 15.0 * u;
-        let long = p.fonts.width(px.round(), &app.status.date);
-        let rect = Rect::new(67.0 * u, 10.7 * u, long + 43.0 * u, 27.0 * u);
-        pill(p, rect);
-        let side = 16.2 * u;
-        let icon = Rect::new(rect.x + 9.8 * u, rect.y + (rect.h - side) / 2.0, side, side);
-        p.icon(&data::BRAND, icon, t.ink);
-        let text = Rect::new(rect.x + 33.0 * u, rect.y, long + 2.0 * u, rect.h);
-        p.text_fit(px, text, Left, t.ink, &app.status.date);
+    let face = Rect::new(17.0 * u, 9.0 * u, 36.0 * u, 36.0 * u);
+    p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
+    p.fill(face, 18.0 * u, Color::WHITE);
+    profile::portrait(app, p, face.inset(1.6 * u), app.held(now), (0.0, 0.0));
+    let base = 32.2 * u;
+    let mut x = 62.0 * u;
+    x += p.text(14.4 * u, x, base, Left, t.title, &app.status.date) + 16.0 * u;
+    if app.notice_count() > 0 {
+        let side = 16.0 * u;
+        p.icon(&data::LINE_BELL, Rect::new(x, base - 13.2 * u, side, side), t.title);
+        let count = app.notice_count().min(99).to_string();
+        p.text(14.4 * u, x + 20.0 * u, base, Left, t.title, &count);
     }
-    let (time, half) = match app.status.clock.split_once(' ') {
-        Some((time, half)) => (time.to_owned(), half.to_owned()),
-        None => (app.status.clock.clone(), String::new()),
-    };
-    let (big, small) = (16.74 * u, 10.9 * u);
-    let mut width = p.fonts.width(big.round(), &time) + 19.2 * u;
-    if !half.is_empty() {
-        width += p.fonts.width(small.round(), &half) + 5.2 * u;
-    }
-    let level = app.status.battery.map(|level| format!("{level}%"));
-    if let Some(level) = &level {
-        width += p.fonts.width((13.6 * u).round(), level) + 58.4 * u;
-    }
-    let rect = Rect::new(w - 21.0 * u - width, 9.3 * u, width, 30.0 * u);
-    pill(p, rect);
-    let base = rect.y + 20.9 * u;
-    let mut x = rect.x + 9.6 * u;
-    x += p.text(big, x, base, Left, t.reading, &time) + 5.2 * u;
-    if !half.is_empty() {
-        x += p.text(small, x, base, Left, t.reading, &half);
-    } else {
-        x -= 5.2 * u;
-    }
-    let (Some(level), Some(charge)) = (level, app.status.battery) else { return };
-    p.fill(
-        Rect::new(x + 12.2 * u, rect.y + 9.0 * u, 1.16 * u, 12.0 * u),
-        0.0,
-        t.reading.alpha(0.42),
-    );
-    x += 26.0 * u;
-    x += p.text(13.6 * u, x, base - 0.8 * u, Left, t.reading, &level) + 7.0 * u;
-    let body = Rect::new(x, rect.y + 8.1 * u, 23.4 * u, 13.8 * u);
-    p.stroke(body, 3.9 * u, 1.1 * u, t.reading);
-    p.fill(Rect::new(x + 24.0 * u, rect.y + 12.0 * u, 1.6 * u, 6.0 * u), 0.8 * u, t.reading);
-    let charge = f32::from(charge.min(100)) / 100.0;
-    let color = if charge <= 0.15 && !app.status.charging {
-        Color::hex(0xe8503a)
-    } else {
-        Color::hex(0x16ad76)
-    };
-    let inside = body.inset(2.2 * u);
-    p.fill(Rect::new(inside.x, inside.y, inside.w * charge.max(0.08), inside.h), 1.8 * u, color);
-    if app.status.charging {
-        // A plus inside the battery.
-        let ((cx, cy), long, thin) = (body.center(), 7.0 * u, 1.8 * u);
-        for (w, h) in [(long, thin), (thin, long)] {
-            p.fill(Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), 0.9 * u, Color::WHITE);
+    let mut x = w - 20.0 * u;
+    if let Some(level) = app.status.battery {
+        let body = Rect::new(x - 26.0 * u, base - 11.6 * u, 23.4 * u, 13.0 * u);
+        p.stroke(body, 3.9 * u, 1.2 * u, t.title);
+        let knob = Rect::new(body.x + 24.2 * u, body.y + 3.8 * u, 1.7 * u, 5.4 * u);
+        p.fill(knob, 0.8 * u, t.title);
+        let color = if level <= 15 && !app.status.charging {
+            Color::hex(0xe8503a)
+        } else {
+            Color::hex(0x16ad76)
+        };
+        let inside = body.inset(2.4 * u);
+        let share = (f32::from(level.min(100)) / 100.0).max(0.08);
+        p.fill(Rect::new(inside.x, inside.y, inside.w * share, inside.h), 1.8 * u, color);
+        if app.status.charging {
+            // A plus inside the battery.
+            let ((cx, cy), long, thin) = (body.center(), 7.0 * u, 1.8 * u);
+            for (w, h) in [(long, thin), (thin, long)] {
+                p.fill(Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), 0.9 * u, Color::WHITE);
+            }
         }
+        x = body.x - 7.0 * u;
+        x -= p.text(14.4 * u, x, base, Right, t.title, &format!("{level}%")) + 17.0 * u;
     }
+    p.text(17.6 * u, x, base + 0.6 * u, Right, t.title, &app.status.clock);
 }
 
 /// Text on the wallpaper, with a shadow under it.
@@ -173,61 +159,8 @@ fn title(
     p.text(px, x, y, align, t.title.alpha(alpha), text)
 }
 
-/// The name and the number of games of a folder.
-fn folder_caption(
-    app: &App,
-    p: &mut Painter,
-    t: &Theme,
-    u: f32,
-    index: usize,
-    (alpha, dx, dy): (f32, f32, f32),
-) {
-    let (_, top) = stage::corner(p, u);
-    let all = app.filters.get(index) == Some(&Filter::All);
-    let name = if all { "Game Library".to_owned() } else { app.filter_label(index) };
-    let count = app.closed.get(index).map_or(0, |folder| folder.count).to_string();
-    let px = 29.35 * u;
-    let name = p.fonts.fit(px.round(), &name, 380.0 * u);
-    let long = p.fonts.width(px.round(), &name);
-    let digits = p.fonts.width((17.5 * u).round(), &count);
-    let pill = 48.0 * u + digits;
-    let x = p.size.0 / 2.0 - (long + 13.7 * u + pill) / 2.0 + dx * u;
-    let middle = (top + 345.8 + dy) * u;
-    title(p, t, px, x, middle + 10.2 * u, Left, alpha, &name);
-    let tint = app.folder_color(index);
-    let rect = Rect::new(x + long + 13.7 * u, middle - 13.6 * u, pill, 28.8 * u);
-    let pale = tint.mix(Color::WHITE, 0.87);
-    p.fill(rect.offset(0.0, 1.2 * u), rect.h / 2.0, tint.mix(Color::WHITE, 0.55).alpha(alpha));
-    p.fill(rect, rect.h / 2.0, pale.alpha(alpha));
-    p.stroke(rect, rect.h / 2.0, 1.2 * u, tint.mix(Color::WHITE, 0.62).alpha(alpha));
-    let ink = tint.mix(Color::hex(0x101c2c), 0.52).alpha(alpha);
-    let [_, _, cw, ch] = data::CARDS.at;
-    let icon = Rect::new(rect.x - 1.4 * u, middle - 14.0 * u, cw * u, ch * u);
-    p.icon(&data::CARDS, icon, ink);
-    p.text(
-        17.5 * u,
-        rect.x + rect.w - 10.0 * u,
-        middle + 6.4 * u,
-        Right,
-        ink.mix(Color::hex(0x102437), 0.5).alpha(alpha),
-        &count,
-    );
-}
-
-/// The name of a game with the system below it.
-fn game_caption(
-    app: &App,
-    p: &mut Painter,
-    t: &Theme,
-    u: f32,
-    index: usize,
-    (alpha, dx, dy): (f32, f32, f32),
-) {
-    let name = app.names[index].clone();
-    let system = app.games[index].system.clone();
-    piece_caption(p, t, u, (alpha, dx, dy), &name, &system);
-}
-
+/// The name of whatever stands on the upper screen, and one line about it. Folders, games and all
+/// the others look the same here.
 fn piece_caption(
     p: &mut Painter,
     t: &Theme,
@@ -241,21 +174,13 @@ fn piece_caption(
     let name = p.fonts.fit(px.round(), name, p.size.0 - 90.0 * u);
     let x = p.size.0 / 2.0 + dx * u;
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
-    dashed(p, t, u, x, (top + 372.0 + dy) * u, alpha, line);
+    subtitle(p, t, u, x, (top + 370.0 + dy) * u, alpha, line);
 }
 
-/// A smaller line between two dashes.
-fn dashed(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text: &str) {
-    let px = 16.35 * u;
-    let long = title(p, t, px, x, y, Center, alpha, text);
-    let [_, _, w, h] = data::DASH.at;
-    // The dash ends 85 units into its picture. Its mirror image goes to the right of the text.
-    let rect = Rect::new(x - long / 2.0 - 95.8 * u, y - 16.0 * u, w * u, h * u);
-    let ink = t.accent.alpha(alpha);
-    p.icon(&data::DASH, rect, ink);
-    let mut mirror = data::DASH;
-    mirror.picture.uv.swap(0, 2);
-    p.icon(&mirror, Rect::new(2.0 * x - rect.x - rect.w, rect.y, rect.w, rect.h), ink);
+fn subtitle(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text: &str) {
+    let px = 15.4 * u;
+    let text = p.fonts.fit(px.round(), text, p.size.0 - 90.0 * u);
+    title(p, t, px, x, y, Center, 0.74 * alpha, &text);
 }
 
 /// A button's letter in a circle, and what it does. Returns where the next one starts.
@@ -295,8 +220,13 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         let name = app.session_game().map_or("", |index| &app.names[index]);
         let name = p.fonts.fit((28.96 * u).round(), name, w * 0.8);
         title(p, &t, 28.96 * u, w / 2.0, h * 0.5, Center, 1.0, &name);
-        dashed(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, "Running in your emulator");
+        subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, "Running in your emulator");
         return;
+    }
+    if let Some(card) = app.card() {
+        p.foreground();
+        status(app, p, &t, u, now);
+        return guide::draw(app, p, &t, u, &card, now);
     }
     // The rings go under the pieces, but the pieces say where they are.
     let scene = stage::build(app, p, u, now);
@@ -320,19 +250,25 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         return paused(app, p, &t, u, scene.caption.0);
     }
     match app.piece {
-        Piece::Folder(index) => folder_caption(app, p, &t, u, index, scene.caption),
+        Piece::Folder(index) => {
+            let (name, count) = (app.filter_label(index), app.folder_line(index));
+            piece_caption(p, &t, u, scene.caption, &name, &count);
+        }
         Piece::Game(index) if app.panel == Panel::Activity => {
             let (name, facts) = (app.names[index].clone(), app.play_facts(index));
             piece_caption(p, &t, u, scene.caption, &name, &facts);
         }
-        Piece::Game(index) => game_caption(app, p, &t, u, index, scene.caption),
+        Piece::Game(index) => {
+            let (name, line) = (app.names[index].clone(), app.game_line(index));
+            piece_caption(p, &t, u, scene.caption, &name, &line);
+        }
         Piece::Avatar => {
             let page = TABS[app.maker].name;
             piece_caption(p, &t, u, scene.caption, app.nickname(), page);
         }
         Piece::Record(track) => {
             let state = if app.hears_music() { "Now playing" } else { "Stopped" };
-            let line = format!("{state} · {:02} / {}", track + 1, TRACKS.len());
+            let line = format!("{state}, {} of {}", track + 1, TRACKS.len());
             piece_caption(p, &t, u, scene.caption, TRACKS[track], &line);
         }
         Piece::Nothing => {
@@ -358,7 +294,8 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     let x = w / 2.0;
     let name = p.fonts.fit((28.96 * u).round(), &app.names[index], w - 90.0 * u);
     title(p, t, 28.96 * u, x, 88.0 * u, Center, alpha, &name);
-    dashed(p, t, u, x, 114.0 * u, alpha, if fresh { "Still inserted" } else { "Paused" });
+    let state = if fresh { "Still inserted" } else { "Paused" };
+    subtitle(p, t, u, x, 114.0 * u, alpha, state);
     let note = if fresh {
         "Your device restarted, so the game starts from its title screen. Load your save there."
     } else {
@@ -415,6 +352,9 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     if app.saver.is_some() {
         return p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
     }
+    if app.is_typing() {
+        app.follow_key(now);
+    }
     if !matches!(app.panel, Panel::Manual { .. }) {
         p.drop_page_art();
     }
@@ -423,11 +363,19 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         _ => None,
     };
     if rooms::is_room(app.panel) {
-        if !matches!(app.panel, Panel::Music | Panel::FolderMusic | Panel::Activity) {
+        if !matches!(
+            app.panel,
+            Panel::Music
+                | Panel::FolderMusic
+                | Panel::Activity
+                | Panel::Mixer
+                | Panel::Hub
+                | Panel::Guide
+                | Panel::Notices
+        ) {
             // The page that opened it stays behind it.
-            app.wallpaper(p, Screen::Lower, now);
-            home::folders(app, p, &t, c, now);
-            home::dock(app, p, &t, c, now);
+            quiet_wallpaper(app, p, &t, now);
+            home::page(app, p, &t, c, now);
         }
         p.foreground();
         sheets::draw(app, p, &t, now);
@@ -445,25 +393,14 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         View::Tab(tab) => {
             match tab {
                 Tab::Home | Tab::Collection | Tab::Apps => {
-                    app.wallpaper(p, Screen::Lower, now);
-                    match tab {
-                        Tab::Home if app.needs_setup() => setup(app, p, &t, u),
-                        Tab::Home => {
-                            home::folders(app, p, &t, c, now);
-                            // What was in the folder goes back into it.
-                            home::returning(app, p, &t, c, now);
-                        }
-                        Tab::Collection => home::games(app, p, &t, c, now),
-                        _ => home::apps(app, p, &t, c, now),
-                    }
-                    if painter_open(p) {
-                        p.foreground();
-                    }
-                    if !app.needs_setup() {
-                        home::dock(app, p, &t, c, now);
+                    quiet_wallpaper(app, p, &t, now);
+                    if app.needs_setup() {
+                        setup(app, p, &t, u);
+                    } else {
+                        home::page(app, p, &t, c, now);
                     }
                 }
-                Tab::Search => search(app, p, &t, u, c),
+                Tab::Search => search(app, p, &t, u, c, now),
                 Tab::Settings => settings(app, p, &t, c, now),
             }
             if let Some(menu) = menu {
@@ -513,10 +450,6 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32) {
     }
 }
 
-fn painter_open(p: &Painter) -> bool {
-    p.split == usize::MAX
-}
-
 /// The mark and a title at the top of a sheet.
 fn sheet_title(p: &mut Painter, t: &Theme, c: f32, x: f32, y: f32, room: f32, text: &str) {
     let mark = Rect::new(x, y - 9.0 * c, 18.0 * c, 18.0 * c);
@@ -545,10 +478,6 @@ fn rows(
 ) {
     let at = app.pointer(chosen, now);
     let shown = page.range(list.len(), scroll);
-    for index in shown.clone() {
-        let rect = row_box(c, page.rect(index, scroll).offset(dx, dy));
-        p.fill(rect, 12.0 * c, t.row);
-    }
     if !list.is_empty() {
         let (from, to) = (page.rect(at as usize, scroll), page.rect(at.ceil() as usize, scroll));
         let cell = Rect { y: mix(from.y, to.y, at.fract()), ..from }.offset(dx, dy);
@@ -660,14 +589,14 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     p.unclip(before);
 }
 
-fn search(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
+fn search(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
     let (w, h) = p.size;
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
     p.foreground();
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, 220.0 * c, "Search");
     hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
     let field = Rect::new(20.0 * u, 70.0 * u, w - 40.0 * u, 58.0 * u);
-    text_field(p, t, u, field, &app.query, "Type part of a title");
+    text_field(app, p, t, u, field, &app.query, "Type part of a title");
     if !app.query.is_empty() {
         let count = match app.shown_count() {
             0 => "No games found".to_owned(),
@@ -677,7 +606,12 @@ fn search(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
         let line = Rect::new(22.0 * u, 132.0 * u, w - 44.0 * u, 26.0 * u);
         p.text_fit(17.0 * u, line, Left, t.muted, &count);
     }
-    keyboard(app, p, t, u, "Show", true);
+    typing::draw(app, p, t, u, "Show", true, now);
+    let keys = [("X", "Delete"), ("Y", "Space"), ("L2", "Signs"), ("R2", "Shift")];
+    for (at, (key, label)) in keys.into_iter().enumerate() {
+        let x = 30.0 * u + at as f32 * (w - 40.0 * u) / 4.0;
+        hint(p, c, x, h - 24.0 * u, [t.muted, t.panel, t.muted], key, label);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -768,7 +702,11 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::Studio
         | Panel::Covers
         | Panel::FolderMusic
-        | Panel::Activity => {}
+        | Panel::Activity
+        | Panel::Mixer
+        | Panel::Hub
+        | Panel::Guide
+        | Panel::Notices => {}
         Panel::Manual { page, count } => {
             p.fill(area, 0.0, Color::hex(0x101114));
             if let Some(image) = page_image(app, page) {
@@ -807,10 +745,24 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 }
             }
             let fits = (inside.h / step).max(1.0).floor();
+            // Where the cursor is: the last line of what is before it, with the word it is in.
+            let ahead = app.before_cursor();
+            let rest = &app.note()[ahead.len()..];
+            let rest = &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())];
+            let mut at = 0;
+            let mut end = String::new();
+            for line in format!("{ahead}{rest}").split('\n') {
+                let broken = p.fonts.wrap(px, line, inside.w, 500);
+                at += broken.len().max(1);
+                end = broken.into_iter().last().unwrap_or_default();
+            }
             let extra = (lines.len() as f32 - fits).max(0.0);
-            // While writing, the end stays in view.
-            app.page_overflow = extra * step;
-            let scroll = if writing { extra } else { app.page_scroll.at(now) * extra };
+            // While writing, the cursor stays in view.
+            let scroll = if writing {
+                (at as f32 - fits).clamp(0.0, extra)
+            } else {
+                app.page_scroll.at(now) * extra
+            };
             let before = p.clip(inside.inset(-4.0 * u));
             for (index, line) in lines.iter().enumerate() {
                 let y = inside.y + 19.0 * u + (index as f32 - scroll) * step;
@@ -819,18 +771,20 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 }
             }
             if writing {
-                let last = lines.len() - 1;
-                // Spaces at the end count for the caret although they print nothing.
-                let spaces = app.note().len() - app.note().trim_end_matches(' ').len();
+                let ahead = app.before_cursor();
+                // Spaces at the end count for the cursor although they print nothing.
+                let spaces = ahead.len() - ahead.trim_end_matches(' ').len();
                 let gap = p.fonts.advance(px, ' ') * spaces as f32;
-                let x = p.fonts.width(px.round(), &lines[last]) + gap;
-                let y = inside.y + (last as f32 - scroll) * step;
-                let caret = Rect::new(inside.x + x.min(inside.w) + 2.0 * u, y, 2.0 * u, 24.0 * u);
+                let shown = end.strip_suffix(rest).unwrap_or(&end).trim_end_matches(' ');
+                let x = p.fonts.width(px.round(), shown) + gap;
+                let y = inside.y + (at as f32 - 1.0 - scroll) * step;
+                let caret = Rect::new(inside.x + x.min(inside.w) + 1.0 * u, y, 2.4 * u, 24.0 * u);
                 p.fill(caret, 0.0, t.accent);
             }
+            app.page_overflow = extra * step;
             p.unclip(before);
             if writing {
-                keyboard(app, p, t, u, "New line", false);
+                typing::draw(app, p, t, u, "Line", false, now);
             }
         }
         Panel::Shelves => {
@@ -872,7 +826,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             };
             title(p, heading);
             let field = Rect::new(20.0 * u, 70.0 * u, area.w - 40.0 * u, 60.0 * u);
-            text_field(p, t, u, field, &app.draft, hint);
+            text_field(app, p, t, u, field, &app.draft, hint);
             let note = match app.naming {
                 Naming::User => "Only retroachievements.org is asked, and only for this account.",
                 Naming::Key => "It stays on this device and is never part of a backup.",
@@ -880,7 +834,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             };
             let line = Rect::new(24.0 * u, 134.0 * u, area.w - 48.0 * u, 22.0 * u);
             p.text_fit(16.0 * u, line, Left, t.muted, note);
-            keyboard(app, p, t, u, done, true);
+            typing::draw(app, p, t, u, done, true, now);
         }
     }
     for (index, label) in app.bar().iter().enumerate() {
@@ -889,43 +843,26 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     }
 }
 
-fn text_field(p: &mut Painter, t: &Theme, u: f32, field: Rect, text: &str, hint: &str) {
+/// A line of text with the cursor in it.
+fn text_field(app: &App, p: &mut Painter, t: &Theme, u: f32, field: Rect, text: &str, hint: &str) {
     p.fill(field, 12.0 * u, t.row);
-    p.stroke(field, 12.0 * u, 2.0 * u, t.edge);
+    p.stroke(field, 12.0 * u, 2.0 * u, t.accent);
     let inside = field.inset(16.0 * u);
+    let px = 22.0 * u;
+    // The start of a long text goes out of sight, so the cursor never does.
+    let mut before = app.before_cursor();
+    let after = &text[before.len()..];
+    while p.fonts.width(px.round(), before) > inside.w - 4.0 * u {
+        before = &before[before.chars().next().map_or(before.len(), char::len_utf8)..];
+    }
+    let spaces = before.len() - before.trim_end_matches(' ').len();
+    let caret = p.fonts.width(px.round(), before.trim_end_matches(' '))
+        + p.fonts.advance(px, ' ') * spaces as f32;
+    p.fill(Rect::new(inside.x + caret + 1.0 * u, inside.y, 2.4 * u, inside.h), 0.0, t.accent);
     if text.is_empty() {
-        return p.text_fit(22.0 * u, inside, Left, t.muted, hint);
+        return p.text_fit(px, inside.offset(8.0 * u, 0.0), Left, t.muted, hint);
     }
-    p.text_fit(22.0 * u, inside, Left, t.ink, text);
-    let caret = p.fonts.width((22.0 * u).round(), text).min(inside.w);
-    p.fill(Rect::new(inside.x + caret + 3.0 * u, inside.y, 2.0 * u, inside.h), 0.0, t.accent);
-}
-
-/// The on-screen keyboard. `done` names its last key, which stands out if `finishes` is set.
-fn keyboard(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes: bool) {
-    let exact = app.panel == Panel::Name && matches!(app.naming, Naming::User | Naming::Key);
-    for (row, keys) in layout::keys(app).iter().enumerate() {
-        for (column, key) in keys.chars().enumerate() {
-            let rect = layout::key(app, row, column);
-            let bright = key == DONE && finishes;
-            p.fill(rect.offset(0.0, 2.0 * u), 9.0 * u, t.edge);
-            p.fill(rect, 9.0 * u, if bright { t.accent } else { t.row });
-            if app.key == (row, column) {
-                p.stroke(rect.inset(-3.5 * u), 12.0 * u, 3.0 * u, t.ink);
-            }
-            let label = match key {
-                ' ' => "Space".to_owned(),
-                ERASE => "Delete".to_owned(),
-                DONE => done.to_owned(),
-                // An account name or key has to be exact, so the keys show what they type.
-                key if exact && !app.capitals => key.to_string(),
-                key => key.to_uppercase().to_string(),
-            };
-            let size = if row == 4 { 18.0 } else { 22.0 };
-            let ink = if bright { t.on_accent } else { t.ink };
-            p.text_fit(size * u, rect, Center, ink, &label);
-        }
-    }
+    p.text_fit(px, inside, Left, t.ink, &format!("{before}{after}"));
 }
 
 fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
@@ -1049,8 +986,7 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             PlayTool::Manual => (&data::LINE_MEDIA, "Manual"),
             PlayTool::Notes => (&data::LINE_NOTE, "Notes"),
             PlayTool::Browse => (&data::LINE_FOLDER, "Browse"),
-            PlayTool::VolumeDown => (&data::LINE_VOLUME_DOWN, "Down"),
-            PlayTool::VolumeUp => (&data::LINE_VOLUME_UP, "Up"),
+            PlayTool::Volume => (&data::LINE_SPEAKER, "Volume"),
             PlayTool::Dim => (&data::LINE_MOON, "Dim"),
             PlayTool::Eject => (&data::LINE_EJECT, "Eject"),
         };

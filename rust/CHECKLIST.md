@@ -8,7 +8,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | --- | --- | --- |
 | Full library | Built | Reads the picked folders into one library and keeps the old one if a scan fails or finds nothing |
 | Native recovery | Part | Redraws after losing its graphics context, and the inserted game survives Cartigan being killed. Choices and notes can be saved to a file and brought back. No recovery screen yet |
-| Welcome tour | Part | Two-step setup on the first page. No tour |
+| Welcome tour | Built | Two-step setup, then a tour of six pages on both screens. It can be opened again from the settings |
 | Every menu | Built | Every menu works with buttons and touch, checked with random input |
 | One logo | Part | New icon. No startup mark |
 | One type system | Built | Nunito everywhere, like R370, other scripts from Android's fonts |
@@ -17,11 +17,11 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy and R370's waves, all moving, drawn at the screen's own size in three themes |
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
-| Cocoon-inspired bottom-screen redesign | Built | A 3DS tray for folders and games, a row of buttons above it and a bar below that says what A does |
+| Cocoon-inspired bottom-screen redesign | Built | Three designs to swap between: all in one, HOME menu and carousel. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons, tested in all three |
 | Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
 | Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
-| Folder motion | Built | Folders open into their games and close again, on both screens at once |
-| Dock and shortcuts | Built | R370's bar, with the character maker, the music room and achievements |
+| Folder motion | Built | Folders open into their games and close again, on both screens at once. Moving between folders lets the games glide past each other |
+| Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has nine places and the actions for the page |
 | Browser | Open | Opens your own browser from the bar |
 | Theme changes | Part | Light, dark and black. No imports |
 | Widgets | Open | |
@@ -32,9 +32,9 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
-| AYN and Quick | Open | |
-| Keyboard | Part | Keys on screen for search, notes and names, with signs. A hardware keyboard types too |
-| Volume rocker | Open | Android handles it |
+| AYN and Quick | Part | The AYN button opens a strip of quick controls, over a game too. The player has to turn on an accessibility service for it. Only tried with a simulated key |
+| Keyboard | Part | Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. It doesn't work in other apps |
+| Volume rocker | Built | An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
 | DSP | Open | |
@@ -69,3 +69,5 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Private social features | Open | |
 | Manual and touch on the Thor | Open | Needs the device |
 | Input during play | Built | The lower screen never takes the controller. Needs the device |
+| Notifications | Built | A list on the lower screen with counts on the menu. Needs Android's notification access. Contents stay in memory only |
+| Uninstall apps | Built | From an app's options. Android asks before it removes anything |

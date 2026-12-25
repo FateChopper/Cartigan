@@ -10,14 +10,17 @@ This is an early build. It has been tested by automated tests, in a browser, and
 | --- | --- | --- | --- | --- |
 | A | Open | Play | Use the selected tool | Resume, hold to eject |
 | B | Back to all games | Close the folder | Put it back | Browse |
-| X | Color and place | Favorite | Favorite | |
-| Y | Search | Take the game in hand | Turn it over | |
+| X | Menu | Menu | | |
+| Y | Edit the folder | Details, or an app's options | Turn it over | |
 | L1, R1 | A page at a time | Previous or next folder | Turn it | |
 | L2, R2 | | Jump through the list | Change its color | |
 | Start | Settings | Settings | Play | |
 | Select | Apps | Apps | | |
+| AYN | Quick controls | Quick controls | Quick controls | Quick controls |
 
-Down from the last row reaches the bar. A game in hand also has shelves and notes. Notes and the manual open during a game too, on the lower screen by touch, while the game keeps the controller.
+Settings, Lower screen swaps between three designs: all in one with the systems on the left, a HOME menu of tiles, and a carousel. The bubbles sit at the bottom next to one large button that says what A does.
+
+The AYN button and the notification list each need a permission that only the player can turn on in Android's settings. Cartigan says where.
 
 The right stick or a finger also turns a game you took out. Any button skips the insert.
 
@@ -38,6 +41,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
+node cartigan-web/film.js clips.json out.mp4   # films the preview
 cartigan-web/build.sh        # target/web, serve it with any web server
 node cartigan-web/check.js   # needs Playwright
 cartigan-android/build.sh    # target/apk, see the notes at the top of the script

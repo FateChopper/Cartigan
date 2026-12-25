@@ -1,10 +1,14 @@
 //! Where everything on the lower screen is. Drawing and touch use the same rectangles.
 
-use crate::app::{App, Dock, LibraryState, Menu, Panel, PlayTool, SETTINGS, Screen, Tab, View};
+use crate::app::{
+    App, Button, Dock, LibraryState, Menu, Panel, PlayTool, SETTINGS, Screen, Tab, View,
+};
+use crate::ayn::Grip;
 use crate::geometry::Rect;
-use crate::prefs::Arrange;
+use crate::prefs::{Arrange, Face};
 pub use crate::rooms::seek_bar;
 use crate::rooms::{self, Spot};
+use crate::typing::{SHIFT, SIGNS};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -13,8 +17,8 @@ pub enum Action {
     Dock(Dock),
     /// Open or start what is chosen.
     Primary,
-    /// The other button for what is chosen.
-    Second,
+    /// One of the keys at the top, by the button that does the same.
+    Press(Button),
     /// An app, by its place in the open folder.
     App(usize),
     Row(usize),
@@ -26,6 +30,12 @@ pub enum Action {
     Play(PlayTool),
     Setup(usize),
     Key(char),
+    /// A suggested word.
+    Guess(usize),
+    /// The strip of the AYN button.
+    Strip(Grip),
+    /// A volume, and how far along its slider the finger is.
+    Fader(usize, f32),
     /// Turn a page of the manual, forward or back.
     Page(bool),
     /// A button below a page over the lower screen.
@@ -42,14 +52,6 @@ pub enum Action {
 
 pub const ERASE: char = '\u{8}';
 pub const DONE: char = '\n';
-pub const KEYS: [&str; 5] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", " \u{8}\n"];
-
-const SIGNS: [&str; 5] = ["1234567890", "!?.,:;'\"()", "-+=/*#%&@", "<>[]_~^", " \u{8}\n"];
-
-/// The keys that are showing.
-pub fn keys(app: &App) -> [&'static str; 5] {
-    if app.symbols && app.panel != Panel::Closed { SIGNS } else { KEYS }
-}
 
 /// Size of a layout unit in pixels. The Thor's lower screen is 620 × 540 units, about 210 to an
 /// inch, so a 60-unit target is a comfortable 7 mm.
@@ -76,10 +78,13 @@ pub struct Page {
     pub area: Rect,
     /// Free room above the first row.
     pub pad: f32,
+    /// Cells in a row, or in a column of a page that goes on to the side.
     pub columns: usize,
     pub cell: (f32, f32),
     /// Rows that fit below the free room, including a partial one.
     pub visible: f32,
+    /// It goes on to the side, so its rows stand upright.
+    pub across: bool,
 }
 
 impl Page {
@@ -87,24 +92,34 @@ impl Page {
         Self::padded(area, 0.0, columns, (area.w / columns as f32, height))
     }
     fn padded(area: Rect, pad: f32, columns: usize, cell: (f32, f32)) -> Self {
-        Self { area, pad, columns, cell, visible: (area.h - pad) / cell.1 }
+        Self { area, pad, columns, cell, visible: (area.h - pad) / cell.1, across: false }
+    }
+    fn sideways(area: Rect, pad: f32, columns: usize, cell: (f32, f32)) -> Self {
+        Self { area, pad, columns, cell, visible: (area.w - 2.0 * pad) / cell.0, across: true }
+    }
+    /// How far apart its rows are.
+    pub fn pitch(&self) -> f32 {
+        if self.across { self.cell.0 } else { self.cell.1 }
+    }
+    /// How far it can go.
+    pub fn limit(&self, count: usize) -> f32 {
+        (self.rows(count) as f32 - self.visible).max(0.0)
     }
     pub fn rows(&self, count: usize) -> usize {
         count.div_ceil(self.columns)
     }
     pub fn rect(&self, index: usize, scroll: f32) -> Rect {
-        let (row, column) = (index / self.columns, index % self.columns);
-        Rect::new(
-            self.area.x + column as f32 * self.cell.0,
-            self.area.y + self.pad + (row as f32 - scroll) * self.cell.1,
-            self.cell.0,
-            self.cell.1,
-        )
+        let (row, column) = ((index / self.columns) as f32 - scroll, index % self.columns);
+        let (along, aside) = (self.pad + row * self.pitch(), column as f32);
+        let (x, y) =
+            if self.across { (along, aside * self.cell.1) } else { (aside * self.cell.0, along) };
+        Rect::new(self.area.x + x, self.area.y + y, self.cell.0, self.cell.1)
     }
     /// Items that are at least partly on screen.
     pub fn range(&self, count: usize, scroll: f32) -> std::ops::Range<usize> {
-        let first = (scroll - self.pad / self.cell.1).max(0.0) as usize * self.columns;
-        let last = (scroll + self.visible).ceil().max(0.0) as usize * self.columns;
+        let pad = self.pad / self.pitch();
+        let first = (scroll - pad).max(0.0) as usize * self.columns;
+        let last = (scroll + self.visible + pad).ceil().max(0.0) as usize * self.columns;
         first.min(count)..last.min(count)
     }
     fn hit(&self, count: usize, scroll: f32, x: f32, y: f32) -> Option<usize> {
@@ -139,48 +154,136 @@ pub fn lower(app: &App) -> f32 {
     base(app.size(Screen::Lower), Screen::Lower)
 }
 
-/// The tray that everything sits in, like on a handheld's lower screen: buttons above it, and what
-/// is chosen below it.
-pub fn tray(app: &App) -> Rect {
+/// Width of the systems on the left.
+const RAIL: f32 = 76.0;
+/// Heights of the title above the games, of the kinds of apps below it, and of the bubbles.
+const HEAD: f32 = 46.0;
+const KINDS: f32 = 36.0;
+const FOOT: f32 = 58.0;
+
+/// Whether the systems stay next to their games.
+fn railed(app: &App) -> bool {
+    app.prefs.face == Face::Together
+}
+
+/// The part of the lower screen that belongs to what is in a folder.
+pub fn pane(app: &App) -> Rect {
     let ((w, h), c) = (app.size(Screen::Lower), lower(app));
-    Rect::new(9.0 * c, 46.0 * c, w - 18.0 * c, h - 104.0 * c)
+    let left = if railed(app) { RAIL * c } else { 0.0 };
+    Rect::new(left, 0.0, w - left, h)
+}
+
+/// The systems on the left. Their page is as high as the screen.
+pub fn rail(app: &App) -> Page {
+    let (h, c) = (app.size(Screen::Lower).1, lower(app));
+    let mut page = Page::padded(Rect::new(0.0, 0.0, RAIL * c, h), 5.0 * c, 1, (RAIL * c, 59.0 * c));
+    page.visible = (h - 10.0 * c) / page.cell.1;
+    page
+}
+
+/// Where the folders and games are, between the title and the bubbles.
+pub fn tray(app: &App) -> Rect {
+    let (pane, c) = (pane(app), lower(app));
+    let top = if app.kinds_shown().is_empty() { HEAD } else { HEAD + KINDS };
+    Rect::new(pane.x, top * c, pane.w, pane.h - (top + FOOT) * c)
+}
+
+/// What the tray has inside: next to the systems there is less room to give away.
+fn inner(app: &App) -> Rect {
+    let (tray, c) = (tray(app), lower(app));
+    let (left, right) = if railed(app) { (18.0, 6.0) } else { (12.0, 12.0) };
+    Rect::new(tray.x + left * c, tray.y + 3.0 * c, tray.w - (left + right) * c, tray.h - 6.0 * c)
 }
 
 /// The slots inside the tray. Only whole rows show, so nothing is ever cut off at rest.
 fn slots(app: &App, columns: usize, high: f32) -> Page {
-    let inner = tray(app).inset(6.0 * lower(app));
+    let inner = inner(app);
     let rows = (inner.h / high + 0.35).floor().max(1.0);
     Page::padded(inner, 0.0, columns, (inner.w / columns as f32, inner.h / rows))
 }
 
 /// The folders.
 pub fn home(app: &App) -> Page {
-    let (inner, c) = (tray(app).inset(6.0 * lower(app)), lower(app));
-    let columns = ((inner.w / (76.9 * c) + 0.05) as usize).max(3);
-    slots(app, columns, 82.0 * c)
+    let (tray, c) = (tray(app), lower(app));
+    match app.prefs.face {
+        Face::Together => rail(app),
+        Face::Tiles => {
+            let side = 121.0 * c;
+            let rows = ((tray.h / side + 0.05).floor()).max(1.0);
+            let high = side.min(tray.h / rows);
+            let area = Rect::new(tray.x, tray.center().1 - rows * high / 2.0, tray.w, rows * high);
+            Page::sideways(area, 9.5 * c, rows as usize, (high, high))
+        }
+        Face::Carousel => {
+            let wide = 104.0 * c;
+            let area = Rect::new(tray.x, tray.y, tray.w, tray.h * 0.6);
+            let mut page = Page::sideways(area, (area.w - wide) / 2.0, 1, (wide, area.h));
+            // Every folder can be in the middle.
+            page.visible = 1.0;
+            page
+        }
+    }
+}
+
+/// One of the games below the large folder.
+pub fn taste(app: &App, place: usize, count: usize) -> Rect {
+    let (tray, c) = (tray(app), lower(app));
+    let step = 66.0 * c;
+    let x = tray.center().0 + (place as f32 - count as f32 / 2.0) * step;
+    Rect::new(x, tray.y + tray.h - step - 3.0 * c, step, step)
 }
 
 /// The sheet that holds the games of a folder that isn't shown as a grid.
 pub fn window(app: &App) -> Rect {
-    tray(app)
+    let (tray, c) = (tray(app), lower(app));
+    let left = if railed(app) { 20.0 } else { 9.0 };
+    Rect::new(tray.x + left * c, tray.y, tray.w - (left + 9.0) * c, tray.h)
 }
 
-/// What is chosen, with the buttons for it.
-pub fn chosen(app: &App) -> Rect {
-    let ((w, h), c) = (app.size(Screen::Lower), lower(app));
-    Rect::new(9.0 * c, h - 52.0 * c, w - 18.0 * c, 45.0 * c)
+/// The title above the games.
+pub fn title(app: &App) -> Rect {
+    let (pane, c) = (pane(app), lower(app));
+    let left = if railed(app) { 28.0 } else { 16.0 };
+    let right = action(app, app.actions().len().saturating_sub(1)).x;
+    Rect::new(pane.x + left * c, 9.0 * c, right - pane.x - (left + 8.0) * c, 32.0 * c)
+}
+
+/// The keys next to the title, from the right.
+pub fn action(app: &App, index: usize) -> Rect {
+    let (pane, c) = (pane(app), lower(app));
+    let mut right = pane.x + pane.w - 8.0 * c;
+    let mut wide = 0.0;
+    for (at, (_, label)) in app.actions().iter().enumerate().take(index + 1) {
+        right -= wide;
+        wide = if label.len() > 5 { 87.0 } else { 71.0 } * c;
+        if at == index {
+            break;
+        }
+    }
+    Rect::new(right - wide, 5.0 * c, wide, 40.0 * c)
+}
+
+/// One of the kinds of apps, below the title.
+pub fn kind(app: &App, index: usize) -> Rect {
+    let (tray, c) = (tray(app), lower(app));
+    let left = if railed(app) { 24.0 } else { 12.0 };
+    let step = ((tray.w - (left + 10.0) * c) / app.kinds_shown().len().max(1) as f32).min(48.0 * c);
+    Rect::new(tray.x + left * c + index as f32 * step, HEAD * c, step, KINDS * c)
 }
 
 /// The large button that opens or starts what is chosen.
 pub fn primary(app: &App) -> Rect {
-    let (bar, c) = (chosen(app), lower(app));
-    Rect::new(bar.x + bar.w - 109.0 * c, bar.y + 5.0 * c, 104.0 * c, bar.h - 10.0 * c)
+    let (pane, c) = (pane(app), lower(app));
+    let wide = if railed(app) { 108.0 } else { 122.0 } * c;
+    Rect::new(pane.x + pane.w - wide - 11.0 * c, pane.h - 51.0 * c, wide, 40.0 * c)
 }
 
-/// The smaller one beside it.
-pub fn second(app: &App) -> Rect {
-    let (big, c) = (primary(app), lower(app));
-    Rect::new(big.x - 87.0 * c, big.y, 82.0 * c, big.h)
+/// Where a finger finds one of the bubbles. They are drawn smaller.
+pub fn dock(app: &App, index: usize) -> Rect {
+    let (pane, c) = (pane(app), lower(app));
+    let (left, step) = if railed(app) { (9.0, 41.0) } else { (11.0, 46.0) };
+    let x = pane.x + (left + step * index as f32) * c;
+    Rect::new(x, pane.h - 58.0 * c, step * c, 54.0 * c)
 }
 
 /// One of the three systems at the top of the categories: the one before, the open one and the
@@ -215,36 +318,22 @@ pub fn grid(app: &App) -> Page {
 }
 
 fn tiles(app: &App) -> Page {
-    let (wide, c) = (tray(app).w - 12.0 * lower(app), lower(app));
-    // Wider screens get more games, not bigger ones.
-    let columns = app.prefs.columns as f32 * (wide / (388.0 * c)).max(1.0);
+    let (inner, c) = (inner(app), lower(app));
+    // Next to the systems there is room for one game less. Wider screens get more games, not
+    // bigger ones.
+    let columns = if railed(app) {
+        (app.prefs.columns - 1) as f32 * (inner.w / (318.0 * c)).max(1.0)
+    } else {
+        app.prefs.columns as f32 * (inner.w / (388.0 * c)).max(1.0)
+    };
     let columns = (columns + 0.05) as usize;
-    slots(app, columns, wide / columns as f32 * 0.9)
+    slots(app, columns, inner.w / columns as f32 * 0.88)
 }
 
 pub fn apps(app: &App) -> Page {
     let c = lower(app);
-    let columns = (((tray(app).w - 12.0 * c) / (76.9 * c) + 0.05) as usize).max(4);
+    let columns = ((inner(app).w / (78.0 * c) + 0.05) as usize).max(3);
     slots(app, columns, 82.0 * c)
-}
-
-/// The row of buttons at the top.
-pub fn bar_area(app: &App) -> Rect {
-    let c = lower(app);
-    Rect::new(9.0 * c, 6.0 * c, app.size(Screen::Lower).0 - 18.0 * c, 34.0 * c)
-}
-
-/// A button in that row. One with a name takes the room that the others leave.
-pub fn dock(app: &App, index: usize) -> Rect {
-    let (bar, c, items) = (bar_area(app), lower(app), app.dock_items());
-    let Some(wide) = items.iter().position(|item| app.is_wide(*item)) else {
-        let slot = bar.w / items.len().max(1) as f32;
-        return Rect::new(bar.x + index as f32 * slot, bar.y, slot, bar.h);
-    };
-    let slot = 38.0 * c;
-    let rest = bar.w - slot * (items.len() - 1) as f32;
-    let x = index as f32 * slot + if index > wide { rest - slot } else { 0.0 };
-    Rect::new(bar.x + x, bar.y, if index == wide { rest } else { slot }, bar.h)
 }
 
 /// The card of a menu, as tall as its rows need.
@@ -319,20 +408,37 @@ pub fn setup(app: &App, index: usize) -> Rect {
     Rect::new((w - width) / 2.0, h * 0.44 + index as f32 * 80.0 * u, width, 66.0 * u)
 }
 
+/// Units that a row of ten keys takes across.
+const KEY: f32 = 58.0;
+const KEY_HIGH: f32 = 54.0;
+
+fn keys_top(app: &App) -> f32 {
+    let Frame { h, u, .. } = frame(app);
+    h - TABS * u - (5.0 * KEY_HIGH + 6.0) * u
+}
+
 pub fn key(app: &App, row: usize, column: usize) -> Rect {
-    let Frame { w, h, u } = frame(app);
-    let height = 60.0 * u;
-    let top = h - TABS * u - 5.0 * height - 6.0 * u;
-    let y = top + row as f32 * height;
-    if row == 4 {
-        let whole = 580.0 * u;
-        let (x, width) = [(0.0, 0.5), (0.5, 0.25), (0.75, 0.25)][column];
-        return Rect::new((w - whole) / 2.0 + x * whole, y, width * whole, height).inset(3.0 * u);
-    }
-    let width = 58.0 * u;
-    let count = keys(app)[row].len() as f32;
-    let left = (w - count * width) / 2.0;
-    Rect::new(left + column as f32 * width, y, width, height).inset(3.0 * u)
+    let Frame { w, u, .. } = frame(app);
+    let wide = |c: char| match c {
+        SHIFT | SIGNS | ERASE | DONE => 1.5,
+        ' ' => 3.0,
+        _ => 1.0,
+    };
+    let keys = app.keys()[row];
+    let whole: f32 = keys.chars().map(wide).sum();
+    let before: f32 = keys.chars().take(column).map(wide).sum();
+    let own = keys.chars().nth(column).map_or(1.0, wide);
+    let left = (w - whole * KEY * u) / 2.0 + before * KEY * u;
+    let y = keys_top(app) + row as f32 * KEY_HIGH * u;
+    Rect::new(left, y, own * KEY * u, KEY_HIGH * u).inset(3.0 * u)
+}
+
+/// A suggested word above the keys.
+pub fn guess(app: &App, index: usize) -> Rect {
+    let Frame { w, u, .. } = frame(app);
+    let width = 10.0 * KEY * u / 3.0;
+    let x = (w - 3.0 * width) / 2.0 + index as f32 * width;
+    Rect::new(x, keys_top(app) - 37.0 * u, width, 34.0 * u).inset(3.0 * u)
 }
 
 /// The three controls under a manual page: back a page, close, forward.
@@ -359,9 +465,13 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
     let find =
         |count: usize, rect: &dyn Fn(usize) -> Rect| (0..count).find(|i| rect(*i).contains(x, y));
     let pressed = || {
-        keys(app).iter().enumerate().find_map(|(row, keys)| {
+        if let Some(index) = find(app.typing.guesses.len(), &|i| guess(app, i)) {
+            return Some(Action::Guess(index));
+        }
+        app.keys().iter().enumerate().find_map(|(row, keys)| {
             let mut keys = keys.chars().enumerate();
-            keys.find(|(column, _)| key(app, row, *column).contains(x, y)).map(|(_, c)| c)
+            keys.find(|(column, _)| key(app, row, *column).contains(x, y))
+                .map(|(_, c)| Action::Key(c))
         })
     };
     if app.panel != Panel::Closed {
@@ -372,7 +482,7 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
             Panel::Shelves => {
                 shelves(app).hit(app.shelf_rows(), app.page_scroll.at(now), x, y).map(Action::Shelf)
             }
-            Panel::Notes { writing: true } | Panel::Name => pressed().map(Action::Key),
+            Panel::Notes { writing: true } | Panel::Name => pressed(),
             Panel::Menu(open) => {
                 if !card(app, open).contains(x, y) {
                     return Some(Action::Back);
@@ -387,6 +497,10 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                 }
                 rooms::hit(app, x, y).map(Action::Spot)
             }
+            Panel::Mixer => match crate::mixer::grab(app, x, y) {
+                Some((index, share)) => Some(Action::Fader(index, share)),
+                None => rooms::hit(app, x, y).map(Action::Spot),
+            },
             panel if rooms::is_room(panel) => rooms::hit(app, x, y).map(Action::Spot),
             _ => None,
         };
@@ -403,36 +517,20 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
         }
         View::Manual { .. } => find(3, &|i| manual_tool(app, i))
             .map(|i| [Action::Page(false), Action::Back, Action::Page(true)][i]),
+        View::Tab(Tab::Home | Tab::Collection | Tab::Apps) if !app.needs_setup() => {
+            menu_page(app, x, y, now)
+        }
         View::Tab(current) => {
-            let items = if app.needs_setup() { Vec::new() } else { app.dock_items() };
-            if let Some(index) = find(items.len(), &|i| dock(app, i)) {
-                return Some(Action::Dock(items[index]));
-            }
-            if !items.is_empty() && app.something_chosen() {
-                if primary(app).contains(x, y) {
-                    return Some(Action::Primary);
-                }
-                if app.second_label().is_some() && second(app).contains(x, y) {
-                    return Some(Action::Second);
-                }
-            }
             if matches!(current, Tab::Settings | Tab::Search) && leave(app).contains(x, y) {
                 return Some(Action::Back);
             }
             match current {
-                Tab::Home if app.needs_setup() => {
+                Tab::Home | Tab::Collection | Tab::Apps => {
                     if app.library == LibraryState::Scanning {
                         return None;
                     }
                     find(2, &|i| setup(app, i)).map(Action::Setup)
                 }
-                Tab::Home => {
-                    home(app).hit(app.filters.len(), app.scroll.at(now), x, y).map(Action::Folder)
-                }
-                Tab::Collection => games(app, x, y, now).map(Action::Game),
-                Tab::Apps => apps(app)
-                    .hit(app.apps_shown().len(), app.page_scroll.at(now), x, y)
-                    .map(Action::App),
                 Tab::Settings => {
                     if let Some(index) = find(SETTINGS.len(), &|i| group(app, i)) {
                         return Some(Action::Group(index));
@@ -441,10 +539,51 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                         .hit(app.rows().len(), app.page_scroll.at(now), x, y)
                         .map(Action::Row)
                 }
-                Tab::Search => pressed().map(Action::Key),
+                Tab::Search => pressed(),
             }
         }
     }
+}
+
+/// What a finger finds on the pages with the folders, the games and the apps.
+fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
+    let find =
+        |count: usize, rect: &dyn Fn(usize) -> Rect| (0..count).find(|i| rect(*i).contains(x, y));
+    let items = app.dock_items();
+    if let Some(index) = find(items.len(), &|i| dock(app, i)) {
+        return Some(Action::Dock(items[index]));
+    }
+    if app.something_chosen() && primary(app).inset(-5.0 * lower(app)).contains(x, y) {
+        return Some(Action::Primary);
+    }
+    let keys = app.actions();
+    if let Some(index) = find(keys.len(), &|i| action(app, i)) {
+        return Some(Action::Press(keys[index].0));
+    }
+    let kinds = app.kinds_shown();
+    if let Some(index) = find(kinds.len(), &|i| kind(app, i)) {
+        return Some(Action::Dock(kinds[index]));
+    }
+    let closed = app.view() == View::Tab(Tab::Home);
+    if closed || railed(app) {
+        let count = app.filters.len();
+        if let Some(index) = home(app).hit(count, app.rail.at(now), x, y) {
+            return Some(Action::Folder(index));
+        }
+    }
+    if closed && app.prefs.face == Face::Carousel {
+        let count = app.tasted();
+        let place = find(count, &|i| taste(app, i, count));
+        return place.map(if app.holds_apps() { Action::App } else { Action::Game });
+    }
+    if closed && !railed(app) {
+        return None;
+    }
+    if app.holds_apps() {
+        let count = app.apps_shown().len();
+        return apps(app).hit(count, app.app_scroll.at(now), x, y).map(Action::App);
+    }
+    games(app, x, y, now).map(Action::Game)
 }
 
 /// The game under a finger in an open folder.

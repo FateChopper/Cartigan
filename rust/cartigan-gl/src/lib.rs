@@ -14,7 +14,7 @@ use cartigan_ui::Painter;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
     ART_ATLAS, CORE, FACE, Frame, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE,
-    PAGE_SLOT, PICTURES, Quad, Sprite, Upload, WALL,
+    PAGE_SLOT, PICTURES, PUFF, Quad, Sprite, Upload, WALL,
 };
 use cartigan_ui::passage::Passage;
 use cartigan_ui::scene::{Scene, Wallpaper as Live};
@@ -140,6 +140,14 @@ void main() {
     v_across = a_info.z == WALL ? mix(a_size.z, a_size.w, corner.x) : corner.x;
     v_half = a_size.xy * 0.5;
     v_local = (corner * 2.0 - 1.0) * v_half;
+    if (a_info.z == PUFF) {
+        // Which way it faces here, and how far down that is.
+        vec2 above = corner.x == 0.0 ? a_uv.xy : a_uv.zw;
+        vec2 below = corner.x == 0.0 ? a_size.xy : a_size.zw;
+        v_local = corner.y == 0.0 ? above : below;
+        v_across = corner.y == 0.0 ? (corner.x == 0.0 ? a_to.x : a_to.y)
+                                   : (corner.x == 0.0 ? a_to.z : a_to.w);
+    }
     v_tint = a_tint;
     v_to = a_to;
     v_info = a_info;
@@ -173,7 +181,18 @@ void main() {
     highp float soft = max(fwidth(v_local.x) + fwidth(v_local.y), 0.0001) * 0.5;
     vec4 c;
     float outline = 1.0;
-    if (layer == FILL) {
+    if (v_info.z == PUFF) {
+        // Soft plastic: light from above and left, a little more on top, and a clear gleam.
+        highp vec3 n = vec3(v_local, sqrt(max(0.0, 1.0 - dot(v_local, v_local))));
+        const highp vec3 LIGHT = vec3(-0.36, -0.66, 0.66);
+        const highp vec3 HALF = vec3(-0.198, -0.362, 0.911);
+        highp float lit = dot(n, LIGHT);
+        vec3 base = v_tint.rgb * mix(0.52, 1.08, smoothstep(-0.55, 0.95, lit));
+        base = mix(base * mix(1.0, 0.9, v_across), vec3(1.0), 0.2 * (1.0 - v_across) * n.z);
+        highp float gleam = pow(max(dot(n, HALF), 0.0), 46.0);
+        highp float rim = pow(1.0 - n.z, 3.0) * smoothstep(-0.2, 0.7, lit);
+        c = vec4(mix(base, vec3(1.0), v_info.y * clamp(0.5 * gleam + 0.3 * rim, 0.0, 0.8)), 1.0);
+    } else if (layer == FILL) {
         c = mix(v_tint, v_to, v_across);
         c.rgb *= c.a;
     } else if (layer == GLYPHS) {
@@ -536,6 +555,7 @@ impl Renderer {
                     .replace("FACE", &format!("{FACE:.1}"))
                     .replace("WALL", &format!("{WALL:.1}"))
                     .replace("CORE", &format!("{CORE:.1}"))
+                    .replace("PUFF", &format!("{PUFF:.1}"))
             };
             let plane_program = program(&gl, &kinds(PLANE_VS), &kinds(&fragment))?;
             let wave_program =

@@ -1,5 +1,5 @@
 // Drives the browser preview and checks what reaches the screen. Run build.sh first.
-// Pass a folder to keep the pictures.
+// Pass a folder to keep the pictures, and then 0/3, 1/3 or 2/3 to check only every third scene.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..', 'target', 'web');
 const pictures = process.argv[2];
+const [part, parts] = (process.argv[3] ?? '0/1').split('/').map(Number);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
 /** Presses buttons and moves the clock. A number waits that many seconds. */
@@ -21,6 +22,9 @@ const drive = (page, steps) => page.evaluate(steps => {
       t += step;
     } else if (step === 'Home') cartigan.app.home(t);
     else if (step === 'Closed') cartigan.app.game_closed(t);
+    else if (step === 'Louder') { cartigan.app.rocker(1, t); cartigan.app.rocker(2, t); }
+    else if (step === 'Message') cartigan.app.message(t);
+    else if (step === 'Ayn') cartigan.app.ayn(t);
     else { cartigan.app.button(step, true, t); cartigan.app.button(step, false, t); }
   }
   return { state: cartigan.app.state(), log };
@@ -44,8 +48,8 @@ const look = (page, id) => page.evaluate(id => {
 
 // A opens the folder of all games.
 const scenes = {
-  home: { steps: [1, 'Right', 1], state: /^Home\|/ },
-  dark: { prefs: { theme: 'Dark' }, steps: [1, 'Right', 'Down', 1], state: /^Home\|/, dark: true },
+  home: { steps: [1, 'Down', 1], state: /^Home\|/ },
+  dark: { prefs: { theme: 'Dark' }, steps: [1, 'Down', 'Down', 1], state: /^Home\|/, dark: true },
   black: { prefs: { theme: 'Amoled' }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
   opening: { steps: [1, 'A', 0.12], state: /^Collection\|140\|/ },
   collection: { steps: [1, 'A', 1, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
@@ -59,22 +63,38 @@ const scenes = {
   paused: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
   resumed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
   closed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Home\|/ },
-  passport: { query: 'games=12', steps: [1, 'Up', 'Right', 'Right', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
-  music: { query: 'games=12', steps: [1, 'Up', 'Right', 'Right', 'Right', 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 4/ },
-  account: { query: 'games=12', steps: [1, 'Up', 'Right', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
-  studio: { steps: [1, 'X', 0.5, 'Down', 'A', 1, 'Right', 'Right', 'A', 1], state: /^Home\|/ },
+  passport: { query: 'games=12', steps: [1, 'X', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
+  music: { query: 'games=12', steps: [1, 'X', 'Right', 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 4/ },
+  account: { query: 'games=12', steps: [1, 'X', 'Down', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
+  studio: { steps: [1, 'Y', 0.5, 'Down', 'A', 1, 'Right', 'Right', 'A', 1], state: /^Home\|/ },
   row: { steps: [1, 'A', 1, 'R3', 'Right', 'Right', 1], state: /^Collection\|140\|/ },
   list: { steps: [1, 'A', 1, 'R3', 'R3', 'Down', 1], state: /^Collection\|140\|/ },
   categories: { steps: [1, 'A', 1, 'R3', 'R3', 'R3', 'Right', 'Down', 1], state: /^Collection\|140\|/ },
   physical: { steps: [1, 'A', 1, 'R3', 'R3', 'R3', 'R3', 'Right', 1], state: /^Collection\|140\|/ },
-  quick: { query: 'games=12', steps: [1, 'Up', 'A', 1], state: /^Home\|/ },
-  activity: { steps: [1, 'Up', 'Right', 'Right', 'Right', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
+  quick: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/ },
+  activity: { steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
+  volume: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'A', 1, 'Down', 'Down', 'Left', 1], state: /^Home\|/, log: /SavePrefs/ },
+  volumeBar: { steps: [1, 'Louder', 0.6], state: /^Home\|/, log: /Level .*level: 10/ },
+  notices: { steps: [1, 'X', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'X', 1], state: /^Home\|/, log: /Notice .*sample-2.*open: false/ },
+  banner: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Message', 0.8], state: /^Playing/ },
+  ayn: { steps: [1, 'Ayn', 0.5, 'Right', 'Up', 0.6], state: /^Home\|/, log: /Level .*level: 10/ },
+  aynInGame: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Ayn', 0.5, 'A', 0.6], state: /^Playing/, log: /Level .*level: 0/ },
   apps: { steps: [1, 'Select', 1], state: /^Apps/ },
-  settings: { steps: [1, 'Start', 1], state: /^Settings/ },
-  search: { steps: [1, 'Y', 'A', 1], state: /^Search\|/ },
-  note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'A', 1], state: /^Inspect/ },
+  uninstall: { steps: [1, 'Select', 1, 'Y', 0.5, 'Down', 'Down', 'A', 1], state: /^Apps/, log: /Uninstall/ },
+  tour: { query: 'guide', steps: [1, 'A', 0.5, 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
+  nextFolder: { steps: [1, 'Down', 0.08], state: /^Home\|/ },
+  nextGame: { steps: [1, 'A', 1, 'Right', 0.12, 'Right', 0.08], state: /^Collection\|140\|/ },
+  menu: { steps: [1, 'A', 1, 'X', 1], state: /^Collection/ },
+  bubbles: { steps: [1, 'Up', 'Right', 0.5], state: /^Home\|/ },
+  tiles: { prefs: { face: 'Tiles' }, steps: [1, 'Right', 'Down', 1], state: /^Home\|/ },
+  tilesOpen: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
+  carousel: { prefs: { face: 'Carousel' }, steps: [1, 'Right', 'Right', 1], state: /^Home\|/ },
+  key: { steps: [1, 'X', 'Down', 'Down', 'A', 0.5, 'A', 0.06], state: /^Search\|/ },
+  settings: { steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
+  search: { steps: [1, 'X', 'Down', 'Down', 'A', 'A', 1], state: /^Search\|/ },
+  note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
   shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },
-  saver: { steps: [1, 'Right', 1, 65, 9], state: /^Home/, dark: true, off: true },
+  saver: { steps: [1, 'Down', 1, 65, 9], state: /^Home/, dark: true, off: true },
   empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
 };
 
@@ -115,11 +135,13 @@ const scenes = {
       await page.close();
     };
     // A few at a time, because every page draws in software here.
-    const waiting = Object.entries(scenes);
+    const waiting = Object.entries(scenes).filter((_, index) => index % parts === part);
+    const count = waiting.length;
     await Promise.all([1, 2, 3, 4].map(async () => {
       while (waiting.length) await check(waiting.shift());
     }));
 
+    if (part > 0) return console.log(`${count} scenes look right`);
     // The real page: keyboard, mouse and saved choices, with the clock running.
     const page = await open('');
     const state = () => page.evaluate(() => document.title);
@@ -127,15 +149,15 @@ const scenes = {
     assert.equal(await state(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
-    // Settings in the row of buttons, then the row that changes the theme.
-    await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.06);
+    // Settings among the bubbles, then the row that changes the theme.
+    await page.mouse.click(box.x + box.width * 0.645, box.y + box.height * 0.912);
     await page.waitForTimeout(400);
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.53);
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.668);
     await page.waitForTimeout(400);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cartigan')));
     assert.equal(saved.theme, 'Dark');
     assert.deepEqual(problems, []);
-    console.log(`${Object.keys(scenes).length} scenes and the live page look right`);
+    console.log(`${count} scenes and the live page look right`);
   } finally {
     await browser.close();
     server.close();

@@ -8,10 +8,12 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use cartigan_core::scan::{Document, ScanError, scan};
 use cartigan_core::systems;
 use cartigan_gl::Renderer;
-use cartigan_ui::app::{Any, LibraryState, Status, View};
+use cartigan_ui::app::{Access, Any, LibraryState, Status, System, View};
 use cartigan_ui::art::{Image, Request, Source, printed};
 use cartigan_ui::audio::numbered;
+use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
+use cartigan_ui::notices::Notice;
 use cartigan_ui::pace::Pace;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
@@ -107,6 +109,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.account = files.account();
             if let Some(games) = files.games() {
                 app.set_games(games, now);
+                app.welcome(now);
             }
             let side = || {
                 Mutex::new(Side {
@@ -456,11 +459,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_setApps(
 ) {
     guard((), || {
         let rows = strings(&mut env, &rows).unwrap_or_default();
-        let apps = rows.chunks_exact(3).map(|row| AppEntry {
+        let apps = rows.chunks_exact(4).map(|row| AppEntry {
             package: row[0].clone(),
             label: row[1].clone(),
             media: matches!(row[2].as_str(), "1" | "2"),
             category: row[2].parse().unwrap_or(-1),
+            built_in: row[3] == "1",
         });
         if let Some(core) = CORE.get() {
             lock(&core.app).set_apps(apps.collect(), now);
@@ -532,7 +536,25 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Restore => json!({"do": "restore"}),
             Effect::Rescan => json!({"do": "scan"}),
             Effect::ChooseHomeApp => json!({"do": "home"}),
-            Effect::Volume(step) => json!({"do": "volume", "step": step}),
+            Effect::Level { stream, level } => {
+                json!({"do": "level", "stream": stream, "level": level})
+            }
+            Effect::Allow(access) => {
+                json!({"do": "allow", "ayn": access == Access::Ayn})
+            }
+            Effect::System(system) => {
+                let what = match system {
+                    System::Wifi => "wifi",
+                    System::Bluetooth => "bluetooth",
+                    System::Screenshot => "screenshot",
+                    System::Recents => "recents",
+                    System::Sleep => "sleep",
+                };
+                json!({"do": "system", "what": what})
+            }
+            Effect::AppInfo(package) => json!({"do": "about", "package": package}),
+            Effect::Uninstall(package) => json!({"do": "uninstall", "package": package}),
+            Effect::Notice { key, open } => json!({"do": "notice", "key": key, "open": open}),
             Effect::Music { tune, seek, polite } => {
                 let quiet = tune.is_none();
                 lock(&core.player).set(tune, seek);
@@ -673,6 +695,100 @@ extern "system" fn Java_dev_thor_cartigan_Native_answered(
         let Some(core) = CORE.get() else { return };
         let status = u16::try_from(status).unwrap_or(0);
         lock(&core.app).answered(round as u32, part.max(0) as usize, status, &body, now);
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_levels(
+    mut env: JNIEnv,
+    _: JClass,
+    levels: JByteArray,
+    min: JByteArray,
+    max: JByteArray,
+    output: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let read = |array: &JByteArray| -> [u8; 3] {
+            let bytes = env.convert_byte_array(array).unwrap_or_default();
+            std::array::from_fn(|at| bytes.get(at).copied().unwrap_or(0))
+        };
+        let (levels, min, max) = (read(&levels), read(&min), read(&max));
+        let levels = Levels { now: levels, min, max, output: text(&mut env, &output) };
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_levels(levels, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_rocker(
+    _: JNIEnv,
+    _: JClass,
+    step: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            let mut app = lock(&core.app);
+            // 2 when the button came up again.
+            if step == 2 { app.release_volume() } else { app.rocker(step, now) }
+        }
+    })
+}
+
+/// The AYN button, or with `state` 1 or 0 whether it belongs to Cartigan.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_ayn(
+    _: JNIEnv,
+    _: JClass,
+    state: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let mut app = lock(&core.app);
+        match state {
+            0 | 1 => app.set_ayn(state == 1, now),
+            _ => app.ayn(now),
+        }
+    })
+}
+
+/// Notifications of other apps. They are only ever held in memory.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_notices(
+    mut env: JNIEnv,
+    _: JClass,
+    allowed: jboolean,
+    list: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let list = text(&mut env, &list);
+        let Some(core) = CORE.get() else { return };
+        if list.is_empty() {
+            // Android let Cartigan look, but isn't ready.
+            return lock(&core.app).await_notices(allowed != 0, now);
+        }
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&list).unwrap_or_default();
+        let all = rows
+            .iter()
+            .map(|row| {
+                let word = |name: &str| row[name].as_str().unwrap_or_default().to_owned();
+                Notice {
+                    key: word("key"),
+                    package: word("package"),
+                    app: word("app"),
+                    title: word("title"),
+                    text: word("text"),
+                    when: word("when"),
+                    silent: row["silent"].as_bool().unwrap_or(false),
+                    once: row["once"].as_bool().unwrap_or(false),
+                }
+            })
+            .collect();
+        lock(&core.app).set_notices(allowed != 0, all, now);
     })
 }
 
@@ -956,6 +1072,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
                     count => format!("Found {count} games"),
                 };
                 app.set_games(games, now);
+                app.welcome(now);
                 app.say(
                     if saved { message } else { format!("{message}, but storage is full") },
                     now,

@@ -8,7 +8,6 @@ use crate::theme::{Color, ThemeName};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub enum Wallpaper {
     /// Clear bubbles that rise at different depths.
-    #[default]
     Bubbles,
     /// Rounded tiles with light running over them.
     Tiles,
@@ -21,18 +20,19 @@ pub enum Wallpaper {
     /// Wide soft stripes with a grid of dots.
     Candy,
     /// The waves of R370.
+    #[default]
     Waves,
 }
 
 impl Wallpaper {
     pub const ALL: [Self; 7] = [
+        Self::Waves,
         Self::Bubbles,
         Self::Tiles,
         Self::Hills,
         Self::Ribbons,
         Self::Stars,
         Self::Candy,
-        Self::Waves,
     ];
 
     pub fn label(self) -> &'static str {
@@ -49,7 +49,7 @@ impl Wallpaper {
 }
 
 /// Seconds after which every wallpaper is back where it began.
-pub const LOOP: f64 = 1200.0;
+pub const LOOP: f64 = 3000.0;
 
 /// One frame of a wallpaper.
 #[derive(Debug, Clone, Copy, PartialEq)]

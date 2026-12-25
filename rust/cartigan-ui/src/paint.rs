@@ -24,10 +24,12 @@ pub const ART_CELL: (u32, u32) = (200, 256);
 const ART_COLUMNS: u32 = ART_ATLAS / ART_CELL.0;
 const ART_CELLS: usize = (ART_COLUMNS * (ART_ATLAS / ART_CELL.1)) as usize;
 /// Slots for large pictures: three covers in a folder, a manual page, a game and its back.
-pub const PICTURES: usize = 6;
+pub const PICTURES: usize = 7;
 /// The slot that sprites can show too.
 pub const PAGE_SLOT: usize = 3;
 pub const GAME_SLOT: usize = 4;
+/// For the game next to it while one takes the place of the other.
+pub const OTHER_SLOT: usize = 6;
 /// What is printed on its back.
 pub const REVERSE_SLOT: usize = 5;
 
@@ -92,6 +94,8 @@ pub const FACE: f32 = -1.0;
 pub const WALL: f32 = -2.0;
 /// In place of the corner radius: the inside of a shell, which ends where its picture gets thin.
 pub const CORE: f32 = -3.0;
+/// A smooth surface without a picture. Its corners carry the way they face instead.
+pub const PUFF: f32 = -4.0;
 /// Every round corner is this many flat pieces.
 const BEND: usize = 6;
 /// And a disc this many.
@@ -137,6 +141,20 @@ pub enum Paint {
         uv: [f32; 4],
         radius: f32,
     },
+}
+
+/// A body for [`Painter::puff`].
+#[derive(Debug, Clone, Copy)]
+pub struct Soft {
+    pub depth: f32,
+    pub radius: f32,
+    /// How far the edges roll.
+    pub edge: f32,
+    pub color: Color,
+    /// How much it shines, from 0 to 1.
+    pub gloss: f32,
+    /// Enough corners for a large one.
+    pub fine: bool,
 }
 
 /// Where the eye is, in the units of the planes.
@@ -267,6 +285,8 @@ pub struct Painter {
     /// The glyph atlas started over during this frame, so some text may show wrong.
     spoiled: bool,
     pictures: [Option<Arc<Image>>; PICTURES],
+    /// The slot that the next large game uses for its print.
+    pub game_slot: usize,
     skins: [bool; PAGES.len()],
     objects: usize,
     frame: u64,
@@ -305,6 +325,7 @@ impl Painter {
             cell_art: Vec::new(),
             spoiled: false,
             pictures: Default::default(),
+            game_slot: GAME_SLOT,
             skins: [false; PAGES.len()],
             objects: 0,
             frame: 0,
@@ -819,6 +840,87 @@ impl Painter {
                 [[b.0, b.1, 0.0], [a.0, a.1, 0.0], [b.0, b.1, -depth], [a.0, a.1, -depth]];
             let extra = [light(to.faces), light(from.faces)];
             self.facet(object, at, corners, Facet { picture: rim, uv, kind: WALL, extra }, color);
+        }
+    }
+
+    /// Adds a soft slab, like a pillow: round corners, and edges that roll off to the back. It fills
+    /// `size` from the corner of `at`, and its front lies on that plane.
+    pub fn puff(&mut self, object: &mut Object, at: &Mat4, size: (f32, f32), soft: Soft) {
+        let Soft { depth, radius, edge, color, gloss, fine } = soft;
+        let (w, h) = size;
+        let radius = radius.min(w / 2.0).min(h / 2.0);
+        let edge = edge.min(radius).min(depth / 2.0);
+        let (turns, rolls) = if fine { (9, 6) } else { (5, 3) };
+        // Clockwise around the front: the middle of each round corner, and the way out from it.
+        let mut ring = Vec::with_capacity(4 * (turns + 1));
+        for corner in 0..4 {
+            for step in 0..=turns {
+                let angle = (corner as f32 - 1.0 + step as f32 / turns as f32) * FRAC_PI_2;
+                let x = if corner < 2 { w - radius } else { radius };
+                let y = if corner == 1 || corner == 2 { h - radius } else { radius };
+                let (sin, cos) = angle.sin_cos();
+                // The first corner is at the upper right, where the way out goes from up to right.
+                ring.push(([x, y], [cos, sin]));
+            }
+        }
+        // From the edge of the flat front over the rim to the edge of the flat back.
+        let mut rows = Vec::with_capacity(2 * (rolls + 1));
+        for back in [false, true] {
+            for step in 0..=rolls {
+                let step = if back { rolls - step } else { step };
+                let (sin, cos) = (step as f32 / rolls as f32 * FRAC_PI_2).sin_cos();
+                let (inset, deep) = (edge * (1.0 - sin), edge * (1.0 - cos));
+                let (z, facing) = if back { (deep - depth, -cos) } else { (-deep, cos) };
+                rows.push((radius - inset, z, sin, facing));
+            }
+        }
+        let place = |(middle, out): ([f32; 2], [f32; 2]),
+                     (reach, z, side, facing): (f32, f32, f32, f32)| {
+            let point = [middle[0] + out[0] * reach, middle[1] + out[1] * reach, z];
+            (point, [out[0] * side, out[1] * side, facing])
+        };
+        let turn = 2 * u8::from(object.late);
+        let mut add = |painter: &Self, points: [([f32; 3], [f32; 3]); 4]| {
+            let (corners, middle) = painter.project(object.camera, at, points.map(|(at, _)| at));
+            if away(&corners) {
+                return;
+            }
+            let m = &at.0;
+            let faces = points.map(|(_, [x, y, z])| {
+                let [x, y, z] = [0, 1, 2].map(|row| m[row] * x + m[row + 4] * y + m[row + 8] * z);
+                let long = (x * x + y * y + z * z).sqrt().max(1e-6);
+                [x / long, y / long]
+            });
+            let down = points.map(|([_, y, _], _)| y / h);
+            let quad = Quad {
+                corners,
+                uv: [faces[0][0], faces[0][1], faces[1][0], faces[1][1]],
+                tint: color.0,
+                to: down,
+                info: [LAYER_FILL as f32, gloss, PUFF, object.opacity],
+                size: [faces[2][0], faces[2][1], faces[3][0], faces[3][1]],
+            };
+            object.planes.push((turn, middle, quad));
+        };
+        for pair in rows.windows(2) {
+            for index in 0..ring.len() {
+                let (a, b) = (ring[index], ring[(index + 1) % ring.len()]);
+                add(
+                    self,
+                    [place(b, pair[0]), place(a, pair[0]), place(b, pair[1]), place(a, pair[1])],
+                );
+            }
+        }
+        // The flat sides, in rows between the round corners.
+        for (row, back) in [(rows[0], false), (rows[rows.len() - 1], true)] {
+            for step in 0..ring.len() / 2 - 1 {
+                // Down the right side, and at the same heights down the left one.
+                let last = ring.len() - 1;
+                let [l0, r0, l1, r1] =
+                    [last - step, step, last - step - 1, step + 1].map(|at| place(ring[at], row));
+                let quad = if back { [r0, l0, r1, l1] } else { [l0, r0, l1, r1] };
+                add(self, quad);
+            }
         }
     }
 

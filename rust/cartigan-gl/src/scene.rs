@@ -38,7 +38,8 @@ vec3 sky(float y) { return mix(u_colors[1], u_colors[0], smoothstep(0.0, 1.0, y)
 
 const TAIL: &str = r"
 void main() {
-    vec3 c = paint(v_at, u_view.w);
+    // They stay behind what is in front of them, and most of all on the lower screen.
+    vec3 c = mix(sky(v_at.y), paint(v_at, u_view.w), CALM * (1.0 - 0.3 * u_view.y));
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
     color = vec4(c + noise / 200.0, 1.0);
 }";
@@ -249,5 +250,11 @@ pub fn fragment(wallpaper: Wallpaper) -> String {
         Wallpaper::Stars => STARS,
         Wallpaper::Candy => CANDY,
     };
-    format!("{HEAD}{body}{TAIL}")
+    // How much of the picture there is over the plain sky.
+    let calm = match wallpaper {
+        Wallpaper::Hills => "0.75",
+        Wallpaper::Stars => "0.6",
+        _ => "0.5",
+    };
+    format!("{HEAD}{body}{}", TAIL.replace("CALM", calm))
 }

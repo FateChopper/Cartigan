@@ -23,6 +23,9 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 11. `avatar.rs` and `figures` in `cartigan-gl`: how long a page with 20 faces takes to build and draw on the Thor's own graphics chip.
 12. `passage.rs`: any order of quick page changes that shows a wrong or empty page, or keeps drawing.
 13. `Prefs::note_play` in `diary.rs`: clocks that jump, midnight and very long games.
+14. `AynKeys.java`: any way for the service to swallow a Home press that isn't the AYN button, or to leave the strip open.
+15. `Levels.java` and `App::keep_nudging`: any lost key release that leaves the volume running.
+16. `Notices.java`: any way for the text of a notification to reach a file or a log.
 
 **Known gaps:** Peanuts can't be launched yet and semgrep has not run.
 

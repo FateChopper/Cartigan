@@ -9,6 +9,7 @@ use crate::music::TRACKS;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
 use crate::theme::ThemeName;
+use crate::typing::Letters;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Ritual {
@@ -29,6 +30,30 @@ pub enum Motion {
     /// Turns all the way around.
     Turn,
     Still,
+}
+
+/// What the first page on the lower screen looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Face {
+    /// The systems on the left and their games on the right.
+    #[default]
+    Together,
+    /// Large folders in two rows that go on to the side.
+    Tiles,
+    /// One large folder, with its games below.
+    Carousel,
+}
+
+impl Face {
+    pub const ALL: [Self; 3] = [Self::Together, Self::Tiles, Self::Carousel];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Together => "All in one",
+            Self::Tiles => "HOME menu",
+            Self::Carousel => "Carousel",
+        }
+    }
 }
 
 /// How an open folder shows its games.
@@ -96,6 +121,8 @@ impl Sort {
 
 pub const VOLUMES: u8 = 3;
 /// Loudness of the music to choose from, in percent.
+/// The present [`Prefs::look_version`].
+const LOOK: u8 = 2;
 pub const MUSIC_VOLUMES: [u8; 7] = [0, 15, 35, 50, 65, 80, 100];
 
 /// A game that was started and not taken out yet. Saved, so it survives Android closing Cartigan.
@@ -131,6 +158,10 @@ pub struct Prefs {
     pub theme: ThemeName,
     #[serde(deserialize_with = "lenient")]
     pub wallpaper: Wallpaper,
+    #[serde(deserialize_with = "lenient")]
+    pub face: Face,
+    /// Which version of the look the choices were made for.
+    pub look_version: u8,
     /// The wallpaper moves.
     pub waves: bool,
     /// The frame rate shows on both screens.
@@ -203,12 +234,18 @@ pub struct Prefs {
     pub music_on: bool,
     /// Clicks instead of chimes.
     pub clicks: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub letters: Letters,
+    /// New notifications come up for a moment.
+    pub banners: bool,
     /// Loudness of the music in percent.
     pub music_volume: u8,
     pub music_stars: BTreeSet<usize>,
     pub music_queue: Vec<usize>,
     /// Emulator package by system.
     pub players: BTreeMap<String, String>,
+    /// The tour of both screens was shown.
+    pub guided: bool,
     /// The game in the console.
     pub session: Option<Session>,
 }
@@ -229,9 +266,11 @@ impl Default for Prefs {
         Self {
             theme: ThemeName::default(),
             wallpaper: Wallpaper::default(),
+            look_version: LOOK,
             waves: true,
             show_rate: false,
             columns: 4,
+            face: Face::default(),
             ritual: Ritual::default(),
             volume: 2,
             haptics: true,
@@ -266,10 +305,13 @@ impl Default for Prefs {
             track: None,
             music_on: true,
             clicks: false,
+            letters: Letters::default(),
+            banners: true,
             music_volume: 65,
             music_stars: BTreeSet::new(),
             music_queue: Vec::new(),
             players: BTreeMap::new(),
+            guided: false,
             session: None,
         }
     }
@@ -279,6 +321,12 @@ impl Prefs {
     /// Reads saved preferences. A damaged file gives `None`, so the caller can keep a copy of it.
     pub fn parse(text: &str) -> Option<Self> {
         let mut prefs: Self = serde_json::from_str(text).ok()?;
+        // 0.4 and 0.5 put lively bubbles behind everything. The calm waves take over once.
+        let saved: serde_json::Value = serde_json::from_str(text).ok()?;
+        if saved.get("lookVersion").is_none() {
+            prefs.wallpaper = Wallpaper::default();
+            prefs.look_version = LOOK;
+        }
         prefs.columns = prefs.columns.clamp(3, 6);
         prefs.recent.truncate(30);
         prefs.volume = prefs.volume.min(VOLUMES);

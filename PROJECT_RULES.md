@@ -14,6 +14,9 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 - During a single-screen game the lower screen is a Now Playing panel that dims. DS and 3DS games get both screens.
 - Smoothness comes before detail. The top screen is 1920 × 1080 at 120 Hz. The lower one is 1240 × 1080, sold as 60 Hz and overclocked by Costis. Never cap either screen. Draw at the display's own size, so a 4K TV gets 4K.
 - Music plays while browsing and never during a game. Games make real cartridge, case and disc sounds, and the interface has soft chimes. Both must be warm: Costis called a first draft "too screechy" and liked `trailer-music-2`.
+- The lower screen has three designs that the player can swap. "All in one" is the default: systems on the left, games on the right, bubbles and a large button at the bottom. Costis chose this on 2026-12-25.
+- Keep it calm: one quiet background, one thing that moves at a time. Settings, menus and the tour use both screens. 3D shapes are round and soft.
+- Every build comes with an APK, a picture and a short video.
 - Missing label art comes from the box art or a screenshot. With no art, the title is printed.
 - ES-DE folders come first and are never changed.
 - Cartigan is the Home app and has a full app drawer.
@@ -31,6 +34,7 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 - Publishing a release or changing GitHub Pages needs Costis's yes.
 - Costis wants Steam, SteamGridDB and Discord too, and as many permissions as a console needs. Ask for each one where it is used and say what it is for. Say plainly what needs root, Shizuku or another app.
 - Go online only for a RetroAchievements account that the player entered, and only to retroachievements.org. The account never reaches a log, a backup or Git. (Our choice, not yet confirmed by Costis.)
+- What notifications say is never saved, logged or sent.
 - Take ideas from other frontends, never their code or artwork.
 - The player's character is a 3D one in the spirit of the Wii, as Costis asked. Its shapes are our own, made in `avatar.rs`.
 
@@ -52,3 +56,5 @@ Cartigan in Rust for one person's AYN Thor. Other devices come later. The code i
 - To bring a running emulator back, send the exact same intent without `CLEAR_TASK`. Its launcher intent needs `RESET_TASK_IF_NEEDED`, or the menu opens on top of the game.
 - A card that isn't ready can list as an empty folder. An empty scan never replaces a library.
 - ES-DE writes a second root element before `<gameList>`. A strict XML parser rejects the file.
+- The Thor's AYN button sends Home with scan code 194 from `gpio-keys`. Only an accessibility service sees it.
+- Apps, settings and menus each keep their own scroll place. Sharing one made a list come back empty.

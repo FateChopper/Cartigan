@@ -145,6 +145,7 @@ impl App {
     pub(crate) fn open_diary(&mut self, now: f64) {
         (self.log_line, self.log_top, self.log_week) = (0, 0, 0);
         self.log_since = now;
+        self.log_moved = f64::MIN;
         let spot = if self.played_games().is_empty() { Spot::Back } else { Spot::Log(0) };
         self.open_room(Panel::Activity, spot, now);
         self.animate(now, 0.7);
@@ -159,6 +160,7 @@ impl App {
         }
         self.log_week = next;
         self.log_since = now;
+        self.log_moved = f64::MIN;
         self.sound(Sound::Slide);
         self.animate(now, 0.7);
     }
@@ -176,13 +178,29 @@ impl App {
         true
     }
 
+    /// Seconds of the chosen game on each day of the week that shows, on their way from the game
+    /// before it.
+    fn log_parts(&self, now: f64) -> [f32; 7] {
+        let last = self.status.day - 7 * self.log_week;
+        let id = self.logged_game().map(|game| &self.games[game].id);
+        let t = if self.prefs.reduced_motion { 1.0 } else { (now - self.log_moved) / 0.32 };
+        let t = ease_out(t.clamp(0.0, 1.0) as f32);
+        std::array::from_fn(|index| {
+            let day = self.prefs.diary.get(&(last - 6 + index as i64));
+            let part = day.and_then(|day| day.get(id?)).copied().unwrap_or(0) as f32;
+            mix(self.log_from[index], part, t)
+        })
+    }
+
     pub(crate) fn choose_log(&mut self, line: usize, now: f64) {
+        // The bars stay. Only the share of the game changes, from what shows right now.
+        self.log_from = self.log_parts(now);
+        self.log_moved = now;
         self.spot = Spot::Log(line);
         self.log_line = line;
         self.log_top = self.log_top.clamp((line + 1).saturating_sub(LINES), line);
-        self.log_since = now;
         self.show(now);
-        self.animate(now, 0.7);
+        self.animate(now, 0.45);
     }
 
     /// Leaves for the game itself.
@@ -227,13 +245,11 @@ pub(crate) fn draw(
     p.stroke(card, 15.0 * c, 0.9 * c, t.edge);
     // The week.
     let last = app.status.day - 7 * app.log_week;
-    let own = app.logged_game().map(|game| app.games[game].id.clone());
-    let days: Vec<(i64, u64, u64)> = (last - 6..=last)
-        .map(|day| {
+    let days: Vec<(i64, u64, f32)> = (last - 6..=last)
+        .zip(app.log_parts(now))
+        .map(|(day, part)| {
             let games = app.prefs.diary.get(&day);
-            let all = games.map_or(0, |games| games.values().sum());
-            let part = own.as_ref().and_then(|id| games?.get(id)).copied().unwrap_or(0);
-            (day, all, part)
+            (day, games.map_or(0, |games| games.values().sum()), part)
         })
         .collect();
     let total: u64 = days.iter().map(|day| day.1).sum();
@@ -252,17 +268,18 @@ pub(crate) fn draw(
         let since = (now - app.log_since) as f32 - 0.03 * index as f32;
         let grow = if app.prefs.reduced_motion { 1.0 } else { ease_out(since / 0.45) };
         let middle = x + (24.0 + 370.0 * (index as f32 + 0.5) / 7.0) * c;
-        let bar = |seconds: u64| {
-            let high =
-                (seconds as f32 / most * tall * grow).max(if seconds > 0 { 3.0 * c } else { 0.0 });
+        let bar = |seconds: f32| {
+            let least = seconds.min(1.0) * 3.0 * c;
+            let high = (seconds / most * tall * grow).max(least);
             Rect::new(middle - 13.0 * c, floor - high, 26.0 * c, high)
         };
-        p.fill(bar(all), 5.0 * c, t.accent.mix(t.panel, 0.68));
+        let whole = bar(all as f32);
+        p.fill(whole, 5.0 * c, t.accent.mix(t.panel, 0.68));
         p.fill(bar(part), 5.0 * c, t.accent);
         if let Some(text) = duration(all) {
             // Short, because there is little room: hours only from an hour on.
             let text = if all >= 3600 { format!("{:.1} h", all as f32 / 3600.0) } else { text };
-            let top = bar(all).y - 4.0 * c;
+            let top = whole.y - 4.0 * c;
             p.text(9.0 * c, middle, top, Center, t.muted.alpha(grow), &text);
         }
         let today = day == app.status.day;
@@ -275,6 +292,15 @@ pub(crate) fn draw(
         let line = Rect::new(x, y + 240.0 * c, 418.0 * c, 24.0 * c);
         p.text_fit(13.0 * c, line, Center, t.ink, "Play a game and it shows up here.");
     }
+    // One frame glides to the chosen game.
+    let glides = matches!(desk.spot, Spot::Log(_));
+    let at = app.pointer(app.log_line, now);
+    if glides && !games.is_empty() {
+        let row = (at - app.log_top as f32).clamp(0.0, (LINES - 1) as f32);
+        let line = Rect::new(x + 13.0 * c, y + (203.0 + 38.0 * row) * c, 392.0 * c, 34.0 * c);
+        desk.ring(p, line, 10.0 * c);
+        p.fill(line, 10.0 * c, t.accent);
+    }
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
@@ -286,14 +312,9 @@ pub(crate) fn draw(
             }
             Spot::Log(line) => {
                 let Some((game, seconds)) = games.get(line).copied() else { continue };
-                let chosen = desk.spot == *spot;
-                let round = 10.0 * c;
-                if chosen {
-                    desk.ring(p, *rect, round);
-                }
-                p.fill(*rect, round, if chosen { t.accent } else { t.row });
-                let (ink, soft) =
-                    if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
+                let near = 1.0 - ((line as f32 - at).abs() * 2.0).min(1.0);
+                let near = if glides { near } else { 0.0 };
+                let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
                 let art = Rect::new(rect.x + 4.0 * c, rect.y + 3.0 * c, 28.0 * c, 28.0 * c);
                 let id = app.games[game].id.clone();
                 let cover = app.cover(game, false);

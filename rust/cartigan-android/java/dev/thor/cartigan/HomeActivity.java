@@ -9,11 +9,11 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.hardware.display.DisplayManager;
-import android.media.AudioManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
@@ -41,10 +41,12 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -70,6 +72,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Sounds sounds;
     private Music music;
     private Pad pad;
+    private Levels levels;
     private Presentation second;
     /** Every view on screen, for both arrangements. Written on the main thread. */
     private volatile ScreenView[] views = {};
@@ -94,6 +97,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             settled();
         });
         pad = new Pad(this::settled);
+        levels = new Levels(this, this::settled);
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
@@ -109,6 +113,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override protected void onDestroy() {
         Displays.manager(this).unregisterDisplayListener(this);
         unregisterReceiver(clock);
+        levels.close();
+        Notices.unwatch(this);
+        AynKeys.unwatch(this);
         closeSecond();
         closed = true;
         // Whatever was waiting belongs to the next window, but nothing the player changed gets lost.
@@ -126,6 +133,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     /** Puts the right half of Cartigan on each screen, or both halves on one. */
     private void arrange() {
+        // A finger or button on a view that goes away never comes up again.
+        if (pad != null) pad.release();
         closeSecond();
         Display own = getWindowManager().getDefaultDisplay();
         Display other = yielded ? null : Displays.other(this);
@@ -233,6 +242,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Native.front(homePressed, !started, Native.now());
         started = true;
         homePressed = false;
+        levels.read();
+        Notices.watch(this, this::settled);
+        AynKeys.watch(this);
         settled();
         work.execute(this::readApps);
     }
@@ -259,7 +271,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override public void onBackPressed() {}
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        return pad.key(event) || super.dispatchKeyEvent(event);
+        return levels.key(event) || pad.key(event) || super.dispatchKeyEvent(event);
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
@@ -295,10 +307,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         Map<String, String> labels = new LinkedHashMap<>();
         Map<String, Integer> kinds = new HashMap<>();
+        Set<String> kept = new HashSet<>();
         for (ResolveInfo row : packages.queryIntentActivities(query, 0)) {
             if (row.activityInfo.packageName.equals(getPackageName())) continue;
             labels.putIfAbsent(row.activityInfo.packageName, row.loadLabel(packages).toString());
             kinds.put(row.activityInfo.packageName, row.activityInfo.applicationInfo.category);
+            if ((row.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) kept.add(row.activityInfo.packageName);
         }
         List<Map.Entry<String, String>> sorted = new ArrayList<>(labels.entrySet());
         Collator order = Collator.getInstance();
@@ -308,6 +322,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             rows.add(row.getKey());
             rows.add(row.getValue());
             rows.add(String.valueOf(kinds.get(row.getKey())));
+            rows.add(kept.contains(row.getKey()) ? "1" : "0");
         }
         Native.setApps(rows.toArray(new String[0]), Native.now());
         settled();
@@ -346,8 +361,20 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                     .setType("*/*"), OPEN_BACKUP);
             case "scan" -> scan();
             case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
-            case "volume" -> getSystemService(AudioManager.class)
-                    .adjustStreamVolume(AudioManager.STREAM_MUSIC, effect.getInt("step"), 0);
+            case "level" -> levels.set(effect.getInt("stream"), effect.getInt("level"));
+            case "allow" -> {
+                if (effect.getBoolean("ayn")) open(AynKeys.settings(this), 0);
+                else allow();
+            }
+            case "system" -> system(effect.getString("what"));
+            case "about" -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(effect)), 0);
+            case "uninstall" -> open(new Intent(Intent.ACTION_DELETE, packageUri(effect)), 0);
+            case "notice" -> {
+                if (!Notices.use(this, effect.getString("key"), effect.getBoolean("open"), upperDisplay())) {
+                    Native.say("That notification can't be opened.", Native.now());
+                    settled();
+                }
+            }
             case "music" -> music.play(effect.getBoolean("on"), effect.getBoolean("polite"));
             case "account" -> work.execute(() -> {
                 if (Native.saveAccount()) return;
@@ -365,6 +392,50 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 settled();
             });
             default -> { }
+        }
+    }
+
+    private static Uri packageUri(JSONObject effect) throws JSONException {
+        return Uri.fromParts("package", effect.getString("package"), null);
+    }
+
+    /** What the AYN strip hands to Android. */
+    private void system(String what) {
+        switch (what) {
+            case "wifi" -> open(new Intent(Settings.Panel.ACTION_WIFI), 0);
+            case "bluetooth" -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), 0);
+            default -> AynKeys.perform(what);
+        }
+    }
+
+    /** The AYN button, from its service. Returns false where nothing of Cartigan could show. */
+    boolean ayn() {
+        if (closed || yielded) return false;
+        Native.ayn(Native.AYN_PRESSED, Native.now());
+        settled();
+        return true;
+    }
+
+    void aynAllowed(boolean allowed) {
+        if (closed) return;
+        Native.ayn(allowed ? Native.AYN_ON : Native.AYN_OFF, Native.now());
+        settled();
+    }
+
+    /** Opens Android's page for something that only the player can turn on. */
+    private void allow() {
+        Intent list = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            open(list, 0);
+            return;
+        }
+        // Straight to Cartigan's own switch where Android has such a page.
+        Intent own = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, Notices.name(this).flattenToString());
+        try {
+            startActivity(own);
+        } catch (RuntimeException missing) {
+            open(list, 0);
         }
     }
 
