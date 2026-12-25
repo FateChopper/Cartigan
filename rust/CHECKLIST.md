@@ -34,7 +34,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
 | AYN and Quick | Part | The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key |
 | Keyboard | Part | Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after the player turns it on, on the lower screen while an app on the upper one asks for text. No word suggestions there |
-| Volume rocker | Built | An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
+| Volume rocker | Built | One volume for both screens. An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
 | DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. No room effects yet. Apps that go around Android's mixer are not changed |
@@ -50,7 +50,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |
-| Performance and quality | Part | Draws only when something changes. Picture quality has Smooth, and Best with traced light and 16 samples per pixel, which says so if it is slow. Speed on the Thor is unknown |
+| Performance and quality | Part | Draws only when something changes. One light for everything, without ray tracing, as Costis asked. Speed on the Thor is unknown |
 | Distribution | Part | Signed test build. No release |
 | Final alpha and trailer | Open | |
 | Handheld display rates | Part | Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and a setting shows the frame rate |

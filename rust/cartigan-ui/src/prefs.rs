@@ -186,8 +186,6 @@ pub struct Drain {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
-    /// How much the pictures may ask of the graphics chip.
-    #[serde(deserialize_with = "lenient")]
     /// Games that were never opened are wrapped, and those played a lot show it.
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]

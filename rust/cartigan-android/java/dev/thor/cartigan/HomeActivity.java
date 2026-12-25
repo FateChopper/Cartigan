@@ -141,6 +141,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override protected void onDestroy() {
         Displays.manager(this).unregisterDisplayListener(this);
         unregisterReceiver(clock);
+        Below.forget(this);
         levels.close();
         tones.close();
         widgets.hide();
@@ -296,6 +297,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         levels.read();
         Notices.watch(this, this::settled);
         AynKeys.watch(this);
+        Below.follow(this);
         tones.check();
         settled();
         work.execute(this::readApps);
@@ -425,7 +427,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                         if (Keyboard.state(this) == 0) open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
                         else getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
                     }
-                    case "below" -> Below.install(this, () -> checks.execute(this::device));
+                    case "below" -> Below.install(this, () -> main.post(checkDevice));
                     case "change" -> open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
                             Uri.fromParts("package", getPackageName(), null)), 0);
                     default -> allow();
@@ -824,6 +826,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == Below.HELLO) {
+            Below.answered(this, result == RESULT_OK);
+            checks.execute(this::device);
+            return;
+        }
         if (request == Widgets.BIND || request == Widgets.CONFIGURE) {
             widgets.answered(request, result == RESULT_OK);
             return;

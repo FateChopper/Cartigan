@@ -490,7 +490,7 @@ impl App {
                 &data::LINE_MUSIC,
                 BLUE,
                 "The Thor has a volume of its own for the lower screen. A small helper keeps it the \
-                 same as the upper one. It is part of Cartigan, and Android asks before it installs.",
+                 same as the upper one. It is part of Cartigan. Android asks a few questions first: allow each of them.",
             ),
             Row::SameLight => (
                 &data::LINE_SUN,

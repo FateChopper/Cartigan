@@ -356,6 +356,8 @@ void main() {
 /// comes with a heavy frame, and without this a letter or a cover would be missing until the app
 /// starts again.
 const AGAIN: [u32; 2] = [1, 9];
+/// The same for a skin page, once the page has calmed down.
+const SKIN_AGAIN: u32 = 24;
 
 /// What is still to be sent again, and how many frames ago it was sent first.
 struct Sent {
@@ -427,6 +429,10 @@ pub struct Renderer {
     problem: Option<String>,
     /// For [`AGAIN`].
     sent: Vec<Sent>,
+    /// Skin pages that are still to be sent again, and how many frames ago they came.
+    skins: Vec<(usize, u32)>,
+    /// The last frame showed a character whose mesh is still to be sent again.
+    fresh: bool,
     /// How many samples a texture may take along a steep surface.
     sharp: f32,
     solid_vao: glow::VertexArray,
@@ -755,6 +761,8 @@ impl Renderer {
                 lit,
                 problem,
                 sent: Vec::new(),
+                skins: Vec::new(),
+                fresh: false,
                 sharp: if gl
                     .supported_extensions()
                     .iter()
@@ -1074,6 +1082,7 @@ impl Renderer {
             gl.disable(glow::CULL_FACE);
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            self.fresh = false;
             for figure in painter.figures {
                 let of = Arc::as_ptr(&figure.model);
                 let known = self.shapes.iter().position(|shape| shape.of.as_ptr() == of);
@@ -1090,6 +1099,7 @@ impl Renderer {
                     gl.bind_buffer(glow::ARRAY_BUFFER, Some(shape.points));
                     fill(gl, &figure.model);
                 }
+                self.fresh |= shape.frames <= AGAIN[1];
                 shape.frames = shape.frames.saturating_add(1);
                 let area = figure.area;
                 let bottom = painter.size.1 - area.y - area.h;
@@ -1269,6 +1279,8 @@ impl Renderer {
 
     /// Uploads what is new, and what is due to be sent again.
     fn send(&mut self, uploads: &mut Vec<Upload>) {
+        // Until a character is drawn.
+        self.fresh = false;
         self.sent.retain(|old| !uploads.iter().any(|new| over(&old.upload, new)));
         self.sent.iter_mut().for_each(|sent| sent.frames += 1);
         let due = self.sent.iter().filter(|sent| AGAIN.contains(&sent.frames));
@@ -1278,9 +1290,19 @@ impl Renderer {
             any = true;
         }
         self.sent.retain(|sent| sent.frames < AGAIN[1]);
-        // A skin page takes long to unpack, and only comes with the first frames.
-        let again = uploads.drain(..).filter(|upload| !matches!(upload, Upload::Skin(_)));
-        self.sent.extend(again.map(|upload| Sent { upload, frames: 0 }));
+        // A skin page takes long to unpack, so it comes only once more, and never two in a frame.
+        self.skins.iter_mut().for_each(|(_, frames)| *frames += 1);
+        if self.skins.first().is_some_and(|(_, frames)| *frames >= SKIN_AGAIN) {
+            let (page, _) = self.skins.remove(0);
+            self.upload(&Upload::Skin(page));
+            any = true;
+        }
+        for upload in uploads.drain(..) {
+            match upload {
+                Upload::Skin(page) => self.skins.push((page, 0)),
+                upload => self.sent.push(Sent { upload, frames: 0 }),
+            }
+        }
         if !any {
             return;
         }
@@ -1297,7 +1319,7 @@ impl Renderer {
 
     /// Whether something waits to be sent again, so the next frame shouldn't take long.
     pub fn unsettled(&self) -> bool {
-        !self.sent.is_empty() || self.shapes.iter().any(|shape| shape.frames <= AGAIN[1])
+        !self.sent.is_empty() || !self.skins.is_empty() || self.fresh
     }
 
     /// What went wrong since the last call.

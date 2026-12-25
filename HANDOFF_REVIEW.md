@@ -30,7 +30,7 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 
 18. `pair_prepared` in `app.rs` and `Launcher.peanuts`: any name that pairs two different Switch games, and any version of Peanuts Native that answers differently.
 19. `systems::cores`: names of cores that RetroArch for Android doesn't offer.
-20. `trial.rs` and `Renderer::prepare`: any crash of a graphics driver that keeps coming back, and any harmless restart that takes the light away.
+20. `Renderer::send`: any order in which an older upload lands on top of a newer one, or drawing never rests.
 21. `keeps`, `blurry` and `unsure` in `finds.rs`: any order of answers that loses an old cover or asks for the same scan forever.
 22. `stack_discs`, `join` and `disc_in` in `app.rs`: any order of scans, missing discs, restores and restarts that starts another disc than the one in the console, or loses notes and play time.
 23. `Files::keep_before` and `goBack`: any order of updates, going back and restarts that loses the only copy of something.
@@ -44,7 +44,8 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 28. `Web.java` for `api.steampowered.com`: any way for the key to reach a redirect, a log or a backup.
 29. `makeRoom`, `cover` and `onTopResumedActivityChanged` in `HomeActivity`: any order that leaves the lower screen to an app with no way back.
 30. `Widgets.java`: any order of asking, closing and restarting that loses a widget or keeps a stray one.
+31. `Below.java` and `helper/`: any app but Cartigan that moves the volume through it, and any order of answers that asks the player again and again.
 
-**Known gaps:** whether Android's brightness moves one or both screens of a Thor is unknown. A playlist that is added for a game with history takes its discs away, and their play time and notes stay under the old entries. Peanuts Native was never tried with the real app and semgrep has not run.
+**Known gaps:** the repair of missing letters was never seen on a Thor. A playlist that is added for a game with history takes its discs away, and their play time and notes stay under the old entries. Peanuts Native was never tried with the real app and semgrep has not run.
 
 Commands for every gate are in `rust/README.md`.

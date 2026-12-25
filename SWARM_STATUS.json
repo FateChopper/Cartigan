@@ -14,27 +14,26 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "The keyboard in every app, build 0.13.0"
+      "last_task": "Repairs and lighter drawing, build 0.13.1"
     },
     {
-      "agent_id": "a512cf0312e41ca8e",
+      "agent_id": "ab20c0d5ea8316f0b",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.13.0"
+      "last_task": "Review of build 0.13.1"
     }
   ],
-  "sentinel_session_id": "a512cf0312e41ca8e",
-  "phase": "Build 0.13.0, the keyboard in every app. Next: fan, performance and lights after the device report, Discord's own display of the game",
+  "sentinel_session_id": "ab20c0d5ea8316f0b",
+  "phase": "Build 0.13.1, repairs. Next: a livelier lower screen with better fonts, then JamesDSP, then Discord",
   "open_blockers": [
-    "0.8.0 to 0.13.0 need a try on the Thor: transitions, blank cartridges, speed, Best quality, discs of a game, equalizer, brightness, widgets, apps below a game",
+    "0.13.1 needs a try on the Thor: letters and character on the lower screen, brightness and volume of both screens, the keyboard",
     "Fan, performance and stick lights need the device report from the Thor",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
     "SteamGridDB was never tried with a real key",
     "Steam was never tried with a real account, nor GameNative and GameHub Lite with a real game",
-    "Discord can only show the game with an application that Costis registers there",
     "Reddit posts can't be read from here",
     "semgrep rules are blocked by the network settings"
   ],
@@ -48,10 +47,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "12 findings, all changed",
+    "sentinel": "10 findings, 8 changed, 2 explained",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-25T17:35:00Z",
+  "last_run": "2026-12-25T19:30:00Z",
   "next_scheduled_run": "2026-12-26T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

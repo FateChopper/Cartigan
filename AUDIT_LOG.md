@@ -238,3 +238,16 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: 175 tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: typing in Contacts by touch and with buttons, held Delete, Next, accents, a small letter at the start, moving and hiding it, a field on the lower screen, and turning the AYN button off while typing.
 - Not tried: a Thor, its sticks and triggers on the keyboard, and typing inside a real emulator or browser.
+
+## 2026-12-25, build 0.13.1: repairs, and lighter drawing
+
+- Costis sent a photo from the Thor: words on the lower screen without some of their letters, and no character. Those were the letters and meshes that had first been sent in the frame that opened the page. It never happened here, so the cause is a guess: the driver lost what came with a heavy frame. Now everything is sent again after 1 and after 9 frames, skin pages once more after 24, and what goes wrong in the graphics is logged. With every first upload and mesh thrown away on purpose, the pictures came out the same to the pixel.
+- Ray tracing and global illumination are gone, as Costis asked. Commit da5e5ad holds the last version with them.
+- Brightness: on the real Thor the slider only moved the lower screen. It now moves Android's own brightness, which the upper screen follows, and the lower one takes the same number from Cartigan's window. That needs "Change brightness".
+- Volume: the Thor keeps the lower screen's in a setting that only apps made for Android 5 may change. A helper of 13 KB inside Cartigan does only that, for an app with the same signature. Android asks before it installs, before it first runs, and once says that it is made for an older version.
+- The keyboard fills the whole lower screen, with glossy keys and the text that is being written. That text is only shown.
+- PR 8 of the review thread is merged into the branch, as Costis approved.
+- Sentinel review: 10 findings. 8 changed. Left: the overlay isn't marked as secure, because then no screenshot of the lower screen would work, and Android can't say whether an app stands on the lower screen, so the button that moves the keyboard is the way out there. The worst: a character maker left behind kept the screens drawing.
+- Checked: tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13 with a made-up setting for the lower volume: installing the helper, both volumes after each change, the brightness of both screens, and typing.
+- Not tried: a Thor. Whether the letters stay, and whether both real screens and speakers follow, only Costis can see.

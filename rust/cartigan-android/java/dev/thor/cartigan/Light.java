@@ -162,5 +162,8 @@ final class Light implements DisplayManager.DisplayListener {
 
     @Override public void onDisplayAdded(int id) { place(); }
     @Override public void onDisplayRemoved(int id) { place(); }
-    @Override public void onDisplayChanged(int id) {}
+    @Override public void onDisplayChanged(int id) {
+        // The lower screen may have been off until now.
+        if (dots.isEmpty()) place();
+    }
 }

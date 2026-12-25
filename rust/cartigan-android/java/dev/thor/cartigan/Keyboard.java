@@ -200,7 +200,11 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     private void leave() {
         rest();
         main.removeCallbacks(asking);
-        if (keys != null) keys.release();
+        if (keys != null) {
+            keys.release();
+            // Android may keep the view.
+            keys.text(null, null);
+        }
         clearBelow();
         keys = null;
     }
@@ -307,6 +311,8 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         // Only to be shown while it is written. An app that takes long is left alone after that.
         long from = android.os.SystemClock.uptimeMillis();
         CharSequence before = to.getTextBeforeCursor(120, 0), after = before == null ? null : to.getTextAfterCursor(60, 0);
+        CharSequence chosen = after == null ? null : to.getSelectedText(0);
+        if (chosen != null) before = before + chosen.toString();
         slow = android.os.SystemClock.uptimeMillis() - from > 300;
         if (slow) before = after = null;
         keys.text(before, after);
