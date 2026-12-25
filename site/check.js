@@ -22,7 +22,7 @@ const server = http.createServer((request, response) => {
     page.on('console', line => line.type() === 'error' && problems.push(line.text()));
     page.state = () => page.evaluate(() => { const s = cartigan.state(); return { ...s, app: s.app.split('|') }; });
     page.until = (run, arg, timeout = 15000) => page.waitForFunction(run, arg, { timeout });
-    page.ready = async () => { await page.goto(`http://localhost:${server.address().port}/`); await page.until(() => window.cartigan); };
+    page.ready = async () => { await page.goto(`http://localhost:${server.address().port}/`); await page.until(() => window.cartigan, null, 45000); };
     try { await run(page); if (!page.expected) assert.deepEqual(problems, []); console.log('ok  ', name); }
     catch (error) { failed++; console.log(await page.evaluate(() => window.cartigan && [JSON.stringify(cartigan.state()), cartigan.app.selected(), scrollY]).catch(() => ''));console.log('FAIL', name, '\n    ', String(error.stack).split('\n').slice(0, 9).join('\n     ')); }
     await context.close();
@@ -53,7 +53,7 @@ const server = http.createServer((request, response) => {
       await page.click('#again');
       await page.waitForTimeout(600);
       const at = await page.locator('#lower').boundingBox();
-      await page.mouse.click(at.x + at.width * .14, at.y + at.height * .16);
+      await page.mouse.click(at.x + at.width * .14, at.y + at.height * .3);
       await page.until(() => cartigan.state().app.startsWith('Collection'));
       await page.waitForTimeout(900);
       await page.click('[data-key=A]');
@@ -80,7 +80,7 @@ const server = http.createServer((request, response) => {
       await page.ready();
       const stuck = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => ['sticky', 'fixed'].includes(getComputedStyle(el).position) && !el.closest('dialog')).length);
       assert.equal(stuck, 0);
-      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause']) {
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause', 'you', 'friends', 'more']) {
         await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
       }
@@ -113,7 +113,7 @@ const server = http.createServer((request, response) => {
     }],
     ['lite phone: few videos at once, and nothing moves by itself', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
       await page.ready();
-      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause']) {
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause', 'you', 'friends', 'more']) {
         await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
         const [playing, loaded] = await page.evaluate(() => { const all = [...document.querySelectorAll('[data-clip] video')]; return [all.filter(v => !v.paused).length, all.filter(v => v.src).length]; });
@@ -147,7 +147,7 @@ const server = http.createServer((request, response) => {
       await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : get.call(this, type, ...rest); }; });
       await page.goto(`http://localhost:${server.address().port}/`);
       await page.until(() => /can’t run/.test(document.getElementById('note').textContent));
-      assert.equal(await page.locator('.keys button:disabled').count(), 6);
+      assert.equal(await page.locator('.keys button:disabled').count(), 7);
       page.expected = true;
     }],
   ];

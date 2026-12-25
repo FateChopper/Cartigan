@@ -1,6 +1,7 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js';
-import { makeFolders } from './folders.js?v=2';
-import { makeLand } from './land.js?v=2';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=3';
+import { ICONS } from './app/icons.js';
+import { makeFolders } from './folders.js?v=3';
+import { makeLand } from './land.js?v=3';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -14,12 +15,12 @@ root.classList.add('js');
 
 /* ---- The other folders ---- */
 const FEATURES = [
-  ['Your library, untouched', 'Cartigan reads the ROM and ES-DE folders you already have. It never writes to them.'],
-  ['Favorites', 'The ones you love get a folder of their own.'],
+  ['Your library, untouched', 'Cartigan reads the ROM and ES-DE folders you already have. It never writes to them, and it looks up missing covers.'],
+  ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest.'],
   ['Where you left off', 'An inserted game stays in, even if Android closes Cartigan.'],
   ['Manuals and notes', 'Read a PDF manual or write a note on the lower screen.'],
   ['Two-screen games', 'DS and 3DS games are set up to get both screens.'],
-  ['Buttons or touch', 'Every menu works with the D-pad, the sticks and your finger.'],
+  ['An app below your game', 'Open a chat, a guide or a video on the lower screen while you play.'],
 ];
 $('tiles').innerHTML = FEATURES.map(([name, text], i) =>
   `<li><div class="folder" style="background-image: url(${small}folder-${i}.webp)"></div><h3>${name}</h3><p>${text}</p></li>`).join('');
@@ -36,6 +37,9 @@ const LOOSE = {
   insert: [[2, '37%', '4%', 9, -12], [4, '-2%', '12%', 13, 11], [5, '17%', '80%', 12, -15], [6, '92%', '80%', 11, 14]],
   giants: [[4, '84%', '7%', 14, 14], [1, '76%', '40%', 9, -12], [6, '3%', '55%', 15, 12], [2, '12%', '90%', 9, -9]],
   pause: [[3, '56%', '4%', 9, -12], [2, '88%', '13%', 13, 12], [0, '66%', '82%', 11, -14], [6, '-3%', '78%', 12, 10]],
+  you: [[6, '55%', '5%', 9, -12], [0, '89%', '14%', 12, 11], [3, '78%', '80%', 12, -15], [1, '-3%', '74%', 12, 12]],
+  friends: [[4, '55%', '5%', 9, -12], [2, '89%', '13%', 12, 11], [5, '80%', '80%', 12, -15], [0, '-3%', '76%', 12, 12]],
+  more: [[3, '37%', '4%', 9, -12], [0, '-2%', '13%', 13, 11], [2, '18%', '81%', 12, -15], [5, '91%', '79%', 11, 14]],
   inside: [[3, '2%', '3%', 11, 10], [5, '85%', '2%', 12, -10]],
 };
 const sections = [...document.querySelectorAll('main > section')];
@@ -51,7 +55,8 @@ for (const section of sections) {
 
 /* ---- Everything moves a little as it passes ---- */
 const movers = [...sections, ...document.querySelectorAll('.giant')];
-let waiting = false;
+let waiting = false, scrolled = -1000;
+addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
 function drift() {
   waiting = false;
   if (calm.matches || lite) return;
@@ -73,8 +78,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=3` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=3`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -150,8 +155,8 @@ let land;
 addEventListener('load', () => setTimeout(() => { if (!calm.matches && !lite) land = makeLand(sections, ['play']); }, 600));
 
 /* ---- The live app. Times are in seconds. ---- */
-const TOUR = [[1.2, 'Right'], [1.9, 'Right'], [2.6, 'Down'], [3.3, 'Left'], [4.2, 'A'], [6, 'Right'], [6.6, 'Right'], [7.2, 'Down'],
-  [8.6, 'Y'], [10.4, 'Y'], [12, 'B'], [13.4, 'A'], [19, 'Home'], [23, 'B'], [25, 'B']];
+const TOUR = [[1.2, 'Right'], [1.9, 'Right'], [2.6, 'Down'], [3.3, 'Left'], [4, 'Left'], [4.6, 'Up'], [5.5, 'A'], [7.2, 'Right'],
+  [8.4, 'Y'], [10, 'Y'], [12, 'B'], [13, 'Down'], [14, 'A'], [20, 'Home'], [24, 'B'], [26, 'B']];
 let app, time = 0, last = 0, seen = false, broken = false, mine = false, script = [], tourEnd = 0;
 let look = 'Light', audio, sound = false, said = '';
 try { look = localStorage.getItem('cartigan-look') || look; } catch {}
@@ -194,7 +199,7 @@ function tour() {
   app.reset(prefs(), GAMES, time);
   app.sounds();
   script = calm.matches ? [] : TOUR.flatMap(([at, key]) => key === 'Home' ? [[time + at, key, true]] : [[time + at, key, true], [time + at + .09, key, false]]);
-  tourEnd = time + 28;
+  tourEnd = time + 29;
 }
 
 function take() {
@@ -216,19 +221,38 @@ function pause(on) {
 $('motion').onclick = () => pause(!paused);
 
 const buffers = new Map();
+/** `data` holds pairs of left and right. */
+function stereo(data) {
+  const buffer = audio.createBuffer(2, data.length / 2, sample_rate());
+  for (const side of [0, 1]) {
+    const channel = buffer.getChannelData(side);
+    for (let i = 0; i < channel.length; i++) channel[i] = data[2 * i + side];
+  }
+  return buffer;
+}
 function hear(index, loudness) {
   if (!sound || !audio) return;
   if (!buffers.has(index)) {
     const samples = sound_samples(index);
     if (!samples.length) return;
-    const buffer = audio.createBuffer(1, samples.length, sample_rate());
-    buffer.copyToChannel(samples, 0);
-    buffers.set(index, buffer);
+    buffers.set(index, stereo(samples));
   }
   const source = audio.createBufferSource(), gain = audio.createGain();
   source.buffer = buffers.get(index); gain.gain.value = loudness;
   source.connect(gain).connect(audio.destination); source.start();
 }
+// The app makes its music while it plays, a little ahead, as long as it is in view.
+let ahead = 0;
+setInterval(() => {
+  if (!sound || !app || broken || !seen || paused || document.hidden || audio?.state !== 'running') return;
+  while (ahead < audio.currentTime + .6) {
+    const source = audio.createBufferSource();
+    source.buffer = stereo(app.music(sample_rate() / 5));
+    source.connect(audio.destination);
+    ahead = Math.max(ahead, audio.currentTime + .05);
+    source.start(ahead); ahead += .2;
+  }
+}, 100);
 
 // Sharp up to 4K, and less sharp when the device can't keep up. The app's text needs a few pixels.
 let detail = 1, slow = 0, frames = 0;
@@ -249,7 +273,8 @@ function loop(now) {
     folders.pace(whole);
   }
   land?.draw(passed, whole);
-  if (!app || broken || !seen) return;
+  // On phones the app waits while a finger moves the page, so that the page gets the whole graphics chip.
+  if (!app || broken || !seen || lite && now - scrolled < 150) return;
   if (whole < 250) {
     slow += whole;
     if (++frames === 30) {
@@ -322,7 +347,7 @@ function controls() {
 }
 
 async function load() {
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=3', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
@@ -343,10 +368,18 @@ async function load() {
     pen.drawImage(picture, 0, 0, 512, 512);
     made.cover(`cover:${i}`, 512, 512, new Uint8Array(pen.getImageData(0, 0, 512, 512).data.buffer));
   }));
+  for (const [name, [top, bottom, shape]] of Object.entries(ICONS)) {
+    const sheet = document.createElement('canvas'); sheet.width = sheet.height = 384;
+    const pen = sheet.getContext('2d', { willReadFrequently: true }), fill = pen.createLinearGradient(0, 0, 0, 384);
+    fill.addColorStop(0, top); fill.addColorStop(1, bottom); pen.fillStyle = fill; pen.fillRect(0, 0, 384, 384);
+    pen.translate(192, 192); pen.scale(3.1, 3.1); pen.fillStyle = '#fff'; pen.fill(new Path2D(shape), 'evenodd');
+    made.cover(name, 384, 384, new Uint8Array(pen.getImageData(0, 0, 384, 384).data.buffer));
+  }
   app = made;
   const clock = () => { const now = new Date(); app.status(
     now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-    now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), 86); };
+    now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), 86,
+    Math.floor((now - now.getTimezoneOffset() * 60000) / 86400000)); };
   clock(); setInterval(clock, 20000);
   app.reset(prefs(), GAMES, 0);
   app.frame(0);
@@ -355,7 +388,7 @@ async function load() {
   for (const screen of [upper, lower]) screen.addEventListener('webglcontextlost', () => fail());
   controls();
   live.classList.add('on');
-  note.textContent = matchMedia('(hover: hover)').matches ? 'This is the real app. Click it, or use your arrow keys.' : 'This is the real app. Tap a folder twice to open it.';
+  note.textContent = matchMedia('(hover: hover)').matches ? 'This is the real app. Click it, or use your arrow keys.' : 'This is the real app. Tap a folder to open it.';
   tour();
   // Kept for the tests in check.js.
   window.cartigan = { app, land: () => land?.state, state: () => ({ look, paused, sound, mine, script: script.length, app: app.state(), time }) };

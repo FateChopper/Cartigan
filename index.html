@@ -17,7 +17,7 @@
 <link rel="preload" href="site/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Phones and tablets get still landscapes and small recordings, so that scrolling stays smooth. -->
 <script>if (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/.test(navigator.userAgent)) document.documentElement.classList.add('lite');</script>
-<link rel="stylesheet" href="site/style.css?v=2">
+<link rel="stylesheet" href="site/style.css?v=3">
 </head>
 <body>
 <a class="skip" href="#play">Skip to the live app</a>
@@ -34,7 +34,7 @@
     <canvas id="folders" aria-hidden="true"></canvas>
     <h1><span>Your games,</span> <span>right at home.</span></h1>
     <p>The home screen for your AYN Thor.</p>
-    <p class="actions"><a class="button" href="downloads/Cartigan-0.5.0-Early-Build.apk" download>Download for Android</a><a class="button plain" href="#play">Play with it</a><button class="button plain" id="watch" type="button">Watch the trailer</button></p>
+    <p class="actions"><a class="button" href="downloads/Cartigan-0.11.0-Early-Build.apk" download>Download for Android</a><a class="button plain" href="#play">Play with it</a><button class="button plain" id="watch" type="button">Watch the trailer</button></p>
   </section>
 
   <section class="play" id="play" data-world="sea">
@@ -45,7 +45,8 @@
       <div class="keys left">
         <button type="button" data-key="A"><b>A</b>Open</button>
         <button type="button" data-key="B"><b>B</b>Back</button>
-        <button type="button" data-key="Y"><b>Y</b>Pick up</button>
+        <button type="button" data-key="X"><b>X</b>Menu</button>
+        <button type="button" data-key="Y"><b>Y</b>Details</button>
         <button type="button" data-key="Home"><b>⌂</b>Home</button>
       </div>
       <div class="duo" id="live" role="group" aria-label="Cartigan, running live with sample games">
@@ -64,7 +65,7 @@
   <section class="scene" data-clip="browse" data-world="leaf">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/leaf.webp"><img src="site/worlds/leaf.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Pick below. See it up top.</h2><p>Every system gets its own folder and its own color.</p></div>
+    <div class="words"><h2 class="pill">Pick below. See it up top.</h2><p>Every system gets a 3D folder, with its own color and its games looking out.</p></div>
   </section>
 
   <section class="scene flip" data-clip="insert" data-world="berry">
@@ -96,6 +97,24 @@
     <div class="words"><h2 class="pill">Home pauses your game.</h2><p>Press A and you’re back in. Your playtime, notes and manual wait on the lower screen.</p></div>
   </section>
 
+  <section class="scene flip" data-clip="you" data-world="sun">
+    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/sun.webp"><img src="site/worlds/sun.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
+    <div class="duo tilt"></div>
+    <div class="words"><h2 class="pill">Put yourself in.</h2><p>Make a character, strike a pose, and it greets you on the upper screen.</p></div>
+  </section>
+
+  <section class="scene" data-clip="friends" data-world="berry">
+    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/berry.webp"><img src="site/worlds/berry.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
+    <div class="duo tilt"></div>
+    <div class="words"><h2 class="pill">See who’s playing.</h2><p>Sign in to Steam for your friends, and for a folder with your own Steam library.</p></div>
+  </section>
+
+  <section class="scene flip" data-clip="more" data-world="leaf">
+    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/leaf.webp"><img src="site/worlds/leaf.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
+    <div class="duo tilt"></div>
+    <div class="words"><h2 class="pill">Tune the sound.</h2><p>An equalizer with ten bands, one setting for the speakers and one for headphones.</p></div>
+  </section>
+
   <section class="inside" id="inside" data-world="sea">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/sea.webp"><img src="site/worlds/sea.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <h2 class="big">And in the other folders</h2>
@@ -106,8 +125,8 @@
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/hills.webp"><img src="site/worlds/hills.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <h2 class="logo"><svg aria-hidden="true"><use href="#mark"/></svg>Cartigan</h2>
     <p class="now">Open this page on your Thor or Android phone, tap the button, and allow your browser to install apps when Android asks.</p>
-    <p class="actions"><a class="button" href="downloads/Cartigan-0.5.0-Early-Build.apk" download>Download the app, 9 MB</a><a class="button plain" href="downloads/Cartigan-Trailer-Preview.mp4" download>Download the trailer, 31 MB</a></p>
-    <p class="now small">Cartigan 0.5.0 is an early build for Android 10 or later. It hasn’t been tried on a real Thor or with a real emulator yet. The trailer is a preview. On this page you play with an older version, 0.2.1.</p>
+    <p class="actions"><a class="button" href="downloads/Cartigan-0.11.0-Early-Build.apk" download>Download the app, 10 MB</a><a class="button plain" href="downloads/Cartigan-Trailer-Preview-2.mp4" download>Download the trailer, 25 MB</a></p>
+    <p class="now small">Cartigan 0.11.0 is an early build for Android 10 or later, and the same version runs on this page. It hasn’t been tried on a real Thor, with a real emulator or with a real Steam account yet. The trailer is a preview.</p>
   </section>
 </main>
 
@@ -117,10 +136,10 @@
 </footer>
 
 <dialog id="film" aria-label="Cartigan trailer">
-  <video controls playsinline preload="none" poster="site/img/film.jpg" width="1920" height="1080" aria-label="Preview of the Cartigan trailer, 58 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-Preview.mp4" type="video/mp4"></video>
-  <form method="dialog" class="actions"><a class="button" href="downloads/Cartigan-Trailer-Preview.mp4" download>Download the trailer</a><button class="button plain">Close</button></form>
+  <video controls playsinline preload="none" poster="site/img/film.jpg" width="1920" height="1080" aria-label="Preview of the Cartigan trailer, 66 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-Preview-2.mp4" type="video/mp4"></video>
+  <form method="dialog" class="actions"><a class="button" href="downloads/Cartigan-Trailer-Preview-2.mp4" download>Download the trailer</a><button class="button plain">Close</button></form>
 </dialog>
 <script src="site/app/covers.js"></script>
-<script type="module" src="site/main.js?v=2"></script>
+<script type="module" src="site/main.js?v=3"></script>
 </body>
 </html>
