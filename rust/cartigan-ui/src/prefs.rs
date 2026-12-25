@@ -313,6 +313,10 @@ pub struct Prefs {
     pub used_ayn: bool,
     /// The first scan looked for missing art by itself.
     pub searched: bool,
+    /// Megabytes for videos that were found, or 0 for none.
+    pub clips: u16,
+    /// Pictures come out next to the game on the upper screen.
+    pub prints: bool,
     /// The game in the console.
     pub session: Option<Session>,
 }
@@ -394,6 +398,8 @@ impl Default for Prefs {
             used_keys: false,
             used_ayn: false,
             searched: false,
+            clips: 500,
+            prints: true,
             session: None,
         }
     }

@@ -116,9 +116,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Ask { round, part, url } => {
                 json!({"do": "ask", "round": round, "part": part, "url": url.0})
             }
-            Effect::Fetch { id, url, key, reading, file } => json!({
+            Effect::Fetch { id, url, key, reading, file, room } => json!({
                 "do": "fetch", "id": id, "url": url, "key": key.map_or(String::new(), |key| key.0),
-                "reading": reading.number(), "file": file.unwrap_or_default(),
+                "reading": reading.number(), "file": file.unwrap_or_default(), "room": room,
             }),
             Effect::SaveFinds => json!({"do": "finds"}),
             Effect::SaveKeys => json!({"do": "keys"}),

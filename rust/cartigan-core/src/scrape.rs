@@ -1394,15 +1394,19 @@ mod tests {
              "genre": {"value": "cyberpunk video game|action role-playing game"},
              "developer": {"value": "Tidewater"}},
             {"name": {"value": "Night Ferry"}, "genre": {"value": "fantasy video game"},
-             "year": {"value": "-1"}},
+             "year": {"value": "-1"}, "players": {"value": "4"},
+             "article": {"value": "https://en.wikipedia.org/wiki/Night/Ferry"}},
         ]}});
-        let facts = Names::answers(&answer);
+        let (facts, [articles, crowds]) = Names::answers(&answer);
+        let ferry = Wanted::new("Night Ferry.chd", "");
+        assert_eq!(articles.find(&ferry), Some("Night%2FFerry"));
+        assert_eq!(crowds.find(&ferry), Some("1 to 4 players"));
         let found =
             facts.each_ref().map(|names| names.find(&Wanted::new("Orbital Drift (USA).chd", "")));
         assert_eq!(found, [Some("Role-playing"), Some("Tidewater"), Some("1998")]);
         assert!(facts.iter().all(|names| names.find(&Wanted::new("Night Ferry", "")).is_none()));
         // Whatever it is, it's no list of games.
-        assert!(Names::answers(&serde_json::Value::Null)[0].is_empty());
+        assert!(Names::answers(&serde_json::Value::Null).0[0].is_empty());
     }
 
     /// Takes the real lists from a folder, if there is one, and checks what they give.

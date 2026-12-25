@@ -11,6 +11,7 @@ pub mod ayn;
 mod beside;
 mod cabinet;
 mod companion;
+pub mod details;
 mod diary;
 mod draw;
 mod dsp;
