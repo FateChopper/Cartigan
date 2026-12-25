@@ -27,15 +27,20 @@ use crate::tween::{Tween, ease_out};
 
 const THUMBS: &str = "https://raw.githubusercontent.com/libretro-thumbnails/";
 const LISTS: &str = "https://raw.githubusercontent.com/libretro/libretro-database/master/";
+/// What is really in a folder of that collection, so nothing is asked for that isn't there.
+const FOLDERS: &str = "https://api.github.com/repos/libretro-thumbnails/";
 /// Another public collection, which goes by the number on the disc.
 const DISCS: &str = "https://raw.githubusercontent.com/xlenore/";
 /// Covers of Nintendo's games by their ID, and the list of the IDs of Switch games.
 const CASES: &str = "https://art.gametdb.com/";
 /// The systems with large scans there, and their folders. The other collection has their covers
 /// with 512 pixels at most.
-const SHARP: [(&str, &str); 4] =
-    [("Switch", "switch"), ("3DS", "3ds"), ("NDS", "ds"), ("Wii U", "wiiu")];
-const IDS: &str = "https://www.gametdb.com/switchtdb.txt?LANG=EN";
+const SHARP: [(&str, &str); 5] =
+    [("Switch", "switch"), ("3DS", "3ds"), ("NDS", "ds"), ("Wii U", "wiiu"), ("PS3", "ps3")];
+const IDS: [(&str, &str); 2] = [
+    ("Switch", "https://www.gametdb.com/switchtdb.txt?LANG=EN"),
+    ("PS3", "https://www.gametdb.com/ps3tdb.txt?LANG=EN"),
+];
 const WIKI: &str = "https://query.wikidata.org/sparql?format=json&query=";
 /// Wikidata takes its time for a system, so it gets few questions at once.
 const WIKI_LANES: usize = 2;
@@ -68,6 +73,9 @@ pub struct Find {
     /// The large scans were looked through for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sharp: bool,
+    /// The cover is a picture of the game's screen, because nobody had its box.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub screen: bool,
     /// The title of an arcade game, which its file doesn't have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -94,11 +102,13 @@ pub enum Reading {
     Json,
     /// A picture that the platform wrote to a file.
     File,
+    /// GitHub's list of a folder with pictures.
+    Folder,
 }
 
 #[derive(Debug)]
 pub enum Answer {
-    Names(Names),
+    Names(Box<Names>),
     /// Genre, maker and year.
     Facts(Box<[Names; 3]>),
     Json(Value),
@@ -117,6 +127,7 @@ impl Reading {
             Self::Facts => 3,
             Self::Ids => 4,
             Self::Wiki => 5,
+            Self::Folder => 6,
         }
     }
 
@@ -127,6 +138,7 @@ impl Reading {
             2 => Self::File,
             3 => Self::Facts,
             4 => Self::Ids,
+            6 => Self::Folder,
             _ => Self::Wiki,
         }
     }
@@ -136,9 +148,10 @@ impl Reading {
             return Answer::Failed(status);
         }
         match self {
-            Self::Pictures => Answer::Names(Names::pictures(body)),
+            Self::Pictures => Answer::Names(Box::new(Names::pictures(body))),
             Self::Facts => Answer::Facts(Box::new(Names::facts(body))),
-            Self::Ids => Answer::Names(Names::titles(body)),
+            Self::Ids => Answer::Names(Box::new(Names::titles(body))),
+            Self::Folder => Answer::Names(Box::new(Names::folder(body))),
             Self::Wiki => {
                 let answer = serde_json::from_str(body).unwrap_or(Value::Null);
                 Answer::Facts(Box::new(Names::answers(&answer)))
@@ -151,6 +164,11 @@ impl Reading {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Task {
+    /// The pictures of a library that are there. Its shelf comes next.
+    Stock {
+        system: String,
+        library: usize,
+    },
     /// The games of a system, by its place in the list of libraries.
     Shelf {
         system: String,
@@ -184,7 +202,10 @@ enum Task {
         game: String,
         urls: VecDeque<String>,
     },
-    // For the page of a single game.
+    // For the page of a single game. The pictures that are there come first, then the list.
+    Stocks {
+        library: usize,
+    },
     Shelves {
         library: usize,
     },
@@ -238,6 +259,10 @@ pub struct Scraper {
     refused: bool,
     /// Games that still have no cover and no way to one.
     wanted: BTreeSet<String>,
+    /// The answers to [`Task::Stock`], until the shelf that they belong to is through.
+    stock: BTreeMap<&'static str, Names>,
+    /// Pictures of the screen, for games whose box nobody has.
+    screens: BTreeMap<String, VecDeque<String>>,
     /// Games for which a server didn't answer, so a later search looks again.
     unsure: BTreeSet<String>,
     /// The last search went through all games.
@@ -269,6 +294,8 @@ impl Default for Scraper {
             files: BTreeMap::new(),
             refused: false,
             wanted: BTreeSet::new(),
+            stock: BTreeMap::new(),
+            screens: BTreeMap::new(),
             unsure: BTreeSet::new(),
             done: false,
             total: 0,
@@ -312,11 +339,17 @@ fn file_name(game: &str, number: u32) -> String {
 /// The list of a library's games.
 fn list_link(system: &str, library: usize) -> Option<(String, Reading, Option<String>)> {
     let name = libraries(system).get(library)?;
-    if system == "Switch" {
-        return Some((IDS.into(), Reading::Ids, None));
+    if let Some((_, ids)) = IDS.iter().find(|(own, _)| *own == system) {
+        return Some(((*ids).into(), Reading::Ids, None));
     }
     let link = format!("{LISTS}{}/{}.dat", scrape::list_folder(name), escaped(name));
     Some((link, Reading::Pictures, None))
+}
+
+/// The list of the boxes that a library has.
+fn stock_link(system: &str, library: usize) -> Option<String> {
+    let name = libraries(system).get(library)?.replace(' ', "_");
+    Some(format!("{FOLDERS}{name}/git/trees/master:Named_Boxarts"))
 }
 
 fn picture_link(system: &str, library: usize, kind: &str, file: &str) -> Option<String> {
@@ -324,49 +357,116 @@ fn picture_link(system: &str, library: usize, kind: &str, file: &str) -> Option<
     Some(format!("{THUMBS}{name}/master/{kind}/{file}"))
 }
 
-/// The covers for a game's releases, best first, from the free collections.
-fn cover_links(system: &str, library: usize, releases: &[(&str, &str)]) -> VecDeque<String> {
+/// Whether a library's list has only the IDs of GameTDB in it, and no names of pictures.
+fn by_id(system: &str) -> bool {
+    IDS.iter().any(|(own, _)| *own == system)
+}
+
+/// GameTDB's name for the region of a game, from its ID.
+fn region_of(id: &str) -> &'static str {
+    // `BLUS30443` has it third, where E is Europe. `AXCE` has it last, where E is America.
+    match (id.len(), id.as_bytes()) {
+        (9, [_, _, b'U', ..]) | (4 | 6, [_, _, _, b'E', ..]) => "US",
+        (9, [_, _, b'J', ..]) | (4 | 6, [_, _, _, b'J', ..]) => "JA",
+        (9, [_, _, b'K', ..]) | (4 | 6, [_, _, _, b'K', ..]) => "KO",
+        _ => "EN",
+    }
+}
+
+/// The links for a game that goes by its ID in GameTDB, the large scans first.
+fn case_links(system: &str, game: &Wanted, releases: &[(&str, &str)]) -> VecDeque<String> {
+    let Some((_, shelf)) = SHARP.iter().find(|(name, _)| *name == system) else {
+        return VecDeque::new();
+    };
+    let own = game.serial().filter(|id| id.len() == 9);
+    let ids = own.into_iter().chain(releases.iter().map(|(id, _)| *id));
+    let mut some: Vec<&str> = Vec::new();
+    for id in ids {
+        if some.len() < TRIES && !some.contains(&id) {
+            some.push(id);
+        }
+    }
+    // Older discs have no large scan, and downloads only a small one.
+    let sizes: &[&str] =
+        if system == "PS3" { &["coverHQ", "coverM", "cover"] } else { &["coverHQ", "coverM"] };
+    let mut links = VecDeque::new();
+    for size in sizes {
+        for id in &some {
+            let all = ["US", "EN", "JA"];
+            let regions = if id.len() == 9 { vec![region_of(id)] } else { all.to_vec() };
+            links.extend(regions.iter().map(|to| format!("{CASES}{shelf}/{size}/{to}/{id}.jpg")));
+        }
+    }
+    links
+}
+
+/// The covers for a game, best first, from the free collections. `stock` are the pictures that are
+/// there. Without it, every release in the list is worth a try.
+fn cover_links(
+    system: &str,
+    library: usize,
+    game: &mut Wanted,
+    list: &Names,
+    stock: Option<&Names>,
+) -> VecDeque<String> {
+    let releases = list.all(game);
+    if by_id(system) {
+        return case_links(system, game, &releases);
+    }
     let discs = match system {
         "PS1" => Some("psx-covers"),
         "PS2" => Some("ps2-covers"),
         _ => None,
     };
-    // The large scans come first. Where one is missing, the smaller pictures step in.
-    let mut links = VecDeque::new();
-    let regions = ["US", "EN", "JA"];
-    if system == "Switch" {
-        for size in ["coverHQ", "coverM"] {
-            for (id, _) in releases.iter().take(TRIES) {
-                links.extend(regions.map(|to| format!("{CASES}switch/{size}/{to}/{id}.jpg")));
-            }
-        }
-        return links;
-    }
     let shelf = SHARP.iter().find(|(name, _)| *name == system).map(|(_, shelf)| *shelf);
-    for (file, serial) in releases.iter().take(TRIES) {
+    let case = |serial: &str, size: &str| {
         // Cards have a number such as `CTR-P-AXCJ`, and only its end counts here.
         let id = serial.rsplit('-').next().unwrap_or_default();
-        let shelf = shelf
-            .filter(|_| matches!(id.len(), 4 | 6) && id.bytes().all(|b| b.is_ascii_alphanumeric()));
-        let region = match id.as_bytes().get(3) {
-            Some(b'E') => "US",
-            Some(b'J') => "JA",
-            Some(b'K') => "KO",
-            _ => "EN",
-        };
-        links.extend(shelf.map(|shelf| format!("{CASES}{shelf}/coverHQ/{region}/{id}.jpg")));
-        links.extend(picture_link(system, library, "Named_Boxarts", file));
-        if let (Some(discs), Some(number)) = (discs, scrape::disc_number(serial)) {
-            let link = format!("{DISCS}{discs}/main/covers/default/{number}.jpg");
-            if !links.contains(&link) {
-                links.push_back(link);
-            }
-        }
-        if system == "Wii U" {
-            links.extend(shelf.map(|shelf| format!("{CASES}{shelf}/coverM/{region}/{id}.jpg")));
+        let fits = matches!(id.len(), 4 | 6) && id.bytes().all(|b| b.is_ascii_alphanumeric());
+        let shelf = shelf.filter(|_| fits)?;
+        Some(format!("{CASES}{shelf}/{size}/{}/{id}.jpg", region_of(id)))
+    };
+    // The large scans come first. Where one is missing, the smaller pictures step in.
+    let mut links = VecDeque::new();
+    for (file, serial) in releases.iter().take(TRIES) {
+        links.extend(case(serial, "coverHQ"));
+        if stock.is_none_or(|stock| stock.has_value(file)) {
+            links.extend(picture_link(system, library, "Named_Boxarts", file));
         }
     }
+    if let Some(stock) = stock {
+        // Some pictures belong to a release that the list doesn't have, or writes in another way.
+        list.settle(game);
+        for (file, _) in stock.all(game).into_iter().take(TRIES) {
+            links.extend(picture_link(system, library, "Named_Boxarts", file));
+        }
+    }
+    for (_, serial) in releases.iter().take(TRIES) {
+        if let (Some(discs), Some(number)) = (discs, scrape::disc_number(serial)) {
+            links.push_back(format!("{DISCS}{discs}/main/covers/default/{number}.jpg"));
+        }
+        links.extend(case(serial, "coverM"));
+    }
+    let mut seen = BTreeSet::new();
+    links.retain(|link| seen.insert(link.clone()));
     links
+}
+
+/// Pictures of the screen, the title first, for the two best releases.
+fn screen_links(system: &str, library: usize, releases: &[(&str, &str)]) -> VecDeque<String> {
+    if by_id(system) {
+        return VecDeque::new();
+    }
+    let links = ["Named_Titles", "Named_Snaps"].into_iter().flat_map(|kind| {
+        let files = releases.iter().take(2);
+        files.filter_map(move |(file, _)| picture_link(system, library, kind, file))
+    });
+    links.collect()
+}
+
+/// Whether a link leads to a picture of the screen.
+fn is_screen(url: &str) -> bool {
+    url.contains("/Named_Titles/") || url.contains("/Named_Snaps/")
 }
 
 /// The file that holds a sample for a page. Every page has its own number.
@@ -488,6 +588,14 @@ impl App {
                 .is_some_and(|find| find.cover.is_some() && !find.chosen && !find.sharp)
     }
 
+    /// Its cover is only a picture of the screen, so every search looks for the box again.
+    fn makes_do(&self, index: usize) -> bool {
+        let game = &self.games[index];
+        let find = self.finds.get(&game.id);
+        game.adjacent.is_none()
+            && find.is_some_and(|find| find.cover.is_some() && find.screen && !find.chosen)
+    }
+
     /// Games whose cover may be there in a sharper print.
     pub(crate) fn dull(&self) -> usize {
         (0..self.games.len()).filter(|index| self.blurry(*index)).count()
@@ -557,7 +665,7 @@ impl App {
             let bare = !self.has_cover(index);
             let vague = [0, 1, 2].map(|field| self.lacks(index, Some(field)));
             let game = &self.games[index];
-            let bare = bare || self.blurry(index);
+            let bare = bare || self.blurry(index) || self.makes_do(index);
             if bare {
                 self.scraper.wanted.insert(game.id.clone());
             }
@@ -637,6 +745,8 @@ impl App {
     fn stop_search(&mut self, problem: Option<&'static str>, now: f64) {
         self.scraper.running = false;
         self.scraper.tasks.clear();
+        self.scraper.stock.clear();
+        self.scraper.screens.clear();
         self.scraper.flying.clear();
         self.scraper.problem = problem.or(self.scraper.problem);
         self.effects.push(Effect::SaveFinds);
@@ -653,7 +763,12 @@ impl App {
         }
         if library < libraries(system).len() {
             // Covers before facts, because they are what the player sees.
-            self.scraper.tasks.push_front(Task::Shelf { system: system.to_owned(), library });
+            let system = system.to_owned();
+            self.scraper.tasks.push_front(if by_id(&system) {
+                Task::Shelf { system, library }
+            } else {
+                Task::Stock { system, library }
+            });
             return;
         }
         let rest: Vec<String> = self
@@ -663,11 +778,28 @@ impl App {
             .map(|game| game.id.clone())
             .collect();
         for game in rest {
-            if !self.keeps(&game) && self.grids_work() {
-                self.search_grids(game);
-            } else {
-                self.scraper.wanted.remove(&game);
-            }
+            self.nobody_has(game);
+        }
+    }
+
+    /// The free collections have no box for a game. SteamGridDB is next, and then its screen.
+    fn nobody_has(&mut self, game: String) {
+        let keeps = self.keeps(&game);
+        let screen = self.finds.get(&game).is_some_and(|find| find.screen);
+        if (!keeps || screen) && self.grids_work() {
+            self.scraper.wanted.insert(game.clone());
+            self.search_grids(game);
+        } else {
+            self.show_screen(game);
+        }
+    }
+
+    /// The last resort for a game without any cover: a picture of its screen, if there is one.
+    fn show_screen(&mut self, game: String) {
+        self.scraper.wanted.remove(&game);
+        let urls = self.scraper.screens.remove(&game).unwrap_or_default();
+        if !urls.is_empty() && !self.keeps(&game) {
+            self.scraper.tasks.push_front(Task::Cover { game, urls });
         }
     }
 
@@ -785,6 +917,13 @@ impl App {
         let search = |title: String| format!("{GRIDS}search/autocomplete/{}", escaped(&title));
         let covers = |id: &String| format!("{GRIDS}grids/{id}{UPRIGHT}");
         Some(match task {
+            Task::Stock { system, library } => {
+                (stock_link(system, *library)?, Reading::Folder, None)
+            }
+            Task::Stocks { library } => {
+                let index = self.picked_game()?;
+                (stock_link(&self.games[index].system, *library)?, Reading::Folder, None)
+            }
             Task::Shelf { system, library } => list_link(system, *library)?,
             Task::Wiki { system } => {
                 let question = scrape::question(scrape::platform(system)?);
@@ -865,7 +1004,9 @@ impl App {
         };
         let on_grids = of_grids(task);
         // The slowest of the sources, and the search does well without it.
-        let extra = matches!(task, Task::Wiki { .. });
+        let extra = matches!(task, Task::Wiki { .. })
+            // GitHub counts these lists, and the search also works without them.
+            || matches!(task, Task::Stock { .. } | Task::Stocks { .. }) && status != 0;
         let problem = match status {
             _ if extra => None,
             0 => {
@@ -892,11 +1033,25 @@ impl App {
             return self.stop_search(problem, now);
         }
         match task {
-            // A system without a list there, or a list that got lost.
+            Task::Stock { system, library } => {
+                let (system, library) = (system.clone(), *library);
+                self.scraper.tasks.push_front(Task::Shelf { system, library });
+            }
+            Task::Stocks { library } => {
+                self.scraper.tasks.push_front(Task::Shelves { library: *library });
+            }
+            Task::Shelves { library } => self.offer_boxes(*library, &Names::default()),
+            // A system without a list there, or a list that got lost. The names of the pictures
+            // are often enough.
+            Task::Shelf { system, library } if self.has_stock(system, *library) => {
+                if status != 404 {
+                    self.doubt(system);
+                }
+                self.fill_shelf(system, *library, &Names::default());
+            }
             Task::Shelf { system, library } => {
                 if status != 404 {
-                    let games = self.games.iter().filter(|game| game.system == *system);
-                    self.scraper.unsure.extend(games.map(|game| game.id.clone()));
+                    self.doubt(system);
                 }
                 self.next_shelf(system, library + 1);
             }
@@ -908,24 +1063,27 @@ impl App {
             Task::Cover { game, urls } => {
                 let mut urls = urls.clone();
                 // Those from SteamGridDB come last, so a game is never searched there twice.
-                let public = urls.pop_front().is_some_and(|url| grid_url(&url.into()).is_none());
+                let last = urls.pop_front().unwrap_or_default();
+                let public = grid_url(&last.as_str().into()).is_none();
                 let game = game.clone();
                 if status != 404 {
                     self.scraper.unsure.insert(game.clone());
                 }
                 if !urls.is_empty() {
                     self.scraper.tasks.push_front(Task::Cover { game, urls });
-                } else if !self.keeps(&game) && public && self.grids_work() {
-                    self.search_grids(game);
+                } else if is_screen(&last) {
+                    self.keeps(&game);
+                } else if public {
+                    self.nobody_has(game);
+                } else {
+                    self.show_screen(game);
                 }
             }
-            Task::Search { game } | Task::Grids { game, .. } => {
-                self.scraper.wanted.remove(game);
-            }
+            Task::Search { game } | Task::Grids { game, .. } => self.show_screen(game.clone()),
             // The small print of the same cover.
             Task::Sample { from, url, .. } if url.contains("/coverHQ/") => {
                 let system = self.picked_game().map(|index| self.games[index].system.as_str());
-                if matches!(system, Some("Switch" | "Wii U")) {
+                if system.is_some() {
                     let url = url.replace("/coverHQ/", "/coverM/");
                     self.scraper.tasks.push_front(Task::Sample { from, small: url.clone(), url });
                 }
@@ -940,31 +1098,24 @@ impl App {
 
     fn take_answer(&mut self, id: u32, task: Task, answer: Answer, now: f64) {
         match (task, answer) {
+            (Task::Stock { system, library }, Answer::Names(names)) => {
+                // An answer that nobody can read is as good as none.
+                if let Some(name) = libraries(&system).get(library).filter(|_| !names.is_empty()) {
+                    self.scraper.stock.insert(name, *names);
+                }
+                self.scraper.tasks.push_front(Task::Shelf { system, library });
+            }
+            (Task::Stocks { library }, Answer::Names(names)) => {
+                let index = self.picked_game();
+                let system = index.map_or("", |index| self.games[index].system.as_str());
+                if let Some(name) = libraries(system).get(library).filter(|_| !names.is_empty()) {
+                    self.scraper.stock.insert(name, *names);
+                }
+                self.scraper.tasks.push_front(Task::Shelves { library });
+            }
             (Task::Shelf { system, library }, Answer::Names(names)) => {
                 self.learn_titles(&system, &names);
-                let mut covers = VecDeque::new();
-                for (index, game) in self.games.iter().enumerate() {
-                    if game.system != system || !self.scraper.wanted.contains(&game.id) {
-                        continue;
-                    }
-                    let releases = names.all(&Wanted::new(&game.path, &self.names[index]));
-                    let mut urls = cover_links(&system, library, &releases);
-                    if self.finds.get(&game.id).is_some_and(|find| find.cover.is_some()) {
-                        // It has the small print already.
-                        urls.retain(|url| url.contains("/coverHQ/"));
-                    }
-                    if !urls.is_empty() {
-                        covers.push_back(Task::Cover { game: game.id.clone(), urls });
-                    }
-                }
-                for cover in &covers {
-                    if let Task::Cover { game, .. } = cover {
-                        self.scraper.wanted.remove(game);
-                    }
-                }
-                self.next_shelf(&system, library + 1);
-                covers.append(&mut self.scraper.tasks);
-                self.scraper.tasks = covers;
+                self.fill_shelf(&system, library, &names);
             }
             (Task::Facts { system, .. } | Task::Wiki { system }, Answer::Facts(lists)) => {
                 self.scraper.lists.1 += 1;
@@ -1013,20 +1164,31 @@ impl App {
             (Task::Search { game }, Answer::Json(found)) => {
                 self.scraper.wanted.remove(&game);
                 let title = self.title_of(&game).unwrap_or_default();
-                if let Some(id) = best_match(&found, &title) {
-                    self.scraper.tasks.push_front(Task::Grids { game, id: format!("game/{id}") });
+                match best_match(&found, &title) {
+                    Some(id) => {
+                        let id = format!("game/{id}");
+                        self.scraper.tasks.push_front(Task::Grids { game, id });
+                    }
+                    None => self.show_screen(game),
                 }
             }
             (Task::Grids { game, .. }, Answer::Json(found)) => {
                 let first = found["data"]
                     .as_array()
                     .and_then(|all| all.iter().find_map(|one| grid_url(&one["url"])));
-                if let Some(url) = first {
-                    self.scraper.tasks.push_front(Task::Cover { game, urls: [url].into() });
+                match first {
+                    Some(url) => {
+                        self.scraper.tasks.push_front(Task::Cover { game, urls: [url].into() });
+                    }
+                    None => self.show_screen(game),
                 }
             }
-            (Task::Cover { game, .. }, Answer::Saved) => {
+            (Task::Cover { game, urls }, Answer::Saved) => {
                 self.keep_cover(&game, id, false);
+                let screen = urls.front().is_some_and(|url| is_screen(url));
+                self.scraper.screens.remove(&game);
+                self.scraper.wanted.remove(&game);
+                self.finds.entry(game.clone()).or_default().screen = screen;
                 self.scraper.covers += 1;
                 self.scraper.latest.push((game, now));
                 if self.scraper.latest.len() > 7 {
@@ -1037,24 +1199,7 @@ impl App {
                 }
             }
             (Task::Shelves { library }, Answer::Names(names)) => {
-                let Some(index) = self.picked_game() else { return };
-                let game = &self.games[index];
-                let system = game.system.clone();
-                let files = names.all(&Wanted::new(&game.path, &self.names[index]));
-                // A small print is only asked for when the large scan isn't there.
-                let links = cover_links(&system, library, &files);
-                for url in links.into_iter().filter(|url| !url.contains("/coverM/")) {
-                    self.offer("Box", url.clone(), url);
-                }
-                for (kind, from) in
-                    [("Named_Titles", "Title screen"), ("Named_Snaps", "In the game")]
-                {
-                    let best = files.first().filter(|_| system != "Switch");
-                    let url = best.and_then(|(file, _)| picture_link(&system, library, kind, file));
-                    if let Some(url) = url {
-                        self.offer(from, url.clone(), url);
-                    }
-                }
+                self.offer_boxes(library, &names);
             }
             (Task::Lookup, Answer::Json(found)) => {
                 let title = self.title_of(&self.scraper.picker.game).unwrap_or_default();
@@ -1092,12 +1237,58 @@ impl App {
         }
     }
 
+    /// A list of this system didn't arrive, so a later search looks again.
+    fn doubt(&mut self, system: &str) {
+        let games = self.games.iter().filter(|game| game.system == system);
+        self.scraper.unsure.extend(games.map(|game| game.id.clone()));
+    }
+
+    fn has_stock(&self, system: &str, library: usize) -> bool {
+        libraries(system).get(library).is_some_and(|name| self.scraper.stock.contains_key(name))
+    }
+
+    /// Looks up the games of a system in one library, and asks for the pictures that it has.
+    fn fill_shelf(&mut self, system: &str, library: usize, names: &Names) {
+        let stock = libraries(system).get(library).and_then(|name| self.scraper.stock.remove(name));
+        let mut covers = VecDeque::new();
+        for (index, game) in self.games.iter().enumerate() {
+            if game.system != system || !self.scraper.wanted.contains(&game.id) {
+                continue;
+            }
+            let mut wanted = Wanted::new(&game.path, &self.names[index]);
+            let mut urls = cover_links(system, library, &mut wanted, names, stock.as_ref());
+            let old = self.finds.get(&game.id).filter(|find| find.cover.is_some());
+            if old.is_some_and(|find| !find.screen) {
+                // It has the small print already.
+                urls.retain(|url| url.contains("/coverHQ/"));
+            }
+            if old.is_none() && !self.scraper.screens.contains_key(&game.id) {
+                let screens = screen_links(system, library, &names.all(&wanted));
+                if !screens.is_empty() {
+                    self.scraper.screens.insert(game.id.clone(), screens);
+                }
+            }
+            if !urls.is_empty() {
+                covers.push_back(Task::Cover { game: game.id.clone(), urls });
+            }
+        }
+        for cover in &covers {
+            if let Task::Cover { game, .. } = cover {
+                self.scraper.wanted.remove(game);
+            }
+        }
+        self.next_shelf(system, library + 1);
+        covers.append(&mut self.scraper.tasks);
+        self.scraper.tasks = covers;
+    }
+
     /// `number` is the one in the name of the file.
     fn keep_cover(&mut self, game: &str, number: u32, chosen: bool) {
         let find = self.finds.entry(game.to_owned()).or_default();
         let file = file_name(game, number);
         let old = find.cover.replace(file.clone()).filter(|old| *old != file);
         find.chosen = chosen;
+        find.screen = false;
         find.sharp = !self.scraper.unsure.contains(game);
         self.effects.extend(old.map(|old| Effect::DropArt(vec![old])));
         self.art.forget(game);
@@ -1130,10 +1321,35 @@ impl App {
             });
         }
         for library in 0..libraries(&game.system).len() {
-            self.scraper.tasks.push_back(Task::Shelves { library });
+            self.scraper.tasks.push_back(if by_id(&game.system) {
+                Task::Shelves { library }
+            } else {
+                Task::Stocks { library }
+            });
         }
         self.open_room(Panel::Picker, Spot::Back, now);
         self.pump(now);
+    }
+
+    /// Offers what a library has for the open page.
+    fn offer_boxes(&mut self, library: usize, names: &Names) {
+        let Some(index) = self.picked_game() else { return };
+        let game = &self.games[index];
+        let system = game.system.clone();
+        let stock =
+            libraries(&system).get(library).and_then(|name| self.scraper.stock.remove(name));
+        let mut wanted = Wanted::new(&game.path, &self.names[index]);
+        let links = cover_links(&system, library, &mut wanted, names, stock.as_ref());
+        // A small print is only asked for when the large scan isn't there.
+        let small = |url: &String| url.contains("/coverM/") || url.contains("/ps3/cover/");
+        for url in links.into_iter().filter(|url| !small(url)) {
+            self.offer("Box", url.clone(), url);
+        }
+        let releases = names.all(&wanted);
+        for url in screen_links(&system, library, &releases[..releases.len().min(1)]) {
+            let from = if url.contains("/Named_Titles/") { "Title screen" } else { "In the game" };
+            self.offer(from, url.clone(), url);
+        }
     }
 
     /// Forgets the page and the samples that were made for it.
@@ -1148,6 +1364,7 @@ impl App {
             self.effects.push(Effect::DropArt(offers.iter().map(name).collect()));
         }
         self.scraper.picker = Picker::default();
+        self.scraper.stock.clear();
         if !self.scraper.running {
             self.scraper.tasks.clear();
             self.scraper.flying.clear();

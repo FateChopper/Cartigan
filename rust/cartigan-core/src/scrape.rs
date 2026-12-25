@@ -3,14 +3,19 @@
 //! Nothing here goes online. The caller fetches a list, and this matches the library against it on
 //! the device, so no list of the player's games leaves it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde::Deserialize;
 
 use crate::titles;
 
 /// Entries kept from one list. The longest real one has about half of this.
 const LIMIT: usize = 60_000;
 
-/// What the libretro project calls a system. Two if it keeps the color models apart.
+/// What the libretro project calls a system. More than one if it keeps models or media apart.
 pub fn libraries(system: &str) -> &'static [&'static str] {
     match system {
         "3DS" => &["Nintendo - Nintendo 3DS"],
@@ -24,8 +29,10 @@ pub fn libraries(system: &str) -> &'static [&'static str] {
         "PS3" => &["Sony - PlayStation 3"],
         "PSP" => &["Sony - PlayStation Portable"],
         "Dreamcast" => &["Sega - Dreamcast"],
-        "NAOMI" => &["Sega - Naomi"],
-        "NES" => &["Nintendo - Nintendo Entertainment System"],
+        "NAOMI" => &["Sega - Naomi", "Atomiswave", "MAME"],
+        "NES" => {
+            &["Nintendo - Nintendo Entertainment System", "Nintendo - Family Computer Disk System"]
+        }
         "SNES" => &["Nintendo - Super Nintendo Entertainment System"],
         "N64" => &["Nintendo - Nintendo 64"],
         "GB" => &["Nintendo - Game Boy"],
@@ -55,7 +62,7 @@ pub fn libraries(system: &str) -> &'static [&'static str] {
         "Atari Jaguar" => &["Atari - Jaguar"],
         "Atari ST" => &["Atari - ST"],
         "Atari 800" => &["Atari - 8-bit Family"],
-        "Amiga" => &["Commodore - Amiga"],
+        "Amiga" => &["Commodore - Amiga", "Commodore - CD32", "Commodore - CDTV"],
         "C64" => &["Commodore - 64"],
         "MSX" => &["Microsoft - MSX", "Microsoft - MSX2"],
         "ZX Spectrum" => &["Sinclair - ZX Spectrum", "Sinclair - ZX Spectrum +3"],
@@ -70,6 +77,7 @@ pub fn libraries(system: &str) -> &'static [&'static str] {
         "ScummVM" => &["ScummVM"],
         "Doom" => &["DOOM"],
         "Sharp X68000" => &["Sharp - X68000"],
+        "PC-88" => &["NEC - PC-8001 - PC-8801"],
         _ => &[],
     }
 }
@@ -81,6 +89,7 @@ pub fn list_folder(library: &str) -> &'static str {
         "FBNeo - Arcade Games" => "metadat/fbneo-split",
         "Sharp - X68000" => "metadat/tosec",
         "Nintendo - Wii U"
+        | "Atomiswave"
         | "DOS"
         | "ScummVM"
         | "DOOM"
@@ -100,7 +109,9 @@ pub fn list_folder(library: &str) -> &'static str {
         | "NEC - PC Engine CD - TurboGrafx-CD"
         | "NEC - PC-FX"
         | "The 3DO Company - 3DO"
-        | "Philips - CD-i" => "metadat/redump",
+        | "Philips - CD-i"
+        | "Commodore - CD32"
+        | "Commodore - CDTV" => "metadat/redump",
         _ => "metadat/no-intro",
     }
 }
@@ -127,6 +138,7 @@ pub fn facts_of(library: &str) -> Facts {
         "MAME"
         | "FBNeo - Arcade Games"
         | "Sharp - X68000"
+        | "Atomiswave"
         | "Nintendo - Wii U"
         | "DOS"
         | "ScummVM"
@@ -146,6 +158,9 @@ pub fn facts_of(library: &str) -> Facts {
         | "Atari - ST"
         | "Atari - 8-bit Family"
         | "Commodore - Amiga"
+        | "Commodore - CD32"
+        | "Commodore - CDTV"
+        | "NEC - PC-8001 - PC-8801"
         | "Commodore - 64"
         | "Nintendo - Switch"
         | "Amstrad - CPC"
@@ -161,6 +176,8 @@ struct Item {
     value: String,
     /// The number on the disc, or nothing.
     serial: String,
+    /// The title in the form of [`title_key`].
+    key: String,
     /// The title as it's written, for arcade games.
     title: String,
 }
@@ -291,28 +308,147 @@ fn plain_genre(kinds: &str) -> Option<&'static str> {
     WORDS.iter().find(|(word, _)| kinds.contains(word)).map(|(_, plain)| *plain)
 }
 
+/// Finds entries by a text. A long list has many thousands, so it's one block of numbers.
+#[derive(Debug, Default)]
+struct Index(Vec<(u64, u32)>);
+
+impl Index {
+    fn hash(text: &str) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn add(&mut self, text: &str, at: usize) {
+        self.0.push((Self::hash(text), u32::try_from(at).unwrap_or(u32::MAX)));
+    }
+
+    /// The entries of a text in the order of the list. Only works once everything is sorted.
+    fn get(&self, text: &str) -> Option<Vec<usize>> {
+        let hash = Self::hash(text);
+        let from = self.0.partition_point(|(other, _)| *other < hash);
+        let found = self.0[from..].iter().take_while(|(other, _)| *other == hash);
+        let found: Vec<usize> = found.map(|(_, at)| *at as usize).collect();
+        (!found.is_empty()).then_some(found)
+    }
+}
+
 /// A list of names, each with something that belongs to it.
 #[derive(Debug, Default)]
 pub struct Names {
     whole: HashMap<String, usize>,
     /// By title alone. Several releases can share one.
-    titles: HashMap<String, Vec<usize>>,
+    titles: Index,
+    /// The same by [`loose_key`], for names that people wrote themselves.
+    loose: Index,
+    /// By the title in front of a subtitle, and by the subtitle.
+    heads: Index,
+    tails: Index,
+    /// By [`serial_key`].
+    serials: Index,
+    /// The values of a folder.
+    files: HashSet<String>,
     entries: Vec<Item>,
 }
 
 /// A game to look for in one or more lists, with its names in the form that the lists use.
 pub struct Wanted {
     stem: String,
-    /// The title of the file, then the title on the screen.
-    keys: [String; 2],
+    tags: String,
+    /// The number of the game in the name of its file, such as `SLUS20312` or `GALE`.
+    serial: Option<String>,
+    /// The title of the file, then the title on the screen, then guesses at what the file means.
+    titles: Vec<String>,
+    /// Another list has the game under its very title, so nothing has to be guessed any more.
+    certain: bool,
 }
 
 impl Wanted {
     pub fn new(file: &str, title: &str) -> Self {
         let stem = stem(file);
-        let keys = [title_key(parts(&stem).0), title_key(parts(&plain(title)).0)];
-        Self { stem, keys }
+        let screen = plain(title);
+        let mut titles = vec![parts(&stem).0.to_owned(), parts(&screen).0.to_owned()];
+        // Some collections count their games, and some put the number of the disc first.
+        let bare = LEAD.replace(&stem, "");
+        titles.push(bare.split(['(', '[']).next().unwrap_or_default().to_owned());
+        if UNNAMED.contains(&stem.as_str()) {
+            titles.extend(file.rsplit('/').nth(1).map(|folder| parts(&plain(folder)).0.to_owned()));
+        }
+        let open = stem.find(['(', '[']).unwrap_or(stem.len());
+        Self {
+            tags: with_regions(&stem[open..]),
+            serial: serial_in(file),
+            titles,
+            stem,
+            certain: false,
+        }
     }
+
+    /// The number of the game that its file is marked with.
+    pub fn serial(&self) -> Option<&str> {
+        self.serial.as_deref()
+    }
+}
+
+/// Files that are called the same in every game, so only their folder says which one it is.
+const UNNAMED: [&str; 6] = ["eboot", "game", "disc", "main", "default", "boot"];
+
+/// A place in a collection such as `0123 - `, or the number of a disc such as `slus_203.12.`.
+static LEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\A(?:[0-9]{3,4} - |[a-z]{4}[-_ ]?[0-9]{3}[.]?[0-9]{2}(?:[ ._-]+|\z))")
+        .expect("a valid pattern")
+});
+
+/// The number of a disc anywhere in a name, or the ID of a Nintendo game in brackets.
+fn serial_in(file: &str) -> Option<String> {
+    static DISC: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(?:\A|[^a-z])([a-z]{4})[-_ ]?([0-9]{3})[.]?([0-9]{2})(?:[^0-9]|\z)")
+            .expect("a valid pattern")
+    });
+    static CODE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"[\[(](?:[A-Z]{3}-[A-Z]-)?([A-Z0-9]{3}[A-Z])(?:[A-Z0-9]{2})?[\])]")
+            .expect("a valid pattern")
+    });
+    // The folder of a game can have it too.
+    let names = file.rsplit('/').take(2);
+    names.into_iter().find_map(|name| {
+        let disc = DISC.captures(name).map(|c| format!("{}{}{}", &c[1], &c[2], &c[3]));
+        let disc = disc.map(|disc| disc.to_uppercase());
+        disc.or_else(|| Some(CODE.captures(name)?[1].to_owned()))
+    })
+}
+
+/// What a serial number in a list has in common with one in a file name.
+fn serial_key(serial: &str) -> Option<String> {
+    if let Some(number) = disc_number(serial) {
+        return Some(number.replace('-', ""));
+    }
+    let code = |part: &&str| {
+        part.len() == 4 && part.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    };
+    serial.split('-').rfind(code).map(str::to_owned)
+}
+
+/// Older collections shorten the regions to one letter.
+fn with_regions(tags: &str) -> String {
+    let mut all = tags.to_owned();
+    for word in tags.split(|c: char| !c.is_alphanumeric()) {
+        all.push_str(match word {
+            "u" | "us" | "ntsc" => " usa",
+            "e" | "eu" | "eur" | "pal" | "uk" => " europe",
+            "j" | "jp" | "jpn" => " japan",
+            "ue" => " usa europe",
+            "ju" => " japan usa",
+            "w" | "jue" => " world",
+            "k" | "kr" => " korea",
+            "g" => " germany",
+            "f" => " france",
+            "s" => " spain",
+            "i" => " italy",
+            _ => "",
+        });
+    }
+    all
 }
 
 /// The title before the first tag, and the tags.
@@ -334,6 +470,52 @@ fn title_key(title: &str) -> String {
         .split(|c: char| !c.is_alphanumeric() && c != '+')
         .filter(|word| !word.is_empty() && !matches!(*word, "the" | "a" | "an" | "and"));
     words.collect::<Vec<_>>().join(" ")
+}
+
+/// A key for names that people wrote themselves. Spaces don't count, Roman numbers are the same as
+/// others, and a few words can be written in two ways.
+fn loose_key(title: &str) -> String {
+    let key = title_key(title);
+    let mut words: Vec<&str> = key.split(' ').collect();
+    if words.len() > 1 && words.last() == Some(&"version") {
+        words.pop();
+    }
+    let mut out = String::new();
+    for word in words {
+        let word = match word {
+            "ii" => "2",
+            "iii" => "3",
+            "iv" => "4",
+            "v" => "5",
+            "vi" => "6",
+            "vii" => "7",
+            "viii" => "8",
+            "ix" => "9",
+            "xi" => "11",
+            "xii" => "12",
+            "xiii" => "13",
+            "brothers" => "bros",
+            "versus" => "vs",
+            word => word,
+        };
+        // Two numbers next to each other stay two.
+        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        if digit(out.chars().next_back()) && digit(word.chars().next()) {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// A title and its subtitle, in the way that the lists write them.
+fn subtitle(title: &str) -> Option<(&str, &str)> {
+    title.split_once(" - ")
+}
+
+/// Another part of a series, not a longer name of the same game.
+fn is_sequel(subtitle: &str) -> bool {
+    subtitle.trim_start().starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// The name as a file can have it.
@@ -443,6 +625,7 @@ fn entries<'a>(list: &'a str, mut each: impl FnMut(Entry<'a>)) {
             "genre" => entry.facts[0] = Some(value(rest)),
             "developer" | "manufacturer" => entry.facts[1] = Some(value(rest)),
             "releaseyear" | "year" => entry.facts[2] = Some(value(rest)),
+            "id" => entry.set = Some(value(rest)),
             "rom" if entry.set.is_none() => {
                 let file = rest.trim_start_matches(['(', ' ']).strip_prefix("name ");
                 let file = file.and_then(|file| file.split_whitespace().next());
@@ -454,6 +637,15 @@ fn entries<'a>(list: &'a str, mut each: impl FnMut(Entry<'a>)) {
 }
 
 impl Names {
+    /// Everything is in, so it can be looked up from now on.
+    fn sorted(mut self) -> Self {
+        let Self { titles, loose, heads, tails, serials, .. } = &mut self;
+        for index in [titles, loose, heads, tails, serials] {
+            index.0.sort_unstable();
+        }
+        self
+    }
+
     fn add(&mut self, entry: &Entry, value: impl FnOnce(&str) -> String) {
         let Some(full) = entry.name else { return };
         let name = plain(full);
@@ -470,9 +662,26 @@ impl Names {
         }
         if known.is_none() {
             let serial = entry.serial.unwrap_or_default().to_owned();
-            let title = entry.set.map_or(String::new(), |_| printable(parts(full).0, 120));
-            self.entries.push(Item { tags: tags.to_owned(), value: value(full), serial, title });
-            self.titles.entry(key).or_default().push(at);
+            if let Some(key) = serial_key(&serial) {
+                self.serials.add(&key, at);
+            }
+            let written = entry.set.map_or(String::new(), |_| printable(parts(full).0, 120));
+            let tags = tags.to_owned();
+            self.entries.push(Item {
+                tags,
+                value: value(full),
+                serial,
+                key: key.clone(),
+                title: written,
+            });
+            self.titles.add(&key, at);
+            self.loose.add(&loose_key(title), at);
+            if let Some((head, tail)) = subtitle(title) {
+                if !is_sequel(tail) {
+                    self.heads.add(&loose_key(head), at);
+                }
+                self.tails.add(&loose_key(tail), at);
+            }
             self.whole.insert(name, at);
         }
     }
@@ -487,7 +696,30 @@ impl Names {
         entries(list, |entry| {
             names.add(&entry, |name| format!("{}.png", escaped(&file_name(name))));
         });
-        names
+        names.sorted()
+    }
+
+    /// The pictures that are really there, from GitHub's list of a folder. The value is the file,
+    /// escaped for a link.
+    pub fn folder(list: &str) -> Self {
+        #[derive(Deserialize)]
+        struct Folder {
+            tree: Vec<File>,
+        }
+        #[derive(Deserialize)]
+        struct File {
+            path: String,
+        }
+        let mut names = Self::default();
+        let files =
+            serde_json::from_str::<Folder>(list).map_or_else(|_| Vec::new(), |all| all.tree);
+        for File { path } in &files {
+            if let Some(name) = path.strip_suffix(".png") {
+                names.files.insert(escaped(path));
+                names.add(&Entry { name: Some(name), ..Entry::default() }, |_| escaped(path));
+            }
+        }
+        names.sorted()
     }
 
     /// The facts in a list, in the order of [`FIELDS`].
@@ -500,7 +732,7 @@ impl Names {
                 }
             }
         });
-        all
+        all.map(Self::sorted)
     }
 
     /// The games in a GameTDB list, where every line is `ID = title`. The value is the ID.
@@ -508,13 +740,14 @@ impl Names {
         let mut names = Self::default();
         for line in list.lines() {
             let Some((id, name)) = line.split_once(" = ") else { continue };
-            let code = (4..=6).contains(&id.len())
+            let code = matches!(id.len(), 4..=6 | 9)
+                && id != "TITLES"
                 && id.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
             if code {
                 names.add(&Entry { name: Some(name), ..Entry::default() }, |_| id.to_owned());
             }
         }
-        names
+        names.sorted()
     }
 
     /// The facts in an answer to [`question`], in the order of [`FIELDS`].
@@ -532,7 +765,7 @@ impl Names {
                 }
             }
         }
-        all
+        all.map(Self::sorted)
     }
 
     /// The entry for a game: the same file name first, then the same title in the best release.
@@ -546,18 +779,88 @@ impl Names {
         Some(item.title.as_str()).filter(|title| !title.is_empty())
     }
 
+    /// Whether one of the pictures has this file.
+    pub fn has_value(&self, file: &str) -> bool {
+        self.files.contains(file)
+    }
+
     /// The value and the serial number of every entry with the title of a game, best first.
     pub fn all(&self, game: &Wanted) -> Vec<(&str, &str)> {
         let whole = self.whole.get(&game.stem).copied();
-        let own_tags = parts(&game.stem).1;
-        let found = game.keys.iter().find_map(|key| self.titles.get(key));
-        let mut places: Vec<usize> = found.into_iter().flatten().copied().collect();
+        let marked = game.serial.as_ref().and_then(|serial| self.serials.get(serial));
+        let first = |at: &usize| marked.as_ref().is_some_and(|all| all.contains(at));
+        let mut places = self.titled(game);
+        if let Some(marked) =
+            marked.as_ref().filter(|all| !places.iter().any(|at| all.contains(at)))
+        {
+            // The number is certain, so a name that says something else is wrong.
+            let title = |at: &usize| self.entries[*at].key.as_str();
+            places = marked.iter().filter_map(|at| self.titles.get(title(at))).flatten().collect();
+            places.sort_unstable();
+            places.dedup();
+        }
         places.extend(whole.filter(|at| !places.contains(at)));
-        places.sort_by_key(|at| (Some(*at) != whole, rank(&self.entries[*at].tags, own_tags), *at));
+        places.sort_by_key(|at| {
+            let rank = rank(&self.entries[*at].tags, &game.tags);
+            (!first(at), Some(*at) != whole, rank, *at)
+        });
         let items = places.into_iter().map(|at| &self.entries[at]);
         items.map(|item| (item.value.as_str(), item.serial.as_str())).collect()
     }
+
+    /// The entries with the title of a game: the very same one, one that only is written in another
+    /// way, or one that has or lacks a part, if no other game could be meant.
+    fn titled(&self, game: &Wanted) -> Vec<usize> {
+        let strict = |title: &String| self.titles.get(&title_key(title));
+        let loose = |title: &String| self.loose.get(&loose_key(title));
+        let found = game.titles.iter().find_map(strict);
+        if let Some(places) = found.or_else(|| game.titles.iter().find_map(loose)) {
+            return places;
+        }
+        if game.certain {
+            return Vec::new();
+        }
+        let part = |title: &String| {
+            let whole = loose_key(title);
+            let head = self.heads.get(&whole).filter(|all| self.is_one_game(all));
+            head.or_else(|| {
+                let (series, tail) = subtitle(title).unwrap_or(("", title));
+                // A short one such as "Gold" can belong to anything.
+                let tail = Some(loose_key(tail)).filter(|tail| tail.chars().count() >= TELLING)?;
+                let all = self.tails.get(&tail).filter(|all| self.is_one_game(all))?;
+                let own = title_key(series);
+                let theirs = &self.entries[all[0]].key;
+                own.split(' ')
+                    .all(|word| word.is_empty() || theirs.split(' ').any(|other| other == word))
+                    .then_some(all)
+            })
+        };
+        game.titles.iter().find_map(part).unwrap_or_default()
+    }
+
+    /// Tells a game what this list says about it, before it's looked up in another one: the title
+    /// that the list has for it, and that nothing has to be guessed then.
+    pub fn settle(&self, game: &mut Wanted) {
+        let title = |title: &String| {
+            let places = self.titles.get(&title_key(title));
+            places.or_else(|| self.loose.get(&loose_key(title)))
+        };
+        let marked = game.serial.as_ref().and_then(|serial| self.serials.get(serial));
+        let whole = self.whole.get(&game.stem).map(|at| vec![*at]);
+        let found = marked.or(whole).or_else(|| game.titles.iter().find_map(title));
+        if let Some(places) = found {
+            game.certain = true;
+            game.titles.insert(0, self.entries[places[0]].key.clone());
+        }
+    }
+
+    fn is_one_game(&self, places: &[usize]) -> bool {
+        places.iter().all(|at| self.entries[*at].key == self.entries[places[0]].key)
+    }
 }
+
+/// Letters from which a subtitle alone says which game it is.
+const TELLING: usize = 10;
 
 /// The start of a PlayStation serial such as `SLUS-20312GH`, without what only this print has.
 pub fn disc_number(serial: &str) -> Option<&str> {
@@ -618,6 +921,81 @@ mod tests {
         // Another number is another game.
         assert_eq!(find("Harbor Lights 2.zip", "Harbor Lights 2"), None);
         assert_eq!(find("", ""), None);
+    }
+
+    fn folder(names: &[&str]) -> Names {
+        let files: Vec<_> =
+            names.iter().map(|name| serde_json::json!({"path": format!("{name}.png")})).collect();
+        Names::folder(&serde_json::json!({"tree": files, "truncated": false}).to_string())
+    }
+
+    #[test]
+    fn names_that_people_wrote_themselves_match() {
+        let names = folder(&[
+            "Harbor Lights II - Night Ferry (USA)",
+            "Harbor Lights II - Night Ferry (Japan)",
+            "Mega Kiln (Europe)",
+            "Pocket Kiln - Amber Version (USA)",
+            "Legend of Copper, The - The Sunken Orchard (USA)",
+            "Tide 1 2 (USA)",
+        ]);
+        let find = |file: &str| {
+            let found = names.find(&Wanted::new(file, ""));
+            found.map(|file| file.replace("%20", " ").replace("%28", "(").replace("%29", ")"))
+        };
+        let ferry = Some("Harbor Lights II - Night Ferry (USA).png".to_owned());
+        assert_eq!(find("Harbor Lights 2 Night Ferry.zip"), ferry);
+        assert_eq!(find("harbor_lights_2_-_night_ferry_(U)_[!].zip"), ferry);
+        assert_eq!(find("0123 - Harbor Lights II - Night Ferry (U)(Group).zip"), ferry);
+        assert_eq!(find("Harbor Lights 2(USA).zip"), ferry, "only one game goes on like this");
+        assert!(find("Harbor Lights 2 - Night Ferry (J).zip").unwrap().contains("(Japan)"));
+        assert!(find("MegaKiln.zip").is_some());
+        assert!(find("Pocket Kiln Amber.zip").is_some());
+        assert!(find("Copper - The Sunken Orchard.zip").is_some());
+        // Other games.
+        assert_eq!(find("Harbor Lights.zip"), None);
+        assert_eq!(find("Harbor Lights 3 - Night Ferry.zip"), None);
+        assert_eq!(find("Silver - The Sunken Orchard.zip"), None);
+        assert_eq!(find("Tide 12.zip"), None);
+        assert!(Names::folder("no list").is_empty());
+    }
+
+    #[test]
+    fn a_part_of_a_title_is_only_a_guess() {
+        let names = folder(&["Orbital - Second Dawn (USA)"]);
+        let mut game = Wanted::new("Orbital (USA).zip", "");
+        assert!(names.find(&game).is_some());
+        // The list has a game with just that name, so the picture belongs to another one.
+        Names::pictures(&list(&["Orbital (USA)", "Orbital - Second Dawn (USA)"])).settle(&mut game);
+        assert!(names.find(&game).is_none());
+        let two = folder(&["Orbital - Second Dawn (USA)", "Orbital - Dusk (USA)"]);
+        assert!(two.find(&Wanted::new("Orbital (USA).zip", "")).is_none());
+    }
+
+    #[test]
+    fn a_number_in_the_file_name_is_certain() {
+        let games = [
+            ("Orbital (USA)", "SLUS-20312GH"),
+            ("Orbital (Japan)", "SLPS-20001"),
+            ("Kiln (USA)", "DL-DOL-GKLE-USA"),
+        ];
+        let list: String = games
+            .iter()
+            .map(|(name, serial)| format!("game (\nname \"{name}\"\nserial \"{serial}\"\n)\n"))
+            .collect();
+        let names = Names::pictures(&list);
+        let first = |file: &str| names.find(&Wanted::new(file, "")).map(str::to_owned);
+        let usa = Some("Orbital%20%28USA%29.png".to_owned());
+        assert_eq!(first("SLUS_203.12.iso"), usa);
+        assert_eq!(first("SLUS_203.12.Something.iso"), usa);
+        assert_eq!(first("Orbital [SLPS-20001].chd"), Some("Orbital%20%28Japan%29.png".into()));
+        assert_eq!(first("ps2/Orbital [SLUS-20312]/game.iso"), usa);
+        assert_eq!(first("Oven [GKLE01].rvz"), Some("Kiln%20%28USA%29.png".into()));
+        assert_eq!(first("Oven (LONG).rvz"), None);
+        // Files without a name of their own go by their folder.
+        assert_eq!(first("psp/Orbital/EBOOT.PBP"), usa);
+        assert_eq!(first("psp/Oven/EBOOT.PBP"), None);
+        assert_eq!(Wanted::new("Orbital [BLUS30443].iso", "").serial(), Some("BLUS30443"));
     }
 
     #[test]
@@ -724,6 +1102,6 @@ mod tests {
     fn every_library_belongs_to_a_known_system() {
         let without: Vec<_> =
             crate::systems::names().filter(|name| libraries(name).is_empty()).collect();
-        assert_eq!(without, ["Peanuts Native", "Steam", "PC", "PC-88"]);
+        assert_eq!(without, ["Peanuts Native", "Steam", "PC"]);
     }
 }
