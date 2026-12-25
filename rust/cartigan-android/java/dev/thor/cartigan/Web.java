@@ -20,7 +20,8 @@ final class Web {
     private static final Pattern OPEN = Pattern.compile(
             "https://(shared\\.akamai\\.steamstatic\\.com/store_item_assets/"
             + "|api\\.steampowered\\.com/IStoreBrowseService/GetItems/v1/\\?input_json="
-            + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/switchtdb\\.txt"
+            + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/(switch|ps3)tdb\\.txt"
+            + "|api\\.github\\.com/repos/libretro-thumbnails/[A-Za-z0-9_.&+-]+/git/trees/master:Named_"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
     private static final int LIMIT = 12 << 20;

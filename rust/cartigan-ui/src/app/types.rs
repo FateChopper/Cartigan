@@ -203,6 +203,9 @@ pub enum Any {
     AutoEq,
     /// Where Steam gives the player a key of their own.
     SteamKey,
+    /// The same at RetroAchievements and at SteamGridDB.
+    TrophyKey,
+    GridKey,
     DeviceSettings,
     BatterySaver,
 }

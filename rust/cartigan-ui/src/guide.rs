@@ -586,8 +586,8 @@ impl App {
                     &data::LINE_IMAGE,
                     BLUE,
                     "SteamGridDB",
-                    "More covers to choose from. Make a free account on steamgriddb.com, open \
-                     Preferences, then API, and copy the key. It stays on this device.",
+                    "More covers to choose from. It needs a free key of your own. Press Get key \
+                     on the next page to open the website that has it. It stays on this device.",
                 ),
                 _ => self.about(&Row::Scrape),
             },

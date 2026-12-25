@@ -251,3 +251,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13 with a made-up setting for the lower volume: installing the helper, both volumes after each change, the brightness of both screens, and typing.
 - Not tried: a Thor. Whether the letters stay, and whether both real screens and speakers follow, only Costis can see.
+
+## 2026-12-25, for build 0.14.0: a better search for covers
+
+- The search first gets GitHub's list of the pictures that each libretro collection really has, and only asks for those. That also finds the systems whose pictures have other names than the lists of games: Wii U, Amiga, Amstrad CPC, X68000 and Game & Watch. GitHub answers 60 such questions an hour. After that the search works as before, by trying. `Web.java` may ask api.github.com for these lists and nothing else.
+- Names match more loosely: spaces, dashes and accents don't matter, II is 2, and region letters such as (U) and numbers in front are understood. The number of a disc or card in the file name decides. A part of a title only counts if no other game could be meant, and never if the list has a game with just that name.
+- PS3 covers come from GameTDB. NES also looks among disk games, Amiga among CD32 and CDTV, NAOMI among Atomiswave and arcade. PC-88 is new.
+- A game whose box nobody has gets a picture of its title screen, after SteamGridDB had its turn. Every later search looks for the box again.
+- Measured without the app's network: 1,800 real names from 30 systems, half of them written the way people do, answered from copies of the real lists. 0.13.1 found 1,225 pictures, this finds 1,698, 68 of them screens. Two pictures had a title that wasn't the same word for word, both the same arcade games. Without GitHub's lists it finds 1,465.
+- The keyboard has "Get key" for SteamGridDB, Steam and RetroAchievements. Coming back with Home keeps the keyboard open, so the key can be pasted.
+- Checked: all tests, 62 browser scenes and the live page, clippy and cargo deny.
+- Not tried: a Thor, an Android build, GitHub's list of these collections over the network from the app, and signed in on the three websites. No second reviewer has read this yet.
