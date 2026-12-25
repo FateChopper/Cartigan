@@ -272,7 +272,7 @@ pub(crate) fn draw(
                     are never saved. If Android calls it restricted, open App info for Cartigan, \
                     then the menu, then Allow restricted settings.";
         for (i, line) in p.fonts.wrap(12.0 * c, text, 330.0 * c, 7).iter().enumerate() {
-            p.text(12.0 * c, middle, y + (142.0 + 16.5 * i as f32) * c, Center, t.muted, line);
+            p.quiet(12.0 * c, middle, y + (142.0 + 16.5 * i as f32) * c, Center, t.muted, line);
         }
     } else if app.notices.all.is_empty() {
         let line = Rect::new(x, y + 160.0 * c, 418.0 * c, 24.0 * c);
@@ -367,5 +367,5 @@ pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, 
     let room = rect.x + rect.w - 14.0 * u - left;
     let head = Rect::new(left, rect.y + 8.0 * u, room, 19.0 * u);
     p.text_fit(13.4 * u, head, Align::Left, t.ink, title);
-    p.text_fit(11.4 * u, head.offset(0.0, 19.0 * u), Align::Left, t.muted, text);
+    p.quiet_fit(11.4 * u, head.offset(0.0, 19.0 * u), Align::Left, t.muted, text);
 }

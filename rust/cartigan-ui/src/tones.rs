@@ -353,7 +353,7 @@ pub(crate) fn draw(
     let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 196.0 * c, 24.0 * c);
     p.text_fit(18.0 * c, line, Left, t.ink, "Equalizer");
     let hint = format!("{}. X preset, Y on or off", app.ear_name());
-    p.text_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, t.muted, &hint);
+    p.quiet_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, t.muted, &hint);
     let card = Rect::new(x + 12.0 * c, y + 54.0 * c, 394.0 * c, 200.0 * c);
     p.fill(card.offset(0.0, 1.8 * c), 16.0 * c, t.edge);
     p.fill(card, 16.0 * c, t.panel);
@@ -388,7 +388,7 @@ pub(crate) fn draw(
                 let text = Rect::new(rect.x, rect.y + 3.0 * c, rect.w, 14.0 * c);
                 p.text_fit(9.6 * c, text, Center, t.ink, &decibels(gain));
                 let text = text.offset(0.0, rect.h - 19.0 * c);
-                p.text_fit(9.6 * c, text, Center, t.muted, NAMES[index]);
+                p.quiet_fit(9.6 * c, text, Center, t.muted, NAMES[index]);
             }
             Spot::Preset(index) => {
                 let on = tone.on && tone.choice() == Some(index);

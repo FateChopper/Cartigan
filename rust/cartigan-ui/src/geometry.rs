@@ -55,6 +55,12 @@ impl Mat4 {
         (m.0[0], m.0[5], m.0[10]) = (by, by, by);
         m
     }
+    /// Wider or higher, around the middle.
+    pub fn stretch(x: f32, y: f32) -> Self {
+        let mut m = Self::IDENTITY;
+        (m.0[0], m.0[5]) = (x, y);
+        m
+    }
     pub fn rotate_x(angle: f32) -> Self {
         let (s, c) = angle.sin_cos();
         let mut m = Self::IDENTITY;

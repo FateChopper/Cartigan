@@ -56,12 +56,11 @@ extern "system" fn Java_dev_thor_cartigan_Native_stick(
     _: JClass,
     x: jfloat,
     y: jfloat,
-    seconds: jfloat,
     now: jdouble,
 ) {
     guard((), || {
         if let Some(core) = CORE.get() {
-            lock(&core.app).stick(x, y, seconds, now);
+            lock(&core.app).stick(x, y, now);
         }
     })
 }

@@ -11,6 +11,7 @@ use crate::art::{Image, Source};
 use crate::audio::Sound;
 use crate::media::{FINISHES, die};
 use crate::paint::ART_CELL;
+use crate::stage::Piece;
 use crate::tween::Tween;
 
 /// The largest a cover gets: enough for a cartridge that fills the upper screen.
@@ -198,20 +199,22 @@ impl App {
         self.animate(now, 0.05);
     }
 
-    pub(super) fn turn(&mut self, yaw: f32, pitch: f32, seconds: f64, now: f64) {
-        let time = self.seconds(seconds);
-        let (yaw, pitch) =
-            (self.yaw.target() + yaw, (self.pitch.target() + pitch).clamp(-1.1, 1.1));
-        self.yaw.go(now, yaw, time);
-        self.pitch.go(now, pitch, time);
-        self.animate_upper(now, seconds + 0.02);
+    /// Whether the large piece on the upper screen can be turned by hand.
+    pub(super) fn turns(&self) -> bool {
+        let pages = matches!(self.view, View::Tab(_) | View::Inspect);
+        pages && matches!(self.piece, Piece::Folder(_) | Piece::Game(_))
+    }
+
+    pub(super) fn turn_piece(&mut self, by: f32, now: f64) {
+        self.spin.flip(by, now);
+        self.animate_upper(now, 1.0);
     }
 
     pub(super) fn use_tool(&mut self, tool: Tool, now: f64) {
         match tool {
             Tool::Play => self.play(now),
             Tool::Flip => {
-                self.turn(std::f32::consts::PI, 0.0, 0.5, now);
+                self.turn_piece(std::f32::consts::PI, now);
                 self.sound(Sound::Move);
             }
             Tool::Finish => self.change_finish(1, now),

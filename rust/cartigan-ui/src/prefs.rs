@@ -27,9 +27,9 @@ pub enum Ritual {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Motion {
     /// Swings slowly from side to side, like in R370.
-    #[default]
     Sway,
     /// Turns all the way around.
+    #[default]
     Turn,
     Still,
 }
@@ -124,7 +124,7 @@ impl Sort {
 pub const VOLUMES: u8 = 3;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
-const LOOK: u8 = 3;
+const LOOK: u8 = 4;
 pub const MUSIC_VOLUMES: [u8; 7] = [0, 15, 35, 50, 65, 80, 100];
 
 /// A game that was started and not taken out yet. Saved, so it survives Android closing Cartigan.
@@ -402,10 +402,14 @@ impl Prefs {
             prefs.look_version = 0;
         }
         // The HOME menu is the page that stayed. It takes over once, and the others can come back.
-        if prefs.look_version < LOOK {
+        if prefs.look_version < 3 {
             prefs.face = Face::default();
-            prefs.look_version = LOOK;
         }
+        // The same for games that turn all the way around.
+        if prefs.look_version < 4 && prefs.motion == Motion::Sway {
+            prefs.motion = Motion::default();
+        }
+        prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);
         prefs.recent.truncate(30);
         prefs.tones = prefs.tones.map(Tone::sane);

@@ -16,7 +16,7 @@ use crate::profile;
 use crate::sheets;
 use crate::skin::Shape;
 use crate::skin_data::{BRAND, FOLIO, POCKET_ALL};
-use crate::theme::Color;
+use crate::theme::{Color, Theme, ThemeName};
 use crate::tween::{ease_in_out, ease_out, mix, phase};
 
 /// What stands on the upper screen.
@@ -36,9 +36,11 @@ pub enum Piece {
 /// The upper screen in R370's units.
 pub const WIDTH: f32 = 701.0;
 pub const HEIGHT: f32 = 394.0;
-/// Where the middle of the box and of a game stand.
-const BOX: (f32, f32) = (350.45, 160.8);
+/// The middle of the box and of a game that hangs free.
+const BOX: (f32, f32) = (350.45, 170.0);
 const GAME: (f32, f32) = (350.45, 160.7);
+/// The top of the shelf that everything stands on.
+const SHELF: f32 = 272.0;
 /// How far a game travels to disappear behind the edge at the hinge.
 const TRAVEL: f32 = 362.0;
 /// How far a paused game is still in the slot.
@@ -83,29 +85,61 @@ pub fn swing(now: f64, period: f64) -> f32 {
     ease_in_out(if t < 1.0 { t } else { 2.0 - t })
 }
 
-/// How the pieces stand and sway while nothing happens.
+/// How the large pieces turn on their spot, in degrees around each axis. They start at the front.
 fn idle(app: &App, folder: bool, now: f64) -> [f32; 3] {
     let still = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
-    let t = if still { 0.18 } else { swing(now, if folder { 15.0 } else { 14.4 }) };
-    let [mut x, mut y, z] = if folder {
-        [mix(-12.0, -7.0, t), mix(-31.0, 31.0, t), mix(-2.0, 2.0, t)]
-    } else {
-        [mix(-7.0, 5.0, t), mix(-24.0, 24.0, t), mix(-1.8, 1.8, t)]
+    let age = app.spin.age(now);
+    let sway = |period: f64, far: f32| (age / period * std::f64::consts::TAU).sin() as f32 * far;
+    let own = match app.prefs.motion {
+        _ if still => -16.0,
+        _ if folder => sway(15.0, 26.0),
+        Motion::Turn => {
+            // It takes its time while the cover is in front.
+            let part = (age / 13.0).fract() * std::f64::consts::TAU;
+            (part - 0.5 * part.sin()).to_degrees() as f32
+        }
+        _ => sway(14.4, 24.0),
     };
-    if app.prefs.motion == Motion::Turn && !still {
-        y = (now / 12.0).rem_euclid(1.0) as f32 * 360.0;
-    }
-    x -= app.pitch.at(now).to_degrees();
-    y += app.yaw.at(now).to_degrees();
-    [x, y, z]
+    let [yaw, pitch] = app.spin.turned(now);
+    [-pitch.to_degrees(), own + yaw.to_degrees(), 0.0]
 }
 
-/// How high a piece floats, from 0 at the top to 1 near the ground.
-pub fn float(app: &App, now: f64) -> f32 {
-    if app.prefs.reduced_motion || app.prefs.motion == Motion::Still {
-        return 0.5;
+/// How the piece on the upper screen stands right now, for when another one takes its place.
+pub(crate) fn stance(app: &App, now: f64) -> [f32; 3] {
+    let [x, y, z] = idle(app, matches!(app.piece, Piece::Folder(_)), now);
+    // The short way back to its front.
+    [x, (y + 180.0).rem_euclid(360.0) - 180.0, z]
+}
+
+/// Where the middle of a piece is that stands on the shelf. `foot` is how far down it goes, and
+/// `wide` and `deep` are its size. One that is tipped stands on its edge.
+fn standing(foot: f32, (wide, deep): (f32, f32), [x, y, _]: [f32; 3]) -> f32 {
+    let (tip, turn) = (x.to_radians(), y.to_radians());
+    let out = (wide * turn.sin().abs() + deep * turn.cos().abs()) / 2.0;
+    SHELF - foot * tip.cos().abs() - out * tip.sin().abs()
+}
+
+/// The middle of the large folder.
+fn folder_at(turn: [f32; 3]) -> (f32, f32) {
+    (BOX.0, standing(FOLIO.size.1 / 2.0 - 0.5, (290.0, 46.0), turn))
+}
+
+/// The middle of a large game.
+fn game_at(app: &App, index: usize, turn: [f32; 3]) -> (f32, f32) {
+    let (foot, size) = game_foot(app, index);
+    (GAME.0, standing(foot, size, turn))
+}
+
+/// How far a game goes down from its middle, its width and its depth.
+fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
+    let kind = die(&app.games[index].system);
+    let shape = kind.shape();
+    if kind.is_disc() {
+        return (shape.size.0 / 2.0, (0.0, 0.03 * shape.size.0));
     }
-    swing(now, 4.8)
+    let shell = Shell::of(kind);
+    let [_, y, w, h] = shell.body;
+    (y + h + if shell.plug { 13.0 } else { 0.0 } - shape.origin[1], (w, shell.depth))
 }
 
 pub fn camera(p: &Painter, u: f32) -> Camera {
@@ -143,13 +177,15 @@ impl Pose {
     }
 }
 
-/// Moves a piece along the belt. `at` is how far it is from the middle, in pieces. Those at the sides
-/// stand further back, look away and fade.
+/// Slides a piece along the shelf. `at` is how far it is from the middle, in pieces. It stays solid
+/// all the way to the edge of the screen.
 fn along(mut pose: Pose, at: f32) -> Pose {
-    pose.x += 305.0 * at;
-    pose.z -= 170.0 * at * at;
-    pose.turn = turned([0.0, 42.0 * at, 0.0]) * pose.turn;
-    pose.opacity *= 1.0 - phase(at.abs(), 0.5, 0.96);
+    pose.x += 545.0 * at;
+    // It leans into the way it goes.
+    pose.turn = turned([0.0, 30.0 * at, 0.0]) * pose.turn;
+    if at.abs() >= 0.995 {
+        pose.opacity = 0.0;
+    }
     pose
 }
 
@@ -380,7 +416,9 @@ fn any_game(
     }
     let cover = cover.as_ref().map(|image| (image, key.as_deref()));
     label(p, &mut object, front, (wide, tall), (&system, &title), cover);
-    if app.view == View::Inspect {
+    // Only the piece in the middle has a back, because there is one place for its picture.
+    let shows_back = detail == Detail::Full && app.piece == Piece::Game(index);
+    if shows_back && at.0[10] < 0.0 {
         let mut turn = Mat4::IDENTITY;
         (turn.0[0], turn.0[10]) = (-1.0, -1.0);
         let rear = at * Mat4::translate(left + wide, top, -half) * turn;
@@ -668,35 +706,51 @@ fn folder_piece(
     p.finish(object);
 }
 
-/// A folder on the lower screen, `width` pixels wide. `lift` is how much it is the chosen one: its
-/// games look out and its front leans open.
-pub fn small_folder(
-    app: &mut App,
-    p: &mut Painter,
-    index: usize,
-    (x, y): (f32, f32),
-    width: f32,
-    lift: f32,
-    now: f64,
-) {
+/// How a folder stands on a shelf of the lower screen.
+#[derive(Debug, Clone, Copy)]
+pub struct Stand {
+    /// The middle of its lower edge.
+    pub foot: (f32, f32),
+    pub width: f32,
+    /// How much it is the chosen one: its games look out and its front leans open.
+    pub lift: f32,
+    /// How far it tips over on its foot, in degrees.
+    pub lean: f32,
+    /// How far a finger presses it down.
+    pub squash: f32,
+    pub shown: f32,
+}
+
+/// A folder on the lower screen.
+pub fn small_folder(app: &mut App, p: &mut Painter, index: usize, stand: Stand, now: f64) {
+    let Stand { foot: (x, y), width, lift, lean, squash, shown } = stand;
     let scale = width / FOLIO.size.0;
-    let at = (x / scale, y / scale);
+    let high = FOLIO.size.1;
+    // It tips over its lower corner, not through the shelf.
+    let tipped = 0.5 * FOLIO.size.0 * lean.abs().to_radians().sin();
+    let at = (x / scale, y / scale - high / 2.0 - tipped);
     let camera = Camera { x: at.0, y: at.1, distance: 945.6, scale };
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let sway = if calm { 0.0 } else { lift * (swing(now, 4.8) - 0.5) };
-    // All look the same way at rest, a little from above.
-    let turn = turned([-7.0 - 3.0 * lift, -13.0 + 7.0 * lift + 9.0 * sway, 0.0]);
+    let foot = Mat4::translate(0.0, high / 2.0, 0.0);
+    let back = Mat4::translate(0.0, -high / 2.0, 0.0);
+    // Everything happens around the edge that it stands on.
+    let turn = foot
+        * turned([-2.0 - 2.0 * lift, -9.0 + 7.0 * lift + 14.0 * sway, lean])
+        * Mat4::stretch(1.0 + 0.6 * squash, 1.0 - squash)
+        * back;
     let open = Open {
         pocket: 9.0 * lift,
         inserts: [
-            [-5.0 * lift, 14.0 - 30.0 * lift, -3.0 * lift],
-            [5.0 * lift, 14.0 - 30.0 * lift, 3.0 * lift],
-            [0.0, 14.0 - 34.0 * lift, 0.0],
+            [-5.0 * lift, 14.0 - 34.0 * lift, -3.0 * lift + 0.4 * lean],
+            [5.0 * lift, 14.0 - 34.0 * lift, 3.0 * lift + 0.4 * lean],
+            [0.0, 14.0 - 40.0 * lift, 0.5 * lean],
         ],
         taken: 0.0,
     };
     let tint = app.folder_color(index);
-    folder_piece(app, p, camera, index, Pose::at(at, turn), tint, open, true);
+    let pose = Pose { opacity: shown, ..Pose::at(at, turn) };
+    folder_piece(app, p, camera, index, pose, tint, open, true);
 }
 
 /// How far the piece that comes and the one that leaves are from the middle.
@@ -724,25 +778,21 @@ fn swept(at: f32) -> Open {
 pub struct Scene {
     /// How visible the caption is, and how far it still has to go, in units.
     pub caption: (f32, f32, f32),
-    /// Size and strength of the rings on the ground.
-    pub ground: (f32, f32),
+    /// How much of the shelf shows.
+    pub shelf: f32,
     /// Progress of the insertion.
     pub insert: Option<f32>,
 }
 
 /// Adds the pieces to the upper screen.
 pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
-    let rise = float(app, now);
     let (left, top) = corner(p, u);
     let place = |(x, y): (f32, f32)| (x + left, y + top);
-    let ground = (mix(0.8, 1.0, rise), mix(0.62, 1.0, rise));
-    let mut scene = Scene { caption: (1.0, 0.0, 0.0), ground, insert: None };
-    let game_at = (GAME.0, GAME.1 + 237.0 * 0.031 * rise);
+    let mut scene = Scene { caption: (1.0, 0.0, 0.0), shelf: 1.0, insert: None };
     if let Some((index, age)) = app.saver_game(now) {
         let turn = if app.prefs.reduced_motion { -20.0 } else { -28.0 + age * 5.0 };
-        let mut pose = Pose::at(place(GAME), turned([-5.0, turn, 0.0]));
-        pose.opacity = 1.0;
-        game_piece(app, p, u, index, pose);
+        game_piece(app, p, u, index, Pose::at(place(GAME), turned([-5.0, turn, 0.0])));
+        scene.shelf = 0.0;
         return scene;
     }
     let since = (now - app.changed).max(0.0);
@@ -755,6 +805,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
         (View::Ritual { start }, Piece::Game(index)) => {
             let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
             let from = idle(app, false, start);
+            let from_y = game_at(app, index, from).1;
             let facing = ease_out(t / 0.41);
             let [y] = track(
                 t,
@@ -766,12 +817,13 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                 ],
             );
             let way = if app.prefs.swap_screens { -(GAME.1 + 130.0) } else { TRAVEL };
-            let float = mix(237.0 * 0.031 * float(app, start), 0.0, facing);
-            let at = place((GAME.0, GAME.1 + float + way * y));
-            game_piece(app, p, u, index, Pose::at(at, turned(from.map(|a| a * (1.0 - facing)))));
+            let at = place((GAME.0, mix(from_y, GAME.1 + way, y)));
+            let turn = from.map(|angle| angle * (1.0 - facing));
+            game_piece(app, p, u, index, Pose::at(at, turned(turn)));
+            // The shelf makes room for it.
+            scene.shelf = 1.0 - phase(t, 0.04, 0.3);
+            game_shade(app, p, u, index, at.0, turn, scene.shelf);
             scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
-            let shrink = 1.0 - phase(t, 0.34, 0.61);
-            scene.ground = (scene.ground.0 * shrink, scene.ground.1 * shrink);
             scene.insert = Some(t);
         }
         (View::Paused, Piece::Game(index)) if app.seated() => {
@@ -782,13 +834,15 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             let fresh = if app.fresh() { 34.0 } else { 0.0 };
             let seated = mix(TRAVEL, SEATED - fresh + 9.0 * pressed, up);
             let sway = idle(app, false, now).map(|angle| angle * mix(0.22, 1.0, out));
-            let at = place((GAME.0, mix(GAME.1 + seated, game_at.1, out)));
+            let at = place((GAME.0, mix(GAME.1 + seated, game_at(app, index, sway).1, out)));
             game_piece(app, p, u, index, Pose::at(at, turned(sway)));
             scene.caption.0 = up * (1.0 - out);
-            scene.ground = (scene.ground.0, scene.ground.1 * out);
+            scene.shelf = phase(out, 0.6, 1.0);
+            game_shade(app, p, u, index, at.0, sway, scene.shelf);
         }
         (_, Piece::Game(index)) => {
-            let mut pose = Pose::at(place(game_at), turned(idle(app, false, now)));
+            let turn = idle(app, false, now);
+            let mut pose = Pose::at(place(game_at(app, index, turn)), turned(turn));
             match app.before {
                 Some(Piece::Folder(folder)) if since < TO_GAME => {
                     trade(app, p, u, (folder, index), pose, (since / TO_GAME) as f32, now);
@@ -800,33 +854,37 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     let (at, was) = belt(app, now);
                     if old < app.games.len() {
                         p.game_slot = if app.other_slot { GAME_SLOT } else { OTHER_SLOT };
-                        game_piece(app, p, u, old, along(pose, was));
+                        let left = app.spin.left;
+                        let old_pose = Pose::at(place(game_at(app, old, left)), turned(left));
+                        let old_pose = along(old_pose, was);
+                        game_piece(app, p, u, old, old_pose);
+                        game_shade(app, p, u, old, old_pose.x, left, old_pose.opacity);
                         p.game_slot = own;
                     }
                     pose = along(pose, at);
                     scene.caption = title_along(at);
                 }
                 None | Some(Piece::Avatar | Piece::Record(_)) if since < 0.42 => {
+                    // It is put down on the shelf.
                     let t = ease_out(since as f32 / 0.42);
-                    pose.y += 60.0 * (1.0 - t);
+                    pose.y -= 46.0 * (1.0 - t);
                     pose.opacity = t;
                     scene.caption.0 = t;
                 }
                 _ => {}
             }
-            if app.view == View::Inspect {
-                pose.scale *= 1.08;
-            }
             game_piece(app, p, u, index, pose);
+            game_shade(app, p, u, index, pose.x, turn, pose.opacity);
         }
         (_, Piece::Folder(index)) => {
-            let mut pose = Pose::at(place(BOX), turned(idle(app, true, now)));
+            let turn = idle(app, true, now);
+            let mut pose = Pose::at(place(folder_at(turn)), turned(turn));
             let tint = app.folder_color(index);
             let mut open = Open::default();
             match app.before {
                 Some(Piece::Game(game)) if since < TO_BOX => {
                     let mut game_pose = pose;
-                    (game_pose.x, game_pose.y) = place(game_at);
+                    (game_pose.x, game_pose.y) = place(game_at(app, game, app.spin.left));
                     trade(app, p, u, (index, game), game_pose, 1.0 - (since / TO_BOX) as f32, now);
                     let t = phase(since as f32, 0.0, 0.25);
                     scene.caption = (t, 0.0, 9.6 * (1.0 - t));
@@ -836,16 +894,11 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     let (at, was) = belt(app, now);
                     if old < app.filters.len() {
                         let color = app.folder_color(old);
-                        folder_piece(
-                            app,
-                            p,
-                            camera(p, u),
-                            old,
-                            along(pose, was),
-                            color,
-                            swept(was),
-                            true,
-                        );
+                        let left = app.spin.left;
+                        let old_pose = along(Pose::at(place(folder_at(left)), turned(left)), was);
+                        let camera = camera(p, u);
+                        folder_piece(app, p, camera, old, old_pose, color, swept(was), true);
+                        folder_shade(p, u, old_pose.x, left, old_pose.opacity);
                     }
                     pose = along(pose, at);
                     open = swept(at);
@@ -853,29 +906,31 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                 }
                 None | Some(Piece::Avatar | Piece::Record(_)) if since < 0.42 => {
                     let t = ease_out(since as f32 / 0.42);
-                    pose.y += 40.0 * (1.0 - t);
+                    pose.y -= 40.0 * (1.0 - t);
                     pose.opacity = t;
                     scene.caption.0 = t;
                 }
                 _ => {}
             }
             folder_piece(app, p, camera(p, u), index, pose, tint, open, false);
+            folder_shade(p, u, pose.x, turn, pose.opacity);
         }
         (_, Piece::Avatar | Piece::Record(_)) => {
             let still = app.prefs.reduced_motion;
             let came = if still { 1.0 } else { ease_out(since as f32 / 0.5) };
             if let Piece::Record(track) = app.piece {
                 sheets::record(app, p, u, (left, top), track, came, now);
+                shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), came);
             } else {
                 let camera = camera(p, u);
                 profile::character(app, p, camera, (left, top), came, now);
+                shade(p, u, left + GAME.0, (0.0, 0.0), (70.0, 34.0), came);
             }
             scene.caption.0 = came;
-            scene.ground.1 *= came;
         }
         _ => {
             scene.caption.0 = 0.0;
-            scene.ground = (0.0, 0.0);
+            scene.shelf = 0.0;
         }
     }
     scene
@@ -900,12 +955,15 @@ fn trade(
             (0.84, [49.6, -5.0 * em, 0.68, 0.0], Ease::Out),
         ],
     );
-    let (left, top) = corner(p, u);
-    let own = idle(app, true, now);
+    let (left_edge, top) = corner(p, u);
+    // One of the two is only now on its way in, and the other one turns from how it stood.
+    let left = app.spin.left;
+    let own = if app.piece == Piece::Game(game) { left } else { idle(app, true, now) };
+    let middle = folder_at(own).1;
     let level = ease_out(t / 0.4);
     let away = [-8.0, -9.0, -3.0];
     let turn = std::array::from_fn(|i| mix(own[i], away[i], level));
-    let mut pose = Pose::at((BOX.0 + left, BOX.1 + top + y), turned(turn));
+    let mut pose = Pose::at((BOX.0 + left_edge, middle + top + y), turned(turn));
     (pose.z, pose.scale, pose.opacity) = (z, scale, opacity);
     let apart = phase(t, 0.0, 0.5);
     let wing = |side: f32| [side * 20.0 * apart, -21.0 * apart, side * 9.0 * apart];
@@ -927,12 +985,75 @@ fn trade(
             (1.0, [0.0, 0.0, 1.0, 1.0], Ease::Out),
         ],
     );
-    let own = idle(app, false, now);
+    folder_shade(p, u, pose.x, turn, 1.0 - phase(t, 0.0, 0.4));
+    let own = if app.piece == Piece::Game(game) { idle(app, false, now) } else { app.spin.left };
     let level = phase(t, 0.3, 0.95);
     let turn = std::array::from_fn(|i| mix(away[i] * 0.6, own[i], level));
     let mut pose = Pose::at((rest.x, rest.y + y), turned(turn));
     (pose.z, pose.scale, pose.opacity) = (z, scale, opacity);
     game_piece(app, p, u, game, pose);
+    game_shade(app, p, u, game, pose.x, turn, phase(t, 0.7, 1.0));
+}
+
+/// Darkens the shelf right under a piece at `x` that is turned by `yaw` degrees. `lift` is how far it
+/// is off the shelf, from 0 to 1.
+fn shade(
+    p: &mut Painter,
+    u: f32,
+    x: f32,
+    (yaw, lift): (f32, f32),
+    size: (f32, f32),
+    strength: f32,
+) {
+    let top = corner(p, u).1;
+    p.contact(camera(p, u), (x, SHELF + top), (yaw.to_radians(), lift), size, strength);
+}
+
+/// The shadow of a tipped piece is softer, because less of it touches the shelf.
+fn game_shade(
+    app: &App,
+    p: &mut Painter,
+    u: f32,
+    index: usize,
+    x: f32,
+    turn: [f32; 3],
+    strength: f32,
+) {
+    let size = game_foot(app, index).1;
+    let lift = turn[0].to_radians().sin().abs();
+    shade(p, u, x, (turn[1], lift), (size.0.max(30.0), size.1), strength);
+}
+
+fn folder_shade(p: &mut Painter, u: f32, x: f32, turn: [f32; 3], strength: f32) {
+    let lift = turn[0].to_radians().sin().abs();
+    shade(p, u, x, (turn[1], lift), (292.0, 52.0), strength);
+}
+
+/// The shelf, under everything that stands on it.
+pub fn shelf(p: &mut Painter, t: &Theme, u: f32, shown: f32) {
+    if shown <= 0.01 {
+        return;
+    }
+    let color = match t.name {
+        ThemeName::Light => Color::hex(0xd6f7f8),
+        ThemeName::Dark => t.panel.mix(t.waves.crest, 0.16),
+        ThemeName::Amoled => Color::hex(0x1b1f25),
+    };
+    let camera = camera(p, u);
+    let wide = p.size.0 / u + 260.0;
+    let (back, front) = (-118.0, 96.0);
+    // A slab that lies down: its front looks up.
+    let at = Mat4::translate(camera.x - wide / 2.0, SHELF + corner(p, u).1, back)
+        * Mat4::rotate_x(std::f32::consts::FRAC_PI_2);
+    let soft = Soft {
+        depth: 15.0,
+        radius: 7.0,
+        edge: 6.0,
+        color: color.alpha(shown),
+        gloss: 0.5,
+        ..Soft::PLAIN
+    };
+    p.beneath(camera, &at, (wide, front - back), soft);
 }
 
 /// The slot at the hinge lights up while a game goes in. Drawn along one edge of each screen.

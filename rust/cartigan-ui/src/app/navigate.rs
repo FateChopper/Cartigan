@@ -7,7 +7,8 @@ use crate::kinds::Kind;
 use crate::layout;
 use crate::prefs::Arrange;
 use crate::rooms::Spot;
-use crate::stage::Piece;
+use crate::spin::Spin;
+use crate::stage::{self, Piece};
 use crate::tray::Tray;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -83,10 +84,12 @@ impl App {
             _ if self.needs_setup() => Piece::Nothing,
             _ => Piece::Folder(self.filter),
         };
-        for tween in [&mut self.yaw, &mut self.pitch] {
-            *tween = Tween::still(0.0);
-        }
-        if piece != self.piece {
+        if piece == self.piece {
+            self.spin.settle(now);
+        } else {
+            // Whatever comes starts its turn from the front.
+            let left = stage::stance(self, now);
+            self.spin = Spin::new(now, left);
             self.before = Some(std::mem::replace(&mut self.piece, piece));
             self.roll(now);
             self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };

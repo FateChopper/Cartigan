@@ -30,6 +30,7 @@ use crate::passage::{Page as PageKind, Place, Way};
 use crate::power::Power;
 use crate::prefs::{Prefs, Session};
 use crate::rooms::{Draft, Music, Spot};
+use crate::spin::Spin;
 use crate::stage::Piece;
 use crate::steam::Steam;
 use crate::text::Fonts;
@@ -192,6 +193,10 @@ pub struct App {
     pub(crate) focus: Tween,
     /// When other games came in.
     pub(crate) swapped: f64,
+    /// The shelves of folders: since when they show, and the last picture they were on.
+    pub(crate) shelves: (f64, u64),
+    /// How many pictures of the lower screen there were.
+    pub(crate) pictures: u64,
     pub(crate) touched: Option<crate::hub::Touched>,
     /// The list that the last finger moved.
     list: Option<List>,
@@ -216,8 +221,7 @@ pub struct App {
     pub(crate) lift: Tween,
     /// How far a sheet still has to come in, from 1 to 0.
     sheet: Tween,
-    pub(crate) yaw: Tween,
-    pub(crate) pitch: Tween,
+    pub(crate) spin: Spin,
     pub(crate) last_input: f64,
     pub(crate) toast: Option<(String, f64)>,
     /// When the light last changed, and its color.
@@ -362,6 +366,8 @@ impl App {
             mark: Tween::still(0.0),
             focus: Tween::still(0.0),
             swapped: f64::MIN,
+            shelves: (f64::MIN, 0),
+            pictures: 0,
             touched: None,
             list: None,
             settings_tab: 0,
@@ -380,8 +386,7 @@ impl App {
             kinds: Vec::new(),
             lift: Tween::still(1.0),
             sheet: Tween::still(0.0),
-            yaw: Tween::still(0.0),
-            pitch: Tween::still(0.0),
+            spin: Spin::new(0.0, [0.0; 3]),
             last_input: 0.0,
             toast: None,
             mood: (0.0, Color::WHITE),

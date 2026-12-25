@@ -26,7 +26,7 @@ final class Native {
     static native long revision();
     static native void button(int button, boolean down, double now);
     static native void touch(int screen, int phase, float x, float y, double now);
-    static native void stick(float x, float y, float seconds, double now);
+    static native void stick(float x, float y, double now);
     static native void type(int character, double now);
     static native void front(boolean pressed, boolean rebuilt, double now);
     static native void behind();

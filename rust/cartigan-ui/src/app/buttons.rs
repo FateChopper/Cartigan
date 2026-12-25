@@ -137,8 +137,8 @@ impl App {
                 }
                 X => self.toggle_favorite(now),
                 Y => self.use_tool(Tool::Flip, now),
-                L1 => self.turn(-0.5, 0.0, 0.25, now),
-                R1 => self.turn(0.5, 0.0, 0.25, now),
+                L1 => self.turn_piece(-0.5, now),
+                R1 => self.turn_piece(0.5, now),
                 L2 => self.change_finish(FINISHES.len() - 1, now),
                 R2 => self.change_finish(1, now),
                 Start => self.play(now),

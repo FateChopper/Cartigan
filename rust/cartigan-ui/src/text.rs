@@ -4,10 +4,28 @@ use std::sync::{Arc, Mutex};
 
 use ab_glyph::{Font, FontArc, FontVec, GlyphId, ScaleFont};
 
-/// Letters stand this much closer than usual, in ems. It suits the large titles.
+/// Large titles stand this much closer than usual, in ems.
 const TIGHT: f32 = 0.018;
+/// From this size on, in pixels, text is a title.
+const TITLE: f32 = 42.0;
 
-/// Loads a platform font for scripts that Nunito doesn't cover. Called with 0, 1, 2 and so on
+/// How strong the strokes are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Weight {
+    /// Longer texts, and what stands next to something more important.
+    Quiet,
+    Plain,
+    Title,
+}
+
+impl Weight {
+    /// What a size gets if nobody says otherwise.
+    pub fn of(px: f32) -> Self {
+        if px >= TITLE { Self::Title } else { Self::Plain }
+    }
+}
+
+/// Loads a platform font for scripts that the bundled one doesn't cover. Called with 0, 1, 2 and so on
 /// until it returns `None`, and only once a missing character turns up.
 pub type FontLoader = Box<dyn Fn(usize) -> Option<Vec<u8>> + Send>;
 
@@ -20,22 +38,28 @@ struct Fallback {
 
 #[derive(Clone)]
 pub struct Fonts {
-    main: FontArc,
+    /// In the order of [`Weight`].
+    faces: [FontArc; 3],
     fallback: Arc<Mutex<Fallback>>,
 }
 
 impl Fonts {
     pub fn new(loader: Option<FontLoader>) -> Self {
-        let main = FontArc::try_from_slice(include_bytes!("../fonts/Nunito-Bold.ttf"));
+        let faces: [&[u8]; 3] = [
+            include_bytes!("../fonts/Quiet.ttf"),
+            include_bytes!("../fonts/Plain.ttf"),
+            include_bytes!("../fonts/Title.ttf"),
+        ];
         Self {
-            main: main.expect("the bundled font is valid"),
+            faces: faces
+                .map(|face| FontArc::try_from_slice(face).expect("the bundled fonts are valid")),
             fallback: Arc::new(Mutex::new(Fallback { loader, ..Fallback::default() })),
         }
     }
 
     /// The font that has a character, and its glyph.
-    pub(crate) fn find(&self, c: char) -> (FontArc, GlyphId) {
-        let main = &self.main;
+    pub(crate) fn find(&self, weight: Weight, c: char) -> (FontArc, GlyphId) {
+        let main = &self.faces[weight as usize];
         let id = main.glyph_id(c);
         if id.0 != 0 {
             return (main.clone(), id);
@@ -61,12 +85,36 @@ impl Fonts {
     }
 
     pub fn advance(&self, px: f32, c: char) -> f32 {
-        let (font, id) = self.find(c);
-        font.as_scaled(font_scale(&font, px)).h_advance(id) - px * TIGHT
+        self.advance_in(Weight::of(px), px, c)
+    }
+
+    pub(crate) fn advance_in(&self, weight: Weight, px: f32, c: char) -> f32 {
+        let (font, id) = self.find(weight, c);
+        let tight = if weight == Weight::Title { px * TIGHT } else { 0.0 };
+        font.as_scaled(font_scale(&font, px)).h_advance(id) - tight
+    }
+
+    /// How much closer two letters stand, such as T and o.
+    pub(crate) fn kern(&self, weight: Weight, px: f32, before: char, c: char) -> f32 {
+        let font = &self.faces[weight as usize];
+        let (left, right) = (font.glyph_id(before), font.glyph_id(c));
+        if left.0 == 0 || right.0 == 0 {
+            return 0.0;
+        }
+        font.as_scaled(font_scale(font, px)).kern(left, right)
     }
 
     pub fn width(&self, px: f32, text: &str) -> f32 {
-        text.chars().map(|c| self.advance(px, c)).sum()
+        self.width_in(Weight::of(px), px, text)
+    }
+
+    pub(crate) fn width_in(&self, weight: Weight, px: f32, text: &str) -> f32 {
+        let mut before = None;
+        let place = |c| {
+            let kern = before.replace(c).map_or(0.0, |old| self.kern(weight, px, old, c));
+            kern + self.advance_in(weight, px, c)
+        };
+        text.chars().map(place).sum()
     }
 
     /// The text, shortened with an ellipsis if it doesn't fit.

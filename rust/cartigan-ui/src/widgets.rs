@@ -184,6 +184,6 @@ pub(crate) fn draw(
         let line = Rect::new(place.x, high - 4.0 * c, place.w, 24.0 * c);
         p.text_fit(15.0 * c, line, Center, t.ink, "A clock, the weather, your next track");
         let line = line.offset(0.0, 23.0 * c);
-        p.text_fit(12.0 * c, line, Center, t.muted, "Add shows what your apps offer.");
+        p.quiet_fit(12.0 * c, line, Center, t.muted, "Add shows what your apps offer.");
     }
 }

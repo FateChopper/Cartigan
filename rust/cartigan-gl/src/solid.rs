@@ -311,23 +311,17 @@ vec3 tracks(vec3 n, vec3 v, float wide, float colors) {
 void main() {
     vec3 n = normalize(v_normal), v = normalize(v_eye);
     if (v_form.z == FLOOR) {
-        float r = length(v_own.xy) / v_size.x;
-        float px = max(fwidth(r), 0.0001);
-        float inside = clamp((1.0 - r) / px + 0.5, 0.0, 1.0);
-        if (inside <= 0.0) discard;
-        // Clear glass with a bright edge and a ring in it.
-        float line = clamp(1.6 - abs(r - 0.985) / px, 0.0, 1.0);
-        float ring = clamp(1.3 - abs(r - 0.79) / px, 0.0, 1.0);
-        float sheen = mix(0.34, 0.1, smoothstep(-1.0, 1.0, v_own.y / v_size.x));
-        float a = 0.7 * sheen + 0.55 * line + 0.5 * ring;
-        vec3 c = v_color.rgb * v_color.rgb * a;
-        // Dark under what stands on it.
-        float shade = v_form.y * (1.0 - smoothstep(0.0, 0.8, r)) * 0.62;
-        c *= 1.0 - shade;
-        a = 1.0 - (1.0 - a) * (1.0 - shade);
-        a = clamp(a, 0.0, 1.0) * inside * v_color.a;
-        c = sqrt(clamp(c / max(a, 0.0001) * inside * v_color.a, 0.0, 1.0));
-        color = vec4(c * a, a);
+        // How far a point is from the outline of what stands here.
+        float turn = v_form.x;
+        vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * v_own.xy;
+        vec2 q = abs(p) - v_size.yz + 5.0;
+        float away = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 5.0;
+        // Dark and sharp where it touches, and a soft shade from the light above around it.
+        float lift = v_form.y;
+        float touch = (1.0 - lift) * (1.0 - smoothstep(-6.0 - 30.0 * lift, 7.0 + 40.0 * lift, away));
+        float shade = 1.0 - smoothstep(-20.0, 80.0, away);
+        float a = (0.5 * touch + 0.34 * shade * shade) * v_color.a;
+        color = vec4(vec3(0.0, 0.05, 0.08) * a, a);
         return;
     }
     bool front = v_own.z > 0.5;

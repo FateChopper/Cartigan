@@ -1272,13 +1272,13 @@ pub(crate) fn draw(
         let (middle, _) = card.center();
         p.text(30.0 * c, middle, card.y + 42.0 * c, Center, t.ink, number);
         let line = Rect::new(card.x + 8.0 * c, card.y + 52.0 * c, card.w - 16.0 * c, 20.0 * c);
-        p.text_fit(11.4 * c, line, Center, t.muted, label);
+        p.quiet_fit(11.4 * c, line, Center, t.muted, label);
     }
     let row = at(11.0, 150.0, 396.0, 38.0);
     p.fill(row, 12.0 * c, t.panel);
     let inside = Rect::new(row.x + 12.0 * c, row.y, row.w - 24.0 * c, row.h);
     p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, GameTDB, Wikidata");
-    p.text_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
+    p.quiet_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
     let text = match (app.scraper.problem, running) {
         (Some(problem), _) => problem.to_owned(),
         (None, true) => {
@@ -1293,7 +1293,7 @@ pub(crate) fn draw(
     };
     let lines = p.fonts.wrap(11.4 * c, &text, 380.0 * c, 2);
     for (index, line) in lines.iter().enumerate() {
-        p.text(
+        p.quiet(
             11.4 * c,
             x + 209.0 * c,
             y + (253.0 + 15.0 * index as f32) * c,
@@ -1358,7 +1358,7 @@ fn picker(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
         };
         for (index, line) in p.fonts.wrap(13.0 * c, text, 330.0 * c, 4).iter().enumerate() {
             let y = y + (170.0 + 18.0 * index as f32) * c;
-            p.text(13.0 * c, x + 209.0 * c, y, Center, t.muted, line);
+            p.quiet(13.0 * c, x + 209.0 * c, y, Center, t.muted, line);
         }
     }
     if (1..=4).contains(&offers.len()) {
@@ -1372,7 +1372,7 @@ fn picker(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
         };
         for (index, line) in p.fonts.wrap(12.0 * c, text, 330.0 * c, 3).iter().enumerate() {
             let y = y + (232.0 + 17.0 * index as f32) * c;
-            p.text(12.0 * c, x + 209.0 * c, y, Center, t.muted, line);
+            p.quiet(12.0 * c, x + 209.0 * c, y, Center, t.muted, line);
         }
     }
     for (rect, spot) in spots {

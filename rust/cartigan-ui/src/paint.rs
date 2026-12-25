@@ -12,7 +12,7 @@ use crate::passage::Passage;
 use crate::scene::Scene;
 use crate::skin::{Picture, Skin};
 use crate::skin_data::PAGES;
-use crate::text::{Fonts, font_scale};
+use crate::text::{Fonts, Weight, font_scale};
 use crate::theme::Color;
 use crate::wave::Waves;
 
@@ -115,7 +115,7 @@ pub const SLAB: f32 = 0.0;
 pub const DISC: f32 = 1.0;
 /// Only the light that plays on a disc.
 pub const COAT: f32 = 2.0;
-/// The round platform under an object.
+/// The shadow under what stands on something.
 pub const FLOOR: f32 = 3.0;
 
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
@@ -280,6 +280,8 @@ const PROUD: f32 = 1.0;
 const OBJECTS: f32 = 96.0;
 /// Planes of one object are at most this far from its middle.
 const REACH: f32 = 420.0;
+/// The depth of what is behind all objects.
+const BEHIND: [f32; 4] = [1.0, 0.0, REACH, 0.0];
 
 #[derive(Debug, Clone)]
 pub enum Upload {
@@ -379,7 +381,7 @@ pub struct Painter {
     /// Finished characters, with the frame that last used each.
     models: HashMap<(Look, bool), (u64, Arc<Model>)>,
     clip: Rect,
-    glyphs: HashMap<(u32, char), Glyph>,
+    glyphs: HashMap<(Weight, u32, char), Glyph>,
     shelf: Shelf,
     /// Atlas cell by picture. A cell remembers the frame that last used it.
     cells: HashMap<String, usize>,
@@ -931,7 +933,7 @@ impl Painter {
         let unit = px / size;
         let mut pen = x;
         for c in text.chars() {
-            let Some(glyph) = self.glyph(size as u32, c) else { continue };
+            let Some(glyph) = self.glyph(Weight::of(px), size as u32, c) else { continue };
             if glyph.bounds.w > 0.0 {
                 let b = glyph.bounds;
                 let place = *at * Mat4::translate(pen + b.x * unit, y + b.y * unit, 0.0);
@@ -982,38 +984,57 @@ impl Painter {
         }
     }
 
-    /// Puts a round platform under all objects so far. `strength` is how much of it shows, and
-    /// `shadow` how dark it is under what stands on it.
-    pub fn floor(
+    /// Darkens the ground under what stands on it, below all objects so far. `size` is how wide and
+    /// deep it is, and `yaw` how it is turned. The further it
+    /// is lifted off the ground, the softer it gets.
+    pub fn contact(
         &mut self,
         camera: Camera,
         (x, y): (f32, f32),
-        radius: f32,
+        (yaw, lift): (f32, f32),
+        (wide, deep): (f32, f32),
         strength: f32,
-        shadow: f32,
-        color: Color,
     ) {
-        let [r, g, b, _] = color.0;
-        self.bodies.push(Body {
+        if strength <= 0.01 {
+            return;
+        }
+        let far = wide.max(deep) / 2.0 + 90.0;
+        self.below(Body {
             rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
             eye: camera.eye(),
-            size: [radius, 0.0, 0.0, 0.0],
-            form: [0.0, shadow, FLOOR, 0.0],
-            color: [r, g, b, strength],
-            order: [1.0, 0.0, REACH, 0.0],
+            size: [far, wide / 2.0, deep / 2.0, 0.0],
+            form: [yaw, lift, FLOOR, 0.0],
+            color: [0.0, 0.0, 0.0, strength],
+            order: BEHIND,
             look: [0.0; 4],
         });
-        let from = self.bodies.len() - 1;
-        self.runs.insert(0, Run { kind: Kind::Floor, from, to: from + 1 });
     }
 
-    fn glyph(&mut self, px: u32, c: char) -> Option<Glyph> {
-        if let Some(glyph) = self.glyphs.get(&(px, c)) {
+    /// Adds a soft slab below all objects and shadows so far.
+    pub fn beneath(&mut self, camera: Camera, at: &Mat4, size: (f32, f32), soft: Soft) {
+        let mut object = self.object(camera);
+        self.puff(&mut object, at, size, soft);
+        for (_, _, item) in object.planes {
+            if let Item::Body(body) = item {
+                self.below(Body { order: BEHIND, ..body });
+            }
+        }
+    }
+
+    fn below(&mut self, body: Body) {
+        let kind = if body.form[2] == FLOOR { Kind::Floor } else { Kind::Slabs };
+        self.bodies.push(body);
+        let from = self.bodies.len() - 1;
+        self.runs.insert(0, Run { kind, from, to: from + 1 });
+    }
+
+    fn glyph(&mut self, weight: Weight, px: u32, c: char) -> Option<Glyph> {
+        if let Some(glyph) = self.glyphs.get(&(weight, px, c)) {
             return Some(*glyph);
         }
-        let (font, id) = self.fonts.find(c);
+        let (font, id) = self.fonts.find(weight, c);
         let scale = PxScale::from(font_scale(&font, px as f32));
-        let advance = self.fonts.advance(px as f32, c);
+        let advance = self.fonts.advance_in(weight, px as f32, c);
         let mut glyph = Glyph { uv: [0.0; 4], bounds: Rect::default(), advance };
         if let Some(outline) =
             font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0)))
@@ -1051,14 +1072,39 @@ impl Painter {
             glyph.bounds =
                 Rect::new(bounds.min.x - 1.0, bounds.min.y - 1.0, w as f32 + 2.0, h as f32 + 2.0);
         }
-        self.glyphs.insert((px, c), glyph);
+        self.glyphs.insert((weight, px, c), glyph);
         Some(glyph)
     }
 
     /// Draws one line of text with its baseline at `y`, and returns its width.
     pub fn text(&mut self, px: f32, x: f32, y: f32, align: Align, color: Color, text: &str) -> f32 {
+        self.write(Weight::of(px), px, (x, y), align, color, text)
+    }
+
+    /// Like [`Painter::text`], for what stands back.
+    pub fn quiet(
+        &mut self,
+        px: f32,
+        x: f32,
+        y: f32,
+        align: Align,
+        color: Color,
+        text: &str,
+    ) -> f32 {
+        self.write(Weight::Quiet, px, (x, y), align, color, text)
+    }
+
+    fn write(
+        &mut self,
+        weight: Weight,
+        px: f32,
+        (x, y): (f32, f32),
+        align: Align,
+        color: Color,
+        text: &str,
+    ) -> f32 {
         let size = px.round().clamp(6.0, 600.0) as u32;
-        let width = self.fonts.width(size as f32, text);
+        let width = self.fonts.width_in(weight, size as f32, text);
         let mut pen = match align {
             Align::Left => x,
             Align::Center => x - width / 2.0,
@@ -1066,8 +1112,12 @@ impl Painter {
         }
         .round();
         let y = y.round();
+        let mut before = None;
         for c in text.chars() {
-            let Some(glyph) = self.glyph(size, c) else { continue };
+            if let Some(before) = before.replace(c) {
+                pen += self.fonts.kern(weight, size as f32, before, c);
+            }
+            let Some(glyph) = self.glyph(weight, size, c) else { continue };
             if glyph.bounds.w > 0.0 {
                 let rect = glyph.bounds.offset(pen.round(), y);
                 self.push(rect, glyph.uv, [color; 2], [0.0, 0.0, 0.0, KIND_GLYPH]);
@@ -1077,15 +1127,33 @@ impl Painter {
         width
     }
 
-    /// Like [`Painter::text`], but shortened to `width`.
+    /// Like [`Painter::text`], but shortened to the width and in the middle of the height.
     pub fn text_fit(&mut self, px: f32, rect: Rect, align: Align, color: Color, text: &str) {
+        self.write_fit(Weight::of(px), px, rect, align, color, text);
+    }
+
+    /// Like [`Painter::text_fit`], for what stands back.
+    pub fn quiet_fit(&mut self, px: f32, rect: Rect, align: Align, color: Color, text: &str) {
+        self.write_fit(Weight::Quiet, px, rect, align, color, text);
+    }
+
+    fn write_fit(
+        &mut self,
+        weight: Weight,
+        px: f32,
+        rect: Rect,
+        align: Align,
+        color: Color,
+        text: &str,
+    ) {
+        // Quiet letters are narrower, so what fits for the others fits for them.
         let fitted = self.fonts.fit(px.round(), text, rect.w);
         let x = match align {
             Align::Left => rect.x,
             Align::Center => rect.x + rect.w / 2.0,
             Align::Right => rect.x + rect.w,
         };
-        self.text(px, x, rect.y + rect.h / 2.0 + px * 0.34, align, color, &fitted);
+        self.write(weight, px, (x, rect.y + rect.h / 2.0 + px * 0.34), align, color, &fitted);
     }
 }
 

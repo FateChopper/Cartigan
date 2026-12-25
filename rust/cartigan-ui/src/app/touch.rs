@@ -63,9 +63,13 @@ impl App {
                     self.drag = None;
                     return;
                 }
-                self.left_dock = self.dock.take();
-                self.swipe = 0.0;
                 let action = layout::hit(self, screen, x, y, now);
+                if screen == Screen::Lower {
+                    self.left_dock = self.dock.take();
+                } else if action.is_none() && self.turns() {
+                    self.spin.hold(now);
+                }
+                self.swipe = 0.0;
                 // A finger on a moving list stops it.
                 for tween in
                     [&mut self.scroll, &mut self.page_scroll, &mut self.app_scroll, &mut self.rail]
@@ -150,6 +154,7 @@ impl App {
                 self.drag = Some(drag);
             }
             Touch::Up => {
+                self.let_go_of_piece(now);
                 self.stop_erase();
                 self.release_volume();
                 self.touch_up(now);
@@ -169,6 +174,7 @@ impl App {
                 }
             }
             Touch::Cancel => {
+                self.let_go_of_piece(now);
                 self.stop_erase();
                 self.release_volume();
                 self.touch_up(now);
@@ -215,9 +221,9 @@ impl App {
             _ if on_lower => return,
             _ => {}
         }
-        if self.view == View::Inspect {
+        if self.view == View::Inspect || !on_lower && self.turns() {
             let size = self.size(screen);
-            self.turn(dx / size.1 * 4.0, dy / size.1 * 3.0, 0.0, now);
+            self.spin.drag([dx / size.1 * 4.0, dy / size.1 * 3.0], now);
             self.animate(now, 0.02);
             return;
         }
@@ -324,17 +330,25 @@ impl App {
         self.animate(now, time + 0.02);
     }
 
-    /// Turns the inspected game with an analog stick. `dt` is the time since the last call.
-    pub fn stick(&mut self, x: f32, y: f32, dt: f32, now: f64) {
+    /// The large piece rolls on. In someone's hand it stays the way it was turned, and on the shelf
+    /// its front comes back.
+    fn let_go_of_piece(&mut self, now: f64) {
+        self.spin.release(self.view != View::Inspect, now);
+        self.animate_upper(now, 3.0);
+    }
+
+    /// Turns the large folder or game with the right stick. It keeps
+    /// going until the next call.
+    pub fn stick(&mut self, x: f32, y: f32, now: f64) {
         if x.hypot(y) <= 0.15 {
             return;
         }
-        if self.saver.is_some() || self.view == View::Inspect {
+        if self.saver.is_some() || self.turns() {
             self.wake(now);
         }
-        if self.view == View::Inspect {
-            self.turn(x * dt * 3.5, y * dt * 2.5, 0.0, now);
-            self.animate_upper(now, 0.05);
+        if self.turns() {
+            self.spin.push([x * 6.5, y * 3.5], self.view != View::Inspect, now);
+            self.animate_upper(now, 3.0);
         }
     }
 }

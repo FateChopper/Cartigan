@@ -321,6 +321,6 @@ pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, t: &Theme, now: f
             Rect::new(spot.center().0 - side / 2.0, spot.center().1 - side / 2.0, side, side);
         p.icon(key.icon(quiet), icon, t.ink.mix(t.on_accent, near));
         let line = Rect::new(slot.x + u, spot.y + spot.h + 3.0 * u, slot.w - 2.0 * u, 17.0 * u);
-        p.text_fit(11.2 * u, line, Align::Center, t.muted.mix(t.ink, near), key.label(quiet));
+        p.quiet_fit(11.2 * u, line, Align::Center, t.muted.mix(t.ink, near), key.label(quiet));
     }
 }

@@ -151,8 +151,14 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
     let name = Rect::new(x + 27.0 * c, y + 263.0 * c, 129.0 * c, 20.0 * c);
     p.text_fit(13.2 * c, name, Center, Color::WHITE, app.nickname());
     let hint = Rect::new(x + 14.0 * c, y + 312.0 * c, 155.0 * c, 13.0 * c);
-    p.text_fit(8.8 * c, hint, Center, t.muted, "L1 and R1 change pages.");
-    p.text_fit(8.8 * c, hint.offset(0.0, 11.5 * c), Center, t.muted, "Changes save by themselves.");
+    p.quiet_fit(8.8 * c, hint, Center, t.muted, "L1 and R1 change pages.");
+    p.quiet_fit(
+        8.8 * c,
+        hint.offset(0.0, 11.5 * c),
+        Center,
+        t.muted,
+        "Changes save by themselves.",
+    );
     let tab = &TABS[app.maker];
     let title = Rect::new(x + 175.0 * c, y + 17.0 * c, 220.0 * c, 28.0 * c);
     p.text_fit(16.5 * c, title, Left, t.ink, tab.name);
@@ -310,7 +316,7 @@ fn music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Sp
         _ => "Stopped",
     };
     let line = |top: f32, high: f32| Rect::new(deck.x, y + top * c, deck.w, high * c);
-    p.text_fit(10.0 * c, line(167.4, 13.0), Center, t.muted, state);
+    p.quiet_fit(10.0 * c, line(167.4, 13.0), Center, t.muted, state);
     p.text_fit(13.5 * c, line(181.0, 18.0), Center, t.ink, TRACKS[track]);
     for (rect, spot) in spots {
         let side = 18.0;
@@ -353,7 +359,7 @@ fn music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Sp
                 } else {
                     "Tap a heart in All to keep a favorite."
                 };
-                p.text_fit(11.0 * c, line, Center, t.muted, text);
+                p.quiet_fit(11.0 * c, line, Center, t.muted, text);
                 let ink = desk.key(p, *rect, Spot::Shelf(shelf), false);
                 p.text_fit(11.6 * c, *rect, Center, ink, "Browse all");
             }
@@ -726,7 +732,7 @@ fn name_plate(app: &App, p: &mut Painter, t: &Theme, c: f32, (x, y): (f32, f32),
     p.text_fit(14.5 * c, name, Center, t.ink.alpha(shown), app.game_name());
     let system = app.game().map_or("", |game| &game.system);
     let line = name.offset(0.0, 19.0 * c);
-    p.text_fit(11.0 * c, line, Center, t.muted.alpha(shown), system);
+    p.quiet_fit(11.0 * c, line, Center, t.muted.alpha(shown), system);
 }
 
 fn shelf(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: Rect, shown: f32) {

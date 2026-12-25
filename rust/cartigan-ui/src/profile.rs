@@ -13,7 +13,7 @@ use crate::tween::phase;
 pub const MAX_NICKNAME: usize = 18;
 
 /// Where the character stands, in R370's units: its middle, the ground and the height of its space.
-const PLACE: (f32, f32, f32) = (350.55, 288.0, 264.0);
+const PLACE: (f32, f32, f32) = (350.55, 281.0, 262.0);
 /// Corner and side of each spark, and when it glints, as a share of its period.
 const SPARKS: [(&Skin, f32, f32, f32, f64); 4] = [
     (&data::STAR_SUN, 238.0, 81.2, 25.8, 0.0),

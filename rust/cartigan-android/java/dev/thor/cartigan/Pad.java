@@ -131,7 +131,7 @@ final class Pad {
 
     private void turn() {
         if (turnX == 0 && turnY == 0) return;
-        Native.stick(turnX, turnY, STICK_STEP / 1000f, Native.now());
+        Native.stick(turnX, turnY, Native.now());
         settled.run();
         main.postDelayed(turning, STICK_STEP);
     }

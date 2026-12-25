@@ -23,7 +23,7 @@ use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
 use crate::{ayn, finds, mixer, notices, tones, typing};
@@ -87,11 +87,10 @@ impl App {
     }
 }
 
-/// The pages of the folders, with the same light as the upper screen.
+/// The pages of the folders stand before the same moving wallpaper as the upper screen.
 fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     app.wallpaper(p, Screen::Lower, now);
-    (p.waves, p.scene) = (None, None);
-    home::floor(app, p, t, now);
+    home::veil(app, p, t, now);
 }
 
 /// How smoothly the screen really runs.
@@ -247,15 +246,8 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         status(app, p, &t, u, now);
         return guide::draw(app, p, &t, u, &card, now);
     }
-    // The rings go under the pieces, but the pieces say where they are.
     let scene = stage::build(app, p, u, now);
-    let (left, top) = stage::corner(p, u);
-    let (size, strength) = scene.ground;
-    if size > 0.01 {
-        let color = if t.name == ThemeName::Light { Color::WHITE } else { t.waves.crest };
-        let middle = (left + 350.55, top + 281.9);
-        p.floor(stage::camera(p, u), middle, 148.0 * size, strength, 0.5, color);
-    }
+    stage::shelf(p, &t, u, scene.shelf);
     p.foreground();
     if let Some(t) = scene.insert {
         stage::slot(p, u, t, !app.prefs.swap_screens);
@@ -361,6 +353,7 @@ fn manual_page(app: &mut App, p: &mut Painter, page: usize, now: f64) {
 // Lower screen ------------------------------------------------------------------------------------
 
 fn lower(app: &mut App, p: &mut Painter, now: f64) {
+    app.pictures += 1;
     let (w, h) = p.size;
     let u = unit(p.size, Screen::Lower);
     let c = layout::lower(app);
@@ -585,7 +578,7 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.unclip(before);
     }
     let label = SETTINGS[app.settings_tab].1;
-    let long = p.text(12.4 * c, 14.0 * c, 107.5 * c, Left, t.muted, label);
+    let long = p.quiet(12.4 * c, 14.0 * c, 107.5 * c, Left, t.muted, label);
     let line = 14.0 * c + long + 9.0 * c;
     p.fill(Rect::new(line, 103.0 * c, w - 14.0 * c - line, c), 0.0, t.edge.mix(t.panel, 0.65));
 }
@@ -601,7 +594,7 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     let (name, text) = app.menu_title(menu);
     sheet_title(p, t, c, card.x + 13.0 * c, card.y + 23.0 * c, card.w - 60.0 * c, &name);
     let line = Rect::new(card.x + 13.0 * c, card.y + 42.0 * c, card.w - 26.0 * c, 20.0 * c);
-    p.text_fit(12.4 * c, line, Left, t.muted, &text);
+    p.quiet_fit(12.4 * c, line, Left, t.muted, &text);
     let page = layout::menu(app, menu);
     let scroll = app.page_scroll.at(now);
     let list = app.menu_rows(menu);
@@ -628,7 +621,7 @@ fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
             count => format!("{count} games, starting with {}", app.game_name()),
         };
         let line = Rect::new(22.0 * u, 132.0 * u, w - 44.0 * u, 26.0 * u);
-        p.text_fit(17.0 * u, line, Left, t.muted, &count);
+        p.quiet_fit(17.0 * u, line, Left, t.muted, &count);
     }
     typing::draw(app, p, t, u, "Show", true, now);
     let keys = [("X", "Delete"), ("Y", "Space"), ("L2", "Signs"), ("R2", "Shift")];
@@ -693,7 +686,7 @@ fn setup(app: &App, p: &mut Painter, t: &Theme, u: f32) {
     p.text(32.0 * u, w / 2.0, h * 0.2, Center, t.ink, "Set up your collection");
     let text = "Cartigan reads your folders and never changes them. Add the ES-DE folder too if you want your covers, titles and manuals.";
     for (i, line) in p.fonts.wrap(18.0 * u, text, w - 140.0 * u, 5).iter().enumerate() {
-        p.text(18.0 * u, w / 2.0, h * 0.2 + (32.0 + 25.0 * i as f32) * u, Center, t.muted, line);
+        p.quiet(18.0 * u, w / 2.0, h * 0.2 + (32.0 + 25.0 * i as f32) * u, Center, t.muted, line);
     }
     for (index, label) in ["Choose ROMs folder", "Choose ES-DE folder"].iter().enumerate() {
         let focused = app.setup_selected == index;
@@ -895,7 +888,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 _ => "",
             };
             let line = Rect::new(24.0 * u, 134.0 * u, area.w - 48.0 * u, 22.0 * u);
-            p.text_fit(16.0 * u, line, Left, t.muted, note);
+            p.quiet_fit(16.0 * u, line, Left, t.muted, note);
             typing::draw(app, p, t, u, done, true, now);
         }
     }
@@ -921,7 +914,7 @@ fn text_field(app: &App, p: &mut Painter, t: &Theme, u: f32, field: Rect, text: 
         + p.fonts.advance(px, ' ') * spaces as f32;
     p.fill(Rect::new(inside.x + caret + 1.0 * u, inside.y, 2.4 * u, inside.h), 0.0, t.accent);
     if text.is_empty() {
-        return p.text_fit(px, inside.offset(8.0 * u, 0.0), Left, t.muted, hint);
+        return p.quiet_fit(px, inside.offset(8.0 * u, 0.0), Left, t.muted, hint);
     }
     p.text_fit(px, inside, Left, t.ink, &format!("{before}{after}"));
 }
@@ -937,7 +930,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let facts: Vec<&str> = facts.into_iter().flatten().collect();
     let maker = (!facts.is_empty()).then(|| facts.join(", "));
     if let Some(maker) = maker {
-        p.text_fit(
+        p.quiet_fit(
             18.0 * u,
             Rect::new(24.0 * u, y - 12.0 * u, w - 48.0 * u, 24.0 * u),
             Left,
@@ -985,8 +978,8 @@ fn manual_controls(app: &App, p: &mut Painter, t: &Theme, u: f32, page: usize, c
     let title = p.fonts.fit(30.0 * u, app.game_name(), w - 48.0 * u);
     p.text(30.0 * u, w / 2.0, h * 0.34, Center, t.ink, &title);
     let place = format!("Page {} of {count}", page + 1);
-    p.text(21.0 * u, w / 2.0, h * 0.34 + 42.0 * u, Center, t.muted, &place);
-    p.text(17.0 * u, w / 2.0, h * 0.34 + 78.0 * u, Center, t.muted, "Up and Down scroll the page");
+    p.quiet(21.0 * u, w / 2.0, h * 0.34 + 42.0 * u, Center, t.muted, &place);
+    p.quiet(17.0 * u, w / 2.0, h * 0.34 + 78.0 * u, Center, t.muted, "Up and Down scroll the page");
     for (index, label) in ["Previous", "Close", "Next"].iter().enumerate() {
         button(p, t, u, layout::manual_tool(app, index), None, label, false, index == 2);
     }

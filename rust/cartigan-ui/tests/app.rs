@@ -1051,7 +1051,7 @@ fn random_input_never_breaks_anything() {
                 23 => app.manual_opened(random(4), now),
                 24 => app.sleep(random(2) == 0, now),
                 25 => app.launch_failed(last, "No", now),
-                26 => app.stick(0.5, -0.5, 0.01, now),
+                26 => app.stick(0.5, -0.5, now),
                 27 => {
                     app.restore(&app.backup(), now);
                 }

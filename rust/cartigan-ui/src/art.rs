@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ab_glyph::{Font, PxScale, point};
 
-use crate::text::{Fonts, font_scale};
+use crate::text::{Fonts, Weight, font_scale};
 use crate::theme::Color;
 
 /// RGBA pixels, not premultiplied.
@@ -385,7 +385,7 @@ fn print_line(
     let height = pixels.len() / 4 / width as usize;
     let mut pen = at.0;
     for c in text.chars() {
-        let (font, id) = fonts.find(c);
+        let (font, id) = fonts.find(Weight::Title, c);
         let scale = PxScale::from(font_scale(&font, px));
         if let Some(glyph) = font.outline_glyph(id.with_scale_and_position(scale, point(pen, at.1)))
         {
@@ -403,7 +403,7 @@ fn print_line(
                 }
             });
         }
-        pen += fonts.advance(px, c);
+        pen += fonts.advance_in(Weight::Title, px, c);
     }
 }
 

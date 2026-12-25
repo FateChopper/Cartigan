@@ -561,7 +561,7 @@ pub(crate) fn draw(
         name => format!("{name}. A mutes"),
     };
     let line = Rect::new(x + 14.0 * c, y + 33.0 * c, 194.0 * c, 15.0 * c);
-    p.text_fit(10.4 * c, line, Left, t.muted, &output);
+    p.quiet_fit(10.4 * c, line, Left, t.muted, &output);
     // Rows first, then what lies on them.
     for (rect, spot) in spots {
         let Spot::Fader(index) = *spot else { continue };

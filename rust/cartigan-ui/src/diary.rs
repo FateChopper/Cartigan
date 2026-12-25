@@ -270,7 +270,7 @@ pub(crate) fn draw(
     };
     p.text(13.0 * c, x + 24.0 * c, y + 76.0 * c, Left, t.ink, &name);
     let sum = duration(total).unwrap_or_else(|| "Nothing played".into());
-    p.text(11.0 * c, x + 24.0 * c, y + 91.0 * c, Left, t.muted, &sum);
+    p.quiet(11.0 * c, x + 24.0 * c, y + 91.0 * c, Left, t.muted, &sum);
     let most = days.iter().map(|day| day.1).max().unwrap_or(0).max(1800) as f32;
     let (floor, tall) = (y + 178.0 * c, 66.0 * c);
     p.fill(Rect::new(x + 24.0 * c, floor, 370.0 * c, 0.9 * c), 0.0, t.edge.alpha(0.7));
@@ -291,7 +291,7 @@ pub(crate) fn draw(
             // Short, because there is little room: hours only from an hour on.
             let text = if all >= 3600 { format!("{:.1} h", all as f32 / 3600.0) } else { text };
             let top = whole.y - 4.0 * c;
-            p.text(9.0 * c, middle, top, Center, t.muted.alpha(grow), &text);
+            p.quiet(9.0 * c, middle, top, Center, t.muted.alpha(grow), &text);
         }
         let today = day == app.status.day;
         let ink = if today { t.accent } else { t.muted };
