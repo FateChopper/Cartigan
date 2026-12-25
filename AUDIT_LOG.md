@@ -87,3 +87,16 @@ Costis saw artifacts on the folder on the upper screen, at the top, while it mov
 - Sentinel review: 1 medium and 2 low findings, all fixed. The author retested them.
 - Software Android 13: updates over the older build and keeps its data. The box and a cartridge look right there.
 - Not tried on a Thor.
+
+## 2026-12-25, build 0.3.0: what R370 had and the Rust app did not
+
+Costis asked to continue. The pages that were still missing came back in R370's style.
+
+- Avatar studio with the player passport, music room, folder studio (name, color, front cover, music, sorting) and the shelf, list, category and physical layouts. The parts are photographed from R370, like the others.
+- The three tracks are new and made in code while they play. Music starts only in the music room or with folder music after that, and stops for games, sleep, other apps and when Cartigan is covered.
+- RetroAchievements is optional. Nothing goes online before an account is entered. `Web.java` reaches `https://retroachievements.org/API/` only and follows no redirects. The account is in a file of its own in Android's no-backup folder. The choice to go online for this alone was made without Costis and can be changed.
+- Sentinel review: no critical, 1 high, 3 medium and 3 low findings. All fixed. Four of them have a new test. The other three are in Java or in the locking between Java and Rust and were fixed by reading.
+- Also found while testing: "Surprise me" could have hung if it drew the same face, and the layout button did nothing while the bar had the focus.
+- Checked: 74 tests, 31 browser scenes, cargo deny and gitleaks. Semgrep is blocked by the network settings.
+- Software Android 13: updates over the older build, keeps the inserted game, says so when RetroAchievements can't be reached, removes the account, plays music, and gives the speakers back when another app covers it.
+- Not tried: a Thor, a real RetroAchievements account, and how the music sounds through real speakers.
