@@ -1,0 +1,26 @@
+# The Cartigan website
+
+A plain page with no build step. The page is `index.html` at the top of the repository, and this folder holds everything it loads. Serve the repository with any web server. GitHub Pages serves it from `main`.
+
+The screens under "Go on, open a folder." run the real app, compiled to WebAssembly from `rust/` on the branch `claude/project-thread-6ovkhf` (commit 3ffe793, version 0.2.1), with R370's sample games. `preview.patch` holds the small changes that the page needs: sample covers, starting over, changing the theme, and the name of what is chosen.
+
+To build the app again:
+
+```sh
+git apply site/preview.patch
+rust/cartigan-web/build.sh
+cp rust/target/web/pkg/* site/app/
+```
+
+Don't run `wasm-opt --all-features` on the result: browsers refuse the file it makes.
+
+- `main.js` runs the page: the live app, the recordings and the movement. `TOUR` is what the app plays until someone takes over.
+- `folders.js` draws the 3D folders with three.js (MIT, see `three/LICENSE`).
+- `worlds/` holds the tile landscapes. `node tools/backdrops.js` draws them again.
+- `worlds.js` builds those landscapes, and `land.js` moves the one in view. The still picture stays when the browser has no graphics chip or is too slow. Add `?land` to the address to force it.
+- `clips/` holds recordings of the app, 60 frames a second.
+- `check.js` tries every control and screen size in Chromium. It needs Playwright.
+
+The font is Nunito, under the SIL Open Font License in `../FONT-LICENSE.txt`.
+
+The download buttons point at files in `downloads/`. Change them in `index.html` for every new build or trailer.
