@@ -254,7 +254,7 @@ const BODY: f32 = 0.69;
 
 /// How far something still has to fall onto its shelf, how hard it touches down, and how much of it
 /// shows.
-fn landed(t: f32) -> (f32, f32, f32) {
+pub(crate) fn landed(t: f32) -> (f32, f32, f32) {
     let t = t.clamp(0.0, 1.0);
     let fall = if t < 0.62 { 1.0 - (t / 0.62).powi(2) } else { 0.0 };
     let hit = if t > 0.62 { ((t - 0.62) / 0.38 * std::f32::consts::PI).sin() } else { 0.0 };
@@ -262,7 +262,7 @@ fn landed(t: f32) -> (f32, f32, f32) {
 }
 
 /// A shelf of frosted glass that goes on past both sides of the screen. `at` is where things stand.
-fn plank(
+pub(crate) fn plank(
     p: &mut Painter,
     (t, c): (&Theme, f32),
     left: f32,
@@ -656,7 +656,7 @@ impl Ledge {
 }
 
 /// Where something touches its shelf.
-fn shadow(
+pub(crate) fn shadow(
     p: &mut Painter,
     t: &Theme,
     c: f32,
@@ -674,7 +674,15 @@ fn shadow(
 }
 
 /// The name of what is chosen, at the edge of its shelf.
-fn tag(p: &mut Painter, t: &Theme, c: f32, at: (f32, f32), room: Rect, name: &str, shown: f32) {
+pub(crate) fn tag(
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    at: (f32, f32),
+    room: Rect,
+    name: &str,
+    shown: f32,
+) {
     let shown = shown.clamp(0.0, 1.0);
     let px = 12.2 * c;
     let long = p.fonts.width(px.round(), name).min(210.0 * c);

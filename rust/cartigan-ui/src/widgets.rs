@@ -150,8 +150,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let title = Rect::new(x + 20.0 * c, y + 10.0 * c, 126.0 * c, 34.0 * c);
     p.text_fit(19.0 * c, title, Left, t.ink, "Widgets");
     for (rect, spot) in spots {

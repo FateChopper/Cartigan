@@ -20,6 +20,7 @@ use cartigan_core::game::Game;
 use crate::art::ArtStore;
 use crate::avatar::Stance;
 use crate::ayn::Strip;
+use crate::cabinet::Cabinet;
 use crate::finds::{Finds, Scraper};
 use crate::geometry::Rect;
 use crate::kinds::Kind;
@@ -158,6 +159,7 @@ pub struct App {
     pub art_root: String,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
+    pub(crate) cabinet: Cabinet,
     pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
     /// What the scan of the folders found. The library has the player's Steam games too.
@@ -347,6 +349,7 @@ impl App {
             art_root: String::new(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),
+            cabinet: Cabinet::default(),
             steam: Steam::default(),
             widgets: Widgets::default(),
             scanned: Vec::new(),

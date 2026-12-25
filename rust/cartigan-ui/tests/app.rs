@@ -1363,6 +1363,10 @@ fn retroachievements_hears_nothing_before_an_account_and_after_it() {
 
     app.answered(first[0].0, 0, 401, "", 4.0);
     assert!(asked(&mut app).is_empty(), "a refused key is not tried again");
+    // Look again, and next to it the account.
+    press(&mut app, Button::Right, 4.5);
+    press(&mut app, Button::A, 4.6);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Trophies));
     for _ in 0..12 {
         press(&mut app, Button::Down, 5.0);
     }
@@ -1371,6 +1375,72 @@ fn retroachievements_hears_nothing_before_an_account_and_after_it() {
     assert_eq!(app.account, None);
     app.answered(first[0].0, 0, 200, r#"{"User":"moss","TotalPoints":1}"#, 6.0);
     assert!(asked(&mut app).is_empty(), "a late answer changes nothing");
+}
+
+#[test]
+fn badges_stand_on_the_shelf_and_open_the_game_they_belong_to() {
+    let mut app = home(Prefs::default(), 20);
+    app.account = Some(Account { user: "moss".into(), key: "key".into() });
+    room(&mut app, TROPHIES, 1.0);
+    let answers = [
+        r#"{"User":"moss","TotalPoints":9}"#,
+        r#"[{"GameID":7,"Title":"Harbor","ImageIcon":"/Images/07.png","NumAchieved":1,"NumPossibleAchievements":3},
+            {"GameID":8,"Title":"Tide","NumAchieved":0,"NumPossibleAchievements":3}]"#,
+        r#"[{"Title":"First","BadgeName":"11","GameID":7}]"#,
+    ];
+    let mut kept = Vec::new();
+    for answer in answers {
+        let (asks, rest): (Vec<_>, Vec<_>) =
+            app.take_effects().into_iter().partition(|effect| matches!(effect, Effect::Ask { .. }));
+        kept.extend(rest);
+        let Effect::Ask { round, part, .. } = asks[0] else { unreachable!() };
+        app.answered(round, part, 200, answer, 2.0);
+    }
+    kept.extend(app.take_effects());
+    // The pictures come from one place, and the key never goes there.
+    let pictures = |effects: Vec<Effect>| -> Vec<(u32, String)> {
+        let found = effects.into_iter().filter_map(|effect| match effect {
+            Effect::Fetch { id, url, key, .. } => {
+                assert!(key.is_none());
+                Some((id, url))
+            }
+            _ => None,
+        });
+        found.collect()
+    };
+    let mut all = pictures(kept);
+    all.sort_by(|a, b| a.1.cmp(&b.1));
+    let server = "https://media.retroachievements.org/";
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].1, format!("{server}Badge/11.png"));
+    assert_eq!(all[1].1, format!("{server}Images/07.png"));
+    app.fetched(all[0].0, Answer::Saved, 2.5);
+    app.fetched(all[1].0, Answer::Failed(404), 2.5);
+
+    press(&mut app, Button::A, 3.0);
+    let question = asked(&mut app);
+    assert!(question.len() == 1 && question[0].2.contains("g=7&"), "{question:?}");
+    let body = r#"{"ID":7,"NumDistinctPlayers":10,"Achievements":{
+        "1":{"Title":"First","BadgeName":"11","DateEarned":"2024-01-01 00:00:00"},
+        "2":{"Title":"Second","BadgeName":"12","NumAwarded":3},
+        "3":{"Title":"Third","BadgeName":"13","NumAwarded":5}}}"#;
+    app.answered(question[0].0, question[0].1, 200, body, 3.5);
+    let all = pictures(app.take_effects());
+    assert_eq!(all[0].1, format!("{server}Badge/13_lock.png"), "the easiest first");
+    assert!(all.iter().all(|(_, url)| !url.ends_with("/11.png")), "that one is there");
+    press(&mut app, Button::Right, 4.0);
+    press(&mut app, Button::X, 4.1);
+    assert_eq!(asked(&mut app).len(), 1, "looks again for this game");
+
+    // Back to the list, and from there to the games. A late answer changes nothing.
+    press(&mut app, Button::B, 4.5);
+    assert_eq!(app.panel(), Panel::Trophies);
+    press(&mut app, Button::Down, 4.6);
+    press(&mut app, Button::A, 4.7);
+    assert!(asked(&mut app)[0].2.contains("g=8&"));
+    press(&mut app, Button::B, 4.8);
+    press(&mut app, Button::B, 4.9);
+    assert_eq!(app.panel(), Panel::Closed);
 }
 
 #[test]

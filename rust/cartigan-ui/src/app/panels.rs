@@ -2,6 +2,7 @@
 
 use super::{Any, App, Button, Effect, Menu, Naming, Panel, View};
 use crate::audio::Sound;
+use crate::cabinet;
 use crate::layout;
 use crate::prefs::Progress;
 use crate::profile::MAX_NICKNAME;
@@ -95,6 +96,7 @@ impl App {
             | Panel::Widgets
             | Panel::Guide
             | Panel::Notices
+            | Panel::Trophies
             | Panel::Finds => {
                 self.show(now);
             }
@@ -138,6 +140,7 @@ impl App {
             | Panel::Widgets
             | Panel::Guide
             | Panel::Notices
+            | Panel::Trophies
             | Panel::Finds
             | Panel::Picker => &[],
             Panel::Notes { writing: false } => &["Close", "Write"],
@@ -241,7 +244,7 @@ impl App {
             Naming::Folder => self.open_menu(Menu::Folder, now),
             Naming::Nickname => self.open_room(Panel::Passport, Spot::Nickname, now),
             Naming::Color => self.open_room(Panel::Studio, Spot::Custom, now),
-            Naming::User | Naming::Key => self.open_menu(Menu::Trophies, now),
+            Naming::User | Naming::Key => self.open_cabinet(now),
             Naming::GridKey => self.open_room(Panel::Finds, Spot::GridKey, now),
             Naming::SteamUser | Naming::SteamKey => self.open_menu(Menu::Steam, now),
         }
@@ -305,8 +308,7 @@ impl App {
                     account.key = text;
                 }
                 self.effects.push(Effect::SaveAccount);
-                self.named(now);
-                return self.ask_trophies(now);
+                return self.named(now);
             }
         }
         self.save();
@@ -341,15 +343,16 @@ impl App {
     }
 
     /// Whether there is a whole account. Without one, nobody is asked anything.
-    pub(super) fn signed_in(&self) -> bool {
+    pub(crate) fn signed_in(&self) -> bool {
         self.account.as_ref().is_some_and(|account| !account.key.is_empty())
     }
 
-    pub(super) fn ask_trophies(&mut self, now: f64) {
+    pub(crate) fn ask_trophies(&mut self, now: f64) {
         if !self.signed_in() || self.trophies.state == State::Asking {
             return;
         }
         self.round += 1;
+        self.empty_cabinet(false);
         self.trophies.state = State::Asking;
         self.ask_part(0);
         self.animate(now, 0.05);
@@ -368,6 +371,9 @@ impl App {
         if part >= steam::FIRST {
             return self.steam_answered(round, part, status, body, now);
         }
+        if part == cabinet::PAGE {
+            return self.badges_answered(round, status, body, now);
+        }
         let Some(account) = self.account.as_ref().filter(|_| round == self.round) else { return };
         if self.trophies.state != State::Asking {
             return;
@@ -376,6 +382,7 @@ impl App {
         if self.trophies.state == State::Asking && part + 1 < PARTS {
             self.ask_part(part + 1);
         }
+        self.trophies_came(now);
         self.animate(now, 0.05);
     }
 
@@ -383,6 +390,7 @@ impl App {
         self.round += 1;
         self.account = None;
         self.trophies = Trophies::default();
+        self.empty_cabinet(true);
         self.panel_row = 0;
         self.page_scroll = Tween::still(0.0);
         self.effects.push(Effect::SaveAccount);

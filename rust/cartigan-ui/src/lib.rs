@@ -9,6 +9,7 @@ pub mod audio;
 pub mod avatar;
 pub mod ayn;
 mod beside;
+mod cabinet;
 mod diary;
 mod draw;
 pub mod finds;

@@ -371,8 +371,6 @@ pub(crate) fn draw(
     now: f64,
 ) {
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let title = Rect::new(x + 22.0 * c, y + 10.0 * c, 260.0 * c, 34.0 * c);
     p.text_fit(20.0 * c, title, Align::Left, t.ink, "Menu");
     let own = app.owns();

@@ -383,6 +383,8 @@ pub enum Panel {
     Equalizer,
     /// Notifications of other apps.
     Notices,
+    /// Badges from RetroAchievements.
+    Trophies,
     /// The search for covers and facts.
     Finds,
     /// Covers to choose from for one game.

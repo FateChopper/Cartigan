@@ -10,7 +10,6 @@ use crate::rooms::Spot;
 use crate::spin::Spin;
 use crate::stage::{self, Piece};
 use crate::tray::Tray;
-use crate::trophies::State;
 use crate::tween::Tween;
 
 impl App {
@@ -260,12 +259,7 @@ impl App {
             }
             Dock::Music => self.open_room(Panel::Music, Spot::Power, now),
             Dock::Browser => self.open_any(Any::Browser),
-            Dock::Trophies => {
-                self.open_menu(Menu::Trophies, now);
-                if self.trophies.state != State::Ready {
-                    self.ask_trophies(now);
-                }
-            }
+            Dock::Trophies => self.open_cabinet(now),
             Dock::Steam => self.open_steam(now),
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),

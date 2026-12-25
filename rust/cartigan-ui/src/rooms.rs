@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{diary, finds, guide, hub, mixer, notices, tones, tray, widgets};
+use crate::{cabinet, diary, finds, guide, hub, mixer, notices, tones, tray, widgets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -97,6 +97,17 @@ pub enum Spot {
     GridKey,
     Offer(usize),
     OwnCover,
+    // The trophy cabinet.
+    /// A new badge on the shelf.
+    Unlock(usize),
+    /// A game, by its place in the list.
+    Trophies(usize),
+    /// A badge of the open game.
+    Badge(usize),
+    Again,
+    /// To the account.
+    Keeper,
+    Website,
     // The folder studio.
     Swatch(usize),
     Custom,
@@ -179,6 +190,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Widgets
             | Panel::Guide
             | Panel::Notices
+            | Panel::Trophies
             | Panel::Finds
             | Panel::Picker
     )
@@ -348,6 +360,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Widgets => all = widgets::spots(app, at),
         Panel::Guide => all = guide::spots(app, at),
         Panel::Notices => all = notices::spots(app, at),
+        Panel::Trophies => all = cabinet::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
@@ -432,6 +445,7 @@ impl App {
             (Panel::Equalizer, _) => self.tone_button(button, now),
             (Panel::Guide, _) => self.guide_button(button, now),
             (Panel::Notices, _) if self.notice_button(button, now) => {}
+            (Panel::Trophies, _) if self.cabinet_button(button, now) => {}
             (Panel::Activity, L1 | R1) => self.turn_week(button == L1, now),
             (Panel::Activity, Up | Down) if self.move_log(button, now) => {}
             (Panel::Music, L1 | R1) => {
@@ -483,6 +497,9 @@ impl App {
         };
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
+        }
+        if self.panel == Panel::Trophies {
+            self.follow_badge(now);
         }
         if self.panel == Panel::FolderMusic {
             self.show(now);
@@ -537,6 +554,12 @@ impl App {
             Spot::Allow | Spot::Banners | Spot::ClearAll | Spot::Notice(_) | Spot::Dismiss(_) => {
                 return self.use_notice(spot, now);
             }
+            Spot::Unlock(_)
+            | Spot::Trophies(_)
+            | Spot::Badge(_)
+            | Spot::Again
+            | Spot::Keeper
+            | Spot::Website => return self.use_cabinet(spot, now),
             Spot::Scrape => return self.toggle_search(now),
             Spot::GridKey => return self.ask_grid_key(now),
             Spot::Offer(place) => return self.use_offer(place, now),
@@ -747,6 +770,9 @@ impl App {
 
     pub(crate) fn leave_room(&mut self, now: f64) {
         self.sound(Sound::Back);
+        if self.panel == Panel::Trophies && self.leave_badges(now) {
+            return;
+        }
         if self.panel == Panel::Covers {
             self.panel = Panel::Studio;
             self.spot = Spot::Cover;

@@ -258,8 +258,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     p.text(16.0 * c, x + 14.0 * c, y + 35.0 * c, Left, t.ink, "Notifications");
     if !app.notices.allowed {
         let side = 58.0 * c;

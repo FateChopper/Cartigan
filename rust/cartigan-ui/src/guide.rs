@@ -4,6 +4,7 @@ use cartigan_core::systems;
 
 use crate::app::{Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, Tab, View};
 use crate::audio::Sound;
+use crate::cabinet;
 use crate::geometry::Rect;
 use crate::hub::Own;
 use crate::mixer::Fader;
@@ -36,6 +37,8 @@ pub(crate) struct Card {
     color: u32,
     /// The app whose own icon goes there instead.
     package: Option<String>,
+    /// A badge that goes there instead.
+    badge: Option<String>,
     title: String,
     text: String,
     /// Everything there is to choose from, and which one it is now.
@@ -49,6 +52,7 @@ impl Card {
             icon,
             color,
             package: None,
+            badge: None,
             title: title.into(),
             text: text.into(),
             options: Vec::new(),
@@ -574,6 +578,7 @@ impl App {
             | Panel::Mixer
             | Panel::Guide
             | Panel::Hub
+            | Panel::Trophies
             | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Tray => self.tray_games().is_empty(),
@@ -652,6 +657,16 @@ impl App {
                 };
                 let mut card = Card::new(fader.icon(), PINK, fader.name(), about);
                 card.options = vec![self.loudness_label(fader)];
+                card
+            }
+            Panel::Trophies => {
+                let room = Dock::Trophies;
+                let mut card = Card::new(room.icon(), GREEN, room.label(), room.about());
+                if let Some((badge, title, text, facts)) = cabinet::told(self) {
+                    (card.badge, card.title, card.text) = (badge, title, text);
+                    card.own = facts.len();
+                    card.options = facts;
+                }
                 card
             }
             Panel::Notices => {
@@ -798,6 +813,13 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     if let Some(package) = &card.package {
         let image = app.package_icon(package);
         p.tilted_art(&format!("app:{package}"), image.as_ref(), rect, 28.0 * u, 0.0, shown);
+    } else if let Some((badge, image)) =
+        card.badge.as_ref().and_then(|badge| Some((badge, app.badge_image(badge)?)))
+    {
+        let rect = rect.scaled(1.24);
+        let under = Color::BLACK.alpha(0.34 * shown);
+        p.soft(rect.offset(0.0, 7.0 * u), 18.0 * u, 16.0 * u, under);
+        p.tilted_art(&format!("badge:{badge}"), Some(&image), rect, 18.0 * u, 0.0, shown);
     } else {
         tile(p, rect, Color::hex(card.color), shown);
         let half = 23.0 * u * grow;
@@ -872,8 +894,6 @@ pub(crate) fn tour(
     spots: &[(Rect, Spot)],
 ) {
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let step = app.lesson();
     let gap = 56.0 * c;
     let tall = gap * step.keys.len() as f32;

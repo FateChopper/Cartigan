@@ -968,8 +968,17 @@ impl App {
         })
     }
 
+    /// The number of the next picture or list that is asked for.
+    pub(crate) fn next_question(&mut self) -> u32 {
+        self.scraper.next += 1;
+        self.scraper.next
+    }
+
     /// Takes the answer to [`Effect::Fetch`].
     pub fn fetched(&mut self, id: u32, answer: Answer, now: f64) {
+        if self.badge_fetched(id, &answer, now) {
+            return;
+        }
         let file = self.scraper.files.remove(&id);
         let Some(task) = self.scraper.flying.remove(&id) else {
             // Nobody waits for this picture any more.
@@ -1459,8 +1468,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let at =
         |left: f32, top: f32, w: f32, h: f32| Rect::new(x + left * c, y + top * c, w * c, h * c);
     if app.panel == Panel::Picker {

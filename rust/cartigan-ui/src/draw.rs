@@ -23,7 +23,7 @@ use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme};
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
 use crate::{ayn, finds, mixer, notices, tones, typing};
@@ -91,6 +91,13 @@ impl App {
 fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     app.wallpaper(p, Screen::Lower, now);
     home::veil(app, p, t, now);
+}
+
+/// The same behind a page full of text, under a thicker haze.
+fn quiet_floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+    floor(app, p, t, now);
+    let much = if t.name == ThemeName::Light { 0.5 } else { 0.42 };
+    p.fill(Rect::new(0.0, 0.0, p.size.0, p.size.1), 0.0, t.back.alpha(much));
 }
 
 /// How smoothly the screen really runs.
@@ -372,24 +379,12 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         _ => None,
     };
     if rooms::is_room(app.panel) {
-        if !matches!(
-            app.panel,
-            Panel::Music
-                | Panel::FolderMusic
-                | Panel::Activity
-                | Panel::Mixer
-                | Panel::Equalizer
-                | Panel::Hub
-                | Panel::Tray
-                | Panel::Widgets
-                | Panel::Guide
-                | Panel::Notices
-                | Panel::Finds
-                | Panel::Picker
-        ) {
+        if matches!(app.panel, Panel::Passport | Panel::Studio | Panel::Covers) {
             // The page that opened it stays behind it.
             floor(app, p, &t, now);
             home::page(app, p, &t, c, now);
+        } else {
+            quiet_floor(app, p, &t, now);
         }
         p.foreground();
         sheets::draw(app, p, &t, now);
@@ -738,6 +733,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         | Panel::Widgets
         | Panel::Guide
         | Panel::Notices
+        | Panel::Trophies
         | Panel::Finds
         | Panel::Picker => {}
         Panel::Manual { page, count } => {

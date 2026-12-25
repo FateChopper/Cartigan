@@ -187,27 +187,7 @@ impl App {
             Menu::Fit => self.fit_rows(),
             Menu::WidgetAdd | Menu::WidgetEdit => self.widget_rows(menu),
             Menu::Trophies if !self.signed_in() => vec![Row::SignIn, Row::Achievements],
-            Menu::Trophies => {
-                let trophies = &self.trophies;
-                let mut rows = Vec::new();
-                if trophies.state == State::Ready {
-                    rows.push(Row::Fact("Hardcore points", trophies.points.to_string()));
-                    if trophies.softcore > 0 {
-                        rows.push(Row::Fact("Softcore points", trophies.softcore.to_string()));
-                    }
-                    rows.extend(trophies.games.iter().map(|game| {
-                        Row::Fact("Played", format!("{}, {} of {}", game.title, game.got, game.of))
-                    }));
-                    rows.extend(
-                        trophies
-                            .latest
-                            .iter()
-                            .map(|(name, game)| Row::Fact("Unlocked", format!("{name}, {game}"))),
-                    );
-                }
-                rows.extend([Row::Refresh, Row::Achievements, Row::SignOut]);
-                rows
-            }
+            Menu::Trophies => vec![Row::Refresh, Row::Achievements, Row::SignOut],
             Menu::Profile => {
                 let time = |seconds| duration(seconds).unwrap_or_else(|| "Under a minute".into());
                 let played = &self.prefs.play_seconds;

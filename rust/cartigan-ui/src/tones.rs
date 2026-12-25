@@ -347,8 +347,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let tone = app.tone();
     let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 196.0 * c, 24.0 * c);
     p.text_fit(18.0 * c, line, Left, t.ink, "Equalizer");

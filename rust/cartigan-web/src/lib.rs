@@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::steam;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::trophies::Account;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes};
@@ -88,6 +89,11 @@ impl Preview {
         );
         self.app.set_games(library::games(count), now);
         self.app.library = LibraryState::Ready;
+    }
+
+    /// Signs a made-up player in to RetroAchievements.
+    pub fn trophies(&mut self) {
+        self.app.account = Some(Account { user: "a".into(), key: "made-up".into() });
     }
 
     /// Signs a made-up player in to Steam.
@@ -265,10 +271,11 @@ impl Preview {
                 if let Effect::Launch { launch, .. } = effect {
                     self.app.started(launch);
                 }
-                if let Effect::Ask { round, part, .. } = effect {
+                if let Effect::Ask { round, part, url } = &effect {
+                    let (round, part) = (*round, *part);
                     let answer = match part.checked_sub(steam::FIRST) {
                         Some(part) => library::steam_answer(part),
-                        None => library::ANSWERS[part].into(),
+                        None => library::trophy_answer(part, &url.0),
                     };
                     self.app.answered(round, part, 200, &answer, now);
                 }
@@ -299,6 +306,7 @@ impl Preview {
                     let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
                     label(&self.app.fonts, &format!("{title} "), system, false, w, h)
                 }
+                (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
                 (Source::Uri(uri), _) if uri.contains("try-") => {
                     let place = uri.len() + uri.bytes().map(usize::from).sum::<usize>() % 7;
                     let title = format!("{}{}", self.app.game_name(), " ".repeat(place));

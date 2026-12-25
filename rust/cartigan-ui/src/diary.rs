@@ -49,7 +49,7 @@ pub(crate) fn date_text(day: i64) -> String {
 }
 
 /// When a day was, as seen from `today`.
-fn ago(day: i64, today: i64) -> String {
+pub(crate) fn ago(day: i64, today: i64) -> String {
     match today - day {
         0 => "today".into(),
         1 => "yesterday".into(),
@@ -247,8 +247,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     p.text(16.0 * c, x + 14.0 * c, y + 35.0 * c, Left, t.ink, "Activity log");
     let card = Rect::new(x + 10.0 * c, y + 55.0 * c, 398.0 * c, 141.0 * c);
     p.soft(card.offset(0.0, 2.0 * c), 15.0 * c, 6.0 * c, Color::hex(0x0b4a50).alpha(0.12));

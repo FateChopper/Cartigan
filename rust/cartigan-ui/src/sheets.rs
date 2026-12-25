@@ -15,7 +15,7 @@ use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, Theme};
 use crate::tween::{mix, phase};
-use crate::{diary, finds, mixer, notices, tones, tray, widgets};
+use crate::{cabinet, diary, finds, mixer, notices, tones, tray, widgets};
 use crate::{home, hub};
 
 use Align::{Center, Left, Right};
@@ -117,6 +117,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Equalizer => tones::draw(app, p, &desk, origin, &spots, now),
         Panel::Guide => guide::tour(app, p, &desk, origin, &spots),
         Panel::Notices => notices::draw(app, p, &desk, origin, &spots),
+        Panel::Trophies => cabinet::draw(app, p, &desk, origin, &spots, now),
         Panel::Finds | Panel::Picker => finds::draw(app, p, &desk, origin, &spots, now),
         Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
         Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots),
@@ -295,8 +296,6 @@ fn clock(seconds: f64) -> String {
 
 fn music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots, now: f64) {
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     p.text(16.0 * c, x + 8.4 * c, y + 37.0 * c, Left, t.ink, "Music room");
     let card = |p: &mut Painter, rect: Rect| {
         p.soft(rect.offset(0.0, 2.0 * c), 15.7 * c, 6.0 * c, Color::hex(0x0b4a50).alpha(0.12));

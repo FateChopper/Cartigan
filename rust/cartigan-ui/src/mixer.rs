@@ -552,8 +552,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Left, Right};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     p.text(16.0 * c, x + 14.0 * c, y + 28.0 * c, Left, t.ink, "Sound and light");
     let output = match app.mixer.levels.output.as_str() {
         _ if app.power.device.below == 1 => "Upper screen only. X adds the lower one".to_owned(),

@@ -7,6 +7,7 @@ use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::media::die;
 use crate::prefs::{Motion, VOLUMES};
+use crate::rooms;
 use crate::trophies::State;
 
 /// Seconds without input before the Now Playing panel dims.
@@ -87,7 +88,12 @@ impl App {
             Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
             Screen::Lower => {
                 let open = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
-                open && self.panel == Panel::Closed && self.prefs.waves
+                let sheet = matches!(self.panel, Panel::Passport | Panel::Studio | Panel::Covers);
+                let shows = match self.panel {
+                    Panel::Closed => open,
+                    panel => rooms::is_room(panel) && !sheet,
+                };
+                shows && self.prefs.waves
             }
         }
     }
@@ -237,6 +243,7 @@ impl App {
         self.forget_widgets();
         self.forget_light();
         self.forget_steam_question();
+        self.forget_badge_questions();
         if self.trophies.state == State::Asking {
             // The answer went to the old window.
             self.trophies.state = State::Unknown;

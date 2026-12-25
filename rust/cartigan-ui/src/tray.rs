@@ -252,8 +252,6 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
     let pulled = app.tray.pulled;
     let games = app.tray_games();
     let (title, hint) = if pulled {
