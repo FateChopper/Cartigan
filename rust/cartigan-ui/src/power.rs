@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::app::{Access, App, Effect, Menu, Panel, Row, System, duration};
+use crate::app::{Access, App, Effect, Menu, Panel, Row, System, Tab, View, duration};
 use crate::audio::Sound;
 
 /// Seconds between two looks at the device while its page is open.
@@ -15,6 +15,8 @@ const CURVE: f32 = 2.2;
 const TIMEOUTS: [u32; 7] = [15, 30, 60, 120, 300, 600, 1800];
 /// Steps of the light on the lower screen, in percent.
 pub(crate) const LIGHTS: [u8; 9] = [20, 30, 40, 50, 60, 70, 80, 90, 100];
+/// How long the parts of Cartigan may take to start after an update.
+const PATIENCE: f64 = 10.0;
 /// A game says little about the battery before it ran this long.
 const FAIR: u32 = 15 * 60;
 
@@ -56,6 +58,10 @@ pub struct Power {
     sent: Option<f64>,
     /// What Android heard about [`crate::prefs::Prefs::same_light`].
     told: Option<bool>,
+    /// When something that worked before was found missing.
+    missed: Option<f64>,
+    /// The keyboard was put back, and Android hasn't confirmed it yet.
+    mending: bool,
     /// The battery when the game started, as long as nothing charged it.
     meter: Option<u8>,
 }
@@ -75,6 +81,7 @@ fn looks(level: u8) -> f32 {
 impl App {
     /// What Android says about the device.
     pub fn set_device(&mut self, mut device: Device, now: f64) {
+        self.watch_setup(device.keys, now);
         let power = &mut self.power;
         if power.changed.is_some_and(|at| (0.0..ECHO).contains(&(now - at))) {
             device.brightness = power.device.brightness;
@@ -89,6 +96,59 @@ impl App {
             }
             self.revision += 1;
         }
+    }
+
+    /// An update or a restart can turn the keyboard or the AYN button off. What worked before is put
+    /// right by itself if possible. Otherwise the page with the switch opens, once.
+    fn watch_setup(&mut self, keys: u8, now: f64) {
+        let before = (self.prefs.used_keys, self.prefs.used_ayn);
+        let ayn = self.strip.allowed;
+        self.prefs.used_ayn |= ayn;
+        if keys == 2 {
+            self.prefs.used_keys = true;
+            if std::mem::take(&mut self.power.mending) {
+                self.say("Your keyboard was off. It is back in every app.", now);
+            }
+        } else if keys == 1 && self.power.device.keys == 2 {
+            // Another one was chosen while Cartigan was there, and that is for the player to say.
+            self.prefs.used_keys = false;
+        }
+        if before != (self.prefs.used_keys, self.prefs.used_ayn) {
+            self.save();
+        }
+        let lost_keys = self.prefs.used_keys && keys < 2;
+        let lost_ayn = self.prefs.used_ayn && !ayn;
+        if !lost_keys && !lost_ayn {
+            self.power.missed = None;
+            return;
+        }
+        // The service of the AYN button takes some seconds to start.
+        let since = match self.power.missed {
+            Some(at) if (0.0..60.0).contains(&(now - at)) => at,
+            _ => now,
+        };
+        self.power.missed = Some(since);
+        if lost_keys && ayn && now - since < PATIENCE {
+            self.power.mending = true;
+            return self.effects.push(Effect::Mend);
+        }
+        let resting = self.view == View::Tab(Tab::Home) && self.panel == Panel::Closed;
+        if now - since < PATIENCE || !resting || self.is_away() || self.needs_setup() {
+            return;
+        }
+        let (row, text) = if lost_ayn {
+            self.prefs.used_ayn = false;
+            (Row::Ayn, "The AYN button is off for Cartigan. Press A to turn it on again.")
+        } else {
+            self.prefs.used_keys = false;
+            (Row::Keys, "Cartigan's keyboard is off. Press A to turn it on again.")
+        };
+        self.power.missed = None;
+        self.save();
+        self.open_menu(Menu::Access, now);
+        let place = self.menu_rows(Menu::Access).iter().position(|other| *other == row);
+        self.panel_row = place.unwrap_or(0);
+        self.say(text, now);
     }
 
     /// Android didn't take a change, so whatever it says next is right.

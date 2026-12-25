@@ -37,22 +37,6 @@ pub fn ground(t: &Theme) -> &'static Skin {
     by_theme(t, [&data::GROUND_LIGHT, &data::GROUND_DARK, &data::GROUND_BLACK])
 }
 
-/// What the folders and games stand on: a plain matte surface with some light from above and a
-/// breath of the chosen folder's color. The wallpaper stays on the upper screen.
-pub fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
-    let (w, h) = p.size;
-    let shade = app.shade(now);
-    let whole = Rect::new(0.0, 0.0, w, h);
-    let (top, low) = match t.name {
-        ThemeName::Light => {
-            (Color::hex(0xfbfdfe), Color::hex(0xf0f6f8).mix(shade.mix(Color::WHITE, 0.45), 0.3))
-        }
-        ThemeName::Dark => (Color::hex(0x17273f), Color::hex(0x0c1830).mix(shade, 0.12)),
-        ThemeName::Amoled => (Color::BLACK, Color::BLACK.mix(shade, 0.1)),
-    };
-    p.gradient(whole, 0.0, top, low);
-}
-
 /// A thin haze over the moving wallpaper, so what stands before it reads well.
 pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     let (w, h) = p.size;

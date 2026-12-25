@@ -593,11 +593,11 @@ fn progress_line(
     let line = Rect::new(foot.x, foot.y + 5.4 * c, foot.w - 142.0 * c, 6.4 * c);
     if own {
         // The accent is behind it, so the bar is light.
-        p.fill(line, line.h / 2.0, t.on_accent.alpha(0.28));
+        p.fill(line, line.h / 2.0, t.on_accent.alpha(0.28 * come));
         let color = if share >= 1.0 { GOLD } else { t.on_accent };
         let wide = (line.w * share).max(line.h);
-        p.fill(Rect { w: wide, ..line }, line.h / 2.0, color);
-    } else {
+        p.fill(Rect { w: wide, ..line }, line.h / 2.0, color.alpha(come));
+    } else if come > 0.05 {
         bar(p, desk, line, share, come);
     }
 }

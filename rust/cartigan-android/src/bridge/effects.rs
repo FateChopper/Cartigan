@@ -75,6 +75,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 };
                 json!({"do": "allow", "what": what})
             }
+            Effect::Mend => json!({"do": "mend"}),
             Effect::Device => json!({"do": "device"}),
             Effect::SameLight(on) => json!({"do": "same_light", "on": on}),
             Effect::Light(level) => json!({"do": "light", "level": level}),

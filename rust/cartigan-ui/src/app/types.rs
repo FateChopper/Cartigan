@@ -99,6 +99,8 @@ pub enum Effect {
     },
     /// Open the page of Android where the player allows this.
     Allow(Access),
+    /// Turn Cartigan's keyboard on again without asking anything, if the AYN button can do that.
+    Mend,
     /// Tell [`App::set_device`] about the device.
     Device,
     /// Android's brightness, from 1 to 255.

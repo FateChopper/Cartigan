@@ -306,6 +306,9 @@ pub struct Prefs {
     pub game_players: BTreeMap<String, String>,
     /// The tour of both screens was shown.
     pub guided: bool,
+    /// Cartigan's keyboard and its AYN button worked once, so it matters if they stop.
+    pub used_keys: bool,
+    pub used_ayn: bool,
     /// The first scan looked for missing art by itself.
     pub searched: bool,
     /// The game in the console.
@@ -385,6 +388,8 @@ impl Default for Prefs {
             players: BTreeMap::new(),
             game_players: BTreeMap::new(),
             guided: false,
+            used_keys: false,
+            used_ayn: false,
             searched: false,
             session: None,
         }

@@ -2,12 +2,11 @@
 
 use super::buttons::HOLD;
 use super::playing::{EJECT, RITUAL_FULL, RITUAL_SOUNDS};
-use super::{App, Effect, LibraryState, Panel, Screen, Tab, View};
+use super::{App, Effect, LibraryState, Panel, Screen, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::media::die;
 use crate::prefs::{Motion, VOLUMES};
-use crate::rooms;
 use crate::trophies::State;
 
 /// Seconds without input before the Now Playing panel dims.
@@ -87,13 +86,10 @@ impl App {
         match screen {
             Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
             Screen::Lower => {
-                let open = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
-                let sheet = matches!(self.panel, Panel::Passport | Panel::Studio | Panel::Covers);
-                let shows = match self.panel {
-                    Panel::Closed => open,
-                    panel => rooms::is_room(panel) && !sheet,
-                };
-                shows && self.prefs.waves
+                // A manual and a running game stay still.
+                let still =
+                    matches!(self.panel, Panel::Manual { .. }) || self.view == View::Playing;
+                !still && !matches!(self.view, View::Ritual { .. }) && self.prefs.waves
             }
         }
     }

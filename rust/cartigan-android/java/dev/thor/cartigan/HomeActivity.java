@@ -301,6 +301,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
         work.execute(this::readApps);
         checks.execute(this::device);
+        // The services of the keyboard and the AYN button can still be starting after an update.
+        for (int later : new int[] {4_000, 13_000}) main.postDelayed(() -> checkDevice.run(), later);
     }
 
     @Override protected void onPause() {
@@ -433,6 +435,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                             Uri.fromParts("package", getPackageName(), null)), 0);
                     default -> allow();
                 }
+            }
+            case "mend" -> {
+                if (Keyboard.choose(this)) main.postDelayed(checkDevice, 800);
             }
             case "device" -> checks.execute(this::device);
             case "light" -> {

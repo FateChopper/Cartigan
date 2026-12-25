@@ -631,6 +631,51 @@ fn a_volume_with_a_floor_goes_down_to_it_and_no_further() {
 }
 
 #[test]
+fn what_an_update_turned_off_comes_back_or_leads_to_its_switch() {
+    let without = |keys| Device { keys, ..device() };
+    let working = || {
+        let mut app = home(Prefs::default(), 20);
+        app.set_ayn(true, 1.0);
+        app.set_device(without(2), 1.0);
+        app.take_effects();
+        app
+    };
+    // With the AYN button on, the keyboard comes back without a page.
+    let mut app = home(working().prefs.clone(), 20);
+    app.set_ayn(true, 1.0);
+    app.set_device(without(0), 1.0);
+    assert!(app.take_effects().contains(&Effect::Mend));
+    app.set_device(without(2), 2.0);
+    app.set_device(without(2), 14.0);
+    assert_eq!(app.panel(), Panel::Closed);
+    assert!(!app.take_effects().contains(&Effect::Mend));
+
+    // Without it, the page with the switch opens once.
+    let mut app = home(working().prefs.clone(), 20);
+    app.set_device(without(2), 1.0);
+    assert_eq!(app.panel(), Panel::Closed, "its service may still be starting");
+    app.set_device(without(2), 14.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Access));
+    press(&mut app, Button::A, 14.5);
+    assert!(app.take_effects().contains(&Effect::Allow(Access::Ayn)));
+    press(&mut app, Button::B, 15.0);
+    app.set_device(without(2), 40.0);
+    assert_eq!(app.panel(), Panel::Closed, "it doesn't nag");
+
+    // Another keyboard that the player chose stays, and nothing happens before the first use.
+    let mut app = working();
+    app.set_device(without(1), 5.0);
+    app.set_device(without(1), 30.0);
+    let mut fresh = home(Prefs::default(), 20);
+    fresh.set_device(without(0), 1.0);
+    fresh.set_device(without(0), 30.0);
+    for app in [&mut app, &mut fresh] {
+        assert_eq!(app.panel(), Panel::Closed);
+        assert!(!app.take_effects().contains(&Effect::Mend));
+    }
+}
+
+#[test]
 fn the_ayn_button_opens_its_strip_over_everything_and_changes_nothing_below() {
     let mut app = app(Prefs::default(), 20);
     app.set_levels(levels(9), 1.0);

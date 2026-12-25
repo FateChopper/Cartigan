@@ -15,7 +15,7 @@ use crate::layout::{self, base, unit};
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
-use crate::prefs::{Progress, Ritual};
+use crate::prefs::{Motion, Progress, Ritual};
 use crate::profile;
 use crate::rooms;
 use crate::scene::{Scene, Wallpaper};
@@ -23,7 +23,7 @@ use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName};
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, theme};
 use crate::tween::{mix, phase};
 use crate::wave::Waves;
 use crate::{ayn, finds, mixer, notices, tones, typing};
@@ -396,7 +396,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
             now_playing(app, p, &t, u, now);
         }
         _ if app.panel != Panel::Closed && menu.is_none() => {
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
+            quiet_floor(app, p, &t, now);
             panel(app, p, &t, u, now);
         }
         View::Tab(tab) => match tab {
@@ -412,15 +412,15 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
             Tab::Settings => settings(app, p, &t, c, now),
         },
         View::Inspect => {
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
+            quiet_floor(app, p, &t, now);
             inspect(app, p, &t, u, c);
         }
         View::Manual { page, count } => {
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
+            quiet_floor(app, p, &t, now);
             manual_controls(app, p, &t, u, page, count);
         }
         _ => {
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
+            quiet_floor(app, p, &t, now);
             now_playing(app, p, &t, u, now);
         }
     }
@@ -538,7 +538,7 @@ fn uses(row: &Row) -> bool {
 
 fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
+    quiet_floor(app, p, t, now);
     p.foreground();
     let page = layout::settings(app);
     let scroll = app.page_scroll.at(now);
@@ -602,7 +602,7 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
 
 fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
     let (w, h) = p.size;
-    home::floor(app, p, t, now);
+    quiet_floor(app, p, t, now);
     let app = &*app;
     p.foreground();
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, 220.0 * c, "Search");
@@ -706,11 +706,6 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         return;
     }
     let name = name.unwrap_or_default();
-    if matches!(app.panel, Panel::Name) {
-        home::floor(app, p, t, now);
-    } else {
-        p.fill(area, 0.0, t.panel);
-    }
     let left = 24.0 * u;
     let title = |p: &mut Painter, text: &str| {
         let text = p.fonts.fit(27.0 * u, text, area.w - 2.0 * left - 38.0 * u);
@@ -1011,34 +1006,50 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         return;
     }
     let Some(index) = app.session_game() else { return };
-    let cover = app.cover(index, false);
-    let key = format!("small:{}", app.games[index].id);
-    let art = Rect::new(24.0 * u, 28.0 * u, 210.0 * u, 270.0 * u);
-    p.fill(art, 14.0 * u, t.edge);
-    p.art(&key, cover.as_ref(), art.inset(3.0 * u), 12.0 * u, 1.0);
+    // The game itself stands on a shelf, and turns a little while it waits.
+    let stand = 316.0 * u;
+    let tall = 15.0 * u;
+    let night = theme(ThemeName::Amoled);
+    home::plank(p, (if paused { t } else { &night }, u), 0.0, (stand, tall), None);
+    let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
+    let middle = art.center().0;
+    let shade = Color::BLACK.alpha(if paused { 0.34 } else { 0.7 });
+    let under = Rect::new(middle - 86.0 * u, stand - 5.0 * u, 172.0 * u, 9.0 * u);
+    p.soft(under, 4.5 * u, 9.0 * u, shade);
+    let calm = !paused || app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
+    let turn = if calm { 0.0 } else { stage::swing(now, 6.4) - 0.5 };
+    let turn = [-3.0, -14.0 + 26.0 * turn, 0.0];
+    let size = 0.86 * art.h;
+    let place = (middle, stand + 1.0 * u - stage::height(app, index, size) / 2.0);
+    stage::small_game(app, p, index, place, size, turn, 1.0);
+    p.foreground();
     let x = art.x + art.w + 26.0 * u;
     let room = w - x - 24.0 * u;
-    let mut y = 62.0 * u;
+    let mut y = 66.0 * u;
     for line in p.fonts.wrap(31.0 * u, &app.names[index], room, 3) {
         p.text(31.0 * u, x, y, Left, ink, &line);
         y += 36.0 * u;
     }
-    p.text(18.0 * u, x, y, Left, muted, &app.games[index].system);
+    p.quiet(18.0 * u, x, y - 4.0 * u, Left, muted, &app.games[index].system);
     let clock = if seconds >= 3600 {
         format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
     } else {
         format!("{}:{:02}", seconds / 60, seconds % 60)
     };
-    p.text(60.0 * u, x, 262.0 * u, Left, accent, &clock);
+    p.text(60.0 * u, x, 252.0 * u, Left, accent, &clock);
     let total = app.prefs.play_seconds.get(&app.games[index].id).copied().unwrap_or(0)
         + app.prefs.session.as_ref().map_or(0, |s| seconds - s.played as u64);
     let total = duration(total)
         .map_or("This session".to_owned(), |time| format!("This session, {time} in all"));
-    p.text_fit(18.0 * u, Rect::new(x, 270.0 * u, room, 28.0 * u), Left, muted, &total);
-    p.text(22.0 * u, 24.0 * u, 352.0 * u, Left, muted, &app.status.clock);
+    let line = Rect::new(x, 262.0 * u, room, 28.0 * u);
+    p.quiet_fit(18.0 * u, line, Left, muted, &total);
+    p.text(22.0 * u, w - 24.0 * u, 366.0 * u, Right, muted, &app.status.clock);
     if paused {
         let state = if app.fresh() { "Starts from the beginning" } else { "Paused" };
-        p.text(22.0 * u, w - 24.0 * u, 352.0 * u, Right, ink, state);
+        let wide = p.fonts.width((19.0 * u).round(), state) + 30.0 * u;
+        let chip = Rect::new(24.0 * u, 344.0 * u, wide, 32.0 * u);
+        p.fill(chip, chip.h / 2.0, t.accent);
+        p.text_fit(19.0 * u, chip, Center, t.on_accent, state);
     }
     let main = if paused { PlayTool::Resume } else { PlayTool::Eject };
     for (index, tool) in app.play_tools().iter().enumerate() {

@@ -231,6 +231,14 @@ fn fitted(app: &App, index: usize, (x, y): (f32, f32), size: f32) -> (Camera, (f
     (Camera { x: at.0, y: at.1, distance: 945.6, scale }, at)
 }
 
+/// How tall a game is that fits into a square of `size` pixels.
+pub fn height(app: &App, index: usize, size: f32) -> f32 {
+    let (w, h) = die(&app.games[index].system).shape().size;
+    // A disc has no lower edge that is as wide as its place.
+    let round = if die(&app.games[index].system).is_disc() { 0.89 } else { 1.0 };
+    round * size * h / w.max(h)
+}
+
 /// A game on the lower screen, as large as `size` pixels.
 pub fn large_game(
     app: &mut App,
