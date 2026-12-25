@@ -48,6 +48,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     Any::SteamKey => "steam",
                     Any::TrophyKey => "trophykey",
                     Any::GridKey => "gridkey",
+                    Any::IgdbKey => "igdbkey",
                     Any::DeviceSettings => "settings",
                     Any::BatterySaver => "saver",
                 };
@@ -118,7 +119,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 "reading": reading.number(), "file": file.unwrap_or_default(),
             }),
             Effect::SaveFinds => json!({"do": "finds"}),
-            Effect::SaveGridKey => json!({"do": "gridkey"}),
+            Effect::SaveKeys => json!({"do": "keys"}),
             Effect::DropArt(files) => {
                 core.files.drop_art(&files);
                 json!({"do": ""})

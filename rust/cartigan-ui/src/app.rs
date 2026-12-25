@@ -147,6 +147,8 @@ pub struct App {
     pub account: Option<Account>,
     /// The player's own key for SteamGridDB. Not part of the choices either.
     pub grid_key: Option<Secret>,
+    /// Their ID and secret for IGDB, kept the same way.
+    pub igdb: Option<Account>,
     /// The day of the copy from before the last update, if there is one.
     pub kept: Option<i64>,
     /// That copy is back, and what it replaced is still there.
@@ -339,6 +341,7 @@ impl App {
             kept: None,
             returned: false,
             grid_key: None,
+            igdb: None,
             finds: Finds::new(),
             art_root: String::new(),
             scraper: Scraper::default(),

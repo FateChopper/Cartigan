@@ -3,7 +3,9 @@ package dev.thor.cartigan;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
@@ -16,12 +18,22 @@ final class Web {
     private static final String STEAM = "https://api.steampowered.com/";
     /** Searches with the player's own key, which goes into a header. */
     private static final String GRIDS = "https://www.steamgriddb.com/api/v2/";
+    /** Hands out a pass for IGDB. The key is the player's ID and secret, and goes into the body. */
+    private static final String PASS = "https://id.twitch.tv/oauth2/token";
+    /** Questions with that pass. What follows the question mark is the body. */
+    private static final String IGDB = "https://api.igdb.com/v4/games?";
+    /** Between two of them, because IGDB allows four a second. */
+    private static final long GAP = 260_000_000L;
+    private static final Object TURN = new Object();
+    private static long asked = System.nanoTime() - GAP;
     /** Public lists and pictures, without any account. */
     private static final Pattern OPEN = Pattern.compile(
             "https://(shared\\.akamai\\.steamstatic\\.com/store_item_assets/"
             + "|api\\.steampowered\\.com/IStoreBrowseService/GetItems/v1/\\?input_json="
-            + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/(switch|ps3)tdb\\.txt"
+            + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/(switch|ps3|wii)tdb\\.txt"
             + "|api\\.github\\.com/repos/libretro-thumbnails/[A-Za-z0-9_.&+-]+/git/trees/master:Named_"
+            + "|media\\.retroachievements\\.org/Images/|images\\.igdb\\.com/igdb/image/upload/"
+            + "|store\\.steampowered\\.com/api/storesearch/\\?"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
     private static final int LIMIT = 12 << 20;
@@ -58,12 +70,39 @@ final class Web {
         return answer;
     }
 
+    private static String encoded(String text) throws IOException {
+        return URLEncoder.encode(text, "UTF-8");
+    }
+
+    /** Waits until IGDB may be asked again. */
+    private static void takeTurn() {
+        synchronized (TURN) {
+            for (long wait; (wait = asked + GAP - System.nanoTime()) > 0;) {
+                android.os.SystemClock.sleep(wait / 1_000_000L + 1);
+            }
+            asked = System.nanoTime();
+        }
+    }
+
     static Answer get(String address, String key) {
+        String[] pair = key.split(":", 2);
+        boolean pass = address.equals(PASS) && pair.length == 2;
+        boolean igdb = address.startsWith(IGDB) && pair.length == 2;
         boolean open = OPEN.matcher(address).matches();
         boolean keyed = !key.isEmpty() && address.startsWith(GRIDS);
-        if (!open && !keyed && !address.startsWith(TROPHIES) && !address.startsWith(STEAM)) return new Answer(REFUSED, NOTHING);
+        if (!open && !keyed && !pass && !igdb && !address.startsWith(TROPHIES) && !address.startsWith(STEAM)) return new Answer(REFUSED, NOTHING);
         long start = System.nanoTime();
         try {
+            String body = null;
+            if (pass) {
+                body = "client_id=" + encoded(pair[0]) + "&client_secret=" + encoded(pair[1]) + "&grant_type=client_credentials";
+            } else if (igdb) {
+                body = address.substring(IGDB.length());
+                address = IGDB.substring(0, IGDB.length() - 1);
+                takeTurn();
+            } else if (!key.isEmpty() && address.startsWith(TROPHIES)) {
+                address += "&y=" + encoded(key);
+            }
             URL place = new URL(address);
             for (int hops = 0; hops < 3; hops++) {
                 HttpsURLConnection line = (HttpsURLConnection) place.openConnection();
@@ -78,6 +117,18 @@ final class Web {
                     line.setReadTimeout(place.getHost().equals("query.wikidata.org") ? 65_000 : 15_000);
                     line.setRequestProperty("User-Agent", "Cartigan Android");
                     if (keyed) line.setRequestProperty("Authorization", "Bearer " + key);
+                    if (igdb) {
+                        line.setRequestProperty("Client-ID", pair[0]);
+                        line.setRequestProperty("Authorization", "Bearer " + pair[1]);
+                    }
+                    if (body != null) {
+                        // This makes it a POST.
+                        line.setDoOutput(true);
+                        line.setRequestProperty("Content-Type", pass ? "application/x-www-form-urlencoded" : "text/plain");
+                        try (OutputStream out = line.getOutputStream()) {
+                            out.write(body.getBytes(StandardCharsets.UTF_8));
+                        }
+                    }
                     int status = line.getResponseCode();
                     String next = line.getHeaderField("Location");
                     if (open && status >= 301 && status <= 308 && next != null) {
@@ -94,15 +145,15 @@ final class Web {
                         return new Answer(status, NOTHING);
                     }
                     try (InputStream in = line.getInputStream()) {
-                        ByteArrayOutputStream body = new ByteArrayOutputStream();
+                        ByteArrayOutputStream said = new ByteArrayOutputStream();
                         byte[] block = new byte[16 * 1024];
                         for (int count; (count = in.read(block)) > 0;) {
-                            body.write(block, 0, count);
+                            said.write(block, 0, count);
                             if (System.nanoTime() - start > PATIENCE) return new Answer(0, NOTHING);
-                            if (body.size() > LIMIT) return new Answer(413, NOTHING);
+                            if (said.size() > LIMIT) return new Answer(413, NOTHING);
                         }
                         reuse = true;
-                        return new Answer(200, body.toByteArray());
+                        return new Answer(200, said.toByteArray());
                     }
                 } finally {
                     if (!reuse) line.disconnect();

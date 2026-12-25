@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::titles;
+use crate::{systems, titles};
 
 /// Entries kept from one list. The longest real one has about half of this.
 const LIMIT: usize = 60_000;
@@ -243,6 +243,117 @@ pub fn platform(system: &str) -> Option<&'static str> {
     })
 }
 
+/// The numbers that RetroAchievements gave a system.
+pub fn medal_numbers(system: &str) -> &'static [u32] {
+    match system {
+        "Genesis" => &[1],
+        "N64" => &[2],
+        "SNES" => &[3],
+        "GB" => &[4],
+        "GBA" => &[5],
+        "GBC" => &[6],
+        "NES" => &[7, 81],
+        "PC Engine" | "SuperGrafx" => &[8],
+        "Sega CD" => &[9],
+        "Sega 32X" => &[10],
+        "Master System" => &[11],
+        "PS1" => &[12],
+        "Lynx" => &[13],
+        "Neo Geo Pocket" => &[14],
+        "Game Gear" => &[15],
+        "GameCube" => &[16],
+        "Atari Jaguar" => &[17, 77],
+        "NDS" => &[18, 78],
+        "Wii" => &[19],
+        "PS2" => &[21],
+        "Odyssey 2" => &[23],
+        "Pokémon Mini" => &[24],
+        "Atari 2600" => &[25],
+        "Arcade" => &[27],
+        "Virtual Boy" => &[28],
+        "MSX" => &[29],
+        "SG-1000" => &[33],
+        "Amstrad CPC" => &[37],
+        "Saturn" => &[39],
+        "Dreamcast" => &[40],
+        "PSP" => &[41],
+        "3DO" => &[43],
+        "ColecoVision" => &[44],
+        "Intellivision" => &[45],
+        "Vectrex" => &[46],
+        "PC-88" => &[47],
+        "PC-FX" => &[49],
+        "Atari 7800" => &[51],
+        "WonderSwan" => &[53],
+        "PC Engine CD" => &[76],
+        _ => &[],
+    }
+}
+
+/// The numbers that IGDB gave a system. Games for a computer are too many to go through.
+pub fn igdb_numbers(system: &str) -> &'static [u32] {
+    match system {
+        "N64" => &[4],
+        "Wii" => &[5, 56],
+        "PS1" => &[7],
+        "PS2" => &[8],
+        "PS3" => &[9, 45],
+        "DOS" => &[13],
+        "C64" => &[15],
+        "Amiga" => &[16, 114, 158],
+        "NES" => &[18, 99, 51],
+        "SNES" => &[19, 58],
+        "NDS" => &[20, 159],
+        "GameCube" => &[21],
+        "GBC" => &[22],
+        "Dreamcast" => &[23],
+        "GBA" => &[24],
+        "Amstrad CPC" => &[25],
+        "ZX Spectrum" => &[26],
+        "MSX" => &[27, 53],
+        "Genesis" => &[29],
+        "Sega 32X" => &[30],
+        "Saturn" => &[32],
+        "GB" => &[33],
+        "Game Gear" => &[35],
+        "3DS" => &[37, 137],
+        "PSP" => &[38],
+        "Wii U" => &[41],
+        "3DO" => &[50],
+        "Arcade" => &[52, 79],
+        "NAOMI" => &[52],
+        "WonderSwan" => &[57, 123],
+        "Atari 2600" => &[59],
+        "Atari 7800" => &[60],
+        "Lynx" => &[61],
+        "Atari Jaguar" => &[62],
+        "Atari ST" => &[63],
+        "Master System" => &[64],
+        "Atari 800" => &[65],
+        "Atari 5200" => &[66],
+        "Intellivision" => &[67],
+        "ColecoVision" => &[68],
+        "Vectrex" => &[70],
+        "Sega CD" => &[78],
+        "SG-1000" => &[84],
+        "PC Engine" => &[86],
+        "Virtual Boy" => &[87],
+        "CD-i" => &[117],
+        "Neo Geo Pocket" => &[119, 120],
+        "Sharp X68000" => &[121],
+        "PC-88" => &[125],
+        "SuperGrafx" => &[128],
+        "Switch" | systems::PEANUTS => &[130],
+        "Odyssey 2" => &[133],
+        "PC Engine CD" => &[150],
+        "Pokémon Mini" => &[166],
+        _ => &[],
+    }
+}
+
+/// Games on one page of a list from IGDB, which is the most it gives.
+pub const PAGE: usize = 500;
+
 /// Asks Wikidata for all video games on a system, with their genres, a developer and the first
 /// year. Names are under "mul" there if they are the same in every language.
 pub fn question(platform: &str) -> String {
@@ -382,6 +493,11 @@ impl Wanted {
             stem,
             certain: false,
         }
+    }
+
+    /// Whether a list has the game under its very title.
+    pub fn is_certain(&self) -> bool {
+        self.certain
     }
 
     /// The number of the game that its file is marked with.
@@ -744,10 +860,71 @@ impl Names {
                 && id != "TITLES"
                 && id.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
             if code {
-                names.add(&Entry { name: Some(name), ..Entry::default() }, |_| id.to_owned());
+                // One list has both Wii and GameCube, and some games are on both.
+                let cube = id.len() == 6 && id.starts_with('G');
+                let name = if cube { format!("{name} (GameCube)") } else { name.to_owned() };
+                names.add(&Entry { name: Some(&name), ..Entry::default() }, |_| id.to_owned());
             }
         }
         names.sorted()
+    }
+
+    /// A title from a website, which has a colon where the lists have a dash.
+    fn call(&mut self, title: &str, value: &str) {
+        let name = title.replace(": ", " - ");
+        self.add(&Entry { name: Some(&name), ..Entry::default() }, |_| value.to_owned());
+    }
+
+    /// The games of a system at RetroAchievements. The value is the number of the game.
+    pub fn medals(list: &serde_json::Value) -> Self {
+        let mut names = Self::default();
+        for game in list.as_array().into_iter().flatten() {
+            let (Some(title), Some(number)) = (game["Title"].as_str(), game["ID"].as_u64()) else {
+                continue;
+            };
+            // Another set of achievements for a game that has its own place in the list.
+            if title.contains("[Subset") {
+                continue;
+            }
+            // What isn't a release is marked like `~Hack~ Title`.
+            let mut tags = String::new();
+            let mut rest = title.trim();
+            while let Some((tag, after)) = rest.strip_prefix('~').and_then(|t| t.split_once('~')) {
+                tags.push_str(&format!(" ({tag})"));
+                rest = after.trim();
+            }
+            // A game with several names has all of them.
+            for title in rest.split(" | ") {
+                names.call(&format!("{title}{tags}"), &number.to_string());
+            }
+        }
+        names.sorted()
+    }
+
+    /// A page of games from IGDB, and whether it was full. The value is the name of the picture.
+    pub fn covers(list: &serde_json::Value) -> (Self, bool) {
+        let mut names = Self::default();
+        let games = list.as_array().map_or(&[][..], Vec::as_slice);
+        let picture = |game: &serde_json::Value| {
+            let id = game["cover"]["image_id"].as_str()?;
+            let fits = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+            fits.then(|| id.to_owned())
+        };
+        for game in games {
+            if let (Some(title), Some(id)) = (game["name"].as_str(), picture(game)) {
+                names.call(title, &id);
+            }
+        }
+        // Other names come last, so the game that is really called so wins.
+        for game in games {
+            let others = game["alternative_names"].as_array().into_iter().flatten();
+            if let Some(id) = picture(game) {
+                others
+                    .filter_map(|other| other["name"].as_str())
+                    .for_each(|title| names.call(title, &id));
+            }
+        }
+        (names.sorted(), games.len() >= PAGE)
     }
 
     /// The facts in an answer to [`question`], in the order of [`FIELDS`].
@@ -766,6 +943,11 @@ impl Names {
             }
         }
         all.map(Self::sorted)
+    }
+
+    /// The value of the first entry.
+    pub fn first(&self) -> Option<&str> {
+        self.entries.first().map(|item| item.value.as_str())
     }
 
     /// The entry for a game: the same file name first, then the same title in the best release.
@@ -921,6 +1103,44 @@ mod tests {
         // Another number is another game.
         assert_eq!(find("Harbor Lights 2.zip", "Harbor Lights 2"), None);
         assert_eq!(find("", ""), None);
+    }
+
+    #[test]
+    fn lists_of_websites_match_too() {
+        let list = serde_json::json!([
+            {"Title": "Legend of Copper, The: Night Ferry | Copper Densetsu", "ID": 7},
+            {"Title": "Tide Pool [Subset - Bonus]", "ID": 8},
+            {"Title": "~Hack~ Harbor Lights", "ID": 9},
+            {"Title": "Harbor Lights", "ID": 10},
+            {"Title": 5, "ID": "x"},
+        ]);
+        let names = Names::medals(&list);
+        let find = |title: &str| names.find(&Wanted::new(&format!("{title}.zip"), title));
+        assert_eq!(find("The Legend of Copper - Night Ferry"), Some("7"));
+        assert_eq!(find("Copper Densetsu"), Some("7"));
+        assert_eq!(find("Harbor Lights"), Some("10"));
+        assert_eq!(find("Tide Pool"), None);
+
+        let list = serde_json::json!([
+            {"name": "Tidewater", "cover": {"image_id": "co1"},
+             "alternative_names": [{"name": "Night Ferry"}, {"name": "Umi"}]},
+            {"name": "Night Ferry", "cover": {"image_id": "co2"}},
+            {"name": "Low Water", "cover": {"image_id": "../x"}},
+            {"name": "High Water"},
+        ]);
+        let (names, full) = Names::covers(&list);
+        let find = |title: &str| names.find(&Wanted::new(&format!("{title}.zip"), title));
+        assert_eq!((find("Night Ferry"), find("Umi")), (Some("co2"), Some("co1")));
+        assert_eq!((find("Low Water"), find("High Water"), full), (None, None, false));
+    }
+
+    #[test]
+    fn websites_only_have_systems_that_exist() {
+        let count = |numbers: fn(&str) -> &'static [u32]| {
+            systems::names().filter(|system| !numbers(system).is_empty()).count()
+        };
+        // A typing error in a name would lower these.
+        assert_eq!((count(medal_numbers), count(igdb_numbers)), (41, 55));
     }
 
     fn folder(names: &[&str]) -> Names {

@@ -3,7 +3,7 @@
 //! move between spots by where they are.
 
 use crate::app::{
-    App, Button, Dock, Effect, Naming, Panel, Screen, View, duration as duration_text,
+    App, Button, Dock, Effect, Menu, Naming, Panel, Screen, View, duration as duration_text,
 };
 use crate::audio::Sound;
 use crate::avatar::{self, BACKDROPS, Look, PORTRAIT, STANCES, Stance, TABS};
@@ -94,6 +94,9 @@ pub enum Spot {
     // Covers and facts from the internet.
     /// Starts or stops the search.
     Scrape,
+    /// The accounts that find more: RetroAchievements, IGDB and SteamGridDB.
+    Medals,
+    IgdbKey,
     GridKey,
     Offer(usize),
     OwnCover,
@@ -538,7 +541,12 @@ impl App {
                 return self.use_notice(spot, now);
             }
             Spot::Scrape => return self.toggle_search(now),
-            Spot::GridKey => return self.ask_grid_key(now),
+            Spot::Medals => {
+                self.open_menu(Menu::Trophies, now);
+                return self.sound(Sound::Select);
+            }
+            Spot::IgdbKey => return self.ask_key(Naming::IgdbId, now),
+            Spot::GridKey => return self.ask_key(Naming::GridKey, now),
             Spot::Offer(place) => return self.use_offer(place, now),
             Spot::OwnCover => return self.use_own_cover(now),
             Spot::Room(room) => {
