@@ -282,3 +282,17 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: all tests, 63 browser scenes and the live page, clippy.
 - Not tried: a right key for IGDB or RetroAchievements, an Android build and a Thor. No second reviewer has read this yet.
 - Left out: ScreenScraper wants the maker of an app to register it first. TheGamesDB gives out keys by hand and allows 1,000 questions a month. The Arcade Database asks for a message before an app uses it.
+
+## 2026-12-25, for build 0.14.0: the lower screen during a game
+
+- Costis meant the lower screen while a game runs. It is new: the game floats in light of its own colors and follows a finger, the clock rolls, cards about the game take turns, touches make rings, and a new achievement gets the screen for 7 seconds. After 45 seconds it settles into the dark, like Cocoon's Now Playing view, and 90 seconds later it draws one picture a second.
+- HOME, games and apps on the lower screen had glass shelves for a few hours. Costis liked them as they were, so they look like in 0.13.2 again, with the live wallpaper behind them and the new font. Compared side by side in the browser.
+- Two more wallpapers, Symbols and Dot grid. No picture of a wallpaper from iiSU or Cocoon could be found to compare them with.
+- Achievements have a page with badges. A signed-in player's badges are asked for every 90 seconds during a game.
+- When an update turns the keyboard or the AYN button off, Cartigan notices and puts the keyboard back or opens its switch once.
+- Fixed from the code review: textures stay on the graphics chip during a game, a wallpaper that fails takes the page with it, panics leave no trace, going back to old choices holds up the screens.
+- Sentinel read `44e0fcb..9211d17` including both merges for covers, without blockers. Fixed after it: the panel could stay bright, "This week" counted time twice, the panel never rested, a cancelled IGDB change lost the old key, the badge page after looking again, a hidden celebration took a tap, Home could be ignored once after a website, and a turned game with reduced motion.
+- Not tried: a real Thor, so neither speed during a game nor heat is measured, and right keys for IGDB and RetroAchievements.
+- Run on a software Android 13 with two displays: updated from 0.13.2 with the keyboard and the AYN button still on, a game started in a stand-in for the emulator, the lower screen went on and settled, Symbols on both screens, and a cover search with the real servers.
+- That run found a mistake: when only GitHub's lists couldn't be reached, the whole search ended with "No connection". It goes on without them now, and a test checks it. A sentence on that page was cut off and is shorter.
+- That GitHub answers the app's question for those lists hasn't been seen, because this machine's proxy only lets it ask about this repository.
