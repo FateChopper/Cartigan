@@ -936,7 +936,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let maker = (!facts.is_empty()).then(|| facts.join(", "));
     if let Some(maker) = maker {
         p.quiet_fit(
-            18.0 * u,
+            16.0 * u,
             Rect::new(24.0 * u, y - 12.0 * u, w - 48.0 * u, 24.0 * u),
             Left,
             t.muted,

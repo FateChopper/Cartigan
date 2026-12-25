@@ -1961,6 +1961,40 @@ fn a_search_brings_descriptions_and_pictures_too() {
     assert_eq!(app.finds["own"].more.about, None);
 }
 
+#[test]
+fn wikipedia_gets_a_rest_when_it_is_asked_too_often() {
+    let busy = |url: &str| {
+        if url.contains("wikipedia.org/api") { (429, String::new()) } else { library_server(url) }
+    };
+    let articles =
+        |asked: &[String]| asked.iter().filter(|url| url.contains("wikipedia.org/api")).count();
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    assert_eq!(articles(&answer_all(&mut app, busy)), 1);
+    assert!(app.finds["Harbor Lights"].more.shots.len() == 2, "the rest goes on");
+    app.prefs.reduced_motion = true;
+    let wake = app.next_frame(Screen::Lower, 30.0).expect("it wakes up by itself");
+    assert!((60.0..70.0).contains(&wake), "{wake}");
+    app.tick(wake);
+    answer_all(&mut app, library_server);
+    let more = &app.finds["Harbor Lights"].more;
+    assert!(more.about.is_some() && more.looked > 0);
+    // It isn't asked forever.
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let mut count = articles(&answer_all(&mut app, busy));
+    for step in 1..20 {
+        let now = 100.0 * f64::from(step);
+        app.tick(now);
+        for effect in app.take_effects() {
+            if let Effect::Fetch { id, url, reading, .. } = effect {
+                count += articles(&[url]);
+                app.fetched(id, reading.read(429, ""), now + 1.0);
+            }
+        }
+    }
+    assert_eq!(count, 4);
+    assert_eq!(app.finds["Harbor Lights"].more.looked, 0, "the next search asks again");
+}
+
 /// Steam's store with one game that has everything.
 fn store_server(url: &str) -> (u16, String) {
     let item = r#"{"response": {"store_items": [{"appid": 620, "success": 1,

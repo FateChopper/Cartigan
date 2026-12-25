@@ -84,6 +84,9 @@ impl App {
             }
             at(time);
         }
+        if let Some(time) = self.search_wake(now).filter(|_| self.view != View::Playing) {
+            at(time);
+        }
         if let Some(time) = self.music_wake(now) {
             at(time);
         }

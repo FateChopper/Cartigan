@@ -53,6 +53,9 @@ const UPRIGHT: &str = "?dimensions=600x900,342x482,660x930&types=static&nsfw=fal
 const STATIC: &str = "?types=static&nsfw=false&humor=false";
 /// Questions on their way at the same time.
 const LANES: usize = 6;
+/// Seconds that Wikipedia gets when it is asked too often, and how often in a row.
+const REST: f64 = 61.0;
+const RESTS: u8 = 3;
 /// Failures in a row after which nothing more is asked.
 const PATIENCE: u32 = 3;
 /// Seconds between two times that a running search is saved.
@@ -424,6 +427,8 @@ pub struct Scraper {
     pub(crate) closed: BTreeSet<Site>,
     /// Steam's store doesn't want to look for names any more.
     store_shut: bool,
+    /// When Wikipedia may be asked again, and how often in a row it wanted a rest.
+    rest: (f64, u8),
     /// GitHub can't be reached for the lists of boxes.
     boxes_shut: bool,
     /// When the finds were saved last.
@@ -478,6 +483,7 @@ impl Default for Scraper {
             dressed: false,
             closed: BTreeSet::new(),
             store_shut: false,
+            rest: (0.0, 0),
             boxes_shut: false,
             saved: 0.0,
             igdb_id: None,
@@ -1160,6 +1166,9 @@ impl App {
         if lane == Lane::Igdb && self.scraper.pass.is_none() {
             return !flying.any(|task| *task == Task::Pass);
         }
+        if lane == Lane::Articles && self.clock < self.scraper.rest.0 {
+            return false;
+        }
         flying.filter(|task| task.lane() == Some(lane)).count() < lane.width()
     }
 
@@ -1184,6 +1193,7 @@ impl App {
         if self.view == View::Playing || self.is_away() {
             return;
         }
+        self.clock = now;
         while self.scraper.flying.len() < LANES {
             let place = self.scraper.tasks.iter().position(|task| self.can_go(task));
             let Some(mut task) = place.and_then(|place| self.scraper.tasks.remove(place)) else {
@@ -1459,6 +1469,31 @@ impl App {
         self.give_up(site);
     }
 
+    /// Wikipedia only answers so many questions a minute. The rest of the search goes on meanwhile.
+    fn rest_articles(&mut self, task: Task, now: f64) {
+        self.scraper.tasks.push_back(task);
+        if now < self.scraper.rest.0 {
+            // Another question was on its way already.
+            return;
+        }
+        self.scraper.rest = (now + REST, self.scraper.rest.1 + 1);
+        if self.scraper.rest.1 > RESTS {
+            // The next search can ask about these.
+            for task in std::mem::take(&mut self.scraper.tasks) {
+                match task {
+                    Task::Article { game, .. } => drop(self.scraper.unsure.insert(game)),
+                    task => self.scraper.tasks.push_back(task),
+                }
+            }
+        }
+    }
+
+    /// When the search goes on, if all it has left waits for that.
+    pub(crate) fn search_wake(&self, now: f64) -> Option<f64> {
+        let waits = self.scraper.running && self.scraper.flying.is_empty();
+        (waits && now < self.scraper.rest.0).then_some(self.scraper.rest.0 + 0.01)
+    }
+
     fn fetch_failed(&mut self, task: &Task, status: u16, now: f64) {
         let of_grids = |task: &Task| {
             matches!(
@@ -1538,6 +1573,7 @@ impl App {
                 self.scraper.store_shut |= status != 404;
                 self.scraper.unsure.insert(game.clone());
             }
+            Task::Article { .. } if status == 429 => self.rest_articles(task.clone(), now),
             Task::Article { game, .. }
             | Task::Known { game, .. }
             | Task::Dress { game }
@@ -1643,7 +1679,10 @@ impl App {
                 self.learn_titles(&system, &names);
                 self.fill_album(&system, library, &names);
             }
-            (Task::Article { game, .. }, Answer::Json(found)) => self.read_article(&game, &found),
+            (Task::Article { game, .. }, Answer::Json(found)) => {
+                self.scraper.rest.1 = 0;
+                self.read_article(&game, &found);
+            }
             (Task::Sought { game }, Answer::Json(found)) => {
                 let title = self.title_of(&game).unwrap_or_default();
                 if let Some(number) = sources::store_match(&found, &title) {
@@ -2151,6 +2190,9 @@ pub(crate) fn draw(
     p.quiet_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
     let text = match (app.scraper.problem, running) {
         (Some(problem), _) => problem.to_owned(),
+        (None, true) if app.search_wake(now).is_some() => {
+            "Wikipedia answers a few questions a minute. The search goes on by itself.".into()
+        }
         (None, true) => {
             "You can leave this page. The search goes on and waits during games.".into()
         }
@@ -2166,7 +2208,7 @@ pub(crate) fn draw(
         p.quiet(
             11.4 * c,
             x + 209.0 * c,
-            y + (287.0 + 13.0 * index as f32) * c,
+            y + (289.0 + 12.5 * index as f32) * c,
             Center,
             t.muted,
             line,

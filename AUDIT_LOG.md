@@ -310,3 +310,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A new achievement comes straight out of the dark. Measured frame by frame in the browser: no flash. The list of achievements glides, and a game's page fades in.
 - Checked: all tests, 71 browser scenes and the live page, clippy for all three targets, javac. On the software Android: the update from 0.14.0, Cartigan's equalizer in Android's sound system, and the way to JamesDSP's page.
 - The Sentinel review found no blocker and six smaller things, all fixed: covers that arrived in the first seconds behind another app were not saved, JamesDSP's page offered to get the app until the list of apps was read, its message named an equalizer that was off, the achievements list still slid on the way back from a game and dropped its first highlight, and the light after the dark ignored Reduced motion.
+
+## 2026-12-25, after 0.14.1: descriptions, pictures and videos
+
+- Costis asked for descriptions, screenshots, videos and everything else, used like Cocoon and other frontends do. Read from ES-DE now too: logos, fan art, screenshots, title screens, videos, players and rating. A search adds what is missing: descriptions from Wikipedia, IGDB and Steam, whose name stands under the text, screens and logos from libretro, and screens, logo, wide art, rating and a short trailer from Steam.
+- Used on a new page about each game (Details, Story and pictures), beside a game that rests on the upper screen, and in the cards during a game. HOME looks as before.
+- `Web.java` lists two more places: `en.wikipedia.org/api/rest_v1/page/summary/` and `video.akamai.steamstatic.com/store_trailers/`.
+- Videos have 500 MB unless the player picks something else. The first search by itself leaves them out, because nobody agreed to that much data yet. Both are our choice, not yet confirmed by Costis.
+- Videos of older games only come from the player's own ES-DE folder. ScreenScraper has them, and wants the maker of an app to register it first.
+- Asked with the real servers for four games: all four got pictures, two everything. Wikipedia answered this shared address with "too many requests" for one of the other two. The search waits a minute then, three times in a row at most, and leaves the rest for the next one.
+- Not tried: a real Thor, videos on Android, and right keys for IGDB and SteamGridDB.
