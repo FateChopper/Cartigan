@@ -133,10 +133,10 @@ const TOUR: [Step; 6] = [
         icon: &data::LINE_BOLT,
         color: PURPLE,
         title: "The AYN button",
-        text: "Volume, Wi-Fi, Bluetooth, screenshots, recent apps and sleep, over any game. \
+        text: "Volume, brightness, Wi-Fi and more, on top of any app or game. \
                Android asks you to turn it on once. If it says restricted, open App info for \
                Cartigan, then the menu, then Allow restricted settings.",
-        keys: &[("+", "Up and down change the volume"), ("A", "Use what you chose")],
+        keys: &[("+", "Left and right change a slider"), ("A", "Use what you chose")],
     },
     Step {
         icon: &data::LINE_PALETTE,
@@ -429,7 +429,7 @@ impl App {
             Row::Ayn if self.strip.allowed => (
                 &data::LINE_BOLT,
                 PURPLE,
-                "It is on. The AYN button opens volume, Wi-Fi, Bluetooth, screenshots, recent \
+                "It is on. In every app and game, the AYN button opens volume, brightness, Wi-Fi, Bluetooth, screenshots, recent \
                  apps and sleep over any game.",
             ),
             Row::Ayn => (
@@ -476,11 +476,11 @@ impl App {
                 "Time left, brightness of each screen, when they turn off, and what each game \
                  takes from the battery.",
             ),
-            Row::Light if self.power.device.may_change => (
-                &data::LINE_TV,
+            Row::Light if self.may_light() => (
+                &data::LINE_SUN,
                 ORANGE,
-                "Android's own brightness. Left and right change it. It turns \
-                 automatic brightness off and stays after you leave Cartigan.",
+                "Left and right change it. It turns automatic brightness off and stays after you \
+                 leave Cartigan.",
             ),
             Row::Timeout if self.power.device.may_change => (
                 &data::LINE_CLOCK,
@@ -489,10 +489,17 @@ impl App {
                  can keep them on.",
             ),
             Row::Light | Row::Timeout | Row::MayChange => (
-                &data::LINE_TV,
+                &data::LINE_SUN,
                 ORANGE,
                 "Lets Cartigan set Android's brightness and the time until the screens turn off. \
                  Android opens a page with a switch for it.",
+            ),
+            Row::SameLight => (
+                &data::LINE_SUN,
+                ORANGE,
+                "One brightness for both screens, also when you move Android's own slider. Automatic \
+                 brightness stays in charge while it is on. With \
+                 the AYN button on, this counts in every app and game.",
             ),
             Row::LowerLight => (
                 &data::LINE_MOON,
@@ -619,7 +626,9 @@ impl App {
                     Spot::Fader(index) => Fader::ALL[index],
                     _ => Fader::Media,
                 };
-                let mut card = Card::new(fader.icon(), PINK, fader.name(), fader.about());
+                let own = fader == crate::mixer::Fader::Light && !self.prefs.same_light;
+                let about = if own { "The brightness of the upper screen." } else { fader.about() };
+                let mut card = Card::new(fader.icon(), PINK, fader.name(), about);
                 card.options = vec![self.loudness_label(fader)];
                 card
             }

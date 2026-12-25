@@ -21,6 +21,8 @@ const STAYS: f64 = 1.7;
 pub enum Fader {
     /// Games, videos and Cartigan itself.
     Media,
+    /// How bright both screens are.
+    Light,
     Music,
     Sounds,
     Notices,
@@ -28,11 +30,13 @@ pub enum Fader {
 }
 
 impl Fader {
-    pub const ALL: [Self; 5] = [Self::Media, Self::Music, Self::Sounds, Self::Notices, Self::Alarm];
+    pub const ALL: [Self; 6] =
+        [Self::Media, Self::Light, Self::Music, Self::Sounds, Self::Notices, Self::Alarm];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Media => "Games and media",
+            Self::Light => "Brightness",
             Self::Music => "Cartigan music",
             Self::Sounds => "Cartigan sounds",
             Self::Notices => "Notifications",
@@ -43,6 +47,7 @@ impl Fader {
     pub(crate) fn about(self) -> &'static str {
         match self {
             Self::Media => "How loud games, videos and Cartigan are together.",
+            Self::Light => "One slider for both screens. A makes them dim, and bright again.",
             Self::Music => "The music while you browse. It stays quiet during a game.",
             Self::Sounds => "The chimes and clicks of buttons and menus.",
             Self::Notices => "Messages from your other apps.",
@@ -53,6 +58,7 @@ impl Fader {
     pub(crate) fn icon(self) -> &'static Skin {
         match self {
             Self::Media => &data::LINE_SPEAKER,
+            Self::Light => &data::LINE_SUN,
             Self::Music => &data::LINE_MUSIC,
             Self::Sounds => &data::LINE_GAMEPAD,
             Self::Notices => &data::LINE_BELL,
@@ -66,7 +72,7 @@ impl Fader {
             Self::Media => Some(0),
             Self::Notices => Some(1),
             Self::Alarm => Some(2),
-            Self::Music | Self::Sounds => None,
+            Self::Light | Self::Music | Self::Sounds => None,
         }
     }
 }
@@ -87,15 +93,15 @@ pub struct Levels {
 pub struct Mixer {
     pub(crate) levels: Levels,
     /// How loud each was before it was muted.
-    before: [f32; 5],
+    before: [f32; 6],
     /// Where each slider is on its way to.
-    shown: [Tween; 5],
+    shown: [Tween; 6],
     /// When the bar came up, and the last press.
     bar: Option<(f64, f64)>,
     /// When Cartigan changed each of Android's volumes last.
     own: [f64; 3],
     /// When each of them moved last, and whether it wanted to go past its end.
-    moved: [(f64, bool); 5],
+    moved: [(f64, bool); 6],
     hold: Option<Hold>,
 }
 
@@ -120,11 +126,11 @@ impl Default for Mixer {
     fn default() -> Self {
         Self {
             levels: Levels::default(),
-            before: [0.0; 5],
-            shown: [Tween::still(0.0); 5],
+            before: [0.0; 6],
+            shown: [Tween::still(0.0); 6],
             bar: None,
             own: [f64::MIN; 3],
-            moved: [(f64::MIN, false); 5],
+            moved: [(f64::MIN, false); 6],
             hold: None,
         }
     }
@@ -132,7 +138,7 @@ impl Default for Mixer {
 
 /// Where a slider's track is within its row.
 fn track(row: Rect, c: f32) -> Rect {
-    Rect::new(row.x + 92.0 * c, row.y + 29.0 * c, row.w - 140.0 * c, 11.0 * c)
+    Rect::new(row.x + 92.0 * c, row.y + 25.0 * c, row.w - 140.0 * c, 11.0 * c)
 }
 
 /// The keys at the ends of a track, one step down and one step up.
@@ -150,13 +156,13 @@ pub fn spots(at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
         (at(214.0, 12.0, 104.0, 34.0), Spot::ToTones),
     ];
     for index in 0..Fader::ALL.len() {
-        let y = 57.0 + 60.0 * index as f32;
+        let y = 54.0 + 51.0 * index as f32;
         // The button to mute lies on its row, so it goes first.
-        all.push((at(17.0, y + 7.0, 41.0, 41.0), Spot::Mute(index)));
+        all.push((at(17.0, y + 4.5, 39.0, 39.0), Spot::Mute(index)));
         for (up, x) in [(false, 67.0), (true, 361.0)] {
-            all.push((at(x, y + 17.0, 34.0, 36.0), Spot::Nudge(index, up)));
+            all.push((at(x, y + 13.0, 34.0, 35.0), Spot::Nudge(index, up)));
         }
-        all.push((at(11.0, y, 396.0, 55.0), Spot::Fader(index)));
+        all.push((at(11.0, y, 396.0, 48.0), Spot::Fader(index)));
     }
     all
 }
@@ -290,6 +296,7 @@ impl App {
                 let low = self.mixer.levels.min[at];
                 f32::from(self.mixer.levels.now[at].saturating_sub(low)) / self.steps(at)
             }
+            (_, Fader::Light) => self.brightness(),
             (_, Fader::Music) => f32::from(self.prefs.music_volume) / 100.0,
             _ => f32::from(self.prefs.volume) / f32::from(VOLUMES),
         }
@@ -315,13 +322,14 @@ impl App {
         // Android never lets some of them go silent.
         let least = fader.stream().is_some_and(|at| self.mixer.levels.min[at] > 0);
         match (share < 0.005, least) {
+            (true, _) if fader == Fader::Light => "Lowest".into(),
             (true, false) => "Muted".into(),
             (true, true) => "Lowest".into(),
             _ => percent(share),
         }
     }
 
-    fn follow_fader(&mut self, fader: Fader, now: f64) {
+    pub(crate) fn follow_fader(&mut self, fader: Fader, now: f64) {
         let (to, time) = (self.loudness(fader), self.seconds(0.2));
         self.mixer.shown[fader as usize].go(now, to, time);
     }
@@ -336,6 +344,11 @@ impl App {
                     self.mixer.levels.now[at] = level;
                     self.mixer.own[at] = now;
                     self.effects.push(Effect::Level { stream: at, level });
+                }
+            }
+            (_, Fader::Light) => {
+                if !self.set_light(share, now) {
+                    return;
                 }
             }
             (_, Fader::Music) => {
@@ -354,7 +367,7 @@ impl App {
         }
         self.animate(now, 0.32);
         // A sample of how loud it is now.
-        if self.loudness(fader) != before && fader != Fader::Music {
+        if self.loudness(fader) != before && !matches!(fader, Fader::Music | Fader::Light) {
             self.sound(Sound::Move);
         }
     }
@@ -362,11 +375,12 @@ impl App {
     pub(crate) fn nudge(&mut self, fader: Fader, up: bool, now: f64) {
         let step = match (fader.stream(), fader) {
             (Some(at), _) => 1.0 / self.steps(at),
-            (_, Fader::Music) => 0.05,
+            (_, Fader::Light | Fader::Music) => 0.05,
             _ => 1.0 / f32::from(VOLUMES),
         };
         let from = self.loudness(fader);
         let to = (from + if up { step } else { -step }).clamp(0.0, 1.0);
+        let to = if fader == Fader::Light { self.next_light(to, up) } else { to };
         self.mixer.moved[fader as usize] = (now, (to - from).abs() < 0.001);
         self.animate(now, 0.32);
         if (to - from).abs() < 0.001 {
@@ -379,6 +393,15 @@ impl App {
     pub(crate) fn mute(&mut self, fader: Fader, now: f64) {
         let loud = self.loudness(fader);
         let back = self.mixer.before[fader as usize];
+        if fader == Fader::Light {
+            // Never in the dark.
+            let dim = loud > 0.15;
+            if dim {
+                self.mixer.before[fader as usize] = loud;
+            }
+            let bright = if back > 0.15 { back } else { 0.7 };
+            return self.set_loudness(fader, if dim { 0.1 } else { bright }, now);
+        }
         if loud > 0.0 {
             self.mixer.before[fader as usize] = loud;
             self.set_loudness(fader, 0.0, now);
@@ -463,20 +486,34 @@ fn end_key(p: &mut Painter, t: &Theme, c: f32, rect: Rect, up: bool, push: f32) 
     p.icon(icon, rect.inset(6.6 * c), t.ink);
 }
 
-/// The slider of the media volume with everything around it, for the strip of the AYN button.
-pub(crate) fn media_slider(app: &App, p: &mut Painter, t: &Theme, u: f32, line: Rect, now: f64) {
-    let share = app.mixer.shown[Fader::Media as usize].at(now).clamp(0.0, 1.0);
-    let line = line.offset(3.0 * u * app.shake(Fader::Media, now), 0.0);
-    let kick = app.kick(Fader::Media, now);
-    slider(p, t, u, line, (share, kick), true);
+/// A slider with everything around it, for the strip of the AYN button.
+pub(crate) fn strip_slider(
+    app: &App,
+    p: &mut Painter,
+    (t, u): (&Theme, f32),
+    line: Rect,
+    (fader, chosen): (Fader, bool),
+    now: f64,
+) {
+    let share = app.mixer.shown[fader as usize].at(now).clamp(0.0, 1.0);
+    let line = line.offset(3.0 * u * app.shake(fader, now), 0.0);
+    let kick = app.kick(fader, now);
+    let side = 22.0 * u;
+    let icon = Rect::new(line.x - 68.0 * u, line.center().1 - side / 2.0, side, side);
+    if fader == Fader::Media {
+        speaker(p, u, icon, share, kick, t.ink);
+    } else {
+        p.icon(fader.icon(), icon.scaled(1.0 + 0.16 * kick), t.ink);
+    }
+    slider(p, t, u, line, (share, kick), chosen);
     for (up, rect) in [false, true].into_iter().zip(ends(line, u)) {
-        let push = app.push(Action::Strip(Grip::Step(up)), now);
-        let held = app.mixer.hold.is_some_and(|hold| hold.up == up);
+        let push = app.push(Action::Strip(Grip::Step(fader, up)), now);
+        let held = app.mixer.hold.is_some_and(|hold| hold.fader == fader && hold.up == up);
         end_key(p, t, u, rect, up, push.max(f32::from(u8::from(held)) * 0.8));
     }
     let value =
         Rect::new(line.x + line.w + 40.0 * u, line.center().1 - 12.0 * u, 42.0 * u, 24.0 * u);
-    if app.mixer.levels.max[0] > 0 {
+    if fader == Fader::Light || app.mixer.levels.max[0] > 0 {
         p.text_fit((13.0 + 1.4 * kick) * u, value, Align::Right, t.ink, &percent(share));
     }
 }
@@ -493,7 +530,7 @@ pub(crate) fn draw(
     let (t, c) = (desk.t, desk.c);
     let (w, h) = p.size;
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back);
-    p.text(16.0 * c, x + 14.0 * c, y + 28.0 * c, Left, t.ink, "Volume");
+    p.text(16.0 * c, x + 14.0 * c, y + 28.0 * c, Left, t.ink, "Sound and light");
     let output = match app.mixer.levels.output.as_str() {
         "" => "A mutes".to_owned(),
         name => format!("{name}. A mutes"),
@@ -512,7 +549,7 @@ pub(crate) fn draw(
         }
         let share = app.mixer.shown[index].at(now).clamp(0.0, 1.0);
         let groove = track(*rect, c);
-        let name = Rect::new(groove.x, rect.y + 6.0 * c, groove.w, 17.0 * c);
+        let name = Rect::new(groove.x, rect.y + 3.0 * c, groove.w, 17.0 * c);
         p.text_fit(12.4 * c, name, Left, t.ink, fader.name());
         let kick = app.kick(fader, now);
         // The number runs along with the knob.

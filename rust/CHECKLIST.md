@@ -32,13 +32,13 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
-| AYN and Quick | Part | The AYN button opens a strip of quick controls, over a game too. The player has to turn on an accessibility service for it. Only tried with a simulated key |
+| AYN and Quick | Part | The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key |
 | Keyboard | Part | Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. It doesn't work in other apps |
 | Volume rocker | Built | An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |
 | DSP | Part | An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. No room effects yet. Apps that go around Android's mixer are not changed |
-| Sleep and lighting | Part | Brightness, a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from the Thor |
+| Sleep and lighting | Part | One brightness for both screens in every app, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from the Thor |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
 | Default players | Built | Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list |

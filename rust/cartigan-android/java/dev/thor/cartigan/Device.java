@@ -32,8 +32,7 @@ final class Device {
             StatFs disk = new StatFs(Environment.getDataDirectory().getPath());
             facts.put("free", disk.getAvailableBytes()).put("total", disk.getTotalBytes());
             facts.put("timeout", Settings.System.getInt(context.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 0) / 1000);
-            int light = Settings.System.getInt(context.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, -1);
-            if (light >= 0) facts.put("brightness", Math.min(light, 255));
+            facts.put("brightness", Light.level(context));
             facts.put("mayChange", Settings.System.canWrite(context));
             RoleManager roles = context.getSystemService(RoleManager.class);
             facts.put("home", roles != null && roles.isRoleHeld(RoleManager.ROLE_HOME));

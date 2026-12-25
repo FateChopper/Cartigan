@@ -521,6 +521,14 @@ pub const LINE_SPEAKER: Skin = Skin {
     picture: Picture { page: 0, uv: [618.0, 2469.0, 702.0, 2553.0], mask: 0.0 },
     at: [0.0, 0.0, 28.0, 28.0],
 };
+pub const LINE_SUN: Skin = Skin {
+    picture: Picture { page: 0, uv: [706.0, 2469.0, 790.0, 2553.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
+pub const LINE_HOUSE: Skin = Skin {
+    picture: Picture { page: 0, uv: [1000.0, 2469.0, 1084.0, 2553.0], mask: 0.0 },
+    at: [0.0, 0.0, 28.0, 28.0],
+};
 pub const BRAND: Skin = Skin {
     picture: Picture { page: 0, uv: [334.0, 1577.0, 494.0, 1737.0], mask: 0.0 },
     at: [0.0, 0.0, 53.0, 53.0],

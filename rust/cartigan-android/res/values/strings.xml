@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Cartigan Rust</string>
     <string name="ayn_name">Cartigan: AYN button</string>
-    <string name="ayn_summary">Opens Cartigan\'s quick strip with the AYN button.</string>
-    <string name="ayn_about">With this on, the AYN button opens a strip with volume, Wi-Fi, Bluetooth, screenshot, recent apps and sleep. Cartigan only looks at that one button. It reads no text and no screens, and it saves and sends nothing. Turn it off here at any time.</string>
+    <string name="ayn_summary">Opens Cartigan\'s quick menu with the AYN button, in every app.</string>
+    <string name="ayn_about">With this on, the AYN button opens a quick menu on top of any app or game, with volume, brightness for both screens, Wi-Fi, Bluetooth, screenshot, recent apps and sleep. Cartigan only looks at that one button. It reads no text and no screens, and it saves and sends nothing. Turn it off here at any time.</string>
     <style name="Home" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowDisablePreview">true</item>

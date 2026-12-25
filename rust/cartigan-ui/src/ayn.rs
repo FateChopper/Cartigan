@@ -17,6 +17,7 @@ const GOES: f64 = 0.2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
+    Home,
     Wifi,
     Bluetooth,
     Mute,
@@ -26,16 +27,24 @@ pub enum Key {
 }
 
 impl Key {
-    pub const ALL: [Self; 6] =
-        [Self::Wifi, Self::Bluetooth, Self::Mute, Self::Screenshot, Self::Recents, Self::Sleep];
+    pub const ALL: [Self; 7] = [
+        Self::Home,
+        Self::Wifi,
+        Self::Bluetooth,
+        Self::Mute,
+        Self::Screenshot,
+        Self::Recents,
+        Self::Sleep,
+    ];
 
     fn label(self, quiet: bool) -> &'static str {
         match self {
+            Self::Home => "Home",
             Self::Wifi => "Wi-Fi",
             Self::Bluetooth => "Bluetooth",
             Self::Mute if quiet => "Sound on",
             Self::Mute => "Mute",
-            Self::Screenshot => "Screenshot",
+            Self::Screenshot => "Capture",
             Self::Recents => "Recents",
             Self::Sleep => "Sleep",
         }
@@ -43,6 +52,7 @@ impl Key {
 
     fn icon(self, quiet: bool) -> &'static Skin {
         match self {
+            Self::Home => &data::LINE_HOUSE,
             Self::Wifi => &data::LINE_WIFI,
             Self::Bluetooth => &data::LINE_BLUETOOTH,
             Self::Mute if quiet => &data::LINE_VOLUME_UP,
@@ -58,11 +68,14 @@ impl Key {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Grip {
     Key(Key),
-    /// Somewhere along the volume, from 0 to 1.
-    Level(f32),
-    /// One step louder or quieter, and on while it is held.
-    Step(bool),
+    /// Somewhere along a slider, from 0 to 1.
+    Level(Fader, f32),
+    /// One step up or down, and on while it is held.
+    Step(Fader, bool),
 }
+
+/// The sliders, from the top. The keys come after them.
+const SLIDERS: [Fader; 2] = [Fader::Media, Fader::Light];
 
 #[derive(Debug, Clone)]
 pub struct Strip {
@@ -72,13 +85,14 @@ pub struct Strip {
     open: Option<(Screen, f64)>,
     /// Where it was, and since when it leaves.
     leaves: Option<(Screen, f64)>,
+    row: usize,
     key: usize,
     glide: Tween,
 }
 
 impl Default for Strip {
     fn default() -> Self {
-        Self { allowed: false, open: None, leaves: None, key: 2, glide: Tween::still(2.0) }
+        Self { allowed: false, open: None, leaves: None, row: 0, key: 0, glide: Tween::still(0.0) }
     }
 }
 
@@ -90,16 +104,17 @@ fn sheet(app: &App, screen: Screen) -> (Rect, f32) {
         Screen::Lower => layout::lower(app),
     };
     let wide = (388.0 * u).min(size.0 - 16.0 * u);
-    (Rect::new((size.0 - wide) / 2.0, 10.0 * u, wide, 128.0 * u), u)
+    (Rect::new((size.0 - wide) / 2.0, 10.0 * u, wide, 163.0 * u), u)
 }
 
-fn track(sheet: Rect, u: f32) -> Rect {
-    Rect::new(sheet.x + 54.0 * u, sheet.y + 22.0 * u, sheet.w - 154.0 * u, 11.0 * u)
+fn track(sheet: Rect, u: f32, row: usize) -> Rect {
+    let y = sheet.y + (22.0 + 35.0 * row as f32) * u;
+    Rect::new(sheet.x + 84.0 * u, y, sheet.w - 184.0 * u, 11.0 * u)
 }
 
 fn place(sheet: Rect, u: f32, index: usize) -> Rect {
     let slot = (sheet.w - 20.0 * u) / Key::ALL.len() as f32;
-    Rect::new(sheet.x + 10.0 * u + index as f32 * slot, sheet.y + 50.0 * u, slot, 72.0 * u)
+    Rect::new(sheet.x + 10.0 * u + index as f32 * slot, sheet.y + 85.0 * u, slot, 72.0 * u)
 }
 
 impl App {
@@ -122,8 +137,11 @@ impl App {
         let screen = if covered { Screen::Lower } else { Screen::Upper };
         self.strip.open = Some((screen, now));
         self.strip.leaves = None;
-        self.strip.key = 2;
-        self.strip.glide = Tween::still(2.0);
+        (self.strip.row, self.strip.key) = (0, 0);
+        self.strip.glide = Tween::still(0.0);
+        SLIDERS.into_iter().for_each(|fader| self.follow_fader(fader, now));
+        // How bright it is now.
+        self.effects.push(Effect::Device);
         self.sound(Sound::Open);
         self.animate(now, COMES + 0.05);
     }
@@ -145,8 +163,12 @@ impl App {
     }
 
     pub(crate) fn strip_button(&mut self, button: Button, now: f64) {
-        match button {
-            Button::Left | Button::Right => {
+        let slider = SLIDERS.get(self.strip.row).copied();
+        match (button, slider) {
+            (Button::Left | Button::Right, Some(fader)) => {
+                self.nudge(fader, button == Button::Right, now)
+            }
+            (Button::Left | Button::Right, None) => {
                 let next = if button == Button::Right {
                     self.strip.key + 1
                 } else {
@@ -161,15 +183,29 @@ impl App {
                 self.sound(Sound::Move);
                 self.animate(now, 0.2);
             }
-            Button::Up | Button::Down => self.nudge(Fader::Media, button == Button::Up, now),
-            Button::A => self.use_key(Key::ALL[self.strip.key], now),
-            Button::B => self.close_strip(now),
+            (Button::Up | Button::Down, _) => {
+                let row = self.strip.row;
+                let next = if button == Button::Down { row + 1 } else { row.wrapping_sub(1) };
+                if next > SLIDERS.len() {
+                    return self.sound(Sound::Edge);
+                }
+                self.strip.row = next;
+                self.sound(Sound::Move);
+                self.animate(now, 0.2);
+            }
+            (Button::A, Some(fader)) => self.mute(fader, now),
+            (Button::A, None) => self.use_key(Key::ALL[self.strip.key], now),
+            (Button::B, _) => self.close_strip(now),
             _ => self.sound(Sound::Edge),
         }
     }
 
     fn use_key(&mut self, key: Key, now: f64) {
         let system = match key {
+            Key::Home => {
+                self.close_strip(now);
+                return self.home(now);
+            }
             Key::Mute => return self.mute(Fader::Media, now),
             Key::Wifi => System::Wifi,
             Key::Bluetooth => System::Bluetooth,
@@ -187,32 +223,43 @@ impl App {
         if self.strip.open.is_none_or(|(on, _)| on != screen) || !sheet.contains(x, y) {
             return Err(());
         }
-        let line = track(sheet, u);
-        if y < sheet.y + 48.0 * u {
+        if y < sheet.y + 82.0 * u {
+            let row = usize::from(y > sheet.y + 45.0 * u);
+            let (fader, line) = (SLIDERS[row], track(sheet, u, row));
+            if x < line.x - 42.0 * u {
+                return Ok(None);
+            }
             if x < line.x - 9.0 * u {
-                return Ok(Some(Grip::Step(false)));
+                return Ok(Some(Grip::Step(fader, false)));
             }
             if x > line.x + line.w + 9.0 * u {
-                return Ok((x < line.x + line.w + 42.0 * u).then_some(Grip::Step(true)));
+                return Ok((x < line.x + line.w + 42.0 * u).then_some(Grip::Step(fader, true)));
             }
-            return Ok(Some(Grip::Level(((x - line.x) / line.w).clamp(0.0, 1.0))));
+            return Ok(Some(Grip::Level(fader, ((x - line.x) / line.w).clamp(0.0, 1.0))));
         }
         let key = (0..Key::ALL.len()).find(|index| place(sheet, u, *index).contains(x, y));
         Ok(key.map(|index| Grip::Key(Key::ALL[index])))
     }
 
-    /// How loud it is where a finger went that began on the slider.
+    /// How far along a slider a finger is that began there.
     pub(crate) fn along_strip(&self, screen: Screen, x: f32) -> f32 {
         let (sheet, u) = sheet(self, screen);
-        let line = track(sheet, u);
+        let line = track(sheet, u, 0);
         ((x - line.x) / line.w).clamp(0.0, 1.0)
     }
 
     pub(crate) fn use_grip(&mut self, grip: Grip, now: f64) {
         match grip {
-            Grip::Level(share) => self.set_loudness(Fader::Media, share, now),
-            Grip::Step(up) => self.hold_volume(Fader::Media, up, now),
+            Grip::Level(fader, share) => {
+                self.strip.row = SLIDERS.iter().position(|own| *own == fader).unwrap_or(0);
+                self.set_loudness(fader, share, now);
+            }
+            Grip::Step(fader, up) => {
+                self.strip.row = SLIDERS.iter().position(|own| *own == fader).unwrap_or(0);
+                self.hold_volume(fader, up, now);
+            }
             Grip::Key(key) => {
+                self.strip.row = SLIDERS.len();
                 self.strip.key = Key::ALL.iter().position(|k| *k == key).unwrap_or(0);
                 self.strip.glide = Tween::still(self.strip.key as f32);
                 self.use_key(key, now);
@@ -248,8 +295,11 @@ pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, t: &Theme, now: f
     p.soft(sheet.offset(0.0, 5.0 * u), round, 14.0 * u, Color::BLACK.alpha(0.34 * shown));
     p.fill(sheet, round, t.panel);
     let quiet = app.loudness(Fader::Media) == 0.0;
-    let line = track(sheet, u);
-    mixer::media_slider(app, p, t, u, line, now);
+    for (row, fader) in SLIDERS.into_iter().enumerate() {
+        let chosen = app.strip.row == row;
+        mixer::strip_slider(app, p, (t, u), track(sheet, u, row), (fader, chosen), now);
+    }
+    let keys = app.strip.row == SLIDERS.len();
     // One disc glides to the chosen key. The others are plain icons.
     let at = app.strip.glide.at(now);
     let (from, to) = (
@@ -259,10 +309,12 @@ pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, t: &Theme, now: f
     let half = 22.0 * u;
     let disc = |cx: f32| Rect::new(cx - half, from.y + 2.0 * u, 2.0 * half, 2.0 * half);
     let here = disc(mix(from.center().0, to.center().0, at.fract()));
-    p.gradient(here, half, t.accent.mix(Color::WHITE, 0.16), t.accent);
+    if keys {
+        p.gradient(here, half, t.accent.mix(Color::WHITE, 0.16), t.accent);
+    }
     for (index, key) in Key::ALL.into_iter().enumerate() {
         let slot = place(sheet, u, index);
-        let near = (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0);
+        let near = if keys { (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0) } else { 0.0 };
         let spot = disc(slot.center().0);
         let side = 24.0 * u;
         let icon =

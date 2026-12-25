@@ -135,6 +135,8 @@ pub enum Effect {
     Device,
     /// Android's brightness, from 1 to 255.
     Light(u8),
+    /// Whether that counts for both screens, also when something else changes it.
+    SameLight(bool),
     /// Seconds until Android turns the screens off.
     Timeout(u32),
     /// What to do to all sound, then call [`App::toned`]. Without it, everything sounds as usual.
@@ -640,6 +642,8 @@ pub enum Row {
     Power,
     Light,
     LowerLight,
+    /// Both screens at one brightness.
+    SameLight,
     Timeout,
     SleepNow,
     BatterySaver,
@@ -1204,6 +1208,7 @@ impl App {
         // Whatever changed the choices, the sound follows.
         self.sync_tone();
         self.sync_widgets();
+        self.sync_light();
         std::mem::take(&mut self.effects)
     }
 
@@ -2587,6 +2592,7 @@ impl App {
         self.away = false;
         self.forget_tone();
         self.forget_widgets();
+        self.forget_light();
         self.forget_steam_question();
         if self.trophies.state == State::Asking {
             // The answer went to the old window.
@@ -3386,7 +3392,7 @@ impl App {
             ),
             Menu::Beside => {
                 let back = if self.strip.allowed {
-                    "The AYN button brings you back"
+                    "AYN button, then Close app, brings you back"
                 } else {
                     "Tap the game, then press Home to come back"
                 };
@@ -3542,6 +3548,7 @@ impl App {
                 | Row::Letters
                 | Row::Light
                 | Row::LowerLight
+                | Row::SameLight
                 | Row::Timeout
                 | Row::SteamLibrary
         );
@@ -3661,6 +3668,7 @@ impl App {
             Row::Power
             | Row::Light
             | Row::LowerLight
+            | Row::SameLight
             | Row::Timeout
             | Row::SleepNow
             | Row::BatterySaver
@@ -3929,6 +3937,7 @@ impl App {
             | Row::Power
             | Row::Light
             | Row::LowerLight
+            | Row::SameLight
             | Row::Timeout
             | Row::SleepNow
             | Row::BatterySaver
@@ -4732,7 +4741,7 @@ impl App {
             Action::Key(c) => self.write(c, now),
             Action::Guess(index) => self.take_guess(index, now),
             // A finger on it already did that.
-            Action::Strip(Grip::Step(_)) => {}
+            Action::Strip(Grip::Step(..)) => {}
             Action::Strip(grip) => self.use_grip(grip, now),
             Action::Fader(index, share) => {
                 self.set_loudness(Fader::ALL[index], share, now);
@@ -4783,7 +4792,7 @@ impl App {
                         Ok(None) => {}
                         Ok(Some(grip)) => {
                             self.touch_down(Some(Action::Strip(grip)), now);
-                            if let Grip::Level(_) | Grip::Step(_) = grip {
+                            if let Grip::Level(..) | Grip::Step(..) = grip {
                                 self.use_grip(grip, now);
                             }
                             self.drag = Some(Drag {
@@ -4864,8 +4873,8 @@ impl App {
                     self.drag = Some(drag);
                     return;
                 }
-                if let Some(Action::Strip(Grip::Level(_))) = drag.action {
-                    let grip = Grip::Level(self.along_strip(screen, x));
+                if let Some(Action::Strip(Grip::Level(fader, _))) = drag.action {
+                    let grip = Grip::Level(fader, self.along_strip(screen, x));
                     drag.action = Some(Action::Strip(grip));
                     self.use_grip(grip, now);
                     self.drag = Some(drag);

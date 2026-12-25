@@ -7,8 +7,8 @@ set -eu
 cd "$(dirname "$0")"
 here=$PWD
 out=$here/../target/apk
-version=${VERSION_NAME:-0.11.0}
-code=${VERSION_CODE:-13}
+version=${VERSION_NAME:-0.12.0}
+code=${VERSION_CODE:-14}
 export VERSION_CODE="$code"
 rm -rf "$out"
 mkdir -p "$out/classes" "$out/dex" "$out/lib/arm64-v8a" "$out/gen"
@@ -16,7 +16,9 @@ mkdir -p "$out/classes" "$out/dex" "$out/lib/arm64-v8a" "$out/gen"
 (cd .. && cargo ndk --target arm64-v8a --platform 29 build --release -p cartigan-android) &
 rust=$!
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$out/res.zip"
-"$BUILD_TOOLS/aapt2" link -o "$out/base.apk" -I "$PLATFORM/android.jar" --manifest AndroidManifest.xml \
+cp -r assets "$out/assets"
+cp ../cartigan-ui/fonts/Nunito-Bold.ttf "$out/assets/"
+"$BUILD_TOOLS/aapt2" link -o "$out/base.apk" -A "$out/assets" -I "$PLATFORM/android.jar" --manifest AndroidManifest.xml \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" \
     --java "$out/gen" "$out/res.zip"
 javac -Xlint:all,-deprecation,-options -Werror --release 17 -cp "$PLATFORM/android.jar" -d "$out/classes" \

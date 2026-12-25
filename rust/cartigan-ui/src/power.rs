@@ -48,6 +48,10 @@ pub struct Power {
     asked: Option<f64>,
     /// When Cartigan changed something last.
     changed: Option<f64>,
+    /// When the player was sent to Android's page for that last.
+    sent: Option<f64>,
+    /// What Android heard about [`crate::prefs::Prefs::same_light`].
+    told: Option<bool>,
     /// The battery when the game started, as long as nothing charged it.
     meter: Option<u8>,
 }
@@ -55,8 +59,13 @@ pub struct Power {
 impl Device {
     /// From 0 to 1, as it looks.
     fn light(&self) -> Option<f32> {
-        self.brightness.map(|level| (f32::from(level.max(1) - 1) / 254.0).powf(1.0 / CURVE))
+        self.brightness.map(looks)
     }
+}
+
+/// How bright one of Android's 255 levels looks, from 0 to 1.
+fn looks(level: u8) -> f32 {
+    (f32::from(level.max(1) - 1) / 254.0).powf(1.0 / CURVE)
 }
 
 impl App {
@@ -69,6 +78,7 @@ impl App {
         }
         if power.device != device {
             power.device = device;
+            self.follow_fader(crate::mixer::Fader::Light, now);
             // The list can be shorter now.
             if let Panel::Menu(menu @ (Menu::Power | Menu::Access)) = self.panel {
                 self.panel_row = self.panel_row.min(self.menu_rows(menu).len() - 1);
@@ -99,6 +109,60 @@ impl App {
 
     pub(crate) fn device_wake(&self) -> Option<f64> {
         self.power.asked.filter(|_| self.watches_device()).map(|at| at + LOOKS)
+    }
+
+    // Light -------------------------------------------------------------------------------------
+
+    /// How bright both screens are, from 0 to 1 as it looks.
+    pub(crate) fn brightness(&self) -> f32 {
+        self.power.device.light().unwrap_or(0.5)
+    }
+
+    /// Android's first levels are far apart for the eye, so a step is never less than one of them.
+    pub(crate) fn next_light(&self, to: f32, up: bool) -> f32 {
+        match self.power.device.brightness {
+            Some(level) if up => to.max(looks(level.saturating_add(1))),
+            Some(level) => to.min(looks(level.saturating_sub(1))),
+            None => to,
+        }
+    }
+
+    /// Whether Cartigan can change it. The service of the AYN button is enough.
+    pub(crate) fn may_light(&self) -> bool {
+        self.power.device.may_change || self.strip.allowed && self.prefs.same_light
+    }
+
+    /// Returns false if the player has to allow it first. Android asks for that.
+    pub(crate) fn set_light(&mut self, share: f32, now: f64) -> bool {
+        if !self.may_light() {
+            // A finger that slides asks once.
+            if self.power.sent.is_none_or(|at| !(0.0..3.0).contains(&(now - at))) {
+                self.power.sent = Some(now);
+                self.effects.push(Effect::Allow(Access::Change));
+            }
+            return false;
+        }
+        let level = (1.0 + 254.0 * share.clamp(0.03, 1.0).powf(CURVE)).round() as u8;
+        if self.power.device.brightness != Some(level) {
+            self.power.device.brightness = Some(level);
+            self.power.changed = Some(now);
+            self.effects.push(Effect::Light(level));
+        }
+        true
+    }
+
+    /// Tells Android whether one brightness counts for both screens.
+    pub(crate) fn sync_light(&mut self) {
+        let same = Some(self.prefs.same_light);
+        if self.power.told != same {
+            self.power.told = same;
+            self.effects.push(Effect::SameLight(self.prefs.same_light));
+        }
+    }
+
+    /// The windows that did it are gone.
+    pub(crate) fn forget_light(&mut self) {
+        self.power.told = None;
     }
 
     // Battery -----------------------------------------------------------------------------------
@@ -144,13 +208,16 @@ impl App {
         let device = &self.power.device;
         let mut rows = vec![
             Row::Light,
-            Row::LowerLight,
+            Row::SameLight,
             Row::Timeout,
             Row::Saver,
             Row::Dim,
             Row::SleepNow,
             Row::BatterySaver,
         ];
+        if !self.prefs.same_light {
+            rows.insert(2, Row::LowerLight);
+        }
         if let Some(watts) = device.watts {
             let label = if self.status.charging { "Charges with" } else { "Uses now" };
             rows.push(Row::Fact(label, format!("{watts:.1} W")));
@@ -199,9 +266,13 @@ impl App {
         let given = |on: bool| if on { "Allowed" } else { "Turn on" }.to_owned();
         match row {
             Row::Light => {
-                ("Brightness", ask(device.light().map(|light| format!("{:.0}%", light * 100.0))))
+                let text = device.light().map(|light| format!("{:.0}%", light * 100.0));
+                ("Brightness", text.filter(|_| self.may_light()).unwrap_or("Allow first".into()))
             }
-            Row::LowerLight => ("Lower screen", format!("{}%", self.prefs.lower_light)),
+            Row::SameLight => {
+                ("Both screens alike", if self.prefs.same_light { "On" } else { "Off" }.into())
+            }
+            Row::LowerLight => ("Darker lower screen", format!("{}%", self.prefs.lower_light)),
             Row::Timeout => {
                 ("Screens turn off", ask((device.timeout > 0).then(|| after(device.timeout))))
             }
@@ -231,7 +302,9 @@ impl App {
     /// Does what a row is for. Returns false if the row belongs to someone else.
     pub(crate) fn use_power(&mut self, row: &Row, forward: bool, pressed: bool, now: f64) -> bool {
         match row {
-            Row::Light | Row::Timeout if !self.power.device.may_change => {
+            Row::Light | Row::Timeout
+                if !self.power.device.may_change && (*row == Row::Timeout || !self.may_light()) =>
+            {
                 if pressed {
                     self.effects.push(Effect::Allow(Access::Change));
                 } else {
@@ -245,13 +318,13 @@ impl App {
                 // A goes around. It never ends in the dark.
                 let next = if pressed && light > 0.99 { 0.1 } else { light + step };
                 let next = ((next * 20.0).round() / 20.0).clamp(0.1, 1.0);
-                let level = (1.0 + 254.0 * next.powf(CURVE)).round() as u8;
-                if self.power.device.brightness == Some(level) {
+                let before = self.power.device.brightness;
+                self.set_light(next, now);
+                self.follow_fader(crate::mixer::Fader::Light, now);
+                if self.power.device.brightness == before {
                     self.sound(Sound::Edge);
                     return true;
                 }
-                self.power.device.brightness = Some(level);
-                self.effects.push(Effect::Light(level));
             }
             Row::Timeout => {
                 let own = self.power.device.timeout;
@@ -260,6 +333,10 @@ impl App {
                 let next = TIMEOUTS[(at + if forward { 1 } else { count - 1 }) % count];
                 self.power.device.timeout = next;
                 self.effects.push(Effect::Timeout(next));
+            }
+            Row::SameLight => {
+                self.prefs.same_light = !self.prefs.same_light;
+                self.save();
             }
             Row::LowerLight => {
                 let own = self.prefs.lower_light;

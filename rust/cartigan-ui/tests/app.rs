@@ -592,15 +592,15 @@ fn the_volume_buttons_and_the_sliders_move_the_same_volume() {
     app.set_levels(levels(15), 5.0);
     app.rocker(1, 6.0);
     assert_eq!(level(&mut app), None);
-    // On the page: the notifications are the fourth slider. A finger drags the first.
+    // On the page: the notifications are the fifth slider. A finger drags the first.
     app.set_ayn(true, 7.0);
     room(&mut app, QUICK, 7.0);
     app.button(Button::A, 8.0);
     assert_eq!(app.panel(), Panel::Mixer);
-    (0..3).for_each(|_| app.button(Button::Down, 9.0));
+    (0..4).for_each(|_| app.button(Button::Down, 9.0));
     app.button(Button::Left, 9.0);
     assert_eq!(level(&mut app), Some((1, 4)));
-    app.touch(Screen::Lower, Touch::Down, 700.0, 270.0, 10.0);
+    app.touch(Screen::Lower, Touch::Down, 700.0, 250.0, 10.0);
     app.touch(Screen::Lower, Touch::Move, 20.0, 700.0, 10.1);
     app.touch(Screen::Lower, Touch::Up, 20.0, 700.0, 10.2);
     assert_eq!(level(&mut app), Some((0, 0)));
@@ -615,7 +615,7 @@ fn a_volume_with_a_floor_goes_down_to_it_and_no_further() {
     app.set_ayn(true, 1.0);
     room(&mut app, QUICK, 7.0);
     app.button(Button::A, 8.0);
-    (0..4).for_each(|_| app.button(Button::Down, 9.0));
+    (0..5).for_each(|_| app.button(Button::Down, 9.0));
     app.take_effects();
     (0..20).for_each(|_| app.button(Button::Left, 9.5));
     let lowest = app.take_effects().into_iter().rev().find_map(|effect| match effect {
@@ -631,10 +631,15 @@ fn the_ayn_button_opens_its_strip_over_everything_and_changes_nothing_below() {
     app.set_levels(levels(9), 1.0);
     app.ayn(2.0);
     app.take_effects();
-    // It starts on mute, and the page below keeps still.
-    app.button(Button::Up, 2.5);
+    // It starts on the volume, with the brightness and the keys below, and the page keeps still.
+    app.button(Button::Right, 2.5);
     assert!(app.take_effects().contains(&Effect::Level { stream: 0, level: 10 }));
-    app.button(Button::Right, 3.0);
+    app.set_device(device(), 2.6);
+    app.button(Button::Down, 2.7);
+    app.button(Button::Left, 2.8);
+    assert!(app.take_effects().contains(&Effect::Light(228)));
+    app.button(Button::Down, 3.0);
+    (0..4).for_each(|_| app.button(Button::Right, 3.0));
     app.button(Button::A, 3.5);
     assert!(app.take_effects().contains(&Effect::System(System::Screenshot)));
     assert_eq!((app.view(), app.panel()), (View::Tab(Tab::Collection), Panel::Closed));
@@ -647,6 +652,54 @@ fn the_ayn_button_opens_its_strip_over_everything_and_changes_nothing_below() {
     app.ayn(7.0);
     app.button(Button::B, 8.0);
     assert_eq!(app.view(), View::Tab(Tab::Home));
+}
+
+#[test]
+fn one_brightness_counts_for_both_screens_and_never_ends_in_the_dark() {
+    let lights = |app: &mut App| -> Vec<u8> {
+        let light = |effect| if let Effect::Light(level) = effect { Some(level) } else { None };
+        app.take_effects().into_iter().filter_map(light).collect()
+    };
+    let mut app = home(Prefs::default(), 20);
+    assert!(app.take_effects().contains(&Effect::SameLight(true)), "Android hears it once");
+    // Without Android's permission a slide asks once, and with the AYN button it needs none.
+    app.set_levels(levels(9), 0.5);
+    app.set_device(Device { may_change: false, ..device() }, 1.0);
+    app.set_ayn(true, 1.0);
+    room(&mut app, QUICK, 1.0);
+    app.button(Button::A, 2.0);
+    app.set_ayn(false, 2.0);
+    app.button(Button::Down, 3.0);
+    app.take_effects();
+    app.button(Button::Left, 3.0);
+    app.button(Button::Left, 3.1);
+    let effects = app.take_effects();
+    let asks = effects.iter().filter(|e| **e == Effect::Allow(Access::Change)).count();
+    assert_eq!(asks, 1);
+    app.set_ayn(true, 4.0);
+    (0..60).for_each(|step| app.button(Button::Left, 4.0 + f64::from(step) / 100.0));
+    let dark = lights(&mut app);
+    assert!(
+        dark.windows(2).all(|pair| pair[1] < pair[0]) && *dark.last().unwrap() >= 1,
+        "{dark:?}"
+    );
+    // The first steps up are small, and none of them is lost.
+    (0..4).for_each(|_| app.button(Button::Right, 5.0));
+    let up = lights(&mut app);
+    assert!(up.len() == 4 && up.windows(2).all(|pair| pair[1] > pair[0]), "{up:?}");
+    (0..9).for_each(|_| app.button(Button::Left, 5.5));
+    app.take_effects();
+    // A makes it bright again from there.
+    app.button(Button::A, 6.0);
+    assert!(lights(&mut app)[0] > 100);
+    app.button(Button::A, 7.0);
+    app.button(Button::A, 8.0);
+    let two = lights(&mut app);
+    assert!(two[0] < 5 && two[1] > 100, "{two:?}");
+    // Someone moves Android's own slider.
+    app.set_device(Device { may_change: false, brightness: Some(40), ..device() }, 20.0);
+    app.button(Button::Right, 21.0);
+    assert!((41..70).contains(&lights(&mut app)[0]));
 }
 
 #[test]
@@ -2521,8 +2574,12 @@ fn brightness_and_sleep_need_the_player_first_and_then_follow_the_buttons() {
     app.take_effects();
     app.button(Button::Left, 9.5);
     assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Light(_))), "never all dark");
+    // The lower screen only gets its own when both aren't the same.
     app.button(Button::Down, 10.0);
-    app.button(Button::Left, 10.0);
+    app.button(Button::A, 10.0);
+    assert!(app.take_effects().contains(&Effect::SameLight(false)));
+    app.button(Button::Down, 10.5);
+    app.button(Button::Left, 10.5);
     assert_eq!(app.prefs.lower_light, 90);
     app.button(Button::Down, 11.0);
     app.button(Button::Right, 11.0);

@@ -24,6 +24,17 @@ final class Displays {
         return display.isValid() && manager(context).getDisplay(display.getDisplayId()) != null;
     }
 
+    /** The Thor's own screens that are on, the upper one first. A window on a TV would end its mirror. */
+    static java.util.List<Display> own(Context context) {
+        java.util.List<Display> own = new java.util.ArrayList<>();
+        for (Display display : manager(context).getDisplays()) {
+            if (!display.isValid() || (display.getFlags() & Display.FLAG_PRIVATE) != 0 || display.getState() == Display.STATE_OFF
+                    || display.getDisplayId() != Display.DEFAULT_DISPLAY && !isLower(display)) continue;
+            own.add(isLower(display) ? own.size() : 0, display);
+        }
+        return own;
+    }
+
     /** The other built-in screen, or null. A TV or a cast never counts. */
     static Display other(Activity activity) {
         Display own = activity.getWindowManager().getDefaultDisplay();

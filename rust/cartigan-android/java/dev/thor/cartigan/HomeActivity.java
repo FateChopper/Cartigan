@@ -91,6 +91,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Another app stands on the lower screen below a game, so the second window stays away too. */
     private boolean beside;
     private boolean resumed, onTop;
+    private android.database.ContentObserver lightWatch;
     /** A widget opened that app, not the player from the keys of a game. */
     private boolean fromWidget;
 
@@ -114,6 +115,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             settled();
         });
         widgets = new Widgets(this, this::settled);
+        lightWatch = Light.watch(this, () -> {
+            if (closed) return;
+            lights();
+            checks.execute(this::device);
+        });
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
@@ -132,6 +138,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         levels.close();
         tones.close();
         widgets.hide();
+        Light.unwatch(this, lightWatch);
         Notices.unwatch(this);
         AynKeys.unwatch(this);
         closeSecond();
@@ -185,6 +192,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         immersive(getWindow());
         Displays.pace(getWindow(), own);
+        lights();
     }
 
     /** The view with the lower half of Cartigan. */
@@ -268,6 +276,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onResume();
         resumed = true;
         interrupted = false;
+        // Cartigan's own strip takes over here.
+        QuickMenu.drop();
+        lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         if (yielded || beside) {
             yielded = beside = fromWidget = false;
@@ -411,7 +422,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 }
             }
             case "device" -> checks.execute(this::device);
-            case "light" -> changed(Device.light(this, effect.getInt("level")));
+            case "light" -> {
+                changed(Light.set(this, effect.getInt("level")));
+                lights();
+            }
+            case "same_light" -> {
+                Light.same(this, effect.getBoolean("on"));
+                lights();
+            }
             case "timeout" -> changed(Device.timeout(this, effect.getInt("seconds")));
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(lower(), effect.optJSONArray("place"));
@@ -515,13 +533,19 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
     }
 
-    /** The AYN button, from its service. Returns false where nothing of Cartigan could show. */
+    /** Both screens follow Cartigan's windows. */
+    private void lights() {
+        Light.window(getWindow());
+        if (second != null) Light.window(second.getWindow());
+    }
+
+    boolean isBeside() {
+        return beside && !closed;
+    }
+
+    /** The AYN button, from its service. Returns false if another app is in front of Cartigan. */
     boolean ayn() {
-        if (closed || yielded) return false;
-        if (beside) {
-            cover();
-            return true;
-        }
+        if (closed || yielded || beside || !resumed) return false;
         Native.ayn(Native.AYN_PRESSED, Native.now());
         settled();
         return true;
@@ -529,6 +553,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     void aynAllowed(boolean allowed) {
         if (closed) return;
+        lights();
         Native.ayn(allowed ? Native.AYN_ON : Native.AYN_OFF, Native.now());
         settled();
     }
@@ -676,13 +701,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     }
 
     /** Covers the app on the lower screen with Cartigan again. */
-    private void cover() {
+    void cover() {
         beside = fromWidget = false;
         Display other = Displays.other(this);
         int mine = Displays.isLower(getWindowManager().getDefaultDisplay()) != swapped ? 1 : 0;
         if (other != null && openSecond(other, 1 - mine)) {
             views = new ScreenView[] {views[0], (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")};
         }
+        lights();
         // The new window has none of them yet.
         Native.widgetsGone();
         Native.ayn(Native.AYN_BACK, Native.now());

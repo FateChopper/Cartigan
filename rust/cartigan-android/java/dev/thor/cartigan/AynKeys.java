@@ -16,7 +16,8 @@ import android.view.accessibility.AccessibilityEvent;
 /**
  * The Thor's AYN button. Android reports it as another Home button, and only a service like this one
  * can tell the two apart. The player turns it on. It sees no windows and no text, keeps no keys, and
- * lets every other button through. Everything here runs on the main thread.
+ * lets every other button through. In any other app or game the button opens QuickMenu on top, even
+ * when Android closed the rest of Cartigan. Everything here runs on the main thread.
  */
 public final class AynKeys extends AccessibilityService {
     /** The number of the switch inside the Thor. Home has another one. */
@@ -26,6 +27,7 @@ public final class AynKeys extends AccessibilityService {
     private long pressed = -1;
     /** Nothing of Cartigan could show, so the button did what Android does. */
     private boolean passing;
+    private Light light;
 
     static void watch(HomeActivity activity) {
         home = activity;
@@ -66,6 +68,7 @@ public final class AynKeys extends AccessibilityService {
         info.eventTypes = 0;
         setServiceInfo(info);
         running = this;
+        light = new Light(this);
         if (home != null) home.aynAllowed(true);
     }
 
@@ -82,18 +85,21 @@ public final class AynKeys extends AccessibilityService {
     private void stop() {
         if (running != this) return;
         running = null;
+        QuickMenu.drop();
+        light.close();
         if (home != null) home.aynAllowed(false);
     }
 
     @Override protected boolean onKeyEvent(KeyEvent event) {
+        // Android sends the buttons to whichever screen was touched last, and the menu needs them.
         InputDevice device = event.getDevice();
         if (event.getScanCode() != SWITCH || device == null || device.isExternal()
-                || !"gpio-keys".equals(device.getName())) return false;
+                || !"gpio-keys".equals(device.getName())) return QuickMenu.press(event);
         // One press counts once, however long it is held, and a lost release does no harm.
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
                 && !event.isCanceled() && event.getDownTime() > pressed) {
             pressed = event.getDownTime();
-            passing = home == null || !home.ayn();
+            passing = !QuickMenu.shut() && (home == null || !home.ayn()) && !QuickMenu.show(this, home);
         }
         return !passing;
     }

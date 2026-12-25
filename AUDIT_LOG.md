@@ -218,3 +218,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - With a stand-in for a game, an app opened below it. Found there and changed: Android ignores Home while the lower screen has the focus, so a tap on the upper screen leads back, and the page says so. A widget stayed empty after that.
 - Steam's real store answered for 6 of 6 games, with covers of 600 by 900, and refused a wrong key as expected.
 - Not tried: a Thor, a real Steam account, GameNative, GameHub Lite, and how a headphone file sounds.
+
+## 2026-12-25, build 0.12.0: one brightness, and the AYN button everywhere
+
+- Brightness has a slider of its own for both screens, in Quick controls, Battery and the AYN menu. Android 13 has no public way to set the lower screen alone, but a window can ask for a brightness that counts for all of them. The AYN button's service keeps a clear dot of one pixel on each of the Thor's own screens for that, so it holds in every app. It follows Android's own slider, and leaves automatic brightness alone until the player moves Cartigan's.
+- The AYN button opens a quick menu on top of any app or game: volume, brightness, Home, Wi-Fi, Bluetooth, mute, a screenshot, recent apps and sleep. It is drawn without Rust, so it also works after Android closed Cartigan. The buttons belong to the menu while it is open, and it leaves by itself after 15 seconds.
+- Sentinel review: 11 findings, all changed. The worst: the slider could not leave its lowest level step by step, and the dots would have ended the picture on a TV that mirrors the Thor.
+- Checked: 175 tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: Android takes the brightness for all its screens from the slider, from its own setting, and without the permission. The menu opened over a stand-in game, with Cartigan's task removed, and on the lower screen when that one had the focus. Home in the menu brought Cartigan back.
+- Not tried: a Thor. Whether its two panels are equally bright at the same number, and the sticks in the menu, are open.

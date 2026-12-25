@@ -313,6 +313,9 @@ pub struct Prefs {
     /// Light of the lower screen in percent, on top of Android's.
     #[serde(deserialize_with = "lenient")]
     pub lower_light: u8,
+    /// Both screens have one brightness.
+    #[serde(deserialize_with = "lenient")]
+    pub same_light: bool,
     /// A correction for the player's headphones, from a file.
     pub fit: Option<Fit>,
     /// Apps that stood below a running game, the latest last.
@@ -402,6 +405,7 @@ impl Default for Prefs {
             letters: Letters::default(),
             tones: [Tone::default(); 2],
             lower_light: 100,
+            same_light: true,
             fit: None,
             beside: Vec::new(),
             steam_library: true,

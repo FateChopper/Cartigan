@@ -58,7 +58,7 @@ impl App {
         if self.saver.is_none() {
             ayn::draw(self, painter, screen, &t, now);
         }
-        if screen == Screen::Lower && self.prefs.lower_light < 100 {
+        if screen == Screen::Lower && !self.prefs.same_light && self.prefs.lower_light < 100 {
             // The Thor's lower screen is an OLED too, so darker pixels really take less.
             let dark = 1.0 - f32::from(self.prefs.lower_light) / 100.0;
             painter.above_figures();
