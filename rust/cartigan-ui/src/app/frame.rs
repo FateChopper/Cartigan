@@ -78,6 +78,12 @@ impl App {
         if let Some(time) = self.saver_at() {
             at(time);
         }
+        if let Some(time) = self.prints_wake(now).filter(|_| screen == Screen::Upper) {
+            if time <= now {
+                return Some(now);
+            }
+            at(time);
+        }
         if let Some(time) = self.music_wake(now) {
             at(time);
         }
@@ -251,6 +257,7 @@ impl App {
         self.away = false;
         self.forget_tone();
         self.forget_widgets();
+        self.forget_film();
         self.forget_light();
         self.forget_steam_question();
         self.forget_badge_questions();

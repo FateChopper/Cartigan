@@ -79,6 +79,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Levels levels;
     private Tones tones;
     private Widgets widgets;
+    private final Trailer trailer = new Trailer();
     private Presentation second;
     /** Every view on screen, for both arrangements. Written on the main thread. */
     private volatile ScreenView[] views = {};
@@ -145,6 +146,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         levels.close();
         tones.close();
         widgets.hide();
+        trailer.hide();
         Light.unwatch(this, lightWatch);
         Notices.unwatch(this);
         AynKeys.unwatch(this);
@@ -175,6 +177,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         if (pad != null) pad.release();
         // They hang on the views that go away. Rust asks for them again.
         widgets.hide();
+        trailer.hide();
         Native.widgetsGone();
         closeSecond();
         Display own = getWindowManager().getDefaultDisplay();
@@ -202,9 +205,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         lights();
     }
 
-    /** The view with the lower half of Cartigan. */
-    private ScreenView lower() {
-        for (ScreenView view : views) if (view.screen == 1) return view;
+    /** The view with one half of Cartigan: 0 is the upper one. */
+    private ScreenView half(int screen) {
+        for (ScreenView view : views) if (view.screen == screen) return view;
         return null;
     }
 
@@ -453,7 +456,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             }
             case "timeout" -> changed(Device.timeout(this, effect.getInt("seconds")));
             case "tone" -> tones.set(effect);
-            case "widgets" -> widgets.show(lower(), effect.optJSONArray("place"));
+            case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
+            case "film" -> trailer.show(half(0), effect);
             case "widget_offers" -> widgets.offers();
             case "add_widget" -> widgets.add(effect.getString("key"));
             case "remove_widget" -> widgets.remove(effect.getInt("at"));
@@ -514,8 +518,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         try {
             Web.Answer answer = file.isEmpty() ? Web.get(url, key) : Web.picture(url, key);
             status = answer.status();
-            if (status == 200 && !file.isEmpty()) {
-                status = Pictures.keep(answer.body(), new java.io.File(new java.io.File(getFilesDir(), "art"), file));
+            java.io.File art = new java.io.File(getFilesDir(), "art");
+            if (status == 200 && file.endsWith(".mp4")) {
+                status = Pictures.keepFilm(answer.body(), new java.io.File(art, file), effect.optLong("room") << 20);
+            } else if (status == 200 && !file.isEmpty()) {
+                status = Pictures.keep(answer.body(), new java.io.File(art, file));
             } else if (status == 200) {
                 body = answer.text();
             }

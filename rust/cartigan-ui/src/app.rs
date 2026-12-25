@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 use cartigan_core::game::Game;
 
+use crate::about::About;
 use crate::art::ArtStore;
 use crate::avatar::Stance;
 use crate::ayn::Strip;
@@ -146,7 +147,7 @@ pub struct App {
     /// How far a finger went sideways since it last chose a game.
     swipe: f32,
     /// The time of the last call that had one.
-    clock: f64,
+    pub(crate) clock: f64,
     /// The RetroAchievements account. Not part of the choices, so no backup has it.
     pub account: Option<Account>,
     /// The player's own key for SteamGridDB. Not part of the choices either.
@@ -167,6 +168,7 @@ pub struct App {
     pub(crate) companion: Companion,
     pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
+    pub(crate) about: About,
     /// What the scan of the folders found. The library has the player's Steam games too.
     scanned: Vec<Game>,
     /// Answers to older questions are late.
@@ -355,6 +357,7 @@ impl App {
             companion: Companion::default(),
             steam: Steam::default(),
             widgets: Widgets::default(),
+            about: About::default(),
             scanned: Vec::new(),
             round: 0,
             reading: None,
@@ -506,6 +509,7 @@ impl App {
         // Whatever changed the choices, the sound follows.
         self.sync_tone();
         self.sync_widgets();
+        self.sync_film();
         self.sync_light();
         std::mem::take(&mut self.effects)
     }

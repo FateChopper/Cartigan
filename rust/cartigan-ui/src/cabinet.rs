@@ -270,7 +270,14 @@ impl App {
             let url = format!("https://media.retroachievements.org/{picture}.png");
             let file = Some(file_of(&picture));
             self.cabinet.flying.insert(id, picture);
-            self.effects.push(Effect::Fetch { id, url, key: None, reading: Reading::File, file, room: 0 });
+            self.effects.push(Effect::Fetch {
+                id,
+                url,
+                key: None,
+                reading: Reading::File,
+                file,
+                room: 0,
+            });
         }
         self.animate(now, 0.05);
     }

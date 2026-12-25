@@ -84,6 +84,14 @@ pub fn games(count: usize) -> Vec<Game> {
                      trade with strangers and find out who has been moving the tide."
                         .into(),
                 ),
+                players: (i % 4 == 3).then(|| "1-4".into()),
+                rating: (i % 4 == 3).then_some(88),
+                // Most have pictures, as if ES-DE had them, and some a video.
+                shots: (0..if i % 4 == 1 { 0 } else { 3 })
+                    .map(|k| format!("demo:shot:{}", 5 * i + k))
+                    .collect(),
+                backdrop: (i % 4 != 1).then(|| format!("demo:wide:{i}")),
+                video: (i % 4 == 3).then(|| format!("demo:film:{i}")),
                 manual: (i % 2 == 0).then(|| format!("demo:manual:{i}")),
                 ..Game::default()
             }
@@ -223,6 +231,51 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
         }
     };
     answer.to_string()
+}
+
+/// A made-up picture from a game: hills under a sky, in the large pixels of an old console, or
+/// smooth and wide for behind it.
+pub fn view(uri: &str, max: (u32, u32)) -> Option<Image> {
+    let seed: u32 = uri.rsplit(':').next()?.parse().ok()?;
+    let wide = uri.contains("wide");
+    let (w, h) = match wide {
+        true if max.0 > 900 => (960, 400),
+        true => (400, 166),
+        false => (256, 224),
+    };
+    const SKIES: [[[f32; 3]; 2]; 4] = [
+        [[42.0, 92.0, 160.0], [244.0, 196.0, 150.0]],
+        [[24.0, 26.0, 74.0], [196.0, 92.0, 128.0]],
+        [[92.0, 176.0, 214.0], [226.0, 240.0, 220.0]],
+        [[60.0, 34.0, 82.0], [246.0, 150.0, 84.0]],
+    ];
+    let [high, low] = SKIES[seed as usize % 4];
+    let sun = (0.2 + 0.13 * (seed % 5) as f32, 0.3 + 0.05 * (seed % 3) as f32);
+    let mut pixels = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
+            let mut color = [0, 1, 2].map(|i| high[i] + (low[i] - high[i]) * (v / 0.7).min(1.0));
+            let far = ((u - sun.0) * w as f32 / h as f32).hypot(v - sun.1);
+            if far < 0.08 {
+                color = [255.0, 244.0, 208.0];
+            }
+            for layer in 0..4 {
+                let layer = layer as f32;
+                let turn = seed as f32 * 1.7 + layer * 2.3;
+                let hill = ((u * (5.0 + 3.0 * layer) + turn).sin()
+                    + 0.5 * (u * (13.0 + 5.0 * layer) + 2.0 * turn).sin())
+                    * 0.07;
+                if v > 0.48 + 0.13 * layer + hill {
+                    color =
+                        [0, 1, 2].map(|i| low[i] * (0.62 - 0.14 * layer) + [8.0, 26.0, 34.0][i]);
+                }
+            }
+            pixels.extend(color.map(|c| c.clamp(0.0, 255.0) as u8));
+            pixels.push(255);
+        }
+    }
+    Image::new(w as u32, h as u32, pixels)
 }
 
 /// A made-up badge: a shape on a color, or gray while it is locked.

@@ -780,7 +780,8 @@ fn details_of(game: &serde_json::Value) -> Details {
     let together = ["Multiplayer", "Co-operative", "Split screen", "Battle Royale"];
     // A few votes say little.
     let voted = game["total_rating_count"].as_u64().is_some_and(|count| count >= 5);
-    let rating = game["total_rating"].as_f64().filter(|share| voted && (1.0..=100.0).contains(share));
+    let rating =
+        game["total_rating"].as_f64().filter(|share| voted && (1.0..=100.0).contains(share));
     Details {
         about: game["summary"].as_str().and_then(|text| prose(text, ABOUT)),
         players: players(mode("Single player"), together.into_iter().any(mode)),
@@ -1038,7 +1039,8 @@ impl Names {
             }
             let article = text("article").strip_prefix("https://en.wikipedia.org/wiki/");
             let fits = |name: &&str| {
-                !name.is_empty() && name.bytes().all(|b| b.is_ascii_graphic() && b != b'?' && b != b'#')
+                !name.is_empty()
+                    && name.bytes().all(|b| b.is_ascii_graphic() && b != b'?' && b != b'#')
             };
             if let Some(name) = article.filter(fits) {
                 articles.add(&entry, |_| name.replace('/', "%2F"));

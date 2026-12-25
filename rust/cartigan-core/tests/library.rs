@@ -137,13 +137,18 @@ fn reads_an_es_de_folder_beside_the_roms() {
         (
             "ES-DE/gamelists/psx/gamelist.xml",
             "<?xml version=\"1.0\"?>\n<alternativeEmulator>\n<label>DuckStation</label>\n</alternativeEmulator>\n\
-             <gameList><game><path>./Set.chd</path><name>The Set</name></game></gameList>",
+             <gameList><game><path>./Set.chd</path><name>The Set</name>\
+             <players>1-4</players><rating>0.85</rating></game></gameList>",
         ),
         ("ES-DE/downloaded_media/psx/covers/Set.jpg", ""),
         ("ES-DE/downloaded_media/psx/backcovers/Set.jpg", ""),
         ("ES-DE/downloaded_media/psx/physicalmedia/Set.png", ""),
         ("ES-DE/downloaded_media/psx/manuals/Set.pdf", ""),
         ("ES-DE/downloaded_media/psx/videos/Set.mp4", ""),
+        ("ES-DE/downloaded_media/psx/marquees/Set.png", ""),
+        ("ES-DE/downloaded_media/psx/fanart/Set.jpg", ""),
+        ("ES-DE/downloaded_media/psx/screenshots/Set.png", ""),
+        ("ES-DE/downloaded_media/psx/titlescreens/Set.png", ""),
     ]);
     let games = index(&library);
     assert_eq!(games.len(), 1);
@@ -154,6 +159,12 @@ fn reads_an_es_de_folder_beside_the_roms() {
     assert_eq!(game.back_cover, media("backcovers/Set.jpg"));
     assert_eq!(game.media_image, media("physicalmedia/Set.png"));
     assert_eq!(game.manual, media("manuals/Set.pdf"));
+    assert_eq!(game.video, media("videos/Set.mp4"));
+    assert_eq!(game.logo, media("marquees/Set.png"));
+    assert_eq!(game.backdrop, media("fanart/Set.jpg"));
+    let shots = ["screenshots/Set.png", "titlescreens/Set.png"].map(|kind| media(kind).unwrap());
+    assert_eq!(game.shots, shots);
+    assert_eq!((game.players.as_deref(), game.rating), (Some("1-4"), Some(85)));
 }
 
 #[test]

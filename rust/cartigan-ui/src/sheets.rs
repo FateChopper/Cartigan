@@ -16,7 +16,7 @@ use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, HEART, SHADOW, Theme, VEIL};
 use crate::tween::{mix, phase, swing};
-use crate::{cabinet, diary, finds, mixer, notices, tones, tray, widgets};
+use crate::{about, cabinet, diary, finds, mixer, notices, tones, tray, widgets};
 use crate::{home, hub};
 
 use Align::{Center, Left, Right};
@@ -116,6 +116,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Notices => notices::draw(app, p, &desk, origin, &spots),
         Panel::Trophies => cabinet::draw(app, p, &desk, origin, &spots, now),
         Panel::Finds | Panel::Picker => finds::draw(app, p, &desk, origin, &spots, now),
+        Panel::About => about::draw(app, p, &desk, origin, &spots),
         Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
         Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots),
         _ => folder_music(app, p, &desk, origin, &spots),

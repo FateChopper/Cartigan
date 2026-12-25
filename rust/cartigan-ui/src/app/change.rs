@@ -28,6 +28,7 @@ impl App {
                 | Row::Theme
                 | Row::Wallpaper
                 | Row::Waves
+                | Row::Prints
                 | Row::ShowRate
                 | Row::Columns
                 | Row::Face
@@ -76,6 +77,7 @@ impl App {
             Row::Theme => prefs.theme = next_of(&ThemeName::ALL, prefs.theme, forward),
             Row::Wallpaper => prefs.wallpaper = next_of(&Wallpaper::ALL, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,
+            Row::Prints => prefs.prints = !prefs.prints,
             Row::ShowRate => prefs.show_rate = !prefs.show_rate,
             Row::Columns => {
                 prefs.columns = 3 + (prefs.columns - 3 + if forward { 1 } else { 3 }) % 4;

@@ -261,7 +261,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_widgets(
 extern "system" fn Java_dev_thor_cartigan_Native_widgetsGone(_: JNIEnv, _: JClass) {
     guard((), || {
         if let Some(core) = CORE.get() {
-            lock(&core.app).forget_widgets();
+            let mut app = lock(&core.app);
+            app.forget_widgets();
+            app.forget_film();
         }
     })
 }

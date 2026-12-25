@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{cabinet, diary, finds, guide, hub, mixer, notices, tones, tray, widgets};
+use crate::{about, cabinet, diary, finds, guide, hub, mixer, notices, tones, tray, widgets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -96,6 +96,15 @@ pub enum Spot {
     // Covers and facts from the internet.
     /// Starts or stops the search.
     Scrape,
+    /// How much room videos may take.
+    Clips,
+    // The page about a game.
+    /// A picture or the video, by its place in the strip.
+    Still(usize),
+    /// The description.
+    Text,
+    /// Looks for what is missing online.
+    More,
     /// The accounts that find more: RetroAchievements, IGDB and SteamGridDB.
     Medals,
     IgdbKey,
@@ -198,6 +207,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Trophies
             | Panel::Finds
             | Panel::Picker
+            | Panel::About
     )
 }
 
@@ -367,6 +377,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Notices => all = notices::spots(app, at),
         Panel::Trophies => all = cabinet::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
+        Panel::About => all = about::spots(app, at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
             let rows =
@@ -444,6 +455,7 @@ impl App {
                 self.use_spot(Spot::Surprise, now);
                 self.spot = spot;
             }
+            (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
             (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
@@ -502,6 +514,9 @@ impl App {
         };
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
+        }
+        if let Spot::Still(place) = self.spot {
+            self.choose_still(place, now);
         }
         if self.panel == Panel::Trophies {
             self.follow_badge(now);
@@ -567,6 +582,8 @@ impl App {
             | Spot::Keeper
             | Spot::Website => return self.use_cabinet(spot, now),
             Spot::Scrape => return self.toggle_search(now),
+            Spot::Clips => return self.change_clips(now),
+            Spot::Still(_) | Spot::Text | Spot::More => return self.use_about(spot, now),
             Spot::Medals => {
                 self.open_menu(Menu::Trophies, now);
                 return self.sound(Sound::Select);

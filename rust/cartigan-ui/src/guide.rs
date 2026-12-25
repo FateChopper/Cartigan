@@ -176,6 +176,7 @@ impl App {
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
             Row::Waves
+            | Row::Prints
             | Row::Wear
             | Row::ShowRate
             | Row::MusicOn
@@ -203,6 +204,11 @@ impl App {
             Row::Waves => {
                 (&data::LINE_IMAGE, BLUE, "Off keeps the wallpaper still and saves some battery.")
             }
+            Row::Prints => (
+                &data::LINE_IMAGE,
+                PINK,
+                "Pictures from a game, and its video, come out beside it when you stay on it for a moment.",
+            ),
             Row::ShowRate => (
                 &data::LINE_CHART,
                 SLATE,
@@ -626,6 +632,14 @@ impl App {
                     "Covers for nearly every system. The free key comes from Twitch: press Get \
                      key on the next page, register an application there with the address \
                      https://localhost, then copy its client ID and a new secret.",
+                ),
+                Spot::Clips => Card::new(
+                    &data::LINE_MEDIA,
+                    PINK,
+                    "Videos",
+                    "Short trailers from Steam play without sound beside a game that rests on \
+                     this screen. Press A for how much space they may take. The first one turns \
+                     them off and removes them. Videos from your ES-DE folder always play.",
                 ),
                 Spot::GridKey => Card::new(
                     &data::LINE_IMAGE,

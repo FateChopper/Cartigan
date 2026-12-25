@@ -140,6 +140,27 @@ final class Pictures {
         return 507;
     }
 
+    /** Writes a video as it is, if all of them together stay within `room` bytes. */
+    static synchronized int keepFilm(byte[] bytes, java.io.File file, long room) {
+        // Every file of this kind starts with a box called "ftyp".
+        if (bytes.length < 12 || bytes[4] != 'f' || bytes[5] != 't' || bytes[6] != 'y' || bytes[7] != 'p') return 415;
+        long used = bytes.length;
+        java.io.File[] all = file.getParentFile().listFiles((folder, name) -> name.endsWith(".mp4"));
+        if (all != null) for (java.io.File one : all) used += one.length();
+        if (used > room) return 413;
+        java.io.File part = new java.io.File(file.getPath() + ".part");
+        boolean written = false;
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
+            out.write(bytes);
+            written = true;
+        } catch (IOException full) {
+            // Below.
+        }
+        if (written && part.renameTo(file)) return 200;
+        part.delete();
+        return 507;
+    }
+
     private Bitmap image(Uri uri, int width, int height) throws IOException {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.getContentResolver(), uri),
                 (decoder, info, source) -> {

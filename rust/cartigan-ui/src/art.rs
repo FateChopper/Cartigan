@@ -149,7 +149,7 @@ pub struct Request {
 }
 
 const MAX_IMAGES: usize = 140;
-const MAX_LARGE: usize = 8;
+const MAX_LARGE: usize = 12;
 
 /// Decoded pictures shared by both screens. Oldest unused pictures leave first.
 #[derive(Default)]

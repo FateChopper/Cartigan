@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crate::app::{App, Effect, Panel, Piece, Screen, Tab, View};
+use crate::app::{App, Effect, Panel, Screen, Tab, View};
 use crate::art::{Image, Source};
 use crate::audio::Sound;
 use crate::geometry::{Mat4, Rect};
@@ -14,8 +14,8 @@ use crate::prefs::Motion;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
-use crate::stage;
-use crate::theme::{Color, Theme};
+use crate::stage::{self, Piece};
+use crate::theme::Color;
 use crate::tween::{ease_out, mix, phase};
 
 /// Largest size of a picture on the upper screen, and of a print.
@@ -31,9 +31,8 @@ const ROOM: (f32, f32) = (176.0, 128.0);
 const RIM: f32 = 6.0;
 /// The picture on the page's upper screen: its middle and its room.
 const FRAME: (f32, f32, f32, f32) = (350.5, 163.0, 440.0, 250.0);
-/// Lines of the description that fit on the page, and their height.
-const LINES: usize = 9;
-const LINE: f32 = 16.0;
+/// Lines of the description that fit on the page.
+const LINES: usize = 8;
 /// Pictures in the strip.
 pub(crate) const STRIP: usize = 5;
 
@@ -176,7 +175,8 @@ impl App {
         let size = self.size(Screen::Upper);
         let u = layout::base(size, Screen::Upper);
         let place = |(x, y): (f32, f32), (w, h): (f32, f32)| {
-            let (left, top) = ((size.0 / u - stage::WIDTH) / 2.0, (size.1 / u - stage::HEIGHT) / 2.0);
+            let (left, top) =
+                ((size.0 / u - stage::WIDTH) / 2.0, (size.1 / u - stage::HEIGHT) / 2.0);
             let (x, y) = (x - w / 2.0 + left, y - h / 2.0 + top);
             [x * u / size.0, y * u / size.1, w * u / size.0, h * u / size.1]
         };
@@ -198,8 +198,8 @@ impl App {
         Some(Film { uri, place: place(middle, (w, h)), round: 7.0 / h })
     }
 
-    /// The window is new, and with the old one went the video.
-    pub(crate) fn forget_film(&mut self) {
+    /// The window is new, and the video went with the old one.
+    pub fn forget_film(&mut self) {
         self.about.told = None;
     }
 
@@ -224,26 +224,19 @@ fn shape_of(image: &Image) -> (f32, f32) {
     }
 }
 
-/// Two prints that stand on the shelf beside a game that rests there. `place` takes a spot from the
-/// page of the upper screen to the painter's units.
-pub(crate) fn prints(
-    app: &mut App,
-    p: &mut Painter,
-    u: f32,
-    place: impl Fn((f32, f32)) -> (f32, f32),
-    index: usize,
-    now: f64,
-) {
-    if app.resting() != Some(index) || now - app.changed < RESTS {
-        return;
-    }
+/// Two prints that stand on the shelf beside a game that rests there.
+pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64) {
+    let Some(index) = app.resting().filter(|_| now - app.changed >= RESTS) else { return };
+    let (left, top) = stage::corner(p, u);
     let film = app.clip_of(index).filter(|_| app.plays_films());
     let shots = app.shots_of(index);
     let mut sides: Vec<(f32, Option<String>)> = Vec::new();
     match (&film, &shots[..]) {
         (None, []) => return,
         (None, [only]) => sides.push((1.0, Some(only.clone()))),
-        (None, [one, two, ..]) => sides.extend([(-1.0, Some(one.clone())), (1.0, Some(two.clone()))]),
+        (None, [one, two, ..]) => {
+            sides.extend([(-1.0, Some(one.clone())), (1.0, Some(two.clone()))])
+        }
         (Some(_), []) => sides.push((1.0, app.backdrop_of(index))),
         (Some(_), [only]) => sides.push((1.0, Some(only.clone()))),
         (Some(_), [one, two, ..]) => {
@@ -273,15 +266,16 @@ pub(crate) fn prints(
     let camera = stage::camera(p, u);
     for (slot, (side, image)) in ready.into_iter().enumerate() {
         let films = film.is_some() && side > 0.0;
-        let shape = if films { (16.0, 9.0) } else { image.as_ref().map_or((16.0, 9.0), |i| shape_of(i)) };
+        let shape =
+            if films { (16.0, 9.0) } else { image.as_ref().map_or((16.0, 9.0), |i| shape_of(i)) };
         let (w, h) = within(shape, ROOM);
         let x = stage::GAME.0 + side * mix(70.0, ASIDE, come);
-        let (x, y) = place((x, stage::SHELF - h / 2.0 - RIM));
+        let y = stage::SHELF - h / 2.0 - RIM + top;
         let lean = if films { 1.0 - flat } else { 1.0 };
         let away = -50.0 * if films { lean } else { 1.0 };
         let turn = Mat4::rotate_x((-3.0 * lean).to_radians())
             * Mat4::rotate_y((-side * (17.0 * lean + 40.0 * (1.0 - come))).to_radians());
-        let at = Mat4::translate(x, y, away) * turn;
+        let at = Mat4::translate(x + left, y, away) * turn;
         let mut object = p.object(camera);
         object.opacity = come;
         let card = Soft {
@@ -302,13 +296,17 @@ pub(crate) fn prints(
         let paint = match &image {
             Some(image) => {
                 p.picture(slot, Some(image));
-                Paint::Raw { layer: crate::paint::LAYER_PICTURE + slot, uv: cut(image, w / h), radius: 7.0 }
+                Paint::Raw {
+                    layer: crate::paint::LAYER_PICTURE + slot,
+                    uv: cut(image, w / h),
+                    radius: 7.0,
+                }
             }
             None => Paint::Fill(dark, dark, 7.0),
         };
         p.plane(&mut object, &spot, (w, h), true, paint, Color::WHITE);
         p.finish(object);
-        stage::shade(p, u, x, (17.0 * -side * lean, 0.0), (size.0, 9.0), 0.7 * come);
+        stage::shade(p, u, x + left, (17.0 * -side * lean, 0.0), (size.0, 9.0), 0.7 * come);
     }
 }
 
@@ -390,16 +388,26 @@ pub(crate) fn draw(
                 }
                 p.fill(*rect, 14.0 * c, t.panel);
                 p.stroke(*rect, 14.0 * c, 0.9 * c, t.edge);
-                let rows = p.fonts.wrap(12.4 * c, text.as_deref().unwrap_or(""), 374.0 * c, 80);
+                // A short text is larger, so it doesn't look lost.
+                let text = text.as_deref().unwrap_or("");
+                let large = p.fonts.wrap(15.0 * c, text, 374.0 * c, LINES);
+                let short = large.len() < LINES - 1;
+                let (px, step) = if short { (15.0, 18.6) } else { (12.4, 14.9) };
+                let rows = if short { large } else { p.fonts.wrap(px * c, text, 374.0 * c, 80) };
                 let parts = rows.len().div_ceil(LINES).max(1);
                 app.about.part %= parts;
                 // A long text goes on when it's pressed.
                 let first = app.about.part * LINES;
                 for (row, line) in rows.iter().skip(first).take(LINES).enumerate() {
-                    let base = rect.y + (17.0 + LINE * row as f32 * 0.93) * c;
-                    p.quiet(12.4 * c, rect.x + 11.0 * c, base, Left, t.ink, line);
+                    let base = rect.y + (5.0 + px + step * row as f32) * c;
+                    p.quiet(px * c, rect.x + 11.0 * c, base, Left, t.ink, line);
                 }
-                let low = Rect::new(rect.x + 11.0 * c, rect.y + rect.h - 18.0 * c, rect.w - 22.0 * c, 14.0 * c);
+                let low = Rect::new(
+                    rect.x + 11.0 * c,
+                    rect.y + rect.h - 18.0 * c,
+                    rect.w - 22.0 * c,
+                    14.0 * c,
+                );
                 if let Some(author) = app.author_of(index) {
                     p.quiet_fit(10.0 * c, low, Left, t.muted, &format!("From {author}"));
                 }
@@ -417,7 +425,9 @@ pub(crate) fn draw(
                 p.fill(*rect, round, Color::hex(0x10151c));
                 let uri = match item {
                     Item::Still(uri) => Some(uri.clone()),
-                    Item::Film(_) => app.shots_of(index).into_iter().next().or_else(|| app.backdrop_of(index)),
+                    Item::Film(_) => {
+                        app.shots_of(index).into_iter().next().or_else(|| app.backdrop_of(index))
+                    }
                 };
                 if let Some(uri) = uri {
                     let key = format!("still:{uri}");
@@ -444,7 +454,7 @@ pub(crate) fn draw(
 
 /// The upper screen of the page: the chosen picture in front of the game's wide art. Returns
 /// whether there is anything to show.
-pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) -> bool {
+pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     let Some(index) = app.subject() else { return false };
     let items = app.items(index);
     let Some(item) = items.get(app.about.still).or(items.first()).cloned() else { return false };
@@ -456,7 +466,8 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
         // It fills the screen, and what doesn't fit hangs over the edges.
         let (iw, ih) = (image.width as f32, image.height as f32);
         let scale = (w / iw).max(h / ih);
-        let whole = Rect::new((w - iw * scale) / 2.0, (h - ih * scale) / 2.0, iw * scale, ih * scale);
+        let whole =
+            Rect::new((w - iw * scale) / 2.0, (h - ih * scale) / 2.0, iw * scale, ih * scale);
         p.page(image, whole);
     }
     let veil = Color::hex(0x070b12);
@@ -512,6 +523,5 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
     let line = p.fonts.fit((14.0 * u).round(), &line, w - 90.0 * u);
     let ink = Color::WHITE.alpha(0.8);
     p.text(14.0 * u, w / 2.0, (top + 376.0) * u, Align::Center, ink, &line);
-    let _ = t;
     true
 }

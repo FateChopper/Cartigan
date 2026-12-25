@@ -146,7 +146,8 @@ impl App {
             let part = |from: usize, to: usize| date.get(from..to)?.parse::<usize>().ok();
             let (year, month, day) = (part(0, 4)?, part(4, 6)?, part(6, 8)?);
             // Some lists write the first of January when they only know the year.
-            let whole = (1..=12).contains(&month) && (1..=31).contains(&day) && (month, day) != (1, 1);
+            let whole =
+                (1..=12).contains(&month) && (1..=31).contains(&day) && (month, day) != (1, 1);
             (whole && year > 0).then(|| format!("{} {day}, {year}", diary::MONTHS[month - 1]))
         });
         let year = self.year_of(index);
@@ -194,7 +195,9 @@ impl App {
     fn sure_of(&self, index: usize, kind: Kind) -> usize {
         let game = &self.games[index];
         let own = match kind {
-            Kind::Shot => game.shots.len(),
+            // Whoever has some of their own needs no others, which would often be the same.
+            Kind::Shot if game.shots.is_empty() => 0,
+            Kind::Shot => SHOTS,
             Kind::Logo => usize::from(game.logo.is_some()),
             Kind::Backdrop => usize::from(game.backdrop.is_some()),
             Kind::Clip => usize::from(game.video.is_some()),

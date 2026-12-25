@@ -690,9 +690,8 @@ impl App {
             find.cover.take_if(|file| !there(file));
             find.chosen &= find.cover.is_some();
             find.more.check(&there);
-            let number = |file: &String| {
-                file.rsplit_once('.')?.0.rsplit_once('-')?.1.parse::<u32>().ok()
-            };
+            let number =
+                |file: &String| file.rsplit_once('.')?.0.rsplit_once('-')?.1.parse::<u32>().ok();
             let last = find.files().filter_map(number).max();
             // New files must not get the name of one that is in use.
             self.scraper.next = self.scraper.next.max(last.unwrap_or(0));
@@ -800,15 +799,9 @@ impl App {
         find.map(|find| find.sharp = sure).is_some()
     }
 
-    /// Games that miss the maker, the year or the genre.
-    pub(crate) fn vague(&self) -> usize {
-        (0..self.games.len()).filter(|index| self.lacks(*index, None)).count()
-    }
-
-    fn lacks(&self, index: usize, field: Option<usize>) -> bool {
-        let missing = [self.genre_of(index), self.developer_of(index), self.year_of(index)]
-            .map(|fact| fact.is_none());
-        field.map_or(missing.contains(&true), |field| missing[field])
+    /// Whether a game misses the genre, the maker or the year.
+    fn lacks(&self, index: usize, field: usize) -> bool {
+        [self.genre_of(index), self.developer_of(index), self.year_of(index)][field].is_none()
     }
 
     pub(crate) fn open_finds(&mut self, now: f64) {
@@ -875,7 +868,7 @@ impl App {
         let mut store = Vec::new();
         for index in only.map_or(0..self.games.len(), |only| only..only + 1) {
             let bare = !self.has_cover(index);
-            let vague = [0, 1, 2].map(|field| self.lacks(index, Some(field)));
+            let vague = [0, 1, 2].map(|field| self.lacks(index, field));
             let more = self.wants_more(index);
             if more {
                 self.scraper.more.insert(self.games[index].id.clone());
@@ -957,7 +950,8 @@ impl App {
                 parts.push(count(many, one, more));
             }
         }
-        let found = if parts.is_empty() { None } else { Some(format!("{} found", parts.join(" and "))) };
+        let found =
+            if parts.is_empty() { None } else { Some(format!("{} found", parts.join(" and "))) };
         let known = (!facts.is_empty())
             .then(|| format!("{} filled in", count(facts.len(), "game", "games")));
         match (found, known) {
@@ -1257,7 +1251,7 @@ impl App {
 
     /// Writes down a fact in the order of [`scrape::FIELDS`], if the game doesn't have it yet.
     fn learn_fact(&mut self, index: usize, field: usize, value: String) {
-        if !self.lacks(index, Some(field)) {
+        if !self.lacks(index, field) {
             return;
         }
         let id = &self.games[index].id;
@@ -1417,7 +1411,8 @@ impl App {
             self.save_finds(now);
         }
         let share = self.scraper.share();
-        if share != self.scraper.bar.target() {
+        // What it finds can add questions, but the bar never goes back.
+        if share > self.scraper.bar.target() {
             self.scraper.bar.go(now, share, 0.4);
         }
         self.animate(now, 0.5);
@@ -1681,7 +1676,9 @@ impl App {
                 self.scraper.lists.1 += 1;
                 self.learn_titles(&system, &lists[1]);
                 for index in 0..self.games.len() {
-                    if self.games[index].system != system || !self.lacks(index, None) {
+                    if self.games[index].system != system
+                        || !(0..3).any(|field| self.lacks(index, field))
+                    {
                         continue;
                     }
                     let wanted = Wanted::new(&self.games[index].path, &self.names[index]);
@@ -2080,8 +2077,9 @@ impl App {
 pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 12.0, 82.0, 34.0), Spot::Back)];
     if app.panel == Panel::Finds {
-        for (row, spot) in [Spot::Medals, Spot::IgdbKey, Spot::GridKey].into_iter().enumerate() {
-            all.push((at(11.0, 162.0 + 36.0 * row as f32, 396.0, 32.0), spot));
+        let rows = [Spot::Clips, Spot::Medals, Spot::IgdbKey, Spot::GridKey];
+        for (row, spot) in rows.into_iter().enumerate() {
+            all.push((at(11.0, 153.0 + 31.0 * row as f32, 396.0, 28.0), spot));
         }
         all.push((at(11.0, 314.0, 396.0, 40.0), Spot::Scrape));
         return all;
@@ -2134,7 +2132,7 @@ pub(crate) fn draw(
                 (0, dull) if dull > 0 => (dull.to_string(), "covers may get sharper".to_owned()),
                 (bare, _) => (bare.to_string(), "games without a cover".to_owned()),
             },
-            (app.vague().to_string(), "without genre, maker or year".to_owned()),
+            (app.plain().to_string(), "games with more to find".to_owned()),
         ]
     };
     for (index, (number, label)) in numbers.iter().enumerate() {
@@ -2146,10 +2144,10 @@ pub(crate) fn draw(
         let line = Rect::new(card.x + 8.0 * c, card.y + 38.0 * c, card.w - 16.0 * c, 18.0 * c);
         p.quiet_fit(11.4 * c, line, Center, t.muted, label);
     }
-    let row = at(11.0, 124.0, 396.0, 32.0);
+    let row = at(11.0, 121.0, 396.0, 28.0);
     p.fill(row, 12.0 * c, t.panel);
     let inside = Rect::new(row.x + 12.0 * c, row.y, row.w - 24.0 * c, row.h);
-    p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, GameTDB, Wikidata, Steam");
+    p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, GameTDB, Wikipedia, Steam");
     p.quiet_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
     let text = match (app.scraper.problem, running) {
         (Some(problem), _) => problem.to_owned(),
@@ -2168,14 +2166,14 @@ pub(crate) fn draw(
         p.quiet(
             11.4 * c,
             x + 209.0 * c,
-            y + (284.0 + 14.0 * index as f32) * c,
+            y + (287.0 + 13.0 * index as f32) * c,
             Center,
             t.muted,
             line,
         );
     }
     if running || app.scraper.done {
-        let bar = at(11.0, 304.0, 396.0, 6.0);
+        let bar = at(11.0, 305.5, 396.0, 5.0);
         p.fill(bar, 3.0 * c, t.edge);
         let share = app.scraper.bar.at(now).clamp(0.0, 1.0);
         p.fill(Rect { w: (bar.w * share).max(bar.h), ..bar }, 3.0 * c, t.accent);
@@ -2183,7 +2181,7 @@ pub(crate) fn draw(
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
-            Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
+            Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
                 let chosen = desk.spot == *spot;
                 if chosen {
                     desk.ring(p, *rect, 12.0 * c);
@@ -2192,6 +2190,11 @@ pub(crate) fn draw(
                 let (ink, soft) =
                     if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
                 let inside = Rect::new(rect.x + 12.0 * c, rect.y, rect.w - 24.0 * c, rect.h);
+                if *spot == Spot::Clips {
+                    p.text_fit(13.0 * c, inside, Left, ink, "Videos");
+                    p.text_fit(11.4 * c, inside, Right, soft, &app.clips_text());
+                    continue;
+                }
                 let (name, on, off) = match *spot {
                     Spot::Medals => ("RetroAchievements", app.signed_in(), "Sign in"),
                     Spot::IgdbKey => ("IGDB", app.igdb_ready(), "Add your free key"),
@@ -2300,7 +2303,8 @@ impl App {
     /// Whether the upper screen shows the covers that came in.
     pub(crate) fn shows_finds(&self) -> bool {
         let done = self.scraper.done && !self.scraper.latest.is_empty();
-        let explained = matches!(self.spot, Spot::Medals | Spot::IgdbKey | Spot::GridKey);
+        let explained =
+            matches!(self.spot, Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey);
         self.panel == Panel::Finds && !explained && (self.scraper.running || done)
     }
 }
