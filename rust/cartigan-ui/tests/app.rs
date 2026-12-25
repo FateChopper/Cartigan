@@ -1958,6 +1958,32 @@ fn a_search_only_asks_for_pictures_that_are_there() {
 }
 
 #[test]
+fn a_search_goes_on_when_one_server_is_out_of_reach() {
+    let mut app = two_games();
+    let systems = ["GBA", "SNES", "NES", "N64", "GB"];
+    let game = |system: &&str| Game {
+        id: (*system).into(),
+        title: "Harbor Lights (USA)".into(),
+        system: (*system).into(),
+        path: format!("roms/{system}/Harbor Lights (USA).zip"),
+        ..Game::default()
+    };
+    app.set_games(systems.iter().map(game).collect(), 0.5);
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.starts_with("https://api.github.com/") => (0, String::new()),
+        _ if url.contains("/metadat/no-intro/") => {
+            (200, "game (\nname \"Harbor Lights (USA)\"\n)".into())
+        }
+        _ if url.contains("/Named_Boxarts/Harbor") => (200, String::new()),
+        _ => (404, String::new()),
+    });
+    let covered = |id: &str| app.finds.get(id).is_some_and(|find| find.cover.is_some());
+    assert!(systems.iter().all(|id| covered(id)), "{asked:?}");
+}
+
+#[test]
 fn a_box_takes_the_place_of_a_screen() {
     let folder = r#"{"tree": [{"path": "Tide Pool (USA).png"}]}"#;
     let mut app = shelf_of("GBA", &["Tide Pool"]);

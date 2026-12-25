@@ -353,9 +353,11 @@ pub struct Scraper {
     pub(crate) closed: BTreeSet<Site>,
     /// Steam's store doesn't want to look for names any more.
     store_shut: bool,
-    /// What IGDB wants to see with every question, and whether an old one was replaced already.
+    /// GitHub can't be reached for the lists of boxes.
+    boxes_shut: bool,
     /// The new ID for IGDB, while its secret is typed.
     igdb_id: Option<String>,
+    /// What IGDB wants to see with every question, and whether an old one was replaced already.
     pass: Option<Secret>,
     renewed: bool,
     /// Games for which a server didn't answer, so a later search looks again.
@@ -396,6 +398,7 @@ impl Default for Scraper {
             waiting: BTreeMap::new(),
             closed: BTreeSet::new(),
             store_shut: false,
+            boxes_shut: false,
             igdb_id: None,
             pass: None,
             renewed: false,
@@ -874,7 +877,7 @@ impl App {
         if library < libraries(system).len() {
             // Covers before facts, because they are what the player sees.
             let system = system.to_owned();
-            self.scraper.tasks.push_front(if by_id(&system) {
+            self.scraper.tasks.push_front(if by_id(&system) || self.scraper.boxes_shut {
                 Task::Shelf { system, library }
             } else {
                 Task::Stock { system, library }
@@ -1296,7 +1299,7 @@ impl App {
         // The slowest of the sources, and the search does well without it.
         let extra = matches!(task, Task::Wiki { .. })
             // GitHub counts these lists, and the search also works without them.
-            || matches!(task, Task::Stock { .. } | Task::Stocks { .. }) && status != 0
+            || matches!(task, Task::Stock { .. } | Task::Stocks { .. })
             || status != 0 && (task.site().is_some() || task.lane().is_some())
             || matches!(task, Task::Boxed { .. }) && status != 0
             // The same goes for a picture that somebody else has.
@@ -1345,6 +1348,16 @@ impl App {
             Task::Boxed { game, .. } => self.next_turn(game.clone()),
             Task::Stock { system, library } => {
                 let (system, library) = (system.clone(), *library);
+                if status == 0 {
+                    // The other systems needn't wait for the same silence.
+                    self.scraper.failures += u32::from(!self.scraper.boxes_shut);
+                    self.scraper.boxes_shut = true;
+                    for task in &mut self.scraper.tasks {
+                        if let Task::Stock { system, library } = task {
+                            *task = Task::Shelf { system: system.clone(), library: *library };
+                        }
+                    }
+                }
                 self.scraper.tasks.push_front(Task::Shelf { system, library });
             }
             Task::Stocks { library } => {
@@ -1901,8 +1914,8 @@ pub(crate) fn draw(
         }
         (None, false) if app.scraper.done => app.outcome(),
         (None, false) => {
-            "Your list of games stays on this device. Most servers only see systems and \
-                          pictures. Steam and SteamGridDB see titles that nobody else has."
+            "Your list of games stays here. Servers see systems and pictures. Steam and \
+             SteamGridDB also see the titles nobody else has."
                 .into()
         }
     };
