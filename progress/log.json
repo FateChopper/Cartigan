@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T20:28:49+00:00",
+ "updated": "2026-12-25T22:35:37+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.14.0",
+   "date": "2026-12-25T22:26:03Z",
+   "tag": "Newest build",
+   "title": "A lower screen that plays along",
+   "summary": "While a game runs, it floats on the lower screen in light of its own colors, beside your time, facts about the game and your next achievement."
+  },
+  {
    "id": "0.13.2",
    "date": "2026-12-25T20:26:59Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "The keyboard, and your notifications",
    "summary": "The keyboard now comes up even when Android counts the Thor’s buttons as a real one, and the AYN menu shows your notifications on top of the game."
   },
@@ -158,6 +165,31 @@
   }
  ],
  "changes": [
+  [
+   "A living lower screen",
+   "0.14.0",
+   "During a game, your cartridge or disc floats beside a rolling clock, and cards about the game take turns. Spin it with a finger. After 45 seconds it settles into the dark until you touch it."
+  ],
+  [
+   "A page for achievements",
+   "0.14.0",
+   "Badges, progress for each game and every achievement in it, with your own RetroAchievements account. It hasn’t been tried with a real one."
+  ],
+  [
+   "Two wallpapers, on both screens",
+   "0.14.0",
+   "Floating symbols and a dot grid join the others. The live wallpaper now moves behind the lower screen too."
+  ],
+  [
+   "More places to find covers",
+   "0.14.0",
+   "The search also asks IGDB, RetroAchievements and Steam’s store, and understands more ways of writing a name. In a test with 1,800 real names, the better matching found 1,698 pictures from the free collections. 0.13.1 found 1,225."
+  ],
+  [
+   "A new font",
+   "0.14.0",
+   "M PLUS Rounded 1c, a round font, is now used everywhere."
+  ],
   [
    "Keyboard beside real buttons",
    "0.13.2",
@@ -610,7 +642,7 @@
    "id": "task-21",
    "title": "One type system",
    "state": "Built",
-   "text": "Nunito everywhere, like R370, other scripts from Android's fonts."
+   "text": "M PLUS Rounded 1c everywhere, other scripts from Android’s fonts."
   },
   {
    "id": "task-22",
@@ -628,7 +660,7 @@
    "id": "task-24",
    "title": "Live wallpapers",
    "state": "Built",
-   "text": "Bubbles, Tiles, Hills, Ribbons, Stars, Candy and R370's waves, all moving, drawn at the screen's own size in three themes."
+   "text": "Bubbles, Tiles, Hills, Ribbons, Stars, Candy, floating Symbols, a Dot grid and R370’s waves, all moving, drawn at the screen’s own size in three themes."
   },
   {
    "id": "task-25",
@@ -694,7 +726,7 @@
    "id": "task-34",
    "title": "In-game companion",
    "state": "Built",
-   "text": "Now Playing with time, volume, notes, the manual, dim and eject."
+   "text": "The game floats in light of its own colors, with a rolling clock, cards about it, achievements as they unlock, sound, notes, the manual, dim and eject."
   },
   {
    "id": "task-35",
@@ -712,7 +744,7 @@
    "id": "task-37",
    "title": "OLED behavior",
    "state": "Built",
-   "text": "Stays on, dims to a faint clock that moves, or turns fully black."
+   "text": "Stays on, settles into the dark and drifts, or turns fully black."
   },
   {
    "id": "task-38",
@@ -802,7 +834,7 @@
    "id": "task-52",
    "title": "Settings → Games → Scrape",
    "state": "Built",
-   "text": "Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB (large scans first) and Wikidata, all without an account. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed."
+   "text": "Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB, Wikidata and Steam’s store, all without an account. IGDB, RetroAchievements and SteamGridDB join in with your own keys, but were never tried with real ones. ES-DE’s artwork comes first and is never changed."
   },
   {
    "id": "task-53",
