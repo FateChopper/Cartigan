@@ -10,7 +10,7 @@ const [film, out, folder = path.join(__dirname, '../target/web')] = process.argv
 const clips = JSON.parse(fs.readFileSync(film, 'utf8'));
 const FPS = 60, WIDE = 1080, HIGH = 1310, FADE = 0.3;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
-const font = fs.readFileSync(path.join(__dirname, '../cartigan-ui/fonts/Nunito-Bold.ttf')).toString('base64');
+const font = fs.readFileSync(path.join(__dirname, '../cartigan-ui/fonts/Title.ttf')).toString('base64');
 
 /** Everything here runs in the page. */
 const prepare = async ({ clip, FPS, WIDE, HIGH, FADE, font }) => {

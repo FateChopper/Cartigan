@@ -522,10 +522,31 @@ fn a_still_screen_asks_for_no_frames() {
     let clock = wait(&app, now + 5.0);
     assert!(clock > 0.0 && clock <= 1.0, "nothing but the clock moves: {clock}");
     app.prefs.motion = Motion::Sway;
-    assert!((wait(&app, now + 5.0) - 1.0 / 60.0).abs() < 1e-6);
-    assert!((wait(&app, now + 60.0) - 1.0 / 30.0).abs() < 1e-6, "calmer in the dark");
+    let pace = |app: &App, from: f64| {
+        let next = app.next_frame(Screen::Lower, from).unwrap();
+        app.next_frame(Screen::Lower, next + 0.001).unwrap() - next
+    };
+    assert!((pace(&app, now + 5.0) - 1.0 / 60.0).abs() < 1e-6);
+    assert!((pace(&app, now + 60.0) - 1.0 / 30.0).abs() < 1e-6, "calmer in the dark");
     app.prefs.black_when_dim = true;
     assert!(app.next_frame(Screen::Lower, now + 60.0).is_none(), "black costs nothing");
+}
+
+#[test]
+fn a_game_that_never_started_is_not_kept_as_inserted() {
+    let mut app = app(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
+    press(&mut app, Button::A, 10.0);
+    for effect in app.take_effects() {
+        if let Effect::Check { launch, .. } = effect {
+            app.checked(launch, None, 10.0);
+        }
+    }
+    assert_eq!(inserted(&app), Some("id-0"));
+    app.take_effects();
+    // Android never opened the emulator.
+    app.home(11.0);
+    assert_eq!(inserted(&app), None);
+    assert!(app.take_effects().contains(&Effect::SavePrefs));
 }
 
 #[test]

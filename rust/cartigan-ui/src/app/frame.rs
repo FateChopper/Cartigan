@@ -16,6 +16,13 @@ const DIM_READING: f64 = 120.0;
 /// Seconds that the screen saver shows each game.
 const SAVER_EACH: f64 = 12.0;
 
+/// The next beat of a steady pace. Beats don't depend on how long the last picture took, so what
+/// is drawn less often than the screen shows still moves evenly.
+pub(crate) fn beat(now: f64, step: f64) -> f64 {
+    let next = ((now / step).floor() + 1.0) * step;
+    if next - now < 0.2 * step { next + step } else { next }
+}
+
 impl App {
     /// When a screen must be drawn again if nothing else happens. `now` or earlier means the next
     /// frame. A still screen costs nothing.
@@ -33,7 +40,11 @@ impl App {
             }
             let next = SAVER_EACH - (now - since).max(0.0) % SAVER_EACH;
             // Half the usual pace is plenty for a slow turn.
-            return Some(now + if self.prefs.reduced_motion { next } else { 1.0 / 60.0 });
+            return Some(if self.prefs.reduced_motion {
+                now + next
+            } else {
+                beat(now, 1.0 / 60.0)
+            });
         }
         if self.moving(screen) {
             return Some(now);

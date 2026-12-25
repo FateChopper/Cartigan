@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 
 use cartigan_core::titles;
 
-use crate::app::{App, Panel, PlayTool, Screen, View, duration};
+use crate::app::{App, Panel, PlayTool, Screen, View, beat, duration};
 use crate::audio::Sound;
 use crate::cabinet;
 use crate::geometry::Rect;
@@ -141,10 +141,10 @@ impl App {
         let lively = self.companion.spin.is_moving(now) || !self.companion.ripples.is_empty();
         let step = match (settled, lively) {
             (true, _) => RESTING,
-            (_, true) => 0.0,
+            (_, true) => return Some(now),
             _ => LIT,
         };
-        (self.prefs.waves || self.prefs.motion != Motion::Still || lively).then_some(now + step)
+        (self.prefs.waves || self.prefs.motion != Motion::Still).then(|| beat(now, step))
     }
 
     /// A finger on the water, or on the game.

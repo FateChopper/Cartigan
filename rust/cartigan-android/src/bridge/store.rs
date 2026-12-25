@@ -58,21 +58,25 @@ extern "system" fn Java_dev_thor_cartigan_Native_goBack(
     guard((), || {
         let Some(core) = CORE.get() else { return };
         let undo = undo != 0;
-        let mut app = lock(&core.app);
+        // Both screens go on while the files are read and written.
         let Some(prefs) = (if undo { core.files.undo() } else { core.files.kept() }) else {
-            app.say("That copy can't be read, so nothing changed.", now);
+            lock(&core.app).say("That copy can't be read, so nothing changed.", now);
             return;
         };
-        let before = app.prefs.to_json();
+        let before = lock(&core.app).prefs.to_json();
         let kept =
             if undo { core.files.keep_replaced(&before) } else { core.files.keep_undo(&before) };
         if kept.is_err() {
-            app.say("Storage is full, so nothing changed.", now);
+            lock(&core.app).say("Storage is full, so nothing changed.", now);
             return;
         }
-        app.go_back(prefs, undo, now);
+        let after = {
+            let mut app = lock(&core.app);
+            app.go_back(prefs, undo, now);
+            app.prefs.to_json()
+        };
         // The copy goes only once what it holds is safe.
-        if undo && core.files.save_prefs(&app.prefs.to_json()).is_ok() {
+        if undo && core.files.save_prefs(&after).is_ok() {
             core.files.drop_undo();
         }
     })

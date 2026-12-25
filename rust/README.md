@@ -53,4 +53,4 @@ cartigan-android/build.sh    # target/apk, see the notes at the top of the scrip
 
 `cartigan-ui/skin` holds pictures of R370's own parts. `skin/run.js` makes them again from an R370 checkout.
 
-The bundled font is Nunito, the one R370 uses, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).
+The bundled font is M PLUS Rounded 1c, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).

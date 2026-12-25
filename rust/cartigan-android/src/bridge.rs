@@ -102,6 +102,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
         let root = text(&mut env, &root);
         let secrets = text(&mut env, &secrets);
         CORE.get_or_init(|| {
+            // Only the place in the code, because a message could hold something private.
+            std::panic::set_hook(Box::new(|problem| {
+                if let Some(place) = problem.location() {
+                    draw::log(&format!("Problem at {}:{}", place.file(), place.line()));
+                }
+            }));
             let fonts = Fonts::new(Some(Box::new(system_font)));
             let files = Files::new(&root, &secrets);
             // Before anything else reads or writes them.

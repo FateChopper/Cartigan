@@ -408,6 +408,11 @@ pub enum Align {
     Right,
 }
 
+/// One clear pixel, in place of a picture that isn't needed any more.
+fn nothing() -> Option<Arc<Image>> {
+    Image::new(1, 1, vec![0; 4]).map(Arc::new)
+}
+
 impl Painter {
     pub fn new(fonts: Fonts) -> Self {
         Self {
@@ -735,17 +740,20 @@ impl Painter {
         Some(slot)
     }
 
-    /// Lets go of the large pictures, so their memory is free.
+    /// Lets go of the large pictures, so their memory is free, on the graphics chip too.
     pub fn drop_pictures(&mut self) {
         for (slot, art) in self.pictures.iter_mut().enumerate() {
-            if slot != PAGE_SLOT {
-                *art = None;
+            if slot != PAGE_SLOT && art.take().is_some() {
+                self.uploads.extend(nothing().map(|image| Upload::Picture { slot, image }));
             }
         }
     }
 
     pub fn drop_page_art(&mut self) {
-        self.pictures[PAGE_SLOT] = None;
+        if self.pictures[PAGE_SLOT].take().is_some() {
+            let slot = PAGE_SLOT;
+            self.uploads.extend(nothing().map(|image| Upload::Picture { slot, image }));
+        }
     }
 
     /// Draws a manual page.

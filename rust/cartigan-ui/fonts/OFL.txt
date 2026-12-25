@@ -1,5 +1,5 @@
-Latin subset of Nunito Bold.
-Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+Subsets of M PLUS Rounded 1c Medium, Bold and ExtraBold.
+Copyright 2016 The Rounded M+ Project Authors.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

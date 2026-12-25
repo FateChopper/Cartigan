@@ -1360,10 +1360,12 @@ impl Renderer {
         }
         self.target(None, [x, y, w, h]);
         if let Some(waves) = &painter.waves {
-            self.waves(waves)?;
+            // A page without its wallpaper is better than none.
+            if let Err(problem) = self.waves(waves) {
+                self.problem = Some(problem);
+            }
         }
         if let Some(scene) = &painter.scene {
-            // A page without its wallpaper is better than none.
             if let Err(problem) = self.scene(scene, painter.size) {
                 self.problem = Some(problem);
             }

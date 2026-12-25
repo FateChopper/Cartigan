@@ -11,7 +11,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Welcome tour | Built | Two-step setup that looks for missing covers by itself, then a tour of six pages on both screens. It can be opened again from the settings |
 | Every menu | Built | Every menu works with buttons and touch, checked with random input |
 | One logo | Part | New icon. No startup mark |
-| One type system | Built | Nunito everywhere, like R370, other scripts from Android's fonts |
+| One type system | Built | M PLUS Rounded 1c everywhere, other scripts from Android's fonts |
 | Upper header | Built | The player's profile picture, the date, clock and battery, contrast checked in every theme |
 | Status indicators | Built | Battery level, charging and time |
 | Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy and R370's waves, all moving, drawn at the screen's own size in three themes |

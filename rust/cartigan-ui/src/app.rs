@@ -44,6 +44,7 @@ use crate::tween::Tween;
 use crate::typing::Typing;
 use crate::widgets::Widgets;
 
+pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
 pub use rows::MAX_ROM_FOLDERS;

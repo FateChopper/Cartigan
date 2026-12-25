@@ -22,7 +22,7 @@ unsafe extern "C" {
 }
 
 /// Writes down a problem with the graphics driver. Nothing about the player ever goes here.
-fn log(problem: &str) {
+pub(super) fn log(problem: &str) {
     const ERROR: i32 = 6;
     let Ok(text) = std::ffi::CString::new(problem.replace('\0', " ")) else { return };
     // SAFETY: both texts end in a zero and live until the call returns.

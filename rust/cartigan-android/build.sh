@@ -7,8 +7,8 @@ set -eu
 cd "$(dirname "$0")"
 here=$PWD
 out=$here/../target/apk
-version=${VERSION_NAME:-0.13.2}
-code=${VERSION_CODE:-17}
+version=${VERSION_NAME:-0.14.0}
+code=${VERSION_CODE:-18}
 export VERSION_CODE="$code" VERSION_NAME="$version"
 rm -rf "$out"
 mkdir -p "$out/classes" "$out/dex" "$out/lib/arm64-v8a" "$out/gen"
@@ -17,7 +17,7 @@ mkdir -p "$out/classes" "$out/dex" "$out/lib/arm64-v8a" "$out/gen"
 rust=$!
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$out/res.zip"
 cp -r assets "$out/assets"
-cp ../cartigan-ui/fonts/Nunito-Bold.ttf "$out/assets/"
+cp ../cartigan-ui/fonts/Title.ttf "$out/assets/"
 
 sign() {
     "$BUILD_TOOLS/zipalign" -f -P 16 4 "$1" "$1.aligned"

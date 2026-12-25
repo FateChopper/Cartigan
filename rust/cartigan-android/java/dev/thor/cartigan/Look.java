@@ -66,7 +66,7 @@ final class Look {
         ground = bright ? 0xffcfe5f6 : black ? 0xff0b1118 : 0xff0e2140;
         if (face == null) {
             try {
-                face = Typeface.createFromAsset(context.getAssets(), "Nunito-Bold.ttf");
+                face = Typeface.createFromAsset(context.getAssets(), "Title.ttf");
             } catch (RuntimeException missing) {
                 face = Typeface.DEFAULT_BOLD;
             }

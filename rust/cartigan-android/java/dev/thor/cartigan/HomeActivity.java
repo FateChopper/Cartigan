@@ -417,7 +417,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             // Some file apps don't know what a .json file is.
             case "restore" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), OPEN_BACKUP);
-            case "go_back" -> Native.goBack(effect.getBoolean("undo"), Native.now());
+            case "go_back" -> work.execute(() -> {
+                Native.goBack(effect.optBoolean("undo"), Native.now());
+                settled();
+            });
             case "scan" -> scan();
             case "home" -> open(new Intent(Settings.ACTION_HOME_SETTINGS), 0);
             case "level" -> levels.set(effect.getInt("stream"), effect.getInt("level"));
