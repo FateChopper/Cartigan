@@ -227,3 +227,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: 175 tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13: Android takes the brightness for all its screens from the slider, from its own setting, and without the permission. The menu opened over a stand-in game, with Cartigan's task removed, and on the lower screen when that one had the focus. Home in the menu brought Cartigan back.
 - Not tried: a Thor. Whether its two panels are equally bright at the same number, and the sticks in the menu, are open.
+
+## 2026-12-25, build 0.13.0: the keyboard in every app
+
+- Cartigan's keyboard works in every app after the player turns it on and chooses it once. It looks and moves like the one inside, in the player's theme and layout, for touch and controller. Holding a letter offers its accents.
+- With the AYN button on, it stands on the lower screen while an app on the upper one asks for text, so it hides nothing. One key moves it to the other screen, and that is kept for each app.
+- What goes through it goes to the app that asked. It is never kept, logged, learned from or sent, so there are no word suggestions outside Cartigan. It keeps the names of the apps where the player moved it.
+- The builds go on GitHub by themselves from 0.12.0 on. Costis chose that on 2026-12-25.
+- Sentinel review: 12 findings, all changed. The worst: an app that starts its field again after every letter reset the keyboard each time, and turning the AYN button off while typing left an invisible keyboard.
+- Checked: 175 tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: typing in Contacts by touch and with buttons, held Delete, Next, accents, a small letter at the start, moving and hiding it, a field on the lower screen, and turning the AYN button off while typing.
+- Not tried: a Thor, its sticks and triggers on the keyboard, and typing inside a real emulator or browser.

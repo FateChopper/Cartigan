@@ -47,6 +47,11 @@ public final class AynKeys extends AccessibilityService {
                 .putExtra(":settings:fragment_args_key", name).putExtra(":settings:show_fragment_args", mark);
     }
 
+    /** For what stands on top of other apps, or null while the player has it off. */
+    static AccessibilityService service() {
+        return running;
+    }
+
     static void perform(String what) {
         AynKeys service = running;
         if (service == null) return;
@@ -86,6 +91,7 @@ public final class AynKeys extends AccessibilityService {
         if (running != this) return;
         running = null;
         QuickMenu.drop();
+        Keyboard.replace();
         light.close();
         if (home != null) home.aynAllowed(false);
     }

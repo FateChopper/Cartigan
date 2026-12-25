@@ -207,6 +207,8 @@ pub enum Access {
     Notices,
     /// The AYN button.
     Ayn,
+    /// The keyboard in other apps.
+    Keys,
     /// Brightness and the time until the screens turn off.
     Change,
 }
@@ -652,6 +654,8 @@ pub enum Row {
     Access,
     MayChange,
     MayRead,
+    /// The keyboard in other apps.
+    Keys,
     Report,
     /// A widget that an app offers, and one on the page, by their places.
     WidgetAdd(usize),
@@ -3451,7 +3455,14 @@ impl App {
             }
             Menu::Power => self.power_rows(),
             Menu::Access => {
-                vec![Row::HomeApp, Row::Ayn, Row::MayRead, Row::MayChange, Row::DeviceSettings]
+                vec![
+                    Row::HomeApp,
+                    Row::Ayn,
+                    Row::Keys,
+                    Row::MayRead,
+                    Row::MayChange,
+                    Row::DeviceSettings,
+                ]
             }
             Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
             Menu::Runs => {
@@ -3675,6 +3686,7 @@ impl App {
             | Row::Access
             | Row::MayChange
             | Row::MayRead
+            | Row::Keys
             | Row::Report => self.power_text(row),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Restore => ("Bring back a backup", "Open".into()),
@@ -3944,6 +3956,7 @@ impl App {
             | Row::Access
             | Row::MayChange
             | Row::MayRead
+            | Row::Keys
             | Row::Report => return,
             Row::Runs(choice) => {
                 let inserted = self.session_game();

@@ -33,6 +33,7 @@ final class Device {
             facts.put("free", disk.getAvailableBytes()).put("total", disk.getTotalBytes());
             facts.put("timeout", Settings.System.getInt(context.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 0) / 1000);
             facts.put("brightness", Light.level(context));
+            facts.put("keys", Keyboard.state(context));
             facts.put("mayChange", Settings.System.canWrite(context));
             RoleManager roles = context.getSystemService(RoleManager.class);
             facts.put("home", roles != null && roles.isRoleHeld(RoleManager.ROLE_HOME));

@@ -36,6 +36,8 @@ pub struct Device {
     pub brightness: Option<u8>,
     /// The player let Cartigan change Android's settings.
     pub may_change: bool,
+    /// Cartigan's keyboard: 0 while it is off, 1 while another one is chosen, 2 in use.
+    pub keys: u8,
     /// Cartigan is the Home app.
     pub home: bool,
 }
@@ -282,9 +284,13 @@ impl App {
             }
             Row::BatterySaver => ("Battery saver", "Open".into()),
             Row::Power => ("Battery and screen", self.power_line()),
-            Row::Access => ("What Cartigan may do", format!("{} of 4", self.given())),
+            Row::Access => ("What Cartigan may do", format!("{} of 5", self.given())),
             Row::MayChange => ("Change brightness", given(device.may_change)),
             Row::MayRead => ("See notifications", given(self.notices.allowed)),
+            Row::Keys => {
+                let text = ["Turn on", "Choose it", "In use"][usize::from(device.keys.min(2))];
+                ("Keyboard in every app", text.into())
+            }
             Row::Report => ("Device report", "Save as a file".into()),
             _ => ("", String::new()),
         }
@@ -293,7 +299,7 @@ impl App {
     /// How many of the things on the page Android already allows.
     fn given(&self) -> usize {
         let device = &self.power.device;
-        [device.home, self.strip.allowed, self.notices.allowed, device.may_change]
+        [device.home, self.strip.allowed, device.keys == 2, self.notices.allowed, device.may_change]
             .into_iter()
             .filter(|on| *on)
             .count()
@@ -364,6 +370,10 @@ impl App {
             }
             Row::MayChange => {
                 self.effects.push(Effect::Allow(Access::Change));
+                return true;
+            }
+            Row::Keys => {
+                self.effects.push(Effect::Allow(Access::Keys));
                 return true;
             }
             Row::MayRead => {

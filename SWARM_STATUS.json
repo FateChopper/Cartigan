@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "One brightness and the AYN quick menu, build 0.12.0"
+      "last_task": "The keyboard in every app, build 0.13.0"
     },
     {
       "agent_id": "a512cf0312e41ca8e",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.12.0"
+      "last_task": "Review of build 0.13.0"
     }
   ],
   "sentinel_session_id": "a512cf0312e41ca8e",
-  "phase": "Build 0.12.0, one brightness for both screens and the AYN button in every app. Next: fan, performance and lights after the device report, system-wide keyboard, Discord's own display of the game",
+  "phase": "Build 0.13.0, the keyboard in every app. Next: fan, performance and lights after the device report, Discord's own display of the game",
   "open_blockers": [
-    "0.8.0 to 0.12.0 need a try on the Thor: transitions, blank cartridges, speed, Best quality, discs of a game, equalizer, brightness, widgets, apps below a game",
+    "0.8.0 to 0.13.0 need a try on the Thor: transitions, blank cartridges, speed, Best quality, discs of a game, equalizer, brightness, widgets, apps below a game",
     "Fan, performance and stick lights need the device report from the Thor",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
@@ -48,10 +48,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "11 findings, all changed",
+    "sentinel": "12 findings, all changed",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-25T16:30:00Z",
+  "last_run": "2026-12-25T17:35:00Z",
   "next_scheduled_run": "2026-12-26T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

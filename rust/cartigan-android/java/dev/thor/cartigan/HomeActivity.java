@@ -416,6 +416,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "allow" -> {
                 switch (effect.getString("what")) {
                     case "ayn" -> open(AynKeys.settings(this), 0);
+                    case "keys" -> {
+                        if (Keyboard.state(this) == 0) open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
+                        else getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
+                    }
                     case "change" -> open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
                             Uri.fromParts("package", getPackageName(), null)), 0);
                     default -> allow();

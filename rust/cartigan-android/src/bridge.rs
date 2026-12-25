@@ -652,6 +652,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 let what = match access {
                     Access::Notices => "notices",
                     Access::Ayn => "ayn",
+                    Access::Keys => "keys",
                     Access::Change => "change",
                 };
                 json!({"do": "allow", "what": what})

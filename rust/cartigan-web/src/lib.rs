@@ -141,6 +141,7 @@ impl Preview {
             timeout: 120,
             brightness: Some(131),
             may_change: true,
+            keys: 2,
             home: true,
         };
         self.app.set_device(device, now);

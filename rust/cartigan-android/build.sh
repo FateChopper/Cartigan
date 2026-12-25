@@ -7,8 +7,8 @@ set -eu
 cd "$(dirname "$0")"
 here=$PWD
 out=$here/../target/apk
-version=${VERSION_NAME:-0.12.0}
-code=${VERSION_CODE:-14}
+version=${VERSION_NAME:-0.13.0}
+code=${VERSION_CODE:-15}
 export VERSION_CODE="$code"
 rm -rf "$out"
 mkdir -p "$out/classes" "$out/dex" "$out/lib/arm64-v8a" "$out/gen"

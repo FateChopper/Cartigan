@@ -4,16 +4,11 @@ import android.accessibilityservice.AccessibilityService;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.view.Display;
 import android.view.InputDevice;
@@ -22,13 +17,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * What the AYN button opens on top of any app or game: volume, brightness and seven keys. It looks
@@ -42,14 +31,12 @@ final class QuickMenu extends View {
     private static final String[] ICONS = {"home", "wifi", "bluetooth", "quiet", "screenshot", "recents", "sleep"};
     private static final String[] NAMES = {"Home", "Wi-Fi", "Bluetooth", "Mute", "Capture", "Recents", "Sleep"};
     private static QuickMenu open;
-    private static Typeface face;
-    private static final Map<String, Bitmap> pictures = new HashMap<>();
 
     private final AccessibilityService service;
     private final HomeActivity below;
     private final AudioManager audio;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final int panel, ink, muted, accent, onAccent, edge, groove;
+    private final Look look;
+    private final Paint paint;
     /** 0 is the volume, 1 the brightness, and 2 the keys. */
     private int row, key, held, dragged = -1;
     /** The keys that went down while it was open. The game gets the end of every other one. */
@@ -61,7 +48,7 @@ final class QuickMenu extends View {
     private int quietFrom;
     private boolean leaving;
     private final Runnable leave = this::close;
-    private final Runnable look = new Runnable() {
+    private final Runnable watch = new Runnable() {
         @Override public void run() {
             // The volume buttons work as always, and the bars follow them.
             if (dragged < 0) light = share(Light.level(service));
@@ -155,39 +142,13 @@ final class QuickMenu extends View {
         this.below = below;
         audio = service.getSystemService(AudioManager.class);
         light = share(Light.level(service));
-        String theme = theme(service);
-        boolean bright = theme.equals("Light"), black = theme.equals("Amoled");
-        panel = bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47;
-        ink = bright ? 0xff1c413e : 0xfff6ffff;
-        muted = bright ? 0xff50736e : black ? 0xffbec7cb : 0xffbcd4ef;
-        accent = bright ? 0xff006c62 : black ? 0xffa9e6de : 0xff62f6dc;
-        onAccent = bright ? Color.WHITE : Color.BLACK;
-        edge = bright ? 0xff8bc5bf : black ? 0xff63807f : 0xff39878a;
-        groove = bright ? 0xffcfe6e2 : black ? 0xff454c53 : 0xff2b4c66;
-        if (face == null) {
-            try {
-                face = Typeface.createFromAsset(service.getAssets(), "Nunito-Bold.ttf");
-            } catch (RuntimeException missing) {
-                face = Typeface.DEFAULT_BOLD;
-            }
-        }
-        paint.setTypeface(face);
+        look = new Look(service);
+        paint = look.paint;
         setFocusable(true);
         setFocusableInTouchMode(true);
         setContentDescription("Quick menu");
         stay();
-        post(look);
-    }
-
-    /** The theme that the player chose, from Cartigan's own file. */
-    private static String theme(Context context) {
-        try {
-            String text = new String(Files.readAllBytes(new File(context.getFilesDir(), "prefs.json").toPath()), java.nio.charset.StandardCharsets.UTF_8);
-            for (String name : new String[] {"Light", "Amoled"}) if (text.contains("\"theme\":\"" + name + "\"")) return name;
-            return "Dark";
-        } catch (IOException none) {
-            return "Light";
-        }
+        post(watch);
     }
 
     @Override protected void onAttachedToWindow() {
@@ -224,7 +185,7 @@ final class QuickMenu extends View {
     private void gone() {
         if (open != this) return;
         open = null;
-        removeCallbacks(look);
+        removeCallbacks(watch);
         removeCallbacks(leave);
         removeCallbacks(again);
         try {
@@ -493,35 +454,6 @@ final class QuickMenu extends View {
         return new RectF(left, sheet.top + 85 * u, left + slot, sheet.top + 157 * u);
     }
 
-    private void fill(Canvas canvas, RectF rect, float round, int color) {
-        paint.setColor(color);
-        canvas.drawRoundRect(rect, round, round, paint);
-    }
-
-    private void icon(Canvas canvas, String name, float x, float y, float side, int color) {
-        Bitmap picture = pictures.computeIfAbsent(name, which -> {
-            try (InputStream in = service.getAssets().open("quick/" + which + ".png")) {
-                return BitmapFactory.decodeStream(in);
-            } catch (IOException missing) {
-                return null;
-            }
-        });
-        if (picture == null) return;
-        paint.setColor(Color.WHITE);
-        paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-        canvas.drawBitmap(picture, null, new RectF(x - side / 2, y - side / 2, x + side / 2, y + side / 2), paint);
-        paint.setColorFilter(null);
-    }
-
-    private void text(Canvas canvas, String text, float x, float y, float size, float room, int color, Paint.Align align) {
-        paint.setTextAlign(align);
-        paint.setTextSize(size);
-        float wide = paint.measureText(text);
-        if (wide > room) paint.setTextSize(size * room / wide);
-        paint.setColor(color);
-        canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2, paint);
-    }
-
     @Override protected void onDraw(Canvas canvas) {
         float u = unit();
         canvas.drawColor(Color.argb((int) (87 * shown), 10, 22, 38));
@@ -529,7 +461,7 @@ final class QuickMenu extends View {
         canvas.save();
         canvas.translate(0, (shown - 1) * (sheet.height() + 26 * u));
         paint.setShadowLayer(14 * u, 0, 5 * u, 0x57000000);
-        fill(canvas, sheet, 24 * u, panel);
+        look.fill(canvas, sheet, 24 * u, look.panel);
         paint.clearShadowLayer();
         boolean quiet = loud() == 0;
         slider(canvas, 0, quiet ? "quiet" : "loud", loud());
@@ -538,11 +470,11 @@ final class QuickMenu extends View {
             RectF slot = place(at);
             boolean chosen = row == KEYS && key == at, back = at == 0 && covers();
             float x = slot.centerX(), y = slot.top + 24 * u;
-            if (chosen) fill(canvas, new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u), 22 * u, accent);
+            if (chosen) look.fill(canvas, new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u), 22 * u, look.accent);
             String picture = back ? "close" : at == 3 && quiet ? "loud" : ICONS[at];
-            icon(canvas, picture, x, y, 24 * u, chosen ? onAccent : ink);
+            look.icon(canvas, picture, x, y, 24 * u, chosen ? look.onAccent : look.ink);
             String name = back ? "Close app" : at == 3 && quiet ? "Sound on" : NAMES[at];
-            text(canvas, name, x, y + 33 * u, 11.2f * u, slot.width() - 2 * u, chosen ? ink : muted, Paint.Align.CENTER);
+            look.text(canvas, name, x, y + 33 * u, 11.2f * u, slot.width() - 2 * u, chosen ? look.ink : look.muted, Paint.Align.CENTER);
         }
         canvas.restore();
     }
@@ -551,26 +483,26 @@ final class QuickMenu extends View {
         float u = unit(), round = 5.5f * u;
         RectF line = track(at);
         boolean chosen = row == at;
-        icon(canvas, picture, line.left - 57 * u, line.centerY(), 22 * u, ink);
+        look.icon(canvas, picture, line.left - 57 * u, line.centerY(), 22 * u, look.ink);
         for (int end = -1; end <= 1; end += 2) {
             float x = end < 0 ? line.left - 22 * u : line.right + 22 * u, half = (held == end && chosen ? 12.6f : 14) * u;
-            fill(canvas, new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half), half, groove);
-            icon(canvas, end < 0 ? "minus" : "plus", x, line.centerY(), 15 * u, ink);
+            look.fill(canvas, new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half), half, look.groove);
+            look.icon(canvas, end < 0 ? "minus" : "plus", x, line.centerY(), 15 * u, look.ink);
         }
-        fill(canvas, line, round, groove);
+        look.fill(canvas, line, round, look.groove);
         float x = line.left + round + (line.width() - 2 * round) * share;
-        if (share > 0) fill(canvas, new RectF(line.left, line.top, x + round, line.bottom), round, accent);
+        if (share > 0) look.fill(canvas, new RectF(line.left, line.top, x + round, line.bottom), round, look.accent);
         float half = (chosen ? 11.5f : 10) * u;
         RectF knob = new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half);
         paint.setShadowLayer(3 * u, 0, 1.8f * u, 0x4d000000);
-        fill(canvas, knob, half, Color.WHITE);
+        look.fill(canvas, knob, half, Color.WHITE);
         paint.clearShadowLayer();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(0.9f * u);
-        fill(canvas, knob, half, edge);
+        look.fill(canvas, knob, half, look.edge);
         paint.setStyle(Paint.Style.FILL);
         float dot = half * 0.36f;
-        fill(canvas, new RectF(x - dot, line.centerY() - dot, x + dot, line.centerY() + dot), dot, chosen ? accent : edge);
-        text(canvas, Math.round(share * 100) + "%", line.right + 88 * u, line.centerY(), 13 * u, 46 * u, ink, Paint.Align.RIGHT);
+        look.fill(canvas, new RectF(x - dot, line.centerY() - dot, x + dot, line.centerY() + dot), dot, chosen ? look.accent : look.edge);
+        look.text(canvas, Math.round(share * 100) + "%", line.right + 88 * u, line.centerY(), 13 * u, 46 * u, look.ink, Paint.Align.RIGHT);
     }
 }

@@ -526,6 +526,13 @@ impl App {
                 "Everything Android can let Cartigan do, what you get for it, and whether it is \
                  on.",
             ),
+            Row::Keys => (
+                &data::LINE_KEYBOARD,
+                BLUE,
+                "Turn it on in Android's list once, then come back and choose it. With the AYN \
+                 button on, it can stand on the lower screen while you type above. What you type \
+                 only goes to that app.",
+            ),
             Row::MayRead => (
                 &data::LINE_BELL,
                 PINK,

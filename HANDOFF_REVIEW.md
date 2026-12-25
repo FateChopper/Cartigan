@@ -40,6 +40,7 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 27. `steam_games` and `same_on_steam`: any order of scans, sign-outs and hiding that ejects an inserted game or loses its notes.
 28. `Light.java`: any order of permission, service, automatic brightness and restarts that leaves a screen dark.
 29. `QuickMenu.java`: any press that reaches the game while it is open, or a way for it to stay.
+30. `Keyboard.java`: any order of fields, services and screens that leaves it invisible, or takes a button from an app.
 28. `Web.java` for `api.steampowered.com`: any way for the key to reach a redirect, a log or a backup.
 29. `makeRoom`, `cover` and `onTopResumedActivityChanged` in `HomeActivity`: any order that leaves the lower screen to an app with no way back.
 30. `Widgets.java`: any order of asking, closing and restarting that loses a widget or keeps a stray one.
