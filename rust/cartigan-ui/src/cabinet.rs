@@ -50,6 +50,10 @@ pub struct Cabinet {
     /// When this page came up, and when the choice moved.
     since: f64,
     moved: f64,
+    /// The choice, the one before it, and the first line before it moved.
+    chosen: Option<Spot>,
+    before: Option<Spot>,
+    from: usize,
     /// Pictures that are there, on their way, and still to be asked for.
     there: BTreeSet<String>,
     flying: BTreeMap<u32, String>,
@@ -94,14 +98,23 @@ pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, S
     all
 }
 
+impl Cabinet {
+    /// Another page comes up, so nothing glides there from the old one.
+    fn turn(&mut self, now: f64) {
+        (self.since, self.moved) = (now, now);
+        (self.chosen, self.before, self.from) = (None, None, self.top);
+    }
+}
+
 impl App {
     pub(crate) fn open_cabinet(&mut self, now: f64) {
         if !self.signed_in() {
             return self.open_menu(Menu::Trophies, now);
         }
         (self.cabinet.game, self.cabinet.top) = (None, 0);
-        (self.cabinet.since, self.cabinet.moved) = (now, now);
+        self.cabinet.turn(now);
         self.open_room(Panel::Trophies, self.first_trophy(), now);
+        self.cabinet.chosen = Some(self.spot);
         if self.trophies.state != State::Ready {
             self.ask_trophies(now);
         }
@@ -165,7 +178,7 @@ impl App {
     fn open_trophy_game(&mut self, game: u32, now: f64) {
         self.sound(Sound::Select);
         (self.cabinet.game, self.cabinet.top) = (Some(game), 0);
-        (self.cabinet.since, self.cabinet.moved) = (now, now);
+        self.cabinet.turn(now);
         self.spot = if self.open_badges().is_empty() { Spot::Back } else { Spot::Badge(0) };
         if !self.cabinet.badges.contains_key(&game) {
             self.ask_badges(game);
@@ -193,7 +206,7 @@ impl App {
                 self.cabinet.state = State::Ready;
                 self.cabinet.badges.insert(game, badges);
                 if self.panel == Panel::Trophies {
-                    (self.cabinet.since, self.cabinet.moved) = (now, now);
+                    self.cabinet.turn(now);
                     self.cabinet.top = 0;
                     let none = self.open_badges().is_empty();
                     self.spot = if none { Spot::Back } else { Spot::Badge(0) };
@@ -213,7 +226,7 @@ impl App {
             return;
         }
         if self.trophies.state == State::Ready {
-            (self.cabinet.since, self.cabinet.moved) = (now, now);
+            self.cabinet.turn(now);
             if matches!(self.spot, Spot::Again) {
                 self.spot = self.first_trophy();
             }
@@ -317,6 +330,8 @@ impl App {
     /// The choice moved, so the page shows it and the upper screen tells about it.
     pub(crate) fn follow_badge(&mut self, now: f64) {
         self.cabinet.moved = now;
+        self.cabinet.before = self.cabinet.chosen.replace(self.spot);
+        self.cabinet.from = self.cabinet.top;
         let (line, lines) = match self.spot {
             Spot::Trophies(index) => (index, LINES),
             Spot::Badge(index) => (index / COLUMNS, ROWS),
@@ -371,7 +386,7 @@ impl App {
             self.cabinet.round += 1;
             self.cabinet.state = State::Unknown;
         }
-        (self.cabinet.since, self.cabinet.moved) = (now, now);
+        self.cabinet.turn(now);
         let place = self.trophies.games.iter().position(|progress| progress.id == game);
         self.spot = place.map_or(Spot::Again, Spot::Trophies);
         self.cabinet.top = 0;
@@ -457,6 +472,7 @@ pub(crate) fn draw(
     let since = if calm { 10.0 } else { (now - app.cabinet.since) as f32 };
     let moved = if calm { 1.0 } else { ease_out(((now - app.cabinet.moved) / 0.24) as f32) };
     if app.cabinet.game.is_some() {
+        let y = y + 14.0 * desk.c * (1.0 - ease_out(since / 0.3));
         page(app, p, desk, (x, y), spots, (since, moved));
     } else {
         overview(app, p, desk, (x, y), spots, (since, moved));
@@ -546,8 +562,18 @@ fn overview(
                 let Some(game) = app.trophies.games.get(index).cloned() else { continue };
                 let line = index - app.cabinet.top;
                 let come = ease_out((since - 0.12 - 0.05 * line as f32) / 0.3);
-                let rect = rect.offset(0.0, 12.0 * c * (1.0 - come));
-                progress_line(app, p, desk, rect, &game, (own, come));
+                // The list glides to its new place, and what was hidden before fades in.
+                let from = index as f32 - app.cabinet.from as f32;
+                let glide = (from - line as f32).clamp(-1.0, 1.0) * (1.0 - moved);
+                let hidden = !(0.0..LINES as f32).contains(&from);
+                let shown = come * if hidden { moved } else { 1.0 };
+                let rect = rect.offset(0.0, (12.0 * (1.0 - come) + 56.0 * glide) * c);
+                let up = match own {
+                    true => moved,
+                    false if app.cabinet.before == Some(*spot) => 1.0 - moved,
+                    false => 0.0,
+                };
+                progress_line(app, p, desk, rect, &game, (own, up, shown));
             }
             Spot::Again | Spot::Keeper | Spot::Website => {
                 let ink = desk.key(p, *rect, *spot, false);
@@ -579,7 +605,7 @@ fn progress_line(
     desk: &Desk,
     rect: Rect,
     game: &Progress,
-    (own, come): (bool, f32),
+    (own, up, come): (bool, f32, f32),
 ) {
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
@@ -587,13 +613,14 @@ fn progress_line(
     if own {
         desk.ring(p, rect, round);
     }
-    p.fill(rect, round, if own { t.accent } else { t.panel.alpha(0.92 * come) });
+    p.fill(rect, round, t.panel.alpha(0.92 * come));
+    p.fill(rect, round, t.accent.alpha(up * come));
     if !own {
         p.stroke(rect, round, 0.9 * c, t.edge.alpha(come));
     }
     let art = Rect::new(rect.x + 6.0 * c, rect.y + 5.0 * c, 40.0 * c, 40.0 * c);
     badge(app, p, desk, game.icon.as_deref(), art, come);
-    let (ink, soft) = if own { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
+    let (ink, soft) = (t.ink.mix(t.on_accent, up), t.muted.mix(t.on_accent, up));
     let left = art.x + 50.0 * c;
     let room = rect.x + rect.w - 12.0 * c - left;
     let count = format!("{} of {}", game.got, game.of);
@@ -627,7 +654,7 @@ fn progress_line(
         p.quiet_fit(10.6 * c, tag, Right, soft.alpha(come), &word);
     }
     let line = Rect::new(foot.x, foot.y + 5.4 * c, foot.w - 142.0 * c, 6.4 * c);
-    if own {
+    if up > 0.5 {
         // The accent is behind it, so the bar is light.
         p.fill(line, line.h / 2.0, t.on_accent.alpha(0.28 * come));
         let color = if share >= 1.0 { GOLD } else { t.on_accent };
@@ -649,13 +676,15 @@ fn page(
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
     let Some(game) = app.open_progress().cloned() else { return };
+    let come = ease_out(since / 0.3);
+    let ink = t.ink.alpha(come);
     let art = Rect::new(x + 14.0 * c, y + 11.0 * c, 44.0 * c, 44.0 * c);
-    badge(app, p, desk, game.icon.as_deref(), art, 1.0);
+    badge(app, p, desk, game.icon.as_deref(), art, come);
     let left = art.x + 54.0 * c;
     let head = Rect::new(left, y + 11.0 * c, 246.0 * c, 23.0 * c);
-    p.text_fit(16.0 * c, head, Left, t.ink, &game.title);
+    p.text_fit(16.0 * c, head, Left, ink, &game.title);
     let line = format!("{}, {} of {}", game.console, game.got, game.of);
-    p.quiet_fit(11.4 * c, Rect::new(left, y + 34.0 * c, 246.0 * c, 18.0 * c), Left, t.ink, &line);
+    p.quiet_fit(11.4 * c, Rect::new(left, y + 34.0 * c, 246.0 * c, 18.0 * c), Left, ink, &line);
     let track = Rect::new(x + 14.0 * c, y + 64.0 * c, 390.0 * c, 7.0 * c);
     bar(p, desk, track, game.share(), ease_out(since / 0.6));
     let badges = app.open_badges().len();
@@ -666,7 +695,7 @@ fn page(
             _ => "Getting the badges",
         };
         let line = Rect::new(x + 14.0 * c, y + 170.0 * c, 390.0 * c, 24.0 * c);
-        p.text_fit(13.0 * c, line, Center, t.ink, text);
+        p.text_fit(13.0 * c, line, Center, ink, text);
     }
     let mut last = None;
     for (rect, spot) in spots {
@@ -683,14 +712,14 @@ fn page(
     }
     let Some(one) = app.chosen_badge().cloned() else { return };
     let foot = Rect::new(x + 11.0 * c, y + 299.0 * c, 396.0 * c, 53.0 * c);
-    p.fill(foot, 14.0 * c, t.panel.alpha(0.95));
-    p.stroke(foot, 14.0 * c, 0.9 * c, t.edge);
+    p.fill(foot, 14.0 * c, t.panel.alpha(0.95 * come));
+    p.stroke(foot, 14.0 * c, 0.9 * c, t.edge.alpha(come));
     let inside = Rect::new(foot.x + 13.0 * c, foot.y + 6.0 * c, foot.w - 26.0 * c, 20.0 * c);
     let points = if one.points == 1 { "1 point".into() } else { format!("{} points", one.points) };
     let long = p.fonts.width((12.0 * c).round(), &points) + 8.0 * c;
-    p.text_fit(13.4 * c, Rect { w: inside.w - long, ..inside }, Left, t.ink, &one.title);
-    p.text_fit(12.0 * c, inside, Right, t.ink, &points);
-    p.quiet_fit(11.4 * c, inside.offset(0.0, 20.0 * c), Left, t.muted, &one.about);
+    p.text_fit(13.4 * c, Rect { w: inside.w - long, ..inside }, Left, ink, &one.title);
+    p.text_fit(12.0 * c, inside, Right, ink, &points);
+    p.quiet_fit(11.4 * c, inside.offset(0.0, 20.0 * c), Left, t.muted.alpha(come), &one.about);
 }
 
 fn one_badge(
