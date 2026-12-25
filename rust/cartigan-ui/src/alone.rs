@@ -71,6 +71,10 @@ impl App {
         Some(match row {
             Row::Theme => "The colors of everything in Cartigan.",
             Row::Motion => "How the large game or folder moves while you look at it.",
+            Row::Power => {
+                "Time left, brightness, when the screen turns off, and what each game takes from \
+                 the battery."
+            }
             Row::Swap => "Puts your collection on the other side of the large game.",
             Row::Guide => "A short tour of Cartigan.",
             Row::Timeout if self.power.device.may_change => {
@@ -86,7 +90,7 @@ impl App {
     }
 
     /// The only window has this size now, or `None` when each half has a screen of its own.
-    pub fn stand_alone(&mut self, size: Option<(f32, f32)>, now: f64) {
+    pub fn stand_alone(&mut self, size: Option<(f32, f32)>) {
         let size = size.filter(|(w, h)| *w > 0.0 && *h > 0.0);
         if self.alone.map(|alone| alone.size) == size {
             return;
@@ -99,7 +103,7 @@ impl App {
         // Another arrangement has other places for everything.
         self.forget_finger();
         self.revision += 1;
-        self.arrange_halves(now);
+        self.arrange_halves(self.clock);
     }
 
     /// Whether the lower half has nothing to say: 1 while a game goes in, and for the screen saver.
@@ -108,17 +112,39 @@ impl App {
         f32::from(u8::from(all))
     }
 
+    /// The size of the only window.
+    pub fn window(&self) -> Option<(f32, f32)> {
+        self.alone.map(|alone| alone.size)
+    }
+
     /// Where both halves are in the only window. A part of the lower one can be beyond its edge.
     pub fn halves(&self, now: f64) -> Option<[Rect; 2]> {
         let alone = self.alone?;
         Some(split(alone.size, alone.spread.at(now), self.prefs.swap_screens))
     }
 
+    /// A place on the lower half, as shares of the window that it is in.
+    pub(crate) fn in_window(&self, place: [f32; 4]) -> [f32; 4] {
+        let (Some(alone), Some([_, half])) = (self.alone, self.halves(self.clock)) else {
+            return place;
+        };
+        let ([x, y, w, h], (wide, high)) = (place, alone.size);
+        let along = |from: f32, share: f32, long: f32, whole: f32| (from + share * long) / whole;
+        [
+            along(half.x, x, half.w, wide),
+            along(half.y, y, half.h, high),
+            w * half.w / wide,
+            h * half.h / high,
+        ]
+    }
+
     /// Gives both halves their size at this moment.
     pub(crate) fn arrange_halves(&mut self, now: f64) {
+        // A game that starts is about to cover everything, so nothing moves back before that.
+        let playing = self.view == View::Playing;
         let (all, time) = (self.wants_all(), self.seconds(SPREAD));
         let Some(alone) = &mut self.alone else { return };
-        if alone.spread.target().to_bits() != all.to_bits() {
+        if !playing && alone.spread.target().to_bits() != all.to_bits() {
             alone.spread.go(now, all, time);
             self.animate(now, time + 0.03);
         }

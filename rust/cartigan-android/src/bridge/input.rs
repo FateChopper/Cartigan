@@ -45,7 +45,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_touch(
             _ => Touch::Cancel,
         };
         if let Some(core) = CORE.get() {
-            lock(&core.app).touch(screen(index), touch, x, y, now);
+            let mut app = lock(&core.app);
+            // The view with both halves.
+            if index == 2 {
+                app.touch_alone(touch, x, y, now);
+            } else {
+                app.touch(screen(index), touch, x, y, now);
+            }
         }
     })
 }

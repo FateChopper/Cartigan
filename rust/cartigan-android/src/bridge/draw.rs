@@ -3,13 +3,15 @@
 use std::ffi::{c_char, c_void};
 
 use cartigan_gl::Renderer;
+use cartigan_ui::Screen;
 use cartigan_ui::app::View;
+use cartigan_ui::geometry::Rect;
 use cartigan_ui::pace::Pace;
 use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::{jdouble, jfloat, jint, jstring};
 
-use super::{CORE, Side, guard, java, lock, screen};
+use super::{CORE, Core, Side, guard, java, lock, screen};
 
 #[link(name = "EGL")]
 unsafe extern "C" {
@@ -39,30 +41,43 @@ extern "system" fn Java_dev_thor_cartigan_Native_surfaceCreated(
 ) -> jstring {
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
-        let mut side = lock(&core.sides[screen(index) as usize]);
-        if view < side.view {
-            return std::ptr::null_mut();
-        }
-        side.view = view;
-        side.painter.reset_textures();
-        // SAFETY: GLSurfaceView makes its context current on this thread before calling, and all
-        // later drawing for this screen happens on the same thread.
-        let renderer = unsafe {
-            Renderer::new(glow::Context::from_loader_function_cstr(|name| {
-                eglGetProcAddress(name.as_ptr())
-            }))
-        };
-        match renderer {
-            Ok(renderer) => {
-                side.renderer = Some(renderer);
-                std::ptr::null_mut()
+        let mut problem = None;
+        for half in halves(index) {
+            let mut side = lock(&core.sides[*half as usize]);
+            if view < side.view {
+                continue;
             }
-            Err(problem) => {
-                side.renderer = None;
-                java(&mut env, &problem)
+            side.view = view;
+            side.painter.reset_textures();
+            // SAFETY: GLSurfaceView makes its context current on this thread before calling, and
+            // all later drawing for this view happens on the same thread.
+            let renderer = unsafe {
+                Renderer::new(glow::Context::from_loader_function_cstr(|name| {
+                    eglGetProcAddress(name.as_ptr())
+                }))
+            };
+            match renderer {
+                Ok(renderer) => side.renderer = Some(renderer),
+                Err(text) => {
+                    side.renderer = None;
+                    problem = Some(text);
+                }
             }
         }
+        problem.map_or(std::ptr::null_mut(), |text| java(&mut env, &text))
     })
+}
+
+/// The view that has both halves of Cartigan, on a device with one screen.
+const BOTH: jint = 2;
+
+/// What a view shows.
+fn halves(index: jint) -> &'static [Screen] {
+    match index {
+        BOTH => &[Screen::Upper, Screen::Lower],
+        0 => &[Screen::Upper],
+        _ => &[Screen::Lower],
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -77,13 +92,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_surfaceChanged(
 ) {
     guard((), || {
         if let Some(core) = CORE.get() {
-            let mut side = lock(&core.sides[screen(index) as usize]);
-            if side.view != view {
-                return;
+            for half in halves(index) {
+                let mut side = lock(&core.sides[*half as usize]);
+                if side.view != view {
+                    return;
+                }
+                side.pace = Pace::new(hertz.into());
             }
-            side.pace = Pace::new(hertz.into());
-            drop(side);
-            lock(&core.app).resize(screen(index), width as f32, height as f32);
+            let size = (width as f32, height as f32);
+            let mut app = lock(&core.app);
+            if index == BOTH {
+                app.stand_alone(Some(size));
+            } else {
+                app.stand_alone(None);
+                app.resize(screen(index), size.0, size.1);
+            }
         }
     })
 }
@@ -99,6 +122,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
 ) -> jdouble {
     guard(-1.0, || {
         let Some(core) = CORE.get() else { return -1.0 };
+        if index == BOTH {
+            return draw_both(core, view, now);
+        }
         let screen = screen(index);
         let mut side = lock(&core.sides[screen as usize]);
         if side.view != view {
@@ -132,6 +158,59 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         // Enough frames follow for what is sent again.
         if renderer.unsettled() && !(0.0..0.03).contains(&next) { 0.03 } else { next }
     })
+}
+
+/// Draws both halves into one window.
+fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
+    let (mut upper, mut lower) = (lock(&core.sides[0]), lock(&core.sides[1]));
+    if upper.view != view || lower.view != view {
+        return -1.0;
+    }
+    // The shared state is free again before the slower work on the graphics driver.
+    let (places, window, next, playing) = {
+        let mut app = lock(&core.app);
+        let time = upper.pace.frame(now);
+        app.rates = [upper.pace.rate(); 2];
+        app.tick(now);
+        let (Some(halves), Some(window)) = (app.halves(now), app.window()) else { return -1.0 };
+        let seen = |half: Rect| half.x < window.0 && half.x + half.w > 0.0;
+        for (side, (screen, half)) in [&mut upper, &mut lower]
+            .into_iter()
+            .zip([Screen::Upper, Screen::Lower].iter().zip(halves))
+        {
+            if seen(half) {
+                app.draw(*screen, &mut side.painter, time);
+            }
+        }
+        let places = halves.map(|half| seen(half).then_some(half));
+        (places, window, app.next_alone(now), app.view() == View::Playing)
+    };
+    let (mut spoiled, mut unsettled) = (false, false);
+    for (side, half) in [&mut upper, &mut lower].into_iter().zip(places) {
+        let Side { painter, renderer: Some(renderer), .. } = &mut **side else { return -1.0 };
+        if let Some(half) = half {
+            // OpenGL counts from the lower left corner.
+            let below = window.1 - half.y - half.h;
+            if let Err(problem) = renderer.draw(painter, half.x as i32, below as i32) {
+                log(&problem);
+                return -1.0;
+            }
+        }
+        if let Some(problem) = renderer.take_problem() {
+            log(&problem);
+        }
+        if playing {
+            renderer.rest();
+        }
+        spoiled |= painter.take_spoiled();
+        // A half that doesn't show sends nothing, so it must not keep the other one awake.
+        unsettled |= half.is_some() && renderer.unsettled();
+    }
+    if spoiled {
+        return 0.0;
+    }
+    let next = next.map_or(-1.0, |time| (time - now).max(0.0));
+    if unsettled && !(0.0..0.03).contains(&next) { 0.03 } else { next }
 }
 
 /// Tells whether the shared state changed since `seen`, so the other screen can follow.

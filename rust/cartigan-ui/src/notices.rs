@@ -328,8 +328,10 @@ pub(crate) fn draw(
 
 /// Where the banner rests, and its unit. The upper one stays clear of the clock.
 fn place(w: f32, screen: Screen, u: f32) -> (Rect, f32) {
-    let (u, wide, top) =
+    let (mut u, wide, top) =
         if screen == Screen::Upper { (1.3 * u, 320.0, 35.0) } else { (u, 372.0, 11.0) };
+    // The upper half can be narrow on a device with one screen.
+    u = u.min(w / (wide + 16.0));
     (Rect::new((w - wide * u) / 2.0, top * u, wide * u, 54.0 * u), u)
 }
 

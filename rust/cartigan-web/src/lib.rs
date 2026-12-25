@@ -268,7 +268,7 @@ impl Preview {
         if self.alone {
             let canvas = &self.sides[0].canvas;
             let size = (canvas.width() as f32, canvas.height() as f32);
-            self.app.stand_alone(Some(size), now);
+            self.app.stand_alone(Some(size));
         }
         self.app.tick(now);
         for effect in self.app.take_effects() {

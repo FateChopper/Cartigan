@@ -11,7 +11,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.egl.EGLDisplay;
 import javax.microedition.khronos.opengles.GL10;
 
-/** One screen of Cartigan. It draws only when something changed or moves. */
+/** One screen of Cartigan, or both halves on a device with a single one. It draws only when something changed or moves. */
 @SuppressLint("ViewConstructor")
 final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** What the views need from the activity. */
@@ -20,6 +20,7 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         void settled(ScreenView from);
     }
 
+    static final int BOTH = 2;
     private static int views;
     final int screen;
     private final int view = ++views;
@@ -38,7 +39,7 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
         setEGLConfigChooser(new Chooser(4));
         setRenderer(this);
         setRenderMode(RENDERMODE_WHEN_DIRTY);
-        setContentDescription(screen == 0 ? "Cartigan, selected game" : "Cartigan, collection");
+        setContentDescription(screen == BOTH ? "Cartigan" : screen == 0 ? "Cartigan, selected game" : "Cartigan, collection");
         setFocusable(false);
     }
 

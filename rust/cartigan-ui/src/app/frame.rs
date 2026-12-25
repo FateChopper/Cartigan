@@ -285,6 +285,10 @@ impl App {
         self.errand = false;
         self.wake(now);
         if self.view == View::Playing && self.begun {
+            if self.is_alone() && !self.power.device.home {
+                // The way back leads past another Home screen, so the game may well still run.
+                return self.pause(now);
+            }
             self.sound(Sound::Eject);
             self.haptic(0.6);
             self.put_away(now);

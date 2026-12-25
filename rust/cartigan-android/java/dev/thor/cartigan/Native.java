@@ -16,7 +16,8 @@ final class Native {
     static native void start(String root, String secrets, int boot, long day, int minute, double now);
 
     /**
-     * These three belong to the drawing thread of one screen: 0 is upper, 1 is lower. `view` counts up
+     * These three belong to the drawing thread of one view: 0 is the upper half of Cartigan, 1 the
+     * lower one, and 2 has both, on a device with one screen. `view` counts up
      * with every new one, so an old one that still draws does no harm.
      */
     static native String surfaceCreated(int screen, int view);

@@ -147,7 +147,7 @@ pub struct App {
     /// How far a finger went sideways since it last chose a game.
     swipe: f32,
     /// The time of the last call that had one.
-    clock: f64,
+    pub(crate) clock: f64,
     /// The RetroAchievements account. Not part of the choices, so no backup has it.
     pub account: Option<Account>,
     /// The player's own key for SteamGridDB. Not part of the choices either.

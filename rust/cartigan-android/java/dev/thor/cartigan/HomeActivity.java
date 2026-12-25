@@ -9,6 +9,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -28,12 +29,13 @@ import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.format.DateFormat;
 import android.view.Display;
+import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -180,31 +182,46 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Display own = getWindowManager().getDefaultDisplay();
         Display other = yielded ? null : Displays.other(this);
         int mine = Displays.isLower(own) != swapped ? 1 : 0;
-        ScreenView first = new ScreenView(this, mine, this);
-        if (other != null && openSecond(other, 1 - mine)) {
-            setContentView(first);
-            views = new ScreenView[] {first, (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")};
-        } else if (yielded) {
-            setContentView(first);
-            views = new ScreenView[] {first};
+        boolean two = other != null && openSecond(other, 1 - mine), alone = !two && !yielded;
+        if (alone) {
+            ScreenView both = new ScreenView(this, ScreenView.BOTH, this);
+            setContentView(clear(both));
+            views = new ScreenView[] {both};
         } else {
-            LinearLayout both = new LinearLayout(this);
-            both.setBackgroundColor(Color.BLACK);
-            ScreenView upper = mine == 0 ? first : new ScreenView(this, 0, this);
-            ScreenView lower = mine == 1 ? first : new ScreenView(this, 1, this);
-            both.addView(upper, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 3));
-            both.addView(lower, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 2));
-            setContentView(both);
-            views = new ScreenView[] {upper, lower};
+            ScreenView first = new ScreenView(this, mine, this);
+            setContentView(first);
+            views = two ? new ScreenView[] {first, (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")}
+                    : new ScreenView[] {first};
         }
+        hold(alone && !Displays.hasButtons());
         immersive(getWindow());
         Displays.pace(getWindow(), own);
         lights();
     }
 
+    /** A phone can be held any way that its player allows. Everything else stays as wide as it is. */
+    private void hold(boolean anyWay) {
+        int wanted = anyWay ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        if (getRequestedOrientation() != wanted) setRequestedOrientation(wanted);
+    }
+
+    /** Keeps a view away from the camera of a phone. */
+    private View clear(View view) {
+        FrameLayout room = new FrameLayout(this);
+        room.setBackgroundColor(Color.BLACK);
+        room.addView(view);
+        room.setOnApplyWindowInsetsListener((same, insets) -> {
+            DisplayCutout cutout = insets.getDisplayCutout();
+            if (cutout == null) room.setPadding(0, 0, 0, 0);
+            else room.setPadding(cutout.getSafeInsetLeft(), cutout.getSafeInsetTop(), cutout.getSafeInsetRight(), cutout.getSafeInsetBottom());
+            return insets;
+        });
+        return room;
+    }
+
     /** The view with the lower half of Cartigan. */
     private ScreenView lower() {
-        for (ScreenView view : views) if (view.screen == 1) return view;
+        for (ScreenView view : views) if (view.screen != 0) return view;
         return null;
     }
 
@@ -275,7 +292,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        homePressed = Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME);
+        // The icon among the apps is another way to come back while a game waits.
+        homePressed = Intent.ACTION_MAIN.equals(intent.getAction())
+                && (intent.hasCategory(Intent.CATEGORY_HOME) || intent.hasCategory(Intent.CATEGORY_LAUNCHER));
     }
 
     @Override protected void onResume() {
@@ -612,7 +631,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         main.post(() -> {
             if (swapped != Native.swapped() && !isDestroyed()) {
                 swapped = !swapped;
-                arrange();
+                // Both halves in one view change places by themselves.
+                if (views.length != 1 || views[0].screen != ScreenView.BOTH) arrange();
             }
         });
     }
@@ -649,7 +669,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             settled();
             return;
         }
-        if (effect.getBoolean("both")) {
+        // On the only screen Cartigan has no second window that could be in the way.
+        if (effect.getBoolean("both") && second != null) {
             yielded = true;
             ScreenView[] all = views;
             closeSecond();

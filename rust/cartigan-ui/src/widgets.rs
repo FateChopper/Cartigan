@@ -70,6 +70,7 @@ impl App {
             let (left, top, wide, high) = PLACE;
             [(x + left * c) / w, (y + top * c) / h, wide * c / w, high * c / h]
         });
+        let place = place.map(|place| self.in_window(place));
         if place != self.widgets.told {
             self.widgets.told = place;
             self.effects.push(Effect::Widgets(place));
