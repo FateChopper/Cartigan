@@ -12,6 +12,34 @@ use crate::theme::ThemeName;
 use crate::typing::Letters;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Quality {
+    /// Four times the pixels and a great many rays, whatever the chip makes of it.
+    Best,
+    /// The screen's own pixels and estimated light, for 120 frames a second.
+    #[default]
+    Smooth,
+}
+
+impl Quality {
+    pub const ALL: [Self; 2] = [Self::Best, Self::Smooth];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Best => "Best, without a limit",
+            Self::Smooth => "Smooth, for 120 Hz",
+        }
+    }
+
+    /// How many pixels are drawn for each one on the screen, across and down.
+    pub fn fineness(self) -> u32 {
+        match self {
+            Self::Best => 2,
+            Self::Smooth => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Ritual {
     /// The game turns to the player and slides into the slot.
     #[default]
@@ -36,16 +64,16 @@ pub enum Motion {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Face {
     /// The systems on the left and their games on the right.
-    #[default]
     Together,
     /// Large folders in two rows that go on to the side.
+    #[default]
     Tiles,
     /// One large folder, with its games below.
     Carousel,
 }
 
 impl Face {
-    pub const ALL: [Self; 3] = [Self::Together, Self::Tiles, Self::Carousel];
+    pub const ALL: [Self; 3] = [Self::Tiles, Self::Together, Self::Carousel];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -122,7 +150,7 @@ impl Sort {
 pub const VOLUMES: u8 = 3;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
-const LOOK: u8 = 2;
+const LOOK: u8 = 3;
 pub const MUSIC_VOLUMES: [u8; 7] = [0, 15, 35, 50, 65, 80, 100];
 
 /// A game that was started and not taken out yet. Saved, so it survives Android closing Cartigan.
@@ -154,6 +182,11 @@ fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
+    /// How much the pictures may ask of the graphics chip.
+    #[serde(deserialize_with = "lenient")]
+    pub quality: Quality,
+    /// Games that were never opened are wrapped, and those played a lot show it.
+    pub wear: bool,
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
     #[serde(deserialize_with = "lenient")]
@@ -244,8 +277,12 @@ pub struct Prefs {
     pub music_queue: Vec<usize>,
     /// Emulator package by system.
     pub players: BTreeMap<String, String>,
+    /// The same for single games, by their id.
+    pub game_players: BTreeMap<String, String>,
     /// The tour of both screens was shown.
     pub guided: bool,
+    /// The first scan looked for missing art by itself.
+    pub searched: bool,
     /// The game in the console.
     pub session: Option<Session>,
 }
@@ -264,6 +301,8 @@ fn look<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Look, D::Error> {
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            quality: Quality::default(),
+            wear: true,
             theme: ThemeName::default(),
             wallpaper: Wallpaper::default(),
             look_version: LOOK,
@@ -311,7 +350,9 @@ impl Default for Prefs {
             music_stars: BTreeSet::new(),
             music_queue: Vec::new(),
             players: BTreeMap::new(),
+            game_players: BTreeMap::new(),
             guided: false,
+            searched: false,
             session: None,
         }
     }
@@ -325,6 +366,11 @@ impl Prefs {
         let saved: serde_json::Value = serde_json::from_str(text).ok()?;
         if saved.get("lookVersion").is_none() {
             prefs.wallpaper = Wallpaper::default();
+            prefs.look_version = 0;
+        }
+        // The HOME menu is the page that stayed. It takes over once, and the others can come back.
+        if prefs.look_version < LOOK {
+            prefs.face = Face::default();
             prefs.look_version = LOOK;
         }
         prefs.columns = prefs.columns.clamp(3, 6);

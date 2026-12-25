@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::app::{App, Button, CLOSING, Dock, Filter, OPENING, Tab, View};
+use crate::app::{App, Button, Dock, Filter, Tab, View};
 use crate::art::Image;
 use crate::geometry::{Mat4, Rect};
 use crate::hub::{self, CURSOR, bubble};
@@ -13,8 +13,9 @@ use crate::prefs::{Arrange, Face};
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
+use crate::stage;
 use crate::theme::{Color, Theme, ThemeName};
-use crate::tween::{ease_in_out, ease_out, mix, phase};
+use crate::tween::mix;
 
 /// R370 drew the case of a game this large.
 const CASE: f32 = 54.6406;
@@ -34,6 +35,22 @@ fn by_theme<'a>(t: &Theme, skins: [&'a Skin; 3]) -> &'a Skin {
 
 pub fn ground(t: &Theme) -> &'static Skin {
     by_theme(t, [&data::GROUND_LIGHT, &data::GROUND_DARK, &data::GROUND_BLACK])
+}
+
+/// What the folders and games stand on: a plain matte surface with some light from above and a
+/// breath of the chosen folder's color. The wallpaper stays on the upper screen.
+pub fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+    let (w, h) = p.size;
+    let shade = app.shade(now);
+    let whole = Rect::new(0.0, 0.0, w, h);
+    let (top, low) = match t.name {
+        ThemeName::Light => {
+            (Color::hex(0xfbfdfe), Color::hex(0xf0f6f8).mix(shade.mix(Color::WHITE, 0.45), 0.3))
+        }
+        ThemeName::Dark => (Color::hex(0x17273f), Color::hex(0x0c1830).mix(shade, 0.12)),
+        ThemeName::Amoled => (Color::BLACK, Color::BLACK.mix(shade, 0.1)),
+    };
+    p.gradient(whole, 0.0, top, low);
 }
 
 /// The sign on a folder, and how large it is compared to the others.
@@ -156,12 +173,11 @@ pub fn page(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             Face::Carousel => carousel(app, p, t, c, now),
             _ => tiles(app, p, t, c, now),
         }
-        // What was in the folder goes back into it.
-        if app.flight(now).is_some() {
-            content(app, p, t, c, now);
-        }
     }
-    p.foreground();
+    // What lies on top of the games is there already.
+    if p.split == usize::MAX {
+        p.foreground();
+    }
     header(app, p, t, c, now);
     footer(app, p, t, c, now);
 }
@@ -211,44 +227,53 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let chosen = app.filter;
     let focused = app.dock.is_none();
     let lift = if focused { app.lift.at(now) } else { 0.24 };
-    // They come back while a folder closes, and the one that closes follows by itself.
-    let closing = match app.flight(now) {
-        Some((t, false)) => t * CLOSING as f32 * 1000.0,
-        _ => f32::MAX,
-    };
-    let alpha = phase(closing, 130.0, 318.0);
-    let flying = closing < CLOSING as f32 * 1000.0;
     let clip = layout::tray(app);
     let before = p.clip(Rect { y: clip.y - 4.0 * c, h: clip.h + 6.0 * c, ..clip });
-    for index in page.range(app.filters.len(), scroll) {
-        let (cell, file, s) = folder_place(app, &page, index, scroll);
-        let on = index == chosen;
-        let push = app.push(Action::Folder(index), now);
-        tile(p, t, c, cell.inset(4.5 * c).scaled(1.0 - 0.05 * push), alpha);
-        if !(on && flying) {
-            let out = if on { 0.8 * lift } else { 0.0 };
-            let fold = Fold { chosen: on, out, alpha, scale: 1.0 - 0.05 * push, ..REST };
-            folder(app, p, s, index, file, fold);
-        }
-        let name = app.filter_label(index);
-        let line = Rect::new(cell.x + 9.0 * c, cell.y + 0.79 * cell.h, cell.w - 18.0 * c, 16.0 * c);
-        p.text_fit(12.6 * c, line, Align::Center, t.ink.alpha(alpha), &name);
+    let light = t.name == ThemeName::Light;
+    // Only what is chosen lies on a plate. It glides from one folder to the next.
+    let (from, to) = (page.rect(app.glide_from, scroll), page.rect(chosen, scroll));
+    let g = app.glide.at(now);
+    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h).inset(4.0 * c);
+    let shown = if focused { 1.0 } else { 0.0 };
+    if shown > 0.0 {
+        let round = 24.0 * c;
+        let shade = app.shade(now);
+        p.soft(plate.offset(0.0, 3.0 * c), round, 15.0 * c, shade.alpha(0.42));
+        let top = if light { Color::WHITE } else { t.panel.mix(shade, 0.12) };
+        p.gradient(plate, round, top, top.mix(shade, if light { 0.1 } else { 0.22 }));
+        p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, CURSOR);
     }
-    if focused && !flying {
-        let (from, to) = (page.rect(app.glide_from, scroll), page.rect(chosen, scroll));
-        let g = app.glide.at(now);
-        let frame = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
-        p.stroke(frame.inset(2.0 * c), 23.0 * c, 3.6 * c, CURSOR);
+    p.quad_clip = clip;
+    for index in page.range(app.filters.len(), scroll) {
+        let cell = page.rect(index, scroll);
+        let on = index == chosen;
+        let near = if on { lift * shown } else { 0.0 };
+        let push = app.push(Action::Folder(index), now);
+        let (x, y) = (cell.center().0, cell.y + (0.46 - 0.02 * near) * cell.h);
+        let wide = 0.71 * cell.w * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
+        // It stands on the ground.
+        let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
+        let dark = if light { Color::hex(0x0b4a50).alpha(0.3) } else { Color::BLACK.alpha(0.5) };
+        p.soft(foot, foot.h / 2.0, 7.0 * c, dark);
+        stage::small_folder(app, p, index, (x, y), wide, near, now);
+        let name = app.filter_label(index);
+        let line = Rect::new(cell.x + 9.0 * c, cell.y + 0.8 * cell.h, cell.w - 18.0 * c, 16.0 * c);
+        let ink = if on { t.ink } else { t.ink.alpha(0.78) };
+        p.text_fit(12.6 * c, line, Align::Center, ink, &name);
+    }
+    p.foreground();
+    for index in page.range(app.filters.len(), scroll) {
+        let cell = page.rect(index, scroll);
+        let count = app.closed[index].count.to_string();
+        let px = 10.6 * c;
+        let wide = (p.fonts.width(px.round(), &count) + 9.0 * c).max(18.0 * c);
+        let right = cell.x + 0.86 * cell.w;
+        let badge = Rect::new(right - wide, cell.y + 0.13 * cell.h, wide, 18.0 * c);
+        p.soft(badge.offset(0.0, 1.2 * c), 9.0 * c, 2.0 * c, Color::BLACK.alpha(0.24));
+        p.fill(badge, 9.0 * c, t.panel);
+        p.text_fit(px, badge, Align::Center, t.ink, &count);
     }
     p.unclip(before);
-}
-
-/// The white tile under a folder.
-fn tile(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
-    let round = 20.0 * c;
-    p.soft(rect.offset(0.0, 2.2 * c), round, 5.0 * c, Color::hex(0x0b4a50).alpha(0.18 * alpha));
-    let low = t.panel.mix(t.edge, 0.12);
-    p.gradient(rect, round, t.panel.alpha(alpha), low.alpha(alpha));
 }
 
 /// One large folder with its neighbors, and its games right below.
@@ -257,12 +282,7 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let scroll = app.rail.at(now);
     let chosen = app.filter;
     let focused = app.dock.is_none();
-    let closing = match app.flight(now) {
-        Some((t, false)) => t * CLOSING as f32 * 1000.0,
-        _ => f32::MAX,
-    };
-    let alpha = phase(closing, 130.0, 318.0);
-    let flying = closing < CLOSING as f32 * 1000.0;
+    let alpha = 1.0;
     let middle = page.area.center().0;
     let glow = Rect::new(middle - 80.0 * c, page.area.y - 8.0 * c, 160.0 * c, 150.0 * c);
     let light = if t.name == ThemeName::Light { 0.7 } else { 0.08 };
@@ -278,9 +298,6 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let (_, file, s) = folder_place(app, &page, index, scroll);
         let far = (index as f32 - scroll).abs();
         let near = 1.0 - far.min(1.0);
-        if index == chosen && flying {
-            continue;
-        }
         let push = app.push(Action::Folder(index), now);
         let fold = Fold {
             chosen: index == chosen,
@@ -295,7 +312,7 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let name = app.filter_label(chosen);
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
     p.text_fit(20.0 * c, line, Align::Center, t.ink.alpha(alpha), &name);
-    if focused && !flying {
+    if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);
         let under = Rect::new(line.center().0 - long / 2.0, line.y + 28.0 * c, long, 3.4 * c);
         p.fill(under, 1.7 * c, CURSOR.alpha(alpha));
@@ -331,118 +348,22 @@ fn taste(app: &mut App, p: &mut Painter, place: usize, at: (f32, f32), side: f32
     }
 }
 
-/// Everything that a folder does while it opens or closes, by R370's clock.
-struct Flight {
-    /// Milliseconds since it began to open. Runs back to 0 while it closes.
-    ms: f32,
-    /// Where the folder is, and its unit.
-    file: (f32, f32),
-    unit: f32,
-}
-
-fn flight(app: &App, now: f64) -> Option<Flight> {
-    let (t, opening) = app.flight(now)?;
-    let ms = if opening { t * OPENING as f32 } else { (1.0 - t) * CLOSING as f32 } * 1000.0;
-    let page = layout::home(app);
-    let (_, file, unit) = folder_place(app, &page, app.filter, app.rail.target());
-    Some(Flight { ms, file, unit })
-}
-
-/// The folder itself on its way: it rises, opens and tucks its cover behind the games.
-fn flying_folder(app: &mut App, p: &mut Painter, c: f32, flight: &Flight) {
-    let t = flight.ms / 390.0;
-    let (raised, tucked) = (phase(t, 0.0, 0.32), phase(t, 0.32, 0.47));
-    let fold = Fold {
-        chosen: true,
-        out: 1.0 + 1.2 * phase(flight.ms, 8.0, 130.0),
-        games: 1.0 - phase(flight.ms, 130.0, 204.0),
-        alpha: 1.0 - tucked,
-        scale: mix(mix(1.0, 1.075, raised), 0.9, tucked),
-        down: mix(-6.2 * raised, 6.7, tucked),
-        flap: ease_out(flight.ms / 160.0),
-    };
-    let area = layout::grid(app).area;
-    let plane = app.folder_color(app.filter);
-    let grow = ease_in_out((flight.ms - 37.0) / 97.0);
-    let glow = 0.5 * phase(flight.ms, 0.0, 37.0) * (1.0 - phase(flight.ms, 110.0, 168.0));
-    let s = flight.unit;
-    let small = Rect::new(flight.file.0, flight.file.1, 64.4 * s, 56.1 * s);
-    let between = |a: f32, b: f32| mix(a, b, grow);
-    let sheet = Rect::new(
-        between(small.x, area.x),
-        between(small.y, area.y + 6.0 * c),
-        between(small.w, area.w),
-        between(small.h, area.h - 10.0 * c),
-    );
-    p.gradient(sheet, 12.0 * c, plane.mix(Color::WHITE, 0.3).alpha(glow), plane.alpha(glow));
-    folder(app, p, s, app.filter, flight.file, fold);
-}
-
-/// The other folders fade while one opens.
-fn leaving(app: &mut App, p: &mut Painter, t: &Theme, c: f32, ms: f32) {
-    let page = layout::home(app);
-    let away = ease_in_out(ms / 122.0);
-    if away >= 1.0 {
-        return;
-    }
-    let scale = mix(1.0, 0.955, away);
-    let (cx, cy) = page.area.center();
-    let scroll = app.rail.target();
-    for index in page.range(app.filters.len(), scroll) {
-        let (cell, (x, y), s) = folder_place(app, &page, index, scroll);
-        let alpha = 1.0 - away;
-        if app.prefs.face == Face::Tiles {
-            tile(p, t, c, cell.inset(4.5 * c), alpha);
-        }
-        if index == app.filter {
-            continue;
-        }
-        let file = (cx + (x - cx) * scale, cy + (y - cy) * scale);
-        folder(app, p, s, index, file, Fold { alpha, scale, ..REST });
-    }
-}
-
-/// Where a case is on its way out of the folder, as shift, scale, turn and opacity.
-fn journey(ms: f32, lead: bool, from: (f32, f32), size: (f32, f32), c: f32) -> [f32; 5] {
-    let (dx, dy) = from;
-    let distance = (dx / size.0).hypot(dy / size.1);
-    let stagger = if lead { 0.0 } else { (13.0 + distance * 36.0).min(40.0) };
-    let t = ((ms - 76.0 - stagger) / 248.0).clamp(0.0, 1.0);
-    if t >= 1.0 {
-        return [0.0, 0.0, 1.0, 0.0, 1.0];
-    }
-    let tilt = (-dx / size.0 * 24.0).clamp(-10.0, 10.0);
-    let arc = (56.0 * c * 0.36).min((distance + 0.15) * size.1 * 0.12);
-    let left = 1.0 - ease_out(t / 0.82);
-    let settle = phase(t, 0.5, 0.82) * (1.0 - phase(t, 0.82, 1.0));
-    let scale = mix(1.0, 0.32, left) + if lead { 0.03 * settle } else { 0.0 };
-    [
-        dx * left,
-        dy * left - 4.0 * arc * left * (1.0 - left),
-        scale,
-        tilt * left,
-        phase(t, 0.0, 0.095),
-    ]
+/// The place of a folder on the first page, from where it opens.
+pub fn folder_rect(app: &App, index: usize) -> Rect {
+    let (page, scroll) = (layout::home(app), app.rail.target());
+    let (cell, (x, y), s) = folder_place(app, &page, index, scroll);
+    if app.prefs.face == Face::Carousel { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
 }
 
 /// The games in an open folder.
 pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::grid(app);
-    let closing = app.flight(now).is_some_and(|(_, opening)| !opening);
     let scroll = app.scroll.at(now);
-    let flight = flight(app, now);
     // Beside the systems the games are there before the buttons get to them.
     let focus = if app.railed() { app.focus(now) } else { 1.0 };
-    let ms = flight.as_ref().map_or(f32::MAX, |flight| flight.ms);
     let grid = app.arrange() == Arrange::Grid;
-    if let Some(flight) = &flight {
-        if !closing {
-            leaving(app, p, t, c, flight.ms);
-        }
-        flying_folder(app, p, c, flight);
-    }
     if !grid {
-        let shown = phase(ms, 150.0, 330.0) * app.arrival(0.0, now).1;
+        let shown = app.arrival(0.0, now).1;
         if shown > 0.0 {
             sheets::arranged(app, p, t, c, now, shown);
         }
@@ -454,15 +375,14 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let selected = app.selected;
     let lift = app.lift.at(now);
     let focused = app.dock.is_none();
-    let settled = phase(ms, 211.0, 305.0);
     // A case fills most of its slot.
     let s = page.cell.0.min(page.cell.1) * 0.8 / CASE;
     let (from, to) = (page.rect(app.glide_from, scroll), page.rect(selected, scroll));
     let g = app.glide.at(now);
     let chosen = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
     let count = app.shown_count();
-    if count > 0 && settled > 0.0 {
-        let alpha = if focused { settled } else { 0.35 * settled };
+    if count > 0 {
+        let alpha = if focused { 1.0 } else { 0.35 };
         let (shift, shown) = app.arrival((selected / page.columns) as f32 - scroll, now);
         // As round as what is in it, and as high as it is wide.
         let side = chosen.w.min(chosen.h) - 1.0 * c;
@@ -470,7 +390,6 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let frame = Rect::new(x - side / 2.0 - 1.5 * c, y - side / 2.0, side + 3.0 * c, side);
         cursor(p, t, c, frame.offset(0.0, shift * 30.0 * c), alpha * focus * shown);
     }
-    let middle = flight.as_ref().map(|f| (f.file.0 + 32.2 * c, f.file.1 + 19.0 * c));
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
     let mut hearts = Vec::new();
     let range = page.range(count, scroll);
@@ -481,24 +400,19 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let game = app.shown[index];
         let on = index == selected;
         let (cx, cy) = (cell.center().0 - 0.8 * s, cell.center().1 - 1.6 * s);
-        let [dx, dy, mut scale, turn, alpha] = match middle {
-            Some((x, y)) => journey(ms, on, (x - cx, y - cy), (page.area.w, page.area.h), c),
-            None => [0.0, 0.0, 1.0, 0.0, 1.0],
-        };
-        let (shift, shown) = app.arrival((index / page.columns) as f32 - scroll, now);
-        let (dy, alpha) = (dy + shift * 30.0 * c, alpha * shown);
+        let (shift, alpha) = app.arrival((index / page.columns) as f32 - scroll, now);
+        let dy = shift * 30.0 * c;
         let lift = if on { lift * focus } else { 0.0 };
         let raise = 1.6 * lift;
-        scale *= (1.0 + 0.04 * lift) * (1.0 - 0.08 * app.push(Action::Game(index), now));
+        let scale = (1.0 + 0.04 * lift) * (1.0 - 0.08 * app.push(Action::Game(index), now));
         let rock = if on && focused && !app.prefs.reduced_motion && app.prefs.waves {
             let wave = (now * std::f64::consts::TAU / 4.8).sin() as f32;
             Mat4::rotate_y(0.10 * wave * lift) * Mat4::rotate_x(0.05 * wave * lift)
         } else {
             Mat4::IDENTITY
         };
-        let at = Mat4::translate(cx + dx, cy + dy - raise * s, 0.0)
+        let at = Mat4::translate(cx, cy + dy - raise * s, 0.0)
             * Mat4::scale(s * scale)
-            * Mat4::rotate_z(turn.to_radians())
             * rock
             * LEAN
             * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
@@ -507,7 +421,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let key = format!("small:{id}");
         case(p, camera, at, alpha, &key, cover.as_ref());
         if app.is_favorite(&id) {
-            hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, settled.min(alpha)));
+            hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, alpha));
         }
     }
     p.foreground();
@@ -660,12 +574,13 @@ fn case(
         edge: 5.0,
         color: Color::hex(0xf1f5f8),
         gloss: 0.6,
-        fine: false,
+        ..Soft::PLAIN
     };
     p.puff(&mut object, &at, (CASE, CASE), soft);
     let inset = 3.0;
     let side = CASE - 2.0 * inset;
     if let Some(paint) = p.art_paint(key, art, 1.0, 12.0) {
+        object.gloss = 0.6;
         let at = at * Mat4::translate(inset, inset, 0.2);
         p.plane(&mut object, &at, (side, side), false, paint, Color::WHITE);
     }
@@ -676,23 +591,12 @@ fn case(
 pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::apps(app);
     let scroll = app.app_scroll.at(now);
-    let flight = flight(app, now);
     let focus = if app.railed() { app.focus(now) } else { 1.0 };
-    let ms = flight.as_ref().map_or(f32::MAX, |flight| flight.ms);
-    let opening = app.flight(now).is_none_or(|(_, opens)| opens);
-    if let Some(flight) = &flight {
-        if opening {
-            leaving(app, p, t, c, flight.ms);
-        }
-        flying_folder(app, p, c, flight);
-    }
     let clip = layout::tray(app);
     p.quad_clip = clip;
     let before = p.clip(clip);
     let shown = app.apps_shown();
-    let settled = phase(ms, 211.0, 305.0);
     let focused = app.dock.is_none();
-    let middle = flight.as_ref().map(|f| (f.file.0 + 32.2 * c, f.file.1 + 19.0 * c));
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
     let unit = (page.cell.1 - 21.0 * c).min(62.0 * c) / 62.0;
     let mut names = Vec::new();
@@ -706,23 +610,18 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let push = app.push(Action::App(index), now);
         let (cx, cy) = (cell.center().0, cell.y + 0.42 * cell.h);
         if on && focused {
-            cursor(p, t, c, cell.inset(2.4 * c), settled * focus * new * lift.max(0.4));
+            cursor(p, t, c, cell.inset(2.4 * c), focus * new * lift.max(0.4));
         }
-        let [dx, dy, scale, turn, alpha] = match middle {
-            Some((x, y)) => journey(ms, on, (x - cx, y - cy), (page.area.w, page.area.h), c),
-            None => [0.0, 0.0, 1.0, 0.0, 1.0],
-        };
-        let at = Mat4::translate(cx + dx, cy + dy - 2.0 * lift * c, 0.0)
-            * Mat4::scale(unit * scale * (1.0 - 0.08 * push))
-            * Mat4::rotate_z(turn.to_radians())
+        let at = Mat4::translate(cx, cy - 2.0 * lift * c, 0.0)
+            * Mat4::scale(unit * (1.0 - 0.08 * push))
             * LEAN
             * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
         let icon = app.app_icon(entry);
         let key = format!("app:{}", app.apps[entry].package);
-        case(p, camera, at, alpha * new, &key, icon.as_ref());
+        case(p, camera, at, new, &key, icon.as_ref());
         let line =
             Rect::new(cell.x + 3.0 * c, cell.y + cell.h - 18.5 * c, cell.w - 6.0 * c, 14.0 * c);
-        names.push((line, t.ink.alpha(settled * new), app.apps[entry].label.clone()));
+        names.push((line, t.ink.alpha(new), app.apps[entry].label.clone()));
     }
     p.foreground();
     for (line, ink, name) in names {

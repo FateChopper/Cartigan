@@ -458,6 +458,24 @@ impl App {
         self.start_search(now);
     }
 
+    /// The player had a library before this start, so nothing goes online by itself any more.
+    pub fn settled(&mut self) {
+        self.prefs.searched = true;
+    }
+
+    /// Looks for missing art after the very first scan, without being asked. Later it only does so
+    /// when the player wants it.
+    pub fn search_first(&mut self, now: f64) -> bool {
+        let idle = self.prefs.session.is_none() && !self.scraper.running;
+        if self.prefs.searched || self.games.is_empty() || !idle {
+            return false;
+        }
+        self.prefs.searched = true;
+        self.save();
+        self.start_search(now);
+        self.scraper.running
+    }
+
     fn start_search(&mut self, now: f64) {
         self.drop_picker();
         let old = std::mem::take(&mut self.scraper);

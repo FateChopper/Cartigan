@@ -11,7 +11,7 @@ use cartigan_ui::finds::Reading;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
-use cartigan_ui::prefs::Prefs;
+use cartigan_ui::prefs::{Prefs, Quality};
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use wasm_bindgen::prelude::*;
@@ -62,7 +62,12 @@ impl Preview {
     ) -> Result<Self, JsValue> {
         let fonts = Fonts::new(None);
         let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
-        let mut app = App::new(Prefs::parse(prefs).unwrap_or_default(), fonts);
+        let mut own = Prefs::parse(prefs).unwrap_or_default();
+        if !prefs.contains("\"quality\"") {
+            // Browsers often draw this without any help from a graphics chip.
+            own.quality = Quality::Smooth;
+        }
+        let mut app = App::new(own, fonts);
         app.art_root = "art/".into();
         let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
         Ok(Self { app, sides, log, player: Player::default(), sounds, later })
@@ -278,7 +283,7 @@ impl Preview {
                 }
                 _ => self.stand_in(source, request.max),
             };
-            self.app.art.put(request.key, image);
+            self.app.art.put(&request, image);
             self.app.touch_state();
         }
         let mut drawn = 0;

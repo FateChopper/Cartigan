@@ -1,5 +1,6 @@
 //! What each system's games and folder look like.
 
+use crate::paint::Matter;
 use crate::skin::{Shape, Skin};
 use crate::skin_data as data;
 use crate::theme::Color;
@@ -134,20 +135,44 @@ pub fn strip(system: &str) -> [Color; 4] {
     [wash, Color::WHITE, hsl(hue, 0.68, 0.34), Color::hex(0x293644)]
 }
 
-/// Colors that the player can give a game's shell.
-pub const FINISHES: [(&str, Option<u32>); 8] = [
-    ("Original", None),
-    ("Berry", Some(0xe58ab4)),
-    ("Teal", Some(0x6fd0cf)),
-    ("Grape", Some(0xb29be8)),
-    ("Tangerine", Some(0xffb07f)),
-    ("Kiwi", Some(0xb7dd80)),
-    ("Sky", Some(0x8fc2f7)),
-    ("Gold", Some(0xf0ce72)),
+/// Where the color of a shell comes from.
+#[derive(Debug, Clone, Copy)]
+pub enum Dye {
+    /// The one that the system's games have.
+    Own,
+    Mixed(u32),
+    /// One of the colors that stand out on its cover.
+    Cover(usize),
+}
+
+/// Shells that the player can give a game. Saved by number, so new ones go to the end.
+pub const FINISHES: [(&str, Dye, Matter); 15] = [
+    ("Original", Dye::Own, Matter::Plastic),
+    ("Berry", Dye::Mixed(0xe58ab4), Matter::Plastic),
+    ("Teal", Dye::Mixed(0x6fd0cf), Matter::Plastic),
+    ("Grape", Dye::Mixed(0xb29be8), Matter::Plastic),
+    ("Tangerine", Dye::Mixed(0xffb07f), Matter::Plastic),
+    ("Kiwi", Dye::Mixed(0xb7dd80), Matter::Plastic),
+    ("Sky", Dye::Mixed(0x8fc2f7), Matter::Plastic),
+    ("Gold", Dye::Mixed(0xf0ce72), Matter::Plastic),
+    ("From the cover", Dye::Cover(0), Matter::Plastic),
+    ("From the cover, second", Dye::Cover(1), Matter::Plastic),
+    ("From the cover, third", Dye::Cover(2), Matter::Plastic),
+    ("Clear", Dye::Mixed(0xe6f4fb), Matter::Clear),
+    ("Clear, from the cover", Dye::Cover(0), Matter::Clear),
+    ("Clear grape", Dye::Mixed(0x9a6ff0), Matter::Clear),
+    ("Glitter, from the cover", Dye::Cover(0), Matter::Glitter),
 ];
 
-pub fn finish(index: usize) -> Option<Color> {
-    FINISHES.get(index).and_then(|(_, color)| *color).map(Color::hex)
+/// The color and the matter of a shell, for a game with these colors on its cover.
+pub fn finish(index: usize, own: Color, inks: Option<[Color; 3]>) -> (Color, Matter) {
+    let (_, dye, matter) = FINISHES[index.min(FINISHES.len() - 1)];
+    let color = match dye {
+        Dye::Own => own,
+        Dye::Mixed(color) => Color::hex(color),
+        Dye::Cover(which) => inks.map_or(own, |inks| inks[which]),
+    };
+    (color, matter)
 }
 
 /// Systems whose games use both screens. Cartigan leaves the lower screen to them.

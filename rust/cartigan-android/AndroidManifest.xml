@@ -12,6 +12,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Its page for other launchers has no filter, so Android has to be told that it is meant. -->
+        <package android:name="dev.nxnative.android.peanuts" />
+        <package android:name="dev.nxnative.android" />
+        <package android:name="dev.nxnative.android.play" />
+        <package android:name="dev.nxnative.android.peanuts.plus" />
     </queries>
     <application
         android:allowBackup="false"

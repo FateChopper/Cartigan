@@ -28,6 +28,9 @@ The look comes from R370. `cartigan-ui/src/{home,stage,skin}.rs` draw its parts.
 16. `Notices.java`: any way for the text of a notification to reach a file or a log.
 17. `finds.rs` and `Web.java`: any order of stopping, leaving, rescanning and launching that loses a cover, gives it to the wrong game, or asks a server while a game runs.
 
-**Known gaps:** Peanuts can't be launched yet and semgrep has not run.
+18. `pair_prepared` in `app.rs` and `Launcher.peanuts`: any name that pairs two different Switch games, and any version of Peanuts Native that answers differently.
+19. `systems::cores`: names of cores that RetroArch for Android doesn't offer.
+
+**Known gaps:** Peanuts Native was never tried with the real app and semgrep has not run.
 
 Commands for every gate are in `rust/README.md`.

@@ -8,7 +8,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | --- | --- | --- |
 | Full library | Built | Reads the picked folders into one library and keeps the old one if a scan fails or finds nothing |
 | Native recovery | Part | Redraws after losing its graphics context, and the inserted game survives Cartigan being killed. Choices and notes can be saved to a file and brought back. No recovery screen yet |
-| Welcome tour | Built | Two-step setup, then a tour of six pages on both screens. It can be opened again from the settings |
+| Welcome tour | Built | Two-step setup that looks for missing covers by itself, then a tour of six pages on both screens. It can be opened again from the settings |
 | Every menu | Built | Every menu works with buttons and touch, checked with random input |
 | One logo | Part | New icon. No startup mark |
 | One type system | Built | Nunito everywhere, like R370, other scripts from Android's fonts |
@@ -17,10 +17,10 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy and R370's waves, all moving, drawn at the screen's own size in three themes |
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
-| Cocoon-inspired bottom-screen redesign | Built | Three designs to swap between: all in one, HOME menu and carousel. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons, tested in all three |
+| Cocoon-inspired bottom-screen redesign | Built | A HOME menu of 3D folders that stand on a plain floor, with their games looking out. Two other designs can be picked instead. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons |
 | Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
 | Smart folders | Built | All games, favorites, recent, media, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
-| Folder motion | Built | Folders open into their games and close again, on both screens at once. Moving between folders lets the games glide past each other |
+| Folder motion | Built | Folders, pages and menus grow out of what was pressed and shrink back into it. Neighbors slide past while the title and buttons stand still. Two pages never show through each other |
 | Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has nine places and the actions for the page |
 | Browser | Open | Opens your own browser from the bar |
 | Theme changes | Part | Light, dark and black. No imports |
@@ -41,11 +41,11 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Sleep and lighting | Open | |
 | File discovery | Built | Matches R370 on 42,000 of 42,000 generated cases |
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
-| Default players | Built | Automatic choice or your own per system |
-| Peanuts Native | Part | Finds its files. Launching is not wired up |
+| Default players | Built | Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list |
+| Peanuts Native | Built | Its prepared games are among the Switch games, and it can be chosen instead of Eden in Settings, Apps, or for one game. Written after its own instructions for launchers. Never tried with the real app |
 | Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB and Wikidata, all without an account. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
 | Accuracy and speed | Open | |
-| Services and privacy | Built | Goes online only when you start a search for covers, or for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
+| Services and privacy | Built | Goes online for covers once after the very first scan, later only when you start a search, and for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
 | Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |

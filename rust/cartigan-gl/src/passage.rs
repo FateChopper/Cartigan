@@ -1,6 +1,7 @@
 //! Pictures of the old and the new page, for the passage from one to the other.
 
 use cartigan_ui::passage::{Passage, Pose};
+use cartigan_ui::theme::Color;
 use glow::HasContext;
 
 pub const VERTEX: &str = r"#version 300 es
@@ -22,6 +23,11 @@ in vec2 v_old;
 in vec2 v_new;
 uniform vec4 u_old;
 uniform vec4 u_new;
+uniform vec4 u_rect;   // middle and half size of the sheet, in pixels from the top left
+uniform vec4 u_sheet;  // corner radius, shadow, which page is on top (1 the new one), unit
+uniform vec4 u_tint;
+uniform vec4 u_dim;
+uniform vec4 u_view;   // size in pixels, and the heights of the bands
 uniform sampler2D u_from;
 uniform sampler2D u_to;
 out vec4 color;
@@ -29,9 +35,29 @@ vec4 look(sampler2D page, vec2 at, float weight) {
     vec2 edge = step(vec2(0.0), at) * step(at, vec2(1.0));
     return texture(page, at) * (edge.x * edge.y * weight);
 }
+vec4 over(vec4 top, vec4 below) { return top + below * (1.0 - top.a); }
 void main() {
-    // Added up, so what both pages have in common stays as it is.
-    color = look(u_from, v_old, u_old.w) + look(u_to, v_new, u_new.w);
+    vec2 at = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
+    if (at.y < u_view.z || at.y > u_view.y - u_view.w) {
+        color = texture(u_to, gl_FragCoord.xy / u_view.xy);
+        return;
+    }
+    vec4 a = look(u_from, v_old, u_old.w), b = look(u_to, v_new, u_new.w);
+    if (u_sheet.w == 0.0) {
+        // Added up, so what both pages have in common stays as it is.
+        color = a + b;
+        return;
+    }
+    vec4 top = u_sheet.z > 0.5 ? b : a, below = u_sheet.z > 0.5 ? a : b;
+    vec2 far = abs(at - u_rect.xy) - u_rect.zw + u_sheet.x;
+    float away = length(max(far, 0.0)) + min(max(far.x, far.y), 0.0) - u_sheet.x;
+    // The shadow falls a little downward.
+    vec2 low = abs(at - u_rect.xy - vec2(0.0, 5.0 * u_sheet.w)) - u_rect.zw + u_sheet.x;
+    float fall = length(max(low, 0.0)) + min(max(low.x, low.y), 0.0) - u_sheet.x;
+    float shade = 0.34 * u_sheet.y * exp(-max(fall, 0.0) / (11.0 * u_sheet.w));
+    below = over(u_dim, below);
+    below = over(vec4(0.03, 0.08, 0.16, 1.0) * shade, below);
+    color = mix(over(top, u_tint), below, clamp(away + 0.5, 0.0, 1.0));
 }";
 
 /// Where pages are drawn before they go on the screen.
@@ -148,6 +174,24 @@ fn numbers(pose: Pose) -> [f32; 4] {
     [pose.scale, pose.shift[0], -pose.shift[1], pose.weight]
 }
 
-pub fn poses(passage: &Passage) -> [[f32; 4]; 2] {
-    [numbers(passage.old), numbers(passage.new)]
+/// Every number that the shader needs, by the names in [`NAMES`]. `size` is the screen in pixels
+/// and `y` its lower edge.
+pub fn values(passage: &Passage, size: (f32, f32)) -> [[f32; 4]; 7] {
+    let clear = |color: Color| {
+        let [r, g, b, a] = color.0;
+        [r * a, g * a, b * a, a]
+    };
+    let [top, low] = passage.hold;
+    let view = [size.0, size.1, top, low];
+    let (old, new) = (numbers(passage.old), numbers(passage.new));
+    let Some(sheet) = passage.sheet else {
+        return [old, new, [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], view];
+    };
+    let (x, y) = sheet.rect.center();
+    let rect = [x, y, sheet.rect.w / 2.0, sheet.rect.h / 2.0];
+    let unit = size.1 / 364.0;
+    let shape = [sheet.round, sheet.shadow, f32::from(u8::from(sheet.rising)), unit];
+    [old, new, rect, shape, clear(sheet.tint), clear(sheet.dim), view]
 }
+
+pub const NAMES: [&str; 7] = ["u_old", "u_new", "u_rect", "u_sheet", "u_tint", "u_dim", "u_view"];

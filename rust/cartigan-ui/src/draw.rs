@@ -13,8 +13,9 @@ use crate::guide;
 use crate::home;
 use crate::layout::{self, base, unit};
 use crate::music::TRACKS;
-use crate::paint::{Align, Painter};
-use crate::prefs::Ritual;
+use crate::paint::{Align, Painter, Studio};
+use crate::passage::MENU_DIM;
+use crate::prefs::{Quality, Ritual};
 use crate::profile;
 use crate::rooms;
 use crate::scene::{Scene, Wallpaper};
@@ -34,6 +35,7 @@ impl App {
     pub fn draw(&mut self, screen: Screen, painter: &mut Painter, now: f64) {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
+        painter.best = self.prefs.quality == Quality::Best;
         match screen {
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
@@ -66,6 +68,9 @@ impl App {
         // Where they stand still, they stand like this.
         let time = if self.prefs.waves && !self.prefs.reduced_motion { now } else { 3.2 };
         let (theme, lower) = (self.prefs.theme, screen == Screen::Lower);
+        let all = self.theme().waves;
+        let mood = self.mood(now);
+        painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
         if self.prefs.wallpaper == Wallpaper::Waves {
             // Slow enough to forget.
             painter.waves = Some(Waves::at(theme, lower, 0.45 * time));
@@ -77,12 +82,11 @@ impl App {
     }
 }
 
-/// The wallpaper of the lower screen, pale enough to put things right on it.
-fn quiet_wallpaper(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+/// The pages of the folders, with the same light as the upper screen.
+fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     app.wallpaper(p, Screen::Lower, now);
-    let (w, h) = p.size;
-    let veil = if t.name == ThemeName::Light { 0.52 } else { 0.38 };
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back.alpha(veil));
+    (p.waves, p.scene) = (None, None);
+    home::floor(app, p, t, now);
 }
 
 /// How smoothly the screen really runs.
@@ -238,13 +242,11 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let (left, top) = stage::corner(p, u);
     let (size, strength) = scene.ground;
     if size > 0.01 {
-        let (gw, gh) = (296.7 * u * size, 33.4 * u * size);
-        let (cx, cy) = ((left + 350.55) * u, (top + 281.9) * u);
-        let skin: &Skin = home::ground(&t);
-        let [dx, dy, sw, sh] = skin.at;
-        let by = size * u;
-        let rect = Rect::new(cx - gw / 2.0 + dx * by, cy - gh / 2.0 + dy * by, sw * by, sh * by);
-        p.skin_in(skin, rect, Color::WHITE.alpha(strength));
+        // Characters and records have no blocks, so their shadow is a plain one.
+        let shadow = if matches!(app.piece, Piece::Folder(_) | Piece::Game(_)) { 0.0 } else { 0.5 };
+        let color = if t.name == ThemeName::Light { Color::WHITE } else { t.waves.crest };
+        let middle = (left + 350.55, top + 281.9);
+        p.floor(stage::camera(p, u), middle, 148.0 * size, strength, shadow, color);
     }
     p.foreground();
     if let Some(t) = scene.insert {
@@ -381,7 +383,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
                 | Panel::Picker
         ) {
             // The page that opened it stays behind it.
-            quiet_wallpaper(app, p, &t, now);
+            floor(app, p, &t, now);
             home::page(app, p, &t, c, now);
         }
         p.foreground();
@@ -397,23 +399,18 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
             p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
             panel(app, p, &t, u, now);
         }
-        View::Tab(tab) => {
-            match tab {
-                Tab::Home | Tab::Collection | Tab::Apps => {
-                    quiet_wallpaper(app, p, &t, now);
-                    if app.needs_setup() {
-                        setup(app, p, &t, u);
-                    } else {
-                        home::page(app, p, &t, c, now);
-                    }
+        View::Tab(tab) => match tab {
+            Tab::Home | Tab::Collection | Tab::Apps => {
+                floor(app, p, &t, now);
+                if app.needs_setup() {
+                    setup(app, p, &t, u);
+                } else {
+                    home::page(app, p, &t, c, now);
                 }
-                Tab::Search => search(app, p, &t, u, c, now),
-                Tab::Settings => settings(app, p, &t, c, now),
             }
-            if let Some(menu) = menu {
-                menu_card(app, p, &t, c, menu, now);
-            }
-        }
+            Tab::Search => search(app, p, &t, u, c, now),
+            Tab::Settings => settings(app, p, &t, c, now),
+        },
         View::Inspect => {
             p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
             inspect(app, p, &t, u, c);
@@ -426,6 +423,9 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
             p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
             now_playing(app, p, &t, u, now);
         }
+    }
+    if let Some(menu) = menu {
+        menu_card(app, p, &t, c, menu, now);
     }
     if let View::Ritual { start } = app.view {
         if app.prefs.ritual != Ritual::Off && !app.prefs.reduced_motion {
@@ -544,8 +544,7 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let scroll = app.page_scroll.at(now);
     let list = app.rows();
     let before = p.clip(Rect::new(0.0, page.area.y - 3.0 * c, w, h));
-    let slide = app.sheet_shift(now) * 9.0 * c;
-    rows(app, p, t, c, &page, scroll, (slide, 0.0), (&list, app.row_selected), now);
+    rows(app, p, t, c, &page, scroll, (0.0, 0.0), (&list, app.row_selected), now);
     p.unclip(before);
     sheet_title(p, t, c, 11.0 * c, 23.0 * c, 180.0 * c, "Settings");
     let colors = [t.ink, t.panel, t.ink];
@@ -555,15 +554,23 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let bar = Rect::new(11.0 * c, 45.0 * c, w - 22.0 * c, 42.0 * c);
     p.fill(bar, 14.0 * c, t.edge.mix(t.panel, 0.65));
     p.fill(bar.inset(c), 13.0 * c, t.row);
+    // The mark glides to the open group.
+    let open = app.settings_tab as f32;
+    if app.group_mark.target().to_bits() != open.to_bits() {
+        let time = app.seconds(0.4);
+        app.group_mark.go(now, open, time);
+    }
+    let mark = app.group_mark.at(now);
+    let first = layout::group(app, 0);
+    let under = first.offset(first.w * mark, 0.0);
+    p.fill(under, 11.0 * c, t.ink);
     for (index, (name, _)) in SETTINGS.iter().enumerate() {
         let tab = layout::group(app, index);
-        let ink = if index == app.settings_tab {
-            p.fill(tab, 11.0 * c, t.ink);
-            t.panel
-        } else {
-            t.ink
-        };
-        p.text_fit(12.4 * c, tab, Center, ink, name);
+        // The mark turns the letters it covers, wherever it is.
+        p.text_fit(12.4 * c, tab, Center, t.ink, name);
+        let before = p.clip(under);
+        p.text_fit(12.4 * c, tab, Center, t.panel, name);
+        p.unclip(before);
     }
     let label = SETTINGS[app.settings_tab].1;
     let long = p.text(12.4 * c, 14.0 * c, 107.5 * c, Left, t.muted, label);
@@ -574,11 +581,8 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 /// A card with a short list, over the page that opened it.
 fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now: f64) {
     let (w, h) = p.size;
-    let away = app.sheet_shift(now);
-    let dim = Color::hex(0x141f3a).alpha(0.68 * (1.0 - away));
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, dim);
-    let lift = 34.0 * c * away;
-    let card = layout::card(app, menu).offset(0.0, lift);
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::hex(0x141f3a).alpha(MENU_DIM));
+    let card = layout::card(app, menu);
     p.soft(card.offset(0.0, 4.0 * c), 20.0 * c, 14.0 * c, Color::BLACK.alpha(0.3));
     p.fill(card.inset(-c), 21.0 * c, t.edge);
     p.fill(card, 20.0 * c, t.panel);
@@ -592,7 +596,7 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     // The rows can be cut by the card, but never its round corners.
     let inside = Rect::new(card.x, card.y + 67.0 * c, card.w, card.h - 73.0 * c);
     let before = p.clip(inside);
-    rows(app, p, t, c, &page, scroll, (0.0, lift), (&list, app.panel_row), now);
+    rows(app, p, t, c, &page, scroll, (0.0, 0.0), (&list, app.panel_row), now);
     p.unclip(before);
 }
 
@@ -921,6 +925,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
                 Tool::Shelves => &data::LINE_FOLDER,
                 Tool::Notes => &data::LINE_NOTE,
                 Tool::Cover => &data::LINE_IMAGE,
+                Tool::Runs => &data::LINE_STICK,
                 Tool::Manual => &data::LINE_MEDIA,
             }),
             &app.tool_label(*tool),

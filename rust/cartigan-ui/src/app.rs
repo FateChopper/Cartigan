@@ -11,6 +11,7 @@ use crate::audio::Sound;
 use crate::avatar::Stance;
 use crate::ayn::{Grip, Strip};
 use crate::finds::{Finds, Reading, Scraper};
+use crate::geometry::Rect;
 use crate::hub::BUBBLES;
 use crate::kinds::Kind;
 use crate::layout::{self, Action, Page};
@@ -19,8 +20,8 @@ use crate::mixer::{Fader, Mixer};
 use crate::music::{TRACKS, Tune};
 use crate::notices::Notices;
 use crate::paint::ART_CELL;
-use crate::passage::{Place, Way};
-use crate::prefs::{Arrange, Face, Motion, Prefs, Ritual, Session, Sort, VOLUMES};
+use crate::passage::{Page as PageKind, Place, Way};
+use crate::prefs::{Arrange, Face, Motion, Prefs, Quality, Ritual, Session, Sort, VOLUMES};
 use crate::profile::MAX_NICKNAME;
 use crate::rooms::{self, Draft, Music, SWATCHES, Spot};
 use crate::scene::Wallpaper;
@@ -80,6 +81,8 @@ pub enum Effect {
         uri: String,
         system: String,
         player: Option<String>,
+        /// What RetroArch should load.
+        core: Option<String>,
         both_screens: bool,
         /// The game should still be running, so bring it back instead of starting it over.
         resume: bool,
@@ -269,6 +272,67 @@ pub enum Menu {
     Trophies,
     /// About the chosen app.
     App,
+    /// Everything that can open a system's games, or one of them.
+    Runs,
+}
+
+/// An emulator and its core, each by itself.
+fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
+    let Some(choice) = choice else { return (None, None) };
+    let (package, core) = systems::split(&choice);
+    (Some(package.to_owned()), core.map(str::to_owned))
+}
+
+/// Whether a file is a game that Peanuts Native prepared for itself.
+fn is_prepared(game: &Game) -> bool {
+    let path = game.path.to_ascii_lowercase();
+    path.ends_with(".nup") || path.ends_with(".nutshell")
+}
+
+/// Puts the games of Peanuts Native among the Switch games. One that is there as a file of its own
+/// too shows up once. The first answer says where its prepared version is, by the id that stays,
+/// and the second which id each one that left had.
+fn pair_prepared(games: &mut Vec<Game>) -> (BTreeMap<String, String>, Vec<(String, String)>) {
+    let title = |game: &Game| titles::key(&titles::clean(&display_name(game)));
+    // How often each title is there, among the files and among the prepared games.
+    let mut counts: BTreeMap<(bool, String), usize> = BTreeMap::new();
+    let mut files = Vec::new();
+    for game in games.iter() {
+        let prepared = is_prepared(game);
+        if prepared || game.system == "Switch" {
+            *counts.entry((prepared, title(game))).or_default() += 1;
+        }
+        if !prepared && game.system == "Switch" {
+            files.push((titles::switch_id(&game.path), title(game), game.id.clone()));
+        }
+    }
+    let twin = |game: &Game| {
+        let (id, title) = (titles::switch_id(&game.path), title(game));
+        if id.is_some()
+            && let Some((.., file)) = files.iter().find(|(other, ..)| *other == id)
+        {
+            return Some(file.clone());
+        }
+        // Without a number on both sides, the title decides, if it can only mean one game.
+        let once = |prepared| counts.get(&(prepared, title.clone())) == Some(&1);
+        if title.is_empty() || !once(true) || !once(false) {
+            return None;
+        }
+        let (other, _, file) = files.iter().find(|(_, name, _)| *name == title)?;
+        (id.is_none() || other.is_none()).then(|| file.clone())
+    };
+    let (mut pairs, mut left) = (BTreeMap::new(), Vec::new());
+    games.retain_mut(|game| {
+        if !is_prepared(game) {
+            return true;
+        }
+        game.system = "Switch".into();
+        let Some(file) = twin(game) else { return true };
+        left.push((game.id.clone(), file.clone()));
+        pairs.insert(file, game.uri.clone());
+        false
+    });
+    (pairs, left)
 }
 
 /// Groups of settings.
@@ -383,6 +447,8 @@ pub(crate) struct Folder {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
+    Quality,
+    Wear,
     Theme,
     Wallpaper,
     Waves,
@@ -414,6 +480,8 @@ pub enum Row {
     Backup,
     Restore,
     Player(String),
+    /// One of the choices for it. Nothing means that Cartigan picks.
+    Runs(Option<String>),
     FolderName,
     FolderStudio,
     FolderMusic,
@@ -454,6 +522,7 @@ pub enum Tool {
     Shelves,
     Notes,
     Cover,
+    Runs,
     Manual,
 }
 
@@ -555,8 +624,6 @@ pub(crate) const RITUAL_FULL: f32 = 1.1;
 pub(crate) const RITUAL_INSERT: f32 = 0.4;
 const RITUAL_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::PowerOn)];
 /// Seconds for a folder to open and to close.
-pub(crate) const OPENING: f64 = 0.39;
-pub(crate) const CLOSING: f64 = 0.335;
 /// How long A must be held to eject a paused game.
 const HOLD: f64 = 0.65;
 /// How long the game takes to come out of the slot.
@@ -654,8 +721,6 @@ pub struct App {
     pub(crate) other_slot: bool,
     /// Which way the newest piece came from.
     pub(crate) forward: bool,
-    /// When a folder began to open, or to close.
-    pub(crate) flight: Option<(f64, bool)>,
     /// The scroll position of the folders while one of them is open.
     /// Where the list of the folders is.
     pub(crate) rail: Tween,
@@ -691,10 +756,25 @@ pub struct App {
     pub(crate) pitch: Tween,
     pub(crate) last_input: f64,
     pub(crate) toast: Option<(String, f64)>,
+    /// When the light last changed, and its color.
+    pub(crate) mood: (f64, Color),
+    /// What Peanuts Native prepared for a Switch game, by the game's id.
+    prepared: BTreeMap<String, String>,
+    /// What the open list of emulators is about: a system, or one game of it.
+    pub(crate) runs: (String, Option<String>),
     sizes: [(f32, f32); 2],
     /// What each screen showed last, and how it gets from there to the next page.
     pub(crate) places: [Option<Place>; 2],
     pub(crate) passages: [Option<(f64, Way)>; 2],
+    /// What was pressed last, and what each open page came from.
+    pub(crate) source: Rect,
+    pub(crate) origins: Vec<(PageKind, Rect)>,
+    /// The place of the last card, and what it came from.
+    pub(crate) last_card: (Rect, Rect),
+    /// Where the mark on the groups of settings is.
+    pub(crate) group_mark: Tween,
+    /// When a folder was opened last.
+    opened: f64,
     /// The page that the chosen row is on, and where the frame around it is.
     pub(crate) pointer: (Option<Place>, Tween),
     pub(crate) shade: [Tween; 3],
@@ -740,6 +820,11 @@ pub struct App {
     pub(crate) active_until: [f64; 2],
     revision: u64,
 }
+
+/// The largest a cover gets: enough for a cartridge that fills a 4K screen.
+const LARGE: (u32, u32) = (1408, 2048);
+/// The same while the screen's own pixels are drawn. It takes a quarter of the memory.
+const LARGE_SMOOTH: (u32, u32) = (704, 1024);
 
 impl App {
     pub fn new(prefs: Prefs, fonts: Fonts) -> Self {
@@ -802,7 +887,6 @@ impl App {
             belt: Tween::still(0.0),
             other_slot: false,
             forward: true,
-            flight: None,
             rail: Tween::still(0.0),
             mark: Tween::still(0.0),
             focus: Tween::still(0.0),
@@ -829,9 +913,17 @@ impl App {
             pitch: Tween::still(0.0),
             last_input: 0.0,
             toast: None,
+            mood: (0.0, Color::WHITE),
+            prepared: BTreeMap::new(),
+            runs: Default::default(),
             sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
             places: [None; 2],
             passages: [None; 2],
+            source: Rect::default(),
+            origins: Vec::new(),
+            last_card: Default::default(),
+            group_mark: Tween::still(0.0),
+            opened: f64::MIN,
             pointer: (None, Tween::still(0.0)),
             shade: Color::hex(FOLDERS[0].1).0[..3]
                 .try_into()
@@ -1080,7 +1172,16 @@ impl App {
 
     pub fn resize(&mut self, screen: Screen, width: f32, height: f32) {
         if self.sizes[screen as usize] != (width, height) && width > 0.0 && height > 0.0 {
-            self.sizes[screen as usize] = (width, height);
+            let old = std::mem::replace(&mut self.sizes[screen as usize], (width, height));
+            if screen == Screen::Lower {
+                // Another picture quality has other pixels for the same places.
+                let (x, y) = (width / old.0, height / old.1);
+                let scale = |r: &mut Rect| *r = Rect::new(r.x * x, r.y * y, r.w * x, r.h * y);
+                self.origins.iter_mut().for_each(|(_, place)| scale(place));
+                scale(&mut self.source);
+                scale(&mut self.last_card.0);
+                scale(&mut self.last_card.1);
+            }
             self.follow_selection(0.0, true);
             self.follow_folder(0.0, true);
             self.revision += 1;
@@ -1090,6 +1191,11 @@ impl App {
     // Library -----------------------------------------------------------------------------------
 
     pub fn set_games(&mut self, mut games: Vec<Game>, now: f64) {
+        let (prepared, left) = pair_prepared(&mut games);
+        self.prepared = prepared;
+        for (from, to) in &left {
+            self.hand_on(from, to);
+        }
         let first = self.games.is_empty();
         let current = self.game().map(|game| game.id.clone());
         games.sort_by_cached_key(|game| {
@@ -1128,6 +1234,66 @@ impl App {
             }
         } else if first && matches!(self.view, View::Tab(Tab::Home | Tab::Collection)) {
             self.pause(now);
+        }
+    }
+
+    /// Everything that is written down about one entry goes to another one of the same game.
+    fn hand_on(&mut self, from: &str, to: &str) {
+        fn give<T>(map: &mut BTreeMap<String, T>, from: &str, to: &str) {
+            if let Some(value) = map.remove(from) {
+                map.entry(to.to_owned()).or_insert(value);
+            }
+        }
+        let prefs = &mut self.prefs;
+        let before = prefs.clone();
+        if let Some(seconds) = prefs.play_seconds.remove(from) {
+            *prefs.play_seconds.entry(to.to_owned()).or_default() += seconds;
+            // It ran in Peanuts Native, where its saves are.
+            let own = prefs.players.get(systems::PEANUTS).cloned();
+            let own = own.filter(|choice| systems::is_peanuts(choice));
+            let own = own.unwrap_or_else(|| systems::PEANUTS_APP.into());
+            prefs.game_players.entry(to.to_owned()).or_insert(own);
+        }
+        if let Some(count) = prefs.starts.remove(from) {
+            *prefs.starts.entry(to.to_owned()).or_default() += count;
+        }
+        for games in prefs.diary.values_mut() {
+            if let Some(seconds) = games.remove(from) {
+                *games.entry(to.to_owned()).or_default() += seconds;
+            }
+        }
+        for games in std::iter::once(&mut prefs.favorites).chain(prefs.shelves.values_mut()) {
+            if games.remove(from) {
+                games.insert(to.to_owned());
+            }
+        }
+        if let Some(at) = prefs.recent.iter().position(|id| id == from) {
+            prefs.recent[at] = to.to_owned();
+            let mut seen = BTreeSet::new();
+            prefs.recent.retain(|id| seen.insert(id.clone()));
+        }
+        if let Some(note) = prefs.notes.remove(from) {
+            let kept = prefs.notes.entry(to.to_owned()).or_default();
+            if !kept.is_empty() {
+                kept.push('\n');
+            }
+            kept.push_str(&note);
+        }
+        give(&mut prefs.finishes, from, to);
+        give(&mut prefs.pages, from, to);
+        give(&mut prefs.game_players, from, to);
+        for id in prefs.folder_covers.values_mut().filter(|id| *id == from) {
+            to.clone_into(id);
+        }
+        if let Some(session) = prefs.session.as_mut().filter(|session| session.id == from) {
+            to.clone_into(&mut session.id);
+        }
+        if *prefs != before {
+            self.save();
+        }
+        if self.finds.contains_key(from) {
+            give(&mut self.finds, from, to);
+            self.effects.push(Effect::SaveFinds);
         }
     }
 
@@ -1460,9 +1626,11 @@ impl App {
     pub(crate) fn open_folder(&mut self, now: f64) {
         self.inside = true;
         self.dock = None;
+        if !self.railed() {
+            self.opened = now;
+        }
         self.view = self.page();
         self.follow_folder(now, true);
-        self.fly(true, now);
         self.show(now);
         self.sound(Sound::CaseOpen);
     }
@@ -1477,28 +1645,8 @@ impl App {
             self.apply_filter(None, now);
         }
         self.follow_folder(now, true);
-        self.fly(false, now);
         self.show(now);
         self.sound(Sound::CaseClose);
-    }
-
-    fn fly(&mut self, opening: bool, now: f64) {
-        if !self.prefs.reduced_motion {
-            self.flight = Some((now, opening));
-            self.animate(now, OPENING + 0.02);
-        }
-    }
-
-    /// How far a folder has opened or closed, and which of the two. Next to the systems nothing has
-    /// to fly.
-    pub(crate) fn flight(&self, now: f64) -> Option<(f32, bool)> {
-        if self.railed() { None } else { self.flying(now) }
-    }
-
-    fn flying(&self, now: f64) -> Option<(f32, bool)> {
-        let (start, opening) = self.flight?;
-        let t = ((now - start) / if opening { OPENING } else { CLOSING }) as f32;
-        (0.0..1.0).contains(&t).then_some((t, opening))
     }
 
     /// Lets a sheet come in.
@@ -1707,16 +1855,18 @@ impl App {
         self.ritual_sound = RITUAL_SOUNDS.iter().take_while(|(at, _)| *at < skipped).count();
         self.sound(Sound::Select);
         self.launch += 1;
-        let player = self.player(&game.system);
+        let player = self.player_of(&game);
         self.pending = Some(Pending {
             launch: self.launch,
-            id: game.id,
+            id: game.id.clone(),
             player: player.clone(),
             checked: false,
             until: now + PATIENCE,
             due: skipped >= RITUAL_FULL,
         });
-        let (launch, uri, system) = (self.launch, game.uri, game.system);
+        let uri = self.hand_over(&game, player.as_deref());
+        let (launch, system) = (self.launch, game.system);
+        let player = player.map(|choice| systems::split(&choice).0.to_owned());
         self.effects.push(Effect::Check { launch, uri, system, player });
         self.animate(now, f64::from(RITUAL_FULL - skipped) + 0.05);
     }
@@ -1786,11 +1936,14 @@ impl App {
         self.resuming = false;
         self.begun = false;
         self.show_playing(now);
+        let uri = self.hand_over(&game, pending.player.as_deref());
+        let (player, core) = apart(pending.player);
         self.effects.push(Effect::Launch {
             launch: pending.launch,
-            player: pending.player,
+            player,
+            core,
             both_screens: needs_both_screens(&game.system),
-            uri: game.uri,
+            uri,
             system: game.system,
             resume: false,
         });
@@ -1863,9 +2016,7 @@ impl App {
         self.rail = Tween::still(0.0);
         self.app_scroll = Tween::still(0.0);
         self.apply_filter(None, now);
-        if open {
-            self.fly(false, now);
-        }
+        if open {}
     }
 
     fn pause(&mut self, now: f64) {
@@ -1895,10 +2046,11 @@ impl App {
 
     fn resume(&mut self, now: f64) {
         let Some(game) = self.session_game().map(|index| self.games[index].clone()) else { return };
-        let player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
-        let player = player.or_else(|| self.player(&game.system));
-        // After a restart nothing runs any more, so the game starts from the beginning.
+        // After a restart nothing runs any more, so the game starts from the beginning, in the
+        // emulator that is chosen now.
         let running = !self.fresh();
+        let player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
+        let player = player.filter(|_| running).or_else(|| self.player_of(&game));
         if let Some(session) = &mut self.prefs.session {
             session.since = Some(now);
             session.boot = self.boot;
@@ -1909,11 +2061,14 @@ impl App {
         self.begun = false;
         self.show_playing(now);
         self.sound(Sound::Select);
+        let uri = self.hand_over(&game, player.as_deref());
+        let (player, core) = apart(player);
         self.effects.push(Effect::Launch {
             launch: self.launch,
             player,
+            core,
             both_screens: needs_both_screens(&game.system),
-            uri: game.uri,
+            uri,
             system: game.system,
             resume: running,
         });
@@ -1983,12 +2138,76 @@ impl App {
     }
 
     /// The emulator for a system: the player's choice if it is still installed, or the best match.
+    /// See [`systems::split`].
     pub fn player(&self, system: &str) -> Option<String> {
-        let chosen =
-            self.prefs.players.get(system).filter(|package| self.installed.contains(*package));
-        let automatic =
-            || systems::players(system, &self.installed, false).first().map(|p| (*p).to_owned());
-        chosen.cloned().or_else(automatic)
+        let chosen = self.prefs.players.get(system).filter(|choice| self.can_use(choice));
+        chosen.cloned().or_else(|| systems::choices(system, &self.installed).into_iter().next())
+    }
+
+    fn can_use(&self, choice: &str) -> bool {
+        self.installed.contains(systems::split(choice).0)
+    }
+
+    /// The emulator for one game.
+    pub fn player_of(&self, game: &Game) -> Option<String> {
+        let own = self.prefs.game_players.get(&game.id);
+        let native = own.map_or(is_prepared(game), |choice| systems::is_peanuts(choice));
+        let own = own.filter(|choice| self.can_use(choice));
+        if is_prepared(game) {
+            let own = own.filter(|choice| systems::is_peanuts(choice));
+            return own.cloned().or_else(|| self.usual_player(&game.system, true));
+        }
+        // Another version of Peanuts Native is still nearer than another emulator.
+        let near = || self.usual_player(&game.system, true).filter(|_| native);
+        own.cloned().or_else(near).or_else(|| self.player(&game.system))
+    }
+
+    /// The emulator of a system, for its own files or for what Peanuts Native prepared.
+    fn usual_player(&self, system: &str, prepared: bool) -> Option<String> {
+        if !prepared {
+            return self.player(system);
+        }
+        // Before 0.7.1 these games had a line of their own in the settings.
+        let mut chosen = [system, systems::PEANUTS]
+            .into_iter()
+            .filter_map(|system| self.prefs.players.get(system))
+            .filter(|choice| systems::is_peanuts(choice) && self.can_use(choice));
+        chosen.next().cloned().or_else(|| {
+            let all = systems::choices(system, &self.installed);
+            all.into_iter().find(|choice| systems::is_peanuts(choice))
+        })
+    }
+
+    /// Whether the open list of emulators is about a game that only Peanuts Native can open.
+    fn runs_prepared(&self) -> bool {
+        let id = self.runs.1.as_ref();
+        id.is_some_and(|id| self.games.iter().any(|game| game.id == *id && is_prepared(game)))
+    }
+
+    /// What to hand to the emulator. Peanuts Native gets the game that it prepared itself.
+    fn hand_over(&self, game: &Game, player: Option<&str>) -> String {
+        let nut = self.prepared.get(&game.id).filter(|_| player.is_some_and(systems::is_peanuts));
+        nut.unwrap_or(&game.uri).clone()
+    }
+
+    /// An emulator and its core as text.
+    pub(crate) fn player_label(&self, system: &str, choice: &str) -> String {
+        let (package, core) = systems::split(choice);
+        let name = match self.app_label(package) {
+            name if name != package => name,
+            _ if systems::is_peanuts(package) => systems::PEANUTS.into(),
+            name => name,
+        };
+        let Some(core) = core else { return name };
+        let known = systems::cores(system).iter().find(|(file, _)| *file == core);
+        let core = known.map_or(core, |(_, name)| name);
+        // Two installed versions of RetroArch would look the same.
+        let twin = match package {
+            "com.retroarch.aarch64" if self.installed.contains("com.retroarch") => " (64-bit)",
+            "com.retroarch.ra32" => " (32-bit)",
+            _ => "",
+        };
+        format!("RetroArch{twin}, {core}")
     }
 
     /// The platform couldn't start the game. A game that was in the console before stays there.
@@ -2151,6 +2370,7 @@ impl App {
             Tool::Shelves,
             Tool::Notes,
             Tool::Cover,
+            Tool::Runs,
         ];
         if self.game().is_some_and(|game| game.manual.is_some()) {
             tools.push(Tool::Manual);
@@ -2175,6 +2395,11 @@ impl App {
             Tool::Notes if self.note().is_empty() => "Write a note".into(),
             Tool::Notes => "Read your note".into(),
             Tool::Cover => "Change cover".into(),
+            Tool::Runs => {
+                let game = self.game();
+                game.and_then(|game| Some(self.player_label(&game.system, &self.player_of(game)?)))
+                    .unwrap_or_else(|| "No emulator".into())
+            }
             Tool::Manual => "Read manual".into(),
         }
     }
@@ -2226,7 +2451,31 @@ impl App {
             Tool::Shelves => self.open_panel(Panel::Shelves, now),
             Tool::Notes => self.open_notes(now),
             Tool::Cover => self.open_picker(now),
+            Tool::Runs => self.open_runs(None, now),
             Tool::Manual => self.open_manual(),
+        }
+    }
+
+    /// Lists the emulators and cores for a system, or for the chosen game.
+    fn open_runs(&mut self, system: Option<&str>, now: f64) {
+        self.runs = match (system, self.game()) {
+            (Some(system), _) => (system.to_owned(), None),
+            (None, Some(game)) => (game.system.clone(), Some(game.id.clone())),
+            _ => return self.sound(Sound::Edge),
+        };
+        self.open_menu(Menu::Runs, now);
+        let rows = self.menu_rows(Menu::Runs);
+        self.panel_row = rows.iter().position(|row| self.is_running_with(row)).unwrap_or(0);
+        self.follow_menu(now);
+    }
+
+    /// Whether a row of that list is the choice right now.
+    pub(crate) fn is_running_with(&self, row: &Row) -> bool {
+        let Row::Runs(choice) = row else { return false };
+        let (system, game) = &self.runs;
+        match game {
+            Some(game) => self.prefs.game_players.get(game) == choice.as_ref(),
+            None => self.prefs.players.get(system) == choice.as_ref(),
         }
     }
 
@@ -2669,7 +2918,9 @@ impl App {
                     Row::Theme,
                     Row::Wallpaper,
                     Row::Waves,
+                    Row::Quality,
                     Row::Motion,
+                    Row::Wear,
                     Row::Arrange,
                     Row::Columns,
                 ]
@@ -2721,6 +2972,14 @@ impl App {
                 let kind = self.kinds[self.apps_shown()[self.app_selected]].label();
                 (app.label.clone(), kind.to_owned())
             }),
+            Menu::Runs => {
+                let (system, game) = &self.runs;
+                let game = game.as_ref().and_then(|id| self.games.iter().position(|g| g.id == *id));
+                match game {
+                    Some(game) => (self.names[game].clone(), "Opens with".into()),
+                    None => (format!("{system} games"), "Open with".into()),
+                }
+            }
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
             Menu::Trophies => {
                 let text = match (&self.account, &self.trophies.state) {
@@ -2772,6 +3031,13 @@ impl App {
                 rows
             }
             Menu::Folders => (0..self.filters.len()).map(Row::Folder).collect(),
+            Menu::Runs => {
+                let mut all = systems::choices(&self.runs.0, &self.installed);
+                if self.runs_prepared() {
+                    all.retain(|choice| systems::is_peanuts(choice));
+                }
+                std::iter::once(None).chain(all.into_iter().map(Some)).map(Row::Runs).collect()
+            }
             Menu::Trophies if !self.signed_in() => vec![Row::SignIn, Row::Achievements],
             Menu::Trophies => {
                 let trophies = &self.trophies;
@@ -2829,7 +3095,9 @@ impl App {
     fn use_row(&mut self, row: &Row, button: Button, now: f64) {
         let choice = matches!(
             row,
-            Row::Theme
+            Row::Quality
+                | Row::Wear
+                | Row::Theme
                 | Row::Wallpaper
                 | Row::Waves
                 | Row::ShowRate
@@ -2852,8 +3120,10 @@ impl App {
                 | Row::Mixer
                 | Row::Letters
         );
-        if *row == Row::Mixer && button == Button::A {
-            return self.open_mixer(now);
+        match (row, button) {
+            (Row::Mixer, Button::A) => return self.open_mixer(now),
+            (Row::Player(system), Button::A) => return self.open_runs(Some(system), now),
+            _ => {}
         }
         if choice || button == Button::A {
             self.change_row(row, button != Button::Left, now);
@@ -2869,6 +3139,8 @@ impl App {
             names => names,
         };
         let (label, value): (&str, String) = match row {
+            Row::Quality => ("Picture quality", self.prefs.quality.label().into()),
+            Row::Wear => ("Wrap and wear on games", on(self.prefs.wear)),
             Row::Theme => ("Theme", self.prefs.theme.label().into()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
@@ -2999,12 +3271,33 @@ impl App {
             Row::Achievements => ("Open the website", "In your browser".into()),
             Row::Fact(label, value) => return ((*label).to_owned(), value.clone()),
             Row::Player(system) => {
-                let value = match (self.prefs.players.get(system), self.player(system)) {
-                    (_, None) => "No emulator found".into(),
-                    (Some(chosen), Some(player)) if *chosen == player => self.app_label(&player),
-                    (_, Some(player)) => format!("Automatic ({})", self.app_label(&player)),
+                let player = self.player(system);
+                let value = player.map(|player| self.player_label(system, &player));
+                let label =
+                    if system == "Switch" { "Switch games open in".into() } else { system.clone() };
+                return (label, value.unwrap_or_else(|| "No emulator found".into()));
+            }
+            Row::Runs(choice) => {
+                let (system, game) = &self.runs;
+                let label = match (choice, game) {
+                    (Some(choice), _) => self.player_label(system, choice),
+                    (None, Some(_)) => format!("Like all {system} games"),
+                    (None, None) => "Automatic".into(),
                 };
-                return (format!("{system} emulator"), value);
+                let on = self.is_running_with(row);
+                let value = match choice {
+                    _ if on => "Chosen".to_owned(),
+                    Some(_) => String::new(),
+                    None => {
+                        let usual = if game.is_some() {
+                            self.usual_player(system, self.runs_prepared())
+                        } else {
+                            systems::choices(system, &self.installed).into_iter().next()
+                        };
+                        usual.map_or_else(String::new, |usual| self.player_label(system, &usual))
+                    }
+                };
+                return (label, value);
             }
         };
         (label.to_owned(), value)
@@ -3022,6 +3315,11 @@ impl App {
         let key = self.folder_key();
         let prefs = &mut self.prefs;
         match row {
+            Row::Quality => {
+                prefs.quality = next_of(&Quality::ALL, prefs.quality, forward);
+                self.art.drop_large();
+            }
+            Row::Wear => prefs.wear = !prefs.wear,
             Row::Theme => {
                 let at = ThemeName::ALL.iter().position(|t| *t == prefs.theme).unwrap_or(0);
                 prefs.theme = ThemeName::ALL[(at + if forward { 1 } else { 2 }) % 3];
@@ -3155,6 +3453,26 @@ impl App {
                 });
             }
             Row::Fact(..) => return,
+            Row::Runs(choice) => {
+                let inserted = self.session_game();
+                let before = inserted.and_then(|index| self.player_of(&self.games[index]));
+                let (system, game) = self.runs.clone();
+                let prefs = &mut self.prefs;
+                let (map, key) = match game {
+                    Some(game) => (&mut prefs.game_players, game),
+                    None => (&mut prefs.players, system),
+                };
+                match choice {
+                    Some(choice) => map.insert(key, choice.clone()),
+                    None => map.remove(&key),
+                };
+                let after = inserted.and_then(|index| self.player_of(&self.games[index]));
+                if before != after && !self.fresh() {
+                    let text = "The game in the console changes over after you take it out.";
+                    self.say(text, now);
+                }
+                self.close_panel(now);
+            }
             Row::RomFolder => return self.effects.push(Effect::PickRomFolder),
             Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
@@ -3164,16 +3482,13 @@ impl App {
             Row::Scrape => return self.open_finds(now),
             Row::HomeApp => return self.effects.push(Effect::ChooseHomeApp),
             Row::Player(system) => {
-                // Automatic, then every installed emulator that can open this system.
-                let options = systems::players(system, &self.installed, true);
-                let at =
-                    prefs.players.get(system).and_then(|p| options.iter().position(|o| o == p));
-                let count = options.len() + 1;
-                let next = (at.map_or(0, |i| i + 1) + if forward { 1 } else { count - 1 }) % count;
-                match next.checked_sub(1) {
-                    Some(index) => prefs.players.insert(system.clone(), options[index].to_owned()),
-                    None => prefs.players.remove(system),
-                };
+                let options = systems::choices(system, &self.installed);
+                if options.is_empty() {
+                    return self.say("Install an emulator for these games first.", now);
+                }
+                let own = self.player(system);
+                let next = next_of(&options, own.unwrap_or_default(), forward);
+                self.prefs.players.insert(system.clone(), next);
             }
         }
         self.follow_selection(now, true);
@@ -3453,6 +3768,7 @@ impl App {
         if self.eject.is_some() {
             return;
         }
+        self.press_from(button);
         if button == Button::A {
             self.pressed = now;
             self.animate_screen(Screen::Lower, now, 0.22);
@@ -3814,8 +4130,7 @@ impl App {
     pub(crate) fn act(&mut self, action: Action, now: f64) {
         match action {
             // Nobody aims at a game while its folder still opens.
-            Action::Game(_) | Action::App(_)
-                if self.flying(now).is_some_and(|(_, opens)| opens) => {}
+            Action::Game(_) | Action::App(_) if now < self.opened + 0.3 => {}
             // Beside the systems a finger goes straight to the games.
             Action::Game(index) if !self.inside => {
                 self.open_folder(now);
@@ -3926,6 +4241,10 @@ impl App {
             return;
         }
         let unit = layout::unit(self.size(screen), screen);
+        if screen == Screen::Lower {
+            let side = 52.0 * layout::lower(self);
+            self.source = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
+        }
         match touch {
             Touch::Down => {
                 if self.wake(now) {
@@ -4219,12 +4538,31 @@ impl App {
 
     // Pictures ----------------------------------------------------------------------------------
 
+    /// The size of the pictures for the upper screen.
+    fn large(&self) -> (u32, u32) {
+        match self.prefs.quality {
+            Quality::Best => LARGE,
+            Quality::Smooth => LARGE_SMOOTH,
+        }
+    }
+
+    /// The light of the best quality doesn't work on this device.
+    pub fn best_failed(&mut self, now: f64) {
+        if self.prefs.quality == Quality::Best {
+            self.prefs.quality = Quality::Smooth;
+            self.art.drop_large();
+            self.save();
+            self.say("This device can't draw the best quality, so it is on Smooth again.", now);
+        }
+    }
+
     pub(crate) fn cover(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
+        let most = self.large();
         let own = self.cover_uri(index);
         let game = &self.games[index];
         let key = if large { format!("large:{}", game.id) } else { format!("small:{}", game.id) };
         self.art.get(&key, || {
-            let max = if large { (704, 1024) } else { ART_CELL };
+            let max = if large { most } else { ART_CELL };
             let printed = Source::Label {
                 title: self.names[index].clone(),
                 system: game.system.clone(),
@@ -4242,8 +4580,10 @@ impl App {
         let own = self.cover_uri(index);
         let game = &self.games[index];
         let on_disc = die(&game.system).is_disc();
+        let most = self.large();
         let scan = match (&game.media_image, &own) {
-            (Some(scan), _) => Some(scan.clone()),
+            // Cartridges have a label, and a photo of a whole cartridge doesn't belong on it.
+            (Some(scan), own) if on_disc || own.is_none() => Some(scan.clone()),
             // Printed for its round shape.
             (None, None) if on_disc => None,
             _ => return self.cover(index, large),
@@ -4251,8 +4591,8 @@ impl App {
         let key = format!("{}:label:{}", if large { "large" } else { "small" }, game.id);
         self.art.get(&key, || {
             let max = match (large, on_disc) {
-                (true, true) => (704, 704),
-                (true, false) => (704, 1024),
+                (true, true) => (most.0, most.0),
+                (true, false) => most,
                 (false, _) => ART_CELL,
             };
             let printed = Source::Label {
@@ -4273,11 +4613,12 @@ impl App {
     }
 
     pub(crate) fn package_icon(&mut self, package: &str) -> Option<Arc<Image>> {
-        let source = || (Source::App(package.to_owned()), None, (192, 192));
+        let source = || (Source::App(package.to_owned()), None, (384, 384));
         self.art.get(&format!("app:{package}"), source)
     }
 
     pub(crate) fn back_cover(&mut self, index: usize) -> Option<Arc<Image>> {
+        let most = self.large();
         let game = &self.games[index];
         self.art.get(&format!("large:back:{}", game.id), || {
             let printed = Source::Back {
@@ -4285,8 +4626,8 @@ impl App {
                 text: game.description.clone().unwrap_or_default(),
             };
             match &game.back_cover {
-                Some(uri) => (Source::Uri(uri.clone()), Some(printed), (704, 1024)),
-                None => (printed, None, (528, 704)),
+                Some(uri) => (Source::Uri(uri.clone()), Some(printed), most),
+                None => (printed, None, (1056, 1408)),
             }
         })
     }
@@ -4298,9 +4639,9 @@ impl App {
 }
 
 /// The choice after or before one, around the end.
-fn next_of<T: Copy + PartialEq>(options: &[T], own: T, forward: bool) -> T {
+fn next_of<T: Clone + PartialEq>(options: &[T], own: T, forward: bool) -> T {
     let at = options.iter().position(|option| *option == own).unwrap_or(0);
-    options[(at + if forward { 1 } else { options.len() - 1 }) % options.len()]
+    options[(at + if forward { 1 } else { options.len() - 1 }) % options.len()].clone()
 }
 
 /// Names a folder in the saved choices. Search results aren't a folder.

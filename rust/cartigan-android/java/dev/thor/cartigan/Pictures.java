@@ -59,7 +59,26 @@ final class Pictures {
     /** Call on the main thread, like the last {@link #kick}. A picture that is being read is finished. */
     void close() { threads.shutdown(); }
 
+    /** Only one picture for the upper screen at a time, because a large one takes 35 MB on its way. */
+    private final Object large = new Object();
+
     private void load(String row) {
+        if (height(row) > 600) {
+            synchronized (large) { read(row); }
+        } else {
+            read(row);
+        }
+    }
+
+    private static int height(String row) {
+        try {
+            return new JSONObject(row).getInt("height");
+        } catch (JSONException unreadable) {
+            return 0;
+        }
+    }
+
+    private void read(String row) {
         String key = "";
         try {
             JSONObject request = new JSONObject(row);
@@ -101,7 +120,7 @@ final class Pictures {
         try {
             picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),
                     (decoder, info, source) -> {
-                        Size size = fit(info.getSize().getWidth(), info.getSize().getHeight(), 704, 1024);
+                        Size size = fit(info.getSize().getWidth(), info.getSize().getHeight(), 1408, 2048);
                         decoder.setTargetSize(size.getWidth(), size.getHeight());
                         decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                     });
@@ -111,7 +130,7 @@ final class Pictures {
         java.io.File part = new java.io.File(file.getPath() + ".part");
         boolean written = false;
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
-            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, out);
+            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 96, out);
         } catch (IOException full) {
             // Below.
         }

@@ -1,12 +1,14 @@
 //! What the upper screen says about the choice on the lower one, and the tour of both screens.
 
+use cartigan_core::systems;
+
 use crate::app::{Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, Tab, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::hub::Own;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
-use crate::prefs::{Arrange, Face};
+use crate::prefs::{Arrange, Face, Quality};
 use crate::rooms::Spot;
 use crate::scene::Wallpaper;
 use crate::sheets::Desk;
@@ -97,13 +99,13 @@ const TOUR: [Step; 6] = [
         icon: &data::LINE_FOLDER,
         color: BLUE,
         title: "Every system has a folder",
-        text: "Pick one on the left and its games are there right away. Give it its own name, \
-               color, cover and music. Your files stay as they are.",
+        text: "Give it its own name, color, cover and music. Your files stay as they are. \
+               Cartigan looks for missing covers by itself after the first scan.",
         keys: &[
-            ("+", "Up and down for the systems"),
-            ("A", "Go to the games"),
+            ("+", "Move between the folders"),
+            ("A", "Open one"),
             ("Y", "Edit the folder"),
-            ("B", "Back to the systems"),
+            ("B", "Back to the folders"),
         ],
     },
     Step {
@@ -154,6 +156,7 @@ impl App {
     /// What there is to choose from in a row.
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
+            Row::Quality => Quality::ALL.iter().map(|quality| quality.label().into()).collect(),
             Row::Theme => ThemeName::ALL.iter().map(|theme| theme.label().into()).collect(),
             Row::Wallpaper => Wallpaper::ALL.iter().map(|paper| paper.label().into()).collect(),
             Row::Letters => Letters::ALL.iter().map(|letters| letters.label().into()).collect(),
@@ -168,6 +171,7 @@ impl App {
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
             Row::Dim => words(&["Dims to a clock", "Turns black", "Stays on"]),
             Row::Waves
+            | Row::Wear
             | Row::ShowRate
             | Row::MusicOn
             | Row::Haptics
@@ -179,6 +183,19 @@ impl App {
 
     fn about(&self, row: &Row) -> Card {
         let (icon, color, text): (&'static Skin, u32, &str) = match row {
+            Row::Quality => (
+                &data::LINE_IMAGE,
+                GREEN,
+                "Best draws four pixels for each one on the screen and follows light with many \
+                 rays. It is made for the fastest chips, today's and later ones. Smooth is for a \
+                 steady 120 Hz.",
+            ),
+            Row::Wear => (
+                &data::LINE_FOLDER,
+                ORANGE,
+                "Games you never opened are still wrapped, and the ones you play a lot get worn \
+                 edges.",
+            ),
             Row::Theme => (&data::LINE_PALETTE, PURPLE, "The colors of both screens."),
             Row::Wallpaper => (
                 &data::LINE_IMAGE,
@@ -291,7 +308,25 @@ impl App {
             Row::Player(_) => (
                 &data::LINE_STICK,
                 ORANGE,
-                "Which emulator opens these games. Left and right go through the installed ones.",
+                "What opens these games: an emulator, or RetroArch with one of its cores. Press A \
+                 for the list.",
+            ),
+            Row::Runs(choice) => (
+                &data::LINE_STICK,
+                ORANGE,
+                match choice.as_deref().map(systems::split) {
+                    Some((_, Some(_))) => {
+                        "RetroArch loads exactly this core. Download it in RetroArch first, under \
+                         Load Core."
+                    }
+                    Some((package, _)) if systems::is_peanuts(package) => {
+                        "Runs the games that Peanuts Native prepared, and others by the title ID in \
+                         their file."
+                    }
+                    Some(_) => "Opens the game in this emulator.",
+                    None if self.runs.1.is_some() => "Follows what you chose for the whole system.",
+                    None => "The first one on this list that is installed.",
+                },
             ),
             Row::FolderName => (&data::LINE_EDIT, ORANGE, "Only the name you see here changes."),
             Row::FolderStudio => {

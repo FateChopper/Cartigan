@@ -221,7 +221,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private void settled() {
         if (closed) return;
         long revision = Native.revision();
-        for (ScreenView view : views) view.follow(revision);
+        int fineness = Native.fineness();
+        for (ScreenView view : views) view.follow(revision, fineness);
         // Several threads get here. Taking work and queueing it is one step, so its order stays.
         synchronized (Native.class) {
             String effects = Native.effects();

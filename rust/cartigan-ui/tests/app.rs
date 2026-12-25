@@ -6,10 +6,10 @@ use cartigan_core::game::Game;
 use cartigan_ui::app::{Any, LibraryState, Menu, Panel, System, Tab, View};
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
-use cartigan_ui::finds::Answer;
+use cartigan_ui::finds::{Answer, Find};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
-use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Ritual, Session};
+use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Quality, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::trophies::{Account, Secret};
@@ -442,6 +442,7 @@ fn folders_open_in_place_and_home_goes_back_to_the_first_one() {
     let prefs = Prefs {
         recent: vec!["id-7".into(), "id-2".into()],
         favorites: ["id-1", "id-2", "id-9"].map(String::from).into(),
+        face: Face::Together,
         ..Prefs::default()
     };
     let mut app = home(prefs, 20);
@@ -481,7 +482,7 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..7 {
+    for _ in 0..9 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -518,7 +519,7 @@ fn a_still_screen_asks_for_no_frames() {
 fn touch_acts_on_release_and_not_after_a_drag() {
     let mut app = app(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 60);
     // The second game of the first row.
-    let (x, y) = (760.0, 240.0);
+    let (x, y) = (440.0, 240.0);
     app.touch(Screen::Lower, Touch::Down, x, y, 1.0);
     assert_eq!(app.game_name(), "Game 000");
     app.touch(Screen::Lower, Touch::Up, x, y, 1.1);
@@ -1011,7 +1012,7 @@ fn random_input_never_breaks_anything() {
             }
             app.tick(now);
             for request in std::iter::from_fn(|| app.art.next_request()).collect::<Vec<_>>() {
-                app.art.put(request.key, None);
+                app.art.put(&request, None);
             }
             for effect in app.take_effects() {
                 if let Effect::Check { launch, .. } | Effect::Launch { launch, .. } = effect {
@@ -1830,4 +1831,250 @@ fn one_game_gets_the_cover_that_the_player_picks() {
     press(&mut app, Button::Down, 91.0);
     press(&mut app, Button::A, 92.0);
     assert_eq!(app.finds["GBA/Harbor Lights"].cover, None);
+}
+
+/// What gets launched when A is pressed now, as player and core.
+fn opened_with(app: &mut App, now: f64) -> (String, Option<String>) {
+    app.prefs.ritual = Ritual::Off;
+    press(app, Button::A, now);
+    let launch = number(app);
+    app.checked(launch, None, now);
+    let started = app.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::Launch { player, core, .. } => Some((player.expect("an emulator"), core)),
+        _ => None,
+    });
+    started.expect("a launch")
+}
+
+#[test]
+fn a_game_opens_in_the_core_chosen_for_its_system_or_for_itself() {
+    const RETROARCH: &str = "com.retroarch.aarch64";
+    let with = |prefs: Prefs| opened_with(&mut app(prefs, 1), 1.0);
+    let owned = |core: &str| (RETROARCH.to_owned(), Some(core.to_owned()));
+    // The first one on the list, by its name in RetroArch.
+    assert_eq!(with(Prefs::default()), owned("snes9x"));
+    let choice = |core: &str| format!("{RETROARCH}#{core}");
+    let mut prefs = Prefs::default();
+    prefs.players.insert("SNES".into(), choice("bsnes"));
+    assert_eq!(with(prefs.clone()), owned("bsnes"));
+    prefs.game_players.insert("id-0".into(), choice("mesen-s"));
+    assert_eq!(with(prefs.clone()), owned("mesen-s"));
+    // One that was removed from the device gives way.
+    prefs.game_players.insert("id-0".into(), "com.example.gone".into());
+    assert_eq!(with(prefs), owned("bsnes"));
+}
+
+#[test]
+fn the_list_of_cores_opens_from_a_game_and_from_the_settings() {
+    let mut app = app(Prefs::default(), 1);
+    press(&mut app, Button::Y, 1.0);
+    for step in 0..12 {
+        if app.panel() == Panel::Menu(Menu::Runs) {
+            break;
+        }
+        assert_eq!(app.view(), View::Inspect);
+        // From tool to tool, until the one that names the emulator.
+        for _ in 0..step {
+            press(&mut app, Button::Right, 1.1);
+        }
+        press(&mut app, Button::A, 1.2);
+        if app.panel() != Panel::Menu(Menu::Runs) {
+            app.home(1.3);
+            press(&mut app, Button::A, 1.4);
+            press(&mut app, Button::Y, 1.5);
+        }
+    }
+    assert_eq!(app.panel(), Panel::Menu(Menu::Runs));
+    // Like all games of the system, and then every core.
+    press(&mut app, Button::Down, 2.0);
+    press(&mut app, Button::Down, 2.1);
+    press(&mut app, Button::A, 2.2);
+    assert_eq!(app.prefs.game_players["id-0"], "com.retroarch.aarch64#snes9x2010");
+    assert_eq!(app.panel(), Panel::Closed);
+    assert!(app.prefs.players.is_empty(), "only this game changes");
+}
+
+fn switch(id: &str, path: &str) -> Game {
+    let title = path.rsplit('/').next().unwrap_or(path).rsplit_once('.').map_or(path, |p| p.0);
+    Game {
+        id: id.into(),
+        title: title.into(),
+        system: if path.ends_with("nup") { "Peanuts Native" } else { "Switch" }.into(),
+        uri: format!("uri:{path}"),
+        path: path.into(),
+        ..Game::default()
+    }
+}
+
+#[test]
+fn switch_games_open_in_eden_or_in_peanuts_native() {
+    const EDEN: &str = "dev.eden.eden_emulator";
+    const PEANUTS: &str = "dev.nxnative.android.peanuts";
+    let apps = [EDEN, PEANUTS].map(|package| AppEntry {
+        package: package.into(),
+        label: package.into(),
+        category: -1,
+        ..AppEntry::default()
+    });
+    let open = |player: Option<&str>, down: usize| {
+        let mut prefs = Prefs { ritual: Ritual::Off, face: Face::Together, ..Prefs::default() };
+        prefs.players.extend(player.map(|player| ("Switch".to_owned(), player.to_owned())));
+        let mut app = App::new(prefs, Fonts::new(None));
+        app.set_apps(apps.clone().into(), 0.0);
+        app.set_games(
+            vec![
+                switch("a", "switch/Amber Road.nsp"),
+                switch("b", "peanuts/Amber Road [0100F43008C44000].nup"),
+                switch("c", "peanuts/Blue Harbor.nup"),
+            ],
+            0.0,
+        );
+        assert_eq!(app.shown_count(), 2, "the same game is there once");
+        press(&mut app, Button::A, 1.0);
+        for _ in 0..down {
+            press(&mut app, Button::Right, 1.5);
+        }
+        press(&mut app, Button::A, 2.0);
+        let launch = number(&mut app);
+        app.checked(launch, None, 2.0);
+        let effects = app.take_effects().into_iter();
+        let mut started = effects.filter_map(|effect| match effect {
+            Effect::Launch { player, uri, system, .. } => Some((player?, uri, system)),
+            _ => None,
+        });
+        started.next_back().expect("a launch")
+    };
+    let expect = |player: &str, uri: &str| (player.to_owned(), uri.to_owned(), "Switch".to_owned());
+    assert_eq!(open(None, 0), expect(EDEN, "uri:switch/Amber Road.nsp"));
+    let prepared = "uri:peanuts/Amber Road [0100F43008C44000].nup";
+    assert_eq!(open(Some(PEANUTS), 0), expect(PEANUTS, prepared));
+    // One that only Peanuts Native can read opens there, whatever the others use.
+    assert_eq!(open(Some(EDEN), 1), expect(PEANUTS, "uri:peanuts/Blue Harbor.nup"));
+}
+
+#[test]
+fn the_first_scan_looks_for_art_by_itself_and_later_ones_do_not() {
+    let fetches = |app: &mut App| {
+        let effects = app.take_effects().into_iter();
+        effects.filter(|effect| matches!(effect, Effect::Fetch { .. })).count()
+    };
+    let mut first = home(Prefs::default(), 12);
+    first.take_effects();
+    assert!(first.search_first(1.0) && fetches(&mut first) > 0);
+    assert!(!first.search_first(2.0));
+    let mut later = home(first.prefs.clone(), 12);
+    later.take_effects();
+    assert!(!later.search_first(1.0) && fetches(&mut later) == 0);
+    assert!(!App::new(Prefs::default(), Fonts::new(None)).search_first(1.0), "without games");
+}
+
+#[test]
+fn an_older_choice_of_the_first_page_moves_to_the_home_menu_once() {
+    let face = |text: &str| Prefs::parse(text).expect("preferences").face;
+    assert_eq!(face(r#"{"lookVersion":2,"face":"Together"}"#), Face::Tiles);
+    assert_eq!(face(r#"{"lookVersion":3,"face":"Together"}"#), Face::Together);
+}
+
+fn prepared(id: &str, path: &str) -> Game {
+    Game { system: "Peanuts Native".into(), ..switch(id, path) }
+}
+
+#[test]
+fn what_was_written_down_about_a_prepared_game_goes_to_its_twin() {
+    let mut prefs = Prefs { face: Face::Together, ..Prefs::default() };
+    prefs.favorites.insert("b".into());
+    prefs.recent = vec!["b".into(), "a".into()];
+    prefs.play_seconds = [("a".to_owned(), 60), ("b".to_owned(), 600)].into();
+    prefs.starts = [("a".to_owned(), 1), ("b".to_owned(), 4)].into();
+    prefs.diary = [(5, [("a".to_owned(), 60), ("b".to_owned(), 600)].into())].into();
+    prefs.notes.insert("b".into(), "Second gate".into());
+    prefs.shelves.insert("Trips".into(), ["b".to_owned()].into());
+    prefs.session = Some(Session { id: "b".into(), played: 12.0, ..Session::default() });
+    let mut app = App::new(prefs, Fonts::new(None));
+    app.set_finds([("b".to_owned(), Find::default())].into(), |_| true);
+    let games = vec![
+        switch("a", "switch/Amber Road.nsp"),
+        prepared("b", "peanuts/Amber Road [0100F43008C44000].nutshell"),
+    ];
+    for _ in 0..2 {
+        app.set_games(games.clone(), 0.0);
+        let all = &app.prefs;
+        assert_eq!(all.favorites, ["a".to_owned()].into());
+        assert_eq!(all.recent, ["a"]);
+        assert_eq!(all.play_seconds, [("a".to_owned(), 660)].into());
+        assert_eq!(all.starts, [("a".to_owned(), 5)].into());
+        assert_eq!(all.diary[&5], [("a".to_owned(), 660)].into());
+        assert_eq!(all.notes["a"], "Second gate");
+        assert_eq!(all.shelves["Trips"], ["a".to_owned()].into());
+        assert_eq!(all.session.as_ref().map(|session| session.id.as_str()), Some("a"));
+        assert!(app.finds.contains_key("a") && app.finds.len() == 1);
+        // It was played in Peanuts Native, so it stays there.
+        assert_eq!(all.game_players["a"], "dev.nxnative.android.peanuts");
+    }
+}
+
+#[test]
+fn prepared_games_only_join_a_file_that_is_surely_the_same_game() {
+    let count = |games: &[(&str, &str)]| {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        let id = |index: usize| format!("id-{index}");
+        let games = games.iter().enumerate().map(|(index, (path, system))| Game {
+            system: (*system).into(),
+            ..switch(&id(index), path)
+        });
+        app.set_games(games.collect(), 0.0);
+        app.games().len()
+    };
+    const FILE: &str = "Switch";
+    const NUT: &str = "Peanuts Native";
+    // By number, whatever the names say, and not when the numbers differ.
+    assert_eq!(
+        count(&[("s/A [0100000000010000].nsp", FILE), ("p/B [0100000000010000].nutshell", NUT)]),
+        1
+    );
+    assert_eq!(
+        count(&[("s/A [0100000000010000].nsp", FILE), ("p/A [0100000000020000].nutshell", NUT)]),
+        2
+    );
+    // By title only if it is there once on each side.
+    assert_eq!(count(&[("s/A.nsp", FILE), ("p/A [0100000000020000].nutshell", NUT)]), 1);
+    assert_eq!(count(&[("s/A.nsp", FILE), ("s/x/A.xci", FILE), ("p/A.nutshell", NUT)]), 3);
+    assert_eq!(count(&[("s/A.nsp", FILE), ("p/A.nutshell", NUT), ("p/x/A.nutshell", NUT)]), 3);
+    // A name without any letters says nothing.
+    assert_eq!(count(&[("s/!!.nsp", FILE), ("p/??.nutshell", NUT)]), 2);
+}
+
+#[test]
+fn a_prepared_game_follows_the_version_of_peanuts_native_that_was_chosen() {
+    const PLUS: &str = "dev.nxnative.android.peanuts.plus";
+    let apps = ["dev.eden.eden_emulator", "dev.nxnative.android.peanuts", PLUS];
+    let with = |system: &str, choice: &str| {
+        let mut prefs = Prefs::default();
+        prefs.players.insert(system.into(), choice.into());
+        let mut app = App::new(prefs, Fonts::new(None));
+        let entry = |package: &str| AppEntry { package: package.into(), ..AppEntry::default() };
+        app.set_apps(apps.map(entry).into(), 0.0);
+        app.set_games(vec![prepared("c", "peanuts/Blue Harbor.nutshell")], 0.0);
+        app.player_of(&app.games()[0]).expect("a player")
+    };
+    assert_eq!(with("Switch", PLUS), PLUS);
+    assert_eq!(with("Peanuts Native", PLUS), PLUS, "the choice from before 0.7.1");
+    assert_eq!(with("Switch", apps[0]), apps[1]);
+}
+
+#[test]
+fn nothing_goes_online_by_itself_for_an_older_library_or_during_a_game() {
+    let mut older = home(Prefs::default(), 12);
+    older.settled();
+    assert!(!older.search_first(1.0));
+    let session = Session { id: "id-0".into(), ..Session::default() };
+    let mut playing = home(Prefs { session: Some(session), ..Prefs::default() }, 12);
+    assert!(!playing.search_first(1.0));
+}
+
+#[test]
+fn a_device_without_the_best_light_goes_back_to_smooth() {
+    let mut app = home(Prefs { quality: Quality::Best, ..Prefs::default() }, 1);
+    app.best_failed(1.0);
+    assert_eq!(app.prefs.quality, Quality::Smooth);
 }

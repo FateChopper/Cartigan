@@ -150,3 +150,16 @@ Costis asked for scraping, then for free scrapers without an account that are fa
 - Checked: 123 tests, 50 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
 - Software Android 13, real servers: 17 of 17 real titles got a cover, a maker and a year, and 16 got a genre. The files were empty stand-ins with real names. Sampled apart from the app, about nine in ten US and European releases had a picture for GBA, PS1, PS2, GameCube, 3DS and SNES.
 - Not tried: a Thor, a real SteamGridDB key, and a library of thousands of games.
+
+## 2026-12-25, build 0.7.1 (daily run): feedback from the first try on a Thor
+
+Costis tried 0.7.0 on their Thor: menu transitions were awful, RetroArch cores were missing, the folder backdrop was horrendous, only the HOME menu was good, and DS, 3DS and Switch cartridges stayed blank with scraped art. They also asked for a search during setup and for Peanuts Native beside Eden.
+
+- HOME menu is the lower screen from the start, with solid folders on a plain ground. Pages grow out of what was pressed, and two pages never show through each other.
+- Every RetroArch core that fits a system can be chosen, for the system or one game. Switch games open in Eden or Peanuts Native, and games that Peanuts Native prepared join their twin.
+- The very first scan looks for covers by itself. A library from before never does.
+- Blank cartridges: not reproduced here. Three likely causes are gone: an answer to an old request, an empty scan that counted as a label, and prints that fell behind the plastic.
+- Sentinel review: 9 findings, all changed. The worst: a prepared Switch game that joined its twin lost its play time, notes and place in the console.
+- Our own check found two more: the new light took eight times the drawing work of 0.7.0 on a software renderer, now about 1.5 times, and the list of cores stayed hidden when it was opened from a game.
+- Checked: unit and app tests, parity with R370 (21,000 of 21,000), 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Not tried: this build on a Thor, a real Peanuts Native, and a real RetroArch with these cores.

@@ -11,6 +11,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Hands a game to an emulator. The intents come from Cartigan R370 and from the emulator list of
@@ -20,6 +23,8 @@ final class Launcher {
     private static final String RETROARCH = "com.retroarch.browser.retroactivity.RetroActivityFuture";
     private static final String CITRA = "org.citra.citra_emu.activities.EmulationActivity";
     private static final String YUZU = "org.yuzu.yuzu_emu.activities.EmulationActivity";
+    /** The title ID of a Switch game in a file name. */
+    private static final Pattern TITLE = Pattern.compile("\\[([0-9a-f]{16})]");
     private final Activity activity;
     private final PackageManager packages;
 
@@ -98,6 +103,8 @@ final class Launcher {
         i.setClipData(ClipData.newRawUri("Game", game));
         if (p.startsWith("com.retroarch")) {
             return retroArch(i, game, p, core);
+        } else if (p.startsWith("dev.nxnative.android")) {
+            return peanuts(i, game, p);
         } else if (p.equals("xyz.aethersx2.android") || p.equals("com.github.stenzek.duckstation")) {
             i.setAction(Intent.ACTION_MAIN).setClassName(p, p + ".EmulationActivity")
                     .putExtra("bootPath", uri).putExtra("resumeState", false);
@@ -143,12 +150,38 @@ final class Launcher {
             throw new ActivityNotFoundException(p);
         }
         // Only newer builds read links. A plain path works in all of them.
-        String path = "com.android.externalstorage.documents".equals(game.getAuthority())
-                ? Native.path(DocumentsContract.getDocumentId(game)) : null;
+        String path = path(game);
         return i.setClassName(p, RETROARCH)
                 .putExtra("ROM", path == null ? game.toString() : path)
                 .putExtra("LIBRETRO", data + "/cores/" + core)
                 .putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/" + p + "/files/retroarch.cfg");
+    }
+
+    /**
+     * Peanuts Native starts a game that it prepared, and opens its own Home for one that it didn't.
+     * See its peanuts-docs/players/LAUNCHERS.md.
+     */
+    private Intent peanuts(Intent i, Uri game, String p) {
+        if (!target(i, p, "dev.peanuts.launch.LaunchActivity", p + ".Launch")) throw new ActivityNotFoundException(p);
+        String path = path(game);
+        String name = path == null ? game.getLastPathSegment() : path;
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        Matcher title = TITLE.matcher(lower);
+        if (!lower.endsWith(".nup") && !lower.endsWith(".nutshell") && title.find()) {
+            // A dump can be an update, and those only differ in the last digits.
+            long id = Long.parseUnsignedLong(title.group(1), 16) & ~0x1FFFL;
+            i.setData(null).setClipData(null);
+            return i.setAction(Intent.ACTION_MAIN).putExtra("title_id", String.format(Locale.ROOT, "%016X", id));
+        }
+        // Without a path the link in the intent has to do.
+        if (path != null) i.putExtra("game", path);
+        return i;
+    }
+
+    /** Where a file is, if its link says so. */
+    private static String path(Uri game) {
+        return "com.android.externalstorage.documents".equals(game.getAuthority())
+                ? Native.path(DocumentsContract.getDocumentId(game)) : null;
     }
 
     /** Picks the first activity that exists in this version of the emulator. */

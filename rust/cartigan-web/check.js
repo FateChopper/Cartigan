@@ -57,6 +57,7 @@ const scenes = {
   dense: { prefs: { columns: 6 }, steps: [1, 'A', 1, 'Down', 1], state: /^Collection/ },
   still: { prefs: { reducedMotion: true }, steps: [1, 'A', 0.01, 'Right', 0.01], state: /^Collection/ },
   inHand: { steps: [1, 'A', 1, 'Y', 1, 'Y', 1], state: /^Inspect/ },
+  cores: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Right', 'A', 1, 'Down', 0.5], state: /^Inspect/ },
   back: { steps: [1, 'A', 1, 'Y', 1, 'Right', 'A', 1], state: /^Inspect/ },
   insert: { steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
   playing: { steps: [1, 'A', 1, 'A', 3.6, 1], state: /^Playing/, log: /Launch .*resume: false/ },
@@ -114,6 +115,8 @@ const scenes = {
   const problems = [];
   const open = async query => {
     const page = await browser.newPage({ viewport: { width: 1100, height: 1200 } });
+    // The first frame waits for the shaders, which takes long without a graphics chip.
+    page.setDefaultTimeout(180000);
     page.on('pageerror', error => problems.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error' && !/favicon|404/.test(message.text())) problems.push(message.text());
@@ -123,7 +126,8 @@ const scenes = {
   };
   try {
     const check = async ([name, scene]) => {
-      const prefs = scene.prefs ? '&prefs=' + encodeURIComponent(JSON.stringify(scene.prefs)) : '';
+      const chosen = { lookVersion: 3, face: 'Together', guided: !scene.query?.includes('guide'), ...scene.prefs };
+      const prefs = '&prefs=' + encodeURIComponent(JSON.stringify(chosen));
       const page = await open(`?test&${scene.query ?? ''}${prefs}`);
       await page.waitForFunction('window.cartigan');
       const { state, log } = await drive(page, scene.steps);
@@ -139,7 +143,7 @@ const scenes = {
     // A few at a time, because every page draws in software here.
     const waiting = Object.entries(scenes).filter((_, index) => index % parts === part);
     const count = waiting.length;
-    await Promise.all([1, 2, 3, 4].map(async () => {
+    await Promise.all([1, 2].map(async () => {
       while (waiting.length) await check(waiting.shift());
     }));
 
@@ -152,11 +156,15 @@ const scenes = {
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
     // Settings among the bubbles, then the row that changes the theme.
-    await page.mouse.click(box.x + box.width * 0.645, box.y + box.height * 0.912);
-    await page.waitForTimeout(400);
+    await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
+    // The page that comes in takes its time without a graphics chip.
+    await page.waitForTimeout(4000);
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.668);
-    await page.waitForTimeout(400);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cartigan')));
+    const saved = await page.evaluate(async () => {
+      const read = () => JSON.parse(localStorage.getItem('cartigan'));
+      for (let i = 0; i < 100 && !read(); i++) await new Promise(done => setTimeout(done, 100));
+      return read();
+    });
     assert.equal(saved.theme, 'Dark');
     assert.deepEqual(problems, []);
     console.log(`${count} scenes and the live page look right`);

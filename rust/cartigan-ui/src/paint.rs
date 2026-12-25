@@ -1,7 +1,6 @@
 //! Collects what one screen shows: the wallpaper, flat sprites, and objects made of planes.
 
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::{Arc, Weak};
 
 use ab_glyph::{Font, PxScale, point};
@@ -11,16 +10,18 @@ use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::geometry::{Mat4, Rect};
 use crate::passage::Passage;
 use crate::scene::Scene;
-use crate::skin::{Mould, Picture, Skin};
+use crate::skin::{Picture, Skin};
 use crate::skin_data::PAGES;
 use crate::text::{Fonts, font_scale};
 use crate::theme::Color;
 use crate::wave::Waves;
 
-pub const GLYPH_ATLAS: u32 = 1024;
-pub const ART_ATLAS: u32 = 2048;
+pub const GLYPH_ATLAS: u32 = 4096;
+pub const ART_ATLAS: u32 = 4096;
 /// Largest picture in the art atlas.
-pub const ART_CELL: (u32, u32) = (200, 256);
+pub const ART_CELL: (u32, u32) = (408, 512);
+/// Smaller copies of each cell. Its sides are whole pixels in all of them.
+pub const CELL_STEPS: u32 = 3;
 const ART_COLUMNS: u32 = ART_ATLAS / ART_CELL.0;
 const ART_CELLS: usize = (ART_COLUMNS * (ART_ATLAS / ART_CELL.1)) as usize;
 /// Slots for large pictures: three covers in a folder, a manual page, a game and its back.
@@ -82,40 +83,148 @@ pub struct Quad {
     /// Layer, distance to the outline or -1 to fill the shape with the color, corner radius and
     /// opacity.
     pub info: [f32; 4],
-    /// Width and height, for the corners, and what [`FACE`] and [`WALL`] need.
+    /// Width and height, the radius of a hole in the middle, and the block that it lies on.
     pub size: [f32; 4],
+    /// The direction that it faces, and how much it shines. Without any it keeps its own colors.
+    pub face: [f32; 4],
+    /// The camera of its object.
+    pub eye: [f32; 4],
 }
 
-/// In place of the corner radius: a part of a round face. The last two of `size` then say how far
-/// its upper and lower corners are from the sides, in pixels of the page.
-pub const FACE: f32 = -1.0;
-/// In place of the corner radius: a part of a rim. The last two of `size` then hold the light on
-/// its left and right side, below zero for shade.
-pub const WALL: f32 = -2.0;
-/// In place of the corner radius: the inside of a shell, which ends where its picture gets thin.
-pub const CORE: f32 = -3.0;
-/// A smooth surface without a picture. Its corners carry the way they face instead.
-pub const PUFF: f32 = -4.0;
-/// Every round corner is this many flat pieces.
-const BEND: usize = 6;
-/// And a disc this many.
-const DISC: usize = 96;
-
-/// One side of a solid part.
-#[derive(Clone, Copy)]
-struct Facet {
-    picture: Picture,
-    uv: [f32; 4],
-    kind: f32,
-    extra: [f32; 2],
+/// A solid part, ready to draw. The renderer has its mesh and only needs its measures.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Body {
+    /// The first three rows of the matrix from its corner to the screen.
+    pub rows: [[f32; 4]; 3],
+    pub eye: [f32; 4],
+    /// Width, height, depth and corner radius.
+    pub size: [f32; 4],
+    /// How far its edges roll, how much it shines, [`SLAB`], [`DISC`] or [`COAT`], and its hole.
+    pub form: [f32; 4],
+    pub color: [f32; 4],
+    /// Middle and half of its range of depth, and how far parts can be from the middle.
+    pub order: [f32; 4],
+    /// The number of its [`Matter`], and how much it was used.
+    pub look: [f32; 4],
 }
 
-/// A point on the edge of a solid part.
+/// Soft plastic with round corners.
+pub const SLAB: f32 = 0.0;
+/// Clear plastic with a silver layer, and a hole.
+pub const DISC: f32 = 1.0;
+/// Only the light that plays on a disc.
+pub const COAT: f32 = 2.0;
+/// The round platform under an object.
+pub const FLOOR: f32 = 3.0;
+
+/// A solid part as rays of light see it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Block {
+    /// The first three rows of the matrix from the screen to its corner.
+    pub rows: [[f32; 4]; 3],
+    /// Width, height, depth and corner radius. A disc has a depth below zero.
+    pub size: [f32; 4],
+    /// How far its edges roll comes last.
+    pub color: [f32; 4],
+    /// Left, top, right and bottom of its label, and the color of that. Empty without one.
+    pub label: [f32; 4],
+    pub paper: [f32; 4],
+    /// The same for a picture, with its place in the texture.
+    pub print: [f32; 4],
+    pub uv: [f32; 4],
+    /// The texture of the picture, and how much shows at all.
+    pub info: [f32; 4],
+}
+
+/// Blocks that rays can meet at once.
+pub const BLOCKS: usize = 12;
+
+impl Block {
+    fn new(at: &Mat4, size: [f32; 4], color: [f32; 4], shown: f32) -> Self {
+        let m = &at.0;
+        // Only turned and scaled, so the columns are the rows of the way back.
+        let rows = [0, 4, 8].map(|column| {
+            let [x, y, z] = [m[column], m[column + 1], m[column + 2]];
+            let long = (x * x + y * y + z * z).max(1e-9);
+            let [x, y, z] = [x / long, y / long, z / long];
+            [x, y, z, -(x * m[12] + y * m[13] + z * m[14])]
+        });
+        let none = [0.0; 4];
+        Self {
+            rows,
+            size,
+            color,
+            label: none,
+            paper: none,
+            print: none,
+            uv: none,
+            info: [0.0, shown, 0.0, 0.0],
+        }
+    }
+
+    /// Where a plane on its front is, if it lies there.
+    fn place(&self, at: &Mat4, (w, h): (f32, f32)) -> Option<[f32; 4]> {
+        let m = &at.0;
+        let to = |x: f32, y: f32| {
+            let point = [0, 1, 2].map(|i| m[i] * x + m[i + 4] * y + m[i + 12]);
+            self.rows.map(|r| r[0] * point[0] + r[1] * point[1] + r[2] * point[2] + r[3])
+        };
+        let ([left, top, front], [right, bottom, _]) = (to(0.0, 0.0), to(w, h));
+        (front.abs() < 1.0 && right > left && bottom > top).then_some([left, top, right, bottom])
+    }
+}
+
+/// Neighbors in the order of drawing: bodies of one mesh, or planes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Run {
+    pub kind: Kind,
+    pub from: usize,
+    pub to: usize,
+    /// First and last block that light can meet on its way.
+    pub blocks: (usize, usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Planes,
+    Slabs,
+    Discs,
+    Floor,
+}
+
 #[derive(Clone, Copy)]
-struct Post {
-    at: (f32, f32),
-    /// Sine and cosine of the direction that it faces.
-    faces: (f32, f32),
+enum Item {
+    Plane(Quad),
+    Body(Body),
+}
+
+/// The surroundings that shine on the objects and are reflected in them, as linear light.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Studio {
+    /// From above, from below, the window, and the narrow lamp beside it.
+    pub light: [[f32; 3]; 4],
+}
+
+impl Studio {
+    /// The light of a page with these colors at its top and bottom. `mood` is the color of what the
+    /// page shows, and some of it is in everything.
+    pub fn new(top: Color, low: Color, lamp: Color, mood: Color) -> Self {
+        // Things must stay visible in the dark, so only the color of the page counts in full.
+        let even = |color: Color, least: f32| {
+            let [r, g, b] = [0, 1, 2].map(|i| color.0[i] * color.0[i]);
+            let most = r.max(g).max(b).max(0.0001);
+            let bright = most.max(least);
+            // Half way to white, or everything would take the tint of the page.
+            [r, g, b].map(|v| bright * (0.5 + 0.5 * v / most))
+        };
+        let [top, low] = [top.mix(mood, 0.14), low.mix(mood, 0.3)];
+        let [r, g, b, _] = mood.mix(lamp, 0.25).0;
+        let most = r.max(g).max(b).max(0.05);
+        let side = [r, g, b].map(|v| (v / most).powi(2));
+        Self { light: [even(top, 0.62), even(low, 0.36), even(lamp, 0.9), side] }
+    }
 }
 
 /// Whether a plane in clip space shows its back.
@@ -129,8 +238,6 @@ fn away(corners: &[[f32; 4]; 4]) -> bool {
 #[derive(Debug, Clone, Copy)]
 pub enum Paint {
     Skin(Picture),
-    /// The inside of a shell: solid, and without its soft edge.
-    Core(Picture),
     /// The shape of a piece of the skin, in one color.
     Ink(Picture),
     /// A large picture, with its corner radius.
@@ -140,6 +247,13 @@ pub enum Paint {
         layer: usize,
         uv: [f32; 4],
         radius: f32,
+    },
+    /// A picture on a disc, with its hole.
+    Ring {
+        layer: usize,
+        uv: [f32; 4],
+        radius: f32,
+        hole: f32,
     },
 }
 
@@ -153,8 +267,33 @@ pub struct Soft {
     pub color: Color,
     /// How much it shines, from 0 to 1.
     pub gloss: f32,
-    /// Enough corners for a large one.
-    pub fine: bool,
+    pub matter: Matter,
+    /// How much it was used, from 0 to 1.
+    pub wear: f32,
+}
+
+impl Soft {
+    pub const PLAIN: Self = Self {
+        depth: 0.0,
+        radius: 0.0,
+        edge: 0.0,
+        color: Color::WHITE,
+        gloss: 0.5,
+        matter: Matter::Plastic,
+        wear: 0.0,
+    };
+}
+
+/// What a body is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Matter {
+    #[default]
+    Plastic,
+    /// Shows what is inside.
+    Clear,
+    Glitter,
+    /// A thin wrap around something else.
+    Film,
 }
 
 /// Where the eye is, in the units of the planes.
@@ -168,6 +307,16 @@ pub struct Camera {
     pub scale: f32,
 }
 
+impl Camera {
+    fn eye(&self) -> [f32; 4] {
+        [self.x, self.y, self.distance, self.scale]
+    }
+}
+
+/// The hole of a disc, as a share of its radius, and where its print begins and ends.
+pub const HOLE: f32 = 0.125;
+pub const PRINT: (f32, f32) = (0.335, 0.965);
+
 /// An object that is being put together.
 pub struct Object {
     camera: Camera,
@@ -176,11 +325,19 @@ pub struct Object {
     pub shade: Color,
     /// The depth of a surface that the next planes are printed on.
     pub over: Option<f32>,
+    /// How much the next planes shine.
+    pub gloss: f32,
+    /// Light travels between its parts. Not worth it for a small one.
+    pub lit: bool,
+    blocks: Vec<Block>,
     /// What follows fades by itself, so everything behind it has to be there already.
     pub late: bool,
     /// Whose turn it is to be drawn, how close they are, and the planes themselves.
-    planes: Vec<(u8, f32, Quad)>,
+    planes: Vec<(u8, f32, Item)>,
 }
+
+/// How far prints stand out for the depth test, in units.
+const PROUD: f32 = 1.0;
 
 /// Objects per screen. Each one gets its own range of depth, so later ones cover earlier ones.
 const OBJECTS: f32 = 96.0;
@@ -233,6 +390,10 @@ pub struct Frame<'a> {
     pub split: usize,
     pub over: usize,
     pub quads: &'a [Quad],
+    pub bodies: &'a [Body],
+    pub runs: &'a [Run],
+    pub blocks: &'a [Block],
+    pub studio: Studio,
     pub quad_clip: Rect,
     pub figures: &'a [Figure],
 }
@@ -245,6 +406,10 @@ struct Last {
     split: usize,
     over: usize,
     quads: Vec<Quad>,
+    bodies: Vec<Body>,
+    runs: Vec<Run>,
+    blocks: Vec<Block>,
+    studio: Studio,
     quad_clip: Rect,
     figures: Vec<Figure>,
 }
@@ -266,6 +431,13 @@ pub struct Painter {
     pub over: usize,
     /// Every object's planes, from far to near.
     pub quads: Vec<Quad>,
+    pub bodies: Vec<Body>,
+    /// The order in which planes and bodies are drawn.
+    pub runs: Vec<Run>,
+    pub blocks: Vec<Block>,
+    pub studio: Studio,
+    /// The renderer may take all the time it needs.
+    pub best: bool,
     /// The part of the screen that objects can cover.
     pub quad_clip: Rect,
     pub uploads: Vec<Upload>,
@@ -280,6 +452,8 @@ pub struct Painter {
     cells: HashMap<String, usize>,
     cell_use: Vec<(u64, String)>,
     cell_uv: Vec<[f32; 4]>,
+    /// How much of what doesn't fit goes at the top.
+    cell_name: Vec<f32>,
     /// What each cell shows, to notice when a better picture replaces it.
     cell_art: Vec<Weak<Image>>,
     /// The glyph atlas started over during this frame, so some text may show wrong.
@@ -312,6 +486,11 @@ impl Painter {
             split: 0,
             over: 0,
             quads: Vec::new(),
+            bodies: Vec::new(),
+            runs: Vec::new(),
+            blocks: Vec::new(),
+            studio: Studio::default(),
+            best: false,
             quad_clip: Rect::default(),
             uploads: Vec::new(),
             figures: Vec::new(),
@@ -322,6 +501,7 @@ impl Painter {
             cells: HashMap::new(),
             cell_use: Vec::new(),
             cell_uv: Vec::new(),
+            cell_name: Vec::new(),
             cell_art: Vec::new(),
             spoiled: false,
             pictures: Default::default(),
@@ -340,7 +520,13 @@ impl Painter {
         }
         let last = &mut self.last;
         (last.size, last.split, last.over) = (self.size, self.split, self.over);
-        last.quad_clip = self.quad_clip;
+        (last.quad_clip, last.studio) = (self.quad_clip, self.studio);
+        std::mem::swap(&mut last.bodies, &mut self.bodies);
+        std::mem::swap(&mut last.runs, &mut self.runs);
+        std::mem::swap(&mut last.blocks, &mut self.blocks);
+        self.bodies.clear();
+        self.runs.clear();
+        self.blocks.clear();
         std::mem::swap(&mut last.sprites, &mut self.sprites);
         std::mem::swap(&mut last.quads, &mut self.quads);
         std::mem::swap(&mut last.figures, &mut self.figures);
@@ -373,6 +559,10 @@ impl Painter {
             split: self.split,
             over: self.over,
             quads: &self.quads,
+            bodies: &self.bodies,
+            runs: &self.runs,
+            blocks: &self.blocks,
+            studio: self.studio,
             quad_clip: self.quad_clip,
             figures: &self.figures,
         }
@@ -387,6 +577,10 @@ impl Painter {
             split: last.split,
             over: last.over,
             quads: &last.quads,
+            bodies: &last.bodies,
+            runs: &last.runs,
+            blocks: &last.blocks,
+            studio: last.studio,
             quad_clip: last.quad_clip,
             figures: &last.figures,
         })
@@ -533,12 +727,14 @@ impl Painter {
         let [u0, v0, u1, v1] = self.cell_uv[cell];
         let (w, h) = (u1 - u0, v1 - v0);
         let aspect = (w / h) / aspect;
-        let (trim_x, trim_y) = if aspect > 1.0 {
-            (w * (1.0 - 1.0 / aspect) / 2.0, 0.0)
-        } else {
-            (0.0, h * (1.0 - aspect) / 2.0)
-        };
-        Some([u0 + trim_x, v0 + trim_y, u1 - trim_x, v1 - trim_y])
+        if aspect > 1.0 {
+            let trim = w * (1.0 - 1.0 / aspect) / 2.0;
+            return Some([u0 + trim, v0, u1 - trim, v1]);
+        }
+        // The name is what counts: at the end of a printed label, and near the top of a box.
+        let trim = h * (1.0 - aspect);
+        let above = trim * self.cell_name[cell];
+        Some([u0, v0 + above, u1, v1 - trim + above])
     }
 
     /// A small picture for a plane.
@@ -568,6 +764,7 @@ impl Painter {
         } else if self.cell_use.len() < ART_CELLS {
             self.cell_use.push((0, String::new()));
             self.cell_uv.push([0.0; 4]);
+            self.cell_name.push(0.5);
             self.cell_art.push(Weak::new());
             self.cell_use.len() - 1
         } else {
@@ -580,6 +777,7 @@ impl Painter {
             cell
         };
         self.cell_art[cell] = Arc::downgrade(image);
+        self.cell_name[cell] = if image.printed { 1.0 } else { 0.3 };
         let old = std::mem::replace(&mut self.cell_use[cell], (self.frame, key.to_owned()));
         self.cells.remove(&old.1);
         self.cells.insert(key.to_owned(), cell);
@@ -647,6 +845,9 @@ impl Painter {
             opacity: 1.0,
             shade: Color::WHITE,
             over: None,
+            gloss: 0.0,
+            lit: false,
+            blocks: Vec::new(),
             late: false,
             planes: Vec::new(),
         }
@@ -665,24 +866,25 @@ impl Painter {
     ) -> f32 {
         let (w, h) = size;
         let corners = [[0.0, 0.0, 0.0], [w, 0.0, 0.0], [0.0, h, 0.0], [w, h, 0.0]];
-        let (corners, depth) = self.project(object.camera, at, corners);
+        let (mut corners, depth) = self.project(object.camera, at, corners);
         if cull && away(&corners) {
             return depth;
+        }
+        if object.over.is_some() {
+            // Well in front of what it is printed on, because graphics chips round depth.
+            corners.iter_mut().for_each(|corner| corner[2] += PROUD);
         }
         // Prints follow the surface under them, whichever part of it they are on.
         let depth = object.over.unwrap_or(depth);
         let [r, g, b, _] = object.shade.0;
         let shade = Color([r, g, b, 1.0]);
         let alpha = object.opacity * color.0[3];
+        let mut hole = 0.0;
         let (layer, uv, tint, to, mask, radius) = match paint {
             Paint::Skin(picture) => {
                 self.need_skin(picture.page);
                 let tint = if picture.mask > 0.0 { color } else { shade };
                 (picture.page, picture.uv, tint, tint, picture.mask, 0.0)
-            }
-            Paint::Core(picture) => {
-                self.need_skin(picture.page);
-                (picture.page, picture.uv, shade, Color(picture.uv), 0.0, CORE)
             }
             Paint::Ink(picture) => {
                 self.need_skin(picture.page);
@@ -693,49 +895,37 @@ impl Painter {
             }
             Paint::Fill(from, to, radius) => (LAYER_FILL, [0.0; 4], from, to, 0.0, radius),
             Paint::Raw { layer, uv, radius } => (layer, uv, color, color, 0.0, radius),
+            Paint::Ring { layer, uv, radius, hole: inner } => {
+                hole = inner;
+                (layer, uv, color, color, 0.0, radius)
+            }
         };
+        if let Some(block) = object.blocks.last_mut()
+            && layer >= LAYER_ART
+            && radius > 0.0
+            && let Some(place) = block.place(at, size)
+        {
+            if layer < LAYER_FILL {
+                (block.print, block.uv, block.info[0]) = (place, uv, layer as f32);
+            } else if block.label == [0.0; 4] {
+                (block.label, block.paper) = (place, tint.0);
+            }
+        }
+        let m = &at.0;
+        let long = (m[8] * m[8] + m[9] * m[9] + m[10] * m[10]).sqrt().max(1e-6);
         let quad = Quad {
             corners,
             uv,
             tint: tint.0,
             to: to.0,
             info: [layer as f32, mask, radius, alpha],
-            size: [size.0, size.1, 0.0, 0.0],
+            size: [size.0, size.1, hole, object.blocks.len() as f32 - 1.0],
+            face: [m[8] / long, m[9] / long, m[10] / long, object.gloss],
+            eye: object.camera.eye(),
         };
-        let turn = 2 * u8::from(object.late) + u8::from(radius != CORE);
-        object.planes.push((turn, depth, quad));
+        let turn = 2 * u8::from(object.late) + 1;
+        object.planes.push((turn, depth, Item::Plane(quad)));
         depth
-    }
-
-    /// Adds one opaque side of a solid part.
-    fn facet(
-        &mut self,
-        object: &mut Object,
-        at: &Mat4,
-        corners: [[f32; 3]; 4],
-        facet: Facet,
-        color: Color,
-    ) {
-        let (corners, depth) = self.project(object.camera, at, corners);
-        if away(&corners) {
-            return;
-        }
-        let Facet { picture, uv, kind, extra } = facet;
-        self.need_skin(picture.page);
-        let [r, g, b, _] = object.shade.0;
-        let tint = if picture.mask > 0.0 { color.0 } else { [r, g, b, 1.0] };
-        let opacity = object.opacity * color.0[3];
-        let [left, top, right, bottom] = picture.uv;
-        let quad = Quad {
-            corners,
-            uv,
-            tint,
-            to: [left, top + 0.5, right, bottom - 0.5],
-            info: [picture.page as f32, picture.mask, kind, opacity],
-            size: [0.0, 0.0, extra[0], extra[1]],
-        };
-        let turn = 2 * u8::from(object.late);
-        object.planes.push((turn, depth, quad));
     }
 
     /// Takes corners to clip space, and returns their middle depth too.
@@ -758,187 +948,67 @@ impl Painter {
         (corners, depth)
     }
 
-    /// Adds a solid part with round corners: its front, its back and the rim between them. They
-    /// share their corners, so nothing shows between them.
-    pub fn solid(
-        &mut self,
-        object: &mut Object,
-        at: &Mat4,
-        size: (f32, f32),
-        (front, back): (Picture, Picture),
-        mould: &Mould,
-        color: Color,
-    ) {
-        let Mould { radius, depth, rim } = *mould;
-        let (w, h) = size;
-        // From the top down to the side, as shares of the radius.
-        let bend: [(f32, f32); BEND + 1] = std::array::from_fn(|step| {
-            let (sin, cos) = (step as f32 / BEND as f32 * FRAC_PI_2).sin_cos();
-            (1.0 - sin, 1.0 - cos)
-        });
-        for (picture, rear) in [(front, false), (back, true)] {
-            let [left, top, right, bottom] = picture.uv;
-            let (across, down) = ((right - left) / w, (bottom - top) / h);
-            let upper = bend.windows(2).map(|b| (b[0], b[1], false));
-            let lower = bend.windows(2).map(|b| (b[1], b[0], true));
-            let middle = [((0.0, 1.0), (0.0, 1.0), false)];
-            for (from, to, low) in upper.chain(middle).chain(lower) {
-                let y =
-                    |share: f32, low: bool| if low { h - share * radius } else { share * radius };
-                let flat = from == to;
-                let (y0, y1) = (y(from.1, low), y(to.1, low || flat));
-                if y1 <= y0 {
-                    continue;
-                }
-                let (a, b) = (from.0 * radius, to.0 * radius);
-                let uv = [left, top + y0 * down, right, top + y1 * down];
-                let mut corners = [[a, y0, 0.0], [w - a, y0, 0.0], [b, y1, 0.0], [w - b, y1, 0.0]];
-                if rear {
-                    corners = corners.map(|[x, y, _]| [w - x, y, -depth]);
-                }
-                let extra = [a * across, b * across];
-                self.facet(object, at, corners, Facet { picture, uv, kind: FACE, extra }, color);
-            }
-        }
-        // Clockwise around the front, with the direction that each point faces.
-        let mut ring = Vec::with_capacity(4 * (BEND + 1));
-        for corner in 0..4 {
-            for step in 0..=BEND {
-                let angle = (corner as f32 - 1.0 + step as f32 / BEND as f32) * FRAC_PI_2;
-                // The very same points as the faces have, so not even a rounding error shows.
-                let turn = if corner % 2 == 0 { step } else { BEND - step };
-                let (x, y) = (bend[turn].0 * radius, bend[turn].1 * radius);
-                let x = if corner < 2 { w - x } else { x };
-                let y = if corner == 1 || corner == 2 { h - y } else { y };
-                ring.push(Post { at: (x, y), faces: angle.sin_cos() });
-            }
-        }
-        self.around(object, at, &ring, depth, rim, color);
-    }
-
-    /// Adds the rim of a solid part. `ring` runs clockwise around its front.
-    fn around(
-        &mut self,
-        object: &mut Object,
-        at: &Mat4,
-        ring: &[Post],
-        depth: f32,
-        rim: Picture,
-        color: Color,
-    ) {
-        // Light falls from above and left, like on R370's edges.
-        let light = |(sin, cos): (f32, f32)| {
-            let light = -0.76 * sin - 0.44 * cos;
-            if light > 0.0 { light * 0.45 } else { light * 0.48 }
-        };
-        let u = (rim.uv[0] + rim.uv[2]) / 2.0;
-        let uv = [u, rim.uv[1], u, rim.uv[3]];
-        for index in 0..ring.len() {
-            let (from, to) = (ring[index], ring[(index + 1) % ring.len()]);
-            let (a, b) = (from.at, to.at);
-            let corners =
-                [[b.0, b.1, 0.0], [a.0, a.1, 0.0], [b.0, b.1, -depth], [a.0, a.1, -depth]];
-            let extra = [light(to.faces), light(from.faces)];
-            self.facet(object, at, corners, Facet { picture: rim, uv, kind: WALL, extra }, color);
-        }
-    }
-
     /// Adds a soft slab, like a pillow: round corners, and edges that roll off to the back. It fills
     /// `size` from the corner of `at`, and its front lies on that plane.
     pub fn puff(&mut self, object: &mut Object, at: &Mat4, size: (f32, f32), soft: Soft) {
-        let Soft { depth, radius, edge, color, gloss, fine } = soft;
-        let (w, h) = size;
-        let radius = radius.min(w / 2.0).min(h / 2.0);
+        let Soft { depth, radius, edge, color, gloss, matter, wear } = soft;
+        let radius = radius.min(size.0 / 2.0).min(size.1 / 2.0);
         let edge = edge.min(radius).min(depth / 2.0);
-        let (turns, rolls) = if fine { (9, 6) } else { (5, 3) };
-        // Clockwise around the front: the middle of each round corner, and the way out from it.
-        let mut ring = Vec::with_capacity(4 * (turns + 1));
-        for corner in 0..4 {
-            for step in 0..=turns {
-                let angle = (corner as f32 - 1.0 + step as f32 / turns as f32) * FRAC_PI_2;
-                let x = if corner < 2 { w - radius } else { radius };
-                let y = if corner == 1 || corner == 2 { h - radius } else { radius };
-                let (sin, cos) = angle.sin_cos();
-                // The first corner is at the upper right, where the way out goes from up to right.
-                ring.push(([x, y], [cos, sin]));
-            }
-        }
-        // From the edge of the flat front over the rim to the edge of the flat back.
-        let mut rows = Vec::with_capacity(2 * (rolls + 1));
-        for back in [false, true] {
-            for step in 0..=rolls {
-                let step = if back { rolls - step } else { step };
-                let (sin, cos) = (step as f32 / rolls as f32 * FRAC_PI_2).sin_cos();
-                let (inset, deep) = (edge * (1.0 - sin), edge * (1.0 - cos));
-                let (z, facing) = if back { (deep - depth, -cos) } else { (-deep, cos) };
-                rows.push((radius - inset, z, sin, facing));
-            }
-        }
-        let place = |(middle, out): ([f32; 2], [f32; 2]),
-                     (reach, z, side, facing): (f32, f32, f32, f32)| {
-            let point = [middle[0] + out[0] * reach, middle[1] + out[1] * reach, z];
-            (point, [out[0] * side, out[1] * side, facing])
-        };
-        let turn = 2 * u8::from(object.late);
-        let mut add = |painter: &Self, points: [([f32; 3], [f32; 3]); 4]| {
-            let (corners, middle) = painter.project(object.camera, at, points.map(|(at, _)| at));
-            if away(&corners) {
-                return;
-            }
-            let m = &at.0;
-            let faces = points.map(|(_, [x, y, z])| {
-                let [x, y, z] = [0, 1, 2].map(|row| m[row] * x + m[row + 4] * y + m[row + 8] * z);
-                let long = (x * x + y * y + z * z).sqrt().max(1e-6);
-                [x / long, y / long]
-            });
-            let down = points.map(|([_, y, _], _)| y / h);
-            let quad = Quad {
-                corners,
-                uv: [faces[0][0], faces[0][1], faces[1][0], faces[1][1]],
-                tint: color.0,
-                to: down,
-                info: [LAYER_FILL as f32, gloss, PUFF, object.opacity],
-                size: [faces[2][0], faces[2][1], faces[3][0], faces[3][1]],
-            };
-            object.planes.push((turn, middle, quad));
-        };
-        for pair in rows.windows(2) {
-            for index in 0..ring.len() {
-                let (a, b) = (ring[index], ring[(index + 1) % ring.len()]);
-                add(
-                    self,
-                    [place(b, pair[0]), place(a, pair[0]), place(b, pair[1]), place(a, pair[1])],
-                );
-            }
-        }
-        // The flat sides, in rows between the round corners.
-        for (row, back) in [(rows[0], false), (rows[rows.len() - 1], true)] {
-            for step in 0..ring.len() / 2 - 1 {
-                // Down the right side, and at the same heights down the left one.
-                let last = ring.len() - 1;
-                let [l0, r0, l1, r1] =
-                    [last - step, step, last - step - 1, step + 1].map(|at| place(ring[at], row));
-                let quad = if back { [r0, l0, r1, l1] } else { [l0, r0, l1, r1] };
-                add(self, quad);
-            }
-        }
+        let size = [size.0, size.1, depth, radius];
+        let look = [matter as u8 as f32, wear, 0.0, 0.0];
+        self.body(object, at, size, [edge, gloss, SLAB, 0.0], color, look);
     }
 
-    /// Adds the rim of a disc that fills a plane of `size`.
-    pub fn disc(
+    /// Adds a disc of this radius around the middle of `at`, or only the light on one.
+    pub fn disc(&mut self, object: &mut Object, at: &Mat4, radius: f32, coat: bool) {
+        let at = *at * Mat4::translate(-radius, -radius, 0.0);
+        let (side, kind) = (2.0 * radius, if coat { COAT } else { DISC });
+        let form = [0.012 * side, 1.0, kind, HOLE * radius];
+        let size = [side, side, 0.03 * side, radius];
+        self.body(object, &at, size, form, Color::WHITE, [0.0; 4]);
+    }
+
+    fn body(
         &mut self,
         object: &mut Object,
         at: &Mat4,
-        (w, h): (f32, f32),
-        depth: f32,
-        rim: Picture,
+        size: [f32; 4],
+        form: [f32; 4],
+        color: Color,
+        look: [f32; 4],
     ) {
-        let ring: [_; DISC] = std::array::from_fn(|step| {
-            let (sin, cos) = (step as f32 / DISC as f32 * TAU).sin_cos();
-            // R370 lights a disc the same all around.
-            Post { at: ((1.0 + cos) * w / 2.0, (1.0 + sin) * h / 2.0), faces: (0.0, 0.0) }
-        });
-        self.around(object, at, &ring, depth, rim, Color::WHITE);
+        let m = &at.0;
+        let rows = [0, 1, 2].map(|row| [m[row], m[row + 4], m[row + 8], m[row + 12]]);
+        let [w, h, depth, _] = size;
+        let [x, y, z, own] = rows[2];
+        let middle = x * w / 2.0 + y * h / 2.0 - z * depth / 2.0 + own;
+        let [r, g, b, a] = color.0;
+        let mut body = Body {
+            rows,
+            eye: object.camera.eye(),
+            size,
+            form: if form[2] == SLAB { [form[0], form[1], form[2], -1.0] } else { form },
+            color: [r, g, b, a * object.opacity],
+            order: [0.0; 4],
+            look,
+        };
+        let film = look[0] == Matter::Film as u8 as f32;
+        let coat = form[2] == COAT || film;
+        if object.lit && !coat {
+            let disc = form[2] == DISC;
+            body.form[3] = if disc { form[3] } else { object.blocks.len() as f32 };
+            let seen = [size[0], size[1], if disc { -size[2] } else { size[2] }, size[3]];
+            let shown =
+                object.opacity * if look[0] == Matter::Clear as u8 as f32 { 0.7 } else { a };
+            let block = Block::new(at, seen, [r, g, b, form[0]], shown);
+            object.blocks.push(block);
+        }
+        // What is clear comes after what is inside of it.
+        let clear = look[0] == Matter::Clear as u8 as f32;
+        let middle = if clear { middle + REACH } else { middle };
+        let depth = if coat { object.over.unwrap_or(middle) + 1.0 } else { middle };
+        let turn = 2 * u8::from(object.late) + u8::from(coat);
+        object.planes.push((turn, depth, Item::Body(body)));
     }
 
     /// Writes text on an object, starting at `x` on the baseline `y` of the plane `at`. `px` is
@@ -953,7 +1023,7 @@ impl Painter {
         color: Color,
         text: &str,
     ) {
-        let size = (px * object.camera.scale).round().clamp(6.0, 200.0);
+        let size = (px * object.camera.scale).round().clamp(6.0, 400.0);
         let unit = px / size;
         let mut pen = x;
         for c in text.chars() {
@@ -980,17 +1050,63 @@ impl Painter {
         self.objects += 1;
         let half = 1.0 / OBJECTS;
         let middle = 1.0 - (2.0 * slot + 1.0) * half;
+        let from = self.blocks.len();
+        self.blocks.extend(object.blocks.into_iter().take(BLOCKS));
+        let blocks = (from, self.blocks.len());
         let (mut last, mut order) = (f32::NEG_INFINITY, 0.0);
-        for (turn, depth, mut quad) in object.planes {
+        for (turn, depth, item) in object.planes {
             // Planes in the same place would flicker. The later one is a hair closer.
             order = if turn % 2 == 1 && depth == last { order + 0.0001 } else { 0.0 };
             last = depth;
-            for corner in &mut quad.corners {
-                let near = (corner[2] / REACH).clamp(-0.9, 0.9);
-                corner[2] = middle * corner[3] - half * (near + order * corner[3]);
+            let (kind, from) = match item {
+                Item::Plane(mut quad) => {
+                    for corner in &mut quad.corners {
+                        let near = (corner[2] / REACH).clamp(-0.9, 0.9);
+                        corner[2] = middle * corner[3] - half * (near + order * corner[3]);
+                    }
+                    self.quads.push(quad);
+                    (Kind::Planes, self.quads.len() - 1)
+                }
+                Item::Body(mut body) => {
+                    body.order = [middle, half, REACH, order];
+                    let kind = if body.form[2] == SLAB { Kind::Slabs } else { Kind::Discs };
+                    self.bodies.push(body);
+                    (kind, self.bodies.len() - 1)
+                }
+            };
+            match self.runs.last_mut() {
+                Some(run) if run.kind == kind && run.to == from && run.blocks == blocks => {
+                    run.to += 1;
+                }
+                _ => self.runs.push(Run { kind, from, to: from + 1, blocks }),
             }
-            self.quads.push(quad);
         }
+    }
+
+    /// Puts a round platform under all objects so far. `strength` is how much of it shows, and
+    /// `shadow` how dark it is under something that light can't meet, such as a character.
+    pub fn floor(
+        &mut self,
+        camera: Camera,
+        (x, y): (f32, f32),
+        radius: f32,
+        strength: f32,
+        shadow: f32,
+        color: Color,
+    ) {
+        let [r, g, b, _] = color.0;
+        self.bodies.push(Body {
+            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
+            eye: camera.eye(),
+            size: [radius, 0.0, 0.0, 0.0],
+            form: [0.0, shadow, FLOOR, 0.0],
+            color: [r, g, b, strength],
+            order: [1.0, 0.0, REACH, 0.0],
+            look: [0.0; 4],
+        });
+        let from = self.bodies.len() - 1;
+        let blocks = (self.blocks.len().saturating_sub(BLOCKS), self.blocks.len());
+        self.runs.insert(0, Run { kind: Kind::Floor, from, to: from + 1, blocks });
     }
 
     fn glyph(&mut self, px: u32, c: char) -> Option<Glyph> {
@@ -1043,7 +1159,7 @@ impl Painter {
 
     /// Draws one line of text with its baseline at `y`, and returns its width.
     pub fn text(&mut self, px: f32, x: f32, y: f32, align: Align, color: Color, text: &str) -> f32 {
-        let size = px.round().clamp(6.0, 400.0) as u32;
+        let size = px.round().clamp(6.0, 600.0) as u32;
         let width = self.fonts.width(size as f32, text);
         let mut pen = match align {
             Align::Left => x,
@@ -1078,7 +1194,6 @@ impl Painter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::skin_data::FOLIO;
 
     #[test]
     fn a_character_only_takes_memory_while_it_shows() {
@@ -1099,31 +1214,21 @@ mod tests {
     }
 
     #[test]
-    fn a_solid_part_has_no_gaps_and_comes_before_what_lies_on_it() {
-        let front = FOLIO.planes.iter().find(|plane| plane.mould.is_some()).unwrap();
-        let (picture, mould) = (front.picture.unwrap(), front.mould.unwrap());
-        for turn in [-0.5, -0.02, 0.0, 0.02, 0.5] {
-            let mut p = Painter::new(Fonts::new(None));
-            p.size = (1920.0, 1080.0);
-            let at =
-                Mat4::translate(200.0, 100.0, 0.0) * Mat4::rotate_y(turn) * Mat4::rotate_x(0.1);
-            let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 2.74 });
-            // It is printed first, and further back than parts of the front.
-            let print = at * Mat4::translate(2.0, 2.0, 0.3);
-            p.plane(&mut object, &print, (9.0, 9.0), true, Paint::Skin(picture), Color::WHITE);
-            p.solid(&mut object, &at, front.size, (picture, picture), &mould, Color::WHITE);
-            p.finish(object);
-            assert!(p.quads.pop().unwrap().info[2] >= 0.0, "the print comes last");
-            let flat = |c: [f32; 4]| [c[0] / c[3] * 960.0, c[1] / c[3] * 540.0];
-            let of = |kind: f32| p.quads.iter().filter(move |quad| quad.info[2] == kind);
-            let face: Vec<_> = of(FACE).flat_map(|quad| quad.corners.map(flat)).collect();
-            assert!(of(WALL).count() > 0);
-            for wall in of(WALL) {
-                for corner in [flat(wall.corners[0]), flat(wall.corners[1])] {
-                    let near = |f: &[f32; 2]| *f == corner;
-                    assert!(face.iter().any(near), "a wall ends beside the front");
-                }
-            }
-        }
+    fn what_lies_on_a_solid_part_is_drawn_after_it() {
+        let mut p = Painter::new(Fonts::new(None));
+        p.size = (1920.0, 1080.0);
+        let at = Mat4::translate(200.0, 100.0, 0.0) * Mat4::rotate_y(0.5);
+        let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 2.74 });
+        // It is printed first, and further back than parts of the front.
+        let print = at * Mat4::translate(2.0, 2.0, 0.3);
+        let paint = Paint::Fill(Color::WHITE, Color::WHITE, 0.0);
+        p.plane(&mut object, &print, (9.0, 9.0), true, paint, Color::WHITE);
+        let soft = Soft { depth: 9.0, radius: 8.0, edge: 4.0, color: Color::WHITE, ..Soft::PLAIN };
+        p.puff(&mut object, &at, (90.0, 90.0), soft);
+        p.puff(&mut object, &(at * Mat4::translate(0.0, 0.0, 9.0)), (50.0, 50.0), soft);
+        p.finish(object);
+        let blocks = (0, 0);
+        let slabs = Run { kind: Kind::Slabs, from: 0, to: 2, blocks };
+        assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1, blocks }]);
     }
 }

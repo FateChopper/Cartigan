@@ -5,16 +5,17 @@
 
 mod passage;
 mod scene;
+mod solid;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::{Arc, Weak};
 
-use cartigan_ui::Painter;
+use cartigan_ui::art::Image;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
-    ART_ATLAS, CORE, FACE, Frame, GLYPH_ATLAS, LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE,
-    PAGE_SLOT, PICTURES, PUFF, Quad, Sprite, Upload, WALL,
+    ART_ATLAS, Body, CELL_STEPS, COAT, FLOOR, Frame, GLYPH_ATLAS, Kind, LAYER_ART, LAYER_FILL,
+    LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, SLAB, Sprite, Upload,
 };
 use cartigan_ui::passage::Passage;
 use cartigan_ui::scene::{Scene, Wallpaper as Live};
@@ -24,6 +25,15 @@ use cartigan_ui::wave::{self, GROUPS, Vertex};
 use glow::HasContext;
 
 use crate::passage::Pages;
+
+/// Rays per point and kind of light with [`Painter::best`]. With the pixels that share one on the
+/// screen it is four times as many.
+const RAYS: u32 = 40;
+/// `TEXTURE_MAX_ANISOTROPY_EXT` and the most that a chip offers.
+const ANISOTROPY: u32 = 0x84FE;
+const MOST_ANISOTROPY: u32 = 0x84FF;
+/// Texture filtering at steep angles.
+const SHARP: f32 = 16.0;
 
 const SPRITE_VS: &str = r"#version 300 es
 precision highp float;
@@ -122,6 +132,13 @@ layout(location=5) in vec4 a_tint;
 layout(location=6) in vec4 a_to;
 layout(location=7) in vec4 a_info;
 layout(location=8) in vec4 a_size;
+layout(location=9) in vec4 a_face;
+layout(location=10) in vec4 a_eye;
+uniform vec2 u_size;
+out highp vec3 v_eye;
+out highp vec3 v_at;
+flat out highp vec4 v_face;
+flat out highp vec2 v_hole;
 // Edges cross pixels whose middle is outside of the plane, so stay inside for the picture.
 centroid out vec2 v_uv;
 centroid out float v_across;
@@ -134,31 +151,34 @@ flat out vec2 v_half;
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     v_uv = mix(a_uv.xy, a_uv.zw, corner);
-    // A round face gets narrower toward its corners.
-    if (a_info.z == FACE) v_uv.x += (1.0 - 2.0 * corner.x) * mix(a_size.z, a_size.w, corner.y);
     v_smooth = v_uv;
-    v_across = a_info.z == WALL ? mix(a_size.z, a_size.w, corner.x) : corner.x;
+    v_across = corner.x;
     v_half = a_size.xy * 0.5;
     v_local = (corner * 2.0 - 1.0) * v_half;
-    if (a_info.z == PUFF) {
-        // Which way it faces here, and how far down that is.
-        vec2 above = corner.x == 0.0 ? a_uv.xy : a_uv.zw;
-        vec2 below = corner.x == 0.0 ? a_size.xy : a_size.zw;
-        v_local = corner.y == 0.0 ? above : below;
-        v_across = corner.y == 0.0 ? (corner.x == 0.0 ? a_to.x : a_to.y)
-                                   : (corner.x == 0.0 ? a_to.z : a_to.w);
-    }
     v_tint = a_tint;
     v_to = a_to;
     v_info = a_info;
     vec4 top = corner.x == 0.0 ? a_corner0 : a_corner1;
     vec4 bottom = corner.x == 0.0 ? a_corner2 : a_corner3;
     gl_Position = corner.y == 0.0 ? top : bottom;
+    v_face = a_face;
+    v_hole = a_size.zw;
+    if (a_eye.z > 0.0) {
+        // Back from the screen to the place in space.
+        float w = gl_Position.w;
+        vec2 q = vec2(gl_Position.x + w, w - gl_Position.y) * u_size / (2.0 * a_eye.w);
+        v_at = vec3(q + a_eye.xy * (1.0 - w), a_eye.z * (1.0 - w));
+        v_eye = a_eye.xyz - v_at;
+    } else {
+        v_at = vec3(0.0);
+        v_eye = vec3(0.0, 0.0, 1.0);
+    }
 }";
 
 /// `SAMPLERS` and `SAMPLE` are filled in with one case per texture.
 const PLANE_FS: &str = r"#version 300 es
-precision mediump float;
+precision highp float;
+precision highp int;
 centroid in highp vec2 v_uv;
 centroid in highp float v_across;
 in highp vec2 v_smooth;
@@ -167,6 +187,10 @@ flat in highp vec4 v_tint;
 flat in highp vec4 v_to;
 flat in highp vec4 v_info;
 flat in highp vec2 v_half;
+in highp vec3 v_eye;
+in highp vec3 v_at;
+flat in highp vec4 v_face;
+flat in highp vec2 v_hole;
 SAMPLERS
 out vec4 color;
 highp vec2 dx, dy;
@@ -174,6 +198,11 @@ vec4 look(int layer, highp vec2 uv) {
     SAMPLE
     return vec4(0.0);
 }
+vec4 peek(int layer, highp vec2 uv, highp float lod) {
+    PEEK
+    return vec4(0.0);
+}
+LIGHT
 void main() {
     int layer = int(v_info.x + 0.5);
     dx = dFdx(v_smooth);
@@ -181,18 +210,7 @@ void main() {
     highp float soft = max(fwidth(v_local.x) + fwidth(v_local.y), 0.0001) * 0.5;
     vec4 c;
     float outline = 1.0;
-    if (v_info.z == PUFF) {
-        // Soft plastic: light from above and left, a little more on top, and a clear gleam.
-        highp vec3 n = vec3(v_local, sqrt(max(0.0, 1.0 - dot(v_local, v_local))));
-        const highp vec3 LIGHT = vec3(-0.36, -0.66, 0.66);
-        const highp vec3 HALF = vec3(-0.198, -0.362, 0.911);
-        highp float lit = dot(n, LIGHT);
-        vec3 base = v_tint.rgb * mix(0.52, 1.08, smoothstep(-0.55, 0.95, lit));
-        base = mix(base * mix(1.0, 0.9, v_across), vec3(1.0), 0.2 * (1.0 - v_across) * n.z);
-        highp float gleam = pow(max(dot(n, HALF), 0.0), 46.0);
-        highp float rim = pow(1.0 - n.z, 3.0) * smoothstep(-0.2, 0.7, lit);
-        c = vec4(mix(base, vec3(1.0), v_info.y * clamp(0.5 * gleam + 0.3 * rim, 0.0, 0.8)), 1.0);
-    } else if (layer == FILL) {
+    if (layer == FILL) {
         c = mix(v_tint, v_to, v_across);
         c.rgb *= c.a;
     } else if (layer == GLYPHS) {
@@ -200,27 +218,8 @@ void main() {
     } else {
         highp vec2 uv = v_uv;
         highp float down = v_info.y > 0.0 ? v_info.y : 0.0;
-        if (v_info.z < 0.0) {
-            // Seen from the side, many pixels of the picture fall together in one on the screen.
-            // Their average keeps thin lines from breaking up.
-            highp vec2 along = dot(dx, dx) > dot(dy, dy) ? dx : dy;
-            uv = clamp(uv, v_to.xy, v_to.zw);
-            c = look(layer, uv);
-            outline = down > 0.0 ? look(layer, uv + vec2(0.0, down)).a : 1.0;
-            highp float far = dot(along, along);
-            if (far > 2.0 && far < 1.0e6) {
-                for (int i = 0; i < 8; i++) {
-                    highp vec2 at = clamp(uv + along * (float(i) - 3.5) / 8.0, v_to.xy, v_to.zw);
-                    c += look(layer, at);
-                    if (down > 0.0) outline += look(layer, at + vec2(0.0, down)).a;
-                }
-                c /= 9.0;
-                outline /= 9.0;
-            }
-        } else {
-            c = look(layer, uv);
-            if (down > 0.0) outline = look(layer, uv + vec2(0.0, down)).a;
-        }
+        c = look(layer, uv);
+        if (down > 0.0) outline = look(layer, uv + vec2(0.0, down)).a;
         if (down > 0.0) {
             c = vec4(c.rgb + v_tint.rgb * c.a, outline);
         } else if (v_info.y < 0.0) {
@@ -228,20 +227,24 @@ void main() {
         } else {
             c.rgb *= layer >= ART ? v_tint.rgb * c.a : v_tint.rgb;
         }
-        if (v_info.z < 0.0) {
-            // Solid parts end where their shape does, and the inside of a shell a little earlier.
-            if (v_info.z == CORE && c.a < 0.95) discard;
-            c.a = 1.0;
-            if (v_info.z == WALL) {
-                vec3 light = v_across > 0.0 ? vec3(1.0) : vec3(2.0, 20.0, 47.0) / 255.0;
-                c.rgb = mix(c.rgb, light, min(abs(v_across), 0.4));
-            }
-        }
     }
     if (v_info.z > 0.0) {
         highp vec2 q = abs(v_local) - v_half + v_info.z;
         highp float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - v_info.z;
         c *= clamp(0.5 - d / soft, 0.0, 1.0);
+        if (v_hole.x > 0.0) c *= clamp(0.5 + (length(v_local) - v_hole.x) / soft, 0.0, 1.0);
+    }
+    if (v_face.w > 0.0 && c.a > 0.004) {
+        // Paper or film on a solid part, in the same light.
+        highp vec3 n = v_face.xyz, v = normalize(v_eye);
+        int own = u_count > 0 ? int(v_hole.y + 0.5) : -1;
+        highp vec3 even = c.rgb / c.a;
+        even = even * even * daylight(v_at, n, own);
+        highp float f = fresnel(max(dot(n, v), 0.0)) * v_face.w;
+        // Not quite flat, like the front under it.
+        highp vec3 bent = normalize(n + vec3(0.1 * v_local / v_half, 0.0));
+        even = even * (1.0 - f) + f * mirror(v_at, reflect(-v, bent), own, 0.08);
+        c.rgb = vec3(film(even)) * c.a;
     }
     c *= v_info.w;
     // What can't be seen must not hide the planes behind it.
@@ -389,7 +392,7 @@ pub struct Renderer {
     /// Made when a wallpaper first shows.
     scenes: HashMap<Live, SceneShader>,
     passage_program: glow::Program,
-    passage_poses: [Option<glow::UniformLocation>; 2],
+    passage_places: [Option<glow::UniformLocation>; 7],
     /// Made for the first passage, and again when the screen changes its size.
     pages: Option<Pages>,
     /// The passage in the last frame.
@@ -401,7 +404,18 @@ pub struct Renderer {
     sprite_buffer: glow::Buffer,
     sprite_size: Option<glow::UniformLocation>,
     capacity: usize,
-    plane_program: glow::Program,
+    /// For [`Painter::best`] and for speed. Made when first needed.
+    /// Made when it is first needed. One that doesn't work stays empty, and is not tried again.
+    lit: [Option<Option<Lit>>; 2],
+    /// What went wrong with the light, and whether it was the one of the best quality.
+    problem: Option<(bool, String)>,
+    best: bool,
+    /// How many samples a texture may take along a steep surface.
+    sharp: f32,
+    solid_vao: glow::VertexArray,
+    body_buffer: glow::Buffer,
+    /// Triangles of a slab, and of all.
+    solid_counts: (i32, i32),
     plane_vao: glow::VertexArray,
     plane_buffer: glow::Buffer,
     wave_program: glow::Program,
@@ -417,6 +431,90 @@ pub struct Renderer {
     shapes: Vec<Shape>,
     /// Skin pages, glyphs, small pictures and large pictures, in the order of the layers.
     layers: Vec<glow::Texture>,
+}
+
+/// Where a shader takes the light from.
+struct LightPlaces {
+    size: Option<glow::UniformLocation>,
+    blocks: Option<glow::UniformLocation>,
+    count: Option<glow::UniformLocation>,
+    studio: Option<glow::UniformLocation>,
+}
+
+impl LightPlaces {
+    fn of(gl: &glow::Context, program: glow::Program) -> Self {
+        // SAFETY: the caller made the program on this context.
+        let find = |name| unsafe { gl.get_uniform_location(program, name) };
+        Self {
+            size: find("u_size"),
+            blocks: find("u_blocks"),
+            count: find("u_count"),
+            studio: find("u_studio"),
+        }
+    }
+}
+
+/// The two programs that share their light.
+struct Lit {
+    plane: (glow::Program, LightPlaces),
+    solid: (glow::Program, LightPlaces),
+}
+
+/// # Safety
+/// The context must be current on this thread.
+unsafe fn lit(gl: &glow::Context, rays: u32) -> Result<Lit, String> {
+    let names = (0..LAYER_FILL).map(|i| format!("uniform sampler2D u_layer{i};"));
+    let names = names.collect::<Vec<_>>().join("\n");
+    let each = |how: &dyn Fn(usize) -> String| {
+        (0..LAYER_FILL)
+            .map(|i| format!("if (layer == {i}) return {};", how(i)))
+            .collect::<Vec<_>>()
+            .join("\n    ")
+    };
+    let pixels = |i: usize| i < LAYER_GLYPHS;
+    let looks = each(&|i| {
+        if pixels(i) {
+            format!(
+                "textureGrad(u_layer{i}, uv / PAGE(u_layer{i}), dx / PAGE(u_layer{i}), dy / PAGE(u_layer{i}))"
+            )
+        } else {
+            format!("textureGrad(u_layer{i}, uv, dx, dy)")
+        }
+    });
+    let peeks = each(&|i| {
+        let uv = if pixels(i) { format!("uv / PAGE(u_layer{i})") } else { "uv".into() };
+        format!("textureLod(u_layer{i}, {uv}, lod)")
+    });
+    let samplers = format!("{names}\n#define PAGE(page) vec2(textureSize(page, 0))");
+    let light = solid::light(rays);
+    let fill = |source: &str| {
+        source
+            .replace("SAMPLERS", &samplers)
+            .replace("SAMPLE", &looks)
+            .replace("PEEK", &peeks)
+            .replace("LIGHT\n", &light)
+            .replace("FILL", &LAYER_FILL.to_string())
+            .replace("GLYPHS", &LAYER_GLYPHS.to_string())
+            .replace("ART", &LAYER_ART.to_string())
+            .replace("SLAB", &format!("{SLAB:.1}"))
+            .replace("COAT", &format!("{COAT:.1}"))
+            .replace("FLOOR", &format!("{FLOOR:.1}"))
+    };
+    unsafe {
+        let plane = program(gl, PLANE_VS, &fill(PLANE_FS))?;
+        let solid = program(gl, &fill(solid::VERTEX), &fill(solid::FRAGMENT))?;
+        for program in [plane, solid] {
+            gl.use_program(Some(program));
+            for unit in 0..LAYER_FILL {
+                let name = gl.get_uniform_location(program, &format!("u_layer{unit}"));
+                gl.uniform_1_i32(name.as_ref(), unit as i32);
+            }
+        }
+        Ok(Lit {
+            plane: (plane, LightPlaces::of(gl, plane)),
+            solid: (solid, LightPlaces::of(gl, solid)),
+        })
+    }
 }
 
 /// Views plain vertex data as bytes for upload.
@@ -501,6 +599,35 @@ unsafe fn texture(
     }
 }
 
+/// The texture for small pictures. Smaller copies of each are made one by one as they come in.
+///
+/// # Safety
+/// The context must be current on this thread.
+unsafe fn cells(gl: &glow::Context) -> Result<glow::Texture, String> {
+    unsafe {
+        let texture = texture(gl, Some((ART_ATLAS, glow::RGBA8 as i32, glow::RGBA)))?;
+        let most = CELL_STEPS as i32;
+        let filter = glow::LINEAR_MIPMAP_LINEAR as i32;
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, most);
+        for level in 1..=most {
+            let side = ART_ATLAS as i32 >> level;
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                level,
+                glow::RGBA8 as i32,
+                side,
+                side,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+        }
+        Ok(texture)
+    }
+}
+
 /// Uploads a character.
 ///
 /// # Safety
@@ -533,31 +660,6 @@ impl Renderer {
     pub unsafe fn new(gl: glow::Context) -> Result<Self, String> {
         unsafe {
             let sprite_program = program(&gl, SPRITE_VS, SPRITE_FS)?;
-            let names = (0..LAYER_FILL).map(|i| format!("uniform sampler2D u_layer{i};"));
-            let looks = (0..LAYER_FILL).map(|i| {
-                if i < LAYER_GLYPHS {
-                    // The pages have one size only. Seen from the side, dx and dy can be endless.
-                    format!(
-                        "if (layer == {i}) return textureLod(u_layer{i}, uv / vec2(textureSize(u_layer{i}, 0)), 0.0);"
-                    )
-                } else {
-                    format!("if (layer == {i}) return textureGrad(u_layer{i}, uv, dx, dy);")
-                }
-            });
-            let fragment = PLANE_FS
-                .replace("SAMPLERS", &names.collect::<Vec<_>>().join("\n"))
-                .replace("SAMPLE", &looks.collect::<Vec<_>>().join("\n    "))
-                .replace("FILL", &LAYER_FILL.to_string())
-                .replace("GLYPHS", &LAYER_GLYPHS.to_string())
-                .replace("ART", &LAYER_ART.to_string());
-            let kinds = |source: &str| {
-                source
-                    .replace("FACE", &format!("{FACE:.1}"))
-                    .replace("WALL", &format!("{WALL:.1}"))
-                    .replace("CORE", &format!("{CORE:.1}"))
-                    .replace("PUFF", &format!("{PUFF:.1}"))
-            };
-            let plane_program = program(&gl, &kinds(PLANE_VS), &kinds(&fragment))?;
             let wave_program =
                 program(&gl, &WAVE_VS.replace("GROUPS", &GROUPS.to_string()), WAVE_FS)?;
             let figure_program =
@@ -566,11 +668,6 @@ impl Renderer {
             gl.use_program(Some(passage_program));
             for (unit, name) in ["u_from", "u_to"].iter().enumerate() {
                 let name = gl.get_uniform_location(passage_program, name);
-                gl.uniform_1_i32(name.as_ref(), unit as i32);
-            }
-            gl.use_program(Some(plane_program));
-            for unit in 0..LAYER_FILL {
-                let name = gl.get_uniform_location(plane_program, &format!("u_layer{unit}"));
                 gl.uniform_1_i32(name.as_ref(), unit as i32);
             }
             gl.use_program(Some(sprite_program));
@@ -592,25 +689,43 @@ impl Renderer {
             let plane_buffer = gl.create_buffer()?;
             gl.bind_vertex_array(Some(plane_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(plane_buffer));
-            for index in 0..9 {
+            for index in 0..11 {
                 gl.enable_vertex_attrib_array(index);
                 gl.vertex_attrib_divisor(index, 1);
-                let (stride, offset) = (size_of::<Quad>() as i32, index as i32 * 16);
-                gl.vertex_attrib_pointer_f32(index, 4, glow::FLOAT, false, stride, offset);
             }
+            let mesh = solid::mesh();
+            let solid_vao = gl.create_vertex_array()?;
+            gl.bind_vertex_array(Some(solid_vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(gl.create_buffer()?));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&mesh.corners), glow::STATIC_DRAW);
+            gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(gl.create_buffer()?));
+            let triangles = bytes(&mesh.triangles);
+            gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, triangles, glow::STATIC_DRAW);
+            let body_buffer = gl.create_buffer()?;
+            for index in 0..12 {
+                gl.enable_vertex_attrib_array(index);
+                if index < 3 {
+                    let stride = size_of::<solid::Corner>() as i32;
+                    let offset = index as i32 * 16;
+                    gl.vertex_attrib_pointer_f32(index, 4, glow::FLOAT, false, stride, offset);
+                } else {
+                    gl.vertex_attrib_divisor(index, 1);
+                }
+            }
+            gl.bind_vertex_array(None);
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             let mut layers = Vec::new();
             for layer in 0..LAYER_FILL {
                 layers.push(match layer {
                     LAYER_GLYPHS => texture(&gl, Some((GLYPH_ATLAS, glow::R8 as i32, glow::RED)))?,
-                    LAYER_ART => texture(&gl, Some((ART_ATLAS, glow::RGBA8 as i32, glow::RGBA)))?,
+                    LAYER_ART => cells(&gl)?,
                     _ => texture(&gl, None)?,
                 });
             }
             let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             Ok(Self {
                 scenes: HashMap::new(),
-                passage_poses: ["u_old", "u_new"]
+                passage_places: passage::NAMES
                     .map(|name| gl.get_uniform_location(passage_program, name)),
                 passage_program,
                 pages: None,
@@ -621,7 +736,21 @@ impl Renderer {
                 sprite_vao,
                 sprite_buffer,
                 capacity: 0,
-                plane_program,
+                lit: [None, None],
+                problem: None,
+                best: false,
+                sharp: if gl
+                    .supported_extensions()
+                    .iter()
+                    .any(|name| name.ends_with("EXT_texture_filter_anisotropic"))
+                {
+                    gl.get_parameter_f32(MOST_ANISOTROPY).clamp(1.0, SHARP)
+                } else {
+                    1.0
+                },
+                solid_vao,
+                body_buffer,
+                solid_counts: (mesh.disc as i32, mesh.triangles.len() as i32),
                 plane_vao,
                 plane_buffer,
                 wave_groups: wave("u_groups"),
@@ -650,11 +779,11 @@ impl Renderer {
         // SAFETY: the caller of `new` keeps the context current. Sizes match the pixel buffers.
         unsafe {
             gl.active_texture(glow::TEXTURE0);
-            let part = |x: u32, y: u32, w: u32, h: u32, format: u32, pixels: &[u8]| {
+            let part = |level: u32, x: u32, y: u32, w: u32, h: u32, format: u32, pixels: &[u8]| {
                 let data = glow::PixelUnpackData::Slice(Some(pixels));
                 gl.tex_sub_image_2d(
                     glow::TEXTURE_2D,
-                    0,
+                    level as i32,
                     x as i32,
                     y as i32,
                     w as i32,
@@ -667,25 +796,48 @@ impl Renderer {
             match upload {
                 Upload::Glyph { x, y, w, h, pixels } => {
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[LAYER_GLYPHS]));
-                    part(*x, *y, *w, *h, glow::RED, pixels);
+                    part(0, *x, *y, *w, *h, glow::RED, pixels);
                 }
                 Upload::Art { x, y, image } => {
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[LAYER_ART]));
-                    part(*x, *y, image.width, image.height, glow::RGBA, &image.pixels);
+                    let mut small = None;
+                    for level in 0..=CELL_STEPS {
+                        let own: &Image = small.as_ref().unwrap_or(image);
+                        let (w, h) = (own.width, own.height);
+                        part(level, x >> level, y >> level, w, h, glow::RGBA, &own.pixels);
+                        small = Some(own.half());
+                    }
                 }
                 Upload::Picture { slot, image } => {
                     debug_assert!(*slot < PICTURES);
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[LAYER_PICTURE + slot]));
                     self.whole(image.width, image.height, &image.pixels);
-                    gl.generate_mipmap(glow::TEXTURE_2D);
-                    let filter = glow::LINEAR_MIPMAP_LINEAR as i32;
-                    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter);
+                    self.sharpen(None);
                 }
                 Upload::Skin(page) => {
                     let Page { height, pixels } = skin::page(*page);
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[*page]));
                     self.whole(PAGE_WIDTH, height, &pixels);
+                    // Its parts are 4 pixels apart, so there is room for two steps.
+                    self.sharpen(Some(2));
                 }
+            }
+        }
+    }
+
+    /// Prepares the bound texture for being seen small and at an angle. `steps` limits how small.
+    fn sharpen(&self, steps: Option<i32>) {
+        let gl = &self.gl;
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe {
+            if let Some(steps) = steps {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, steps);
+            }
+            gl.generate_mipmap(glow::TEXTURE_2D);
+            let filter = glow::LINEAR_MIPMAP_LINEAR as i32;
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter);
+            if self.sharp > 1.0 {
+                gl.tex_parameter_f32(glow::TEXTURE_2D, ANISOTROPY, self.sharp);
             }
         }
     }
@@ -783,30 +935,113 @@ impl Renderer {
         Ok(())
     }
 
-    fn planes(&self, painter: &Frame, x: i32, y: i32) {
-        if painter.quads.is_empty() {
+    /// Points the attributes of the bound buffer at one of its elements, because GLES 3.0 has no
+    /// base instance.
+    ///
+    /// # Safety
+    /// The buffer must hold `T`s, which are made of `count` groups of four numbers.
+    unsafe fn point_at<T>(&self, first: usize, attribute: u32, count: u32) {
+        let stride = size_of::<T>();
+        for index in 0..count {
+            let offset = (first * stride + index as usize * 16) as i32;
+            let place = attribute + index;
+            // SAFETY: up to the caller.
+            unsafe {
+                let gl = &self.gl;
+                gl.vertex_attrib_pointer_f32(place, 4, glow::FLOAT, false, stride as i32, offset);
+            }
+        }
+    }
+
+    /// Draws the objects: solid parts, and what is printed on them.
+    fn objects(&self, painter: &Frame, x: i32, y: i32) {
+        if painter.runs.is_empty() {
             return;
         }
+        let Some(Some(lit)) = &self.lit[usize::from(self.best)] else { return };
         let gl = &self.gl;
         let clip = painter.quad_clip;
         let bottom = painter.size.1 - clip.y - clip.h;
-        // SAFETY: the buffer holds as many quads as are drawn.
+        // SAFETY: the buffers hold every quad and body that the runs name.
         unsafe {
             gl.scissor(x + clip.x as i32, y + bottom as i32, clip.w as i32, clip.h as i32);
-            gl.use_program(Some(self.plane_program));
             for (unit, layer) in self.layers.iter().enumerate() {
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
                 gl.bind_texture(glow::TEXTURE_2D, Some(*layer));
             }
             gl.enable(glow::DEPTH_TEST);
             gl.depth_func(glow::LEQUAL);
-            gl.disable(glow::CULL_FACE);
+            gl.cull_face(glow::BACK);
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
-            gl.bind_vertex_array(Some(self.plane_vao));
+            let programs = [&lit.plane, &lit.solid];
+            for (program, places) in programs {
+                gl.use_program(Some(*program));
+                gl.uniform_2_f32(places.size.as_ref(), painter.size.0, painter.size.1);
+                let studio = painter.studio.light.as_flattened();
+                gl.uniform_3_f32_slice(places.studio.as_ref(), studio);
+            }
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.quads), glow::STREAM_DRAW);
-            gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, painter.quads.len() as i32);
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.bodies), glow::STREAM_DRAW);
+            let mut blocks = [None; 2];
+            for run in painter.runs {
+                let planes = run.kind == Kind::Planes;
+                let (program, places) = programs[usize::from(!planes)];
+                gl.use_program(Some(*program));
+                if blocks[usize::from(!planes)].replace(run.blocks) != Some(run.blocks) {
+                    let near = &painter.blocks[run.blocks.0..run.blocks.1];
+                    gl.uniform_1_i32(places.count.as_ref(), near.len() as i32);
+                    if !near.is_empty() {
+                        // SAFETY: a block is 40 numbers without any padding.
+                        let numbers = std::slice::from_raw_parts(
+                            near.as_ptr().cast::<f32>(),
+                            near.len() * 40,
+                        );
+                        gl.uniform_4_f32_slice(places.blocks.as_ref(), numbers);
+                    }
+                }
+                let count = (run.to - run.from) as i32;
+                if planes {
+                    gl.disable(glow::CULL_FACE);
+                    gl.bind_vertex_array(Some(self.plane_vao));
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
+                    self.point_at::<Quad>(run.from, 0, 11);
+                    gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, count);
+                    continue;
+                }
+                gl.bind_vertex_array(Some(self.solid_vao));
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
+                self.point_at::<Body>(run.from, 3, 9);
+                let (slab, all) = self.solid_counts;
+                if run.kind == Kind::Floor {
+                    gl.disable(glow::CULL_FACE);
+                    let count = solid::FLOOR;
+                    gl.draw_elements_instanced(
+                        glow::TRIANGLES,
+                        count,
+                        glow::UNSIGNED_SHORT,
+                        all * 2 - 2 * count,
+                        1,
+                    );
+                    continue;
+                }
+                gl.enable(glow::CULL_FACE);
+                let (first, many) = if run.kind == Kind::Slabs {
+                    (0, slab)
+                } else {
+                    (slab, all - slab - solid::FLOOR)
+                };
+                gl.draw_elements_instanced(
+                    glow::TRIANGLES,
+                    many,
+                    glow::UNSIGNED_SHORT,
+                    first * 2,
+                    count,
+                );
+            }
+            gl.disable(glow::CULL_FACE);
             gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
         }
     }
@@ -933,7 +1168,7 @@ impl Renderer {
         }
         let split = frame.split.min(frame.sprites.len());
         self.sprites(0, split, frame.size);
-        self.planes(frame, x, y);
+        self.objects(frame, x, y);
         let over = frame.over.clamp(split, frame.sprites.len());
         self.sprites(split, over - split, frame.size);
         self.figures(frame, x, y)?;
@@ -959,6 +1194,7 @@ impl Renderer {
     /// Draws both pictures over what is there.
     fn compose(&self, pages: &Pages, passage: &Passage) {
         let gl = &self.gl;
+        let size = (pages.size.0 as f32, pages.size.1 as f32);
         // SAFETY: the shader draws four corners without any buffer.
         unsafe {
             gl.disable(glow::DEPTH_TEST);
@@ -970,7 +1206,7 @@ impl Renderer {
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
                 gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
             }
-            for (place, pose) in self.passage_poses.iter().zip(passage::poses(passage)) {
+            for (place, pose) in self.passage_places.iter().zip(passage::values(passage, size)) {
                 gl.uniform_4_f32_slice(place.as_ref(), &pose);
             }
             gl.bind_vertex_array(Some(self.empty_vao));
@@ -1015,9 +1251,35 @@ impl Renderer {
         }
     }
 
+    /// Makes the programs for the light, and tells whether they work.
+    fn prepare(&mut self, best: bool) -> bool {
+        let programs = &mut self.lit[usize::from(best)];
+        if programs.is_none() {
+            let rays = if best { RAYS } else { 0 };
+            // SAFETY: the caller of `new` keeps the context current.
+            let made = unsafe { lit(&self.gl, rays) };
+            if let Err(problem) = &made {
+                self.problem = Some((best, problem.clone()));
+            }
+            *programs = Some(made.ok());
+        }
+        matches!(programs, Some(Some(_)))
+    }
+
+    /// What went wrong with the light since the last call, and whether it was the best one.
+    pub fn take_problem(&mut self) -> Option<(bool, String)> {
+        self.problem.take()
+    }
+
     /// Draws a finished painter into a part of the screen. `x` and `y` count from the lower left
     /// corner.
     pub fn draw(&mut self, painter: &Painter, x: i32, y: i32) -> Result<(), String> {
+        // A driver that can't do the rays still gets the simpler light, and without any light the
+        // rest of the page is still there.
+        self.best = painter.best && self.prepare(true);
+        if !self.best {
+            self.prepare(false);
+        }
         let passage = painter.passage.filter(|passage| {
             if passage.begins { self.remember(painter).is_some() } else { self.passing.is_some() }
         });

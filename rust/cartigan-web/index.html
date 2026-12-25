@@ -26,6 +26,7 @@
   const upper = document.getElementById('upper'), lower = document.getElementById('lower');
   const test = params.has('test');
   // ?scale=2 draws 3840 × 2160 and 2480 × 2160, for a video.
+  // With prefs={"quality":"Best"} it also has every ray of light. Both are slow without a graphics chip.
   const scale = Math.min(Math.max(Number(params.get('scale')) || 1, 0.5), 2);
   for (const canvas of [upper, lower]) { canvas.width *= scale; canvas.height *= scale; }
   let clock = 0;

@@ -21,6 +21,8 @@ final class Native {
     static native double draw(int screen, double now);
 
     static native long revision();
+    /** Pixels that are drawn for each one on the screen, across and down. */
+    static native int fineness();
     static native void button(int button, boolean down, double now);
     static native void touch(int screen, int phase, float x, float y, double now);
     static native void stick(float x, float y, float seconds, double now);

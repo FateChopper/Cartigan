@@ -41,7 +41,7 @@ struct Core {
     fonts: Fonts,
     files: Files,
     /// Requests handed to Java, by key, for when the picture can't be decoded.
-    loading: Mutex<HashMap<String, Request>>,
+    loading: Mutex<HashMap<u64, Request>>,
     /// Makes the music, a block at a time, on the thread that plays it.
     player: Mutex<Player>,
     /// Goes up with every scan, so an older scan stops.
@@ -113,6 +113,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.art_root = files.art_root();
             files.sweep_art(|file| app.uses_art(file));
             if let Some(games) = files.games() {
+                app.settled();
                 app.set_games(games, now);
                 app.welcome(now);
             }
@@ -141,6 +142,19 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
 #[link(name = "EGL")]
 unsafe extern "C" {
     fn eglGetProcAddress(name: *const c_char) -> *const c_void;
+}
+
+#[link(name = "log")]
+unsafe extern "C" {
+    fn __android_log_write(priority: i32, tag: *const c_char, text: *const c_char) -> i32;
+}
+
+/// Writes down a problem with the graphics driver. Nothing about the player ever goes here.
+fn log(problem: &str) {
+    const ERROR: i32 = 6;
+    let Ok(text) = std::ffi::CString::new(problem.replace('\0', " ")) else { return };
+    // SAFETY: both texts end in a zero and live until the call returns.
+    unsafe { __android_log_write(ERROR, c"Cartigan".as_ptr(), text.as_ptr()) };
 }
 
 /// A new context is current. Everything from an older one is gone.
@@ -216,6 +230,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         if renderer.draw(painter, 0, 0).is_err() {
             return -1.0;
         }
+        if let Some((best, problem)) = renderer.take_problem() {
+            log(&problem);
+            if best {
+                lock(&core.app).best_failed(now);
+            }
+        }
         if playing {
             renderer.rest();
         }
@@ -230,6 +250,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_revision(_: JNIEnv, _: JClass) -> jni::sys::jlong {
     guard(0, || CORE.get().map_or(0, |core| lock(&core.app).revision() as jni::sys::jlong))
+}
+
+/// Pixels that are drawn for each one on the screen, across and down.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_fineness(_: JNIEnv, _: JClass) -> jint {
+    guard(1, || CORE.get().map_or(1, |core| lock(&core.app).prefs.quality.fineness().cast_signed()))
 }
 
 // Input -----------------------------------------------------------------------------------------
@@ -516,9 +542,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 json!({"do": "sound", "index": index, "loudness": loudness})
             }
             Effect::Haptic(strength) => json!({"do": "haptic", "strength": strength}),
-            Effect::Launch { launch, uri, system, player, both_screens, resume } => json!({
+            Effect::Launch { launch, uri, system, player, core, both_screens, resume } => json!({
                 "do": "launch", "launch": launch, "uri": uri, "system": system, "player": player,
-                "both": both_screens, "resume": resume, "core": systems::core_file(&system, ""),
+                "both": both_screens, "resume": resume, "core": systems::core_file(&system, core.as_deref().unwrap_or("")),
             }),
             Effect::Check { launch, uri, system, player } => json!({
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
@@ -894,7 +920,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_nextPicture(
             };
             let (kind, uri, page) = match &request.source {
                 Source::Label { .. } | Source::Back { .. } => {
-                    print(core, request);
+                    print(core, &request);
                     continue;
                 }
                 Source::Uri(uri) => ("image", uri.clone(), 0),
@@ -903,23 +929,23 @@ extern "system" fn Java_dev_thor_cartigan_Native_nextPicture(
             };
             let (width, height) = request.max;
             let row = json!({
-                "key": request.key, "kind": kind, "uri": uri, "page": page, "width": width, "height": height,
+                "key": request.id.to_string(), "kind": kind, "uri": uri, "page": page, "width": width, "height": height,
             });
-            lock(&core.loading).insert(request.key.clone(), request);
+            lock(&core.loading).insert(request.id, request);
             return java(&mut env, &row.to_string());
         }
     })
 }
 
-fn print(core: &Core, request: Request) {
-    let source = request.fallback.unwrap_or(request.source);
-    let image = printed(&core.fonts, &source, request.max);
-    store(core, request.key, image);
+fn print(core: &Core, request: &Request) {
+    let source = request.fallback.as_ref().unwrap_or(&request.source);
+    let image = printed(&core.fonts, source, request.max);
+    store(core, request, image);
 }
 
-fn store(core: &Core, key: String, image: Option<Image>) {
+fn store(core: &Core, request: &Request, image: Option<Image>) {
     let mut app = lock(&core.app);
-    app.art.put(key, image);
+    app.art.put(request, image);
     app.touch_state();
 }
 
@@ -936,14 +962,18 @@ extern "system" fn Java_dev_thor_cartigan_Native_putPicture(
     guard((), || {
         let Some(core) = CORE.get() else { return };
         let key = text(&mut env, &key);
-        let Some(request) = lock(&core.loading).remove(&key) else { return };
+        let Ok(id) = key.parse() else { return };
+        let Some(request) = lock(&core.loading).remove(&id) else { return };
         let fits = (1..=request.max.0 as i32).contains(&width)
             && (1..=request.max.1 as i32).contains(&height);
         let pixels =
             if pixels.is_null() || !fits { None } else { env.convert_byte_array(&pixels).ok() };
         match pixels.and_then(|pixels| Image::new(width as u32, height as u32, pixels)) {
-            Some(image) => store(core, key, Some(image)),
-            None => print(core, request),
+            // A scan that shows nothing is worth less than a printed label.
+            Some(image) if request.fallback.is_none() || !image.is_blank() => {
+                store(core, &request, Some(image));
+            }
+            _ => print(core, &request),
         }
     })
 }
@@ -1129,11 +1159,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_scan(
                     count => format!("Found {count} games"),
                 };
                 app.set_games(games, now);
+                let message = if saved { message } else { format!("{message}, but storage is full") };
+                let message = if app.search_first(now) {
+                    format!("{message}. Looking for their covers now.")
+                } else {
+                    message
+                };
                 app.welcome(now);
-                app.say(
-                    if saved { message } else { format!("{message}, but storage is full") },
-                    now,
-                );
+                app.say(&message, now);
             }
             Err(ScanError::TooLarge) => {
                 app.say("That library is too large. Pick a smaller folder.", now)

@@ -1,23 +1,44 @@
 //! How one page of a screen makes way for the next. The renderer keeps a picture of the old page
 //! and moves both, so every page gets this without knowing about it.
 
-use crate::app::{App, Filter, Panel, Tab, View};
+use crate::app::{App, Button, Filter, Menu, Panel, Tab, View};
+use crate::geometry::Rect;
 use crate::kinds::Kind;
 use crate::paint::Painter;
 use crate::theme::Color;
-use crate::tween::{Tween, ease_back, ease_in_out, ease_out, mix};
-use crate::{Screen, rooms};
+use crate::tween::{Tween, ease_in_out, mix, phase};
+use crate::{Screen, home, layout, rooms};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a page makes way.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Way {
-    /// Deeper: the new page grows out of the old one.
-    In,
-    /// Back again.
-    Out,
-    /// To a neighbor on the right, or on the left.
-    Right,
-    Left,
+    /// The new page grows out of what was pressed, until it fills a part of the screen.
+    In(Growth),
+    /// The old page shrinks back into where it came from.
+    Out(Growth),
+    /// To a neighbor on the right, or on the left. The bands at the top and at the bottom that
+    /// both pages share stand still.
+    Right([f32; 2]),
+    Left([f32; 2]),
+    /// One goes, then the other comes. The band at the top stays.
+    Through(f32),
     Fade,
+}
+
+/// A page on its way between a button and its place on the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Growth {
+    pub source: Rect,
+    pub target: Rect,
+    /// Corners at both ends.
+    pub round: (f32, f32),
+    /// What it is made of until its content shows.
+    pub tint: Color,
+    /// It stays a card, so what is behind it stays too and only gets darker.
+    pub dim: Color,
+    pub card: bool,
+    /// Bands that belong to the new page all the time.
+    pub hold: [f32; 2],
 }
 
 /// How a page lies on the screen: how large, how far to the side and down as a part of the
@@ -29,50 +50,119 @@ pub struct Pose {
     pub weight: f32,
 }
 
+const REST: Pose = Pose { scale: 1.0, shift: [0.0; 2], weight: 1.0 };
+
+/// The part of the screen where one page lies over the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sheet {
+    pub rect: Rect,
+    pub round: f32,
+    pub tint: Color,
+    /// What lies on the page below.
+    pub dim: Color,
+    pub shadow: f32,
+    /// The new page is the one on top.
+    pub rising: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Passage {
     pub old: Pose,
     pub new: Pose,
+    pub sheet: Option<Sheet>,
+    /// Heights in pixels, at the top and at the bottom, where only the new page shows.
+    pub hold: [f32; 2],
     /// The first frame, so the picture of the old page must be taken now.
     pub begins: bool,
+}
+
+/// Off like a spring and home without a jolt.
+fn swift(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    // The end of the curve is moved to exactly 1.
+    (1.0 - (1.0 + 7.5 * t) * (-7.5 * t).exp()) / (1.0 - 8.5 * (-7.5_f32).exp())
+}
+
+impl Growth {
+    fn soften(mut self, most: f32) -> Self {
+        self.round.0 = self.round.0.min(most);
+        self
+    }
+
+    /// The page on top, the page below and what is between them. `open` runs from 0 to 1.
+    fn at(&self, open: f32, size: (f32, f32), rising: bool) -> (Pose, Pose, Sheet) {
+        let (from, to) = (self.source, self.target);
+        let least = (from.w / to.w).max(from.h / to.h).clamp(0.08, 0.6);
+        let scale = mix(least, 1.0, open);
+        // It grows around a point of its own that starts on the button.
+        let middle = |a: f32, b: f32| mix(a, b, open);
+        let (fx, fy) = from.center();
+        let (tx, ty) = to.center();
+        let (x, y) = (middle(fx, tx), middle(fy, ty));
+        let (w, h) = (to.w * scale, to.h * scale);
+        let rect = Rect::new(x - w / 2.0, y - h / 2.0, w, h);
+        let shift = [
+            (x - size.0 / 2.0 - (tx - size.0 / 2.0) * scale) / size.0,
+            (y - size.1 / 2.0 - (ty - size.1 / 2.0) * scale) / size.1,
+        ];
+        let top = Pose { scale, shift, weight: phase(open, 0.06, 0.5) };
+        let tint = self.tint.alpha(self.tint.0[3] * (1.0 - phase(open, 0.3, 1.0)));
+        let sheet = Sheet {
+            rect,
+            round: mix(self.round.0, self.round.1, phase(open, 0.0, 1.0)).min(rect.h / 2.0),
+            tint: if self.card { self.tint } else { tint },
+            dim: self.dim.alpha(self.dim.0[3] * open),
+            shadow: if self.card { 1.0 } else { 1.0 - phase(open, 0.7, 1.0) },
+            rising,
+        };
+        (top, REST, sheet)
+    }
 }
 
 impl Way {
     fn seconds(self) -> f64 {
         match self {
-            Self::In => 0.38,
-            Self::Out => 0.32,
-            Self::Right | Self::Left => 0.36,
-            Self::Fade => 0.2,
+            Self::In(_) => 0.44,
+            Self::Out(_) => 0.36,
+            Self::Right(_) | Self::Left(_) => 0.4,
+            Self::Through(_) => 0.3,
+            Self::Fade => 0.22,
         }
     }
 
-    fn poses(self, t: f32) -> (Pose, Pose) {
+    fn passage(self, t: f32, size: (f32, f32)) -> Passage {
         let pose = |scale, x, y, weight| Pose { scale, shift: [x, y], weight };
+        let plain = |old, new, hold| Passage { old, new, sheet: None, hold, begins: false };
         match self {
-            Self::In => {
-                let (e, shown) = (ease_back(t), ease_in_out(t * 1.9));
-                let old = pose(mix(1.0, 1.1, ease_out(t)), 0.0, 0.0, 1.0 - shown);
-                (old, pose(mix(0.84, 1.0, e), 0.0, mix(0.05, 0.0, e), shown))
+            Self::In(growth) => {
+                let (new, old, sheet) = growth.at(swift(t), size, true);
+                Passage { old, new, sheet: Some(sheet), hold: growth.hold, begins: false }
             }
-            Self::Out => {
-                let (e, shown) = (ease_out(t), ease_in_out(t * 1.7));
-                let old = pose(mix(1.0, 0.84, e), 0.0, mix(0.0, 0.05, e), 1.0 - shown);
-                (old, pose(mix(1.1, 1.0, e), 0.0, 0.0, shown))
+            Self::Out(growth) => {
+                let (old, new, sheet) = growth.at(1.0 - swift(t), size, false);
+                Passage { old, new, sheet: Some(sheet), hold: growth.hold, begins: false }
             }
-            Self::Right | Self::Left => {
-                let side = if self == Self::Right { 1.0 } else { -1.0 };
-                let (e, shown) = (ease_out(ease_out(t)), ease_in_out(t * 1.8));
-                let old = pose(1.0, -0.3 * side * e, 0.0, 1.0 - shown);
-                (old, pose(1.0, 0.42 * side * (1.0 - e), 0.0, shown))
+            Self::Right(hold) | Self::Left(hold) => {
+                let side = if matches!(self, Self::Right(_)) { 1.0 } else { -1.0 };
+                let e = swift(t);
+                plain(pose(1.0, -side * e, 0.0, 1.0), pose(1.0, side * (1.0 - e), 0.0, 1.0), hold)
+            }
+            Self::Through(band) => {
+                let (gone, there) = (phase(t, 0.0, 0.42), phase(t, 0.34, 1.0));
+                let old = pose(mix(1.0, 0.97, gone), 0.0, -0.02 * gone, 1.0 - gone);
+                let new = pose(1.0, 0.0, 0.035 * (1.0 - swift((t - 0.3) / 0.7)), there);
+                plain(old, new, [band, 0.0])
             }
             Self::Fade => {
                 let shown = ease_in_out(t);
-                (pose(1.0, 0.0, 0.0, 1.0 - shown), pose(1.0, 0.0, 0.0, shown))
+                plain(pose(1.0, 0.0, 0.0, 1.0 - shown), pose(1.0, 0.0, 0.0, shown), [0.0; 2])
             }
         }
     }
 }
+
+/// How dark it gets behind a card.
+pub(crate) const MENU_DIM: f32 = 0.62;
 
 /// Where a screen is. Another place needs a passage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,11 +171,12 @@ pub struct Place {
     page: Page,
     /// Place among pages of the same kind.
     order: usize,
-    menu: bool,
+    /// The card that lies over it.
+    menu: Option<Menu>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Page {
+pub(crate) enum Page {
     Home,
     Folder,
     Settings,
@@ -103,8 +194,11 @@ enum Page {
 
 impl App {
     fn place(&self, screen: Screen) -> Place {
-        let menu = matches!(self.panel, Panel::Menu(_));
-        let at = |depth, page, order| Place { depth, page, order, menu: false };
+        let menu = match self.panel {
+            Panel::Menu(menu) => Some(menu),
+            _ => None,
+        };
+        let at = |depth, page, order| Place { depth, page, order, menu: None };
         if self.saver.is_some() {
             return at(0, Page::Saver, 0);
         }
@@ -117,7 +211,7 @@ impl App {
                 _ => at(0, Page::Pieces, 0),
             };
         }
-        if self.panel != Panel::Closed && !menu {
+        if self.panel != Panel::Closed && menu.is_none() {
             let order = if let Panel::Manual { page, .. } = self.panel { page } else { 0 };
             let depth = if matches!(self.panel, Panel::Covers | Panel::Name) { 5 } else { 4 };
             let over = u8::from(rooms::is_room(self.panel)) * 10;
@@ -150,24 +244,145 @@ impl App {
     }
 
     /// How to get from one place to another, if it takes a passage.
-    fn way(&self, screen: Screen, old: Place, new: Place) -> Option<Way> {
+    fn way(&mut self, screen: Screen, old: Place, new: Place) -> Option<Way> {
+        let size = self.size(screen);
+        if old.page == new.page && old.order == new.order {
+            return match (old.menu, new.menu) {
+                (None, Some(menu)) => Some(Way::In(self.card_growth(menu, true))),
+                (Some(menu), None) => Some(Way::Out(self.card_growth(menu, false))),
+                (Some(_), Some(_)) => Some(Way::Fade),
+                (None, None) => None,
+            };
+        }
         if old.page == new.page {
-            if old.order != new.order {
-                // From the last folder to the first one is still a step forward.
-                let folder = old.page == Page::Folder && old.order / 100 != new.order / 100;
-                let forward = if folder { self.forward } else { new.order > old.order };
-                return Some(if forward { Way::Right } else { Way::Left });
-            }
-            // A menu comes in by itself.
-            return (old.menu && !new.menu).then_some(Way::Fade);
+            // From the last folder to the first one is still a step forward.
+            let folder = old.page == Page::Folder && old.order / 100 != new.order / 100;
+            let forward = if folder { self.forward } else { new.order > old.order };
+            let hold = match new.page {
+                Page::Folder => self.frame_of_tray(),
+                Page::Settings => [layout::settings(self).area.y - 24.0 * layout::lower(self), 0.0],
+                _ => [0.0; 2],
+            };
+            return Some(if forward { Way::Right(hold) } else { Way::Left(hold) });
+        }
+        if screen == Screen::Upper {
+            let still = |page| matches!(page, Page::Saver | Page::Playing | Page::Manual);
+            let band = 52.0 * layout::base(size, screen);
+            let fades = still(old.page) || still(new.page);
+            return Some(if fades { Way::Fade } else { Way::Through(band) });
         }
         match (old.page, new.page) {
-            // A folder has its own way to open and close.
-            (Page::Home, Page::Folder) | (Page::Folder, Page::Home) => None,
             (Page::Saver | Page::Playing, _) | (_, Page::Saver | Page::Playing) => Some(Way::Fade),
-            _ if screen == Screen::Upper && new.depth == old.depth => Some(Way::Fade),
-            _ if new.depth >= old.depth => Some(Way::In),
-            _ => Some(Way::Out),
+            // A folder opens between the title and the buttons, which both pages share.
+            (Page::Home, Page::Folder) => Some(Way::In(self.folder_growth())),
+            (Page::Folder, Page::Home) => Some(Way::Out(self.folder_growth())),
+            _ if new.depth >= old.depth => {
+                let source = self.source;
+                self.origins.retain(|(page, _)| *page != new.page);
+                self.origins.push((new.page, source));
+                Some(Way::In(self.page_growth(source)))
+            }
+            _ => {
+                let at = self.origins.iter().rposition(|(page, _)| *page == old.page);
+                let source = at.map_or(self.source, |at| self.origins.remove(at).1);
+                Some(Way::Out(self.page_growth(source)))
+            }
+        }
+    }
+
+    /// Heights of the title and of the buttons, around the folders.
+    fn frame_of_tray(&self) -> [f32; 2] {
+        let tray = layout::tray(self);
+        [tray.y, self.size(Screen::Lower).1 - tray.y - tray.h]
+    }
+
+    fn page_growth(&self, source: Rect) -> Growth {
+        let ((w, h), c) = (self.size(Screen::Lower), layout::lower(self));
+        Growth {
+            source,
+            target: Rect::new(0.0, 0.0, w, h),
+            round: (source.h.min(source.w) / 2.0, 0.0),
+            tint: self.theme().panel,
+            dim: Color::hex(0x141f3a).alpha(0.3),
+            card: false,
+            hold: [0.0; 2],
+        }
+        .soften(26.0 * c)
+    }
+
+    fn folder_growth(&self) -> Growth {
+        let c = layout::lower(self);
+        let source = home::folder_rect(self, self.filter);
+        let color = self.folder_color(self.filter);
+        Growth {
+            source,
+            target: layout::tray(self),
+            round: (20.0 * c, 8.0 * c),
+            tint: color.mix(self.theme().panel, 0.35),
+            dim: Color::hex(0x141f3a).alpha(0.0),
+            card: false,
+            hold: self.frame_of_tray(),
+        }
+    }
+
+    fn card_growth(&mut self, menu: Menu, opens: bool) -> Growth {
+        let c = layout::lower(self);
+        if opens {
+            self.last_card = (layout::card(self, menu), self.source);
+        }
+        let (target, source) = self.last_card;
+        Growth {
+            source,
+            target,
+            round: (source.h.min(source.w) / 2.0, 20.0 * c),
+            tint: self.theme().panel,
+            dim: Color::hex(0x141f3a).alpha(MENU_DIM),
+            card: true,
+            hold: [0.0; 2],
+        }
+    }
+
+    /// Remembers what a button is about to use, because the next page grows out of it.
+    pub(crate) fn press_from(&mut self, button: Button) {
+        let actions = self.actions();
+        let browsing =
+            matches!(self.lower_page(), View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
+        let key = actions.iter().position(|(key, _)| *key == button);
+        let rect = match (self.panel, button) {
+            (Panel::Closed, _) if browsing && key.is_some() => {
+                key.map(|key| layout::action(self, key))
+            }
+            (_, Button::A) => self.chosen_rect(),
+            _ => None,
+        };
+        // Everything else comes from the edge where the other buttons are.
+        let ((w, h), c) = (self.size(Screen::Lower), layout::lower(self));
+        let edge = Rect::new(w / 2.0 - 60.0 * c, h - 50.0 * c, 120.0 * c, 40.0 * c);
+        self.source = rect.unwrap_or(edge);
+    }
+
+    /// Where the frame around the choice is on the lower screen.
+    fn chosen_rect(&self) -> Option<Rect> {
+        let scroll = self.page_scroll.target();
+        match self.panel {
+            Panel::Menu(menu) => Some(layout::menu(self, menu).rect(self.panel_row, scroll)),
+            panel if rooms::is_room(panel) => {
+                let spots = rooms::spots(self);
+                spots.into_iter().find(|(_, spot)| *spot == self.spot).map(|(rect, _)| rect)
+            }
+            Panel::Closed => match (self.dock, self.lower_page()) {
+                (Some(place), _) => Some(layout::dock(self, place)),
+                (_, View::Tab(Tab::Home)) => Some(home::folder_rect(self, self.filter)),
+                (_, View::Tab(Tab::Collection)) => {
+                    Some(layout::grid(self).rect(self.selected, self.scroll.target()))
+                }
+                (_, View::Tab(Tab::Settings)) => {
+                    Some(layout::settings(self).rect(self.row_selected, scroll))
+                }
+                (_, View::Inspect) => Some(layout::tool(self, self.tool_selected)),
+                _ => None,
+            },
+            _ => None,
         }
     }
 
@@ -184,8 +399,8 @@ impl App {
         }
         painter.passage = self.passages[index].and_then(|(start, way)| {
             let t = ((now - start) / way.seconds()) as f32;
-            let (old, new) = way.poses(t.max(0.0));
-            (t < 1.0).then_some(Passage { old, new, begins })
+            let passage = way.passage(t.max(0.0), painter.size);
+            (t < 1.0).then_some(Passage { begins, ..passage })
         });
         if painter.passage.is_none() {
             self.passages[index] = None;
@@ -249,18 +464,65 @@ impl App {
 mod tests {
     use super::*;
 
+    const SIZE: (f32, f32) = (1240.0, 1080.0);
+
+    fn growth(card: bool) -> Growth {
+        Growth {
+            source: Rect::new(1000.0, 20.0, 180.0, 90.0),
+            target: Rect::new(60.0, 90.0, 1100.0, 900.0),
+            round: (40.0, 20.0),
+            tint: Color::WHITE,
+            dim: Color::BLACK.alpha(0.6),
+            card,
+            hold: [0.0; 2],
+        }
+    }
+
     #[test]
     fn a_passage_starts_with_the_old_page_and_ends_with_the_new_one() {
-        for way in [Way::In, Way::Out, Way::Right, Way::Left, Way::Fade] {
-            let rest = Pose { scale: 1.0, shift: [0.0; 2], weight: 1.0 };
-            let ((old, new), (gone, there)) = (way.poses(0.0), way.poses(1.0));
-            assert_eq!((old, new.weight), (rest, 0.0), "{way:?}");
-            assert_eq!(gone.weight, 0.0, "{way:?}");
-            assert!((there.scale - 1.0).abs() < 0.001 && there.shift[0].abs() < 0.001);
-            assert_eq!(there.weight, 1.0);
+        for way in [Way::Right([0.0; 2]), Way::Left([0.0; 2]), Way::Through(0.0), Way::Fade] {
+            let (first, last) = (way.passage(0.0, SIZE), way.passage(1.0, SIZE));
+            assert_eq!(first.old, REST, "{way:?}");
+            assert!(first.new.weight == 0.0 || first.new.shift[0].abs() == 1.0, "{way:?}");
+            assert!((last.new.shift[0].abs() + last.new.shift[1].abs()) < 0.001, "{way:?}");
+            assert_eq!((last.new.scale, last.new.weight), (1.0, 1.0), "{way:?}");
+            assert!(last.old.weight == 0.0 || last.old.shift[0].abs() > 0.999, "{way:?}");
+        }
+    }
+
+    #[test]
+    fn neighbors_leave_no_gap_and_never_show_through_each_other() {
+        for step in 0..=60 {
+            let t = step as f32 / 60.0;
+            let side = Way::Right([0.0; 2]).passage(t, SIZE);
+            assert!((side.new.shift[0] - side.old.shift[0] - 1.0).abs() < 0.001);
+            let through = Way::Through(0.0).passage(t, SIZE);
+            assert!(through.old.weight * through.new.weight < 0.03, "two pages at once");
+        }
+    }
+
+    #[test]
+    fn a_page_grows_out_of_its_button_and_shrinks_back() {
+        for card in [false, true] {
+            let growth = growth(card);
+            let near = |a: Rect, b: Rect| {
+                (a.x - b.x).abs() + (a.y - b.y).abs() + (a.w - b.w).abs() + (a.h - b.h).abs() < 0.1
+            };
+            let sheet = |way: Way, t| way.passage(t, SIZE).sheet.expect("a sheet");
+            let (first, last) = (sheet(Way::In(growth), 0.0), sheet(Way::In(growth), 1.0));
+            assert_eq!(first.rect.center(), growth.source.center());
+            assert!(first.rect.w < 0.3 * SIZE.0 && near(last.rect, growth.target));
+            assert!(near(sheet(Way::Out(growth), 0.0).rect, growth.target));
+            assert_eq!(sheet(Way::Out(growth), 1.0).rect.center(), growth.source.center());
+            // In place, the page is exactly what the next frame draws.
+            let new = Way::In(growth).passage(1.0, SIZE).new;
+            assert!((new.scale - 1.0).abs() < 0.001 && new.weight == 1.0);
+            assert!(new.shift[0].abs() + new.shift[1].abs() < 0.001);
+            let mut before = 0.0;
             for step in 0..=60 {
-                let (old, new) = way.poses(step as f32 / 60.0);
-                assert!((old.weight + new.weight - 1.0).abs() < 0.001, "nothing gets darker");
+                let wide = sheet(Way::In(growth), step as f32 / 60.0).rect.w;
+                assert!(wide >= before, "it never goes back");
+                before = wide;
             }
         }
     }

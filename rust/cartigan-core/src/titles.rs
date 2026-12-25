@@ -17,10 +17,11 @@ static TAG: LazyLock<Regex> = LazyLock::new(|| {
     const LANGUAGE: &str = "(?:En(?:-(?:US|GB|AU))?|Fr(?:-(?:CA|FR))?|Es(?:-(?:ES|MX|419))?|\
         Pt(?:-(?:BR|PT))?|Zh(?:-(?:Hans|Hant|CN|TW|HK))?|De|It|Ja|Ko|Nl|Sv|No|Fi|Da|Ru|Pl|Cs|El|\
         Tr|Ar)";
+    // The title ID and version that Switch dumps carry count too. R370 left them in.
     // Some short labels are also words, so these count only inside a list.
     let item = format!("(?:{LANGUAGE}|Hu|Th|Vi|Ro|He|Id|Ms)");
     Regex::new(&format!(
-        r"(?i-u)\A(?:{REGION}(?: *, *{REGION})*|{LANGUAGE}|{item}(?: *, *{item})+|Rev(?:ision)?[.]? +(?:[a-z]|[0-9]+(?:[.][0-9]+)*[a-z]?)|(?:Disc|Disk|CD) +[0-9]+(?: +of +[0-9]+)?|!)\z"
+        r"(?i-u)\A(?:{REGION}(?: *, *{REGION})*|{LANGUAGE}|{item}(?: *, *{item})+|Rev(?:ision)?[.]? +(?:[a-z]|[0-9]+(?:[.][0-9]+)*[a-z]?)|(?:Disc|Disk|CD) +[0-9]+(?: +of +[0-9]+)?|[0-9a-f]{{16}}|v[0-9]+|!)\z"
     ))
     .expect("valid pattern")
 });
@@ -67,6 +68,14 @@ pub fn clean(raw: &str) -> String {
     }
     let name = restore_article(name);
     if name == "." || name == ".." { String::new() } else { name }
+}
+
+/// The title ID of a Switch game, from the 16 digits in brackets in its file name.
+pub fn switch_id(path: &str) -> Option<String> {
+    let name = path.rsplit('/').next()?;
+    let mut parts = name.split('[').skip(1).filter_map(|part| part.split_once(']'));
+    let id = parts.find(|(id, _)| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    Some(id.0.to_ascii_uppercase())
 }
 
 /// Comparison key for a title.

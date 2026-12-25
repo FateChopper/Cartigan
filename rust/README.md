@@ -18,7 +18,9 @@ This is an early build. It has been tested by automated tests, in a browser, and
 | Select | Apps | Apps | | |
 | AYN | Quick controls | Quick controls | Quick controls | Quick controls |
 
-Settings, Lower screen swaps between three designs: all in one with the systems on the left, a HOME menu of tiles, and a carousel. The bubbles sit at the bottom next to one large button that says what A does.
+The lower screen is a HOME menu of 3D folders. Settings, Lower screen swaps it for all in one with the systems on the left, or for a carousel. The bubbles sit at the bottom next to one large button that says what A does.
+
+Settings, Apps chooses what opens each system: an emulator, or RetroArch with one of its cores. Details, and the button with the name of the emulator, does the same for one game. Download a core in RetroArch before you pick it here.
 
 The AYN button and the notification list each need a permission that only the player can turn on in Android's settings. Cartigan says where.
 

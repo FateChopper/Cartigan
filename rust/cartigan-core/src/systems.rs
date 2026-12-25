@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 pub const PEANUTS: &str = "Peanuts Native";
+/// Its usual package name.
+pub const PEANUTS_APP: &str = "dev.nxnative.android.peanuts";
 
 struct Platform {
     name: &'static str,
@@ -178,6 +180,90 @@ pub fn players(system: &str, installed: &HashSet<String>, manual: bool) -> Vec<&
         .collect()
 }
 
+/// Cores that RetroArch for Android offers for a system, with their names there. The first one is
+/// Cartigan's own pick.
+#[rustfmt::skip]
+pub fn cores(system: &str) -> &'static [(&'static str, &'static str)] {
+    match system {
+        "3DS" => &[("azahar", "Azahar"), ("citra", "Citra"), ("panda3ds", "Panda3DS")],
+        "NDS" => &[("melondsds", "melonDS DS"), ("melonds", "melonDS"), ("desmume", "DeSmuME"), ("desmume2015", "DeSmuME 2015"), ("noods", "NooDS")],
+        "GameCube" | "Wii" => &[("dolphin", "Dolphin")],
+        "Wii U" => &[("cemu", "Cemu")],
+        "PS1" => &[("pcsx_rearmed", "PCSX-ReARMed"), ("swanstation", "SwanStation"), ("mednafen_psx_hw", "Beetle PSX HW"), ("mednafen_psx", "Beetle PSX")],
+        "PS2" => &[("armsx2", "ARMSX2"), ("play", "Play!")],
+        "PSP" => &[("ppsspp", "PPSSPP")],
+        "Dreamcast" | "NAOMI" => &[("flycast", "Flycast")],
+        "NES" => &[("fceumm", "FCEUmm"), ("nestopia", "Nestopia"), ("mesen", "Mesen"), ("quicknes", "QuickNES")],
+        "SNES" => &[("snes9x", "Snes9x"), ("snes9x2010", "Snes9x 2010"), ("bsnes", "bsnes"), ("bsnes_hd_beta", "bsnes-hd beta"), ("bsnes_mercury_balanced", "bsnes-mercury"), ("mesen-s", "Mesen-S")],
+        "N64" => &[("mupen64plus_next", "Mupen64Plus-Next"), ("mupen64plus_next_gles3", "Mupen64Plus-Next GLES3"), ("parallel_n64", "ParaLLEl N64")],
+        "GB" | "GBC" => &[("gambatte", "Gambatte"), ("sameboy", "SameBoy"), ("gearboy", "Gearboy"), ("mgba", "mGBA"), ("tgbdual", "TGB Dual")],
+        "GBA" => &[("mgba", "mGBA"), ("gpsp", "gpSP"), ("vba_next", "VBA Next"), ("vbam", "VBA-M")],
+        "Genesis" => &[("genesis_plus_gx", "Genesis Plus GX"), ("genesis_plus_gx_wide", "Genesis Plus GX Wide"), ("picodrive", "PicoDrive"), ("blastem", "BlastEm")],
+        "Master System" | "Game Gear" => &[("genesis_plus_gx", "Genesis Plus GX"), ("gearsystem", "Gearsystem"), ("smsplus", "SMS Plus GX"), ("picodrive", "PicoDrive")],
+        "SG-1000" => &[("gearsystem", "Gearsystem"), ("genesis_plus_gx", "Genesis Plus GX"), ("bluemsx", "blueMSX")],
+        "Sega CD" => &[("genesis_plus_gx", "Genesis Plus GX"), ("picodrive", "PicoDrive")],
+        "Sega 32X" => &[("picodrive", "PicoDrive")],
+        "Saturn" => &[("mednafen_saturn", "Beetle Saturn"), ("yabasanshiro", "YabaSanshiro"), ("yabause", "Yabause")],
+        "Arcade" => &[("fbneo", "FinalBurn Neo"), ("mame2003_plus", "MAME 2003-Plus"), ("mame2003", "MAME 2003"), ("mame2010", "MAME 2010"), ("mame", "MAME")],
+        "PC Engine" | "PC Engine CD" => &[("mednafen_pce_fast", "Beetle PCE Fast"), ("mednafen_pce", "Beetle PCE"), ("mednafen_supergrafx", "Beetle SuperGrafx")],
+        "SuperGrafx" => &[("mednafen_supergrafx", "Beetle SuperGrafx"), ("mednafen_pce", "Beetle PCE")],
+        "Atari 2600" => &[("stella", "Stella"), ("stella2014", "Stella 2014")],
+        "Atari 7800" => &[("prosystem", "ProSystem")],
+        "Lynx" => &[("handy", "Handy"), ("mednafen_lynx", "Beetle Lynx"), ("holani", "Holani")],
+        "WonderSwan" => &[("mednafen_wswan", "Beetle WonderSwan")],
+        "Virtual Boy" => &[("mednafen_vb", "Beetle VB")],
+        "Neo Geo Pocket" => &[("mednafen_ngp", "Beetle NeoPop"), ("race", "RACE")],
+        "PC-FX" => &[("mednafen_pcfx", "Beetle PC-FX")],
+        "3DO" => &[("opera", "Opera")],
+        "CD-i" => &[("same_cdi", "SAME CDi")],
+        "Atari 5200" => &[("a5200", "a5200"), ("atari800", "Atari800")],
+        "Atari Jaguar" => &[("virtualjaguar", "Virtual Jaguar")],
+        "Atari ST" => &[("hatari", "Hatari")],
+        "Atari 800" => &[("atari800", "Atari800")],
+        "Amiga" => &[("puae", "PUAE"), ("puae2021", "PUAE 2021")],
+        "C64" => &[("vice_x64", "VICE x64"), ("vice_x64sc", "VICE x64sc"), ("frodo", "Frodo")],
+        "MSX" => &[("bluemsx", "blueMSX"), ("fmsx", "fMSX")],
+        "ZX Spectrum" => &[("fuse", "Fuse")],
+        "Amstrad CPC" => &[("cap32", "Caprice32"), ("crocods", "CrocoDS")],
+        "ColecoVision" => &[("gearcoleco", "Gearcoleco"), ("bluemsx", "blueMSX")],
+        "Intellivision" => &[("freeintv", "FreeIntv")],
+        "Vectrex" => &[("vecx", "vecx")],
+        "Odyssey 2" => &[("o2em", "O2EM")],
+        "Pokémon Mini" => &[("pokemini", "PokeMini")],
+        "Game & Watch" => &[("gw", "GW")],
+        "DOS" => &[("dosbox_pure", "DOSBox-pure"), ("dosbox_core", "DOSBox-core"), ("dosbox_svn", "DOSBox-SVN")],
+        "ScummVM" => &[("scummvm", "ScummVM")],
+        "Doom" => &[("prboom", "PrBoom")],
+        "Sharp X68000" => &[("px68k", "PX68k")],
+        "PC-88" => &[("quasi88", "QUASI88")],
+        _ => &[],
+    }
+}
+
+/// An emulator, and the core in it if it is RetroArch. Written as `package` or `package#core`.
+pub fn split(choice: &str) -> (&str, Option<&str>) {
+    choice.split_once('#').map_or((choice, None), |(package, core)| (package, Some(core)))
+}
+
+/// Everything installed that can open a system's games, the automatic pick first. RetroArch is in it
+/// once for each of its cores.
+pub fn choices(system: &str, installed: &HashSet<String>) -> Vec<String> {
+    let own = |name: &str| INDEX.names.get(name).map_or(&[][..], |platform| platform.players);
+    // R370 kept the games of Peanuts Native apart. They are Switch games.
+    let more = if system == "Switch" { own(PEANUTS) } else { &[] };
+    let alone = own(system).iter().chain(more).filter(|package| installed.contains(**package));
+    let mut all: Vec<String> = alone.map(|package| (*package).to_owned()).collect();
+    for package in RETROARCH.iter().filter(|package| installed.contains(**package)) {
+        all.extend(cores(system).iter().map(|(core, _)| format!("{package}#{core}")));
+    }
+    all
+}
+
+/// Whether an app is Peanuts Native, which runs its own prepared games.
+pub fn is_peanuts(package: &str) -> bool {
+    package.starts_with("dev.nxnative.android")
+}
+
 /// File name of the RetroArch core to load, from the user's choice or the platform default.
 pub fn core_file(system: &str, chosen: &str) -> Option<String> {
     static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
@@ -186,6 +272,38 @@ pub fn core_file(system: &str, chosen: &str) -> Option<String> {
     let chosen = crate::text::trim(chosen);
     let name = if chosen.is_empty() { INDEX.names.get(system)?.core? } else { chosen };
     let name = SUFFIX.replace(name, "");
-    let valid = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let valid = !name.is_empty()
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
     valid.then(|| format!("{name}_libretro_android.so"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_system_for_retroarch_offers_its_own_core_first() {
+        for platform in PLATFORMS {
+            let offered = cores(platform.name);
+            if let Some(core) = platform.core {
+                assert_eq!(offered.first().map(|(file, _)| *file), Some(core), "{}", platform.name);
+            }
+            for (file, _) in offered {
+                let expected = format!("{file}_libretro_android.so");
+                assert_eq!(core_file(platform.name, file), Some(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn choices_are_what_is_installed() {
+        let installed = |all: &[&str]| all.iter().map(|p| (*p).to_owned()).collect::<HashSet<_>>();
+        let found = choices("Switch", &installed(&["dev.nxnative.android.peanuts", "org.other"]));
+        assert_eq!(found, ["dev.nxnative.android.peanuts"]);
+        let found = choices("PSP", &installed(&["com.retroarch"]));
+        assert_eq!(found, ["com.retroarch#ppsspp"]);
+        assert_eq!(split(&found[0]), ("com.retroarch", Some("ppsspp")));
+        assert_eq!(split("org.ppsspp.ppsspp"), ("org.ppsspp.ppsspp", None));
+        assert!(choices("PSP", &HashSet::new()).is_empty());
+    }
 }
