@@ -12,7 +12,7 @@ use crate::user_systems::UserSystems;
 use crate::{Cancelled, systems};
 
 /// Largest index that can be saved.
-pub const MAX_INDEX_BYTES: usize = 12 * 1024 * 1024 - 128;
+pub const MAX_INDEX_BYTES: usize = 48 * 1024 * 1024;
 /// Cartigan's own profile folder. It never holds games.
 const PROFILE_FOLDER: &str = "ThorHomeV2";
 
@@ -48,7 +48,7 @@ impl std::fmt::Display for ScanError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Cancelled => f.write_str("scan cancelled"),
-            Self::TooLarge => f.write_str("index exceeds 12 MiB"),
+            Self::TooLarge => f.write_str("index exceeds 48 MiB"),
             Self::Io(error) => write!(f, "folder listing failed: {error}"),
         }
     }

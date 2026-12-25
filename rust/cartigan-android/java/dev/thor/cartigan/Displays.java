@@ -24,12 +24,16 @@ final class Displays {
         return display.isValid() && manager(context).getDisplay(display.getDisplayId()) != null;
     }
 
+    /** On, and not a private one that some app made. */
+    private static boolean usable(Display display) {
+        return display.isValid() && (display.getFlags() & Display.FLAG_PRIVATE) == 0 && display.getState() != Display.STATE_OFF;
+    }
+
     /** The Thor's own screens that are on, the upper one first. A window on a TV would end its mirror. */
     static java.util.List<Display> own(Context context) {
         java.util.List<Display> own = new java.util.ArrayList<>();
         for (Display display : manager(context).getDisplays()) {
-            if (!display.isValid() || (display.getFlags() & Display.FLAG_PRIVATE) != 0 || display.getState() == Display.STATE_OFF
-                    || display.getDisplayId() != Display.DEFAULT_DISPLAY && !isLower(display)) continue;
+            if (!usable(display) || display.getDisplayId() != Display.DEFAULT_DISPLAY && !isLower(display)) continue;
             own.add(isLower(display) ? own.size() : 0, display);
         }
         return own;
@@ -38,13 +42,10 @@ final class Displays {
     /** The other built-in screen, or null. A TV or a cast never counts. */
     static Display other(Activity activity) {
         Display own = activity.getWindowManager().getDefaultDisplay();
-        for (Display display : activity.getSystemService(DisplayManager.class).getDisplays()) {
-            if (!display.isValid() || display.getDisplayId() == own.getDisplayId()
-                    || (display.getFlags() & Display.FLAG_PRIVATE) != 0 || display.getState() == Display.STATE_OFF) continue;
-            if (isLower(display) != isLower(own)) {
-                boolean paired = isLower(own) ? display.getDisplayId() == Display.DEFAULT_DISPLAY : true;
-                if (paired) return display;
-            }
+        boolean lower = isLower(own);
+        for (Display display : manager(activity).getDisplays()) {
+            if (!usable(display) || isLower(display) == lower) continue;
+            if (!lower || display.getDisplayId() == Display.DEFAULT_DISPLAY) return display;
         }
         return null;
     }

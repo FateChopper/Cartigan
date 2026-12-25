@@ -1,12 +1,12 @@
 //! Finds covers and facts for games online. The public collections come first and need no account:
 //! libretro for most systems, two more for PlayStation discs and for Switch and Wii U, and Wikidata
-//! for facts. SteamGridDB joins in once the player entered a key of their own. Nothing is asked
-//! before the player starts a search.
+//! for facts. SteamGridDB joins in once the player entered a key of their own. The first search
+//! starts by itself, right after the very first scan. Later ones only start when the player asks.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
-use cartigan_core::scrape::{self, Facts, Names, escaped, libraries};
+use cartigan_core::scrape::{self, Facts, Names, Wanted, escaped, libraries};
 use cartigan_core::systems;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -369,6 +369,11 @@ fn cover_links(system: &str, library: usize, releases: &[(&str, &str)]) -> VecDe
     links
 }
 
+/// The file that holds a sample for a page. Every page has its own number.
+fn sample_file(page: u32, number: u32) -> String {
+    format!("try-{page}-{number}.webp")
+}
+
 /// Only pictures from SteamGridDB's own servers count.
 fn grid_url(value: &Value) -> Option<String> {
     let url = value.as_str()?;
@@ -377,7 +382,7 @@ fn grid_url(value: &Value) -> Option<String> {
     number.bytes().all(|b| b.is_ascii_digit()).then(|| url.to_owned())
 }
 
-/// The first game with exactly this title, or else the first answer if it starts the same.
+/// The first game with exactly this title.
 fn best_match(answer: &Value, title: &str) -> Option<u64> {
     let key = |name: &str| -> String {
         cartigan_core::titles::key(name).chars().filter(|c| c.is_alphanumeric()).collect()
@@ -418,6 +423,11 @@ impl App {
         self.finds.values().any(|find| find.cover.as_deref() == Some(file))
     }
 
+    /// The place of a game in the library.
+    pub(crate) fn index_of(&self, id: &str) -> Option<usize> {
+        self.games.iter().position(|game| game.id == id)
+    }
+
     pub(crate) fn find_of(&self, index: usize) -> Option<&Find> {
         self.finds.get(&self.games[index].id)
     }
@@ -433,13 +443,18 @@ impl App {
         own.or_else(|| online.map(|file| self.art_uri(file)))
     }
 
+    fn has_cover(&self, index: usize) -> bool {
+        self.games[index].adjacent.is_some()
+            || self.find_of(index).is_some_and(|find| find.cover.is_some())
+    }
+
     fn art_uri(&self, file: &str) -> String {
         format!("{}{file}", self.art_root)
     }
 
     /// Where a sample for the open page is kept.
     pub(crate) fn sample_uri(&self, number: u32) -> String {
-        self.art_uri(&format!("try-{}-{number}.webp", self.scraper.samples))
+        self.art_uri(&sample_file(self.scraper.samples, number))
     }
 
     pub(crate) fn genre_of(&self, index: usize) -> Option<&str> {
@@ -459,7 +474,7 @@ impl App {
 
     /// Games without any cover.
     pub(crate) fn bare(&self) -> usize {
-        (0..self.games.len()).filter(|index| self.cover_uri(*index).is_none()).count()
+        (0..self.games.len()).filter(|index| !self.has_cover(*index)).count()
     }
 
     /// Its cover comes from an older version, which didn't know the large scans.
@@ -539,7 +554,7 @@ impl App {
         let mut systems: BTreeMap<String, (bool, [bool; 3])> = BTreeMap::new();
         let mut store = Vec::new();
         for index in 0..self.games.len() {
-            let bare = self.cover_uri(index).is_none();
+            let bare = !self.has_cover(index);
             let vague = [0, 1, 2].map(|field| self.lacks(index, Some(field)));
             let game = &self.games[index];
             let bare = bare || self.blurry(index);
@@ -666,8 +681,7 @@ impl App {
     }
 
     fn steam_number_of(&self, id: &str) -> Option<u32> {
-        let game = self.games.iter().find(|game| game.id == id)?;
-        systems::steam_number(&game.uri)
+        systems::steam_number(&self.games[self.index_of(id)?].uri)
     }
 
     /// The store had its turn. Games without a cover there are searched at SteamGridDB.
@@ -734,9 +748,11 @@ impl App {
     fn learn_titles(&mut self, system: &str, names: &Names) {
         for index in 0..self.games.len() {
             let game = &self.games[index];
+            if game.system != system {
+                continue;
+            }
             let Some(title) = names.arcade_title(&game.path) else { continue };
-            if game.system != system || scrape::stem(&game.path) != self.names[index].to_lowercase()
-            {
+            if scrape::stem(&game.path) != self.names[index].to_lowercase() {
                 continue;
             }
             self.finds.entry(game.id.clone()).or_default().title = Some(title.to_owned());
@@ -747,8 +763,19 @@ impl App {
         }
     }
 
+    /// Writes down a fact in the order of [`scrape::FIELDS`], if the game doesn't have it yet.
+    fn learn_fact(&mut self, index: usize, field: usize, value: String) {
+        if !self.lacks(index, Some(field)) {
+            return;
+        }
+        let id = &self.games[index].id;
+        let find = self.finds.entry(id.clone()).or_default();
+        *[&mut find.genre, &mut find.developer, &mut find.year][field] = Some(value);
+        self.scraper.facts.insert(id.clone());
+    }
+
     fn title_of(&self, id: &str) -> Option<String> {
-        let index = self.games.iter().position(|game| game.id == id)?;
+        let index = self.index_of(id)?;
         let name = cartigan_core::titles::clean(&self.names[index]);
         Some(if name.is_empty() { self.names[index].clone() } else { name })
     }
@@ -796,7 +823,7 @@ impl App {
             }
             Task::Sample { small, .. } => {
                 let number = self.scraper.next + 1;
-                let file = format!("try-{}-{number}.webp", self.scraper.samples);
+                let file = sample_file(self.scraper.samples, number);
                 (small.clone(), Reading::File, Some(file))
             }
         })
@@ -920,7 +947,7 @@ impl App {
                     if game.system != system || !self.scraper.wanted.contains(&game.id) {
                         continue;
                     }
-                    let releases = names.all(&game.path, &self.names[index]);
+                    let releases = names.all(&Wanted::new(&game.path, &self.names[index]));
                     let mut urls = cover_links(&system, library, &releases);
                     if self.finds.get(&game.id).is_some_and(|find| find.cover.is_some()) {
                         // It has the small print already.
@@ -943,18 +970,14 @@ impl App {
                 self.scraper.lists.1 += 1;
                 self.learn_titles(&system, &lists[1]);
                 for index in 0..self.games.len() {
+                    if self.games[index].system != system || !self.lacks(index, None) {
+                        continue;
+                    }
+                    let wanted = Wanted::new(&self.games[index].path, &self.names[index]);
                     for (field, names) in lists.iter().enumerate() {
-                        if self.games[index].system != system || !self.lacks(index, Some(field)) {
-                            continue;
+                        if let Some(value) = names.find(&wanted) {
+                            self.learn_fact(index, field, value.to_owned());
                         }
-                        let game = &self.games[index];
-                        let Some(value) = names.find(&game.path, &self.names[index]) else {
-                            continue;
-                        };
-                        let find = self.finds.entry(game.id.clone()).or_default();
-                        *[&mut find.genre, &mut find.developer, &mut find.year][field] =
-                            Some(value.to_owned());
-                        self.scraper.facts.insert(game.id.clone());
                     }
                 }
             }
@@ -964,18 +987,14 @@ impl App {
                     let Some(item) = items.iter_mut().find(|item| item.number == *number) else {
                         continue;
                     };
-                    let Some(index) = self.games.iter().position(|own| own.id == *game) else {
+                    let Some(index) = self.index_of(game) else {
                         continue;
                     };
                     let facts = [None, item.developer.take(), item.year.take()];
                     for (field, value) in facts.into_iter().enumerate() {
-                        let Some(value) = value.filter(|_| self.lacks(index, Some(field))) else {
-                            continue;
-                        };
-                        let find = self.finds.entry(game.clone()).or_default();
-                        *[&mut find.genre, &mut find.developer, &mut find.year][field] =
-                            Some(value);
-                        self.scraper.facts.insert(game.clone());
+                        if let Some(value) = value {
+                            self.learn_fact(index, field, value);
+                        }
                     }
                     let urls = std::mem::take(&mut item.covers);
                     if !urls.is_empty() && self.scraper.wanted.remove(game) {
@@ -1021,7 +1040,7 @@ impl App {
                 let Some(index) = self.picked_game() else { return };
                 let game = &self.games[index];
                 let system = game.system.clone();
-                let files = names.all(&game.path, &self.names[index]);
+                let files = names.all(&Wanted::new(&game.path, &self.names[index]));
                 // A small print is only asked for when the large scan isn't there.
                 let links = cover_links(&system, library, &files);
                 for url in links.into_iter().filter(|url| !url.contains("/coverM/")) {
@@ -1053,7 +1072,7 @@ impl App {
             }
             (Task::Sample { from, url, .. }, Answer::Saved) => {
                 if self.scraper.picker.offers.len() >= CHOICES {
-                    let file = format!("try-{}-{id}.webp", self.scraper.samples);
+                    let file = sample_file(self.scraper.samples, id);
                     return self.effects.push(Effect::DropArt(vec![file]));
                 }
                 self.scraper.picker.offers.push(Offer { from, url, number: id });
@@ -1087,7 +1106,7 @@ impl App {
     // One game ----------------------------------------------------------------------------------
 
     fn picked_game(&self) -> Option<usize> {
-        self.games.iter().position(|game| game.id == self.scraper.picker.game)
+        self.index_of(&self.scraper.picker.game)
     }
 
     pub(crate) fn open_picker(&mut self, now: f64) {
@@ -1125,7 +1144,7 @@ impl App {
         let sample = self.scraper.samples;
         let offers = &self.scraper.picker.offers;
         if !offers.is_empty() {
-            let name = |offer: &Offer| format!("try-{sample}-{}.webp", offer.number);
+            let name = |offer: &Offer| sample_file(sample, offer.number);
             self.effects.push(Effect::DropArt(offers.iter().map(name).collect()));
         }
         self.scraper.picker = Picker::default();
@@ -1425,7 +1444,7 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
     let from = before + (half(row.len()) - before) * glide;
     let moved = if full { glide } else { 0.0 };
     for (place, (id, _)) in row.iter().enumerate() {
-        let Some(index) = app.games.iter().position(|game| game.id == *id) else { continue };
+        let Some(index) = app.index_of(id) else { continue };
         let x = (w - wide) / 2.0 + step * (place as f32 - moved - from);
         let shown = match place {
             _ if place + 1 == row.len() => glide,
@@ -1443,7 +1462,7 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
     let (head, line) = match latest.last() {
         _ if !app.scraper.running => ("All done".to_owned(), app.outcome()),
         Some((id, _)) => {
-            let name = app.games.iter().position(|game| game.id == *id);
+            let name = app.index_of(id);
             (name.map_or(String::new(), |index| app.names[index].clone()), "New cover".into())
         }
         None => ("Looking for your games".to_owned(), "This can take a few minutes".into()),

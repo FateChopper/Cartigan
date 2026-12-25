@@ -15,7 +15,9 @@ import android.service.notification.StatusBarNotification;
 import android.text.format.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -32,6 +34,8 @@ public final class Notices extends NotificationListenerService {
     private static Notices running;
     private static Runnable settled = () -> { };
     private static Context watcher;
+    /** The names of apps, which take a while to look up. */
+    private final Map<String, String> labels = new HashMap<>();
 
     /** Cartigan's window is there and wants to hear about changes. */
     static void watch(Context context, Runnable changed) {
@@ -81,6 +85,8 @@ public final class Notices extends NotificationListenerService {
 
     /** A download can change its notification many times a second. */
     private void soon() {
+        // A window that comes later asks for the whole list.
+        if (watcher == null) return;
         if (!main.hasCallbacks(changed)) main.postDelayed(changed, 150);
     }
 
@@ -104,6 +110,7 @@ public final class Notices extends NotificationListenerService {
 
     private void send() {
         JSONArray list = new JSONArray();
+        RankingMap rankings = getCurrentRanking();
         for (StatusBarNotification each : all()) {
             // One that can't be read must not hide the others.
             try {
@@ -111,9 +118,9 @@ public final class Notices extends NotificationListenerService {
                 String title = text(extras, Notification.EXTRA_TITLE), text = text(extras, Notification.EXTRA_TEXT);
                 if (title.isEmpty() && text.isEmpty()) continue;
                 list.put(new JSONObject().put("key", each.getKey()).put("package", each.getPackageName())
-                        .put("app", label(each.getPackageName())).put("title", title).put("text", text)
+                        .put("app", labels.computeIfAbsent(each.getPackageName(), this::label)).put("title", title).put("text", text)
                         .put("when", DateFormat.getTimeFormat(this).format(new Date(each.getPostTime())))
-                        .put("silent", silent(each.getKey()))
+                        .put("silent", silent(rankings, each.getKey()))
                         .put("once", (each.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0));
             } catch (JSONException | RuntimeException unreadable) {
                 // Nothing about it is written down.
@@ -142,9 +149,9 @@ public final class Notices extends NotificationListenerService {
     }
 
     /** Android would not have shown it by itself: a quiet channel, or Do Not Disturb. */
-    private boolean silent(String key) {
+    private static boolean silent(RankingMap rankings, String key) {
         Ranking ranking = new Ranking();
-        return getCurrentRanking() != null && getCurrentRanking().getRanking(key, ranking)
+        return rankings != null && rankings.getRanking(key, ranking)
                 && (ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT || !ranking.matchesInterruptionFilter());
     }
 

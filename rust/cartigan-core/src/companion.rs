@@ -13,10 +13,13 @@ use crate::game::Game;
 use crate::text::{len16, library_relative, stem, trim, truncate16};
 use crate::{Cancelled, Open, check};
 
-const TOTAL_BYTES: usize = 8 * 1024 * 1024;
+/// What all gamelists together, and all playlists together, may hold.
+const MAX_GAMELISTS_BYTES: usize = 64 * 1024 * 1024;
+const MAX_PLAYLISTS_BYTES: usize = 8 * 1024 * 1024;
 const MAX_GAMELIST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PLAYLIST_BYTES: usize = 65536;
-const MAX_ART: usize = 20000;
+/// Pictures and manuals. A game can have seven, so this is enough for 20,000 games.
+const MAX_ART: usize = 140_000;
 const MAX_ROWS: usize = 20000;
 const MAX_DEPTH: usize = 10;
 const MAX_GAMELISTS: usize = 128;
@@ -32,18 +35,11 @@ static ALTERNATIVE_EMULATOR: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid pattern")
 });
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct CompanionIndex {
     /// Gamelists in scan order. `None` marks a path that two documents claim.
     gamelists: Vec<(String, Option<String>)>,
     art: HashMap<String, Option<String>>,
-    remaining: usize,
-}
-
-impl Default for CompanionIndex {
-    fn default() -> Self {
-        Self { gamelists: Vec::new(), art: HashMap::new(), remaining: TOTAL_BYTES }
-    }
 }
 
 fn folder(path: &str) -> &str {
@@ -156,6 +152,41 @@ fn describe(game: &mut Game, row: Row) {
     fill(&mut game.release_date, &row.release_date);
 }
 
+/// Reads a text file of at most `limit` bytes and takes them from what is `left` for its kind.
+fn read(
+    open: &Open<'_>,
+    uri: &str,
+    limit: usize,
+    left: &mut usize,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Option<String>, Cancelled> {
+    if *left == 0 {
+        return Ok(None);
+    }
+    let Ok(mut file) = open(uri) else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    let mut block = [0; 8192];
+    loop {
+        check(cancelled)?;
+        let count = match file.read(&mut block) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Ok(None),
+        };
+        *left = left.saturating_sub(count);
+        if bytes.len() + count > limit || *left == 0 {
+            return Ok(None);
+        }
+        bytes.extend_from_slice(&block[..count]);
+    }
+    Ok(String::from_utf8(bytes)
+        .ok()
+        .map(|text| text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text)))
+}
+
 impl CompanionIndex {
     /// Takes a document if it is a gamelist or belongs to a media folder.
     pub fn offer(&mut self, path: &str, uri: &str) -> bool {
@@ -204,43 +235,9 @@ impl CompanionIndex {
         true
     }
 
-    fn read(
-        &mut self,
-        open: &Open<'_>,
-        uri: &str,
-        limit: usize,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<String>, Cancelled> {
-        if self.remaining == 0 {
-            return Ok(None);
-        }
-        let Ok(mut file) = open(uri) else {
-            return Ok(None);
-        };
-        let mut bytes = Vec::new();
-        let mut block = [0; 8192];
-        loop {
-            check(cancelled)?;
-            let count = match file.read(&mut block) {
-                Ok(0) => break,
-                Ok(count) => count,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(_) => return Ok(None),
-            };
-            self.remaining = self.remaining.saturating_sub(count);
-            if bytes.len() + count > limit || self.remaining == 0 {
-                return Ok(None);
-            }
-            bytes.extend_from_slice(&block[..count]);
-        }
-        Ok(String::from_utf8(bytes)
-            .ok()
-            .map(|text| text.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(text)))
-    }
-
     /// Adds metadata and covers, and folds the discs of a playlist into one entry.
     pub fn merge(
-        &mut self,
+        &self,
         mut games: Vec<Game>,
         open: &Open<'_>,
         cancelled: &dyn Fn() -> bool,
@@ -260,14 +257,15 @@ impl CompanionIndex {
         }
         let find = |path: &str| by_path.get(path).copied().flatten();
 
-        for (path, uri) in self.gamelists.clone() {
+        let mut left = MAX_GAMELISTS_BYTES;
+        for (path, uri) in &self.gamelists {
             check(cancelled)?;
             let Some(uri) = uri else { continue };
-            let text = self.read(open, &uri, MAX_GAMELIST_BYTES, cancelled)?;
+            let text = read(open, uri, MAX_GAMELIST_BYTES, &mut left, cancelled)?;
             let Some(rows) = text.as_deref().and_then(parse_gamelist) else {
                 continue;
             };
-            let relative = library_relative(&path);
+            let relative = library_relative(path);
             let mut prefix = folder(&relative);
             if let Some(at) = format!("/{prefix}").rfind("/gamelists/") {
                 prefix = &prefix[at + 10..];
@@ -280,6 +278,7 @@ impl CompanionIndex {
             }
         }
 
+        let mut left = MAX_PLAYLISTS_BYTES;
         let mut grouped = HashSet::new();
         for (index, file) in files.iter().enumerate() {
             check(cancelled)?;
@@ -287,7 +286,7 @@ impl CompanionIndex {
                 continue;
             }
             let uri = games[index].uri.clone();
-            let Some(text) = self.read(open, &uri, MAX_PLAYLIST_BYTES, cancelled)? else {
+            let Some(text) = read(open, &uri, MAX_PLAYLIST_BYTES, &mut left, cancelled)? else {
                 continue;
             };
             let track = |line: &str| {

@@ -337,7 +337,7 @@ fn place(w: f32, screen: Screen, u: f32) -> (Rect, f32) {
 
 /// A new notice slides in from above and leaves again by itself.
 pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, u: f32, now: f64) {
-    let Some((notice, since)) = app.notices.banner.clone() else { return };
+    let Some((_, since)) = &app.notices.banner else { return };
     let time = (now - since) as f32;
     // During a game only the free panel has room for it.
     let busy = app.panel == Panel::Notices
@@ -346,6 +346,7 @@ pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, 
     if !(0.0..STAYS as f32 + 0.3).contains(&time) || busy {
         return;
     }
+    let Some((notice, _)) = app.notices.banner.clone() else { return };
     let shown = if app.prefs.reduced_motion {
         1.0
     } else {
