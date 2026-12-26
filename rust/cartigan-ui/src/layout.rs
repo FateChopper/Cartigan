@@ -130,8 +130,11 @@ impl Page {
         count.div_ceil(self.columns)
     }
     pub fn rect(&self, index: usize, scroll: f32) -> Rect {
-        let (row, column) = ((index / self.columns) as f32 - scroll, index % self.columns);
-        let (along, aside) = (self.pad + row * self.pitch(), column as f32);
+        self.place((index / self.columns) as f32 - scroll, (index % self.columns) as f32)
+    }
+    /// A place that is so many rows and columns from the first one. It can be beside the page.
+    pub(crate) fn place(&self, row: f32, aside: f32) -> Rect {
+        let along = self.pad + row * self.pitch();
         let (x, y) =
             if self.across { (along, aside * self.cell.1) } else { (aside * self.cell.0, along) };
         Rect::new(self.area.x + x, self.area.y + y, self.cell.0, self.cell.1)
@@ -446,6 +449,13 @@ pub fn apps(app: &App) -> Page {
     // Large ones need room for a name, too.
     let high = if wide > 120.0 * c { 0.88 * wide } else { 82.0 * c };
     slots(app, columns, high.min(wide + 14.0 * c))
+}
+
+/// How large the picture of an app is on a page.
+pub(crate) fn app_unit(app: &App, page: &Page) -> f32 {
+    let c = lower(app);
+    let most = if page.cell.0 < 120.0 * c { 62.0 * c } else { 0.8 * page.cell.0 };
+    (page.cell.1 - 21.0 * c).min(most) / 62.0
 }
 
 /// The card of a menu, as tall as its rows need.

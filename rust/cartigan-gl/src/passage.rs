@@ -153,6 +153,12 @@ impl Pages {
         }
     }
 
+    /// Lets the two pictures trade places.
+    pub fn turn(&mut self) {
+        self.pictures.swap(0, 1);
+        self.textures.swap(0, 1);
+    }
+
     /// # Safety
     /// The context must be current on this thread.
     pub unsafe fn delete(&self, gl: &glow::Context) {

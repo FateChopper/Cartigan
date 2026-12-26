@@ -36,9 +36,10 @@ use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
 use crate::paper::Papers;
-use crate::passage::{Page as PageKind, Place, Way};
+use crate::passage::{Page as PageKind, Place, Travel};
 use crate::power::Power;
 use crate::prefs::{Prefs, Session};
+use crate::regrid::Regrid;
 use crate::rooms::{Draft, Music, Spot};
 use crate::spin::Spin;
 use crate::stage::Piece;
@@ -52,7 +53,6 @@ use crate::tween::Tween;
 use crate::typing::Typing;
 use crate::widgets::Widgets;
 
-pub(crate) use buttons::GROWS;
 pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
@@ -276,7 +276,7 @@ pub struct App {
     pub(crate) covered: bool,
     /// What each screen showed last, and how it gets from there to the next page.
     pub(crate) places: [Option<Place>; 2],
-    pub(crate) passages: [Option<(f64, Way)>; 2],
+    pub(crate) passages: [Option<Travel>; 2],
     /// What was pressed last, and what each open page came from.
     pub(crate) source: Rect,
     pub(crate) origins: Vec<(PageKind, Rect)>,
@@ -288,7 +288,7 @@ pub struct App {
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
     /// When the size of what is on the page changed, and how large it still looked then.
-    pub(crate) resized: (f64, f32, (f32, f32)),
+    pub(crate) regrid: Option<Regrid>,
     /// The page that the chosen row is on, and where the frame around it is.
     pub(crate) pointer: (Option<Place>, Tween),
     pub(crate) shade: [Tween; 3],
@@ -469,7 +469,7 @@ impl App {
             group_mark: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
-            resized: (f64::MIN, 1.0, (0.0, 0.0)),
+            regrid: None,
             pointer: (None, Tween::still(0.0)),
             shade: Color::hex(FOLDERS[0].1).0[..3]
                 .try_into()

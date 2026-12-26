@@ -446,7 +446,9 @@ impl App {
         let next = next_of(&Arrange::ALL, self.arrange(), true);
         self.prefs.folder_views.insert(key, next);
         self.rearrange(now);
-        self.unfold(now);
+        // The passage brings the games, so they don't come in by themselves, too.
+        self.swapped = f64::MIN;
+        self.animate(now, 0.05);
         self.say(next.label(), now);
         self.sound(Sound::Select);
         self.save();
