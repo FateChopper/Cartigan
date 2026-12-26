@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 4b973ae..ee0f6a0 100644
+index f4b8c70..c5bc057 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -502,6 +502,16 @@ impl App {
+@@ -506,6 +506,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,39 +20,22 @@ index 4b973ae..ee0f6a0 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index ff35fcf..13019d4 100644
+index ff35fcf..618e33b 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
-@@ -20,6 +20,8 @@
-   <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2. <kbd>+</kbd> and <kbd>-</kbd> are the volume buttons, <kbd>H</kbd> is the AYN button, and <kbd>N</kbd> sends a sample message. You can also use a controller, touch or a mouse. The games are made up.</p>
-   <button id="home">Home button</button>
- </main>
-+<script src="art.js"></script>
-+<script>window.names=["Alpine Rush","Ember Vale","Orbital Drift","Tropic Rally","Moonlit Harbor","Bloom Brigade","Circuit 84","Cloudbound","Bamboo Run","Deep Dive","Star Cabin","Desert Echo"]</script>
- <script type="module">
-   import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
-   const params = new URLSearchParams(location.search);
-@@ -43,6 +45,33 @@
+@@ -43,6 +43,25 @@
    let saved = '';
    try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
    const app = new Preview(upper, lower, params.get('prefs') || saved);
-+  for (let i = 0; i < 12; i++) {
-+    const picture = new Image(); picture.src = demoArt(i); await picture.decode();
-+    const c = document.createElement('canvas'); c.width = c.height = 768;
-+    const g = c.getContext('2d'); g.drawImage(picture, 0, 0, 768, 768);
-+    app.cover(`cover:${i}`, 768, 768, new Uint8Array(g.getImageData(0, 0, 768, 768).data.buffer));
-+    app.cover(`cover:${i}:0`, 768, 768, new Uint8Array(g.getImageData(0, 0, 768, 768).data.buffer));
-+    // made-up stills: a title screen and a moment of play
-+    await document.fonts.load('80px V').catch(() => {});
-+    const s = document.createElement('canvas'); s.width = 1024; s.height = 768; const q = s.getContext('2d');
-+    for (const [k, x, y, w] of [[1, 0, 160, 768], [2, 190, 85, 480]]) {
-+      q.drawImage(c, x, y, w, w * .75, 0, 0, 1024, 768);
-+      q.fillStyle = '#fff';
-+      if (k === 1) { q.textAlign = 'center'; q.font = '800 52px system-ui'; q.fillText('Press Start', 512, 90); }
-+      else { q.beginPath(); for (let h = 0; h < 3; h++) q.roundRect(48 + h * 62, 48, 46, 46, 12); q.fill(); q.textAlign = 'right'; q.font = '800 60px system-ui'; q.fillText('0' + (4200 + i * 310), 976, 94); }
-+      app.cover(`cover:${i}:${k}`, 1024, 768, new Uint8Array(q.getImageData(0, 0, 1024, 768).data.buffer));
-+    }
++  const load = async (src) => { const p = new Image(); p.src = src; try { await p.decode(); } catch { return null; }
++    const c = document.createElement('canvas'); c.width = p.width; c.height = p.height; const g = c.getContext('2d'); g.drawImage(p, 0, 0);
++    return [p.width, p.height, new Uint8Array(g.getImageData(0, 0, p.width, p.height).data.buffer)]; };
++  for (let i = 0; i < 12; i++) for (let k = 0; k < 3; k++) {
++    const p = await load(`real/${i}_${k}.jpg`); if (!p) continue;
++    if (!k) app.cover(`cover:${i}`, ...p);
++    app.cover(`cover:${i}:${k}`, ...p);
 +  }
++  await Promise.all((await (await fetch('real/badges.json')).json()).map(async (name) => { const p = await load(`real/badge/${name}.png`); if (p) app.cover(`badge:${name}`, ...p); }));
 +  // made-up app icons for the video: a plain symbol on a colored tile
 +  const icons = {'com.retroarch.aarch64':['#ff7a59','#e0476b','M-22-8H22Q34-8 34 6T24 22Q18 22 12 14H-12Q-18 22-24 22-34 22-34 6T-22-8Z'],'org.azahar_emu.azahar':['#4cc3ff','#2a6fe8','M-22-30H22V-4H-22ZM-28 4H28V30H-28Z'],'me.magnum.melonds':['#7ddc7a','#2a9d62','M-24-30H24V-3H-24ZM-24 3H24V30H-24Z'],'org.dolphinemu.dolphinemu':['#9a8cff','#5a45d8','M0-32L28-16V16L0 32-28 16V-16Z'],'org.ppsspp.ppsspp':['#5a6b86','#28344c','M-36-14H36V14H-36Z'],
 +    'com.example.browser':['#3fd0c9','#128a9c','M0-30A30 30 0 1 0 .1-30ZM-5-20H5V20H-5Z'],'com.example.camera':['#ffb64d','#f0782e','M-32-18H-14L-8-26H8L14-18H32V24H-32ZM0-10A13 13 0 1 0 .1-10Z'],'com.example.files':['#ffd35a','#f2a52b','M-32-24H-8L0-16H32V24H-32Z'],'com.example.music':['#ff6fa5','#d93a8a','M-12-28L24-34V14A10 10 0 1 1 14 6V-18L-4-15V22A10 10 0 1 1-14 14Z'],'com.example.settings':['#a9b8c6','#6d8093','M-30-22H30V-12H-30ZM-30-5H30V5H-30ZM-30 12H30V22H-30Z'],'com.example.store':['#57d68d','#1b9e77','M-26-14H26L30 30H-30ZM-12-14V-30H12V-14H4V-22H-4V-14Z'],'com.example.video':['#ff6b5e','#c92f4c','M-20-28L30 0-20 28Z']};
@@ -67,7 +50,7 @@ index ff35fcf..13019d4 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 77a5f22..d735bc6 100644
+index 77a5f22..b747d48 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -16,6 +16,7 @@ use cartigan_ui::power::Device;
@@ -78,7 +61,7 @@ index 77a5f22..d735bc6 100644
  use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-@@ -37,11 +38,17 @@ pub struct Preview {
+@@ -37,13 +38,23 @@ pub struct Preview {
      sides: [Side; 2],
      /// Both sides draw on the same canvas, like on a device with one screen.
      alone: bool,
@@ -93,16 +76,22 @@ index 77a5f22..d735bc6 100644
 +    blank: bool,
 +    /// The sample game and the kind of picture behind every file.
 +    behind: std::collections::BTreeMap<String, (usize, usize)>,
++    paced: f64,
  }
  
++/// Seconds between two covers: three quarters of a beat.
++const PACE: f64 = 0.3516;
++
  /// Gets the one context of a canvas.
-@@ -78,8 +85,68 @@ impl Preview {
+ fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
+     let options = WebGlContextAttributes::new();
+@@ -78,8 +89,69 @@ impl Preview {
          let own = Prefs::parse(prefs).unwrap_or_default();
          let mut app = App::new(own, fonts);
          app.art_root = "art/".into();
 -        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
 -        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later })
-+        Ok(Self { app, sides, alone, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default() })
++        Ok(Self { app, sides, alone, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default(), paced: 0.0 })
 +    }
 +
 +    /// Moves on without drawing, to get to a later part of a recording quickly.
@@ -128,6 +117,7 @@ index 77a5f22..d735bc6 100644
 +        self.app.art_root = "art/".into();
 +        self.app.status = status;
 +        self.later.clear();
++        self.paced = 0.0;
 +        self.load(count, now);
 +        self.play_history();
 +        self.samples(now);
@@ -167,7 +157,7 @@ index 77a5f22..d735bc6 100644
      }
  
      /// Fills the library with made-up games.
-@@ -87,6 +154,7 @@ impl Preview {
+@@ -87,6 +159,7 @@ impl Preview {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -175,7 +165,7 @@ index 77a5f22..d735bc6 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -97,7 +165,7 @@ impl Preview {
+@@ -97,7 +170,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -184,7 +174,30 @@ index 77a5f22..d735bc6 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -274,6 +342,56 @@ impl Preview {
+@@ -192,6 +265,22 @@ impl Preview {
+         self.app.set_notices(true, all, now);
+     }
+ 
++    /// Headphones are plugged in, for the video.
++    pub fn plug(&mut self, now: f64) {
++        let levels =
++            Levels { now: [9, 5, 6], min: [0, 0, 1], max: [15, 7, 7], output: "Headphones".into() };
++        self.app.set_levels(levels, now);
++    }
++
++    /// The player picked a file with a made-up correction, for the video.
++    pub fn fit(&mut self, now: f64) {
++        let text = "Preamp: -6.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 6.0 dB Q 0.70\n\
++            Filter 2: ON PK Fc 420 Hz Gain -3.5 dB Q 1.10\n\
++            Filter 3: ON PK Fc 2600 Hz Gain 5.0 dB Q 1.60\n\
++            Filter 4: ON HSC Fc 9000 Hz Gain -4.0 dB Q 0.70";
++        self.app.set_fit("Demo One ParametricEQ.txt", text, now);
++    }
++
+     /// One more message, for its banner.
+     pub fn message(&mut self, now: f64) {
+         let mut all = self.app.notices().to_vec();
+@@ -274,6 +363,56 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -194,41 +207,41 @@ index 77a5f22..d735bc6 100644
 +        while let Some(request) = self.app.art.next_request() {
 +            any = true;
 +            if let Source::Uri(uri) = &request.source {
-+                let found = self.behind.get(uri).map(|(game, kind)| if *kind == 0 { format!("cover:{game}") } else { format!("cover:{game}:{kind}") });
-+                if let Some(image) = self.covers.get(found.as_ref().unwrap_or(uri)) {
-+                    self.app.art.put(&request, shrink(image, request.max.0.min(request.max.1)));
++                if uri.contains("badge-") {
++                    let name = uri.rsplit('/').next().unwrap_or(uri);
++                    let name = name.trim_start_matches("badge-").trim_start_matches('i');
++                    let name = name.trim_end_matches(".webp");
++                    let image = self.covers.get(&format!("badge:{name}")).cloned();
++                    self.app.art.put(&request, image);
 +                    self.app.touch_state();
 +                    continue;
 +                }
-+                // A picture from a sample game is a part of its cover, in the pixels of a console.
-+                if let Some((cover, kind)) = uri.rsplit_once(':')
-+                    && let Some(image) = self.covers.get(cover)
-+                {
-+                    self.app.art.put(&request, part_of(image, kind, request.max.0));
++            }
++            if let Source::Uri(uri) = &request.source {
++                let found = self.behind.get(uri).map(|(game, kind)| format!("cover:{game}:{kind}"));
++                if let Some(image) = self.covers.get(found.as_ref().unwrap_or(uri)) {
++                    self.app.art.put(&request, shrink(image, request.max.0.min(request.max.1 * image.width / image.height)));
 +                    self.app.touch_state();
 +                    continue;
 +                }
 +            }
 +            let source = request.fallback.as_ref().unwrap_or(&request.source);
 +            let image = match source {
-+                _ if matches!(&request.source, Source::Uri(uri) if uri.contains("badge-")) => {
-+                    let Source::Uri(uri) = &request.source else { continue };
-+                    library::badge(uri)
-+                }
-+                _ if matches!(&request.source, Source::Uri(uri) if uri.starts_with("demo:shot") || uri.starts_with("demo:wide")) => {
-+                    let Source::Uri(uri) = &request.source else { continue };
-+                    library::view(uri, request.max)
-+                }
 +                Source::Page(_, page) => page_image(&self.app.fonts, *page),
 +                // There are no real icons here, so each app gets a made-up one.
 +                Source::App(name) => {
 +                    if let Some(image) = self.covers.get(name) {
-+                        self.app.art.put(&request, shrink(image, request.max.0.min(request.max.1)));
++                        self.app.art.put(&request, shrink(image, request.max.0.min(request.max.1 * image.width / image.height)));
 +                        self.app.touch_state();
 +                        continue;
 +                    }
 +                    let name = name.rsplit('.').next().unwrap_or(name);
 +                    label(&self.app.fonts, name, "", false, 192, 192)
++                }
++                // The games from Steam have their covers under their names.
++                Source::Label { title, .. } if self.covers.contains_key(&format!("steam:{title}")) => {
++                    let image = &self.covers[&format!("steam:{title}")];
++                    shrink(image, request.max.0.min(request.max.1 * image.width / image.height))
 +                }
 +                source => printed(&self.app.fonts, source, request.max),
 +            };
@@ -241,26 +254,39 @@ index 77a5f22..d735bc6 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          if self.alone {
-@@ -307,8 +425,17 @@ impl Preview {
+@@ -307,9 +446,29 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
 -                if let Effect::Fetch { id, reading, .. } = &effect {
 +                if let Effect::Fetch { id, reading, url, file, .. } = &effect {
                      // Nothing goes online here. The answers are made up and take their time.
+-                    self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
++                    let mut due = now + 0.18 + f64::from(id % 5) * 0.05;
 +                    if let Some(file) = file {
 +                        let link = url.replace("%20", " ").replace('_', " ");
++                        let plain = |text: &str| {
++                            let text = text.replace("%C3%A9", "").replace('é', "");
++                            let ends = text.split('%').enumerate().map(|(at, part)| part.get(if at > 0 { 2 } else { 0 }..).unwrap_or(""));
++                            ends.collect::<String>().chars().filter(char::is_ascii_alphanumeric).collect::<String>()
++                        };
++                        let bare = plain(url);
 +                        let game = self.app.games().iter().enumerate().find(|(at, game)| {
-+                            link.contains(&game.title) || link.contains(&format!("/A{at:04}."))
++                            bare.contains(&plain(&game.title)) || link.contains(&format!("/A{at:04}."))
 +                        });
-+                        let game =
-+                            game.and_then(|(_, game)| game.id.strip_prefix("demo-")?.parse().ok());
-+                        self.behind.insert(format!("art/{file}"), (game.unwrap_or(0), 0));
++                        let game = game.and_then(|(_, game)| game.id.strip_prefix("demo-")?.parse().ok());
++                        let kind = if link.contains("Titles/") { 1 } else { usize::from(link.contains("Snaps/")) * 2 };
++                        self.behind.insert(format!("art/{file}"), (game.unwrap_or(0), kind));
++                        if !file.starts_with("try-") && !file.contains("badge-") {
++                            due = due.max(self.paced + PACE);
++                            self.paced = due;
++                        }
 +                    }
-                     self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
++                    self.later.push((due, *id, *reading));
                  }
                  if matches!(effect, Effect::OpenManual(_)) {
-@@ -324,31 +451,9 @@ impl Preview {
+                     self.app.manual_opened(12, now);
+@@ -324,31 +483,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
@@ -295,7 +321,7 @@ index 77a5f22..d735bc6 100644
          }
          if self.alone {
              return self.frame_alone(now);
-@@ -363,6 +468,12 @@ impl Preview {
+@@ -363,6 +500,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -308,22 +334,8 @@ index 77a5f22..d735bc6 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -393,21 +504,9 @@ impl Preview {
-         Ok(2)
-     }
+@@ -407,14 +550,17 @@ impl Preview {
  
--    fn stand_in(&self, source: &Source, max: (u32, u32)) -> Option<Image> {
--        match source {
--            Source::Page(_, page) => page_image(&self.app.fonts, *page),
--            // There are no real icons here, so each app gets a made-up one.
--            Source::App(name) => {
--                let name = name.rsplit('.').next().unwrap_or(name);
--                label(&self.app.fonts, name, "", false, 192, 192)
--            }
--            source => printed(&self.app.fonts, source, max),
--        }
--    }
--
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
 -        let games = self.app.games().iter().enumerate().filter(|(index, _)| index % 9 != 4);
@@ -331,32 +343,22 @@ index 77a5f22..d735bc6 100644
          let titles = games.map(|(_, game)| &game.title);
          match reading {
              Reading::Pictures | Reading::Facts => titles
-@@ -469,6 +568,56 @@ pub fn sample_rate() -> u32 {
+                 .map(|title| {
++                    let at = library::SAMPLES.iter().position(|one| one.0 == title.as_str());
++                    let (day, genre, maker) = library::FACTS[at.unwrap_or(0)];
++                    let year = &day[..4];
+                     format!(
+-                        "game (\nname \"{title} (USA)\"\ngenre \"Adventure\"\n\
+-                         developer \"Tidewater\"\nreleaseyear 2004\n)\n"
++                        "game (\nname \"{title} (USA)\"\ngenre \"{genre}\"\n\
++                         developer \"{maker}\"\nreleaseyear {year}\n)\n"
+                     )
+                 })
+                 .collect(),
+@@ -469,6 +615,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
-+/// The part of a sample cover above its title: whole, two closer views, or wide for behind.
-+fn part_of(image: &Image, kind: &str, max: u32) -> Option<Image> {
-+    let (left, top, part, w, h) = match kind {
-+        "3" => (0.0, 0.06, 0.64, 288, 216),
-+        "4" => (0.36, 0.06, 0.64, 288, 216),
-+        "wide" if max < 900 => (0.0, 0.1, 1.0, 400, 166),
-+        "wide" => (0.0, 0.1, 1.0, image.width as usize, image.width as usize * 5 / 12),
-+        _ => (0.0, 0.0, 1.0, 320, 180),
-+    };
-+    let (iw, step) = (image.width as usize, part * f64::from(image.width) / w as f64);
-+    let mut pixels = Vec::with_capacity(w * h * 4);
-+    for y in 0..h {
-+        for x in 0..w {
-+            let column = (left * f64::from(image.width) + (x as f64 + 0.5) * step) as usize;
-+            let row = (top * f64::from(image.height) + (y as f64 + 0.5) * step) as usize;
-+            let at = (row * iw + column.min(iw - 1)) * 4;
-+            pixels.extend_from_slice(image.pixels.get(at..at + 4)?);
-+        }
-+    }
-+    Image::new(w as u32, h as u32, pixels)
-+}
-+
 +/// Averages the picture down to at most `side`, like Android's decoder does.
 +fn shrink(image: &Image, side: u32) -> Option<Image> {
 +    if image.width <= side {
@@ -389,7 +391,7 @@ index 77a5f22..d735bc6 100644
  fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
      let mut image =
 diff --git a/rust/cartigan-web/src/library.rs b/rust/cartigan-web/src/library.rs
-index 3fc34d5..74a8962 100644
+index 3fc34d5..0f064ac 100644
 --- a/rust/cartigan-web/src/library.rs
 +++ b/rust/cartigan-web/src/library.rs
 @@ -7,11 +7,11 @@ use cartigan_ui::art::Image;
@@ -409,7 +411,7 @@ index 3fc34d5..74a8962 100644
      ("com.example.browser", "Browser"),
      ("com.example.camera", "Camera"),
      ("com.example.files", "Files"),
-@@ -62,36 +62,50 @@ const SECOND: [&str; 13] = [
+@@ -62,36 +62,41 @@ const SECOND: [&str; 13] = [
  ];
  const GENRES: [&str; 5] = ["Role-playing", "Platformer", "Racing", "Puzzle", "Strategy"];
  
@@ -436,60 +438,252 @@ index 3fc34d5..74a8962 100644
 -                // Some have no facts, so that the search has something to do.
 -                genre: (i % 4 != 1).then(|| GENRES[i % 5].into()),
 -                developer: (i % 4 != 1).then(|| "Demo Works".into()),
-+                system: if count == 12 { SAMPLE_SYSTEMS[i % 6] } else { SYSTEMS[i % systems] }.into(),
-+                media_image: None,
-+                genre: (!blank || i % 4 != 1).then(|| GENRES[i % 5].into()),
-+                developer: (!blank || i % 4 != 1).then(|| "Demo Works".into()),
-                 release_date: Some(format!("{}0412T000000", 1990 + i % 18)),
-                 time_to_beat_minutes: (i % 3 != 0).then_some(240 + i as u64 * 17),
+-                release_date: Some(format!("{}0412T000000", 1990 + i % 18)),
+-                time_to_beat_minutes: (i % 3 != 0).then_some(240 + i as u64 * 17),
 -                description: Some(
++                system: if count == 12 { SAMPLE_SYSTEMS[i % 6] } else { SYSTEMS[i % systems] }.into(),
++                adjacent: art,
++                media_image: None,
++                genre: (!blank || i % 4 != 1).then(|| if count == 12 { FACTS[i].1 } else { GENRES[i % 5] }.into()),
++                developer: (!blank || i % 4 != 1).then(|| if count == 12 { FACTS[i].2 } else { "Demo Works" }.into()),
++                release_date: Some(if count == 12 { format!("{}T000000", FACTS[i].0) } else { format!("{}0412T000000", 1990 + i % 18) }),
++                time_to_beat_minutes: (count != 12 && i % 3 != 0).then_some(240 + i as u64 * 17),
 +                description: story.or(Some(
                      "A quiet town, a broken lighthouse and one long night to put it right. Follow the coast, \
                       trade with strangers and find out who has been moving the tide."
                          .into(),
 -                ),
-+                )),
-                 players: (i % 4 == 3).then(|| "1-4".into()),
-                 rating: (i % 4 == 3).then_some(88),
-                 // Most have pictures, as if ES-DE had them, and some a video.
+-                players: (i % 4 == 3).then(|| "1-4".into()),
+-                rating: (i % 4 == 3).then_some(88),
+-                // Most have pictures, as if ES-DE had them, and some a video.
 -                shots: (0..if i % 4 == 1 { 0 } else { 3 })
 -                    .map(|k| format!("demo:shot:{}", 5 * i + k))
--                    .collect(),
++                )),
++                // Real title screens and moments of play, where there are some.
++                players: Some(if matches!(i, 0 | 3) { "1-8" } else { "1" }.into()),
++                shots: (1..3)
++                    .filter(|_| count == 12 && !blank && !matches!(i, 1 | 7))
++                    .map(|k| format!("cover:{i}:{k}"))
+                     .collect(),
 -                backdrop: (i % 4 != 1).then(|| format!("demo:wide:{i}")),
 -                video: (i % 4 == 3).then(|| format!("demo:film:{i}")),
-+                // The samples of the website have parts of their covers, and no video there.
-+                shots: match &art {
-+                    Some(art) => (2..5).map(|k| format!("{art}:{k}")).collect(),
-+                    None => (0..if i % 4 == 1 { 0 } else { 3 })
-+                        .map(|k| format!("demo:shot:{}", 5 * i + k))
-+                        .collect(),
-+                },
-+                backdrop: match &art {
-+                    Some(art) => Some(format!("{art}:wide")),
-+                    None => (i % 4 != 1).then(|| format!("demo:wide:{i}")),
-+                },
-+                video: (art.is_none() && i % 4 == 3).then(|| format!("demo:film:{i}")),
-+                adjacent: art,
                  manual: (i % 2 == 0).then(|| format!("demo:manual:{i}")),
                  ..Game::default()
              }
-@@ -324,3 +338,19 @@ pub fn badge(name: &str) -> Option<Image> {
+@@ -100,12 +105,12 @@ pub fn games(count: usize) -> Vec<Game> {
+ }
+ 
+ const ON_STEAM: [(&str, u32); 6] = [
+-    ("Northern Signal", 2610),
+-    ("Paper Fleet", 745),
+-    ("Static Garden", 0),
+-    ("Under the Glass Hill", 1320),
+-    ("Kiln", 95),
+-    ("Last Train to Amber", 0),
++    ("Hollow Knight", 2610),
++    ("Stardew Valley", 745),
++    ("Portal 2", 0),
++    ("Hades", 1320),
++    ("Celeste", 95),
++    ("Dead Cells", 0),
+ ];
+ 
+ /// A made-up player who signed in to Steam before.
+@@ -123,8 +128,8 @@ pub fn steam_kept() -> String {
+ /// What Steam could say about a made-up player and their friends.
+ pub fn steam_answer(part: usize) -> String {
+     let people = [
+-        ("Mira", 1, "Northern Signal"),
+-        ("Jonah", 1, "Paper Fleet"),
++        ("Mira", 1, "Hollow Knight"),
++        ("Jonah", 1, "Stardew Valley"),
+         ("Tess", 1, ""),
+         ("Okan", 3, ""),
+         ("Lin", 0, ""),
+@@ -156,64 +161,103 @@ pub fn steam_answer(part: usize) -> String {
+ 
+ /// What RetroAchievements could say about a made-up player called "a".
+ /// Games with badges: name, system, how many are unlocked, in hardcore, and how many there are.
+-const WITH_BADGES: [(&str, &str, u32, u32, u32); 6] = [
+-    ("Harbor Rally", "SNES/Super Famicom", 31, 24, 54),
+-    ("Cinder Brigade", "GameCube", 37, 0, 40),
+-    ("Harbor of Glass", "Game Boy Advance", 28, 28, 28),
+-    ("Cinder Drift", "Atari Lynx", 12, 3, 61),
+-    ("Signal Peak", "PlayStation", 4, 4, 33),
+-    ("Tin Orchard", "Mega Drive", 0, 0, 25),
++const WITH_BADGES: [(&str, &str, u32, u32, u32, u32, &str); 4] = [
++    ("Shadow of the Colossus", "PlayStation 2", 31, 24, 94, 2992, "078138"),
++    ("Metroid Fusion", "Game Boy Advance", 40, 22, 43, 785, "089338"),
++    ("The Legend of Zelda: The Minish Cap", "Game Boy Advance", 66, 66, 66, 559, "113471"),
++    ("Sonic Adventure", "Dreamcast", 22, 8, 100, 3416, "051849"),
+ ];
+ /// How often badges were asked for.
+ static ASKED: AtomicU32 = AtomicU32::new(0);
+-const FEATS: [(&str, &str); 14] = [
+-    ("First Light", "Reach the lighthouse before the first night ends."),
+-    ("No Lantern Needed", "Cross the marsh in the dark."),
+-    ("Old Friends", "Bring everyone back to the harbor."),
+-    ("Feather Step", "Finish the bell tower without waking the birds."),
+-    ("Paper Trail", "Find every letter in the first chapter."),
+-    ("Against the Tide", "Win the regatta with a broken sail."),
+-    ("Collector", "Own one of each shell."),
+-    ("Quiet Hands", "Open the vault without the key."),
+-    ("Long Way Round", "Reach the summit by the north ridge."),
+-    ("Perfect Pitch", "Repeat the whole song without a mistake."),
+-    ("Early Bird", "Beat the first boss in under a minute."),
+-    ("Untouched", "Clear the storm chapter without a scratch."),
+-    ("Good Neighbor", "Finish every favor in the village."),
+-    ("Last Page", "See the ending."),
++/// Real achievements of Metroid Fusion: name, words, points, badge and how many have it.
++const FEATS: [(&str, &str, u32, u32, u32); 43] = [
++    ("", "", 5, 183564, 5000),
++    ("", "", 5, 183565, 5000),
++    ("", "", 5, 183566, 5000),
++    ("", "", 5, 183567, 5000),
++    ("", "", 5, 183568, 5000),
++    ("", "", 5, 183573, 5000),
++    ("", "", 5, 183577, 5000),
++    ("", "", 5, 183580, 5000),
++    ("", "", 5, 183583, 5000),
++    ("", "", 5, 183584, 5000),
++    ("", "", 5, 183585, 5000),
++    ("", "", 5, 183586, 5000),
++    ("", "", 5, 183587, 5000),
++    ("", "", 5, 183588, 5000),
++    ("", "", 5, 183590, 5000),
++    ("", "", 5, 183592, 5000),
++    ("", "", 5, 183594, 5000),
++    ("", "", 5, 183598, 5000),
++    ("", "", 5, 183599, 5000),
++    ("", "", 5, 183600, 5000),
++    ("", "", 5, 183601, 5000),
++    ("", "", 5, 183603, 5000),
++    ("", "", 5, 183605, 5000),
++    ("Explosive Chamber", "Download the Missile data", 4, 183569, 25905),
++    ("Vitalit-E", "Acquire an Energy Tank", 4, 183593, 23789),
++    ("Mighty Morphin'", "Recover the Morph Ball ability", 5, 183579, 22484),
++    ("Focused Shot", "Recover the Charge Beam ability", 5, 183571, 18759),
++    ("L1 Access (Blue)", "Unlock Level 1 Locks", 5, 183574, 17734),
++    ("Firecracker", "Download the Bomb data", 4, 183570, 17673),
++    ("More Kick", "Recover the High Jump and Jump Ball abilities", 5, 183581, 16242),
++    ("Leg Day Paid Off", "Regain the Speed Booster power", 5, 183578, 14485),
++    ("L2 Access (Green)", "Unlock Level 2 Locks", 5, 183575, 12593),
++    ("Tripled Firepower", "Download the Super Missile data", 5, 183591, 12370),
++    ("Stay Frosty", "Recover the Varia Suit effect", 5, 183589, 11668),
++    ("L3 Access (Yellow)", "Unlock Level 3 locks", 5, 183576, 11388),
++    ("Frigid Chamber", "Add an Ice effect to your missiles", 5, 183572, 11415),
++    ("Open Wide", "Recover the Wide Beam ability", 5, 183582, 11199),
++    ("Wrecked Zazabi", "Defeat Zazabi without taking damage", 10, 183604, 3927),
++    ("Wrecked Arachnus-X", "Defeat Arachnus-X without taking damage", 10, 183563, 3506),
++    ("Wrecked B.O.X.", "Defeat the B.O.X. Security Robot without taking damage", 10, 183595, 2944),
++    ("Wrecked Elephant Bird", "Defeat the Charge Core-X without taking damage", 25, 183596, 3282),
++    ("Wrecked Serris", "Defeat Serris without taking damage", 25, 183602, 2196),
++    ("Wrecked Human Core-X", "Defeat the Human Core-X without taking damage", 25, 183597, 2060),
++];
++const LATEST: [(&str, &str, u32, u32, usize); 8] = [
++    ("Phaedra", "Defeat the Fourth Colossus on NG Normal.", 3, 453695, 0),
++    ("Wrecked B.O.X.", "Defeat the B.O.X. Security Robot without taking damage", 10, 183595, 1),
++    ("The House Always Wins", "Finish Casinopolis for the first time", 5, 217417, 3),
++    ("Bow Down", "Obtain the Bow", 5, 155804, 2),
++    ("Gaius", "Defeat the Third Colossus on NG Normal.", 5, 453693, 0),
++    ("Stay Frosty", "Recover the Varia Suit effect", 5, 183589, 1),
++    ("Here I Come Sonic!", "Finish Emerald Coast and Unlock Tails", 2, 216695, 3),
++    ("Playing with Fire", "Obtain the Fire Element", 5, 155784, 2),
+ ];
+ 
+ /// What RetroAchievements could say about a made-up player.
+ pub fn trophy_answer(part: usize, url: &str) -> String {
+-    let feat = |at: usize| FEATS[at % FEATS.len()];
+     let answer = match part {
+         0 => json!({"User": "a", "TotalPoints": 4820, "TotalSoftcorePoints": 310}),
+         1 => {
+             let games = WITH_BADGES.iter().enumerate();
+-            json!(games.map(|(at, (title, system, got, hard, of))| json!({
+-                "GameID": at + 1, "Title": title, "ConsoleName": system,
+-                "ImageIcon": format!("/Images/{at:06}.png"),
++            json!(games.map(|(at, (title, system, got, hard, of, id, icon))| json!({
++                "GameID": id, "Title": title, "ConsoleName": system,
++                "ImageIcon": format!("/Images/{icon}.png"),
+                 "LastPlayed": format!("2026-12-{:02} 18:00:00", 23 - 3 * at),
+                 "NumAchieved": got, "NumAchievedHardcore": hard, "NumPossibleAchievements": of,
+             })).collect::<Vec<_>>())
+         }
+-        2 => json!((0..8).map(|at| json!({
+-            "Title": feat(at).0, "Description": feat(at).1, "BadgeName": format!("{at:05}"),
+-            "Points": ([5, 10, 25, 3][at % 4]), "HardcoreMode": u8::from(at % 3 != 1),
+-            "GameID": ([1, 1, 2, 3][at % 4]), "GameTitle": WITH_BADGES[[0, 0, 1, 2][at % 4]].0,
++        2 => json!(LATEST.iter().enumerate().map(|(at, (title, about, points, badge, game))| json!({
++            "Title": title, "Description": about, "BadgeName": badge.to_string(),
++            "Points": points, "HardcoreMode": u8::from(at % 3 != 1),
++            "GameID": WITH_BADGES[*game].5, "GameTitle": WITH_BADGES[*game].0,
+             "Date": format!("2026-12-{:02} 20:00:00", 24 - at),
+         })).collect::<Vec<_>>()),
+         _ => {
+-            let number = url.split("g=").nth(1).and_then(|rest| rest.split('&').next());
+-            let id = number.and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
+-            let (title, _, got, hard, of) = WITH_BADGES[(id - 1) % WITH_BADGES.len()];
++            // Only the page of this one is shown.
++            let (title, _, got, hard, of, id, _) = WITH_BADGES[1];
++            if !url.contains(&format!("g={id}&")) {
++                return "{}".into();
++            }
+             // One more is unlocked each time, so that a game that runs has something to celebrate.
+             let got = (got + ASKED.fetch_add(1, Ordering::Relaxed)).min(of);
+             let badges = (0..of).map(|at| {
++                let feat = FEATS[at as usize];
+                 let mut badge = json!({
+-                    "Title": feat(at as usize).0, "Description": feat(at as usize).1,
+-                    "BadgeName": format!("{:05}", at + 17 * (id as u32 - 1)),
+-                    "Points": ([5, 10, 25, 3, 50][at as usize % 5]), "NumAwarded": 900 - 16 * at,
++                    "Title": feat.0, "Description": feat.1, "BadgeName": feat.3.to_string(),
++                    "Points": feat.2, "NumAwarded": feat.4,
+                 });
+                 if at < got {
+                     badge["DateEarned"] =
+@@ -222,10 +266,10 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
+                 if at < hard {
+                     badge["DateEarnedHardcore"] = badge["DateEarned"].clone();
+                 }
+-                (at.to_string(), badge)
++                (format!("{at:02}"), badge)
+             });
+             json!({
+-                "ID": id, "Title": title, "NumDistinctPlayers": 1000,
++                "ID": id, "Title": title, "NumDistinctPlayers": 28060,
+                 "Achievements": badges.collect::<serde_json::Map<_, _>>(),
+             })
+         }
+@@ -324,3 +368,33 @@ pub fn badge(name: &str) -> Option<Image> {
      }
      Image::new(SIDE as u32, SIDE as u32, pixels)
  }
-+
-+const SAMPLES: [(&str, &str); 12] = [
-+    ("Alpine Rush", "Carve a line through the switchbacks before the last lift closes. Follow the blue flags for the ridge shortcut."),
-+    ("Ember Vale", "Guide a lantern through a forest of cooling lava. Collect sparks to bring the old furnaces back to life."),
-+    ("Orbital Drift", "Coast through the outer rings and use a moon’s gravity to slip past the patrol."),
-+    ("Tropic Rally", "Race a coastal circuit from the palms to the boardwalk. Time your drift before the tide crosses the road."),
-+    ("Moonlit Harbor", "Steer the night ferry between the harbor lights and bring the last passengers home."),
-+    ("Bloom Brigade", "Grow winding paths of wildflowers to reunite a colony of wandering beetles."),
-+    ("Circuit 84", "Chase a lap record through a neon city. Chain clean corners to recharge your boost."),
-+    ("Cloudbound", "Ride rising currents between drifting islands and recover the missing weather balloons."),
-+    ("Bamboo Run", "Leap between bamboo stems and follow the river to a hidden grove."),
-+    ("Deep Dive", "Chart a submerged canyon in a tiny research sub. Save enough air for the return trip."),
-+    ("Star Cabin", "Restore an abandoned observatory and learn which constellations point to the next valley."),
-+    ("Desert Echo", "Follow the echoes of a lost caravan through shifting dunes and ancient courtyards."),
++pub const SAMPLES: [(&str, &str); 12] = [
++    ("Mario Kart 7", "Race karts that glide through the air and drive underwater, with parts to mix and match. Up to eight players can join a race."),
++    ("The Legend of Zelda: Breath of the Wild", "Link wakes after a hundred years and explores a wide open Hyrule, climbing, gliding and cooking his way to Calamity Ganon."),
++    ("Sonic Adventure", "Sonic and his friends race through 3D stages to stop Dr. Robotnik and the water creature Chaos."),
++    ("Mario Kart DS", "Thirty-two courses, half of them from earlier games, with a map on the lower screen and missions to clear."),
++    ("Shadow of the Colossus", "Wander rides through an empty land to bring down sixteen colossi and bring a girl named Mono back to life."),
++    ("Metroid Fusion", "Samus searches a research station overrun by the X parasites while the SA-X, a copy of her at full power, hunts her."),
++    ("The Legend of Zelda: A Link Between Worlds", "Link turns into a painting to slip along walls and cross between Hyrule and Lorule."),
++    ("Super Mario Odyssey", "Mario and Cappy travel from kingdom to kingdom in the Odyssey, collecting Power Moons to stop Bowser’s wedding."),
++    ("Jet Grind Radio", "Skate through Tokyo-to, spray graffiti over rival gangs’ tags and outrun the police."),
++    ("Pokémon Black Version", "Explore the Unova region, catch its new Pokémon and face Team Plasma."),
++    ("Kingdom Hearts", "Sora travels between Disney worlds with Donald and Goofy, fighting the Heartless with the Keyblade."),
++    ("The Legend of Zelda: The Minish Cap", "Link shrinks to the size of the tiny Minish with the talking cap Ezlo to break Princess Zelda’s curse."),
++];
++/// Release date, genre and developer.
++pub const FACTS: [(&str, &str, &str); 12] = [
++    ("20111204", "Racing", "Nintendo EAD"),
++    ("20170303", "Adventure", "Nintendo EPD"),
++    ("19990909", "Platformer", "Sonic Team"),
++    ("20051114", "Racing", "Nintendo EAD"),
++    ("20051018", "Adventure", "Team Ico"),
++    ("20021118", "Adventure", "Nintendo R&D1"),
++    ("20131122", "Adventure", "Nintendo EAD"),
++    ("20171027", "Platformer", "Nintendo EPD"),
++    ("20001030", "Action", "Smilebit"),
++    ("20110306", "Role-playing", "Game Freak"),
++    ("20020917", "Role-playing", "Square"),
++    ("20050110", "Adventure", "Capcom"),
 +];
 +const SAMPLE_SYSTEMS: [&str; 6] = ["3DS", "Switch", "Dreamcast", "NDS", "PS2", "GBA"];

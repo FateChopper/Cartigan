@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <!-- Draws the pictures in worlds/. `node tools/backdrops.js` opens this page and saves them. -->
 <canvas id="c"></canvas>
-<script src="../app/covers.js"></script>
 <script type="module">
 import * as THREE from '../three/three.module.min.js';
 import { RoomEnvironment } from '../three/RoomEnvironment.js';
 import { GLYPHS, folderKit } from '../folders.js';
+import { picture } from '../games.js';
 import { makeWorlds, block, glyph, SHAPE } from '../worlds.js';
 
 const renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -32,9 +32,9 @@ window.loose = (i, color, turn) => {
 // A folder that opens, as a strip of small pictures.
 window.strip = async (sign, color, turn, seed) => {
   const FRAMES = 16, SIZE = 480, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, .5, 50);
-  const make = await folderKit(async i => { const art = new Image(320, 320); art.src = demoArt(i); await art.decode(); return art; });
+  const make = await folderKit(picture);
   scene.environment = room; scene.environmentIntensity = .62;
-  const sun = new THREE.DirectionalLight('#fff', 1.75), folder = make(sign, color, seed), { cards, pocket } = folder.userData;
+  const sun = new THREE.DirectionalLight('#fff', 1.75), folder = make(sign, color), { cards, pocket } = folder.userData;
   sun.position.set(-3, 6, 8); scene.add(sun, folder); camera.position.set(0, .22, 9);
   renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0, 0);
   const sheet = document.createElement('canvas'), pen = sheet.getContext('2d'); sheet.width = SIZE * FRAMES; sheet.height = SIZE;

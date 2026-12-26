@@ -10,18 +10,19 @@
 <meta property="og:url" content="https://fatechopper.github.io/Cartigan/">
 <meta property="og:title" content="Cartigan, the home screen for your AYN Thor">
 <meta property="og:description" content="Pick a game on the lower screen and see its cartridge on the upper one. Play with the real app in your browser.">
-<meta property="og:image" content="https://fatechopper.github.io/Cartigan/site/img/share.jpg">
+<meta property="og:image" content="https://fatechopper.github.io/Cartigan/site/img/share.jpg?v=13">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1673d6">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='none' stroke='%2312a38d' stroke-width='5' stroke-linejoin='round' d='M6 5h28v11H6zM6 24h28v11H6z'/%3E%3C/svg%3E">
+<link rel="icon" href="site/img/icon.svg?v=13" type="image/svg+xml">
+<link rel="apple-touch-icon" href="site/img/icon.png?v=13">
 <link rel="preload" href="site/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Phones and tablets get still landscapes and small recordings, so that scrolling stays smooth. -->
 <script>if (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/.test(navigator.userAgent)) document.documentElement.classList.add('lite');</script>
-<link rel="stylesheet" href="site/style.css?v=12">
+<link rel="stylesheet" href="site/style.css?v=13">
 </head>
 <body>
 <a class="skip" href="#play">Skip to the live app</a>
-<svg class="hidden" aria-hidden="true"><symbol id="mark" viewBox="0 0 40 40"><path d="M6 5h28v11H6zM6 24h28v11H6z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/></symbol></svg>
+<svg class="hidden" aria-hidden="true"><symbol id="mark" viewBox="1 1 38 38"><path fill="currentColor" fill-rule="evenodd" d="M9.8 1.98H30.2a5.44 5.44 0 0 1 5.44 5.44V13.2a5.44 5.44 0 0 1 -5.44 5.44H9.8a5.44 5.44 0 0 1 -5.44 -5.44V7.42a5.44 5.44 0 0 1 5.44 -5.44ZM9.8 5.04H30.2a2.38 2.38 0 0 1 2.38 2.38V13.2a2.38 2.38 0 0 1 -2.38 2.38H9.8a2.38 2.38 0 0 1 -2.38 -2.38V7.42a2.38 2.38 0 0 1 2.38 -2.38ZM9.8 21.36H30.2a5.44 5.44 0 0 1 5.44 5.44V32.58a5.44 5.44 0 0 1 -5.44 5.44H9.8a5.44 5.44 0 0 1 -5.44 -5.44V26.8a5.44 5.44 0 0 1 5.44 -5.44ZM9.8 24.42H30.2a2.38 2.38 0 0 1 2.38 2.38V32.58a2.38 2.38 0 0 1 -2.38 2.38H9.8a2.38 2.38 0 0 1 -2.38 -2.38V26.8a2.38 2.38 0 0 1 2.38 -2.38Z"/></symbol></svg>
 
 <header>
   <a class="brand" href="#top" aria-label="Cartigan"><svg aria-hidden="true"><use href="#mark"/></svg>Cartigan</a>
@@ -49,7 +50,7 @@
         <button type="button" data-key="Y"><b>Y</b>Details</button>
         <button type="button" data-key="Home"><b>⌂</b>Home</button>
       </div>
-      <div class="duo" id="live" role="group" aria-label="Cartigan, running live with sample games">
+      <div class="duo" id="live" role="group" aria-label="Cartigan, running live with twelve games">
         <div class="slab upper"><div class="glass"><img src="site/img/upper-light.webp" alt="" width="960" height="540"><canvas id="upper" role="img" aria-label="Upper screen: the chosen folder or game"></canvas></div></div>
         <div class="slab lower"><div class="glass"><img src="site/img/lower-light.webp" alt="" width="620" height="540"><canvas id="lower" tabindex="0" role="application" aria-label="Lower screen: your folders and games" aria-describedby="help"></canvas></div></div>
       </div>
@@ -137,7 +138,7 @@
 </main>
 
 <footer>
-  <p>Open source under the MIT license. An independent project, not made by AYN. The games shown are made up.</p>
+  <p>Open source under the MIT license. An independent project, not made by AYN. Cartigan comes without games. The names, covers and pictures of the games shown belong to their owners, who have nothing to do with this project.</p>
   <p><a href="https://github.com/FateChopper/Cartigan">Code</a><a href="downloads/Cartigan-0.0.9-Alpha-R370.apk">Older alpha, R370</a><a href="progress/">Development log</a><a href="https://github.com/FateChopper/Cartigan/issues">Report a problem</a></p>
 </footer>
 
@@ -145,7 +146,6 @@
   <video controls playsinline preload="none" poster="site/img/film.jpg" width="1920" height="1080" aria-label="Preview of the Cartigan trailer, 66 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-Preview-2.mp4" type="video/mp4"></video>
   <form method="dialog" class="actions"><a class="button" href="downloads/Cartigan-Trailer-Preview-2.mp4" download>Download the trailer</a><button class="button plain">Close</button></form>
 </dialog>
-<script src="site/app/covers.js"></script>
-<script type="module" src="site/main.js?v=12"></script>
+<script type="module" src="site/main.js?v=13"></script>
 </body>
 </html>

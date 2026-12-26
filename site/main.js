@@ -1,14 +1,14 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=12';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=13';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=12';
-import { makeLand } from './land.js?v=12';
+import { makeFolders } from './folders.js?v=13';
+import { GAMES, STILLS, picture } from './games.js?v=13';
+import { makeLand } from './land.js?v=13';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const upper = $('upper'), lower = $('lower'), live = $('live'), note = $('note');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const GAMES = 12;
 // Set in the page's head for phones and tablets.
 const lite = root.classList.contains('lite'), small = here + (lite ? 'phone/' : 'worlds/');
 root.classList.add('js');
@@ -79,8 +79,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=12` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=12`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=13` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=13`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -146,7 +146,7 @@ for (const home of homes) {
 }
 (async () => {
   try {
-    folders = await makeFolders(canvas, lite, async i => { const art = new Image(320, 320); art.src = demoArt(i); await art.decode(); return art; });
+    folders = await makeFolders(canvas, lite, picture);
     folders.resize(); new ResizeObserver(() => { folders.resize(); folders.draw(age, 0, 0, calm.matches || age > 2 && paused); }).observe(canvas);
   } catch (error) { console.warn(error); canvas.remove(); folders = null; }
 })();
@@ -348,7 +348,10 @@ function controls() {
 }
 
 async function load() {
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=12', import.meta.url));
+  // The covers and the stills come together with the app. One that is missing only leaves its place empty.
+  const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
+  const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=13', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
@@ -360,15 +363,12 @@ async function load() {
   await init({ module_or_path: await new Blob(parts).arrayBuffer() });
   size();
   const made = new Preview(upper, lower, prefs());
-  await Promise.all(Array.from({ length: GAMES }, async (_, i) => {
-    const picture = new Image(512, 512);
-    picture.src = demoArt(i);
-    await picture.decode();
-    const sheet = document.createElement('canvas'); sheet.width = sheet.height = 512;
+  for (const [name, art] of await pictures) {
+    const sheet = document.createElement('canvas'); sheet.width = art.width; sheet.height = art.height;
     const pen = sheet.getContext('2d', { willReadFrequently: true });
-    pen.drawImage(picture, 0, 0, 512, 512);
-    made.cover(`cover:${i}`, 512, 512, new Uint8Array(pen.getImageData(0, 0, 512, 512).data.buffer));
-  }));
+    pen.drawImage(art, 0, 0);
+    made.cover(name, art.width, art.height, new Uint8Array(pen.getImageData(0, 0, art.width, art.height).data.buffer));
+  }
   for (const [name, [top, bottom, shape]] of Object.entries(ICONS)) {
     const sheet = document.createElement('canvas'); sheet.width = sheet.height = 384;
     const pen = sheet.getContext('2d', { willReadFrequently: true }), fill = pen.createLinearGradient(0, 0, 0, 384);

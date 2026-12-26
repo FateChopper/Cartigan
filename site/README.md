@@ -2,7 +2,7 @@
 
 A plain page with no build step. The page is `index.html` at the top of the repository, and this folder holds everything it loads. Serve the repository with any web server. GitHub Pages serves it from `main`.
 
-The screens under "Go on, open a folder." run the real app, compiled to WebAssembly from `rust/` on the branch `claude/project-thread-6ovkhf` (commit 7550ba9, version 0.17.0), with R370's sample games. `preview.patch` holds the small changes that the page needs: sample covers, starting over, changing the theme, and the name of what is chosen.
+The screens under "Go on, open a folder." run the real app, compiled to WebAssembly from `rust/` on the branch `claude/project-thread-6ovkhf` (commit 7550ba9, version 0.17.0), with twelve real games. `preview.patch` holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
 
 To build the app again:
 
@@ -15,6 +15,7 @@ cp rust/target/web/pkg/* site/app/
 Don't run `wasm-opt --all-features` on the result: browsers refuse the file it makes.
 
 - `main.js` runs the page: the live app, the recordings and the movement. `TOUR` is what the app plays until someone takes over.
+- `games/` holds the covers and stills of those games, and `games.js` loads them. They come from the libretro thumbnails and belong to the games' owners. `SAMPLES` and `FACTS` in the patch have the titles, dates, makers and descriptions in the same order.
 - `folders.js` draws the 3D folders with three.js (MIT, see `three/LICENSE`).
 - `worlds/` holds the tile landscapes. `node tools/backdrops.js` draws them again.
 - `worlds.js` builds those landscapes, and `land.js` moves the one in view. The still picture stays when the browser has no graphics chip or is too slow. Add `?land` to the address to force it.

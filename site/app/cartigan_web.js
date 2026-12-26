@@ -65,6 +65,13 @@ export class Preview {
         wasm.preview_cover(this.__wbg_ptr, ptr0, len0, val3, val4, ptr1, len1);
     }
     /**
+     * The player picked a file with a made-up correction, for the video.
+     * @param {number} now
+     */
+    fit(now) {
+        wasm.preview_fit(this.__wbg_ptr, now);
+    }
+    /**
      * Draws what changed. Returns how many screens were drawn.
      * @param {number} now
      * @returns {number}
@@ -152,6 +159,13 @@ export class Preview {
      */
     play_history() {
         wasm.preview_play_history(this.__wbg_ptr);
+    }
+    /**
+     * Headphones are plugged in, for the video.
+     * @param {number} now
+     */
+    plug(now) {
+        wasm.preview_plug(this.__wbg_ptr, now);
     }
     /**
      * @returns {string}
