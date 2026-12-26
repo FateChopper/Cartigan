@@ -73,8 +73,8 @@ pub(crate) fn cabinet(path: &str) -> Option<String> {
 
 /// Systems whose games are often on Steam as well, under the same name.
 pub(crate) fn on_steam(system: &str) -> bool {
-    use cartigan_core::systems::{PC, PEANUTS};
-    [PC, PEANUTS, "Switch", "Wii U", "PS3"].contains(&system)
+    use cartigan_core::systems::{PC, PEANUTS, VITA, XBOX_360};
+    [PC, PEANUTS, "Switch", "Wii U", "PS3", VITA, XBOX_360].contains(&system)
 }
 
 impl Site {

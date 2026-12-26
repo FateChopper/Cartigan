@@ -204,6 +204,34 @@ impl Progress {
     }
 }
 
+/// The screen that a game opens on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Seat {
+    /// The large one. Cartigan stays on the other.
+    Upper,
+    Lower,
+    /// The large one, and Cartigan leaves the other to the emulator.
+    Both,
+}
+
+impl Seat {
+    pub(crate) const ALL: [Self; 3] = [Self::Upper, Self::Lower, Self::Both];
+
+    /// Where the games of a system open if the player didn't choose.
+    pub fn usual(system: &str) -> Self {
+        if crate::media::needs_both_screens(system) { Self::Both } else { Self::Upper }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Upper => "Upper screen",
+            Self::Lower => "Lower screen",
+            Self::Both => "Both screens",
+        }
+    }
+}
+
 /// Five different ones, or none for the usual ones.
 pub(crate) fn sane_bubbles(own: Vec<Dock>) -> Vec<Dock> {
     let unlike = own.iter().enumerate().all(|(at, item)| !own[..at].contains(item));
@@ -376,6 +404,12 @@ pub struct Prefs {
     pub players: BTreeMap<String, String>,
     /// The same for single games, by their id.
     pub game_players: BTreeMap<String, String>,
+    /// Where the games of a system open. The others go where Cartigan would put them.
+    #[serde(deserialize_with = "lenient")]
+    pub seats: BTreeMap<String, Seat>,
+    /// The same for single games, by their id.
+    #[serde(deserialize_with = "lenient")]
+    pub game_seats: BTreeMap<String, Seat>,
     /// The Thor's performance mode for single games, by their id.
     pub game_speeds: BTreeMap<String, u8>,
     /// What a running game changed on the Thor. It is written down, so that it also goes back after
@@ -481,6 +515,8 @@ impl Default for Prefs {
             music_queue: Vec::new(),
             players: BTreeMap::new(),
             game_players: BTreeMap::new(),
+            seats: BTreeMap::new(),
+            game_seats: BTreeMap::new(),
             game_speeds: BTreeMap::new(),
             usual_speed: None,
             guided: false,

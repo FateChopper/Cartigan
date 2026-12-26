@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import java.util.Locale;
+import java.util.NoSuchElementException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +28,8 @@ final class Launcher {
     private static final String DOLPHIN = "org.dolphinemu.dolphinemu.ui.main.";
     /** The title ID of a Switch game in a file name. */
     private static final Pattern TITLE = Pattern.compile("\\[([0-9a-f]{16})]");
+    /** Like PCSE00120. */
+    private static final Pattern VITA = Pattern.compile("\\b[A-Z]{4}[0-9]{5}\\b");
     private final Activity activity;
     private final PackageManager packages;
 
@@ -49,7 +52,7 @@ final class Launcher {
         try {
             // Asking again could start a computer game a second time.
             if (resume && computer(uri) && bringBack(player, display)) return null;
-            Intent intent = intent(Uri.parse(uri), system, player, core);
+            Intent intent = accepted(intent(Uri.parse(uri), system, player, core));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             // RetroArch compares the game itself and keeps running if it is the same one. The
             // others start over when their task is cleared.
@@ -60,11 +63,27 @@ final class Launcher {
             return null;
         } catch (ActivityNotFoundException missing) {
             return "This emulator can't open games from Cartigan. Pick another one in Settings.";
+        } catch (NoSuchElementException empty) {
+            return "This file needs the game's title ID in it, like PCSE00120.";
         } catch (SecurityException denied) {
             return "Android blocked access to this game. Choose your ROMs folder again in Settings.";
         } catch (RuntimeException broken) {
             return "The emulator didn't start. Open it once by itself, then try again.";
         }
+    }
+
+    /**
+     * Since Android 13 a page that lists the intents it takes gets no others, even by its name. If
+     * this one isn't on the list, the link or the action goes, as long as an extra still names the game.
+     */
+    private Intent accepted(Intent intent) {
+        if (intent.getComponent() == null || intent.getExtras() == null || packages.resolveActivity(intent, 0) != null) return intent;
+        Intent bare = new Intent(intent).setData(null);
+        if (packages.resolveActivity(bare, 0) != null) return bare;
+        Intent plain = new Intent(intent).setAction(null);
+        if (packages.resolveActivity(plain, 0) != null) return plain;
+        bare.setAction(null);
+        return packages.resolveActivity(bare, 0) != null ? bare : intent;
     }
 
     /**
@@ -158,6 +177,17 @@ final class Launcher {
             only(i, p, "aenu.aps3e.EmulatorActivity").setAction("aenu.intent.action.APS3E").putExtra("iso_uri", uri);
         } else if (p.equals("com.sbro.emucorec")) {
             only(i, p, p + ".core.ps3.Emulator").putExtra("gamePath", needPath(game));
+        } else if (system.equals("PS Vita")) {
+            only(i, p, p.equals("com.sbro.emucorev") ? p + ".core.vita.Emulator" : "org.vita3k.emulator.Emulator");
+            return i.setAction(null).setData(null).putExtra("AppStartParameters", new String[] {"-r", vita(game)});
+        } else if (p.startsWith("aenu.ax360e")) {
+            only(i, p, "aenu.ax360e.EmulatorActivity").setAction("aenu.intent.action.AX360E").putExtra("game_uri", uri);
+        } else if (p.startsWith("xendroid.compose")) {
+            only(i, p, "xendroid.compose.EmulatorHostActivity");
+        } else if (p.startsWith("Ali.Xanite")) {
+            only(i, p, "Ali.Xanite.LauncherActivity");
+        } else if (p.equals("com.izzy2lost.x1box") || p.equals("com.rfandango.haku_x")) {
+            only(i, p, p + ".LauncherActivity");
         } else if (p.startsWith("com.armsx3")) {
             target(i, p, "com.armsx2.Main", "com.armsx2.MainActivity", "com.armsx3.MainActivity");
         } else if (p.startsWith("com.armsx2") || p.startsWith("come.nanodata.armsx2")) {
@@ -188,6 +218,20 @@ final class Launcher {
         String path = path(game);
         if (path == null) throw new ActivityNotFoundException("No path");
         return path;
+    }
+
+    /** The number of a Vita game, which is all that its file holds. The game itself is in the emulator. */
+    private String vita(Uri game) {
+        byte[] text = new byte[64];
+        int length = 0;
+        try (java.io.InputStream file = activity.getContentResolver().openInputStream(game)) {
+            for (int more; file != null && length < text.length && (more = file.read(text, length, text.length - length)) > 0; ) length += more;
+        } catch (java.io.IOException unreadable) {
+            throw new NoSuchElementException(unreadable.getMessage());
+        }
+        Matcher number = VITA.matcher(new String(text, 0, length, java.nio.charset.StandardCharsets.ISO_8859_1));
+        if (!number.find()) throw new NoSuchElementException("No number");
+        return number.group();
     }
 
     private static String name(Uri game) {

@@ -6,7 +6,6 @@ use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
 use crate::audio::Sound;
 use crate::layout::Action;
 use crate::lively::Mood;
-use crate::media::needs_both_screens;
 use crate::prefs::{Progress, Ritual, Session};
 use crate::tween::Tween;
 
@@ -184,17 +183,10 @@ impl App {
         launch: u32,
         resume: bool,
     ) {
-        let both_screens = needs_both_screens(&system);
+        let id = self.prefs.session.as_ref().map(|session| session.id.as_str());
+        let seat = self.seat(&system, id);
         let (player, core) = apart(player);
-        self.effects.push(Effect::Launch {
-            launch,
-            player,
-            core,
-            both_screens,
-            uri,
-            system,
-            resume,
-        });
+        self.effects.push(Effect::Launch { launch, player, core, seat, uri, system, resume });
     }
 
     fn show_playing(&mut self, now: f64) {

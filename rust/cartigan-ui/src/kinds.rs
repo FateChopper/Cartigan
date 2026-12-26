@@ -83,6 +83,8 @@ const KNOWN: [(Kind, &[&str]); 7] = [
             "primehack",
             "xendroid",
             "haku_x",
+            "x1box",
+            "xanite",
             "explusalpha",
             "pceemu",
             "linkboy",

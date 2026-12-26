@@ -5,12 +5,14 @@ use std::sync::Arc;
 use cartigan_core::game::Game;
 use cartigan_core::systems;
 
+use super::change::next_of;
 use super::library::is_prepared;
 use super::{App, Disc, Effect, Menu, Panel, Row, Tool, View};
 use crate::art::{self, Image, Source};
 use crate::audio::Sound;
 use crate::media::{FINISHES, die};
 use crate::paint::ART_CELL;
+use crate::prefs::Seat;
 use crate::stage::Piece;
 use crate::tween::Tween;
 
@@ -264,6 +266,45 @@ impl App {
             Some(game) => self.prefs.game_players.get(game) == choice.as_ref(),
             None => self.prefs.players.get(system) == choice.as_ref(),
         }
+    }
+
+    /// The screen for a system, or for one of its games.
+    pub(crate) fn seat(&self, system: &str, game: Option<&str>) -> Seat {
+        let own = game.and_then(|id| self.prefs.game_seats.get(id));
+        own.or_else(|| self.prefs.seats.get(system)).copied().unwrap_or(Seat::usual(system))
+    }
+
+    /// Whether the running game has the lower screen, so that Cartigan is on the upper one.
+    pub(crate) fn plays_below(&self) -> bool {
+        let game = self.session_game().map(|index| &self.games[index]);
+        self.view == View::Playing
+            && !self.is_alone()
+            && game.is_some_and(|game| self.seat(&game.system, Some(&game.id)) == Seat::Lower)
+    }
+
+    /// What the player chose in the list that is open, or nothing.
+    pub(crate) fn chosen_seat(&self) -> Option<Seat> {
+        let (system, game) = &self.runs;
+        match game {
+            Some(game) => self.prefs.game_seats.get(game),
+            None => self.prefs.seats.get(system),
+        }
+        .copied()
+    }
+
+    pub(super) fn change_seat(&mut self, forward: bool) {
+        let mut all = vec![None];
+        all.extend(Seat::ALL.map(Some));
+        let next = next_of(&all, self.chosen_seat(), forward);
+        let (system, game) = self.runs.clone();
+        let (map, key) = match game {
+            Some(game) => (&mut self.prefs.game_seats, game),
+            None => (&mut self.prefs.seats, system),
+        };
+        match next {
+            Some(seat) => map.insert(key, seat),
+            None => map.remove(&key),
+        };
     }
 
     pub(super) fn open_manual(&mut self) {

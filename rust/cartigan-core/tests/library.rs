@@ -71,6 +71,20 @@ fn index(library: &Memory) -> BTreeMap<String, Game> {
 }
 
 #[test]
+fn an_unpacked_game_is_called_like_its_folder() {
+    let games = index(&Memory::new(&[
+        ("xbox360/Tide Runner/default.xex", ""),
+        ("xbox360/Tide Runner/launcher.xex", ""),
+        ("xbox360/Night Ferry.xex", ""),
+        ("psvita/Low Water.psvita", "PCSE00120"),
+    ]));
+    let titles: Vec<_> = games.values().map(|game| (&*game.title, &*game.system)).collect();
+    let expected =
+        [("Low Water", "PS Vita"), ("Night Ferry", "Xbox 360"), ("Tide Runner", "Xbox 360")];
+    assert_eq!(titles, expected);
+}
+
+#[test]
 fn builds_an_index_from_local_files_and_exports() {
     let library = Memory::new(&[
         ("cartigan-romm.json", ROMM),

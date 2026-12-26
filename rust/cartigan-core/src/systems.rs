@@ -13,6 +13,9 @@ pub const PEANUTS_APP: &str = "dev.nxnative.android.peanuts";
 /// small file with the number that their shop gave them.
 pub const STEAM: &str = "Steam";
 pub const PC: &str = "PC";
+/// Its games are installed in the emulator. A small file with the number of one stands for it.
+pub const VITA: &str = "PS Vita";
+pub const XBOX_360: &str = "Xbox 360";
 
 struct Platform {
     name: &'static str,
@@ -39,6 +42,9 @@ const PLATFORMS: &[Platform] = &[
     Platform { name: "PS2", folders: "playstation2 sonyplaystation2 sonyps2", formats: "", scoped: "", core: Some("armsx2"), players: &["com.armsx2", "com.armsx2.nightly", "come.nanodata.armsx2", "come.nanodata.armsx2.debug", "com.sbro.emucorex", "xyz.aethersx2.android", "xyz.aethersx2.tturnip", "xyz.aethersx2.cturnip"] },
     Platform { name: "PS3", folders: "playstation3 sonyplaystation3 sonyps3", formats: "ps3", scoped: "", core: None, players: &["com.armsx3", "com.armsx3.play", "aenu.aps3e", "aenu.aps3e.premium", "com.sbro.emucorec"] },
     Platform { name: "PSP", folders: "playstationportable sonyplaystationportable sonypsp pspminis", formats: "zso", scoped: "", core: Some("ppsspp"), players: &["org.ppsspp.ppsspp", "org.ppsspp.ppssppgold"] },
+    Platform { name: VITA, folders: "vita playstationvita sonyplaystationvita sonypsvita psv", formats: "psvita", scoped: "", core: None, players: &["org.vita3k.emulator", "org.vita3kplus.emulator", "org.vita3k.emulator.ikhoeyZX", "com.sbro.emucorev"] },
+    Platform { name: "Xbox", folders: "microsoftxbox xboxog ogxbox", formats: "xiso", scoped: "", core: None, players: &["com.izzy2lost.x1box", "com.rfandango.haku_x", "Ali.Xanite.green", "Ali.Xanite"] },
+    Platform { name: XBOX_360, folders: "microsoftxbox360 x360", formats: "", scoped: "zar", core: None, players: &["aenu.ax360e", "aenu.ax360e.free", "xendroid.compose", "xendroid.compose.fork", "Ali.Xanite.green", "Ali.Xanite"] },
     Platform { name: "Dreamcast", folders: "dc segadreamcast", formats: "cdi gdi", scoped: "", core: Some("flycast"), players: &["com.flycast.emulator", "io.recompiled.redream"] },
     Platform { name: "NAOMI", folders: "naomi2 atomiswave seganaomi seganaomi2 sammyatomiswave", formats: "", scoped: "", core: Some("flycast"), players: &["com.flycast.emulator"] },
     Platform { name: "NES", folders: "famicom fc nintendoentertainmentsystem", formats: "nes fds", scoped: "", core: Some("fceumm"), players: &[] },
@@ -181,6 +187,13 @@ pub fn detect(relative_path: &str) -> Option<&'static str> {
     }
     let (stem, extension) = file.rsplit_once('.')?;
     let extension = extension.to_lowercase();
+    let mut folders = parts.clone().enumerate();
+    let home =
+        folders.find_map(|(depth, name)| Some((depth, INDEX.folders.get(&folder_key(name))?.name)));
+    if let Some((depth, XBOX_360)) = home.filter(|_| extension == "xex") {
+        // An Atari program in any other place. An unpacked game has more of them beside its own.
+        return (depth == 0 || is_unpacked(stem)).then_some(XBOX_360);
+    }
     if let Some(platform) = INDEX.formats.get(extension.as_str()) {
         return Some(platform.name);
     }
@@ -221,6 +234,12 @@ pub fn pc_link(extension: &str, number: &str) -> Option<String> {
 }
 
 const PC_LINK: &str = "gamenative://run?appid=";
+
+/// Whether a file of the Xbox 360 has the name that all unpacked games share, so that only its
+/// folder says which one it is.
+pub fn is_unpacked(stem: &str) -> bool {
+    stem.eq_ignore_ascii_case("default")
+}
 
 /// The number of a game on Steam, from its link.
 pub fn steam_number(link: &str) -> Option<u32> {
@@ -359,6 +378,20 @@ mod tests {
                 assert_eq!(core_file(platform.name, file), Some(expected));
             }
         }
+    }
+
+    #[test]
+    fn the_consoles_from_microsoft_and_the_vita_have_their_folders() {
+        assert_eq!(detect("roms/psvita/Tide Runner.psvita"), Some(VITA));
+        assert_eq!(detect("roms/xbox/Tide Runner.iso"), Some("Xbox"));
+        assert_eq!(detect("roms/xbox360/Tide Runner.iso"), Some(XBOX_360));
+        assert_eq!(detect("roms/xbox360/Tide Runner.zar"), Some(XBOX_360));
+        assert_eq!(detect("roms/xbox360/Tide Runner.xex"), Some(XBOX_360));
+        assert_eq!(detect("roms/xbox360/Tide Runner/default.xex"), Some(XBOX_360));
+        assert_eq!(detect("roms/xbox360/Tide Runner/launcher.xex"), None);
+        // The same ending as for Atari's computers.
+        assert_eq!(detect("roms/atari800/Tide Runner.xex"), Some("Atari 800"));
+        assert_eq!(detect("roms/Tide Runner.xex"), Some("Atari 800"));
     }
 
     #[test]

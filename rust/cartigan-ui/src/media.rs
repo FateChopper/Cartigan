@@ -38,6 +38,8 @@ pub fn short_name(system: &str) -> &str {
         "Game Boy Color" => "GBC",
         "Nintendo 64" => "N64",
         "Master System" => "SMS",
+        "PS Vita" => "Vita",
+        "Xbox 360" => "X360",
         "Virtual Boy" => "VB",
         "Neo Geo Pocket" => "NGP",
         "PC Engine CD" => "PCE CD",
@@ -63,8 +65,9 @@ pub fn die(system: &str) -> Die {
         "Switch" => Die::Switch,
         "GBA" => Die::Advance,
         "NDS" => Die::Ds,
-        "PS1" | "PS2" | "PS3" | "Dreamcast" | "NAOMI" | "Wii" | "Wii U" | "GameCube" | "GC"
-        | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i" | "Steam" | "PC" => Die::Disc,
+        "PS1" | "PS2" | "PS3" | "Xbox" | "X360" | "Dreamcast" | "NAOMI" | "Wii" | "Wii U"
+        | "GameCube" | "GC" | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i"
+        | "Steam" | "PC" => Die::Disc,
         _ => Die::Standard,
     }
 }

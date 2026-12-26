@@ -10,6 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::systems::{VITA, XBOX_360};
 use crate::{systems, titles};
 
 /// Entries kept from one list. The longest real one is LaunchBox's for Windows, with less than half
@@ -29,6 +30,9 @@ pub fn libraries(system: &str) -> &'static [&'static str] {
         "PS2" => &["Sony - PlayStation 2"],
         "PS3" => &["Sony - PlayStation 3"],
         "PSP" => &["Sony - PlayStation Portable"],
+        VITA => &["Sony - PlayStation Vita"],
+        "Xbox" => &["Microsoft - Xbox"],
+        XBOX_360 => &["Microsoft - Xbox 360"],
         "Dreamcast" => &["Sega - Dreamcast"],
         "NAOMI" => &["Sega - Naomi", "Atomiswave", "MAME"],
         "NES" => {
@@ -103,6 +107,8 @@ pub fn list_folder(library: &str) -> &'static str {
         | "Sony - PlayStation 2"
         | "Sony - PlayStation 3"
         | "Sony - PlayStation Portable"
+        | "Microsoft - Xbox"
+        | "Microsoft - Xbox 360"
         | "Sega - Dreamcast"
         | "Sega - Naomi"
         | "Sega - Mega-CD - Sega CD"
@@ -196,6 +202,9 @@ pub fn platform(system: &str) -> Option<&'static str> {
         "PS2" => "Q10680",
         "PS3" => "Q10683",
         "PSP" => "Q170325",
+        VITA => "Q188808",
+        "Xbox" => "Q132020",
+        XBOX_360 => "Q48263",
         "Dreamcast" => "Q184198",
         "NAOMI" => "Q1369174",
         "NES" => "Q172742",
@@ -299,6 +308,8 @@ pub fn igdb_numbers(system: &str) -> &'static [u32] {
         "PS1" => &[7],
         "PS2" => &[8],
         "PS3" => &[9, 45],
+        "Xbox" => &[11],
+        XBOX_360 => &[12],
         "DOS" => &[13],
         "C64" => &[15],
         "Amiga" => &[16, 114, 158],
@@ -319,6 +330,7 @@ pub fn igdb_numbers(system: &str) -> &'static [u32] {
         "Game Gear" => &[35],
         "3DS" => &[37, 137],
         "PSP" => &[38],
+        VITA => &[46],
         "Wii U" => &[41],
         "3DO" => &[50],
         "Arcade" => &[52, 79],
@@ -1264,7 +1276,7 @@ mod tests {
             systems::names().filter(|system| !numbers(system).is_empty()).count()
         };
         // A typing error in a name would lower these.
-        assert_eq!((count(medal_numbers), count(igdb_numbers)), (41, 55));
+        assert_eq!((count(medal_numbers), count(igdb_numbers)), (41, 58));
     }
 
     fn folder(names: &[&str]) -> Names {
