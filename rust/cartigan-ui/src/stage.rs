@@ -175,16 +175,55 @@ impl Pose {
     }
 }
 
-/// Slides a piece along the shelf. `at` is how far it is from the middle, in pieces. It stays solid
-/// all the way to the edge of the screen.
-fn along(mut pose: Pose, at: f32) -> Pose {
-    pose.x += 545.0 * at;
-    // It leans into the way it goes.
-    pose.turn = turned([0.0, 30.0 * at, 0.0]) * pose.turn;
-    if at.abs() >= 0.995 {
-        pose.opacity = 0.0;
+/// How visible a name is, and how far it still has to go to the side and up, in units.
+pub type Shown = (f32, f32, f32);
+
+/// The way that a piece goes along the shelf when the next one follows.
+#[derive(Clone, Copy)]
+struct Road {
+    /// Units from one piece to the next, on the left and on the right.
+    long: (f32, f32),
+    /// On the left it melts away, before it gets to the name there.
+    melts: bool,
+}
+
+/// How far a piece goes on a screen of its own, which is always beyond the edge.
+const ROAD: f32 = 545.0;
+/// Half of the widest piece while it turns, with its shadow.
+const HALF: f32 = 200.0;
+
+impl Road {
+    fn new(app: &App, p: &Painter, u: f32) -> Self {
+        // A window can be wider than the Thor's screen for its large piece.
+        let edge = (p.size.0 - p.stage.center().0) / u + HALF;
+        if app.is_wide() {
+            return Self { long: (170.0, edge), melts: true };
+        }
+        let long = if app.is_alone() { ROAD.max(edge) } else { ROAD };
+        Self { long: (long, long), melts: false }
     }
-    pose
+
+    /// Slides a piece. `at` is how far it is from the middle, in pieces. Where it doesn't melt, it
+    /// stays solid all the way to the edge of the screen.
+    fn along(self, mut pose: Pose, at: f32) -> Pose {
+        pose.x += if at < 0.0 { self.long.0 } else { self.long.1 } * at;
+        // It leans into the way it goes.
+        pose.turn = turned([0.0, 30.0 * at, 0.0]) * pose.turn;
+        if self.melts && at < 0.0 {
+            pose.scale *= 1.0 - 0.12 * at.abs().min(1.0);
+            pose.opacity *= 1.0 - phase(at.abs(), 0.04, 0.6);
+        } else if at.abs() >= 0.995 {
+            pose.opacity = 0.0;
+        }
+        pose
+    }
+
+    /// The name comes in from the same side, but not as far.
+    fn title(self, at: f32) -> Shown {
+        let away = at.abs().min(1.0);
+        let shown = if self.melts { 1.0 - phase(away, 0.05, 0.5) } else { 1.0 - 0.8 * away };
+        (shown, 34.0 * at, 0.0)
+    }
 }
 
 /// Size and corner of a picture that fits whole into a space.
@@ -721,9 +760,13 @@ fn belt(app: &App, now: f64) -> (f32, f32) {
     (at, at - if app.forward { 1.0 } else { -1.0 })
 }
 
-/// The name comes in from the same side, but not as far.
-fn title_along(at: f32) -> (f32, f32, f32) {
-    (1.0 - 0.8 * at.abs().min(1.0), 34.0 * at, 0.0)
+/// The name of what comes when a folder and a game trade places, and of what goes.
+fn traded(road: Road, since: f32) -> (Shown, Option<Shown>) {
+    let comes = |t: f32| (t, 0.0, 9.6 * (1.0 - t));
+    if !road.melts {
+        return (comes(phase(since, 0.0, 0.25)), None);
+    }
+    (comes(phase(since, 0.1, 0.32)), Some((1.0 - phase(since, 0.0, 0.14), 0.0, 0.0)))
 }
 
 /// The games in a folder lag behind while it moves.
@@ -739,7 +782,9 @@ fn swept(at: f32) -> Open {
 #[derive(Debug, Clone, Copy)]
 pub struct Scene {
     /// How visible the caption is, and how far it still has to go, in units.
-    pub caption: (f32, f32, f32),
+    pub caption: Shown,
+    /// The same for the name of what goes away, where that doesn't just make room.
+    pub leaving: Option<Shown>,
     /// How much of the rings on the ground shows.
     pub ground: f32,
     /// Progress of the insertion.
@@ -752,7 +797,8 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     let place = |(x, y): (f32, f32)| (x + left, y + top);
     // The slot is at the edge, and a tall half has more room before it.
     let beyond = if app.is_alone() { top.max(0.0) } else { 0.0 };
-    let mut scene = Scene { caption: (1.0, 0.0, 0.0), ground: 1.0, insert: None };
+    let mut scene = Scene { caption: (1.0, 0.0, 0.0), leaving: None, ground: 1.0, insert: None };
+    let road = Road::new(app, p, u);
     if let Some((index, age)) = app.saver_game(now) {
         let turn = if app.prefs.reduced_motion { -20.0 } else { -28.0 + age * 5.0 };
         game_piece(app, p, u, index, Pose::at(place(GAME), turned([-5.0, turn, 0.0])));
@@ -762,7 +808,8 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     let since = (now - app.changed).max(0.0);
     let own = if app.other_slot { OTHER_SLOT } else { GAME_SLOT };
     p.game_slot = own;
-    if since > 0.3 {
+    // New pictures would hold up what still moves.
+    if since > 0.3 && now >= app.belt.end() {
         app.fetch_ahead();
     }
     match (app.view, app.piece) {
@@ -810,8 +857,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             match app.before {
                 Some(Piece::Folder(folder)) if since < TO_GAME => {
                     trade(app, p, u, (folder, index), pose, (since / TO_GAME) as f32, now);
-                    let t = phase(since as f32, 0.0, 0.25);
-                    scene.caption = (t, 0.0, 9.6 * (1.0 - t));
+                    (scene.caption, scene.leaving) = traded(road, since as f32);
                     return scene;
                 }
                 Some(Piece::Game(old)) if now < app.belt.end() => {
@@ -820,13 +866,14 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                         p.game_slot = if app.other_slot { GAME_SLOT } else { OTHER_SLOT };
                         let left = app.spin.left;
                         let old_pose = Pose::at(place(game_at(app, old, left)), turned(left));
-                        let old_pose = along(old_pose, was);
+                        let old_pose = road.along(old_pose, was);
                         game_piece(app, p, u, old, old_pose);
                         game_shade(app, p, u, old, old_pose.x, left, old_pose.opacity);
                         p.game_slot = own;
                     }
-                    pose = along(pose, at);
-                    scene.caption = title_along(at);
+                    pose = road.along(pose, at);
+                    scene.caption = road.title(at);
+                    scene.leaving = road.melts.then(|| road.title(was));
                 }
                 None | Some(Piece::Avatar | Piece::Record(_)) if since < 0.42 => {
                     // It is put down on the shelf.
@@ -850,8 +897,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     let mut game_pose = pose;
                     (game_pose.x, game_pose.y) = place(game_at(app, game, app.spin.left));
                     trade(app, p, u, (index, game), game_pose, 1.0 - (since / TO_BOX) as f32, now);
-                    let t = phase(since as f32, 0.0, 0.25);
-                    scene.caption = (t, 0.0, 9.6 * (1.0 - t));
+                    (scene.caption, scene.leaving) = traded(road, since as f32);
                     return scene;
                 }
                 Some(Piece::Folder(old)) if now < app.belt.end() => {
@@ -859,14 +905,16 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     if old < app.filters.len() {
                         let color = app.folder_color(old);
                         let left = app.spin.left;
-                        let old_pose = along(Pose::at(place(folder_at(left)), turned(left)), was);
+                        let old_pose = Pose::at(place(folder_at(left)), turned(left));
+                        let old_pose = road.along(old_pose, was);
                         let camera = camera(p, u);
                         folder_piece(app, p, camera, old, old_pose, color, swept(was), true);
                         folder_shade(p, u, old_pose.x, left, old_pose.opacity);
                     }
-                    pose = along(pose, at);
+                    pose = road.along(pose, at);
                     open = swept(at);
-                    scene.caption = title_along(at);
+                    scene.caption = road.title(at);
+                    scene.leaving = road.melts.then(|| road.title(was));
                 }
                 None | Some(Piece::Avatar | Piece::Record(_)) if since < 0.42 => {
                     let t = ease_out(since as f32 / 0.42);
@@ -1136,5 +1184,30 @@ mod tests {
     fn a_track_starts_and_ends_at_its_stops() {
         let stops = [(0.2, [1.0], Ease::In), (0.6, [3.0], Ease::Out), (1.0, [2.0], Ease::Out)];
         assert_eq!([0.0, 0.6, 1.0, 2.0].map(|t| track(t, &stops)[0]), [1.0, 3.0, 2.0, 2.0]);
+    }
+
+    #[test]
+    fn nothing_on_the_shelf_vanishes_while_it_can_be_seen() {
+        // Half of a folder on its way out, which leans.
+        const FOLDER: f32 = 165.0;
+        let fonts = crate::text::Fonts::new(None);
+        for size in [(2400.0, 1080.0), (1280.0, 960.0), (720.0, 720.0), (1812.0, 2176.0)] {
+            let mut app = App::new(crate::prefs::Prefs::default(), fonts.clone());
+            app.stand_alone(Some(size));
+            let mut p = Painter::new(fonts.clone());
+            p.begin(size.0, size.1);
+            p.stage = app.stand().expect("a stage").0;
+            let u = crate::layout::upper(&app);
+            let road = Road::new(&app, &p, u);
+            let middle = p.stage.center().0 / u;
+            for side in [-1.0, 1.0] {
+                let last = road.along(Pose::at((middle, 0.0), Mat4::IDENTITY), side * 0.99);
+                let out = last.x + FOLDER < 0.0 || last.x - FOLDER > size.0 / u;
+                assert!(out || last.opacity < 0.01, "{size:?}, {side}: {}", last.x);
+                // It starts from its place without a jump.
+                let first = road.along(Pose::at((middle, 0.0), Mat4::IDENTITY), side * 0.001);
+                assert!((first.x - middle).abs() < 1.0 && first.opacity > 0.99, "{size:?}");
+            }
+        }
     }
 }

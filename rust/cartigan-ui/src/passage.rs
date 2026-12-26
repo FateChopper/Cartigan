@@ -20,8 +20,8 @@ pub enum Way {
     /// both pages share stand still.
     Right([f32; 2]),
     Left([f32; 2]),
-    /// One goes, then the other comes. The band at the top stays.
-    Through(f32),
+    /// One goes, then the other comes. The bands that both pages share stand still.
+    Through([f32; 2]),
     Fade,
 }
 
@@ -152,11 +152,11 @@ impl Way {
                 let e = swift(t);
                 plain(pose(1.0, -side * e, 0.0, 1.0), pose(1.0, side * (1.0 - e), 0.0, 1.0), hold)
             }
-            Self::Through(band) => {
+            Self::Through(hold) => {
                 let (gone, there) = (phase(t, 0.0, 0.42), phase(t, 0.34, 1.0));
                 let old = pose(mix(1.0, 0.97, gone), 0.0, -0.02 * gone, 1.0 - gone);
                 let new = pose(1.0, 0.0, 0.035 * (1.0 - swift((t - 0.3) / 0.7)), there);
-                plain(old, new, [band, 0.0])
+                plain(old, new, hold)
             }
             Self::Fade => {
                 let shown = ease_in_out(t);
@@ -273,10 +273,14 @@ impl App {
             let still = |page| matches!(page, Page::Saver | Page::Playing | Page::Manual);
             let band = 52.0 * layout::upper(self);
             let fades = still(old.page) || still(new.page);
-            return Some(if fades { Way::Fade } else { Way::Through(band) });
+            return Some(if fades { Way::Fade } else { Way::Through([band, 0.0]) });
         }
         match (old.page, new.page) {
             (Page::Saver | Page::Playing, _) | (_, Page::Saver | Page::Playing) => Some(Way::Fade),
+            // In front of a scene there is no page that a folder could cover.
+            (Page::Home, Page::Folder) | (Page::Folder, Page::Home) if self.is_alone() => {
+                Some(Way::Through(self.frame_of_tray()))
+            }
             // A folder opens between the title and the buttons, which both pages share.
             (Page::Home, Page::Folder) => Some(Way::In(self.folder_growth())),
             (Page::Folder, Page::Home) => Some(Way::Out(self.folder_growth())),
@@ -297,7 +301,13 @@ impl App {
     /// Heights of the title and of the buttons, around the folders.
     fn frame_of_tray(&self) -> [f32; 2] {
         let tray = layout::tray(self);
-        [tray.y, self.size(Screen::Lower).1 - tray.y - tray.h]
+        let low = self.size(Screen::Lower).1 - tray.y - tray.h;
+        if self.is_wide() {
+            // The title goes along with the row, because there is nothing else above it. The frame
+            // around the choice reaches a little below the row.
+            return [0.0, low - 5.0 * layout::lower(self)];
+        }
+        [tray.y, low]
     }
 
     fn page_growth(&self, source: Rect) -> Growth {
@@ -395,11 +405,15 @@ impl App {
         let index = screen as usize;
         let place = self.place(screen);
         let before = self.places[index].replace(place);
-        if self.is_alone() {
-            // The halves move in front of one scene instead.
-            return;
-        }
-        let way = before.filter(|old| *old != place).and_then(|old| self.way(screen, old, place));
+        // On one screen the halves move in front of one scene instead. Only what trades places in the
+        // row, or lies over it, has its own way there.
+        let passes = |old: &Place| {
+            let row = |place: &Place| matches!(place.page, Page::Home | Page::Folder);
+            !self.is_alone() || screen == Screen::Lower && row(old) && row(&place)
+        };
+        let way = before
+            .filter(|old| *old != place && passes(old))
+            .and_then(|old| self.way(screen, old, place));
         let begins = way.is_some() && !self.prefs.reduced_motion;
         if begins {
             self.passages[index] = way.map(|way| (now, way));
@@ -488,7 +502,7 @@ mod tests {
 
     #[test]
     fn a_passage_starts_with_the_old_page_and_ends_with_the_new_one() {
-        for way in [Way::Right([0.0; 2]), Way::Left([0.0; 2]), Way::Through(0.0), Way::Fade] {
+        for way in [Way::Right([0.0; 2]), Way::Left([0.0; 2]), Way::Through([0.0; 2]), Way::Fade] {
             let (first, last) = (way.passage(0.0, SIZE), way.passage(1.0, SIZE));
             assert_eq!(first.old, REST, "{way:?}");
             assert!(first.new.weight == 0.0 || first.new.shift[0].abs() == 1.0, "{way:?}");
@@ -504,7 +518,7 @@ mod tests {
             let t = step as f32 / 60.0;
             let side = Way::Right([0.0; 2]).passage(t, SIZE);
             assert!((side.new.shift[0] - side.old.shift[0] - 1.0).abs() < 0.001);
-            let through = Way::Through(0.0).passage(t, SIZE);
+            let through = Way::Through([0.0; 2]).passage(t, SIZE);
             assert!(through.old.weight * through.new.weight < 0.03, "two pages at once");
         }
     }

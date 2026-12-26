@@ -93,7 +93,8 @@ impl App {
             self.roll(now);
             self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
         }
-        self.animate(now, 0.46);
+        // A little longer than the belt, because pictures for the next press only come after it.
+        self.animate(now, 0.5);
     }
 
     pub(super) fn follow_selection(&mut self, now: f64, jump: bool) {

@@ -42,6 +42,8 @@ pub struct Preview {
     sounds: Vec<f32>,
     /// Made-up answers, and when they arrive.
     later: Vec<(f64, u32, Reading)>,
+    /// Pictures that are made in one frame. More would hold up what moves.
+    batch: usize,
 }
 
 /// Gets the one context of a canvas.
@@ -79,7 +81,7 @@ impl Preview {
         let mut app = App::new(own, fonts);
         app.art_root = "art/".into();
         let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
-        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later })
+        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })
     }
 
     /// Fills the library with made-up games.
@@ -110,6 +112,11 @@ impl Preview {
     pub fn steam(&mut self, now: f64) {
         self.app.set_steam(steam::Kept::parse(&library::steam_kept()));
         self.app.gather(now);
+    }
+
+    /// Makes every picture at once, so that a test sees the finished page.
+    pub fn at_once(&mut self) {
+        self.batch = usize::MAX;
     }
 
     /// Starts like the app does on the device, with the animation.
@@ -329,7 +336,8 @@ impl Preview {
             let answer = reading.read(200, &self.made_up(reading));
             self.app.fetched(id, answer, now);
         }
-        while let Some(request) = self.app.art.next_request() {
+        for _ in 0..self.batch {
+            let Some(request) = self.app.art.next_request() else { break };
             let source = request.fallback.as_ref().unwrap_or(&request.source);
             let image = match (&request.source, source) {
                 // A cover that was found looks different from a printed one.

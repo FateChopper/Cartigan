@@ -53,7 +53,8 @@ impl App {
             painter.foreground();
         }
         self.pass(screen, painter, now);
-        if painter.passage.is_some() && painter.waves.is_none() && painter.scene.is_none() {
+        let bare = painter.waves.is_none() && painter.scene.is_none() && !painter.over_all;
+        if painter.passage.is_some() && bare {
             // Around a page that is still growing.
             self.wallpaper(painter, screen, now);
         }
@@ -280,6 +281,21 @@ fn hint(p: &mut Painter, u: f32, x: f32, y: f32, colors: [Color; 3], key: &str, 
     x + 23.0 * u + p.text(12.0 * u, x + 23.0 * u, y + 4.2 * u, Left, ink, text) + 12.0 * u
 }
 
+/// The name of a folder or a game, and the line below it.
+fn named(app: &App, piece: Piece) -> Option<(String, String)> {
+    match piece {
+        Piece::Folder(index) if index < app.filters.len() => {
+            Some((app.filter_label(index), app.folder_line(index)))
+        }
+        Piece::Game(index) if index < app.games.len() => {
+            let facts = app.panel == Panel::Activity;
+            let line = if facts { app.play_facts(index) } else { app.game_line(index) };
+            Some((app.names[index].clone(), line))
+        }
+        _ => None,
+    }
+}
+
 fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let (w, h) = p.size;
     let u = layout::upper(app);
@@ -348,19 +364,15 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     if app.seated() {
         return paused(app, p, &t, u, scene.caption.0);
     }
+    if let Some((name, line)) = app.before.and_then(|piece| named(app, piece))
+        && let Some(leaving) = scene.leaving
+    {
+        piece_caption(p, &t, u, leaving, &name, &line);
+    }
+    if let Some((name, line)) = named(app, app.piece) {
+        return piece_caption(p, &t, u, scene.caption, &name, &line);
+    }
     match app.piece {
-        Piece::Folder(index) => {
-            let (name, count) = (app.filter_label(index), app.folder_line(index));
-            piece_caption(p, &t, u, scene.caption, &name, &count);
-        }
-        Piece::Game(index) if app.panel == Panel::Activity => {
-            let (name, facts) = (app.names[index].clone(), app.play_facts(index));
-            piece_caption(p, &t, u, scene.caption, &name, &facts);
-        }
-        Piece::Game(index) => {
-            let (name, line) = (app.names[index].clone(), app.game_line(index));
-            piece_caption(p, &t, u, scene.caption, &name, &line);
-        }
         Piece::Avatar => {
             let page = TABS[app.maker].name;
             piece_caption(p, &t, u, scene.caption, app.nickname(), page);
@@ -370,7 +382,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
             let line = format!("{state}, {} of {}", track + 1, TRACKS.len());
             piece_caption(p, &t, u, scene.caption, TRACKS[track], &line);
         }
-        Piece::Nothing => {
+        _ => {
             let (name, text) = if app.library == LibraryState::Scanning {
                 ("Looking for games", "This can take a minute for a large library.")
             } else {

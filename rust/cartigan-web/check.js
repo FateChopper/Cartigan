@@ -131,6 +131,8 @@ const scenes = {
   oneWide: { one: '2400x1080', steps: [1, 'Down', 1], state: /^Home\|/ },
   oneTall: { one: '1080x2400', steps: [1, 'A', 1, 'Down', 1], state: /^Collection\|140\|/ },
   oneSquare: { one: '720x720', steps: [1, 'Start', 0.5, 'Down', 1], state: /^Settings/ },
+  oneSwap: { one: '1920x1080', steps: [1, 'Right', 1, 'Right', 0.06], state: /^Home\|/ },
+  oneOpen: { one: '1920x1080', steps: [1, 'A', 0.2], state: /^Collection\|140\|/ },
   oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
   oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
