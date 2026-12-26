@@ -70,10 +70,12 @@ impl Desk<'_> {
     pub fn back(&self, p: &mut Painter, rect: Rect) {
         let c = self.c;
         let ink = self.key(p, rect, Spot::Back, false);
-        let badge = Rect::new(rect.x + 5.0 * c, rect.center().1 - 9.0 * c, 18.0 * c, 18.0 * c);
+        let whole = 21.0 * c + p.fonts.width((12.4 * c).round(), "Back");
+        let left = (rect.center().0 - whole / 2.0).max(rect.x + 5.0 * c);
+        let badge = Rect::new(left, rect.center().1 - 9.0 * c, 18.0 * c, 18.0 * c);
         p.fill(badge, 9.0 * c, Color::hex(0xc23a5b));
         p.text_fit(11.0 * c, badge, Center, Color::WHITE, "B");
-        let line = Rect::new(badge.x + 21.0 * c, rect.y, rect.w - 30.0 * c, rect.h);
+        let line = Rect::new(badge.x + 21.0 * c, rect.y, whole, rect.h);
         p.text_fit(12.4 * c, line, Left, ink, "Back");
     }
 

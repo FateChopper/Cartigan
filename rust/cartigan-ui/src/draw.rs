@@ -857,7 +857,7 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     rows(app, p, t, c, &page, scroll, (&list, app.panel_row), now);
     p.unclip(before);
     let track = Rect::new(
-        card.x + card.w - 8.0 * c,
+        card.x + card.w - 7.4 * c,
         page.area.y + 6.0 * c,
         3.0 * c,
         page.area.h - 12.0 * c,

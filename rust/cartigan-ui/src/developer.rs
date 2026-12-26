@@ -54,11 +54,15 @@ impl App {
             let ((w, h), hertz) = (self.size(screen), self.hertz[screen as usize]);
             format!("{w:.0} by {h:.0}, {hertz:.0} Hz")
         };
-        let insert = self.insert_rate.map_or("None yet".to_owned(), |all| {
-            let sum =
-                if self.is_alone() { all[0] } else { (all[0].0 + all[1].0, all[0].1 + all[1].1) };
-            format!("{} frames on time", on_time(sum))
-        });
+        let insert =
+            self.insert_rate.filter(|all| all[0].0 > 0).map_or("None yet".to_owned(), |all| {
+                let sum = if self.is_alone() {
+                    all[0]
+                } else {
+                    (all[0].0 + all[1].0, all[0].1 + all[1].1)
+                };
+                format!("{} frames on time", on_time(sum))
+            });
         let (count, bytes) = self.art.weight();
         let mut rows = vec![Row::ShowRate, Row::Rehearse, Row::Fact(LAST_INSERT, insert)];
         rows.push(Row::FullSpeed);

@@ -1014,7 +1014,7 @@ final class QuickMenu extends View {
             RectF slot = place(at);
             boolean chosen = row == KEYS && key == at, back = at == 0 && covers(), mute = ICONS[at].equals("quiet");
             float x = slot.centerX(), y = slot.top + 24 * u;
-            if (chosen) look.fill(canvas, new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u), 22 * u, look.accent);
+            look.fill(canvas, new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u), 22 * u, chosen ? look.accent : look.groove);
             String picture = back ? "close" : mute && quiet ? "loud" : ICONS[at];
             look.icon(canvas, picture, x, y, 24 * u, chosen ? look.onAccent : look.ink);
             String name = back ? "Close app" : mute && quiet ? "Sound on" : NAMES[at];

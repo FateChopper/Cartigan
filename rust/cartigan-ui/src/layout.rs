@@ -477,8 +477,7 @@ pub fn card(app: &App, menu: Menu) -> Rect {
 
 pub fn menu(app: &App, menu: Menu) -> Page {
     let (card, c) = (card(app, menu), lower(app));
-    let area =
-        Rect::new(card.x + 13.0 * c, card.y + 72.0 * c, card.w - 26.0 * c, card.h - 80.0 * c);
+    let area = Rect::new(card.x + 6.0 * c, card.y + 72.0 * c, card.w - 17.0 * c, card.h - 80.0 * c);
     Page::new(area, 1, LINE * c)
 }
 
