@@ -129,6 +129,7 @@ const scenes = {
   note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
   gameSpeed: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 0.3, 'A', 0.3, 'A', 1], state: /^Inspect/ },
   about: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 'R1', 1, 1], state: /^Inspect/, dark: true },
+  whole: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 'R1', 'A', 1, 1], state: /^Inspect/, dark: true },
   film: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, dark: true, log: /Film\(Some/ },
   prints: { steps: [1, 'A', 1, 1, 1, 1, 1], state: /^Collection/, log: /Film\(Some/ },
   shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },

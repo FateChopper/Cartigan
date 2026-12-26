@@ -402,6 +402,9 @@ pub fn hit(app: &App, x: f32, y: f32) -> Option<Spot> {
             return Some(Spot::Back);
         }
     }
+    if app.panel == Panel::About && !app.reaches(x) {
+        return None;
+    }
     spots(app).into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, spot)| spot)
 }
 
@@ -457,6 +460,7 @@ impl App {
                 self.spot = spot;
             }
             (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
+            (Panel::About, Down) if self.enter_strip(now) => {}
             (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
@@ -516,8 +520,8 @@ impl App {
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
         }
-        if let Spot::Still(place) = self.spot {
-            self.choose_still(place, now);
+        if self.panel == Panel::About {
+            self.see_spot(now);
         }
         if self.panel == Panel::Trophies {
             self.follow_badge(now);

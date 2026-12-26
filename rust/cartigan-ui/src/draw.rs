@@ -1049,16 +1049,10 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
     let mut y = 82.0 * u;
     let facts = about::facts(app, index);
-    let maker = (!facts.is_empty()).then(|| facts.join(", "));
-    if let Some(maker) = maker {
-        p.quiet_fit(
-            16.0 * u,
-            Rect::new(24.0 * u, y - 12.0 * u, w - 48.0 * u, 24.0 * u),
-            Left,
-            t.muted,
-            &maker,
-        );
-        y += 30.0 * u;
+    if !facts.is_empty() {
+        let line = Rect::new(24.0 * u, y - 14.0 * u, w - 48.0 * u, 30.0 * u);
+        about::chips(p, c, line, t.ink, &facts);
+        y += 34.0 * u;
     }
     let tools = app.tools();
     let bottom = layout::tool(app, 0).y;
