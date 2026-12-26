@@ -17,14 +17,14 @@
       "last_task": "Grid sizes, details, search, charging, bubbles and colors, build 0.21.0"
     },
     {
-      "agent_id": "aa9c1e134a33caaab",
+      "agent_id": "aae24571680569a62",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.20.0"
+      "last_task": "Two reviews of build 0.21.0"
     }
   ],
-  "sentinel_session_id": "aa9c1e134a33caaab",
+  "sentinel_session_id": "aae24571680569a62",
   "phase": "Build 0.21.0, grid sizes, details on the left stick, search, charging animation, glossy bubbles, colors. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
     "0.21.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
@@ -40,16 +40,16 @@
     "format": "pass",
     "lint": "pass",
     "tests": "pass",
-    "parity": "not run, the reader did not change",
+    "parity": "pass",
     "browser": "pass",
     "android_emulator": "pass",
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "9 findings, all changed",
+    "sentinel": "11 and 6 findings, all changed",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-26T05:15:00Z",
-  "next_scheduled_run": "2026-12-26T07:00:00Z",
+  "last_run": "2026-12-26T08:00:00Z",
+  "next_scheduled_run": "2026-12-27T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }
