@@ -1366,16 +1366,16 @@ mod tests {
 
     #[test]
     fn every_system_has_a_machine_of_its_own() {
-        let mut seen: Vec<(&str, *const Machine)> = Vec::new();
+        let look = |machine: &Machine| format!("{machine:?}");
+        let mut seen = vec![("others", look(&LYING)), ("other discs", look(&STANDING))];
         for system in cartigan_core::systems::names() {
-            let own: *const Machine = machine(system);
+            let own = look(machine(system));
             for (other, theirs) in &seen {
                 assert!(*theirs != own, "{system} and {other} share a machine");
             }
-            assert!(!std::ptr::eq(own, &LYING) && !std::ptr::eq(own, &STANDING), "{system}");
             seen.push((system, own));
         }
-        assert!(std::ptr::eq(machine("Fairchild Channel F"), &LYING));
+        assert_eq!(look(machine("Fairchild Channel F")), look(&LYING));
     }
 
     #[test]

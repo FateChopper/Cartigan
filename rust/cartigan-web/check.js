@@ -74,6 +74,9 @@ const scenes = {
   cores: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Right', 'A', 1, 'Down', 0.5], state: /^Inspect/ },
   back: { steps: [1, 'A', 1, 'Y', 1, 'Right', 'A', 1], state: /^Inspect/ },
   insert: { steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
+  frontDoor: { query: 'system=NES', steps: [1, 'A', 1, 'A', 0.8], state: /^Ritual/, log: /Check/ },
+  discTray: { query: 'system=PS2', steps: [1, 'A', 1, 'A', 0.8], state: /^Ritual/, log: /Check/ },
+  turnsAround: { query: 'system=GBA', prefs: { theme: 'Dark' }, steps: [1, 'A', 1, 'A', 1.6], state: /^Ritual/, log: /Check/, dark: true },
   playing: { steps: [1, 'A', 1, 'A', 3.6, 1], state: /^Playing/, log: /Launch .*resume: false/ },
   company: { query: 'trophies&games=60', steps: [1, 'A', 1, 'A', 3.6, 0.5, 0.5, 0.5, 0.5, 4], state: /^Playing/, log: /Ask .*part: 50/ },
   settled: { query: 'trophies&games=60', steps: [1, 'A', 1, 'A', 3.6, 40, 10, 2], state: /^Playing/ },
@@ -168,6 +171,7 @@ const scenes = {
   oneSwap: { one: '1920x1080', steps: [1, 'Right', 1, 'Right', 0.06], state: /^Home\|/ },
   oneOpen: { one: '1920x1080', steps: [1, 'A', 0.2], state: /^Collection\|140\|/ },
   oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
+  oneFold: { one: '1080x2400', query: 'system=3DS', steps: [1, 'A', 1, 'A', 1.6], state: /^Ritual/, log: /Check/ },
   oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
 };

@@ -305,7 +305,7 @@ impl App {
             names => names,
         };
         let (label, value): (&str, String) = match row {
-            Row::Wear => ("Wrap and wear on games", on(self.prefs.wear)),
+            Row::Wear => ("Wear on games", on(self.prefs.wear)),
             Row::Theme => ("Theme", theme_label((self.prefs.theme, self.prefs.nightfall)).into()),
             Row::Hue => {
                 let own = self.prefs.hue.checked_sub(1).and_then(|at| FOLDERS.get(at));

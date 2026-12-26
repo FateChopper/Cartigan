@@ -513,7 +513,7 @@ fn put_game(
     let shell = Shell::of(kind);
     let inks = cover.as_ref().map(|image| image.inks);
     let (color, matter) = finish(app.finish_of(index), plastic(&system), inks);
-    let (wear, sealed) = if small { (0.0, false) } else { app.use_of(index) };
+    let wear = if small { 0.0 } else { app.wear_of(index) };
     let at = pose.matrix(&CART);
     let half = shell.depth / 2.0;
     let [x, y, w, h] = shell.body;
@@ -603,27 +603,6 @@ fn put_game(
         object.well = Some(Well { at: middle, size: (wide, tall), round });
         reverse(p, object, rear, (wide, tall), &system, image.as_ref());
         object.well = None;
-    }
-    if sealed {
-        let deep = shell.depth + 3.0;
-        let film = Soft {
-            depth: deep,
-            radius: 0.0,
-            edge: 5.0,
-            color: Color::WHITE,
-            gloss: 1.0,
-            matter: Matter::Film,
-            wear: 0.0,
-        };
-        object.over = Some(half + pose.z + 2.0);
-        let [mut left, mut top, mut right] = [0.0, 0.0, w];
-        if let Some(([x, y, w, _], _)) = shell.part {
-            (left, top, right) = (left.min(x), top.min(y), right.max(x + w));
-        }
-        let around = at * Mat4::translate(x + left - 1.5, y + top - 1.5, deep / 2.0);
-        let corners = shell.corners.map(|radius| radius + 3.0 * radius.signum());
-        let cut = Cut { corners, ..Cut::default() };
-        p.mold(object, &around, (right - left + 3.0, h - top + 3.0), film, cut);
     }
     object.over = None;
 }
@@ -1369,18 +1348,17 @@ pub fn slot(p: &mut Painter, u: f32, t: f32, bottom: bool) {
 }
 
 impl App {
-    /// How worn a game is, from 0 to 1, and whether it is still wrapped.
-    fn use_of(&self, index: usize) -> (f32, bool) {
+    /// How worn a game is, from 0 to 1.
+    fn wear_of(&self, index: usize) -> f32 {
         if !self.prefs.wear {
-            return (0.0, false);
+            return 0.0;
         }
         let id = &self.games[index].id;
         let own = self.prefs.play_seconds.get(id).copied().unwrap_or(0);
         // Steam also counts what was played here.
         let seconds = self.steam_seconds(&self.games[index]).unwrap_or(0).max(own);
         let hours = seconds as f32 / 3600.0;
-        let opened = hours > 0.0 || self.prefs.starts.contains_key(id);
-        ((hours / 60.0).min(1.0).sqrt(), !opened)
+        (hours / 60.0).min(1.0).sqrt()
     }
 
     /// The color of what the upper screen shows. It changes slowly, like the light in a room.
