@@ -4,6 +4,7 @@ use crate::app::{Access, App, Button, Effect, Panel, Screen};
 use crate::audio::Sound;
 use crate::ayn::Grip;
 use crate::geometry::Rect;
+use crate::haptics::Feel;
 use crate::layout::Action;
 use crate::paint::{Align, Painter};
 use crate::prefs::VOLUMES;
@@ -395,7 +396,7 @@ impl App {
             return self.sound(Sound::Edge);
         }
         self.set_loudness(fader, to, now);
-        self.haptic(0.2);
+        self.haptic(Feel::notch(self.loudness(fader)));
     }
 
     pub(crate) fn mute(&mut self, fader: Fader, now: f64) {

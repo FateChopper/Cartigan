@@ -206,6 +206,7 @@ impl App {
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
             Row::Knob(knob) => self.knob_options(*knob),
+            Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
@@ -216,7 +217,6 @@ impl App {
             | Row::ShowRate
             | Row::Discord
             | Row::MusicOn
-            | Row::Haptics
             | Row::ReducedMotion
             | Row::Mark
             | Row::Swap => words(&["Off", "On"]),
@@ -287,7 +287,9 @@ impl App {
                 (&data::LINE_MUSIC, PINK, "Warm chimes, or the clicks of a real cartridge.")
             }
             Row::Sounds => (&data::LINE_SPEAKER, PINK, "How loud the buttons and menus are."),
-            Row::Haptics => (&data::LINE_BOLT, ORANGE, "A short tick when you move and press."),
+            Row::Haptics => {
+                (&data::LINE_BOLT, ORANGE, "Every button and game has a feel of its own.")
+            }
             Row::Motion => (
                 &data::LINE_FLIP,
                 ORANGE,

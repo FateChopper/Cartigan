@@ -194,8 +194,8 @@ impl App {
     fn show_playing(&mut self, now: f64) {
         self.save();
         self.panel = Panel::Closed;
-        // The game needs the memory more than the pictures of the upper screen do.
-        self.art.drop_large();
+        // The game needs the memory more than the pictures do.
+        self.art.rest();
         self.view = View::Playing;
         self.scraper.book.hold();
         self.play_selected = 0;
@@ -359,7 +359,6 @@ impl App {
     pub(super) fn start_eject(&mut self, now: f64) {
         self.hold = None;
         self.sound(Sound::Eject);
-        self.haptic(0.6);
         if self.prefs.reduced_motion {
             self.put_away(now);
         } else if self.eject.is_none() {

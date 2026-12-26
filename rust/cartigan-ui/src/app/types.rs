@@ -2,6 +2,7 @@
 
 use crate::audio::Sound;
 use crate::finds::Reading;
+use crate::haptics::Feel;
 use crate::kinds::Kind;
 use crate::music::Tune;
 use crate::prefs::Progress;
@@ -49,8 +50,8 @@ pub enum Effect {
     Sound(Sound, f32),
     /// Bring Cartigan to the front of the upper screen, over the game.
     ComeForward,
-    /// A short vibration, from 0 to 1.
-    Haptic(f32),
+    /// A vibration, or an empty one to stop.
+    Haptic(Feel),
     /// If it can't, call [`App::launch_failed`] with the same number.
     Launch {
         launch: u32,

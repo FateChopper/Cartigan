@@ -11,6 +11,7 @@ use crate::avatar::{
     self, ASLEEP, HELLO, HERO, HOORAY, LAUGHING, Part, Pose, STANCES, SURPRISED, Stance, TADA,
 };
 use crate::geometry::Rect;
+use crate::haptics::{Beat, Feel, Kind};
 use crate::prefs::Motion;
 use crate::spin::Spin;
 use crate::tween::{Tween, phase};
@@ -290,7 +291,7 @@ impl App {
                     if grab.part == Part::Head {
                         let time = self.seconds(0.3);
                         self.life.stroke.go(now, 1.0, time);
-                        self.haptic(0.15);
+                        self.haptic(Feel(vec![Beat { at: 0, kind: Kind::Low, force: 0.35 }]));
                     }
                 }
                 if grab.moved && grab.part != Part::Head {
@@ -327,7 +328,6 @@ impl App {
         let count = if now - last < AGAIN { count + 1 } else { 1 };
         self.life.pokes = (count, now);
         self.sound(Sound::Bubble);
-        self.haptic(0.3);
         let mood = match part {
             // Whoever keeps poking it makes it laugh.
             _ if count >= 6 => {
@@ -348,7 +348,6 @@ impl App {
         let mood = GESTURES[self.life.gesture % GESTURES.len()];
         self.life.gesture += 1;
         self.sound(Sound::Bubble);
-        self.haptic(0.3);
         self.feel(mood, now);
     }
 

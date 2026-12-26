@@ -53,9 +53,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_surfaceCreated(
             // SAFETY: GLSurfaceView makes its context current on this thread before calling, and
             // all later drawing for this view happens on the same thread.
             let renderer = unsafe {
-                Renderer::new(glow::Context::from_loader_function_cstr(|name| {
+                let context = glow::Context::from_loader_function_cstr(|name| {
                     eglGetProcAddress(name.as_ptr())
-                }))
+                });
+                Renderer::new(context, side.painter.art_rows())
             };
             match renderer {
                 Ok(renderer) => side.renderer = Some(renderer),
@@ -131,12 +132,15 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         if side.view != view {
             return -1.0;
         }
-        let Side { painter, pace, renderer: Some(renderer), .. } = &mut *side else { return -1.0 };
+        let Side { painter, pace, waited, renderer: Some(renderer), .. } = &mut *side else {
+            return -1.0;
+        };
         // The shared state is free again before the slower work on the graphics driver.
         let (next, playing) = {
-            let time = pace.frame(now);
+            let time = pace.frame(now, *waited);
             let mut app = lock(&core.app);
             app.rates[screen as usize] = pace.rate();
+            app.hertz[screen as usize] = pace.hertz();
             app.tick(now);
             app.draw(screen, painter, time);
             let next = app.next_frame(screen, now);
@@ -157,6 +161,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             return 0.0;
         }
         let next = next.map_or(-1.0, |time| (time - now).max(0.0));
+        *waited = next != 0.0;
         // Enough frames follow for what is sent again.
         if renderer.unsettled() && !(0.0..0.03).contains(&next) { 0.03 } else { next }
     })
@@ -171,8 +176,10 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
     // The shared state is free again before the slower work on the graphics driver.
     let (places, window, next, playing) = {
         let mut app = lock(&core.app);
-        let time = upper.pace.frame(now);
+        let waited = upper.waited;
+        let time = upper.pace.frame(now, waited);
         app.rates = [upper.pace.rate(); 2];
+        app.hertz = [upper.pace.hertz(); 2];
         app.tick(now);
         let (Some(halves), Some(window)) = (app.halves(now), app.window()) else { return -1.0 };
         let seen = |half: Rect| half.x < window.0 && half.x + half.w > 0.0;
@@ -213,6 +220,7 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
     }
     DRAWN.store(true, Ordering::Relaxed);
     let next = next.map_or(-1.0, |time| (time - now).max(0.0));
+    upper.waited = next != 0.0;
     if unsettled && !(0.0..0.03).contains(&next) { 0.03 } else { next }
 }
 

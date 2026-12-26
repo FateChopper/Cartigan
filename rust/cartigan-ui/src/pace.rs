@@ -39,8 +39,15 @@ impl Pace {
         }
     }
 
+    /// How often the screen can show a new picture in a second.
+    pub fn hertz(&self) -> f64 {
+        1.0 / self.period
+    }
+
     /// The time that a frame should show, if its drawing starts at `now`. Never before `now`.
-    pub fn frame(&mut self, now: f64) -> f64 {
+    /// `waited` says that it was due later than the refresh after the last one, so what was left out
+    /// in between wasn't missed.
+    pub fn frame(&mut self, now: f64, waited: bool) -> f64 {
         let gap = now - self.real;
         self.real = now;
         if !(0.0..PAUSE).contains(&gap) {
@@ -49,7 +56,9 @@ impl Pace {
             self.shown = now;
             return now;
         }
-        self.gaps[self.count % KEPT] = gap;
+        // One that waited took several refreshes on purpose.
+        let taken = if waited { (gap / self.period).round().max(1.0) } else { 1.0 };
+        self.gaps[self.count % KEPT] = gap / taken;
         self.count += 1;
         if self.count >= KEPT && self.count % KEPT == 0 {
             let mut sorted = self.gaps;
@@ -69,7 +78,9 @@ impl Pace {
         let even = self.shown + steps * self.period;
         self.shown = (even + (ideal - even) * 0.06).clamp(now, now + 2.0 * self.period);
         self.frames += 1;
-        self.missed += ((gap / self.period).round() as u32).saturating_sub(1);
+        if !waited {
+            self.missed += ((gap / self.period).round() as u32).saturating_sub(1);
+        }
         if now - self.since >= 1.0 {
             let rate = f64::from(self.frames) / (now - self.since);
             self.rate = (rate.round() as u32, self.missed);
@@ -95,7 +106,7 @@ mod tests {
             .map(|i| {
                 let late = (i * 7919 % 13) as f64 / 13.0 * 0.002;
                 let now = 100.0 + i as f64 / hertz + late;
-                let shown = pace.frame(now);
+                let shown = pace.frame(now, false);
                 assert!(shown >= now && shown <= now + 0.04);
                 shown
             })
@@ -124,8 +135,22 @@ mod tests {
     #[test]
     fn a_pause_starts_over() {
         let mut pace = Pace::new(120.0);
-        pace.frame(1.0);
-        pace.frame(1.01);
-        assert_eq!(pace.frame(9.0), 9.0);
+        pace.frame(1.0, false);
+        pace.frame(1.01, false);
+        assert_eq!(pace.frame(9.0, false), 9.0);
+    }
+
+    #[test]
+    fn every_other_refresh_is_no_slower_screen() {
+        let (mut pace, times) = run(120.0, 120.0, 240);
+        let start = 100.0 + 240.0 / 120.0;
+        let mut last = times[239];
+        for i in 0..240 {
+            let shown = pace.frame(start + f64::from(i) / 60.0, true);
+            assert!(i < 60 || (shown - last - 1.0 / 60.0).abs() < 0.0004, "{}", shown - last);
+            last = shown;
+        }
+        assert!((pace.hertz() - 120.0).abs() < 1.0);
+        assert_eq!(pace.rate(), (60, 0));
     }
 }

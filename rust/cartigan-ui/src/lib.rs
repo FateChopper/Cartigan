@@ -24,6 +24,7 @@ pub mod finds;
 pub mod fit;
 pub mod geometry;
 mod guide;
+pub mod haptics;
 mod home;
 mod hub;
 pub mod kinds;

@@ -14,8 +14,9 @@ use std::sync::{Arc, Weak};
 use cartigan_ui::art::Image;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
-    ART_ATLAS, Body, CELL_STEPS, COAT, FLOOR, Frame, GLYPH_ATLAS, Kind, LAYER_ART, LAYER_FILL,
-    LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, RINGS, SLAB, Sprite, Upload,
+    ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GLYPH_ATLAS, Kind, LAYER_ART,
+    LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, RINGS, SLAB,
+    Sprite, Upload,
 };
 use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
@@ -588,19 +589,19 @@ unsafe fn program(
 /// The context must be current on this thread.
 unsafe fn texture(
     gl: &glow::Context,
-    size: Option<(u32, i32, u32)>,
+    size: Option<((u32, u32), i32, u32)>,
 ) -> Result<glow::Texture, String> {
     unsafe {
         let texture = gl.create_texture()?;
         gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-        if let Some((side, internal, format)) = size {
+        if let Some(((wide, high), internal, format)) = size {
             let empty = glow::PixelUnpackData::Slice(None);
             gl.tex_image_2d(
                 glow::TEXTURE_2D,
                 0,
                 internal,
-                side as i32,
-                side as i32,
+                wide as i32,
+                high as i32,
                 0,
                 format,
                 glow::UNSIGNED_BYTE,
@@ -636,21 +637,21 @@ unsafe fn texture(
 ///
 /// # Safety
 /// The context must be current on this thread.
-unsafe fn cells(gl: &glow::Context) -> Result<glow::Texture, String> {
+unsafe fn cells(gl: &glow::Context, rows: u32) -> Result<glow::Texture, String> {
     unsafe {
-        let texture = texture(gl, Some((ART_ATLAS, glow::RGBA8 as i32, glow::RGBA)))?;
+        let size = (ART_ATLAS, rows * ART_CELL.1);
+        let texture = texture(gl, Some((size, glow::RGBA8 as i32, glow::RGBA)))?;
         let most = CELL_STEPS as i32;
         let filter = glow::LINEAR_MIPMAP_LINEAR as i32;
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter);
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, most);
         for level in 1..=most {
-            let side = ART_ATLAS as i32 >> level;
             gl.tex_image_2d(
                 glow::TEXTURE_2D,
                 level,
                 glow::RGBA8 as i32,
-                side,
-                side,
+                size.0 as i32 >> level,
+                size.1 as i32 >> level,
                 0,
                 glow::RGBA,
                 glow::UNSIGNED_BYTE,
@@ -694,11 +695,12 @@ unsafe fn shape(gl: &glow::Context, model: &Arc<Model>) -> Result<Shape, String>
 }
 
 impl Renderer {
-    /// Prepares shaders, buffers and textures.
+    /// Prepares shaders, buffers and textures. `art_rows` is [`Painter::art_rows`] of the painter
+    /// that it will draw.
     ///
     /// # Safety
     /// The context must be current on this thread for as long as the renderer is used.
-    pub unsafe fn new(gl: glow::Context) -> Result<Self, String> {
+    pub unsafe fn new(gl: glow::Context, art_rows: u32) -> Result<Self, String> {
         unsafe {
             let sprite_program = program(&gl, SPRITE_VS, SPRITE_FS)?;
             let wave_program =
@@ -759,7 +761,7 @@ impl Renderer {
             for layer in 0..LAYER_FILL {
                 layers.push(match layer {
                     LAYER_GLYPHS => texture(&gl, Some((GLYPH_ATLAS, glow::R8 as i32, glow::RED)))?,
-                    LAYER_ART => cells(&gl)?,
+                    LAYER_ART => cells(&gl, art_rows)?,
                     _ => texture(&gl, None)?,
                 });
             }
@@ -855,7 +857,9 @@ impl Renderer {
                         let own: &Image = small.as_ref().unwrap_or(image);
                         let (w, h) = (own.width, own.height);
                         part(level, x >> level, y >> level, w, h, glow::RGBA, &own.pixels);
-                        small = Some(own.half());
+                        if level < CELL_STEPS {
+                            small = Some(own.half());
+                        }
                     }
                 }
                 Upload::Picture { slot, image } => {

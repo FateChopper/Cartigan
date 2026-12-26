@@ -9,10 +9,13 @@ use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::{Answer, Find, Reading};
+use cartigan_ui::haptics::Feel;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
-use cartigan_ui::prefs::{Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Session};
+use cartigan_ui::prefs::{
+    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Session,
+};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::theme::ThemeName;
@@ -1117,6 +1120,21 @@ fn the_screen_saver_starts_when_nobody_is_there_and_any_press_only_ends_it() {
     assert_eq!(app.view(), View::Playing);
     // A black panel has nothing to update.
     assert_eq!(app.next_frame(Screen::Lower, 500.0), None);
+}
+
+#[test]
+fn a_quick_screen_calms_down_while_nobody_touches_it() {
+    let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
+    app.hertz = [120.0, 60.0];
+    press(&mut app, Button::Right, 50.0);
+    assert_eq!(app.next_frame(Screen::Upper, 59.0), Some(59.0));
+    let next = app.next_frame(Screen::Upper, 61.0).unwrap();
+    assert!((0.003..0.02).contains(&(next - 61.0)), "{next}");
+    let after = app.next_frame(Screen::Upper, next + 0.001).unwrap();
+    assert!((after - next - 1.0 / 60.0).abs() < 1e-6, "every other refresh");
+    assert_eq!(app.next_frame(Screen::Lower, 61.0), Some(61.0), "this one is slow already");
+    press(&mut app, Button::Right, 70.0);
+    assert_eq!(app.next_frame(Screen::Upper, 71.0), Some(71.0), "at full speed again");
 }
 
 #[test]
@@ -4931,4 +4949,44 @@ fn a_turned_character_faces_the_player_again() {
     let rest = bones(&mut app, Screen::Upper, 90.0);
     let away = front.iter().zip(&rest).flat_map(|(a, b)| a.0.iter().zip(b.0));
     assert!(away.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) < 0.01);
+}
+
+fn feels(app: &mut App) -> Vec<Feel> {
+    let effects = app.take_effects().into_iter();
+    effects.filter_map(|e| if let Effect::Haptic(feel) = e { Some(feel) } else { None }).collect()
+}
+
+#[test]
+fn a_press_is_felt_once_like_its_sound_even_without_sound() {
+    for volume in [0, 2] {
+        let mut app = app(Prefs { volume, ..Prefs::default() }, 20);
+        feels(&mut app);
+        app.button(Button::Right, 1.0);
+        let own = Feel::new(Sound::Move, false).scaled(Rumble::Medium);
+        assert_eq!(feels(&mut app), [own], "{volume}");
+    }
+    let mut app = app(Prefs { haptics: false, ..Prefs::default() }, 20);
+    app.button(Button::Right, 1.0);
+    assert_eq!(feels(&mut app), []);
+}
+
+#[test]
+fn holding_a_to_eject_is_felt_until_it_ends() {
+    let hold = Feel::hold(0.65).scaled(Rumble::Medium);
+    let mut app = playing(Prefs::default());
+    app.home(20.0);
+    feels(&mut app);
+    // Let go early: it stops.
+    app.button(Button::A, 21.0);
+    assert_eq!(feels(&mut app), std::slice::from_ref(&hold));
+    app.button_up(Button::A, 21.2);
+    assert_eq!(feels(&mut app)[0], Feel::default());
+    // Held to the end: it stops first, then the game springs out.
+    app.home(30.0);
+    feels(&mut app);
+    app.button(Button::A, 31.0);
+    assert_eq!(feels(&mut app), [hold]);
+    app.tick(31.7);
+    let eject = Feel::new(Sound::Eject, false).scaled(Rumble::Medium);
+    assert_eq!(feels(&mut app), [Feel::default(), eject]);
 }
