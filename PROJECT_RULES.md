@@ -2,7 +2,7 @@
 
 ## What we are building
 
-Cartigan in Rust for one person's AYN Thor. Other devices come later. The code is in `rust/`. R370 in `downloads/` is the reference for looks, layout and features.
+Cartigan in Rust for one person's AYN Thor. It also runs on devices with one screen, but nothing for them may change how it looks on the Thor. The code is in `rust/`. R370 in `downloads/` is the reference for looks, layout and features.
 
 ## Decided by Costis
 

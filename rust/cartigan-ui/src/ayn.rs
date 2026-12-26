@@ -4,7 +4,7 @@
 use crate::app::{App, Button, Effect, Screen, System, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
-use crate::layout::{self, base};
+use crate::layout;
 use crate::mixer::{self, Fader};
 use crate::paint::{Align, Painter};
 use crate::skin::Skin;
@@ -100,7 +100,7 @@ impl Default for Strip {
 fn sheet(app: &App, screen: Screen) -> (Rect, f32) {
     let size = app.size(screen);
     let u = match screen {
-        Screen::Upper => 1.14 * base(size, screen),
+        Screen::Upper => 1.14 * layout::upper(app),
         Screen::Lower => layout::lower(app),
     };
     let wide = (388.0 * u).min(size.0 - 16.0 * u);
@@ -133,7 +133,12 @@ impl App {
             return self.close_strip(now);
         }
         // Whatever covers the upper screen, the lower one still belongs to Cartigan.
-        let covered = self.is_away() || self.view == View::Playing;
+        // On the only one, that half has more room, unless a game that goes in pushed it out.
+        let covered = if self.is_alone() {
+            !self.is_bare()
+        } else {
+            self.is_away() || self.view == View::Playing
+        };
         let screen = if covered { Screen::Lower } else { Screen::Upper };
         self.strip.open = Some((screen, now));
         self.strip.leaves = None;
@@ -144,6 +149,10 @@ impl App {
         self.effects.push(Effect::Device);
         self.sound(Sound::Open);
         self.animate(now, COMES + 0.05);
+    }
+
+    pub(crate) fn strip_allowed(&self) -> bool {
+        self.strip.allowed
     }
 
     pub(crate) fn strip_open(&self) -> bool {

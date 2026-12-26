@@ -413,6 +413,7 @@ pub struct Renderer {
     scenes: HashMap<Live, Option<SceneShader>>,
     passage_program: glow::Program,
     passage_places: [Option<glow::UniformLocation>; 7],
+    passage_corner: Option<glow::UniformLocation>,
     /// Made for the first passage, and again when the screen changes its size.
     pages: Option<Pages>,
     /// The passage in the last frame.
@@ -748,6 +749,7 @@ impl Renderer {
             let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             Ok(Self {
                 scenes: HashMap::new(),
+                passage_corner: gl.get_uniform_location(passage_program, "u_corner"),
                 passage_places: passage::NAMES
                     .map(|name| gl.get_uniform_location(passage_program, name)),
                 passage_program,
@@ -1204,7 +1206,7 @@ impl Renderer {
     }
 
     /// Clears a target and prepares it for drawing. `None` is the screen.
-    fn target(&self, target: Option<glow::Framebuffer>, rect: [i32; 4]) {
+    fn target(&self, target: Option<glow::Framebuffer>, rect: [i32; 4], keep: bool) {
         let (gl, [x, y, w, h]) = (&self.gl, rect);
         // SAFETY: plain state changes.
         unsafe {
@@ -1214,12 +1216,12 @@ impl Renderer {
             gl.scissor(x, y, w, h);
             gl.depth_mask(true);
             gl.clear_color(0.0, 0.0, 0.0, if target.is_none() { 1.0 } else { 0.0 });
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.clear(if keep { 0 } else { glow::COLOR_BUFFER_BIT } | glow::DEPTH_BUFFER_BIT);
         }
     }
 
     /// Draws both pictures over what is there.
-    fn compose(&self, pages: &Pages, passage: &Passage) {
+    fn compose(&self, pages: &Pages, passage: &Passage, (x, y): (i32, i32)) {
         let gl = &self.gl;
         let size = (pages.size.0 as f32, pages.size.1 as f32);
         // SAFETY: the shader draws four corners without any buffer.
@@ -1236,6 +1238,7 @@ impl Renderer {
             for (place, pose) in self.passage_places.iter().zip(passage::values(passage, size)) {
                 gl.uniform_4_f32_slice(place.as_ref(), &pose);
             }
+            gl.uniform_2_f32(self.passage_corner.as_ref(), x as f32, y as f32);
             gl.bind_vertex_array(Some(self.empty_vao));
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
         }
@@ -1257,10 +1260,10 @@ impl Renderer {
             }
         }
         let canvas = self.pages.as_ref()?.canvas;
-        self.target(Some(canvas), [0, 0, size.0, size.1]);
+        self.target(Some(canvas), [0, 0, size.0, size.1], false);
         match self.passing {
             // The pictures of the passage that this one cuts short are still there.
-            Some(passage) => self.compose(self.pages.as_ref()?, &passage),
+            Some(passage) => self.compose(self.pages.as_ref()?, &passage, (0, 0)),
             None => self.page(&last, 0, 0).ok()?,
         }
         // SAFETY: as above.
@@ -1336,6 +1339,10 @@ impl Renderer {
         });
         // Only now, because the last frame needs the pictures that were there.
         self.send(&mut painter.uploads);
+        // Both pictures of a passage are as large as the screen was when it began. If that changes on
+        // the way, the new page just shows.
+        let size = (painter.size.0 as i32, painter.size.1 as i32);
+        let passage = passage.filter(|_| self.pages.as_ref().is_some_and(|p| p.size == size));
         let pages = if passage.is_some() { self.pages.take() } else { None };
         let drawn = self.paint(painter, (x, y), pages.as_ref().zip(passage.as_ref()));
         if pages.is_some() {
@@ -1354,12 +1361,12 @@ impl Renderer {
     ) -> Result<(), String> {
         let (w, h) = (painter.size.0 as i32, painter.size.1 as i32);
         if let Some((pages, _)) = passage {
-            self.target(Some(pages.canvas), [0, 0, w, h]);
+            self.target(Some(pages.canvas), [0, 0, w, h], false);
             self.page(&painter.shown(), 0, 0)?;
             // SAFETY: the caller of `new` keeps the context current.
             unsafe { pages.keep(&self.gl, 1) };
         }
-        self.target(None, [x, y, w, h]);
+        self.target(None, [x, y, w, h], painter.over_all);
         if let Some(waves) = &painter.waves {
             // A page without its wallpaper is better than none.
             if let Err(problem) = self.waves(waves) {
@@ -1372,7 +1379,7 @@ impl Renderer {
             }
         }
         match passage {
-            Some((pages, passage)) => self.compose(pages, passage),
+            Some((pages, passage)) => self.compose(pages, passage, (x, y)),
             None => self.page(&painter.shown(), x, y)?,
         }
         Ok(())

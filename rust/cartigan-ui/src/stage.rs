@@ -142,7 +142,12 @@ pub fn camera(p: &Painter, u: f32) -> Camera {
 
 /// Where R370's page starts on a screen of another shape, in its units.
 pub fn corner(p: &Painter, u: f32) -> (f32, f32) {
-    ((p.size.0 / u - WIDTH) / 2.0, (p.size.1 / u - HEIGHT) / 2.0)
+    corner_of(p.stage, u)
+}
+
+/// The same for any part of a screen.
+pub fn corner_of(stage: Rect, u: f32) -> (f32, f32) {
+    ((stage.x + stage.w / 2.0) / u - WIDTH / 2.0, (stage.y + stage.h / 2.0) / u - HEIGHT / 2.0)
 }
 
 /// Pose of a piece: where its middle is, how it is turned, and how large it is.
@@ -745,6 +750,8 @@ pub struct Scene {
 pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     let (left, top) = corner(p, u);
     let place = |(x, y): (f32, f32)| (x + left, y + top);
+    // The slot is at the edge, and a tall half has more room before it.
+    let beyond = if app.is_alone() { top.max(0.0) } else { 0.0 };
     let mut scene = Scene { caption: (1.0, 0.0, 0.0), ground: 1.0, insert: None };
     if let Some((index, age)) = app.saver_game(now) {
         let turn = if app.prefs.reduced_motion { -20.0 } else { -28.0 + age * 5.0 };
@@ -773,7 +780,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     (0.97, [1.0], Ease::Out),
                 ],
             );
-            let way = if app.prefs.swap_screens { -(GAME.1 + 130.0) } else { TRAVEL };
+            let way = if app.upside_down() { -(GAME.1 + 130.0) - beyond } else { TRAVEL + beyond };
             let at = place((GAME.0, mix(from_y, GAME.1 + way, y)));
             let turn = from.map(|angle| angle * (1.0 - facing));
             game_piece(app, p, u, index, Pose::at(at, turned(turn)));
@@ -789,7 +796,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             let pressed = app.hold.map_or(0.0, |since| phase((now - since) as f32, 0.15, 0.65));
             let up = ease_out(since as f32 / 0.42);
             let fresh = if app.fresh() { 34.0 } else { 0.0 };
-            let seated = mix(TRAVEL, SEATED - fresh + 9.0 * pressed, up);
+            let seated = beyond + mix(TRAVEL, SEATED - fresh + 9.0 * pressed, up);
             let sway = idle(app, false, now).map(|angle| angle * mix(0.22, 1.0, out));
             let at = place((GAME.0, mix(GAME.1 + seated, game_at(app, index, sway).1, out)));
             game_piece(app, p, u, index, Pose::at(at, turned(sway)));

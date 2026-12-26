@@ -6,6 +6,8 @@ import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.view.Display;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.Surface;
 import android.view.Window;
 import android.view.WindowManager;
@@ -48,6 +50,16 @@ final class Displays {
             if (!lower || display.getDisplayId() == Display.DEFAULT_DISPLAY) return display;
         }
         return null;
+    }
+
+    /** Whether the device has its own buttons, like a handheld. Those are made to be held one way. */
+    static boolean hasButtons() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual() && !device.isExternal() && device.supportsSource(InputDevice.SOURCE_GAMEPAD)
+                    && device.hasKeys(KeyEvent.KEYCODE_BUTTON_A)[0]) return true;
+        }
+        return false;
     }
 
     /** The fastest rate a screen reports at its current resolution, or null while saving power. */

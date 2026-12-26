@@ -123,6 +123,13 @@ const scenes = {
   picker: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Down', 'A', 0.5, 0.5, 0.5, 0.5, 0.5, 'Right', 0.5], state: /^Inspect|^Collection/, log: /Fetch .*Named_Boxarts/ },
   saver: { steps: [1, 'Down', 1, 65, 9], state: /^Home/, dark: true, off: true },
   empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
+  // A device with one screen shows both halves in one window.
+  oneWide: { one: '2400x1080', steps: [1, 'Down', 1], state: /^Home\|/ },
+  oneTall: { one: '1080x2400', steps: [1, 'A', 1, 'Down', 1], state: /^Collection\|140\|/ },
+  oneSquare: { one: '720x720', steps: [1, 'Start', 0.5, 'Down', 1], state: /^Settings/ },
+  oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
+  oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
+  onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
 };
 
 (async () => {
@@ -152,12 +159,14 @@ const scenes = {
     const check = async ([name, scene]) => {
       const chosen = { lookVersion: 3, face: 'Together', guided: !scene.query?.includes('guide'), ...scene.prefs };
       const prefs = '&prefs=' + encodeURIComponent(JSON.stringify(chosen));
-      const page = await open(`?test&${scene.query ?? ''}${prefs}`);
+      const one = scene.one ? `&one=${scene.one}` : '';
+      const page = await open(`?test&${scene.query ?? ''}${one}${prefs}`);
       await page.waitForFunction('window.cartigan');
       const { state, log } = await drive(page, scene.steps);
       assert.match(state, scene.state, name);
       if (scene.log) assert.match(log, scene.log, name);
-      const [upper, lower] = [await look(page, 'upper'), await look(page, 'lower')];
+      const upper = await look(page, 'upper');
+      const lower = scene.one ? upper : await look(page, 'lower');
       assert.ok(upper.colors > (scene.dark ? 4 : 12), `${name}: upper screen is blank`);
       assert.ok(scene.off ? lower.light === 0 : lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
       assert.equal(upper.light < 90, scene.dark ?? false, `${name}: upper screen is ${upper.light}`);

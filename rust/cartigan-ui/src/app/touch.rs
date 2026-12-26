@@ -5,7 +5,7 @@ use crate::ayn::Grip;
 use crate::geometry::Rect;
 use crate::layout::{self, Action, Page};
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face};
+use crate::prefs::Arrange;
 use crate::rooms::Spot;
 use crate::tween::Tween;
 
@@ -17,6 +17,11 @@ impl App {
                 drag.action = None;
             }
         }
+    }
+
+    /// Forgets a finger, because what was under it is somewhere else now.
+    pub(crate) fn forget_finger(&mut self) {
+        self.drag = None;
     }
 
     /// Handles a finger. Positions are in pixels of the touched screen.
@@ -316,7 +321,7 @@ impl App {
         if self.panel != Panel::Closed {
             return;
         }
-        let one = list == List::Folders && self.prefs.face == Face::Carousel;
+        let one = list == List::Folders && self.is_carousel();
         let (page, count, scroll) = self.moves(list);
         let limit = page.limit(count);
         let from = scroll.at(now);

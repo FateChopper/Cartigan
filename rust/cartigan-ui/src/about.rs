@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::app::{App, Effect, Panel, Screen, Tab, View};
 use crate::art::{Image, Source};
 use crate::audio::Sound;
+use crate::draw::side_room;
 use crate::geometry::{Mat4, Rect};
 use crate::layout;
 use crate::paint::{ART_CELL, Align, Matter, Paint, Painter, Soft};
@@ -31,6 +32,8 @@ const ROOM: (f32, f32) = (176.0, 128.0);
 const RIM: f32 = 6.0;
 /// The picture on the page's upper screen: its middle and its room.
 const FRAME: (f32, f32, f32, f32) = (350.5, 163.0, 440.0, 250.0);
+/// Free units that a picture keeps at both sides on a narrow stage.
+const BORDER: f32 = 14.0;
 /// Lines of the description that fit on the page.
 const LINES: usize = 8;
 /// Pictures in the strip.
@@ -141,8 +144,25 @@ impl App {
             && self.saver.is_none()
             && !self.absent()
             && !self.has_card()
+            && self.has_side_room()
             && index < self.games.len();
         free.then_some(index)
+    }
+
+    /// Whether the prints fit beside the game. A card or the row can be in their place.
+    fn has_side_room(&self) -> bool {
+        self.stand().is_none_or(|(place, _)| {
+            let row = self.is_wide() && !self.is_card();
+            !row && place.w / layout::upper(self) >= 2.0 * (ASIDE + ROOM.0 / 2.0 + RIM)
+        })
+    }
+
+    /// The room for the large picture of the page, in units.
+    fn frame_room(&self) -> (f32, f32) {
+        let (.., w, h) = FRAME;
+        let narrow =
+            self.stand().map_or(w, |(place, _)| place.w / layout::upper(self) - 2.0 * BORDER);
+        (w.min(narrow), h)
     }
 
     /// When the upper screen has to be drawn for them, if nothing else moves there.
@@ -180,22 +200,22 @@ impl App {
     }
 
     fn wanted_film(&self, now: f64) -> Option<Film> {
-        if self.absent() || self.saver.is_some() || self.strip_open() {
+        if self.absent() || self.saver.is_some() || self.strip_open() || !self.has_arrived() {
             return None;
         }
         let size = self.size(Screen::Upper);
-        let u = layout::base(size, Screen::Upper);
+        let u = layout::upper(self);
+        let stage = self.stand().map_or(Rect::new(0.0, 0.0, size.0, size.1), |(place, _)| place);
         let place = |(x, y): (f32, f32), (w, h): (f32, f32)| {
-            let (left, top) =
-                ((size.0 / u - stage::WIDTH) / 2.0, (size.1 / u - stage::HEIGHT) / 2.0);
+            let (left, top) = stage::corner_of(stage, u);
             let (x, y) = (x - w / 2.0 + left, y - h / 2.0 + top);
             [x * u / size.0, y * u / size.1, w * u / size.0, h * u / size.1]
         };
         if self.panel == Panel::About {
             let items = self.items(self.subject()?);
             let Item::Film(uri) = items.get(self.about.still)? else { return None };
-            let (x, y, w, h) = FRAME;
-            let (w, h) = within((16.0, 9.0), (w, h));
+            let (x, y, ..) = FRAME;
+            let (w, h) = within((16.0, 9.0), self.frame_room());
             // The page comes first, and a finger that only passes by starts nothing.
             return (now - self.about.since > 0.5).then(|| Film {
                 uri: uri.clone(),
@@ -483,7 +503,9 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     }
     let veil = Color::hex(0x070b12);
     p.gradient(Rect::new(0.0, 0.0, w, h), 0.0, veil.alpha(0.5), veil.alpha(0.86));
-    let (x, y, wide, high) = FRAME;
+    let (x, y, ..) = FRAME;
+    let room = app.frame_room();
+    let (middle, side) = (p.stage.center().0, side_room(p, u, 90.0));
     let (uri, films) = match item {
         Item::Still(uri) => (Some(uri), false),
         Item::Film(_) => (app.shots_of(index).into_iter().next().or(backdrop), true),
@@ -496,7 +518,7 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     };
     let still = app.prefs.reduced_motion;
     let come = if still { 1.0 } else { ease_out(((now - app.about.since) / 0.35) as f32) };
-    let (fw, fh) = within(shape, (wide, high));
+    let (fw, fh) = within(shape, room);
     let camera = stage::camera(p, u);
     let mut object = p.object(camera);
     object.opacity = come;
@@ -518,7 +540,8 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     p.plane(&mut object, &corner, (fw, fh), true, paint, Color::WHITE);
     let logo = app.logo_of(index).and_then(|uri| app.still_art(&uri, PRINT, "logo"));
     if let Some(image) = &logo {
-        let (lw, lh) = within((image.width as f32, image.height as f32), (250.0, 58.0));
+        let (lw, lh) =
+            within((image.width as f32, image.height as f32), (250.0_f32.min(room.0), 58.0));
         let spot = Mat4::translate(x + left - lw / 2.0, 328.0 + top - lh / 2.0, 1.0);
         p.picture(1, Some(image));
         p.plane(&mut object, &spot, (lw, lh), true, Paint::Slot(1, 0.0), Color::WHITE);
@@ -527,12 +550,12 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     p.foreground();
     if logo.is_none() {
         let px = 28.96 * u;
-        let name = p.fonts.fit(px.round(), &app.names[index], w - 90.0 * u);
-        p.text(px, w / 2.0, (top + 337.0) * u, Align::Center, Color::WHITE, &name);
+        let name = p.fonts.fit(px.round(), &app.names[index], side);
+        p.text(px, middle, (top + 337.0) * u, Align::Center, Color::WHITE, &name);
     }
     let line = facts(app, index).join(", ");
-    let line = p.fonts.fit((14.0 * u).round(), &line, w - 90.0 * u);
+    let line = p.fonts.fit((14.0 * u).round(), &line, side);
     let ink = Color::WHITE.alpha(0.8);
-    p.text(14.0 * u, w / 2.0, (top + 376.0) * u, Align::Center, ink, &line);
+    p.text(14.0 * u, middle, (top + 376.0) * u, Align::Center, ink, &line);
     true
 }

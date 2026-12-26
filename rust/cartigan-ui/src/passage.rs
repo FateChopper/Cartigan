@@ -250,7 +250,6 @@ impl App {
 
     /// How to get from one place to another, if it takes a passage.
     fn way(&mut self, screen: Screen, old: Place, new: Place) -> Option<Way> {
-        let size = self.size(screen);
         if old.page == new.page && old.order == new.order {
             return match (old.menu, new.menu) {
                 (None, Some(menu)) => Some(Way::In(self.card_growth(menu, true))),
@@ -272,7 +271,7 @@ impl App {
         }
         if screen == Screen::Upper {
             let still = |page| matches!(page, Page::Saver | Page::Playing | Page::Manual);
-            let band = 52.0 * layout::base(size, screen);
+            let band = 52.0 * layout::upper(self);
             let fades = still(old.page) || still(new.page);
             return Some(if fades { Way::Fade } else { Way::Through(band) });
         }
@@ -396,6 +395,10 @@ impl App {
         let index = screen as usize;
         let place = self.place(screen);
         let before = self.places[index].replace(place);
+        if self.is_alone() {
+            // The halves move in front of one scene instead.
+            return;
+        }
         let way = before.filter(|old| *old != place).and_then(|old| self.way(screen, old, place));
         let begins = way.is_some() && !self.prefs.reduced_motion;
         if begins {

@@ -5,9 +5,10 @@ use cartigan_core::systems;
 use crate::app::{Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, Tab, View};
 use crate::audio::Sound;
 use crate::cabinet;
-use crate::draw;
+use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::hub::Own;
+use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face};
@@ -73,7 +74,7 @@ struct Step {
 }
 
 /// The second page of the tour if the systems aren't on the left.
-const FOLDERS: Step = Step {
+static FOLDERS: Step = Step {
     icon: &data::LINE_FOLDER,
     color: BLUE,
     title: "Every system has a folder",
@@ -87,7 +88,40 @@ const FOLDERS: Step = Step {
     ],
 };
 
-const TOUR: [Step; 6] = [
+/// Pages of the tour with other words where both halves share one screen.
+static ALONE: [Step; 2] = [
+    Step {
+        icon: &data::BRAND,
+        color: GREEN,
+        title: "Your games, up close",
+        text: "The large game is the one you chose. Choose it in your collection, with a finger or \
+               with the buttons of a controller.",
+        keys: &[
+            ("A", "Open or start"),
+            ("B", "Go back"),
+            ("+", "Move around"),
+            ("Y", "More about what you chose"),
+        ],
+    },
+    Step {
+        icon: &data::LINE_GAMEPAD,
+        color: ORANGE,
+        title: "Put a game in",
+        text: "The game slides into the slot and starts. Go to your Home screen or back to \
+               Cartigan, and it waits there for you.",
+        keys: &[
+            ("A", "Start, or resume a waiting game"),
+            ("A", "Hold to take a waiting game out"),
+            ("Y", "Turn it around, notes and manual"),
+            ("R", "The next system"),
+        ],
+    },
+];
+
+/// The page of the tour about the AYN button.
+const AYN_STEP: usize = 4;
+
+static TOUR: [Step; 6] = [
     Step {
         icon: &data::BRAND,
         color: GREEN,
@@ -605,6 +639,7 @@ impl App {
                  them.",
             ),
         };
+        let text = self.alone_text(row).unwrap_or(text);
         let (label, value) = self.row_text(row);
         let mut card = Card::new(icon, color, &label, text);
         card.options = self.options(row);
@@ -689,11 +724,12 @@ impl App {
             }
             Panel::Tray => {
                 let room = Dock::Tray;
-                Card::new(room.icon(), room.color(), room.label(), room.about())
+                Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
             }
             Panel::Hub => match self.spot {
                 Spot::Room(room) => {
-                    let mut card = Card::new(room.icon(), room.color(), room.label(), room.about());
+                    let mut card =
+                        Card::new(room.icon(), room.color(), room.label(), self.dock_text(room));
                     if room == Dock::Notices && self.notice_count() > 0 {
                         card.options = vec![format!("{} new", self.notice_count())];
                     }
@@ -715,7 +751,7 @@ impl App {
             },
             Panel::Widgets => {
                 let room = Dock::Widgets;
-                Card::new(room.icon(), room.color(), room.label(), room.about())
+                Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
             }
             Panel::Equalizer => self.about(&Row::Equalizer),
             Panel::Mixer => {
@@ -733,6 +769,7 @@ impl App {
                         "How loud games and videos are, on the upper screen. X adds the lower \
                          one. Android asks a few questions for that: allow each of them."
                     }
+                    Fader::Light if self.is_alone() => "A makes the screen dim, and bright again.",
                     _ if own => "The brightness of the upper screen.",
                     _ => fader.about(),
                 };
@@ -742,7 +779,7 @@ impl App {
             }
             Panel::Trophies => {
                 let room = Dock::Trophies;
-                let mut card = Card::new(room.icon(), GREEN, room.label(), room.about());
+                let mut card = Card::new(room.icon(), GREEN, room.label(), self.dock_text(room));
                 if let Some((badge, title, text, facts)) = cabinet::told(self) {
                     (card.badge, card.title, card.text) = (badge, title, text);
                     card.own = facts.len();
@@ -812,7 +849,7 @@ impl App {
 
     pub(crate) fn turn_guide(&mut self, forward: bool, now: f64) {
         let next = if forward { self.guide + 1 } else { self.guide.wrapping_sub(1) };
-        if next >= TOUR.len() {
+        if next >= self.tour().len() {
             return self.sound(Sound::Edge);
         }
         self.guide = next;
@@ -822,12 +859,26 @@ impl App {
     }
 
     fn lesson(&self) -> &'static Step {
-        if self.guide == 1 && !self.railed() { &FOLDERS } else { &TOUR[self.guide] }
+        let tour = self.tour();
+        tour[self.guide.min(tour.len() - 1)]
+    }
+
+    /// The pages of the tour that fit this device.
+    fn tour(&self) -> Vec<&'static Step> {
+        let mut tour: Vec<&'static Step> = TOUR.iter().collect();
+        if !self.railed() {
+            tour[1] = &FOLDERS;
+        }
+        if self.is_alone() {
+            (tour[0], tour[2]) = (&ALONE[0], &ALONE[1]);
+            tour.remove(AYN_STEP);
+        }
+        tour
     }
 
     /// Whether the page about the AYN button can turn it on.
     fn asks_for_ayn(&self) -> bool {
-        self.guide == 4 && !self.strip.allowed
+        self.guide == AYN_STEP && !self.is_alone() && !self.strip.allowed
     }
 
     pub(crate) fn guide_button(&mut self, button: Button, now: f64) {
@@ -850,7 +901,7 @@ impl App {
                 self.effects.push(Effect::Allow(Access::Ayn));
                 self.sound(Sound::Select);
             }
-            Spot::Page(true) | Spot::TurnOn if self.guide + 1 == TOUR.len() => {
+            Spot::Page(true) | Spot::TurnOn if self.guide + 1 == self.tour().len() => {
                 self.close_panel(now);
                 self.sound(Sound::Select);
             }
@@ -882,9 +933,14 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
         app.explained = (card.title.clone(), now);
         app.animate_screen(Screen::Upper, now, 0.3);
     }
+    let beside = app.is_wide() && !app.is_card();
+    if let (true, Panel::Menu(menu)) = (beside, app.panel) {
+        p.stage = Rect::new(0.0, p.stage.y, layout::card(app, menu).x, p.stage.h);
+    }
     let since = ((now - app.explained.1) / 0.26) as f32;
     let shown = if app.prefs.reduced_motion { 1.0 } else { ease_out(since.clamp(0.0, 1.0)) };
-    let (w, _) = p.size;
+    let w = p.stage.w;
+    let narrow = w < 600.0 * u;
     let (_, top) = stage::corner(p, u);
     let middle = w / 2.0;
     let side = 88.0 * u;
@@ -910,18 +966,24 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     }
     let drop = 6.0 * u * (1.0 - shown);
     let px = draw::TITLE * u;
-    let name = p.fonts.fit(px.round(), &card.title, w - 120.0 * u);
+    let name = p.fonts.fit(px.round(), &card.title, side_room(p, u, 120.0));
     let y = (top + 193.0) * u + drop;
     draw::title(p, t, px, middle, y, Center, shown, &name);
     let px = 16.0 * u;
-    let lines = p.fonts.wrap(px, &card.text, 470.0 * u, 4);
+    let most = if narrow { 9 } else { 4 };
+    let lines = p.fonts.wrap(px, &card.text, side_room(p, u, 40.0).min(470.0 * u), most);
+    let below = y + (27.0 + 21.5 * lines.len() as f32 + 16.0) * u;
     for (index, line) in lines.iter().enumerate() {
         let y = y + (27.0 + 21.5 * index as f32) * u;
         p.text(px, middle, y, Center, t.title.alpha(0.86 * shown), line);
     }
+    if beside {
+        // The row is where they would be, and the menu has the one that counts.
+        return;
+    }
     // Everything it can be, in as many rows as it takes.
     let px = 14.6 * u;
-    let (gap, high, room) = (8.0 * u, 30.0 * u, 600.0 * u);
+    let (gap, high, room) = (8.0 * u, 30.0 * u, side_room(p, u, 40.0).min(600.0 * u));
     let mut rows: Vec<(f32, Vec<(f32, usize)>)> = vec![(0.0, Vec::new())];
     for (index, option) in card.options.iter().enumerate() {
         let long = (p.fonts.width(px.round(), option) + 26.0 * u).min(room);
@@ -934,7 +996,10 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
             *width += long + gap;
         }
     }
-    let first = (top + 348.0) * u - (rows.len() as f32 - 1.0) * (high + 6.0 * u);
+    let mut first = (top + 348.0) * u - (rows.len() as f32 - 1.0) * (high + 6.0 * u);
+    if narrow {
+        first = first.max(below);
+    }
     for (index, (width, row)) in rows.into_iter().enumerate() {
         let mut x = middle - (width - gap) / 2.0;
         for (long, option) in row {
@@ -1008,12 +1073,12 @@ pub(crate) fn tour(
         p.text_fit(15.6 * c, line, Left, t.ink, what);
     }
     let middle = (x + 199.0 * c, y + 330.0 * c);
-    crate::sheets::dots(p, t, c, middle, app.guide as f32, TOUR.len(), 1.0);
+    crate::sheets::dots(p, t, c, middle, app.guide as f32, app.tour().len(), 1.0);
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
             Spot::Page(_) => {
-                let last = app.guide + 1 == TOUR.len();
+                let last = app.guide + 1 == app.tour().len();
                 let ink = desk.key(p, *rect, *spot, desk.spot == *spot);
                 p.text_fit(14.0 * c, *rect, Center, ink, if last { "Done" } else { "Next" });
             }

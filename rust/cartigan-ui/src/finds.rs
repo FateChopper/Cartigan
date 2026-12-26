@@ -16,7 +16,7 @@ use crate::app::{App, Effect, Naming, Panel, View, display_name};
 use crate::art::{self, Image, Source};
 use crate::audio::Sound;
 use crate::details::{Kind, More};
-use crate::draw;
+use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::paint::{ART_CELL, Align, Painter};
 use crate::rooms::Spot;
@@ -2440,11 +2440,13 @@ impl App {
 
 /// The upper screen during a search: the covers that came in, newest on the right.
 pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
-    let (w, _) = p.size;
+    let w = p.stage.w;
     let (_, top) = stage::corner(p, u);
     let still = app.prefs.reduced_motion;
     let latest = app.scraper.latest.clone();
-    let (wide, high, step) = (100.0 * u, 140.0 * u, 114.0 * u);
+    // All of them fit, also next to the lower half.
+    let k = (w / (ROW as f32 * 114.0)).min(u);
+    let (wide, high, step) = (100.0 * k, 140.0 * k, 114.0 * k);
     let since = latest.last().map_or(1.0, |(_, came)| ((now - came) / 0.4) as f32);
     let glide = if still { 1.0 } else { ease_out(since.clamp(0.0, 1.0)) };
     // Up to five in the middle. Once the row is full, the oldest leaves on the left.
@@ -2481,7 +2483,7 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
     };
     let y = (top + 262.0) * u;
     let px = draw::TITLE * u;
-    let name = p.fonts.fit(px.round(), &head, w - 120.0 * u);
+    let name = p.fonts.fit(px.round(), &head, side_room(p, u, 120.0));
     draw::title(p, t, px, w / 2.0, y, Align::Center, 1.0, &name);
     p.text(16.0 * u, w / 2.0, y + 27.0 * u, Align::Center, t.title.alpha(0.86), &line);
 }

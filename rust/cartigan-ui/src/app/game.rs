@@ -280,7 +280,8 @@ impl App {
         }
         // It opens where the player left it.
         let page = self.prefs.pages.get(&id).copied().unwrap_or(0).min(count - 1);
-        if over_game {
+        // On the only screen the page belongs on the card, because that covers the large piece.
+        if over_game || self.is_alone() {
             self.panel = Panel::Manual { page, count };
         } else {
             self.panel = Panel::Closed;

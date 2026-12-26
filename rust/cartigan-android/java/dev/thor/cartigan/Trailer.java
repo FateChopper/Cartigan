@@ -57,6 +57,11 @@ final class Trailer {
         root.addView(shown, place);
     }
 
+    /** The view stands somewhere else in its window now. */
+    void moved() {
+        if (told != null) show(over, told);
+    }
+
     void hide() {
         over = null;
         told = null;

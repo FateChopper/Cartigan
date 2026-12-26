@@ -4,6 +4,7 @@
 //! state into sprites and planes that any GPU backend can draw. Nothing here touches the platform.
 
 pub mod about;
+mod alone;
 pub mod app;
 pub mod art;
 pub mod audio;

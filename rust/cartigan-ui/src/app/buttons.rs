@@ -9,7 +9,7 @@ use crate::ayn::Grip;
 use crate::layout::{self, Action, Page};
 use crate::media::FINISHES;
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face};
+use crate::prefs::Arrange;
 use crate::tween::Tween;
 
 /// How long A must be held to eject a paused game.
@@ -177,7 +177,7 @@ impl App {
                     B if self.filter != 0 => self.choose_folder(0, now),
                     Right if self.railed() => self.open_folder(now),
                     Left if self.railed() => self.sound(Sound::Edge),
-                    Down if self.prefs.face == Face::Carousel => self.open_folder(now),
+                    Down if self.is_carousel() => self.open_folder(now),
                     _ => {
                         let page = layout::home(self);
                         let next = Self::step_on(&page, self.filter, self.filters.len(), button);
@@ -466,6 +466,7 @@ impl App {
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),
+            Action::BackIn => self.resume(now),
         }
     }
 }

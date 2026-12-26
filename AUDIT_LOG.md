@@ -332,3 +332,16 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - On the software Android: a video from the ES-DE folder plays beside its game with the right place and corners, stops for the next game, another app and sleep, plays again after waking, and a touch reaches the screen below it. The settings of the Thor change, and high performance moves a quiet fan to smart.
 - Checked: all tests, 75 browser scenes and the live page, clippy for all three targets, javac for both apps, parity with the Java of R370 (21,000 of 21,000, leaving out the new pictures, videos, players and ratings, and descriptions after 820 characters), cargo deny, gitleaks.
 - Not run: semgrep, its rules can't be downloaded here. Not tried: a real Thor, and a search for new pictures and videos on Android.
+
+## 2026-12-26: devices with one screen
+
+- Costis asked for Cartigan on one screen, and wants it like iiSU and Cocoon there. Cartigan counts the screens itself. With one it shows one scene that fills the screen: the large game with its name, the folders or games in one row in front of it, and any other page as a card that slides in. An upright phone keeps the lower part for the pages. The Thor keeps its two screens.
+- A game that waits has a "Jump back in" button in the row. Settings about a second screen are hidden, and in a wide window also those about layout and columns.
+- A phone without its own buttons can be turned. A handheld stays wide.
+- A tap on Cartigan's icon counts as the Home button now, on the Thor too, so a game that waits stays inserted.
+- A reviewer who didn't write it found no change with two screens. On one screen, manuals were hidden behind their own card, a carousel that wasn't drawn still took touches, widgets were built again for each frame while their card came in, the AYN menu could open out of reach, and the dock covered a key in nearly square windows. All fixed.
+- Run on a software Android phone with one screen: setup with a real folder, upright and wide, touch and controller keys, HOME, a folder. That run showed that menus covered their own explanation, so they are at the side now.
+- Not tried: a real phone or handheld with one screen, and a game in an emulator on one. On a Thor, check that it doesn't turn when the lower screen is off. It would if its built-in buttons said that they are an external controller.
+- Together with the descriptions and videos: a game's page fits its picture and video next to the card. In a wide window the row leaves no room for the pictures beside a game, so that setting is hidden there. A test checks that a video never covers the card. Videos on one screen were not tried on Android.
+- cargo-deny, gitleaks and semgrep are missing on the machine that this was made on. No dependency changed.
+- Tried on the software Android before the merge: one display with HOME, the page about a game with its video exactly on the picture, starting a game in a stand-in emulator, Home, "Jump back in", resuming, and a second display that appears during a game. gitleaks and cargo deny are clean. Open: a tall cartridge covers the clock on one screen.

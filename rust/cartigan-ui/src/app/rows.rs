@@ -16,6 +16,10 @@ pub const MAX_ROM_FOLDERS: usize = 4;
 impl App {
     /// The settings in the group that is showing.
     pub(crate) fn rows(&self) -> Vec<Row> {
+        self.fitting(self.group_rows())
+    }
+
+    fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
                 vec![
@@ -136,6 +140,15 @@ impl App {
     }
 
     pub(crate) fn menu_rows(&self, menu: Menu) -> Vec<Row> {
+        let rows = self.all_menu_rows(menu);
+        // The AYN button has a place among what Android allows, on any device.
+        if menu == Menu::Access && self.is_alone() {
+            return rows.into_iter().filter(|row| *row != Row::Below).collect();
+        }
+        self.fitting(rows)
+    }
+
+    fn all_menu_rows(&self, menu: Menu) -> Vec<Row> {
         match menu {
             Menu::App => {
                 let kept = self.chosen_app().is_some_and(|app| app.built_in);
@@ -247,7 +260,10 @@ impl App {
                 let count = self.prefs.columns - usize::from(self.railed());
                 ("Games per row", count.to_string())
             }
-            Row::Face => ("Lower screen", self.prefs.face.label().into()),
+            Row::Face => (
+                if self.is_alone() { "Layout" } else { "Lower screen" },
+                self.prefs.face.label().into(),
+            ),
             Row::Ritual => (
                 "When you press Play",
                 match self.prefs.ritual {
@@ -274,7 +290,7 @@ impl App {
             ),
             Row::Haptics => ("Vibration", on(self.prefs.haptics)),
             Row::Motion => (
-                "Game on the upper screen",
+                if self.is_alone() { "Large game" } else { "Game on the upper screen" },
                 match self.prefs.motion {
                     Motion::Sway => "Swings slowly".into(),
                     Motion::Turn => "Turns all the way".into(),
@@ -298,7 +314,10 @@ impl App {
                     (true, true) => "Turns black".into(),
                 },
             ),
-            Row::Swap => ("Swap screens", on(self.prefs.swap_screens)),
+            Row::Swap => (
+                if self.is_alone() { "Swap sides" } else { "Swap screens" },
+                on(self.prefs.swap_screens),
+            ),
             Row::RomFolder => (
                 if self.folders[0].len() > 1 { "Replace ROMs folders" } else { "ROMs folder" },
                 folder(0),

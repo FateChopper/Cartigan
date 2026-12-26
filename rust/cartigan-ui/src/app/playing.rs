@@ -404,7 +404,8 @@ impl App {
             tools.push(PlayTool::Manual);
         }
         tools.push(PlayTool::Notes);
-        if !paused {
+        // On the only screen the game is in front of this page.
+        if !paused && !self.is_alone() {
             tools.push(PlayTool::Beside);
             tools.push(PlayTool::Dim);
         }

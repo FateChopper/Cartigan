@@ -146,7 +146,7 @@ pub fn preview(app: &mut App, p: &mut Painter, c: f32, index: usize, at: (f32, f
 /// Where a closed folder is: its cell, its upper left corner and its unit.
 fn folder_place(app: &App, page: &Page, index: usize, scroll: f32) -> (Rect, (f32, f32), f32) {
     let (cell, c) = (page.rect(index, scroll), layout::lower(app));
-    if app.prefs.face == Face::Carousel {
+    if app.is_carousel() {
         let away = index as f32 - scroll;
         let far = away.abs().min(3.0);
         let s = 1.95 * (1.0 - 0.25 * far) * c;
@@ -168,6 +168,7 @@ pub fn page(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         content(app, p, t, c, now);
     } else {
         match app.prefs.face {
+            _ if app.is_wide() => tiles(app, p, t, c, now),
             Face::Carousel => carousel(app, p, t, c, now),
             _ => tiles(app, p, t, c, now),
         }
@@ -350,7 +351,7 @@ fn taste(app: &mut App, p: &mut Painter, place: usize, at: (f32, f32), side: f32
 pub fn folder_rect(app: &App, index: usize) -> Rect {
     let (page, scroll) = (layout::home(app), app.rail.target());
     let (cell, (x, y), s) = folder_place(app, &page, index, scroll);
-    if app.prefs.face == Face::Carousel { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
+    if app.is_carousel() { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
 }
 
 /// The games in an open folder.
@@ -460,7 +461,7 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let name = match (own, app.app_kind) {
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
-        _ if closed && app.prefs.face == Face::Carousel => String::new(),
+        _ if closed && (app.is_wide() || app.is_carousel()) => String::new(),
         (_, Some(kind)) if !app.kinds_shown().is_empty() => kind.label().to_owned(),
         _ => app.filter_label(app.filter),
     };
@@ -517,6 +518,18 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let items = app.dock_items();
     let ring = app.ring(now);
+    if app.is_wide() && !items.is_empty() {
+        let (first, last) = (layout::dock(app, 0), layout::dock(app, items.len() - 1));
+        let y = layout::primary(app).center().1;
+        let plate = Rect::new(
+            first.x - 4.0 * c,
+            y - 23.0 * c,
+            last.x + last.w - first.x + 8.0 * c,
+            46.0 * c,
+        );
+        p.soft(plate.offset(0.0, 2.0 * c), 23.0 * c, 7.0 * c, SHADOW.alpha(0.18));
+        p.fill(plate, 23.0 * c, t.panel.alpha(0.78));
+    }
     let disc = |app: &App, index: usize| {
         let (x, _) = layout::dock(app, index).center();
         let (y, half) = (layout::primary(app).center().1, 18.0 * c);
@@ -534,6 +547,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let frame = frame.inset(-(3.4 + 5.0 * (1.0 - shown)) * c);
         p.stroke(frame, frame.h / 2.0, 2.8 * c, CURSOR.alpha(shown));
     }
+    back_in(app, p, t, c, now);
     let Some(verb) = app.verb() else { return };
     // It gives way under the thumb and springs back.
     let push = app.push(Action::Primary, now);
@@ -554,6 +568,26 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.text_fit(12.0 * c, dot, Align::Center, t.accent, "A");
     let line = Rect::new(left + side + 7.0 * c, button.y, long + 2.0 * c, button.h);
     p.text_fit(px, line, Align::Left, t.on_accent, verb);
+}
+
+/// The game that waits. A finger brings it back.
+fn back_in(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+    let (Some(rect), Some(game)) = (layout::back_in(app), app.session_game()) else { return };
+    let rect = rect.scaled(1.0 - 0.05 * app.push(Action::BackIn, now));
+    let round = rect.h / 2.0;
+    p.soft(rect.offset(0.0, 2.0 * c), round, 7.0 * c, SHADOW.alpha(0.18));
+    p.fill(rect, round, t.panel.alpha(0.9));
+    p.stroke(rect, round, 1.6 * c, t.accent);
+    let side = rect.h - 10.0 * c;
+    let place = Rect::new(rect.x + 9.0 * c, rect.y + 5.0 * c, side, side);
+    let cover = app.cover(game, false);
+    let key = art::small(&app.games[game].id);
+    p.art(&key, cover.as_ref(), place, 8.0 * c, 1.0);
+    let left = place.x + side + 8.0 * c;
+    let line = Rect::new(left, rect.y + 5.0 * c, rect.x + rect.w - left - 12.0 * c, 16.0 * c);
+    p.text_fit(12.2 * c, line, Align::Left, t.accent, "Jump back in");
+    let name = app.names[game].clone();
+    p.quiet_fit(10.4 * c, line.offset(0.0, 14.5 * c), Align::Left, t.muted, &name);
 }
 
 fn case(

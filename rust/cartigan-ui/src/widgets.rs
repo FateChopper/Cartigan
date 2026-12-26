@@ -63,13 +63,18 @@ impl App {
 
     /// Tells Android where the widgets go, or that something else needs the place.
     pub(crate) fn sync_widgets(&mut self) {
-        let free = self.panel == Panel::Widgets && !self.strip_open() && !self.absent();
+        // Android builds them again for every place, so they wait until their page has arrived.
+        let free = self.panel == Panel::Widgets
+            && !self.strip_open()
+            && !self.absent()
+            && self.has_arrived();
         let place = free.then(|| {
             let (c, x, y) = rooms::origin(self);
             let (w, h) = self.size(Screen::Lower);
             let (left, top, wide, high) = PLACE;
             [(x + left * c) / w, (y + top * c) / h, wide * c / w, high * c / h]
         });
+        let place = place.map(|place| self.in_window(place));
         if place != self.widgets.told {
             self.widgets.told = place;
             self.effects.push(Effect::Widgets(place));

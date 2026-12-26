@@ -3909,3 +3909,328 @@ fn a_paused_game_has_a_button_for_every_way_out() {
     let mut out = after(Button::Y);
     assert!(out.take_effects().iter().any(|e| matches!(e, Effect::Sound(Sound::Eject, _))));
 }
+
+/// Windows of devices with one screen: phones held both ways, handhelds and a foldable.
+const WINDOWS: [(f32, f32); 6] = [
+    (2400.0, 1080.0),
+    (1080.0, 2400.0),
+    (1920.0, 1080.0),
+    (640.0, 480.0),
+    (720.0, 720.0),
+    (1812.0, 2176.0),
+];
+
+/// Cartigan with the folder of all games open, on a device with one screen.
+fn alone(window: (f32, f32), prefs: Prefs) -> App {
+    let mut app = app(prefs, 60);
+    app.library = LibraryState::Ready;
+    app.stand_alone(Some(window));
+    app
+}
+
+fn tap_alone(app: &mut App, (x, y): (f32, f32), now: f64) {
+    app.touch_alone(Touch::Down, x, y, now);
+    app.touch_alone(Touch::Up, x, y, now + 0.05);
+}
+
+#[test]
+fn on_one_screen_a_game_starts_with_a_finger_and_comes_back() {
+    for window in WINDOWS {
+        let (w, h) = window;
+        let mut app = alone(window, Prefs::default());
+        let mut now = run(&mut app, 1.0, 1.0);
+        let lower = app.halves(now).expect("halves")[1];
+        // The large button in the corner. In a wide window it opens the folder first.
+        let wide = w >= 1.15 * h;
+        let high = if wide { 0.07 * h } else { 0.08 * w };
+        let start = (0.88 * w, h - high);
+        if matches!(app.view(), View::Tab(Tab::Home)) {
+            tap_alone(&mut app, start, now);
+            now = run(&mut app, now + 0.1, 0.5);
+        }
+        tap_alone(&mut app, start, now);
+        assert!(matches!(app.view(), View::Ritual { .. }), "{window:?}");
+        assert_eq!(launches(&mut app, now + 0.1).len(), 0);
+        now = run(&mut app, now + 0.1, 0.8);
+        let [upper, front] = app.halves(now).expect("halves");
+        assert_eq!((upper.w, upper.h), window);
+        assert!(front.x >= w, "nothing is in front of the slot: {front:?}");
+        now = run(&mut app, now, 3.0);
+        assert_eq!(launches(&mut app, now).len(), 1, "{window:?}");
+        run(&mut app, now, 1.0);
+        app.behind();
+        app.home(60.0);
+        assert_eq!(app.view(), View::Paused);
+        now = run(&mut app, 60.0, 1.0);
+        let card = app.halves(now).expect("halves")[1];
+        assert!(card.x + card.w <= w && card.y + card.h <= h, "{window:?}: {card:?}");
+        press(&mut app, Button::B, now);
+        now = run(&mut app, now, 1.0);
+        assert_eq!(app.halves(now).expect("halves")[1], lower, "{window:?}");
+    }
+}
+
+#[test]
+fn a_finger_stays_with_the_half_where_it_went_down() {
+    let mut app = alone((1920.0, 1080.0), Prefs::default());
+    run(&mut app, 1.0, 0.5);
+    let game = app.game_name().to_owned();
+    // From the large game down to the row.
+    app.touch_alone(Touch::Down, 1400.0, 300.0, 2.0);
+    app.touch_alone(Touch::Move, 900.0, 740.0, 2.1);
+    app.touch_alone(Touch::Up, 900.0, 740.0, 2.2);
+    assert!(matches!(app.view(), View::Tab(Tab::Collection)));
+    assert_eq!(app.game_name(), game);
+    // The same place chooses a game when the finger goes down there.
+    tap_alone(&mut app, (900.0, 740.0), 3.0);
+    assert_ne!(app.game_name(), game);
+}
+
+#[test]
+fn a_game_is_not_put_away_when_cartigan_is_not_the_home_app() {
+    for (home, view) in [(false, View::Paused), (true, View::Tab(Tab::Collection))] {
+        let mut app = playing(Prefs::default());
+        app.stand_alone(Some((1080.0, 2400.0)));
+        app.set_device(Device { home, ..device() }, 50.0);
+        app.behind();
+        app.returned(60.0);
+        assert_eq!(app.view(), view);
+        assert_eq!(inserted(&app).is_some(), !home);
+    }
+}
+
+#[test]
+fn nothing_on_one_screen_needs_a_second_one() {
+    let mut app = alone((1080.0, 2400.0), Prefs { guided: false, ..Prefs::default() });
+    app.home(1.0);
+    app.welcome(1.0);
+    assert_eq!(app.panel(), Panel::Guide);
+    let mut pages = 1;
+    while app.panel() == Panel::Guide {
+        press(&mut app, Button::A, 1.0 + f64::from(pages));
+        pages += 1;
+        assert!(pages < 20);
+    }
+    let effects = app.take_effects();
+    assert!(!effects.contains(&Effect::Allow(Access::Ayn)), "the tour leaves out the AYN button");
+    // With two screens the same page asks for a permission, so it is one longer.
+    assert_eq!(pages, 6);
+}
+
+#[test]
+fn widgets_stay_within_the_lower_half() {
+    for window in WINDOWS {
+        let mut app = alone(window, Prefs::default());
+        app.home(0.5);
+        app.set_widgets(vec!["Clock".into()], 0.5);
+        run(&mut app, 0.5, 0.5);
+        app.take_effects();
+        room(&mut app, WIDGETS, 1.0);
+        assert!(widget_places(&mut app).is_empty(), "they wait until the card has arrived");
+        run(&mut app, 1.0, 0.5);
+        let places = widget_places(&mut app);
+        let [Some([left, top, wide, high])] = places[..] else { panic!("{places:?}") };
+        let half = app.halves(1.5).expect("halves")[1];
+        assert!(left * window.0 >= half.x && top * window.1 >= half.y, "{window:?}");
+        assert!((left + wide) * window.0 <= half.x + half.w + 0.5, "{window:?}");
+        assert!((top + high) * window.1 <= half.y + half.h + 0.5, "{window:?}");
+    }
+}
+
+#[test]
+fn a_second_screen_can_come_and_go_at_any_time() {
+    let mut random = {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        move |below: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 20) as usize % below
+        }
+    };
+    use Button::*;
+    const BUTTONS: [Button; 15] =
+        [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3];
+    let mut painters = [Painter::new(Fonts::new(None)), Painter::new(Fonts::new(None))];
+    for round in 0..30 {
+        let swap_screens = round % 2 == 1;
+        let mut app = alone(WINDOWS[round % 6], Prefs { swap_screens, ..Prefs::default() });
+        let (mut now, mut last) = (1.0, 0);
+        for _ in 0..200 {
+            now += [0.0, 0.004, 0.1, 0.9, 70.0][random(5)];
+            let (x, y) = (random(2400) as f32, random(2400) as f32);
+            match random(24) {
+                0..=11 => app.button(BUTTONS[random(15)], now),
+                12..=18 => {
+                    let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][random(4)];
+                    app.touch_alone(touch, x, y, now);
+                }
+                19 => app.stand_alone(Some(WINDOWS[random(6)])),
+                20 => app.stand_alone(None),
+                21 => app.home(now),
+                22 => app.returned(now),
+                _ => app.checked(last, None, now),
+            }
+            for effect in app.take_effects() {
+                if let Effect::Check { launch, .. } = effect {
+                    last = launch;
+                }
+            }
+            app.tick(now);
+            app.draw(Screen::Upper, &mut painters[0], now);
+            app.draw(Screen::Lower, &mut painters[1], now);
+            if let Some(halves) = app.halves(now) {
+                assert!(halves.iter().all(|half| half.w >= 1.0 && half.h >= 1.0), "{halves:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tap_counts_while_a_card_slides_in() {
+    let mut app = alone((1920.0, 1080.0), Prefs::default());
+    let now = run(&mut app, 1.0, 0.5);
+    press(&mut app, Button::Start, now);
+    app.tick(now + 0.02);
+    let card = app.halves(now + 0.12).expect("halves")[1];
+    // The row with the theme.
+    let spot = (card.x + 0.3 * card.w, card.y + 0.53 * card.h);
+    app.touch_alone(Touch::Down, spot.0, spot.1, now + 0.12);
+    app.touch_alone(Touch::Move, spot.0, spot.1, now + 0.2);
+    let later = app.halves(now + 0.2).expect("halves")[1];
+    assert!(later.x < card.x - 20.0, "{card:?} {later:?}");
+    app.touch_alone(Touch::Up, spot.0, spot.1, now + 0.22);
+    assert_eq!(app.prefs.theme, cartigan_ui::theme::ThemeName::Dark);
+}
+
+#[test]
+fn the_card_comes_back_when_a_game_leaves_cartigan_on_screen() {
+    let mut app = alone((1920.0, 1080.0), Prefs::default());
+    let now = run(&mut app, 1.0, 0.5);
+    press(&mut app, Button::A, now);
+    let now = run(&mut app, now, 0.5);
+    press(&mut app, Button::A, now);
+    let now = run(&mut app, now, 4.0);
+    assert_eq!(launches(&mut app, now).len(), 1);
+    let now = run(&mut app, now, 0.5);
+    assert_eq!(app.view(), View::Playing);
+    assert!(app.halves(now).expect("halves")[1].x >= 1920.0);
+    let now = run(&mut app, now, 5.0);
+    let card = app.halves(now).expect("halves")[1];
+    assert!(card.x + card.w <= 1920.0, "{card:?}");
+}
+
+#[test]
+fn a_finger_jumps_back_into_the_game_that_waits() {
+    let mut app = playing(Prefs::default());
+    app.stand_alone(Some((1920.0, 1080.0)));
+    app.behind();
+    app.home(60.0);
+    press(&mut app, Button::B, 60.5);
+    let now = run(&mut app, 60.5, 1.0);
+    assert!(matches!(app.view(), View::Tab(_)));
+    app.take_effects();
+    tap_alone(&mut app, (900.0, 1005.0), now);
+    assert_eq!(app.view(), View::Playing);
+    assert!(launches(&mut app, now + 0.1).iter().any(|(_, resume)| *resume));
+}
+
+#[test]
+fn a_list_ends_with_its_last_row_after_the_phone_turns() {
+    // What is on the page after turning has to be the same as after scrolling to the end there.
+    let end = |app: &mut App, now: f64| {
+        app.touch_alone(Touch::Down, 1700.0, 900.0, now);
+        app.touch_alone(Touch::Move, 1700.0, -90000.0, now + 0.1);
+        app.touch_alone(Touch::Cancel, 1700.0, -90000.0, now + 0.2);
+    };
+    let picture = |app: &mut App| {
+        let mut painter = Painter::new(Fonts::new(None));
+        app.draw(Screen::Lower, &mut painter, 20.0);
+        painter.quads.len()
+    };
+    let mut app = alone((2400.0, 1080.0), Prefs::default());
+    app.set_apps((0..80).map(|i| app_entry(&&*format!("App {i:02}"))).collect(), 0.5);
+    press(&mut app, Button::Select, 1.0);
+    let now = run(&mut app, 1.0, 0.5);
+    end(&mut app, now);
+    app.stand_alone(Some((1080.0, 2400.0)));
+    run(&mut app, 10.0, 1.0);
+    let turned = picture(&mut app);
+    app.touch_alone(Touch::Down, 500.0, 2000.0, 12.0);
+    app.touch_alone(Touch::Move, 500.0, 1900.0, 12.1);
+    app.touch_alone(Touch::Cancel, 500.0, 1900.0, 12.2);
+    run(&mut app, 12.2, 1.0);
+    assert_eq!(turned, picture(&mut app));
+}
+
+/// Opens the manual of the chosen game from its page.
+fn open_manual(app: &mut App, now: f64) {
+    press(app, Button::Y, now);
+    assert_eq!(app.view(), View::Inspect);
+    // The ninth of the keys, in two columns.
+    (0..4).for_each(|_| press(app, Button::Down, now));
+    press(app, Button::A, now);
+    assert!(app.take_effects().iter().any(|e| matches!(e, Effect::OpenManual(_))));
+    app.manual_opened(9, now);
+}
+
+#[test]
+fn a_manual_is_on_the_card_where_nothing_covers_it() {
+    let open = Panel::Manual { page: 0, count: 9 };
+    for window in WINDOWS {
+        let mut app = alone(window, Prefs::default());
+        open_manual(&mut app, 2.0);
+        assert_eq!((app.view(), app.panel()), (View::Inspect, open));
+        press(&mut app, Button::B, 20.0);
+        assert_eq!((app.view(), app.panel()), (View::Inspect, Panel::Closed));
+    }
+    // The other screen went away while the player was reading.
+    let mut app = app(Prefs::default(), 60);
+    open_manual(&mut app, 2.0);
+    assert_eq!(app.view(), View::Manual { page: 0, count: 9 });
+    app.stand_alone(Some(WINDOWS[0]));
+    assert_eq!((app.view(), app.panel()), (View::Inspect, open));
+}
+
+#[test]
+fn a_video_on_one_screen_never_covers_what_is_in_front_of_the_scene() {
+    let watch = |app: &mut App, from: f64, seconds: f64| {
+        let mut painter = Painter::new(Fonts::new(None));
+        for step in 0..(seconds * 10.0) as usize {
+            let now = from + 0.1 * step as f64;
+            app.tick(now);
+            for screen in [Screen::Upper, Screen::Lower] {
+                app.draw(screen, &mut painter, now);
+            }
+            while let Some(request) = app.art.next_request() {
+                let pixels = [90, 120, 150, 255].repeat(32 * 18);
+                app.art.put(&request, cartigan_ui::art::Image::new(32, 18, pixels));
+            }
+        }
+    };
+    for window in WINDOWS {
+        let mut app = filmed(Prefs::default());
+        app.stand_alone(Some(window));
+        let inside = |app: &App, film: &cartigan_ui::about::Film, now: f64| {
+            let ([x, y, w, h], half) = (film.place, app.halves(now).expect("halves")[1]);
+            let (right, below) = ((x + w) * window.0, (y + h) * window.1);
+            assert!(x >= 0.0 && y >= 0.0 && right <= window.0, "{window:?} {film:?}");
+            assert!(right <= half.x || below <= half.y, "{window:?} {film:?} {half:?}");
+        };
+        watch(&mut app, 1.1, 5.0);
+        let told = films(&mut app);
+        if window.0 > 1.15 * window.1 {
+            assert!(told.is_empty(), "the row has no room for it: {window:?} {told:?}");
+        }
+        told.iter().flatten().for_each(|film| inside(&app, film, 6.1));
+        press(&mut app, Button::Y, 7.0);
+        (0..4).for_each(|_| press(&mut app, Button::Down, 7.1));
+        press(&mut app, Button::Right, 7.1);
+        press(&mut app, Button::A, 7.2);
+        assert_eq!(app.panel(), Panel::About);
+        watch(&mut app, 7.3, 2.0);
+        let told = films(&mut app);
+        let Some(Some(film)) = told.last() else { panic!("{window:?} {told:?}") };
+        inside(&app, film, 9.3);
+    }
+}
