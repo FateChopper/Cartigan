@@ -896,6 +896,12 @@ impl Renderer {
         }
     }
 
+    /// What the graphics chip calls itself.
+    pub fn chip(&self) -> String {
+        // SAFETY: the context is current wherever the renderer is used.
+        unsafe { self.gl.get_parameter_string(glow::RENDERER) }
+    }
+
     pub fn context(&self) -> &glow::Context {
         &self.gl
     }

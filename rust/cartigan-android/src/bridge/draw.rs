@@ -142,6 +142,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.rates[screen as usize] = pace.rate();
             app.totals[screen as usize] = pace.total();
             app.hertz[screen as usize] = pace.hertz();
+            if app.chip.is_empty() {
+                app.chip = renderer.chip();
+            }
             app.tick(now);
             app.draw(screen, painter, time);
             let next = app.next_frame(screen, now);

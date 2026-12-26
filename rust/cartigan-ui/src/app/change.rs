@@ -4,6 +4,7 @@ use cartigan_core::systems;
 
 use super::{Access, Any, App, Button, Effect, Menu, Naming, Row, THEMES, Tab};
 use crate::audio::Sound;
+use crate::developer::FULL_SPEEDS;
 use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
@@ -19,58 +20,68 @@ pub(super) fn next_of<T: Clone + PartialEq>(options: &[T], own: T, forward: bool
     options[(at + if forward { 1 } else { options.len() - 1 }) % options.len()].clone()
 }
 
+/// Whether left and right change a row.
+pub(crate) fn is_choice(row: &Row) -> bool {
+    matches!(
+        row,
+        Row::Wear
+            | Row::Theme
+            | Row::Hue
+            | Row::Wallpaper
+            | Row::Waves
+            | Row::Prints
+            | Row::ShowRate
+            | Row::FullSpeed
+            | Row::Discord
+            | Row::Columns
+            | Row::Grid
+            | Row::FolderRows
+            | Row::Accent
+            | Row::Bubble(_)
+            | Row::ChargeShow
+            | Row::Face
+            | Row::Ritual
+            | Row::MusicOn
+            | Row::Clicks
+            | Row::Sounds
+            | Row::Haptics
+            | Row::Motion
+            | Row::ReducedMotion
+            | Row::Mark
+            | Row::Saver
+            | Row::Dim
+            | Row::Swap
+            | Row::Tv
+            | Row::Player(_)
+            | Row::Seat
+            | Row::FolderSort
+            | Row::FolderView
+            | Row::Arrange
+            | Row::Mixer
+            | Row::Letters
+            | Row::Light
+            | Row::LowerLight
+            | Row::Knob(_)
+            | Row::SameLight
+            | Row::Timeout
+            | Row::SteamLibrary
+    )
+}
+
 impl App {
     /// Presses a row with A, or moves its choice with left and right.
     pub(super) fn use_row(&mut self, row: &Row, button: Button, now: f64) {
         let before = self.voice.replace(Sound::Row);
+        let was = self.switched(row);
         self.use_row_now(row, button, now);
+        if was.is_some() && was != self.switched(row) {
+            self.flip_switch(row, now);
+        }
         self.voice = before;
     }
 
     fn use_row_now(&mut self, row: &Row, button: Button, now: f64) {
-        let choice = matches!(
-            row,
-            Row::Wear
-                | Row::Theme
-                | Row::Hue
-                | Row::Wallpaper
-                | Row::Waves
-                | Row::Prints
-                | Row::ShowRate
-                | Row::Discord
-                | Row::Columns
-                | Row::Grid
-                | Row::FolderRows
-                | Row::Accent
-                | Row::Bubble(_)
-                | Row::ChargeShow
-                | Row::Face
-                | Row::Ritual
-                | Row::MusicOn
-                | Row::Clicks
-                | Row::Sounds
-                | Row::Haptics
-                | Row::Motion
-                | Row::ReducedMotion
-                | Row::Mark
-                | Row::Saver
-                | Row::Dim
-                | Row::Swap
-                | Row::Tv
-                | Row::Player(_)
-                | Row::Seat
-                | Row::FolderSort
-                | Row::FolderView
-                | Row::Arrange
-                | Row::Mixer
-                | Row::Letters
-                | Row::Light
-                | Row::LowerLight
-                | Row::Knob(_)
-                | Row::SameLight
-                | Row::Timeout
-                | Row::SteamLibrary
-        );
+        let choice = is_choice(row);
         match (row, button) {
             (Row::Mixer, Button::A) => return self.open_mixer(now),
             (Row::Player(system), Button::A) => return self.open_runs(Some(system), now),
@@ -106,6 +117,14 @@ impl App {
             Row::Prints => prefs.prints = !prefs.prints,
             Row::ChargeShow => prefs.charge_show = !prefs.charge_show,
             Row::ShowRate => prefs.show_rate = !prefs.show_rate,
+            Row::Rehearse => return self.rehearse(now),
+            Row::FullSpeed => {
+                prefs.full_speed = next_of(&FULL_SPEEDS, prefs.full_speed, forward);
+            }
+            Row::Reload => return self.load_again(now),
+            Row::AndroidDeveloper => {
+                return self.effects.push(Effect::OpenAny(Any::Developer));
+            }
             Row::Discord => prefs.discord = !prefs.discord,
             Row::Columns => {
                 prefs.columns = 3 + (prefs.columns - 3 + if forward { 1 } else { 3 }) % 4;

@@ -18,9 +18,7 @@ const DIM_READING: f64 = 120.0;
 /// Seconds that the screen saver shows each game.
 const SAVER_EACH: f64 = 12.0;
 
-/// Seconds without input after which what never stops moves with half the frames of a quick screen.
-const CALM_AFTER: f64 = 60.0;
-/// What counts as one. Half of anything slower would show.
+/// A screen this quick can take every other frame while nobody touches it. Half of anything slower would show.
 const QUICK: f64 = 100.0;
 
 /// The next beat of a steady pace. Beats don't depend on how long the last picture took, so what
@@ -58,7 +56,7 @@ impl App {
         }
         if self.moving(screen) {
             let hertz = self.hertz[screen as usize];
-            let calm = hertz >= QUICK && now - self.last_input >= CALM_AFTER;
+            let calm = hertz >= QUICK && self.slows_down(now);
             return Some(if calm { beat(now, 2.0 / hertz) } else { now });
         }
         let mut wake: Option<f64> = None;
@@ -488,6 +486,9 @@ impl App {
                     self.sound_of(*sound, heft, self.ritual_long() - t);
                 }
                 self.ritual_sound += 1;
+            }
+            if t >= self.ritual_long() && self.is_rehearsing() {
+                return self.next_rehearsal(now);
             }
             if t >= self.ritual_long() && self.pending.as_ref().is_some_and(|p| !p.due) {
                 self.finish_ritual(now);

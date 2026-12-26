@@ -3980,6 +3980,7 @@ fn going_back_to_before_the_update_can_be_undone() {
     room(&mut app, SETTINGS, 1.0);
     assert_eq!(app.view(), View::Tab(Tab::Settings));
     press(&mut app, Button::L1, 1.1);
+    press(&mut app, Button::L1, 1.15);
     let last = |app: &mut App, now: f64| {
         (0..8).for_each(|_| press(app, Button::Down, now));
         app.take_effects();
@@ -5798,6 +5799,7 @@ fn a_newer_build_comes_only_when_the_player_asks() {
             .collect()
     };
     room(&mut app, SETTINGS, 1.0);
+    press(&mut app, Button::L1, 1.1);
     press(&mut app, Button::L1, 1.2);
     // Android can't bring up something that nobody asked for.
     app.update_found("9.9.9", 18, 1.3);
@@ -5971,4 +5973,77 @@ fn stamps_come_between_games_and_stay() {
     let prefs = Prefs::parse(&serde_json::to_string(&app.prefs).unwrap()).unwrap();
     assert_eq!(prefs.stamps, app.prefs.stamps);
     assert_eq!(kept(&app, "favorites"), 1);
+}
+
+/// The settings, open at the last group.
+fn developer(prefs: Prefs) -> App {
+    let mut app = home(prefs, 40);
+    room(&mut app, SETTINGS, 1.0);
+    press(&mut app, Button::L1, 1.2);
+    app
+}
+
+/// Goes on in small steps, so that everything on the way happens.
+fn pass_time(app: &mut App, from: f64, to: f64) {
+    let steps = ((to - from) / 0.05) as usize;
+    (1..=steps).for_each(|i| app.tick(from + i as f64 * 0.05));
+}
+
+#[test]
+fn every_machine_can_be_watched_without_starting_a_game() {
+    let mut app = developer(Prefs { waves: false, ..Prefs::default() });
+    let mut systems: Vec<&str> = app.games().iter().map(|game| game.system.as_str()).collect();
+    systems.sort_unstable();
+    systems.dedup();
+    let count = systems.len();
+    assert!(count > 1);
+    press(&mut app, Button::Down, 1.3);
+    press(&mut app, Button::A, 1.4);
+    assert!(matches!(app.view(), View::Ritual { .. }));
+    let mut effects = app.take_effects();
+    let first = app.game().map(|game| game.id.clone());
+    pass_time(&mut app, 1.4, 4.0);
+    assert!(matches!(app.view(), View::Ritual { .. }));
+    assert_ne!(app.game().map(|game| game.id.clone()), first, "the next one follows");
+    pass_time(&mut app, 4.0, 4.0 + 2.5 * count as f64);
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+    assert_eq!(app.settings_tab(), 5);
+    effects.extend(app.take_effects());
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Launch { .. } | Effect::Check { .. })));
+    assert!(app.prefs.session.is_none() && app.prefs.recent.is_empty());
+}
+
+#[test]
+fn b_and_home_end_the_machines() {
+    for home in [false, true] {
+        let mut app = developer(Prefs::default());
+        press(&mut app, Button::Down, 1.3);
+        press(&mut app, Button::A, 1.4);
+        pass_time(&mut app, 1.4, 1.8);
+        // Any other button only goes on to the next one.
+        press(&mut app, Button::A, 1.9);
+        assert!(matches!(app.view(), View::Ritual { .. }));
+        if home {
+            app.home(2.0);
+            assert_eq!(app.view(), View::Tab(Tab::Home));
+        } else {
+            press(&mut app, Button::B, 2.0);
+            assert_eq!(app.view(), View::Tab(Tab::Settings));
+        }
+        let view = app.view();
+        pass_time(&mut app, 2.0, 6.0);
+        assert_eq!(app.view(), view);
+    }
+}
+
+#[test]
+fn full_speed_lasts_as_long_as_it_was_chosen() {
+    let mut app = developer(Prefs { saver_minutes: 0, ..Prefs::default() });
+    app.hertz = [120.0, 120.0];
+    let quick = |app: &App, now: f64| app.next_frame(Screen::Upper, now) == Some(now);
+    assert!(quick(&app, 50.0) && !quick(&app, 70.0));
+    app.prefs.full_speed = 0;
+    assert!(quick(&app, 5000.0));
+    app.prefs.full_speed = 10;
+    assert!(quick(&app, 9.0) && !quick(&app, 20.0));
 }

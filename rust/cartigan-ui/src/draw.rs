@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::app::change::is_choice;
 use crate::app::{
     App, Button, LibraryState, Menu, Naming, Panel, PlayTool, RITUAL_FULL, Row, SETTINGS, Screen,
     Tab, Tool, View, duration,
@@ -602,7 +603,8 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         menu_card(app, p, &t, c, menu, now);
     }
     if let View::Ritual { start } = app.view {
-        if app.prefs.ritual != Ritual::Off && !app.prefs.reduced_motion {
+        let shows = app.prefs.ritual != Ritual::Off || app.is_rehearsing();
+        if shows && !app.prefs.reduced_motion {
             let t = (now - start) as f32;
             let t = if app.ritual_quick {
                 (t / RITUAL_FULL).clamp(0.0, 1.0)
@@ -644,10 +646,9 @@ fn sheet_title(p: &mut Painter, t: &Theme, c: f32, x: f32, y: f32, room: f32, te
     p.text_fit(19.0 * c, line, Left, t.ink, text);
 }
 
-/// A row of a list. The chosen one is filled and says which button uses it.
-#[allow(clippy::too_many_arguments)]
+/// Where a row of a list is within its cell.
 fn row_box(c: f32, cell: Rect) -> Rect {
-    Rect::new(cell.x + 3.5 * c, cell.y + 2.3 * c, cell.w - 7.0 * c, 46.4 * c)
+    Rect::new(cell.x + 3.5 * c, cell.y + 2.2 * c, cell.w - 7.0 * c, cell.h - 4.4 * c)
 }
 
 /// The rows of a page, with a frame that glides to the chosen one.
@@ -658,61 +659,129 @@ fn rows(
     c: f32,
     page: &layout::Page,
     scroll: f32,
-    (dx, dy): (f32, f32),
     (list, chosen): (&[Row], usize),
     now: f64,
 ) {
     let at = app.pointer(chosen, now);
     let shown = page.range(list.len(), scroll);
+    let near = |index: usize| (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0);
+    // Fine lines between the rows, which make room for the chosen one.
+    for index in shown.clone().skip(1) {
+        let cell = page.rect(index, scroll);
+        let much = 1.0 - near(index).max(near(index - 1));
+        let line = Rect::new(cell.x + 44.0 * c, cell.y - 0.4 * c, cell.w - 55.0 * c, 0.8 * c);
+        p.fill(line, 0.0, t.edge.alpha(0.5 * much));
+    }
     if !list.is_empty() {
         let (from, to) = (page.rect(at as usize, scroll), page.rect(at.ceil() as usize, scroll));
-        let cell = Rect { y: mix(from.y, to.y, at.fract()), ..from }.offset(dx, dy);
+        let cell = Rect { y: mix(from.y, to.y, at.fract()), ..from };
         let rect = row_box(c, cell);
-        p.fill(rect.inset(-3.4 * c), 14.5 * c, t.ink);
-        p.fill(rect.inset(-2.4 * c), 13.8 * c, t.panel);
-        p.fill(rect, 12.0 * c, t.accent);
+        p.soft(rect.offset(0.0, 2.0 * c), 13.0 * c, 7.0 * c, Color::BLACK.alpha(0.18));
+        p.fill(rect.inset(-2.6 * c), 15.0 * c, t.ink);
+        p.fill(rect.inset(-1.4 * c), 14.0 * c, t.panel);
+        p.gradient(rect, 12.8 * c, t.accent.mix(Color::WHITE, 0.1), t.accent);
     }
     for index in shown {
         // The ink changes when half of the row is covered, so it is never lost on the other color.
-        let near = phase(1.0 - (index as f32 - at).abs(), 0.35, 0.65);
-        let (label, value) = app.row_text(&list[index]);
-        let rect = row_box(c, page.rect(index, scroll).offset(dx, dy));
-        row(p, t, c, rect, &label, &value, near, uses(&list[index]));
+        let near = phase(near(index), 0.35, 0.65);
+        row(app, p, (t, c), row_box(c, page.rect(index, scroll)), &list[index], near, now);
     }
 }
 
-fn row(
+/// A thin mark beside a list that goes on.
+fn scroll_mark(
     p: &mut Painter,
     t: &Theme,
     c: f32,
-    rect: Rect,
-    label: &str,
-    value: &str,
-    near: f32,
-    uses: bool,
+    track: Rect,
+    page: &layout::Page,
+    count: usize,
+    scroll: f32,
 ) {
-    let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
-    let mut right = rect.x + rect.w - 11.0 * c;
-    if uses {
-        let badge = Rect::new(right - 21.0 * c, rect.center().1 - 10.5 * c, 21.0 * c, 21.0 * c);
-        p.fill(badge.scaled(near.max(0.01)), 10.5 * c, t.on_accent.alpha(near));
-        p.text_fit(12.0 * c, badge, Center, t.accent.alpha(near), "A");
-        let side = 13.0 * c;
-        let arrow = Rect::new(right - side, rect.center().1 - side / 2.0, side, side);
-        p.icon(&data::LINE_NEXT, arrow, t.muted.alpha(0.8 * (1.0 - near)));
-        right = badge.x - 7.0 * c;
+    let all = page.rows(count) as f32;
+    if all <= page.visible {
+        return;
     }
-    let left = rect.x + 14.0 * c;
-    let long = p.fonts.width((13.0 * c).round(), label).min((right - left) * 0.68);
-    p.text_fit(13.0 * c, Rect::new(left, rect.y, long + 2.0, rect.h), Left, ink, label);
-    let start = left + long + 12.0 * c;
-    let rest = Rect::new(start, rect.y, right - start, rect.h);
-    p.text_fit(11.6 * c, rest, Right, soft, value);
+    let high = (track.h * page.visible / all).max(24.0 * c);
+    let along = (scroll / (all - page.visible)).clamp(0.0, 1.0);
+    p.fill(track, track.w / 2.0, t.ink.alpha(0.1));
+    let mark = Rect { y: track.y + (track.h - high) * along, h: high, ..track };
+    p.fill(mark, track.w / 2.0, t.ink.alpha(0.45));
 }
 
-/// Whether A does something with a row.
-fn uses(row: &Row) -> bool {
-    !matches!(row, Row::Fact(..) | Row::Friend(..))
+#[allow(clippy::too_many_arguments)]
+fn row(
+    app: &App,
+    p: &mut Painter,
+    (t, c): (&Theme, f32),
+    rect: Rect,
+    own: &Row,
+    near: f32,
+    now: f64,
+) {
+    let (label, value) = app.row_text(own);
+    let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
+    let (icon, color, _) = app.tells(own);
+    let side = 27.0 * c;
+    let tile = Rect::new(rect.x + 8.0 * c, rect.center().1 - side / 2.0, side, side);
+    guide::chip(p, tile, color, icon);
+    let left = tile.x + side + 10.0 * c;
+    let mut right = rect.x + rect.w - 11.0 * c;
+    if let Some(on) = app.switched(own) {
+        let knob = app.knob(own, on, now);
+        let track = Rect::new(right - 36.0 * c, rect.center().1 - 10.5 * c, 36.0 * c, 21.0 * c);
+        toggle(p, t, c, track, knob, near);
+        let line = Rect::new(left, rect.y, track.x - 10.0 * c - left, rect.h);
+        return p.text_fit(13.0 * c, line, Left, ink, &label);
+    }
+    let (changes, opens) = (is_choice(own), opens(own));
+    let small = 11.0 * c;
+    let arrow = |x: f32| Rect::new(x, rect.center().1 - small / 2.0, small, small);
+    if opens {
+        let badge = Rect::new(right - 20.0 * c, rect.center().1 - 10.0 * c, 20.0 * c, 20.0 * c);
+        p.fill(badge.scaled(near.max(0.01)), 10.0 * c * near, t.on_accent.alpha(near));
+        p.text_fit(11.6 * c, badge, Center, t.accent.alpha(near), "A");
+        p.icon(&data::LINE_NEXT, arrow(right - small), t.muted.alpha(0.7 * (1.0 - near)));
+        right -= mix(17.0, 27.0, near) * c;
+    }
+    if changes {
+        // Left and right change it, so it stands between two arrows.
+        p.icon(&data::LINE_NEXT, arrow(right - small), t.on_accent.alpha(near));
+        right -= 16.0 * c * near;
+    }
+    let before = 16.0 * c * near * f32::from(u8::from(changes));
+    let long = p.fonts.width((13.0 * c).round(), &label).min((right - left) * 0.68);
+    p.text_fit(13.0 * c, Rect::new(left, rect.y, long + 2.0, rect.h), Left, ink, &label);
+    let start = left + long + 12.0 * c + before;
+    let rest = Rect::new(start, rect.y, right - start, rect.h);
+    p.text_fit(11.6 * c, rest, Right, soft, &value);
+    if changes {
+        let wide = p.fonts.width((11.6 * c).round(), &value).min(rest.w);
+        p.icon(&data::LINE_PREV, arrow(right - wide - before), t.on_accent.alpha(near));
+    }
+}
+
+/// A switch, with its knob anywhere between off, 0, and on, 1. `near` is how much of the row is chosen.
+fn toggle(p: &mut Painter, t: &Theme, c: f32, track: Rect, knob: f32, near: f32) {
+    let round = track.h / 2.0;
+    let off = t.edge.mix(t.muted, 0.35);
+    let on = Color::hex(0x35b869);
+    p.fill(track.inset(-1.4 * c), round + 1.4 * c, t.on_accent.alpha(near));
+    p.fill(track, round, off.mix(on, knob));
+    let size = track.h - 4.0 * c;
+    let x = mix(track.x + 2.0 * c, track.x + track.w - 2.0 * c - size, knob);
+    let disc = Rect::new(x, track.y + 2.0 * c, size, size);
+    p.soft(disc.offset(0.0, 1.0 * c), size / 2.0, 2.5 * c, Color::BLACK.alpha(0.3));
+    p.fill(disc, size / 2.0, Color::WHITE);
+}
+
+/// Whether A does more with a row than left and right do.
+fn opens(row: &Row) -> bool {
+    match row {
+        Row::Fact(..) | Row::Friend(..) => false,
+        Row::Mixer | Row::Player(_) => true,
+        _ => !is_choice(row),
+    }
 }
 
 fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
@@ -722,17 +791,26 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::settings(app);
     let scroll = app.page_scroll.at(now);
     let list = app.rows();
-    let before = p.clip(Rect::new(0.0, page.area.y - 3.0 * c, w, h));
-    rows(app, p, t, c, &page, scroll, (0.0, 0.0), (&list, app.row_selected), now);
+    let before = p.clip(Rect::new(0.0, page.area.y - 4.0 * c, w, h));
+    if !list.is_empty() && !app.is_alone() {
+        // All of them lie on one sheet, which goes along.
+        let (first, last) = (page.rect(0, scroll), page.rect(list.len() - 1, scroll));
+        let sheet = Rect { h: last.y + last.h - first.y, ..first }.inset(-1.6 * c);
+        p.soft(sheet.offset(0.0, 2.0 * c), 17.0 * c, 8.0 * c, Color::BLACK.alpha(0.14));
+        p.fill(sheet, 17.0 * c, t.panel.mix(t.row, 0.5));
+    }
+    rows(app, p, t, c, &page, scroll, (&list, app.row_selected), now);
     p.unclip(before);
+    let track = Rect::new(w - 6.4 * c, page.area.y + 8.0 * c, 3.0 * c, page.area.h - 18.0 * c);
+    scroll_mark(p, t, c, track, &page, list.len(), scroll);
     sheet_title(p, t, c, 11.0 * c, 23.0 * c, 180.0 * c, "Settings");
     let colors = [t.ink, t.panel, t.ink];
     let next = w - 62.0 * c;
     hint(p, c, next, 23.0 * c, colors, "B", "Back");
     hint(p, c, next - 86.0 * c, 23.0 * c, colors, "R", "Groups");
-    let bar = Rect::new(11.0 * c, 45.0 * c, w - 22.0 * c, 42.0 * c);
-    p.fill(bar, 14.0 * c, t.edge.mix(t.panel, 0.65));
-    p.fill(bar.inset(c), 13.0 * c, t.row);
+    let bar = Rect::new(11.0 * c, 44.5 * c, w - 22.0 * c, 51.0 * c);
+    p.fill(bar, 16.0 * c, t.edge.mix(t.panel, 0.65));
+    p.fill(bar.inset(c), 15.0 * c, t.row);
     // The mark glides to the open group.
     let open = app.settings_tab as f32;
     if app.group_mark.target().to_bits() != open.to_bits() {
@@ -742,19 +820,20 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let mark = app.group_mark.at(now);
     let first = layout::group(app, 0);
     let under = first.offset(first.w * mark, 0.0);
-    p.fill(under, 11.0 * c, t.ink);
-    for (index, (name, _)) in SETTINGS.iter().enumerate() {
+    p.fill(under, 13.0 * c, t.ink);
+    for (index, (name, icon)) in SETTINGS.iter().enumerate() {
         let tab = layout::group(app, index);
-        // The mark turns the letters it covers, wherever it is.
-        p.text_fit(12.4 * c, tab, Center, t.ink, name);
+        let side = 19.0 * c;
+        let picture = Rect::new(tab.center().0 - side / 2.0, tab.y + 6.0 * c, side, side);
+        let line = Rect::new(tab.x + 2.0 * c, tab.y + 27.0 * c, tab.w - 4.0 * c, 14.0 * c);
+        // The mark turns what it covers, wherever it is.
+        p.icon(icon, picture, t.ink);
+        p.text_fit(10.8 * c, line, Center, t.ink, name);
         let before = p.clip(under);
-        p.text_fit(12.4 * c, tab, Center, t.panel, name);
+        p.icon(icon, picture, t.panel);
+        p.text_fit(10.8 * c, line, Center, t.panel, name);
         p.unclip(before);
     }
-    let label = SETTINGS[app.settings_tab].1;
-    let long = p.quiet(12.4 * c, 14.0 * c, 107.5 * c, Left, t.muted, label);
-    let line = 14.0 * c + long + 9.0 * c;
-    p.fill(Rect::new(line, 103.0 * c, w - 14.0 * c - line, c), 0.0, t.edge.mix(t.panel, 0.65));
 }
 
 /// A card with a short list, over the page that opened it.
@@ -775,8 +854,15 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     // The rows can be cut by the card, but never its round corners.
     let inside = Rect::new(card.x, card.y + 67.0 * c, card.w, card.h - 73.0 * c);
     let before = p.clip(inside);
-    rows(app, p, t, c, &page, scroll, (0.0, 0.0), (&list, app.panel_row), now);
+    rows(app, p, t, c, &page, scroll, (&list, app.panel_row), now);
     p.unclip(before);
+    let track = Rect::new(
+        card.x + card.w - 8.0 * c,
+        page.area.y + 6.0 * c,
+        3.0 * c,
+        page.area.h - 12.0 * c,
+    );
+    scroll_mark(p, t, c, track, &page, list.len(), scroll);
 }
 
 fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {

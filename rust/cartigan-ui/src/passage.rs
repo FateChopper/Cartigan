@@ -381,7 +381,7 @@ impl App {
             let forward = if folder { self.forward } else { new.order > old.order };
             let hold = match new.page {
                 Page::Folder => self.frame_of_tray(),
-                Page::Settings => [layout::settings(self).area.y - 24.0 * layout::lower(self), 0.0],
+                Page::Settings => [layout::settings(self).area.y - 5.0 * layout::lower(self), 0.0],
                 _ => [0.0; 2],
             };
             return Some(if forward { Way::Right(hold) } else { Way::Left(hold) });

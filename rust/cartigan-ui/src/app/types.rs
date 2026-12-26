@@ -7,6 +7,7 @@ use crate::finds::Reading;
 use crate::haptics::Feel;
 use crate::kinds::Kind;
 use crate::prefs::{Progress, Seat};
+use crate::skin_data as data;
 use crate::songs::Play;
 use crate::tones::Shape;
 use crate::trophies::Secret;
@@ -247,6 +248,8 @@ pub enum Any {
     /// Where Twitch gives out keys for IGDB.
     IgdbKey,
     DeviceSettings,
+    /// Android's own page for developers.
+    Developer,
     BatterySaver,
 }
 
@@ -323,7 +326,7 @@ impl Dock {
         match self {
             Self::Tray => "Recent games",
             Self::Pull => "Pull one",
-            Self::Quick => "Quick controls",
+            Self::Quick => "Controls",
             Self::Keyboard => "Search",
             Self::Profile => "Avatar",
             Self::Music => "Music",
@@ -374,13 +377,17 @@ pub enum Menu {
 }
 
 /// Groups of settings.
-pub const SETTINGS: [(&str, &str); 5] = [
-    ("Home", "Appearance and layout"),
-    ("Games", "Library and launch"),
-    ("Device", "Sound, touch and screens"),
-    ("Apps", "Emulators"),
-    ("System", "This device, choices and notes"),
+pub const SETTINGS: [(&str, &crate::skin::Skin); 6] = [
+    ("Home", &data::LINE_HOUSE),
+    ("Games", &data::LINE_GAMEPAD),
+    ("Device", &data::LINE_SPEAKER),
+    ("Apps", &data::LINE_ANDROID),
+    ("System", &data::LINE_SETTINGS),
+    ("Developer", &data::LINE_WRENCH),
 ];
+/// The last of them.
+pub(crate) const DEVELOPER: usize = SETTINGS.len() - 1;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum View {
     Tab(Tab),
@@ -521,6 +528,13 @@ pub enum Row {
     Waves,
     Prints,
     ShowRate,
+    /// Every loading animation, one after another.
+    Rehearse,
+    /// How long everything moves at full speed without input.
+    FullSpeed,
+    /// Reads every picture again.
+    Reload,
+    AndroidDeveloper,
     Discord,
     Columns,
     /// As many next to each other as below each other: games, and the folders on the first page.

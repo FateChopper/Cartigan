@@ -458,11 +458,16 @@ pub(crate) fn app_unit(app: &App, page: &Page) -> f32 {
     (page.cell.1 - 21.0 * c).min(most) / 62.0
 }
 
+/// How high a row of a list is.
+const LINE: f32 = 47.0;
+/// Where the list of settings begins.
+const TOP: f32 = 104.0;
+
 /// The card of a menu, as tall as its rows need.
 pub fn card(app: &App, menu: Menu) -> Rect {
     let ((w, h), c) = (app.size(Screen::Lower), lower(app));
     let rows = app.menu_rows(menu).len() as f32;
-    let height = (76.0 * c + rows * 51.0 * c + 10.0 * c).min(h - 24.0 * c);
+    let height = (76.0 * c + rows * LINE * c + 10.0 * c).min(h - 24.0 * c);
     let width = 383.0 * c;
     // In front of a wide scene it leaves room for what the row says about itself.
     let beside = app.is_wide() && !app.is_card();
@@ -474,19 +479,22 @@ pub fn menu(app: &App, menu: Menu) -> Page {
     let (card, c) = (card(app, menu), lower(app));
     let area =
         Rect::new(card.x + 13.0 * c, card.y + 72.0 * c, card.w - 26.0 * c, card.h - 80.0 * c);
-    Page::new(area, 1, 51.0 * c)
+    Page::new(area, 1, LINE * c)
 }
 
 /// One of the groups at the top of the settings.
 pub fn group(app: &App, index: usize) -> Rect {
     let (w, c) = (app.size(Screen::Lower).0, lower(app));
     let width = (w - 28.0 * c) / SETTINGS.len() as f32;
-    Rect::new(14.0 * c + index as f32 * width, 47.0 * c, width, 37.5 * c)
+    Rect::new(14.0 * c + index as f32 * width, 47.0 * c, width, 46.0 * c)
 }
 
 pub fn settings(app: &App) -> Page {
     let ((w, h), c) = (app.size(Screen::Lower), lower(app));
-    Page::new(Rect::new(11.0 * c, 116.0 * c, w - 22.0 * c, h - 116.0 * c), 1, 51.0 * c)
+    let mut page = Page::new(Rect::new(11.0 * c, TOP * c, w - 22.0 * c, h - TOP * c), 1, LINE * c);
+    // The last row stays off the edge.
+    page.visible -= 0.2;
+    page
 }
 
 pub fn tool(app: &App, index: usize) -> Rect {

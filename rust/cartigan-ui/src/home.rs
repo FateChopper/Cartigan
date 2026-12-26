@@ -719,7 +719,12 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 impl App {
     /// The page that shows on the lower screen, also while a game goes in.
     pub(crate) fn lower_page(&self) -> View {
-        if matches!(self.view, View::Ritual { .. }) { self.page() } else { self.view }
+        match self.view {
+            // Whoever watches the machines comes back to the settings.
+            View::Ritual { .. } if self.is_rehearsing() => View::Tab(Tab::Settings),
+            View::Ritual { .. } => self.page(),
+            view => view,
+        }
     }
 
     /// What the large key does.

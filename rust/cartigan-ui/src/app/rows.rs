@@ -2,7 +2,8 @@
 
 use cartigan_core::systems;
 
-use super::{App, Filter, LibraryState, Menu, Panel, Row, duration};
+use super::{App, DEVELOPER, Filter, LibraryState, Menu, Panel, Row, duration};
+use crate::developer::full_speed;
 use crate::diary::date_text;
 use crate::discord::Reach;
 use crate::layout;
@@ -94,7 +95,6 @@ impl App {
                 Row::Dim,
                 Row::Swap,
                 Row::Tv,
-                Row::ShowRate,
                 Row::Ayn,
                 Row::DeviceSettings,
             ],
@@ -107,15 +107,10 @@ impl App {
                 rows.push(Row::AllApps);
                 rows
             }
+            DEVELOPER => self.developer_rows(),
             _ => {
-                let mut rows = vec![
-                    Row::Update,
-                    Row::Guide,
-                    Row::Access,
-                    Row::Report,
-                    Row::Backup,
-                    Row::Restore,
-                ];
+                let mut rows =
+                    vec![Row::Update, Row::Guide, Row::Access, Row::Backup, Row::Restore];
                 if self.kept.is_some() || self.returned {
                     rows.push(Row::GoBack);
                 }
@@ -128,7 +123,7 @@ impl App {
         let count = self.closed.get(self.filter).map_or(0, |folder| folder.count);
         let titles = if count == 1 { "1 title".to_owned() } else { format!("{count} titles") };
         match menu {
-            Menu::Quick => ("Quick controls".into(), "Left and right change a choice".into()),
+            Menu::Quick => ("Controls".into(), "Left and right change a choice".into()),
             Menu::Folder => (self.filter_label(self.filter), titles),
             Menu::Folders => ("Folders".into(), "Go straight to another folder".into()),
             Menu::App => self.chosen_app().map_or_else(Default::default, |app| {
@@ -317,6 +312,10 @@ impl App {
             Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),
             Row::ChargeShow => ("Charging animation", on(self.prefs.charge_show)),
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
+            Row::Rehearse => ("Loading animations", "Play them all".into()),
+            Row::FullSpeed => ("Full speed without input", full_speed(self.prefs.full_speed)),
+            Row::Reload => ("Pictures", "Load again".into()),
+            Row::AndroidDeveloper => ("Android's developer options", "Open".into()),
             Row::Discord => ("Show the game on Discord", self.discord_line()),
             Row::Columns => {
                 // Next to the systems there is room for one less.

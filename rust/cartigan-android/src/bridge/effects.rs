@@ -76,6 +76,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     Any::GridKey => "gridkey",
                     Any::IgdbKey => "igdbkey",
                     Any::DeviceSettings => "settings",
+                    Any::Developer => "developer",
                     Any::BatterySaver => "saver",
                 };
                 json!({"do": "any", "kind": kind})

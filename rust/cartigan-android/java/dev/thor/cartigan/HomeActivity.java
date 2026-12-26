@@ -1060,6 +1060,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "igdbkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps"));
             case "trophykey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/settings"));
             case "achievements" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/"));
+            case "developer" -> new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
             case "saver" -> new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
             default -> new Intent(Settings.ACTION_SETTINGS);
         };
