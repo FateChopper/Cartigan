@@ -46,6 +46,8 @@ final class Web {
     /** The whole book may take this long. */
     private static final long LONG_READ = 900_000_000_000L;
     private static final int LIMIT = 12 << 20;
+    /** How Cartigan introduces itself. */
+    private static final String NAME = "Cartigan Android";
 
     static {
         // Android keeps five open connections for all servers together, and a search asks more.
@@ -111,7 +113,7 @@ final class Web {
             line.setUseCaches(false);
             line.setConnectTimeout(8_000);
             line.setReadTimeout(15_000);
-            line.setRequestProperty("User-Agent", "Cartigan Android");
+            line.setRequestProperty("User-Agent", NAME);
             if (line.getResponseCode() != 200) return line.getResponseCode();
             try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
                     new java.io.BufferedInputStream(line.getInputStream(), 256 * 1024))) {
@@ -152,7 +154,7 @@ final class Web {
             line.setUseCaches(false);
             line.setConnectTimeout(8_000);
             line.setReadTimeout(15_000);
-            line.setRequestProperty("User-Agent", "Cartigan Android");
+            line.setRequestProperty("User-Agent", NAME);
             if (line.getResponseCode() != 200) return null;
             java.security.MessageDigest sum = Update.sums();
             long here = 0;
@@ -175,6 +177,11 @@ final class Web {
     }
 
     static Answer get(String address, String key) {
+        return get(address, key, NAME);
+    }
+
+    /** The same, for places that want to know more about who asks. */
+    static Answer get(String address, String key, String name) {
         String[] pair = key.split(":", 2);
         boolean pass = address.equals(PASS) && pair.length == 2;
         boolean igdb = address.startsWith(IGDB) && pair.length == 2;
@@ -205,7 +212,7 @@ final class Web {
                     line.setConnectTimeout(8_000);
                     // Wikidata thinks for up to a minute about a system with many games.
                     line.setReadTimeout(place.getHost().equals("query.wikidata.org") ? 65_000 : 15_000);
-                    line.setRequestProperty("User-Agent", "Cartigan Android");
+                    line.setRequestProperty("User-Agent", name);
                     if (keyed) line.setRequestProperty("Authorization", "Bearer " + key);
                     if (igdb) {
                         line.setRequestProperty("Client-ID", pair[0]);
