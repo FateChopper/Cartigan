@@ -926,7 +926,7 @@ pub(super) const THREE_DO: Machine = Machine {
     color: 0x222326,
     trim: 0x1a1b1e,
     blocks: &[
-        block(Top, [0.0, 12.0, 0.0], [216.0, 40.0, 172.0], [6.0; 4], 0x1c1d20),
+        block(Top, [0.0, 12.0, 1.5], [216.0, 40.0, 177.0], [6.0; 4], 0x1c1d20),
         // Four ribbed pillars, and a plate that lies on them.
         block(Top, [-98.0, 6.0, 66.0], [44.0, 62.0, 50.0], [12.0; 4], 0x1a1b1e),
         block(Top, [98.0, 6.0, 66.0], [44.0, 62.0, 50.0], [12.0; 4], 0x1a1b1e),

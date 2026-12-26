@@ -52,7 +52,7 @@ pub(super) const NAOMI: Machine = Machine {
     trim: 0xaeb2ba,
     blocks: &[
         // The head with the screen on a narrower foot.
-        block(Front, [0.0, 58.0, -4.0], [154.0, 108.0, 96.0], [3.0; 4], 0xd3d6dc),
+        block(Front, [0.0, 68.0, 1.0], [154.0, 88.0, 104.0], [3.0; 4], 0xd3d6dc),
         block(Front, [0.0, -44.0, 0.0], [178.0, 136.0, 108.0], [16.0, 16.0, 10.0, 10.0], 0xeceef1)
             .edge(6.0),
     ],
@@ -122,7 +122,7 @@ pub(super) const GAME_BOY: Machine = Machine {
     color: 0xc4c2bb,
     trim: 0xaeaca5,
     blocks: &[
-        block(Front, [0.0, 0.0, -6.0], [134.0, 220.0, 32.0], [6.0, 6.0, 30.0, 6.0], 0xbbb9b2)
+        block(Front, [0.0, 0.0, -6.0], [133.0, 219.0, 32.0], [6.0, 6.0, 30.0, 6.0], 0xbbb9b2)
             .edge(4.0),
         block(Front, [0.0, 0.0, 7.0], [134.0, 220.0, 30.0], [6.0, 6.0, 30.0, 6.0], 0xc7c5be)
             .edge(3.0)
@@ -165,7 +165,7 @@ pub(super) const GAME_BOY_COLOR: Machine = Machine {
     color: 0x6a4fae,
     trim: 0x553f90,
     blocks: &[
-        block(Front, [0.0, 0.0, -6.0], [126.0, 216.0, 28.0], [12.0, 12.0, 24.0, 24.0], 0x5e459d)
+        block(Front, [0.0, 0.0, -6.0], [125.0, 215.0, 28.0], [12.0, 12.0, 24.0, 24.0], 0x5e459d)
             .edge(6.0),
         block(Front, [0.0, 0.0, 6.0], [126.0, 216.0, 28.0], [12.0, 12.0, 24.0, 24.0], 0x6d52b2)
             .edge(5.0)
@@ -185,12 +185,7 @@ pub(super) const GAME_BOY_COLOR: Machine = Machine {
         text(Front, [-17.0, 83.0], 3.8, 0xb9a9e2, "SELECT"),
         text(Front, [6.0, 83.0], 3.8, 0xb9a9e2, "START"),
         many(flat(Front, [38.0, 80.0, 28.0, 28.0], 2.4, 0x2d1f55), 5, 5),
-        // Letters in all colors.
-        text(Front, [-16.0, -4.0], 6.0, 0xd8443c, "C"),
-        text(Front, [-8.0, -4.0], 6.0, 0x8b6fd6, "O"),
-        text(Front, [0.0, -4.0], 6.0, 0x8fc24a, "L"),
-        text(Front, [8.0, -4.0], 6.0, 0xe8c23d, "O"),
-        text(Front, [16.0, -4.0], 6.0, 0x3aa3d6, "R"),
+        text(Front, [0.0, -4.0], 6.0, 0xb9a9e2, "COLOR"),
     ],
     lamp: (Front, [-48.0, -58.0, 4.6, 4.6], 0xff4a3d),
     screen: Some([3.0, -53.0, 80.0, 74.0]),
@@ -460,7 +455,7 @@ pub(super) const WATCH: Machine = Machine {
         text(Front, [82.0, -42.0], 3.4, 0x7a1f26, "GAME A"),
         text(Front, [82.0, -28.0], 3.4, 0x7a1f26, "GAME B"),
         text(Front, [82.0, -14.0], 3.4, 0x7a1f26, "TIME"),
-        text(Front, [0.0, 51.0], 4.6, 0x7a1f26, "WIDE SCREEN"),
+        text(Front, [0.0, 51.0], 4.6, 0x7a1f26, "POCKET GAME"),
     ],
     lamp: (Front, [-90.0, -30.0, 8.0, 4.0], 0x4b4e55),
     screen: Some([0.0, -4.0, 118.0, 78.0]),
@@ -476,7 +471,7 @@ pub(super) const SWITCH: Machine = Machine {
     trim: 0x141517,
     slot: [44.0, 0.0],
     blocks: &[
-        block(Front, [0.0, 0.0, 0.0], [210.0, 124.0, 22.0], [2.0; 4], 0x232427).edge(1.4),
+        block(Front, [0.0, 0.0, 0.0], [210.0, 123.0, 22.0], [2.0; 4], 0x232427).edge(1.4),
         // Both controllers, each round on the outside.
         block(Front, [-122.0, 0.0, 0.0], [46.0, 124.0, 24.0], [30.0, 2.0, 2.0, 30.0], 0x1fb0dc)
             .edge(5.0),
@@ -636,7 +631,6 @@ pub(super) const DS: Machine = Machine {
         text(Top, [-86.0, -44.0], 3.0, 0x8d929a, "POWER"),
         dot(Top, [0.0, 54.5], 3.0, 0.4, 0x55585e),
     ],
-    cover: &[flat(Top, [0.0, 0.0, 196.0, 1.0], 0.0, 0xb9bdc3)],
     lamp: (Top, [96.0, 44.0, 8.0, 4.0], 0x7dff6a),
     screen: Some([0.0, 0.0, 122.0, 90.0]),
     scale: 0.34,

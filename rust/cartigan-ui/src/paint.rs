@@ -1678,6 +1678,7 @@ mod tests {
         let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 3.0 });
         let soft = Soft { depth: 9.0, edge: 2.0, ..Soft::PLAIN };
         let cut = Cut {
+            corners: [6.0; 4],
             seam: true,
             foot: true,
             arrow: Some(80.0),
@@ -1697,5 +1698,20 @@ mod tests {
         // Smaller ones make do with a coarser mesh.
         let kinds = p.runs.iter().map(|run| run.kind).collect::<Vec<_>>();
         assert_eq!(kinds, [Kind::Small, Kind::Middle, Kind::Slabs]);
+    }
+
+    #[test]
+    fn a_large_part_with_sharp_corners_needs_no_fine_mesh() {
+        let mut p = Painter::new(Fonts::new(None));
+        let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 3.0 });
+        let soft = Soft { depth: 9.0, edge: 1.0, ..Soft::PLAIN };
+        for corner in [2.0, 9.0] {
+            let cut = Cut { corners: [corner; 4], ..Cut::default() };
+            p.mold(&mut object, &Mat4::IDENTITY, (200.0, 100.0), soft, cut);
+        }
+        p.finish(object);
+        let mut kinds = p.bodies.iter().map(Body::mesh).collect::<Vec<_>>();
+        kinds.sort_by_key(|kind| *kind != Kind::Small);
+        assert_eq!(kinds, [Kind::Small, Kind::Slabs]);
     }
 }

@@ -596,7 +596,8 @@ fn part(p: &mut Painter, object: &mut Object, at: &Mat4, part: &Part, over: f32)
         // What is behind the face has no root in it.
         let thick = if part.high > 0.0 { part.high + 3.0 } else { 8.0 };
         let small = w.max(h) < 60.0;
-        if part.high > 0.0 && small && part.corners.is_none() {
+        // It would cover what is lower than paint, which lies a little closer to the eye.
+        if part.high > over + 1.2 && small && part.corners.is_none() {
             // The gap around it.
             let spot = sheet(x, y + 0.5, 0.0);
             paint(p, object, &spot, (w + 2.4, h + 2.4), part.round + 1.2, Color::BLACK.alpha(0.34));
@@ -801,6 +802,13 @@ fn build(
         if power == Some(number) {
             let down = Part { high: each.high * (1.0 - 0.62 * beat.push), ..*each };
             part(p, object, &place, &down, over);
+        } else if let (Some(button), Kind::Text(_)) = (power.map(|on| machine.parts[on]), each.kind)
+            && button.on == each.on
+            && (button.at[0] - x).abs() < button.at[2] / 2.0
+            && (button.at[1] - y).abs() < button.at[3] / 2.0
+        {
+            // The word on it goes down with it.
+            part(p, object, &(place * lift(-0.62 * button.high * beat.push)), each, over);
         } else {
             part(p, object, &place, each, over);
         }

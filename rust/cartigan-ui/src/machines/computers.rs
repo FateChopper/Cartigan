@@ -153,7 +153,7 @@ pub(super) const AMIGA: Machine = Machine {
         block(Top, [0.0, 11.0, 0.0], [276.0, 28.0, 172.0], [4.0; 4], 0xd3ccb8)
             .slope(-6.0)
             .edge(2.4),
-        block(Top, [0.0, 0.0, -52.0], [276.0, 50.0, 68.0], [4.0; 4], 0xdcd5c3)
+        block(Top, [0.0, 0.0, -51.6], [275.0, 50.0, 68.0], [4.0; 4], 0xdcd5c3)
             .slope(-6.0)
             .edge(2.4),
     ],
@@ -200,7 +200,7 @@ pub(super) const ATARI_ST: Machine = Machine {
         block(Top, [0.0, 12.0, 0.0], [274.0, 28.0, 172.0], [3.0; 4], 0xb1b1aa)
             .slope(-6.0)
             .edge(2.0),
-        block(Top, [0.0, 0.0, -48.0], [274.0, 52.0, 76.0], [3.0; 4], 0xbcbcb5)
+        block(Top, [0.0, 0.0, -47.6], [273.0, 52.0, 76.0], [3.0; 4], 0xbcbcb5)
             .slope(-8.0)
             .edge(2.0),
     ],
@@ -457,8 +457,8 @@ pub(super) const PC: Machine = Machine {
         flat(Front, [-4.0, 60.0, 60.0, 60.0], 30.0, 0xa53fb8),
         flat(Front, [-4.0, 60.0, 55.0, 55.0], 27.5, 0x0d1014),
         many(flat(Front, [-4.0, 60.0, 34.0, 44.0], 3.0, 0x1f242b), 3, 1),
-        dot(Front, [-4.0, -4.0], 17.0, 1.4, 0x2b3038).of(Matter::Metal),
-        dot(Front, [-4.0, 60.0], 17.0, 1.4, 0x2b3038).of(Matter::Metal),
+        dot(Front, [-4.0, -4.0], 17.0, 2.6, 0x2b3038).of(Matter::Metal),
+        dot(Front, [-4.0, 60.0], 17.0, 2.6, 0x2b3038).of(Matter::Metal),
         dot(Front, [-54.0, -87.0], 9.0, 2.4, 0x9ba2ad).of(Matter::Metal),
         many(flat(Front, [28.0, -87.0, 40.0, 5.0], 1.0, 0x050608), 3, 1),
         many(flat(Top, [0.0, 0.0, 110.0, 120.0], 1.0, 0x08090b), 14, 16),

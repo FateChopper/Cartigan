@@ -1,5 +1,5 @@
-//! What each system's games are played on, and how they get into it. The machines are Cartigan's
-//! own simple shapes in the spirit of the real ones, and carry no logos.
+//! What each system's games are played on, and how they get into it. The machines are
+//! modeled after the real ones, and carry no logos.
 
 mod computers;
 mod consoles;
@@ -519,21 +519,22 @@ impl Machine {
         on.map(|(at, _)| at + 0.045)
     }
 
-    /// The number of the part that turns it on: the button closest to its lamp. Handhelds have none
-    /// that anyone can see.
+    /// The number of the part that turns it on: the button at the word for it, or else one close to
+    /// its lamp. Handhelds have none that anyone can see.
     pub fn button(&self) -> Option<usize> {
         if !matches!(self.way, Way::Top { .. } | Way::Front { .. } | Way::Side) {
             return None;
         }
-        let (on, [x, y, ..], _) = self.lamp;
+        let word = self.parts.iter().find(|part| part.kind == Kind::Text("POWER"));
+        let (on, [x, y, ..], reach) =
+            word.map_or((self.lamp.0, self.lamp.1, 60.0), |word| (word.on, word.at, 30.0));
         let far = |part: &Part| (part.at[0] - x).hypot(part.at[1] - y);
         let buttons = self.parts.iter().enumerate().filter(|(_, part)| {
             let [_, _, w, h] = part.at;
-            part.kind == Kind::One && (2.0..12.0).contains(&part.high) && w.max(h) < 36.0
+            let fits = (2.0..14.0).contains(&part.high) && w.max(h) < 56.0;
+            part.kind == Kind::One && part.on == on && fits && far(part) < reach
         });
-        // One on the same face is closer than any on another.
-        let near = |part: &Part| far(part) + if part.on == on { 0.0 } else { 1000.0 };
-        buttons.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).map(|(number, _)| number)
+        buttons.min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|(number, _)| number)
     }
 
     /// How heavy it feels, up to 1 for a console. Handhelds are light.
@@ -624,6 +625,36 @@ mod tests {
                 // Frames come up to three hundredths of a second late.
                 let felt = quiet > 0.03 || feel(other).peak() >= feel(sound).peak();
                 assert!(felt, "{system}: {other:?} is lost after {sound:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_right_button_turns_it_on() {
+        let at = |system| {
+            let machine = machine(system);
+            machine.button().map(|number| machine.parts[number].at[0])
+        };
+        // Next to the lever, the reset button and among other switches.
+        let right =
+            [("SNES", -58.0), ("Genesis", -77.0), ("Sega 32X", -68.0), ("Atari 2600", -104.0)];
+        for (system, x) in right {
+            assert_eq!(at(system), Some(x), "{system}");
+        }
+        // None of the buttons that these show is for that.
+        for system in ["SG-1000", "Vectrex", "MSX"] {
+            assert_eq!(at(system), None, "{system}");
+        }
+    }
+
+    #[test]
+    fn a_slot_in_the_front_lies_on_the_body() {
+        for system in cartigan_core::systems::names() {
+            let machine = machine(system);
+            if matches!(machine.way, Way::Front { .. } | Way::Tray | Way::Upright) {
+                let [x, y] = machine.slot;
+                let (out, _) = machine.ground(Front, [x, y, 0.0, 0.0], 0);
+                assert!(out > -2.0, "{system}: {out}");
             }
         }
     }
