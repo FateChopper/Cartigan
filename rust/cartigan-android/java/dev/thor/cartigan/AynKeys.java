@@ -27,6 +27,8 @@ public final class AynKeys extends AccessibilityService {
     private long pressed = -1;
     /** Nothing of Cartigan could show, so the button did what Android does. */
     private boolean passing;
+    /** This press of Home leads back from a game on the lower screen, where Android ignores it. */
+    private boolean back;
     private Light light;
     private android.content.BroadcastReceiver volume;
     /** Nothing stays open while the device sleeps. */
@@ -108,6 +110,12 @@ public final class AynKeys extends AccessibilityService {
     }
 
     @Override protected boolean onKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && event.getScanCode() != SWITCH) {
+            boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+            if (down && event.getRepeatCount() == 0) back = home != null && home.playsBelow();
+            if (back && !down && !event.isCanceled() && home != null) home.backFromBelow();
+            if (back) return true;
+        }
         // Android sends the buttons to whichever screen was touched last, and the menu needs them.
         InputDevice device = event.getDevice();
         if (event.getScanCode() != SWITCH || device == null || device.isExternal()

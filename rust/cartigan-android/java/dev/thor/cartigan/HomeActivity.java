@@ -783,6 +783,18 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         return true;
     }
 
+    /** Whether a game plays on the lower screen, where Android ignores Home. */
+    boolean playsBelow() {
+        return !closed && !yielded && beside && playsBelow;
+    }
+
+    /** Home was let go of there. Its service has to answer before this does the work, or Android goes Home too. */
+    void backFromBelow() {
+        main.post(() -> {
+            if (playsBelow()) cover();
+        });
+    }
+
     void aynAllowed(boolean allowed) {
         if (closed) return;
         lights();
