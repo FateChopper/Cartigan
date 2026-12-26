@@ -19,7 +19,7 @@ const DIM_READING: f64 = 120.0;
 const SAVER_EACH: f64 = 12.0;
 
 /// Seconds without input after which what never stops moves with half the frames of a quick screen.
-const CALM_AFTER: f64 = 10.0;
+const CALM_AFTER: f64 = 60.0;
 /// What counts as one. Half of anything slower would show.
 const QUICK: f64 = 100.0;
 
@@ -109,6 +109,27 @@ impl App {
             at(time);
         }
         wake
+    }
+
+    /// Counts the frames of an insert, for the display of the frame rate.
+    fn count_insert(&mut self, now: f64) {
+        let View::Ritual { start } = self.view else {
+            self.insert_from = None;
+            return;
+        };
+        // The very first frame can follow on a pause.
+        if now - start < 0.05 || now - start >= f64::from(self.ritual_long()) {
+            return;
+        }
+        let Some(from) = self.insert_from else {
+            self.insert_from = Some(self.totals);
+            self.insert_rate = None;
+            return;
+        };
+        self.insert_rate = Some(std::array::from_fn(|i| {
+            let ((frames, missed), (old, gone)) = (self.totals[i], from[i]);
+            (frames.wrapping_sub(old), missed.wrapping_sub(gone))
+        }));
     }
 
     pub(crate) fn is_away(&self) -> bool {
@@ -455,6 +476,7 @@ impl App {
         if let Some(late) = self.pending.as_ref().filter(|p| now >= p.until) {
             self.launch_failed(late.launch, "The card didn't answer. Check it and try again.", now);
         }
+        self.count_insert(now);
         if let View::Ritual { start } = self.view {
             let t = (now - start) as f32;
             let sounds = self.ritual_sounds();

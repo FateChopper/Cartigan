@@ -316,6 +316,11 @@ pub struct App {
     pub(crate) pressed: f64,
     /// Frames per second and missed refreshes of each screen.
     pub rates: [(u32, u32); 2],
+    /// All frames and missed refreshes of each screen so far.
+    pub totals: [(u32, u32); 2],
+    /// Those of the last insert, and what the counts were when it began.
+    pub(crate) insert_rate: Option<[(u32, u32); 2]>,
+    pub(crate) insert_from: Option<[(u32, u32); 2]>,
     /// How often each screen can show a new picture in a second.
     pub hertz: [f64; 2],
     pub(crate) tray: Tray,
@@ -498,6 +503,9 @@ impl App {
             explained: (String::new(), f64::MIN),
             pressed: f64::MIN,
             rates: [(0, 0); 2],
+            totals: [(0, 0); 2],
+            insert_rate: None,
+            insert_from: None,
             hertz: [60.0; 2],
             tray: Tray::default(),
             discs: Discs::new(),

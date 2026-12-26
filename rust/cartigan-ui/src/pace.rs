@@ -7,6 +7,8 @@
 const KEPT: usize = 24;
 /// A longer gap is a pause, not a slow frame.
 const PAUSE: f64 = 0.1;
+/// Up to here it can still be a very slow frame, if nobody asked for the gap.
+const STALL: f64 = 3.0;
 
 pub struct Pace {
     /// Seconds per refresh, as far as known.
@@ -20,6 +22,8 @@ pub struct Pace {
     missed: u32,
     since: f64,
     rate: (u32, u32),
+    /// The same since the start, with every long gap that wasn't meant as one.
+    total: (u32, u32),
 }
 
 impl Pace {
@@ -36,6 +40,7 @@ impl Pace {
             missed: 0,
             since: 0.0,
             rate: (0, 0),
+            total: (0, 0),
         }
     }
 
@@ -50,6 +55,11 @@ impl Pace {
     pub fn frame(&mut self, now: f64, waited: bool) -> f64 {
         let gap = now - self.real;
         self.real = now;
+        self.total.0 = self.total.0.wrapping_add(1);
+        if !waited && (0.0..STALL).contains(&gap) {
+            let late = ((gap / self.period).round() as u32).saturating_sub(1);
+            self.total.1 = self.total.1.wrapping_add(late);
+        }
         if !(0.0..PAUSE).contains(&gap) {
             self.count = 0;
             (self.frames, self.missed, self.since) = (0, 0, now);
@@ -93,6 +103,11 @@ impl Pace {
     pub fn rate(&self) -> (u32, u32) {
         self.rate
     }
+
+    /// All frames so far, and all refreshes that should have had one and didn't.
+    pub fn total(&self) -> (u32, u32) {
+        self.total
+    }
 }
 
 #[cfg(test)]
@@ -121,6 +136,17 @@ mod tests {
             assert!((pair[1] - pair[0] - 1.0 / 120.0).abs() < 0.0004, "{}", pair[1] - pair[0]);
         }
         assert_eq!(pace.rate(), (120, 0));
+    }
+
+    #[test]
+    fn a_long_stall_counts_but_a_wanted_pause_does_not() {
+        let mut pace = Pace::new(100.0);
+        pace.frame(1.0, false);
+        pace.frame(1.01, false);
+        pace.frame(1.21, false);
+        assert_eq!(pace.total(), (3, 19));
+        pace.frame(2.21, true);
+        assert_eq!(pace.total(), (4, 19));
     }
 
     #[test]

@@ -1245,14 +1245,14 @@ fn a_quick_screen_calms_down_while_nobody_touches_it() {
     let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
     app.hertz = [120.0, 60.0];
     press(&mut app, Button::Right, 50.0);
-    assert_eq!(app.next_frame(Screen::Upper, 59.0), Some(59.0));
-    let next = app.next_frame(Screen::Upper, 61.0).unwrap();
-    assert!((0.003..0.02).contains(&(next - 61.0)), "{next}");
+    assert_eq!(app.next_frame(Screen::Upper, 109.0), Some(109.0));
+    let next = app.next_frame(Screen::Upper, 111.0).unwrap();
+    assert!((0.003..0.02).contains(&(next - 111.0)), "{next}");
     let after = app.next_frame(Screen::Upper, next + 0.001).unwrap();
     assert!((after - next - 1.0 / 60.0).abs() < 1e-6, "every other refresh");
-    assert_eq!(app.next_frame(Screen::Lower, 61.0), Some(61.0), "this one is slow already");
-    press(&mut app, Button::Right, 70.0);
-    assert_eq!(app.next_frame(Screen::Upper, 71.0), Some(71.0), "at full speed again");
+    assert_eq!(app.next_frame(Screen::Lower, 111.0), Some(111.0), "this one is slow already");
+    press(&mut app, Button::Right, 120.0);
+    assert_eq!(app.next_frame(Screen::Upper, 121.0), Some(121.0), "at full speed again");
 }
 
 #[test]
@@ -5266,6 +5266,26 @@ fn insert_feels(system: &str, end: f64) -> (App, Vec<Feel>) {
         felt.extend(feels(&mut app));
     }
     (app, felt)
+}
+
+#[test]
+fn an_insert_asks_for_every_frame_on_both_screens_and_counts_them() {
+    let mut app = app(Prefs { show_rate: true, ..Prefs::default() }, 20);
+    app.hertz = [120.0; 2];
+    app.tick(9.9);
+    app.button(Button::A, 10.0);
+    let mut painter = Painter::new(Fonts::new(None));
+    for step in 1..240 {
+        let now = 10.0 + f64::from(step) / 120.0;
+        // One refresh in twenty stays without a new picture.
+        app.totals = [(step - step / 20, step / 20); 2];
+        app.tick(now);
+        for screen in [Screen::Upper, Screen::Lower] {
+            assert_eq!(app.next_frame(screen, now), Some(now), "{screen:?} at {step}");
+            painter.begin(1240.0, 1080.0);
+            app.draw(screen, &mut painter, now);
+        }
+    }
 }
 
 #[test]

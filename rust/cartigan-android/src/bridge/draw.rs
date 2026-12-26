@@ -140,6 +140,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             let time = pace.frame(now, *waited);
             let mut app = lock(&core.app);
             app.rates[screen as usize] = pace.rate();
+            app.totals[screen as usize] = pace.total();
             app.hertz[screen as usize] = pace.hertz();
             app.tick(now);
             app.draw(screen, painter, time);
@@ -179,6 +180,7 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         let waited = upper.waited;
         let time = upper.pace.frame(now, waited);
         app.rates = [upper.pace.rate(); 2];
+        app.totals = [upper.pace.total(); 2];
         app.hertz = [upper.pace.hertz(); 2];
         app.tick(now);
         let (Some(halves), Some(window)) = (app.halves(now), app.window()) else { return -1.0 };
