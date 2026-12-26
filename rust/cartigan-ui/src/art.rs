@@ -150,6 +150,8 @@ pub struct Request {
 
 const MAX_IMAGES: usize = 140;
 const MAX_LARGE: usize = 12;
+/// How the keys of wallpapers start.
+pub(crate) const PAPER: &str = "large:paper:";
 
 /// Decoded pictures shared by both screens. Oldest unused pictures leave first.
 #[derive(Default)]
@@ -195,7 +197,9 @@ impl ArtStore {
             let old = self.queue.remove(0);
             self.waiting.remove(&old.key);
         }
-        self.queue.pop()
+        // Only the wallpaper goes before that, because it is behind everything.
+        let paper = self.queue.iter().position(|request| request.key.starts_with(PAPER));
+        paper.map(|place| self.queue.remove(place)).or_else(|| self.queue.pop())
     }
 
     /// Stores a result. `None` records a failure, so it isn't retried on every frame.

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::app::{App, Effect, Row, Screen};
-use crate::art::{Image, Source};
+use crate::art::{Image, PAPER, Source};
 use crate::scene::Wallpaper;
 use crate::theme::{Color, Theme, ThemeName, theme};
 
@@ -166,7 +166,7 @@ impl App {
             let mut next = other.cloned();
             if next.is_none() {
                 let uri = self.art_uri(&file);
-                let key = format!("large:paper:{file}");
+                let key = format!("{PAPER}{file}");
                 let image = self.art.get(&key, || (Source::Uri(uri), None, (MOST, MOST)));
                 next = image.map(|image| Held { range: range(&image), file, image, since: now });
             }
@@ -199,7 +199,7 @@ impl App {
 
     /// Whether the file behind a screen is gone. A backup from another device has only its name.
     fn paper_lost(&self, screen: Screen) -> bool {
-        self.paper_file(screen).is_some_and(|file| self.art.failed(&format!("large:paper:{file}")))
+        self.paper_file(screen).is_some_and(|file| self.art.failed(&format!("{PAPER}{file}")))
     }
 
     /// Another wallpaper is up, so these needn't take any memory.
