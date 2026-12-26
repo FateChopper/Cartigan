@@ -267,10 +267,19 @@ fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose) 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Detail {
     Full,
+    /// The same without its back, for one whose back is covered.
+    Front,
     /// Everything but the large print, for one of a few that stand side by side.
     Near,
     /// With a small picture, so there can be many.
     Small,
+}
+
+impl Detail {
+    /// Whether it uses the picture of its place in the grid.
+    fn is_cell(self) -> bool {
+        matches!(self, Self::Near | Self::Small)
+    }
 }
 
 /// Scale and place for a game on the lower screen that fits into a square of `size` pixels.
@@ -468,8 +477,9 @@ pub(crate) fn game_into(
     object: &mut Object,
     index: usize,
     pose: Pose,
+    detail: Detail,
 ) {
-    put_game(app, p, object, index, pose, Detail::Full);
+    put_game(app, p, object, index, pose, detail);
 }
 
 /// The cover of the game on a screen, as bright as `lit`. `at` is its corner.
@@ -505,7 +515,7 @@ fn put_game(
     if kind.is_disc() {
         return disc(app, p, object, index, pose, detail);
     }
-    let (small, cell) = (detail == Detail::Small, detail != Detail::Full);
+    let (small, cell) = (detail == Detail::Small, detail.is_cell());
     let system = app.games[index].system.clone();
     let title = app.names[index].clone();
     let key = cell.then(|| app.small_key(index));
@@ -796,7 +806,7 @@ fn disc(
     pose: Pose,
     detail: Detail,
 ) {
-    let cell = detail != Detail::Full;
+    let cell = detail.is_cell();
     let key = cell.then(|| app.small_key(index));
     let cover = app.game_art(index, cell);
     let radius = CART.size.0 / 2.0;
@@ -1033,21 +1043,23 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     }
     match (app.view, app.piece) {
         (View::Ritual { start }, Piece::Game(index)) => {
-            let from = stance(app, start);
             // Beyond the edge at the hinge.
             let far = if app.upside_down() { -(TRAVEL + beyond) } else { TRAVEL + beyond };
             if !app.ritual_quick {
                 let t = ((now - start) as f32).clamp(0.0, LONG);
+                let from = stance(app, start);
                 let machine = machines::machine(&app.games[index].system);
                 let rest = place(game_at(app, index, from));
                 loading::draw(app, p, u, index, machine, (rest, from), far, t);
                 scene.ground = 1.0 - phase(t, 0.0, 0.2);
+                game_shade(app, p, u, index, rest.0, from, scene.ground);
                 scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
                 // The hinge takes the machine with the game in it.
                 scene.insert = Some(slot_time(t));
                 return scene;
             }
             let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
+            let from = idle(app, false, start);
             let from_y = game_at(app, index, from).1;
             let facing = ease_out(t / 0.41);
             let [y] = track(

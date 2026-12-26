@@ -6,12 +6,15 @@ use crate::geometry::Mat4;
 use crate::machines::{Face, Kind, LONG, Machine, Part, Way};
 use crate::media::die;
 use crate::paint::{Cut, Object, Paint, Painter, Soft};
-use crate::stage::{self, Pose, turned};
+use crate::stage::{self, Detail, Pose, turned};
 use crate::theme::Color;
 use crate::tween::{ease_back, mix, phase};
 
 /// Degrees that a machine leans to the player, so its top shows.
 const LEANS: f32 = -24.0;
+
+/// More small things than this in one block are painted on.
+const CROWD: u8 = 12;
 
 /// How far along everything is, from 0 to 1.
 #[derive(Debug, Clone, Copy)]
@@ -258,7 +261,9 @@ pub(crate) fn draw(
     };
     if !hidden {
         // One object, so the machine covers what is in it.
-        stage::game_into(app, p, &mut object, index, pose);
+        // Once it turns around with the machine, nobody sees the back of the game.
+        let detail = if around && beat.turn > 0.0 { Detail::Front } else { Detail::Full };
+        stage::game_into(app, p, &mut object, index, pose, detail);
     }
     p.finish(object);
 
@@ -308,8 +313,15 @@ fn paint(
 fn part(p: &mut Painter, object: &mut Object, at: &Mat4, part: &Part, over: f32) {
     let [x, y, w, h] = part.at;
     let color = Color::hex(part.color);
+    // Molding every key of a keyboard would cost more than the rest of the screen.
+    let crowd = matches!(part.kind, Kind::Many(columns, rows) if columns * rows > CROWD);
     let mut one = |x: f32, y: f32, (w, h): (f32, f32)| {
-        if part.high == 0.0 {
+        if part.high > 0.0 && crowd {
+            let below = *at * Mat4::translate(x, y + 0.9, over);
+            paint(p, object, &below, (w + 0.8, h + 1.0), part.round, color.mix(Color::BLACK, 0.45));
+            let spot = *at * Mat4::translate(x, y, over + 0.5);
+            paint(p, object, &spot, (w, h), part.round, color);
+        } else if part.high == 0.0 {
             let spot = *at * Mat4::translate(x, y, over);
             paint(p, object, &spot, (w, h), part.round, color);
         } else {

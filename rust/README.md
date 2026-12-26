@@ -26,7 +26,7 @@ Settings, Apps chooses what opens each system: an emulator, or RetroArch with on
 
 The AYN button and the notification list each need a permission that only the player can turn on in Android's settings. Cartigan says where.
 
-The right stick or a finger also turns a game you took out. Any button skips the insert.
+The right stick or a finger also turns a game you took out. When a game starts, it goes into a machine of its own system. Any button skips that.
 
 Your character answers on its own page. Poke it, stroke its head or drag it around, on either screen. With the buttons, Y goes through its gestures and the right stick turns it. The profile picture at the top left answers a poke too.
 

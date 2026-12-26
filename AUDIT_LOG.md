@@ -503,3 +503,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A cover fills its label. If more than 44 percent would be cut off, it takes a part of the label and the title stands beside it.
 - Speed: both screens together take 2 to 5 percent longer per frame without a graphics chip (365 to 374 ms with the usual grid, 352 to 369 ms with a dense one). Not measured on a Thor.
 - Costis asked for no plastic wrap. Games that were never opened look like all others now, and the setting is only about wear.
+
+## 2026-12-26, every system takes its games its own way (for the build after 0.27.0)
+
+- Costis asked for a custom loading animation for every system, like how the cartridge gets loaded. `machines.rs` has a machine for each of the 59 systems as plain data: front doors, slots, lids, trays, handhelds that turn around or fold open, home computers and cabinets. They are Cartigan's own shapes, without logos. `loading.rs` has the one timeline that they share. Systems that the player adds get a plain console or a disc player.
+- It takes 2.1 seconds instead of 1.1. Any button still skips it, B still cancels it, and "Insert it quickly" keeps the old short drop.
+- Three new sounds with vibrations: a catch, a lid that closes, and a small motor. Nobody has listened to them on a device.
+- An independent review had five findings, all changed. The worst: every key of a home computer was its own molded piece, 85 on one of them. Blocks of many small keys are painted on now.
+- Speed without a graphics chip: a frame of the insert takes about as long as one of the shelf (247 to 306 ms against 252 to 294 ms). Not measured on a Thor.
+- Checked: all tests, 121 browser scenes and the live page, clippy for all targets, gitleaks, and cargo deny for licenses, bans and sources. Not run, because their servers can't be reached from here: the advisories of cargo deny, and semgrep. Not tried on Android or a Thor.

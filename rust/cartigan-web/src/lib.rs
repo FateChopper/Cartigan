@@ -115,11 +115,6 @@ impl Preview {
         self.app.set_games(library::games_of(system), now);
     }
 
-    /// Every system that Cartigan knows.
-    pub fn systems() -> Vec<String> {
-        cartigan_core::systems::names().map(str::to_owned).collect()
-    }
-
     /// A made-up folder with music.
     pub fn songs(&mut self, now: f64) {
         self.app.set_songs(Some("Music".into()), library::songs(), now);

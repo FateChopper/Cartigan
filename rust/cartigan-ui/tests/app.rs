@@ -153,7 +153,7 @@ fn the_machine_of_every_system_takes_its_game_on_every_window() {
     let mut painter = Painter::new(Fonts::new(None));
     for (number, system) in cartigan_core::systems::names().enumerate() {
         let mut app = match number % 3 {
-            0 => app(Prefs::default(), 0),
+            0 => app(Prefs { swap_screens: number % 2 == 0, ..Prefs::default() }, 0),
             _ => alone(WINDOWS[number % WINDOWS.len()], Prefs::default()),
         };
         app.set_games(vec![Game { system: system.into(), ..game(0) }], 1.0);
@@ -170,7 +170,9 @@ fn the_machine_of_every_system_takes_its_game_on_every_window() {
         for step in 0..20 {
             let now = 2.01 + 0.1 * f64::from(step);
             app.tick(now);
-            app.draw(Screen::Upper, &mut painter, now);
+            for screen in [Screen::Upper, Screen::Lower] {
+                app.draw(screen, &mut painter, now);
+            }
             assert!(matches!(app.view(), View::Ritual { .. }), "{system} at {now}");
         }
         app.tick(4.2);
