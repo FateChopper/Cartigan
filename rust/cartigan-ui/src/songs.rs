@@ -80,7 +80,8 @@ pub struct Tape {
     pub number: u32,
     /// How long it is, or 0 if nobody knows yet.
     pub seconds: f64,
-    /// Where its cover is: "in" the file itself, or in a picture next to it.
+    /// Where its cover is: "in" the file itself, or in a picture next to it. After "in:" comes
+    /// another file of the album that has it inside.
     pub cover: String,
 }
 
@@ -99,6 +100,11 @@ fn cleaned(file: &str) -> String {
 }
 
 impl Tape {
+    /// The album that it is on, if it says so.
+    fn record(&self) -> Option<(String, String)> {
+        let named = !self.album.is_empty();
+        named.then(|| (self.maker().to_lowercase(), self.album.to_lowercase()))
+    }
     fn maker(&self) -> &str {
         if self.group.is_empty() { &self.artist } else { &self.group }
     }
@@ -108,6 +114,24 @@ impl Tape {
         let (maker, album) = (self.maker(), &self.album);
         let nameless = (maker.is_empty(), album.is_empty());
         (nameless.0, low(maker), nameless.1, low(album), self.number, low(&self.title))
+    }
+}
+
+/// Gives songs without a cover the one that another song of their album has.
+fn share_covers(tapes: &mut [Tape]) {
+    let mut covers = HashMap::new();
+    for tape in tapes.iter().filter(|tape| !tape.cover.is_empty()) {
+        if let Some(record) = tape.record() {
+            covers.entry(record).or_insert_with(|| match tape.cover.as_str() {
+                "in" => format!("in:{}", tape.uri),
+                cover => cover.to_owned(),
+            });
+        }
+    }
+    for tape in tapes.iter_mut().filter(|tape| tape.cover.is_empty()) {
+        if let Some(cover) = tape.record().and_then(|record| covers.get(&record)) {
+            tape.cover.clone_from(cover);
+        }
     }
 }
 
@@ -242,6 +266,7 @@ impl App {
             }
         }
         tapes.sort_by_cached_key(Tape::order);
+        share_covers(&mut tapes);
         let old = std::mem::replace(&mut self.music.tapes, tapes);
         let tapes = &self.music.tapes;
         self.music.places =
@@ -345,29 +370,37 @@ impl App {
         side: u32,
     ) -> (String, Option<std::sync::Arc<art::Image>>) {
         let start = if side > 400 { "large:song" } else { "song" };
-        let (name, source) = match self.tape(song) {
-            None => (format!("{song}"), Source::Sleeve { track: Some(song), name: String::new() }),
+        let (name, source, spare) = match self.tape(song) {
+            None => {
+                let (name, maker) = (String::new(), String::new());
+                (format!("{song}"), Source::Sleeve { track: Some(song), name, maker }, None)
+            }
             Some(tape) => {
-                // The songs of an album share its cover.
-                let name = if tape.album.is_empty() {
-                    if tape.cover == "in" { tape.uri.clone() } else { tape.title.clone() }
-                } else {
-                    format!("{}|{}", tape.maker(), tape.album)
+                let print = Source::Sleeve {
+                    track: None,
+                    name: if tape.album.is_empty() { &tape.title } else { &tape.album }.clone(),
+                    maker: tape.maker().to_owned(),
                 };
                 let source = match tape.cover.as_str() {
-                    "" => Source::Sleeve { track: None, name: name.clone() },
+                    "" => print.clone(),
                     "in" => Source::Song { uri: tape.uri.clone(), inside: true },
-                    uri => Source::Song { uri: uri.to_owned(), inside: false },
+                    cover => match cover.strip_prefix("in:") {
+                        Some(uri) => Source::Song { uri: uri.to_owned(), inside: true },
+                        None => Source::Song { uri: cover.to_owned(), inside: false },
+                    },
                 };
-                (name, source)
+                // The songs of an album share its cover, and get another one when it is found.
+                let name = match (&source, tape.album.is_empty()) {
+                    (Source::Song { uri, .. }, true) => uri.clone(),
+                    (Source::Song { .. }, false) => format!("{}|{}", tape.maker(), tape.album),
+                    _ => format!("print|{}|{}|{}", tape.maker(), tape.album, tape.title),
+                };
+                (name, source, Some(print))
             }
         };
         let key = format!("{start}:{side}:{name}");
         let image = self.art.get(&key, || {
-            let spare = match &source {
-                Source::Sleeve { .. } => None,
-                _ => Some(Source::Sleeve { track: None, name }),
-            };
+            let spare = spare.filter(|spare| *spare != source);
             (source, spare, (side, side))
         });
         (key, image)
@@ -1446,7 +1479,7 @@ fn shelf_text(app: &App, p: &mut Painter, desk: &Desk, at: Place) {
         (MINE, None) => (
             &data::LINE_MUSIC,
             "Play your own music",
-            "Choose the folder with your songs, on the card or on the device.",
+            "Choose the folder with your songs. Covers that are missing are looked up online.",
         ),
         (LIST, _) => {
             (&data::LINE_PLAYLIST, "Your playlist is empty", "Press Y on a song, or tap its plus.")
@@ -1553,11 +1586,11 @@ mod tests {
     /// What the platform was told to play last.
     fn heard(app: &mut App) -> Option<Play> {
         let effects = app.take_effects().into_iter();
-        let tunes = effects.filter_map(|effect| match effect {
+        let mut tunes = effects.filter_map(|effect| match effect {
             Effect::Music { tune, .. } => Some(tune),
             _ => None,
         });
-        tunes.last().flatten()
+        tunes.next_back().flatten()
     }
 
     fn uri(play: Option<Play>) -> String {
@@ -1565,6 +1598,22 @@ mod tests {
             Some(Play::File { uri, .. }) => uri,
             other => format!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn one_song_with_a_cover_is_enough_for_its_album() {
+        let mut songs = shelf();
+        songs[1].cover = "in".into();
+        songs[3].album = String::new();
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.set_songs(Some("Music".into()), songs, 0.0);
+        let cover = |uri: &str| {
+            let tape = app.music.tapes.iter().find(|tape| tape.uri == uri).expect("a song");
+            tape.cover.clone()
+        };
+        assert_eq!(cover("Zoe/Waves/1"), "in:Zoe/Waves/2");
+        assert_eq!(cover("Zoe/Waves/2"), "in");
+        assert_eq!(cover("Abe/Trees/1"), "");
     }
 
     #[test]

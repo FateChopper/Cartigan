@@ -149,7 +149,7 @@ pub enum Source {
     /// The cover of a song: a picture, or `inside` a music file.
     Song { uri: String, inside: bool },
     /// A cover that Cartigan paints, for one of its own tracks or picked by the name.
-    Sleeve { track: Option<usize>, name: String },
+    Sleeve { track: Option<usize>, name: String, maker: String },
     /// The icon of an installed app.
     App(String),
     /// A page of a PDF manual, counted from 0.
@@ -432,7 +432,7 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
 }
 
 /// Prints a line of text onto RGBA pixels, starting at `at`.
-fn print_line(
+pub(crate) fn print_line(
     fonts: &Fonts,
     pixels: &mut [u8],
     width: u32,
@@ -473,7 +473,10 @@ pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> O
             label(fonts, title, system, *on_disc, width, height)
         }
         Source::Back { title, text } => back(fonts, title, text, width, height),
-        Source::Sleeve { track, name } => crate::sleeves::paint(*track, name, width),
+        Source::Sleeve { track: Some(track), .. } => crate::sleeves::own(*track, width),
+        Source::Sleeve { track: None, name, maker } => {
+            crate::sleeves::print(fonts, name, maker, width)
+        }
         _ => None,
     }
 }

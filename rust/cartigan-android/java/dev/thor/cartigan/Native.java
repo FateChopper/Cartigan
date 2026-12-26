@@ -97,6 +97,10 @@ final class Native {
     static native void songAt(String uri, double at, double seconds, double now);
     static native void songEnded(String uri, double now);
     static native void songFailed(String uri, double now);
+    /** The address that looks for an album at MusicBrainz, or null if its name or artist is missing. */
+    static native String albumQuestion(String artist, String album);
+    /** Where the cover can be, one address in each line. Empty if no answer is surely this album. */
+    static native String albumCovers(String answer, String artist, String album);
     /** Another app has the speakers for good. */
     static native void musicLost(double now);
     static native boolean saveAccount();

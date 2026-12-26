@@ -43,16 +43,20 @@ final class Songs {
     private final SharedPreferences saved;
     private final File list;
     private final Runnable news;
+    private final Covers covers;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private long looked = -PAUSE;
     private boolean stale = true;
     /** What Rust knows. Only the one thread of `work` uses it. */
     private String told;
+    /** The songs from the last time that the folder was read. Only that thread uses it too. */
+    private JSONArray latest;
 
     Songs(Context context, Folders folders, Runnable news) {
         this.context = context.getApplicationContext();
         this.folders = folders;
         this.news = news;
+        covers = new Covers(this.context);
         resolver = context.getContentResolver();
         saved = context.getSharedPreferences(PLACE, Context.MODE_PRIVATE);
         list = new File(context.getFilesDir(), "songs.json");
@@ -95,10 +99,14 @@ final class Songs {
         if (stale) look(true);
     }
 
-    void close() { work.shutdownNow(); }
+    void close() {
+        covers.close();
+        work.shutdownNow();
+    }
 
     private void read() {
         Uri tree = chosen();
+        latest = null;
         if (tree == null) {
             tell(null, new JSONArray());
             return;
@@ -116,6 +124,13 @@ final class Songs {
             if (found == null) return;
             tell(name, found);
             keep(tree, found);
+            latest = found;
+            covers.look(found, () -> {
+                if (work.isShutdown()) return;
+                work.execute(() -> {
+                    if (latest == found) tell(name, found);
+                });
+            });
         } catch (IOException | JSONException | RuntimeException gone) {
             // What was known stays. A song that is gone says so when it should play.
             if (known.isEmpty()) tell(name, new JSONArray());
@@ -125,6 +140,7 @@ final class Songs {
     }
 
     private void tell(String name, JSONArray rows) {
+        rows = covers.dressed(rows);
         String all = name + rows;
         // Without news, only the search is over.
         boolean same = all.equals(told);

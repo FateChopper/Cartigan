@@ -1,13 +1,14 @@
 //! Sounds and music.
 
+use cartigan_core::albums;
 use cartigan_ui::App;
 use cartigan_ui::audio::numbered;
 use cartigan_ui::songs::Tape;
 use jni::JNIEnv;
 use jni::objects::{JClass, JFloatArray, JString};
-use jni::sys::{jboolean, jdouble, jfloatArray, jint};
+use jni::sys::{jboolean, jdouble, jfloatArray, jint, jstring};
 
-use super::{CORE, guard, lock, text};
+use super::{CORE, guard, java, lock, text};
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_sound(
@@ -122,4 +123,34 @@ extern "system" fn Java_dev_thor_cartigan_Native_songFailed(
     now: jdouble,
 ) {
     about(env, &uri, |app, uri| app.song_failed(uri, now));
+}
+
+/// The address that looks for an album, or null if there is too little to go by.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_albumQuestion(
+    mut env: JNIEnv,
+    _: JClass,
+    artist: JString,
+    album: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let (artist, album) = (text(&mut env, &artist), text(&mut env, &album));
+        albums::question(&artist, &album)
+            .map_or(std::ptr::null_mut(), |address| java(&mut env, &address))
+    })
+}
+
+/// Where the cover of the album can be, one address in each line.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_albumCovers(
+    mut env: JNIEnv,
+    _: JClass,
+    answer: JString,
+    artist: JString,
+    album: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let [answer, artist, album] = [answer, artist, album].map(|value| text(&mut env, &value));
+        java(&mut env, &albums::covers(&answer, &artist, &album).join("\n"))
+    })
 }
