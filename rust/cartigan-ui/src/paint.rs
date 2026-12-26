@@ -135,13 +135,18 @@ pub struct Body {
 }
 
 impl Body {
-    /// The mesh for a slab. Nobody could tell a smoother edge from a coarse one on small parts.
+    /// The mesh for a slab. Nobody could tell a smoother edge from a coarse one on small parts, or
+    /// where the coarse corners and rolls leave the true curve by less than a fifth of a pixel.
     fn mesh(&self) -> Kind {
-        let long = |axis: usize| {
-            self.rows.iter().map(|row| row[axis] * row[axis]).sum::<f32>().sqrt() * self.size[axis]
-        };
-        match long(0).max(long(1)).max(long(2)) * self.eye[3] {
-            pixels if pixels < 40.0 => Kind::Small,
+        let grows = [0, 1, 2].map(|axis: usize| {
+            self.rows.iter().map(|row| row[axis] * row[axis]).sum::<f32>().sqrt() * self.eye[3]
+        });
+        let long = (0..3).fold(0.0, |long: f32, axis| long.max(grows[axis] * self.size[axis]));
+        let grow = grows.into_iter().fold(0.0, f32::max);
+        let corner = self.corners.iter().fold(0.0, |all: f32, corner| all.max(corner.abs()));
+        let sharp = corner * grow < 12.0 && self.form[0] * grow < 5.0;
+        match long {
+            pixels if sharp || pixels < 40.0 => Kind::Small,
             pixels if pixels < 280.0 => Kind::Middle,
             _ => Kind::Slabs,
         }

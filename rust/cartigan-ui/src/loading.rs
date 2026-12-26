@@ -4,9 +4,9 @@
 use crate::app::App;
 use crate::audio::{HEAD, Sound};
 use crate::geometry::Mat4;
-use crate::machines::{CLOSED, Face, Kind, LANDS, LONG, Machine, Part, Way};
+use crate::machines::{Block, CLOSED, Face, Kind, LANDS, LONG, Machine, Part, Way};
 use crate::media::die;
-use crate::paint::{Cut, HOLE, Object, Paint, Painter, Soft, WELL, Well};
+use crate::paint::{Cut, HOLE, Matter, Object, Paint, Painter, Ribs, Soft, WELL, Well};
 use crate::stage::{self, Detail, Pose, turned};
 use crate::theme::Color;
 use crate::tween::{ease_back, mix, phase};
@@ -18,8 +18,6 @@ const LEANS: f32 = -24.0;
 const LID: f32 = 5.4;
 /// How far the feet lift a machine.
 const FEET: f32 = 5.0;
-/// More small things than this in one block are painted on.
-const CROWD: u8 = 12;
 
 /// How far along everything is, from 0 to 1.
 #[derive(Debug, Clone, Copy)]
@@ -159,7 +157,8 @@ fn stand(machine: &Machine) -> ((f32, f32), f32) {
         // Its open lid needs the room above it.
         Way::Lid if high > 120.0 => ((middle, 332.0 - high / 2.0), -14.0),
         _ if high > 120.0 => ((middle, 312.0 - high / 2.0), -14.0),
-        Way::Front { .. } | Way::Tray => ((middle, 234.0), LEANS),
+        // What comes out of it far down needs room below it.
+        Way::Front { .. } | Way::Tray => ((middle, 234.0 - machine.slot[1].max(0.0)), LEANS),
         _ => ((middle, 252.0), LEANS),
     }
 }
@@ -178,7 +177,7 @@ fn spots(machine: &Machine, foot: f32, [_, tall, deep]: [f32; 3]) -> (Spot, Spot
     match machine.way {
         Way::Top { .. } => {
             // The highest part around the slot counts.
-            let top = -h / 2.0 - raised(machine);
+            let top = -h / 2.0 - machine.raised();
             let y = top - foot + tall * (1.0 - machine.out);
             (spot([sx, y - tall * 0.62 - 24.0, sy], [0.0; 3]), spot([sx, y, sy], [0.0; 3]))
         }
@@ -241,19 +240,6 @@ fn spots(machine: &Machine, foot: f32, [_, tall, deep]: [f32; 3]) -> (Spot, Spot
             (spot([sx, y, z - tall - 24.0], turn), spot([sx, y, z], turn))
         }
     }
-}
-
-/// How far the parts around the slot on its top stand out.
-fn raised(machine: &Machine) -> f32 {
-    let [x, z] = machine.slot;
-    let around = machine.parts.iter().filter(|part| {
-        let [px, pz, w, d] = part.at;
-        part.on == Face::Top
-            && part.kind == Kind::One
-            && (px - x).abs() < w / 2.0
-            && (pz - z).abs() < d / 2.0
-    });
-    around.fold(0.0, |most, part| most.max(part.high))
 }
 
 /// From the middle of a machine to the middle of one of its faces. There, y goes down or to the
@@ -388,19 +374,22 @@ pub(crate) fn draw(
     p.finish(object);
 
     let [w, h, d] = machine.size;
-    let ((mx, my), _) = stand(machine);
+    let ((mx, my), leans) = stand(machine);
     let (mx, my) = (mx + corner.0, my + corner.1);
     // Some stand on legs or feet.
     let legs = machine.parts.iter().filter(|part| part.on == Face::Front);
     let low = legs.fold(h / 2.0, |low, part| low.max(part.at[1] + part.at[3] / 2.0));
-    let floor = my + low + 8.0 + if machine.feet() { FEET } else { 0.0 };
+    // Handhelds lean back only a little, so their shadow touches their lower edge.
+    let (sin, cos) = leans.to_radians().sin_cos();
+    let edge = low * cos - d / 2.0 * sin + 1.0;
+    let floor = my + edge.min(low + 8.0 + if machine.feet() { FEET } else { 0.0 });
     let strength = (beat.rise.clamp(0.0, 1.0)).powi(4) * (1.0 - phase(beat.leave, 0.0, 0.3));
     let lift = if machine.lies || !around { 0.0 } else { 0.5 };
     p.contact(
         camera,
         [mx, floor, 0.0],
         (machine.yaw.to_radians(), lift),
-        (w, d, 6.0),
+        (w, d.max(34.0), 6.0),
         0.8 * strength,
     );
 }
@@ -496,101 +485,206 @@ fn port(p: &mut Painter, object: &mut Object, at: &Mat4, (w, h): (f32, f32), par
     object.well = None;
 }
 
-/// `over` is how far flat paint lies over what it is on, so later paint covers earlier paint.
+/// Something that stands out, with its front at `at`.
+fn shape(
+    p: &mut Painter,
+    object: &mut Object,
+    at: &Mat4,
+    size: (f32, f32),
+    high: f32,
+    part: &Part,
+) {
+    let look = Soft { matter: part.matter, ..soft(high, Color::hex(part.color)) };
+    // The edge of something this flat is thinner than a pixel, and would only glitter.
+    let look = if part.high < 1.3 { Soft { gloss: 0.2, ..look } } else { look };
+    let look = if part.edge > 0.0 { Soft { edge: part.edge, ..look } } else { look };
+    let corners = part.corners.unwrap_or([part.round; 4]);
+    let (slope, taper) = (part.slope, part.taper);
+    let cut = Cut { corners, slope, taper, ..Cut::default() };
+    let (w, h) = size;
+    let area = |w: f32, h: f32| Ribs::Front([3.0, 3.0, w - 6.0, h - 6.0]);
+    // Ribs run from left to right on their body, so for others the body lies on its side.
+    if part.kind == Kind::Finned {
+        let spot = *at * turned([0.0, 0.0, 90.0]) * Mat4::translate(-h / 2.0, -w / 2.0, 0.0);
+        p.mold(object, &spot, (h, w), look, Cut { ribs: area(h, w), ..cut });
+        return;
+    }
+    let ribs = if part.kind == Kind::Ribbed { area(w, h) } else { Ribs::None };
+    p.mold(
+        object,
+        &(*at * Mat4::translate(-w / 2.0, -h / 2.0, 0.0)),
+        size,
+        look,
+        Cut { ribs, ..cut },
+    );
+}
+
+/// The keys of a keyboard around `at`.
+fn keyboard(
+    p: &mut Painter,
+    object: &mut Object,
+    at: &Mat4,
+    part: &Part,
+    (rows, other): (&[&str], u32),
+) {
+    let [_, _, w, h] = part.at;
+    // How many quarters of a key something takes, whether that is a key, and what is on it.
+    let read = |word: &str| {
+        let wide = || word[1..].parse::<f32>().unwrap_or(4.0);
+        match word.as_bytes() {
+            [b'.', _, ..] => (wide(), None),
+            [b'=', _, ..] => (wide(), Some((part.color, None))),
+            [b'*', _, ..] => (wide(), Some((other, None))),
+            _ => (4.0, Some((part.color, word.chars().next()))),
+        }
+    };
+    let long = |row: &&str| row.split(' ').map(|word| read(word).0).sum::<f32>();
+    let quarter = w / rows.iter().map(long).fold(1.0, f32::max);
+    let down = h / rows.len() as f32;
+    for (number, row) in rows.iter().enumerate() {
+        let y = (number as f32 + 0.5) * down - h / 2.0;
+        let mut x = -w / 2.0;
+        for word in row.split(' ') {
+            let (wide, key) = read(word);
+            let middle = x + wide * quarter / 2.0;
+            x += wide * quarter;
+            let Some((color, letter)) = key else { continue };
+            let size = (wide * quarter - 1.4, down - 1.4);
+            let key = Part { color, taper: 1.5, edge: 1.1, kind: Kind::One, ..*part };
+            let spot = *at * Mat4::translate(middle, y, part.high);
+            shape(p, object, &spot, size, part.high + 2.0, &key);
+            let Some(letter) = letter else { continue };
+            let color = Color::hex(color);
+            let ink = if color.0[0] + color.0[1] + color.0[2] > 1.4 {
+                Color::hex(0x24262b)
+            } else {
+                Color::hex(0xe9eaec)
+            };
+            let mut word = [0; 4];
+            let spot = spot * Mat4::translate(-0.2 * size.0, -0.4, 0.3);
+            print(p, object, &spot, 4.6, ink.alpha(0.85), letter.encode_utf8(&mut word));
+        }
+    }
+}
+
+/// Words around `at`, with capital letters of this height.
+fn print(p: &mut Painter, object: &mut Object, at: &Mat4, high: f32, color: Color, words: &str) {
+    // Capital letters are this much of the size of a font.
+    let px = high / 0.7;
+    let wide = p.fonts.width(px, words);
+    p.plane_text(object, at, px, -wide / 2.0, high / 2.0, color, words);
+}
+
+/// `at` is the middle of what it is on, where that is, and `over` is how far flat paint lies over
+/// that, so later paint covers earlier paint.
 fn part(p: &mut Painter, object: &mut Object, at: &Mat4, part: &Part, over: f32) {
-    let [x, y, w, h] = part.at;
+    let [_, _, w, h] = part.at;
     let color = Color::hex(part.color);
-    // Molding every key of a keyboard would cost more than the rest of the screen.
-    let crowd = matches!(part.kind, Kind::Many(columns, rows) if columns * rows > CROWD);
     let slits = matches!(part.kind, Kind::Many(columns, rows) if columns.max(rows) > 3);
     let mut one = |x: f32, y: f32, (w, h): (f32, f32)| {
         let sheet = |x: f32, y: f32, by: f32| *at * Mat4::translate(x, y, over + by);
-        if part.high > 0.0 && crowd {
-            let shade = color.mix(Color::BLACK, 0.45);
-            paint(p, object, &sheet(x, y + 0.9, 0.0), (w + 0.8, h + 1.0), part.round, shade);
-            paint(p, object, &sheet(x, y, 0.4), (w, h), part.round, color);
-            // The dish that a finger finds.
-            let dish = color.mix(Color::WHITE, 0.16);
-            paint(p, object, &sheet(x, y - 0.8, 0.6), (w * 0.72, h * 0.6), part.round, dish);
-        } else if part.high == 0.0 {
+        if part.high == 0.0 {
             paint(p, object, &sheet(x, y, 0.0), (w, h), part.round, color);
             if slits {
                 // The lower edge of each one catches the light.
                 let light = Color::WHITE.alpha(0.13);
                 let spot = if w > h { (x, y + h / 2.0, w, 0.9) } else { (x + w / 2.0, y, 0.9, h) };
-                paint(p, object, &sheet(spot.0, spot.1, 0.1), (spot.2, spot.3), 0.4, light);
+                paint(p, object, &sheet(spot.0, spot.1, 0.02), (spot.2, spot.3), 0.4, light);
             }
-        } else {
-            // What is behind the face has no root in it.
-            let (out, thick) =
-                if part.high > 0.0 { (part.high, part.high + 3.0) } else { (part.high, 8.0) };
-            if part.high > 0.0 {
-                // The gap around it.
-                let gap = Color::BLACK.alpha(0.3);
-                paint(
-                    p,
-                    object,
-                    &sheet(x, y + 0.5, 0.0),
-                    (w + 3.0, h + 3.0),
-                    part.round + 1.5,
-                    gap,
-                );
-            }
-            let spot = *at * Mat4::translate(x, y, out);
-            if part.high > 25.0 && w == h {
-                // A stick with a ball on it.
-                let steel = Color::hex(0x9ba0a8);
-                let shaft = spot * lift(-w * 0.6);
-                plate(p, object, &shaft, (w * 0.4, h * 0.4), out - w * 0.6, [w * 0.2; 4], steel);
-                let ball = Soft { edge: w / 2.0, ..soft(w, color) };
-                let corner = spot * Mat4::translate(-w / 2.0, -h / 2.0, 0.0);
-                let cut = Cut { corners: [w / 2.0; 4], ..Cut::default() };
-                p.mold(object, &corner, (w, h), ball, cut);
-                return;
-            }
-            plate(p, object, &spot, (w, h), thick, [part.round; 4], color);
-            let small = w.max(h) < 60.0 && w.min(h) > 9.0;
-            if part.high > 2.0 && small && w == h && part.round > 0.4 * w {
-                // Round ones are a little hollow, so a finger stays on them.
-                let spot = *at * Mat4::translate(x - 0.36 * w, y - 0.36 * h, out + 0.1);
-                let (from, to) = (Color::BLACK.alpha(0.2), Color::WHITE.alpha(0.13));
-                shaded(p, object, &spot, (0.72 * w, 0.72 * h), 0.36 * w, (from, to));
-            }
+            return;
+        }
+        // What is behind the face has no root in it.
+        let thick = if part.high > 0.0 { part.high + 3.0 } else { 8.0 };
+        let small = w.max(h) < 60.0;
+        if part.high > 0.0 && small && part.corners.is_none() {
+            // The gap around it.
+            let spot = sheet(x, y + 0.5, 0.0);
+            paint(p, object, &spot, (w + 2.4, h + 2.4), part.round + 1.2, Color::BLACK.alpha(0.34));
+        }
+        let spot = *at * Mat4::translate(x, y, part.high);
+        if part.high > 25.0 && w == h {
+            // A stick with a ball on it.
+            let shaft = spot * lift(-w * 0.6);
+            let steel = Part { color: 0xb4b8bf, matter: Matter::Metal, round: w * 0.2, ..*part };
+            shape(p, object, &shaft, (w * 0.4, h * 0.4), part.high - w * 0.6, &steel);
+            let ball = Part { edge: w / 2.0, round: w / 2.0, matter: Matter::Gloss, ..*part };
+            shape(p, object, &spot, (w, h), w, &ball);
+            return;
+        }
+        shape(p, object, &spot, (w, h), thick, part);
+        if part.high > 2.0 && small && w.min(h) > 9.0 && w == h && part.round > 0.4 * w {
+            // Round ones are a little hollow, so a finger stays on them.
+            let spot = *at * Mat4::translate(x - 0.36 * w, y - 0.36 * h, part.high + 0.1);
+            let (from, to) = (Color::BLACK.alpha(0.2), Color::WHITE.alpha(0.13));
+            shaded(p, object, &spot, (0.72 * w, 0.72 * h), 0.36 * w, (from, to));
         }
     };
     match part.kind {
-        Kind::One => one(x, y, (w, h)),
+        Kind::One | Kind::Ribbed | Kind::Finned => one(0.0, 0.0, (w, h)),
+        Kind::Keys(rows, other) => keyboard(p, object, at, part, (rows, other)),
+        Kind::Text(words) => print(p, object, &(*at * lift(over)), h, color, words),
+        Kind::Dent => {
+            // Dark below its upper edge, and light on its lower one.
+            let corner = |by: f32, up: f32, out: f32| {
+                *at * Mat4::translate(-w / 2.0 + by, -h / 2.0 + up, over + out)
+            };
+            let (dark, light) = (Color::BLACK.alpha(0.42), Color::WHITE.alpha(0.2));
+            shaded(
+                p,
+                object,
+                &corner(-0.7, -0.3, 0.0),
+                (w + 1.4, h + 1.2),
+                part.round,
+                (dark, light),
+            );
+            let ground = (color.mix(Color::BLACK, 0.26), color.mix(Color::BLACK, 0.08));
+            shaded(p, object, &corner(0.0, 0.0, 0.03), (w, h), part.round, ground);
+        }
         Kind::Ports(columns) => {
             let step = w / f32::from(columns);
             for column in 0..columns {
-                let x = x + (f32::from(column) + 0.5) * step - w / 2.0;
-                port(p, object, &(*at * Mat4::translate(x, y, 0.0)), (step * 0.74, h), part);
+                let x = (f32::from(column) + 0.5) * step - w / 2.0;
+                port(p, object, &(*at * Mat4::translate(x, 0.0, 0.0)), (step * 0.74, h), part);
             }
         }
         Kind::Cross => {
-            one(x, y, (w, h * 0.34));
-            one(x, y, (w * 0.34, h));
+            one(0.0, 0.0, (w, h * 0.34));
+            one(0.0, 0.0, (w * 0.34, h));
             // A thumb finds its middle.
-            let spot = *at * Mat4::translate(x, y, part.high + 0.3);
+            let spot = *at * lift(part.high + 0.3);
             paint(p, object, &spot, (w * 0.2, w * 0.2), w, Color::BLACK.alpha(0.28));
         }
         Kind::Many(columns, rows) => {
             let (columns, rows) = (f32::from(columns), f32::from(rows));
             let (step, down) = (w / columns, h / rows);
             // Things in one row alone are as far apart as they are wide.
-            let gap = if columns.max(rows) > 6.0 { 0.78 } else { 0.7 };
+            let gap = if part.high == 0.0 && columns.max(rows) > 6.0 {
+                0.56
+            } else if columns.max(rows) > 6.0 {
+                0.78
+            } else {
+                0.7
+            };
             let size = (
                 if columns > 1.0 { step * gap } else { w },
                 if rows > 1.0 { down * gap } else { h },
             );
             for row in 0..rows as usize {
                 for column in 0..columns as usize {
-                    let x = x + (column as f32 + 0.5) * step - w / 2.0;
-                    let y = y + (row as f32 + 0.5) * down - h / 2.0;
+                    let x = (column as f32 + 0.5) * step - w / 2.0;
+                    let y = (row as f32 + 0.5) * down - h / 2.0;
                     one(x, y, size);
                 }
             }
         }
+    }
+}
+
+/// Everything in a list, on something that is flat.
+fn on_cover(p: &mut Painter, object: &mut Object, at: &Mat4, parts: &[Part]) {
+    for (number, each) in parts.iter().enumerate() {
+        let [x, y, ..] = each.at;
+        part(p, object, &(*at * Mat4::translate(x, y, 0.0)), each, 0.3 + 0.05 * number as f32);
     }
 }
 
@@ -621,21 +715,21 @@ fn screen(
 }
 
 fn lamp(p: &mut Painter, object: &mut Object, at: &Mat4, machine: &Machine, lit: f32) {
-    let (_, [x, y, w, h], color) = machine.lamp;
+    let (_, [_, _, w, h], color) = machine.lamp;
     let bright = Color::hex(color);
     let color = bright.mix(Color::BLACK, 0.72 * (1.0 - lit));
     // Its light falls on what is around it.
     if lit > 0.0 {
         for (far, much) in [(9.0, 0.12), (5.0, 0.2), (2.0, 0.34)] {
-            let spot = *at * Mat4::translate(x, y, 1.6);
+            let spot = *at * lift(1.0);
             let size = (w + 2.0 * far, h + 2.0 * far);
             paint(p, object, &spot, size, far + h.min(w) / 2.0, bright.alpha(much * lit));
         }
     }
-    let spot = *at * Mat4::translate(x, y, 1.7);
+    let spot = *at * lift(1.1);
     let frame = Color::BLACK.alpha(0.5);
     paint(p, object, &spot, (w + 2.0, h + 2.0), h.min(w) / 2.0 + 1.0, frame);
-    let spot = *at * Mat4::translate(x, y, 1.8);
+    let spot = *at * lift(1.2);
     paint(p, object, &spot, (w, h), h.min(w) / 2.0, color);
 }
 
@@ -658,11 +752,26 @@ fn build(
     let trim = Color::hex(machine.trim);
     let dark = Color::hex(0x08090b);
     let [front, top, rear] = [Face::Front, Face::Top, Face::Back].map(|on| *at * face(machine, on));
-    // Two halves meet around its side.
-    let (face, wide, tall, deep) = if machine.lies { (top, w, d, h) } else { (front, w, h, d) };
-    let cut = Cut { corners: machine.corners, seam: h < 200.0 || turns(machine), ..Cut::default() };
-    let corner = face * Mat4::translate(-wide / 2.0, -tall / 2.0, 0.0);
-    p.mold(object, &corner, (wide, tall), soft(deep, color), cut);
+    for block in machine.body() {
+        let ([x, y, z], [w, h, d]) = (block.at, block.size);
+        let middle = *at * Mat4::translate(x, y, z);
+        let (face, wide, tall, deep) = if block.on == Face::Top {
+            (middle * Mat4::translate(0.0, -h / 2.0, 0.0) * turned([90.0, 0.0, 0.0]), w, d, h)
+        } else {
+            (middle * lift(d / 2.0), w, h, d)
+        };
+        let Block { corners, slope, taper, seam, .. } = block;
+        let look = Soft { matter: block.matter, ..soft(deep, Color::hex(block.color)) };
+        let look = if block.edge > 0.0 { Soft { edge: block.edge, ..look } } else { look };
+        let cut = Cut { corners, slope, taper, seam, ..Cut::default() };
+        p.mold(
+            object,
+            &(face * Mat4::translate(-wide / 2.0, -tall / 2.0, 0.0)),
+            (wide, tall),
+            look,
+            cut,
+        );
+    }
     if machine.feet() {
         // It stands on rubber.
         let rubber = Color::hex(0x101114);
@@ -673,62 +782,43 @@ fn build(
     }
     object.over = Some(0.0);
     let power = machine.button();
+    // The front of what folds open is inside.
+    let plane = |on: Face| match (machine.way, on) {
+        (Way::Fold, _) | (_, Face::Top) => &top,
+        (_, Face::Front) => &front,
+        (_, Face::Back) => &rear,
+    };
     for (number, each) in machine.parts.iter().enumerate() {
-        let over = 0.3 + 0.12 * number as f32;
-        // The front of what folds open is inside.
-        let place = match (machine.way, each.on) {
-            (Way::Fold, _) | (_, Face::Top) => &top,
-            (_, Face::Front) => &front,
-            (_, Face::Back) => &rear,
-        };
-        // What is painted on something raised lies on that.
-        let under = machine.parts[..number].iter().filter(|part| {
-            let [x, y, w, h] = part.at;
-            let [px, py, pw, ph] = each.at;
-            part.on == each.on
-                && part.kind == Kind::One
-                && (px - x).abs() + pw / 2.0 <= w / 2.0 + 0.5
-                && (py - y).abs() + ph / 2.0 <= h / 2.0 + 0.5
-        });
-        let raised = under.fold(0.0f32, |most, part| most.max(part.high));
-        let over = if each.high == 0.0 { over + raised } else { over };
+        // Where it is on the body, or on what stands out from that.
+        let [x, y, ..] = each.at;
+        let legs = each.high < 0.0;
+        let (out, tilt) = if legs { (0.0, 0.0) } else { machine.ground(each.on, each.at, number) };
+        let place = *plane(each.on)
+            * Mat4::translate(x, y, out)
+            * turned([tilt, 0.0, 0.0])
+            * turned([0.0, 0.0, each.turn]);
+        let over = 0.3 + 0.05 * number as f32;
         if power == Some(number) {
-            let down = Part { high: each.high - 0.62 * (each.high - raised) * beat.push, ..*each };
-            part(p, object, place, &down, over);
+            let down = Part { high: each.high * (1.0 - 0.62 * beat.push), ..*each };
+            part(p, object, &place, &down, over);
         } else {
-            part(p, object, place, each, over);
+            part(p, object, &place, each, over);
         }
     }
-    let (on, ..) = machine.lamp;
-    let place = match on {
-        Face::Front => front,
-        Face::Top => top,
-        Face::Back => rear,
-    };
+    let all = machine.parts.len();
     if let Some([x, y, wide, tall]) = machine.screen {
-        // It lies on the highest part under it.
-        let under = machine.parts.iter().filter(|part| {
-            let [px, py, w, h] = part.at;
-            part.on == Face::Front
-                && part.kind == Kind::One
-                && (px - x).abs() < w / 2.0
-                && (py - y).abs() < h / 2.0
-        });
-        let out = under.fold(0.0f32, |most, part| most.max(part.high));
-        let on = if machine.way == Way::Fold { top } else { front };
-        let spot = on * Mat4::translate(x, y, out);
+        // It lies on what is under its middle.
+        let on = if machine.way == Way::Fold { Face::Top } else { Face::Front };
+        let (out, tilt) = machine.ground(on, [x, y, 0.0, 0.0], all);
+        let spot = *plane(on) * Mat4::translate(x, y, out) * turned([tilt, 0.0, 0.0]);
         screen(app, p, object, &spot, (wide, tall), index, beat.lit);
     }
-    let out = machine.parts.iter().filter(|part| part.on == on && part.kind == Kind::One);
-    let [lx, ly, ..] = machine.lamp.1;
-    let out = out.fold(0.0f32, |most, part| {
-        let [x, y, w, h] = part.at;
-        let on_it = (x - lx).abs() < w / 2.0 && (y - ly).abs() < h / 2.0;
-        if on_it { most.max(part.high) } else { most }
-    });
+    let (on, [x, y, ..], _) = machine.lamp;
+    let (out, tilt) = machine.ground(on, [x, y, 0.0, 0.0], all);
     // The light of an upright slot is in it.
     let out = if machine.way == Way::Upright { RIM - 1.0 } else { out };
-    lamp(p, object, &(place * Mat4::translate(0.0, 0.0, out)), machine, beat.lamp);
+    let spot = *plane(on) * Mat4::translate(x, y, out) * turned([tilt, 0.0, 0.0]);
+    lamp(p, object, &spot, machine, beat.lamp);
 
     let [sx, sy] = machine.slot;
     let (_, (wide, deep)) = stage::game_foot(app, index);
@@ -739,7 +829,7 @@ fn build(
     let ajar = beat.open * (1.0 - beat.shut);
     match machine.way {
         Way::Top { flaps } => {
-            let mouth = top * Mat4::translate(sx, sy, raised(machine));
+            let mouth = top * Mat4::translate(sx, sy, machine.raised());
             let (wide, deep) = (wide + 12.0, deep + 9.0);
             let rim = trim.mix(Color::WHITE, 0.08);
             opening(p, object, &mouth, (wide, deep), (5.0, RIM, 2.5), rim);
@@ -775,6 +865,7 @@ fn build(
                     * turned([104.0 * ajar, 0.0, 0.0])
                     * Mat4::translate(0.0, tall / 2.0, 0.0);
                 plate(p, object, &leaf, (wide, tall), 3.0, [2.0; 4], trim);
+                on_cover(p, object, &leaf, machine.cover);
                 // A lip to lift it by, and a line that sets it off.
                 let lip = leaf * Mat4::translate(0.0, tall / 2.0 - 4.0, 0.3);
                 paint(p, object, &lip, (wide - 12.0, 3.0), 1.5, trim.mix(Color::BLACK, 0.3));
@@ -816,14 +907,17 @@ fn build(
             let leaf =
                 hinge * turned([80.0 * ajar, 0.0, 0.0]) * Mat4::translate(0.0, long / 2.0, 0.0);
             plate(p, object, &leaf, (wide, long), LID - 0.4, [round; 4], trim);
-            // A ring in the lid, so a round one doesn't look blank.
-            let ring = trim.mix(Color::BLACK, 0.18);
             let inner = wide.min(long) * 0.62;
-            paint(p, object, &(leaf * lift(0.4)), (inner, inner), inner / 2.0, ring);
-            let inner = inner - 4.0;
-            let sheen = leaf * Mat4::translate(-inner / 2.0, -inner / 2.0, 0.5);
-            let shine = (trim.mix(Color::WHITE, 0.1), trim.mix(Color::BLACK, 0.05));
-            shaded(p, object, &sheen, (inner, inner), inner / 2.0, shine);
+            if machine.cover.is_empty() {
+                // A ring in the lid, so a round one doesn't look blank.
+                let ring = trim.mix(Color::BLACK, 0.18);
+                paint(p, object, &(leaf * lift(0.4)), (inner, inner), inner / 2.0, ring);
+                let inner = inner - 4.0;
+                let sheen = leaf * Mat4::translate(-inner / 2.0, -inner / 2.0, 0.5);
+                let shine = (trim.mix(Color::WHITE, 0.1), trim.mix(Color::BLACK, 0.05));
+                shaded(p, object, &sheen, (inner, inner), inner / 2.0, shine);
+            }
+            on_cover(p, object, &leaf, machine.cover);
             // Its front edge has a place for a finger.
             let grip = leaf * Mat4::translate(0.0, long / 2.0 - 6.0, 0.4);
             paint(p, object, &grip, (26.0, 3.4), 1.7, trim.mix(Color::BLACK, 0.26));
@@ -1079,7 +1173,7 @@ mod tests {
         let [w, h, d] = machine.size;
         let [x, y] = machine.slot;
         let far = 400.0;
-        let out = raised(machine) + 3.0;
+        let out = machine.raised() + 3.0;
         match machine.way {
             Way::Top { .. } => {
                 ([x, far - h / 2.0 - out, y], [wide / 2.0 + 8.0, far, deep / 2.0 + 6.0])
@@ -1209,7 +1303,7 @@ mod tests {
     /// Left, top, right and bottom of everything on a face that stands out.
     fn raised_on(machine: &Machine, on: Face) -> Vec<[f32; 4]> {
         let parts = machine.parts.iter().filter(|part| part.on == on && part.high > 0.0);
-        parts.map(|part| edges(part.at)).collect()
+        parts.filter(|part| part.turn == 0.0).map(|part| edges(part.at)).collect()
     }
 
     fn edges([x, y, w, h]: [f32; 4]) -> [f32; 4] {
