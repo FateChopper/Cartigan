@@ -6,7 +6,7 @@ use crate::geometry::Rect;
 use crate::kinds::Kind;
 use crate::paint::Painter;
 use crate::theme::{Color, VEIL};
-use crate::tween::{Tween, ease_in_out, ease_out, mix, phase};
+use crate::tween::{Tween, ease_in_out, mix, phase, settle};
 use crate::{Screen, home, layout, rooms};
 
 /// How a page makes way.
@@ -23,20 +23,6 @@ pub enum Way {
     /// One goes, then the other comes. The bands that both pages share stand still.
     Through([f32; 2]),
     Fade,
-    /// The same page comes nearer or goes away.
-    Zoom(Zoom),
-}
-
-/// How the size of what is on a page changes. The new page moves by itself, and the old one along
-/// with it, so that the chosen place on both is the same.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Zoom {
-    /// How large the old page gets.
-    pub scale: f32,
-    /// The middle of the chosen place before and after.
-    pub from: (f32, f32),
-    pub to: (f32, f32),
-    pub hold: [f32; 2],
 }
 
 /// A page on its way between a button and its place on the screen.
@@ -90,13 +76,28 @@ pub struct Passage {
     pub hold: [f32; 2],
     /// The first frame, so the picture of the old page must be taken now.
     pub begins: bool,
+    /// The last passage goes back the way it came, so the two pictures trade places.
+    pub turns: bool,
 }
 
-/// Off like a spring and home without a jolt.
-fn swift(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    // The end of the curve is moved to exactly 1.
-    (1.0 - (1.0 + 7.5 * t) * (-7.5 * t).exp()) / (1.0 - 8.5 * (-7.5_f32).exp())
+/// A passage under way.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Travel {
+    way: Way,
+    /// Where it started, which is where it leads if it turns around.
+    from: Place,
+    since: f64,
+    /// How far it is, for a way that something moves along. It keeps its speed when it turns around
+    /// or when the next one goes the same way.
+    run: Tween,
+}
+
+impl Passage {
+    /// One that shows only the new page, where it belongs.
+    pub fn still() -> Self {
+        let old = Pose { weight: 0.0, ..REST };
+        Self { old, new: REST, sheet: None, hold: [0.0; 2], begins: false, turns: false }
+    }
 }
 
 impl Growth {
@@ -141,61 +142,69 @@ impl Growth {
 impl Way {
     fn seconds(self) -> f64 {
         match self {
-            Self::In(_) => 0.44,
-            Self::Out(_) => 0.36,
-            Self::Right(_) | Self::Left(_) => 0.4,
+            Self::In(_) => 0.5,
+            Self::Out(_) => 0.42,
+            Self::Right(_) | Self::Left(_) => 0.46,
             Self::Through(_) => 0.3,
             Self::Fade => 0.22,
-            Self::Zoom(_) => crate::app::GROWS,
         }
     }
 
+    /// Something moves along it, instead of only fading.
+    fn moves(self) -> bool {
+        !matches!(self, Self::Through(_) | Self::Fade)
+    }
+
+    /// The same way back, if `next` is that. It ends exactly where this one began.
+    fn back(self, next: Self) -> Option<Self> {
+        match (self, next) {
+            (Self::In(growth), Self::Out(_)) => Some(Self::Out(growth)),
+            (Self::Out(growth), Self::In(_)) => Some(Self::In(growth)),
+            (Self::Right(hold), Self::Left(_)) => Some(Self::Left(hold)),
+            (Self::Left(hold), Self::Right(_)) => Some(Self::Right(hold)),
+            (Self::Fade, Self::Fade) => Some(Self::Fade),
+            _ => None,
+        }
+    }
+
+    /// `t` is how far something has moved, or how much of the time is over.
     fn passage(self, t: f32, size: (f32, f32)) -> Passage {
         let pose = |scale, x, y, weight| Pose { scale, shift: [x, y], weight };
-        let plain = |old, new, hold| Passage { old, new, sheet: None, hold, begins: false };
+        let plain =
+            |old, new, hold| Passage { old, new, sheet: None, hold, begins: false, turns: false };
         match self {
             Self::In(growth) => {
-                let (new, old, sheet) = growth.at(swift(t), size, true);
-                Passage { old, new, sheet: Some(sheet), hold: growth.hold, begins: false }
+                let (new, old, sheet) = growth.at(t, size, true);
+                Passage {
+                    old,
+                    new,
+                    sheet: Some(sheet),
+                    hold: growth.hold,
+                    begins: false,
+                    turns: false,
+                }
             }
             Self::Out(growth) => {
-                let (old, new, sheet) = growth.at(1.0 - swift(t), size, false);
-                Passage { old, new, sheet: Some(sheet), hold: growth.hold, begins: false }
+                let (old, new, sheet) = growth.at(1.0 - t, size, false);
+                Passage {
+                    old,
+                    new,
+                    sheet: Some(sheet),
+                    hold: growth.hold,
+                    begins: false,
+                    turns: false,
+                }
             }
             Self::Right(hold) | Self::Left(hold) => {
                 let side = if matches!(self, Self::Right(_)) { 1.0 } else { -1.0 };
-                let e = swift(t);
-                plain(pose(1.0, -side * e, 0.0, 1.0), pose(1.0, side * (1.0 - e), 0.0, 1.0), hold)
+                plain(pose(1.0, -side * t, 0.0, 1.0), pose(1.0, side * (1.0 - t), 0.0, 1.0), hold)
             }
             Self::Through(hold) => {
                 let (gone, there) = (phase(t, 0.0, 0.42), phase(t, 0.34, 1.0));
                 let old = pose(mix(1.0, 0.97, gone), 0.0, -0.02 * gone, 1.0 - gone);
-                let new = pose(1.0, 0.0, 0.035 * (1.0 - swift((t - 0.3) / 0.7)), there);
+                let new =
+                    pose(1.0, 0.0, 0.035 * (1.0 - settle(0.0, 0.0, 1.0, (t - 0.3) / 0.7)), there);
                 plain(old, new, hold)
-            }
-            Self::Zoom(Zoom { scale, from, to, hold }) => {
-                let e = ease_out(t);
-                // Its size runs like that of the new page, which starts as large as the old one.
-                let scale = scale * mix(1.0 / scale, 1.0, e);
-                let shift = |size: f32, from: f32, to: f32| {
-                    (mix(from, to, e) - size / 2.0 - (from - size / 2.0) * scale) / size
-                };
-                let shown = phase(t, 0.0, 0.7);
-                let (x, y) = (shift(size.0, from.0, to.0), shift(size.1, from.1, to.1));
-                // Only the part between the bands moves. The buttons below it stay where they are.
-                let left = (0.5 + x) * size.0 - 0.5 * scale * size.0;
-                let top = (0.5 + y) * size.1 + (hold[0] - 0.5 * size.1) * scale;
-                let high = (size.1 - hold[0] - hold[1]) * scale;
-                let sheet = Sheet {
-                    rect: Rect::new(left, top, size.0 * scale, high),
-                    round: 0.0,
-                    tint: Color::WHITE.alpha(0.0),
-                    dim: Color::WHITE.alpha(0.0),
-                    shadow: 0.0,
-                    rising: false,
-                    weight: 1.0 - shown,
-                };
-                Passage { sheet: Some(sheet), ..plain(pose(scale, x, y, 1.0), REST, hold) }
             }
             Self::Fade => {
                 let shown = ease_in_out(t);
@@ -217,8 +226,9 @@ pub struct Place {
     order: usize,
     /// The card that lies over it.
     menu: Option<Menu>,
-    /// How many folders or games stand side by side, if the player chose that.
-    size: [usize; 2],
+    /// How many folders or games stand side by side, if the player chose that, and how the games are
+    /// arranged.
+    size: [usize; 3],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,13 +250,56 @@ pub(crate) enum Page {
     Card,
 }
 
+impl Travel {
+    /// Sets out for `place`, and says whether that is only the way back of the `last` one, which is
+    /// still going.
+    fn new(way: Way, from: Place, last: Option<Self>, place: Place, now: f64) -> (Self, bool) {
+        let time = way.seconds();
+        let back = last.filter(|last| last.from == place).and_then(|last| {
+            let way = last.way.back(way)?;
+            // What was behind is ahead now.
+            let run = last.run.mirrored(now, time);
+            let since = now - (1.0 - f64::from(last.at(now))) * time;
+            Some(Self { way, from, since, run })
+        });
+        if let Some(back) = back {
+            return (back, true);
+        }
+        let mut run = Tween::still(0.0);
+        match last {
+            // Page after page, without a stop at each of them.
+            Some(last) if last.way == way && matches!(way, Way::Right(_) | Way::Left(_)) => {
+                run = last.run.again(now, time);
+            }
+            _ => run.go(now, 1.0, time),
+        }
+        (Self { way, from, since: now, run }, false)
+    }
+
+    fn end(&self) -> f64 {
+        if self.way.moves() { self.run.end() } else { self.since + self.way.seconds() }
+    }
+
+    fn is_on(&self, now: f64) -> bool {
+        now < self.end()
+    }
+
+    /// How far it is, from 0 to 1.
+    fn at(&self, now: f64) -> f32 {
+        if self.way.moves() {
+            return self.run.at(now);
+        }
+        ((now - self.since) / self.way.seconds()).clamp(0.0, 1.0) as f32
+    }
+}
+
 impl App {
     fn place(&self, screen: Screen) -> Place {
         let menu = match self.panel {
             Panel::Menu(menu) => Some(menu),
             _ => None,
         };
-        let at = |depth, page, order| Place { depth, page, order, menu: None, size: [0; 2] };
+        let at = |depth, page, order| Place { depth, page, order, menu: None, size: [0; 3] };
         if self.saver.is_some() {
             return at(0, Page::Saver, 0);
         }
@@ -290,22 +343,23 @@ impl App {
             _ => at(3, Page::Playing, 0),
         };
         let size = match place.page {
-            Page::Home | Page::Folder => [self.prefs.folder_rows, self.prefs.grid],
-            _ => [0; 2],
+            Page::Home | Page::Folder => {
+                [self.prefs.folder_rows, self.prefs.grid, self.arrange() as usize]
+            }
+            _ => [0; 3],
         };
         Place { menu, size, ..place }
     }
 
-    /// The way to another size of the grid.
-    fn zoom(&self) -> Way {
-        let (_, first, from) = self.resized;
-        match self.zooms_to() {
-            // The setting changed on another page.
-            None => Way::Fade,
-            Some(to) => {
-                Way::Zoom(Zoom { scale: 1.0 / first, from, to, hold: self.frame_of_tray() })
-            }
+    /// Between two sizes or arrangements of the same page.
+    fn regrouped(&self, old: Place, new: Place) -> Option<Way> {
+        if old.size == new.size || self.regridding(self.clock).is_some() {
+            // Everything finds its new place by itself.
+            return None;
         }
+        // Beside the systems, which stay, one can't go before the other comes.
+        let stays = self.railed() || self.is_wide();
+        Some(if stays { Way::Fade } else { Way::Through(self.frame_of_tray()) })
     }
 
     /// How to get from one place to another, if it takes a passage.
@@ -315,7 +369,7 @@ impl App {
                 (None, Some(menu)) => Some(Way::In(self.card_growth(menu, true))),
                 (Some(menu), None) => Some(Way::Out(self.card_growth(menu, false))),
                 (Some(_), Some(_)) => Some(Way::Fade),
-                (None, None) => (old.size != new.size).then(|| self.zoom()),
+                (None, None) => self.regrouped(old, new),
             };
         }
         if (old.page, new.page) == (Page::Details, Page::Details) {
@@ -486,17 +540,18 @@ impl App {
             }
         }
         let way = changed.filter(|old| passes(old)).and_then(|old| self.way(screen, old, place));
+        let mut turns = false;
         let begins = way.is_some() && !self.prefs.reduced_motion;
-        if begins {
-            // Both pages of a zoom move by one clock.
-            let since = if matches!(way, Some(Way::Zoom(_))) { self.resized.0 } else { now };
-            self.passages[index] = way.map(|way| (since, way));
-            self.animate_screen(screen, now, way.map_or(0.0, Way::seconds) + 0.03);
+        if let (Some(way), Some(from), true) = (way, before, begins) {
+            let last = self.passages[index];
+            let travel = Travel::new(way, from, last.filter(|last| last.is_on(now)), place, now);
+            turns = travel.1;
+            self.passages[index] = Some(travel.0);
+            self.animate_screen(screen, now, travel.0.end() - now + 0.03);
         }
-        painter.passage = self.passages[index].and_then(|(start, way)| {
-            let t = ((now - start) / way.seconds()) as f32;
-            let passage = way.passage(t.max(0.0), painter.size);
-            (t < 1.0).then_some(Passage { begins, ..passage })
+        painter.passage = self.passages[index].filter(|travel| travel.is_on(now)).map(|travel| {
+            let passage = travel.way.passage(travel.at(now), painter.size);
+            Passage { begins: begins && !turns, turns, ..passage }
         });
         if painter.passage.is_none() {
             self.passages[index] = None;
@@ -575,26 +630,6 @@ mod tests {
     }
 
     #[test]
-    fn a_zoom_keeps_the_chosen_place_together() {
-        let zoom =
-            Zoom { scale: 2.5, from: (120.0, 300.0), to: (620.0, 480.0), hold: [96.0, 180.0] };
-        let at = |t: f32, (x, y): (f32, f32)| {
-            let Pose { scale, shift, .. } = Way::Zoom(zoom).passage(t, SIZE).old;
-            let own = |v: f32, size: f32, shift: f32| {
-                size / 2.0 + (v - size / 2.0) * scale + shift * size
-            };
-            (own(x, SIZE.0, shift[0]), own(y, SIZE.1, shift[1]))
-        };
-        let near =
-            |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.1 && (a.1 - b.1).abs() < 0.1;
-        assert!(near(at(0.0, zoom.from), zoom.from) && near(at(1.0, zoom.from), zoom.to));
-        assert!(near(at(0.0, (900.0, 700.0)), (900.0, 700.0)), "nothing jumps at the start");
-        let sheet = |t: f32| Way::Zoom(zoom).passage(t, SIZE).sheet.expect("the old page");
-        assert!((sheet(0.0).rect.y - 96.0).abs() < 0.1 && (sheet(0.0).rect.h - 804.0).abs() < 0.1);
-        assert!(sheet(0.0).weight > 0.99 && sheet(1.0).weight < 0.01);
-    }
-
-    #[test]
     fn a_passage_starts_with_the_old_page_and_ends_with_the_new_one() {
         for way in [Way::Right([0.0; 2]), Way::Left([0.0; 2]), Way::Through([0.0; 2]), Way::Fade] {
             let (first, last) = (way.passage(0.0, SIZE), way.passage(1.0, SIZE));
@@ -604,6 +639,32 @@ mod tests {
             assert_eq!((last.new.scale, last.new.weight), (1.0, 1.0), "{way:?}");
             assert!(last.old.weight == 0.0 || last.old.shift[0].abs() > 0.999, "{way:?}");
         }
+    }
+
+    #[test]
+    fn a_menu_that_closes_halfway_turns_around_without_a_jump() {
+        let at = |order| Place { depth: 0, page: Page::Home, order, menu: None, size: [0; 3] };
+        let (home, menu) = (at(0), at(1));
+        let (there, _) = Travel::new(Way::In(growth(true)), home, None, menu, 5.0);
+        for turn in 0..50 {
+            let now = 5.0 + f64::from(turn) / 120.0;
+            let (back, turns) = Travel::new(Way::Out(growth(false)), menu, Some(there), home, now);
+            assert!(turns);
+            let open = |travel: &Travel, now| match travel.way {
+                Way::Out(_) => 1.0 - travel.at(now),
+                _ => travel.at(now),
+            };
+            assert!((open(&there, now) - open(&back, now)).abs() < 0.001);
+            let moment = 1.0 / 1200.0;
+            let before = open(&there, now) - open(&there, now - moment);
+            let after = open(&back, now + moment) - open(&back, now);
+            assert!(turn == 0 || (before - after).abs() < 0.0025, "{turn}: {before} {after}");
+            assert!(open(&back, now + 0.5).abs() < 0.001 && !back.is_on(now + 0.5));
+        }
+        // The same button again and again never leads back.
+        let next = Travel::new(Way::Right([0.0; 2]), home, None, menu, 5.0).0;
+        let (on, turns) = Travel::new(Way::Right([0.0; 2]), menu, Some(next), at(2), 5.1);
+        assert!(!turns && on.at(5.1) == 0.0 && on.at(5.11) > 0.02, "it keeps its speed");
     }
 
     #[test]

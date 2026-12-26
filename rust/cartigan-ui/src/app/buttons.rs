@@ -6,19 +6,15 @@ use super::{
 };
 use crate::audio::Sound;
 use crate::ayn::Grip;
-use crate::geometry::Rect;
 use crate::layout::{self, Action, Page};
 use crate::media::FINISHES;
 use crate::mixer::Fader;
 use crate::prefs::{Arrange, Face, SIZES};
 use crate::rooms::Spot;
-use crate::tween::{Tween, ease_out, mix};
+use crate::tween::Tween;
 
 /// How long A must be held to eject a paused game.
 pub(super) const HOLD: f64 = 0.65;
-
-/// Seconds until everything has its new size.
-pub(crate) const GROWS: f64 = 0.3;
 
 impl App {
     /// Moves within a list of `count` items in rows of `columns`. `None` means it left the list.
@@ -293,13 +289,8 @@ impl App {
             self.sound(Sound::Edge);
             return true;
         }
-        let extent = |app: &Self| {
-            let (wide, high) = app.sized_page().0.cell;
-            wide.min(high)
-        };
         let grid = folders || self.holds_apps() || self.arrange() == Arrange::Grid;
-        let old = extent(self);
-        let stood = grid.then(|| self.sized_page().1);
+        let left = self.leave_grid(now);
         let size = if folders { &mut self.prefs.folder_rows } else { &mut self.prefs.grid };
         // After the one that looks best by itself comes the next one with more.
         let own = match *size {
@@ -321,55 +312,14 @@ impl App {
             self.follow_selection(now, true);
             self.follow_page(now);
         }
-        let from = stood.unwrap_or_else(|| self.sized_page().1);
-        self.resized = (now, (old / extent(self)).clamp(0.15, 6.0), from);
+        if grid {
+            self.enter_grid(left, now);
+        }
         let words = if grid { format!("{next} by {next}") } else { Arrange::Grid.label().into() };
         self.toast = Some((words, now + 1.2));
         self.sound(Sound::Slide);
         self.save();
-        self.animate(now, GROWS);
         true
-    }
-
-    /// The page whose size the right stick changes, and the middle of what is chosen on it.
-    fn sized_page(&self) -> (layout::Page, (f32, f32)) {
-        let (page, place, scroll) = match self.view {
-            View::Tab(Tab::Home) if !self.railed() => (layout::home(self), self.filter, &self.rail),
-            _ if self.holds_apps() => (layout::apps(self), self.app_selected, &self.app_scroll),
-            _ => (layout::grid(self), self.selected, &self.scroll),
-        };
-        let center = page.rect(place, scroll.target()).center();
-        (page, center)
-    }
-
-    /// Where the chosen place goes while the size changes, if it is changing.
-    pub(crate) fn zooms_to(&self) -> Option<(f32, f32)> {
-        (self.growth(self.clock) != 1.0).then(|| self.sized_page().1)
-    }
-
-    /// How large what is on the page is while its size changes.
-    pub(crate) fn growth(&self, now: f64) -> f32 {
-        let t = ((now - self.resized.0) / GROWS) as f32;
-        if self.prefs.reduced_motion || !(0.0..1.0).contains(&t) {
-            return 1.0;
-        }
-        mix(self.resized.1, 1.0, ease_out(t))
-    }
-
-    /// Where a place on the page is while the size changes. The page seems to come nearer or go
-    /// away, around the chosen place, so nothing on it ever covers anything else.
-    pub(crate) fn zoomed(&self, place: Rect, chosen: Rect, now: f64) -> Rect {
-        let size = self.growth(now);
-        let (_, first, from) = self.resized;
-        if size == 1.0 {
-            return place;
-        }
-        let gone = (1.0 - size) / (1.0 - first);
-        let (to, (x, y)) = (chosen.center(), place.center());
-        let x = mix(to.0, from.0, gone) + (x - to.0) * size;
-        let y = mix(to.1, from.1, gone) + (y - to.1) * size;
-        let (w, h) = (place.w * size, place.h * size);
-        Rect::new(x - w / 2.0, y - h / 2.0, w, h)
     }
 
     /// Buttons that are down no longer count, for example because another window took over.

@@ -46,6 +46,7 @@ pub mod passage;
 pub mod power;
 pub mod prefs;
 pub mod profile;
+pub(crate) mod regrid;
 pub mod room;
 mod rooms;
 pub mod scene;

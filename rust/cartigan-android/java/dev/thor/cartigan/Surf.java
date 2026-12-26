@@ -2,31 +2,38 @@ package dev.thor.cartigan;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.net.http.SslError;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -34,14 +41,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * A website over the upper screen. Its pointer and its text come from the lower screen or from the
- * controller. A page gets nothing of Cartigan: no files, no place, no camera, and no way to call it.
+ * A website over the upper screen, or on both, see {@link Twin}. Its pointer and its text come from the lower
+ * screen or from the controller. A page gets nothing of Cartigan: no files, no place, no camera, and no way to call it.
  * Everything here runs on the main thread.
  */
 final class Surf {
@@ -70,6 +78,7 @@ final class Surf {
             const kinds = ['text', 'search', 'url', 'email', 'tel', 'number', 'password'];
             const writes = (e) => !!e && e.tagName === 'INPUT' && kinds.includes(e.type) && !e.readOnly && !e.disabled;
             const name = (e) => [e.tagName, e.id, e.name, e.type, e.offsetLeft, e.offsetWidth].join();
+            const picks = (e) => e.tagName === 'SELECT' && !e.multiple && !e.disabled ? [...e.options].map((o) => o.label || o.text) : null;
             const long = (e) => !!e && (e.isContentEditable || e.tagName === 'TEXTAREA' && !e.readOnly && !e.disabled);
             """;
     /** Takes the place of the click, as parts of what is in sight. */
@@ -77,14 +86,39 @@ final class Surf {
               const { field, frame, left, top } = deep();
               const at = field || frame;
               if (!at) return null;
+              // In a frame that Cartigan doesn't know, Android shows the list itself.
+              const list = at.ownerDocument.cartigan ? picks(at) : null;
               const r = at.getBoundingClientRect();
               const who = name(at);
               const seen = window.visualViewport;
               const x = seen.offsetLeft + across * seen.width - left, y = seen.offsetTop + down * seen.height - top;
               const over = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
               if (frame) return ['frame', '', who, over];
+              if (list) return ['select', JSON.stringify([at.selectedIndex, ...list]), who, over];
               if (writes(at)) return at.value.length > 900 ? ['area', '', who, over] : [at.type, at.value, who, over];
               return long(at) ? ['area', '', who, over] : null;
+            })""";
+    /** The list of a field would open on the hidden screen, where nobody could press it. Cartigan shows it instead. */
+    private static final String KEEP = """
+            if (!document.cartigan) {
+              document.cartigan = true;
+              document.addEventListener('mousedown', (event) => {
+                const at = event.composedPath()[0], list = at && at.closest ? at.closest('select') : null;
+                if (!list || list.multiple || list.disabled) return;
+                event.preventDefault();
+                list.focus();
+              }, true);
+            }
+            """;
+    /** Takes the place in the list and the field. */
+    private static final String PICK = "((place, who) => {" + FIELD + """
+              const { field } = deep();
+              if (!field || name(field) !== who || !picks(field)) return;
+              const one = field.options[place];
+              if (!one || one.disabled || one.parentNode.disabled) return;
+              field.selectedIndex = place;
+              field.dispatchEvent(new Event('input', { bubbles: true }));
+              field.dispatchEvent(new Event('change', { bubbles: true }));
             })""";
     /**
      * Takes the text, whether it replaces what is there, and the field that it is for. Answers
@@ -113,11 +147,20 @@ final class Surf {
     private final Runnable settled;
     private FrameLayout room;
     private Page page;
-    private Pointer pointer;
+    private Arrow arrow;
+    /** What puts the page on both screens, if it is there. */
+    private Twin twin;
+    /** Where the close-up goes on the lower screen, or nothing for a page only above. */
+    private RectF lens;
+    private float round;
+    private ScreenView over, below;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    /** Something that the page asks. */
+    private AlertDialog question;
     /** A video that has the whole screen. */
     private View film;
     private WebChromeClient.CustomViewCallback filmGone;
-    private boolean loaded, steers, stopped, moving, wide;
+    private boolean loaded, loading, seen, steers, stopped, moving, wide;
     private float leftX, leftY, right, x, y;
     private long moved;
     /** The field that the player saw last, and whether new text takes the place of the old one. */
@@ -126,20 +169,28 @@ final class Surf {
     private int pages, asked;
     /** The address that was last made a safe one. Some websites send that back to where it came from. */
     private String secured = "";
+    /** The address that Cartigan asked for last. */
+    private String entered = "";
     private boolean replaces, inFrame;
+    /** What Cartigan said last about the page, also while there is none yet. */
+    private boolean shows, points;
+    /** Opens the page as soon as new windows have their size. */
+    private Runnable waiting;
 
     Surf(Activity activity, Runnable settled) {
         this.activity = activity;
         this.settled = settled;
     }
 
-    void run(ScreenView over, JSONObject effect) throws JSONException {
+    void run(ScreenView over, ScreenView below, JSONObject effect) throws JSONException {
+        this.over = over;
+        this.below = below;
         String what = effect.getString("what");
         switch (what) {
             case "ready" -> ready();
             case "open" -> {
                 wide = effect.getBoolean("wide");
-                open(over, effect.getString("url"));
+                open(effect.getString("url"), null);
             }
             case "outside" -> outside(effect.getString("url"));
             case "wide" -> {
@@ -149,8 +200,14 @@ final class Surf {
                     page.reload();
                 }
             }
+            case "lens" -> lens(effect);
             case "forget" -> forget();
             case "close" -> close();
+            case "show" -> {
+                shows = effect.getBoolean("shown");
+                points = effect.getBoolean("pointer");
+                if (page != null) show(shows, points);
+            }
             default -> {
                 if (page != null) use(what, effect);
             }
@@ -165,7 +222,6 @@ final class Surf {
             }
             case "ahead" -> page.goForward();
             case "reload" -> page.reload();
-            case "show" -> show(effect.getBoolean("shown"), effect.getBoolean("pointer"));
             case "move" -> move((float) effect.getDouble("x"), (float) effect.getDouble("y"));
             case "scroll" -> scroll((float) effect.getDouble("by"));
             case "click" -> click();
@@ -186,52 +242,176 @@ final class Surf {
         }, "web").start();
     }
 
-    private void open(ScreenView over, String url) {
-        ViewGroup root = over == null ? null : over.getRootView().findViewById(android.R.id.content);
-        if (root == null) {
+    /** The page moves into the close-up, or out of it. Android can't move it while it runs, so it starts again. */
+    private void lens(JSONObject effect) throws JSONException {
+        JSONArray place = effect.optJSONArray("place");
+        RectF wanted = null;
+        if (place != null) {
+            float left = (float) place.getDouble(0), top = (float) place.getDouble(1);
+            wanted = new RectF(left, top, left + (float) place.getDouble(2), top + (float) place.getDouble(3));
+            round = (float) effect.getDouble("round");
+        }
+        boolean same = wanted == null ? lens == null : wanted.equals(lens);
+        lens = wanted;
+        if (same || page == null) return;
+        Bundle kept = new Bundle();
+        String url = page.getUrl() == null || loading ? entered : page.getUrl();
+        page.saveState(kept);
+        close();
+        open(url, kept);
+        if (page != null) show(shows, points);
+    }
+
+    /** Whether the page is where it belongs now. */
+    private boolean isPlaced() {
+        if (page == null) return false;
+        if (twin != null) return lens != null && below != null && twin.isOn(over, below);
+        return lens == null && room.getParent() == Twin.root(over);
+    }
+
+    private void open(String url, Bundle kept) {
+        if (over == null || Twin.root(over) == null) {
             ended("The upper screen isn't there for a website.");
             return;
         }
-        if (page == null || room.getParent() != root) {
+        if (!isPlaced()) {
             close();
+            boolean two = lens != null && below != null && below != over;
+            if (two && (below.getWidth() == 0 || over.getWidth() == 0)) {
+                waiting = () -> {
+                    waiting = null;
+                    open(url, kept);
+                    if (page != null) show(shows, points);
+                };
+                main.postDelayed(waiting, stopped ? 500 : 30);
+                return;
+            }
+            if (two && !openTwin()) {
+                // Cartigan answers with the pad, and then the page opens above.
+                lens = null;
+                Native.webFlat(Native.now());
+                settled.run();
+            }
+            Context own = twin != null ? twin.context() : over.getContext();
             try {
-                page = new Page(over.getContext());
+                page = new Page(own);
             } catch (RuntimeException missing) {
                 // Android replaces its web part now and then, and some devices have none.
                 page = null;
+                if (twin != null) twin.leave(false);
+                twin = null;
                 ended("Android has no web view that works right now. Look for updates of Android System WebView.");
                 return;
             }
-            room = new FrameLayout(over.getContext());
+            room = twin != null ? twin.room : new FrameLayout(own);
             room.setBackgroundColor(Color.WHITE);
-            room.setAlpha(0);
             room.addView(page, new FrameLayout.LayoutParams(-1, -1));
-            pointer = new Pointer(over.getContext());
-            room.addView(pointer, new FrameLayout.LayoutParams(pointer.side, pointer.side, Gravity.TOP | Gravity.LEFT));
-            root.addView(room, new FrameLayout.LayoutParams(-1, -1));
-            x = root.getWidth() / 2f;
-            y = root.getHeight() / 2f;
-            place();
+            int finer = twin != null ? Twin.FINER : 1;
+            if (twin == null) {
+                room.setAlpha(0);
+                arrow = new Arrow(own);
+                room.addView(arrow, new FrameLayout.LayoutParams(arrow.side, arrow.side, Gravity.TOP | Gravity.LEFT));
+                Twin.root(over).addView(room, new FrameLayout.LayoutParams(-1, -1));
+            }
+            x = over.getWidth() * finer / 2f;
+            y = over.getHeight() * finer / 2f;
+            place(true);
             page.requestFocus();
+            // The hidden window never has the buttons, but the page may think so, or it shows no cursor.
+            if (twin != null) page.dispatchWindowFocusChanged(true);
         }
+        entered = url;
+        loading = true;
         endFilm();
         page.dress(wide);
         secured = "";
-        page.loadUrl(url);
+        WebBackForwardList past = kept == null ? null : page.restoreState(kept);
+        // Another address may have been on its way.
+        if (past == null || past.getCurrentItem() == null || !url.equals(past.getCurrentItem().getUrl())) page.loadUrl(url);
+    }
+
+    private boolean openTwin() {
+        try {
+            twin = new Twin(activity, over, below, lens, round, new Twin.Finger() {
+                private float downX, downY;
+                /** The finger on the upper screen didn't move, so it can still be a tap. */
+                private boolean still;
+
+                @Override public void down() {
+                    Native.webTouch(false, Native.now());
+                    settled.run();
+                }
+
+                @Override public void tap(float toX, float toY) {
+                    if (!steers()) return;
+                    x = toX;
+                    y = toY;
+                    place(false);
+                    Native.webTouch(true, Native.now());
+                    settled.run();
+                    click();
+                }
+
+                @Override public void above(MotionEvent event) {
+                    if (page == null) return;
+                    (film != null ? film : page).dispatchTouchEvent(event);
+                    int what = event.getActionMasked();
+                    if (what == MotionEvent.ACTION_DOWN) {
+                        downX = event.getX();
+                        downY = event.getY();
+                        still = true;
+                        down();
+                    }
+                    int slop = ViewConfiguration.get(page.getContext()).getScaledTouchSlop();
+                    if (event.getPointerCount() > 1 || Math.hypot(event.getX() - downX, event.getY() - downY) > slop) still = false;
+                    boolean tapped = still && what == MotionEvent.ACTION_UP && event.getEventTime() - event.getDownTime() < 300;
+                    if (!tapped || film != null || !steers()) return;
+                    x = event.getX();
+                    y = event.getY();
+                    place(true);
+                    Page own = page;
+                    own.postDelayed(() -> { if (page == own) ask(); }, 230);
+                }
+
+                @Override public void push(float atX, float atY, float down) {
+                    if (steers()) wheel(atX, atY, down);
+                }
+            });
+        } catch (RuntimeException refused) {
+            twin = null;
+            return false;
+        }
+        check();
+        return true;
+    }
+
+    /** Nothing may arrive from the hidden screen. Then there is the pad instead. */
+    private void check() {
+        Twin own = twin;
+        main.postDelayed(() -> {
+            if (own == null || twin != own || own.works() || stopped) return;
+            Native.webFlat(Native.now());
+            settled.run();
+        }, 4000);
     }
 
     private void show(boolean shown, boolean points) {
+        seen = shown;
         steers = shown && points;
         if (!steers) leftX = leftY = right = 0;
-        pointer.animate().alpha(steers ? 1 : 0).setDuration(140);
         keepAway(shown);
+        if (shown && !stopped) page.onResume();
+        if (!shown) page.onPause();
+        if (twin != null) {
+            twin.show(shown, steers);
+            return;
+        }
+        arrow.animate().alpha(steers ? 1 : 0).setDuration(140);
         room.animate().cancel();
         if (shown) {
             room.setVisibility(View.VISIBLE);
-            if (!stopped) page.onResume();
             room.animate().alpha(1).setDuration(220).withEndAction(null);
         } else {
-            page.onPause();
             FrameLayout own = room;
             room.animate().alpha(0).setDuration(160).withEndAction(() -> own.setVisibility(View.INVISIBLE));
         }
@@ -245,16 +425,29 @@ final class Surf {
 
     void close() {
         steers = false;
+        if (waiting != null) main.removeCallbacks(waiting);
+        waiting = null;
         if (page == null) return;
         endFilm();
+        if (question != null) question.cancel();
+        question = null;
         keepAway(false);
-        room.animate().cancel();
         FrameLayout gone = room;
         Page old = page;
+        Twin both = twin;
         room = null;
         page = null;
+        twin = null;
+        arrow = null;
         last = "";
         old.onPause();
+        if (both != null) {
+            both.leave(!stopped);
+            if (stopped) old.destroy();
+            else main.postDelayed(old::destroy, 200);
+            return;
+        }
+        gone.animate().cancel();
         // A last look at it while it goes, if its window stays.
         if (stopped || gone.getAlpha() == 0 || !gone.isAttachedToWindow()) remove(gone, old);
         else gone.animate().alpha(0).setDuration(160).withEndAction(() -> remove(gone, old));
@@ -273,9 +466,10 @@ final class Surf {
         if (stopped) {
             leftX = leftY = right = 0;
             page.onPause();
-        } else if (room.getVisibility() == View.VISIBLE) {
+        } else if (seen) {
             page.onResume();
         }
+        if (!stopped) check();
     }
 
     private void forget() {
@@ -351,30 +545,41 @@ final class Surf {
     }
 
     private void move(float dx, float dy) {
+        // A new page has no size yet.
+        if (room.getWidth() == 0) return;
         x = Math.max(0, Math.min(room.getWidth() - 1, x + dx * room.getHeight()));
         y = Math.max(0, Math.min(room.getHeight() - 1, y + dy * room.getHeight()));
-        place();
-        send(MotionEvent.ACTION_HOVER_MOVE, 0);
+        place(true);
+        send(x, y, MotionEvent.ACTION_HOVER_MOVE, 0);
     }
 
-    private void place() {
-        pointer.setTranslationX(x - pointer.tip);
-        pointer.setTranslationY(y - pointer.tip);
+    /** Puts the pointer where it is. The close-up goes along with a stick, but not with a finger on it. */
+    private void place(boolean follow) {
+        if (twin != null) {
+            twin.point(x, y, follow);
+            return;
+        }
+        arrow.setTranslationX(x - arrow.tip);
+        arrow.setTranslationY(y - arrow.tip);
     }
 
-    private void scroll(float by) {
-        float step = android.view.ViewConfiguration.get(activity).getScaledVerticalScrollFactor();
-        send(MotionEvent.ACTION_SCROLL, -by * room.getHeight() / Math.max(1, step));
+    private void scroll(float by) { wheel(x, y, by * room.getHeight()); }
+
+    /** The page goes down by this many of its pixels, or the part of it that is there. */
+    private void wheel(float atX, float atY, float down) {
+        // The page counts a turn of the wheel in the size of its own screen.
+        float step = ViewConfiguration.get(page.getContext()).getScaledVerticalScrollFactor();
+        send(atX, atY, MotionEvent.ACTION_SCROLL, -down / Math.max(1, step));
     }
 
     /** What a mouse does. */
-    private void send(int action, float wheel) {
+    private void send(float atX, float atY, int action, float wheel) {
         long now = SystemClock.uptimeMillis();
         MotionEvent.PointerProperties[] who = {new MotionEvent.PointerProperties()};
         who[0].toolType = MotionEvent.TOOL_TYPE_MOUSE;
         MotionEvent.PointerCoords[] where = {new MotionEvent.PointerCoords()};
-        where[0].x = x;
-        where[0].y = y;
+        where[0].x = atX;
+        where[0].y = atY;
         where[0].setAxisValue(MotionEvent.AXIS_VSCROLL, wheel);
         MotionEvent event = MotionEvent.obtain(now, now, action, 1, who, where, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
         (film != null ? film : page).dispatchGenericMotionEvent(event);
@@ -385,12 +590,13 @@ final class Surf {
         View target = film != null ? film : page;
         secured = "";
         long now = SystemClock.uptimeMillis();
-        pointer.press();
+        if (twin != null) twin.press();
+        else arrow.press();
         touch(target, now, now, MotionEvent.ACTION_DOWN);
         target.postDelayed(() -> {
             touch(target, now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP);
             if (target != page) return;
-            page.postDelayed(this::ask, 180);
+            main.postDelayed(this::ask, 180);
         }, 50);
     }
 
@@ -420,6 +626,10 @@ final class Surf {
                 last = who;
                 asked = pages;
                 if (again) return;
+                if (kind.equals("select")) {
+                    if (field.getBoolean(3)) pick(own, new JSONArray(field.getString(1)), who);
+                    return;
+                }
                 inFrame = kind.equals("frame");
                 if (inFrame) {
                     EditorInfo info = new EditorInfo();
@@ -436,6 +646,29 @@ final class Surf {
                 // A page can change what these functions answer. Then it gets no text.
             }
         });
+    }
+
+    /** Lets the page know that Cartigan shows its lists. */
+    private void settle() {
+        if (page != null) page.evaluateJavascript(KEEP, null);
+    }
+
+    private void pick(Page own, JSONArray list, String who) throws JSONException {
+        String[] names = new String[list.length() - 1];
+        for (int i = 0; i < names.length; i++) names[i] = list.getString(i + 1);
+        if (names.length == 0) return;
+        int page = pages;
+        question(new AlertDialog.Builder(activity).setSingleChoiceItems(names, list.getInt(0), (dialog, place) -> {
+            dialog.dismiss();
+            if (this.page == own && pages == page) own.evaluateJavascript(PICK + "(" + place + "," + JSONObject.quote(who) + ")", null);
+        }));
+    }
+
+    private void question(AlertDialog.Builder asks) {
+        if (question != null) question.cancel();
+        // The sticks belong to it now, so nobody would hear that they went back.
+        leftX = leftY = right = 0;
+        question = asks.show();
     }
 
     private void write(String text, boolean enter) {
@@ -503,8 +736,10 @@ final class Surf {
             setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
             setWebViewClient(new Client());
             setWebChromeClient(new Chrome());
-            setDownloadListener((url, agent, how, type, size) ->
-                    say("Files aren't loaded here. The globe opens this page in your own browser."));
+            setDownloadListener((url, agent, how, type, size) -> {
+                loading = false;
+                say("Files aren't loaded here. The globe opens this page in your own browser.");
+            });
         }
 
         /** The page for a computer needs the name of one. */
@@ -545,11 +780,16 @@ final class Surf {
 
         @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
             last = "";
+            loading = false;
             pages++;
+            settle();
             report();
         }
 
-        @Override public void onPageFinished(WebView view, String url) { report(); }
+        @Override public void onPageFinished(WebView view, String url) {
+            settle();
+            report();
+        }
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean again) { report(); }
 
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -587,12 +827,53 @@ final class Surf {
             film = view;
             filmGone = gone;
             view.setBackgroundColor(Color.BLACK);
-            // Below the pointer, which is the last one.
-            room.addView(view, room.getChildCount() - 1, new FrameLayout.LayoutParams(-1, -1));
+            // Right above the page, so the pointer stays in front.
+            room.addView(view, 1, new FrameLayout.LayoutParams(-1, -1));
             report();
         }
 
         @Override public void onHideCustomView() { endFilm(); }
+
+        @Override public boolean onJsAlert(WebView view, String url, String text, JsResult result) {
+            return asks(view, url, text, null, result, () -> {});
+        }
+
+        @Override public boolean onJsConfirm(WebView view, String url, String text, JsResult result) {
+            return asks(view, url, text, null, result, () -> {});
+        }
+
+        @Override public boolean onJsBeforeUnload(WebView view, String url, String text, JsResult result) {
+            return asks(view, url, "Leave this page? What you typed there may be lost.", null, result, () -> loading = false);
+        }
+
+        @Override public boolean onJsPrompt(WebView view, String url, String text, String usual, JsPromptResult result) {
+            EditText field = new EditText(activity);
+            field.setSingleLine();
+            field.setText(usual);
+            return asks(view, url, text, field, result, () -> {});
+        }
+
+        /** Android would open these on the screen with the page. */
+        private boolean asks(WebView view, String url, String text, EditText field, JsResult result, Runnable stays) {
+            if (view != page || !seen || stopped) {
+                result.cancel();
+                return true;
+            }
+            question(new AlertDialog.Builder(activity).setTitle(Uri.parse(url).getHost()).setMessage(text).setView(field)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                        if (field != null && result instanceof JsPromptResult typed) typed.confirm(field.getText().toString());
+                        else result.confirm();
+                    })
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> {
+                        stays.run();
+                        result.cancel();
+                    })
+                    .setOnCancelListener(dialog -> {
+                        stays.run();
+                        result.cancel();
+                    }));
+            return true;
+        }
 
         /** Without a picture of its own Android shows a gray triangle before every video. */
         @Override public Bitmap getDefaultVideoPoster() {
@@ -600,25 +881,18 @@ final class Surf {
         }
     }
 
-    /** A round white hand-made arrow that shows on every page. */
-    private static final class Pointer extends View {
+    /** The pointer over a page that is only on the upper screen. */
+    private static final class Arrow extends View {
         final int side;
         final float tip;
-        private final Path arrow = new Path();
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Pointer pointer;
 
-        Pointer(Context context) {
+        Arrow(Context context) {
             super(context);
-            float unit = Math.max(1, context.getResources().getDisplayMetrics().heightPixels / 720f);
+            float unit = Pointer.unit(context);
+            pointer = new Pointer(unit);
             side = Math.round(44 * unit);
             tip = 6 * unit;
-            arrow.moveTo(tip, tip);
-            arrow.lineTo(tip + 7 * unit, tip + 26 * unit);
-            arrow.lineTo(tip + 13 * unit, tip + 15 * unit);
-            arrow.lineTo(tip + 25 * unit, tip + 11 * unit);
-            arrow.close();
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeCap(Paint.Cap.ROUND);
             setPivotX(tip);
             setPivotY(tip);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -628,14 +902,6 @@ final class Surf {
             animate().scaleX(0.8f).scaleY(0.8f).setDuration(60).withEndAction(() -> animate().scaleX(1).scaleY(1).setDuration(140));
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            paint.setStyle(Paint.Style.FILL_AND_STROKE);
-            paint.setStrokeWidth(tip * 1.3f);
-            paint.setColor(0xff1b2430);
-            canvas.drawPath(arrow, paint);
-            paint.setStrokeWidth(tip * 0.5f);
-            paint.setColor(Color.WHITE);
-            canvas.drawPath(arrow, paint);
-        }
+        @Override protected void onDraw(Canvas canvas) { pointer.draw(canvas, tip, tip, 1); }
     }
 }

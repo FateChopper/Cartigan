@@ -11,12 +11,15 @@ use crate::prefs::lenient;
 use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
 use crate::skin_data as data;
-use crate::theme::Color;
+use crate::theme::{Color, SHADOW};
 use crate::trophies::Secret;
 
 /// Where a finger moves the pointer, in units of the page, and where it scrolls.
 const PAD: (f32, f32, f32, f32) = (10.0, 56.0, 362.0, 246.0);
 const RAIL: (f32, f32, f32, f32) = (378.0, 56.0, 30.0, 246.0);
+/// Where the close-up of the page is instead of both, and how round it is.
+const LENS: (f32, f32, f32, f32) = (13.0, 57.0, 392.0, 247.0);
+const LENS_ROUND: f32 = 14.0;
 /// Websites that fit on the first page.
 const MOST: usize = 8;
 /// The colors of their buttons.
@@ -87,6 +90,8 @@ impl Seeker {
 pub struct Sites {
     #[serde(deserialize_with = "lenient")]
     pub seeker: Seeker,
+    /// The lower screen shows a part of the page close up, like on a DS.
+    pub lens: bool,
     pub kept: Vec<Site>,
 }
 
@@ -95,6 +100,7 @@ impl Default for Sites {
         let site = |name: &str, url: &str| Site { name: name.into(), url: url.into() };
         Self {
             seeker: Seeker::default(),
+            lens: true,
             kept: vec![
                 site("YouTube", "https://m.youtube.com/"),
                 site("HowLongToBeat", "https://howlongtobeat.com/"),
@@ -118,6 +124,8 @@ pub enum WebKey {
     Sites,
     /// The page for computers instead of the one for phones.
     Wide,
+    /// The close-up instead of the pad.
+    Lens,
     /// Opens the page in the player's own browser.
     Outside,
     Seeker,
@@ -140,6 +148,8 @@ pub enum Web {
     Ahead,
     Reload,
     Wide(bool),
+    /// Where the lower screen shows the page close up, in pixels, and how round it is there.
+    Lens(Option<(Rect, f32)>),
     /// Whether the page is in sight, and whether the sticks belong to it.
     Show {
         shown: bool,
@@ -179,6 +189,8 @@ pub(crate) struct Surf {
     long: bool,
     /// Forget was pressed once, until this time.
     sure: f64,
+    /// Android can't show the page on both screens.
+    flat: bool,
     told: Option<(bool, bool)>,
 }
 
@@ -239,6 +251,7 @@ pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, S
             WebKey::Keep,
             WebKey::Sites,
             WebKey::Wide,
+            WebKey::Lens,
             WebKey::Outside,
         ];
         let step = 398.0 / row.len() as f32;
@@ -265,7 +278,8 @@ pub enum Glass {
 }
 
 pub(crate) fn glass(app: &App, x: f32, y: f32) -> Option<Glass> {
-    if !app.is_on_page() {
+    // The close-up takes its touches itself.
+    if !app.is_on_page() || app.has_lens() {
         return None;
     }
     let (c, left, top) = rooms::origin(app);
@@ -284,6 +298,38 @@ impl App {
     /// A page is open, and the deck has its keys.
     pub(crate) fn is_on_page(&self) -> bool {
         !self.surf.url.is_empty() && !self.surf.choosing
+    }
+
+    pub(crate) fn has_lens(&self) -> bool {
+        self.prefs.sites.lens && !self.surf.flat
+    }
+
+    /// Tells Android which way the next page shows.
+    fn send_lens(&mut self) {
+        let (c, left, top) = rooms::origin(self);
+        let (x, y, w, h) = LENS;
+        let place = Rect::new(left + x * c, top + y * c, w * c, h * c);
+        let lens = self.has_lens().then_some((place, LENS_ROUND * c));
+        self.web(Web::Lens(lens));
+    }
+
+    /// Android found out that it can't show the page on both screens.
+    pub fn web_flat(&mut self, now: f64) {
+        if self.surf.url.is_empty() || self.surf.flat {
+            return;
+        }
+        self.surf.flat = true;
+        self.send_lens();
+        self.say("There is no close-up on this device, so here is the pad.", now);
+        self.animate(now, 0.3);
+    }
+
+    /// A finger on the close-up, and whether it pressed on the page.
+    pub fn web_touch(&mut self, pressed: bool, now: f64) {
+        self.wake(now);
+        if pressed && self.is_on_page() {
+            self.sound(Sound::Key);
+        }
     }
 
     /// The page may have a sound of its own.
@@ -325,6 +371,7 @@ impl App {
         self.surf.title.clear();
         self.surf.progress = 0;
         self.surf.choosing = false;
+        self.send_lens();
         self.web(Web::Open { url: Secret(url), wide: self.surf.wide });
         self.open_surf(now);
     }
@@ -390,7 +437,10 @@ impl App {
     /// The window with the page went away. It comes back with the next one.
     pub fn forget_surf(&mut self) {
         self.surf.told = None;
+        // The other screen may be back, with everything it can do.
+        self.surf.flat = false;
         if !self.surf.url.is_empty() && !self.is_alone() {
+            self.send_lens();
             self.web(Web::Open { url: Secret(self.surf.url.clone()), wide: self.surf.wide });
         }
     }
@@ -404,7 +454,7 @@ impl App {
             return;
         }
         if !self.is_surfing() || self.is_alone() {
-            self.surf = Surf { wide: self.surf.wide, ..Surf::default() };
+            self.surf = Surf { wide: self.surf.wide, flat: self.surf.flat, ..Surf::default() };
             return self.web(Web::Close);
         }
         let shown = !self.absent() && !self.strip_open() && !self.surf.choosing;
@@ -488,6 +538,14 @@ impl App {
                 let kind = if self.surf.wide { "computers" } else { "phones" };
                 self.say(format!("Pages for {kind}"), now);
             }
+            WebKey::Lens if self.surf.flat => self.sound(Sound::Edge),
+            WebKey::Lens => {
+                self.prefs.sites.lens = !self.prefs.sites.lens;
+                self.send_lens();
+                self.save();
+                let on = self.prefs.sites.lens;
+                self.say(if on { "Close-up of the page" } else { "Pad for the pointer" }, now);
+            }
             WebKey::Outside if self.surf.url.starts_with(HTTPS) => {
                 self.web(Web::Outside(Secret(self.surf.url.clone())));
             }
@@ -516,7 +574,7 @@ impl App {
 
     /// The buttons while a page is open. The left stick has the pointer, and the right one scrolls.
     pub(crate) fn web_button(&mut self, button: crate::app::Button, now: f64) -> bool {
-        use crate::app::Button::{A, B, Down, L1, L2, L3, R1, R2, R3, Start, Up, X, Y};
+        use crate::app::Button::{A, B, Down, L1, L2, L3, R1, R2, R3, Select, Start, Up, X, Y};
         if !self.is_on_page() {
             return match button {
                 X => {
@@ -546,6 +604,7 @@ impl App {
             L3 => self.use_web_key(WebKey::Reload, now),
             R3 => self.use_web_key(WebKey::Wide, now),
             Start => self.use_web_key(WebKey::Sites, now),
+            Select => self.use_web_key(WebKey::Lens, now),
             Up => self.web(Web::Scroll(-0.2)),
             Down => self.web(Web::Scroll(0.2)),
             L2 => self.web(Web::Scroll(-0.8)),
@@ -605,7 +664,25 @@ pub(crate) fn draw(
     let surf = &app.surf;
     let place =
         |(l, top, w, h): (f32, f32, f32, f32)| Rect::new(x + l * c, y + top * c, w * c, h * c);
-    if app.is_on_page() {
+    if app.is_on_page() && app.has_lens() {
+        // Android puts the close-up in here. Until it comes, this says what will.
+        let (glass, round) = (place(LENS), LENS_ROUND * c);
+        p.soft(glass.offset(0.0, 1.5 * c), round, 5.0 * c, SHADOW.alpha(0.3));
+        p.fill(glass.inset(-3.0 * c), round + 3.0 * c, t.accent);
+        p.fill(glass, round, t.panel);
+        let (title, below) = app.web_lines();
+        let line = Rect::new(
+            glass.x + 20.0 * c,
+            glass.center().1 - 22.0 * c,
+            glass.w - 40.0 * c,
+            22.0 * c,
+        );
+        p.text_fit(15.0 * c, line, Center, t.ink, &title);
+        let line = line.offset(0.0, 21.0 * c);
+        let below = ending(p, 11.5 * c, &below, line.w);
+        let help = "Drag, pinch and tap the page here";
+        p.quiet_fit(11.5 * c, line, Center, t.muted, if below.is_empty() { help } else { &below });
+    } else if app.is_on_page() {
         let pad = place(PAD);
         p.fill(pad, 16.0 * c, t.panel.mix(t.back, 0.5));
         p.stroke(pad, 16.0 * c, c, t.edge);
@@ -697,9 +774,15 @@ pub(crate) fn draw(
                 let on = match key {
                     WebKey::Keep => app.kept().is_some(),
                     WebKey::Wide => surf.wide,
+                    WebKey::Lens => app.has_lens(),
                     _ => false,
                 };
-                let dead = key == WebKey::Past && !surf.past || key == WebKey::Ahead && !surf.ahead;
+                let dead = match key {
+                    WebKey::Past => !surf.past,
+                    WebKey::Ahead => !surf.ahead,
+                    WebKey::Lens => surf.flat,
+                    _ => false,
+                };
                 let ink = desk.key(p, *rect, *spot, on);
                 let icon = match key {
                     WebKey::Past => &data::LINE_PREV,
@@ -708,6 +791,7 @@ pub(crate) fn draw(
                     WebKey::Keep => &data::LINE_HEART,
                     WebKey::Sites => &data::LINE_HOUSE,
                     WebKey::Wide => &data::LINE_WINDOWS,
+                    WebKey::Lens => &data::LINE_SEARCH,
                     _ => &data::LINE_GLOBE,
                 };
                 desk.icon(p, *rect, icon, 19.0, if dead { ink.alpha(0.35) } else { ink });

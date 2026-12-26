@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Looks and theme colors, build 0.25.0"
+      "last_task": "Transitions and websites on both screens, build 0.26.0"
     },
     {
-      "agent_id": "acd7e6173cbe92548",
+      "agent_id": "a40117b7986d220c3",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.25.0"
+      "last_task": "Review of build 0.26.0"
     }
   ],
-  "sentinel_session_id": "acd7e6173cbe92548",
-  "phase": "Build 0.25.0, looks and theme colors. Next: the open items in rust/CHECKLIST.md",
+  "sentinel_session_id": "a40117b7986d220c3",
+  "phase": "Build 0.26.0, transitions and websites on both screens. Next: the stamp book, and the music player from its own thread",
   "open_blockers": [
-    "0.25.0 needs a try on the Thor: getting it from Settings in 0.24.0, links, text fields and videos in a website, a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
+    "0.26.0 needs a try on the Thor: getting it from Settings, the close-up of a website, links, lists, text fields and videos in a website, a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
@@ -42,14 +42,14 @@
     "tests": "pass",
     "parity": "pass",
     "browser": "pass",
-    "android_emulator": "pass",
+    "android_emulator": "not run for 0.24.0 and later",
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "4 findings, all changed",
+    "sentinel": "9 and then 5 findings, all changed",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-26T09:45:00Z",
+  "last_run": "2026-12-26T16:45:00Z",
   "next_scheduled_run": "2026-12-27T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

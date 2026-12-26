@@ -472,7 +472,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review had seven findings, all changed. The worst: trying a second look after going back lost the look from the start.
 - Checked: all tests, 108 browser scenes and the live page, clippy for all targets, cargo deny, gitleaks. Not tried on Android or a Thor.
 
-## 2026-12-26: new sounds and music (for the build after 0.25.0)
+## 2026-12-26, build 0.26.0: transitions, and websites on both screens like on a DS
+
+- Costis asked for refined transitions to menus and grid sizes at 120 Hz. `regrid.rs`: with another grid size everything glides and grows from its old place to its new one, and lines flow like text, so nothing crosses. `passage.rs`: a menu that is closed halfway turns around with its speed, and quick paging keeps it. The pictures for the first transition are ready before it starts.
+- Costis asked for a better web with the DS feature. This reading of it isn't confirmed yet: the whole page above and a close-up below (`Twin.java`). The page is on a hidden screen twice as fine as the upper one, and both screens show its pictures. A device that can't do it gets the pad after 4 seconds, by itself.
+- A Sentinel review had nine findings, and a second look at the changes five more. All changed. The worst: lists and questions of a website would have opened on the hidden screen, a page that closed in the background stayed in memory, and quick presses of R3 doubled the work each time.
+- Checked: all tests, 112 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. The scripts for lists and fields were run in Chromium, taken from `Surf.java` as they are. Not tried: Android at all, so the close-up has never run, and frame rates on a Thor.
+
+## 2026-12-26: new sounds and music (for the build after 0.26.0)
 
 - Costis asked to improve all sound effects and music. Measured first: hardly anything in the six tracks was above 2 kHz, most of the rest was below 120 Hz, where small speakers play little, and they started over after 61 to 116 seconds without ever changing. The melody often held a note a semitone above a note of the chord.
 - `instruments.rs`: felt piano, electric piano, marimba, kalimba, harp, vibraphone, glass, flute, strings, bass and six drums. All computed, no recordings. The six melodies stay. Each got a second verse and an arrangement of 122 to 189 seconds, and chords give way to the notes that the melody holds. `room.rs` has a larger room.
