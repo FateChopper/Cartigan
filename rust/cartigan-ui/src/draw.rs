@@ -28,7 +28,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
-use crate::{ayn, finds, mixer, notices, tones, typing};
+use crate::{about, ayn, finds, mixer, notices, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -231,6 +231,9 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         p.drop_pictures();
         return manual_page(app, p, page, now);
     }
+    if app.panel == Panel::About && about::upper(app, p, u, now) {
+        return;
+    }
     p.drop_page_art();
     if let Some((index, age)) = app.saver_game(now) {
         p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
@@ -270,6 +273,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         return guide::draw(app, p, &t, u, &card, now);
     }
     // The rings go under the pieces, but the pieces say when they are there.
+    about::prints(app, p, u, now);
     let scene = stage::build(app, p, u, now);
     if scene.ground > 0.01 {
         let (left, top) = stage::corner(p, u);
@@ -924,17 +928,15 @@ fn text_field(app: &App, p: &mut Painter, t: &Theme, u: f32, field: Rect, text: 
 
 fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let (w, _) = p.size;
-    let Some(game) = app.game() else { return };
     let Some(index) = app.shown.get(app.selected).copied() else { return };
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, w - 115.0 * c, app.game_name());
     hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
     let mut y = 82.0 * u;
-    let facts = [app.developer_of(index), app.year_of(index), app.genre_of(index)];
-    let facts: Vec<&str> = facts.into_iter().flatten().collect();
+    let facts = about::facts(app, index);
     let maker = (!facts.is_empty()).then(|| facts.join(", "));
     if let Some(maker) = maker {
         p.quiet_fit(
-            18.0 * u,
+            16.0 * u,
             Rect::new(24.0 * u, y - 12.0 * u, w - 48.0 * u, 24.0 * u),
             Left,
             t.muted,
@@ -945,8 +947,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let tools = app.tools();
     let bottom = layout::tool(app, 0).y;
     let lines = ((bottom - y - 6.0 * u) / (24.0 * u)).max(1.0) as usize;
-    let text =
-        game.description.as_deref().unwrap_or("Drag on either screen to turn the game around.");
+    let text = app.about_of(index).unwrap_or("Drag on either screen to turn the game around.");
     for line in p.fonts.wrap(17.0 * u, text, w - 48.0 * u, lines) {
         p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, &line);
         y += 24.0 * u;
@@ -968,6 +969,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
                 Tool::Cover => &data::LINE_IMAGE,
                 Tool::Runs => &data::LINE_STICK,
                 Tool::Manual => &data::LINE_MEDIA,
+                Tool::About => &data::LINE_ALL,
             }),
             &app.tool_label(*tool),
             index == app.tool_selected,

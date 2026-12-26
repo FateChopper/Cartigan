@@ -123,9 +123,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.grid_key = files.grid_key();
             app.igdb = files.igdb();
             app.set_steam(files.steam());
-            app.set_finds(files.finds(), |file| files.has_art(file));
+            let there = files.all_art();
+            app.set_finds(files.finds(), |file| there.contains(file));
             app.art_root = files.art_root();
-            files.sweep_art(|file| app.uses_art(file));
+            let used = app.used_art();
+            files.sweep_art(|file| used.contains(file));
+            drop(used);
             if let Some(games) = files.games() {
                 app.settled();
                 app.set_games(games, now);

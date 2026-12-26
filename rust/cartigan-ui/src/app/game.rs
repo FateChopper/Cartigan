@@ -138,6 +138,8 @@ impl App {
         if self.game().is_some_and(|game| game.manual.is_some()) {
             tools.push(Tool::Manual);
         }
+        // Last, so the ones that were always there keep their places.
+        tools.push(Tool::About);
         tools
     }
 
@@ -170,6 +172,7 @@ impl App {
                 format!("Disc {} of {}", number(self.disc_of(&game.id)), number(last))
             }),
             Tool::Manual => "Read manual".into(),
+            Tool::About => "Story and pictures".into(),
         }
     }
 
@@ -225,6 +228,7 @@ impl App {
             Tool::Runs => self.open_runs(None, now),
             Tool::Disc => self.next_disc(now),
             Tool::Manual => self.open_manual(),
+            Tool::About => self.open_about(now),
         }
     }
 
@@ -382,13 +386,14 @@ impl App {
 
     pub(crate) fn back_cover(&mut self, index: usize) -> Option<Arc<Image>> {
         let game = &self.games[index];
-        self.art.get(&format!("large:back:{}", game.id), || {
-            let printed = Source::Back {
-                title: self.names[index].clone(),
-                text: game.description.clone().unwrap_or_default(),
-            };
-            match &game.back_cover {
-                Some(uri) => (Source::Uri(uri.clone()), Some(printed), LARGE),
+        let own = game.back_cover.clone();
+        let key = format!("large:back:{}", game.id);
+        let title = self.names[index].clone();
+        let text = self.about_of(index).unwrap_or_default().to_owned();
+        self.art.get(&key, || {
+            let printed = Source::Back { title, text };
+            match own {
+                Some(uri) => (Source::Uri(uri), Some(printed), LARGE),
                 None => (printed, None, (1056, 1408)),
             }
         })

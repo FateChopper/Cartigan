@@ -116,6 +116,8 @@ pub enum Effect {
     /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
     /// that, take them away.
     Widgets(Option<[f32; 4]>),
+    /// Play a video over a part of the upper screen, or stop.
+    Film(Option<crate::about::Film>),
     /// Tell [`App::set_widget_offers`] what the apps have.
     WidgetOffers,
     /// Add the one with this key, or remove one by its place, then call [`App::set_widgets`].
@@ -162,6 +164,9 @@ pub enum Effect {
         key: Option<Secret>,
         reading: Reading,
         file: Option<String>,
+        /// Megabytes that all files of this kind may take. One that doesn't fit is answered with
+        /// 409. 0 for a cover, which always comes in.
+        room: u16,
     },
     /// Write down [`App::finds`].
     SaveFinds,
@@ -401,6 +406,8 @@ pub enum Panel {
     Finds,
     /// Covers to choose from for one game.
     Picker,
+    /// Everything about one game: its description, facts and pictures.
+    About,
     /// The tour of both screens.
     Guide,
     /// The track that plays in the chosen folder.
@@ -467,6 +474,7 @@ pub enum Row {
     Theme,
     Wallpaper,
     Waves,
+    Prints,
     ShowRate,
     Columns,
     /// How the first page looks.
@@ -584,6 +592,8 @@ pub enum Tool {
     Manual,
     /// Which disc of the game goes in.
     Disc,
+    /// Its description, pictures and video.
+    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

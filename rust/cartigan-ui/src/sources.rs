@@ -71,7 +71,9 @@ impl Site {
                 let from = page * scrape::PAGE;
                 (page < PAGES && (page == 0 || full)).then(|| {
                     format!(
-                        "{IGDB}?fields name,cover.image_id,alternative_names.name; \
+                        "{IGDB}?fields name,cover.image_id,alternative_names.name,summary,total_rating,\
+                         total_rating_count,first_release_date,game_modes.name,\
+                         screenshots.image_id,artworks.image_id; \
                          where platforms = ({numbers}) & cover != null; \
                          sort id asc; limit {}; offset {from};",
                         scrape::PAGE
@@ -124,6 +126,16 @@ pub(crate) fn igdb_search(system: &str, title: &str) -> Option<String> {
 /// A cover at IGDB. 528 by 704 pixels are the most that it cuts to this shape.
 pub(crate) fn igdb_cover(picture: &str) -> String {
     format!("{IGDB_ART}t_cover_big_2x/{picture}.jpg")
+}
+
+/// A picture from a game at IGDB, or art for behind it.
+pub(crate) fn igdb_wide(picture: &str) -> String {
+    format!("{IGDB_ART}t_720p/{picture}.jpg")
+}
+
+/// The first lines of an article, by its name in an address.
+pub(crate) fn article(name: &str) -> String {
+    format!("https://en.wikipedia.org/api/rest_v1/page/summary/{name}")
 }
 
 pub(crate) fn small_cover(id: &str) -> String {

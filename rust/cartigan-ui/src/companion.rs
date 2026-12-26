@@ -303,7 +303,7 @@ impl App {
         if let Some(time) = duration(week.saturating_add(session)).filter(|_| week > 600) {
             card(&data::LINE_CLOCK, "This week".into(), format!("{time} with this game"));
         }
-        if let Some(text) = &game.description {
+        if let Some(text) = self.about_of(index) {
             // A sentence or two at a time, so there is something new to read.
             let mut part = String::new();
             for sentence in text.split_inclusive(". ") {
@@ -317,6 +317,9 @@ impl App {
         let facts = [self.developer_of(index), self.year_of(index), self.genre_of(index)];
         let facts: Vec<&str> = facts.into_iter().flatten().collect();
         card(&data::LINE_MEDIA, "Made by".into(), facts.join(", "));
+        let liked = self.rating_of(index).map(|share| format!("{share}% of its players like it"));
+        let more: Vec<String> = self.players_of(index).into_iter().chain(liked).collect();
+        card(&data::LINE_USER, "Good to know".into(), more.join(". "));
         if let Some(id) = self.company_id() {
             let badges = self.badges_of(id);
             let missing: Vec<_> = badges_missing(badges).collect();

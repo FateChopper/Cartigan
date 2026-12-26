@@ -27,6 +27,7 @@ impl App {
                     Row::Motion,
                     Row::Wear,
                     Row::Arrange,
+                    Row::Prints,
                     Row::Columns,
                 ]
             }
@@ -239,6 +240,7 @@ impl App {
             Row::Theme => ("Theme", self.prefs.theme.label().into()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
+            Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
             Row::Columns => {
                 // Next to the systems there is room for one less.
@@ -308,7 +310,11 @@ impl App {
                 match self.bare() {
                     _ if self.scraper.running => "Searching".into(),
                     0 => match self.dull() {
-                        0 => "Every game has a cover".into(),
+                        0 => match self.plain() {
+                            0 => "Every game has a cover".into(),
+                            1 => "1 game with more to find".into(),
+                            plain => format!("{plain} games with more to find"),
+                        },
                         1 => "1 cover may get sharper".into(),
                         dull => format!("{dull} covers may get sharper"),
                     },

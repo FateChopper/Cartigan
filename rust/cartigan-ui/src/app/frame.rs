@@ -78,6 +78,15 @@ impl App {
         if let Some(time) = self.saver_at() {
             at(time);
         }
+        if let Some(time) = self.prints_wake(now).filter(|_| screen == Screen::Upper) {
+            if time <= now {
+                return Some(now);
+            }
+            at(time);
+        }
+        if let Some(time) = self.search_wake(now).filter(|_| self.view != View::Playing) {
+            at(time);
+        }
         if let Some(time) = self.music_wake(now) {
             at(time);
         }
@@ -98,6 +107,8 @@ impl App {
         }
         let pages = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused);
         match screen {
+            // Its page is a still picture, and a video on it isn't ours to draw.
+            Screen::Upper if self.shows_about() => false,
             Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
             Screen::Lower => {
                 // A manual stays still, and a running game has a pace of its own.
@@ -251,6 +262,7 @@ impl App {
         self.away = false;
         self.forget_tone();
         self.forget_widgets();
+        self.forget_film();
         self.forget_light();
         self.forget_steam_question();
         self.forget_badge_questions();

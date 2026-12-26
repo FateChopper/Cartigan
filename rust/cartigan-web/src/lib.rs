@@ -315,6 +315,11 @@ impl Preview {
                     let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
                     label(&self.app.fonts, &format!("{title} "), system, false, w, h)
                 }
+                (Source::Uri(uri), _)
+                    if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
+                {
+                    library::view(uri, request.max)
+                }
                 (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
                 (Source::Uri(uri), _) if uri.contains("try-") => {
                     let place = uri.len() + uri.bytes().map(usize::from).sum::<usize>() % 7;

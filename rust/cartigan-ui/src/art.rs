@@ -149,7 +149,7 @@ pub struct Request {
 }
 
 const MAX_IMAGES: usize = 140;
-const MAX_LARGE: usize = 8;
+const MAX_LARGE: usize = 12;
 
 /// Decoded pictures shared by both screens. Oldest unused pictures leave first.
 #[derive(Default)]
@@ -231,6 +231,11 @@ impl ArtStore {
     /// Forgets every manual page but this one. A page takes as much memory as 50 small covers.
     pub fn keep_page(&mut self, page: Option<&str>) {
         self.images.retain(|key, _| !key.starts_with("large:page:") || Some(key.as_str()) == page);
+    }
+
+    /// Forgets the printed back of a game, because there is something new to print on it.
+    pub fn forget_back(&mut self, game: &str) {
+        self.images.remove(&format!("large:back:{game}"));
     }
 
     /// Forgets the pictures of one game, because it has a new cover.

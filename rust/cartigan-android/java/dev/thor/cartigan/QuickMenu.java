@@ -36,7 +36,7 @@ final class QuickMenu extends View {
     private static final float SHORT = 236, LINE = 50, HEAD = 46, FOOT = 34;
     /** How much higher it is with the Thor's own settings. */
     private static final float MORE = 52;
-    private static final String[] TURNS = {"speed", "fan", "sticks"}, TITLES = {"Performance", "Fan", "Stick lights"},
+    private static final String[] TURNS = {"speed", "fan", "sticks"}, TITLES = {"Speed", "Fan", "Stick lights"},
             SPEEDS = {"Standard", "Performance", "High"};
     /** The Thor's numbers for its fan. The faster it runs, the fewer of the quiet ones there are. */
     private static final int[] FANS = {0, 1, 4, 5};

@@ -367,7 +367,9 @@ pub fn settings(app: &App) -> Page {
 pub fn tool(app: &App, index: usize) -> Rect {
     let Frame { w, h, u } = frame(app);
     let rows = app.tools().len().div_ceil(2) as f32;
-    let (width, height) = ((w - 40.0 * u) / 2.0, 62.0 * u);
+    // With more of them, the description keeps its room.
+    let height = if rows > 4.0 { 50.0 * u } else { 62.0 * u };
+    let width = (w - 40.0 * u) / 2.0;
     let top = h - 14.0 * u - rows * (height + 8.0 * u);
     Rect::new(
         16.0 * u + (index % 2) as f32 * (width + 8.0 * u),

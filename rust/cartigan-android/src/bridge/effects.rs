@@ -2,6 +2,7 @@
 
 use cartigan_core::systems;
 use cartigan_ui::Effect;
+use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
 use jni::JNIEnv;
 use jni::objects::JClass;
@@ -91,6 +92,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain})
             }
             Effect::Widgets(place) => json!({"do": "widgets", "place": place}),
+            Effect::Film(film) => match film {
+                Some(Film { uri, place, round }) => {
+                    json!({"do": "film", "uri": uri, "place": place, "round": round})
+                }
+                None => json!({"do": "film"}),
+            },
             Effect::WidgetOffers => json!({"do": "widget_offers"}),
             Effect::AddWidget(key) => json!({"do": "add_widget", "key": key}),
             Effect::RemoveWidget(at) => json!({"do": "remove_widget", "at": at}),
@@ -119,9 +126,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Ask { round, part, url } => {
                 json!({"do": "ask", "round": round, "part": part, "url": url.0})
             }
-            Effect::Fetch { id, url, key, reading, file } => json!({
+            Effect::Fetch { id, url, key, reading, file, room } => json!({
                 "do": "fetch", "id": id, "url": url, "key": key.map_or(String::new(), |key| key.0),
-                "reading": reading.number(), "file": file.unwrap_or_default(),
+                "reading": reading.number(), "file": file.unwrap_or_default(), "room": room,
             }),
             Effect::SaveFinds => json!({"do": "finds"}),
             Effect::SaveKeys => json!({"do": "keys"}),
