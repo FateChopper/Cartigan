@@ -1,0 +1,16 @@
+[package]
+name = "cartigan-gl"
+description = "Draws Cartigan screens with OpenGL ES 3 or WebGL 2"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Every OpenGL call is unsafe, so this crate can't forbid unsafe code.
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[dependencies]
+cartigan-ui = { path = "../cartigan-ui" }
+glow = "0.18"

@@ -1,0 +1,591 @@
+//! State shared by both screens, and everything the player can do to it.
+
+mod buttons;
+mod change;
+mod folders;
+mod frame;
+mod game;
+mod library;
+mod navigate;
+mod panels;
+mod playing;
+mod rows;
+mod touch;
+mod types;
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+
+use cartigan_core::game::Game;
+
+use crate::about::About;
+use crate::alone::Alone;
+use crate::art::ArtStore;
+use crate::audio::Sound;
+use crate::avatar::Stance;
+use crate::ayn::Strip;
+use crate::cabinet::Cabinet;
+use crate::companion::Companion;
+use crate::entry::Entry;
+use crate::finds::{Finds, Scraper};
+use crate::geometry::Rect;
+use crate::kinds::Kind;
+use crate::layout::Action;
+use crate::mixer::Mixer;
+use crate::notices::Notices;
+use crate::paper::{Papers, over_picture};
+use crate::passage::{Page as PageKind, Place, Way};
+use crate::power::Power;
+use crate::prefs::{Prefs, Session};
+use crate::rooms::{Draft, Music, Spot};
+use crate::scene::Wallpaper;
+use crate::spin::Spin;
+use crate::stage::Piece;
+use crate::steam::Steam;
+use crate::text::Fonts;
+use crate::theme::{Color, FOLDERS, Theme, theme};
+use crate::tones::Tones;
+use crate::tray::Tray;
+use crate::trophies::{Account, Secret, Trophies};
+use crate::tween::Tween;
+use crate::typing::Typing;
+use crate::widgets::Widgets;
+
+pub(crate) use buttons::GROWS;
+pub(crate) use frame::beat;
+pub(crate) use library::display_name;
+pub(crate) use playing::{EJECT, RITUAL_FULL};
+pub use rows::MAX_ROM_FOLDERS;
+pub use types::*;
+
+/// One of the discs in a case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Disc {
+    /// What its file would be called if it was alone.
+    id: String,
+    uri: String,
+    number: usize,
+}
+
+/// The discs of each game that has more than one, in order.
+type Discs = BTreeMap<String, Vec<Disc>>;
+
+/// A game on its way into the console. It starts once the ritual is over and the platform found
+/// the file and the emulator.
+struct Pending {
+    launch: u32,
+    id: String,
+    player: Option<String>,
+    checked: bool,
+    due: bool,
+    /// When to stop waiting for the check.
+    until: f64,
+}
+
+/// The lists on the lower screen that a finger can move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum List {
+    Folders,
+    Games,
+    Apps,
+    Rows,
+}
+
+struct Drag {
+    x: f32,
+    y: f32,
+    last: (f32, f32),
+    time: f64,
+    velocity: f32,
+    moved: bool,
+    action: Option<Action>,
+}
+
+pub struct App {
+    pub prefs: Prefs,
+    pub status: Status,
+    pub library: LibraryState,
+    pub apps: Vec<AppEntry>,
+    /// Installed packages, to offer emulators that exist.
+    pub installed: std::collections::HashSet<String>,
+    /// Names of the chosen ROMs folders and ES-DE folder.
+    pub folders: [Vec<String>; 2],
+    pub art: ArtStore,
+    pub fonts: Fonts,
+    pub(crate) games: Vec<Game>,
+    pub(crate) names: Vec<String>,
+    pub(crate) keys: Vec<String>,
+    pub(crate) filters: Vec<Filter>,
+    pub(crate) filter: usize,
+    /// What each filter looks like as a folder.
+    pub(crate) closed: Vec<Folder>,
+    /// Indexes into `games` that match the filter.
+    pub(crate) shown: Vec<usize>,
+    pub(crate) selected: usize,
+    pub(crate) view: View,
+    /// A folder is open, or was before the page that is showing now.
+    pub(crate) inside: bool,
+    pub(crate) panel: Panel,
+    pub(crate) panel_row: usize,
+    pub(crate) typing: Typing,
+    pub(crate) mixer: Mixer,
+    pub(crate) tones: Tones,
+    pub(crate) power: Power,
+    pub(crate) discord: crate::discord::Discord,
+    pub(crate) notices: Notices,
+    pub(crate) strip: Strip,
+    /// The page of the tour.
+    pub(crate) guide: usize,
+    /// What the upper screen explains, and since when.
+    pub(crate) explained: (String, f64),
+    /// The name of a new shelf while it is typed.
+    pub(crate) draft: String,
+    pub(crate) naming: Naming,
+    /// What is chosen on a page of [`rooms`].
+    pub(crate) spot: Spot,
+    pub(crate) music: Music,
+    /// All, favorites or the playlist.
+    pub(crate) music_shelf: usize,
+    pub(crate) cover_page: usize,
+    pub(crate) draft_folder: Draft,
+    /// The open page of the avatar maker, and how close the upper screen is to the face.
+    pub(crate) maker: usize,
+    pub(crate) closeup: Tween,
+    pub(crate) look_changed: f64,
+    pub(crate) life: crate::lively::Life,
+    /// How far a finger went sideways since it last chose a game.
+    swipe: f32,
+    /// The time of the last call that had one.
+    pub(crate) clock: f64,
+    /// The RetroAchievements account. Not part of the choices, so no backup has it.
+    pub account: Option<Account>,
+    /// The player's own key for SteamGridDB. Not part of the choices either.
+    pub grid_key: Option<Secret>,
+    /// The book of LaunchBox that the next [`Effect::Fetch`] with [`Reading::Book`] is for. The
+    /// platform takes it and gives it the pieces.
+    pub book: Option<Box<cartigan_core::book::Book>>,
+    /// Their ID and secret for IGDB, kept the same way.
+    pub igdb: Option<Account>,
+    /// The day of the copy from before the last update, if there is one.
+    pub kept: Option<i64>,
+    /// That copy is back, and what it replaced is still there.
+    pub returned: bool,
+    /// What was found online, by game.
+    pub finds: Finds,
+    /// Where the pictures are, as an address that ends in a slash.
+    pub art_root: String,
+    pub(crate) papers: Papers,
+    pub(crate) scraper: Scraper,
+    pub(crate) trophies: Trophies,
+    pub(crate) cabinet: Cabinet,
+    pub(crate) companion: Companion,
+    pub(crate) surf: crate::surf::Surf,
+    pub(crate) update: crate::update::Update,
+    pub(crate) steam: Steam,
+    pub(crate) widgets: Widgets,
+    pub(crate) about: About,
+    /// What [`App::counts`] counted, and when.
+    pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
+    /// What the scan of the folders found. The library has the player's Steam games too.
+    scanned: Vec<Game>,
+    /// Answers to older questions are late.
+    round: u32,
+    /// The game whose manual was asked for.
+    reading: Option<String>,
+    /// How far the open manual page reaches past the screen, in pixels.
+    pub(crate) page_overflow: f32,
+    away: bool,
+    /// The player went to a website for a key, and the keyboard waits for it.
+    errand: bool,
+    /// When the screen saver started.
+    pub(crate) saver: Option<f64>,
+    /// The animation while Cartigan starts.
+    pub(crate) entry: Option<Entry>,
+    /// The bar at the bottom has focus instead of the page above it.
+    pub(crate) dock: Option<usize>,
+    /// Where the frame around the choice comes from, and how far it has got.
+    pub(crate) glide_from: usize,
+    pub(crate) glide: Tween,
+    /// What stands on the upper screen, what stood there before, and since when.
+    pub(crate) piece: Piece,
+    pub(crate) before: Option<Piece>,
+    pub(crate) changed: f64,
+    /// Folders and games follow each other on a belt. This is how far it has come, in pieces.
+    pub(crate) belt: Tween,
+    /// Swaps with every game, so the one that leaves keeps its picture.
+    pub(crate) other_slot: bool,
+    /// Which way the newest piece came from.
+    pub(crate) forward: bool,
+    /// The scroll position of the folders while one of them is open.
+    /// Where the list of the folders is.
+    pub(crate) rail: Tween,
+    pub(crate) mark: Tween,
+    pub(crate) focus: Tween,
+    /// When other games came in.
+    pub(crate) swapped: f64,
+    pub(crate) touched: Option<crate::hub::Touched>,
+    /// The round button that still bounces.
+    pub(crate) bounces: Option<crate::hub::Bounce>,
+    /// What a press sounds like right now, if it isn't only a press.
+    pub(crate) voice: Option<Sound>,
+    /// The press that ejects a game is felt right now.
+    pub(crate) felt_hold: bool,
+    /// The list that the last finger moved.
+    list: Option<List>,
+    pub(crate) settings_tab: usize,
+    pub(crate) app_selected: usize,
+    pub(crate) row_selected: usize,
+    pub(crate) tool_selected: usize,
+    pub(crate) play_selected: usize,
+    pub(crate) setup_selected: usize,
+    pub query: String,
+    pub(crate) key: (usize, usize),
+    pub(crate) scroll: Tween,
+    pub(crate) page_scroll: Tween,
+    /// The apps have a place of their own, because settings and menus open over them.
+    pub(crate) app_scroll: Tween,
+    /// The bubble that had the buttons when a finger came down.
+    left_dock: Option<usize>,
+    /// The kind of apps that shows.
+    pub(crate) app_kind: Option<Kind>,
+    /// The kind of each app.
+    pub(crate) kinds: Vec<Kind>,
+    pub(crate) lift: Tween,
+    /// How far a sheet still has to come in, from 1 to 0.
+    sheet: Tween,
+    pub(crate) spin: Spin,
+    pub(crate) last_input: f64,
+    pub(crate) toast: Option<(String, f64)>,
+    /// When the light last changed, and its color.
+    pub(crate) mood: (f64, Color),
+    /// What Peanuts Native prepared for a Switch game, by the game's id.
+    prepared: BTreeMap<String, String>,
+    /// What the open list of emulators is about: a system, or one game of it.
+    pub(crate) runs: (String, Option<String>),
+    pub(crate) cards: crate::cards::Cards,
+    sizes: [(f32, f32); 2],
+    /// Both halves share one screen.
+    pub(crate) alone: Option<Alone>,
+    /// Because a TV shows them, and the lower screen rests.
+    pub(crate) docked: bool,
+    /// The game on the lower screen took the place of the window that has the buttons, not of the other one.
+    pub(crate) covered: bool,
+    /// What each screen showed last, and how it gets from there to the next page.
+    pub(crate) places: [Option<Place>; 2],
+    pub(crate) passages: [Option<(f64, Way)>; 2],
+    /// What was pressed last, and what each open page came from.
+    pub(crate) source: Rect,
+    pub(crate) origins: Vec<(PageKind, Rect)>,
+    /// The place of the last card, and what it came from.
+    pub(crate) last_card: (Rect, Rect),
+    /// Where the mark on the groups of settings is.
+    pub(crate) group_mark: Tween,
+    /// When a folder was opened last.
+    opened: f64,
+    pub(crate) plug: Option<crate::charge::Plug>,
+    /// When the size of what is on the page changed, and how large it still looked then.
+    pub(crate) resized: (f64, f32, (f32, f32)),
+    /// The page that the chosen row is on, and where the frame around it is.
+    pub(crate) pointer: (Option<Place>, Tween),
+    pub(crate) shade: [Tween; 3],
+    pub(crate) ring: (Tween, Tween),
+    /// The pose that the character comes from, and how far it is.
+    pub(crate) stance: (Stance, Tween),
+    /// The activity log: the chosen line, the first one that shows, weeks back, and since when it
+    /// shows that.
+    pub(crate) log_line: usize,
+    pub(crate) log_top: usize,
+    pub(crate) log_week: i64,
+    pub(crate) log_since: f64,
+    /// How much of each day was the game before this one, and since when it is another.
+    pub(crate) log_from: [f32; 7],
+    pub(crate) log_moved: f64,
+    /// When A went down last.
+    pub(crate) pressed: f64,
+    /// Frames per second and missed refreshes of each screen.
+    pub rates: [(u32, u32); 2],
+    /// How often each screen can show a new picture in a second.
+    pub hertz: [f64; 2],
+    pub(crate) tray: Tray,
+    /// Every disc of the games that have more than one file.
+    discs: Discs,
+    /// Entries that went into another one at the last scan, from Peanuts Native and other discs.
+    joined: [Vec<(String, String)>; 3],
+    /// When A went down on a paused game.
+    pub(crate) hold: Option<f64>,
+    /// When a paused game started to come out.
+    pub(crate) eject: Option<f64>,
+    ritual_sound: usize,
+    ritual_quick: bool,
+    pending: Option<Pending>,
+    /// Number of the latest attempt to start or resume a game. Answers about older ones are late.
+    launch: u32,
+    /// That attempt resumes the game in the console.
+    resuming: bool,
+    /// The platform handed that attempt to the emulator.
+    pub(crate) begun: bool,
+    /// The game that the latest one replaced. It goes back in if the new one doesn't start.
+    replaced: Option<Session>,
+    /// The game that a second press puts in the console, and until when.
+    swap: Option<(String, f64)>,
+    pub(crate) apps_ready: bool,
+    /// Changes with every restart of the device, because the clock starts over.
+    boot: i64,
+    pub(crate) asleep: bool,
+    drag: Option<Drag>,
+    pub(crate) effects: Vec<Effect>,
+    pub(crate) active_until: [f64; 2],
+    pub(crate) revision: u64,
+}
+
+impl App {
+    pub fn new(prefs: Prefs, fonts: Fonts) -> Self {
+        let mut music = Music::default();
+        music.on = prefs.music_on;
+        Self {
+            prefs,
+            status: Status::default(),
+            library: LibraryState::Missing,
+            apps: Vec::new(),
+            installed: Default::default(),
+            folders: Default::default(),
+            art: ArtStore::default(),
+            fonts,
+            games: Vec::new(),
+            names: Vec::new(),
+            keys: Vec::new(),
+            filters: vec![Filter::All],
+            filter: 0,
+            closed: vec![Folder::default()],
+            shown: Vec::new(),
+            selected: 0,
+            view: View::Tab(Tab::Home),
+            inside: false,
+            panel: Panel::Closed,
+            panel_row: 0,
+            typing: Typing::default(),
+            mixer: Mixer::default(),
+            tones: Tones::default(),
+            power: Power::default(),
+            discord: crate::discord::Discord::default(),
+            notices: Notices::default(),
+            strip: Strip::default(),
+            draft: String::new(),
+            naming: Naming::Shelf,
+            spot: Spot::Back,
+            music,
+            music_shelf: 0,
+            cover_page: 0,
+            draft_folder: Draft::default(),
+            maker: 0,
+            closeup: Tween::still(0.0),
+            look_changed: f64::NEG_INFINITY,
+            life: crate::lively::Life::default(),
+            swipe: 0.0,
+            clock: 0.0,
+            account: None,
+            kept: None,
+            returned: false,
+            grid_key: None,
+            book: None,
+            igdb: None,
+            finds: Finds::new(),
+            art_root: String::new(),
+            papers: Papers::default(),
+            scraper: Scraper::default(),
+            trophies: Trophies::default(),
+            cabinet: Cabinet::default(),
+            companion: Companion::default(),
+            surf: Default::default(),
+            update: Default::default(),
+            steam: Steam::default(),
+            widgets: Widgets::default(),
+            about: About::default(),
+            counted: Cell::new(None),
+            scanned: Vec::new(),
+            round: 0,
+            reading: None,
+            page_overflow: 0.0,
+            away: false,
+            errand: false,
+            saver: None,
+            entry: None,
+            dock: None,
+            glide_from: 0,
+            glide: Tween::still(1.0),
+            piece: Piece::Nothing,
+            before: None,
+            changed: f64::MIN,
+            belt: Tween::still(0.0),
+            other_slot: false,
+            forward: true,
+            rail: Tween::still(0.0),
+            mark: Tween::still(0.0),
+            focus: Tween::still(0.0),
+            swapped: f64::MIN,
+            touched: None,
+            bounces: None,
+            voice: None,
+            felt_hold: false,
+            list: None,
+            settings_tab: 0,
+            app_selected: 0,
+            row_selected: 0,
+            tool_selected: 0,
+            play_selected: 0,
+            setup_selected: 0,
+            query: String::new(),
+            key: (1, 0),
+            scroll: Tween::still(0.0),
+            page_scroll: Tween::still(0.0),
+            app_scroll: Tween::still(0.0),
+            left_dock: None,
+            app_kind: None,
+            kinds: Vec::new(),
+            lift: Tween::still(1.0),
+            sheet: Tween::still(0.0),
+            spin: Spin::new(0.0, [0.0; 3]),
+            last_input: 0.0,
+            toast: None,
+            mood: (0.0, Color::WHITE),
+            prepared: BTreeMap::new(),
+            runs: Default::default(),
+            cards: Default::default(),
+            sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
+            alone: None,
+            docked: false,
+            covered: false,
+            places: [None; 2],
+            passages: [None; 2],
+            source: Rect::default(),
+            origins: Vec::new(),
+            last_card: Default::default(),
+            group_mark: Tween::still(0.0),
+            opened: f64::MIN,
+            plug: None,
+            resized: (f64::MIN, 1.0, (0.0, 0.0)),
+            pointer: (None, Tween::still(0.0)),
+            shade: Color::hex(FOLDERS[0].1).0[..3]
+                .try_into()
+                .map_or([Tween::still(0.0); 3], |c: [f32; 3]| c.map(Tween::still)),
+            stance: (Stance::default(), Tween::still(1.0)),
+            ring: (Tween::still(0.0), Tween::still(0.0)),
+            log_line: 0,
+            log_top: 0,
+            log_week: 0,
+            log_since: f64::MIN,
+            log_from: [0.0; 7],
+            log_moved: f64::MIN,
+            guide: 0,
+            explained: (String::new(), f64::MIN),
+            pressed: f64::MIN,
+            rates: [(0, 0); 2],
+            hertz: [60.0; 2],
+            tray: Tray::default(),
+            discs: Discs::new(),
+            joined: Default::default(),
+            hold: None,
+            eject: None,
+            ritual_sound: 0,
+            ritual_quick: false,
+            pending: None,
+            launch: 0,
+            resuming: false,
+            begun: false,
+            replaced: None,
+            swap: None,
+            apps_ready: false,
+            boot: 0,
+            asleep: false,
+            drag: None,
+            effects: Vec::new(),
+            active_until: [0.0; 2],
+            revision: 0,
+        }
+    }
+
+    pub fn theme(&self) -> Theme {
+        let mut theme = theme(self.prefs.theme);
+        if let Some((_, color)) = self.prefs.accent.checked_sub(1).and_then(|at| FOLDERS.get(at)) {
+            theme = theme.colored(Color::hex(*color));
+        }
+        if self.prefs.wallpaper == Wallpaper::Picture {
+            theme.muted = over_picture(&theme);
+        }
+        theme
+    }
+
+    pub fn view(&self) -> View {
+        self.view
+    }
+
+    /// There is nothing to play yet, so the home page asks for the folders.
+    pub(crate) fn needs_setup(&self) -> bool {
+        self.games.is_empty()
+    }
+
+    /// Where the way back leads: the open folder, or the folders.
+    pub(crate) fn page(&self) -> View {
+        let apps = matches!(self.filters[self.filter], Filter::Media | Filter::Android);
+        View::Tab(match (self.inside, apps) {
+            (false, _) => Tab::Home,
+            (true, false) => Tab::Collection,
+            (true, true) => Tab::Apps,
+        })
+    }
+
+    pub fn panel(&self) -> Panel {
+        self.panel
+    }
+
+    pub fn size(&self, screen: Screen) -> (f32, f32) {
+        self.sizes[screen as usize]
+    }
+
+    pub fn games(&self) -> &[Game] {
+        &self.games
+    }
+
+    pub fn game(&self) -> Option<&Game> {
+        self.shown.get(self.selected).map(|index| &self.games[*index])
+    }
+
+    pub fn game_name(&self) -> &str {
+        self.shown.get(self.selected).map_or("", |index| &self.names[*index])
+    }
+
+    pub fn shown_count(&self) -> usize {
+        self.shown.len()
+    }
+
+    pub fn toast(&self) -> Option<&str> {
+        self.toast.as_ref().map(|(text, _)| text.as_str())
+    }
+
+    pub fn is_favorite(&self, id: &str) -> bool {
+        self.prefs.favorites.contains(id)
+    }
+
+    /// Takes the work that piled up since the last call.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        // Whatever changed the choices, the sound follows.
+        self.sync_tone();
+        self.sync_widgets();
+        self.sync_surf();
+        self.sync_film();
+        self.sync_light();
+        self.sync_discord();
+        self.sync_game_speed();
+        self.sync_hold();
+        std::mem::take(&mut self.effects)
+    }
+
+    /// Changes whenever something other than time changed what the screens show.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn touch_state(&mut self) {
+        self.revision += 1;
+    }
+}

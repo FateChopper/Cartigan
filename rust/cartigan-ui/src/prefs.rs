@@ -1,0 +1,625 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::app::Dock;
+use crate::avatar::{self, Look};
+use crate::diary::Diary;
+use crate::fit::Fit;
+use crate::hub::BUBBLES;
+use crate::music::TRACKS;
+use crate::paper::is_paper;
+use crate::profile::MAX_NICKNAME;
+use crate::scene::Wallpaper;
+use crate::style::Style;
+use crate::theme::{FOLDERS, ThemeName};
+use crate::tones::Tone;
+use crate::typing::Letters;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Ritual {
+    /// The game turns to the player and slides into the slot.
+    #[default]
+    Full,
+    /// Only the insert.
+    Quick,
+    Off,
+}
+
+/// How strong the vibration is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Rumble {
+    Light,
+    #[default]
+    Medium,
+    Strong,
+}
+
+impl Rumble {
+    /// Android asks for steps like these. Closer ones feel alike.
+    pub(crate) fn share(self) -> f32 {
+        match self {
+            Self::Light => 0.5,
+            Self::Medium => 0.7,
+            Self::Strong => 1.0,
+        }
+    }
+}
+
+/// How Cartigan shows while a TV or monitor is connected. Android shows the upper screen there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Tv {
+    /// Everything in one picture as soon as a controller is connected too, because nobody holds the
+    /// lower screen then.
+    #[default]
+    Automatic,
+    /// Everything in one picture.
+    Whole,
+    /// Like without a TV. The lower screen stays in the player's hands.
+    Both,
+}
+
+impl Tv {
+    pub(crate) const ALL: [Self; 3] = [Self::Automatic, Self::Whole, Self::Both];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Automatic => "Automatic",
+            Self::Whole => "All in one picture",
+            Self::Both => "Upper screen only",
+        }
+    }
+}
+
+/// What the selected game does on the upper screen while nothing happens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Motion {
+    /// Swings slowly from side to side, like in R370.
+    Sway,
+    /// Turns all the way around.
+    #[default]
+    Turn,
+    Still,
+}
+
+/// What the first page on the lower screen looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Face {
+    /// The systems on the left and their games on the right.
+    Together,
+    /// Large folders in two rows that go on to the side.
+    #[default]
+    Tiles,
+    /// One large folder, with its games below.
+    Carousel,
+}
+
+impl Face {
+    pub const ALL: [Self; 3] = [Self::Tiles, Self::Together, Self::Carousel];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Together => "All in one",
+            Self::Tiles => "HOME menu",
+            Self::Carousel => "Carousel",
+        }
+    }
+}
+
+/// How an open folder shows its games.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Arrange {
+    #[default]
+    Grid,
+    /// One row to walk along.
+    Shelf,
+    List,
+    /// A list for every system in the folder.
+    Categories,
+    /// One game at a time, as large as it fits.
+    Physical,
+}
+
+impl Arrange {
+    pub const ALL: [Self; 5] =
+        [Self::Grid, Self::Shelf, Self::List, Self::Categories, Self::Physical];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Grid => "Grid",
+            Self::Shelf => "Horizontal shelf",
+            Self::List => "Vertical list",
+            Self::Categories => "XMB categories",
+            Self::Physical => "Physical",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Sort {
+    #[default]
+    Original,
+    Title,
+    TitleBack,
+    /// Played last comes first.
+    Recent,
+    MostPlayed,
+    System,
+}
+
+impl Sort {
+    pub const ALL: [Self; 6] = [
+        Self::Original,
+        Self::Title,
+        Self::TitleBack,
+        Self::Recent,
+        Self::MostPlayed,
+        Self::System,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Original => "Original",
+            Self::Title => "Title A–Z",
+            Self::TitleBack => "Title Z–A",
+            Self::Recent => "Recently played",
+            Self::MostPlayed => "Most played",
+            Self::System => "System",
+        }
+    }
+}
+
+pub const VOLUMES: u8 = 3;
+/// Sizes that the right stick goes through, from one large piece to five by five.
+pub(crate) const SIZES: usize = 5;
+/// Loudness of the music to choose from, in percent.
+/// The present [`Prefs::look_version`].
+const LOOK: u8 = 5;
+
+/// What [`Prefs::stills`] says when pictures may take all the space they need.
+pub const NO_LIMIT: u16 = u16::MAX;
+pub const MUSIC_VOLUMES: [u8; 7] = [0, 15, 35, 50, 65, 80, 100];
+
+/// A game that was started and not taken out yet. Saved, so it survives Android closing Cartigan.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    pub id: String,
+    /// When it started or resumed, on a clock that keeps running until the device restarts.
+    /// `None` while paused.
+    pub since: Option<f64>,
+    /// Seconds played before that.
+    pub played: f64,
+    /// The emulator it runs in, so it goes back to the same one.
+    pub player: Option<String>,
+    /// The disc that is in, by its own id, for a game with more than one.
+    pub disc: Option<String>,
+    /// Which start of the device `since` belongs to.
+    pub boot: i64,
+}
+
+/// The Thor's own performance mode, from before a game brought another one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsualSpeed {
+    pub speed: u8,
+    /// Only if the fan had to change too.
+    pub fan: Option<u8>,
+    /// The mode of the game. If the Thor runs in another one by then, the player chose that.
+    pub game: u8,
+}
+
+/// How far the player got with a game, as they see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Progress {
+    Playing,
+    Finished,
+    Someday,
+}
+
+impl Progress {
+    pub const ALL: [Self; 3] = [Self::Playing, Self::Finished, Self::Someday];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Playing => "Playing",
+            Self::Finished => "Finished",
+            Self::Someday => "Someday",
+        }
+    }
+}
+
+/// The screen that a game opens on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Seat {
+    /// The large one. Cartigan stays on the other.
+    Upper,
+    Lower,
+    /// The large one, and Cartigan leaves the other to the emulator.
+    Both,
+}
+
+impl Seat {
+    pub(crate) const ALL: [Self; 3] = [Self::Upper, Self::Lower, Self::Both];
+
+    /// Where the games of a system open if the player didn't choose.
+    pub fn usual(system: &str) -> Self {
+        if crate::media::needs_both_screens(system) { Self::Both } else { Self::Upper }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Upper => "Upper screen",
+            Self::Lower => "Lower screen",
+            Self::Both => "Both screens",
+        }
+    }
+}
+
+/// Five different ones, or none for the usual ones.
+pub(crate) fn sane_bubbles(own: Vec<Dock>) -> Vec<Dock> {
+    let unlike = own.iter().enumerate().all(|(at, item)| !own[..at].contains(item));
+    if own.len() == BUBBLES.len() && unlike { own } else { Vec::new() }
+}
+
+/// A choice from a newer version counts as the default instead of spoiling the whole file.
+pub(crate) fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
+    from: D,
+) -> Result<T, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// What a game took from the battery while nothing charged it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Drain {
+    pub percent: u32,
+    pub seconds: u32,
+}
+
+/// Everything the player chose or earned. Unknown and missing fields are fine, so an older or
+/// newer file still opens.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Prefs {
+    /// Games that were never opened are wrapped, and those played a lot show it.
+    pub wear: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub theme: ThemeName,
+    #[serde(deserialize_with = "lenient")]
+    pub wallpaper: Wallpaper,
+    #[serde(deserialize_with = "lenient")]
+    pub face: Face,
+    /// Which version of the look the choices were made for.
+    pub look_version: u8,
+    /// The wallpaper moves.
+    pub waves: bool,
+    /// The frame rate shows on both screens.
+    pub show_rate: bool,
+    /// Light from the plug when the charger goes in.
+    pub charge_show: bool,
+    /// Friends on Discord see the game that runs.
+    pub discord: bool,
+    pub columns: usize,
+    /// As many games next to each other as below each other, or 0 for `columns` and whatever
+    /// fits below.
+    pub grid: usize,
+    /// The same for the folders on the first page.
+    pub folder_rows: usize,
+    /// A color of [`crate::theme::FOLDERS`] for the keys, counted from 1, or 0 for the theme's own.
+    pub accent: usize,
+    /// The round buttons at the bottom, or none for the usual ones.
+    #[serde(deserialize_with = "lenient")]
+    pub bubbles: Vec<Dock>,
+    #[serde(deserialize_with = "lenient")]
+    pub ritual: Ritual,
+    /// Loudness of the interface, from 0 for off to [`VOLUMES`].
+    pub volume: u8,
+    /// Buttons and games can be felt.
+    pub haptics: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub rumble: Rumble,
+    #[serde(deserialize_with = "lenient")]
+    pub motion: Motion,
+    pub reduced_motion: bool,
+    /// A short animation while Cartigan starts.
+    pub mark: bool,
+    /// Minutes without input before the screen saver starts. 0 turns it off.
+    pub saver_minutes: u8,
+    pub dim_while_playing: bool,
+    /// The dimmed screen shows nothing at all, not even a clock.
+    pub black_when_dim: bool,
+    pub swap_screens: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub tv: Tv,
+    pub favorites: BTreeSet<String>,
+    /// Most recent first.
+    pub recent: Vec<String>,
+    pub play_seconds: BTreeMap<String, u64>,
+    /// What was played on which day.
+    #[serde(deserialize_with = "lenient")]
+    pub diary: Diary,
+    /// How often each game was started.
+    #[serde(deserialize_with = "lenient")]
+    pub starts: BTreeMap<String, u32>,
+    /// Finish index by game.
+    pub finishes: BTreeMap<String, usize>,
+    /// What the player wrote about a game.
+    pub notes: BTreeMap<String, String>,
+    /// The page a manual was left on, by game.
+    pub pages: BTreeMap<String, usize>,
+    /// Groups the player made, with the games in them.
+    pub shelves: BTreeMap<String, BTreeSet<String>>,
+    /// How far the player got, by game.
+    #[serde(deserialize_with = "lenient")]
+    pub progress: BTreeMap<String, Progress>,
+    /// The disc that goes in, by game and by its own id. Without one it is the first.
+    #[serde(deserialize_with = "lenient")]
+    pub discs: BTreeMap<String, String>,
+    /// Folders that the player moved, from front to back.
+    pub folder_order: Vec<String>,
+    /// The pictures behind the upper and the lower screen, by their names in the art folder.
+    #[serde(deserialize_with = "lenient")]
+    pub papers: [Option<String>; 2],
+    /// The look from before the last file with one.
+    #[serde(deserialize_with = "lenient")]
+    pub style_before: Option<Box<Style>>,
+    /// Folder color by folder.
+    pub folder_colors: BTreeMap<String, usize>,
+    /// Folder color by folder, as RGB. It goes before the one above.
+    pub folder_tints: BTreeMap<String, u32>,
+    /// Names that the player gave to folders.
+    pub folder_names: BTreeMap<String, String>,
+    /// The game in front, by folder.
+    pub folder_covers: BTreeMap<String, String>,
+    /// The track that plays in a folder.
+    pub folder_tracks: BTreeMap<String, usize>,
+    #[serde(deserialize_with = "lenient")]
+    pub folder_sorts: BTreeMap<String, Sort>,
+    /// How a folder opens, if not like the others.
+    #[serde(deserialize_with = "lenient")]
+    pub folder_views: BTreeMap<String, Arrange>,
+    #[serde(deserialize_with = "lenient")]
+    pub arrange: Arrange,
+    /// Empty until the player chooses one.
+    pub nickname: String,
+    /// Kept websites, and who searches.
+    #[serde(deserialize_with = "lenient")]
+    pub sites: crate::surf::Sites,
+    /// The player's character.
+    #[serde(deserialize_with = "look")]
+    pub look: Look,
+    /// The pose in the profile picture, and what is behind it.
+    #[serde(deserialize_with = "lenient")]
+    pub stance: usize,
+    #[serde(deserialize_with = "lenient")]
+    pub backdrop: usize,
+    /// The main track, or `None` for the one that goes with the theme.
+    pub track: Option<usize>,
+    /// Music plays while the player browses.
+    pub music_on: bool,
+    /// Clicks instead of chimes.
+    pub clicks: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub letters: Letters,
+    /// The equalizer, for the speakers and for headphones.
+    #[serde(deserialize_with = "lenient")]
+    pub tones: [Tone; 2],
+    /// JamesDSP does the sound instead.
+    pub james_dsp: bool,
+    /// Light of the lower screen in percent, on top of Android's.
+    #[serde(deserialize_with = "lenient")]
+    pub lower_light: u8,
+    /// Both screens have one brightness.
+    #[serde(deserialize_with = "lenient")]
+    pub same_light: bool,
+    /// A correction for the player's headphones, from a file.
+    pub fit: Option<Fit>,
+    /// Apps that stood below a running game, the latest last.
+    pub beside: Vec<String>,
+    /// The games that the player owns on Steam stand among the others.
+    pub steam_library: bool,
+    /// What each game took from the battery.
+    #[serde(deserialize_with = "lenient")]
+    pub drain: BTreeMap<String, Drain>,
+    /// New notifications come up for a moment.
+    pub banners: bool,
+    /// Loudness of the music in percent.
+    pub music_volume: u8,
+    pub music_stars: BTreeSet<usize>,
+    pub music_queue: Vec<usize>,
+    /// Emulator package by system.
+    pub players: BTreeMap<String, String>,
+    /// The same for single games, by their id.
+    pub game_players: BTreeMap<String, String>,
+    /// Where the games of a system open. The others go where Cartigan would put them.
+    #[serde(deserialize_with = "lenient")]
+    pub seats: BTreeMap<String, Seat>,
+    /// The same for single games, by their id.
+    #[serde(deserialize_with = "lenient")]
+    pub game_seats: BTreeMap<String, Seat>,
+    /// The Thor's performance mode for single games, by their id.
+    pub game_speeds: BTreeMap<String, u8>,
+    /// What a running game changed on the Thor. It is written down, so that it also goes back after
+    /// Android closed Cartigan.
+    pub usual_speed: Option<UsualSpeed>,
+    /// The tour of both screens was shown.
+    pub guided: bool,
+    /// Cartigan's keyboard and its AYN button worked once, so it matters if they stop.
+    pub used_keys: bool,
+    pub used_ayn: bool,
+    /// The first scan looked for missing art by itself.
+    pub searched: bool,
+    /// Megabytes for videos that were found, or 0 for none.
+    pub clips: u16,
+    /// The same for pictures other than covers, or [`NO_LIMIT`].
+    pub stills: u16,
+    /// Pictures come out next to the game on the upper screen.
+    pub prints: bool,
+    /// The game in the console.
+    pub session: Option<Session>,
+}
+
+/// Every part that makes sense stays, and the others start over.
+fn look<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Look, D::Error> {
+    let saved = serde_json::Value::deserialize(from)?;
+    let parts = saved
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|part| part.as_u64().map_or(u8::MAX, |v| v.min(255) as u8));
+    Ok(avatar::sane(&parts.collect::<Vec<_>>()))
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            wear: true,
+            theme: ThemeName::default(),
+            wallpaper: Wallpaper::default(),
+            look_version: LOOK,
+            waves: true,
+            show_rate: false,
+            charge_show: true,
+            discord: false,
+            columns: 4,
+            grid: 0,
+            folder_rows: 0,
+            accent: 0,
+            bubbles: Vec::new(),
+            face: Face::default(),
+            ritual: Ritual::default(),
+            volume: 2,
+            haptics: true,
+            rumble: Rumble::default(),
+            motion: Motion::default(),
+            reduced_motion: false,
+            mark: true,
+            saver_minutes: 1,
+            dim_while_playing: true,
+            black_when_dim: false,
+            swap_screens: false,
+            tv: Tv::default(),
+            favorites: BTreeSet::new(),
+            recent: Vec::new(),
+            play_seconds: BTreeMap::new(),
+            diary: BTreeMap::new(),
+            starts: BTreeMap::new(),
+            finishes: BTreeMap::new(),
+            notes: BTreeMap::new(),
+            pages: BTreeMap::new(),
+            shelves: BTreeMap::new(),
+            progress: BTreeMap::new(),
+            discs: BTreeMap::new(),
+            folder_order: Vec::new(),
+            papers: [None, None],
+            style_before: None,
+            folder_colors: BTreeMap::new(),
+            folder_tints: BTreeMap::new(),
+            folder_names: BTreeMap::new(),
+            folder_covers: BTreeMap::new(),
+            folder_tracks: BTreeMap::new(),
+            folder_sorts: BTreeMap::new(),
+            folder_views: BTreeMap::new(),
+            arrange: Arrange::default(),
+            nickname: String::new(),
+            sites: Default::default(),
+            look: avatar::START,
+            stance: 1,
+            backdrop: 0,
+            track: None,
+            music_on: true,
+            clicks: false,
+            letters: Letters::default(),
+            tones: [Tone::default(); 2],
+            james_dsp: false,
+            lower_light: 100,
+            same_light: true,
+            fit: None,
+            beside: Vec::new(),
+            steam_library: true,
+            drain: BTreeMap::new(),
+            banners: true,
+            music_volume: 65,
+            music_stars: BTreeSet::new(),
+            music_queue: Vec::new(),
+            players: BTreeMap::new(),
+            game_players: BTreeMap::new(),
+            seats: BTreeMap::new(),
+            game_seats: BTreeMap::new(),
+            game_speeds: BTreeMap::new(),
+            usual_speed: None,
+            guided: false,
+            used_keys: false,
+            used_ayn: false,
+            searched: false,
+            clips: 500,
+            stills: NO_LIMIT,
+            prints: true,
+            session: None,
+        }
+    }
+}
+
+impl Prefs {
+    /// Reads saved preferences. A damaged file gives `None`, so the caller can keep a copy of it.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut prefs: Self = serde_json::from_str(text).ok()?;
+        // 0.4 and 0.5 put lively bubbles behind everything. The calm waves take over once.
+        let saved: serde_json::Value = serde_json::from_str(text).ok()?;
+        if saved.get("lookVersion").is_none() {
+            prefs.wallpaper = Wallpaper::default();
+            prefs.look_version = 0;
+        }
+        // The HOME menu is the page that stayed. It takes over once, and the others can come back.
+        if prefs.look_version < 3 {
+            prefs.face = Face::default();
+        }
+        // The same for games that turn all the way around.
+        if prefs.look_version < 4 && prefs.motion == Motion::Sway {
+            prefs.motion = Motion::default();
+        }
+        // 0.15.0 came with a limit for pictures that nobody had asked for.
+        if prefs.look_version < 5 && prefs.stills == 1000 {
+            prefs.stills = NO_LIMIT;
+        }
+        prefs.look_version = LOOK;
+        prefs.columns = prefs.columns.clamp(3, 6);
+        prefs.grid = prefs.grid.min(SIZES);
+        prefs.folder_rows = prefs.folder_rows.min(SIZES);
+        prefs.accent = prefs.accent.min(FOLDERS.len());
+        prefs.bubbles = sane_bubbles(std::mem::take(&mut prefs.bubbles));
+        prefs.recent.truncate(30);
+        let before = prefs.style_before.iter_mut().flat_map(|style| &mut style.papers);
+        for paper in prefs.papers.iter_mut().chain(before) {
+            paper.take_if(|file| !is_paper(file));
+        }
+        prefs.tones = prefs.tones.map(Tone::sane);
+        prefs.fit.take_if(|fit| !fit.is_sane());
+        if !(20..=100).contains(&prefs.lower_light) {
+            prefs.lower_light = 100;
+        }
+        prefs.volume = prefs.volume.min(VOLUMES);
+        prefs.music_volume = prefs.music_volume.min(100);
+        prefs.nickname = prefs.nickname.chars().take(MAX_NICKNAME).collect();
+        let known = |track: &usize| *track < TRACKS.len();
+        prefs.track = prefs.track.filter(known);
+        prefs.music_stars.retain(known);
+        prefs.folder_tracks.retain(|_, track| known(track));
+        let mut seen = BTreeSet::new();
+        prefs.music_queue.retain(|track| known(track) && seen.insert(*track));
+        Some(prefs)
+    }
+
+    /// The wallpapers of this look and of the one before it.
+    pub fn wallpaper_files(&self) -> impl Iterator<Item = &String> {
+        let before = self.style_before.iter().flat_map(|style| &style.papers);
+        self.papers.iter().chain(before).flatten()
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+}

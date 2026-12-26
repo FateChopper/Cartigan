@@ -1,0 +1,156 @@
+//! An even clock for the frames of one screen.
+//!
+//! A frame starts whenever the drawing thread gets to it, a little early or late every time. Motion
+//! that follows that time trembles, even if the screen misses nothing. So the frames get times that
+//! are whole refreshes apart, and those times stay close to the real one.
+
+const KEPT: usize = 24;
+/// A longer gap is a pause, not a slow frame.
+const PAUSE: f64 = 0.1;
+
+pub struct Pace {
+    /// Seconds per refresh, as far as known.
+    period: f64,
+    gaps: [f64; KEPT],
+    count: usize,
+    real: f64,
+    shown: f64,
+    /// Frames and missed refreshes since `since`.
+    frames: u32,
+    missed: u32,
+    since: f64,
+    rate: (u32, u32),
+}
+
+impl Pace {
+    /// `hertz` is what the screen claims. An overclocked one is measured.
+    pub fn new(hertz: f64) -> Self {
+        let hertz = if (24.0..=500.0).contains(&hertz) { hertz } else { 60.0 };
+        Self {
+            period: 1.0 / hertz,
+            gaps: [0.0; KEPT],
+            count: 0,
+            real: f64::NEG_INFINITY,
+            shown: f64::NEG_INFINITY,
+            frames: 0,
+            missed: 0,
+            since: 0.0,
+            rate: (0, 0),
+        }
+    }
+
+    /// How often the screen can show a new picture in a second.
+    pub fn hertz(&self) -> f64 {
+        1.0 / self.period
+    }
+
+    /// The time that a frame should show, if its drawing starts at `now`. Never before `now`.
+    /// `waited` says that it was due later than the refresh after the last one, so what was left out
+    /// in between wasn't missed.
+    pub fn frame(&mut self, now: f64, waited: bool) -> f64 {
+        let gap = now - self.real;
+        self.real = now;
+        if !(0.0..PAUSE).contains(&gap) {
+            self.count = 0;
+            (self.frames, self.missed, self.since) = (0, 0, now);
+            self.shown = now;
+            return now;
+        }
+        // One that waited took several refreshes on purpose.
+        let taken = if waited { (gap / self.period).round().max(1.0) } else { 1.0 };
+        self.gaps[self.count % KEPT] = gap / taken;
+        self.count += 1;
+        if self.count >= KEPT && self.count % KEPT == 0 {
+            let mut sorted = self.gaps;
+            sorted.sort_by(f64::total_cmp);
+            // Most frames take one refresh. A screen that only sometimes keeps up still shows its
+            // period in the quick half.
+            let typical = sorted[KEPT / 3];
+            if (1.0 / 500.0..1.0 / 24.0).contains(&typical) {
+                // A little off is noise, and a lot is another rate.
+                let same = (typical / self.period - 1.0).abs() < 0.25;
+                self.period += (typical - self.period) * if same { 0.5 } else { 1.0 };
+            }
+        }
+        // The next refresh is when this frame shows.
+        let ideal = now + self.period;
+        let steps = ((ideal - self.shown) / self.period).round().max(1.0);
+        let even = self.shown + steps * self.period;
+        self.shown = (even + (ideal - even) * 0.06).clamp(now, now + 2.0 * self.period);
+        self.frames += 1;
+        if !waited {
+            self.missed += ((gap / self.period).round() as u32).saturating_sub(1);
+        }
+        if now - self.since >= 1.0 {
+            let rate = f64::from(self.frames) / (now - self.since);
+            self.rate = (rate.round() as u32, self.missed);
+            (self.frames, self.missed, self.since) = (0, 0, now);
+        }
+        self.shown
+    }
+
+    /// Frames in the last full second of motion, and refreshes without a new one.
+    pub fn rate(&self) -> (u32, u32) {
+        self.rate
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Draws at `hertz` with starts that are up to 2 ms off, and returns the times it got.
+    fn run(claimed: f64, hertz: f64, frames: usize) -> (Pace, Vec<f64>) {
+        let mut pace = Pace::new(claimed);
+        let times = (0..frames)
+            .map(|i| {
+                let late = (i * 7919 % 13) as f64 / 13.0 * 0.002;
+                let now = 100.0 + i as f64 / hertz + late;
+                let shown = pace.frame(now, false);
+                assert!(shown >= now && shown <= now + 0.04);
+                shown
+            })
+            .collect();
+        (pace, times)
+    }
+
+    #[test]
+    fn uneven_starts_become_even_frames() {
+        let (pace, times) = run(120.0, 120.0, 600);
+        for pair in times[60..].windows(2) {
+            assert!((pair[1] - pair[0] - 1.0 / 120.0).abs() < 0.0004, "{}", pair[1] - pair[0]);
+        }
+        assert_eq!(pace.rate(), (120, 0));
+    }
+
+    #[test]
+    fn an_overclocked_screen_is_measured() {
+        let (pace, times) = run(60.0, 120.0, 900);
+        assert!((pace.period - 1.0 / 120.0).abs() < 0.0004, "{}", pace.period);
+        for pair in times[600..].windows(2) {
+            assert!((pair[1] - pair[0] - 1.0 / 120.0).abs() < 0.0008);
+        }
+    }
+
+    #[test]
+    fn a_pause_starts_over() {
+        let mut pace = Pace::new(120.0);
+        pace.frame(1.0, false);
+        pace.frame(1.01, false);
+        assert_eq!(pace.frame(9.0, false), 9.0);
+    }
+
+    #[test]
+    fn every_other_refresh_is_no_slower_screen() {
+        let (mut pace, times) = run(120.0, 120.0, 240);
+        let start = 100.0 + 240.0 / 120.0;
+        let mut last = times[239];
+        for i in 0..240 {
+            let shown = pace.frame(start + f64::from(i) / 60.0, true);
+            assert!(i < 60 || (shown - last - 1.0 / 60.0).abs() < 0.0004, "{}", shown - last);
+            last = shown;
+        }
+        assert!((pace.hertz() - 120.0).abs() < 1.0);
+        assert_eq!(pace.rate(), (60, 0));
+    }
+}

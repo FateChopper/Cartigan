@@ -1,0 +1,298 @@
+//! Files that keep the player's choices, and answers from servers.
+
+use cartigan_core::words;
+use cartigan_ui::App;
+use cartigan_ui::app::Screen;
+use cartigan_ui::finds::{Answer, Reading};
+use jni::JNIEnv;
+use jni::objects::{JByteArray, JClass, JObjectArray, JString};
+use jni::sys::{jboolean, jdouble, jint, jstring};
+
+use super::library::strings;
+use super::{CORE, guard, java, lock, text};
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_save(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let json = lock(&core.app).prefs.to_json();
+        core.files.save_prefs(&json).is_ok().into()
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_backup(mut env: JNIEnv, _: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let backup = lock(&core.app).backup();
+        java(&mut env, &backup)
+    })
+}
+
+/// Brings back a backup and keeps what it replaces in a file beside the preferences.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_restore(
+    mut env: JNIEnv,
+    _: JClass,
+    backup: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let backup = text(&mut env, &backup);
+        let Some(core) = CORE.get() else { return };
+        let before = lock(&core.app).prefs.to_json();
+        if App::read_backup(&backup).is_some() && core.files.keep_replaced(&before).is_err() {
+            lock(&core.app).say("Storage is full, so nothing changed.", now);
+            return;
+        }
+        lock(&core.app).restore(&backup, now);
+    })
+}
+
+/// The look as text, without its pictures.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_look(mut env: JNIEnv, _: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let look = lock(&core.app).look_file();
+        java(&mut env, &look)
+    })
+}
+
+/// The unfinished word at the end of a text and what it could be, one in each line. For the
+/// keyboard, which also runs while nothing else of Cartigan does. Nothing of it is kept.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_words(
+    mut env: JNIEnv,
+    _: JClass,
+    before: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let before = text(&mut env, &before);
+        let part = words::fragment(&before);
+        let lines: Vec<String> =
+            std::iter::once(part.to_owned()).chain(words::suggest(part)).collect();
+        java(&mut env, &lines.join("\n"))
+    })
+}
+
+/// Takes on a look. An empty name stands for no picture.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_openLook(
+    mut env: JNIEnv,
+    _: JClass,
+    look: JString,
+    upper: JString,
+    lower: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let look = text(&mut env, &look);
+        let papers = [text(&mut env, &upper), text(&mut env, &lower)];
+        if let Some(core) = CORE.get() {
+            let papers = papers.map(|file| (!file.is_empty()).then_some(file));
+            lock(&core.app).open_look(&look, papers, now);
+        }
+    })
+}
+
+/// A picture that the player picked for the wallpaper of one screen. 0 is the upper one.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_paper(
+    mut env: JNIEnv,
+    _: JClass,
+    screen: jint,
+    file: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let file = text(&mut env, &file);
+        let screen = if screen == 0 { Screen::Upper } else { Screen::Lower };
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_paper(screen, &file, now);
+        }
+    })
+}
+
+/// Brings back the choices from before the last update, or undoes that.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_goBack(
+    _: JNIEnv,
+    _: JClass,
+    undo: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let undo = undo != 0;
+        // Both screens go on while the files are read and written.
+        let Some(prefs) = (if undo { core.files.undo() } else { core.files.kept() }) else {
+            lock(&core.app).say("That copy can't be read, so nothing changed.", now);
+            return;
+        };
+        let before = lock(&core.app).prefs.to_json();
+        let kept =
+            if undo { core.files.keep_replaced(&before) } else { core.files.keep_undo(&before) };
+        if kept.is_err() {
+            lock(&core.app).say("Storage is full, so nothing changed.", now);
+            return;
+        }
+        let after = {
+            let mut app = lock(&core.app);
+            app.go_back(prefs, undo, now);
+            app.prefs.to_json()
+        };
+        // The copy goes only once what it holds is safe.
+        if undo && core.files.save_prefs(&after).is_ok() {
+            core.files.drop_undo();
+        }
+    })
+}
+
+/// The names of the chosen folders, for Settings.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_folders(
+    mut env: JNIEnv,
+    _: JClass,
+    roms: JObjectArray,
+    es_de: JObjectArray,
+) {
+    guard((), || {
+        let names = [&roms, &es_de].map(|rows| strings(&mut env, rows).unwrap_or_default());
+        if let Some(core) = CORE.get() {
+            let mut app = lock(&core.app);
+            app.folders = names;
+            app.touch_state();
+        }
+    })
+}
+
+/// The cards with a chosen folder, each followed by whether it is in or out.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_cards(
+    mut env: JNIEnv,
+    _: JClass,
+    rows: JObjectArray,
+    now: jdouble,
+) {
+    guard((), || {
+        let rows = strings(&mut env, &rows).unwrap_or_default();
+        let cards = rows.chunks_exact(2).map(|row| (row[0].clone(), row[1] == "in")).collect();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_cards(cards, now);
+        }
+    })
+}
+
+/// Keeps the Steam account and library in a file of their own, or removes that file.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveSteam(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let kept = lock(&core.app).steam_kept().cloned();
+        core.files.save_steam(kept.as_ref()).is_ok().into()
+    })
+}
+
+/// Keeps the RetroAchievements account in a file of its own, or removes that file.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveAccount(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let account = lock(&core.app).account.clone();
+        core.files.save_account(account.as_ref()).is_ok().into()
+    })
+}
+
+/// What RetroAchievements said. `status` is 0 without a connection.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_answered(
+    mut env: JNIEnv,
+    _: JClass,
+    round: jint,
+    part: jint,
+    status: jint,
+    body: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let body = text(&mut env, &body);
+        let Some(core) = CORE.get() else { return };
+        let status = u16::try_from(status).unwrap_or(0);
+        lock(&core.app).answered(round as u32, part.max(0) as usize, status, &body, now);
+    })
+}
+
+/// The next piece of the book that a question asked for. Returns whether more is wanted.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_leaf(
+    env: JNIEnv,
+    _: JClass,
+    id: jint,
+    piece: JByteArray,
+    size: jint,
+) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let Ok(piece) = env.convert_byte_array(&piece) else { return 0 };
+        let size = usize::try_from(size).unwrap_or(0).min(piece.len());
+        let mut book = lock(&core.book);
+        let book = book.as_mut().filter(|(own, _)| *own == id as u32);
+        book.is_some_and(|(_, book)| book.read(&piece[..size])).into()
+    })
+}
+
+/// An answer for the search for covers and facts.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_fetched(
+    mut env: JNIEnv,
+    _: JClass,
+    id: jint,
+    reading: jint,
+    status: jint,
+    body: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let body = text(&mut env, &body);
+        let reading = Reading::numbered(usize::try_from(reading).unwrap_or(0));
+        // A long list takes a while, and the screens go on meanwhile.
+        let status = u16::try_from(status).unwrap_or(0);
+        let Some(core) = CORE.get() else { return };
+        // The search has to hear back in any case, or it would wait forever.
+        let answer = guard(Answer::Failed(500), || match reading {
+            Reading::Book => {
+                let book = lock(&core.book).take_if(|(own, _)| *own == id as u32);
+                match book {
+                    Some((_, book)) if status == 200 => Answer::Book(book.close()),
+                    _ => Answer::Failed(if status == 200 { 500 } else { status }),
+                }
+            }
+            _ => reading.read(status, &body),
+        });
+        lock(&core.app).fetched(id as u32, answer, now);
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveFinds(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let finds = lock(&core.app).finds.clone();
+        core.files.save_finds(&finds).is_ok().into()
+    })
+}
+
+/// Keeps the keys for SteamGridDB and IGDB in files of their own, or removes those files.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveKeys(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let (key, igdb) = {
+            let app = lock(&core.app);
+            (app.grid_key.clone(), app.igdb.clone())
+        };
+        let kept = [core.files.save_grid_key(key.as_ref()), core.files.save_igdb(igdb.as_ref())];
+        kept.iter().all(Result::is_ok).into()
+    })
+}

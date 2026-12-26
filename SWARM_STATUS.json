@@ -1,0 +1,55 @@
+{
+  "project_name": "Cartigan in Rust",
+  "os": "Linux (cloud container)",
+  "active_profile": "systems-rust-android",
+  "orchestrator": "Natalie",
+  "core_plugins_verified": [
+    "frontend-design",
+    "superpowers"
+  ],
+  "stack_plugins_enabled": [],
+  "active_agents": [
+    {
+      "agent_id": "natalie",
+      "role": "Orchestrator and builder",
+      "domain": "rust/",
+      "status": "active",
+      "last_task": "Updates from Settings, build 0.24.0"
+    },
+    {
+      "agent_id": "a67ec808c7108ecdd",
+      "role": "Sentinel",
+      "domain": "review",
+      "status": "retired",
+      "last_task": "Review of build 0.24.0"
+    }
+  ],
+  "sentinel_session_id": "a67ec808c7108ecdd",
+  "phase": "Build 0.24.0, updates from Settings. Next: the open items in rust/CHECKLIST.md",
+  "open_blockers": [
+    "0.24.0 needs a try on the Thor: an update from Settings once there is a newer build, links, text fields and videos in a website, a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
+    "Peanuts Native was never tried with the real app",
+    "The AYN button was only tried with a simulated key",
+    "RetroAchievements was never tried with a real account",
+    "SteamGridDB was never tried with a real key",
+    "Steam was never tried with a real account, nor GameNative and GameHub Lite with a real game",
+    "Reddit posts can't be read from here",
+    "semgrep rules are blocked by the network settings"
+  ],
+  "verification_gates": {
+    "format": "pass",
+    "lint": "pass",
+    "tests": "pass",
+    "parity": "pass",
+    "browser": "pass",
+    "android_emulator": "pass",
+    "cargo_deny": "pass",
+    "gitleaks": "pass",
+    "semgrep": "not run",
+    "sentinel": "4 findings, all changed",
+    "thor": "0.7.0 tried by Costis, later ones not run"
+  },
+  "last_run": "2026-12-26T09:45:00Z",
+  "next_scheduled_run": "2026-12-27T07:00:00Z",
+  "last_verified_commit": "set by the commit that adds this file"
+}

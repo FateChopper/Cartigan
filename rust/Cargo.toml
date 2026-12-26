@@ -1,0 +1,21 @@
+[workspace]
+members = ["cartigan-android", "cartigan-core", "cartigan-gl", "cartigan-ui", "cartigan-web"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+too_many_arguments = "allow"
+
+[profile.release]
+# Slower to build, but 0.8 MB smaller.
+lto = "fat"
+codegen-units = 1

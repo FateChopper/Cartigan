@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cartigan preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #26292e; color: #f1efe8; font: 600 15px/1.45 system-ui, sans-serif; }
+  main { min-height: 100%; display: grid; justify-items: center; align-content: center; gap: 14px; padding: 14px; box-sizing: border-box; }
+  canvas { display: block; background: #000; border-radius: 10px; touch-action: none; box-shadow: 0 0 0 10px #15171a, 0 14px 40px #0009; }
+  #upper { width: min(94vw, 88vh, 960px); aspect-ratio: 16/9; margin-bottom: 12px; }
+  #lower { width: min(70vw, 57vh, 620px); aspect-ratio: 1240/1080; }
+  p { margin: 12px 0 0; max-width: 72ch; text-align: center; color: #c9c7bf; }
+  kbd { font: inherit; color: #fff; }
+  button { font: inherit; padding: 10px 16px; border: 0; border-radius: 8px; background: #e3b355; color: #231803; cursor: pointer; }
+  button:focus-visible, canvas:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+</style>
+<main>
+  <canvas id="upper" width="1920" height="1080" tabindex="0" aria-label="Upper screen: the chosen folder or game"></canvas>
+  <canvas id="lower" width="1240" height="1080" tabindex="0" aria-label="Lower screen: your folders"></canvas>
+  <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2, <kbd>L</kbd> and <kbd>R</kbd> press the sticks. <kbd>+</kbd> and <kbd>-</kbd> are the volume buttons, <kbd>H</kbd> is the AYN button, <kbd>C</kbd> plugs the charger in, and <kbd>N</kbd> sends a sample message. You can also use a controller, touch or a mouse. The games are made up.</p>
+  <button id="home">Home button</button>
+</main>
+<script type="module">
+  import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
+  const params = new URLSearchParams(location.search);
+  const upper = document.getElementById('upper');
+  // ?one=2400x1080 is a device with a single screen of that size.
+  const one = /^(\d{3,4})x(\d{3,4})$/.exec(params.get('one') ?? '');
+  const lower = one ? upper : document.getElementById('lower');
+  if (one) {
+    document.getElementById('lower').remove();
+    [upper.width, upper.height] = [Number(one[1]), Number(one[2])];
+    upper.style.cssText = `aspect-ratio: ${one[1]}/${one[2]}; width: min(94vw, ${80 * one[1] / one[2]}vh)`;
+    upper.setAttribute('aria-label', 'Both halves of Cartigan');
+  }
+  const test = params.has('test');
+  // ?scale=2 draws 3840 × 2160 and 2480 × 2160, for a video. It is slow without a graphics chip.
+  const scale = Math.min(Math.max(Number(params.get('scale')) || 1, 0.5), 2);
+  for (const canvas of new Set([upper, lower])) { canvas.width *= scale; canvas.height *= scale; }
+  let clock = 0;
+  const now = () => test ? clock : performance.now() / 1000;
+  await init();
+  let saved = '';
+  try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
+  const app = new Preview(upper, lower, params.get('prefs') || saved);
+  if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
+
+  let audio;
+  const buffers = new Map();
+  function stereo(data) {
+    const buffer = audio.createBuffer(2, data.length / 2, sample_rate());
+    for (const side of [0, 1]) {
+      const channel = buffer.getChannelData(side);
+      for (let i = 0; i < channel.length; i++) channel[i] = data[2 * i + side];
+    }
+    return buffer;
+  }
+  // The music is made a fifth of a second at a time, a little ahead.
+  let next = 0;
+  setInterval(() => {
+    if (!audio || audio.state !== 'running') return;
+    while (next < audio.currentTime + 0.6) {
+      const source = audio.createBufferSource();
+      source.buffer = stereo(app.music(sample_rate() / 5));
+      source.connect(audio.destination);
+      next = Math.max(next, audio.currentTime + 0.05);
+      source.start(next);
+      next += 0.2;
+    }
+  }, 100);
+  function play(index, loudness) {
+    if (!audio) return;
+    if (!buffers.has(index)) {
+      const data = sound_samples(index);
+      buffers.set(index, stereo(data));
+    }
+    const source = audio.createBufferSource(), gain = audio.createGain();
+    source.buffer = buffers.get(index);
+    gain.gain.value = loudness;
+    source.connect(gain).connect(audio.destination);
+    source.start();
+  }
+  const wake = () => { audio ??= new AudioContext(); };
+
+  function status() {
+    const date = new Date();
+    app.status(test ? '3:13 PM' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      test ? 'Thu, Dec 24' : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), 86,
+      test ? 20811 : Math.floor((date - date.getTimezoneOffset() * 60000) / 86400000));
+  }
+  status();
+  if (test) app.at_once();
+  app.play_history();
+  app.samples(now());
+  if (params.has('steam')) app.steam(now());
+  if (params.has('trophies')) app.trophies();
+  if (params.has('guide')) app.welcome(now());
+  if (params.has('boot')) app.boot();
+  if (!test) setInterval(status, 20000);
+
+  const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', Backspace: 'B', Escape: 'B',
+    x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', Tab: null, ' ': 'A', l: 'L3', r: 'R3' };
+  const volume = { '+': 1, '=': 1, '-': -1 };
+  const repeats = new Set(['Up', 'Down', 'Left', 'Right']);
+  addEventListener('keydown', event => {
+    if (event.key === 'n') app.message(now());
+    else if (event.key === 'h') app.ayn(now());
+    else if (event.key === 'c') app.charge(0, now());
+    else if (volume[event.key]) app.rocker(volume[event.key], now());
+  });
+  for (const [type, down] of [['keydown', true], ['keyup', false]]) {
+    addEventListener(type, event => {
+      const name = keys[event.key];
+      if (!name || event.target.id === 'home' || (event.repeat && !repeats.has(name))) return;
+      event.preventDefault(); wake();
+      app.button(name, down, now());
+    });
+  }
+  for (const [canvas, isLower] of one ? [[upper, false]] : [[upper, false], [lower, true]]) {
+    const send = phase => event => {
+      const box = canvas.getBoundingClientRect();
+      if (phase === 0) { wake(); canvas.setPointerCapture(event.pointerId); }
+      if (phase === 1 && !event.buttons) return;
+      app.touch(isLower, phase, (event.clientX - box.x) / box.width * canvas.width, (event.clientY - box.y) / box.height * canvas.height, now());
+    };
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((name, phase) => canvas.addEventListener(name, send(phase)));
+  }
+  document.getElementById('home').onclick = () => { wake(); app.home(now()); };
+
+  const pads = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
+  const held = {};
+  function pad() {
+    for (const p of navigator.getGamepads?.() || []) {
+      p?.buttons.forEach((button, i) => {
+        if (pads[i] && button.pressed !== !!held[i]) { held[i] = button.pressed; app.button(pads[i], button.pressed, now()); }
+      });
+    }
+  }
+  function step() {
+    const drawn = app.frame(now());
+    const sounds = app.sounds();
+    for (let i = 0; i < sounds.length; i += 2) play(sounds[i], sounds[i + 1]);
+    const log = app.log();
+    if (log.includes('SavePrefs')) try { if (!test) localStorage.setItem('cartigan', app.prefs()); } catch {}
+    return { drawn, log };
+  }
+  if (test) {
+    // The test moves the clock itself, so every picture is repeatable.
+    window.cartigan = { app, at: t => { clock = t; return step(); }, now };
+  } else {
+    (function loop() { pad(); step(); requestAnimationFrame(loop); })();
+  }
+</script>
+</html>

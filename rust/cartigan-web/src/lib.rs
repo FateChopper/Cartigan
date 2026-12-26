@@ -1,0 +1,543 @@
+#![cfg(target_arch = "wasm32")]
+//! Browser preview of both screens. The library is made up and nothing is read from disk.
+
+mod library;
+
+use cartigan_gl::Renderer;
+use cartigan_ui::app::{LibraryState, Status, View};
+use cartigan_ui::art::{Image, Source, label, printed};
+use cartigan_ui::audio::{SAMPLE_RATE, numbered};
+use cartigan_ui::charge::Port;
+use cartigan_ui::discord::Reach;
+use cartigan_ui::finds::Reading;
+use cartigan_ui::mixer::Levels;
+use cartigan_ui::music::Player;
+use cartigan_ui::notices::Notice;
+use cartigan_ui::paint::ART_ROWS;
+use cartigan_ui::power::Device;
+use cartigan_ui::prefs::Prefs;
+use cartigan_ui::steam;
+use cartigan_ui::surf::Web;
+use cartigan_ui::text::Fonts;
+use cartigan_ui::thor::Thor;
+use cartigan_ui::trophies::Account;
+use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
+use wasm_bindgen::prelude::*;
+use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes};
+
+struct Side {
+    canvas: HtmlCanvasElement,
+    renderer: Renderer,
+    painter: Painter,
+    drawn: u64,
+    /// The last drawn frame said nothing changes before this time.
+    wake: Option<f64>,
+}
+
+#[wasm_bindgen]
+pub struct Preview {
+    app: App,
+    sides: [Side; 2],
+    /// Both sides draw on the same canvas, like on a device with one screen.
+    alone: bool,
+    log: Vec<String>,
+    player: Player,
+    sounds: Vec<f32>,
+    /// Made-up answers, and when they arrive.
+    later: Vec<(f64, u32, Reading)>,
+    /// Pictures that are made in one frame. More would hold up what moves.
+    batch: usize,
+}
+
+/// Gets the one context of a canvas.
+fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
+    let options = WebGlContextAttributes::new();
+    options.set_alpha(false);
+    options.set_antialias(true);
+    options.set_preserve_drawing_buffer(true);
+    let context = canvas
+        .get_context_with_context_options("webgl2", &options)?
+        .ok_or("This browser has no WebGL 2")?;
+    Ok(context.dyn_into()?)
+}
+
+fn side(canvas: HtmlCanvasElement, fonts: &Fonts, rows: u32) -> Result<Side, JsValue> {
+    let context = context(&canvas)?;
+    // SAFETY: a WebGL context is always current.
+    let renderer = unsafe { Renderer::new(glow::Context::from_webgl2_context(context), rows) }?;
+    let painter = Painter::with_rows(fonts.clone(), rows);
+    Ok(Side { canvas, renderer, painter, drawn: u64::MAX, wake: None })
+}
+
+#[wasm_bindgen]
+impl Preview {
+    /// `prefs` is what [`Preview::prefs`] returned before, or empty.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        upper: HtmlCanvasElement,
+        lower: HtmlCanvasElement,
+        prefs: &str,
+    ) -> Result<Self, JsValue> {
+        let fonts = Fonts::new(None);
+        let alone = upper == lower;
+        let sides = [side(upper, &fonts, ART_ROWS[0])?, side(lower, &fonts, ART_ROWS[1])?];
+        let own = Prefs::parse(prefs).unwrap_or_default();
+        let mut app = App::new(own, fonts);
+        app.art_root = "art/".into();
+        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
+        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })
+    }
+
+    /// Fills the library with made-up games.
+    pub fn load(&mut self, count: usize, now: f64) {
+        self.app.set_apps(
+            library::APPS
+                .iter()
+                .map(|(package, label)| AppEntry {
+                    package: (*package).into(),
+                    label: (*label).into(),
+                    media: matches!(*label, "Music" | "Video"),
+                    category: -1,
+                    built_in: matches!(*label, "Music" | "Settings" | "Phone"),
+                })
+                .collect(),
+            0.0,
+        );
+        self.app.set_games(library::games(count), now);
+        self.app.library = LibraryState::Ready;
+    }
+
+    /// Signs a made-up player in to RetroAchievements.
+    pub fn trophies(&mut self) {
+        self.app.account = Some(Account { user: "a".into(), key: "made-up".into() });
+    }
+
+    /// Signs a made-up player in to Steam.
+    pub fn steam(&mut self, now: f64) {
+        self.app.set_steam(steam::Kept::parse(&library::steam_kept()));
+        self.app.gather(now);
+    }
+
+    /// Makes every picture at once, so that a test sees the finished page.
+    pub fn at_once(&mut self) {
+        self.batch = usize::MAX;
+    }
+
+    /// Starts like the app does on the device, with the animation.
+    pub fn boot(&mut self) {
+        self.app.booted(1);
+    }
+
+    /// The tour, as it comes up by itself after the first scan.
+    pub fn welcome(&mut self, now: f64) {
+        self.app.welcome(now);
+    }
+
+    /// Makes up four weeks of play time, so that the activity log has something to show.
+    pub fn play_history(&mut self) {
+        let today = self.app.status.day;
+        self.app.kept = Some(today - 3);
+        let ids: Vec<String> = self.app.games().iter().map(|game| game.id.clone()).collect();
+        if !self.app.prefs.play_seconds.is_empty() || ids.is_empty() {
+            return;
+        }
+        let prefs = &mut self.app.prefs;
+        for back in (0..28).rev() {
+            // A few games a day, less on some days, and the first ones more often.
+            for turn in 0..back * 5 % 4 {
+                let id = &ids[((back * back + turn * 4) % 11) as usize % ids.len()];
+                let seconds = 900 + (back * 37 + turn * 53) as u64 % 90 * 60;
+                *prefs.play_seconds.entry(id.clone()).or_default() += seconds;
+                *prefs.starts.entry(id.clone()).or_default() += 1;
+                prefs.note_play(id, seconds, today - back, 1300);
+            }
+        }
+        self.app.touch_state();
+    }
+
+    /// Volumes and a few messages, as a device would report them.
+    pub fn samples(&mut self, now: f64) {
+        let levels =
+            Levels { now: [9, 5, 6], min: [0, 0, 1], max: [15, 7, 7], output: "Speakers".into() };
+        self.app.set_levels(levels, now);
+        let device = Device {
+            watts: Some(4.6),
+            celsius: Some(33.0),
+            minutes: Some(312),
+            free: 402_000_000_000,
+            total: 512_000_000_000,
+            timeout: 120,
+            brightness: Some(131),
+            may_change: true,
+            keys: 2,
+            below: 2,
+            home: true,
+            thor: Thor {
+                state: 2,
+                speed: 0,
+                fan: Some(4),
+                sticks: Some(true),
+                glow: Some(20),
+                tint: Some(0x00e0c6),
+            },
+            discord: Reach::Ready,
+        };
+        self.app.set_device(device, now);
+        self.app.set_ayn(true, now);
+        let notice = |at: usize, app: &str, title: &str, text: &str, when: &str| Notice {
+            key: format!("sample-{at}"),
+            package: format!("sample.{}", app.to_lowercase()),
+            app: app.into(),
+            title: title.into(),
+            text: text.into(),
+            when: when.into(),
+            silent: false,
+            once: false,
+        };
+        let all = vec![
+            notice(
+                1,
+                "Messages",
+                "Mira",
+                "Are you still stuck on the lighthouse level?",
+                "3:09 PM",
+            ),
+            notice(2, "Mail", "Your order has shipped", "The parcel arrives on Friday.", "2:41 PM"),
+            notice(3, "Calendar", "Game night", "Tomorrow at 7 PM, at Jonah's", "1:30 PM"),
+        ];
+        self.app.set_notices(true, all, now);
+    }
+
+    /// One more message, for its banner.
+    pub fn message(&mut self, now: f64) {
+        let mut all = self.app.notices().to_vec();
+        all.insert(
+            0,
+            Notice {
+                key: format!("later-{}", all.len()),
+                package: "sample.messages".into(),
+                app: "Messages".into(),
+                title: "Jonah".into(),
+                text: "Bring the second controller tomorrow!".into(),
+                when: "3:13 PM".into(),
+                silent: false,
+                once: false,
+            },
+        );
+        self.app.set_notices(true, all, now);
+    }
+
+    /// The Thor's AYN button.
+    pub fn ayn(&mut self, now: f64) {
+        self.app.ayn(now);
+    }
+
+    /// The volume buttons of the device.
+    pub fn rocker(&mut self, step: i32, now: f64) {
+        // 2 when the button came up again.
+        if step == 2 { self.app.release_volume() } else { self.app.rocker(step, now) }
+    }
+
+    pub fn status(&mut self, clock: String, date: String, battery: u8, day: i32) {
+        let day = i64::from(day);
+        let charging = self.app.status.charging;
+        self.app.status =
+            Status { clock, date, battery: Some(battery), charging, day, minute: 913 };
+        self.app.touch_state();
+    }
+
+    /// The charger goes in at one of the edges, or out again with any other number.
+    pub fn charge(&mut self, port: usize, now: f64) {
+        let port = Port::ALL.get(port).copied();
+        let status = Status { charging: port.is_some(), ..self.app.status.clone() };
+        self.app.set_status(status, port.unwrap_or_default(), now);
+        self.app.touch_state();
+    }
+
+    /// The memory card with every third game goes out or comes back.
+    pub fn card(&mut self, inside: bool, now: f64) {
+        self.app.set_cards(vec![(library::CARD.into(), inside)], now);
+    }
+
+    pub fn button(&mut self, name: &str, down: bool, now: f64) {
+        let button = match name {
+            "Up" => Button::Up,
+            "Down" => Button::Down,
+            "Left" => Button::Left,
+            "Right" => Button::Right,
+            "A" => Button::A,
+            "B" => Button::B,
+            "X" => Button::X,
+            "Y" => Button::Y,
+            "L1" => Button::L1,
+            "R1" => Button::R1,
+            "L2" => Button::L2,
+            "R2" => Button::R2,
+            "Start" => Button::Start,
+            "Select" => Button::Select,
+            "R3" => Button::R3,
+            "L3" => Button::L3,
+            _ => return,
+        };
+        if down {
+            self.app.button(button, now);
+        } else {
+            self.app.button_up(button, now);
+        }
+    }
+
+    /// `phase` is 0 for down, 1 for move, 2 for up and 3 for cancel.
+    pub fn touch(&mut self, lower: bool, phase: u8, x: f32, y: f32, now: f64) {
+        let screen = if lower { Screen::Lower } else { Screen::Upper };
+        let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][usize::from(phase.min(3))];
+        if self.alone {
+            self.app.touch_alone(touch, x, y, now);
+        } else {
+            self.app.touch(screen, touch, x, y, now);
+        }
+    }
+
+    pub fn home(&mut self, now: f64) {
+        self.app.home(now);
+    }
+
+    pub fn game_closed(&mut self, now: f64) {
+        self.app.returned(now);
+    }
+
+    /// Draws what changed. Returns how many screens were drawn.
+    pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+        if self.alone {
+            let canvas = &self.sides[0].canvas;
+            let size = (canvas.width() as f32, canvas.height() as f32);
+            self.app.stand_alone(Some(size));
+        }
+        self.app.tick(now);
+        for effect in self.app.take_effects() {
+            if let Effect::Sound(sound, loudness) = effect {
+                let index = sound.index(self.app.prefs.clicks);
+                self.sounds.extend([index as f32, loudness]);
+            } else {
+                if let Effect::Music { tune, seek, .. } = effect {
+                    self.player.set(tune, seek);
+                }
+                if matches!(effect, Effect::PickRomFolder) {
+                    self.load(140, now);
+                }
+                if let Effect::PickPaper(screen) = effect {
+                    let number = 1 + self.log.len() % 4;
+                    self.app.set_paper(screen, &format!("paper-{number}.webp"), now);
+                }
+                if let Effect::Check { launch, .. } = effect {
+                    self.app.checked(launch, None, now);
+                }
+                if let Effect::Launch { launch, .. } = effect {
+                    self.app.started(launch);
+                }
+                if let Effect::Ask { round, part, url } = &effect {
+                    let (round, part) = (*round, *part);
+                    let answer = match part.checked_sub(steam::FIRST) {
+                        Some(part) => library::steam_answer(part),
+                        None => library::trophy_answer(part, &url.0),
+                    };
+                    self.app.answered(round, part, 200, &answer, now);
+                }
+                if let Effect::Fetch { id, reading, .. } = &effect {
+                    // Nothing goes online here. The answers are made up and take their time.
+                    self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
+                }
+                if let Effect::Update { get } = effect {
+                    match get {
+                        true => self.app.update_loads(42, now),
+                        false => self.app.update_found("9.9.9", 18, now),
+                    }
+                }
+                if let Effect::Web(web) = &effect {
+                    // No website opens here either, only what Android says about one.
+                    match web {
+                        Web::Open { url, .. } => {
+                            self.app.web_state(
+                                &url.0,
+                                "A guide for every game",
+                                100,
+                                (true, false),
+                                now,
+                            );
+                        }
+                        Web::Click => self.app.web_field("search", "", now),
+                        _ => {}
+                    }
+                }
+                if matches!(effect, Effect::OpenManual(_)) {
+                    self.app.manual_opened(12, now);
+                }
+                self.log.push(format!("{effect:?}"));
+            }
+        }
+        let (due, later) = std::mem::take(&mut self.later).into_iter().partition(|l| now >= l.0);
+        self.later = later;
+        let due: Vec<(f64, u32, Reading)> = due;
+        for (_, id, reading) in due {
+            let answer = reading.read(200, &self.made_up(reading));
+            self.app.fetched(id, answer, now);
+        }
+        for _ in 0..self.batch {
+            let Some(request) = self.app.art.next_request() else { break };
+            let source = request.fallback.as_ref().unwrap_or(&request.source);
+            let image = match (&request.source, source) {
+                (Source::Uri(uri), _) if uri.contains("paper-") => library::paper(uri),
+                // A cover that was found looks different from a printed one.
+                (Source::Uri(uri), Source::Label { title, system, .. })
+                    if uri.starts_with("art/") =>
+                {
+                    let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
+                    label(&self.app.fonts, &format!("{title} "), system, false, w, h)
+                }
+                (Source::Uri(uri), _)
+                    if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
+                {
+                    library::view(uri, request.max)
+                }
+                (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
+                (Source::Uri(uri), _) if uri.contains("try-") => {
+                    let place = uri.len() + uri.bytes().map(usize::from).sum::<usize>() % 7;
+                    let title = format!("{}{}", self.app.game_name(), " ".repeat(place));
+                    label(&self.app.fonts, &title, "", false, request.max.0, request.max.1)
+                }
+                _ => self.stand_in(source, request.max),
+            };
+            self.app.art.put(&request, image);
+            self.app.touch_state();
+        }
+        if self.alone {
+            return self.frame_alone(now);
+        }
+        let mut drawn = 0;
+        for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
+            let size = (side.canvas.width() as f32, side.canvas.height() as f32);
+            self.app.resize(screen, size.0, size.1);
+            let due = side.wake.is_some_and(|wake| now >= wake);
+            if side.drawn == self.app.revision() && !due {
+                continue;
+            }
+            side.drawn = self.app.revision();
+            self.app.draw(screen, &mut side.painter, now);
+            side.renderer.draw(&mut side.painter, 0, 0)?;
+            side.wake = self.app.next_frame(screen, now);
+            drawn += 1;
+        }
+        Ok(drawn)
+    }
+
+    /// Draws both halves into the only canvas.
+    fn frame_alone(&mut self, now: f64) -> Result<u32, JsValue> {
+        let due = self.sides[0].wake.is_some_and(|wake| now >= wake);
+        let Some(halves) = self.app.halves(now) else { return Ok(0) };
+        if self.sides[0].drawn == self.app.revision() && !due {
+            return Ok(0);
+        }
+        self.sides[0].drawn = self.app.revision();
+        let (wide, high) = (self.sides[0].canvas.width() as f32, self.sides[0].canvas.height());
+        for ((side, half), screen) in
+            self.sides.iter_mut().zip(halves).zip([Screen::Upper, Screen::Lower])
+        {
+            if half.x >= wide || half.x + half.w <= 0.0 {
+                continue;
+            }
+            self.app.draw(screen, &mut side.painter, now);
+            let below = high as f32 - half.y - half.h;
+            side.renderer.draw(&mut side.painter, half.x as i32, below as i32)?;
+        }
+        self.sides[0].wake = self.app.next_alone(now);
+        Ok(2)
+    }
+
+    fn stand_in(&self, source: &Source, max: (u32, u32)) -> Option<Image> {
+        match source {
+            Source::Page(_, page) => page_image(&self.app.fonts, *page),
+            // There are no real icons here, so each app gets a made-up one.
+            Source::App(name) => {
+                let name = name.rsplit('.').next().unwrap_or(name);
+                label(&self.app.fonts, name, "", false, 192, 192)
+            }
+            source => printed(&self.app.fonts, source, max),
+        }
+    }
+
+    /// What a server could say. Most games are on the list, but not all.
+    fn made_up(&self, reading: Reading) -> String {
+        let games = self.app.games().iter().enumerate().filter(|(index, _)| index % 9 != 4);
+        let titles = games.map(|(_, game)| &game.title);
+        match reading {
+            Reading::Pictures | Reading::Facts => titles
+                .map(|title| {
+                    format!(
+                        "game (\nname \"{title} (USA)\"\ngenre \"Adventure\"\n\
+                         developer \"Tidewater\"\nreleaseyear 2004\n)\n"
+                    )
+                })
+                .collect(),
+            Reading::Ids => {
+                titles.enumerate().map(|(at, title)| format!("A{at:04} = {title}\n")).collect()
+            }
+            _ => "{}".into(),
+        }
+    }
+
+    /// The next pairs of left and right samples of the music.
+    pub fn music(&mut self, pairs: usize) -> Vec<f32> {
+        let mut out = vec![0.0; 2 * pairs];
+        self.player.fill(&mut out);
+        out
+    }
+
+    pub fn prefs(&self) -> String {
+        self.app.prefs.to_json()
+    }
+
+    /// Work a device would have done since the last call, one entry per line.
+    pub fn log(&mut self) -> String {
+        std::mem::take(&mut self.log).join("\n")
+    }
+
+    /// Pairs of sound number and loudness since the last call.
+    pub fn sounds(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.sounds)
+    }
+
+    /// What is on screen, for tests.
+    pub fn state(&self) -> String {
+        let view = match self.app.view() {
+            View::Tab(tab) => tab.label().to_owned(),
+            View::Manual { page, .. } => format!("Manual {page}"),
+            View::Ritual { .. } => "Ritual".to_owned(),
+            view => format!("{view:?}"),
+        };
+        format!("{view}|{}|{}", self.app.shown_count(), self.app.game_name())
+    }
+}
+
+/// Pairs of left and right samples.
+#[wasm_bindgen]
+pub fn sound_samples(index: usize) -> Vec<f32> {
+    numbered(index)
+}
+
+#[wasm_bindgen]
+pub fn sample_rate() -> u32 {
+    SAMPLE_RATE
+}
+
+/// Stands in for a scanned page.
+fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
+    let mut image =
+        label(fonts, &format!("Page {}", page + 1), "Made-up manual", false, 700, 1000)?;
+    for (i, pixel) in image.pixels.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i % 700, i / 700);
+        if y < 640 {
+            let line = y > 70 && y % 34 < 13 && x > 60 && x < 640 - (y / 34 * 97) % 240;
+            pixel[..3].copy_from_slice(&if line { [70, 68, 74] } else { [238, 234, 222] });
+        }
+    }
+    Some(image)
+}

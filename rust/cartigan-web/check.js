@@ -1,0 +1,237 @@
+// Drives the browser preview and checks what reaches the screen. Run build.sh first.
+// Pass a folder to keep the pictures, and then 0/3, 1/3 or 2/3 to check only every third scene.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..', 'target', 'web');
+const pictures = process.argv[2];
+const [part, parts] = (process.argv[3] ?? '0/1').split('/').map(Number);
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+
+/** Presses buttons and moves the clock. A number waits that many seconds. */
+const drive = (page, steps) => page.evaluate(steps => {
+  let t = cartigan.now();
+  let log = '';
+  for (const step of steps) {
+    if (typeof step === 'number') {
+      // Pictures asked for by one frame arrive before the next.
+      for (let i = 1; i <= 3; i++) log += cartigan.at(t + step * i / 3).log + '\n';
+      t += step;
+    } else if (step === 'Home') cartigan.app.home(t);
+    else if (step === 'Closed') cartigan.app.game_closed(t);
+    else if (step === 'Louder') { cartigan.app.rocker(1, t); cartigan.app.rocker(2, t); }
+    else if (step === 'Message') cartigan.app.message(t);
+    else if (step === 'Ayn') cartigan.app.ayn(t);
+    else if (step === 'Card out') { cartigan.app.card(true, t); cartigan.app.card(false, t); }
+    else if (step === 'Card in') cartigan.app.card(true, t);
+    else if (step === 'Plug') cartigan.app.charge(0, t);
+    else { cartigan.app.button(step, true, t); cartigan.app.button(step, false, t); }
+  }
+  return { state: cartigan.app.state(), log };
+}, steps);
+
+/** Average brightness and number of distinct colors of a screen. */
+const look = (page, id) => page.evaluate(id => {
+  const small = document.createElement('canvas');
+  small.width = 96; small.height = 54;
+  const context = small.getContext('2d');
+  context.drawImage(document.getElementById(id), 0, 0, 96, 54);
+  const { data } = context.getImageData(0, 0, 96, 54);
+  let sum = 0;
+  const colors = new Set();
+  for (let i = 0; i < data.length; i += 4) {
+    sum += data[i] + data[i + 1] + data[i + 2];
+    colors.add((data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4);
+  }
+  return { light: sum / (96 * 54 * 3), colors: colors.size };
+}, id);
+
+// A opens the folder of all games.
+const scenes = {
+  home: { steps: [1, 'Down', 1], state: /^Home\|/ },
+  dark: { prefs: { theme: 'Dark' }, steps: [1, 'Down', 'Down', 1], state: /^Home\|/, dark: true },
+  black: { prefs: { theme: 'Amoled' }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
+  opening: { steps: [1, 'A', 0.12], state: /^Collection\|140\|/ },
+  collection: { steps: [1, 'A', 1, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
+  oneByOne: { prefs: { grid: 1 }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
+  twoByTwo: { steps: [1, 'A', 1, ...'12345'.split('').flatMap(() => ['R3', 0.4])], state: /^Collection\|140\|/ },
+  largeFolders: { prefs: { folderRows: 2 }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  details: { steps: [1, 'A', 1, 'L3', 1], state: /^Collection\|140\|/, dark: true },
+  searchFromHome: { steps: [1, 'L3', 1, 'A', 1], state: /^Search\|/ },
+  plugged: { steps: [1, 'Plug', 0.7], state: /^Home\|/ },
+  cardOut: { steps: [1, 'A', 1, 'Right', 'Right', 'Right', 'Card out', 1, 'A', 1], state: /^Collection\|140\|/ },
+  cardOutShelf: { prefs: { arrange: 'Shelf' }, steps: [1, 'A', 1, 'Right', 'Right', 'Right', 'Card out', 1], state: /^Collection\|140\|/ },
+  cardBack: { steps: [1, 'A', 1, 'Card out', 1, 'Card in', 1], state: /^Collection\|140\|/, log: /Rescan/ },
+  colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
+  roundButtons: { prefs: { bubbles: ['tray', 'keyboard', 'music', 'steam', 'power'] }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },
+  dense: { prefs: { columns: 6 }, steps: [1, 'A', 1, 'Down', 1], state: /^Collection/ },
+  still: { prefs: { reducedMotion: true }, steps: [1, 'A', 0.01, 'Right', 0.01], state: /^Collection/ },
+  inHand: { steps: [1, 'A', 1, 'Y', 1, 'Y', 1], state: /^Inspect/ },
+  cores: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Right', 'A', 1, 'Down', 0.5], state: /^Inspect/ },
+  back: { steps: [1, 'A', 1, 'Y', 1, 'Right', 'A', 1], state: /^Inspect/ },
+  insert: { steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
+  playing: { steps: [1, 'A', 1, 'A', 3.6, 1], state: /^Playing/, log: /Launch .*resume: false/ },
+  company: { query: 'trophies&games=60', steps: [1, 'A', 1, 'A', 3.6, 0.5, 0.5, 0.5, 0.5, 4], state: /^Playing/, log: /Ask .*part: 50/ },
+  settled: { query: 'trophies&games=60', steps: [1, 'A', 1, 'A', 3.6, 40, 10, 2], state: /^Playing/ },
+  unlocked: { query: 'trophies&games=60', steps: [1, 'A', 1, 'A', 3.6, 1, 45, 45, 3, 0.5, 0.5], state: /^Playing/ },
+  cabinet: { query: 'trophies&games=12', steps: [1, 'X', 'Down', 'A', 1, 0.5, 0.5], state: /^Home\|/, log: /Fetch .*Badge/ },
+  badges: { query: 'trophies&games=12', steps: [1, 'X', 'Down', 'A', 1, 'Down', 'A', 1, 0.5, 0.5], state: /^Home\|/, log: /Ask .*part: 50/ },
+  paused: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
+  resumed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
+  closed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Home\|/ },
+  passport: { query: 'games=12', steps: [1, 'X', 'Right', 'Right', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
+  music: { query: 'games=12', steps: [1, 'X', 'Right', 'Right', 'Right', 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 4/ },
+  account: { query: 'games=12', steps: [1, 'X', 'Down', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
+  studio: { steps: [1, 'Y', 0.5, 'Down', 'A', 1, 'Right', 'Right', 'A', 1], state: /^Home\|/ },
+  row: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'A', 'Right', 'Right', 1], state: /^Collection\|140\|/ },
+  list: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'Down', 1], state: /^Collection\|140\|/ },
+  categories: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
+  physical: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'Right', 1], state: /^Collection\|140\|/ },
+  tray: { steps: [1, 'X', 'A', 1, 'Right', 1], state: /^Home\|/ },
+  pull: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'Right', 1], state: /^Home\|/ },
+  swap: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'B', 1, 'Right', 'A', 1, 'A', 3.6, 30, 'Home', 1, 'Right', 'Right', 'A', 1, 'A', 0.5], state: /^Paused/ },
+  update: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 1], state: /^Settings\|/ },
+  access: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/, log: /Allow\(Change\)/ },
+  power: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Left', 'Down', 'Left', 0.5], state: /^Home\|/, log: /Light\(\d+\)/ },
+  thor: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Right', 'Down', 'Right', 0.5], state: /^Home\|/, log: /Knob\(Speed, 1\)[^]*Knob\(Fan, 5\)/ },
+  discord: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'R1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/ },
+  dsp: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'A', 1, 'Start', 1, 'A', 0.5], state: /^Home\|/, log: /OpenAny\(JamesDsp/ },
+  equalizer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'A', 1, 'Right', 'Up', 'Up', 'Right', 'X', 'X', 0.6], state: /^Home\|/, log: /Tone\(Some/ },
+  quick: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/ },
+  activity: { steps: [1, 'X', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
+  volume: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'A', 1, 'Down', 'Down', 'Left', 1], state: /^Home\|/, log: /SavePrefs/ },
+  brightness: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'A', 1, 'Down', 'Left', 'Left', 0.6], state: /^Home\|/, log: /Light\(/ },
+  volumeBar: { steps: [1, 'Louder', 0.6], state: /^Home\|/, log: /Level .*level: 10/ },
+  steam: { query: 'games=12&steam=1', steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 0.5], state: /^Home\|/ },
+  newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
+  web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },
+  webPage: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Open[^]*Web\(Show/ },
+  webType: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Click/ },
+  widgets: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'B', 1], state: /^Home\|/, log: /Widgets\(Some[^]*WidgetOffers/ },
+  notices: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'X', 1], state: /^Home\|/, log: /Notice .*sample-2.*open: false/ },
+  banner: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Message', 0.8], state: /^Playing/ },
+  ayn: { steps: [1, 'Ayn', 0.5, 'Right', 'Down', 'Left', 0.6], state: /^Home\|/, log: /Level .*level: 10[^]*Light\(/ },
+  aynInGame: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Ayn', 0.5, 'A', 0.6], state: /^Playing/, log: /Level .*level: 0/ },
+  apps: { steps: [1, 'Select', 1], state: /^Apps/ },
+  uninstall: { steps: [1, 'Select', 1, 'Y', 0.5, 'Down', 'Down', 'A', 1], state: /^Apps/, log: /Uninstall/ },
+  tour: { query: 'guide', steps: [1, 'A', 0.5, 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
+  nextFolder: { steps: [1, 'Down', 0.08], state: /^Home\|/ },
+  nextGame: { steps: [1, 'A', 1, 'Right', 0.12, 'Right', 0.08], state: /^Collection\|140\|/ },
+  symbols: { prefs: { wallpaper: 'Symbols' }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  dots: { prefs: { wallpaper: 'Dots', theme: 'Dark' }, steps: [1, 'Down', 1], state: /^Home\|/, dark: true },
+  // Your own pictures. Pure white and pure black with stripes are the hardest to read names on.
+  paperLight: { prefs: { wallpaper: 'Picture', papers: ['paper-black.webp', null] }, steps: [1, 1, 1], state: /^Home\|/ },
+  paperDark: { prefs: { wallpaper: 'Picture', papers: ['paper-white.webp', null], theme: 'Dark' }, steps: [1, 1, 1], state: /^Home\|/ },
+  paperTwo: { prefs: { wallpaper: 'Picture', papers: ['paper-2.webp', 'paper-3.webp'], face: 'Bubbles' }, steps: [1, 'A', 1, 1], state: /^Collection\|140\|/ },
+  menu: { steps: [1, 'A', 1, 'X', 1], state: /^Collection/ },
+  bubbles: { steps: [1, 'Up', 'Right', 0.5], state: /^Home\|/ },
+  tiles: { prefs: { face: 'Tiles' }, steps: [1, 'Right', 'Down', 1], state: /^Home\|/ },
+  tilesOpen: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
+  carousel: { prefs: { face: 'Carousel' }, steps: [1, 'Right', 'Right', 1], state: /^Home\|/ },
+  key: { steps: [1, 'X', 'Right', 'A', 0.5, 'A', 0.06], state: /^Search\|/ },
+  settings: { steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
+  search: { steps: [1, 'X', 'Right', 'A', 'A', 1], state: /^Search\|/ },
+  note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
+  gameSpeed: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 0.3, 'A', 0.3, 'A', 1], state: /^Inspect/ },
+  about: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 'R1', 1, 1], state: /^Inspect/, dark: true },
+  whole: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 'R1', 'A', 1, 1], state: /^Inspect/, dark: true },
+  film: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, dark: true, log: /Film\(Some/ },
+  prints: { steps: [1, 'A', 1, 1, 1, 1, 1], state: /^Collection/, log: /Film\(Some/ },
+  shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },
+  finds: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'A', 0.5, 0.5, 0.5], state: /^Settings|^Home/, log: /Fetch .*libretro-database/ },
+  gridkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'A', 1], state: /^Settings|^Home/ },
+  igdbkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'Up', 1], state: /^Settings|^Home/ },
+  picker: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Down', 'A', 0.5, 0.5, 0.5, 0.5, 0.5, 'Right', 0.5], state: /^Inspect|^Collection/, log: /Fetch .*Named_Boxarts/ },
+  saver: { steps: [1, 'Down', 1, 65, 9], state: /^Home/, dark: true, off: true },
+  mark: { query: 'boot', steps: [0.03, 0.03, 0.9, 0.5], state: /^Home/, dark: true },
+  markOver: { query: 'boot', steps: [0.03, 0.5, 'A', 0.6, 'Down', 1], state: /^Home/ },
+  empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
+  // A device with one screen shows both halves in one window.
+  oneWide: { one: '2400x1080', steps: [1, 'Down', 1], state: /^Home\|/ },
+  oneTall: { one: '1080x2400', steps: [1, 'A', 1, 'Down', 1], state: /^Collection\|140\|/ },
+  oneSquare: { one: '720x720', steps: [1, 'Start', 0.5, 'Down', 1], state: /^Settings/ },
+  oneSwap: { one: '1920x1080', steps: [1, 'Right', 1, 'Right', 0.06], state: /^Home\|/ },
+  oneOpen: { one: '1920x1080', steps: [1, 'A', 0.2], state: /^Collection\|140\|/ },
+  oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
+  oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
+  onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
+};
+
+(async () => {
+  const server = http.createServer((request, response) => {
+    const name = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html');
+    const file = path.join(root, path.normalize(name));
+    if (!fs.existsSync(file)) return response.writeHead(404).end();
+    response.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'text/plain' });
+    response.end(fs.readFileSync(file));
+  });
+  await new Promise(done => server.listen(0, done));
+  const base = `http://localhost:${server.address().port}/`;
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const problems = [];
+  const open = async query => {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 1200 } });
+    // The first frame waits for the shaders, which takes long without a graphics chip.
+    page.setDefaultTimeout(180000);
+    page.on('pageerror', error => problems.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' && !/favicon|404/.test(message.text())) problems.push(message.text());
+    });
+    await page.goto(base + query);
+    return page;
+  };
+  try {
+    const check = async ([name, scene]) => {
+      const chosen = { lookVersion: 3, face: 'Together', guided: !scene.query?.includes('guide'), ...scene.prefs };
+      const prefs = '&prefs=' + encodeURIComponent(JSON.stringify(chosen));
+      const one = scene.one ? `&one=${scene.one}` : '';
+      const page = await open(`?test&${scene.query ?? ''}${one}${prefs}`);
+      await page.waitForFunction('window.cartigan');
+      const { state, log } = await drive(page, scene.steps);
+      assert.match(state, scene.state, name);
+      if (scene.log) assert.match(log, scene.log, name);
+      const upper = await look(page, 'upper');
+      const lower = scene.one ? upper : await look(page, 'lower');
+      assert.ok(upper.colors > (scene.dark ? 4 : 12), `${name}: upper screen is blank`);
+      assert.ok(scene.off ? lower.light === 0 : lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
+      assert.equal(upper.light < 90, scene.dark ?? false, `${name}: upper screen is ${upper.light}`);
+      if (pictures) await page.screenshot({ path: path.join(pictures, `${name}.png`) });
+      await page.close();
+    };
+    // A few at a time, because every page draws in software here.
+    const waiting = Object.entries(scenes).filter((_, index) => index % parts === part);
+    const count = waiting.length;
+    await Promise.all([1, 2].map(async () => {
+      while (waiting.length) await check(waiting.shift());
+    }));
+
+    if (part > 0) return console.log(`${count} scenes look right`);
+    // The real page: keyboard, mouse and saved choices, with the clock running.
+    const page = await open('');
+    const state = () => page.evaluate(() => document.title);
+    await page.waitForTimeout(800);
+    assert.equal(await state(), 'Cartigan preview');
+    await page.keyboard.press('ArrowRight');
+    const box = await page.locator('#lower').boundingBox();
+    // Settings among the bubbles, then the row that changes the theme.
+    await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
+    // The page that comes in takes its time without a graphics chip.
+    await page.waitForTimeout(4000);
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.668);
+    const saved = await page.evaluate(async () => {
+      const read = () => JSON.parse(localStorage.getItem('cartigan'));
+      for (let i = 0; i < 100 && !read(); i++) await new Promise(done => setTimeout(done, 100));
+      return read();
+    });
+    assert.equal(saved.theme, 'Dark');
+    assert.deepEqual(problems, []);
+    console.log(`${count} scenes and the live page look right`);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch(error => { console.error(error); process.exit(1); });

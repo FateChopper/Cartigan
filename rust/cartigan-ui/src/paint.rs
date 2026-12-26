@@ -1,0 +1,1283 @@
+//! Collects what one screen shows: the wallpaper, flat sprites, and objects made of planes.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Weak};
+
+use ab_glyph::{Font, PxScale, point};
+
+use crate::art::Image;
+use crate::avatar::{self, Figure, Look, Model, Pose};
+use crate::geometry::{Mat4, Rect};
+use crate::paper::Paper;
+use crate::passage::Passage;
+use crate::scene::Scene;
+use crate::skin::{Picture, Skin};
+use crate::skin_data::PAGES;
+use crate::text::{Fonts, Weight, font_scale};
+use crate::theme::Color;
+use crate::wave::Waves;
+
+/// Width and height. Even a page of Japanese fills less than a third of it.
+pub const GLYPH_ATLAS: (u32, u32) = (4096, 1024);
+pub const ART_ATLAS: u32 = 4096;
+/// Largest picture in the art atlas.
+pub const ART_CELL: (u32, u32) = (408, 512);
+/// Smaller copies of each cell. Its sides are whole pixels in all of them.
+pub const CELL_STEPS: u32 = 3;
+const ART_COLUMNS: u32 = ART_ATLAS / ART_CELL.0;
+/// Rows of small pictures that each screen has room for. Every row takes 11 MB, with its smaller
+/// copies. The upper screen shows three at once, and the lower one a grid of them.
+pub const ART_ROWS: [u32; 2] = [2, 6];
+/// Slots for large pictures: three covers in a folder, a manual page, a game and its back.
+pub const PICTURES: usize = 7;
+/// The slot that sprites can show too.
+pub const PAGE_SLOT: usize = 3;
+pub const GAME_SLOT: usize = 4;
+/// For the game next to it while one takes the place of the other.
+pub const OTHER_SLOT: usize = 6;
+/// What is printed on its back.
+pub const REVERSE_SLOT: usize = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Sprite {
+    /// Center and half size in pixels.
+    pub rect: [f32; 4],
+    /// Atlas position of the top left and bottom right, 0 to 1.
+    pub uv: [f32; 4],
+    pub top: [f32; 4],
+    pub bottom: [f32; 4],
+    /// Corner radius, softness or stroke width, rotation, kind.
+    pub shape: [f32; 4],
+    /// Left, top, right and bottom limits in pixels.
+    pub clip: [f32; 4],
+}
+
+pub const KIND_FILL: f32 = 0.0;
+pub const KIND_GLYPH: f32 = 1.0;
+pub const KIND_ART: f32 = 2.0;
+pub const KIND_STROKE: f32 = 3.0;
+/// Samples the page texture instead of an atlas.
+pub const KIND_PAGE: f32 = 4.0;
+/// A piece of the first skin page as it is.
+pub const KIND_SKIN: f32 = 5.0;
+/// A piece that takes a color. The radius holds how far below it the outline is.
+pub const KIND_TINTED: f32 = 6.0;
+/// The outline of a piece, filled with a color.
+pub const KIND_INK: f32 = 7.0;
+/// A glossy ball of colored glass. The second number of its shape is how bright its lights are.
+pub const KIND_BUBBLE: f32 = 8.0;
+
+/// Textures that a plane can show. The skin pages come first.
+pub const LAYER_GLYPHS: usize = PAGES.len();
+pub const LAYER_ART: usize = LAYER_GLYPHS + 1;
+pub const LAYER_PICTURE: usize = LAYER_ART + 1;
+/// A plain color that turns into another one from left to right.
+pub const LAYER_FILL: usize = LAYER_PICTURE + PICTURES;
+
+/// A plane in space, ready to draw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Quad {
+    /// Top left, top right, bottom left and bottom right in clip space.
+    pub corners: [[f32; 4]; 4],
+    /// In pixels for the skin pages, and from 0 to 1 for everything else.
+    pub uv: [f32; 4],
+    pub tint: [f32; 4],
+    /// The second color, or the part of the page that a solid part may show.
+    pub to: [f32; 4],
+    /// Layer, distance to the outline or -1 to fill the shape with the color, corner radius and
+    /// opacity.
+    pub info: [f32; 4],
+    /// Width and height, the radius of a hole in the middle, and nothing.
+    pub size: [f32; 4],
+    /// The direction that it faces, and how much it shines. Without any it keeps its own colors.
+    pub face: [f32; 4],
+    /// The camera of its object.
+    pub eye: [f32; 4],
+}
+
+/// A solid part, ready to draw. The renderer has its mesh and only needs its measures.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
+pub struct Body {
+    /// The first three rows of the matrix from its corner to the screen.
+    pub rows: [[f32; 4]; 3],
+    pub eye: [f32; 4],
+    /// Width, height, depth and corner radius.
+    pub size: [f32; 4],
+    /// How far its edges roll, how much it shines, [`SLAB`], [`DISC`] or [`COAT`], and its hole.
+    pub form: [f32; 4],
+    pub color: [f32; 4],
+    /// Middle and half of its range of depth, and how far parts can be from the middle.
+    pub order: [f32; 4],
+    /// The number of its [`Matter`], and how much it was used.
+    pub look: [f32; 4],
+}
+
+/// Soft plastic with round corners.
+pub const SLAB: f32 = 0.0;
+/// Clear plastic with a silver layer, and a hole.
+pub const DISC: f32 = 1.0;
+/// Only the light that plays on a disc.
+pub const COAT: f32 = 2.0;
+/// The shadow under what stands on something.
+pub const FLOOR: f32 = 3.0;
+/// The round glass platform on the ground.
+pub const RINGS: f32 = 4.0;
+
+/// Neighbors in the order of drawing: bodies of one mesh, or planes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Run {
+    pub kind: Kind,
+    pub from: usize,
+    pub to: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Planes,
+    Slabs,
+    Discs,
+    Floor,
+}
+
+#[derive(Clone, Copy)]
+enum Item {
+    Plane(Quad),
+    Body(Body),
+}
+
+/// The surroundings that shine on the objects and are reflected in them, as linear light.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Studio {
+    /// From above, from below, the window, and the narrow lamp beside it.
+    pub light: [[f32; 3]; 4],
+}
+
+impl Studio {
+    /// The light of a page with these colors at its top and bottom. `mood` is the color of what the
+    /// page shows, and some of it is in everything.
+    pub fn new(top: Color, low: Color, lamp: Color, mood: Color) -> Self {
+        // Things must stay visible in the dark, so only the color of the page counts in full.
+        let even = |color: Color, least: f32| {
+            let [r, g, b] = [0, 1, 2].map(|i| color.0[i] * color.0[i]);
+            let most = r.max(g).max(b).max(0.0001);
+            let bright = most.max(least);
+            // Half way to white, or everything would take the tint of the page.
+            [r, g, b].map(|v| bright * (0.5 + 0.5 * v / most))
+        };
+        let [top, low] = [top.mix(mood, 0.14), low.mix(mood, 0.3)];
+        let [r, g, b, _] = mood.mix(lamp, 0.25).0;
+        let most = r.max(g).max(b).max(0.05);
+        let side = [r, g, b].map(|v| (v / most).powi(2));
+        Self { light: [even(top, 0.62), even(low, 0.36), even(lamp, 0.9), side] }
+    }
+}
+
+/// Whether a plane in clip space shows its back.
+fn away(corners: &[[f32; 4]; 4]) -> bool {
+    let [(ax, ay), (bx, by), (cx, cy), _] = corners.map(|c| (c[0] / c[3], c[1] / c[3]));
+    // Up is positive here, so a plane that faces the eye runs clockwise.
+    (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0.0
+}
+
+/// What a plane shows.
+#[derive(Debug, Clone, Copy)]
+pub enum Paint {
+    Skin(Picture),
+    /// The shape of a piece of the skin, in one color.
+    Ink(Picture),
+    /// A large picture, with its corner radius.
+    Slot(usize, f32),
+    Fill(Color, Color, f32),
+    Raw {
+        layer: usize,
+        uv: [f32; 4],
+        radius: f32,
+    },
+    /// A picture on a disc, with its hole.
+    Ring {
+        layer: usize,
+        uv: [f32; 4],
+        radius: f32,
+        hole: f32,
+    },
+}
+
+/// A body for [`Painter::puff`].
+#[derive(Debug, Clone, Copy)]
+pub struct Soft {
+    pub depth: f32,
+    pub radius: f32,
+    /// How far the edges roll.
+    pub edge: f32,
+    pub color: Color,
+    /// How much it shines, from 0 to 1.
+    pub gloss: f32,
+    pub matter: Matter,
+    /// How much it was used, from 0 to 1.
+    pub wear: f32,
+}
+
+impl Soft {
+    pub const PLAIN: Self = Self {
+        depth: 0.0,
+        radius: 0.0,
+        edge: 0.0,
+        color: Color::WHITE,
+        gloss: 0.5,
+        matter: Matter::Plastic,
+        wear: 0.0,
+    };
+}
+
+/// What a body is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Matter {
+    #[default]
+    Plastic,
+    /// Shows what is inside.
+    Clear,
+    Glitter,
+    /// A thin wrap around something else.
+    Film,
+}
+
+/// Where the eye is, in the units of the planes.
+#[derive(Debug, Clone, Copy)]
+pub struct Camera {
+    pub x: f32,
+    pub y: f32,
+    /// How far in front of the screen. Zero for no perspective.
+    pub distance: f32,
+    /// Pixels per unit.
+    pub scale: f32,
+}
+
+impl Camera {
+    fn eye(&self) -> [f32; 4] {
+        [self.x, self.y, self.distance, self.scale]
+    }
+}
+
+/// The hole of a disc, as a share of its radius, and where its print begins and ends.
+pub const HOLE: f32 = 0.125;
+pub const PRINT: (f32, f32) = (0.335, 0.965);
+
+/// An object that is being put together.
+pub struct Object {
+    camera: Camera,
+    pub opacity: f32,
+    /// Everything on it that has no color of its own is multiplied with this.
+    pub shade: Color,
+    /// The depth of a surface that the next planes are printed on.
+    pub over: Option<f32>,
+    /// How much the next planes shine.
+    pub gloss: f32,
+    /// What follows fades by itself, so everything behind it has to be there already.
+    pub late: bool,
+    /// Whose turn it is to be drawn, how close they are, and the planes themselves.
+    planes: Vec<(u8, f32, Item)>,
+}
+
+/// How far prints stand out for the depth test, in units.
+const PROUD: f32 = 1.0;
+
+/// Objects per screen. Each one gets its own range of depth, so later ones cover earlier ones.
+const OBJECTS: f32 = 96.0;
+/// Planes of one object are at most this far from its middle.
+const REACH: f32 = 420.0;
+/// The depth of what is behind all objects.
+const BEHIND: [f32; 4] = [1.0, 0.0, REACH, 0.0];
+
+#[derive(Debug, Clone)]
+pub enum Upload {
+    /// One byte of coverage per pixel.
+    Glyph {
+        x: u32,
+        y: u32,
+        w: u32,
+        h: u32,
+        pixels: Vec<u8>,
+    },
+    Art {
+        x: u32,
+        y: u32,
+        image: Arc<Image>,
+    },
+    Picture {
+        slot: usize,
+        image: Arc<Image>,
+    },
+    /// A page of the skin, unpacked by whoever uploads it. That takes a while, and nobody has to
+    /// wait for it with the shared state in hand.
+    Skin(usize),
+}
+
+#[derive(Clone, Copy)]
+struct Glyph {
+    uv: [f32; 4],
+    /// Offset from the pen position, and size.
+    bounds: Rect,
+    advance: f32,
+}
+
+struct Shelf {
+    x: u32,
+    y: u32,
+    height: u32,
+}
+
+/// Everything a screen shows, apart from the wallpaper.
+#[derive(Clone, Copy)]
+pub struct Frame<'a> {
+    pub size: (f32, f32),
+    pub sprites: &'a [Sprite],
+    pub split: usize,
+    pub over: usize,
+    pub quads: &'a [Quad],
+    pub bodies: &'a [Body],
+    pub runs: &'a [Run],
+    pub studio: Studio,
+    pub quad_clip: Rect,
+    pub figures: &'a [Figure],
+}
+
+/// The frame before this one, for the passage to another page.
+#[derive(Default)]
+struct Last {
+    size: (f32, f32),
+    sprites: Vec<Sprite>,
+    split: usize,
+    over: usize,
+    quads: Vec<Quad>,
+    bodies: Vec<Body>,
+    runs: Vec<Run>,
+    studio: Studio,
+    quad_clip: Rect,
+    figures: Vec<Figure>,
+}
+
+pub struct Painter {
+    pub fonts: Fonts,
+    /// Screen size in pixels.
+    pub size: (f32, f32),
+    /// The part of the screen where the large piece stands. Usually all of it.
+    pub stage: Rect,
+    /// Whether the name of that piece goes beside it, and how much of the name shows.
+    pub caption: (bool, f32),
+    /// It goes over what is on the screen already, so that is not cleared.
+    pub over_all: bool,
+    pub sprites: Vec<Sprite>,
+    /// The wallpaper, behind everything else.
+    pub waves: Option<Waves>,
+    pub scene: Option<Scene>,
+    /// In front of those two.
+    pub paper: Option<Paper>,
+    /// Another page is coming in.
+    pub passage: Option<Passage>,
+    last: Last,
+    /// Sprites before this index are behind the objects.
+    pub split: usize,
+    /// The first sprite in front of the figures.
+    pub over: usize,
+    /// Every object's planes, from far to near.
+    pub quads: Vec<Quad>,
+    pub bodies: Vec<Body>,
+    /// The order in which planes and bodies are drawn.
+    pub runs: Vec<Run>,
+    pub studio: Studio,
+    /// The part of the screen that objects can cover.
+    pub quad_clip: Rect,
+    /// Until a renderer takes them, whatever happens to the frame that needed them.
+    pub uploads: Vec<Upload>,
+    /// Characters in front of everything else.
+    pub figures: Vec<Figure>,
+    /// Finished characters, with the frame that last used each.
+    models: HashMap<(Look, bool), (u64, Arc<Model>)>,
+    clip: Rect,
+    glyphs: HashMap<(Weight, u32, char), Glyph>,
+    shelf: Shelf,
+    art_rows: u32,
+    /// Atlas cell by picture. A cell remembers the frame that last used it.
+    cells: HashMap<String, usize>,
+    cell_use: Vec<(u64, String)>,
+    cell_uv: Vec<[f32; 4]>,
+    /// How much of what doesn't fit goes at the top.
+    cell_name: Vec<f32>,
+    /// What each cell shows, to notice when a better picture replaces it.
+    cell_art: Vec<Weak<Image>>,
+    /// The glyph atlas started over during this frame, so some text may show wrong.
+    spoiled: bool,
+    pictures: [Option<Arc<Image>>; PICTURES],
+    /// The slot that the next large game uses for its print.
+    pub game_slot: usize,
+    skins: [bool; PAGES.len()],
+    objects: usize,
+    frame: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// One clear pixel, in place of a picture that isn't needed any more.
+fn nothing() -> Option<Arc<Image>> {
+    Image::new(1, 1, vec![0; 4]).map(Arc::new)
+}
+
+impl Painter {
+    /// For the lower screen, which shows the most.
+    pub fn new(fonts: Fonts) -> Self {
+        Self::with_rows(fonts, ART_ROWS[1])
+    }
+
+    /// With room for this many rows of small pictures.
+    pub fn with_rows(fonts: Fonts, art_rows: u32) -> Self {
+        Self {
+            art_rows,
+            fonts,
+            size: (1.0, 1.0),
+            stage: Rect::new(0.0, 0.0, 1.0, 1.0),
+            over_all: false,
+            caption: (false, 1.0),
+            sprites: Vec::new(),
+            waves: None,
+            scene: None,
+            paper: None,
+            passage: None,
+            last: Last::default(),
+            split: 0,
+            over: 0,
+            quads: Vec::new(),
+            bodies: Vec::new(),
+            runs: Vec::new(),
+            studio: Studio::default(),
+            quad_clip: Rect::default(),
+            uploads: Vec::new(),
+            figures: Vec::new(),
+            models: HashMap::new(),
+            clip: Rect::default(),
+            glyphs: HashMap::new(),
+            shelf: Shelf { x: 0, y: 0, height: 0 },
+            cells: HashMap::new(),
+            cell_use: Vec::new(),
+            cell_uv: Vec::new(),
+            cell_name: Vec::new(),
+            cell_art: Vec::new(),
+            spoiled: false,
+            pictures: Default::default(),
+            game_slot: GAME_SLOT,
+            skins: [false; PAGES.len()],
+            objects: 0,
+            frame: 0,
+        }
+    }
+
+    /// Starts a frame. Keeps every buffer, so steady browsing doesn't allocate.
+    pub fn begin(&mut self, width: f32, height: f32) {
+        let frame = self.frame;
+        if self.figures.is_empty() {
+            self.models.clear();
+        }
+        let last = &mut self.last;
+        (last.size, last.split, last.over) = (self.size, self.split, self.over);
+        (last.quad_clip, last.studio) = (self.quad_clip, self.studio);
+        std::mem::swap(&mut last.bodies, &mut self.bodies);
+        std::mem::swap(&mut last.runs, &mut self.runs);
+        self.bodies.clear();
+        self.runs.clear();
+        std::mem::swap(&mut last.sprites, &mut self.sprites);
+        std::mem::swap(&mut last.quads, &mut self.quads);
+        std::mem::swap(&mut last.figures, &mut self.figures);
+        self.size = (width, height);
+        self.stage = Rect::new(0.0, 0.0, width, height);
+        self.over_all = false;
+        self.caption = (false, 1.0);
+        self.sprites.clear();
+        self.quads.clear();
+        self.figures.clear();
+        self.objects = 0;
+        self.waves = None;
+        self.scene = None;
+        self.paper = None;
+        self.passage = None;
+        // A large one is only worth its memory while it shows.
+        self.models.retain(|(_, large), (used, _)| !large || *used == frame);
+        // A page of the maker shows up to 20 at once. The one before it is quick to go back to.
+        if self.models.len() > 64 {
+            self.models.retain(|_, (used, _)| *used == frame);
+        }
+        self.split = usize::MAX;
+        self.over = usize::MAX;
+        self.clip = Rect::new(0.0, 0.0, width, height);
+        self.quad_clip = self.clip;
+        self.frame += 1;
+    }
+
+    pub fn shown(&self) -> Frame<'_> {
+        Frame {
+            size: self.size,
+            sprites: &self.sprites,
+            split: self.split,
+            over: self.over,
+            quads: &self.quads,
+            bodies: &self.bodies,
+            runs: &self.runs,
+            studio: self.studio,
+            quad_clip: self.quad_clip,
+            figures: &self.figures,
+        }
+    }
+
+    /// The frame before this one, if the screen had the same size.
+    pub fn before(&self) -> Option<Frame<'_>> {
+        let last = &self.last;
+        (last.size == self.size && !last.sprites.is_empty()).then_some(Frame {
+            size: last.size,
+            sprites: &last.sprites,
+            split: last.split,
+            over: last.over,
+            quads: &last.quads,
+            bodies: &last.bodies,
+            runs: &last.runs,
+            studio: last.studio,
+            quad_clip: last.quad_clip,
+            figures: &last.figures,
+        })
+    }
+
+    /// Forgets every texture, for a renderer that lost its graphics context.
+    pub fn reset_textures(&mut self) {
+        *self = Self::with_rows(self.fonts.clone(), self.art_rows);
+    }
+
+    pub fn art_rows(&self) -> u32 {
+        self.art_rows
+    }
+
+    /// Whether something is behind the page.
+    pub fn has_wallpaper(&self) -> bool {
+        self.waves.is_some() || self.scene.is_some() || self.paper.is_some()
+    }
+
+    /// Everything after this call is drawn in front of the objects.
+    pub fn foreground(&mut self) {
+        self.split = self.sprites.len();
+    }
+
+    /// Everything after this call is drawn in front of the figures.
+    pub fn above_figures(&mut self) {
+        self.over = self.sprites.len();
+    }
+
+    pub fn clip(&mut self, rect: Rect) -> Rect {
+        let previous = self.clip;
+        self.clip = rect.intersect(&previous);
+        previous
+    }
+
+    pub fn unclip(&mut self, previous: Rect) {
+        self.clip = previous;
+    }
+
+    fn push(&mut self, rect: Rect, uv: [f32; 4], colors: [Color; 2], shape: [f32; 4]) {
+        let grow = if shape[3] == KIND_FILL { shape[1] } else { 0.0 };
+        let bounds = rect.scaled(if shape[2] == 0.0 { 1.0 } else { 1.5 }).inset(-grow);
+        let visible = bounds.intersect(&self.clip);
+        if visible.w <= 0.0 || visible.h <= 0.0 || colors.iter().all(|c| c.0[3] <= 0.002) {
+            return;
+        }
+        let (cx, cy) = rect.center();
+        self.sprites.push(Sprite {
+            rect: [cx, cy, rect.w / 2.0, rect.h / 2.0],
+            uv,
+            top: colors[0].0,
+            bottom: colors[1].0,
+            shape,
+            clip: [self.clip.x, self.clip.y, self.clip.x + self.clip.w, self.clip.y + self.clip.h],
+        });
+    }
+
+    pub fn fill(&mut self, rect: Rect, radius: f32, color: Color) {
+        self.gradient(rect, radius, color, color);
+    }
+
+    pub fn gradient(&mut self, rect: Rect, radius: f32, top: Color, bottom: Color) {
+        self.push(rect, [0.0; 4], [top, bottom], [radius, 0.0, 0.0, KIND_FILL]);
+    }
+
+    /// A blurred shape for shadows and pools of light.
+    pub fn soft(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
+        self.push(rect, [0.0; 4], [color; 2], [radius, blur, 0.0, KIND_FILL]);
+    }
+
+    pub fn stroke(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
+        self.push(rect, [0.0; 4], [color; 2], [radius, width, 0.0, KIND_STROKE]);
+    }
+
+    /// A glossy ball of colored glass as wide as `rect`. `lights` is how bright it shines, up to 1.
+    pub(crate) fn ball(&mut self, rect: Rect, lights: f32, color: Color) {
+        self.push(rect, [0.0; 4], [color; 2], [rect.h / 2.0, lights, 0.0, KIND_BUBBLE]);
+    }
+
+    /// The first skin page, or all of them for objects.
+    fn need_skin(&mut self, page: usize) {
+        if !std::mem::replace(&mut self.skins[page], true) {
+            self.uploads.push(Upload::Skin(page));
+        }
+    }
+
+    fn piece(&mut self, picture: Picture, rect: Rect, tilt: f32, color: Color, kind: f32) {
+        debug_assert_eq!(picture.page, 0, "sprites only show the first page");
+        self.need_skin(0);
+        self.push(rect, picture.uv, [color; 2], [picture.mask, 0.0, tilt, kind]);
+    }
+
+    /// Draws a part of R370's interface whose corner is at `x`, `y`. `scale` is pixels per unit.
+    pub fn skin(&mut self, skin: &Skin, x: f32, y: f32, scale: f32, color: Color) {
+        let [dx, dy, w, h] = skin.at;
+        let rect = Rect::new(x + dx * scale, y + dy * scale, w * scale, h * scale);
+        self.skin_in(skin, rect, color);
+    }
+
+    /// The same, stretched to a rectangle.
+    pub fn skin_in(&mut self, skin: &Skin, rect: Rect, color: Color) {
+        let kind = if skin.picture.mask > 0.0 { KIND_TINTED } else { KIND_SKIN };
+        self.piece(skin.picture, rect, 0.0, color, kind);
+    }
+
+    /// The white edge of a picture that is turned by an angle in radians, with its shadow.
+    pub fn card(&mut self, rect: Rect, radius: f32, tilt: f32, color: Color, unit: f32) {
+        let shadow = Color([0.063, 0.133, 0.231, 0.3 * color.0[3]]);
+        let around = rect.offset(0.0, 0.8 * unit).inset(-0.5 * unit);
+        self.push(around, [0.0; 4], [shadow; 2], [radius, 0.0, tilt, KIND_FILL]);
+        self.push(rect, [0.0; 4], [color; 2], [radius, 0.0, tilt, KIND_FILL]);
+    }
+
+    /// A square on its corner. `half` is the distance from its middle to a corner.
+    pub fn diamond(&mut self, (x, y): (f32, f32), half: f32, color: Color) {
+        let side = half * std::f32::consts::SQRT_2;
+        let rect = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
+        let shape = [side * 0.12, 0.0, std::f32::consts::FRAC_PI_4, KIND_FILL];
+        self.push(rect, [0.0; 4], [color; 2], shape);
+    }
+
+    /// Fills the outline of a part with a color.
+    pub fn icon(&mut self, skin: &Skin, rect: Rect, color: Color) {
+        self.piece(skin.picture, rect, 0.0, color, KIND_INK);
+    }
+
+    /// Draws a picture cropped to fill `rect`. Returns false until the picture is available.
+    pub fn art(
+        &mut self,
+        key: &str,
+        image: Option<&Arc<Image>>,
+        rect: Rect,
+        radius: f32,
+        fade: f32,
+    ) -> bool {
+        self.tilted_art(key, image, rect, radius, 0.0, fade)
+    }
+
+    /// The same, turned clockwise around its middle by an angle in radians.
+    pub fn tilted_art(
+        &mut self,
+        key: &str,
+        image: Option<&Arc<Image>>,
+        rect: Rect,
+        radius: f32,
+        tilt: f32,
+        fade: f32,
+    ) -> bool {
+        let Some(uv) = self.fill_uv(key, image, rect.w / rect.h) else { return false };
+        let color = Color::WHITE.alpha(fade);
+        self.push(rect, uv, [color; 2], [radius, 0.0, tilt, KIND_ART]);
+        true
+    }
+
+    /// The part of a small picture that fills a shape of this width to height.
+    fn fill_uv(&mut self, key: &str, image: Option<&Arc<Image>>, aspect: f32) -> Option<[f32; 4]> {
+        let cell = self.cell(key, image)?;
+        let [u0, v0, u1, v1] = self.cell_uv[cell];
+        let (w, h) = (u1 - u0, v1 - v0);
+        let texture = ART_ATLAS as f32 / (self.art_rows * ART_CELL.1) as f32;
+        let aspect = (w / h) * texture / aspect;
+        if aspect > 1.0 {
+            let trim = w * (1.0 - 1.0 / aspect) / 2.0;
+            return Some([u0 + trim, v0, u1 - trim, v1]);
+        }
+        // The name is what counts: at the end of a printed label, and near the top of a box.
+        let trim = h * (1.0 - aspect);
+        let above = trim * self.cell_name[cell];
+        Some([u0, v0 + above, u1, v1 - trim + above])
+    }
+
+    /// A small picture for a plane.
+    pub fn art_paint(
+        &mut self,
+        key: &str,
+        image: Option<&Arc<Image>>,
+        aspect: f32,
+        radius: f32,
+    ) -> Option<Paint> {
+        let uv = self.fill_uv(key, image, aspect)?;
+        Some(Paint::Raw { layer: LAYER_ART, uv, radius })
+    }
+
+    fn cell(&mut self, key: &str, image: Option<&Arc<Image>>) -> Option<usize> {
+        let image = image.filter(|i| i.width <= ART_CELL.0 && i.height <= ART_CELL.1);
+        let known = self.cells.get(key).copied();
+        if let Some(cell) = known {
+            self.cell_use[cell].0 = self.frame;
+            if image.is_none_or(|new| self.cell_art[cell].as_ptr() == Arc::as_ptr(new)) {
+                return known;
+            }
+        }
+        let image = image?;
+        let cell = if let Some(cell) = known {
+            cell
+        } else if self.cell_use.len() < (ART_COLUMNS * self.art_rows) as usize {
+            self.cell_use.push((0, String::new()));
+            self.cell_uv.push([0.0; 4]);
+            self.cell_name.push(0.5);
+            self.cell_art.push(Weak::new());
+            self.cell_use.len() - 1
+        } else {
+            // Replace the picture that has been off screen the longest.
+            let (cell, (used, _)) =
+                self.cell_use.iter().enumerate().min_by_key(|(_, (used, _))| *used)?;
+            if *used == self.frame {
+                return None;
+            }
+            cell
+        };
+        self.cell_art[cell] = Arc::downgrade(image);
+        self.cell_name[cell] = if image.printed { 1.0 } else { 0.3 };
+        let old = std::mem::replace(&mut self.cell_use[cell], (self.frame, key.to_owned()));
+        self.cells.remove(&old.1);
+        self.cells.insert(key.to_owned(), cell);
+        let x = cell as u32 % ART_COLUMNS * ART_CELL.0;
+        let y = cell as u32 / ART_COLUMNS * ART_CELL.1;
+        // Half a pixel in, so filtering never picks up the neighboring picture.
+        let across = |v: u32, by: f32| (v as f32 + by) / ART_ATLAS as f32;
+        let down = |v: u32, by: f32| (v as f32 + by) / (self.art_rows * ART_CELL.1) as f32;
+        self.cell_uv[cell] = [
+            across(x, 0.5),
+            down(y, 0.5),
+            across(x + image.width, -0.5),
+            down(y + image.height, -0.5),
+        ];
+        self.uploads.push(Upload::Art { x, y, image: image.clone() });
+        Some(cell)
+    }
+
+    /// Tells whether the last frame must be drawn again, and forgets it.
+    pub fn take_spoiled(&mut self) -> bool {
+        std::mem::take(&mut self.spoiled)
+    }
+
+    /// Puts a large picture in a slot.
+    pub fn picture(&mut self, slot: usize, image: Option<&Arc<Image>>) -> Option<usize> {
+        let image = image?;
+        let current = &mut self.pictures[slot];
+        if !current.as_ref().is_some_and(|old| Arc::ptr_eq(old, image)) {
+            *current = Some(image.clone());
+            self.uploads.push(Upload::Picture { slot, image: image.clone() });
+        }
+        Some(slot)
+    }
+
+    /// Lets go of the large pictures, so their memory is free, on the graphics chip too.
+    pub fn drop_pictures(&mut self) {
+        for (slot, art) in self.pictures.iter_mut().enumerate() {
+            if slot != PAGE_SLOT && art.take().is_some() {
+                self.uploads.extend(nothing().map(|image| Upload::Picture { slot, image }));
+            }
+        }
+    }
+
+    pub fn drop_page_art(&mut self) {
+        if self.pictures[PAGE_SLOT].take().is_some() {
+            let slot = PAGE_SLOT;
+            self.uploads.extend(nothing().map(|image| Upload::Picture { slot, image }));
+        }
+    }
+
+    /// Draws a manual page.
+    pub fn page(&mut self, image: &Arc<Image>, rect: Rect) {
+        self.picture(PAGE_SLOT, Some(image));
+        self.push(rect, [0.0, 0.0, 1.0, 1.0], [Color::WHITE; 2], [0.0, 0.0, 0.0, KIND_PAGE]);
+    }
+
+    /// Shows a character. `large` is for one that fills much of the screen.
+    pub fn figure(&mut self, look: &Look, large: bool, area: Rect, pose: Pose) {
+        let frame = self.frame;
+        let (used, model) = self
+            .models
+            .entry((*look, large))
+            .or_insert_with(|| (frame, Arc::new(Model::new(look, large))));
+        *used = frame;
+        self.figures.push(avatar::figure(model, area, pose));
+    }
+
+    // Objects -----------------------------------------------------------------------------------
+
+    pub fn object(&self, camera: Camera) -> Object {
+        Object {
+            camera,
+            opacity: 1.0,
+            shade: Color::WHITE,
+            over: None,
+            gloss: 0.0,
+            late: false,
+            planes: Vec::new(),
+        }
+    }
+
+    /// Adds a plane of `size` to an object. `at` takes it from its own corner to the screen.
+    /// Returns how close it is, for planes that are printed on it.
+    pub fn plane(
+        &mut self,
+        object: &mut Object,
+        at: &Mat4,
+        size: (f32, f32),
+        cull: bool,
+        paint: Paint,
+        color: Color,
+    ) -> f32 {
+        let (w, h) = size;
+        let corners = [[0.0, 0.0, 0.0], [w, 0.0, 0.0], [0.0, h, 0.0], [w, h, 0.0]];
+        let (mut corners, depth) = self.project(object.camera, at, corners);
+        if cull && away(&corners) {
+            return depth;
+        }
+        if object.over.is_some() {
+            // Well in front of what it is printed on, because graphics chips round depth.
+            corners.iter_mut().for_each(|corner| corner[2] += PROUD);
+        }
+        // Prints follow the surface under them, whichever part of it they are on.
+        let depth = object.over.unwrap_or(depth);
+        let [r, g, b, _] = object.shade.0;
+        let shade = Color([r, g, b, 1.0]);
+        let alpha = object.opacity * color.0[3];
+        let mut hole = 0.0;
+        let (layer, uv, tint, to, mask, radius) = match paint {
+            Paint::Skin(picture) => {
+                self.need_skin(picture.page);
+                let tint = if picture.mask > 0.0 { color } else { shade };
+                (picture.page, picture.uv, tint, tint, picture.mask, 0.0)
+            }
+            Paint::Ink(picture) => {
+                self.need_skin(picture.page);
+                (picture.page, picture.uv, color, color, -1.0, 0.0)
+            }
+            Paint::Slot(slot, radius) => {
+                (LAYER_PICTURE + slot, [0.0, 0.0, 1.0, 1.0], Color::WHITE, color, 0.0, radius)
+            }
+            Paint::Fill(from, to, radius) => (LAYER_FILL, [0.0; 4], from, to, 0.0, radius),
+            Paint::Raw { layer, uv, radius } => (layer, uv, color, color, 0.0, radius),
+            Paint::Ring { layer, uv, radius, hole: inner } => {
+                hole = inner;
+                (layer, uv, color, color, 0.0, radius)
+            }
+        };
+        let m = &at.0;
+        let long = (m[8] * m[8] + m[9] * m[9] + m[10] * m[10]).sqrt().max(1e-6);
+        let quad = Quad {
+            corners,
+            uv,
+            tint: tint.0,
+            to: to.0,
+            info: [layer as f32, mask, radius, alpha],
+            size: [size.0, size.1, hole, 0.0],
+            face: [m[8] / long, m[9] / long, m[10] / long, object.gloss],
+            eye: object.camera.eye(),
+        };
+        let turn = 2 * u8::from(object.late) + 1;
+        object.planes.push((turn, depth, Item::Plane(quad)));
+        depth
+    }
+
+    /// Takes corners to clip space, and returns their middle depth too.
+    fn project(&self, camera: Camera, at: &Mat4, corners: [[f32; 3]; 4]) -> ([[f32; 4]; 4], f32) {
+        let Camera { x: ex, y: ey, distance, scale } = camera;
+        let (sx, sy) = (2.0 * scale / self.size.0, 2.0 * scale / self.size.1);
+        let mut depth = 0.0;
+        let corners = corners.map(|[x, y, z]| {
+            let m = &at.0;
+            let to = |row: usize| m[row] * x + m[row + 4] * y + m[row + 8] * z + m[row + 12];
+            let (x, y, z) = (to(0), to(1), to(2));
+            depth += z / 4.0;
+            if distance > 0.0 {
+                let w = ((distance - z) / distance).max(0.05);
+                [(x - ex + ex * w) * sx - w, w - (y - ey + ey * w) * sy, z, w]
+            } else {
+                [x * sx - 1.0, 1.0 - y * sy, z, 1.0]
+            }
+        });
+        (corners, depth)
+    }
+
+    /// Adds a soft slab, like a pillow: round corners, and edges that roll off to the back. It fills
+    /// `size` from the corner of `at`, and its front lies on that plane.
+    pub fn puff(&mut self, object: &mut Object, at: &Mat4, size: (f32, f32), soft: Soft) {
+        let Soft { depth, radius, edge, color, gloss, matter, wear } = soft;
+        let radius = radius.min(size.0 / 2.0).min(size.1 / 2.0);
+        let edge = edge.min(radius).min(depth / 2.0);
+        let size = [size.0, size.1, depth, radius];
+        let look = [matter as u8 as f32, wear, 0.0, 0.0];
+        self.body(object, at, size, [edge, gloss, SLAB, 0.0], color, look);
+    }
+
+    /// Adds a disc of this radius around the middle of `at`, or only the light on one.
+    pub fn disc(&mut self, object: &mut Object, at: &Mat4, radius: f32, coat: bool) {
+        let at = *at * Mat4::translate(-radius, -radius, 0.0);
+        let (side, kind) = (2.0 * radius, if coat { COAT } else { DISC });
+        let form = [0.012 * side, 1.0, kind, HOLE * radius];
+        let size = [side, side, 0.03 * side, radius];
+        self.body(object, &at, size, form, Color::WHITE, [0.0; 4]);
+    }
+
+    fn body(
+        &mut self,
+        object: &mut Object,
+        at: &Mat4,
+        size: [f32; 4],
+        form: [f32; 4],
+        color: Color,
+        look: [f32; 4],
+    ) {
+        let m = &at.0;
+        let rows = [0, 1, 2].map(|row| [m[row], m[row + 4], m[row + 8], m[row + 12]]);
+        let [w, h, depth, _] = size;
+        let [x, y, z, own] = rows[2];
+        let middle = x * w / 2.0 + y * h / 2.0 - z * depth / 2.0 + own;
+        let [r, g, b, a] = color.0;
+        let body = Body {
+            rows,
+            eye: object.camera.eye(),
+            size,
+            form,
+            color: [r, g, b, a * object.opacity],
+            order: [0.0; 4],
+            look,
+        };
+        let film = look[0] == Matter::Film as u8 as f32;
+        let coat = form[2] == COAT || film;
+        // What is clear comes after what is inside of it.
+        let clear = look[0] == Matter::Clear as u8 as f32;
+        let middle = if clear { middle + REACH } else { middle };
+        let depth = if coat { object.over.unwrap_or(middle) + 1.0 } else { middle };
+        let turn = 2 * u8::from(object.late) + u8::from(coat);
+        object.planes.push((turn, depth, Item::Body(body)));
+    }
+
+    /// Writes text on an object, starting at `x` on the baseline `y` of the plane `at`. `px` is
+    /// the size in units.
+    pub fn plane_text(
+        &mut self,
+        object: &mut Object,
+        at: &Mat4,
+        px: f32,
+        x: f32,
+        y: f32,
+        color: Color,
+        text: &str,
+    ) {
+        let size = (px * object.camera.scale).round().clamp(6.0, 400.0);
+        let unit = px / size;
+        let mut pen = x;
+        for c in text.chars() {
+            let Some(glyph) = self.glyph(Weight::of(px), size as u32, c) else { continue };
+            if glyph.bounds.w > 0.0 {
+                let b = glyph.bounds;
+                let place = *at * Mat4::translate(pen + b.x * unit, y + b.y * unit, 0.0);
+                let paint = Paint::Raw { layer: LAYER_GLYPHS, uv: glyph.uv, radius: 0.0 };
+                self.plane(object, &place, (b.w * unit, b.h * unit), true, paint, color);
+            }
+            pen += glyph.advance * unit;
+        }
+    }
+
+    /// Puts a finished object in front of the ones before it.
+    pub fn finish(&mut self, mut object: Object) {
+        if object.opacity <= 0.003 {
+            return;
+        }
+        // What is solid comes first, so that everything that lies on it blends with it. Stable, so
+        // planes at the same depth stay in the order they were added.
+        object.planes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let slot = (self.objects as f32).min(OBJECTS - 1.0);
+        self.objects += 1;
+        let half = 1.0 / OBJECTS;
+        let middle = 1.0 - (2.0 * slot + 1.0) * half;
+        let (mut last, mut order) = (f32::NEG_INFINITY, 0.0);
+        for (turn, depth, item) in object.planes {
+            // Planes in the same place would flicker. The later one is a hair closer.
+            order = if turn % 2 == 1 && depth == last { order + 0.0001 } else { 0.0 };
+            last = depth;
+            let (kind, from) = match item {
+                Item::Plane(mut quad) => {
+                    for corner in &mut quad.corners {
+                        let near = (corner[2] / REACH).clamp(-0.9, 0.9);
+                        corner[2] = middle * corner[3] - half * (near + order * corner[3]);
+                    }
+                    self.quads.push(quad);
+                    (Kind::Planes, self.quads.len() - 1)
+                }
+                Item::Body(mut body) => {
+                    body.order = [middle, half, REACH, order];
+                    let kind = if body.form[2] == SLAB { Kind::Slabs } else { Kind::Discs };
+                    self.bodies.push(body);
+                    (kind, self.bodies.len() - 1)
+                }
+            };
+            match self.runs.last_mut() {
+                Some(run) if run.kind == kind && run.to == from => run.to += 1,
+                _ => self.runs.push(Run { kind, from, to: from + 1 }),
+            }
+        }
+    }
+
+    /// Darkens the ground under what stands on it, below all objects so far. `size` is how wide and
+    /// deep it is, and `yaw` how it is turned. The further it
+    /// is lifted off the ground, the softer it gets.
+    pub fn contact(
+        &mut self,
+        camera: Camera,
+        (x, y): (f32, f32),
+        (yaw, lift): (f32, f32),
+        (wide, deep): (f32, f32),
+        strength: f32,
+    ) {
+        if strength <= 0.01 {
+            return;
+        }
+        let far = wide.max(deep) / 2.0 + 90.0;
+        self.below(Body {
+            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
+            eye: camera.eye(),
+            size: [far, wide / 2.0, deep / 2.0, 0.0],
+            form: [yaw, lift, FLOOR, 0.0],
+            color: [0.0, 0.0, 0.0, strength],
+            order: BEHIND,
+            look: [0.0; 4],
+        });
+    }
+
+    /// Puts a round platform under everything so far. `strength` is how much of it shows.
+    pub fn floor(
+        &mut self,
+        camera: Camera,
+        (x, y): (f32, f32),
+        radius: f32,
+        strength: f32,
+        color: Color,
+    ) {
+        let [r, g, b, _] = color.0;
+        self.below(Body {
+            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
+            eye: camera.eye(),
+            size: [radius, 0.0, 0.0, 0.0],
+            form: [0.0, 0.0, RINGS, 0.0],
+            color: [r, g, b, strength],
+            order: BEHIND,
+            look: [0.0; 4],
+        });
+    }
+
+    fn below(&mut self, body: Body) {
+        let kind = if body.form[2] >= FLOOR { Kind::Floor } else { Kind::Slabs };
+        self.bodies.push(body);
+        let from = self.bodies.len() - 1;
+        self.runs.insert(0, Run { kind, from, to: from + 1 });
+    }
+
+    fn glyph(&mut self, weight: Weight, px: u32, c: char) -> Option<Glyph> {
+        if let Some(glyph) = self.glyphs.get(&(weight, px, c)) {
+            return Some(*glyph);
+        }
+        let (font, id) = self.fonts.find(weight, c);
+        let scale = PxScale::from(font_scale(&font, px as f32));
+        let advance = self.fonts.advance_in(weight, px as f32, c);
+        let mut glyph = Glyph { uv: [0.0; 4], bounds: Rect::default(), advance };
+        if let Some(outline) =
+            font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0)))
+        {
+            let bounds = outline.px_bounds();
+            let (w, h) = (bounds.width() as u32, bounds.height() as u32);
+            if w + 2 > GLYPH_ATLAS.0 || h + 2 > GLYPH_ATLAS.1 {
+                return None;
+            }
+            if self.shelf.x + w + 2 > GLYPH_ATLAS.0 {
+                self.shelf = Shelf { x: 0, y: self.shelf.y + self.shelf.height, height: 0 };
+            }
+            if self.shelf.y + h + 2 > GLYPH_ATLAS.1 {
+                // Full. Start over; glyphs already in this frame may show wrong for one frame.
+                self.glyphs.clear();
+                self.spoiled = true;
+                self.shelf = Shelf { x: 0, y: 0, height: 0 };
+            }
+            let (x, y) = (self.shelf.x, self.shelf.y);
+            self.shelf.x += w + 2;
+            self.shelf.height = self.shelf.height.max(h + 2);
+            // A clear border keeps neighbors from bleeding in.
+            let mut pixels = vec![0; ((w + 2) * (h + 2)) as usize];
+            outline.draw(|gx, gy, coverage| {
+                pixels[((gy + 1) * (w + 2) + gx + 1) as usize] = (coverage.min(1.0) * 255.0) as u8;
+            });
+            self.uploads.push(Upload::Glyph { x, y, w: w + 2, h: h + 2, pixels });
+            let (wide, high) = (GLYPH_ATLAS.0 as f32, GLYPH_ATLAS.1 as f32);
+            glyph.uv = [
+                x as f32 / wide,
+                y as f32 / high,
+                (x + w + 2) as f32 / wide,
+                (y + h + 2) as f32 / high,
+            ];
+            glyph.bounds =
+                Rect::new(bounds.min.x - 1.0, bounds.min.y - 1.0, w as f32 + 2.0, h as f32 + 2.0);
+        }
+        self.glyphs.insert((weight, px, c), glyph);
+        Some(glyph)
+    }
+
+    /// Draws one line of text with its baseline at `y`, and returns its width.
+    pub fn text(&mut self, px: f32, x: f32, y: f32, align: Align, color: Color, text: &str) -> f32 {
+        self.write(Weight::of(px), px, (x, y), align, color, text)
+    }
+
+    /// Like [`Painter::text`], for what stands back.
+    pub fn quiet(
+        &mut self,
+        px: f32,
+        x: f32,
+        y: f32,
+        align: Align,
+        color: Color,
+        text: &str,
+    ) -> f32 {
+        self.write(Weight::Quiet, px, (x, y), align, color, text)
+    }
+
+    fn write(
+        &mut self,
+        weight: Weight,
+        px: f32,
+        (x, y): (f32, f32),
+        align: Align,
+        color: Color,
+        text: &str,
+    ) -> f32 {
+        let size = px.round().clamp(6.0, 600.0) as u32;
+        let width = self.fonts.width_in(weight, size as f32, text);
+        let mut pen = match align {
+            Align::Left => x,
+            Align::Center => x - width / 2.0,
+            Align::Right => x - width,
+        }
+        .round();
+        let y = y.round();
+        let mut before = None;
+        for c in text.chars() {
+            if let Some(before) = before.replace(c) {
+                pen += self.fonts.kern(weight, size as f32, before, c);
+            }
+            let Some(glyph) = self.glyph(weight, size, c) else { continue };
+            if glyph.bounds.w > 0.0 {
+                let rect = glyph.bounds.offset(pen.round(), y);
+                self.push(rect, glyph.uv, [color; 2], [0.0, 0.0, 0.0, KIND_GLYPH]);
+            }
+            pen += glyph.advance;
+        }
+        width
+    }
+
+    /// Like [`Painter::text`], but shortened to the width and in the middle of the height.
+    pub fn text_fit(&mut self, px: f32, rect: Rect, align: Align, color: Color, text: &str) {
+        self.write_fit(Weight::of(px), px, rect, align, color, text);
+    }
+
+    /// Like [`Painter::text_fit`], for what stands back.
+    pub fn quiet_fit(&mut self, px: f32, rect: Rect, align: Align, color: Color, text: &str) {
+        self.write_fit(Weight::Quiet, px, rect, align, color, text);
+    }
+
+    fn write_fit(
+        &mut self,
+        weight: Weight,
+        px: f32,
+        rect: Rect,
+        align: Align,
+        color: Color,
+        text: &str,
+    ) {
+        // Quiet letters are narrower, so what fits for the others fits for them.
+        let fitted = self.fonts.fit(px.round(), text, rect.w);
+        let x = match align {
+            Align::Left => rect.x,
+            Align::Center => rect.x + rect.w / 2.0,
+            Align::Right => rect.x + rect.w,
+        };
+        self.write(weight, px, (x, rect.y + rect.h / 2.0 + px * 0.34), align, color, &fitted);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_picture_keeps_its_shape_in_any_atlas() {
+        for rows in ART_ROWS {
+            let mut p = Painter::with_rows(Fonts::new(None), rows);
+            p.begin(1000.0, 1000.0);
+            let image = Image::new(400, 400, vec![200; 400 * 400 * 4]).map(Arc::new);
+            assert!(p.art("small:a", image.as_ref(), Rect::new(0.0, 0.0, 50.0, 100.0), 0.0, 1.0));
+            let [left, top, right, bottom] = p.sprites[0].uv;
+            let wide = (right - left) * ART_ATLAS as f32;
+            let high = (bottom - top) * (rows * ART_CELL.1) as f32;
+            assert!((high - 399.0).abs() < 0.1 && (high / wide - 2.0).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn a_character_only_takes_memory_while_it_shows() {
+        let mut p = Painter::new(Fonts::new(None));
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let mut look = avatar::START;
+        for color in 0..9 {
+            p.begin(100.0, 100.0);
+            look[avatar::SHIRT] = color;
+            p.figure(&look, true, area, Pose::default());
+            p.figure(&look, false, area, Pose::default());
+        }
+        // The one before stays until the next frame knows that it isn't needed.
+        assert_eq!(p.models.keys().filter(|(_, large)| *large).count(), 2);
+        p.begin(100.0, 100.0);
+        p.begin(100.0, 100.0);
+        assert!(p.models.is_empty());
+    }
+
+    #[test]
+    fn what_lies_on_a_solid_part_is_drawn_after_it() {
+        let mut p = Painter::new(Fonts::new(None));
+        p.size = (1920.0, 1080.0);
+        let at = Mat4::translate(200.0, 100.0, 0.0) * Mat4::rotate_y(0.5);
+        let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 2.74 });
+        // It is printed first, and further back than parts of the front.
+        let print = at * Mat4::translate(2.0, 2.0, 0.3);
+        let paint = Paint::Fill(Color::WHITE, Color::WHITE, 0.0);
+        p.plane(&mut object, &print, (9.0, 9.0), true, paint, Color::WHITE);
+        let soft = Soft { depth: 9.0, radius: 8.0, edge: 4.0, color: Color::WHITE, ..Soft::PLAIN };
+        p.puff(&mut object, &at, (90.0, 90.0), soft);
+        p.puff(&mut object, &(at * Mat4::translate(0.0, 0.0, 9.0)), (50.0, 50.0), soft);
+        p.finish(object);
+        let slabs = Run { kind: Kind::Slabs, from: 0, to: 2 };
+        assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1 }]);
+    }
+}

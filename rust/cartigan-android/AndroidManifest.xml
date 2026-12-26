@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.thor.cartigan.rust">
+    <!-- For covers and facts when the player starts a search, and for a RetroAchievements account if
+         the player adds one. See Web.java. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether a large list may be read, or would cost money. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The equalizer for all sound, see Tones.java. It can't record anything. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Brightness and the time until the screens turn off, after the player allows it on a page of
+         Android. See Device.java. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- For the helper that keeps the lower screen's volume, see Below.java. Android asks first. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only asks. Android shows its own question before an app goes. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Apps that only have widgets. -->
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
+        <!-- To show the running game there, once the player turned that on. -->
+        <intent>
+            <action android:name="com.discord.socialsdk.rpc.IDiscordRpcService" />
+        </intent>
+        <package android:name="com.discord" />
+        <!-- Its page for other launchers has no filter, so Android has to be told that it is meant. -->
+        <package android:name="dev.nxnative.android.peanuts" />
+        <package android:name="dev.nxnative.android" />
+        <package android:name="dev.thor.cartigan.below" />
+        <package android:name="dev.nxnative.android.play" />
+        <package android:name="dev.nxnative.android.peanuts.plus" />
+    </queries>
+    <application
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:hasFragileUserData="true"
+        android:icon="@drawable/icon"
+        android:label="@string/app_name"
+        android:theme="@style/Home"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name="dev.thor.cartigan.HomeActivity"
+            android:clearTaskOnLaunch="false"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
+            android:stateNotNeeded="true"
+            android:windowSoftInputMode="stateAlwaysHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- Takes over when Cartigan can't start. In a process of its own, see Rescue.java. -->
+        <receiver android:name="dev.thor.cartigan.Update$Answer" android:exported="false" />
+        <activity
+            android:name="dev.thor.cartigan.Rescue"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":rescue"
+            android:screenOrientation="sensorLandscape"
+            android:taskAffinity="dev.thor.cartigan.rescue" />
+        <!-- Pauses a game on the lower screen. See Curtain.java. -->
+        <activity
+            android:name="dev.thor.cartigan.Curtain"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="dev.thor.cartigan.curtain" />
+        <!-- Only runs while a game shows on Discord. See DiscordKit.java. -->
+        <service
+            android:name="dev.thor.cartigan.DiscordKit"
+            android:exported="false"
+            android:process=":discord" />
+        <!-- Does nothing until the player turns it on in Android's settings. See Notices.java. -->
+        <service
+            android:name="dev.thor.cartigan.Notices"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- The keyboard. Does nothing until the player turns it on and chooses it. See Keyboard.java. -->
+        <service
+            android:name="dev.thor.cartigan.Keyboard"
+            android:exported="true"
+            android:label="@string/keys_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/keyboard" />
+        </service>
+        <!-- The AYN button. Does nothing until the player turns it on. See AynKeys.java. -->
+        <service
+            android:name="dev.thor.cartigan.AynKeys"
+            android:exported="true"
+            android:label="@string/ayn_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ayn_keys" />
+        </service>
+    </application>
+</manifest>

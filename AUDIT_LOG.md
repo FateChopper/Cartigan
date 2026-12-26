@@ -1,0 +1,465 @@
+# Audit log
+
+Newest entry last. Times are UTC.
+
+## 2026-12-24, first cycle
+
+### Decisions
+
+- The Rust build lives in `rust/` and installs next to R370 as `dev.thor.cartigan.rust`. Costis's design answers are in `PROJECT_RULES.md`.
+- Java handles windows, permissions and intents. Everything else is Rust.
+- The lower screen is a `Presentation` that can't take focus, as in R370.
+
+### Tools and skills
+
+- Used after reading it: `frontend-design`. It shaped the direction: display case, Barlow type, one bold element.
+- Available but not used: `superdesign`, because it sends designs to an outside service.
+- Not installed: ui-ux-pro-max, design-taste-frontend, web-design-guidelines, accessibility-compliance, accesslint, responsive-design, playwright-skill, impeccable, shared-bug-investigation, multi-reviewer-patterns, code-review-excellence and the Trail of Bits skills. They are not in this environment and none was needed, because Playwright, clippy, cargo-deny and gitleaks cover the gates.
+- No MCP server or hook was added.
+
+### Gates
+
+| Gate | Result |
+| --- | --- |
+| `cargo fmt --check` | Pass |
+| clippy, warnings as errors, on Linux and arm64 Android | Pass |
+| `cargo test --workspace` | 39 passed |
+| Parity with R370, seeds 370 and 24 | 42,000 of 42,000 cases match |
+| Browser, 16 scenes and the live page | Pass |
+| cargo-deny: advisories, licenses, bans, sources | Pass |
+| gitleaks on `rust/` | No leaks |
+| semgrep | **Not run.** Its rules come from semgrep.dev, which this environment's network blocks |
+| osv-scanner | Not run. cargo-deny checks the same Rust advisories |
+
+### Android 13 emulator
+
+A software emulator, 1920 × 1080 with a 1240 × 1080 second display, x86_64. It says nothing about speed on a Thor. A small stand-in app took the place of PPSSPP.
+
+- Both screens drew, and Android accepted Cartigan as the Home app.
+- Picking a ROMs folder found every game. The same folder picked twice gave no duplicates. An ES-DE folder added title, genre and cover.
+- The stand-in received the game and could read the file.
+- Home paused the game and A brought back the same running activity, also after an app update.
+- A game that closed itself went back to the collection.
+- After Cartigan was killed during a game, the game was still inserted with its time.
+
+Not tried: real emulators, a real controller, sound, vibration, a microSD card, DS and 3DS games on both screens, sleep, restarts.
+
+### Accessibility
+
+- Every text color is tested for contrast in all three themes.
+- Reduce motion skips the ritual and the movement. Every action works with buttons and with touch.
+- Open: TalkBack only hears which screen it is on, because Cartigan draws its own interface.
+
+### Sentinel review
+
+Codex is not available here, so a separate Claude reviewer did both rounds. `HANDOFF_REVIEW.md` is ready for a reviewer from another model family.
+
+- Round 1: 1 critical, 5 high, 9 medium, 5 low. All fixed except PDF manuals, which are still read inside the Home process.
+- Round 2: 1 high, 1 medium, 3 low. All fixed. The author retested them, with no third review.
+- The random input test, once extended, found one more: a rescan that dropped the inserted game left an empty console page. Fixed.
+
+### Not done
+
+- `70352423.html` is not in the repository, and the audit of R369 has not started.
+- The two Reddit posts can't be read from here.
+
+## 2026-12-24, build 0.2.0: back to the look of R370
+
+Costis turned down the dark display case and asked for the previous 3DS style, unchanged, with smoother animations on top.
+
+- `rust/skin/run.js` photographs R370's own folders, box, cartridges, icons and frames from its web page at three times the size. The Rust app draws those pictures as planes in 3D, with R370's camera.
+- Compared side by side with R370 in a browser: folders, an open folder, a cartridge, quick controls and settings.
+- Added on top: folders open and close as one movement on both screens, the frame around the choice glides, sheets slide in, and the cartridge goes into the slot at the hinge.
+- Not back yet: avatar and passport, music room, RetroAchievements account, folder names, covers and music, R370's other layouts, opening the case.
+- Sentinel review: no critical, 3 high, 5 medium and 7 low findings. All fixed, and seven of them have a new test. Two in `HomeActivity` and `Folders` were fixed by reading only.
+- Parity with R370's library code was not run again, because that code did not change.
+- Software Android 13: updates over 0.1.0 and keeps its data, opens folders, starts, pauses and resumes a game in a stand-in emulator. It found that a game left in after a restart needed A twice. Fixed and tried again.
+- Not tried: a Thor, real emulators, heat and battery with the waves moving.
+
+## 2026-12-24, build 0.2.1: clean edges on the box and the games
+
+Costis saw artifacts on the folder on the upper screen, at the top, while it moves.
+
+- Causes: R370's parts were photographed with half empty outer lines, which showed as broken lines where two parts meet. Every part was a flat plane, so round corners were three flat pieces with gaps. Planes were pushed up to 8 units toward the eye by their order, so a slot behind the lid blinked. The app also got the smallest depth buffer that the device offers, often 16 bits.
+- The box now consists of solid parts whose front, back and rim share the same points, lit by R370's own formula. Thin lines seen from the side are averaged. Discs have one round rim. The app asks for 24 bits of depth.
+- Two small changes to the look: the corners are round instead of cut, and the shine along the front's upper edge fades out where R370 cut it off.
+- Checked in the browser at 1920 x 1080: swaying, changing folders, opening and closing, all five kinds of game, and the back of a disc.
+- Sentinel review: 1 medium and 2 low findings, all fixed. The author retested them.
+- Software Android 13: updates over the older build and keeps its data. The box and a cartridge look right there.
+- Not tried on a Thor.
+
+## 2026-12-25, build 0.3.0: what R370 had and the Rust app did not
+
+Costis asked to continue. The pages that were still missing came back in R370's style.
+
+- Avatar studio with the player passport, music room, folder studio (name, color, front cover, music, sorting) and the shelf, list, category and physical layouts. The parts are photographed from R370, like the others.
+- The three tracks are new and made in code while they play. Music starts only in the music room or with folder music after that, and stops for games, sleep, other apps and when Cartigan is covered.
+- RetroAchievements is optional. Nothing goes online before an account is entered. `Web.java` reaches `https://retroachievements.org/API/` only and follows no redirects. The account is in a file of its own in Android's no-backup folder. The choice to go online for this alone was made without Costis and can be changed.
+- Sentinel review: no critical, 1 high, 3 medium and 3 low findings. All fixed. Four of them have a new test. The other three are in Java or in the locking between Java and Rust and were fixed by reading.
+- Also found while testing: "Surprise me" could have hung if it drew the same face, and the layout button did nothing while the bar had the focus.
+- Checked: 74 tests, 31 browser scenes, cargo deny and gitleaks. Semgrep is blocked by the network settings.
+- Software Android 13: updates over the older build, keeps the inserted game, says so when RetroAchievements can't be reached, removes the account, plays music, and gives the speakers back when another app covers it.
+- Not tried: a Thor, a real RetroAchievements account, and how the music sounds through real speakers.
+
+## 2026-12-25, build 0.4.0: a character like on the Wii
+
+Costis asked for the avatar to be a Mii, like on the Wii. The flat portrait with six choices is gone.
+
+- `avatar.rs` makes a small 3D person out of 27 choices: body, face, hair, eyebrows, eyes, nose, mouth, glasses, beard and marks, with sizes and places. The shapes are our own. Nothing was taken from Nintendo, and Miis can't be imported.
+- The maker has a page for each part, with the player's own character in every small picture. The character stands on both screens, breathes, blinks, waves and hops after a change. It stands still with reduced motion or still scenes.
+- The portrait chosen in 0.3.0 can't be carried over, so the character starts from the standard one. The nickname stays.
+- Sentinel review: no critical, 5 smaller findings: notices behind the faces, a wave that froze halfway, Surprise that lost the place, rough edges on the lower screen, and memory kept after leaving. All fixed. Four are covered by tests or a check of the code, and the edges were changed by reading only.
+- Checked: 80 tests, 31 browser scenes, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: updates over 0.3.0, keeps the library, shows the character on both screens, and keeps a new haircut after a restart.
+- Not tried: a Thor. How long the page with 20 haircuts takes on its graphics chip is unknown.
+
+## 2026-12-25, build 0.5.0: a new lower screen, live wallpapers, motion, sound and an activity log
+
+Costis called the lower screen awful and the wallpapers bad, and asked for game tracking, app categories, 120 Hz on both screens, smooth transitions, music and sound effects, and a profile picture with poses.
+
+- Lower screen: a 3DS tray, a row of buttons above it and a bar that says what A does. Android apps are sorted into seven kinds.
+- Six new wallpapers are drawn by shaders at the display's own size. R370's waves stay as a choice.
+- Pages move into each other: the old page is kept as a picture and passes the new one. Each screen gets even frame times, measured from the screen itself.
+- Music plays while browsing by default, which reverses an earlier choice. It leaves the speakers to an app that already plays. All sounds are stereo with a small room and softened highs, compared by spectrum with the trailer music that Costis liked.
+- The activity log keeps the time per day and game, on the device and in the player's own backup only.
+- Sentinel review: no critical, 2 high, 4 medium and 6 low findings. All changed. The worst were our own sounds switching the music off, and a lower screen that stopped drawing after Home in the app folder. The second one and the counting of play time have tests. The Java changes and the freed picture memory were checked by reading and on software Android only.
+- Checked: 95 tests, 32 browser scenes, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: updates over 0.4.0, keeps the library and choices, draws both screens, starts a game in a stand-in emulator and writes its time into the log.
+- Not tried: a Thor. Nobody has measured the frame rate, the heat or the battery there, or heard the sound through its speakers.
+
+## 2026-12-25, build 0.6.0: refinement and a lower screen with three designs
+
+Costis found the backgrounds too busy, the 3D parts too boxy and the 3DS, Wii U and Cocoon spirit gone, missed the AYN button, and called a high-class lower screen necessary. They chose design 3 of three, with the bubbles and Start button of design 2, and a setting to swap.
+
+- Lower screen: all in one, HOME menu and carousel, with a menu page behind X. A test presses every control in all three by touch and by buttons.
+- AYN button through an accessibility service, a mixer, a volume bar that keeps going while a key is held, notifications, uninstalling apps, a tour, and settings and menus on both screens.
+- Keyboard keys sink, spring back and show their letter. Folders, cartridges and cases have round, soft edges. The background is calm.
+- Sentinel review: 11 findings, all changed. The worst were an app list that could come back empty after settings and a large key that ignored the bubble in focus. Seven are covered by tests or a run, the others were checked by reading.
+- Checked: 108 tests, 48 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: updates over an earlier build, keeps the library, shows all in one, the menu and the settings on both screens, and a held volume key goes from 15 to 10.
+- Not tried: a Thor. The AYN button, the speed and the look of the real screens are unknown. 3DS, Wii U and Cocoon were compared from notes, not from pictures.
+
+## 2026-12-25, build 0.7.0: covers and facts from free sources
+
+Costis asked for scraping, then for free scrapers without an account that are fast and cover a lot. They allowed query.wikidata.org, www.gametdb.com and art.gametdb.com for tests.
+
+- Sources: libretro's lists and pictures on GitHub, xlenore's PS1 and PS2 covers, GameTDB for Switch and Wii U, Wikidata for genre, maker and year. SteamGridDB with the player's own key. The old libretro picture server answers 404 for everything, so it isn't used.
+- Matching happens on the device. Six questions at once, two at most for Wikidata.
+- Arcade files get their real title. Square and wide boxes show whole.
+- Sentinel review: 12 findings, all changed but one that the title check already prevented. The worst: a cover picked twice, with a restart in between, deleted itself. New tests cover it, a rebuilt window, other apps in front, and a refused key.
+- Checked: 123 tests, 50 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13, real servers: 17 of 17 real titles got a cover, a maker and a year, and 16 got a genre. The files were empty stand-ins with real names. Sampled apart from the app, about nine in ten US and European releases had a picture for GBA, PS1, PS2, GameCube, 3DS and SNES.
+- Not tried: a Thor, a real SteamGridDB key, and a library of thousands of games.
+
+## 2026-12-25, build 0.7.1 (daily run): feedback from the first try on a Thor
+
+Costis tried 0.7.0 on their Thor: menu transitions were awful, RetroArch cores were missing, the folder backdrop was horrendous, only the HOME menu was good, and DS, 3DS and Switch cartridges stayed blank with scraped art. They also asked for a search during setup and for Peanuts Native beside Eden.
+
+- HOME menu is the lower screen from the start, with solid folders on a plain ground. Pages grow out of what was pressed, and two pages never show through each other.
+- Every RetroArch core that fits a system can be chosen, for the system or one game. Switch games open in Eden or Peanuts Native, and games that Peanuts Native prepared join their twin.
+- The very first scan looks for covers by itself. A library from before never does.
+- Blank cartridges: not reproduced here. Three likely causes are gone: an answer to an old request, an empty scan that counted as a label, and prints that fell behind the plastic.
+- Sentinel review: 9 findings, all changed. The worst: a prepared Switch game that joined its twin lost its play time, notes and place in the console.
+- Our own check found two more: the new light took eight times the drawing work of 0.7.0 on a software renderer, now about 1.5 times, and the list of cores stayed hidden when it was opened from a game.
+- Software Android 13: its older graphics driver (SwiftShader for GLES) crashed on the new light, twice. Every index in the shader is held in range since, but the crash was not explained. With its other driver (ANGLE) the update over 0.7.0 keeps library, session and covers, both screens draw, and a 3DS cartridge shows its scraped cover.
+- Because Cartigan is Home, a light that ends the app twice in a row is left out until the next version (`trial.rs`, with tests). The plain light behind it was looked at in the browser.
+- Checked: unit and app tests, parity with R370 (21,000 of 21,000), 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Not tried: this build on a Thor, the Best quality on any device, a real Peanuts Native, and a real RetroArch with these cores.
+
+## 2026-12-25, build 0.8.0: the quality pass
+
+Costis asked for high resolution everything, polish, ray tracing and global illumination, on their Thor alone and without a limit.
+
+- Settings, Picture quality, Best: 40 rays per point for soft light, shadows and color that bounces, and 16 samples per pixel. Cartigan's own shader does it, not the ray tracing unit of the Pro. Smooth stays the default, with one estimate of the same light per block. The skins and wallpapers are drawn ahead of time.
+- If Best draws fewer than 50 pictures a second while things move, Cartigan says so once.
+- Cartridge labels take the color of the cover. Wide ones show it large, with the title beside it.
+- Switch, 3DS, DS and Wii U try the large scans of GameTDB first. Small covers from an older version get replaced by the next search that the player starts, and they stay if there is nothing better. In a sample, 11 of 14 3DS games and 4 of 14 DS games had one, mostly not the Japanese ones.
+- Sentinel review: 4 findings, all changed. The worst: a server that didn't answer once used up a game's only chance for a sharper cover.
+- The thread that films the builds saw a plain blue slab when a folder closes on the HOME menu. Pages now have the exact shape of what they grow out of, and melt into it on the way back. This also goes for menus and Details.
+- Found on the simulated device: a cartridge stayed blank until its picture arrived, a minute there. Its title is on it now until then. This may be what Costis saw.
+- Checked: 135 tests, 51 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13 (ANGLE): the update over 0.7.1 keeps the library, the choices and the inserted game, both screens draw, and a 3DS cartridge shows its real cover.
+- Not tried: a Thor, and how fast Best runs on one.
+
+## 2026-12-25, build 0.9.0: living with your collection
+
+- Menu, Recent games: the last eight cartridges stand in a tray. Swap on the pause page opens it too, and so does a press on the right stick at home. While a game is inserted, another one goes in on the second press.
+- Pull one for me: three cartridges that were never started, of different systems. Those kept for someday come first, and X pulls three others.
+- Playing, Finished and Someday are shelves of their own with a folder each. A Someday game that starts moves to Playing.
+- All discs of a game share a case, unless a playlist did that already. Details has the disc that goes in. Play time, notes and shelves of the single discs come together. Two files with the same number stay apart.
+- The first start of every new version copies the choices, notes and play time before it changes them. Five copies stay. Settings, System, Go back to before the update brings the latest one back, and a second press undoes it, also after a restart. Accounts and keys are never in it.
+- Sentinel review: 7 findings, all changed. The worst: choosing another disc of a paused game would have replaced the running one on a single press.
+- Seen on the pictures and changed: three pulled cartridges shared one label, and the words on the pause buttons were cut.
+- Checked: 153 tests, 55 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: the update over 0.8.0 keeps the choices and makes an identical copy of them. The tray and Pull one work there, and so do going back and undoing that after a restart.
+- Not tried: a Thor, and a real game with several discs.
+
+## 2026-12-25, build 0.10.0: more like a console
+
+- Equalizer: ten bands, six presets and up to 9 dB more for everything the device plays. The speakers and headphones each keep their own, and a preset never loses what was set by hand. Android's own effect does it, without root. Apps with a sound output of their own go around it.
+- Menu, Battery: time left, Android's brightness, a darker lower screen, when the screens turn off, sleep, the battery saver, watts, temperature, storage, and what each game takes from the battery in an hour.
+- Settings, System, What Cartigan may do: Home app, AYN button, notifications and brightness on one page, each with what it is good for and whether it is on.
+- Settings, System, Device report: a text file with the names that this device uses for its fan, modes, lights and screens. Only numbers and switches get in, and names that say something about a person stay out. Fan, performance and stick lights wait for it.
+- Sentinel review: 9 findings, all changed. The worst: the sliders kept showing the speakers after headphones were plugged in, and the report listed settings that have nothing to do with the hardware.
+- Seen on the simulated device and changed: a screen that never turns off was called "After 35791 min".
+- Checked: 160 tests, 58 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: after the update over 0.9.0, Android runs the equalizer on its main output and brings it back when Cartigan restarts. Brightness and the time until sleep change for real, and the report saves.
+- Not tried: a Thor, so neither how the equalizer sounds, nor whether the brightness moves one or both screens, nor the numbers for watts and time left.
+
+## 2026-12-25, build 0.11.0: friends, Steam and more of the console
+
+- Steam: with a profile and a key of their own, the player sees friends and what they play, and their library as a folder of its own with the time played. Covers come from Steam's store without an account. GameNative or GameHub Lite runs the games. The key is in a file that never leaves the device, and goes to Steam only.
+- During a game, App in the lower screen's keys opens any app below it, such as Discord or a guide. The AYN button covers it again.
+- Headphones in the equalizer reads a file from AutoEq or Equalizer APO. It lies under the player's own bands.
+- Widgets has a page on the lower screen. Android draws them, so Cartigan never sees what is in them.
+- Sentinel review: 11 findings. All changed. The worst: hiding the Steam library or removing the account ejected a Steam game that was inserted.
+- Checked: 174 tests, 60 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: the update over 0.10.0 keeps the library. A real clock widget was added after Android's question, runs, opens its app on the lower screen, and Cartigan comes back over it.
+- With a stand-in for a game, an app opened below it. Found there and changed: Android ignores Home while the lower screen has the focus, so a tap on the upper screen leads back, and the page says so. A widget stayed empty after that.
+- Steam's real store answered for 6 of 6 games, with covers of 600 by 900, and refused a wrong key as expected.
+- Not tried: a Thor, a real Steam account, GameNative, GameHub Lite, and how a headphone file sounds.
+
+## 2026-12-25, build 0.12.0: one brightness, and the AYN button everywhere
+
+- Brightness has a slider of its own for both screens, in Quick controls, Battery and the AYN menu. Android 13 has no public way to set the lower screen alone, but a window can ask for a brightness that counts for all of them. The AYN button's service keeps a clear dot of one pixel on each of the Thor's own screens for that, so it holds in every app. It follows Android's own slider, and leaves automatic brightness alone until the player moves Cartigan's.
+- The AYN button opens a quick menu on top of any app or game: volume, brightness, Home, Wi-Fi, Bluetooth, mute, a screenshot, recent apps and sleep. It is drawn without Rust, so it also works after Android closed Cartigan. The buttons belong to the menu while it is open, and it leaves by itself after 15 seconds.
+- Sentinel review: 11 findings, all changed. The worst: the slider could not leave its lowest level step by step, and the dots would have ended the picture on a TV that mirrors the Thor.
+- Checked: 175 tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: Android takes the brightness for all its screens from the slider, from its own setting, and without the permission. The menu opened over a stand-in game, with Cartigan's task removed, and on the lower screen when that one had the focus. Home in the menu brought Cartigan back.
+- Not tried: a Thor. Whether its two panels are equally bright at the same number, and the sticks in the menu, are open.
+
+## 2026-12-25, build 0.13.0: the keyboard in every app
+
+- Cartigan's keyboard works in every app after the player turns it on and chooses it once. It looks and moves like the one inside, in the player's theme and layout, for touch and controller. Holding a letter offers its accents.
+- With the AYN button on, it stands on the lower screen while an app on the upper one asks for text, so it hides nothing. One key moves it to the other screen, and that is kept for each app.
+- What goes through it goes to the app that asked. It is never kept, logged, learned from or sent, so there are no word suggestions outside Cartigan. It keeps the names of the apps where the player moved it.
+- The builds go on GitHub by themselves from 0.12.0 on. Costis chose that on 2026-12-25.
+- Sentinel review: 12 findings, all changed. The worst: an app that starts its field again after every letter reset the keyboard each time, and turning the AYN button off while typing left an invisible keyboard.
+- Checked: 175 tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13: typing in Contacts by touch and with buttons, held Delete, Next, accents, a small letter at the start, moving and hiding it, a field on the lower screen, and turning the AYN button off while typing.
+- Not tried: a Thor, its sticks and triggers on the keyboard, and typing inside a real emulator or browser.
+
+## 2026-12-25, build 0.13.1: repairs, and lighter drawing
+
+- Costis sent a photo from the Thor: words on the lower screen without some of their letters, and no character. Those were the letters and meshes that had first been sent in the frame that opened the page. It never happened here, so the cause is a guess: the driver lost what came with a heavy frame. Now everything is sent again after 1 and after 9 frames, skin pages once more after 24, and what goes wrong in the graphics is logged. With every first upload and mesh thrown away on purpose, the pictures came out the same to the pixel.
+- Ray tracing and global illumination are gone, as Costis asked. Commit da5e5ad holds the last version with them.
+- Brightness: on the real Thor the slider only moved the lower screen. It now moves Android's own brightness, which the upper screen follows, and the lower one takes the same number from Cartigan's window. That needs "Change brightness".
+- Volume: the Thor keeps the lower screen's in a setting that only apps made for Android 5 may change. A helper of 13 KB inside Cartigan does only that, for an app with the same signature. Android asks before it installs, before it first runs, and once says that it is made for an older version.
+- The keyboard fills the whole lower screen, with glossy keys and the text that is being written. That text is only shown.
+- PR 8 of the review thread is merged into the branch, as Costis approved.
+- Sentinel review: 10 findings. 8 changed. Left: the overlay isn't marked as secure, because then no screenshot of the lower screen would work, and Android can't say whether an app stands on the lower screen, so the button that moves the keyboard is the way out there. The worst: a character maker left behind kept the screens drawing.
+- Checked: tests, 61 browser scenes and the live page, clippy, cargo deny and gitleaks. Semgrep is still blocked.
+- Software Android 13 with a made-up setting for the lower volume: installing the helper, both volumes after each change, the brightness of both screens, and typing.
+- Not tried: a Thor. Whether the letters stay, and whether both real screens and speakers follow, only Costis can see.
+
+## 2026-12-25, build 0.13.2
+
+- Found: `Keyboard.java` followed Android's rule that hides an on-screen keyboard while a hardware keyboard is attached. The Thor's built-in buttons may count as one. Now the keyboard answers Android's question with yes.
+- Checked on the simulated Thor (Android 13) with a hardware keyboard reported ("qwerty") and `show_ime_with_hard_keyboard` 0: the keyboard comes up for the search field of Android's settings. The quick menu's Keyboard key turned it on, chose it and showed it over a page without a text field, after it had been switched off.
+- Checked there too: the quick menu's ten keys, the notifications list, Back, and Clear all.
+- Sentinel review: 1 blocking finding (notifications readable on the lock screen) and 10 smaller ones, fixed. One stays for 0.14.0: the touch area of the locked brightness key in the preview's own strip.
+- Confirmed by the player on the real Thor with 0.13.1: brightness on both screens once "Change brightness" is allowed, and no missing letters.
+- Not checked: the keyboard and the quick menu of this build on a real Thor.
+
+## 2026-12-25, for build 0.14.0: a better search for covers
+
+- The search first gets GitHub's list of the pictures that each libretro collection really has, and only asks for those. That also finds the systems whose pictures have other names than the lists of games: Wii U, Amiga, Amstrad CPC, X68000 and Game & Watch. GitHub answers 60 such questions an hour. After that the search works as before, by trying. `Web.java` may ask api.github.com for these lists and nothing else.
+- Names match more loosely: spaces, dashes and accents don't matter, II is 2, and region letters such as (U) and numbers in front are understood. The number of a disc or card in the file name decides. A part of a title only counts if no other game could be meant, and never if the list has a game with just that name.
+- PS3 covers come from GameTDB. NES also looks among disk games, Amiga among CD32 and CDTV, NAOMI among Atomiswave and arcade. PC-88 is new.
+- A game whose box nobody has gets a picture of its title screen, after SteamGridDB had its turn. Every later search looks for the box again.
+- Measured without the app's network: 1,800 real names from 30 systems, half of them written the way people do, answered from copies of the real lists. 0.13.1 found 1,225 pictures, this finds 1,698, 68 of them screens. Two pictures had a title that wasn't the same word for word, both the same arcade games. Without GitHub's lists it finds 1,465.
+- The keyboard has "Get key" for SteamGridDB, Steam and RetroAchievements. Coming back with Home keeps the keyboard open, so the key can be pasted.
+- Checked: all tests, 62 browser scenes and the live page, clippy and cargo deny.
+- Not tried: a Thor, an Android build, GitHub's list of these collections over the network from the app, and signed in on the three websites. No second reviewer has read this yet.
+
+## 2026-12-25, for build 0.14.0: more places to look for covers
+
+- Costis asked for more scraping services, so that no covers are missed. A game that the free collections don't have is looked for in this order: IGDB, RetroAchievements, SteamGridDB, Steam's store, small scans of GameTDB for Wii and GameCube, and last a picture of its screen.
+- IGDB needs the player's own ID and secret, which Twitch gives for free. RetroAchievements uses the account that is there for the trophies. Both get asked for the whole list of a system, so they never see the player's list. RetroAchievements is then asked for the boxes of single games. Steam's store is asked by title, without an account, and only for PC, Switch, Wii U and PS3.
+- A site that refuses a key, wants fewer questions or doesn't answer is left out for the rest of the search. Before, a wrong SteamGridDB key also dropped the pictures of the screen for the games that waited.
+- The secret goes to id.twitch.tv and the pass that comes back to api.igdb.com, both in the body or a header. The key for RetroAchievements is added in `Web.java`, so no log of questions has it.
+- Asked for real from the build machine, through `Web.java`: a search in Steam's store, pictures of RetroAchievements, IGDB and GameTDB (200), and wrong keys at RetroAchievements, Twitch and IGDB (401, 400, 401).
+- Checked: all tests, 63 browser scenes and the live page, clippy.
+- Not tried: a right key for IGDB or RetroAchievements, an Android build and a Thor. No second reviewer has read this yet.
+- Left out: ScreenScraper wants the maker of an app to register it first. TheGamesDB gives out keys by hand and allows 1,000 questions a month. The Arcade Database asks for a message before an app uses it.
+
+## 2026-12-25, for build 0.14.0: the lower screen during a game
+
+- Costis meant the lower screen while a game runs. It is new: the game floats in light of its own colors and follows a finger, the clock rolls, cards about the game take turns, touches make rings, and a new achievement gets the screen for 7 seconds. After 45 seconds it settles into the dark, like Cocoon's Now Playing view, and 90 seconds later it draws one picture a second.
+- HOME, games and apps on the lower screen had glass shelves for a few hours. Costis liked them as they were, so they look like in 0.13.2 again, with the live wallpaper behind them and the new font. Compared side by side in the browser.
+- Two more wallpapers, Symbols and Dot grid. No picture of a wallpaper from iiSU or Cocoon could be found to compare them with.
+- Achievements have a page with badges. A signed-in player's badges are asked for every 90 seconds during a game.
+- When an update turns the keyboard or the AYN button off, Cartigan notices and puts the keyboard back or opens its switch once.
+- Fixed from the code review: textures stay on the graphics chip during a game, a wallpaper that fails takes the page with it, panics leave no trace, going back to old choices holds up the screens.
+- Sentinel read `44e0fcb..9211d17` including both merges for covers, without blockers. Fixed after it: the panel could stay bright, "This week" counted time twice, the panel never rested, a cancelled IGDB change lost the old key, the badge page after looking again, a hidden celebration took a tap, Home could be ignored once after a website, and a turned game with reduced motion.
+- Not tried: a real Thor, so neither speed during a game nor heat is measured, and right keys for IGDB and RetroAchievements.
+- Run on a software Android 13 with two displays: updated from 0.13.2 with the keyboard and the AYN button still on, a game started in a stand-in for the emulator, the lower screen went on and settled, Symbols on both screens, and a cover search with the real servers.
+- That run found a mistake: when only GitHub's lists couldn't be reached, the whole search ended with "No connection". It goes on without them now, and a test checks it. A sentence on that page was cut off and is shorter.
+- That GitHub answers the app's question for those lists hasn't been seen, because this machine's proxy only lets it ask about this repository.
+
+## 2026-12-25, after 0.14.0: JamesDSP
+
+- Costis asked for JamesDSP. It is GPL-3.0 and Cartigan is MIT, so its code can't be built in. It takes no orders from other apps either. Cartigan now has a switch that turns its own equalizer off and opens the JamesDSP app, or its page at F-Droid. The coordinator picked this way for Costis. Cartigan's equalizer stays the default, and the switch says that games sound a little later with JamesDSP.
+- When the JamesDSP app is removed, Cartigan's equalizer comes back by itself.
+- Checked: 116 app tests, 71 browser scenes and the live page, clippy for all three targets, javac. Not tried: the real JamesDSP app, and how much later games sound on a Thor.
+- Discord only gives out its Social SDK after someone with access to the app's page fills in a form there.
+
+## 2026-12-25, for build 0.14.1
+
+- A search for covers is saved every five seconds and when another app comes in front. Before, turning the device off during a search lost everything it had found, which showed when the simulated Android was stopped in the middle of one.
+- A new achievement comes straight out of the dark. Measured frame by frame in the browser: no flash. The list of achievements glides, and a game's page fades in.
+- Checked: all tests, 71 browser scenes and the live page, clippy for all three targets, javac. On the software Android: the update from 0.14.0, Cartigan's equalizer in Android's sound system, and the way to JamesDSP's page.
+- The Sentinel review found no blocker and six smaller things, all fixed: covers that arrived in the first seconds behind another app were not saved, JamesDSP's page offered to get the app until the list of apps was read, its message named an equalizer that was off, the achievements list still slid on the way back from a game and dropped its first highlight, and the light after the dark ignored Reduced motion.
+
+## 2026-12-25, after 0.14.1: descriptions, pictures and videos
+
+- Costis asked for descriptions, screenshots, videos and everything else, used like Cocoon and other frontends do. Read from ES-DE now too: logos, fan art, screenshots, title screens, videos, players and rating. A search adds what is missing: descriptions from Wikipedia, IGDB and Steam, whose name stands under the text, screens and logos from libretro, and screens, logo, wide art, rating and a short trailer from Steam.
+- Used on a new page about each game (Details, Story and pictures), beside a game that rests on the upper screen, and in the cards during a game. HOME looks as before.
+- `Web.java` lists two more places: `en.wikipedia.org/api/rest_v1/page/summary/` and `video.akamai.steamstatic.com/store_trailers/`.
+- Videos have 500 MB unless the player picks something else. The first search by itself leaves them out, because nobody agreed to that much data yet. Both are our choice, not yet confirmed by Costis.
+- Videos of older games only come from the player's own ES-DE folder. ScreenScraper has them, and wants the maker of an app to register it first.
+- Asked with the real servers for four games: all four got pictures, two everything. Wikipedia answered this shared address with "too many requests" for one of the other two. The search waits a minute then, three times in a row at most, and leaves the rest for the next one.
+- Not tried: a real Thor, videos on Android, and right keys for IGDB and SteamGridDB.
+- A review by an agent that didn't write it had ten findings. Eight are fixed: a lost answer from Wikidata counted as asked, the sweep of the art folder was slow for large libraries, the still page was drawn all the time, a full video space was tried again and again, one large file counted as a full space, the counts on the search page were made for every frame, an old printed back stayed, and a busy picture server got no rest. Pictures besides covers got a limit of 1 GB too, and Off only removes files when the player leaves the page. Open: IGDB's lists take tens of MB for the largest systems while a search runs.
+- Checked: 126 app tests, 74 browser scenes and the live page, clippy for all three targets, javac, cargo deny. Not run: parity/run.py, gitleaks and semgrep.
+- Not tried: a real Thor, videos on Android, and right keys for IGDB and SteamGridDB.
+
+## 2026-12-26, 0.15.0: the Thor's own settings, and videos on Android
+
+- The Power page and the quick menu change the Thor's performance mode, its fan and the lights of its sticks. The helper app writes the settings (version 2, so it asks to be updated once). It only takes values that are known, refuses a quiet or stopped fan at a higher speed, and leaves a value alone that it doesn't know.
+- The Sentinel review found no blocker and six things, all fixed: an answer that came after the page closed, a fan shown as off when it wasn't known, unknown values in the helper, a choice that jumped to another row, an old page after a change, and Up from the row of three.
+- Pull request 17 (descriptions, pictures, videos) is merged.
+- On the software Android: a video from the ES-DE folder plays beside its game with the right place and corners, stops for the next game, another app and sleep, plays again after waking, and a touch reaches the screen below it. The settings of the Thor change, and high performance moves a quiet fan to smart.
+- Checked: all tests, 75 browser scenes and the live page, clippy for all three targets, javac for both apps, parity with the Java of R370 (21,000 of 21,000, leaving out the new pictures, videos, players and ratings, and descriptions after 820 characters), cargo deny, gitleaks.
+- Not run: semgrep, its rules can't be downloaded here. Not tried: a real Thor, and a search for new pictures and videos on Android.
+
+## 2026-12-26: devices with one screen
+
+- Costis asked for Cartigan on one screen, and wants it like iiSU and Cocoon there. Cartigan counts the screens itself. With one it shows one scene that fills the screen: the large game with its name, the folders or games in one row in front of it, and any other page as a card that slides in. An upright phone keeps the lower part for the pages. The Thor keeps its two screens.
+- A game that waits has a "Jump back in" button in the row. Settings about a second screen are hidden, and in a wide window also those about layout and columns.
+- A phone without its own buttons can be turned. A handheld stays wide.
+- A tap on Cartigan's icon counts as the Home button now, on the Thor too, so a game that waits stays inserted.
+- A reviewer who didn't write it found no change with two screens. On one screen, manuals were hidden behind their own card, a carousel that wasn't drawn still took touches, widgets were built again for each frame while their card came in, the AYN menu could open out of reach, and the dock covered a key in nearly square windows. All fixed.
+- Run on a software Android phone with one screen: setup with a real folder, upright and wide, touch and controller keys, HOME, a folder. That run showed that menus covered their own explanation, so they are at the side now.
+- Not tried: a real phone or handheld with one screen, and a game in an emulator on one. On a Thor, check that it doesn't turn when the lower screen is off. It would if its built-in buttons said that they are an external controller.
+- Together with the descriptions and videos: a game's page fits its picture and video next to the card. In a wide window the row leaves no room for the pictures beside a game, so that setting is hidden there. A test checks that a video never covers the card. Videos on one screen were not tried on Android.
+- cargo-deny, gitleaks and semgrep are missing on the machine that this was made on. No dependency changed.
+- Tried on the software Android before the merge: one display with HOME, the page about a game with its video exactly on the picture, starting a game in a stand-in emulator, Home, "Jump back in", resuming, and a second display that appears during a game. gitleaks and cargo deny are clean. Open: a tall cartridge covers the clock on one screen.
+
+## 2026-12-26, after 0.15.0: pictures without a limit
+
+- Costis: "Downloaded pictures shouldn't stop". The limit of 1 GB for pictures besides covers was not their idea. The default is "No limit" now, and a saved 1 GB from 0.15.0 becomes that once. Off and the other sizes stay as choices, and videos keep their limit. A search now stops for pictures only when the storage itself is full, and says so.
+
+## 2026-12-26, 0.16.0: Discord and one screen
+
+- Costis asked for Discord and sent its Social SDK. Discord's terms let an app contain it but not hand it out by itself, so it isn't in this repository. `build.sh` adds it if `DISCORD_SDK` names the file. Without it the setting is hidden.
+- Settings, Games, "Show the game on Discord" is off until the player turns it on. The Discord app on the same device gets the game, its system and the start time. Nothing is shown while paused, asleep or after ejecting. No sign-in and no key in Cartigan.
+- The Sentinel review found a blocker: Discord's kit waits for the Discord app on the main thread and trusts it, so a faulty one could freeze or close Home. It runs in a process of its own now. Also fixed: a game that stayed after the window closed, an answer that the settings never showed, a game that was lost when the Discord app restarted, and two texts.
+- Tried on the software Android with a stand-in for the Discord app: start, pause, resume, the stand-in stopped, crashing and hanging during a game. Cartigan and the game went on each time. Not tried: the real Discord app and a real Thor.
+- Pull requests 18, 19 and 20 are merged: one screen, a clock that a tall cartridge covered there, and no limit for downloaded pictures.
+- Checked: all tests, 82 browser scenes and the live page, clippy for all three targets, javac, cargo deny, gitleaks. semgrep's rules can't be downloaded here.
+
+## 2026-12-26, after 0.16.0: a faster search with LaunchBox and ArcadeDB
+
+- Costis: "Use all scraper websites and such to accelerate scraping". Up to 16 questions are on their way at once instead of 6. Every server has its own share (`finds.rs`, `width`), so a slow one keeps nobody else back. A busy one gets longer and longer rests.
+- LaunchBox needs no account. Its maker offers the whole database to other apps as one file, new every day (110 MB, 530 MB unpacked). `cartigan-core/src/book.rs` reads it while it comes in, stores nothing of it, and took 3 seconds and 51 MB of memory here. Of 2,100 names from the No-Intro and Redump lists, it had 98 % with cover and description. It is read on Wi-Fi only (`ACCESS_NETWORK_STATE` is new for that), stops during games and behind other apps, and comes back only for games it wasn't asked about.
+- Its pictures are large, so libretro's come first and LaunchBox fills what is missing. Wikidata and Wikipedia are only asked for what LaunchBox lacks.
+- ArcadeDB needs no account either: story, pictures and a short video for arcade games, one connection at a time, as it asks. The page about a game names it and arcade-history.com as the source.
+- Tried with the real servers and 104 games: 9 seconds instead of 28, and descriptions for 100 games. The old search had 2 descriptions by then, because Wikidata and Wikipedia had asked it to wait.
+- Not used: TheGamesDB (a key only on request, with a monthly limit), MobyGames (a paid key), RAWG (forbids passing its data on), ScreenScraper (Costis has to register the app), Hasheous (needs a hash of every game file).
+- A reviewer who didn't write it had ten findings, all fixed. The worst: a book that couldn't be read would have been downloaded again and again, and a dead ArcadeDB would have kept a search busy for an hour.
+- Checked: 148 app tests, 82 browser scenes and the live page, clippy for all three targets, javac, cargo deny, and the Java that reads the book against the real server. Not run: parity/run.py, gitleaks and semgrep. Not tried: any of it on Android or a real Thor.
+
+## 2026-12-26, build 0.17.0: a performance mode for each game
+
+- Each game's page has a choice for the Thor's performance mode: as usual, standard, performance or high. It starts with the game. The Thor goes back to its own mode and fan on pause, on eject, after a failed start and at the next start after Android closed Cartigan during a game. What was changed is written down in the choices for that (`usualSpeed`).
+- A mode that the player picks during the game stays. A fan that had to change for the game still goes back.
+- A Sentinel review found nothing serious and five smaller points. Four are changed: the fan above, a refused way back that was forgotten, a button that didn't say that the helper is missing, and an old clock for the device's reports. Not changed: whoever has the older helper keeps it, so a fan speed of their own comes back as Smart.
+- Pull request 22 is merged: LaunchBox, ArcadeDB and up to 16 questions at once. The merge had dropped `cartigan-core/examples/parity.rs`, which is back.
+- Tried on simulated Android: the mode with start, pause, resume and Cartigan killed during a game, each time read from Android's settings. A real search with 23 games found 17 of 22 covers. On a mobile connection it leaves LaunchBox out and says so. On Wi-Fi the simulated line was too slow for LaunchBox's 110 MB: after 15 minutes the search gave up on it and went on with the others. So the end of that list was only read on a computer, never on Android.
+- libretro's own picture for Okami (USA) on the PlayStation 2 shows another game. That is an error in their collection. "Change cover" helps.
+- Checked: all tests, 83 browser scenes and the live page, clippy for all three targets, javac, parity, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, build 0.18.0: a way out, a startup animation and the new logo
+
+- After three starts in a row that ended early, or 40 seconds without a picture, a page of its own takes over on both screens (`Rescue.java`, `Starts.java`). It runs in its own process and never loads the Rust library. It offers another try, the choices from before the last update, fresh choices, a new list of games, a report, Android's page for Home apps and the one for Cartigan. Settings can undo both changes of the choices, also after the next update.
+- The report holds how Cartigan ended lately, class names and places in its code. It has no messages, names of games or accounts.
+- While Cartigan starts, the upper half of the logo falls from the upper screen onto its lower half (`entry.rs`). Any press skips it. It never shows with reduced motion or while a game waits. Settings, Device has a switch.
+- Costis picked the logo with two uniform screens and liked the refined one. It is the icon now, also for themed icons.
+- Two older faults are fixed: "Reduce motion" didn't reach the keyboard and the quick menu, and opening Cartigan from its icon and then pressing Home left two copies running.
+- A Sentinel review had twelve findings, four of them serious: a crashing scan that would have repeated forever, a count that was cleared too early, the page's second window staying over other apps, and play time and a waiting game that weren't carried over. All are fixed.
+- Tried on simulated Android: three real crashes, of Java and of the library, bring up the page. The report, the older choices, the fresh choices, the new list and both pages of Android work. The startup animation was only watched in the browser preview.
+- Checked: all tests, 85 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not run: parity, because the reader of the games did not change. Not tried: a real Thor.
+
+## 2026-12-26, build 0.19.0: your own wallpapers and looks as files
+
+- Settings, Home has "Your own picture". Android's file picker opens, and the picture is copied into Cartigan's own folder, scaled so it fills the larger screen (`Pictures.paper`). Each screen can have its own. They drift slowly while the moving wallpaper is on.
+- Names stay readable: the theme's color lies over the picture only as far as nine tenths of it need it for a contrast of 4.5, and what is left stops where large letters still have 3 (`paper.rs`, checked in the shader for every pixel). The colors get back what the haze takes.
+- A look is one file with the theme, wallpaper, pictures, layout and folder colors (`style.rs`). Names of the player's own groups are left out. Opening one keeps the look before, also over a restart, and one press changes back.
+- Pictures in a file from someone else are decoded and written anew by Android. Names of files in it are never used.
+- A Sentinel review had nine findings, all changed: a nested file that could have ended Cartigan, the look before that was lost at a restart, the cursor landing on another setting, contrast in small bright spots, a missing picture that stayed, a backup text that didn't mention pictures, a hidden lower picture in a file from one screen, memory, and a repeat upload that could come late.
+- Tried on simulated Android: a picture for each screen, a saved look, a changed look with one picture, the way back, and a file with two million open brackets.
+- Checked: all tests, 88 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not run: parity, because the reader of the games did not change. Not tried: a real Thor.
+
+## 2026-12-26, build 0.20.0: a keyboard that finishes words, and round buttons that bounce
+
+- Costis saw that the top of the round buttons is darker, and sent a picture. The shine began 5% below the edge, so a rim of the darker color stayed above it. It now begins at the edge, also on the large key, Eject and the keys of both keyboards.
+- The round buttons give way, jump past their place and come back. What they open waits 0.14 seconds for that, or not at all when another press, Home or the AYN button comes first. It is dropped if the page changed in the meantime.
+- Round buttons, games, rows of settings and other keys each have a press sound of their own. Folders, switches, pages, Back and letters already did.
+- Both keyboards offer up to three words that finish or mend the one being typed (`words.rs`, 30,000 English words). Never in passwords, addresses, names, numbers or where an app doesn't want it. Nothing typed is kept, logged or sent. The list is CC BY-SA 4.0, and its credits are in the app as `words-license.txt`.
+- Pull request 28 is merged: folders open and change more smoothly on one screen.
+- Two Sentinel reviews had 9 and 7 findings, all changed. Two worth knowing: the page with signs on the system keyboard could crash it since 0.16.0 or so, and a waiting press could have landed on another page.
+- Tried on simulated Android: typing in Messages, the page with signs, a suggestion taken by finger and with a controller. That needed a longer time limit in the test build, because the simulated device answers slower than the 0.3 seconds after which the keyboard stops asking an app for its text.
+- Checked: all tests, 90 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, build 0.21.0: grid sizes, details, search, a charging animation and glossy bubbles
+
+- The right stick steps the grid from 1 by 1 to 5 by 5 and starts over, for games, apps and the folders of the HOME menu. Both directions show exactly that many on the Thor's lower screen. In a list it brings the grid back first. Changing between grid, shelf and lists is in Menu and Edit now.
+- The left stick opens the details of a game and closes them. Among the folders it opens the search.
+- The search takes words in any order and names of systems, and shows the first three results with their covers above the keyboard. It has a round button on every page of folders and games.
+- When the charger goes in, light spreads from the plug (`charge.rs`): from the middle of the lower edge on a Thor, by rotation on a phone, from the middle without a cable. Settings and the battery page can turn it off.
+- The round buttons are bubbles, drawn in the shader (`bubble` in cartigan-gl): a bright rim, thin colors of a film, a window and a spot of light at the bottom.
+- Twelve colors for the keys and chosen rows, each made lighter or darker until it has a contrast of 4.5 on its panel. The five round buttons at the bottom can be chosen from the fourteen in Menu. Both are part of a look.
+- The folder or game no longer vanishes at once on the upper screen when Music or the avatar opens. "Pull one" could bring back a game that was kept for someday right away.
+- Pull requests 30 (a vibration for every sound), 31 (current emulators) and 32 (less work and memory while nothing moves) are merged.
+- Pull requests 33 (the page about a game with a strip of pictures and videos) and 34 (a character that moves by itself, answers a touch and has more to wear) are merged. A review of the second had six findings, all changed: among others the profile picture snapped back after a poke, the party hat was cut off at the top, and a finger on the character took the touches of the other screen.
+- A Sentinel review had eleven findings, all changed. The worst: another size chosen in Settings could leave the page of folders empty until the next press, the charger chimed over a running game, and names of systems with two words were never found.
+- Tried on simulated Android: both sticks, a game found with the search, started and paused, a video that plays on while it grows, the charging animation over both screens, Japanese titles and the vibration for the charger. Android's own charging vibration goes before Cartigan's where it has one.
+- Checked: all tests, 99 browser scenes and the live page, parity, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, pull request: descriptions, facts and pictures look better
+
+- Costis asked for a better way to show what the search finds. The page was looked at with seven real games first. The picture was small on a dark screen, a logo stood under a title screen with the same logo, both screens had the same line of facts, texts broke off in the middle of a sentence, and only five pictures fit.
+- "Story and pictures": the picture is larger, with the logo, hearts for the rating, the maker and the year beside it. A on the chosen picture or video gives it the whole upper screen. Facts have bubbles. The story ends its pages with a sentence where it can, and what it doesn't need goes to the pictures. Their strip scrolls and ends with "Find more".
+- The page of a game has the same facts. Beside a game that rests, the left print turns through all pictures once. The cards during a game have a picture, and up to three lines without a cut.
+- A video that gets another size plays on, and on the whole screen all of it shows, also in 4:3.
+- An independent review had seven points, all changed. The worst: a long story without pictures pushed "Find more" off the screen. Also: Japanese text lost its end, a part of the strip outside a single screen's page could be pressed, and a video that arrived during the page took the place of the chosen picture.
+- Checked: all interface tests, 91 browser scenes and the live page, clippy for three targets, javac. Not tried: Android, where the video that plays on is new, and a real Thor.
+
+## 2026-12-26, build 0.22.0: memory cards, a TV, the lower screen for games, and smoother pages
+
+- Games on a memory card that is out stay as ghosts with everything written down about them, don't start, and come back with the card (`cards.rs`). New games on it are found then, but never during a game.
+- With a controller connected, a TV shows folders and games in one picture and the lower screen rests. "On a TV" in Settings changes that.
+- Pull request 35 is merged: the screen that a system or one game opens on, PS Vita, Xbox and Xbox 360, and emulators that Android 13 refused to open.
+- The grid zooms from one size to the next, and the details fade in and between pictures. These were three hard cuts.
+- Android ignores Home while the lower screen has the focus. With the AYN button allowed, Cartigan's service hears it and leads back. It answers first and covers the game after, or Android goes Home as well.
+- A Sentinel review had four findings, all changed: the black lower screen could stay away after sleep while docked, a game below could play on under Cartigan after waking up, a card that came back during a game that closed itself wasn't read, and a hint promised a tap that did nothing where the lower screen is Android's main one. Emulators that open through a page that closes itself no longer count as a tap on the upper screen in the first three seconds.
+- Tried on simulated Android: a virtual card out and back, a simulated controller and TV and unplugging both, a stand-in emulator on the lower screen with a tap, Home, sleep and wake. Sleep while docked was not tried, nor "Both screens" as a choice.
+- Checked: all tests, 102 browser scenes and the live page, parity, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor, card, TV or controller.
+
+## 2026-12-26, build 0.23.0: websites on both screens, and collections of other launchers
+
+- Web opens inside Cartigan (`surf.rs`, `Surf.java`): the page on the upper screen, and a touchpad, the address, kept websites and Cartigan's keyboard on the lower one. The sticks move the pointer and the page. Nothing connects before a website is chosen. Only https opens. Files, place, camera and microphone stay closed to pages. With one screen, or on a TV, the player's own browser opens as before.
+- Typed text goes to the page and nowhere else: it is not saved, suggested or logged, and it is dropped if the page or the field changed in the meantime.
+- Pegasus files and the pictures, videos and manuals that the lists of Batocera, RetroPie and Recalbox name are read (`collections.rs`). They only fill what ES-DE left open, and nothing is changed in them.
+- The details page stays black while its pictures change. The wallpaper shone through before. Found by the thread that films the trailer.
+- A Sentinel review had eight findings, all changed. The worst: a very long address could leave the name of the website before it in sight, and text could land in a page that had replaced the one it was typed for. A library that would get too large loses pictures of other launchers instead of failing.
+- Tried on simulated Android, before the review changes: opening the page, typing an address, and a page that crashes, which closes and leaves Cartigan running. The web view of that Android crashes on the test page in its own test browser too, so the pointer, links, text fields and full screen were not tried there. The simulated Android was stopped at the end of its time. The scripts for text fields were run in Chromium, taken from `Surf.java` as they are.
+- Checked: all tests, 105 browser scenes and the live page, parity, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor, and any real website.
+
+## 2026-12-26, build 0.24.0: updates from Settings
+
+- Settings, System, Version looks for a newer build when the player presses it (`update.rs`, `Update.java`). It reads `downloads/latest.json`, loads the file, checks size, SHA-256, name, version and maker, and Android asks before it installs. Nothing is looked for by itself, and the question never comes up over a game.
+- `downloads/latest.json` is written with every early build from now on.
+- A Sentinel review had six findings, all changed. The worst: Android 13 tells the maker of a file only when asked in the older way, so every update would have been refused. Also: an answer about an older installation counted for the current one, and other apps could have sent an answer on Android 10 to 12.
+- Checked: all tests, 106 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: Android at all, because the simulated one had reached the end of its time, and a real Thor. The first real try is the build after this one.

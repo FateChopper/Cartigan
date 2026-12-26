@@ -1,0 +1,7 @@
+words-en.txt is under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), unlike the
+rest of Cartigan. It is made by make_words.py, which picks, sorts and capitalizes words:
+
+- The words and their order come from wordfreq 3.1.1 by Robyn Speer
+  (https://github.com/rspeer/wordfreq), CC BY-SA 4.0.
+- Which of them are words, and their capitals, come from the English Hunspell dictionaries, made
+  from SCOWL by Kevin Atkinson (http://wordlist.aspell.net). Its notices are in SCOWL.txt.

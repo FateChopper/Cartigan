@@ -1,0 +1,537 @@
+//! The first page on the lower screen: how the systems, the games and the bubbles hang together, how
+//! they give way under a finger, and the page with everything else.
+
+use crate::app::{App, Button, Dock, Filter, Menu, Panel, Screen, Tab, View};
+use crate::audio::Sound;
+use crate::geometry::Rect;
+use crate::kinds::Kind;
+use crate::layout::Action;
+use crate::paint::{Align, Painter};
+use crate::prefs::Face;
+use crate::rooms::Spot;
+use crate::sheets::Desk;
+use crate::skin::Skin;
+use crate::skin_data as data;
+use crate::theme::{Color, Theme};
+use crate::tween::{Tween, ease_out};
+
+/// The bubbles below the games.
+pub(crate) const BUBBLES: [Dock; 5] =
+    [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
+/// Everything on the page behind Menu.
+pub(crate) const ROOMS: [Dock; 14] = [
+    Dock::Tray,
+    Dock::Keyboard,
+    Dock::Profile,
+    Dock::Music,
+    Dock::Browser,
+    Dock::Trophies,
+    Dock::Steam,
+    Dock::Activity,
+    Dock::Notices,
+    Dock::Pull,
+    Dock::Widgets,
+    Dock::Quick,
+    Dock::Power,
+    Dock::Settings,
+];
+
+/// What there is to do with what was chosen when the page behind Menu opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Own {
+    Favorite,
+    Layout,
+    Folder,
+    App,
+    Apps,
+}
+
+impl Dock {
+    /// Its color. The four rooms have the ones of R370.
+    pub(crate) fn color(self) -> u32 {
+        match self {
+            Self::Profile => 0xff9d3c,
+            Self::Music => 0xf2618f,
+            Self::Browser => 0x3f97f0,
+            Self::Trophies => 0x17b3a2,
+            Self::Steam => 0x2a5d9c,
+            Self::Activity => 0x7cb342,
+            Self::Notices => 0xe0535f,
+            Self::Keyboard => 0x2fb0cf,
+            Self::Quick => 0x8f7bf0,
+            Self::Tray => 0x2f7fe0,
+            Self::Pull => 0xf0803c,
+            Self::Power => 0x3fae6b,
+            Self::Widgets => 0xe0953a,
+            Self::Settings | Self::Kind(_) => 0x5f7488,
+        }
+    }
+
+    pub(crate) fn icon(self) -> &'static Skin {
+        match self {
+            Self::Profile => &data::LINE_USER,
+            Self::Music => &data::LINE_MUSIC,
+            Self::Browser => &data::LINE_GLOBE,
+            Self::Trophies => &data::LINE_TROPHY,
+            Self::Steam => &data::LINE_GAMEPAD,
+            Self::Quick => &data::LINE_QUICK,
+            Self::Keyboard => &data::LINE_SEARCH,
+            Self::Settings => &data::LINE_SETTINGS,
+            Self::Activity => &data::LINE_CHART,
+            Self::Notices => &data::LINE_BELL,
+            Self::Tray => &data::LINE_RECENT,
+            Self::Pull => &data::LINE_SHUFFLE,
+            Self::Power => &data::LINE_BATTERY,
+            Self::Widgets => &data::LINE_ALL,
+            Self::Kind(kind) => match kind {
+                None => &data::LINE_ANDROID,
+                Some(Kind::Emulators) => &data::LINE_STICK,
+                Some(Kind::Games) => &data::LINE_GAMEPAD,
+                Some(Kind::Media) => &data::LINE_PLAY,
+                Some(Kind::Social) => &data::LINE_CHAT,
+                Some(Kind::Internet) => &data::LINE_GLOBE,
+                Some(Kind::Stores) => &data::LINE_BAG,
+                Some(Kind::Tools) => &data::LINE_WRENCH,
+            },
+        }
+    }
+
+    /// What it is good for, for the upper screen.
+    pub(crate) fn about(self) -> &'static str {
+        match self {
+            Self::Profile => {
+                "Build your avatar, pick a pose for your picture, and see how much \
+                              you played."
+            }
+            Self::Music => "All tracks, your favorites, a playlist and a timer.",
+            Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
+            Self::Trophies => "Your trophies from RetroAchievements.",
+            Self::Steam => "Your Steam library, and which friends are playing.",
+            Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",
+            Self::Keyboard => "Finds a game by a part of its title.",
+            Self::Settings => "Everything you can change. Start opens them too.",
+            Self::Activity => "What you played, day by day and week by week.",
+            Self::Notices => "Messages from your other apps, on this device only.",
+            Self::Tray => {
+                "The cartridges you played last. Two presses swap the one in the console."
+            }
+            Self::Pull => "Three games you haven't played yet, for when you can't decide.",
+            Self::Widgets => {
+                "Clocks, weather, players and more. When one opens its app, tap up here to come back."
+            }
+            Self::Power => {
+                "Time left, brightness, sleep, and on a Thor its speed, fan and stick lights."
+            }
+            Self::Kind(_) => "",
+        }
+    }
+}
+
+/// Something that gives way while a finger is on it, and springs back.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Touched {
+    action: Action,
+    since: f64,
+    until: Option<f64>,
+}
+
+/// A round button that was pressed, and only does what it's for when it lands.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Bounce {
+    pub(crate) lands: f64,
+    action: Action,
+    /// What the pressed button was on, and where.
+    page: (View, Panel),
+    source: Rect,
+}
+
+/// Seconds that it takes to go down, and to come up again.
+const DOWN: f64 = 0.06;
+const RISE: f64 = 0.26;
+/// The round buttons come up like a ball: past their place, and back.
+const BOUNCE: f64 = 0.55;
+/// Seconds until a round button does what it's for, so its bounce shows before the page changes.
+const WAIT: f64 = 0.14;
+
+impl App {
+    /// Whether the chosen folder has apps in it, not games.
+    pub(crate) fn holds_apps(&self) -> bool {
+        matches!(self.filters.get(self.filter), Some(Filter::Media | Filter::Android))
+    }
+
+    /// Whether the systems stay on the left while a folder is open.
+    pub(crate) fn railed(&self) -> bool {
+        self.prefs.face == Face::Together && !self.is_wide()
+    }
+
+    /// The kinds of apps to choose from, if the page shows them.
+    pub(crate) fn kinds_shown(&self) -> Vec<Dock> {
+        let open = self.inside || self.railed();
+        if !open || self.filters.get(self.filter) != Some(&Filter::Android) {
+            return Vec::new();
+        }
+        let kinds = Kind::ALL.into_iter().filter(|kind| self.kinds.contains(kind));
+        std::iter::once(None).chain(kinds.map(Some)).map(Dock::Kind).collect()
+    }
+
+    /// How many games show below the large folder.
+    pub(crate) fn tasted(&self) -> usize {
+        let count = if self.holds_apps() { self.apps_shown().len() } else { self.shown.len() };
+        count.min(6)
+    }
+
+    /// The keys next to the title, from the right.
+    pub(crate) fn actions(&self) -> Vec<(Button, &'static str)> {
+        let own = match self.lower_page() {
+            View::Tab(Tab::Home) => Some("Edit"),
+            View::Tab(Tab::Collection) if self.something_chosen() => Some("Details"),
+            View::Tab(Tab::Apps) if self.something_chosen() => Some("Options"),
+            _ => None,
+        };
+        let menu = std::iter::once((Button::X, "Menu"));
+        let find = matches!(self.lower_page(), View::Tab(Tab::Home | Tab::Collection));
+        let find = find.then_some((Button::L3, ""));
+        menu.chain(own.map(|label| (Button::Y, label))).chain(find).collect()
+    }
+
+    // Touch -------------------------------------------------------------------------------------
+
+    pub(crate) fn touch_down(&mut self, action: Option<Action>, now: f64) {
+        self.touched = action.map(|action| Touched { action, since: now, until: None });
+        self.animate_screen(Screen::Lower, now, DOWN + 0.02);
+    }
+
+    pub(crate) fn touch_up(&mut self, now: f64) {
+        if let Some(touched) = &mut self.touched {
+            touched.until.get_or_insert(now);
+            self.animate_screen(Screen::Lower, now, BOUNCE + 0.02);
+        }
+    }
+
+    /// One of the round buttons bounces, and then does what it's for. Returns whether that is only
+    /// later.
+    pub(crate) fn bounce(&mut self, action: Action, now: f64) -> bool {
+        if self.voice == Some(Sound::Bubble) {
+            // This is later.
+            return false;
+        }
+        self.finish_bounce(now);
+        self.sound(Sound::Bubble);
+        let lands = now + if self.prefs.reduced_motion { 0.0 } else { WAIT };
+        let page = (self.view, self.panel);
+        self.bounces = Some(Bounce { lands, action, page, source: self.source });
+        if self.prefs.reduced_motion {
+            self.finish_bounce(now);
+            return true;
+        }
+        let held = |touched: Touched| {
+            touched.action == action && touched.until.is_none_or(|until| until >= now)
+        };
+        if !self.touched.is_some_and(held) {
+            self.touched = Some(Touched { action, since: now, until: None });
+        }
+        self.touch_up(now);
+        true
+    }
+
+    /// Does at once what a round button that still bounces is for.
+    pub fn finish_bounce(&mut self, now: f64) {
+        let Some(bounce) = self.bounces.take() else { return };
+        // The game ended, or the screen slept, while the button was still up.
+        if bounce.page != (self.view, self.panel) || now > bounce.lands + 1.0 {
+            return;
+        }
+        self.source = bounce.source;
+        let before = self.voice.replace(Sound::Bubble);
+        self.act(bounce.action, now);
+        self.voice = before;
+        self.revision += 1;
+    }
+
+    /// How far something is pressed in, from 0 to 1. The round buttons also go below 0, when they
+    /// jump.
+    pub(crate) fn push(&self, action: Action, now: f64) -> f32 {
+        let touched = self.touched.filter(|touched| touched.action == action);
+        // The A button presses the large key too.
+        let pressed = (action == Action::Primary).then_some(Touched {
+            action,
+            since: self.pressed,
+            until: Some(self.pressed + DOWN),
+        });
+        [touched, pressed].into_iter().flatten().map(|t| t.depth(now)).fold(
+            0.0,
+            |most: f32, own| {
+                if own.abs() > most.abs() { own } else { most }
+            },
+        )
+    }
+
+    // Motion ------------------------------------------------------------------------------------
+
+    /// Whether the buttons move among the games: 0 for the systems, 1 for the games.
+    pub(crate) fn focus(&mut self, now: f64) -> f32 {
+        let to = f32::from(u8::from(self.lower_page() != View::Tab(Tab::Home)));
+        let time = self.seconds(0.2);
+        self.follow(|app| &mut app.focus, to, time, now)
+    }
+
+    /// Where the mark on the systems is, in systems.
+    pub(crate) fn rail_mark(&mut self, now: f64) -> f32 {
+        let time = self.seconds(0.22);
+        self.follow(|app| &mut app.mark, self.filter as f32, time, now)
+    }
+
+    fn follow(&mut self, tween: fn(&mut Self) -> &mut Tween, to: f32, time: f64, now: f64) -> f32 {
+        if (tween(self).target() - to).abs() > 0.001 {
+            tween(self).go(now, to, time);
+        }
+        let tween = *tween(self);
+        if tween.end() > now {
+            self.animate_screen(Screen::Lower, now, tween.end() - now);
+        }
+        tween.at(now)
+    }
+
+    /// The games of another folder come in from the side where the folder is.
+    pub(crate) fn swap(&mut self, now: f64) {
+        self.swapped = if self.prefs.reduced_motion { f64::MIN } else { now };
+        self.animate(now, 0.5);
+    }
+
+    /// How far a row of new games still has to go, and how much of it shows.
+    pub(crate) fn arrival(&self, row: f32, now: f64) -> (f32, f32) {
+        let t = ((now - self.swapped - 0.025 * f64::from(row.clamp(0.0, 4.0))) / 0.3) as f32;
+        if t >= 1.0 {
+            return (0.0, 1.0);
+        }
+        let left = 1.0 - ease_out(t.max(0.0));
+        (if self.forward { left } else { -left }, 1.0 - left * left)
+    }
+
+    // The page behind Menu ----------------------------------------------------------------------
+
+    pub(crate) fn open_hub(&mut self, now: f64) {
+        self.open_room(Panel::Hub, Spot::Room(Dock::Tray), now);
+    }
+
+    /// What there is to do with the choice.
+    pub(crate) fn owns(&self) -> Vec<(Own, &'static str, &'static Skin)> {
+        let folder = (Own::Folder, "Edit folder", &data::LINE_EDIT);
+        let layout = (Own::Layout, "Layout", &data::LINE_SHELF);
+        let apps = (Own::Apps, "All apps", &data::LINE_ANDROID);
+        let mut owns = match self.lower_page() {
+            View::Tab(Tab::Collection) if self.something_chosen() => {
+                let loved = self.game().is_some_and(|game| self.is_favorite(&game.id));
+                let label = if loved { "Unfavorite" } else { "Favorite" };
+                vec![(Own::Favorite, label, &data::LINE_HEART), layout, folder]
+            }
+            View::Tab(Tab::Apps) if self.something_chosen() => {
+                vec![(Own::App, "This app", &data::LINE_WINDOWS), folder, apps]
+            }
+            _ if self.holds_apps() => vec![folder, apps],
+            _ => vec![layout, folder, apps],
+        };
+        // A wide scene has only one.
+        owns.retain(|(own, ..)| *own != Own::Layout || !self.is_wide());
+        owns
+    }
+
+    pub(crate) fn use_own(&mut self, own: Own, now: f64) {
+        let before = self.voice.replace(Sound::Key);
+        self.use_own_now(own, now);
+        self.voice = before;
+    }
+
+    fn use_own_now(&mut self, own: Own, now: f64) {
+        match own {
+            Own::Favorite => {
+                self.close_panel(now);
+                self.toggle_favorite(now);
+            }
+            Own::Layout => {
+                self.close_panel(now);
+                self.next_layout(now);
+            }
+            Own::Folder => self.open_menu(Menu::Folder, now),
+            Own::App => self.open_menu(Menu::App, now),
+            Own::Apps => {
+                self.close_panel(now);
+                self.open_apps(now);
+            }
+        }
+    }
+}
+
+impl Touched {
+    fn depth(self, now: f64) -> f32 {
+        let down = |at: f64| ((at - self.since) / DOWN).clamp(0.0, 1.0) as f32;
+        match self.until {
+            None => down(now),
+            Some(until) => {
+                // Even a very short tap shows.
+                let from = down(until).max(0.7);
+                let round = matches!(
+                    self.action,
+                    Action::Dock(_)
+                        | Action::Folder(_)
+                        | Action::Play(_)
+                        | Action::Spot(Spot::Room(_))
+                );
+                let t = ((now - until) / if round { BOUNCE } else { RISE }) as f32;
+                if !(0.0..1.0).contains(&t) {
+                    return 0.0;
+                }
+                if round {
+                    let swing = (t * 1.6 * std::f32::consts::TAU).cos();
+                    return from * swing * (-2.0 * t).exp() * (1.0 - t);
+                }
+                from * (1.0 - ease_out(t))
+            }
+        }
+    }
+}
+
+/// A round button of glossy plastic.
+pub(crate) fn bubble(
+    p: &mut Painter,
+    c: f32,
+    rect: Rect,
+    (color, icon, side): (Color, &Skin, f32),
+    push: f32,
+) {
+    let alpha = color.0[3];
+    // Down it gives way, and above its place it hops, away from its shadow.
+    let hop = (-push).max(0.0);
+    let rect = rect.scaled(1.0 - 0.16 * push).offset(0.0, (1.4 * push.max(0.0) - 9.0 * hop) * c);
+    let push = push.max(0.0);
+    let round = rect.h / 2.0;
+    let near = 1.0 - 0.6 * push;
+    let low = (1.9 * near + 11.0 * hop) * c;
+    let faint = color.alpha(0.42 * (1.0 - 0.6 * hop));
+    p.soft(rect.offset(0.0, low), round, (4.4 * near + 5.0 * hop) * c, faint);
+    p.ball(rect, 1.0 - 0.4 * push, color);
+    let ((x, y), half) = (rect.center(), side * c / 2.0 * (1.0 - 0.06 * push));
+    let place = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+    // White on white glass needs something to stand out from.
+    let deep = color.mix(Color::BLACK.alpha(alpha), 0.55);
+    p.icon(icon, place.offset(0.0, 1.2 * c), deep.alpha(0.55 * alpha));
+    p.icon(icon, place, Color::WHITE.alpha(alpha));
+}
+
+/// The light from above on glossy plastic. It is brightest at the upper edge, and has no edge of its
+/// own, because anything above one looks like a dark rim.
+pub(crate) fn gleam(p: &mut Painter, rect: Rect, alpha: f32) {
+    p.gradient(rect, rect.h / 2.0, Color::WHITE.alpha(0.3 * alpha), Color::WHITE.alpha(0.0));
+}
+
+/// How many notifications wait, at the upper right of a button.
+pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count: usize) {
+    if count == 0 {
+        return;
+    }
+    let count = count.min(99).to_string();
+    let wide = (p.fonts.width((9.6 * c).round(), &count) + 9.0 * c).max(16.0 * c);
+    let badge = Rect::new(rect.x + rect.w - wide + 4.0 * c, rect.y - 3.0 * c, wide, 16.0 * c);
+    p.fill(badge.inset(-1.4 * c), 9.4 * c, t.panel);
+    p.fill(badge, 8.0 * c, Color::hex(0xe0435c));
+    p.text_fit(9.6 * c, badge, Align::Center, Color::WHITE, &count);
+}
+
+/// Every place on the page that can be pressed.
+pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
+    let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
+    for (index, room) in ROOMS.into_iter().enumerate() {
+        let (column, row) = ((index % 5) as f32, (index / 5) as f32);
+        all.push((at(13.0 + 78.5 * column, 50.0 + 81.0 * row, 77.5, 79.0), Spot::Room(room)));
+    }
+    let own = app.owns();
+    let wide = 390.0 / own.len() as f32;
+    for (index, (own, ..)) in own.into_iter().enumerate() {
+        all.push((at(17.0 + wide * index as f32, 305.0, wide - 6.0, 42.0), Spot::Own(own)));
+    }
+    all
+}
+
+pub(crate) fn draw(
+    app: &App,
+    p: &mut Painter,
+    desk: &Desk,
+    (x, y): (f32, f32),
+    spots: &[(Rect, Spot)],
+    now: f64,
+) {
+    let (t, c) = (desk.t, desk.c);
+    let title = Rect::new(x + 22.0 * c, y + 10.0 * c, 260.0 * c, 34.0 * c);
+    p.text_fit(20.0 * c, title, Align::Left, t.ink, "Menu");
+    let own = app.owns();
+    for (rect, spot) in spots {
+        let push = app.push(Action::Spot(*spot), now);
+        match *spot {
+            Spot::Back => desk.back(p, *rect),
+            Spot::Room(room) => {
+                let side = 50.0 * c;
+                let disc = Rect::new(rect.center().0 - side / 2.0, rect.y + 5.0 * c, side, side);
+                if desk.spot == *spot {
+                    p.stroke(disc.inset(-4.6 * c), side / 2.0 + 4.6 * c, 3.0 * c, CURSOR);
+                }
+                bubble(p, c, disc, (Color::hex(room.color()), room.icon(), 27.0), push);
+                if room == Dock::Notices {
+                    count_badge(p, t, c, disc, app.notice_count());
+                }
+                let line = Rect::new(rect.x, disc.y + side + 4.5 * c, rect.w, 17.0 * c);
+                let ink = if desk.spot == *spot { t.ink } else { t.muted };
+                p.text_fit(11.6 * c, line, Align::Center, ink, room.label());
+            }
+            Spot::Own(which) => {
+                let Some((_, label, icon)) = own.iter().find(|(own, ..)| *own == which) else {
+                    continue;
+                };
+                let ink = desk.key(p, rect.scaled(1.0 - 0.05 * push), *spot, false);
+                let long = p.fonts.width((13.0 * c).round(), label).min(rect.w - 40.0 * c);
+                let left = rect.center().0 - (long + 26.0 * c) / 2.0;
+                let mark = Rect::new(left, rect.center().1 - 10.0 * c, 20.0 * c, 20.0 * c);
+                p.icon(icon, mark, ink);
+                let line = Rect::new(left + 26.0 * c, rect.y, long + 2.0 * c, rect.h);
+                p.text_fit(13.0 * c, line, Align::Left, ink, label);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The color of the frame around whatever the buttons are on.
+pub(crate) const CURSOR: Color = Color::hex(0x00c6da);
+
+impl App {
+    /// The round buttons at the bottom, as the player wants them.
+    pub(crate) fn bubbles(&self) -> Vec<Dock> {
+        let own = &self.prefs.bubbles;
+        if own.is_empty() { BUBBLES.to_vec() } else { own.clone() }
+    }
+
+    /// What one of them can be: everything behind Menu that isn't at the bottom already.
+    pub(crate) fn bubble_choices(&self, place: usize) -> Vec<Dock> {
+        let now = self.bubbles();
+        let free = |room: &Dock| now.get(place) == Some(room) || !now.contains(room);
+        ROOMS.into_iter().filter(free).collect()
+    }
+
+    /// The buttons on the bubbles. Everything else leads back to the games.
+    pub(crate) fn dock_button(&mut self, place: usize, button: Button, now: f64) {
+        let items = self.dock_items();
+        match button {
+            Button::Left if place > 0 => self.dock = Some(place - 1),
+            Button::Right if place + 1 < items.len() => self.dock = Some(place + 1),
+            Button::A if place < items.len() => return self.use_dock(items[place], now),
+            Button::Up | Button::Down | Button::B => self.dock = None,
+            Button::Left | Button::Right | Button::A => return self.sound(Sound::Edge),
+            // Everything else means the page, also from here.
+            _ => {
+                self.dock = None;
+                return self.button(button, now);
+            }
+        }
+        self.animate(now, 0.05);
+        self.sound(Sound::Move);
+    }
+}
