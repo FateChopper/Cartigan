@@ -31,7 +31,7 @@ sign() {
 # The helper for the Thor's own settings travels inside. It is made for Android 5 on purpose.
 mkdir -p "$out/below"
 "$BUILD_TOOLS/aapt2" link -o "$out/below.zip" -I "$PLATFORM/android.jar" --manifest helper/AndroidManifest.xml \
-    --min-sdk-version 22 --target-sdk-version 22 --version-code 2 --version-name 2
+    --min-sdk-version 22 --target-sdk-version 22 --version-code 3 --version-name 3
 javac -Xlint:all,-deprecation,-options -Werror --release 8 -cp "$PLATFORM/android.jar" -d "$out/below" \
     helper/java/dev/thor/cartigan/below/*.java
 "$BUILD_TOOLS/d8" --release --min-api 22 --lib "$PLATFORM/android.jar" --output "$out/below" \

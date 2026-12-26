@@ -522,6 +522,7 @@ impl App {
         self.sync_film();
         self.sync_light();
         self.sync_discord();
+        self.sync_game_speed();
         std::mem::take(&mut self.effects)
     }
 

@@ -3,8 +3,9 @@
 
 use serde::Deserialize;
 
-use crate::app::{Access, App, Effect, Row};
+use crate::app::{Access, App, Effect, Row, View};
 use crate::audio::Sound;
+use crate::prefs::UsualSpeed;
 
 const SMART: u8 = 4;
 /// A speed of the player's own. The Thor's settings only offer it in high performance.
@@ -197,11 +198,89 @@ impl App {
         };
         let next = if pressed { next % all.len() } else { next };
         let Some(value) = all.get(next).copied() else { return self.sound(Sound::Edge) };
-        self.power.device.thor.turn(knob, value);
-        self.power.touched(now);
-        self.effects.push(Effect::Knob(knob, value));
+        self.set_knob(knob, value, now);
         self.sound(Sound::Toggle);
         self.revision += 1;
         self.animate(now, 0.05);
+    }
+
+    fn set_knob(&mut self, knob: Knob, value: u32, now: f64) {
+        self.power.device.thor.turn(knob, value);
+        self.power.touched(now);
+        self.effects.push(Effect::Knob(knob, value));
+    }
+
+    // One game ----------------------------------------------------------------------------------
+
+    fn game_speed(&self, id: &str) -> Option<u8> {
+        self.prefs.game_speeds.get(id).copied().filter(|speed| *speed <= 2)
+    }
+
+    pub(crate) fn game_speed_label(&self) -> &'static str {
+        match self.game().and_then(|game| self.game_speed(&game.id)) {
+            None => "Power: As usual",
+            Some(0) => "Power: Standard",
+            Some(1) => "Power: Performance",
+            Some(_) => "Power: High",
+        }
+    }
+
+    /// The next mode for the chosen game. After the last one the game runs as the Thor does.
+    pub(crate) fn next_game_speed(&mut self, now: f64) {
+        let Some(id) = self.game().map(|game| game.id.clone()) else { return };
+        if self.thor().state < 2 {
+            return self.effects.push(Effect::Allow(Access::Below));
+        }
+        let (next, text) = match self.game_speed(&id) {
+            None => (Some(0), "Standard while you play this game. It saves the battery."),
+            Some(0) => (Some(1), "Performance while you play this game."),
+            Some(1) => (Some(2), "High performance while you play this game."),
+            Some(_) => (None, "This game runs in the Thor's own mode."),
+        };
+        match next {
+            Some(speed) => self.prefs.game_speeds.insert(id, speed),
+            None => self.prefs.game_speeds.remove(&id),
+        };
+        self.save();
+        self.say(text, now);
+        self.sound(Sound::Toggle);
+        self.animate(now, 0.05);
+    }
+
+    /// Gives the running game its mode, and the Thor its own one afterwards.
+    pub(crate) fn sync_game_speed(&mut self) {
+        if self.thor().state < 2 {
+            return;
+        }
+        let game = self.prefs.session.as_ref().filter(|_| self.view == View::Playing);
+        let wanted = game.and_then(|session| self.game_speed(&session.id));
+        if self.power.game_speed == wanted && (wanted.is_some() || self.prefs.usual_speed.is_none())
+        {
+            return;
+        }
+        self.power.game_speed = wanted;
+        let (speed, fan) = (self.thor().speed, self.thor().fan);
+        // Something else than the game's mode is a choice that the player made during the game.
+        let usual = self.prefs.usual_speed.take().filter(|usual| usual.game == speed);
+        let now = self.clock;
+        match (wanted, usual) {
+            (Some(wanted), usual) if wanted != speed => {
+                self.set_knob(Knob::Speed, wanted.into(), now);
+                let moved = fan.filter(|_| self.thor().fan != fan);
+                let usual = usual.unwrap_or(UsualSpeed { speed, fan: None, game: wanted });
+                let fan = usual.fan.or(moved);
+                self.prefs.usual_speed = Some(UsualSpeed { fan, game: wanted, ..usual });
+            }
+            (Some(_), usual) => self.prefs.usual_speed = usual,
+            (None, Some(usual)) => {
+                self.set_knob(Knob::Speed, usual.speed.into(), now);
+                if let Some(fan) = usual.fan.filter(|_| self.thor().fan == Some(SMART)) {
+                    self.set_knob(Knob::Fan, fan.into(), now);
+                }
+            }
+            (None, None) => {}
+        }
+        self.save();
+        self.revision += 1;
     }
 }

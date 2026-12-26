@@ -148,6 +148,16 @@ pub struct Session {
     pub boot: i64,
 }
 
+/// The Thor's own performance mode, from before a game brought another one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsualSpeed {
+    pub speed: u8,
+    /// Only if the fan had to change too.
+    pub fan: Option<u8>,
+    /// The mode of the game. If the Thor runs in another one by then, the player chose that.
+    pub game: u8,
+}
+
 /// How far the player got with a game, as they see it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Progress {
@@ -311,6 +321,11 @@ pub struct Prefs {
     pub players: BTreeMap<String, String>,
     /// The same for single games, by their id.
     pub game_players: BTreeMap<String, String>,
+    /// The Thor's performance mode for single games, by their id.
+    pub game_speeds: BTreeMap<String, u8>,
+    /// What a running game changed on the Thor. It is written down, so that it also goes back after
+    /// Android closed Cartigan.
+    pub usual_speed: Option<UsualSpeed>,
     /// The tour of both screens was shown.
     pub guided: bool,
     /// Cartigan's keyboard and its AYN button worked once, so it matters if they stop.
@@ -402,6 +417,8 @@ impl Default for Prefs {
             music_queue: Vec::new(),
             players: BTreeMap::new(),
             game_players: BTreeMap::new(),
+            game_speeds: BTreeMap::new(),
+            usual_speed: None,
             guided: false,
             used_keys: false,
             used_ayn: false,

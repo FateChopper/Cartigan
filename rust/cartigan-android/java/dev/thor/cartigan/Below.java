@@ -33,7 +33,7 @@ final class Below {
     private static final String DONE = "dev.thor.cartigan.HELPER_INSTALLED";
     static final int HELLO = 77;
     /** Of the helper inside, see build.sh. An older one is replaced. */
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     /** The first one that knows more than the volume. An older one still does that. */
     private static final int KNOBS = 2;
     private static final int MOST = 15;

@@ -140,6 +140,9 @@ impl App {
         }
         // Last, so the ones that were always there keep their places.
         tools.push(Tool::About);
+        if self.power.device.thor.state > 0 {
+            tools.push(Tool::Speed);
+        }
         tools
     }
 
@@ -173,6 +176,7 @@ impl App {
             }),
             Tool::Manual => "Read manual".into(),
             Tool::About => "Story and pictures".into(),
+            Tool::Speed => self.game_speed_label().into(),
         }
     }
 
@@ -229,6 +233,7 @@ impl App {
             Tool::Disc => self.next_disc(now),
             Tool::Manual => self.open_manual(),
             Tool::About => self.open_about(now),
+            Tool::Speed => self.next_game_speed(now),
         }
     }
 

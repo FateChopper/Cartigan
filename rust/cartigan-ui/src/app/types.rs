@@ -597,6 +597,8 @@ pub enum Tool {
     Disc,
     /// Its description, pictures and video.
     About,
+    /// How fast the Thor runs while this game does.
+    Speed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

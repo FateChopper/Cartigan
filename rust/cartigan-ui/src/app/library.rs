@@ -243,6 +243,7 @@ impl App {
         give(&mut prefs.progress, from, to);
         give(&mut prefs.pages, from, to);
         give(&mut prefs.game_players, from, to);
+        give(&mut prefs.game_speeds, from, to);
         for id in prefs.folder_covers.values_mut().filter(|id| *id == from) {
             to.clone_into(id);
         }
@@ -320,6 +321,7 @@ impl App {
     fn take_over(&mut self, mut prefs: Prefs, now: f64) {
         self.close_panel(now);
         prefs.session = self.prefs.session.take();
+        prefs.usual_speed = self.prefs.usual_speed.take();
         let shelf = prefs.steam_library != self.prefs.steam_library;
         if let Some(Session { id, disc: Some(disc), .. }) = &prefs.session {
             prefs.discs.insert(id.clone(), disc.clone());

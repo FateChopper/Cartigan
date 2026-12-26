@@ -4303,3 +4303,86 @@ fn discord_sees_a_game_only_while_it_runs_and_only_if_the_player_wants() {
     app.rebuilt(1020.0);
     assert_eq!(shown(&mut app), [None]);
 }
+
+#[test]
+fn a_game_brings_its_own_performance_mode_and_the_thor_goes_back_afterwards() {
+    let knobs = |app: &mut App| -> Vec<(Knob, u32)> {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|effect| match effect {
+            Effect::Knob(knob, value) => Some((knob, value)),
+            _ => None,
+        })
+        .collect()
+    };
+    let thor = |speed, fan| Device {
+        thor: Thor { state: 2, speed, fan: Some(fan), ..Thor::default() },
+        ..device()
+    };
+    let id = {
+        let app = playing(Prefs::default());
+        inserted(&app).unwrap().to_owned()
+    };
+    let wants = |speed| Prefs { game_speeds: [(id.clone(), speed)].into(), ..Prefs::default() };
+
+    // High performance doesn't run with a quiet fan, so both change and both go back.
+    let mut app = playing(wants(2));
+    assert_eq!(knobs(&mut app), [], "nothing is known about the Thor yet");
+    app.set_device(thor(0, 1), 11.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 2)]);
+    app.tick(20.0);
+    app.set_device(thor(2, 4), 20.0);
+    assert_eq!(knobs(&mut app), []);
+    app.home(30.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 0), (Knob::Fan, 1)]);
+    assert_eq!(app.prefs.usual_speed, None);
+    // Once more with the next resume.
+    press(&mut app, Button::A, 40.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 2)]);
+
+    // Android closed Cartigan during the game. The next start puts it right.
+    let kept = app.prefs.clone();
+    let mut app = home(kept, 20);
+    assert_eq!(knobs(&mut app), []);
+    app.set_device(thor(2, 4), 1.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 0), (Knob::Fan, 1)]);
+
+    // What the player chooses during the game stays, during it and after it.
+    let mut app = playing(wants(2));
+    app.set_device(thor(0, 4), 11.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 2)]);
+    app.set_device(thor(1, 4), 20.0);
+    app.tick(21.0);
+    assert_eq!(knobs(&mut app), []);
+    app.home(30.0);
+    assert_eq!(knobs(&mut app), []);
+    assert_eq!(app.prefs.usual_speed, None);
+
+    // A game that wants what the Thor does anyway changes nothing, and neither does one without a
+    // choice or with a number that nobody knows.
+    for prefs in [wants(1), wants(7), Prefs::default()] {
+        let mut app = playing(prefs);
+        app.set_device(thor(1, 4), 11.0);
+        app.home(30.0);
+        assert_eq!(knobs(&mut app), []);
+    }
+}
+
+#[test]
+fn the_page_of_a_game_offers_its_performance_mode_only_on_a_thor() {
+    let choose = |state, presses: usize| {
+        let mut app = app(Prefs::default(), 20);
+        app.set_device(Device { thor: Thor { state, ..Thor::default() }, ..device() }, 5.0);
+        press(&mut app, Button::Y, 10.0);
+        // The eleventh of the keys, in two columns.
+        (0..5).for_each(|_| press(&mut app, Button::Down, 11.0));
+        app.take_effects();
+        (0..presses).for_each(|_| press(&mut app, Button::A, 12.0));
+        let asked = app.take_effects().contains(&Effect::Allow(Access::Below));
+        (app.prefs.game_speeds.values().next().copied(), asked)
+    };
+    for (presses, speed) in [(1, Some(0)), (2, Some(1)), (3, Some(2)), (4, None)] {
+        assert_eq!(choose(2, presses), (speed, false));
+    }
+    assert_eq!(choose(1, 1), (None, true), "the helper comes first");
+    assert_eq!(choose(0, 1), (None, false));
+}

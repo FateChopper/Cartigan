@@ -1043,6 +1043,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
                 Tool::Runs => &data::LINE_STICK,
                 Tool::Manual => &data::LINE_MEDIA,
                 Tool::About => &data::LINE_ALL,
+                Tool::Speed => &data::LINE_BOLT,
             }),
             &app.tool_label(*tool),
             index == app.tool_selected,

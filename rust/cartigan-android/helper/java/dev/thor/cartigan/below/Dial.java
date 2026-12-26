@@ -66,7 +66,7 @@ public final class Dial extends ContentProvider {
                 if (!fits && !Settings.System.putInt(all, FAN, SMART)) return false;
                 return Settings.System.putInt(all, SPEED, to);
             case "fan":
-                boolean known = to == OFF || to == QUIET || to == SMART || to == SPORT;
+                boolean known = to == OFF || to == QUIET || to == SMART || to == SPORT || to == CUSTOM && speed(all) == 2;
                 boolean weak = to == OFF || to == QUIET;
                 if (!known || Settings.System.getString(all, FAN) == null || weak && to < speed(all)) return false;
                 return Settings.System.putInt(all, FAN, to);

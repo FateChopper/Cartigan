@@ -64,6 +64,8 @@ pub struct Power {
     missed: Option<f64>,
     /// The keyboard was put back, and Android hasn't confirmed it yet.
     mending: bool,
+    /// The mode of the running game, as it was asked for last.
+    pub(crate) game_speed: Option<u8>,
     /// The battery when the game started, as long as nothing charged it.
     meter: Option<u8>,
 }
