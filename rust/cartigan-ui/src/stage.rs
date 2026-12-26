@@ -6,6 +6,8 @@ use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
 use crate::art::{self, Image};
 use crate::geometry::{Mat4, Rect};
 use crate::home;
+use crate::loading;
+use crate::machines::{self, LONG};
 use crate::media::{Die, die, finish, plastic, short_name, sign, strip};
 use crate::paint::{
     Camera, Cut, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
@@ -75,7 +77,7 @@ fn track<const N: usize>(t: f32, stops: &[(f32, [f32; N], Ease)]) -> [f32; N] {
 }
 
 /// An angle in degrees around each axis, applied like CSS does.
-fn turned([x, y, z]: [f32; 3]) -> Mat4 {
+pub(crate) fn turned([x, y, z]: [f32; 3]) -> Mat4 {
     Mat4::rotate_x(x.to_radians()) * Mat4::rotate_y(y.to_radians()) * Mat4::rotate_z(z.to_radians())
 }
 
@@ -125,7 +127,7 @@ fn game_at(app: &App, index: usize, turn: [f32; 3]) -> (f32, f32) {
 }
 
 /// How far a game goes down from its middle, its width and its depth.
-fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
+pub(crate) fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
     let kind = die(&app.games[index].system);
     if kind.is_disc() {
         return (CART.size.0 / 2.0, (0.0, 0.03 * CART.size.0));
@@ -133,6 +135,16 @@ fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
     let shell = Shell::of(kind);
     let [_, y, w, h] = shell.body;
     (y + h - CART.origin[1], (w, shell.depth))
+}
+
+/// How tall a game is.
+pub(crate) fn game_height(app: &App, index: usize) -> f32 {
+    let kind = die(&app.games[index].system);
+    if kind.is_disc() { CART.size.0 } else { Shell::of(kind).body[3] }
+}
+
+pub(crate) fn disc_radius() -> f32 {
+    CART.size.0 / 2.0
 }
 
 pub fn camera(p: &Painter, u: f32) -> Camera {
@@ -152,13 +164,13 @@ pub fn corner_of(stage: Rect, u: f32) -> (f32, f32) {
 
 /// Pose of a piece: where its middle is, how it is turned, and how large it is.
 #[derive(Clone, Copy)]
-struct Pose {
-    x: f32,
-    y: f32,
-    z: f32,
-    turn: Mat4,
-    scale: f32,
-    opacity: f32,
+pub(crate) struct Pose {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub turn: Mat4,
+    pub scale: f32,
+    pub opacity: f32,
 }
 
 impl Pose {
@@ -443,9 +455,55 @@ fn any_game(
     if pose.opacity <= 0.003 {
         return;
     }
+    let mut object = p.object(camera);
+    object.opacity = pose.opacity;
+    put_game(app, p, &mut object, index, pose, detail);
+    p.finish(object);
+}
+
+/// Adds a large game to an object, so that the rest of it can cover some of the game.
+pub(crate) fn game_into(
+    app: &mut App,
+    p: &mut Painter,
+    object: &mut Object,
+    index: usize,
+    pose: Pose,
+) {
+    put_game(app, p, object, index, pose, Detail::Full);
+}
+
+/// The cover of the game on a screen, as bright as `lit`. `at` is its corner.
+pub(crate) fn cover_on(
+    app: &mut App,
+    p: &mut Painter,
+    object: &mut Object,
+    at: &Mat4,
+    size: (f32, f32),
+    index: usize,
+    lit: f32,
+) {
+    if let Some(image) = app.game_art(index, false) {
+        p.picture(p.game_slot, Some(&image));
+        let layer = LAYER_PICTURE + p.game_slot;
+        let paint = Paint::Raw { layer, uv: crop(&image, size.0 / size.1), radius: 3.0 };
+        p.plane(object, at, size, true, paint, Color::WHITE.alpha(lit));
+    } else {
+        let [from, _, _, to] = strip(&app.games[index].system);
+        p.plane(object, at, size, true, Paint::Fill(from, to, 3.0), Color::WHITE.alpha(lit));
+    }
+}
+
+fn put_game(
+    app: &mut App,
+    p: &mut Painter,
+    object: &mut Object,
+    index: usize,
+    pose: Pose,
+    detail: Detail,
+) {
     let kind = die(&app.games[index].system);
     if kind.is_disc() {
-        return disc(app, p, camera, index, pose, detail);
+        return disc(app, p, object, index, pose, detail);
     }
     let (small, cell) = (detail == Detail::Small, detail != Detail::Full);
     let system = app.games[index].system.clone();
@@ -457,8 +515,6 @@ fn any_game(
     let (color, matter) = finish(app.finish_of(index), plastic(&system), inks);
     let (wear, sealed) = if small { (0.0, false) } else { app.use_of(index) };
     let at = pose.matrix(&CART);
-    let mut object = p.object(camera);
-    object.opacity = pose.opacity;
     let half = shell.depth / 2.0;
     let [x, y, w, h] = shell.body;
     if matter == Matter::Clear && !small && shell.depth > 16.0 {
@@ -472,7 +528,7 @@ fn any_game(
             ..Soft::PLAIN
         };
         let middle = at * Mat4::translate(x + 24.0, y + 26.0, 0.0);
-        p.puff(&mut object, &middle, (w - 48.0, h - 34.0), board);
+        p.puff(object, &middle, (w - 48.0, h - 34.0), board);
         let chip = Soft { depth: 5.0, radius: 2.5, color: Color::hex(0x23272e), ..board };
         for (left, top, wide, tall) in
             [(0.3, 0.24, 0.4, 0.24), (0.14, 0.62, 0.26, 0.16), (0.56, 0.6, 0.3, 0.2)]
@@ -480,7 +536,7 @@ fn any_game(
             for back in [false, true] {
                 let z = if back { -4.0 } else { 5.0 };
                 let spot = middle * Mat4::translate(left * (w - 48.0), top * (h - 34.0), z);
-                p.puff(&mut object, &spot, (wide * (w - 48.0), tall * (h - 34.0)), chip);
+                p.puff(object, &spot, (wide * (w - 48.0), tall * (h - 34.0)), chip);
             }
         }
     }
@@ -491,7 +547,7 @@ fn any_game(
         let spot = corner * Mat4::translate(left, top, -lower);
         let soft = Soft { depth: shell.depth - 2.0 * lower, ..soft };
         let cut = Cut { corners, seam: true, ..Cut::default() };
-        p.mold(&mut object, &spot, (wide, tall), soft, cut);
+        p.mold(object, &spot, (wide, tall), soft, cut);
     }
     // Only the piece in the middle has a back, because there is one place for its picture.
     let shows_back = detail == Detail::Full && app.piece == Piece::Game(index) && at.0[10] < 0.0;
@@ -514,7 +570,7 @@ fn any_game(
         ribs: shell.ribs,
         seam: true,
     };
-    p.mold(&mut object, &corner, (w, h), soft, cut);
+    p.mold(object, &corner, (w, h), soft, cut);
     let [left, top, wide, tall] = shell.label;
     object.over = Some(half + pose.z);
     if let Some((middle, base, px)) = shell.name {
@@ -525,7 +581,7 @@ fn any_game(
             _ => w,
         };
         let px = px * ((room - 14.0) / p.fonts.width(px, &text).max(1.0)).min(1.0);
-        engrave(p, &mut object, corner, (middle, base, px), color, &text);
+        engrave(p, object, corner, (middle, base, px), color, &text);
     }
     let mouth = corner * Mat4::translate(left + wide / 2.0, top + tall / 2.0, 0.0);
     object.well = Some(Well { at: mouth, size: (wide, tall), round });
@@ -533,9 +589,9 @@ fn any_game(
     let size = (wide - 2.0 * GAP, tall - 2.0 * GAP);
     let cover = cover.as_ref().map(|image| (image, key.as_deref()));
     if kind == Die::Window {
-        window(p, &mut object, front, size.0, cover);
+        window(p, object, front, size.0, cover);
     } else {
-        label(p, &mut object, front, size, (&system, &title), cover, shell.name.is_none());
+        label(p, object, front, size, (&system, &title), cover, shell.name.is_none());
     }
     object.well = None;
     if let Some((image, [left, top, wide, tall])) = back {
@@ -545,7 +601,7 @@ fn any_game(
         object.over = Some(pose.z - half);
         let middle = rear * Mat4::translate(wide / 2.0, tall / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: (wide, tall), round });
-        reverse(p, &mut object, rear, (wide, tall), &system, image.as_ref());
+        reverse(p, object, rear, (wide, tall), &system, image.as_ref());
         object.well = None;
     }
     if sealed {
@@ -567,9 +623,9 @@ fn any_game(
         let around = at * Mat4::translate(x + left - 1.5, y + top - 1.5, deep / 2.0);
         let corners = shell.corners.map(|radius| radius + 3.0 * radius.signum());
         let cut = Cut { corners, ..Cut::default() };
-        p.mold(&mut object, &around, (right - left + 3.0, h - top + 3.0), film, cut);
+        p.mold(object, &around, (right - left + 3.0, h - top + 3.0), film, cut);
     }
-    p.finish(object);
+    object.over = None;
 }
 
 /// Letters that the mold left in the plastic: their lower edges catch the light.
@@ -753,15 +809,20 @@ fn reverse(
 }
 
 /// A game on a disc: clear plastic with a silver layer, a printed face and a hole.
-fn disc(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose, detail: Detail) {
+fn disc(
+    app: &mut App,
+    p: &mut Painter,
+    object: &mut Object,
+    index: usize,
+    pose: Pose,
+    detail: Detail,
+) {
     let cell = detail != Detail::Full;
     let key = cell.then(|| app.small_key(index));
     let cover = app.game_art(index, cell);
-    let mut object = p.object(camera);
-    object.opacity = pose.opacity;
     let radius = CART.size.0 / 2.0;
     let at = pose.matrix(&CART) * Mat4::translate(CART.origin[0], CART.origin[1], 0.0);
-    p.disc(&mut object, &(at * Mat4::translate(0.0, 0.0, 0.03 * radius)), radius, false);
+    p.disc(object, &(at * Mat4::translate(0.0, 0.0, 0.03 * radius)), radius, false);
     // The light on it is drawn after its print.
     let front = |by: f32| at * Mat4::translate(0.0, 0.0, 0.03 * radius + by);
     object.over = Some(pose.z + 3.0);
@@ -779,10 +840,10 @@ fn disc(app: &mut App, p: &mut Painter, camera: Camera, index: usize, pose: Pose
     if let Some(Paint::Raw { layer, uv, radius }) = paint {
         let paint = Paint::Ring { layer, uv, radius, hole: inner };
         let spot = front(0.15) * Mat4::translate(-outer, -outer, 0.0);
-        p.plane(&mut object, &spot, size, true, paint, Color::WHITE);
+        p.plane(object, &spot, size, true, paint, Color::WHITE);
     }
-    p.disc(&mut object, &front(0.3), radius, true);
-    p.finish(object);
+    p.disc(object, &front(0.3), radius, true);
+    object.over = None;
 }
 
 /// How the folder deviates from its resting state.
@@ -993,8 +1054,21 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     }
     match (app.view, app.piece) {
         (View::Ritual { start }, Piece::Game(index)) => {
+            let from = stance(app, start);
+            // Beyond the edge at the hinge.
+            let far = if app.upside_down() { -(TRAVEL + beyond) } else { TRAVEL + beyond };
+            if !app.ritual_quick {
+                let t = ((now - start) as f32).clamp(0.0, LONG);
+                let machine = machines::machine(&app.games[index].system);
+                let rest = place(game_at(app, index, from));
+                loading::draw(app, p, u, index, machine, (rest, from), far, t);
+                scene.ground = 1.0 - phase(t, 0.0, 0.2);
+                scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
+                // The hinge takes the machine with the game in it.
+                scene.insert = Some(slot_time(t));
+                return scene;
+            }
             let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
-            let from = idle(app, false, start);
             let from_y = game_at(app, index, from).1;
             let facing = ease_out(t / 0.41);
             let [y] = track(
@@ -1249,6 +1323,11 @@ fn game_shade(
 fn folder_shade(p: &mut Painter, u: f32, x: f32, turn: [f32; 3], strength: f32) {
     let lift = turn[0].to_radians().sin().abs();
     shade(p, u, x, (turn[1], lift), (292.0, 52.0), strength);
+}
+
+/// Where the light of the slot is while a machine takes the game, `t` seconds after the press.
+pub(crate) fn slot_time(t: f32) -> f32 {
+    1.0 - 0.8 * ((LONG - t) / 0.72).min(1.25)
 }
 
 /// The slot at the hinge lights up while a game goes in. Drawn along one edge of each screen.

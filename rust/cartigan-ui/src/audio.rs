@@ -41,10 +41,15 @@ pub enum Sound {
     Key,
     /// The charger goes in.
     Charge,
+    /// A door or a lid of a machine springs open, and closes.
+    Latch,
+    Shut,
+    /// A small motor pulls something in or pushes it out.
+    Motor,
 }
 
 impl Sound {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 24] = [
         Self::Move,
         Self::Select,
         Self::Back,
@@ -66,6 +71,9 @@ impl Sound {
         Self::Row,
         Self::Key,
         Self::Charge,
+        Self::Latch,
+        Self::Shut,
+        Self::Motor,
     ];
 
     /// Its number among all sounds, played in this manner. [`numbered`] turns it back into samples.
@@ -80,7 +88,16 @@ impl Sound {
 
     /// The games themselves always sound like plastic, springs and motors.
     fn is_chime(self) -> bool {
-        !matches!(self, Self::Insert | Self::PowerOn | Self::DiscSpin | Self::Eject)
+        !matches!(
+            self,
+            Self::Insert
+                | Self::PowerOn
+                | Self::DiscSpin
+                | Self::Eject
+                | Self::Latch
+                | Self::Shut
+                | Self::Motor
+        )
     }
 
     /// How loud it should seem. What repeats all day is quiet, and a game that lands is not.
@@ -88,12 +105,13 @@ impl Sound {
         match self {
             Self::Type => 0.03,
             Self::Move => 0.045,
+            Self::Motor => 0.06,
             Self::Slide => 0.055,
             Self::Toggle | Self::Row => 0.07,
             Self::Edge => 0.075,
             Self::Key | Self::Back | Self::Open => 0.085,
-            Self::Select | Self::Bubble => 0.095,
-            Self::CaseOpen | Self::CaseClose | Self::Favorite | Self::Game => 0.11,
+            Self::Select | Self::Bubble | Self::Latch => 0.095,
+            Self::CaseOpen | Self::CaseClose | Self::Favorite | Self::Game | Self::Shut => 0.11,
             Self::PowerOn | Self::Charge | Self::DiscSpin => 0.12,
             Self::Welcome => 0.13,
             Self::Eject => 0.15,
@@ -242,6 +260,23 @@ impl Synth {
             let value = (low[1] - slow) * level * shape;
             let place = 0.35 * (2.0 * t - 1.0);
             self.add(start, i, [value * (1.0 - place), value * (1.0 + place)]);
+        }
+    }
+
+    /// Adds a small motor with a belt, which starts and stops softly.
+    fn hum(&mut self, start: f32, long: f32) {
+        let (mut phase, mut low) = (0.0f32, 0.0f32);
+        let count = (long * RATE) as usize;
+        for i in 0..count {
+            let t = i as f32 / count as f32;
+            let shape = (t * 6.0).min(1.0) * ((1.0 - t) * 5.0).min(1.0);
+            phase = (phase + (110.0 + 70.0 * shape) / RATE).fract();
+            low += (self.chance.next() - low) * 0.09;
+            let hum = sine(phase)
+                + 0.6 * sine((2.0 * phase).fract())
+                + 0.35 * sine((3.0 * phase).fract())
+                + 0.12 * sine((6.0 * phase).fract());
+            self.add(start, i, [(0.12 * hum + 0.5 * low) * shape; 2]);
         }
     }
 
@@ -445,7 +480,13 @@ fn chime(s: &mut Synth, sound: Sound) {
             }
         }
         // These are never chimes.
-        Sound::Insert | Sound::PowerOn | Sound::DiscSpin | Sound::Eject => {}
+        Sound::Insert
+        | Sound::PowerOn
+        | Sound::DiscSpin
+        | Sound::Eject
+        | Sound::Latch
+        | Sound::Shut
+        | Sound::Motor => {}
     }
 }
 
@@ -499,6 +540,23 @@ fn click(s: &mut Synth, sound: Sound) {
             s.thump(0.0, 0.07, 120.0, 210.0, 0.5);
             s.slide(0.02, 0.2, (0.3, 0.12), 1.2, 0.5);
             s.knock(0.135, SHELL, 0.16);
+        }
+        Sound::Latch => {
+            // The catch lets go, and the spring does the rest.
+            s.knock(0.0, LATCH, 0.45);
+            s.slide(0.015, 0.13, (0.12, 0.26), 0.7, 0.3);
+            s.knock(0.12, CAP, 0.2);
+        }
+        Sound::Shut => {
+            s.slide(0.0, 0.07, (0.24, 0.12), 0.6, 0.3);
+            s.knock(0.06, SHELL, 0.6);
+            s.thump(0.06, 0.09, 220.0, 130.0, 0.45);
+            s.knock(0.072, LATCH, 0.25);
+        }
+        Sound::Motor => {
+            s.knock(0.0, CAP, 0.15);
+            s.hum(0.01, 0.32);
+            s.knock(0.32, SHELL, 0.3);
         }
         Sound::Edge => {
             s.knock(0.0, SHELL, 0.25);

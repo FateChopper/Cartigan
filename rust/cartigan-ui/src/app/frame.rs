@@ -1,12 +1,11 @@
 //! When each screen draws, dims and sleeps, and what happens as time passes.
 
 use super::buttons::HOLD;
-use super::playing::{EJECT, RITUAL_FULL, RITUAL_SOUNDS};
+use super::playing::EJECT;
 use super::{App, Effect, LibraryState, Panel, Screen, View};
 use crate::audio::{Manner, Sound, TAKES};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
-use crate::media::die;
 use crate::music::TRACKS;
 use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
@@ -438,15 +437,12 @@ impl App {
         }
         if let View::Ritual { start } = self.view {
             let t = (now - start) as f32;
-            while let Some((at, sound)) =
-                RITUAL_SOUNDS.get(self.ritual_sound).filter(|(at, _)| t >= *at)
-            {
-                let _ = at;
-                let disc = self.game().is_some_and(|game| die(&game.system).is_disc());
-                self.sound(if disc && *sound == Sound::PowerOn { Sound::DiscSpin } else { *sound });
+            let sounds = self.ritual_sounds();
+            while let Some((_, sound)) = sounds.get(self.ritual_sound).filter(|(at, _)| t >= *at) {
+                self.sound(*sound);
                 self.ritual_sound += 1;
             }
-            if t >= RITUAL_FULL && self.pending.as_ref().is_some_and(|p| !p.due) {
+            if t >= self.ritual_long() && self.pending.as_ref().is_some_and(|p| !p.due) {
                 self.finish_ritual(now);
             }
         }

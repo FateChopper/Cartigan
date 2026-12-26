@@ -126,6 +126,14 @@ impl Feel {
                 Self::of(&[(0, Low, 0.3), (38, Low, 0.45), (74, Low, 0.6), (110, Thud, 1.0)])
             }
             (Sound::PowerOn, _) => Self::of(&[(0, Tick, 0.5), (45, Click, 0.9)]),
+            (Sound::Latch, _) => Self::of(&[(0, Click, 0.55), (120, Tick, 0.4)]),
+            (Sound::Shut, _) => Self::of(&[(0, Low, 0.35), (60, Thud, 0.7)]),
+            (Sound::Motor, _) => {
+                let mut feel = Self::of(&[(0, Tick, 0.35)]);
+                feel.roll((30, 300), (42.0, 42.0), |_| 0.25);
+                feel.0.push(Beat { at: 320, kind: Click, force: 0.45 });
+                feel
+            }
             (Sound::DiscSpin, _) => {
                 let mut feel = Self::of(&[(0, Click, 0.8)]);
                 feel.roll((60, 1100), (90.0, 32.0), |t| {
