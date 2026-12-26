@@ -6037,6 +6037,20 @@ fn b_and_home_end_the_machines() {
 }
 
 #[test]
+fn the_machines_stop_when_nobody_sees_them() {
+    let steps: [fn(&mut App); 3] =
+        [App::behind, |app| app.sleep(true, 2.0), |app| app.rebuilt(2.0)];
+    for step in steps {
+        let mut app = developer(Prefs::default());
+        press(&mut app, Button::Down, 1.3);
+        press(&mut app, Button::A, 1.4);
+        pass_time(&mut app, 1.4, 1.8);
+        step(&mut app);
+        assert_eq!(app.view(), View::Tab(Tab::Settings));
+    }
+}
+
+#[test]
 fn full_speed_lasts_as_long_as_it_was_chosen() {
     let mut app = developer(Prefs { saver_minutes: 0, ..Prefs::default() });
     app.hertz = [120.0, 120.0];

@@ -390,7 +390,7 @@ impl App {
     /// Takes back an attempt that never reached the emulator.
     pub(super) fn withdraw(&mut self, now: f64) {
         self.leave_ritual(now);
-        self.rehearsal = None;
+        self.end_rehearsal(now);
         self.pending = None;
         if matches!(self.view, View::Ritual { .. }) {
             self.view = self.page();

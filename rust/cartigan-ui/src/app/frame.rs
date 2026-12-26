@@ -352,6 +352,9 @@ impl App {
         if self.asleep == asleep {
             return;
         }
+        if self.is_rehearsing() {
+            self.cancel_ritual(now);
+        }
         self.asleep = asleep;
         self.sync_music(now);
         self.revision += 1;
@@ -394,6 +397,9 @@ impl App {
 
     /// Another app covers the upper screen, so the lower one must not go dark by itself.
     pub fn behind(&mut self) {
+        if self.is_rehearsing() {
+            self.cancel_ritual(self.clock);
+        }
         self.away = true;
         self.scraper.book.hold();
         self.keep_finds(self.clock);

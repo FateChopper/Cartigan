@@ -175,7 +175,14 @@ impl App {
                 *all = (all.0 + drawn, all.1 + late);
             }
         }
-        let Some(id) = rehearsal.left.pop() else { return self.end_rehearsal(now) };
+        let next = loop {
+            // A scan can take one away in the meantime.
+            match rehearsal.left.pop() {
+                Some(id) if !self.games.iter().any(|game| game.id == id) => {}
+                next => break next,
+            }
+        };
+        let Some(id) = next else { return self.end_rehearsal(now) };
         rehearsal.played += 1;
         self.insert_from = None;
         self.view = View::Ritual { start: now };

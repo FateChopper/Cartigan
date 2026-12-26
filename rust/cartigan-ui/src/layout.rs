@@ -143,7 +143,9 @@ impl Page {
     pub fn range(&self, count: usize, scroll: f32) -> std::ops::Range<usize> {
         let pad = self.pad / self.pitch();
         let first = (scroll - pad).max(0.0) as usize * self.columns;
-        let last = (scroll + self.visible + pad).ceil().max(0.0) as usize * self.columns;
+        // A page can keep its last row off the edge. What is there is still drawn.
+        let room = if self.across { self.visible + pad } else { self.area.h / self.pitch() };
+        let last = (scroll + room).ceil().max(0.0) as usize * self.columns;
         first.min(count)..last.min(count)
     }
     fn hit(&self, count: usize, scroll: f32, x: f32, y: f32) -> Option<usize> {

@@ -22,7 +22,17 @@ impl Builder {
         let (wanted, tasks) = channel::<Key>();
         let (finished, done) = channel();
         let work = move || {
-            for (look, large) in tasks {
+            // Whoever draws the first one needs these at once.
+            super::grain::pictures();
+            let mut waiting = Vec::new();
+            loop {
+                if waiting.is_empty() {
+                    let Ok(key) = tasks.recv() else { return };
+                    waiting.push(key);
+                }
+                // The newest first, because the others may belong to a page that is gone.
+                waiting.extend(tasks.try_iter());
+                let Some((look, large)) = waiting.pop() else { continue };
                 let model = Arc::new(Model::new(&look, large));
                 if finished.send(((look, large), model)).is_err() {
                     return;
