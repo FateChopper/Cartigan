@@ -5566,6 +5566,9 @@ fn a_newer_build_comes_only_when_the_player_asks() {
     app.update_loads(50, 2.2);
     press(&mut app, Button::A, 2.3);
     assert_eq!(updates(&mut app), [true]);
+    app.update_loads(100, 2.4);
+    press(&mut app, Button::A, 2.5);
+    assert_eq!(updates(&mut app), [true], "the question can come up again");
     app.update_failed("The file wasn't whole, so it is gone again.", 3.0);
     press(&mut app, Button::A, 3.1);
     app.update_found("", 0, 3.2);

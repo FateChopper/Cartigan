@@ -456,3 +456,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review had eight findings, all changed. The worst: a very long address could leave the name of the website before it in sight, and text could land in a page that had replaced the one it was typed for. A library that would get too large loses pictures of other launchers instead of failing.
 - Tried on simulated Android, before the review changes: opening the page, typing an address, and a page that crashes, which closes and leaves Cartigan running. The web view of that Android crashes on the test page in its own test browser too, so the pointer, links, text fields and full screen were not tried there. The simulated Android was stopped at the end of its time. The scripts for text fields were run in Chromium, taken from `Surf.java` as they are.
 - Checked: all tests, 105 browser scenes and the live page, parity, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor, and any real website.
+
+## 2026-12-26, build 0.24.0: updates from Settings
+
+- Settings, System, Version looks for a newer build when the player presses it (`update.rs`, `Update.java`). It reads `downloads/latest.json`, loads the file, checks size, SHA-256, name, version and maker, and Android asks before it installs. Nothing is looked for by itself, and the question never comes up over a game.
+- `downloads/latest.json` is written with every early build from now on.
+- A Sentinel review had six findings, all changed. The worst: Android 13 tells the maker of a file only when asked in the older way, so every update would have been refused. Also: an answer about an older installation counted for the current one, and other apps could have sent an answer on Android 10 to 12.
+- Checked: all tests, 106 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: Android at all, because the simulated one had reached the end of its time, and a real Thor. The first real try is the build after this one.

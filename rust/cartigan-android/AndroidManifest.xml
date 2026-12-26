@@ -66,6 +66,7 @@
             </intent-filter>
         </activity>
         <!-- Takes over when Cartigan can't start. In a process of its own, see Rescue.java. -->
+        <receiver android:name="dev.thor.cartigan.Update$Answer" android:exported="false" />
         <activity
             android:name="dev.thor.cartigan.Rescue"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"

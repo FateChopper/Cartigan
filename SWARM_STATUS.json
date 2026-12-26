@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Websites on the upper screen, collections of other launchers, build 0.23.0"
+      "last_task": "Updates from Settings, build 0.24.0"
     },
     {
-      "agent_id": "ad155b6fde61b8135",
+      "agent_id": "a67ec808c7108ecdd",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.23.0"
+      "last_task": "Review of build 0.24.0"
     }
   ],
-  "sentinel_session_id": "ad155b6fde61b8135",
-  "phase": "Build 0.23.0, websites on the upper screen, collections of other launchers. Next: the open items in rust/CHECKLIST.md",
+  "sentinel_session_id": "a67ec808c7108ecdd",
+  "phase": "Build 0.24.0, updates from Settings. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.23.0 needs a try on the Thor: links, text fields and videos in a website, a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
+    "0.24.0 needs a try on the Thor: an update from Settings once there is a newer build, links, text fields and videos in a website, a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",

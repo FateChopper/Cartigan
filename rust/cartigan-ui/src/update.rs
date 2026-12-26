@@ -40,6 +40,7 @@ impl Update {
                  then Android asks you. Your choices, notes and play time stay."
             }
             Self::Loading(_) => "You can go on in the meantime.",
+            Self::Asking => "Press this again if you can't see Android's question.",
             Self::Failed(reason) => reason,
             _ => {
                 "Early builds are on GitHub. Cartigan looks there only when you press this, and \
@@ -53,7 +54,8 @@ impl App {
     pub(crate) fn use_update(&mut self) {
         let get = match self.update {
             Update::Looking | Update::Loading(_) => return self.sound(Sound::Edge),
-            Update::Found(..) => true,
+            // Android's question can come up once more.
+            Update::Found(..) | Update::Asking => true,
             _ => false,
         };
         self.update = if get { Update::Loading(0) } else { Update::Looking };

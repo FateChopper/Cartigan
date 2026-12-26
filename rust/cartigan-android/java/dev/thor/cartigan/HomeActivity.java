@@ -233,7 +233,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         main.removeCallbacks(checkCards);
         Below.forget(this);
         levels.close();
-        update.forget();
+        update.close();
         tones.close();
         widgets.hide();
         surf.close();
@@ -446,6 +446,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         resumed = true;
         interrupted = false;
         surf.stop(false);
+        update.front(true);
         starts.resume();
         shownSince = android.os.SystemClock.uptimeMillis();
         main.removeCallbacks(checkStart);
@@ -484,6 +485,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override protected void onPause() {
         interrupted = true;
         surf.stop(true);
+        update.front(false);
         main.removeCallbacks(checkStart);
         boolean soon = android.os.SystemClock.uptimeMillis() - shownSince < Starts.WORKS;
         if (Native.drawn() && !soon && !firstScan) starts.worked();
@@ -663,9 +665,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
             case "update" -> {
-                boolean get = effect.optBoolean("get");
-                // A build takes a while, and other questions go on.
-                new Thread(get ? update::get : update::look, "update").start();
+                if (effect.optBoolean("get")) update.get();
+                else update.look();
             }
             case "web" -> surf.run(half(0), effect);
             case "film" -> trailer.show(half(0), effect);
