@@ -30,6 +30,13 @@ final class Players {
     /** `since` is a time of SystemClock.elapsedRealtime(), and the others are milliseconds. */
     record Now(String app, String title, String maker, int cover, boolean plays, boolean back, boolean next,
                long place, long since, float speed, long length) {
+        /** Whether the screen shows the same for both. */
+        boolean same(Now other) {
+            return app.equals(other.app) && title.equals(other.title) && maker.equals(other.maker) && cover == other.cover
+                    && plays == other.plays && back == other.back && next == other.next && speed == other.speed
+                    && length == other.length && Math.abs(at() - other.at()) < DRIFT;
+        }
+
         /** Where the track is now. */
         long at() {
             long at = plays ? place + (long) ((SystemClock.elapsedRealtime() - since) * speed) : place;
@@ -48,11 +55,23 @@ final class Players {
     private static volatile int number;
     private static int covers;
 
-    private static final Runnable changed = Players::read;
+    /** What the chosen one plays. Reading it copies the cover, so that only happens when it changed. */
+    private static MediaMetadata data;
+    private static boolean stale;
+
+    /** An app may have no track for a moment between two of them. */
+    private static final int GRACE = 1200;
+    /** Where a track is only counts as news if it is this many milliseconds from where it should be. */
+    private static final int DRIFT = 1500;
+
+    private static final Runnable changed = Players::read, again = Players::read, lost = Players::end;
     private static final MediaSessionManager.OnActiveSessionsChangedListener sessions = Players::follow;
     private static final MediaController.Callback heard = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState state) { soon(); }
-        @Override public void onMetadataChanged(MediaMetadata data) { soon(); }
+        @Override public void onMetadataChanged(MediaMetadata data) {
+            stale = true;
+            soon();
+        }
         @Override public void onSessionDestroyed() { soon(); }
     };
 
@@ -78,7 +97,9 @@ final class Players {
         manager = null;
         host = null;
         main.removeCallbacks(changed);
+        main.removeCallbacks(again);
         follow(null);
+        end();
     }
 
     /** What the screen shows, or null. */
@@ -142,34 +163,58 @@ final class Players {
 
     private static void read() {
         main.removeCallbacks(changed);
+        MediaController next = null;
+        Now found = null;
         try {
-            chosen = choose();
-            now = chosen == null ? null : describe(chosen);
+            next = choose();
+            if (next != null) {
+                if (chosen == null || !next.getSessionToken().equals(chosen.getSessionToken())) stale = true;
+                found = describe(next);
+            }
         } catch (RuntimeException gone) {
-            chosen = null;
-            now = null;
+            // Its app ended a moment ago.
         }
-        if (now == null) keep(null);
-        tell();
+        if (found == null) {
+            if (now != null && !main.hasCallbacks(lost)) main.postDelayed(lost, GRACE);
+            return;
+        }
+        main.removeCallbacks(lost);
+        chosen = next;
+        Now before = now;
+        now = found;
+        // Some apps tell every second where they are, which the screen knows by itself.
+        if (before == null || !before.same(found)) tell();
+    }
+
+    /** Nothing plays any more. */
+    private static void end() {
+        main.removeCallbacks(lost);
+        boolean told = now == null;
+        chosen = null;
+        now = null;
+        data = null;
+        keep(null);
+        if (!told) tell();
     }
 
     private static Now describe(MediaController from) {
-        MediaMetadata data = from.getMetadata();
         PlaybackState state = from.getPlaybackState();
+        if (stale) {
+            data = from.getMetadata();
+            keep(data == null ? null : art(data));
+            stale = false;
+        }
         String title = "", maker = "";
         long length = 0;
         if (data != null) {
             title = first(data, MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE);
             maker = first(data, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
             length = Math.max(0, data.getLong(MediaMetadata.METADATA_KEY_DURATION));
-            keep(art(data));
-        } else {
-            keep(null);
         }
         long can = state.getActions();
         return new Now(host.label(from.getPackageName()), title, maker, number, plays(state),
                 (can & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0, (can & PlaybackState.ACTION_SKIP_TO_NEXT) != 0,
-                Math.max(0, state.getPosition()), state.getLastPositionUpdateTime(),
+                Math.max(0, state.getPosition()), state.getLastPositionUpdateTime() > 0 ? state.getLastPositionUpdateTime() : SystemClock.elapsedRealtime(),
                 state.getState() == PlaybackState.STATE_PLAYING ? state.getPlaybackSpeed() : 0, length);
     }
 
@@ -250,6 +295,7 @@ final class Players {
             // The app ended a moment ago.
         }
         // What it really does now, even if the app says nothing.
-        main.postDelayed(changed, 700);
+        main.removeCallbacks(again);
+        main.postDelayed(again, 700);
     }
 }

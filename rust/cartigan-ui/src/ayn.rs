@@ -97,6 +97,8 @@ pub struct Strip {
     glide: Tween,
     /// The button of the row at the end.
     order: usize,
+    /// When its row left from under the choice.
+    thrown: f64,
     /// How far that row is there, from 0 to 1.
     grown: Tween,
 }
@@ -111,6 +113,7 @@ impl Default for Strip {
             key: 0,
             glide: Tween::still(0.0),
             order: PLAY,
+            thrown: f64::MIN,
             grown: Tween::still(0.0),
         }
     }
@@ -193,8 +196,11 @@ impl App {
 
     /// Makes room for what another app plays, or takes it away.
     pub(crate) fn fit_strip(&mut self, guest: bool, now: f64) {
-        if !guest {
-            self.strip.row = self.strip.row.min(KEYS);
+        if !guest && self.strip.row == GUEST {
+            (self.strip.row, self.strip.thrown) = (KEYS, now);
+        }
+        if !self.guest_can(Order::ALL[self.strip.order]) {
+            self.strip.order = PLAY;
         }
         let to = f32::from(u8::from(guest));
         if self.strip.grown.target() != to {
@@ -252,6 +258,8 @@ impl App {
                 self.sound(Sound::Move);
                 self.animate(now, 0.2);
             }
+            // It was meant for the row that just left.
+            (Button::A, _) if now - self.strip.thrown < 0.7 => {}
             (Button::A, Some(fader)) => self.mute(fader, now),
             (Button::A, None) if self.strip.row == GUEST => {
                 self.order_guest(Order::ALL[self.strip.order], now)

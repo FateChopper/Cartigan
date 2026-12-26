@@ -57,6 +57,8 @@ impl Order {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Guests {
     now: Option<(Guest, f64)>,
+    /// The last one, to show while its row leaves.
+    last: Option<Guest>,
 }
 
 impl App {
@@ -64,6 +66,8 @@ impl App {
     pub fn set_guest(&mut self, guest: Option<Guest>, now: f64) {
         let there = guest.is_some();
         let length = guest.as_ref().map_or(0.0, |guest| guest.length);
+        let before = self.guests.now.take();
+        self.guests.last = before.map(|(guest, _)| guest);
         self.guests.now = guest
             .map(|guest| Guest {
                 length: if length.is_finite() { length.max(0.0) } else { 0.0 },
@@ -77,6 +81,10 @@ impl App {
 
     pub(crate) fn guest(&self) -> Option<&Guest> {
         self.guests.now.as_ref().map(|(guest, _)| guest)
+    }
+
+    fn shown_guest(&self) -> Option<&Guest> {
+        self.guest().or(self.guests.last.as_ref())
     }
 
     /// Where its track is, in seconds.
@@ -93,7 +101,7 @@ impl App {
     }
 
     /// Whether the other app listens to that.
-    fn guest_can(&self, order: Order) -> bool {
+    pub(crate) fn guest_can(&self, order: Order) -> bool {
         self.guest().is_some_and(|guest| match order {
             Order::Back => guest.back,
             Order::Next => guest.next,
@@ -131,7 +139,7 @@ impl App {
     }
 
     fn guest_cover(&mut self) -> Option<(String, Option<Arc<Image>>)> {
-        let guest = self.guest()?;
+        let guest = self.shown_guest()?;
         let name = if guest.title.is_empty() { &guest.app } else { &guest.title };
         let print = Source::Sleeve { track: None, name: name.clone(), maker: guest.maker.clone() };
         let (key, source) = match guest.cover {
@@ -164,7 +172,7 @@ pub(crate) fn draw(
     now: f64,
 ) {
     let Some((key, image)) = app.guest_cover() else { return };
-    let (Some(guest), place) = (app.guest(), app.guest_place(now)) else { return };
+    let (Some(guest), place) = (app.shown_guest(), app.guest_place(now)) else { return };
     p.fill(row, 17.0 * u, t.row.alpha(shown));
     let [track, keys @ ..] = places(row, u);
     if chosen == Some(0) {
@@ -204,7 +212,11 @@ pub(crate) fn draw(
             p.fill(rect, rect.h / 2.0, t.panel.alpha(shown));
         }
         let ink = if on { t.on_accent } else { t.ink };
-        let ink = ink.alpha(if app.guest_can(order) { shown } else { 0.3 * shown });
+        let ink = ink.alpha(if app.guest_can(order) || app.guest().is_none() {
+            shown
+        } else {
+            0.3 * shown
+        });
         let icon = rect.scaled(0.5);
         match order {
             Order::Back => p.icon(&data::LINE_PREVIOUS, icon, ink),

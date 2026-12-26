@@ -63,6 +63,8 @@ final class QuickMenu extends View {
     /** What another app plays, or null. The last one stays in sight while its row leaves. */
     private Players.Now guest, seen;
     private int order = 2;
+    /** When its row left from under the choice. A press right after that was meant for it. */
+    private long thrown = -1000;
     /** How far its row is there, from 0 to 1. */
     private float tuned;
     private ValueAnimator tuning;
@@ -420,7 +422,10 @@ final class QuickMenu extends View {
     private void hear() {
         guest = locked() ? null : Players.now();
         if (guest != null) seen = guest;
-        else if (row == PLAYER) row = turns ? KNOBS : KEYS;
+        else if (row == PLAYER) {
+            row = turns ? KNOBS : KEYS;
+            thrown = android.os.SystemClock.uptimeMillis();
+        }
         if (guest != null && !can(order)) order = 2;
         invalidate();
         float to = guest == null ? 0 : 1;
@@ -745,6 +750,7 @@ final class QuickMenu extends View {
 
     private void press() {
         stay();
+        if (android.os.SystemClock.uptimeMillis() - thrown < 700) return;
         if (listed) openLine();
         else if (row == 0) mute();
         else if (row == 1) setLight(light > 0.15f ? 0.1f : 0.7f);

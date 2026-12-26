@@ -905,8 +905,11 @@ fn the_strip_can_pause_and_skip_what_another_app_plays() {
     app.ayn(6.0);
     (0..3).for_each(|_| app.button(Button::Down, 6.5));
     app.set_guest(None, 7.0);
-    app.button(Button::A, 7.5);
-    assert_eq!(orders(&mut app), []);
+    // A press that was still meant for it does nothing. It would have gone Home.
+    app.button(Button::A, 7.2);
+    app.button(Button::Right, 7.8);
+    app.button(Button::A, 7.9);
+    assert!(app.take_effects().contains(&Effect::System(System::Wifi)));
     // Odd numbers of another app do no harm.
     app.set_guest(Some(Guest { length: f64::NAN, place: f64::INFINITY, ..guest }), 8.0);
     app.ayn(9.0);
