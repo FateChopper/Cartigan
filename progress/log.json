@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T05:29:38+00:00",
+ "updated": "2026-12-26T06:21:55+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.20.0",
+   "date": "2026-12-26T06:19:00Z",
+   "tag": "Newest build",
+   "title": "A keyboard that finishes words",
+   "summary": "The keyboard offers English words while you type. The round buttons bounce, and every kind of button has its own sound."
+  },
+  {
    "id": "0.19.0",
    "date": "2026-12-26T05:28:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Your own pictures",
    "summary": "Each screen can have a picture of yours as its wallpaper. A whole look, with its pictures, fits into one file that you can share."
   },
@@ -207,6 +214,31 @@
   }
  ],
  "changes": [
+  [
+   "Word suggestions",
+   "0.20.0",
+   "Up to three English words finish or mend what you type, in Cartigan and in every app where you use its keyboard. Never in passwords or addresses, and nothing you type is kept."
+  ],
+  [
+   "Round buttons that bounce",
+   "0.20.0",
+   "They give way, jump a little past their place and come back. The dark rim along their top is gone."
+  ],
+  [
+   "A sound for each button",
+   "0.20.0",
+   "Round buttons, games, settings and other keys each have their own press sound now."
+  ],
+  [
+   "Smoother folders on one screen",
+   "0.20.0",
+   "On a phone or handheld with one screen, folders open and change more smoothly."
+  ],
+  [
+   "A crash on the page with signs",
+   "0.20.0",
+   "Opening the page with signs on the keyboard could crash it in other apps. That is fixed."
+  ],
   [
    "Your own wallpaper",
    "0.19.0",
@@ -915,8 +947,8 @@
   {
    "id": "task-42",
    "title": "Keyboard",
-   "state": "Part",
-   "text": "Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after you turn it on, on the lower screen while an app on the upper one asks for text. No word suggestions there."
+   "state": "Built",
+   "text": "Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after you turn it on, on the lower screen while an app on the upper one asks for text. Three suggestions finish or mend an English word, never in passwords or addresses, and nothing you type is kept. Tried on a simulated Android only."
   },
   {
    "id": "task-43",

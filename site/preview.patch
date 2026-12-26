@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index a76e982..de80ec2 100644
+index a32adeb..de25848 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -518,6 +518,16 @@ impl App {
+@@ -525,6 +525,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,7 +20,7 @@ index a76e982..de80ec2 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index 23d7629..160539a 100644
+index 65d693f..0fe2007 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -43,6 +43,25 @@
@@ -50,7 +50,7 @@ index 23d7629..160539a 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 48b9b8d..47c2de3 100644
+index 9a6e9a0..07b946a 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -16,6 +16,7 @@ use cartigan_ui::power::Device;
@@ -61,7 +61,7 @@ index 48b9b8d..47c2de3 100644
  use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-@@ -37,13 +38,23 @@ pub struct Preview {
+@@ -37,6 +38,8 @@ pub struct Preview {
      sides: [Side; 2],
      /// Both sides draw on the same canvas, like on a device with one screen.
      alone: bool,
@@ -70,8 +70,10 @@ index 48b9b8d..47c2de3 100644
      log: Vec<String>,
      player: Player,
      sounds: Vec<f32>,
-     /// Made-up answers, and when they arrive.
+@@ -44,8 +47,16 @@ pub struct Preview {
      later: Vec<(f64, u32, Reading)>,
+     /// Pictures that are made in one frame. More would hold up what moves.
+     batch: usize,
 +    covers: std::collections::BTreeMap<String, Image>,
 +    blank: bool,
 +    /// The sample game and the kind of picture behind every file.
@@ -85,13 +87,13 @@ index 48b9b8d..47c2de3 100644
  /// Gets the one context of a canvas.
  fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
      let options = WebGlContextAttributes::new();
-@@ -78,8 +89,69 @@ impl Preview {
+@@ -80,8 +91,69 @@ impl Preview {
          let own = Prefs::parse(prefs).unwrap_or_default();
          let mut app = App::new(own, fonts);
          app.art_root = "art/".into();
 -        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
--        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later })
-+        Ok(Self { app, sides, alone, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default(), paced: 0.0 })
+-        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })
++        Ok(Self { app, sides, alone, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default(), paced: 0.0, batch: 1 })
 +    }
 +
 +    /// Moves on without drawing, to get to a later part of a recording quickly.
@@ -157,7 +159,7 @@ index 48b9b8d..47c2de3 100644
      }
  
      /// Fills the library with made-up games.
-@@ -87,6 +159,7 @@ impl Preview {
+@@ -89,6 +161,7 @@ impl Preview {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -165,7 +167,7 @@ index 48b9b8d..47c2de3 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -97,7 +170,7 @@ impl Preview {
+@@ -99,7 +172,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -174,7 +176,7 @@ index 48b9b8d..47c2de3 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -197,6 +270,22 @@ impl Preview {
+@@ -204,6 +277,22 @@ impl Preview {
          self.app.set_notices(true, all, now);
      }
  
@@ -197,7 +199,7 @@ index 48b9b8d..47c2de3 100644
      /// One more message, for its banner.
      pub fn message(&mut self, now: f64) {
          let mut all = self.app.notices().to_vec();
-@@ -279,6 +368,61 @@ impl Preview {
+@@ -286,6 +375,61 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -259,7 +261,7 @@ index 48b9b8d..47c2de3 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          if self.alone {
-@@ -316,9 +460,29 @@ impl Preview {
+@@ -323,9 +467,29 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -291,11 +293,12 @@ index 48b9b8d..47c2de3 100644
                  }
                  if matches!(effect, Effect::OpenManual(_)) {
                      self.app.manual_opened(12, now);
-@@ -333,32 +497,9 @@ impl Preview {
+@@ -340,33 +504,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
--        while let Some(request) = self.app.art.next_request() {
+-        for _ in 0..self.batch {
+-            let Some(request) = self.app.art.next_request() else { break };
 -            let source = request.fallback.as_ref().unwrap_or(&request.source);
 -            let image = match (&request.source, source) {
 -                (Source::Uri(uri), _) if uri.contains("paper-") => library::paper(uri),
@@ -327,7 +330,7 @@ index 48b9b8d..47c2de3 100644
          }
          if self.alone {
              return self.frame_alone(now);
-@@ -373,6 +514,12 @@ impl Preview {
+@@ -381,6 +521,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -340,7 +343,7 @@ index 48b9b8d..47c2de3 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -417,14 +564,17 @@ impl Preview {
+@@ -425,14 +571,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -361,7 +364,7 @@ index 48b9b8d..47c2de3 100644
                      )
                  })
                  .collect(),
-@@ -479,6 +629,34 @@ pub fn sample_rate() -> u32 {
+@@ -487,6 +636,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
