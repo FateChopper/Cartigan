@@ -107,6 +107,7 @@ const scenes = {
   brightness: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'A', 1, 'Down', 'Left', 'Left', 0.6], state: /^Home\|/, log: /Light\(/ },
   volumeBar: { steps: [1, 'Louder', 0.6], state: /^Home\|/, log: /Level .*level: 10/ },
   steam: { query: 'games=12&steam=1', steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 0.5], state: /^Home\|/ },
+  newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },
   webPage: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Open[^]*Web\(Show/ },
   webType: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Click/ },

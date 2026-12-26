@@ -127,6 +127,10 @@ pub enum Effect {
     /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
     /// that, take them away.
     Widgets(Option<[f32; 4]>),
+    /// Look for a newer Cartigan, or get the one that was found.
+    Update {
+        get: bool,
+    },
     /// Something for the website on the upper screen.
     Web(crate::surf::Web),
     /// Play a video over a part of the upper screen, or stop.
@@ -624,6 +628,8 @@ pub enum Row {
     Friend(String, String),
     /// Something to read, with nothing to change.
     Fact(&'static str, String),
+    /// This version, and a newer one.
+    Update,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -92,9 +92,14 @@ impl App {
                 rows
             }
             _ => {
-                let version = Row::Fact("Version", crate::VERSION.unwrap_or("Preview").to_owned());
-                let mut rows =
-                    vec![version, Row::Guide, Row::Access, Row::Report, Row::Backup, Row::Restore];
+                let mut rows = vec![
+                    Row::Update,
+                    Row::Guide,
+                    Row::Access,
+                    Row::Report,
+                    Row::Backup,
+                    Row::Restore,
+                ];
                 if self.kept.is_some() || self.returned {
                     rows.push(Row::GoBack);
                 }
@@ -423,6 +428,7 @@ impl App {
             | Row::Keys
             | Row::Report => self.power_text(row),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
+            Row::Update => ("Version", self.update.value()),
             Row::Restore => ("Bring back a backup", "Open".into()),
             Row::Paper(_) | Row::OnePaper => self.paper_text(row),
             Row::SaveLook => ("Save your look as a file", "Save".into()),

@@ -346,6 +346,12 @@ impl Preview {
                     // Nothing goes online here. The answers are made up and take their time.
                     self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
                 }
+                if let Effect::Update { get } = effect {
+                    match get {
+                        true => self.app.update_loads(42, now),
+                        false => self.app.update_found("9.9.9", 18, now),
+                    }
+                }
                 if let Effect::Web(web) = &effect {
                     // No website opens here either, only what Android says about one.
                     match web {

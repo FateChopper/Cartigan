@@ -636,12 +636,7 @@ impl App {
             Row::Fact("Battery temperature", _) => {
                 (&data::LINE_FAN, BLUE, "Up to about 45 °C is usual while you play and charge.")
             }
-            Row::Fact("Version", _) => (
-                &data::LINE_NOTE,
-                SLATE,
-                "The build of Cartigan that runs right now. A new one is installed over it and \
-                 keeps everything.",
-            ),
+            Row::Update => (&data::LINE_FLIP, SLATE, self.update.about()),
             Row::Fact("Free storage", _) => (&data::LINE_FOLDER, SLATE, "Without the memory card."),
             Row::Fact(..) => (&data::LINE_CHART, GREEN, ""),
             Row::Equalizer => (

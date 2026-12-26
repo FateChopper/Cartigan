@@ -5543,3 +5543,32 @@ fn typed_text_never_reaches_another_page() {
     press(&mut app, Button::Y, 2.0);
     assert_eq!(app.prefs.sites.kept.last().expect("kept").url, "https://evil.example/");
 }
+
+#[test]
+fn a_newer_build_comes_only_when_the_player_asks() {
+    let mut app = home(Prefs::default(), 20);
+    let updates = |app: &mut App| -> Vec<bool> {
+        let effects = app.take_effects().into_iter();
+        effects
+            .filter_map(|e| if let Effect::Update { get } = e { Some(get) } else { None })
+            .collect()
+    };
+    room(&mut app, SETTINGS, 1.0);
+    press(&mut app, Button::L1, 1.2);
+    // Android can't bring up something that nobody asked for.
+    app.update_found("9.9.9", 18, 1.3);
+    assert!(updates(&mut app).is_empty());
+    press(&mut app, Button::A, 1.4);
+    press(&mut app, Button::A, 1.5);
+    assert_eq!(updates(&mut app), [false], "one question at a time");
+    app.update_found("9.9.9", 18, 2.0);
+    press(&mut app, Button::A, 2.1);
+    app.update_loads(50, 2.2);
+    press(&mut app, Button::A, 2.3);
+    assert_eq!(updates(&mut app), [true]);
+    app.update_failed("The file wasn't whole, so it is gone again.", 3.0);
+    press(&mut app, Button::A, 3.1);
+    app.update_found("", 0, 3.2);
+    press(&mut app, Button::A, 3.3);
+    assert_eq!(updates(&mut app), [false, false]);
+}

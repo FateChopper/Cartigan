@@ -61,7 +61,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Cartridge motion on the Thor | Open | Needs the device |
 | Listening session | Open | Needs the device |
 | Public release | Open | Needs your yes |
-| Update verification | Open | |
+| Update verification | Part | Settings, System, Version looks for a newer build when you press it. The file has to be whole, newer and from the same maker, and Android asks before it installs. Every update keeps a copy of your choices from before it. Never tried on a Thor |
 | Live update on the Thor | Open | |
 | Game notes during play | Built | Written by touch while the game keeps the controller, and kept with the game |
 | Black companion on the Thor | Open | |

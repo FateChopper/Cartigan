@@ -134,6 +134,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 Web::Forget => json!({"do": "web", "what": "forget"}),
                 Web::Close => json!({"do": "web", "what": "close"}),
             },
+            Effect::Update { get } => json!({"do": "update", "get": get}),
             Effect::Film(film) => match film {
                 Some(Film { uri, place, round }) => {
                     json!({"do": "film", "uri": uri, "place": place, "round": round})

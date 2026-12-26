@@ -66,6 +66,7 @@ mod tray;
 pub mod trophies;
 pub mod tween;
 pub mod typing;
+mod update;
 pub mod wave;
 pub mod widgets;
 

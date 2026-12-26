@@ -89,6 +89,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Tones tones;
     private Widgets widgets;
     private Surf surf;
+    private Update update;
     private final Trailer trailer = new Trailer();
     private Presentation second;
     /** An empty window on the lower screen while a TV shows everything. */
@@ -164,6 +165,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             settled();
         });
         surf = new Surf(this, this::settled);
+        update = new Update(this, this::settled);
         pad = new Pad(this::settled, surf);
         levels = new Levels(this, this::settled);
         tones = new Tones(worked -> {
@@ -231,6 +233,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         main.removeCallbacks(checkCards);
         Below.forget(this);
         levels.close();
+        update.forget();
         tones.close();
         widgets.hide();
         surf.close();
@@ -659,6 +662,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             }));
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
+            case "update" -> {
+                boolean get = effect.optBoolean("get");
+                // A build takes a while, and other questions go on.
+                new Thread(get ? update::get : update::look, "update").start();
+            }
             case "web" -> surf.run(half(0), effect);
             case "film" -> trailer.show(half(0), effect);
             case "presence" -> Discord.show(this, effect, worked -> {

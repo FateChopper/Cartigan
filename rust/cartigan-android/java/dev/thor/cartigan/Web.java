@@ -36,6 +36,7 @@ final class Web {
             + "|media\\.retroachievements\\.org/(Badge|Images)/|images\\.igdb\\.com/igdb/image/upload/"
             + "|images\\.launchbox-app\\.com/|adb\\.arcadeitalia\\.net/(service_scraper\\.php\\?ajax=query_mame&|media/)"
             + "|store\\.steampowered\\.com/api/storesearch/\\?"
+            + "|raw\\.githubusercontent\\.com/FateChopper/Cartigan/(main|claude/project-thread-6ovkhf)/downloads/"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
     /** Everything that LaunchBox knows, about 110 MB. Nothing of it is stored. */
@@ -131,6 +132,42 @@ final class Web {
             return 0;
         } finally {
             // The rest of the file isn't wanted, so the connection can't be used again.
+            if (line != null) line.disconnect();
+        }
+    }
+
+    /** Says how much is here, from 0 to 100. */
+    interface Progress { void at(int part); }
+
+    /** Loads a file of exactly this size. Returns its SHA-256, or null if it didn't come. */
+    static String file(String address, java.io.File to, long size, Progress progress) {
+        if (!OPEN.matcher(address).matches()) return null;
+        long start = System.nanoTime();
+        HttpsURLConnection line = null;
+        try {
+            line = (HttpsURLConnection) new URL(address).openConnection();
+            line.setInstanceFollowRedirects(false);
+            line.setUseCaches(false);
+            line.setConnectTimeout(8_000);
+            line.setReadTimeout(15_000);
+            line.setRequestProperty("User-Agent", "Cartigan Android");
+            if (line.getResponseCode() != 200) return null;
+            java.security.MessageDigest sum = Update.sums();
+            long here = 0;
+            try (InputStream in = line.getInputStream(); OutputStream out = new java.io.FileOutputStream(to)) {
+                byte[] block = new byte[64 * 1024];
+                for (int count; (count = in.read(block)) > 0;) {
+                    here += count;
+                    if (here > size || System.nanoTime() - start > LONG_READ) return null;
+                    out.write(block, 0, count);
+                    sum.update(block, 0, count);
+                    progress.at((int) (here * 100 / size));
+                }
+            }
+            return here == size ? Update.hex(sum.digest()) : null;
+        } catch (IOException | RuntimeException offline) {
+            return null;
+        } finally {
             if (line != null) line.disconnect();
         }
     }

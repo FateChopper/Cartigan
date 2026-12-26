@@ -94,6 +94,10 @@ final class Native {
     static native boolean saveAccount();
     static native boolean saveSteam();
     static native void widgetsGone();
+    /** A newer build and its size in megabytes. Without a version there is none. */
+    static native void updateFound(String version, int size, double now);
+    static native void updateLoads(int part, double now);
+    static native void updateFailed(String reason, double now);
     /** Where the website on the upper screen is, how much of it is there, and which ways lead on. */
     static native void web(String url, String title, int progress, boolean past, boolean ahead, double now);
     /** The player pressed on a field of it. */

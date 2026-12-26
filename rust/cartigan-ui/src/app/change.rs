@@ -298,6 +298,7 @@ impl App {
             Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
             Row::Backup => return self.effects.push(Effect::Backup),
+            Row::Update => return self.use_update(),
             Row::Restore => return self.effects.push(Effect::Restore),
             Row::Paper(_) | Row::OnePaper => return self.use_paper(row, now),
             Row::SaveLook => return self.effects.push(Effect::SaveLook),

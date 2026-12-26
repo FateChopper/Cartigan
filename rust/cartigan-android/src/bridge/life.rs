@@ -287,6 +287,52 @@ extern "system" fn Java_dev_thor_cartigan_Native_widgets(
     })
 }
 
+/// A newer build, or none.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_updateFound(
+    mut env: JNIEnv,
+    _: JClass,
+    version: JString,
+    size: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        let version = text(&mut env, &version);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).update_found(&version, size.max(0) as u32, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_updateLoads(
+    _: JNIEnv,
+    _: JClass,
+    part: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).update_loads(part.clamp(0, 100) as u8, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_updateFailed(
+    mut env: JNIEnv,
+    _: JClass,
+    reason: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let reason = text(&mut env, &reason);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).update_failed(&reason, now);
+        }
+    })
+}
+
 /// Where the website on the upper screen is.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_web(
