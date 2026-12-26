@@ -77,6 +77,7 @@ impl App {
                 Row::Saver,
                 Row::Dim,
                 Row::Swap,
+                Row::Tv,
                 Row::ShowRate,
                 Row::Ayn,
                 Row::DeviceSettings,
@@ -370,6 +371,7 @@ impl App {
                     (true, true) => "Turns black".into(),
                 },
             ),
+            Row::Tv => ("On a TV", self.prefs.tv.label().into()),
             Row::Swap => (
                 if self.is_alone() { "Swap sides" } else { "Swap screens" },
                 on(self.prefs.swap_screens),

@@ -184,6 +184,8 @@ impl App {
     /// Leaves out what only makes sense with two screens.
     pub(crate) fn fitting(&self, mut rows: Vec<Row>) -> Vec<Row> {
         if self.is_alone() {
+            // The Thor on a TV still has its other screen.
+            rows.retain(|row| self.docked || *row != Row::Tv);
             rows.retain(|row| {
                 !matches!(
                     row,
@@ -285,6 +287,21 @@ impl App {
             _ => return,
         };
         end(&mut self.page_scroll, rows);
+    }
+
+    /// Everything went to a TV, or came back to both screens. Not called where there is only one.
+    pub fn set_docked(&mut self, docked: bool, now: f64) {
+        if self.docked == docked {
+            return;
+        }
+        self.docked = docked;
+        let text = if docked {
+            "Everything is on the TV now. Settings, Device can change that."
+        } else {
+            "Cartigan is back on both screens."
+        };
+        self.say(text, now);
+        self.wake(now);
     }
 
     /// The size of the only window.
@@ -431,5 +448,23 @@ mod tests {
             let key = layout::action(&app, keys - 1);
             assert!(last.x + last.w <= key.x + 0.5, "{w} x {h}: {last:?} {key:?}");
         }
+    }
+
+    #[test]
+    fn a_tv_gets_everything_and_the_choice_stays_within_reach() {
+        let has_tv = |app: &App| app.rows().contains(&Row::Tv);
+        let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+        app.settings_tab = 2;
+        assert!(has_tv(&app));
+        app.set_docked(true, 1.0);
+        app.stand_alone(Some((1920.0, 1080.0)));
+        assert!(app.toast().is_some_and(|text| text.contains("TV")));
+        assert!(has_tv(&app) && !app.rows().contains(&Row::Swap));
+        app.set_docked(false, 2.0);
+        app.stand_alone(None);
+        assert!(app.rows().contains(&Row::Swap));
+        // A phone has no other screen, so there is nothing to choose.
+        app.stand_alone(Some((2340.0, 1080.0)));
+        assert!(!has_tv(&app));
     }
 }

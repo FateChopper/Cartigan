@@ -7,7 +7,7 @@ use crate::audio::Sound;
 use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, VOLUMES};
+use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
 use crate::rooms::Spot;
 use crate::theme::{FOLDERS, ThemeName};
 use crate::trophies::State;
@@ -56,6 +56,7 @@ impl App {
                 | Row::Saver
                 | Row::Dim
                 | Row::Swap
+                | Row::Tv
                 | Row::Player(_)
                 | Row::Seat
                 | Row::FolderSort
@@ -163,6 +164,7 @@ impl App {
                 let own = (dims, dims && prefs.black_when_dim);
                 (prefs.dim_while_playing, prefs.black_when_dim) = next_of(&ORDER, own, forward);
             }
+            Row::Tv => prefs.tv = next_of(&Tv::ALL, prefs.tv, forward),
             Row::Swap => prefs.swap_screens = !prefs.swap_screens,
             Row::Letters => prefs.letters = next_of(&Letters::ALL, prefs.letters, forward),
             Row::Mixer => return self.nudge(Fader::Media, forward, now),

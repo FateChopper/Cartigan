@@ -33,7 +33,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
 | Choose the screen | Built | Upper, lower or both screens, for a system or a single game, at the end of its list of emulators. A game on the lower screen pauses after a tap on the upper one. Tried on simulated Android with a stand-in for the emulator, not on a Thor |
 | PS Vita, Xbox and Xbox 360 | Built | Folders, covers and today's emulators for them. A Vita game is a `.psvita` file with its title ID, as in ES-DE. Tried on simulated Android with stand-ins, not with a real emulator |
-| Docked landscape | Open | |
+| Docked landscape | Part | With a controller connected, a TV shows folders and games in one picture and the lower screen rests. A setting changes that. Never tried with a real TV |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
 | AYN and Quick | Part | The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key |
 | Keyboard | Built | Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after the player turns it on, on the lower screen while an app on the upper one asks for text. Three suggestions finish or mend an English word, never in passwords or addresses, and nothing typed is kept |

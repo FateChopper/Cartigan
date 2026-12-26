@@ -11,7 +11,7 @@ use crate::hub::Own;
 use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
-use crate::prefs::{Arrange, Face, Seat};
+use crate::prefs::{Arrange, Face, Seat, Tv};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin::Skin;
@@ -219,6 +219,7 @@ impl App {
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
+            Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
             Row::Waves
             | Row::Prints
@@ -355,6 +356,22 @@ impl App {
                 GREEN,
                 "When the charger goes in, light spreads from the plug and a battery shows how \
                  full it is.",
+            ),
+            Row::Tv => (
+                &data::LINE_WINDOWS,
+                GREEN,
+                match self.prefs.tv {
+                    Tv::Automatic => {
+                        "A connected controller brings everything into one picture on the TV. \
+                         Without one you keep the lower screen in your hands."
+                    }
+                    Tv::Whole => {
+                        "The TV shows folders and games in one picture, and the lower screen rests."
+                    }
+                    Tv::Both => {
+                        "The TV shows the upper screen. Folders and games stay on the lower one."
+                    }
+                },
             ),
             Row::Swap => (
                 &data::LINE_WINDOWS,

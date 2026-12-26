@@ -244,6 +244,26 @@ extern "system" fn Java_dev_thor_cartigan_Native_swapped(_: JNIEnv, _: JClass) -
     guard(0, || CORE.get().is_some_and(|core| lock(&core.app).prefs.swap_screens).into())
 }
 
+/// What the player wants on a TV: 0 for automatic, 1 for everything and 2 for the upper screen.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_tv(_: JNIEnv, _: JClass) -> jint {
+    guard(0, || CORE.get().map_or(0, |core| lock(&core.app).prefs.tv as jint))
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_docked(
+    _: JNIEnv,
+    _: JClass,
+    docked: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_docked(docked != 0, now);
+        }
+    })
+}
+
 /// The names of the widgets on their page.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_widgets(

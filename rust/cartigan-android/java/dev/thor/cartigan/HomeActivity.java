@@ -16,6 +16,7 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.ImageDecoder;
 import android.hardware.display.DisplayManager;
+import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.database.Cursor;
@@ -63,7 +64,7 @@ import org.json.JSONObject;
  * Home. It owns the main screen's window. The other screen is a window of its own that never takes
  * the controller, so touching it can't interrupt a game.
  */
-public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener {
+public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener, InputManager.InputDeviceListener {
     private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6, OPEN_FIT = 7,
             PAPER_ABOVE = 8, PAPER_BELOW = 9, SAVE_LOOK = 10, OPEN_LOOK = 11;
     private static final int MAX_BACKUP = 8 << 20;
@@ -89,6 +90,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Widgets widgets;
     private final Trailer trailer = new Trailer();
     private Presentation second;
+    /** An empty window on the lower screen while a TV shows everything. */
+    private Presentation resting;
+    /** A TV shows both halves in one picture. */
+    private boolean whole;
     /** Every view on screen, for both arrangements. Written on the main thread. */
     private volatile ScreenView[] views = {};
     private boolean swapped, homePressed, started;
@@ -171,6 +176,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
+        getSystemService(InputManager.class).registerInputDeviceListener(this, main);
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_TIME_TICK);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
@@ -213,6 +219,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             starts.left();
         }
         Displays.manager(this).unregisterDisplayListener(this);
+        getSystemService(InputManager.class).unregisterInputDeviceListener(this);
         unregisterReceiver(clock);
         unregisterReceiver(cards);
         main.removeCallbacks(checkCards);
@@ -259,7 +266,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Display own = getWindowManager().getDefaultDisplay();
         Display other = yielded ? null : Displays.other(this);
         int mine = Displays.isLower(own) != swapped ? 1 : 0;
-        boolean two = other != null && openSecond(other, 1 - mine), alone = !two && !yielded;
+        if (other != null) {
+            whole = docked();
+            Native.docked(whole, Native.now());
+            if (whole) rest(other);
+        }
+        boolean two = other != null && !whole && openSecond(other, 1 - mine), alone = !two && !yielded;
         if (alone) {
             ScreenView both = new ScreenView(this, ScreenView.BOTH, this);
             setContentView(clear(both));
@@ -329,7 +341,32 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     private void closeSecond() {
         if (second != null) second.dismiss();
-        second = null;
+        if (resting != null) resting.dismiss();
+        second = resting = null;
+    }
+
+    /** Whether a TV should show both halves. It mirrors the upper screen, so they go there. */
+    private boolean docked() {
+        int wanted = Native.tv();
+        return wanted != Native.TV_BOTH && !Displays.isLower(getWindowManager().getDefaultDisplay()) && Displays.onTv(this)
+                && (wanted == Native.TV_WHOLE || Displays.hasController());
+    }
+
+    /** Keeps the lower screen dark, and whatever Android would show there out of sight. */
+    private void rest(Display display) {
+        Presentation window = new Presentation(this, display);
+        window.setCancelable(false);
+        View black = new View(window.getContext());
+        black.setBackgroundColor(Color.BLACK);
+        window.setContentView(black);
+        window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        try {
+            window.show();
+        } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException | SecurityException refused) {
+            return;
+        }
+        immersive(window.getWindow());
+        resting = window;
     }
 
     private static void immersive(Window window) {
@@ -342,10 +379,21 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override public void onDisplayAdded(int id) { rearrange(); }
     @Override public void onDisplayRemoved(int id) { rearrange(); }
     @Override public void onDisplayChanged(int id) { rearrange(); }
+    @Override public void onInputDeviceAdded(int id) { rearrange(); }
+    @Override public void onInputDeviceRemoved(int id) { rearrange(); }
+    @Override public void onInputDeviceChanged(int id) {}
 
     /** Only acts when a screen really came or went. Android reports every brightness step too. */
     private void rearrange() {
         if (yielded || lent || beside || isFinishing()) return;
+        if (Displays.other(this) != null && docked()) {
+            if (!whole) arrange();
+            return;
+        }
+        if (whole) {
+            arrange();
+            return;
+        }
         // A sleeping screen is still there. Building everything again would only make waking slow.
         if (second != null && second.isShowing() && Displays.attached(this, second.getDisplay())) return;
         Display other = Displays.other(this);
@@ -778,6 +826,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 // Both halves in one view change places by themselves.
                 if (views.length != 1 || views[0].screen != ScreenView.BOTH) arrange();
             }
+            // The choice for a TV may have changed.
+            if (!closed) rearrange();
         });
     }
 
@@ -808,7 +858,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         lent = effect.getBoolean("both");
         // On the only screen Cartigan has no second window that could be in the way.
-        if (lent && second != null) {
+        if (lent && (second != null || resting != null)) {
             yielded = true;
             ScreenView[] all = views;
             closeSecond();
@@ -818,7 +868,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         // Usually only the second window is there. The other way around the game covers this one, as it does above.
         boolean stays = low && second != null && second.isShowing() && Displays.isLower(second.getDisplay());
         int display = stays ? second.getDisplay().getDisplayId()
-                : low && Displays.isLower(getWindowManager().getDefaultDisplay()) ? getWindowManager().getDefaultDisplay().getDisplayId()
+                : low && !whole && Displays.isLower(getWindowManager().getDefaultDisplay()) ? getWindowManager().getDefaultDisplay().getDisplayId()
                 : upperDisplay();
         String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
                 effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), display);
@@ -901,6 +951,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         beside = fromWidget = false;
         Display other = Displays.other(this);
+        if (other != null && docked()) {
+            // A TV came meanwhile.
+            arrange();
+            other = null;
+        }
         int mine = Displays.isLower(getWindowManager().getDefaultDisplay()) != swapped ? 1 : 0;
         if (other != null && openSecond(other, 1 - mine)) {
             views = new ScreenView[] {views[0], (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")};

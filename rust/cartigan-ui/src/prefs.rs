@@ -47,6 +47,31 @@ impl Rumble {
     }
 }
 
+/// How Cartigan shows while a TV or monitor is connected. Android shows the upper screen there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Tv {
+    /// Everything in one picture as soon as a controller is connected too, because nobody holds the
+    /// lower screen then.
+    #[default]
+    Automatic,
+    /// Everything in one picture.
+    Whole,
+    /// Like without a TV. The lower screen stays in the player's hands.
+    Both,
+}
+
+impl Tv {
+    pub(crate) const ALL: [Self; 3] = [Self::Automatic, Self::Whole, Self::Both];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Automatic => "Automatic",
+            Self::Whole => "All in one picture",
+            Self::Both => "Upper screen only",
+        }
+    }
+}
+
 /// What the selected game does on the upper screen while nothing happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Motion {
@@ -307,6 +332,8 @@ pub struct Prefs {
     /// The dimmed screen shows nothing at all, not even a clock.
     pub black_when_dim: bool,
     pub swap_screens: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub tv: Tv,
     pub favorites: BTreeSet<String>,
     /// Most recent first.
     pub recent: Vec<String>,
@@ -471,6 +498,7 @@ impl Default for Prefs {
             dim_while_playing: true,
             black_when_dim: false,
             swap_screens: false,
+            tv: Tv::default(),
             favorites: BTreeSet::new(),
             recent: Vec::new(),
             play_seconds: BTreeMap::new(),

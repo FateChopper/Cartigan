@@ -523,6 +523,8 @@ pub enum Row {
     Saver,
     Dim,
     Swap,
+    /// What a TV shows.
+    Tv,
     RomFolder,
     AddRomFolder,
     EsDeFolder,

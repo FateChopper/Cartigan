@@ -52,6 +52,23 @@ final class Displays {
         return null;
     }
 
+    /** Whether Android shows the upper screen on a TV, a monitor or a cast too. */
+    static boolean onTv(Context context) {
+        for (Display display : manager(context).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            if (usable(display) && display.getDisplayId() != Display.DEFAULT_DISPLAY && !isLower(display)) return true;
+        }
+        return false;
+    }
+
+    /** Whether a controller is connected that isn't built in. */
+    static boolean hasController() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual() && device.isExternal() && device.supportsSource(InputDevice.SOURCE_GAMEPAD)) return true;
+        }
+        return false;
+    }
+
     /** The edge where the charger goes in. Phones have it below the screen, and turn. The Thor and other handhelds don't. */
     static int port(Activity activity) {
         if (hasButtons() || other(activity) != null) return Native.PORT_BOTTOM;

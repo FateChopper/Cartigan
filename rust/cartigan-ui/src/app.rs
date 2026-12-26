@@ -263,6 +263,8 @@ pub struct App {
     sizes: [(f32, f32); 2],
     /// Both halves share one screen.
     pub(crate) alone: Option<Alone>,
+    /// Because a TV shows them, and the lower screen rests.
+    pub(crate) docked: bool,
     /// What each screen showed last, and how it gets from there to the next page.
     pub(crate) places: [Option<Place>; 2],
     pub(crate) passages: [Option<(f64, Way)>; 2],
@@ -444,6 +446,7 @@ impl App {
             cards: Default::default(),
             sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
             alone: None,
+            docked: false,
             places: [None; 2],
             passages: [None; 2],
             source: Rect::default(),

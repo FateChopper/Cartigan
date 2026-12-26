@@ -68,6 +68,11 @@ final class Native {
     static native void setApps(String[] rows, double now);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();
+    /** What the player wants on a TV. */
+    static final int TV_AUTOMATIC = 0, TV_WHOLE = 1, TV_BOTH = 2;
+    static native int tv();
+    /** Whether everything is in one picture because of a TV. */
+    static native void docked(boolean docked, double now);
     static native String effects();
     static native boolean save();
     static native String backup();
