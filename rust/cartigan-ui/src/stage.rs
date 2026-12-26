@@ -6,10 +6,10 @@ use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
 use crate::art::{self, Image};
 use crate::geometry::{Mat4, Rect};
 use crate::home;
-use crate::media::{Die, die, finish, short_name, sign, strip};
+use crate::media::{Die, die, finish, plastic, short_name, sign, strip};
 use crate::paint::{
-    Camera, GAME_SLOT, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
-    REVERSE_SLOT, Soft,
+    Camera, Cut, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
+    REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
 use crate::prefs::Motion;
 use crate::profile;
@@ -132,7 +132,7 @@ fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
     }
     let shell = Shell::of(kind);
     let [_, y, w, h] = shell.body;
-    (y + h + if shell.plug { 13.0 } else { 0.0 } - CART.origin[1], (w, shell.depth))
+    (y + h - CART.origin[1], (w, shell.depth))
 }
 
 pub fn camera(p: &Painter, u: f32) -> Camera {
@@ -269,12 +269,10 @@ fn fitted((x, y): (f32, f32), size: f32) -> (Camera, (f32, f32)) {
     (Camera { x: at.0, y: at.1, distance: 945.6, scale }, at)
 }
 
-/// How tall a game is that fits into a square of `size` pixels.
+/// How tall a game is that fits into a square of `size` pixels, if it went as far up as down.
 pub fn height(app: &App, index: usize, size: f32) -> f32 {
     let (w, h) = CART.size;
-    // A disc has no lower edge that is as wide as its place.
-    let round = if die(&app.games[index].system).is_disc() { 0.89 } else { 1.0 };
-    round * size * h / w.max(h)
+    size * 2.0 * game_foot(app, index).0 / w.max(h)
 }
 
 /// A game on the lower screen that fits into a square of `size` pixels.
@@ -294,37 +292,142 @@ pub fn game(
     any_game(app, p, camera, index, pose, detail);
 }
 
-/// The soft shell of a game that isn't a disc.
+/// The shell of a game that isn't a disc. All measures are in the units of its shape, and from the
+/// corner of the body for everything on it.
 struct Shell {
-    /// Left, top, width and height of the body, in the units of its shape.
+    /// Left, top, width and height of the body.
     body: [f32; 4],
     depth: f32,
-    radius: f32,
-    /// Whether contacts stick out below.
-    plug: bool,
-    color: Color,
+    /// As in [`Cut::corners`].
+    corners: [f32; 4],
+    /// The recess for the label, and how round it is.
+    label: [f32; 4],
+    round: f32,
+    ribs: Ribs,
+    /// Middle, baseline and size of the system's name in the plastic. Without one it is printed
+    /// at the top of the label.
+    name: Option<(f32, f32, f32)>,
+    /// Another part, a little further back, with its own corners.
+    part: Option<([f32; 4], [f32; 4])>,
 }
 
 impl Shell {
-    /// Space around the label, height of the line with the system's name, and round corners.
-    const EDGE: f32 = 16.0;
-    const LINE: f32 = 25.0;
-    const ROUND: f32 = 15.0;
-
     fn of(kind: Die) -> Self {
-        let (body, depth, radius, plug, color) = match kind {
-            Die::Switch => ([28.0, 0.0, 157.5, 237.0], 38.0, 25.0, false, 0x3c4654),
-            Die::Advance => ([-14.0, 34.0, 241.5, 154.0], 42.0, 30.0, true, 0x5d6480),
-            Die::Ds => ([3.0, 4.0, 207.5, 226.0], 36.0, 24.0, false, 0x47505e),
-            Die::Standard | Die::Disc => ([0.0, 0.0, 213.5, 224.0], 44.0, 32.0, true, 0xe8edf2),
+        // Everything stands on the same line.
+        let body = |w: f32, h: f32| [CART.origin[0] - w / 2.0, 235.0 - h, w, h];
+        let plain = Self {
+            body: body(196.0, 230.0),
+            depth: 34.0,
+            corners: [12.0, 12.0, 7.0, 7.0],
+            label: [13.0, 13.0, 170.0, 152.0],
+            round: 7.0,
+            ribs: Ribs::Pair([14.0, 178.0, 44.0, 38.0]),
+            name: Some((98.0, 203.0, 14.0)),
+            part: None,
         };
-        Self { body, depth, radius, plug, color: Color::hex(color) }
-    }
-
-    fn label(&self) -> [f32; 4] {
-        let [x, y, w, h] = self.body;
-        let below = if self.plug { 24.0 } else { Self::EDGE };
-        [x + Self::EDGE, y + Self::EDGE, w - 2.0 * Self::EDGE, h - Self::EDGE - below]
+        match kind {
+            Die::Standard | Die::Disc => plain,
+            Die::Pocket => Self {
+                body: body(204.0, 216.0),
+                depth: 27.0,
+                corners: [6.0, 6.0, 8.0, 8.0],
+                label: [23.0, 42.0, 158.0, 142.0],
+                round: 8.0,
+                ribs: Ribs::Pair([10.0, 10.0, 52.0, 23.0]),
+                name: Some((102.0, 27.0, 13.5)),
+                part: Some(([0.0, -14.0, 190.0, 40.0], [8.0; 4])),
+            },
+            Die::Advance => Self {
+                body: body(218.0, 144.0),
+                depth: 32.0,
+                corners: [12.0, 12.0, 7.0, 7.0],
+                label: [15.0, 27.0, 188.0, 102.0],
+                round: 7.0,
+                ribs: Ribs::Pair([14.0, 9.0, 56.0, 10.0]),
+                name: Some((109.0, 18.5, 11.5)),
+                part: Some(([-10.0, 5.0, 238.0, 84.0], [15.0, 15.0, 10.0, 10.0])),
+            },
+            Die::Ds | Die::Tab => Self {
+                body: body(206.0, 218.0),
+                depth: 23.0,
+                corners: [9.0, 9.0, -20.0, 9.0],
+                label: [11.0, 11.0, 184.0, 176.0],
+                round: 7.0,
+                ribs: Ribs::Contacts([22.0, 172.0, 162.0, 34.0]),
+                name: None,
+                part: (kind == Die::Tab).then_some(([190.0, 16.0, 25.0, 34.0], [5.0; 4])),
+            },
+            Die::Switch => Self {
+                body: body(160.0, 235.0),
+                depth: 24.0,
+                corners: [12.0; 4],
+                label: [11.0, 11.0, 138.0, 192.0],
+                round: 7.0,
+                ribs: Ribs::Contacts([20.0, 186.0, 120.0, 36.0]),
+                name: None,
+                part: None,
+            },
+            Die::Tower => Self {
+                body: body(206.0, 228.0),
+                depth: 30.0,
+                corners: [5.0; 4],
+                label: [54.0, 11.0, 140.0, 164.0],
+                round: 4.0,
+                ribs: Ribs::Front([11.0, 11.0, 32.0, 164.0]),
+                name: Some((103.0, 207.0, 14.0)),
+                part: None,
+            },
+            Die::Super => Self {
+                body: body(240.0, 156.0),
+                depth: 34.0,
+                corners: [16.0, 16.0, 7.0, 7.0],
+                label: [44.0, 11.0, 152.0, 110.0],
+                round: 6.0,
+                ribs: Ribs::Pair([10.0, 22.0, 24.0, 99.0]),
+                name: Some((120.0, 143.0, 13.0)),
+                part: None,
+            },
+            Die::Arch => Self {
+                body: body(232.0, 158.0),
+                depth: 38.0,
+                corners: [54.0, 54.0, 9.0, 9.0],
+                label: [31.0, 14.0, 170.0, 110.0],
+                round: 20.0,
+                ribs: Ribs::None,
+                name: Some((116.0, 146.0, 13.0)),
+                part: None,
+            },
+            Die::Mega => Self {
+                body: body(236.0, 152.0),
+                depth: 32.0,
+                corners: [32.0, 32.0, 8.0, 8.0],
+                label: [22.0, 13.0, 192.0, 104.0],
+                round: 13.0,
+                ribs: Ribs::Pair([22.0, 126.0, 44.0, 15.0]),
+                name: Some((118.0, 138.0, 12.5)),
+                part: None,
+            },
+            Die::Card => Self {
+                body: body(154.0, 234.0),
+                depth: 9.0,
+                corners: [9.0; 4],
+                label: [9.0, 9.0, 136.0, 172.0],
+                round: 5.0,
+                ribs: Ribs::Contacts([14.0, 192.0, 126.0, 32.0]),
+                name: Some((77.0, 212.0, 13.0)),
+                part: None,
+            },
+            Die::Window => Self {
+                body: body(206.0, 214.0),
+                depth: 20.0,
+                corners: [70.0, 70.0, 22.0, 22.0],
+                label: [15.0, 13.0, 176.0, 176.0],
+                round: 88.0,
+                ribs: Ribs::None,
+                name: Some((103.0, 204.0, 10.5)),
+                part: None,
+            },
+        }
     }
 }
 
@@ -345,19 +448,20 @@ fn any_game(
         return disc(app, p, camera, index, pose, detail);
     }
     let (small, cell) = (detail == Detail::Small, detail != Detail::Full);
-    let (system, title) = (app.games[index].system.clone(), app.names[index].clone());
+    let system = app.games[index].system.clone();
+    let title = app.names[index].clone();
     let key = cell.then(|| app.small_key(index));
     let cover = app.game_art(index, cell);
     let shell = Shell::of(kind);
     let inks = cover.as_ref().map(|image| image.inks);
-    let (color, matter) = finish(app.finish_of(index), shell.color, inks);
+    let (color, matter) = finish(app.finish_of(index), plastic(&system), inks);
     let (wear, sealed) = if small { (0.0, false) } else { app.use_of(index) };
     let at = pose.matrix(&CART);
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
     let half = shell.depth / 2.0;
     let [x, y, w, h] = shell.body;
-    if matter == Matter::Clear && !small {
+    if matter == Matter::Clear && !small && shell.depth > 16.0 {
         // The board inside, with its chips.
         let board = Soft {
             depth: 4.0,
@@ -380,104 +484,164 @@ fn any_game(
             }
         }
     }
-    if shell.plug {
-        let depth = shell.depth * 0.56;
-        let soft = Soft {
-            depth,
-            radius: 9.0,
-            edge: 6.0,
-            color: color.mix(Color::BLACK, 0.22),
-            gloss: 0.3,
-            matter,
-            wear,
-        };
-        let at = at * Mat4::translate(x + 27.0, y + h - 26.0, depth / 2.0);
-        p.puff(&mut object, &at, (w - 54.0, 39.0), soft);
-        // Contacts of gold.
-        let pin = Soft {
-            depth: 3.0,
-            radius: 2.0,
-            edge: 1.0,
-            color: Color::hex(0xe9bd55),
-            gloss: 1.0,
-            ..Soft::PLAIN
-        };
-        let count = 11;
-        let step = (w - 54.0 - 20.0) / count as f32;
-        for index in 0..if small { 0 } else { count } {
-            let spot = at * Mat4::translate(10.0 + (index as f32 + 0.2) * step, 27.5, 0.9);
-            p.puff(&mut object, &spot, (step * 0.6, 9.5), pin);
-        }
+    let soft = Soft { depth: shell.depth, radius: 0.0, edge: 3.6, color, gloss: 0.8, matter, wear };
+    let corner = at * Mat4::translate(x, y, half);
+    if let Some(([left, top, wide, tall], corners)) = shell.part {
+        let lower = 1.2;
+        let spot = corner * Mat4::translate(left, top, -lower);
+        let soft = Soft { depth: shell.depth - 2.0 * lower, ..soft };
+        let cut = Cut { corners, seam: true, ..Cut::default() };
+        p.mold(&mut object, &spot, (wide, tall), soft, cut);
     }
-    let soft = Soft {
-        depth: shell.depth,
-        radius: shell.radius,
-        edge: 13.0,
-        color,
-        gloss: 0.85,
-        matter,
-        wear,
-    };
-    p.puff(&mut object, &(at * Mat4::translate(x, y, half)), (w, h), soft);
-    let [left, top, wide, tall] = shell.label();
-    let front = at * Mat4::translate(left, top, half);
-    object.over = Some(half + pose.z);
-    if shell.plug {
-        // Grooves for the thumb.
-        for groove in 0..3 {
-            let long = 34.0;
-            let across = (wide - 3.0 * long - 16.0) / 2.0 + groove as f32 * (long + 8.0);
-            let shade = color.mix(Color::BLACK, 0.2);
-            let spot = front * Mat4::translate(across, tall + 9.0, 0.1);
-            let paint = Paint::Fill(shade, shade, 2.5);
-            p.plane(&mut object, &spot, (long, 5.0), true, paint, shade);
-        }
-    }
-    let cover = cover.as_ref().map(|image| (image, key.as_deref()));
-    label(p, &mut object, front, (wide, tall), (&system, &title), cover);
     // Only the piece in the middle has a back, because there is one place for its picture.
-    let shows_back = detail == Detail::Full && app.piece == Piece::Game(index);
-    if shows_back && at.0[10] < 0.0 {
+    let shows_back = detail == Detail::Full && app.piece == Piece::Game(index) && at.0[10] < 0.0;
+    let back = shows_back.then(|| {
+        let below = if let Ribs::Contacts([_, top, ..]) = shell.ribs { h - top } else { 0.0 };
+        let room = (w - 28.0, h - 28.0 - below);
+        let image = app.back_cover(index);
+        let (left, top, wide, tall) = image.as_ref().map_or_else(
+            || ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0),
+            |image| contain(image, room),
+        );
+        (image, [left + 14.0, top + 14.0, wide, tall])
+    });
+    let round = shell.round;
+    let cut = Cut {
+        corners: shell.corners,
+        well: Some(shell.label),
+        rear: back.as_ref().map(|(_, place)| *place),
+        round,
+        ribs: shell.ribs,
+        seam: true,
+    };
+    p.mold(&mut object, &corner, (w, h), soft, cut);
+    let [left, top, wide, tall] = shell.label;
+    object.over = Some(half + pose.z);
+    if let Some((middle, base, px)) = shell.name {
+        let text = short_name(&system).to_uppercase();
+        // Between the ribs, however long it is.
+        let room = match shell.ribs {
+            Ribs::Pair([x, y, wide, tall]) if y < base && base < y + tall => w - 2.0 * (x + wide),
+            _ => w,
+        };
+        let px = px * ((room - 14.0) / p.fonts.width(px, &text).max(1.0)).min(1.0);
+        engrave(p, &mut object, corner, (middle, base, px), color, &text);
+    }
+    let mouth = corner * Mat4::translate(left + wide / 2.0, top + tall / 2.0, 0.0);
+    object.well = Some(Well { at: mouth, size: (wide, tall), round });
+    let front = corner * Mat4::translate(left + GAP, top + GAP, -WELL);
+    let size = (wide - 2.0 * GAP, tall - 2.0 * GAP);
+    let cover = cover.as_ref().map(|image| (image, key.as_deref()));
+    if kind == Die::Window {
+        window(p, &mut object, front, size.0, cover);
+    } else {
+        label(p, &mut object, front, size, (&system, &title), cover, shell.name.is_none());
+    }
+    object.well = None;
+    if let Some((image, [left, top, wide, tall])) = back {
         let mut turn = Mat4::IDENTITY;
         (turn.0[0], turn.0[10]) = (-1.0, -1.0);
-        let rear = at * Mat4::translate(left + wide, top, -half) * turn;
+        let rear = at * Mat4::translate(x + left + wide, y + top, -half) * turn;
         object.over = Some(pose.z - half);
-        reverse(app, p, &mut object, rear, (wide, tall), index);
+        let middle = rear * Mat4::translate(wide / 2.0, tall / 2.0, 0.0);
+        object.well = Some(Well { at: middle, size: (wide, tall), round });
+        reverse(p, &mut object, rear, (wide, tall), &system, image.as_ref());
+        object.well = None;
     }
     if sealed {
         let deep = shell.depth + 3.0;
         let film = Soft {
             depth: deep,
-            radius: shell.radius + 1.0,
-            edge: 12.0,
+            radius: 0.0,
+            edge: 5.0,
             color: Color::WHITE,
             gloss: 1.0,
             matter: Matter::Film,
             wear: 0.0,
         };
         object.over = Some(half + pose.z + 2.0);
-        let around = at * Mat4::translate(x - 1.5, y - 1.5, deep / 2.0);
-        let below = if shell.plug { 14.0 } else { 0.0 };
-        p.puff(&mut object, &around, (w + 3.0, h + 3.0 + below), film);
+        let [mut left, mut top, mut right] = [0.0, 0.0, w];
+        if let Some(([x, y, w, _], _)) = shell.part {
+            (left, top, right) = (left.min(x), top.min(y), right.max(x + w));
+        }
+        let around = at * Mat4::translate(x + left - 1.5, y + top - 1.5, deep / 2.0);
+        let corners = shell.corners.map(|radius| radius + 3.0 * radius.signum());
+        let cut = Cut { corners, ..Cut::default() };
+        p.mold(&mut object, &around, (right - left + 3.0, h - top + 3.0), film, cut);
     }
     p.finish(object);
 }
 
-/// The label of a cartridge. `at` is its corner.
+/// Letters that the mold left in the plastic: their lower edges catch the light.
+fn engrave(
+    p: &mut Painter,
+    object: &mut Object,
+    at: Mat4,
+    (middle, base, px): (f32, f32, f32),
+    plastic: Color,
+    text: &str,
+) {
+    let left = middle - p.fonts.width(px, text) / 2.0;
+    let light = plastic.mix(Color::WHITE, 0.42);
+    let dark = plastic.mix(Color::BLACK, 0.46);
+    for (down, color) in [(0.7, light), (0.0, dark)] {
+        let at = at * Mat4::translate(0.0, down, 0.1);
+        p.plane_text(object, &at, px, left, base, color, text);
+    }
+}
+
+/// The part of a picture that fills a space, from what has its name on it.
+fn crop(image: &Image, aspect: f32) -> [f32; 4] {
+    let [left, top, right, bottom] = fill(image, aspect);
+    // As for the small ones: at the end of a printed label, and near the top of a box.
+    let shift = top * if image.printed { 1.0 } else { -0.4 };
+    [left, top + shift, right, bottom + shift]
+}
+
+/// A cover that fills a space.
+fn print(
+    p: &mut Painter,
+    object: &mut Object,
+    at: Mat4,
+    (w, h): (f32, f32),
+    (image, key): (&Arc<Image>, Option<&str>),
+) {
+    let paint = match key {
+        // A small one from the atlas.
+        Some(key) => p.art_paint(key, Some(image), w / h, 0.0),
+        None => {
+            p.picture(p.game_slot, Some(image));
+            let layer = LAYER_PICTURE + p.game_slot;
+            Some(Paint::Raw { layer, uv: crop(image, w / h), radius: 0.0 })
+        }
+    };
+    if let Some(paint) = paint {
+        p.plane(object, &at, (w, h), true, paint, Color::WHITE);
+    }
+}
+
+/// How much of a cover may be cut off so that it fills a label, and how much when that isn't enough
+/// and the title goes beside it.
+const FILLS: f32 = 0.56;
+const TRIMS: f32 = 0.84;
+
+/// The label of a cartridge, printed to its edges. `at` is its corner. With `head`, the system's
+/// name is at its top.
 fn label(
     p: &mut Painter,
     object: &mut Object,
     at: Mat4,
-    size: (f32, f32),
+    (w, h): (f32, f32),
     (system, title): (&str, &str),
     cover: Option<(&Arc<Image>, Option<&str>)>,
+    head: bool,
 ) {
-    let (w, h) = size;
     let [wash, _, icon, ink] = strip(system);
     // The paper takes the strongest color of the cover, so the two belong together.
     let (mut paper, mut icon, mut ink) = ([wash, wash], icon, ink);
+    let red = short_name(system) == "Switch";
     if let Some((image, _)) = cover
-        && die(system) != Die::Switch
+        && !red
     {
         paper = [0.66, 0.4].map(|white| image.inks[0].mix(Color::WHITE, white));
         let dark = image.inks[0].mix(Color::hex(0x10151c), 0.82);
@@ -486,66 +650,50 @@ fn label(
     }
     let raise = |x: f32, y: f32, by: f32| at * Mat4::translate(x, y, by);
     object.gloss = 0.7;
-    let sheet = Paint::Fill(paper[0], paper[1], Shell::ROUND);
-    p.plane(object, &raise(0.0, 0.0, 0.1), size, true, sheet, paper[0]);
-    // On a wide label a high cover stands on the left, and the words beside it.
-    let beside = w > 1.4 * h && cover.is_some_and(|(image, _)| image.height * 6 > image.width * 5);
-    let gap = 7.0;
-    let line = Shell::LINE;
-    let area = if beside {
-        Rect::new(gap, gap, h - 2.0 * gap, h - 2.0 * gap)
-    } else {
-        Rect::new(gap, line, w - 2.0 * gap, h - line - gap)
-    };
-    let mut right = 0.0;
-    if let Some((image, key)) = cover {
-        let (mut x, y, w, h) = contain(image, (area.w, area.h));
-        if beside {
-            x = 0.0;
-        }
-        right = area.x + x + w;
-        let round = 9.0;
-        let paint = match key {
-            // A small one from the atlas.
-            Some(key) => p.art_paint(key, Some(image), w / h, round),
-            None => {
-                p.picture(p.game_slot, Some(image));
-                Some(Paint::Slot(p.game_slot, round))
-            }
-        };
-        if let Some(paint) = paint {
-            p.plane(object, &raise(area.x + x, area.y + y, 0.2), (w, h), true, paint, Color::WHITE);
-        }
-    }
-    let px = 12.5;
-    let side = px * 1.25;
-    let room = if beside { w - right - 2.4 * gap } else { w - px * 2.4 };
-    let name = p.fonts.fit(px, &short_name(system).to_uppercase(), room - side);
-    let long = side + px * 0.36 + p.fonts.width(px, &name);
-    let (left, top) = if beside {
-        (right + 1.4 * gap, 1.6 * gap)
-    } else {
-        ((w - long) / 2.0, (line - side) / 2.0 + 1.0)
-    };
-    let mark = Paint::Ink(sign(system).0.picture);
-    p.plane(object, &raise(left, top, 0.3), (side, side), true, mark, icon);
+    let sheet = Paint::Fill(paper[0], paper[1], 0.0);
+    p.plane(object, &raise(0.0, 0.0, 0.1), (w, h), true, sheet, paper[0]);
+    let line = if head { 22.0 } else { 0.0 };
     let words = raise(0.0, 0.0, 0.3);
-    let base = top + side / 2.0 + px * 0.35;
-    p.plane_text(object, &words, px, left + side + px * 0.36, base, ink, &name);
-    if beside {
-        let px = 14.0;
-        for (row, text) in p.fonts.wrap(px, title, room, 4).iter().enumerate() {
-            let base = top + side + 17.0 + row as f32 * 1.16 * px;
-            p.plane_text(object, &words, px, left, base, ink, text);
-        }
+    if head {
+        let px = 12.5;
+        let side = px * 1.25;
+        let name = p.fonts.fit(px, &short_name(system).to_uppercase(), w - px * 2.4 - side);
+        let left = 9.0;
+        let mark = Paint::Ink(sign(system).0.picture);
+        let top = (line - side) / 2.0 + 0.6;
+        p.plane(object, &raise(left, top, 0.3), (side, side), true, mark, icon);
+        let base = top + side / 2.0 + px * 0.35;
+        p.plane_text(object, &words, px, left + side + px * 0.36, base, ink, &name);
     }
-    if cover.is_none() {
-        // A cartridge is never blank: its title is on it until the picture is there.
-        let px = 21.0;
-        let rows = p.fonts.wrap(px, title, area.w - 2.0 * gap, 4);
-        let first = area.y + area.h / 2.0 - (rows.len() as f32 / 2.0 - 0.8) * 1.16 * px;
+    // Where the words go when the cover doesn't fill the label.
+    let mut free = Rect::new(0.0, line, w, h - line);
+    let (mut px, mut most) = (21.0, 5);
+    if let Some((image, _)) = cover {
+        let (own, room) = (image.width as f32 / image.height as f32, w / (h - line));
+        let mut size = (w, h - line);
+        if own < FILLS * room {
+            size.0 = size.1 * own / TRIMS;
+            free = Rect::new(size.0, line, w - size.0, size.1);
+        } else if room < FILLS * own {
+            size.1 = w / own / TRIMS;
+            free = Rect::new(0.0, line + size.1, w, h - line - size.1);
+        } else {
+            free.w = 0.0;
+        }
+        print(p, object, raise(0.0, line, 0.2), size, cover.expect("a cover"));
+        (px, most) = (15.0, 4);
+    }
+    // A cartridge is never blank: its title is on it until the picture is there.
+    if free.w > 40.0 && free.h > 16.0 {
+        // The longest word stays whole.
+        let parts = title.split_whitespace();
+        let long = parts.map(|word| p.fonts.width(px, word)).fold(1.0, f32::max);
+        px *= ((free.w - 16.0) / long).clamp(0.6, 1.0);
+        let rows =
+            p.fonts.wrap(px, title, free.w - 14.0, most.min((free.h / (1.16 * px)) as usize));
+        let first = free.y + free.h / 2.0 - (rows.len() as f32 / 2.0 - 0.8) * 1.16 * px;
         for (row, text) in rows.iter().enumerate() {
-            let left = area.x + (area.w - p.fonts.width(px, text)) / 2.0;
+            let left = free.x + (free.w - p.fonts.width(px, text)) / 2.0;
             let base = first + row as f32 * 1.16 * px;
             p.plane_text(object, &words, px, left, base, ink, text);
         }
@@ -553,24 +701,53 @@ fn label(
     object.gloss = 0.0;
 }
 
-/// The back of the box, printed on the back of the game.
+/// The disc behind the window of its case, with the metal in its middle.
+fn window(
+    p: &mut Painter,
+    object: &mut Object,
+    at: Mat4,
+    size: f32,
+    cover: Option<(&Arc<Image>, Option<&str>)>,
+) {
+    object.gloss = 1.0;
+    let silver = Color::hex(0xc9d0d6);
+    let raise = |by: f32, far: f32| at * Mat4::translate(size / 2.0 - far, size / 2.0 - far, by);
+    let sheet = Paint::Fill(silver, silver.mix(Color::WHITE, 0.5), 0.0);
+    p.plane(object, &raise(0.1, size / 2.0), (size, size), true, sheet, silver);
+    if let Some(cover) = cover {
+        print(p, object, raise(0.2, size / 2.0), (size, size), cover);
+    }
+    for (by, far, color) in [
+        (0.3, 21.0, Color::hex(0xeef2f5)),
+        (0.4, 19.0, Color::hex(0xaab2ba)),
+        (0.5, 7.0, Color::hex(0x5b636c)),
+    ] {
+        let paint = Paint::Fill(color, color.mix(Color::WHITE, 0.4), far);
+        p.plane(object, &raise(by, far), (2.0 * far, 2.0 * far), true, paint, color);
+    }
+    object.gloss = 0.0;
+}
+
+/// The back of the box, printed on the back of the game. `at` is the corner of its recess.
 fn reverse(
-    app: &mut App,
     p: &mut Painter,
     object: &mut Object,
     at: Mat4,
     size: (f32, f32),
-    index: usize,
+    system: &str,
+    image: Option<&Arc<Image>>,
 ) {
-    if let Some(image) = app.back_cover(index) {
-        p.picture(REVERSE_SLOT, Some(&image));
-        let (x, y, w, h) = contain(&image, size);
-        let spot = at * Mat4::translate(x, y, 0.2);
-        p.plane(object, &spot, (w, h), true, Paint::Slot(REVERSE_SLOT, 10.0), Color::WHITE);
+    if let Some(image) = image {
+        p.picture(REVERSE_SLOT, Some(image));
+        let spot = at * Mat4::translate(0.0, 0.0, 0.2 - WELL);
+        object.gloss = 0.5;
+        p.plane(object, &spot, size, true, Paint::Slot(REVERSE_SLOT, 0.0), Color::WHITE);
+        object.gloss = 0.0;
     } else {
         let mark = 74.0;
-        let spot = at * Mat4::translate((size.0 - mark) / 2.0, (size.1 - mark) / 2.0, 0.2);
-        let ink = Paint::Ink(sign(&app.games[index].system).0.picture);
+        let (left, top) = ((size.0 - mark) / 2.0, (size.1 - mark) / 2.0);
+        let spot = at * Mat4::translate(left, top, 0.2 - WELL);
+        let ink = Paint::Ink(sign(system).0.picture);
         p.plane(object, &spot, (mark, mark), true, ink, Color::BLACK.alpha(0.2));
     }
 }
@@ -1145,7 +1322,7 @@ impl App {
 
     fn front_art(&mut self, index: usize) -> Option<Arc<Image>> {
         let game = &self.games[index];
-        if die(&game.system).is_disc() || game.media_image.is_some() {
+        if self.prints_round(index) || game.media_image.is_some() {
             self.label_art(index, true)
         } else {
             self.cover(index, true)
@@ -1160,14 +1337,14 @@ impl App {
 
     fn small_key(&self, index: usize) -> String {
         let game = &self.games[index];
-        let disc = die(&game.system).is_disc();
-        let own = disc || (game.media_image.is_some() && self.cover_uri(index).is_none());
+        let own = self.prints_round(index)
+            || (game.media_image.is_some() && self.cover_uri(index).is_none());
         format!("small:{}{}", if own { "label:" } else { "" }, game.id)
     }
 
     fn small_art(&mut self, index: usize) -> Option<Arc<Image>> {
         let game = &self.games[index];
-        if die(&game.system).is_disc() || game.media_image.is_some() {
+        if self.prints_round(index) || game.media_image.is_some() {
             self.label_art(index, false)
         } else {
             self.cover(index, false)
@@ -1217,6 +1394,30 @@ mod tests {
     fn a_track_starts_and_ends_at_its_stops() {
         let stops = [(0.2, [1.0], Ease::In), (0.6, [3.0], Ease::Out), (1.0, [2.0], Ease::Out)];
         assert_eq!([0.0, 0.6, 1.0, 2.0].map(|t| track(t, &stops)[0]), [1.0, 3.0, 2.0, 2.0]);
+    }
+
+    #[test]
+    fn everything_on_a_shell_lies_within_it() {
+        let inside = |[x, y, w, h]: [f32; 4], [_, _, wide, tall]: [f32; 4]| {
+            x >= 0.0 && y >= 0.0 && x + w <= wide && y + h <= tall
+        };
+        let apart = |a: [f32; 4], b: [f32; 4]| {
+            a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]
+        };
+        for system in cartigan_core::systems::names() {
+            let kind = die(system);
+            let shell = Shell::of(kind);
+            assert_eq!(shell.body[1] + shell.body[3], 235.0, "{kind:?} stands on the same line");
+            assert!(inside(shell.label, shell.body), "{kind:?}");
+            match shell.ribs {
+                Ribs::None => {}
+                Ribs::Contacts(place) => assert!(inside(place, shell.body), "{kind:?}"),
+                Ribs::Front(place) | Ribs::Pair(place) => {
+                    assert!(inside(place, shell.body), "{kind:?}");
+                    assert!(apart(place, shell.label), "{kind:?}");
+                }
+            }
+        }
     }
 
     #[test]

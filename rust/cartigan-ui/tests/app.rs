@@ -3619,7 +3619,9 @@ fn covers_from_an_older_version_get_sharper() {
 #[test]
 fn a_cartridge_shows_its_title_until_its_picture_is_there() {
     let quads = |pictures: bool| {
-        let mut app = home(Prefs::default(), 1);
+        let mut app = home(Prefs::default(), 0);
+        // A cover fills the label of this one, with no room for a title beside it.
+        app.set_games(vec![Game { system: "GB".into(), ..game(0) }], 0.5);
         press(&mut app, Button::A, 1.0);
         let mut painter = Painter::new(Fonts::new(None));
         for step in 0..4 {

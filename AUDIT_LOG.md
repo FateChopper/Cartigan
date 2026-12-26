@@ -495,3 +495,9 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review of everything together had nine findings, and a second look three more. All changed. The worst: one odd number in a song's tags, or one folder that can't be read, would have lost the whole list of songs, songs with a wrong length were cut short, and news about covers dealt the shuffled list again.
 - Also changed: the tracks were 2 to 3 dB louder than before at the same setting, now they are about the same. Searching for songs and covers waits while a game runs.
 - Checked: all tests, 117 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny, gitleaks. Not tried: Android at all, so no song from a real folder has played yet, and nobody has listened on a Thor.
+## 2026-12-26, realistic cartridges
+
+- Costis asked for better cartridge models and more realistic inlaid art. `media.rs` sorts the systems into eleven molds and a disc, and `stage.rs` has their measures. They are Cartigan's own shapes, without logos.
+- Recesses, ribs, contacts and the seam are computed in the shader (`solid.rs`) and add no triangles. The label lies 2.6 units deep: the edge of the recess covers it from the side and throws a shadow on it. The tiles in the grid have a recess too.
+- A cover fills its label. If more than 44 percent would be cut off, it takes a part of the label and the title stands beside it.
+- Speed: both screens together take 2 to 5 percent longer per frame without a graphics chip (365 to 374 ms with the usual grid, 352 to 369 ms with a dense one). Not measured on a Thor.
