@@ -252,6 +252,24 @@ impl Default for Music {
     }
 }
 
+/// What a button on headphones asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MusicKey {
+    Play,
+    Pause,
+    Next,
+    Previous,
+}
+
+/// A song for the display of a Bluetooth speaker. The times are seconds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    pub title: String,
+    pub maker: String,
+    pub place: f64,
+    pub length: f64,
+}
+
 pub(crate) fn clock(seconds: f64) -> String {
     let all = seconds.max(0.0) as u64;
     let (hours, minutes, seconds) = (all / 3600, all / 60 % 60, all % 60);
@@ -459,6 +477,40 @@ impl App {
         if on && self.prefs.music_volume == 0 {
             self.prefs.music_volume = 65;
         }
+    }
+
+    /// Whether nothing else has the speakers: no game, website or other app.
+    fn has_speakers(&self) -> bool {
+        let busy = matches!(self.view, View::Playing | View::Ritual { .. });
+        !busy && !self.hears_page() && !self.absent()
+    }
+
+    /// A button on the headphones, or of a Bluetooth remote.
+    pub fn music_key(&mut self, key: MusicKey, now: f64) {
+        if !self.has_speakers() {
+            return;
+        }
+        match key {
+            MusicKey::Play => self.start_music(true),
+            MusicKey::Pause => self.start_music(false),
+            MusicKey::Next => _ = self.use_song_spot(Spot::Next, now),
+            MusicKey::Previous => _ = self.use_song_spot(Spot::Previous, now),
+        }
+        self.sync_music(now);
+        self.save();
+        self.animate(now, 0.3);
+    }
+
+    /// The song that plays, or that rests until one of those buttons is pressed. `None` while a
+    /// game or another app has the speakers.
+    pub fn heard(&self, now: f64) -> Option<Heard> {
+        let song = self.music.song;
+        self.has_speakers().then(|| Heard {
+            title: self.song_title(song).to_owned(),
+            maker: self.tape(song).map_or("Cartigan", |tape| &tape.artist).to_owned(),
+            place: self.music_place(now),
+            length: self.song_length(song),
+        })
     }
 
     /// Another app took the speakers for good, so the music stays off until it is asked for.
@@ -712,10 +764,9 @@ impl App {
         self.music.apart = apart;
         // A game has the speakers for itself.
         // So does a website.
-        let busy = matches!(self.view, View::Playing | View::Ritual { .. }) || self.hears_page();
         // The player's own song comes first, and not some other one until the card is read.
         let waits = !self.music.ready && !apart && matches!(self.prefs.track, Some(Song::File(_)));
-        let quiet = busy || waits || self.absent();
+        let quiet = waits || !self.has_speakers();
         let running = self.music.on && self.prefs.music_volume > 0 && !quiet;
         if running != self.music.running {
             self.music.at = self.music_place(now);
@@ -1795,6 +1846,28 @@ mod tests {
             app.next_frame(crate::Screen::Lower, end - 0.05).map(|at| at <= end + 0.1),
             Some(true)
         );
+    }
+
+    #[test]
+    fn headphones_pause_and_skip_but_never_disturb_a_game() {
+        let mut app = player(Prefs::default());
+        app.use_song_spot(Spot::Shelf(MINE), 2.0);
+        app.use_song_spot(Spot::Track(OWN), 2.0);
+        app.tick(2.0);
+        app.music_key(MusicKey::Pause, 7.0);
+        assert!(!app.hears_music());
+        let rests = app.heard(9.0).expect("a song that rests");
+        assert_eq!(rests.title, app.song_title(OWN));
+        assert!((rests.place - 5.0).abs() < 0.01);
+        app.music_key(MusicKey::Play, 9.0);
+        app.music_key(MusicKey::Next, 10.0);
+        assert!(app.hears_music());
+        assert_eq!(app.track(), OWN + 1);
+        app.view = View::Playing;
+        app.sync_music(11.0);
+        assert_eq!(app.heard(11.0), None);
+        app.music_key(MusicKey::Next, 12.0);
+        assert_eq!(app.track(), OWN + 1);
     }
 
     #[test]

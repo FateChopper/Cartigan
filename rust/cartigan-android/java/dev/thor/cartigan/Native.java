@@ -112,6 +112,10 @@ final class Native {
     static native String albumCovers(String answer, String artist, String album);
     /** Another app has the speakers for good. */
     static native void musicLost(double now);
+    /** A button on the headphones, by its number in Remote.java. */
+    static native void musicKey(int key, double now);
+    /** What plays or rests, as JSON, or null while a game has the speakers. */
+    static native String heard(double now);
     static native boolean saveAccount();
     static native boolean saveSteam();
     static native void widgetsGone();

@@ -4,10 +4,11 @@ use cartigan_core::albums;
 use cartigan_ui::App;
 use cartigan_ui::app::View;
 use cartigan_ui::audio::numbered;
-use cartigan_ui::songs::Shelf;
+use cartigan_ui::songs::{MusicKey, Shelf};
 use jni::JNIEnv;
 use jni::objects::{JClass, JFloatArray, JString};
 use jni::sys::{jboolean, jdouble, jfloatArray, jint, jstring};
+use serde_json::json;
 
 use super::{CORE, guard, java, lock, text};
 
@@ -49,6 +50,44 @@ extern "system" fn Java_dev_thor_cartigan_Native_musicLost(_: JNIEnv, _: JClass,
         if let Some(core) = CORE.get() {
             lock(&core.app).music_lost(now);
         }
+    })
+}
+
+/// A button on the headphones: 0 plays, 1 pauses, 2 is the next song and 3 the one before.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_musicKey(
+    _: JNIEnv,
+    _: JClass,
+    key: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        let key = match key {
+            0 => MusicKey::Play,
+            1 => MusicKey::Pause,
+            2 => MusicKey::Next,
+            _ => MusicKey::Previous,
+        };
+        if let Some(core) = CORE.get() {
+            lock(&core.app).music_key(key, now);
+        }
+    })
+}
+
+/// The song for the display of a Bluetooth speaker as JSON, or null while a game has the speakers.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_heard(
+    mut env: JNIEnv,
+    _: JClass,
+    now: jdouble,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let heard = CORE.get().and_then(|core| lock(&core.app).heard(now));
+        let Some(heard) = heard else { return std::ptr::null_mut() };
+        let row = json!({
+            "title": heard.title, "maker": heard.maker, "place": heard.place, "length": heard.length,
+        });
+        java(&mut env, &row.to_string())
     })
 }
 
