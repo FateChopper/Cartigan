@@ -483,6 +483,44 @@ impl Shell {
                 foot: false,
                 ..plain
             },
+            Die::Lip => Self {
+                body: body(206.0, 216.0),
+                depth: 10.0,
+                corners: [16.0, 16.0, 8.0, 8.0],
+                label: [13.0, 32.0, 180.0, 144.0],
+                ribs: Ribs::Contacts([16.0, 176.0, 174.0, 32.0]),
+                name: Some((103.0, 201.0, 13.0)),
+                plate: Some(([0.0, 24.0, 206.0, 192.0], [8.0; 4], 2.4)),
+                foot: false,
+                ..plain
+            },
+            Die::Block => Self {
+                body: body(196.0, 232.0),
+                corners: [7.0, 7.0, 5.0, 5.0],
+                label: [12.0, 12.0, 172.0, 158.0],
+                round: 5.0,
+                ribs: Ribs::Front([12.0, 180.0, 172.0, 17.0]),
+                name: Some((98.0, 218.0, 14.0)),
+                ..plain
+            },
+            Die::Gear => Self {
+                body: body(204.0, 210.0),
+                depth: 31.0,
+                corners: [10.0, 10.0, 7.0, 7.0],
+                label: [20.0, 16.0, 164.0, 126.0],
+                ribs: Ribs::Pair([20.0, 158.0, 38.0, 36.0]),
+                name: Some((102.0, 180.0, 12.0)),
+                inlay: Some([66.0, 163.0, 72.0, 26.0]),
+                ..plain
+            },
+            Die::Bar => Self {
+                body: body(226.0, 184.0),
+                label: [18.0, 28.0, 190.0, 114.0],
+                ribs: Ribs::Pair([18.0, 151.0, 50.0, 21.0]),
+                name: Some((113.0, 167.0, 13.0)),
+                part: Some(([4.0, -12.0, 218.0, 30.0], [14.0; 4])),
+                ..plain
+            },
             Die::Window => Self {
                 body: body(206.0, 210.0),
                 depth: 15.0,

@@ -133,6 +133,17 @@ pub struct Body {
     pub rear: [f32; 4],
 }
 
+impl Body {
+    /// Whether nobody could tell a smoother edge from a coarse one, on any screen.
+    fn is_small(&self) -> bool {
+        const SMALL: f32 = 40.0;
+        let long = |axis: usize| {
+            self.rows.iter().map(|row| row[axis] * row[axis]).sum::<f32>().sqrt() * self.size[axis]
+        };
+        long(0).max(long(1)).max(long(2)) * self.eye[3] < SMALL
+    }
+}
+
 /// Soft plastic with round corners.
 pub const SLAB: f32 = 0.0;
 /// Clear plastic with a silver layer, and a hole.
@@ -156,6 +167,8 @@ pub struct Run {
 pub enum Kind {
     Planes,
     Slabs,
+    /// The same with fewer triangles, for parts that take up little of the screen.
+    Small,
     Discs,
     Floor,
 }
@@ -1204,7 +1217,11 @@ impl Painter {
                 }
                 Item::Body(mut body) => {
                     body.order = [middle, half, REACH, order];
-                    let kind = if body.form[2] == SLAB { Kind::Slabs } else { Kind::Discs };
+                    let kind = match body.form[2] {
+                        SLAB if body.is_small() => Kind::Small,
+                        SLAB => Kind::Slabs,
+                        _ => Kind::Discs,
+                    };
                     self.bodies.push(body);
                     (kind, self.bodies.len() - 1)
                 }

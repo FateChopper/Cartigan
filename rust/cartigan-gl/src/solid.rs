@@ -18,8 +18,8 @@ pub const FLOOR: i32 = 6;
 pub struct Mesh {
     pub corners: Vec<Corner>,
     pub triangles: Vec<u16>,
-    /// Where the triangles of the disc begin.
-    pub disc: usize,
+    /// Where the triangles of the slab, the disc, the slab for small parts and the floor begin.
+    pub from: [usize; 4],
 }
 
 /// How round a corner is. 2 is a circle. A little more bends without a visible beginning.
@@ -35,36 +35,36 @@ fn bend(t: f32) -> ([f32; 2], [f32; 2]) {
 }
 
 pub fn mesh() -> Mesh {
-    const TURNS: usize = 20;
-    const ROLLS: usize = 10;
     const AROUND: usize = 256;
-    let mut slab = Vec::new();
-    for corner in 0..4 {
-        let (sx, sy) = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)][corner];
-        for step in 0..=TURNS {
-            // Clockwise on the screen, where down is up.
-            let t = step as f32 / TURNS as f32;
-            let (at, face) = bend(if corner % 2 == 0 { 1.0 - t } else { t });
-            slab.push(([sx, sy, at[0] * sx, at[1] * sy], [face[0] * sx, face[1] * sy]));
+    let slab = |turns: usize| {
+        let mut ring = Vec::new();
+        for corner in 0..4 {
+            let (sx, sy) = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)][corner];
+            for step in 0..=turns {
+                // Clockwise on the screen, where down is up.
+                let t = step as f32 / turns as f32;
+                let (at, face) = bend(if corner % 2 == 0 { 1.0 - t } else { t });
+                ring.push(([sx, sy, at[0] * sx, at[1] * sy], [face[0] * sx, face[1] * sy]));
+            }
         }
-    }
+        ring
+    };
     let disc: Vec<_> = (0..AROUND)
         .map(|step| {
             let (sin, cos) = (step as f32 / AROUND as f32 * std::f32::consts::TAU).sin_cos();
             ([0.0, 0.0, cos, sin], [cos, sin])
         })
         .collect();
-    let mut mesh = Mesh { corners: Vec::new(), triangles: Vec::new(), disc: 0 };
-    for (ring, hole) in [(&slab, false), (&disc, true)] {
-        if hole {
-            mesh.disc = mesh.triangles.len();
-        }
+    let mut mesh = Mesh { corners: Vec::new(), triangles: Vec::new(), from: [0; 4] };
+    let kinds = [(slab(20), 10, false), (disc, 10, true), (slab(5), 3, false)];
+    for (kind, (ring, rolls, hole)) in kinds.into_iter().enumerate() {
+        mesh.from[kind] = mesh.triangles.len();
         let first = mesh.corners.len();
         let mut rows = Vec::new();
         for back in [false, true] {
-            for step in 0..=ROLLS {
-                let step = if back { ROLLS - step } else { step };
-                let ([deep, out], [facing, side]) = bend(step as f32 / ROLLS as f32);
+            for step in 0..=rolls {
+                let step = if back { rolls - step } else { step };
+                let ([deep, out], [facing, side]) = bend(step as f32 / rolls as f32);
                 let facing = if back { -facing } else { facing };
                 rows.push((
                     [1.0 - out, 1.0 - deep],
@@ -80,7 +80,7 @@ pub fn mesh() -> Mesh {
             rows.push(([0.0, 0.0], [0.0, 1.0, 0.0, 1.0]));
         }
         for ([inset, deep], roll) in &rows {
-            for (ring, face) in ring {
+            for (ring, face) in &ring {
                 mesh.corners.push(Corner {
                     ring: *ring,
                     turn: [face[0], face[1], *inset, *deep],
@@ -114,6 +114,7 @@ pub fn mesh() -> Mesh {
             }
         }
     }
+    mesh.from[3] = mesh.triangles.len();
     // Four corners for the floor.
     let first = mesh.corners.len() as u16;
     for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

@@ -29,6 +29,14 @@ pub enum Die {
     Mega,
     /// A card that is hardly thicker than its contacts.
     Card,
+    /// Nearly square and thin, with a lip at its upper end to hold it by.
+    Lip,
+    /// Thick, with a large label and a ribbed band under it.
+    Block,
+    /// Nearly square, with a low label and a grip under it.
+    Gear,
+    /// Wide, with a round bar along its upper end.
+    Bar,
     /// A small disc in a case with a window.
     Window,
     Disc,
@@ -88,6 +96,10 @@ pub fn die(system: &str) -> Die {
         "N64" => Die::Arch,
         "Genesis" | "Sega 32X" | "SMS" | "SG-1000" => Die::Mega,
         "PC Engine" | "SGX" => Die::Card,
+        "Lynx" => Die::Lip,
+        "2600" | "5200" | "7800" | "Coleco" | "Intv" | "Atari 800" => Die::Block,
+        "Game Gear" => Die::Gear,
+        "Jaguar" => Die::Bar,
         "PSP" => Die::Window,
         "PS1" | "PS2" | "PS3" | "Xbox" | "X360" | "Dreamcast" | "NAOMI" | "Wii" | "Wii U"
         | "GameCube" | "GC" | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i"
@@ -105,11 +117,12 @@ pub fn plastic(system: &str) -> Color {
         "NDS" => 0x50555e,
         "Switch" => 0x3a3f49,
         "Vita" => 0x2b3c5c,
+        "Lynx" => 0x5b5e66,
         "NES" => 0xa5a6a9,
         "SNES" => 0xb9bac3,
         "N64" => 0x92949b,
         "Genesis" | "Sega 32X" | "SMS" | "SG-1000" | "2600" | "5200" | "7800" | "Jaguar"
-        | "Coleco" | "Intv" | "Arcade" => 0x33363d,
+        | "Coleco" | "Intv" | "Arcade" | "Game Gear" => 0x33363d,
         _ => 0xe2e6ea,
     })
 }

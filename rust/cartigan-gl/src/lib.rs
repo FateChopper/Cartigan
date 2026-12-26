@@ -564,8 +564,8 @@ pub struct Renderer {
     sharp: f32,
     solid_vao: glow::VertexArray,
     body_buffer: glow::Buffer,
-    /// Triangles of a slab, and of all.
-    solid_counts: (i32, i32),
+    /// As in [`solid::Mesh::from`].
+    solid_from: [i32; 4],
     plane_vao: glow::VertexArray,
     plane_buffer: glow::Buffer,
     wave_program: glow::Program,
@@ -952,7 +952,7 @@ impl Renderer {
                 },
                 solid_vao,
                 body_buffer,
-                solid_counts: (mesh.disc as i32, mesh.triangles.len() as i32),
+                solid_from: mesh.from.map(|from| from as i32),
                 plane_vao,
                 plane_buffer,
                 wave_groups: wave("u_groups"),
@@ -1207,7 +1207,7 @@ impl Renderer {
                 gl.bind_vertex_array(Some(self.solid_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
                 self.point_at::<Body>(run.from, 3, 13);
-                let (slab, all) = self.solid_counts;
+                let [slab, disc, small, floor] = self.solid_from;
                 if run.kind == Kind::Floor {
                     gl.disable(glow::CULL_FACE);
                     let count = solid::FLOOR;
@@ -1215,16 +1215,16 @@ impl Renderer {
                         glow::TRIANGLES,
                         count,
                         glow::UNSIGNED_SHORT,
-                        all * 2 - 2 * count,
+                        2 * floor,
                         1,
                     );
                     continue;
                 }
                 gl.enable(glow::CULL_FACE);
-                let (first, many) = if run.kind == Kind::Slabs {
-                    (0, slab)
-                } else {
-                    (slab, all - slab - solid::FLOOR)
+                let (first, many) = match run.kind {
+                    Kind::Slabs => (slab, disc - slab),
+                    Kind::Small => (small, floor - small),
+                    _ => (disc, small - disc),
                 };
                 gl.draw_elements_instanced(
                     glow::TRIANGLES,
