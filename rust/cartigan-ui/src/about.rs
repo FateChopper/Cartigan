@@ -26,9 +26,11 @@ use crate::tween::{Tween, ease_in_out, ease_out, mix, phase};
 /// Largest size of a picture on the upper screen, and of a print.
 const LARGE: (u32, u32) = (1920, 1440);
 const PRINT: (u32, u32) = (640, 512);
-/// Seconds that a game rests before its prints come out, and before its video plays.
+/// Seconds that a game rests before its prints come out.
 const RESTS: f64 = 0.8;
-const PLAYS: f64 = 2.4;
+/// Seconds that a print is out before it turns to the front for its video, and before that plays.
+const FRONT: (f64, f64) = (0.9, 1.5);
+const FILM: f64 = 1.6;
 const COMES: f64 = 0.5;
 /// Seconds that they take to leave when the game starts or moves on.
 const LEAVES: f64 = 0.28;
@@ -448,8 +450,12 @@ impl App {
         if came < COMES {
             return Some(now);
         }
-        if let Some(due) = [RESTS, PLAYS].into_iter().find(|at| since < *at) {
-            return Some(self.changed + due + 0.01);
+        if since < RESTS {
+            return Some(self.changed + RESTS + 0.01);
+        }
+        if self.plays_films() && self.clip_of(self.resting()?).is_some() && came < FILM {
+            // It turns to the front, and then the video plays.
+            return Some(now + (FRONT.0 - came).max(0.0));
         }
         // Once around, and then it rests, so a device that lies there has nothing to draw.
         let turns = self.album(self.resting()?).len();
@@ -486,8 +492,8 @@ impl App {
     /// The video on the right print, once the game rested for a while.
     fn film_beside(&self, now: f64) -> Option<String> {
         let index = self.resting()?;
-        let out = self.about.out.as_ref().is_some_and(|(game, _)| *game == self.games[index].id);
-        let due = out && now - self.changed >= PLAYS && self.plays_films();
+        let own = |(game, at): &(String, f64)| *game == self.games[index].id && now - at >= FILM;
+        let due = self.about.out.as_ref().is_some_and(own) && self.plays_films();
         self.clip_of(index).filter(|_| due)
     }
 
@@ -642,13 +648,17 @@ fn beside(app: &mut App, now: f64) -> Vec<Print> {
     let id = &app.games[index].id;
     let still = app.prefs.reduced_motion;
     if app.about.out.as_ref().is_none_or(|(game, _)| game != id) {
-        app.about.out = Some((id.clone(), if still { f64::MIN } else { now }));
+        // Some may still be on their way out, and turn back from there.
+        let gone = app.about.leaves.map_or(1.0, |from| ((now - from) / LEAVES) as f32);
+        let ahead = f64::from(1.0 - ease_in_out(gone.min(1.0)).cbrt()) * COMES;
+        app.about.out = Some((id.clone(), if still { f64::MIN } else { now - ahead }));
         app.animate_screen(Screen::Upper, now, COMES + 0.1);
     }
     let since = app.about.out.as_ref().map_or(0.0, |(_, at)| now - at);
     for print in &mut ready {
         print.come = ease_out((since / COMES) as f32);
-        print.flat = if print.films { phase((now - app.changed) as f32, 1.7, 2.3) } else { 0.0 };
+        print.flat =
+            if print.films { phase(since as f32, FRONT.0 as f32, FRONT.1 as f32) } else { 0.0 };
     }
     ready
 }
@@ -1239,5 +1249,18 @@ mod tests {
         assert_eq!(look(&mut app, 4.1, 4.2), 2, "on their way out");
         assert_eq!(look(&mut app, 4.2, 4.6), 0);
         assert_eq!(app.about.out, None);
+        // Back at rest they come out again, and the video waits until they stand.
+        app.games[0].video = Some("1.mp4".into());
+        app.view = View::Tab(Tab::Collection);
+        assert_eq!(look(&mut app, 4.7, 5.0), 2);
+        assert!(app.film_beside(5.0).is_none() && app.prints_wake(5.0) == Some(5.0));
+        look(&mut app, 5.0, 6.5);
+        assert!(app.film_beside(6.5).is_some());
+        // Turned back on their way out, they go on from there.
+        app.view = View::Ritual { start: 6.6 };
+        look(&mut app, 6.6, 6.7);
+        app.view = View::Tab(Tab::Collection);
+        look(&mut app, 6.7, 6.7);
+        assert!(app.about.beside[0].come > 0.4, "{}", app.about.beside[0].come);
     }
 }

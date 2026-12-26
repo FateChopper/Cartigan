@@ -279,7 +279,8 @@ impl App {
             Row::ShowRate => (
                 &data::LINE_CHART,
                 SLATE,
-                "Shows how many pictures each screen gets per second. A smooth screen says 120.",
+                "Shows how many pictures each screen gets per second, 120 on a smooth one. After a game \
+                 went in, it also says how many of all frames of that animation were on time.",
             ),
             Row::Discord => (
                 &data::LINE_USER,

@@ -168,7 +168,11 @@ fn quiet_floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
 fn rate(app: &App, p: &mut Painter, screen: Screen) {
     let u = if screen == Screen::Upper { layout::upper(app) } else { layout::lower(app) };
     let (frames, missed) = app.rates[screen as usize];
-    let text = format!("{frames} fps, {missed} missed");
+    let mut text = format!("{frames} fps, {missed} missed");
+    if let Some(all) = app.insert_rate {
+        let (drawn, late) = all[screen as usize];
+        text += &format!(". Insert: {drawn} of {} frames", drawn + late);
+    }
     p.above_figures();
     let px = 11.0 * u;
     let wide = p.fonts.width(px.round(), &text) + 16.0 * u;

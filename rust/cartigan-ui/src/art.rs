@@ -175,6 +175,8 @@ pub struct Request {
 
 const MAX_IMAGES: usize = 140;
 const MAX_LARGE: usize = 12;
+/// Bytes of all large pictures together, if there are more than two.
+const LARGE_ROOM: usize = 96 << 20;
 /// Small pictures that stay while a game runs. Each takes up to 0.8 MB.
 const RESTING: usize = 12;
 /// How the keys of wallpapers start.
@@ -244,17 +246,17 @@ impl ArtStore {
         self.clock += 1;
         self.images.insert(key, (self.clock, image.map(Arc::new)));
         for (large, limit) in [(true, MAX_LARGE), (false, MAX_IMAGES)] {
-            let count = self.images.keys().filter(|key| is_large(key) == large).count();
-            if count > limit {
-                let oldest = self
-                    .images
-                    .iter()
-                    .filter(|(key, _)| is_large(key) == large)
-                    .min_by_key(|(_, (used, _))| *used)
-                    .map(|(key, _)| key.clone());
-                if let Some(key) = oldest {
-                    self.images.remove(&key);
+            loop {
+                let own = || self.images.iter().filter(|(key, _)| is_large(key) == large);
+                let count = own().count();
+                let bytes: usize =
+                    own().filter_map(|(_, (_, image))| Some(image.as_ref()?.pixels.len())).sum();
+                if count <= limit && (!large || count <= 2 || bytes <= LARGE_ROOM) {
+                    break;
                 }
+                let oldest = own().min_by_key(|(_, (used, _))| *used).map(|(key, _)| key.clone());
+                let Some(key) = oldest else { break };
+                self.images.remove(&key);
             }
         }
     }
@@ -506,6 +508,20 @@ mod tests {
         store.put(&new, Some(plain([1, 2, 3, 255])));
         let shown = store.get("small:a", || panic!("it is there already"));
         assert!(shown.is_some(), "the picture that was asked for last");
+    }
+
+    #[test]
+    fn full_size_pictures_share_a_room_and_the_newest_stay() {
+        let mut store = ArtStore::default();
+        for number in 0..12 {
+            let key = format!("large:still:{number}");
+            store.get(&key, || (Source::Uri(key.clone()), None, (1920, 1440)));
+            let request = store.next_request().expect("a request");
+            store.put(&request, Image::new(1920, 1440, vec![90; 1920 * 1440 * 4]));
+        }
+        let kept = |number: usize| store.kept(&format!("large:still:{number}")).is_some();
+        assert_eq!((0..12).filter(|number| kept(*number)).count(), 9);
+        assert!(kept(11) && kept(3) && !kept(2));
     }
 
     #[test]
