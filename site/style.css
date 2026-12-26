@@ -76,7 +76,7 @@ h1 span { display: block; }
 .keys button { display: flex; align-items: center; gap: .7rem; min-height: 52px; padding: 5px 1.4rem 5px 5px; border: 0; border-radius: 99px; background: var(--panel); color: var(--ink); font: 800 1.15rem/1 Nunito, sans-serif; cursor: pointer; box-shadow: 0 .5rem 1.4rem rgb(var(--shadow) / .16); touch-action: manipulation; transition: transform .25s cubic-bezier(.2, 1.6, .4, 1); }
 .keys button:is(:active, .on) { transform: scale(.92); }
 .keys b { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 1.2rem; background: #1a6bd0; }
-.keys [data-key=B] b { background: #cf2c47; } .keys [data-key=X] b { background: #8a5a00; } .keys [data-key=Y] b { background: #347f3b; } .keys [data-key=Home] b { background: #6a4ad6; }
+.keys [data-key=B] b { background: #cf2c47; } .keys [data-key=X] b { background: #8a5a00; } .keys [data-key=Y] b { background: #347f3b; } .keys [data-key=R3] b { background: #0d7a6b; } .keys [data-key=Home] b { background: #6a4ad6; }
 .keys.right button { padding: 5px 1.5rem; }
 .keys button[aria-pressed=true] { color: #fff; background: var(--go); }
 .play canvas { opacity: 0; touch-action: pan-y; cursor: pointer; transition: opacity .4s; }
