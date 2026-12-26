@@ -3,6 +3,7 @@
 use cartigan_ui::AppEntry;
 use cartigan_ui::app::Status;
 use cartigan_ui::charge::Port;
+use cartigan_ui::guest::Guest;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::widgets::Offer;
 use jni::JNIEnv;
@@ -460,6 +461,39 @@ extern "system" fn Java_dev_thor_cartigan_Native_fit(
         if let Some(core) = CORE.get() {
             lock(&core.app).set_fit(&file, &body, now);
         }
+    })
+}
+
+/// What another app plays, or an empty text. It is only ever held in memory.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_guest(
+    mut env: JNIEnv,
+    _: JClass,
+    row: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let row = text(&mut env, &row);
+        let Some(core) = CORE.get() else { return };
+        let row: Option<serde_json::Value> = serde_json::from_str(&row).ok();
+        let guest = row.map(|row| {
+            let word = |name: &str| row[name].as_str().unwrap_or_default().to_owned();
+            let number = |name: &str| row[name].as_f64().unwrap_or(0.0);
+            let is = |name: &str| row[name].as_bool().unwrap_or(false);
+            Guest {
+                app: word("app"),
+                title: word("title"),
+                maker: word("maker"),
+                cover: row["cover"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
+                plays: is("plays"),
+                back: is("back"),
+                next: is("next"),
+                place: number("place"),
+                length: number("length"),
+                speed: number("speed"),
+            }
+        });
+        lock(&core.app).set_guest(guest, now);
     })
 }
 

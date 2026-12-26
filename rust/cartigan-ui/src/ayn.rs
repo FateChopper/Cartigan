@@ -4,6 +4,7 @@
 use crate::app::{App, Button, Effect, Screen, System, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::guest::{self, Order};
 use crate::layout;
 use crate::mixer::{self, Fader};
 use crate::paint::{Align, Painter};
@@ -72,10 +73,16 @@ pub enum Grip {
     Level(Fader, f32),
     /// One step up or down, and on while it is held.
     Step(Fader, bool),
+    /// What another app plays.
+    Guest(Order),
 }
 
-/// The sliders, from the top. The keys come after them.
+/// The sliders, from the top. The keys come after them, and then what another app plays.
 const SLIDERS: [Fader; 2] = [Fader::Media, Fader::Light];
+const KEYS: usize = SLIDERS.len();
+const GUEST: usize = KEYS + 1;
+/// The place of the button to pause in the row of the guest.
+const PLAY: usize = 2;
 
 #[derive(Debug, Clone)]
 pub struct Strip {
@@ -88,11 +95,24 @@ pub struct Strip {
     row: usize,
     key: usize,
     glide: Tween,
+    /// The button of the row at the end.
+    order: usize,
+    /// How far that row is there, from 0 to 1.
+    grown: Tween,
 }
 
 impl Default for Strip {
     fn default() -> Self {
-        Self { allowed: false, open: None, leaves: None, row: 0, key: 0, glide: Tween::still(0.0) }
+        Self {
+            allowed: false,
+            open: None,
+            leaves: None,
+            row: 0,
+            key: 0,
+            glide: Tween::still(0.0),
+            order: PLAY,
+            grown: Tween::still(0.0),
+        }
     }
 }
 
@@ -105,6 +125,11 @@ fn sheet(app: &App, screen: Screen) -> (Rect, f32) {
     };
     let wide = (388.0 * u).min(size.0 - 16.0 * u);
     (Rect::new((size.0 - wide) / 2.0, 10.0 * u, wide, 163.0 * u), u)
+}
+
+/// The row at the end, for what another app plays.
+fn guest_row(sheet: Rect, u: f32) -> Rect {
+    Rect::new(sheet.x + 10.0 * u, sheet.y + 159.0 * u, sheet.w - 20.0 * u, 52.0 * u)
 }
 
 fn track(sheet: Rect, u: f32, row: usize) -> Rect {
@@ -143,7 +168,8 @@ impl App {
         let screen = if covered { Screen::Lower } else { Screen::Upper };
         self.strip.open = Some((screen, now));
         self.strip.leaves = None;
-        (self.strip.row, self.strip.key) = (0, 0);
+        (self.strip.row, self.strip.key, self.strip.order) = (0, 0, PLAY);
+        self.strip.grown = Tween::still(f32::from(u8::from(self.guest().is_some())));
         self.strip.glide = Tween::still(0.0);
         SLIDERS.into_iter().for_each(|fader| self.follow_fader(fader, now));
         // How bright it is now.
@@ -165,6 +191,21 @@ impl App {
         (self.strip.open, self.strip.leaves) = (None, None);
     }
 
+    /// Makes room for what another app plays, or takes it away.
+    pub(crate) fn fit_strip(&mut self, guest: bool, now: f64) {
+        if !guest {
+            self.strip.row = self.strip.row.min(KEYS);
+        }
+        let to = f32::from(u8::from(guest));
+        if self.strip.grown.target() != to {
+            let time = self.seconds(0.26);
+            self.strip.grown.go(now, to, time);
+        }
+        if self.strip.open.is_some() {
+            self.animate(now, 0.3);
+        }
+    }
+
     pub(crate) fn close_strip(&mut self, now: f64) {
         let Some((screen, _)) = self.strip.open.take() else { return };
         self.strip.leaves = Some((screen, now));
@@ -177,6 +218,14 @@ impl App {
         match (button, slider) {
             (Button::Left | Button::Right, Some(fader)) => {
                 self.nudge(fader, button == Button::Right, now)
+            }
+            (Button::Left | Button::Right, None) if self.strip.row == GUEST => {
+                let Some(next) = self.beside_order(self.strip.order, button) else {
+                    return self.sound(Sound::Edge);
+                };
+                self.strip.order = next;
+                self.sound(Sound::Move);
+                self.animate(now, 0.2);
             }
             (Button::Left | Button::Right, None) => {
                 let next = if button == Button::Right {
@@ -196,7 +245,7 @@ impl App {
             (Button::Up | Button::Down, _) => {
                 let row = self.strip.row;
                 let next = if button == Button::Down { row + 1 } else { row.wrapping_sub(1) };
-                if next > SLIDERS.len() {
+                if next > if self.guest().is_some() { GUEST } else { KEYS } {
                     return self.sound(Sound::Edge);
                 }
                 self.strip.row = next;
@@ -204,6 +253,9 @@ impl App {
                 self.animate(now, 0.2);
             }
             (Button::A, Some(fader)) => self.mute(fader, now),
+            (Button::A, None) if self.strip.row == GUEST => {
+                self.order_guest(Order::ALL[self.strip.order], now)
+            }
             (Button::A, None) => self.use_key(Key::ALL[self.strip.key], now),
             (Button::B, _) => self.close_strip(now),
             _ => self.sound(Sound::Edge),
@@ -230,8 +282,15 @@ impl App {
     /// What a finger finds on the strip. `Err` means it is beside it.
     pub(crate) fn grip(&self, screen: Screen, x: f32, y: f32) -> Result<Option<Grip>, ()> {
         let (sheet, u) = sheet(self, screen);
-        if self.strip.open.is_none_or(|(on, _)| on != screen) || !sheet.contains(x, y) {
+        let guest = self.guest().is_some();
+        let whole = Rect { h: sheet.h + if guest { guest::ROW * u } else { 0.0 }, ..sheet };
+        if self.strip.open.is_none_or(|(on, _)| on != screen) || !whole.contains(x, y) {
             return Err(());
+        }
+        if guest && y > sheet.y + 158.0 * u {
+            let places = guest::places(guest_row(sheet, u), u);
+            let at = places.iter().position(|place| place.contains(x, y));
+            return Ok(at.map(|at| Grip::Guest(Order::ALL[at])));
         }
         if y < sheet.y + 82.0 * u {
             let row = usize::from(y > sheet.y + 45.0 * u);
@@ -269,16 +328,21 @@ impl App {
                 self.hold_volume(fader, up, now);
             }
             Grip::Key(key) => {
-                self.strip.row = SLIDERS.len();
+                self.strip.row = KEYS;
                 self.strip.key = Key::ALL.iter().position(|k| *k == key).unwrap_or(0);
                 self.strip.glide = Tween::still(self.strip.key as f32);
                 self.use_key(key, now);
+            }
+            Grip::Guest(order) => {
+                self.strip.row = GUEST;
+                self.strip.order = Order::ALL.iter().position(|own| *own == order).unwrap_or(PLAY);
+                self.order_guest(order, now);
             }
         }
     }
 }
 
-pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, t: &Theme, now: f64) {
+pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, now: f64) {
     let still = app.prefs.reduced_motion;
     let shown = match (app.strip.open, app.strip.leaves) {
         (Some((on, since)), _) if on == screen => {
@@ -300,16 +364,23 @@ pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, t: &Theme, now: f
     p.above_figures();
     let (w, h) = p.size;
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::hex(0x0a1626).alpha(0.34 * shown));
-    let sheet = sheet.offset(0.0, (shown - 1.0) * (sheet.h + 26.0 * u));
+    let grown = app.strip.grown.at(now).clamp(0.0, 1.0);
+    let whole = Rect { h: sheet.h + guest::ROW * u * grown, ..sheet };
+    let up = (shown - 1.0) * (whole.h + 26.0 * u);
+    let (sheet, whole) = (sheet.offset(0.0, up), whole.offset(0.0, up));
     let round = 24.0 * u;
-    p.soft(sheet.offset(0.0, 5.0 * u), round, 14.0 * u, Color::BLACK.alpha(0.34 * shown));
-    p.fill(sheet, round, t.panel);
+    p.soft(whole.offset(0.0, 5.0 * u), round, 14.0 * u, Color::BLACK.alpha(0.34 * shown));
+    p.fill(whole, round, t.panel);
+    if grown > 0.5 {
+        let chosen = (app.strip.row == GUEST).then_some(app.strip.order);
+        guest::draw(app, p, (t, u), guest_row(sheet, u), (chosen, 2.0 * grown - 1.0), now);
+    }
     let quiet = app.loudness(Fader::Media) == 0.0;
     for (row, fader) in SLIDERS.into_iter().enumerate() {
         let chosen = app.strip.row == row;
         mixer::strip_slider(app, p, (t, u), track(sheet, u, row), (fader, chosen), now);
     }
-    let keys = app.strip.row == SLIDERS.len();
+    let keys = app.strip.row == KEYS;
     // One disc glides to the chosen key. The others are plain icons.
     let at = app.strip.glide.at(now);
     let (from, to) = (
@@ -330,7 +401,8 @@ pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, t: &Theme, now: f
         let icon =
             Rect::new(spot.center().0 - side / 2.0, spot.center().1 - side / 2.0, side, side);
         p.icon(key.icon(quiet), icon, t.ink.mix(t.on_accent, near));
-        let line = Rect::new(slot.x + u, spot.y + spot.h + 3.0 * u, slot.w - 2.0 * u, 17.0 * u);
-        p.quiet_fit(11.2 * u, line, Align::Center, t.muted.mix(t.ink, near), key.label(quiet));
+        let line =
+            Rect::new(slot.x - 2.0 * u, spot.y + spot.h + 3.0 * u, slot.w + 4.0 * u, 17.0 * u);
+        p.quiet_fit(10.6 * u, line, Align::Center, t.muted.mix(t.ink, near), key.label(quiet));
     }
 }

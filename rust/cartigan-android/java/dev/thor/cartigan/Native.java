@@ -65,6 +65,8 @@ final class Native {
     static native void ayn(int state, double now);
     /** An empty text instead of a list means that Android isn't ready yet. */
     static native void notices(boolean allowed, String list, double now);
+    /** What another app plays, or an empty text. */
+    static native void guest(String row, double now);
     static native void setApps(String[] rows, double now);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();

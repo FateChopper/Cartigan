@@ -30,6 +30,7 @@ use crate::dress::Dress;
 use crate::entry::Entry;
 use crate::finds::{Finds, Scraper};
 use crate::geometry::Rect;
+use crate::guest::Guests;
 use crate::kinds::Kind;
 use crate::layout::Action;
 use crate::looks::Looks;
@@ -137,6 +138,7 @@ pub struct App {
     pub(crate) power: Power,
     pub(crate) discord: crate::discord::Discord,
     pub(crate) notices: Notices,
+    pub(crate) guests: Guests,
     pub(crate) strip: Strip,
     /// The page of the tour.
     pub(crate) guide: usize,
@@ -379,6 +381,7 @@ impl App {
             power: Power::default(),
             discord: crate::discord::Discord::default(),
             notices: Notices::default(),
+            guests: Guests::default(),
             strip: Strip::default(),
             draft: String::new(),
             naming: Naming::Shelf,

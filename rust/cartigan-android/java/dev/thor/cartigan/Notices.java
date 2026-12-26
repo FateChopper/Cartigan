@@ -43,6 +43,7 @@ public final class Notices extends NotificationListenerService {
         watcher = context;
         if (running != null && allowed(context)) running.send();
         else tell(allowed(context), allowed(context) ? "" : "[]");
+        Players.tell();
     }
 
     /** A newer window may have taken over already. */
@@ -51,6 +52,9 @@ public final class Notices extends NotificationListenerService {
         settled = () -> { };
         watcher = null;
     }
+
+    /** Something that Cartigan's window shows changed. */
+    static void settle() { settled.run(); }
 
     static ComponentName name(Context context) { return new ComponentName(context, Notices.class); }
 
@@ -67,11 +71,13 @@ public final class Notices extends NotificationListenerService {
         running = this;
         labels.clear();
         send();
+        Players.start(this);
     }
 
     @Override public void onListenerDisconnected() {
         if (running == this) running = null;
         main.removeCallbacks(changed);
+        Players.stop(this);
         tell(allowed(this), "");
         QuickMenu.noticed();
     }
@@ -79,6 +85,7 @@ public final class Notices extends NotificationListenerService {
     @Override public void onDestroy() {
         main.removeCallbacks(changed);
         if (running == this) running = null;
+        Players.stop(this);
         super.onDestroy();
     }
 
@@ -154,14 +161,17 @@ public final class Notices extends NotificationListenerService {
     /** One line, without control characters. */
     private static String text(Bundle extras, String key) {
         CharSequence text = extras.getCharSequence(key);
-        if (text == null) return "";
+        return text == null ? "" : line(text);
+    }
+
+    static String line(CharSequence text) {
         String line = text.toString().replaceAll("[\\s\\p{Cntrl}]+", " ").trim();
         if (line.length() <= LONGEST) return line;
         // Never cuts an emoji in half.
         return line.substring(0, Character.isHighSurrogate(line.charAt(LONGEST - 1)) ? LONGEST - 1 : LONGEST);
     }
 
-    private String label(String name) {
+    String label(String name) {
         String known = labels.get(name);
         if (known != null) return known;
         PackageManager packages = getPackageManager();
@@ -181,6 +191,15 @@ public final class Notices extends NotificationListenerService {
                 && (ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT || !ranking.matchesInterruptionFilter());
     }
 
+    /** Shows what another app prepared, on this screen. */
+    static void open(Context context, PendingIntent intent, int display) throws android.content.IntentSender.SendIntentException {
+        ActivityOptions options = ActivityOptions.makeBasic().setLaunchDisplayId(display);
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+        }
+        context.startIntentSender(intent.getIntentSender(), null, 0, 0, 0, options.toBundle());
+    }
+
     /** An empty key stands for all of them. Returns whether it worked. */
     static boolean use(Context context, String key, boolean open, int display) {
         if (running == null) return false;
@@ -196,11 +215,7 @@ public final class Notices extends NotificationListenerService {
                     running.send();
                     return false;
                 }
-                ActivityOptions options = ActivityOptions.makeBasic().setLaunchDisplayId(display);
-                if (android.os.Build.VERSION.SDK_INT >= 34) {
-                    options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                }
-                context.startIntentSender(intent.getIntentSender(), null, 0, 0, 0, options.toBundle());
+                open(context, intent, display);
                 // Some stay until their app removes them.
                 if ((each.getNotification().flags & Notification.FLAG_AUTO_CANCEL) == 0) {
                     running.send();

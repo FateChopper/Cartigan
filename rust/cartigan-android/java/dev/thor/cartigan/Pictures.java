@@ -87,6 +87,7 @@ final class Pictures {
             String uri = request.getString("uri");
             Bitmap picture = switch (request.getString("kind")) {
                 case "app" -> icon(uri, width);
+                case "guest" -> Players.picture(Integer.parseInt(uri), width);
                 case "song" -> cover(uri, request.getInt("page") == 1, width);
                 case "page" -> page(Uri.parse(uri), request.getInt("page"), width, height);
                 default -> image(Uri.parse(uri), width, height);

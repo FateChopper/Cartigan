@@ -699,6 +699,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                     settled();
                 }
             }
+            case "guest" -> Players.use(this, effect.getString("what"), upperDisplay());
             case "music" -> {
                 boolean polite = effect.getBoolean("polite");
                 if (effect.has("uri")) music.play(effect.getString("uri"), effect.getDouble("at"), (float) effect.getDouble("volume"), effect.getBoolean("seek"), polite);

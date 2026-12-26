@@ -29,6 +29,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_nextPicture(
                 Source::Uri(uri) => ("image", uri.clone(), 0),
                 Source::Song { uri, inside } => ("song", uri.clone(), usize::from(*inside)),
                 Source::App(package) => ("app", package.clone(), 0),
+                Source::Guest(number) => ("guest", number.to_string(), 0),
                 Source::Page(uri, page) => ("page", uri.clone(), *page),
             };
             let (width, height) = request.max;

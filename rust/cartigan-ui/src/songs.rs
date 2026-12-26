@@ -1237,7 +1237,7 @@ fn cover(
 }
 
 /// Two bars for a pause.
-fn pause(p: &mut Painter, (x, y): (f32, f32), c: f32, ink: Color) {
+pub(crate) fn pause(p: &mut Painter, (x, y): (f32, f32), c: f32, ink: Color) {
     for side in [-1.0, 1.0] {
         let (w, h) = (5.0 * c, 17.0 * c);
         p.fill(Rect::new(x + side * 5.0 * c - w / 2.0, y - h / 2.0, w, h), 1.8 * c, ink);

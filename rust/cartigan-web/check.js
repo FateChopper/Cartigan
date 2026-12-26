@@ -24,6 +24,7 @@ const drive = (page, steps) => page.evaluate(steps => {
     else if (step === 'Closed') cartigan.app.game_closed(t);
     else if (step === 'Louder') { cartigan.app.rocker(1, t); cartigan.app.rocker(2, t); }
     else if (step === 'Message') cartigan.app.message(t);
+    else if (step === 'Guest') cartigan.app.guest(t);
     else if (step === 'Ayn') cartigan.app.ayn(t);
     else if (step === 'Card out') { cartigan.app.card(true, t); cartigan.app.card(false, t); }
     else if (step === 'Card in') cartigan.app.card(true, t);
@@ -129,6 +130,8 @@ const scenes = {
   notices: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'X', 1], state: /^Home\|/, log: /Notice .*sample-2.*open: false/ },
   banner: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Message', 0.8], state: /^Playing/ },
   ayn: { steps: [1, 'Ayn', 0.5, 'Right', 'Down', 'Left', 0.6], state: /^Home\|/, log: /Level .*level: 10[^]*Light\(/ },
+  guest: { steps: [1, 'Guest', 'Ayn', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 0.6], state: /^Home\|/, log: /Guest\(Next\)/ },
+  guestInGame: { prefs: { theme: 'Dark' }, steps: [1, 'A', 1, 'A', 3.6, 1, 'Guest', 'Ayn', 0.5, 'Down', 'Down', 'Down', 'A', 0.6], state: /^Playing/, log: /Guest\(Toggle\)/, dark: true },
   aynInGame: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Ayn', 0.5, 'A', 0.6], state: /^Playing/, log: /Level .*level: 0/ },
   apps: { steps: [1, 'Select', 1], state: /^Apps/ },
   uninstall: { steps: [1, 'Select', 1, 'Y', 0.5, 'Down', 'Down', 'A', 1], state: /^Apps/, log: /Uninstall/ },

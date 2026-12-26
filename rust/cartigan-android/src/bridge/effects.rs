@@ -5,6 +5,7 @@ use cartigan_ui::Effect;
 use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
 use cartigan_ui::finds::Reading;
+use cartigan_ui::guest::Order;
 use cartigan_ui::haptics::Beat;
 use cartigan_ui::prefs::Seat;
 use cartigan_ui::songs::Play;
@@ -175,6 +176,15 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::AppInfo(package) => json!({"do": "about", "package": package}),
             Effect::Uninstall(package) => json!({"do": "uninstall", "package": package}),
             Effect::Notice { key, open } => json!({"do": "notice", "key": key, "open": open}),
+            Effect::Guest(order) => {
+                let what = match order {
+                    Order::Open => "open",
+                    Order::Back => "back",
+                    Order::Toggle => "toggle",
+                    Order::Next => "next",
+                };
+                json!({"do": "guest", "what": what})
+            }
             Effect::Music { tune, seek, polite } => {
                 let score = match &tune {
                     Some(Play::Score(tune)) => Some(*tune),

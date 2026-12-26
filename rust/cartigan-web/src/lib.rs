@@ -10,6 +10,7 @@ use cartigan_ui::audio::{SAMPLE_RATE, numbered};
 use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
+use cartigan_ui::guest::Guest;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
@@ -238,6 +239,25 @@ impl Preview {
             },
         );
         self.app.set_notices(true, all, now);
+    }
+
+    /// Music in a made-up app.
+    pub fn guest(&mut self, now: f64) {
+        self.app.set_guest(
+            Some(Guest {
+                app: "Tunes".into(),
+                title: "Lanterns on the Water".into(),
+                maker: "The Paper Oceans".into(),
+                cover: 0,
+                plays: true,
+                back: true,
+                next: true,
+                place: 71.0,
+                length: 214.0,
+                speed: 1.0,
+            }),
+            now,
+        );
     }
 
     /// The Thor's AYN button.

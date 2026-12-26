@@ -152,6 +152,8 @@ pub enum Source {
     Sleeve { track: Option<usize>, name: String, maker: String },
     /// The icon of an installed app.
     App(String),
+    /// The cover of what another app plays, by its number.
+    Guest(u32),
     /// A page of a PDF manual, counted from 0.
     Page(String, usize),
     /// The back of a box, printed from the description.

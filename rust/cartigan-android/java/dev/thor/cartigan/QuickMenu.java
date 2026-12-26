@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -21,21 +22,25 @@ import java.util.List;
 
 /**
  * What the AYN button opens on top of any app or game: volume, brightness, ten keys, on a Thor its
- * speed, fan and stick lights, and the notifications, which open right in it. It looks like the strip in ayn.rs but needs nothing of
+ * speed, fan and stick lights, the notifications, which open right in it, and what another app plays. It looks like the strip in ayn.rs but needs nothing of
  * Cartigan to run. While it is open the buttons belong to it, and the game keeps running below.
  */
 final class QuickMenu extends View {
     /** Seconds without a touch until it leaves by itself. */
     private static final long STAYS = 15_000;
-    private static final int KEYS = 2, KNOBS = 3, SLOW = 330, FAST = 90;
+    private static final int KEYS = 2, KNOBS = 3, PLAYER = 4, SLOW = 330, FAST = 90;
     /** Two rows of keys. */
     private static final int ACROSS = 5;
     private static final String[] ICONS = {"home", "bell", "keyboard", "recents", "sleep", "wifi", "bluetooth", "quiet", "screenshot", "settings"};
     private static final String[] NAMES = {"Home", "Notifications", "Keyboard", "Recents", "Sleep", "Wi-Fi", "Bluetooth", "Mute", "Capture", "Settings"};
     /** How high the menu, one notification, and what is above and below the list are. */
-    private static final float SHORT = 236, LINE = 50, HEAD = 46, FOOT = 34;
+    private static final float SHORT = 228, LINE = 50, HEAD = 46, FOOT = 34;
     /** How much higher it is with the Thor's own settings. */
     private static final float MORE = 52;
+    /** And with what another app plays, and how high that row is. */
+    private static final float TUNE = 50, SONG = 46;
+    /** What the four places in it do, from the left. */
+    private static final String[] ORDERS = {"open", "back", "toggle", "next"};
     private static final String[] TURNS = {"speed", "fan", "sticks"}, TITLES = {"Speed", "Fan", "Stick lights"},
             SPEEDS = {"Standard", "Performance", "High"};
     /** The Thor's numbers for its fan. The faster it runs, the fewer of the quiet ones there are. */
@@ -53,8 +58,14 @@ final class QuickMenu extends View {
     /** What they are now, or -1. */
     private final int[] knobs = {-1, -1, -1};
     private int knob, asked;
-    /** 0 is the volume, 1 the brightness, 2 the keys, and 3 the Thor's own settings. */
+    /** 0 is the volume, 1 the brightness, 2 the keys, 3 the Thor's own settings, and 4 what another app plays. */
     private int row, key, held, dragged = -1;
+    /** What another app plays, or null. The last one stays in sight while its row leaves. */
+    private Players.Now guest, seen;
+    private int order = 2;
+    /** How far its row is there, from 0 to 1. */
+    private float tuned;
+    private ValueAnimator tuning;
     /** The notifications are open. They stay in memory only while that is so. */
     private boolean listed;
     /** Null while the player doesn't allow them. */
@@ -169,6 +180,11 @@ final class QuickMenu extends View {
         if (open != null) open.read();
     }
 
+    /** What another app plays changed. */
+    static void played() {
+        if (open != null) open.hear();
+    }
+
     static void drop() {
         if (open != null) open.gone();
     }
@@ -189,6 +205,9 @@ final class QuickMenu extends View {
         post(watch);
         read();
         learn();
+        hear();
+        tuned = guest == null ? 0 : 1;
+        if (tuning != null) tuning.cancel();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -289,6 +308,12 @@ final class QuickMenu extends View {
             if (knob + way < 0 || knob + way >= TURNS.length) return false;
             knob += way;
             invalidate();
+        } else if (row == PLAYER) {
+            int next = order + way;
+            while (next > 0 && next < ORDERS.length && !can(next)) next += way;
+            if (next < 0 || next >= ORDERS.length) return false;
+            order = next;
+            invalidate();
         } else {
             int next = key + way;
             // Each row ends at its own end.
@@ -388,6 +413,150 @@ final class QuickMenu extends View {
         invalidate();
         // The fan can change with the speed, and the Thor may not take it, so it is asked again.
         Below.turn(service, TURNS[at], next, took -> post(this::learn));
+    }
+
+    // What another app plays --------------------------------------------------------------------
+
+    private void hear() {
+        guest = locked() ? null : Players.now();
+        if (guest != null) seen = guest;
+        else if (row == PLAYER) row = turns ? KNOBS : KEYS;
+        if (guest != null && !can(order)) order = 2;
+        invalidate();
+        float to = guest == null ? 0 : 1;
+        if (tuning != null) tuning.cancel();
+        if (tuned == to) return;
+        tuning = ValueAnimator.ofFloat(tuned, to);
+        tuning.setDuration(230);
+        tuning.setInterpolator(new DecelerateInterpolator(1.8f));
+        tuning.addUpdateListener(at -> {
+            tuned = (float) at.getAnimatedValue();
+            invalidate();
+        });
+        tuning.start();
+    }
+
+    /** Whether the app listens to that. */
+    private boolean can(int at) {
+        return guest != null && (at != 1 || guest.back()) && (at != 3 || guest.next());
+    }
+
+    private void order(int at) {
+        stay();
+        if (!can(at)) return;
+        if (at == 0) {
+            List<Display> screens = Displays.own(service);
+            if (screens.isEmpty()) return;
+            gone();
+            Players.use(service, ORDERS[at], screens.get(0).getDisplayId());
+            return;
+        }
+        Players.use(service, ORDERS[at], 0);
+    }
+
+    private RectF song() {
+        RectF sheet = sheet(0);
+        float u = unit(), over = sheet.top + (turns ? SHORT + MORE : SHORT) * u - 2 * u;
+        return new RectF(sheet.left + 10 * u, over, sheet.right - 10 * u, over + SONG * u);
+    }
+
+    /** The track itself, and its three buttons. */
+    private RectF orderKey(int at) {
+        RectF song = song();
+        float u = unit(), half = 17 * u, x = song.right - (24 + 40 * (3 - at)) * u;
+        if (at == 0) return new RectF(song.left, song.top, song.right - 126 * u, song.bottom);
+        return new RectF(x - half, song.centerY() - half, x + half, song.centerY() + half);
+    }
+
+    private int orderAt(float x, float y) {
+        for (int at = 0; guest != null && at < ORDERS.length; at++) if (orderKey(at).contains(x, y)) return at;
+        return -1;
+    }
+
+    private void player(Canvas canvas) {
+        float u = unit(), y = song().centerY();
+        RectF song = song(), track = orderKey(0);
+        look.fill(canvas, song, 16 * u, look.row);
+        if (row == PLAYER && order == 0) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.4f * u);
+            RectF edge = new RectF(track);
+            edge.inset(1.2f * u, 1.2f * u);
+            look.fill(canvas, edge, 15 * u, look.accent);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        RectF art = new RectF(song.left + 6 * u, song.top + 6 * u, song.left + 40 * u, song.bottom - 6 * u);
+        cover(canvas, art, 8 * u);
+        float left = art.right + 9 * u, most = track.right - 4 * u - left;
+        String title = seen.title().isEmpty() ? seen.app() : seen.title();
+        String maker = seen.title().isEmpty() ? "Plays now" : seen.maker().isEmpty() ? seen.app() : seen.maker();
+        look.text(canvas, look.fit(title, 13.6f * u, most), left, song.top + 12.5f * u, 13.6f * u, most + u, look.ink, Paint.Align.LEFT);
+        look.text(canvas, look.fit(maker, 11.2f * u, most), left, song.top + 26.5f * u, 11.2f * u, most + u, look.muted, Paint.Align.LEFT);
+        if (seen.length() > 0) {
+            RectF bar = new RectF(left, song.top + 36 * u, left + most, song.top + 39.6f * u);
+            look.fill(canvas, bar, 1.8f * u, look.groove);
+            float share = Math.min(1, seen.at() / (float) seen.length());
+            look.fill(canvas, new RectF(left, bar.top, left + Math.max(bar.height(), most * share), bar.bottom), 1.8f * u, look.accent);
+        }
+        for (int at = 1; at < ORDERS.length; at++) {
+            RectF key = orderKey(at);
+            boolean on = row == PLAYER && order == at;
+            if (on || at == 2) look.fill(canvas, key, 17 * u, on ? look.accent : look.panel);
+            int ink = on ? look.onAccent : look.ink;
+            sign(canvas, at, key.centerX(), y, u, guest == null || can(at) ? ink : Look.clear(ink, 0.3f));
+        }
+    }
+
+    private final android.graphics.Path shape = new android.graphics.Path();
+    private final android.graphics.Matrix fit = new android.graphics.Matrix();
+    private Bitmap shaded;
+    private android.graphics.BitmapShader shade;
+
+    /** A square of the cover with round corners, or the icon of a note. */
+    private void cover(Canvas canvas, RectF at, float round) {
+        Bitmap picture = Players.picture();
+        if (picture == null) {
+            look.fill(canvas, at, round, look.groove);
+            shape.rewind();
+            float x = at.centerX(), y = at.centerY(), s = at.width() / 34;
+            shape.addOval(x - 7 * s, y + 3 * s, x + s, y + 9 * s, android.graphics.Path.Direction.CW);
+            shape.addRect(x - 1.2f * s, y - 9 * s, x + s, y + 6 * s, android.graphics.Path.Direction.CW);
+            shape.addRoundRect(x - 1.2f * s, y - 9 * s, x + 7 * s, y - 5 * s, s, s, android.graphics.Path.Direction.CW);
+            paint.setColor(look.ink);
+            canvas.drawPath(shape, paint);
+            return;
+        }
+        if (picture != shaded) {
+            shaded = picture;
+            shade = new android.graphics.BitmapShader(picture, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+        }
+        float scale = Math.max(at.width() / picture.getWidth(), at.height() / picture.getHeight());
+        fit.setScale(scale, scale);
+        fit.postTranslate(at.centerX() - picture.getWidth() * scale / 2, at.centerY() - picture.getHeight() * scale / 2);
+        shade.setLocalMatrix(fit);
+        paint.setShader(shade);
+        look.fill(canvas, at, round, Color.WHITE);
+        paint.setShader(null);
+    }
+
+    /** Back, pause or play, and next. */
+    private void sign(Canvas canvas, int which, float x, float y, float u, int ink) {
+        shape.rewind();
+        if (which == 2 && seen.plays()) {
+            for (int side = -1; side <= 1; side += 2) {
+                float at = x + side * 4.3f * u;
+                shape.addRoundRect(at - 2.2f * u, y - 7.3f * u, at + 2.2f * u, y + 7.3f * u, 1.6f * u, 1.6f * u, android.graphics.Path.Direction.CW);
+            }
+        } else {
+            float way = which == 1 ? -1 : 1, wide = which == 2 ? 6 : 5, from = x - way * (which == 2 ? 4.5f : 6) * u;
+            shape.moveTo(from, y - 6.4f * u);
+            shape.lineTo(from + way * 2 * wide * u, y);
+            shape.lineTo(from, y + 6.4f * u);
+            shape.close();
+            if (which != 2) shape.addRoundRect(x + 4.6f * way * u - 1.3f * u, y - 6.6f * u, x + 4.6f * way * u + 1.3f * u, y + 6.6f * u, u, u, android.graphics.Path.Direction.CW);
+        }
+        paint.setColor(ink);
+        canvas.drawPath(shape, paint);
     }
 
     // Notifications -----------------------------------------------------------------------------
@@ -525,7 +694,10 @@ final class QuickMenu extends View {
             // Down from the keys to what is below them, and back up to the last row of keys.
             if (row == KEYS && way > 0 && turns) knob = key % ACROSS * TURNS.length / ACROSS;
             if (row == KNOBS && way < 0) key = ICONS.length - ACROSS + knob * (ACROSS - 1) / (TURNS.length - 1);
-            row = Math.max(0, Math.min(turns ? KNOBS : KEYS, row + way));
+            int to = row + way;
+            if (to == KNOBS && !turns) to += way;
+            if (to == PLAYER && guest == null) to = row;
+            row = Math.max(0, Math.min(PLAYER, to));
         }
         invalidate();
     }
@@ -577,6 +749,7 @@ final class QuickMenu extends View {
         else if (row == 0) mute();
         else if (row == 1) setLight(light > 0.15f ? 0.1f : 0.7f);
         else if (row == KNOBS) turn(knob);
+        else if (row == PLAYER) order(order);
         else use(key);
     }
 
@@ -647,6 +820,11 @@ final class QuickMenu extends View {
                     row = KNOBS;
                     knob = turned;
                 }
+                int ordered = orderAt(x, y);
+                if (ordered >= 0) {
+                    row = PLAYER;
+                    order = ordered;
+                }
                 invalidate();
             }
             case MotionEvent.ACTION_MOVE -> {
@@ -666,6 +844,7 @@ final class QuickMenu extends View {
                 hold(0);
                 if (free && row == KEYS && keyAt(x, y) == key) use(key);
                 if (free && row == KNOBS && knobAt(x, y) == knob) turn(knob);
+                if (free && row == PLAYER && orderAt(x, y) == order) order(order);
             }
             default -> {
                 dragged = -1;
@@ -701,7 +880,7 @@ final class QuickMenu extends View {
 
     private RectF sheet(float grown) {
         float u = unit(), wide = Math.min(388 * u, getWidth() - 16 * u), left = (getWidth() - wide) / 2, over = 10 * u;
-        float small = (turns ? SHORT + MORE : SHORT) * u, tall = Math.max(small, Math.min(330 * u, getHeight() - 20 * u));
+        float small = ((turns ? SHORT + MORE : SHORT) + TUNE * tuned) * u, tall = Math.max(small, Math.min(330 * u, getHeight() - 20 * u));
         return new RectF(left, over, left + wide, over + small + (tall - small) * grown);
     }
 
@@ -714,13 +893,13 @@ final class QuickMenu extends View {
     private RectF place(int at) {
         RectF sheet = sheet();
         float u = unit(), slot = (sheet.width() - 20 * u) / ACROSS, left = sheet.left + 10 * u + at % ACROSS * slot;
-        float over = sheet.top + (85 + 73 * (at / ACROSS)) * u;
-        return new RectF(left, over, left + slot, over + 72 * u);
+        float over = sheet.top + (85 + 69 * (at / ACROSS)) * u;
+        return new RectF(left, over, left + slot, over + 68 * u);
     }
 
     private RectF pill(int at) {
         RectF sheet = sheet();
-        float u = unit(), slot = (sheet.width() - 20 * u) / TURNS.length, left = sheet.left + 10 * u + at * slot, over = sheet.top + 234 * u;
+        float u = unit(), slot = (sheet.width() - 20 * u) / TURNS.length, left = sheet.left + 10 * u + at * slot, over = sheet.top + 226 * u;
         return new RectF(left + 3 * u, over, left + slot - 3 * u, over + 42 * u);
     }
 
@@ -820,6 +999,11 @@ final class QuickMenu extends View {
         slider(canvas, 0, quiet ? "quiet" : "loud", loud());
         slider(canvas, 1, "sun", light);
         if (turns) knobs(canvas);
+        if (tuned > 0.5f && seen != null) {
+            canvas.saveLayerAlpha(song(), (int) (255 * (2 * tuned - 1)));
+            player(canvas);
+            canvas.restore();
+        }
         for (int at = 0; at < ICONS.length; at++) {
             RectF slot = place(at);
             boolean chosen = row == KEYS && key == at, back = at == 0 && covers(), mute = ICONS[at].equals("quiet");

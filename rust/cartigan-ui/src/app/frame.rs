@@ -101,6 +101,9 @@ impl App {
         if let Some(time) = self.music_wake(now) {
             at(time);
         }
+        if let Some(time) = self.guest_wake(now) {
+            at(time);
+        }
         if let Some(time) = self.device_wake() {
             at(time);
         }

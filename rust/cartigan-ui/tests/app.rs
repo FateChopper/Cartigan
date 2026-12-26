@@ -10,6 +10,7 @@ use cartigan_ui::avatar;
 use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::{Answer, Find, Reading};
+use cartigan_ui::guest::{Guest, Order};
 use cartigan_ui::haptics::Feel;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
@@ -864,6 +865,53 @@ fn the_ayn_button_opens_its_strip_over_everything_and_changes_nothing_below() {
     app.ayn(7.0);
     app.button(Button::B, 8.0);
     assert_eq!(app.view(), View::Tab(Tab::Home));
+}
+
+#[test]
+fn the_strip_can_pause_and_skip_what_another_app_plays() {
+    let orders = |app: &mut App| -> Vec<Order> {
+        let order = |effect| if let Effect::Guest(order) = effect { Some(order) } else { None };
+        app.take_effects().into_iter().filter_map(order).collect()
+    };
+    let guest = Guest {
+        app: "Tunes".into(),
+        title: "Lanterns".into(),
+        plays: true,
+        next: true,
+        length: 100.0,
+        speed: 1.0,
+        ..Guest::default()
+    };
+    let mut app = home(Prefs::default(), 20);
+    // Without anything that plays, the keys are the last row.
+    app.ayn(1.0);
+    (0..4).for_each(|_| app.button(Button::Down, 1.5));
+    app.button(Button::A, 1.5);
+    assert_eq!(orders(&mut app), []);
+    app.ayn(3.0);
+    app.set_guest(Some(guest.clone()), 3.5);
+    (0..3).for_each(|_| app.button(Button::Down, 4.0));
+    app.button(Button::A, 4.0);
+    assert_eq!(orders(&mut app), [Order::Toggle]);
+    // It can't go back, so the choice jumps over that button to the track itself.
+    app.button(Button::Right, 4.1);
+    app.button(Button::A, 4.1);
+    app.button(Button::Right, 4.2);
+    app.button(Button::Left, 4.3);
+    app.button(Button::Left, 4.4);
+    app.button(Button::A, 4.4);
+    assert_eq!(orders(&mut app), [Order::Next, Order::Open]);
+    // When the other app ends, its row leaves, and the choice is on the keys again.
+    app.ayn(6.0);
+    (0..3).for_each(|_| app.button(Button::Down, 6.5));
+    app.set_guest(None, 7.0);
+    app.button(Button::A, 7.5);
+    assert_eq!(orders(&mut app), []);
+    // Odd numbers of another app do no harm.
+    app.set_guest(Some(Guest { length: f64::NAN, place: f64::INFINITY, ..guest }), 8.0);
+    app.ayn(9.0);
+    let mut painter = Painter::new(Fonts::new(None));
+    app.draw(Screen::Upper, &mut painter, 9.5);
 }
 
 #[test]

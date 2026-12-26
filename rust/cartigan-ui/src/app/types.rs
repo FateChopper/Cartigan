@@ -156,6 +156,8 @@ pub enum Effect {
         key: String,
         open: bool,
     },
+    /// Something for the app that plays what [`App::set_guest`] told.
+    Guest(crate::guest::Order),
     /// Play this from now on, or nothing. Without `seek`, a track that plays already goes on.
     Music {
         tune: Option<Play>,

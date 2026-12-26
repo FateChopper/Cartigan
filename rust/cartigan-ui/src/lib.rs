@@ -26,6 +26,7 @@ mod entry;
 pub mod finds;
 pub mod fit;
 pub mod geometry;
+pub mod guest;
 mod guide;
 pub mod haptics;
 mod home;
