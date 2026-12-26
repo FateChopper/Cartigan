@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T10:47:26+00:00",
+ "updated": "2026-12-26T11:07:28+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.24.0",
+   "date": "2026-12-26T11:04:00Z",
+   "tag": "Newest build",
+   "title": "Updates from Settings",
+   "summary": "Cartigan can look for a newer build and load it. Android asks you before anything is installed."
+  },
+  {
    "id": "0.23.0",
    "date": "2026-12-26T10:42:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "The web, and other collections",
    "summary": "Websites open on the upper screen, with a touchpad and the keyboard below. Pictures and descriptions from Pegasus, Batocera, RetroPie and Recalbox folders are read too."
   },
@@ -235,6 +242,16 @@
   }
  ],
  "changes": [
+  [
+   "Newer builds from Settings",
+   "0.24.0",
+   "Press Version under Settings, System. Cartigan looks on GitHub, loads the newer build and checks that it is whole and from the same maker. Then Android asks you. It hasn’t been tried on a device yet."
+  ],
+  [
+   "Nothing by itself",
+   "0.24.0",
+   "Cartigan looks for a newer build only when you press the button, and never asks over a game."
+  ],
   [
    "Websites on both screens",
    "0.23.0",
@@ -1500,14 +1517,14 @@
   {
    "id": "task-72",
    "title": "Update verification",
-   "state": "Open",
-   "text": "Updates over older builds worked on a simulated Android 13. Checking a downloaded update inside the app isn’t started."
+   "state": "Part",
+   "text": "Settings, System, Version looks for a newer build when you press it. The file has to be whole, newer and from the same maker, and Android asks before it installs. Every update keeps a copy of your choices from before it. Never tried on a Thor."
   },
   {
    "id": "task-73",
    "title": "Live update on the Thor",
    "state": "Open",
-   "text": "Cartigan can’t update itself yet."
+   "text": "Needs the device. The first real try is the build after 0.24.0."
   },
   {
    "id": "task-105",
