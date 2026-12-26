@@ -85,9 +85,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Haptics haptics;
     private Music music;
     private Remote remote;
-    private final Runnable hear = () -> {
-        if (!closed && remote != null) remote.tell(music.sounds());
-    };
+    private final Runnable hear = this::hear;
     private Songs songs;
     private Pad pad;
     private Levels levels;
@@ -442,6 +440,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         // A few times a second at most.
         if (!main.hasCallbacks(hear)) main.postDelayed(hear, 250);
+    }
+
+    /** What headphones and Bluetooth speakers know about the music. */
+    private void hear() {
+        if (!closed && remote != null) remote.tell(music.sounds());
     }
 
     // Life cycle --------------------------------------------------------------------------------
