@@ -103,7 +103,7 @@ impl Dock {
                 "Build your avatar, pick a pose for your picture, and see how much \
                               you played."
             }
-            Self::Music => "All tracks, your favorites, a playlist and a timer.",
+            Self::Music => "Your own songs, Cartigan's, a playlist and a timer.",
             Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
             Self::Trophies => "Your trophies from RetroAchievements.",
             Self::Steam => "Your Steam library, and which friends are playing.",

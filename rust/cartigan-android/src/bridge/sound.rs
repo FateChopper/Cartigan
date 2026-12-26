@@ -1,11 +1,13 @@
 //! Sounds and music.
 
+use cartigan_ui::App;
 use cartigan_ui::audio::numbered;
+use cartigan_ui::songs::Tape;
 use jni::JNIEnv;
-use jni::objects::{JClass, JFloatArray};
+use jni::objects::{JClass, JFloatArray, JString};
 use jni::sys::{jboolean, jdouble, jfloatArray, jint};
 
-use super::{CORE, guard, lock};
+use super::{CORE, guard, lock, text};
 
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_sound(
@@ -46,4 +48,78 @@ extern "system" fn Java_dev_thor_cartigan_Native_musicLost(_: JNIEnv, _: JClass,
             lock(&core.app).music_lost(now);
         }
     })
+}
+
+/// The songs in the player's folder, or null instead of its name if there is none.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songs(
+    mut env: JNIEnv,
+    _: JClass,
+    folder: JString,
+    rows: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let folder = (!folder.is_null()).then(|| text(&mut env, &folder));
+        let tapes: Vec<Tape> = serde_json::from_str(&text(&mut env, &rows)).unwrap_or_default();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_songs(folder, tapes, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songsLooked(
+    _: JNIEnv,
+    _: JClass,
+    count: jint,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).songs_looked(usize::try_from(count).ok(), now);
+        }
+    })
+}
+
+/// Tells the app something about the file that plays.
+fn about(mut env: JNIEnv, uri: &JString, tell: impl FnOnce(&mut App, &str)) {
+    guard((), || {
+        let uri = text(&mut env, uri);
+        if let Some(core) = CORE.get() {
+            tell(&mut lock(&core.app), &uri);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songAt(
+    env: JNIEnv,
+    _: JClass,
+    uri: JString,
+    at: jdouble,
+    seconds: jdouble,
+    now: jdouble,
+) {
+    about(env, &uri, |app, uri| app.song_at(uri, at, seconds, now));
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songEnded(
+    env: JNIEnv,
+    _: JClass,
+    uri: JString,
+    now: jdouble,
+) {
+    about(env, &uri, |app, uri| app.song_ended(uri, now));
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songFailed(
+    env: JNIEnv,
+    _: JClass,
+    uri: JString,
+    now: jdouble,
+) {
+    about(env, &uri, |app, uri| app.song_failed(uri, now));
 }

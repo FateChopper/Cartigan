@@ -511,7 +511,14 @@ fn changing_the_density_keeps_the_selected_game() {
 
 #[test]
 fn a_still_screen_asks_for_no_frames() {
-    let still = Prefs { waves: false, motion: Motion::Still, saver_minutes: 0, ..Prefs::default() };
+    // With music it would wake up once, when the song is over.
+    let still = Prefs {
+        waves: false,
+        motion: Motion::Still,
+        saver_minutes: 0,
+        music_on: false,
+        ..Prefs::default()
+    };
     let mut app = app(still, 40);
     let mut painter = Painter::new(Fonts::new(None));
     press(&mut app, Button::Right, 1.0);
@@ -4975,7 +4982,7 @@ fn a_bounce_never_lands_on_another_page() {
 
 #[test]
 fn the_character_notices_what_happens_and_then_the_screen_is_still_again() {
-    let quiet = Prefs { waves: false, saver_minutes: 0, ..Prefs::default() };
+    let quiet = Prefs { waves: false, saver_minutes: 0, music_on: false, ..Prefs::default() };
     let status = |charging: bool| Status {
         clock: "3:13 PM".into(),
         battery: Some(50),

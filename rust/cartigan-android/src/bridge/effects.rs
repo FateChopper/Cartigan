@@ -7,6 +7,7 @@ use cartigan_ui::app::{Access, Any, System};
 use cartigan_ui::finds::Reading;
 use cartigan_ui::haptics::Beat;
 use cartigan_ui::prefs::Seat;
+use cartigan_ui::songs::Play;
 use cartigan_ui::surf::Web;
 use jni::JNIEnv;
 use jni::objects::JClass;
@@ -164,10 +165,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Uninstall(package) => json!({"do": "uninstall", "package": package}),
             Effect::Notice { key, open } => json!({"do": "notice", "key": key, "open": open}),
             Effect::Music { tune, seek, polite } => {
-                let quiet = tune.is_none();
-                lock(&core.player).set(tune, seek);
-                json!({"do": "music", "on": !quiet, "polite": polite})
+                let score = match &tune {
+                    Some(Play::Score(tune)) => Some(*tune),
+                    _ => None,
+                };
+                lock(&core.player).set(score, seek);
+                match tune {
+                    // Java plays files by itself.
+                    Some(Play::File { uri, at, volume }) => json!({
+                        "do": "music", "uri": uri, "at": at, "volume": volume, "seek": seek, "polite": polite,
+                    }),
+                    tune => json!({"do": "music", "on": tune.is_some(), "polite": polite}),
+                }
             }
+            Effect::PickSongs => json!({"do": "songs", "pick": true}),
+            Effect::LookForSongs => json!({"do": "songs", "pick": false}),
             Effect::SaveAccount => json!({"do": "account"}),
             Effect::SaveSteam => json!({"do": "steam"}),
             Effect::Ask { round, part, url } => {

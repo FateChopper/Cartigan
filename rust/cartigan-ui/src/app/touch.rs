@@ -25,6 +25,14 @@ impl App {
         self.drop_character(now);
     }
 
+    /// Where a finger holds the bar of the song that plays, from 0 to 1.
+    pub(crate) fn seeks(&self) -> Option<f32> {
+        match self.drag.as_ref()?.action {
+            Some(Action::Seek(share)) => Some(share),
+            _ => None,
+        }
+    }
+
     /// Handles a finger. Positions are in pixels of the touched screen.
     pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
         self.revision += 1;
@@ -101,6 +109,9 @@ impl App {
                 {
                     *tween = Tween::still(tween.at(now));
                 }
+                if screen == Screen::Lower {
+                    self.hold_songs(x, y, now);
+                }
                 let action = match action {
                     Some(Action::Key(layout::ERASE)) => {
                         self.hold_erase(now);
@@ -163,6 +174,7 @@ impl App {
                 if let Some(Action::Seek(share)) = &mut drag.action {
                     let bar = layout::seek_bar(self);
                     *share = ((x - bar.x) / bar.w).clamp(0.0, 0.999);
+                    self.animate(now, 0.02);
                     self.drag = Some(drag);
                     return;
                 }
@@ -250,6 +262,9 @@ impl App {
                 return self.drag_rows(&layout::menu(self, menu), rows, dy, now);
             }
             (_, Panel::About) if on_lower => return self.drag_strip(dx, now),
+            (_, Panel::Music | Panel::FolderMusic) if on_lower => {
+                return self.drag_songs(dy, now, velocity, elapsed);
+            }
             (_, Panel::Closed) => {}
             _ if on_lower => return,
             _ => {}
@@ -338,6 +353,7 @@ impl App {
     }
 
     fn fling(&mut self, velocity: f32, now: f64) {
+        self.fling_songs(velocity, now);
         let Some(list) = self.list.filter(|list| !self.walks(*list)) else { return };
         if self.panel != Panel::Closed {
             return;

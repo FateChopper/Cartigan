@@ -87,6 +87,7 @@ final class Pictures {
             String uri = request.getString("uri");
             Bitmap picture = switch (request.getString("kind")) {
                 case "app" -> icon(uri, width);
+                case "song" -> cover(uri, request.getInt("page") == 1, width);
                 case "page" -> page(Uri.parse(uri), request.getInt("page"), width, height);
                 default -> image(Uri.parse(uri), width, height);
             };
@@ -250,6 +251,30 @@ final class Pictures {
                     decoder.setTargetSize(size.getWidth(), size.getHeight());
                     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                 });
+    }
+
+    /** The square middle of a picture, or of the one inside a music file. */
+    private Bitmap cover(String uri, boolean inside, int side) throws IOException {
+        ImageDecoder.Source from;
+        if (inside) {
+            try (android.media.MediaMetadataRetriever file = new android.media.MediaMetadataRetriever()) {
+                file.setDataSource(context, Uri.parse(uri));
+                byte[] picture = file.getEmbeddedPicture();
+                if (picture == null) throw new IOException("No cover");
+                from = ImageDecoder.createSource(java.nio.ByteBuffer.wrap(picture));
+            }
+        } else {
+            from = ImageDecoder.createSource(context.getContentResolver(), Uri.parse(uri));
+        }
+        return ImageDecoder.decodeBitmap(from, (decoder, info, source) -> {
+            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+            double scale = Math.min(1, (double) side / Math.min(w, h));
+            int wide = Math.max(1, (int) Math.round(w * scale)), high = Math.max(1, (int) Math.round(h * scale));
+            int edge = Math.min(side, Math.min(wide, high)), left = (wide - edge) / 2, top = (high - edge) / 2;
+            decoder.setTargetSize(wide, high);
+            decoder.setCrop(new android.graphics.Rect(left, top, left + edge, top + edge));
+            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+        });
     }
 
     private Bitmap icon(String name, int side) throws IOException {

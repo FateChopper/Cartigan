@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use cartigan_core::game::Game;
 use cartigan_ui::art::Image;
+use cartigan_ui::songs::Tape;
 use serde_json::json;
 
 pub const APPS: [(&str, &str); 12] = [
@@ -350,4 +351,66 @@ pub fn badge(name: &str) -> Option<Image> {
         }
     }
     Image::new(SIDE as u32, SIDE as u32, pixels)
+}
+
+/// Albums that nobody ever recorded: who made them, their name and their songs.
+const ALBUMS: [(&str, &str, &[(&str, u16)]); 5] = [
+    (
+        "Halogen Fields",
+        "Night Bus Home",
+        &[
+            ("Last Stop, First Light", 214),
+            ("Vending Machine Glow", 187),
+            ("Window Seat", 241),
+            ("Rain on Route 9", 203),
+            ("Keys in the Door", 266),
+        ],
+    ),
+    (
+        "Mira Kestrel",
+        "Paper Oceans",
+        &[
+            ("Folded Boats", 198),
+            ("Salt Letters", 229),
+            ("The Lighthouse Keeper's Very Long Summer", 312),
+            ("Harbor Lights", 176),
+        ],
+    ),
+    ("Owl & Oar", "Slow Weather", &[("Mild Front", 254), ("Cumulus", 221), ("Dew Point", 190)]),
+    (
+        "Pocket Arcade",
+        "Insert Coin",
+        &[
+            ("Press Start", 131),
+            ("Second Player", 158),
+            ("High Score", 144),
+            ("Game Over, Again", 172),
+        ],
+    ),
+    ("Tin Parade", "Marching Home", &[("Brass Monday", 183), ("Streamers", 207)]),
+];
+
+/// A folder with music for the preview. One file says nothing about itself.
+pub fn songs() -> Vec<Tape> {
+    let mut all: Vec<Tape> = Vec::new();
+    for (artist, album, songs) in ALBUMS {
+        for (at, (title, seconds)) in songs.iter().enumerate() {
+            all.push(Tape {
+                uri: format!("demo:song:{album}/{at}"),
+                title: (*title).into(),
+                artist: artist.into(),
+                album: album.into(),
+                number: at as u32 + 1,
+                seconds: f64::from(*seconds),
+                ..Tape::default()
+            });
+        }
+    }
+    all.push(Tape {
+        uri: "demo:song:voice".into(),
+        file: "07 - voice_memo_from_the_train.m4a".into(),
+        seconds: 74.0,
+        ..Tape::default()
+    });
+    all
 }

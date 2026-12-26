@@ -7,8 +7,7 @@ use crate::geometry::{Mat4, Rect};
 use crate::guide;
 use crate::layout;
 use crate::lively;
-use crate::music::{TRACKS, duration};
-use crate::paint::{Align, Camera, Paint, Painter};
+use crate::paint::{Align, Camera, Object, Paint, Painter};
 use crate::prefs::Arrange;
 use crate::profile;
 use crate::rooms::{self, SWATCHES, Spot};
@@ -16,23 +15,23 @@ use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
 use crate::surf;
-use crate::theme::{Color, HEART, SHADOW, Theme, VEIL};
+use crate::theme::{Color, HEART, Theme, VEIL};
 use crate::tween::{mix, phase, swing};
-use crate::{about, cabinet, diary, finds, looks, mixer, notices, tones, tray, widgets};
+use crate::{about, cabinet, diary, finds, looks, mixer, notices, songs, tones, tray, widgets};
 use crate::{home, hub};
 
 use Align::{Center, Left, Right};
 
 /// The deep green of the passport and of the folder's sleeve.
-const PASS_TOP: Color = Color::hex(0x0f8a78);
-const PASS_LOW: Color = Color::hex(0x1b2f57);
+pub(crate) const PASS_TOP: Color = Color::hex(0x0f8a78);
+pub(crate) const PASS_LOW: Color = Color::hex(0x1b2f57);
 
 /// What the parts of these pages have in common.
 pub(crate) struct Desk<'a> {
     pub t: &'a Theme,
     pub c: f32,
     /// How far the page still has to rise.
-    lift: f32,
+    pub lift: f32,
     pub spot: Spot,
 }
 
@@ -109,7 +108,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     }
     match app.panel {
         Panel::Passport => passport(app, p, &desk, origin, &spots, now),
-        Panel::Music => music(app, p, &desk, origin, &spots, now),
+        Panel::Music => songs::draw(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
         Panel::Looks => looks::draw(app, p, &desk, origin, &spots),
         Panel::Widgets => widgets::draw(app, p, &desk, origin, &spots),
@@ -124,7 +123,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::About => about::draw(app, p, &desk, origin, &spots),
         Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
         Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots),
-        _ => folder_music(app, p, &desk, origin, &spots),
+        _ => songs::draw_folder(app, p, &desk, origin, &spots, now),
     }
 }
 
@@ -319,167 +318,6 @@ const MAKER_ICONS: [&Skin; TABS.len()] = [
     &data::LINE_IMAGE,
 ];
 
-/// A sleeve with its record next to it, as wide as `rect`.
-fn sleeve(p: &mut Painter, track: usize, rect: Rect) {
-    let skin = [&data::SLEEVE_SMALL0, &data::SLEEVE_SMALL1, &data::SLEEVE_SMALL2][track % 3];
-    p.skin(skin, rect.x, rect.y, rect.w / 125.0, Color::WHITE);
-}
-
-fn clock(seconds: f64) -> String {
-    format!("{}:{:02}", seconds as u64 / 60, seconds as u64 % 60)
-}
-
-fn music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots, now: f64) {
-    let (t, c) = (desk.t, desk.c);
-    p.text(16.0 * c, x + 8.4 * c, y + 37.0 * c, Left, t.ink, "Music room");
-    let card = |p: &mut Painter, rect: Rect| {
-        p.soft(rect.offset(0.0, 2.0 * c), 15.7 * c, 6.0 * c, SHADOW.alpha(0.12));
-        p.fill(rect, 15.7 * c, t.panel);
-        p.stroke(rect, 15.7 * c, 0.9 * c, t.edge);
-    };
-    let deck = Rect::new(x + 8.4 * c, y + 63.5 * c, 144.5 * c, 293.3 * c);
-    card(p, deck);
-    card(p, Rect::new(x + 161.2 * c, deck.y, 248.5 * c, deck.h));
-    let tabs = Rect::new(x + 165.3 * c, y + 67.6 * c, 240.2 * c, 38.0 * c);
-    p.fill(tabs, 12.0 * c, t.row.mix(t.edge, 0.22));
-    let (track, on) = (app.track(), app.hears_music());
-    sleeve(p, track, Rect::new(x + 18.1 * c, y + 74.0 * c, 125.0 * c, 93.8 * c));
-    let state = match (on, app.prefs.music_volume) {
-        (true, _) => "Now playing",
-        (_, 0) => "Muted",
-        _ => "Stopped",
-    };
-    let line = |top: f32, high: f32| Rect::new(deck.x, y + top * c, deck.w, high * c);
-    p.quiet_fit(10.0 * c, line(167.4, 13.0), Center, t.muted, state);
-    p.text_fit(13.5 * c, line(181.0, 18.0), Center, t.ink, TRACKS[track]);
-    for (rect, spot) in spots {
-        let side = 18.0;
-        match *spot {
-            Spot::Back => desk.back(p, *rect),
-            Spot::ThemeTrack => {
-                let ink = desk.key(p, *rect, *spot, false);
-                let ink = if app.prefs.track.is_none() { t.accent } else { ink.alpha(0.55) };
-                desk.icon(p, *rect, &data::LINE_STAR, side, ink);
-            }
-            Spot::Volume => {
-                let ink = desk.key(p, *rect, *spot, false);
-                let text = format!("{}%", app.prefs.music_volume);
-                p.text_fit(11.6 * c, rect.inset(2.0 * c), Center, ink, &text);
-            }
-            Spot::Sleep => {
-                let ink = desk.key(p, *rect, *spot, app.music.until.is_some());
-                match app.sleep_left(now) {
-                    Some(left) => {
-                        p.text_fit(11.6 * c, rect.inset(2.0 * c), Center, ink, &format!("{left}m"));
-                    }
-                    None => desk.icon(p, *rect, &data::LINE_SLEEP, side, ink),
-                }
-            }
-            Spot::Previous | Spot::Next | Spot::Shuffle | Spot::Power => {
-                let ink = desk.key(p, *rect, *spot, *spot == Spot::Power);
-                let icon = match spot {
-                    Spot::Previous => &data::LINE_PREVIOUS,
-                    Spot::Next => &data::LINE_FORWARD,
-                    Spot::Shuffle => &data::LINE_SHUFFLE,
-                    _ if on => &data::LINE_STOP,
-                    _ => &data::LINE_GO,
-                };
-                desk.icon(p, *rect, icon, side, ink);
-            }
-            Spot::Shelf(shelf) if rect.y > tabs.y + tabs.h => {
-                let line = Rect::new(tabs.x, rect.y - 40.0 * c, tabs.w, 20.0 * c);
-                let text = if app.music_shelf == 2 {
-                    "Add tracks with + in All."
-                } else {
-                    "Tap a heart in All to keep a favorite."
-                };
-                p.quiet_fit(11.0 * c, line, Center, t.muted, text);
-                let ink = desk.key(p, *rect, Spot::Shelf(shelf), false);
-                p.text_fit(11.6 * c, *rect, Center, ink, "Browse all");
-            }
-            Spot::Shelf(shelf) => {
-                let inside = rect.inset(2.2 * c);
-                let open = shelf == app.music_shelf;
-                if desk.spot == *spot {
-                    p.stroke(inside.inset(-1.6 * c), 11.0 * c, 1.8 * c, t.ink);
-                }
-                if open {
-                    p.fill(inside, 9.5 * c, t.accent);
-                }
-                let ink = if open { t.on_accent } else { t.ink };
-                let icon = [&data::LINE_RECORD, &data::LINE_HEART, &data::LINE_PLAYLIST][shelf];
-                desk.icon(p, inside.offset(-9.0 * c, 0.0), icon, 16.0, ink);
-                let prefs = &app.prefs;
-                let count = [TRACKS.len(), prefs.music_stars.len(), prefs.music_queue.len()][shelf];
-                let number = inside.offset(11.0 * c, 0.0);
-                p.text_fit(10.4 * c, number, Center, ink, &count.to_string());
-            }
-            Spot::Track(song) => {
-                let whole = Rect::new(rect.x, rect.y, 237.2 * c, rect.h);
-                if song == track {
-                    p.fill(whole, 11.0 * c, t.row.mix(t.accent, 0.13));
-                    let mark = Rect::new(whole.x, whole.y + 6.0 * c, 2.6 * c, whole.h - 12.0 * c);
-                    p.fill(mark, 1.3 * c, t.accent);
-                }
-                if desk.spot == *spot {
-                    p.stroke(rect.inset(0.5 * c), 11.0 * c, 1.8 * c, t.ink);
-                }
-                p.text_fit(12.6 * c, rect.inset(6.0 * c), Left, t.ink, TRACKS[song]);
-                if song == track && on {
-                    bars(p, (rect.x + rect.w - 16.0 * c, rect.center().1 + 5.0 * c), t, c, now);
-                }
-            }
-            Spot::Star(song) | Spot::Queue(song) | Spot::Earlier(song) | Spot::Later(song) => {
-                if desk.spot == *spot {
-                    p.stroke(*rect, 10.0 * c, 1.8 * c, t.ink);
-                }
-                let (icon, lit) = match spot {
-                    Spot::Star(_) => (&data::LINE_HEART, app.prefs.music_stars.contains(&song)),
-                    Spot::Earlier(_) => (&data::LINE_UP, false),
-                    Spot::Later(_) => (&data::LINE_DOWN, false),
-                    _ if app.music_shelf == 2 => (&data::LINE_REMOVE, false),
-                    _ if app.prefs.music_queue.contains(&song) => (&data::LINE_CHECK, true),
-                    _ => (&data::LINE_PLUS, false),
-                };
-                if lit && matches!(spot, Spot::Star(_)) {
-                    let half = 7.0 * c;
-                    let (cx, cy) = rect.center();
-                    let heart = Rect::new(cx - half, cy - half, 2.0 * half, 2.0 * half);
-                    p.icon(&data::POCKET_FAVORITE, heart, HEART);
-                } else {
-                    desk.icon(p, *rect, icon, 17.0, if lit { t.accent } else { t.muted });
-                }
-            }
-            _ => {}
-        }
-    }
-    let (bar, long) = (rooms::seek_bar(app).offset(0.0, desk.lift), duration(track));
-    let place = app.music_place(now);
-    let share = (place / long) as f32;
-    let round = bar.h / 2.0;
-    p.fill(bar, round, t.row.mix(t.edge, 0.4));
-    p.fill(Rect::new(bar.x, bar.y, (bar.w * share).max(bar.h), bar.h), round, t.accent);
-    let reach = bar.x + 6.0 * c + (bar.w - 12.0 * c) * share;
-    let knob = Rect::new(reach - 7.0 * c, bar.center().1 - 7.0 * c, 14.0 * c, 14.0 * c);
-    p.fill(knob, 7.0 * c, t.accent);
-    let time = |from: f32| Rect::new(x + from * c, bar.y - 5.0 * c, 28.0 * c, bar.h + 10.0 * c);
-    p.text_fit(10.0 * c, time(9.4), Center, t.ink, &clock(place));
-    p.text_fit(10.0 * c, time(124.0), Center, t.ink, &clock(long));
-}
-
-/// Three bars that dance while a track plays.
-fn bars(p: &mut Painter, (x, bottom): (f32, f32), t: &Theme, c: f32, now: f64) {
-    for (index, speed) in [2.3, 3.1, 2.7].into_iter().enumerate() {
-        let wave = (now * speed * 2.0 + index as f64).sin() as f32;
-        let high = (6.0 + 4.0 * wave) * c;
-        p.fill(
-            Rect::new(x + index as f32 * 3.6 * c, bottom - high, 2.4 * c, high),
-            1.2 * c,
-            t.accent,
-        );
-    }
-}
-
 fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots) {
     let (t, c) = (desk.t, desk.c);
     let covers = app.panel == Panel::Covers;
@@ -575,47 +413,6 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
     }
 }
 
-fn folder_music(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots) {
-    let (t, c) = (desk.t, desk.c);
-    let (w, h) = p.size;
-    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.panel);
-    p.text(15.5 * c, x + 8.4 * c, y + 32.0 * c, Left, t.ink, "Folder music");
-    let card = Rect::new(x + 8.0 * c, y + 52.0 * c, 147.0 * c, 304.0 * c);
-    p.gradient(card, 14.0 * c, PASS_TOP.mix(Color::BLACK, 0.12), PASS_LOW);
-    let track = match desk.spot {
-        Spot::FolderTrack(track) => track,
-        _ => app.main_track(),
-    };
-    let line =
-        |top: f32, high: f32| Rect::new(card.x + 8.0 * c, y + top * c, card.w - 16.0 * c, high * c);
-    p.text_fit(11.6 * c, line(114.0, 18.0), Center, Color::WHITE, &app.filter_label(app.filter));
-    sleeve(p, track, Rect::new(x + 20.0 * c, y + 145.0 * c, 125.0 * c, 93.8 * c));
-    p.text_fit(14.0 * c, line(246.0, 20.0), Center, Color::WHITE, TRACKS[track]);
-    let hint = match (app.hears_music(), desk.spot) {
-        (_, Spot::Back) => "Back without saving",
-        (true, _) => "A saves it for this folder",
-        _ => "Music is off, A saves",
-    };
-    p.text_fit(10.4 * c, line(270.0, 16.0), Center, Color::hex(0xd2faf1), hint);
-    let own = app.folder_key().and_then(|key| app.prefs.folder_tracks.get(&key).copied());
-    for (rect, spot) in spots {
-        let (label, chosen) = match *spot {
-            Spot::Back => {
-                desk.back(p, *rect);
-                continue;
-            }
-            Spot::FolderTrack(track) => (TRACKS[track], own == Some(track)),
-            _ => ("Use main soundtrack", own.is_none()),
-        };
-        desk.line(p, *rect, *spot, label, "");
-        if chosen {
-            let ink = if desk.spot == *spot { t.on_accent } else { t.ink };
-            let mark = Rect::new(rect.x + rect.w - 30.0 * c, rect.y, 22.0 * c, rect.h);
-            desk.icon(p, mark, &data::LINE_CHECK, 14.0, ink);
-        }
-    }
-}
-
 // The record on the upper screen ------------------------------------------------------------------
 
 /// Side of the sleeve in R370's units, and where the whole thing starts.
@@ -624,11 +421,11 @@ const RECORD: (f32, f32, f32) = (177.7, 70.9, 345.6);
 
 /// A sleeve that floats, with its record half out. `out` runs from 0 to 1 while it comes in.
 pub fn record(
-    app: &App,
+    app: &mut App,
     p: &mut Painter,
     u: f32,
     corner: (f32, f32),
-    track: usize,
+    song: usize,
     out: f32,
     now: f64,
 ) {
@@ -637,6 +434,7 @@ pub fn record(
     let camera = Camera { x: middle.0, y: middle.1, distance: SLEEVE * 5.2, scale: u };
     let still = app.prefs.reduced_motion;
     let sway = if still { 0.4 } else { swing(now, 28.0) };
+    let (front, label, tint) = songs::sleeve(app, p, song);
     let mut object = p.object(camera);
     object.opacity = out;
     let at = Mat4::translate(middle.0, middle.1 + 40.0 * (1.0 - out), 0.0)
@@ -645,14 +443,14 @@ pub fn record(
         * Mat4::rotate_y(mix(18.0, -12.0, sway).to_radians())
         * Mat4::translate(-w / 2.0, -SLEEVE / 2.0, 0.0);
     let (board, wax) = (SLEEVE * 0.044, SLEEVE * 0.016);
-    let mut put = |p: &mut Painter, at: Mat4, skin: &Skin, cull: bool, over: Option<f32>| {
+    let put = |p: &mut Painter, object: &mut Object, at: Mat4, skin: &Skin, over: Option<f32>| {
         let [dx, dy, w, h] = skin.at;
         object.over = over;
         let at = at * Mat4::translate(dx, dy, 0.0);
-        p.plane(&mut object, &at, (w, h), cull, Paint::Skin(skin.picture), Color::WHITE)
+        p.plane(object, &at, (w, h), false, Paint::Skin(skin.picture), Color::WHITE)
     };
     let back = Mat4::translate(0.0, 0.0, -board);
-    put(p, at * back, &data::SLEEVE_BACK, false, None);
+    put(p, &mut object, at * back, &data::SLEEVE_BACK, None);
     // It slides out of its sleeve, and turns while the music plays.
     let side = SLEEVE * 0.96;
     let left = mix(20.0, w - side, phase(out, 0.35, 1.0));
@@ -662,24 +460,39 @@ pub fn record(
     } else {
         0.4
     };
-    let depth = put(p, disc, &data::RECORD, false, None);
+    let depth = put(p, &mut object, disc, &data::RECORD, None);
     let around = |size: f32| {
         Mat4::translate(side / 2.0, side / 2.0, 0.0)
             * Mat4::rotate_z(turn)
             * Mat4::translate(-size / 2.0, -size / 2.0, 0.0)
     };
-    put(p, disc * around(side), &data::RECORD_SHINE, false, Some(depth));
-    let label = [&data::RECORD_LABEL0, &data::RECORD_LABEL1, &data::RECORD_LABEL2][track % 3];
-    put(p, disc * around(side * 0.4), label, false, Some(depth));
-    let spine = [&data::SLEEVE_SIDE0, &data::SLEEVE_SIDE1, &data::SLEEVE_SIDE2][track % 3];
+    put(p, &mut object, disc * around(side), &data::RECORD_SHINE, Some(depth));
+    // Its label has the same picture as the sleeve.
+    for (size, paint, round) in [
+        (0.36, label, 0.18),
+        (0.05, Paint::Fill(Color::hex(0x14181d), Color::hex(0x14181d), 0.025 * side), 0.025),
+    ] {
+        let paint = match paint {
+            Paint::Raw { layer, uv, .. } => Paint::Raw { layer, uv, radius: round * side },
+            Paint::Fill(top, low, _) => Paint::Fill(top, low, round * side),
+            other => other,
+        };
+        let size = size * side;
+        object.over = Some(depth);
+        p.plane(&mut object, &(disc * around(size)), (size, size), false, paint, Color::WHITE);
+    }
     let quarter = std::f32::consts::FRAC_PI_2;
-    put(p, at * back * Mat4::rotate_y(-quarter), spine, false, None);
+    let spine = Paint::Fill(tint.mix(Color::BLACK, 0.22), tint.mix(Color::BLACK, 0.42), 0.0);
+    object.over = None;
+    let edge = at * back * Mat4::rotate_y(-quarter);
+    p.plane(&mut object, &edge, (2.0 * board, SLEEVE), false, spine, Color::WHITE);
     for top in [0.0, SLEEVE] {
         let seam = at * Mat4::translate(0.0, top, -board) * Mat4::rotate_x(quarter);
-        put(p, seam, &data::SLEEVE_EDGE, false, None);
+        put(p, &mut object, seam, &data::SLEEVE_EDGE, None);
     }
-    let front = [&data::SLEEVE0, &data::SLEEVE1, &data::SLEEVE2][track % 3];
-    put(p, at * Mat4::translate(0.0, 0.0, board), front, true, None);
+    let cover = at * Mat4::translate(0.0, 0.0, board);
+    object.over = None;
+    p.plane(&mut object, &cover, (SLEEVE, SLEEVE), true, front, Color::WHITE);
     p.finish(object);
 }
 

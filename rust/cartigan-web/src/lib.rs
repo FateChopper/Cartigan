@@ -16,6 +16,7 @@ use cartigan_ui::notices::Notice;
 use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
+use cartigan_ui::songs::Play;
 use cartigan_ui::steam;
 use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
@@ -84,6 +85,7 @@ impl Preview {
         let own = Prefs::parse(prefs).unwrap_or_default();
         let mut app = App::new(own, fonts);
         app.art_root = "art/".into();
+        app.set_songs(None, Vec::new(), 0.0);
         let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
         Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })
     }
@@ -105,6 +107,11 @@ impl Preview {
         );
         self.app.set_games(library::games(count), now);
         self.app.library = LibraryState::Ready;
+    }
+
+    /// A made-up folder with music.
+    pub fn songs(&mut self, now: f64) {
+        self.app.set_songs(Some("Music".into()), library::songs(), now);
     }
 
     /// Signs a made-up player in to RetroAchievements.
@@ -318,8 +325,16 @@ impl Preview {
                 let index = sound.index(self.app.prefs.clicks);
                 self.sounds.extend([index as f32, loudness]);
             } else {
-                if let Effect::Music { tune, seek, .. } = effect {
-                    self.player.set(tune, seek);
+                if let Effect::Music { tune, seek, .. } = &effect {
+                    // There are no real files here, so those play in silence.
+                    let tune = match tune {
+                        Some(Play::Score(tune)) => Some(*tune),
+                        _ => None,
+                    };
+                    self.player.set(tune, *seek);
+                }
+                if matches!(effect, Effect::PickSongs) {
+                    self.songs(now);
                 }
                 if matches!(effect, Effect::PickRomFolder) {
                     self.load(140, now);

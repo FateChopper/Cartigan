@@ -66,7 +66,7 @@ import org.json.JSONObject;
  */
 public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener, InputManager.InputDeviceListener {
     private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6, OPEN_FIT = 7,
-            PAPER_ABOVE = 8, PAPER_BELOW = 9, SAVE_LOOK = 10, OPEN_LOOK = 11;
+            PAPER_ABOVE = 8, PAPER_BELOW = 9, SAVE_LOOK = 10, OPEN_LOOK = 11, PICK_SONGS = 12;
     private static final int MAX_BACKUP = 8 << 20;
     /** Two large pictures as text. */
     private static final int MAX_LOOK = 48 << 20;
@@ -84,6 +84,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Sounds sounds;
     private Haptics haptics;
     private Music music;
+    private Songs songs;
     private Pad pad;
     private Levels levels;
     private Tones tones;
@@ -163,7 +164,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         music = new Music(this, () -> {
             Native.musicLost(Native.now());
             settled();
-        });
+        }, this::settled);
+        songs = new Songs(this, folders, this::settled);
         surf = new Surf(this, this::settled);
         update = new Update(this, this::settled);
         pad = new Pad(this::settled, surf);
@@ -256,6 +258,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         sounds.close();
         haptics.close();
         music.close();
+        songs.close();
         web.shutdownNow();
         // Rust waits for the answers that are on their way.
         fetches.shutdown();
@@ -533,11 +536,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             Native.cards(folders.cards(this), Native.now());
             settled();
         });
+        if (!closed && songs != null) songs.check();
     };
     private final BroadcastReceiver cards = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             // Several of these come at once, and Android's own file page needs a moment for a new card.
             main.removeCallbacks(checkCards);
+            songs.moved();
             main.postDelayed(checkCards, Intent.ACTION_MEDIA_MOUNTED.equals(intent.getAction()) ? 1_500 : 300);
         }
     };
@@ -690,7 +695,15 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                     settled();
                 }
             }
-            case "music" -> music.play(effect.getBoolean("on"), effect.getBoolean("polite"));
+            case "music" -> {
+                boolean polite = effect.getBoolean("polite");
+                if (effect.has("uri")) music.play(effect.getString("uri"), effect.getDouble("at"), (float) effect.getDouble("volume"), effect.getBoolean("seek"), polite);
+                else music.play(effect.getBoolean("on"), polite);
+            }
+            case "songs" -> {
+                if (effect.getBoolean("pick")) pick(songs.chosen(), PICK_SONGS);
+                else songs.look(false);
+            }
             case "account" -> work.execute(() -> {
                 if (Native.saveAccount()) return;
                 Native.say("The account couldn't be saved. Free up some storage.", Native.now());
@@ -1054,13 +1067,17 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     }
 
     private void pick(String kind) {
+        pick(folders.chosen(kind), kind.equals(Folders.ROMS) ? PICK_ROMS : kind.equals(Folders.MORE) ? PICK_MORE : PICK_ES_DE);
+    }
+
+    /** Android's page for choosing a folder, open at the one that is chosen now. */
+    private void pick(Uri current, int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        Uri current = folders.chosen(kind);
         if (current != null) {
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                     DocumentsContract.buildDocumentUriUsingTree(current, DocumentsContract.getTreeDocumentId(current)));
         }
-        open(intent, kind.equals(Folders.ROMS) ? PICK_ROMS : kind.equals(Folders.MORE) ? PICK_MORE : PICK_ES_DE);
+        open(intent, request);
     }
 
     private void showFolders() {
@@ -1216,6 +1233,15 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 if (request == SAVE_BACKUP) saveBackup(picked);
                 else openBackup(picked);
             });
+            return;
+        }
+        if (request == PICK_SONGS) {
+            try {
+                songs.choose(picked);
+            } catch (SecurityException refused) {
+                Native.say("Android didn't allow access to that folder. Pick another one.", Native.now());
+                settled();
+            }
             return;
         }
         try {

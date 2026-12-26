@@ -2,13 +2,12 @@
 
 use cartigan_core::systems;
 
-use super::{Access, Any, App, Button, Effect, Menu, Naming, Panel, Row, THEMES, Tab};
+use super::{Access, Any, App, Button, Effect, Menu, Naming, Row, THEMES, Tab};
 use crate::audio::Sound;
 use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
 use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
-use crate::rooms::Spot;
 use crate::theme::FOLDERS;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -184,9 +183,7 @@ impl App {
             }
             Row::FolderStudio => return self.open_studio(now),
             Row::FolderMusic => {
-                let own = self.folder_key().and_then(|key| self.prefs.folder_tracks.get(&key));
-                let spot = own.map_or(Spot::MainTrack, |track| Spot::FolderTrack(*track));
-                return self.open_room(Panel::FolderMusic, spot, now);
+                return self.open_folder_music(now);
             }
             Row::FolderSort => {
                 let Some(key) = self.folder_key() else { return };
@@ -216,7 +213,7 @@ impl App {
                 self.rearrange(now);
             }
             Row::Guide => return self.open_guide(now),
-            Row::MusicRoom => return self.open_room(Panel::Music, Spot::Power, now),
+            Row::MusicRoom => return self.open_music(now),
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.use_fit(row, now),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.use_dsp(row, now),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.use_widget(row, now),

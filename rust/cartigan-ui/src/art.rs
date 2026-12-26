@@ -146,6 +146,10 @@ fn inks(pixels: &[u8], tint: Color) -> [Color; 3] {
 pub enum Source {
     /// A document found in the library.
     Uri(String),
+    /// The cover of a song: a picture, or `inside` a music file.
+    Song { uri: String, inside: bool },
+    /// A cover that Cartigan paints, for one of its own tracks or picked by the name.
+    Sleeve { track: Option<usize>, name: String },
     /// The icon of an installed app.
     App(String),
     /// A page of a PDF manual, counted from 0.
@@ -297,7 +301,7 @@ impl ArtStore {
     }
 }
 
-fn hash(text: &str) -> u32 {
+pub(crate) fn hash(text: &str) -> u32 {
     text.bytes().fold(0x811c_9dc5, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
 }
 
@@ -469,6 +473,7 @@ pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> O
             label(fonts, title, system, *on_disc, width, height)
         }
         Source::Back { title, text } => back(fonts, title, text, width, height),
+        Source::Sleeve { track, name } => crate::sleeves::paint(*track, name, width),
         _ => None,
     }
 }
