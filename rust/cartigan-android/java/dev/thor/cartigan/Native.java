@@ -103,6 +103,10 @@ final class Native {
     /** The player pressed on a field of it. */
     static native void webField(String kind, String value, double now);
     static native void webEnded(String reason, double now);
+    /** It can't be on both screens. */
+    static native void webFlat(double now);
+    /** A finger is on its close-up, or pressed there. */
+    static native void webTouch(boolean pressed, double now);
     /** The names of the widgets on the page. */
     static native void widgets(String[] names, double now);
     /** Key, name, app and package of each widget that can be added. */

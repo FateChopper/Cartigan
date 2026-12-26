@@ -371,6 +371,31 @@ extern "system" fn Java_dev_thor_cartigan_Native_webField(
     })
 }
 
+/// It can't be on both screens.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_webFlat(_: JNIEnv, _: JClass, now: jdouble) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).web_flat(now);
+        }
+    })
+}
+
+/// A finger is on its close-up, or pressed there.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_webTouch(
+    _: JNIEnv,
+    _: JClass,
+    pressed: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).web_touch(pressed != 0, now);
+        }
+    })
+}
+
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_webEnded(
     mut env: JNIEnv,

@@ -668,7 +668,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 if (effect.optBoolean("get")) update.get();
                 else update.look();
             }
-            case "web" -> surf.run(half(0), effect);
+            case "web" -> surf.run(half(0), half(1), effect);
             case "film" -> trailer.show(half(0), effect);
             case "presence" -> Discord.show(this, effect, worked -> {
                 Native.presenceTold(worked);

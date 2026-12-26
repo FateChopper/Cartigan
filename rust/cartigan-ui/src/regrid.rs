@@ -8,17 +8,22 @@ use std::ops::Range;
 
 use crate::app::{App, Tab, View};
 use crate::geometry::Rect;
+use crate::kinds::Kind;
 use crate::layout::{self, Page};
+use crate::prefs::Arrange;
 use crate::tween::{phase, settle};
 
 /// Seconds until everything has its new place.
 const TIME: f64 = 0.46;
 /// Between two looks at something that moves, to tell its speed.
 const MOMENT: f64 = 1.0 / 480.0;
+/// Changes in a row that still show in how something moves. What was before them has faded.
+const MEMORY: usize = 4;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Regrid {
     since: f64,
+    on: Sort,
     /// Where everything stood.
     page: Page,
     scroll: f32,
@@ -28,6 +33,15 @@ pub(crate) struct Regrid {
     unit: f32,
     /// The change before, if this one cut it short.
     before: Option<Box<Self>>,
+}
+
+/// Which games or folders these are, and how they are arranged. Others start in their own places.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sort {
+    view: View,
+    filter: usize,
+    kind: Option<Kind>,
+    arrange: Arrange,
 }
 
 /// Something on the page, or one of the two ends of a line that it is between.
@@ -62,6 +76,14 @@ impl Regrid {
     fn time(&self, now: f64) -> Option<f32> {
         let t = ((now - self.since) / TIME) as f32;
         (t < 1.0).then_some(t.max(0.0))
+    }
+
+    /// Keeps only the last `count` changes. Every one of them doubles the work.
+    fn forget(&mut self, count: usize) {
+        match &mut self.before {
+            Some(before) if count > 1 => before.forget(count - 1),
+            before => *before = None,
+        }
     }
 
     fn at(&self, index: usize, line: Option<usize>, goal: Rect, now: f64) -> Rect {
@@ -124,6 +146,18 @@ impl Regrid {
 }
 
 impl App {
+    fn sort(&self) -> Sort {
+        let view = self.lower_page();
+        // On the first page the folder is only what is chosen.
+        let filter = if view == View::Tab(Tab::Home) && !self.railed() { 0 } else { self.filter };
+        Sort { view, filter, kind: self.app_kind, arrange: self.arrange() }
+    }
+
+    /// The change that is under way, if it is still about what shows.
+    fn flows(&self, now: f64) -> Option<&Regrid> {
+        self.regrid.as_ref().filter(|regrid| regrid.time(now).is_some() && regrid.on == self.sort())
+    }
+
     fn sized(&self, now: f64) -> Shown {
         match self.view {
             View::Tab(Tab::Home) if !self.railed() => {
@@ -145,21 +179,27 @@ impl App {
     /// Remembers where everything is, right before the size of the grid changes.
     pub(crate) fn leave_grid(&self, now: f64) -> Regrid {
         let Shown { page, scroll, chosen, .. } = self.sized(now);
-        let before = self.regrid.clone().filter(|regrid| regrid.time(now).is_some()).map(Box::new);
+        let before = self.flows(now).map(|regrid| {
+            let mut regrid = Box::new(regrid.clone());
+            regrid.forget(MEMORY - 1);
+            regrid
+        });
         // What goes straight to its place goes on like that.
         let chosen = before.as_ref().map_or(chosen, |before| before.chosen);
         let unit = self.unit_at(layout::app_unit(self, &page), now);
-        Regrid { since: now, page, scroll, chosen, unit, before }
+        Regrid { since: now, on: self.sort(), page, scroll, chosen, unit, before }
     }
 
     /// Lets everything go from there to where it belongs now.
     pub(crate) fn enter_grid(&mut self, from: Regrid, now: f64) {
-        self.regrid = (!self.prefs.reduced_motion).then_some(from);
+        // From here on it is about the new size, which can come with another arrangement.
+        let on = self.sort();
+        self.regrid = (!self.prefs.reduced_motion).then_some(Regrid { on, ..from });
         self.animate(now, TIME);
     }
 
     pub(crate) fn regridding(&self, now: f64) -> Option<f32> {
-        self.regrid.as_ref()?.time(now)
+        self.flows(now)?.time(now)
     }
 
     /// Everything that can be seen, and also what is about to leave. What is chosen comes last.
@@ -170,8 +210,8 @@ impl App {
         scroll: f32,
         now: f64,
     ) -> Vec<Stand> {
-        let mut all = match &self.regrid {
-            Some(regrid) if regrid.time(now).is_some() => regrid.stands(page, count, scroll, now),
+        let mut all = match self.flows(now) {
+            Some(regrid) => regrid.stands(page, count, scroll, now),
             _ => page
                 .range(count, scroll)
                 .map(|index| {
@@ -187,7 +227,7 @@ impl App {
     /// Where the frame around something is.
     pub(crate) fn placed(&self, index: usize, page: &Page, scroll: f32, now: f64) -> Rect {
         let goal = page.rect(index, scroll);
-        self.regrid.as_ref().map_or(goal, |regrid| {
+        self.flows(now).map_or(goal, |regrid| {
             let line = (index != regrid.chosen).then_some(index / page.columns);
             regrid.at(index, line, goal, now)
         })
@@ -195,7 +235,7 @@ impl App {
 
     /// The size of an app's picture on the way to `goal`.
     pub(crate) fn unit_at(&self, goal: f32, now: f64) -> f32 {
-        match (&self.regrid, self.regridding(now)) {
+        match (self.flows(now), self.regridding(now)) {
             (Some(regrid), Some(t)) => settle(regrid.unit, 0.0, goal, t),
             _ => goal,
         }
@@ -214,7 +254,13 @@ mod tests {
 
     fn leave(columns: usize, chosen: usize, since: f64, before: Option<Regrid>) -> Regrid {
         let before = before.map(Box::new);
-        Regrid { since, page: page(columns), scroll: 0.0, chosen, unit: 1.0, before }
+        let on = Sort {
+            view: View::Tab(Tab::Collection),
+            filter: 0,
+            kind: None,
+            arrange: Arrange::Grid,
+        };
+        Regrid { since, on, page: page(columns), scroll: 0.0, chosen, unit: 1.0, before }
     }
 
     fn far(a: Rect, b: Rect) -> f32 {
@@ -240,6 +286,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn pressing_fast_stays_light() {
+        let mut all = leave(2, 0, 0.0, None);
+        for press in 1..200 {
+            all.forget(MEMORY - 1);
+            all = leave(2 + press % 4, 0, f64::from(press as u32) * 0.05, Some(all));
+        }
+        let depth = std::iter::successors(Some(&all), |one| one.before.as_deref()).count();
+        assert_eq!(depth, MEMORY);
     }
 
     #[test]

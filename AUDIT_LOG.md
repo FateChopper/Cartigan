@@ -471,3 +471,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Speed: with 2,000 games every page takes less than 0.2 ms of processor time per frame on the build machine, so 120 Hz isn't limited there. Taking in a library got about 30 percent faster (10,000 games: 44 to 31 ms). These are not device numbers.
 - A Sentinel review had seven findings, all changed. The worst: trying a second look after going back lost the look from the start.
 - Checked: all tests, 108 browser scenes and the live page, clippy for all targets, cargo deny, gitleaks. Not tried on Android or a Thor.
+
+## 2026-12-26, build 0.26.0: transitions, and websites on both screens like on a DS
+
+- Costis asked for refined transitions to menus and grid sizes at 120 Hz. `regrid.rs`: with another grid size everything glides and grows from its old place to its new one, and lines flow like text, so nothing crosses. `passage.rs`: a menu that is closed halfway turns around with its speed, and quick paging keeps it. The pictures for the first transition are ready before it starts.
+- Costis asked for a better web with the DS feature. This reading of it isn't confirmed yet: the whole page above and a close-up below (`Twin.java`). The page is on a hidden screen twice as fine as the upper one, and both screens show its pictures. A device that can't do it gets the pad after 4 seconds, by itself.
+- A Sentinel review had nine findings, and a second look at the changes five more. All changed. The worst: lists and questions of a website would have opened on the hidden screen, a page that closed in the background stayed in memory, and quick presses of R3 doubled the work each time.
+- Checked: all tests, 112 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. The scripts for lists and fields were run in Chromium, taken from `Surf.java` as they are. Not tried: Android at all, so the close-up has never run, and frame rates on a Thor.
