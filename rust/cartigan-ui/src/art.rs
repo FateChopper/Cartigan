@@ -475,7 +475,8 @@ pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> O
     match source {
         Source::Label { title, system, on_disc } => {
             // A cover can be wide, but what is printed for a cartridge is upright.
-            let width = if *on_disc { width } else { width.min(height * 4 / 5) };
+            let upright = !on_disc && width >= height;
+            let width = if upright { height * 11 / 16 } else { width };
             label(fonts, title, system, *on_disc, width, height)
         }
         Source::Back { title, text } => back(fonts, title, text, width, height),
