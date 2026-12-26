@@ -3,6 +3,7 @@
 //! Nothing here opens a path or URI taken from an imported file. Callers pass in the documents
 //! they already enumerated, and every imported file is size limited before it is parsed.
 
+pub mod book;
 pub mod companion;
 pub mod covers;
 pub mod fingerprint;

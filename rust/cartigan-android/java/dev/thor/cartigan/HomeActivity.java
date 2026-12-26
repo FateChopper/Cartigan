@@ -71,7 +71,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** On its own too, because a server can take its time. */
     private final ExecutorService web = Executors.newSingleThreadExecutor();
     /** Covers and badges. What Rust asks beyond these waits. */
-    private final ExecutorService fetches = Executors.newFixedThreadPool(6);
+    private final ExecutorService fetches = Executors.newFixedThreadPool(16);
     private Folders folders;
     private Launcher launcher;
     private Pictures pictures;
@@ -556,6 +556,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         String file = effect.optString("file"), body = "";
         int status;
         try {
+            if (url.equals(Web.BOOK)) {
+                boolean metered = getSystemService(android.net.ConnectivityManager.class).isActiveNetworkMetered();
+                int id = effect.optInt("id");
+                status = metered ? 412 : Web.book((piece, size) -> Native.leaf(id, piece, size));
+                Native.fetched(id, effect.optInt("reading"), status, "", Native.now());
+                settled();
+                return;
+            }
             Web.Answer answer = file.isEmpty() ? Web.get(url, key) : Web.picture(url, key);
             status = answer.status();
             java.io.File art = new java.io.File(getFilesDir(), "art");

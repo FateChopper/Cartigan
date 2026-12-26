@@ -194,6 +194,7 @@ impl App {
         // The game needs the memory more than the pictures of the upper screen do.
         self.art.drop_large();
         self.view = View::Playing;
+        self.scraper.book.hold();
         self.play_selected = 0;
         self.last_input = now;
         self.hold = None;

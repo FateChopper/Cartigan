@@ -1,6 +1,6 @@
 //! Drives the whole interface the way a player does, without a screen.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Access, Any, LibraryState, Menu, Panel, Status, System, Tab, View};
@@ -8,7 +8,7 @@ use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::discord::Reach;
-use cartigan_ui::finds::{Answer, Find};
+use cartigan_ui::finds::{Answer, Find, Reading};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
@@ -1817,7 +1817,7 @@ fn answer_all(app: &mut App, reply: impl Fn(&str) -> (u16, String)) -> Vec<Strin
             }
             _ => None,
         }));
-        assert!(open.len() <= 6, "too many at once");
+        assert!(open.len() <= 16, "too many at once");
         let Some((id, url, reading)) = open.pop_front() else { break };
         let (status, body) = reply(&url);
         asked.push(url);
@@ -2022,6 +2022,258 @@ fn a_busy_picture_server_gets_a_rest_too() {
     app.tick(100.0);
     answer_all(&mut app, library_server);
     assert_eq!(app.finds["Harbor Lights"].more.shots.len(), 2);
+}
+
+/// Answers everything, with a book from LaunchBox about Harbor Lights.
+fn answer_with_book(
+    app: &mut App,
+    status: u16,
+    reply: impl Fn(&str) -> (u16, String),
+) -> Vec<String> {
+    let text = include_bytes!("../../cartigan-core/tests/data/book.xml");
+    let mut asked = Vec::new();
+    for step in 0..400 {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, .. } = effect else { continue };
+            let answer = if reading == Reading::Book {
+                let mut book = app.book.take().expect("a book to read into");
+                if status == 200 && book.read(text) {
+                    Answer::Book(book.close())
+                } else {
+                    Answer::Failed(status)
+                }
+            } else {
+                let (status, body) = reply(&url);
+                reading.read(status, &body)
+            };
+            asked.push(url);
+            app.fetched(id, answer, 2.0 + 0.1 * f64::from(step));
+        }
+    }
+    asked
+}
+
+#[test]
+fn the_book_of_launchbox_has_everything() {
+    let pictures = |url: &str| {
+        if url.starts_with("https://images.launchbox-app.com/") { (200, String::new()) } else { NO }
+    };
+    let books = |asked: &[String]| asked.iter().filter(|url| url.ends_with(".zip")).count();
+    let mut app = shelf_of("GBA", &["Harbor Lights (USA)"]);
+    let asked = answer_with_book(&mut app, 200, pictures);
+    let find = app.finds["Harbor Lights (USA)"].clone();
+    assert!(find.cover.is_some() && find.more.logo.is_some(), "{asked:?}");
+    assert!(asked.iter().any(|url| url.ends_with("/us.jpg")));
+    assert_eq!(find.more.shots.len(), 2);
+    assert_eq!(find.more.from.as_deref(), Some("LaunchBox"));
+    assert_eq!((find.genre.as_deref(), find.year.as_deref()), (Some("Puzzle"), Some("2001")));
+    assert!(!asked.iter().any(|url| url.contains("wikidata")), "nothing is left to ask: {asked:?}");
+    // It is large, so it is only read again for games that it wasn't asked about.
+    press(&mut app, Button::A, 100.0);
+    assert_eq!((books(&asked), books(&answer_with_book(&mut app, 200, pictures))), (1, 0));
+
+    // The smaller pictures of the others come first.
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let asked = answer_with_book(&mut app, 200, library_server);
+    assert!(!asked.iter().any(|url| url.contains("images.launchbox")), "{asked:?}");
+
+    // Without it the search goes on, and the next one tries again.
+    for status in [0, 412, 500] {
+        let mut app = shelf_of("GBA", &["Harbor Lights"]);
+        let asked = answer_with_book(&mut app, status, library_server);
+        assert!(app.finds["Harbor Lights"].cover.is_some(), "{asked:?}");
+        assert!(asked.iter().any(|url| url.contains("wikidata")));
+        press(&mut app, Button::A, 100.0);
+        assert_eq!(books(&answer_with_book(&mut app, status, library_server)), 1);
+    }
+}
+
+#[test]
+fn the_book_waits_while_a_game_runs() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let asks = |app: &mut App| {
+        app.take_effects().into_iter().find_map(|effect| match effect {
+            Effect::Fetch { id, reading: Reading::Book, .. } => Some(id),
+            _ => None,
+        })
+    };
+    let id = asks(&mut app).expect("the book comes first");
+    let mut book = app.book.take().unwrap();
+    assert!(book.read(b"<LaunchBox>"));
+    app.behind();
+    assert!(!book.read(b"<LaunchBox>"), "nothing is read behind another app");
+    app.fetched(id, Answer::Failed(499), 3.0);
+    assert_eq!(asks(&mut app), None);
+    app.returned(4.0);
+    app.tick(4.0);
+    assert!(asks(&mut app).is_some_and(|new| new != id), "it begins again");
+}
+
+#[test]
+fn arcade_games_get_their_story_and_video() {
+    let cabinet = r#"{"release": 6, "result": [{"game_name": "hpatrol", "manufacturer": "Tidewater",
+        "genre": "Shooter / Flying", "players": 2, "year": "1984",
+        "history": "Arcade game:\r\n\r\nHarbor Patrol (c) 1984 Tidewater.\r\n\r\nKeep the harbor safe from smugglers through sixteen long nights.\r\n\r\n- TECHNICAL -\r\nBoard",
+        "url_image_ingame": "https://adb.arcadeitalia.net/media/mame/machines/hpatrol/ingame",
+        "url_image_title": "https://elsewhere.example/title",
+        "url_image_flyer": "https://adb.arcadeitalia.net/media/mame/machines/hpatrol/flyer",
+        "url_video_shortplay": "https://adb.arcadeitalia.net/media/mame/machines/hpatrol/video"}]}"#;
+    let mut app = shelf_of("Arcade", &["hpatrol"]);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.ends_with("&game_name=hpatrol") => (200, cabinet.into()),
+        _ if url.contains("/machines/hpatrol/") => (200, String::new()),
+        _ => NO,
+    });
+    let find = &app.finds["hpatrol"];
+    assert!(find.cover.is_some() && find.more.clip.is_some(), "{asked:?}");
+    let about = "Keep the harbor safe from smugglers through sixteen long nights.";
+    assert_eq!(find.more.about.as_deref(), Some(about));
+    assert_eq!((find.more.shots.len(), find.genre.as_deref()), (1, Some("Shooter")));
+    assert!(!asked.iter().any(|url| url.contains("elsewhere")));
+}
+
+#[test]
+fn a_book_that_cant_be_read_is_put_away() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    // The platform stopped, but nobody told it to.
+    let asked = answer_with_book(&mut app, 499, library_server);
+    assert_eq!(asked.iter().filter(|url| url.ends_with(".zip")).count(), 1);
+    assert!(app.finds["Harbor Lights"].cover.is_some());
+}
+
+#[test]
+fn a_server_for_extras_that_is_away_ends_nothing() {
+    let files: Vec<String> = (0..60).map(|n| format!("patrol{n}")).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let mut app = shelf_of("Arcade", &files);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.contains("arcadeitalia") => (0, String::new()),
+        _ => NO,
+    });
+    assert_eq!(asked.iter().filter(|url| url.contains("arcadeitalia")).count(), 3);
+
+    // The pictures of LaunchBox come last, when nobody else answers any more.
+    let mut app = shelf_of("GBA", &["Harbor Lights (USA)"]);
+    let text = |url: &str| {
+        if url.contains("images.launchbox") { (0, String::new()) } else { library_server(url) }
+    };
+    let books = |asked: &[String]| asked.iter().filter(|url| url.ends_with(".zip")).count();
+    answer_with_book(&mut app, 200, text);
+    // Another search may fetch what got lost.
+    press(&mut app, Button::A, 100.0);
+    assert!(books(&answer_with_book(&mut app, 200, text)) <= 1);
+}
+
+#[test]
+fn several_lists_with_an_old_pass_get_a_new_one_together() {
+    let igdb = r#"[{"name": "Harbor Lights", "cover": {"image_id": "co7"}}]"#;
+    let passes = std::cell::Cell::new(0);
+    let old = std::cell::Cell::new(3);
+    let mut app = with_accounts("GBA", &["Harbor Lights"]);
+    let games = ["GBA", "SNES", "NES"].map(|system| Game {
+        id: system.into(),
+        title: "Harbor Lights".into(),
+        system: system.into(),
+        path: format!("{system}/Harbor Lights.zip"),
+        ..Game::default()
+    });
+    press(&mut app, Button::A, 1.6);
+    app.set_games(games.into(), 1.7);
+    app.take_effects();
+    press(&mut app, Button::A, 1.8);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.contains("twitch") => {
+            passes.set(passes.get() + 1);
+            (200, format!(r#"{{"access_token": "pass{}"}}"#, passes.get().min(2)))
+        }
+        _ if url.contains("api.igdb.com") && old.get() > 0 => {
+            old.set(old.get() - 1);
+            (401, String::new())
+        }
+        _ if url.contains("api.igdb.com") => (200, igdb.into()),
+        _ if url.contains("images.igdb.com") => (200, String::new()),
+        _ => NO,
+    });
+    assert_eq!(passes.get(), 2, "{asked:?}");
+    assert_eq!(app.finds.values().filter(|find| find.cover.is_some()).count(), 3, "{asked:?}");
+}
+
+/// How long a search takes with servers that need their usual time, and the most questions that
+/// each server had to answer at once.
+fn time_search(app: &mut App) -> (f64, BTreeMap<String, usize>) {
+    let (mut now, mut busy) = (1.5, BTreeMap::new());
+    let (mut coming, mut most) = (Vec::<(f64, u32, String, Reading)>::new(), BTreeMap::new());
+    loop {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, .. } = effect else { continue };
+            let host = url.split('/').nth(2).unwrap().to_owned();
+            let takes = match host.as_str() {
+                "query.wikidata.org" => 12.0,
+                "raw.githubusercontent.com" => 0.25,
+                "en.wikipedia.org" => 0.2,
+                _ => 0.6,
+            };
+            let there = busy.entry(host.clone()).or_insert(0);
+            *there += 1;
+            let top = most.entry(host).or_insert(0);
+            *top = (*there).max(*top);
+            coming.push((now + takes, id, url, reading));
+        }
+        let Some(next) = (0..coming.len()).min_by(|a, b| coming[*a].0.total_cmp(&coming[*b].0))
+        else {
+            return (now - 1.5, most);
+        };
+        let (at, id, url, reading) = coming.swap_remove(next);
+        now = at;
+        *busy.get_mut(url.split('/').nth(2).unwrap()).unwrap() -= 1;
+        let (status, body) = if url.contains("query.wikidata.org") {
+            let rows: Vec<String> = (0..60)
+                .map(|n| {
+                    format!(
+                        r#"{{"name": {{"value": "Harbor {n}"}}, "article": {{"value": "https://en.wikipedia.org/wiki/Harbor_{n}"}}}}"#
+                    )
+                })
+                .collect();
+            (200, format!(r#"{{"results": {{"bindings": [{}]}}}}"#, rows.join(",")))
+        } else if url.contains("/no-intro") {
+            let rows: Vec<String> =
+                (0..60).map(|n| format!("game (\nname \"Harbor {n} (USA)\"\n)\n")).collect();
+            (200, rows.concat())
+        } else if url.contains("wikipedia.org/api") {
+            (200, r#"{"type": "standard", "extract": "A puzzle game about a harbor and its lights at night."}"#.into())
+        } else if url.contains("/Named_") && url.ends_with(".png") {
+            (200, String::new())
+        } else {
+            NO
+        };
+        app.fetched(id, reading.read(status, &body), now);
+    }
+}
+
+#[test]
+fn a_search_asks_several_servers_at_the_same_time() {
+    let mut app = two_games();
+    let games = ["GBA", "SNES", "NES", "N64", "Genesis"].iter().flat_map(|system| {
+        (0..60).map(move |n| Game {
+            id: format!("{system}/{n}"),
+            title: format!("Harbor {n}"),
+            system: (*system).into(),
+            path: format!("{system}/Harbor {n}.zip"),
+            ..Game::default()
+        })
+    });
+    app.set_games(games.collect(), 0.5);
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let (took, most) = time_search(&mut app);
+    let full = |find: &&Find| find.cover.is_some() && find.more.shots.len() > 1;
+    let full = |find: &&Find| full(find) && find.more.about.is_some() && find.more.looked > 0;
+    assert_eq!(app.finds.values().filter(full).count(), 300);
+    // Six questions at once, whoever they were for, took 90 seconds.
+    assert!(took < 70.0, "{took}");
+    let width = |host: &str| most[host];
+    assert_eq!(width("raw.githubusercontent.com"), 8);
+    assert_eq!((width("query.wikidata.org"), width("en.wikipedia.org")), (2, 3), "{most:?}");
 }
 
 /// Steam's store with one game that has everything.
@@ -2657,6 +2909,9 @@ fn free_sources_cover_switch_and_facts() {
     press(&mut app, Button::A, 1.5);
     let asked = answer_all(&mut app, reply);
     assert!(!asked.iter().any(|url| url.contains("steamgriddb")));
+    assert!(app.finds["Switch/Night Ferry"].cover.is_some(), "it needn't wait for Wikidata");
+    app.tick(100.0);
+    answer_all(&mut app, reply);
     let find = &app.finds["Switch/Night Ferry"];
     assert!(find.cover.is_some());
     assert_eq!(find.genre.as_deref(), Some("Puzzle"));
@@ -2793,7 +3048,7 @@ fn a_search_gives_up_and_waits() {
     app.grid_key = Some(Secret("mine".into()));
     open_search(&mut app);
     press(&mut app, Button::A, 1.5);
-    assert!(answer_all(&mut app, |_| (0, String::new())).len() <= 8);
+    assert!(answer_all(&mut app, |_| (0, String::new())).len() <= 18);
     // A second press stops it, and a late answer changes nothing.
     press(&mut app, Button::A, 100.0);
     let late: Vec<_> = app.take_effects();

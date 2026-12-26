@@ -83,6 +83,8 @@ final class Native {
     static native void widgetOffers(String[] rows, double now);
     static native void fit(String file, String text, double now);
     static native void answered(int round, int part, int status, String body, double now);
+    /** The next piece of a long answer. Returns whether more is wanted. */
+    static native boolean leaf(int id, byte[] piece, int size);
     /** An answer for the search for covers and facts. `reading` says how to understand it. */
     static native void fetched(int id, int reading, int status, String body, double now);
     static native boolean saveFinds();

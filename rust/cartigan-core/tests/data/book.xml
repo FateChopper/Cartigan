@@ -1,0 +1,92 @@
+<?xml version="1.0" standalone="yes"?>
+<LaunchBox>
+  <Game>
+    <Name>Harbor Lights</Name>
+    <ReleaseDate>2001-03-21</ReleaseDate>
+    <Overview>Row &amp; light the lamps.
+
+All of them.</Overview>
+    <MaxPlayers>4</MaxPlayers>
+    <DatabaseID>1</DatabaseID>
+    <CommunityRating>4</CommunityRating>
+    <Platform>Nintendo Game Boy Advance</Platform>
+    <CommunityRatingCount>9</CommunityRatingCount>
+    <Genres>Puzzle; Action</Genres>
+    <Developer>Tidewater</Developer>
+  </Game>
+  <Game>
+    <Name>Harbor Lights</Name>
+    <ReleaseYear>1988</ReleaseYear>
+    <DatabaseID>2</DatabaseID>
+    <Platform>Nintendo Entertainment System</Platform>
+  </Game>
+  <Game>
+    <Name>Harbor Lights</Name>
+    <DatabaseID>3</DatabaseID>
+    <Platform>Sega Genesis</Platform>
+  </Game>
+  <GameAlternateName>
+    <AlternateName>Minato no Akari</AlternateName>
+    <DatabaseID>1</DatabaseID>
+    <Region>Japan</Region>
+  </GameAlternateName>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>made.png</FileName>
+    <Type>Box - Front - Reconstructed</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>jp.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>Japan</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>eu.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>Europe</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>us.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>North America</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>title.png</FileName>
+    <Type>Screenshot - Game Title</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>game.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>logo.png</FileName>
+    <Type>Clear Logo</Type>
+    <Region>World</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>../odd.png</FileName>
+    <Type>Clear Logo</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1</DatabaseID>
+    <FileName>disc.png</FileName>
+    <Type>Disc</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>2</DatabaseID>
+    <FileName>nes.jpg</FileName>
+    <Type>Box - Front</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>3</DatabaseID>
+    <FileName>md.jpg</FileName>
+    <Type>Box - Front</Type>
+  </GameImage>
+</LaunchBox>

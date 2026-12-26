@@ -26,6 +26,8 @@ const FREE: u8 = 1;
 const IGDB: u8 = 2;
 const GRIDS: u8 = 4;
 const FILMS: u8 = 8;
+pub(crate) const BOOK: u8 = 16;
+const CABINETS: u8 = 32;
 
 /// Something for a game that is a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -198,7 +200,7 @@ impl App {
     // The search --------------------------------------------------------------------------------
 
     /// How many of a kind a game has or will get.
-    fn sure_of(&self, index: usize, kind: Kind) -> usize {
+    pub(crate) fn sure_of(&self, index: usize, kind: Kind) -> usize {
         let game = &self.games[index];
         let own = match kind {
             // Whoever has some of their own needs no others, which would often be the same.
@@ -218,7 +220,9 @@ impl App {
 
     fn may_film(&self, index: usize) -> bool {
         let game = &self.games[index];
-        let there = sources::on_steam(&game.system) || systems::steam_number(&game.uri).is_some();
+        let there = sources::on_steam(&game.system)
+            || systems::steam_number(&game.uri).is_some()
+            || sources::cabinet(&game.path).is_some() && sources::in_arcade(&game.system);
         let wanted = self.prefs.clips > 0 && !self.scraper.running && !self.scraper.full[1];
         there && (self.scraper.films || wanted)
     }
@@ -242,6 +246,8 @@ impl App {
         FREE | if igdb { IGDB } else { 0 }
             | if self.grids_work() { GRIDS } else { 0 }
             | if self.may_film(index) { FILMS } else { 0 }
+            | if self.in_book(index) { BOOK } else { 0 }
+            | if sources::in_arcade(system) { CABINETS } else { 0 }
     }
 
     /// Whether something is missing that wasn't looked for yet.
@@ -271,6 +277,12 @@ impl App {
                 self.scraper.tasks.push_back(Task::Album { system: system.to_owned(), library });
             }
         }
+        if sources::in_arcade(system) {
+            for index in self.wanting(system) {
+                let game = self.games[index].id.clone();
+                self.scraper.tasks.push_back(Task::Cabinet { game });
+            }
+        }
         if sources::on_steam(system) {
             for index in self.wanting(system) {
                 let game = self.games[index].id.clone();
@@ -293,6 +305,9 @@ impl App {
     /// Everything else was asked. SteamGridDB has logos and wide art for what is still without.
     /// Returns whether there is anything to ask.
     pub(crate) fn last_round(&mut self) -> bool {
+        if self.use_leaves() {
+            return true;
+        }
         if std::mem::replace(&mut self.scraper.dressed, true)
             || !self.grids_work()
             || !self.may_picture()
@@ -325,6 +340,9 @@ impl App {
             {
                 let asked = self.sources_for(index);
                 self.finds.entry(game).or_default().more.looked |= asked;
+            } else if self.was_in_book(&game) {
+                // The others are asked again, but not for the whole book.
+                self.finds.entry(game).or_default().more.looked |= BOOK;
             }
         }
     }
@@ -381,8 +399,11 @@ impl App {
         mut urls: VecDeque<String>,
         status: u16,
     ) {
-        urls.pop_front();
+        let last = urls.pop_front();
         if !matches!(status, 404 | 409 | 413 | 415) {
+            if last.is_some_and(|url| url.starts_with(cartigan_core::book::PICTURES)) {
+                self.scraper.book.tear(game);
+            }
             self.scraper.lost.insert(game.to_owned());
         }
         if !urls.is_empty() {
@@ -451,7 +472,7 @@ impl App {
         self.scraper.facts.insert(id);
     }
 
-    fn learn_details(&mut self, index: usize, details: scrape::Details, from: &str) {
+    pub(crate) fn learn_details(&mut self, index: usize, details: scrape::Details, from: &str) {
         let game = self.games[index].id.clone();
         if !self.scraper.more.contains(&game) {
             return;

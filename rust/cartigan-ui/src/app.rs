@@ -155,6 +155,9 @@ pub struct App {
     pub account: Option<Account>,
     /// The player's own key for SteamGridDB. Not part of the choices either.
     pub grid_key: Option<Secret>,
+    /// The book of LaunchBox that the next [`Effect::Fetch`] with [`Reading::Book`] is for. The
+    /// platform takes it and gives it the pieces.
+    pub book: Option<Box<cartigan_core::book::Book>>,
     /// Their ID and secret for IGDB, kept the same way.
     pub igdb: Option<Account>,
     /// The day of the copy from before the last update, if there is one.
@@ -356,6 +359,7 @@ impl App {
             kept: None,
             returned: false,
             grid_key: None,
+            book: None,
             igdb: None,
             finds: Finds::new(),
             art_root: String::new(),

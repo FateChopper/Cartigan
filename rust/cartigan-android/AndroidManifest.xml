@@ -3,6 +3,8 @@
     <!-- For covers and facts when the player starts a search, and for a RetroAchievements account if
          the player adds one. See Web.java. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether a large list may be read, or would cost money. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The equalizer for all sound, see Tones.java. It can't record anything. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
