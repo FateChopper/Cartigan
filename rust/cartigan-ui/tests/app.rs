@@ -14,7 +14,7 @@ use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{
-    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Session,
+    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session,
 };
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
@@ -3205,6 +3205,61 @@ fn a_game_opens_in_the_core_chosen_for_its_system_or_for_itself() {
     // One that was removed from the device gives way.
     prefs.game_players.insert("id-0".into(), "com.example.gone".into());
     assert_eq!(with(prefs), owned("bsnes"));
+}
+
+#[test]
+fn a_game_opens_on_the_screen_chosen_for_its_system_or_for_itself() {
+    let with = |prefs: Prefs, system: &str| {
+        let mut app = app(prefs, 1);
+        let mut game = app.games()[0].clone();
+        game.system = system.into();
+        app.set_games(vec![game], 0.5);
+        app.prefs.ritual = Ritual::Off;
+        press(&mut app, Button::A, 1.0);
+        let launch = number(&mut app);
+        app.checked(launch, None, 1.0);
+        let found = app.take_effects().into_iter().find_map(|effect| match effect {
+            Effect::Launch { seat, .. } => Some(seat),
+            _ => None,
+        });
+        found.expect("a launch")
+    };
+    assert_eq!(with(Prefs::default(), "SNES"), Seat::Upper);
+    assert_eq!(with(Prefs::default(), "NDS"), Seat::Both, "it has two screens itself");
+    let mut prefs = Prefs::default();
+    prefs.seats.insert("SNES".into(), Seat::Lower);
+    prefs.seats.insert("NDS".into(), Seat::Upper);
+    assert_eq!(with(prefs.clone(), "SNES"), Seat::Lower);
+    assert_eq!(with(prefs.clone(), "NDS"), Seat::Upper);
+    prefs.game_seats.insert("id-0".into(), Seat::Both);
+    assert_eq!(with(prefs, "SNES"), Seat::Both);
+}
+
+#[test]
+fn the_screen_is_the_last_line_below_the_emulators() {
+    let mut app = app(Prefs::default(), 1);
+    press(&mut app, Button::Y, 1.0);
+    for step in 0..12 {
+        (0..step).for_each(|_| press(&mut app, Button::Right, 1.1));
+        press(&mut app, Button::A, 1.2);
+        if app.panel() == Panel::Menu(Menu::Runs) {
+            break;
+        }
+        app.home(1.3);
+        press(&mut app, Button::A, 1.4);
+        press(&mut app, Button::Y, 1.5);
+    }
+    assert_eq!(app.panel(), Panel::Menu(Menu::Runs));
+    (0..40).for_each(|_| press(&mut app, Button::Down, 2.0));
+    press(&mut app, Button::Right, 2.1);
+    press(&mut app, Button::Right, 2.2);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Runs), "it stays open");
+    assert_eq!(app.prefs.game_seats["id-0"], Seat::Lower);
+    assert!(app.prefs.seats.is_empty() && app.prefs.game_players.is_empty());
+    // Back to what all games of the system do.
+    press(&mut app, Button::Left, 2.3);
+    press(&mut app, Button::Left, 2.4);
+    assert!(app.prefs.game_seats.is_empty());
 }
 
 #[test]

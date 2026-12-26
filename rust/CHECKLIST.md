@@ -31,6 +31,8 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | OLED behavior | Built | Stays on, settles into the dark and drifts, or turns fully black |
 | Devices with one screen | Built | One scene with everything on it, wide or upright, by touch and by buttons. Tried on a simulated phone only |
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
+| Choose the screen | Built | Upper, lower or both screens, for a system or a single game, at the end of its list of emulators. A game on the lower screen pauses after a tap on the upper one. Tried on simulated Android with a stand-in for the emulator, not on a Thor |
+| PS Vita, Xbox and Xbox 360 | Built | Folders, covers and today's emulators for them. A Vita game is a `.psvita` file with its title ID, as in ES-DE. Not tried with a real emulator |
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
 | AYN and Quick | Part | The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key |

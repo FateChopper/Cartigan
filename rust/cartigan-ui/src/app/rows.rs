@@ -7,7 +7,7 @@ use crate::diary::date_text;
 use crate::discord::Reach;
 use crate::layout;
 use crate::music::TRACKS;
-use crate::prefs::{Motion, Ritual, Rumble};
+use crate::prefs::{Motion, Ritual, Rumble, Seat};
 use crate::rooms::SWATCHES;
 use crate::trophies::State;
 
@@ -220,7 +220,13 @@ impl App {
                 if self.runs_prepared() {
                     all.retain(|choice| systems::is_peanuts(choice));
                 }
-                std::iter::once(None).chain(all.into_iter().map(Some)).map(Row::Runs).collect()
+                let players = std::iter::once(None).chain(all.into_iter().map(Some));
+                let mut rows: Vec<Row> = players.map(Row::Runs).collect();
+                // A device with one screen has nothing to choose.
+                if !self.is_alone() {
+                    rows.push(Row::Seat);
+                }
+                rows
             }
             Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
@@ -467,6 +473,17 @@ impl App {
                 let label =
                     if system == "Switch" { "Switch games open in".into() } else { system.clone() };
                 return (label, value.unwrap_or_else(|| "No emulator found".into()));
+            }
+            Row::Seat => {
+                let (system, game) = &self.runs;
+                let value = match self.chosen_seat() {
+                    Some(seat) => seat.label().to_owned(),
+                    None if game.is_some() => {
+                        format!("Like all {system} games: {}", self.seat(system, None).label())
+                    }
+                    None => format!("Automatic: {}", Seat::usual(system).label()),
+                };
+                return ("Opens on".into(), value);
             }
             Row::Runs(choice) => {
                 let (system, game) = &self.runs;

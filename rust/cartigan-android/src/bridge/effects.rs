@@ -6,6 +6,7 @@ use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
 use cartigan_ui::finds::Reading;
 use cartigan_ui::haptics::Beat;
+use cartigan_ui::prefs::Seat;
 use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::jstring;
@@ -46,9 +47,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     "wave": feel.wave(), "bare": feel.bare(),
                 })
             }
-            Effect::Launch { launch, uri, system, player, core, both_screens, resume } => json!({
+            Effect::Launch { launch, uri, system, player, core, seat, resume } => json!({
                 "do": "launch", "launch": launch, "uri": uri, "system": system, "player": player,
-                "both": both_screens, "resume": resume, "core": systems::core_file(&system, core.as_deref().unwrap_or("")),
+                "both": seat == Seat::Both, "lower": seat == Seat::Lower, "resume": resume, "core": systems::core_file(&system, core.as_deref().unwrap_or("")),
             }),
             Effect::Check { launch, uri, system, player } => json!({
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,

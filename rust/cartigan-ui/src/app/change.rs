@@ -51,6 +51,7 @@ impl App {
                 | Row::Dim
                 | Row::Swap
                 | Row::Player(_)
+                | Row::Seat
                 | Row::FolderSort
                 | Row::FolderView
                 | Row::Arrange
@@ -264,6 +265,7 @@ impl App {
                 }
                 self.close_panel(now);
             }
+            Row::Seat => self.change_seat(forward),
             Row::RomFolder => return self.effects.push(Effect::PickRomFolder),
             Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),

@@ -21,6 +21,7 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | Cocoon | Artwork grows across both screens | The cartridge travels from the upper screen down into the slot at the hinge | Next |
 | Cocoon | About 400 MB in use, 250 MB during a game | Numbers to beat, measured on a Thor | Next |
 | Cocoon | Drag-and-resize grid | The same, with undo and a lock | Later |
+| ES-DE, Cocoon | A game opens on the screen you choose, per system or per game | The same, and the game pauses when you go back to Cartigan | In |
 | iiSU | A curated home, not a dump of games | Favorites and recent games are folders of their own, right after all games | In |
 | iiSU | Sound and nostalgia | Cartridge, case and disc sounds, no music | In |
 | iiSU | Grid, XMB and carousel | Folders and a grid now. R370's other layouts come back next | Next |

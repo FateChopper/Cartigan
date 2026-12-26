@@ -81,6 +81,16 @@ fn pc_game(library: &dyn Library, name: &str, uri: &str) -> io::Result<Option<St
     Ok(systems::pc_link(extension, number))
 }
 
+/// What a game is called before anything better is known.
+fn title<'a>(system: &str, name: &'a str, path: &'a str) -> &'a str {
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let folder = path.rsplit('/').nth(1).filter(|folder| !folder.is_empty());
+    match folder {
+        Some(folder) if system == systems::XBOX_360 && systems::is_unpacked(stem) => folder,
+        _ => stem,
+    }
+}
+
 /// Builds the library index.
 ///
 /// `added` holds the time each known game was first seen. New games get `now`, in milliseconds.
@@ -151,7 +161,7 @@ pub fn scan(
             let game = Game {
                 added_at: added.get(&id).copied().unwrap_or(now),
                 id,
-                title: name.rsplit_once('.').map_or(&*name, |(stem, _)| stem).to_owned(),
+                title: title(system, &name, &path).to_owned(),
                 system: system.to_owned(),
                 uri,
                 path,

@@ -75,6 +75,15 @@
             android:process=":rescue"
             android:screenOrientation="sensorLandscape"
             android:taskAffinity="dev.thor.cartigan.rescue" />
+        <!-- Pauses a game on the lower screen. See Curtain.java. -->
+        <activity
+            android:name="dev.thor.cartigan.Curtain"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="dev.thor.cartigan.curtain" />
         <!-- Only runs while a game shows on Discord. See DiscordKit.java. -->
         <service
             android:name="dev.thor.cartigan.DiscordKit"

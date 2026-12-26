@@ -101,6 +101,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private boolean lent;
     /** Another app stands on the lower screen below a game, so the second window stays away too. */
     private boolean beside;
+    /** That app is the game itself, and this window stays above it. */
+    private boolean playsBelow;
     private boolean resumed, onTop;
     private android.database.ContentObserver lightWatch;
     /** A widget opened that app, not the player from the keys of a game. */
@@ -384,7 +386,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         QuickMenu.drop();
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
-        if (yielded || beside) {
+        // After sleep the game is still there. Android says below when this window gets the buttons.
+        boolean plays = playsBelow && !homePressed;
+        if (!plays && (yielded || beside)) {
+            if (playsBelow) pauseBelow();
             yielded = lent = beside = fromWidget = false;
             arrange();
         } else if (lent) {
@@ -392,7 +397,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             rearrange();
         }
         for (ScreenView view : views) view.onResume();
-        Native.front(homePressed, !started, Native.now());
+        if (!plays) Native.front(homePressed, !started, Native.now());
         started = true;
         homePressed = false;
         levels.read();
@@ -784,10 +789,23 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             closeSecond();
             views = new ScreenView[] {all[0]};
         }
+        boolean low = effect.getBoolean("lower");
+        // Usually only the second window is there. The other way around the game covers this one, as it does above.
+        boolean stays = low && second != null && second.isShowing() && Displays.isLower(second.getDisplay());
+        int display = stays ? second.getDisplay().getDisplayId()
+                : low && Displays.isLower(getWindowManager().getDefaultDisplay()) ? getWindowManager().getDefaultDisplay().getDisplayId()
+                : upperDisplay();
         String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
-                effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), upperDisplay());
+                effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), display);
         if (problem == null) {
             Native.started(launch);
+            if (!stays) return;
+            // This window is not covered, so Android doesn't say that something else is in front.
+            playsBelow = true;
+            makeRoom();
+            pad.release();
+            Native.behind();
+            settled();
             return;
         }
         boolean gave = yielded;
@@ -839,7 +857,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override public void onTopResumedActivityChanged(boolean top) {
         onTop = top;
         // Android ignores Home while the lower screen has the focus, so a tap up here leads back.
-        if (top && beside && fromWidget && !closed) cover();
+        if (top && beside && (fromWidget || playsBelow) && !closed) cover();
         if (top || widgets == null || !widgets.used()) return;
         main.postDelayed(() -> {
             if (closed || onTop || !resumed || beside || second == null || !widgets.used()) return;
@@ -852,6 +870,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     /** Covers the app on the lower screen with Cartigan again. */
     void cover() {
+        if (playsBelow) {
+            pauseBelow();
+            Native.front(true, false, Native.now());
+        }
         beside = fromWidget = false;
         Display other = Displays.other(this);
         int mine = Displays.isLower(getWindowManager().getDefaultDisplay()) != swapped ? 1 : 0;
@@ -863,6 +885,19 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Native.widgetsGone();
         Native.ayn(Native.AYN_BACK, Native.now());
         settled();
+    }
+
+    /** Stops the game on the lower screen before Cartigan's window hides it, and takes the buttons back. */
+    private void pauseBelow() {
+        playsBelow = false;
+        Display lower = Displays.other(this);
+        if (lower == null) return;
+        try {
+            Curtain.hang(this, lower.getDisplayId());
+            startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException refused) {
+            // The game plays on behind the window. The player can still go back to it.
+        }
     }
 
     /** Opens whatever the player uses for this. */

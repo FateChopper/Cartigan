@@ -11,7 +11,7 @@ use crate::hub::Own;
 use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
-use crate::prefs::{Arrange, Face};
+use crate::prefs::{Arrange, Face, Seat};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin::Skin;
@@ -411,6 +411,26 @@ impl App {
                     Some(_) => "Opens the game in this emulator.",
                     None if self.runs.1.is_some() => "Follows what you chose for the whole system.",
                     None => "The first one on this list that is installed.",
+                },
+            ),
+            Row::Seat => (
+                &data::LINE_SHELF,
+                GREEN,
+                match self.chosen_seat() {
+                    Some(Seat::Upper) => {
+                        "The game gets the large screen, and Cartigan stays on the lower one."
+                    }
+                    Some(Seat::Lower) => {
+                        "The game gets the lower screen. Tap the upper one to come back to Cartigan."
+                    }
+                    Some(Seat::Both) => {
+                        "The game gets the large screen, and Cartigan leaves the lower one to the \
+                         emulator."
+                    }
+                    None => {
+                        "The screen for these games. Left and right change it. DS, 3DS and Wii U \
+                         games get both by themselves."
+                    }
                 },
             ),
             Row::FolderName => (&data::LINE_EDIT, ORANGE, "Only the name you see here changes."),

@@ -5,7 +5,7 @@ use crate::finds::Reading;
 use crate::haptics::Feel;
 use crate::kinds::Kind;
 use crate::music::Tune;
-use crate::prefs::Progress;
+use crate::prefs::{Progress, Seat};
 use crate::tones::Shape;
 use crate::trophies::Secret;
 
@@ -60,7 +60,7 @@ pub enum Effect {
         player: Option<String>,
         /// What RetroArch should load.
         core: Option<String>,
-        both_screens: bool,
+        seat: Seat,
         /// The game should still be running, so bring it back instead of starting it over.
         resume: bool,
     },
@@ -526,6 +526,8 @@ pub enum Row {
     Player(String),
     /// One of the choices for it. Nothing means that Cartigan picks.
     Runs(Option<String>),
+    /// The screen for the same games.
+    Seat,
     FolderName,
     FolderStudio,
     FolderMusic,

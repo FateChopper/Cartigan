@@ -243,6 +243,7 @@ impl App {
         give(&mut prefs.progress, from, to);
         give(&mut prefs.pages, from, to);
         give(&mut prefs.game_players, from, to);
+        give(&mut prefs.game_seats, from, to);
         give(&mut prefs.game_speeds, from, to);
         for id in prefs.folder_covers.values_mut().filter(|id| *id == from) {
             to.clone_into(id);
