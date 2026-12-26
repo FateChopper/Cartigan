@@ -396,7 +396,13 @@ pub(crate) fn draw(
     let floor = my + low + 8.0 + if machine.feet() { FEET } else { 0.0 };
     let strength = (beat.rise.clamp(0.0, 1.0)).powi(4) * (1.0 - phase(beat.leave, 0.0, 0.3));
     let lift = if machine.lies || !around { 0.0 } else { 0.5 };
-    p.contact(camera, (mx, floor), (machine.yaw.to_radians(), lift), (w, d), 0.8 * strength);
+    p.contact(
+        camera,
+        [mx, floor, 0.0],
+        (machine.yaw.to_radians(), lift),
+        (w, d, 6.0),
+        0.8 * strength,
+    );
 }
 
 fn soft(depth: f32, color: Color) -> Soft {

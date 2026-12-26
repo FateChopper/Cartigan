@@ -1183,14 +1183,14 @@ impl Painter {
     }
 
     /// Darkens the ground under what stands on it, below all objects so far. `size` is how wide and
-    /// deep it is, and `yaw` how it is turned. The further it
-    /// is lifted off the ground, the softer it gets.
+    /// deep it is, and how round its lower corners are. `yaw` is how it is turned. The further it is
+    /// lifted off the ground, the softer it gets.
     pub fn contact(
         &mut self,
         camera: Camera,
-        (x, y): (f32, f32),
+        [x, y, z]: [f32; 3],
         (yaw, lift): (f32, f32),
-        (wide, deep): (f32, f32),
+        (wide, deep, round): (f32, f32, f32),
         strength: f32,
     ) {
         if strength <= 0.01 {
@@ -1198,10 +1198,10 @@ impl Painter {
         }
         let far = wide.max(deep) / 2.0 + 90.0;
         self.below(Body {
-            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
+            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, z]],
             eye: camera.eye(),
             size: [far, wide / 2.0, deep / 2.0, 0.0],
-            form: [yaw, lift, FLOOR, 0.0],
+            form: [yaw, lift, FLOOR, round],
             color: [0.0, 0.0, 0.0, strength],
             order: BEHIND,
             ..Body::default()

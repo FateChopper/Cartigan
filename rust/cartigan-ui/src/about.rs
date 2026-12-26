@@ -699,7 +699,14 @@ fn stand(p: &mut Painter, u: f32, print: &Print, gone: f32) {
     };
     p.plane(&mut object, &spot, (w, h), true, paint, Color::WHITE);
     p.finish(object);
-    stage::shade(p, u, x + left, (17.0 * -side * lean, 0.0), (size.0, 9.0), 0.7 * seen);
+    stage::shade(
+        p,
+        u,
+        (x + left, away),
+        (17.0 * -side * lean, 0.0),
+        (size.0, 9.0, 12.0),
+        0.7 * seen,
+    );
 }
 
 /// The part of a picture that fills a shape. A picture that is meant to be stretched stays whole.
