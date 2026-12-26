@@ -114,12 +114,13 @@ final class Device {
 
     static String report(Activity activity) {
         StringBuilder text = new StringBuilder("Cartigan device report\n\n");
-        text.append("Only the names of settings about the fan, power, lights and screens, with numbers and switches. Other values are left out.\n\n");
+        text.append("Only the names of settings about the fan, power, lights, screens and vibration, with numbers and switches. Other values are left out.\n\n");
         text.append("Cartigan: ").append(version(activity)).append('\n');
         keyboard(activity, text);
         text.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         text.append("Firmware: ").append(Build.DISPLAY).append(", Android ").append(Build.VERSION.RELEASE).append('\n');
         if (Build.VERSION.SDK_INT >= 31) text.append("Chip: ").append(Build.SOC_MODEL).append('\n');
+        Haptics.describe(activity, text);
         for (Display display : Displays.manager(activity).getDisplays()) {
             text.append("\nScreen ").append(display.getDisplayId()).append(":\n");
             for (Display.Mode mode : display.getSupportedModes()) {
