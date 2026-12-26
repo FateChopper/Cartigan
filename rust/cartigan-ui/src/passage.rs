@@ -6,7 +6,7 @@ use crate::geometry::Rect;
 use crate::kinds::Kind;
 use crate::paint::Painter;
 use crate::theme::{Color, VEIL};
-use crate::tween::{Tween, ease_in_out, mix, phase};
+use crate::tween::{Tween, ease_in_out, ease_out, mix, phase};
 use crate::{Screen, home, layout, rooms};
 
 /// How a page makes way.
@@ -23,6 +23,20 @@ pub enum Way {
     /// One goes, then the other comes. The bands that both pages share stand still.
     Through([f32; 2]),
     Fade,
+    /// The same page comes nearer or goes away.
+    Zoom(Zoom),
+}
+
+/// How the size of what is on a page changes. The new page moves by itself, and the old one along
+/// with it, so that the chosen place on both is the same.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Zoom {
+    /// How large the old page gets.
+    pub scale: f32,
+    /// The middle of the chosen place before and after.
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub hold: [f32; 2],
 }
 
 /// A page on its way between a button and its place on the screen.
@@ -132,6 +146,7 @@ impl Way {
             Self::Right(_) | Self::Left(_) => 0.4,
             Self::Through(_) => 0.3,
             Self::Fade => 0.22,
+            Self::Zoom(_) => crate::app::GROWS,
         }
     }
 
@@ -158,6 +173,30 @@ impl Way {
                 let new = pose(1.0, 0.0, 0.035 * (1.0 - swift((t - 0.3) / 0.7)), there);
                 plain(old, new, hold)
             }
+            Self::Zoom(Zoom { scale, from, to, hold }) => {
+                let e = ease_out(t);
+                // Its size runs like that of the new page, which starts as large as the old one.
+                let scale = scale * mix(1.0 / scale, 1.0, e);
+                let shift = |size: f32, from: f32, to: f32| {
+                    (mix(from, to, e) - size / 2.0 - (from - size / 2.0) * scale) / size
+                };
+                let shown = phase(t, 0.0, 0.7);
+                let (x, y) = (shift(size.0, from.0, to.0), shift(size.1, from.1, to.1));
+                // Only the part between the bands moves. The buttons below it stay where they are.
+                let left = (0.5 + x) * size.0 - 0.5 * scale * size.0;
+                let top = (0.5 + y) * size.1 + (hold[0] - 0.5 * size.1) * scale;
+                let high = (size.1 - hold[0] - hold[1]) * scale;
+                let sheet = Sheet {
+                    rect: Rect::new(left, top, size.0 * scale, high),
+                    round: 0.0,
+                    tint: Color::WHITE.alpha(0.0),
+                    dim: Color::WHITE.alpha(0.0),
+                    shadow: 0.0,
+                    rising: false,
+                    weight: 1.0 - shown,
+                };
+                Passage { sheet: Some(sheet), ..plain(pose(scale, x, y, 1.0), REST, hold) }
+            }
             Self::Fade => {
                 let shown = ease_in_out(t);
                 plain(pose(1.0, 0.0, 0.0, 1.0 - shown), pose(1.0, 0.0, 0.0, shown), [0.0; 2])
@@ -178,6 +217,8 @@ pub struct Place {
     order: usize,
     /// The card that lies over it.
     menu: Option<Menu>,
+    /// How many folders or games stand side by side, if the player chose that.
+    size: [usize; 2],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,6 +234,8 @@ pub(crate) enum Page {
     Saver,
     Room(std::mem::Discriminant<Panel>),
     Pieces,
+    /// The pictures of a game. The place is the one that shows.
+    Details,
     /// What a list on the lower screen is about.
     Card,
 }
@@ -203,7 +246,7 @@ impl App {
             Panel::Menu(menu) => Some(menu),
             _ => None,
         };
-        let at = |depth, page, order| Place { depth, page, order, menu: None };
+        let at = |depth, page, order| Place { depth, page, order, menu: None, size: [0; 2] };
         if self.saver.is_some() {
             return at(0, Page::Saver, 0);
         }
@@ -212,6 +255,7 @@ impl App {
                 View::Manual { page, .. } => at(1, Page::Manual, page),
                 View::Playing => at(0, Page::Playing, 0),
                 View::Paused => at(0, Page::Paused, 0),
+                _ if self.shows_about() => at(0, Page::Details, self.about.still),
                 _ if self.has_card() => at(0, Page::Card, 0),
                 _ => at(0, Page::Pieces, 0),
             };
@@ -245,7 +289,23 @@ impl App {
             View::Paused => at(2, Page::Paused, 0),
             _ => at(3, Page::Playing, 0),
         };
-        Place { menu, ..place }
+        let size = match place.page {
+            Page::Home | Page::Folder => [self.prefs.folder_rows, self.prefs.grid],
+            _ => [0; 2],
+        };
+        Place { menu, size, ..place }
+    }
+
+    /// The way to another size of the grid.
+    fn zoom(&self) -> Way {
+        let (_, first, from) = self.resized;
+        match self.zooms_to() {
+            // The setting changed on another page.
+            None => Way::Fade,
+            Some(to) => {
+                Way::Zoom(Zoom { scale: 1.0 / first, from, to, hold: self.frame_of_tray() })
+            }
+        }
     }
 
     /// How to get from one place to another, if it takes a passage.
@@ -255,8 +315,11 @@ impl App {
                 (None, Some(menu)) => Some(Way::In(self.card_growth(menu, true))),
                 (Some(menu), None) => Some(Way::Out(self.card_growth(menu, false))),
                 (Some(_), Some(_)) => Some(Way::Fade),
-                (None, None) => None,
+                (None, None) => (old.size != new.size).then(|| self.zoom()),
             };
+        }
+        if (old.page, new.page) == (Page::Details, Page::Details) {
+            return Some(Way::Fade);
         }
         if old.page == new.page {
             // From the last folder to the first one is still a step forward.
@@ -270,7 +333,8 @@ impl App {
             return Some(if forward { Way::Right(hold) } else { Way::Left(hold) });
         }
         if screen == Screen::Upper {
-            let still = |page| matches!(page, Page::Saver | Page::Playing | Page::Manual);
+            let still =
+                |page| matches!(page, Page::Saver | Page::Playing | Page::Manual | Page::Details);
             let band = 52.0 * layout::upper(self);
             let fades = still(old.page) || still(new.page);
             return Some(if fades { Way::Fade } else { Way::Through([band, 0.0]) });
@@ -424,7 +488,9 @@ impl App {
         let way = changed.filter(|old| passes(old)).and_then(|old| self.way(screen, old, place));
         let begins = way.is_some() && !self.prefs.reduced_motion;
         if begins {
-            self.passages[index] = way.map(|way| (now, way));
+            // Both pages of a zoom move by one clock.
+            let since = if matches!(way, Some(Way::Zoom(_))) { self.resized.0 } else { now };
+            self.passages[index] = way.map(|way| (since, way));
             self.animate_screen(screen, now, way.map_or(0.0, Way::seconds) + 0.03);
         }
         painter.passage = self.passages[index].and_then(|(start, way)| {
@@ -506,6 +572,26 @@ mod tests {
             card,
             hold: [0.0; 2],
         }
+    }
+
+    #[test]
+    fn a_zoom_keeps_the_chosen_place_together() {
+        let zoom =
+            Zoom { scale: 2.5, from: (120.0, 300.0), to: (620.0, 480.0), hold: [96.0, 180.0] };
+        let at = |t: f32, (x, y): (f32, f32)| {
+            let Pose { scale, shift, .. } = Way::Zoom(zoom).passage(t, SIZE).old;
+            let own = |v: f32, size: f32, shift: f32| {
+                size / 2.0 + (v - size / 2.0) * scale + shift * size
+            };
+            (own(x, SIZE.0, shift[0]), own(y, SIZE.1, shift[1]))
+        };
+        let near =
+            |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.1 && (a.1 - b.1).abs() < 0.1;
+        assert!(near(at(0.0, zoom.from), zoom.from) && near(at(1.0, zoom.from), zoom.to));
+        assert!(near(at(0.0, (900.0, 700.0)), (900.0, 700.0)), "nothing jumps at the start");
+        let sheet = |t: f32| Way::Zoom(zoom).passage(t, SIZE).sheet.expect("the old page");
+        assert!((sheet(0.0).rect.y - 96.0).abs() < 0.1 && (sheet(0.0).rect.h - 804.0).abs() < 0.1);
+        assert!(sheet(0.0).weight > 0.99 && sheet(1.0).weight < 0.01);
     }
 
     #[test]

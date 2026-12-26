@@ -966,17 +966,22 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
         Item::Still(uri) => (Some(uri), false),
         Item::Film(_) => (backdrop.or_else(|| app.shots_of(index).into_iter().next()), true),
     };
+    let small = uri.clone().map(|uri| format!("still:{uri}"));
     let image = uri.and_then(|uri| app.still_art(&uri, LARGE, "still"));
+    // The one from the strip stands in until the large one is there.
+    let image = image.or_else(|| small.and_then(|key| app.art.kept(&key)));
     let shape = match &image {
         Some(image) if !films => shape_of(image),
         _ => (16.0, 9.0),
     };
     let still = app.prefs.reduced_motion;
     let come = if still { 1.0 } else { ease_out(((now - app.about.since) / 0.35) as f32) };
+    // With two screens the picture before it fades out while this one comes.
+    let shown = if app.is_alone() { come } else { 1.0 };
     let [x, y, fw, fh] = app.frame(shape, whole);
     let camera = stage::camera(p, u);
     let mut object = p.object(camera);
-    object.opacity = come;
+    object.opacity = shown;
     let grow = mix(0.94, 1.0, come);
     let corner = Mat4::translate(x + left, y + top, 0.0)
         * Mat4::scale(grow)

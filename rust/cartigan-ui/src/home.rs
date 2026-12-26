@@ -235,7 +235,9 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // Only what is chosen lies on a plate. It glides from one folder to the next.
     let (from, to) = (page.rect(app.glide_from, scroll), page.rect(chosen, scroll));
     let g = app.glide.at(now);
-    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h).inset(4.0 * c);
+    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
+    let plate = app.zoomed(plate, to, now).inset(4.0 * c);
+    let side = side * app.growth(now);
     let shown = if focused { 1.0 } else { 0.0 };
     if shown > 0.0 {
         let round = (0.2 * side).min(24.0 * k);
@@ -248,7 +250,7 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let name_at = |top: f32, high: f32| top + (0.8 * high).min(high - 21.0 * k);
     p.quad_clip = clip;
     for index in page.range(app.filters.len(), scroll) {
-        let cell = page.rect(index, scroll);
+        let cell = app.zoomed(page.rect(index, scroll), to, now);
         let on = index == chosen;
         let near = if on { lift * shown } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
@@ -256,7 +258,7 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let above = name_at(0.0, cell.h) - 0.21 * side;
         let high = (0.46 * cell.h).min(above) - 0.02 * near * cell.h;
         let (x, y) = (cell.center().0, cell.y + high);
-        let wide = 0.71 * side * (1.0 + 0.07 * near) * (1.0 - 0.06 * push) * app.growth(now);
+        let wide = 0.71 * side * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
         // It stands on the ground.
         let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
         let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
@@ -270,7 +272,7 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     p.foreground();
     for index in page.range(app.filters.len(), scroll) {
-        let cell = page.rect(index, scroll);
+        let cell = app.zoomed(page.rect(index, scroll), to, now);
         let count = app.closed[index].count.to_string();
         let px = 10.6 * k;
         let wide = (p.fonts.width(px.round(), &count) + 9.0 * k).max(18.0 * k);
@@ -387,6 +389,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let (from, to) = (page.rect(app.glide_from, scroll), page.rect(selected, scroll));
     let g = app.glide.at(now);
     let chosen = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
+    let chosen = app.zoomed(chosen, to, now);
     let count = app.shown_count();
     if count > 0 {
         let alpha = if focused { 1.0 } else { 0.35 };
@@ -403,7 +406,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // The chosen game comes last, so it passes over the others.
     let order = range.clone().filter(|i| *i != selected).chain(range.filter(|i| *i == selected));
     for index in order {
-        let cell = page.rect(index, scroll);
+        let cell = app.zoomed(page.rect(index, scroll), to, now);
         let game = app.shown[index];
         let on = index == selected;
         let (cx, cy) = (cell.center().0 - 0.8 * s, cell.center().1 - 1.6 * s);
@@ -649,8 +652,9 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let most = if small { 62.0 * c } else { 0.8 * page.cell.0 };
     let unit = (page.cell.1 - 21.0 * c).min(most) / 62.0 * app.growth(now);
     let mut names = Vec::new();
+    let chosen = page.rect(app.app_selected, scroll);
     for index in page.range(shown.len(), scroll) {
-        let cell = page.rect(index, scroll);
+        let cell = app.zoomed(page.rect(index, scroll), chosen, now);
         let entry = shown[index];
         let on = index == app.app_selected;
         let lift = if on { app.lift.at(now) * focus } else { 0.0 };

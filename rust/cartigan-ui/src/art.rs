@@ -211,6 +211,11 @@ impl ArtStore {
         None
     }
 
+    /// The picture if it is there. Never asks for it.
+    pub(crate) fn kept(&self, key: &str) -> Option<Arc<Image>> {
+        self.images.get(key).and_then(|(_, image)| image.clone())
+    }
+
     /// The newest request first, because it is what the player is looking at.
     pub fn next_request(&mut self) -> Option<Request> {
         // Fast scrolling can leave a long tail of requests for games that are gone.

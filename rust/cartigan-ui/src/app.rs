@@ -51,6 +51,7 @@ use crate::tween::Tween;
 use crate::typing::Typing;
 use crate::widgets::Widgets;
 
+pub(crate) use buttons::GROWS;
 pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
@@ -279,7 +280,7 @@ pub struct App {
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
     /// When the size of what is on the page changed, and how large it still looked then.
-    resized: (f64, f32),
+    pub(crate) resized: (f64, f32, (f32, f32)),
     /// The page that the chosen row is on, and where the frame around it is.
     pub(crate) pointer: (Option<Place>, Tween),
     pub(crate) shade: [Tween; 3],
@@ -455,7 +456,7 @@ impl App {
             group_mark: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
-            resized: (f64::MIN, 1.0),
+            resized: (f64::MIN, 1.0, (0.0, 0.0)),
             pointer: (None, Tween::still(0.0)),
             shade: Color::hex(FOLDERS[0].1).0[..3]
                 .try_into()
