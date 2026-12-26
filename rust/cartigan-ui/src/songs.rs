@@ -20,7 +20,7 @@ use crate::sheets::{Desk, PASS_LOW, PASS_TOP};
 use crate::skin_data as data;
 use crate::stage::Piece;
 use crate::theme::{Color, HEART, SHADOW, ThemeName};
-use crate::tween::Tween;
+use crate::tween::{Tween, ease_in_out, phase};
 
 use Align::{Center, Left, Right};
 
@@ -1222,10 +1222,17 @@ impl App {
 // Drawing ----------------------------------------------------------------------------------------
 
 /// A cover, or its place until it is there.
-fn cover(app: &mut App, p: &mut Painter, song: usize, rect: Rect, round: f32, side: u32) {
+fn cover(
+    app: &mut App,
+    p: &mut Painter,
+    song: usize,
+    rect: Rect,
+    round: f32,
+    (side, shown): (u32, f32),
+) {
     let (key, image) = app.ask_cover(song, side);
-    if !p.art(&key, image.as_ref(), rect, round, 1.0) {
-        p.fill(rect, round, Color::hex(0x7f95a8).alpha(0.35));
+    if !p.art(&key, image.as_ref(), rect, round, shown) {
+        p.fill(rect, round, Color::hex(0x7f95a8).alpha(0.35 * shown));
     }
 }
 
@@ -1304,7 +1311,7 @@ fn list(app: &mut App, p: &mut Painter, desk: &Desk, at: Place, now: f64) {
         let quiet = if chosen { t.on_accent.alpha(0.82) } else { t.muted };
         let side = 32.0 * c;
         let art = Rect::new(rect.x + 4.0 * c, rect.y + 4.0 * c, side, side);
-        cover(app, p, song, art, 6.0 * c, 128);
+        cover(app, p, song, art, 6.0 * c, (128, 1.0));
         if song == app.track() && app.hears_music() && (!folder || chosen) {
             p.fill(art, 6.0 * c, Color::BLACK.alpha(0.46));
             bars(p, art.center(), c, Color::WHITE, now);
@@ -1394,12 +1401,26 @@ pub(crate) fn draw(
     let (song, on) = (app.track(), app.hears_music());
     let art = at(27.4, 66.0, 120.0, 120.0);
     p.soft(art.offset(0.0, 3.0 * c), 10.0 * c, 7.0 * c, Color::BLACK.alpha(0.24));
-    cover(app, p, song, art, 10.0 * c, 400);
-    let title = app.song_title(song);
-    let long = p.fonts.width((14.5 * c).round(), title) > 142.0 * c;
-    let size = if long { 12.0 } else { 14.5 };
-    p.text_fit(size * c, at(16.4, 191.0, 142.0, 19.0), Center, t.ink, title);
-    p.quiet_fit(10.4 * c, at(16.4, 210.5, 142.0, 14.0), Center, t.muted, &app.song_line(song));
+    cover(app, p, song, art, 10.0 * c, (400, 1.0));
+    // The one before melts away. One text goes before the other comes, so both can be read.
+    let time = ((now - app.changed) / 0.32).clamp(0.0, 1.0) as f32;
+    let before = match (app.before, app.piece) {
+        (Some(Piece::Record(old)), Piece::Record(_)) if time < 1.0 && old != song => Some(old),
+        _ => None,
+    };
+    if let Some(old) = before {
+        cover(app, p, old, art, 10.0 * c, (400, 1.0 - ease_in_out(time)));
+    }
+    let come = if before.is_some() { phase(time, 0.45, 1.0) } else { 1.0 };
+    let texts = before.map(|old| (old, 1.0 - phase(time, 0.0, 0.45)));
+    for (song, shown) in texts.into_iter().chain([(song, come)]).filter(|text| text.1 > 0.0) {
+        let title = app.song_title(song);
+        let long = p.fonts.width((14.5 * c).round(), title) > 142.0 * c;
+        let size = if long { 12.0 } else { 14.5 };
+        let (ink, muted) = (t.ink.alpha(shown), t.muted.alpha(shown));
+        p.text_fit(size * c, at(16.4, 191.0, 142.0, 19.0), Center, ink, title);
+        p.quiet_fit(10.4 * c, at(16.4, 210.5, 142.0, 14.0), Center, muted, &app.song_line(song));
+    }
     progress(app, p, desk, now);
     list(app, p, desk, &at, now);
     for (rect, spot) in spots {
@@ -1573,7 +1594,7 @@ pub(crate) fn draw_folder(
     p.text_fit(12.0 * c, line(78.0, 18.0), Center, Color::WHITE, &folder);
     let art = at(23.5, 108.0, 116.0, 116.0);
     p.soft(art.offset(0.0, 3.0 * c), 10.0 * c, 7.0 * c, Color::BLACK.alpha(0.35));
-    cover(app, p, song, art, 10.0 * c, 400);
+    cover(app, p, song, art, 10.0 * c, (400, 1.0));
     p.text_fit(14.0 * c, line(236.0, 20.0), Center, Color::WHITE, app.song_title(song));
     let soft = Color::hex(0xd2faf1);
     p.quiet_fit(10.4 * c, line(255.0, 15.0), Center, soft, &app.song_line(song));
@@ -1595,9 +1616,15 @@ pub(crate) fn draw_folder(
 }
 
 /// The front of a record on the upper screen, its label, and the color of its spine.
-pub(crate) fn sleeve(app: &mut App, p: &mut Painter, song: usize) -> (Paint, Paint, Color) {
+/// The large picture has only one place, so a record that `leaves` goes without it.
+pub(crate) fn sleeve(
+    app: &mut App,
+    p: &mut Painter,
+    song: usize,
+    leaves: bool,
+) -> (Paint, Paint, Color) {
     let (key, small) = app.ask_cover(song, 400);
-    let (_, large) = app.ask_cover(song, 768);
+    let large = if leaves { None } else { app.ask_cover(song, 768).1 };
     let plain = Paint::Fill(Color::hex(0x5b7186), Color::hex(0x3b4d5f), 2.5);
     let tint = small.as_ref().or(large.as_ref()).map_or(Color::hex(0x5b7186), |image| image.tint);
     let few = p.art_paint(&key, small.as_ref(), 1.0, 2.5).unwrap_or(plain);

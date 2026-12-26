@@ -335,6 +335,10 @@ fn named(app: &App, piece: Piece) -> Option<(String, String)> {
             let line = if facts { app.play_facts(index) } else { app.game_line(index) };
             Some((app.names[index].clone(), line))
         }
+        Piece::Record(song) => {
+            let state = if app.hears_music() { "" } else { "Paused · " };
+            Some((app.song_title(song).to_owned(), format!("{state}{}", app.song_line(song))))
+        }
         _ => None,
     }
 }
@@ -433,11 +437,6 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
                 TABS[app.maker].name
             };
             piece_caption(p, &t, u, scene.caption, app.nickname(), page);
-        }
-        Piece::Record(song) => {
-            let state = if app.hears_music() { "" } else { "Paused · " };
-            let line = format!("{state}{}", app.song_line(song));
-            piece_caption(p, &t, u, scene.caption, app.song_title(song), &line);
         }
         _ => {
             let (name, text) = if app.library == LibraryState::Scanning {

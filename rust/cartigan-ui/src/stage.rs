@@ -571,7 +571,8 @@ fn put_game(
         );
         (image, [left + 14.0, top + 14.0, wide, tall])
     });
-    let round = shell.round;
+    // The front can't be seen while the back shows, so one radius is enough.
+    let round = if back.is_some() { BACK_ROUND } else { shell.round };
     let cut = Cut {
         corners: shell.corners,
         well: Some(shell.label),
@@ -665,6 +666,9 @@ fn print(
     }
 }
 
+/// How round the recess for the print on the back is.
+const BACK_ROUND: f32 = 6.0;
+
 /// How much of a cover may be cut off so that it fills a label, and how much when that isn't enough
 /// and the title goes beside it.
 const FILLS: f32 = 0.56;
@@ -716,7 +720,10 @@ fn label(
     if let Some((image, _)) = cover {
         let (own, room) = (image.width as f32 / image.height as f32, w / (h - line));
         let mut size = (w, h - line);
-        if own < FILLS * room {
+        if image.printed {
+            // It has the title on it already.
+            free.w = 0.0;
+        } else if own < FILLS * room {
             size.0 = size.1 * own / TRIMS;
             free = Rect::new(size.0, line, w - size.0, size.1);
         } else if room < FILLS * own {
@@ -1178,11 +1185,11 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             let leaves = !still && out < 1.0 && !matches!(app.before, None | Some(Piece::Nothing));
             let came = if still { 1.0 } else { ease_out((since as f32 - 0.12).max(0.0) / 0.5) };
             if leaves {
-                goes(app, p, u, out, scene.ground);
-                scene.leaving = Some((1.0 - out, 0.0, 0.0));
+                goes(app, p, u, out, scene.ground, now);
+                scene.leaving = Some((1.0 - phase(out, 0.0, 0.55), 0.0, 0.0));
             }
             if let Piece::Record(track) = app.piece {
-                sheets::record(app, p, u, (left, top), track, came, now);
+                sheets::record(app, p, u, (left, top), track, (came, 0.0), now);
                 shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), came);
             } else {
                 let camera = camera(p, u);
@@ -1199,8 +1206,8 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     scene
 }
 
-/// The folder or game that stood here makes room for something else.
-fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32) {
+/// What stood here makes room for something else.
+fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32, now: f64) {
     let (left, top) = corner(p, u);
     let (turn, seen) = (app.spin.left, ground * (1.0 - t));
     let leave = |(x, y): (f32, f32)| {
@@ -1218,6 +1225,10 @@ fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32) {
             let pose = leave(game_at(app, index, turn));
             game_piece(app, p, u, index, pose);
             game_shade(app, p, u, index, pose.x, turn, seen);
+        }
+        Some(Piece::Record(song)) => {
+            sheets::record(app, p, u, (left, top), song, (1.0, t), now);
+            shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), 1.0 - t);
         }
         _ => {}
     }
@@ -1478,6 +1489,8 @@ mod tests {
             let shell = Shell::of(kind);
             assert_eq!(shell.body[1] + shell.body[3], 235.0, "{kind:?} stands on the same line");
             assert!(inside(shell.label, shell.body), "{kind:?}");
+            let [_, _, wide, tall] = shell.label;
+            assert!(2.0 * shell.round <= wide.min(tall), "{kind:?} has a label of that shape");
             match shell.ribs {
                 Ribs::None => {}
                 Ribs::Contacts(place) => assert!(inside(place, shell.body), "{kind:?}"),
