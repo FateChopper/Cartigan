@@ -28,22 +28,22 @@ struct Platform {
 
 #[rustfmt::skip]
 const PLATFORMS: &[Platform] = &[
-    Platform { name: "3DS", folders: "n3ds nintendo3ds new3ds nintendo2ds 2ds newnintendo3ds", formats: "3ds cci cxi 3dsx", scoped: "", core: None, players: &["org.azahar_emu.azahar", "io.github.rfandango.azahar", "io.github.lime3ds.android", "io.github.azaharplus.android", "org.citra.citra_emu"] },
-    Platform { name: "NDS", folders: "ds nintendods dsi nintendodsi ndsroms", formats: "nds dsi", scoped: "", core: Some("melondsds"), players: &["me.magnum.melondualds", "me.magnum.melondualds.playstore", "me.magnum.melonds", "com.dsemu.drastic"] },
+    Platform { name: "3DS", folders: "n3ds nintendo3ds new3ds nintendo2ds 2ds newnintendo3ds", formats: "3ds cci cxi 3dsx", scoped: "", core: None, players: &["org.azahar_emu.azahar", "io.github.rfandango.azahar", "io.github.lime3ds.android", "io.github.azaharplus.android", "org.citra.citra_emu", "io.github.mandarine3ds.mandarine", "io.github.borked3ds.android", "org.citra.citra_emu.canary", "org.citra.emu"] },
+    Platform { name: "NDS", folders: "ds nintendods dsi nintendodsi ndsroms", formats: "nds dsi", scoped: "", core: Some("melondsds"), players: &["me.magnum.melondualds", "me.magnum.melondualds.playstore", "me.magnum.melonds", "me.magnum.melonds.nightly", "com.dsemu.drastic"] },
     Platform { name: "Peanuts Native", folders: "peanuts", formats: "nup nutshell", scoped: "", core: None, players: &["dev.nxnative.android.peanuts", "dev.nxnative.android", "dev.nxnative.android.play", "dev.nxnative.android.peanuts.plus"] },
-    Platform { name: "Switch", folders: "nsw nintendoswitch nx nintendoswitchgames", formats: "xci nsp nro", scoped: "", core: None, players: &["dev.eden.eden_emulator", "org.yuzu.yuzu_emu", "org.yuzu.yuzu_emu.ea"] },
-    Platform { name: "GameCube", folders: "gc ngc nintendogamecube", formats: "gcm", scoped: "", core: Some("dolphin"), players: &["org.dolphinemu.dolphinemu", "org.dolphinemu.handheld", "org.dolphinemu.mmjr", "org.dolphinemu.mmjr3"] },
-    Platform { name: "Wii", folders: "nintendowii", formats: "wbfs", scoped: "wad", core: Some("dolphin"), players: &["org.dolphinemu.dolphinemu", "org.dolphinemu.handheld", "org.dolphinemu.mmjr", "org.dolphinemu.mmjr3"] },
-    Platform { name: "Wii U", folders: "nintendowiiu", formats: "wua wud wux rpx", scoped: "", core: Some("cemu"), players: &["info.cemu.cemu"] },
+    Platform { name: "Switch", folders: "nsw nintendoswitch nx nintendoswitchgames", formats: "xci nsp nro", scoped: "", core: None, players: &["dev.eden.eden_emulator", "dev.eden.eden_nightly", "dev.eden.eden_emulator.nightly", "dev.legacy.eden_emulator", "dev.igawa6.edenduo", "org.citron.citron_emu", "dev.lemon.lemon_emulator", "org.kenjinx.android", "org.benjisc.android", "org.sudachi.sudachi_emu", "org.yuzu.yuzu_emu", "org.yuzu.yuzu_emu.ea"] },
+    Platform { name: "GameCube", folders: "gc ngc nintendogamecube", formats: "gcm", scoped: "", core: Some("dolphin"), players: &["org.dolphinemu.dolphinemu", "org.dolphinemu.handheld", "org.dolphinemu.mmjr", "org.dolphinemu.mmjr3", "com.joeyos.dolphinemu", "org.dolphinemu.primehack", "org.shiiion.primehack", "org.mm.jr", "org.mm.j"] },
+    Platform { name: "Wii", folders: "nintendowii", formats: "wbfs", scoped: "wad", core: Some("dolphin"), players: &["org.dolphinemu.dolphinemu", "org.dolphinemu.handheld", "org.dolphinemu.mmjr", "org.dolphinemu.mmjr3", "com.joeyos.dolphinemu", "org.dolphinemu.primehack", "org.shiiion.primehack", "org.mm.jr", "org.mm.j"] },
+    Platform { name: "Wii U", folders: "nintendowiiu", formats: "wua wud wux rpx", scoped: "", core: Some("cemu"), players: &["info.cemu.cemu", "info.cemu.Cemu", "info.cemu.cemu.debug"] },
     Platform { name: "PS1", folders: "psx psone playstation sonyplaystation ps playstation1 sonyplaystation1 sonypsx sonyps1", formats: "", scoped: "", core: Some("pcsx_rearmed"), players: &["com.nanodata.armsx", "com.nanodata.armsx1", "com.github.stenzek.duckstation"] },
-    Platform { name: "PS2", folders: "playstation2 sonyplaystation2 sonyps2", formats: "", scoped: "", core: Some("armsx2"), players: &["come.nanodata.armsx2", "come.nanodata.armsx2.debug", "xyz.aethersx2.android"] },
-    Platform { name: "PS3", folders: "playstation3 sonyplaystation3 sonyps3", formats: "", scoped: "", core: None, players: &["com.armsx3", "com.armsx3.play"] },
+    Platform { name: "PS2", folders: "playstation2 sonyplaystation2 sonyps2", formats: "", scoped: "", core: Some("armsx2"), players: &["com.armsx2", "com.armsx2.nightly", "come.nanodata.armsx2", "come.nanodata.armsx2.debug", "com.sbro.emucorex", "xyz.aethersx2.android", "xyz.aethersx2.tturnip", "xyz.aethersx2.cturnip"] },
+    Platform { name: "PS3", folders: "playstation3 sonyplaystation3 sonyps3", formats: "ps3", scoped: "", core: None, players: &["com.armsx3", "com.armsx3.play", "aenu.aps3e", "aenu.aps3e.premium", "com.sbro.emucorec"] },
     Platform { name: "PSP", folders: "playstationportable sonyplaystationportable sonypsp pspminis", formats: "zso", scoped: "", core: Some("ppsspp"), players: &["org.ppsspp.ppsspp", "org.ppsspp.ppssppgold"] },
     Platform { name: "Dreamcast", folders: "dc segadreamcast", formats: "cdi gdi", scoped: "", core: Some("flycast"), players: &["com.flycast.emulator", "io.recompiled.redream"] },
     Platform { name: "NAOMI", folders: "naomi2 atomiswave seganaomi seganaomi2 sammyatomiswave", formats: "", scoped: "", core: Some("flycast"), players: &["com.flycast.emulator"] },
     Platform { name: "NES", folders: "famicom fc nintendoentertainmentsystem", formats: "nes fds", scoped: "", core: Some("fceumm"), players: &[] },
     Platform { name: "SNES", folders: "sfc superfamicom supernintendo supernintendoentertainmentsystem nintendosnes snesmsu1", formats: "sfc smc fig", scoped: "", core: Some("snes9x"), players: &[] },
-    Platform { name: "N64", folders: "nintendo64", formats: "v64 z64 n64", scoped: "", core: Some("mupen64plus_next"), players: &["org.mupen64plusae.v3.fzurita", "org.mupen64plusae.v3.fzurita.pro"] },
+    Platform { name: "N64", folders: "nintendo64", formats: "v64 z64 n64", scoped: "", core: Some("mupen64plus_next"), players: &["org.mupen64plusae.v3.fzurita", "org.mupen64plusae.v3.fzurita.pro", "org.mupen64plusae.v3.fzurita.amazon"] },
     Platform { name: "GB", folders: "gameboy nintendogameboy", formats: "gb", scoped: "", core: Some("gambatte"), players: &[] },
     Platform { name: "GBC", folders: "gameboycolor nintendogameboycolor", formats: "gbc", scoped: "", core: Some("gambatte"), players: &[] },
     Platform { name: "GBA", folders: "gameboyadvance nintendogameboyadvance", formats: "gba", scoped: "", core: Some("mgba"), players: &[] },
@@ -86,10 +86,36 @@ const PLATFORMS: &[Platform] = &[
     Platform { name: "ScummVM", folders: "scumm", formats: "scummvm", scoped: "", core: Some("scummvm"), players: &[] },
     Platform { name: "Doom", folders: "prboom doom2", formats: "", scoped: "wad", core: Some("prboom"), players: &[] },
     Platform { name: "Sharp X68000", folders: "x68000 x68k", formats: "dim", scoped: "d88 hdf xdf", core: Some("px68k"), players: &[] },
-    Platform { name: STEAM, folders: "", formats: "steam", scoped: "", core: None, players: &["app.gamenative", "app.gamenative.gold", "gamehub.lite"] },
-    Platform { name: PC, folders: "", formats: "epic gog amazon pcgame", scoped: "", core: None, players: &["app.gamenative", "app.gamenative.gold"] },
+    Platform { name: STEAM, folders: "", formats: "steam", scoped: "", core: None, players: &["app.gamenative", "app.gamenative.gold", "gamehub.lite", "emuready.gamehub.lite", "com.droiddeck.launcher"] },
+    Platform { name: PC, folders: "", formats: "epic gog amazon pcgame", scoped: "", core: None, players: &["app.gamenative", "app.gamenative.gold", "com.droiddeck.launcher"] },
     Platform { name: "PC-88", folders: "pc8801 necpc88", formats: "", scoped: "d88", core: Some("quasi88"), players: &[] },
 ];
+
+/// More apps for systems that RetroArch opens too. They stand after RetroArch on the list, so
+/// one that is there for another reason never takes over by itself.
+#[rustfmt::skip]
+fn also(system: &str) -> &'static [&'static str] {
+    match system {
+        "NDS" => &["com.seedlessds.app", "com.hydra.noods"],
+        "N64" => &["com.joeysretro.joey64", "io.github.gopher64.gopher64"],
+        "NES" => &["com.explusalpha.NesEmu"],
+        "SNES" => &["com.explusalpha.Snes9xPlus"],
+        "GB" | "GBC" => &["it.dbtecno.pizzaboypro", "it.dbtecno.pizzaboy", "com.explusalpha.GbcEmu", "com.fastemulator.gbc", "com.pixelrespawn.linkboy"],
+        "GBA" => &["it.dbtecno.pizzaboygbapro", "it.dbtecno.pizzaboygba", "com.explusalpha.GbaEmu", "com.fastemulator.gba", "com.pixelrespawn.linkboy"],
+        "Genesis" | "Master System" | "Game Gear" | "Sega CD" => &["it.dbtecno.pizzaboyscpro", "it.dbtecno.pizzaboyscbasic", "com.explusalpha.MdEmu"],
+        "Saturn" => &["com.explusalpha.SaturnEmu"],
+        "Arcade" => &["com.seleuco.mame4d2024", "com.seleuco.mame4droid", "com.explusalpha.NeoEmu"],
+        "PC Engine" | "PC Engine CD" | "SuperGrafx" => &["com.PceEmu"],
+        "Atari 2600" => &["com.explusalpha.A2600Emu"],
+        "Lynx" => &["com.explusalpha.LynxEmu"],
+        "WonderSwan" => &["com.explusalpha.SwanEmu"],
+        "Neo Geo Pocket" => &["com.explusalpha.NgpEmu"],
+        "Virtual Boy" => &["com.simongellis.vvb"],
+        "C64" => &["com.explusalpha.C64Emu"],
+        "MSX" => &["com.explusalpha.MsxEmu"],
+        _ => &[],
+    }
+}
 
 /// Archive and disc formats that need a platform folder to mean anything.
 const SHARED: &[&str] = &[
@@ -294,6 +320,8 @@ pub fn choices(system: &str, installed: &HashSet<String>) -> Vec<String> {
     for package in RETROARCH.iter().filter(|package| installed.contains(**package)) {
         all.extend(cores(system).iter().map(|(core, _)| format!("{package}#{core}")));
     }
+    let more = also(system).iter().filter(|package| installed.contains(**package));
+    all.extend(more.map(|package| (*package).to_owned()));
     all
 }
 
@@ -361,5 +389,24 @@ mod tests {
         assert_eq!(split(&found[0]), ("com.retroarch", Some("ppsspp")));
         assert_eq!(split("org.ppsspp.ppsspp"), ("org.ppsspp.ppsspp", None));
         assert!(choices("PSP", &HashSet::new()).is_empty());
+        // The new name of ARMSX2 comes before the old one.
+        let found = choices("PS2", &installed(&["come.nanodata.armsx2", "com.armsx2"]));
+        assert_eq!(found, ["com.armsx2", "come.nanodata.armsx2"]);
+        // An app for an old system waits until the player picks it, unless it is the only one.
+        let found = choices("GBA", &installed(&["it.dbtecno.pizzaboygba", "com.retroarch"]));
+        assert_eq!(found[0], "com.retroarch#mgba");
+        assert_eq!(found.last().map(String::as_str), Some("it.dbtecno.pizzaboygba"));
+        let found = choices("GBA", &installed(&["it.dbtecno.pizzaboygba"]));
+        assert_eq!(found, ["it.dbtecno.pizzaboygba"]);
+    }
+
+    #[test]
+    fn no_player_is_listed_twice() {
+        for platform in PLATFORMS {
+            let mut seen = HashSet::new();
+            for package in platform.players.iter().chain(also(platform.name)).chain(RETROARCH) {
+                assert!(seen.insert(package), "{package} for {}", platform.name);
+            }
+        }
     }
 }

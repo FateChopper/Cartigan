@@ -24,6 +24,7 @@ final class Launcher {
     private static final String RETROARCH = "com.retroarch.browser.retroactivity.RetroActivityFuture";
     private static final String CITRA = "org.citra.citra_emu.activities.EmulationActivity";
     private static final String YUZU = "org.yuzu.yuzu_emu.activities.EmulationActivity";
+    private static final String DOLPHIN = "org.dolphinemu.dolphinemu.ui.main.";
     /** The title ID of a Switch game in a file name. */
     private static final Pattern TITLE = Pattern.compile("\\[([0-9a-f]{16})]");
     private final Activity activity;
@@ -107,25 +108,43 @@ final class Launcher {
             return retroArch(i, game, p, core);
         } else if (p.startsWith("dev.nxnative.android")) {
             return peanuts(i, game, p);
-        } else if (p.equals("xyz.aethersx2.android") || p.equals("com.github.stenzek.duckstation")) {
-            i.setAction(Intent.ACTION_MAIN).setClassName(p, p + ".EmulationActivity")
+        } else if (p.startsWith("xyz.aethersx2.") || p.equals("com.github.stenzek.duckstation")) {
+            // The builds with other graphics drivers renamed only the app, not what is in it.
+            String own = p.startsWith("xyz.") ? "xyz.aethersx2.android" : p;
+            i.setAction(Intent.ACTION_MAIN).setClassName(p, own + ".EmulationActivity")
                     .putExtra("bootPath", uri).putExtra("resumeState", false);
+        } else if (p.equals("org.citra.emu")) {
+            // Citra MMJ only reads paths.
+            only(i, p, "org.citra.emu.ui.EmulationActivity").putExtra("GamePath", needPath(game));
         } else if (system.equals("3DS")) {
             target(i, p, CITRA, p + ".activities.EmulationActivity");
+        } else if (p.equals("org.kenjinx.android") || p.equals("org.benjisc.android")) {
+            only(i, p, "org.kenjinx.android.MainActivity").setAction("org.kenjinx.android.LAUNCH_GAME").putExtra("bootPath", uri);
         } else if (system.equals("Switch")) {
-            if (target(i, p, YUZU, p + ".activities.EmulationActivity")) i.setAction("android.nfc.action.TECH_DISCOVERED");
-        } else if (p.startsWith("org.dolphinemu.")) {
-            if (target(i, p, "org.dolphinemu.dolphinemu.ui.main.TvMainActivity", "org.dolphinemu.dolphinemu.ui.main.MainActivity"))
+            if (target(i, p, YUZU, p + ".activities.EmulationActivity", "dev.lemon.lemon_emu.activities.EmulationActivity"))
+                i.setAction("android.nfc.action.TECH_DISCOVERED");
+        } else if (system.equals("GameCube") || system.equals("Wii")) {
+            if (target(i, p, DOLPHIN + "TvMainActivity", DOLPHIN + "MainActivity"))
                 i.setAction(Intent.ACTION_MAIN).putExtra("AutoStartFile", uri);
-        } else if (p.equals("info.cemu.cemu")) {
-            target(i, p, p + ".emulation.EmulationActivity");
+        } else if (p.toLowerCase(Locale.ROOT).startsWith("info.cemu.cemu")) {
+            target(i, p, p + ".emulation.EmulationActivity", "info.cemu.cemu.emulation.EmulationActivity");
         } else if (p.startsWith("me.magnum.melon")) {
+            // Each build has an action of its own. The link is in the intent for the newer ones, and
+            // beside it for the older ones.
             target(i, p, "me.magnum.melonds.ui.emulator.EmulatorActivity");
-            i.setAction("me.magnum.melonds.LAUNCH_ROM").putExtra("uri", uri);
+            i.setAction(p + ".LAUNCH_ROM").putExtra("uri", uri);
+        } else if (p.equals("com.seedlessds.app")) {
+            only(i, p, p + ".LaunchGame").putExtra("rom_path", needPath(game));
+        } else if (p.equals("com.hydra.noods")) {
+            only(i, p, p + ".FileBrowser").putExtra("LaunchPath", needPath(game));
         } else if (p.equals("com.dsemu.drastic")) {
             target(i, p, p + ".DraSticActivity");
         } else if (p.startsWith("org.mupen64plusae.v3.")) {
             target(i, p, "paulscode.android.mupen64plusae.SplashActivity");
+        } else if (p.equals("com.joeysretro.joey64") || p.equals("com.sbro.emucorex")) {
+            target(i, p, p + ".MainActivity");
+        } else if (p.equals("io.github.gopher64.gopher64")) {
+            target(i, p, p + ".SlintActivity");
         } else if (p.startsWith("org.devmiyax.yabasanshioro2")) {
             if (target(i, p, "org.uoyabause.android.Yabause")) i.putExtra("org.uoyabause.android.FileNameUri", uri);
         } else if (p.equals("com.flycast.emulator")) {
@@ -133,14 +152,47 @@ final class Launcher {
         } else if (p.startsWith("org.ppsspp.")) {
             i.addCategory(Intent.CATEGORY_DEFAULT);
             target(i, p, "org.ppsspp.ppsspp.PpssppActivity");
+        } else if (p.startsWith("aenu.aps3e")) {
+            // A shortcut to an installed game, which only ARMSX3 can follow.
+            if (name(game).endsWith(".ps3")) throw new ActivityNotFoundException(p);
+            only(i, p, "aenu.aps3e.EmulatorActivity").setAction("aenu.intent.action.APS3E").putExtra("iso_uri", uri);
+        } else if (p.equals("com.sbro.emucorec")) {
+            only(i, p, p + ".core.ps3.Emulator").putExtra("gamePath", needPath(game));
         } else if (p.startsWith("com.armsx3")) {
             target(i, p, "com.armsx2.Main", "com.armsx2.MainActivity", "com.armsx3.MainActivity");
-        } else if (p.startsWith("come.nanodata.armsx2")) {
-            target(i, p, "com.armsx2.MainActivity", "kr.co.iefriends.pcsx2.MainActivity", "kr.co.iefriends.pcsx2.activities.MainActivity");
+        } else if (p.startsWith("com.armsx2") || p.startsWith("come.nanodata.armsx2")) {
+            // Its new builds are called com.armsx2, and inside them this name is the same.
+            target(i, p, "com.armsx2.MainActivity", "com.armsx2.Main", "kr.co.iefriends.pcsx2.MainActivity", "kr.co.iefriends.pcsx2.activities.MainActivity");
         } else if (p.startsWith("com.nanodata.armsx")) {
             i.putExtra("bootPath", uri);
+        } else if (p.startsWith("it.dbtecno.pizzaboy")) {
+            only(i, p, p + ".MainActivity").putExtra("rom_uri", uri);
+        } else if (p.startsWith("com.explusalpha.") || p.equals("com.PceEmu")) {
+            target(i, p, "com.imagine.BaseActivity");
+        } else if (p.startsWith("com.fastemulator.") || p.equals("com.pixelrespawn.linkboy")) {
+            target(i, p, p + ".EmulatorActivity");
+        } else if (p.startsWith("com.seleuco.mame4d")) {
+            target(i, p, "com.seleuco.mame4droid.MAME4droid");
         }
         return i;
+    }
+
+    /** The only page that takes a game. Without it, the emulator would open and show nothing. */
+    private Intent only(Intent i, String p, String name) {
+        if (!target(i, p, name)) throw new ActivityNotFoundException(p);
+        return i;
+    }
+
+    /** For emulators that can't read links. */
+    private static String needPath(Uri game) {
+        String path = path(game);
+        if (path == null) throw new ActivityNotFoundException("No path");
+        return path;
+    }
+
+    private static String name(Uri game) {
+        String name = game.getLastPathSegment();
+        return name == null ? "" : name.toLowerCase(Locale.ROOT);
     }
 
     /** Whether a link leads to a game for a computer, by the number that its shop gave it. */
@@ -151,12 +203,14 @@ final class Launcher {
     /** GameNative and GameHub install a game themselves if it isn't there yet. */
     private Intent computer(Uri game, String p) {
         String number = game.getQueryParameter("appid");
-        if (p.equals("gamehub.lite")) {
+        if (p.endsWith("gamehub.lite")) {
             return new Intent("gamehub.lite.LAUNCH_GAME")
                     .setClassName(p, "com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity")
                     .putExtra("steamAppId", number).putExtra("localGameId", number).putExtra("autoStartGame", true);
         }
-        return new Intent("app.gamenative.LAUNCH_GAME").setClassName(p, "app.gamenative.MainActivity")
+        boolean deck = p.equals("com.droiddeck.launcher");
+        String home = deck ? p : "app.gamenative";
+        return new Intent(home + ".LAUNCH_GAME").setClassName(p, home + ".MainActivity")
                 .putExtra("app_id", Integer.parseInt(number)).putExtra("game_source", game.getQueryParameter("gamesource"));
     }
 
