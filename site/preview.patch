@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index f4b8c70..c5bc057 100644
+index a76e982..de80ec2 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -506,6 +506,16 @@ impl App {
+@@ -518,6 +518,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,7 +20,7 @@ index f4b8c70..c5bc057 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index ff35fcf..618e33b 100644
+index 23d7629..160539a 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -43,6 +43,25 @@
@@ -50,7 +50,7 @@ index ff35fcf..618e33b 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 77a5f22..b747d48 100644
+index 48b9b8d..47c2de3 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -16,6 +16,7 @@ use cartigan_ui::power::Device;
@@ -174,7 +174,7 @@ index 77a5f22..b747d48 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -192,6 +265,22 @@ impl Preview {
+@@ -197,6 +270,22 @@ impl Preview {
          self.app.set_notices(true, all, now);
      }
  
@@ -197,7 +197,7 @@ index 77a5f22..b747d48 100644
      /// One more message, for its banner.
      pub fn message(&mut self, now: f64) {
          let mut all = self.app.notices().to_vec();
-@@ -274,6 +363,56 @@ impl Preview {
+@@ -279,6 +368,61 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -218,6 +218,11 @@ index 77a5f22..b747d48 100644
 +                }
 +            }
 +            if let Source::Uri(uri) = &request.source {
++                if uri.contains("paper-") {
++                    self.app.art.put(&request, library::paper(uri));
++                    self.app.touch_state();
++                    continue;
++                }
 +                let found = self.behind.get(uri).map(|(game, kind)| format!("cover:{game}:{kind}"));
 +                if let Some(image) = self.covers.get(found.as_ref().unwrap_or(uri)) {
 +                    self.app.art.put(&request, shrink(image, request.max.0.min(request.max.1 * image.width / image.height)));
@@ -254,7 +259,7 @@ index 77a5f22..b747d48 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          if self.alone {
-@@ -307,9 +446,29 @@ impl Preview {
+@@ -316,9 +460,29 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -286,13 +291,14 @@ index 77a5f22..b747d48 100644
                  }
                  if matches!(effect, Effect::OpenManual(_)) {
                      self.app.manual_opened(12, now);
-@@ -324,31 +483,9 @@ impl Preview {
+@@ -333,32 +497,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
 -        while let Some(request) = self.app.art.next_request() {
 -            let source = request.fallback.as_ref().unwrap_or(&request.source);
 -            let image = match (&request.source, source) {
+-                (Source::Uri(uri), _) if uri.contains("paper-") => library::paper(uri),
 -                // A cover that was found looks different from a printed one.
 -                (Source::Uri(uri), Source::Label { title, system, .. })
 -                    if uri.starts_with("art/") =>
@@ -321,7 +327,7 @@ index 77a5f22..b747d48 100644
          }
          if self.alone {
              return self.frame_alone(now);
-@@ -363,6 +500,12 @@ impl Preview {
+@@ -373,6 +514,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -334,7 +340,7 @@ index 77a5f22..b747d48 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -407,14 +550,17 @@ impl Preview {
+@@ -417,14 +564,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -355,7 +361,7 @@ index 77a5f22..b747d48 100644
                      )
                  })
                  .collect(),
-@@ -469,6 +615,34 @@ pub fn sample_rate() -> u32 {
+@@ -479,6 +629,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
@@ -391,7 +397,7 @@ index 77a5f22..b747d48 100644
  fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
      let mut image =
 diff --git a/rust/cartigan-web/src/library.rs b/rust/cartigan-web/src/library.rs
-index 3fc34d5..0f064ac 100644
+index 961e798..d088092 100644
 --- a/rust/cartigan-web/src/library.rs
 +++ b/rust/cartigan-web/src/library.rs
 @@ -7,11 +7,11 @@ use cartigan_ui::art::Image;
@@ -653,7 +659,7 @@ index 3fc34d5..0f064ac 100644
                  "Achievements": badges.collect::<serde_json::Map<_, _>>(),
              })
          }
-@@ -324,3 +368,33 @@ pub fn badge(name: &str) -> Option<Image> {
+@@ -346,3 +390,33 @@ pub fn badge(name: &str) -> Option<Image> {
      }
      Image::new(SIDE as u32, SIDE as u32, pixels)
  }
