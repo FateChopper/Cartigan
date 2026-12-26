@@ -66,6 +66,10 @@ pub struct Power {
     mending: bool,
     /// The mode of the running game, as it was asked for last.
     pub(crate) game_speed: Option<u8>,
+    /// What was just asked to go back after a game, in case that is refused.
+    pub(crate) going_back: Option<crate::prefs::UsualSpeed>,
+    /// It was refused. The next try is after the next game, or when the helper is allowed again.
+    pub(crate) back_refused: bool,
     /// The battery when the game started, as long as nothing charged it.
     meter: Option<u8>,
 }
@@ -92,6 +96,10 @@ fn looks(level: u8) -> f32 {
 impl App {
     /// What Android says about the device.
     pub fn set_device(&mut self, mut device: Device, now: f64) {
+        self.clock = now;
+        if device.thor.state < 2 {
+            self.power.back_refused = false;
+        }
         self.watch_setup(device.keys, now);
         let page = match self.panel {
             Panel::Menu(menu @ (Menu::Power | Menu::Access)) => Some(menu),
@@ -173,6 +181,11 @@ impl App {
     /// Android didn't take a change, so whatever it says next is right.
     pub fn refused(&mut self, now: f64) {
         self.power.changed = None;
+        if let Some(usual) = self.power.going_back.take() {
+            self.prefs.usual_speed = Some(usual);
+            self.power.back_refused = true;
+            self.save();
+        }
         self.say("Android didn't let Cartigan change that.", now);
     }
 

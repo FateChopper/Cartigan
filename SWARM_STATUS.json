@@ -14,7 +14,7 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Performance, fan and lights, build 0.15.0"
+      "last_task": "Performance mode for each game, build 0.17.0"
     },
     {
       "agent_id": "ab20c0d5ea8316f0b",
@@ -25,9 +25,9 @@
     }
   ],
   "sentinel_session_id": "ab20c0d5ea8316f0b",
-  "phase": "Build 0.16.0, Discord and one screen. Next: the open items in rust/CHECKLIST.md",
+  "phase": "Build 0.17.0, a performance mode for each game and a faster search. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.16.0 needs a try on the Thor: performance mode, fan, stick lights, keyboard, videos, the real Discord app",
+    "0.17.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
@@ -46,10 +46,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "10 findings, 8 changed, 2 explained",
+    "sentinel": "5 findings, 4 changed, 1 explained",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-25T19:30:00Z",
+  "last_run": "2026-12-26T02:50:00Z",
   "next_scheduled_run": "2026-12-26T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

@@ -2411,6 +2411,10 @@ pub(crate) fn draw(
         (None, true) if app.search_wake(now).is_some() => {
             "A server asked for a short break. The search goes on by itself.".into()
         }
+        // Everything else can be through by then, and nothing would move.
+        (None, true) if app.scraper.flying.values().all(|task| *task == Task::Book) => {
+            "Reading LaunchBox's list of all games, 110 MB. You can leave this page.".into()
+        }
         (None, true) => {
             "You can leave this page. The search goes on and waits during games.".into()
         }

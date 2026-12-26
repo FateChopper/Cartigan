@@ -114,9 +114,9 @@ const scenes = {
   settings: { steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
   search: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 'A', 1], state: /^Search\|/ },
   note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
-  gameSpeed: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 0.3, 'A', 0.3, 'A', 1], state: /^Inspect/, dark: true },
-  about: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 'R1', 1, 1], state: /^Inspect/, dark: true },
-  film: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 1], state: /^Inspect/, dark: true, log: /Film\(Some/ },
+  gameSpeed: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 0.3, 'A', 0.3, 'A', 1], state: /^Inspect/ },
+  about: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 'R1', 1, 1], state: /^Inspect/, dark: true },
+  film: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, dark: true, log: /Film\(Some/ },
   prints: { steps: [1, 'A', 1, 1, 1, 1, 1], state: /^Collection/, log: /Film\(Some/ },
   shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },
   finds: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'A', 0.5, 0.5, 0.5], state: /^Settings|^Home/, log: /Fetch .*libretro-database/ },
@@ -130,7 +130,7 @@ const scenes = {
   oneTall: { one: '1080x2400', steps: [1, 'A', 1, 'Down', 1], state: /^Collection\|140\|/ },
   oneSquare: { one: '720x720', steps: [1, 'Start', 0.5, 'Down', 1], state: /^Settings/ },
   oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
-  oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
+  oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
 };
 

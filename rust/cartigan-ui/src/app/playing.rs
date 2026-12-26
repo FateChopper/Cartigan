@@ -233,6 +233,7 @@ impl App {
     /// Home was pressed. A running game stays in the console. Otherwise this is the way back to
     /// the first page.
     pub fn home(&mut self, now: f64) {
+        self.clock = now;
         self.away = false;
         self.drop_strip();
         // Another app may have had the speakers. It keeps them if it still plays.

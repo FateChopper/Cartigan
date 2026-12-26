@@ -369,3 +369,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Not used: TheGamesDB (a key only on request, with a monthly limit), MobyGames (a paid key), RAWG (forbids passing its data on), ScreenScraper (Costis has to register the app), Hasheous (needs a hash of every game file).
 - A reviewer who didn't write it had ten findings, all fixed. The worst: a book that couldn't be read would have been downloaded again and again, and a dead ArcadeDB would have kept a search busy for an hour.
 - Checked: 148 app tests, 82 browser scenes and the live page, clippy for all three targets, javac, cargo deny, and the Java that reads the book against the real server. Not run: parity/run.py, gitleaks and semgrep. Not tried: any of it on Android or a real Thor.
+
+## 2026-12-26, build 0.17.0: a performance mode for each game
+
+- Each game's page has a choice for the Thor's performance mode: as usual, standard, performance or high. It starts with the game. The Thor goes back to its own mode and fan on pause, on eject, after a failed start and at the next start after Android closed Cartigan during a game. What was changed is written down in the choices for that (`usualSpeed`).
+- A mode that the player picks during the game stays. A fan that had to change for the game still goes back.
+- A Sentinel review found nothing serious and five smaller points. Four are changed: the fan above, a refused way back that was forgotten, a button that didn't say that the helper is missing, and an old clock for the device's reports. Not changed: whoever has the older helper keeps it, so a fan speed of their own comes back as Smart.
+- Pull request 22 is merged: LaunchBox, ArcadeDB and up to 16 questions at once. The merge had dropped `cartigan-core/examples/parity.rs`, which is back.
+- Tried on simulated Android: the mode with start, pause, resume and Cartigan killed during a game, each time read from Android's settings. A real search with 23 games found 17 of 22 covers. On a mobile connection it leaves LaunchBox out and says so. On Wi-Fi the simulated line was too slow for LaunchBox's 110 MB: after 15 minutes the search gave up on it and went on with the others. So the end of that list was only read on a computer, never on Android.
+- libretro's own picture for Okami (USA) on the PlayStation 2 shows another game. That is an error in their collection. "Change cover" helps.
+- Checked: all tests, 83 browser scenes and the live page, clippy for all three targets, javac, parity, cargo deny, gitleaks. Not tried: a real Thor.

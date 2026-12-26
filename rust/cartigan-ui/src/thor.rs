@@ -217,6 +217,9 @@ impl App {
     }
 
     pub(crate) fn game_speed_label(&self) -> &'static str {
+        if self.thor().state < 2 {
+            return "Power: Allow first";
+        }
         match self.game().and_then(|game| self.game_speed(&game.id)) {
             None => "Power: As usual",
             Some(0) => "Power: Standard",
@@ -254,33 +257,48 @@ impl App {
         }
         let game = self.prefs.session.as_ref().filter(|_| self.view == View::Playing);
         let wanted = game.and_then(|session| self.game_speed(&session.id));
-        if self.power.game_speed == wanted && (wanted.is_some() || self.prefs.usual_speed.is_none())
-        {
+        let settled = self.prefs.usual_speed.is_none() || self.power.back_refused;
+        if self.power.game_speed == wanted && (wanted.is_some() || settled) {
             return;
         }
         self.power.game_speed = wanted;
-        let (speed, fan) = (self.thor().speed, self.thor().fan);
-        // Something else than the game's mode is a choice that the player made during the game.
-        let usual = self.prefs.usual_speed.take().filter(|usual| usual.game == speed);
-        let now = self.clock;
-        match (wanted, usual) {
-            (Some(wanted), usual) if wanted != speed => {
-                self.set_knob(Knob::Speed, wanted.into(), now);
-                let moved = fan.filter(|_| self.thor().fan != fan);
-                let usual = usual.unwrap_or(UsualSpeed { speed, fan: None, game: wanted });
-                let fan = usual.fan.or(moved);
-                self.prefs.usual_speed = Some(UsualSpeed { fan, game: wanted, ..usual });
-            }
-            (Some(_), usual) => self.prefs.usual_speed = usual,
-            (None, Some(usual)) => {
-                self.set_knob(Knob::Speed, usual.speed.into(), now);
-                if let Some(fan) = usual.fan.filter(|_| self.thor().fan == Some(SMART)) {
-                    self.set_knob(Knob::Fan, fan.into(), now);
-                }
-            }
-            (None, None) => {}
+        let usual = self.prefs.usual_speed.take();
+        match wanted {
+            Some(wanted) => self.start_game_speed(wanted, usual),
+            None => self.end_game_speed(usual),
         }
         self.save();
         self.revision += 1;
+    }
+
+    fn start_game_speed(&mut self, wanted: u8, usual: Option<UsualSpeed>) {
+        self.power.back_refused = false;
+        self.power.going_back = None;
+        let (speed, fan) = (self.thor().speed, self.thor().fan);
+        let usual = usual.filter(|usual| usual.game == speed);
+        if wanted == speed {
+            self.prefs.usual_speed = usual;
+            return;
+        }
+        self.set_knob(Knob::Speed, wanted.into(), self.clock);
+        let moved = fan.filter(|_| self.thor().fan != fan);
+        let usual = usual.unwrap_or(UsualSpeed { speed, fan: None, game: wanted });
+        let fan = usual.fan.or(moved);
+        self.prefs.usual_speed = Some(UsualSpeed { fan, game: wanted, ..usual });
+    }
+
+    fn end_game_speed(&mut self, usual: Option<UsualSpeed>) {
+        let Some(usual) = usual else { return };
+        // Another mode than the one of the game is a choice that the player made meanwhile.
+        if self.thor().speed == usual.game {
+            self.set_knob(Knob::Speed, usual.speed.into(), self.clock);
+            self.power.going_back = Some(usual);
+        }
+        let speed = self.thor().speed;
+        let fits = |fan: &u8| self.thor().fans().contains(fan) || *fan == CUSTOM && speed == 2;
+        let fan = usual.fan.filter(fits).filter(|_| self.thor().fan == Some(SMART));
+        if let Some(fan) = fan {
+            self.set_knob(Knob::Fan, fan.into(), self.clock);
+        }
     }
 }

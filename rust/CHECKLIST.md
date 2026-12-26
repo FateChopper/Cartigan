@@ -44,8 +44,8 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | SD data | Part | Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried |
 | Default players | Built | Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list |
 | Peanuts Native | Built | Its prepared games are among the Switch games, and it can be chosen instead of Eden in Settings, Apps, or for one game. Written after its own instructions for launchers. Never tried with the real app |
-| Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB (large scans first) and Wikidata, all without an account. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
-| Game → Story and pictures | Built | Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor |
+| Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB (large scans first), LaunchBox, ArcadeDB and Wikidata, all without an account. LaunchBox's 110 MB are only read on Wi-Fi. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
+| Game → Story and pictures | Built | Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor |
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online for covers once after the very first scan, later only when you start a search, and for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
 | Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
@@ -66,7 +66,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Peanuts on the Thor | Open | |
 | Live artwork search | Built | Details, Change cover. Boxes, title screens and scenes to choose from |
 | Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. RetroAchievements points, latest games and unlocks, never tried with a real account |
-| Game-specific hardware settings | Open | |
+| Game-specific hardware settings | Part | Each game can bring its own performance mode, chosen on its page. The Thor goes back to its own mode and fan on pause, eject, and after Android closed Cartigan during the game. A mode that the player picks during the game stays. Tried on simulated Android, not on a Thor |
 | PC shortcuts and companion widgets | Part | Files for Steam, Epic, GOG and Amazon games start in GameNative, Steam ones also in GameHub Lite, and your own Steam library stands among them. Widgets have a page. Never tried with either app |
 | Private social features | Part | Steam friends and what they play, with your own key. Any app opens below a running game. Discord shows the running game through the Discord app, once turned on in Settings, Games. Tried with a stand-in for that app, not with the real one |
 | Manual and touch on the Thor | Open | Needs the device |

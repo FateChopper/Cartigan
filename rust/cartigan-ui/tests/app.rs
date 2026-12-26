@@ -4612,6 +4612,28 @@ fn a_game_brings_its_own_performance_mode_and_the_thor_goes_back_afterwards() {
     assert_eq!(knobs(&mut app), []);
     assert_eq!(app.prefs.usual_speed, None);
 
+    // That choice isn't about the fan, which had to change for the game.
+    let mut app = playing(wants(2));
+    app.set_device(thor(0, 1), 11.0);
+    knobs(&mut app);
+    app.set_device(thor(0, 4), 20.0);
+    app.home(30.0);
+    assert_eq!(knobs(&mut app), [(Knob::Fan, 1)]);
+
+    // If the Thor refuses to go back, that isn't forgotten, and isn't tried all the time either.
+    let mut app = playing(wants(2));
+    app.set_device(thor(0, 4), 11.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 2)]);
+    app.home(30.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 0)]);
+    app.refused(30.5);
+    app.set_device(thor(2, 4), 31.0);
+    app.tick(40.0);
+    assert_eq!(knobs(&mut app), []);
+    app.set_device(Device { thor: Thor { state: 1, ..Thor::default() }, ..device() }, 41.0);
+    app.set_device(thor(2, 4), 50.0);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 0)]);
+
     // A game that wants what the Thor does anyway changes nothing, and neither does one without a
     // choice or with a number that nobody knows.
     for prefs in [wants(1), wants(7), Prefs::default()] {

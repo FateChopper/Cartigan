@@ -259,6 +259,7 @@ impl App {
 
     /// Android rebuilt the window. A game that ran until then stays in the console.
     pub fn rebuilt(&mut self, now: f64) {
+        self.clock = now;
         self.away = false;
         self.forget_tone();
         self.forget_widgets();
@@ -296,6 +297,7 @@ impl App {
 
     /// Cartigan is in front again without the Home button. A running game closed by itself then.
     pub fn returned(&mut self, now: f64) {
+        self.clock = now;
         self.away = false;
         self.errand = false;
         self.wake(now);
