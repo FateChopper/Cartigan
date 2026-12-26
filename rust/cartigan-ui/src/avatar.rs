@@ -1673,7 +1673,8 @@ fn flatten(y: f32, slope: f32, much: f32) -> Mat4 {
 
 /// How much of the height shows, and what is in its middle.
 fn framed(aspect: f32, close: f32, neck: f32) -> (f32, f32) {
-    let whole = 5.05;
+    // Room for the highest hat on the tallest head.
+    let whole = 5.3;
     let least = mix(whole, 3.3, close);
     // A narrow space shows as much from side to side.
     let high = least * (0.84 / aspect).max(1.0);

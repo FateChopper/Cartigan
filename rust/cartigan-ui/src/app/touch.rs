@@ -20,22 +20,23 @@ impl App {
     }
 
     /// Forgets a finger, because what was under it is somewhere else now.
-    pub(crate) fn forget_finger(&mut self) {
+    pub(crate) fn forget_finger(&mut self, now: f64) {
         self.drag = None;
+        self.drop_character(now);
     }
 
     /// Handles a finger. Positions are in pixels of the touched screen.
     pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
         self.revision += 1;
         if self.eject.is_some() {
-            self.drag = None;
+            self.forget_finger(now);
             return;
         }
         if self.entry.is_some() && (touch != Touch::Down || self.skip_entry(now)) {
-            self.drag = None;
+            self.forget_finger(now);
             return;
         }
-        if touch != Touch::Down && self.hold_character(touch, x, y, now) {
+        if self.hold_character(screen, touch, x, y, now) {
             return;
         }
         let unit = layout::unit(self.size(screen), screen);

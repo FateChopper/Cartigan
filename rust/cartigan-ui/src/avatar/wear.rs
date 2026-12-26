@@ -658,7 +658,7 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
         }
         10 => {
             let from = mesh.points.len();
-            let (low, top) = (0.78 * high, high + 0.98);
+            let (low, top) = (0.78 * high, high + 0.58);
             mesh.sheet((3 * detail, 28), true, stuff, |u, v| {
                 let (sin, cos) = (u * TAU).sin_cos();
                 let wide = 0.52 * (1.0 - v) + 0.02;

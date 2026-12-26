@@ -39,7 +39,7 @@ pub enum Mood {
 }
 
 impl Mood {
-    fn seconds(self) -> f32 {
+    pub(crate) fn seconds(self) -> f32 {
         match self {
             Self::Hello => 2.4,
             Self::Ready => 2.0,
@@ -95,6 +95,7 @@ pub(crate) enum Spot {
 /// A finger on the character.
 #[derive(Debug, Clone, Copy)]
 struct Grab {
+    screen: Screen,
     spot: Spot,
     part: Part,
     from: (f32, f32),
@@ -269,7 +270,7 @@ impl App {
             return false;
         };
         let at = (x, y);
-        self.life.grab = Some(Grab { spot, part, from: at, last: at, moved: false });
+        self.life.grab = Some(Grab { screen, spot, part, from: at, last: at, moved: false });
         self.follow_hand(x, y, now);
         if part != Part::Head {
             self.life.spin.hold(now);
@@ -278,12 +279,27 @@ impl App {
     }
 
     /// Whatever a finger does that came down on the character. Returns whether there is one.
-    pub(crate) fn hold_character(&mut self, touch: Touch, x: f32, y: f32, now: f64) -> bool {
-        let Some(mut grab) = self.life.grab.take() else { return false };
+    pub(crate) fn hold_character(
+        &mut self,
+        screen: Screen,
+        touch: Touch,
+        x: f32,
+        y: f32,
+        now: f64,
+    ) -> bool {
+        let Some(mut grab) = self.life.grab.filter(|grab| grab.screen == screen) else {
+            return false;
+        };
+        let place = self.life.places[grab.spot as usize].get();
+        let Some((Rect { h: unit, .. }, _)) = place.filter(|_| touch != Touch::Down) else {
+            // Another finger comes down, or its page closed in the meantime.
+            self.drop_character(now);
+            return false;
+        };
+        self.life.grab = None;
         self.last_input = now;
-        let unit = self.life.places[grab.spot as usize].get().map_or(1.0, |(area, _)| area.h);
         match touch {
-            Touch::Down => return false,
+            Touch::Down => {}
             Touch::Move => {
                 let far = (x - grab.from.0).hypot(y - grab.from.1);
                 if !grab.moved && far > 0.05 * unit {
@@ -311,6 +327,15 @@ impl App {
             }
         }
         true
+    }
+
+    /// Lets go of the character without any answer to the finger.
+    pub(crate) fn drop_character(&mut self, now: f64) {
+        if self.life.grab.take().is_some() {
+            let time = self.seconds(0.5);
+            self.life.stroke.go(now, 0.0, time);
+            self.let_go_of_character(now);
+        }
     }
 
     fn follow_hand(&mut self, x: f32, y: f32, now: f64) {
@@ -418,7 +443,11 @@ impl App {
             }
             return pose;
         }
-        if self.is_calm() && !by_hand && self.life.grab.is_none() && stroke <= 0.0 {
+        if self.is_calm() {
+            // It only answers, and stands still before and after.
+            if by_hand {
+                self.react(&mut pose, now);
+            }
             return pose;
         }
         let turn = |period: f64| ((now / period) * std::f64::consts::TAU).sin() as f32;

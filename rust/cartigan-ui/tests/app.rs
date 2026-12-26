@@ -5271,3 +5271,17 @@ fn another_size_in_the_settings_keeps_what_is_chosen_in_sight() {
     fresh.draw(Screen::Lower, &mut painter, 5.0);
     assert!(dense * 10 > painter.quads.len() * 8, "{dense} of {}", painter.quads.len());
 }
+
+#[test]
+fn a_finger_on_the_character_leaves_the_other_screen_alone() {
+    let mut app = home(Prefs::default(), 20);
+    let mut painter = Painter::new(Fonts::new(None));
+    app.tick(1.0);
+    app.draw(Screen::Upper, &mut painter, 1.0);
+    app.touch(Screen::Upper, Touch::Down, 80.0, 62.0, 2.0);
+    // Start is the large key at the lower right.
+    tap(&mut app, 1050.0, 985.0, 2.2);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+    app.touch(Screen::Upper, Touch::Up, 80.0, 62.0, 3.0);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+}

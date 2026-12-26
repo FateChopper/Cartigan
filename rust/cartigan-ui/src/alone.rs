@@ -261,7 +261,7 @@ impl App {
             self.panel = Panel::Manual { page, count };
         }
         // Another arrangement has other places for everything.
-        self.forget_finger();
+        self.forget_finger(self.clock);
         self.revision += 1;
         self.arrange_halves(self.clock);
         self.end_lists();

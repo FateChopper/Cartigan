@@ -182,9 +182,10 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     // The player, like the account on a console.
     let face = Rect::new(17.0 * u, 9.0 * u, 36.0 * u, 36.0 * u);
     // It gets a little larger while something happens to it.
-    let much = app
-        .feeling(now)
-        .map_or(0.0, |(_, age)| phase(age, 0.0, 0.3) * (1.0 - phase(age, 1.5, 2.0)));
+    let much = app.feeling(now).filter(|_| !app.prefs.reduced_motion).map_or(0.0, |(mood, age)| {
+        let long = mood.seconds().min(2.0);
+        phase(age, 0.0, 0.3) * (1.0 - phase(age, long - 0.45, long))
+    });
     let face = face.scaled(1.0 + 0.2 * much);
     app.stands(lively::Spot::Picture, Some((face, 1.0)));
     p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
