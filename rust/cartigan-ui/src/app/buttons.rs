@@ -72,6 +72,7 @@ impl App {
         if self.wake(now) {
             return;
         }
+        self.look_along(button, now);
         if self.strip_open() {
             return self.strip_button(button, now);
         }

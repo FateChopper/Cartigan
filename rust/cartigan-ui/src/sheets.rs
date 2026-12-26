@@ -6,6 +6,7 @@ use crate::avatar::{self, BACKDROPS, Pose, STANCES, TABS};
 use crate::geometry::{Mat4, Rect};
 use crate::guide;
 use crate::layout;
+use crate::lively;
 use crate::music::{TRACKS, duration};
 use crate::paint::{Align, Camera, Paint, Painter};
 use crate::prefs::Arrange;
@@ -106,7 +107,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         p.fill(Rect::new(0.0, 0.0, w, h), 0.0, VEIL.alpha(0.68 * (1.0 - 0.6 * away)));
     }
     match app.panel {
-        Panel::Passport => passport(app, p, &desk, origin, &spots),
+        Panel::Passport => passport(app, p, &desk, origin, &spots, now),
         Panel::Music => music(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
         Panel::Widgets => widgets::draw(app, p, &desk, origin, &spots),
@@ -133,7 +134,7 @@ fn sheet(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32) {
     p.stroke(rect, round, 0.8 * c, t.edge.alpha(0.6));
 }
 
-fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots) {
+fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots, now: f64) {
     let (t, c) = (desk.t, desk.c);
     sheet(p, t, c, Rect::new(x + 10.5 * c, y + 10.9 * c, 397.1 * c, 342.2 * c), 15.4 * c);
     p.skin(&data::PASS, x + 19.4 * c, y + 21.1 * c, c, Color::WHITE);
@@ -147,14 +148,19 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
         Color::BLACK.alpha(0.34),
     );
     let look = app.prefs.look;
-    p.figure(&look, true, card, Pose { yaw: 0.16, ..Pose::default() });
+    let mut pose = profile::at_home(app, now);
+    pose.yaw += 0.16;
+    app.stands(lively::Spot::Pass, Some((card, 0.0)));
+    p.figure(&look, true, card, pose);
     let name = Rect::new(x + 27.0 * c, y + 263.0 * c, 129.0 * c, 20.0 * c);
     p.text_fit(13.2 * c, name, Center, Color::WHITE, app.nickname());
-    let hint = Rect::new(x + 14.0 * c, y + 312.0 * c, 155.0 * c, 13.0 * c);
+    let hint = Rect::new(x + 14.0 * c, y + 304.0 * c, 155.0 * c, 13.0 * c);
     p.quiet_fit(8.8 * c, hint, Center, t.muted, "L1 and R1 change pages.");
+    let play = "Touch it, or press Y.";
+    p.quiet_fit(8.8 * c, hint.offset(0.0, 11.5 * c), Center, t.muted, play);
     p.quiet_fit(
         8.8 * c,
-        hint.offset(0.0, 11.5 * c),
+        hint.offset(0.0, 23.0 * c),
         Center,
         t.muted,
         "Changes save by themselves.",
@@ -173,7 +179,11 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                     p.fill(rect.inset(1.0 * c), 8.0 * c, t.accent);
                 }
                 let ink = if open { t.on_accent } else { t.ink.alpha(0.75) };
-                desk.icon(p, *rect, MAKER_ICONS[index], 14.5, ink);
+                if index == HEADWEAR {
+                    cap(p, c, rect.center(), ink);
+                } else {
+                    desk.icon(p, *rect, MAKER_ICONS[index], 13.8, ink);
+                }
             }
             Spot::Choice(choice) => {
                 let own = tab.part.is_some_and(|part| look[part] == choice);
@@ -188,8 +198,12 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                 if let Some(part) = tab.part {
                     other[part] = choice;
                 }
-                let near =
-                    if matches!(tab.part, Some(avatar::FACE | avatar::HAIR)) { 1.0 } else { 1.55 };
+                let near = match tab.part {
+                    Some(avatar::OUTFIT) => 0.0,
+                    Some(avatar::HAT) => 0.8,
+                    Some(avatar::FACE | avatar::HAIR) => 1.0,
+                    _ => 1.55,
+                };
                 let pose = Pose { close: near, yaw: 0.1, ..Pose::default() };
                 p.figure(&other, false, rect.inset(1.5 * c), pose);
             }
@@ -202,7 +216,12 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                 p.fill(*rect, round, if own { t.accent } else { t.row.mix(t.edge, 0.16) });
                 let side = rect.h - 17.0 * c;
                 let face = Rect::new(rect.center().0 - side / 2.0, rect.y + 3.0 * c, side, side);
-                profile::portrait(app, p, face, STANCES[index].1, (0.0, 0.0));
+                profile::portrait(
+                    app,
+                    p,
+                    face,
+                    Pose { stance: STANCES[index].1, ..Pose::default() },
+                );
                 let line = Rect::new(rect.x, rect.y + rect.h - 14.0 * c, rect.w, 12.0 * c);
                 let ink = if own { t.on_accent } else { t.ink };
                 p.text_fit(9.2 * c, line, Center, ink, STANCES[index].0);
@@ -219,8 +238,8 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                     desk.icon(p, *rect, &data::LINE_CHECK, 13.0, ink);
                 }
             }
-            Spot::Tint(color) => {
-                let Some((part, colors)) = tab.tint else { continue };
+            Spot::Tint(row, color) => {
+                let Some((part, colors)) = tab.tints.get(row).copied() else { continue };
                 let round = rect.w / 2.0;
                 if desk.spot == *spot {
                     desk.ring(p, *rect, round);
@@ -242,7 +261,8 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                     let (part, label) = tab.steps[index];
                     let share = 226.0 / tab.steps.len() as f32;
                     let text = Rect::new(rect.x + rect.w, rect.y, (share - 48.0) * c, 13.0 * c);
-                    p.text_fit(8.4 * c, text, Center, t.ink, label);
+                    let px = if tab.steps.len() > 2 { 7.6 } else { 8.4 };
+                    p.text_fit(px * c, text, Center, t.ink, label);
                     // Seven small dots say how far it goes.
                     let gap = (text.w / 7.0).min(5.0 * c);
                     for dot in 0..7u8 {
@@ -267,12 +287,25 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
     }
 }
 
+/// The page of the maker whose icon is drawn here.
+const HEADWEAR: usize = 4;
+
+/// A cap from the side, in the lines of the other icons.
+fn cap(p: &mut Painter, c: f32, (x, y): (f32, f32), ink: Color) {
+    let line = 1.15 * c;
+    let dome = Rect::new(x - 5.4 * c, y - 4.6 * c, 9.0 * c, 8.2 * c);
+    p.stroke(dome, 4.2 * c, line, ink);
+    p.fill(Rect::new(x - 5.4 * c, y + 2.5 * c, 12.2 * c, 1.5 * c), 0.75 * c, ink);
+    p.fill(Rect::new(x - 1.9 * c, y - 5.6 * c, 2.0 * c, 1.4 * c), 0.7 * c, ink);
+}
+
 /// One for every page of the maker.
 const MAKER_ICONS: [&Skin; TABS.len()] = [
     &data::LINE_USER,
     &data::LINE_BODY,
     &data::LINE_FACE,
     &data::LINE_HAIR,
+    &data::LINE_STAR,
     &data::LINE_BROW,
     &data::LINE_EYE,
     &data::LINE_NOSE,

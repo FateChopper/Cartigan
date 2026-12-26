@@ -1460,9 +1460,10 @@ fn the_character_and_the_name_are_kept() {
     press(&mut app, Button::Start, 3.3);
     assert_eq!((app.prefs.nickname.as_str(), app.panel()), ("Moss", Panel::Passport));
 
-    // The second page has shirts, and the first of them is right below the tabs.
+    // The second page has clothes. The first ones are right below the tabs, and are worn already.
     press(&mut app, Button::R1, 4.0);
     press(&mut app, Button::Down, 4.1);
+    press(&mut app, Button::Right, 4.15);
     press(&mut app, Button::A, 4.2);
     let wanted = app.prefs.look;
     assert_ne!(wanted, avatar::START);
@@ -4809,4 +4810,125 @@ fn a_bounce_never_lands_on_another_page() {
     let gear = 643.0;
     app.touch(Screen::Lower, Touch::Down, gear, y, 6.08);
     assert_eq!(app.panel(), Panel::Music);
+}
+
+#[test]
+fn the_character_notices_what_happens_and_then_the_screen_is_still_again() {
+    let quiet = Prefs { waves: false, saver_minutes: 0, ..Prefs::default() };
+    let status = |charging: bool| Status {
+        clock: "3:13 PM".into(),
+        battery: Some(50),
+        charging,
+        minute: 913,
+        ..Status::default()
+    };
+    // With motion the charger gets a reaction. Without it nothing asks for a frame.
+    for (motion, reduced, reacts) in
+        [(Motion::Turn, false, true), (Motion::Still, false, false), (Motion::Turn, true, false)]
+    {
+        let mut app = app(Prefs { motion, reduced_motion: reduced, ..quiet.clone() }, 20);
+        app.status = status(false);
+        let mut now = run(&mut app, 0.0, 10.0);
+        let mut p = Painter::new(Fonts::new(None));
+        let mut bones = |app: &mut App, now: f64| {
+            p.begin(1920.0, 1080.0);
+            app.draw(Screen::Upper, &mut p, now);
+            p.figures[0].bones
+        };
+        let calm = bones(&mut app, now);
+        app.status = status(true);
+        app.tick(now);
+        app.tick(now + 0.35);
+        let moved = bones(&mut app, now + 0.35);
+        assert_eq!(calm != moved, reacts, "{motion:?}, reduced {reduced}");
+        if !reacts {
+            assert_eq!(app.next_frame(Screen::Upper, now + 0.4), None);
+        }
+        // It was charging before, so that is no news.
+        now += 20.0;
+        app.status = status(true);
+        app.tick(now);
+        if !reacts {
+            assert_eq!(app.next_frame(Screen::Upper, now), None);
+        }
+    }
+}
+
+/// The bones of the character that fills the upper screen, or of the one on the passport.
+fn bones(app: &mut App, screen: Screen, now: f64) -> [cartigan_ui::geometry::Mat4; avatar::BONES] {
+    let size = if screen == Screen::Upper { (1920.0, 1080.0) } else { (1240.0, 1080.0) };
+    let mut p = Painter::new(Fonts::new(None));
+    p.begin(size.0, size.1);
+    app.tick(now);
+    app.draw(screen, &mut p, now);
+    // The profile picture in the corner is the small one.
+    let large = p.figures.iter().max_by(|a, b| a.area.h.total_cmp(&b.area.h));
+    large.expect("a character").bones
+}
+
+#[test]
+fn the_character_answers_a_finger_and_the_buttons() {
+    for (motion, reduced) in [(Motion::Turn, false), (Motion::Still, false), (Motion::Turn, true)] {
+        let prefs = Prefs { motion, reduced_motion: reduced, waves: false, ..Prefs::default() };
+        // The same app twice. Only one of them is touched, so every difference comes from that.
+        let open = || {
+            let mut app = home(prefs.clone(), 20);
+            room(&mut app, AVATAR, 1.0);
+            bones(&mut app, Screen::Upper, 3.0);
+            bones(&mut app, Screen::Lower, 3.0);
+            app
+        };
+        for screen in [Screen::Upper, Screen::Lower] {
+            let (x, head, chest) =
+                if screen == Screen::Upper { (960.0, 330.0, 560.0) } else { (270.0, 500.0, 640.0) };
+            // A poke on the head, and one on the chest.
+            for y in [head, chest] {
+                let (mut calm, mut own) = (open(), open());
+                own.take_effects();
+                own.touch(screen, Touch::Down, x, y, 3.0);
+                own.touch(screen, Touch::Up, x, y, 3.05);
+                assert!(own.take_effects().iter().any(|e| matches!(e, Effect::Haptic(_))));
+                assert_ne!(bones(&mut calm, screen, 3.3), bones(&mut own, screen, 3.3), "{y}");
+                assert!(own.next_frame(screen, 3.3).is_some());
+                assert_eq!(own.panel(), Panel::Passport, "a poke opens and closes nothing");
+            }
+        }
+        // Y goes through the gestures.
+        let (mut calm, mut own) = (open(), open());
+        press(&mut own, Button::Y, 3.0);
+        assert_ne!(bones(&mut calm, Screen::Upper, 3.4), bones(&mut own, Screen::Upper, 3.4));
+    }
+}
+
+#[test]
+fn a_turned_character_faces_the_player_again() {
+    let mut app = home(Prefs { waves: false, motion: Motion::Still, ..Prefs::default() }, 20);
+    room(&mut app, AVATAR, 1.0);
+    let front = bones(&mut app, Screen::Upper, 3.0);
+    app.touch(Screen::Upper, Touch::Down, 960.0, 560.0, 3.0);
+    for step in 1..=10 {
+        let to = 960.0 + 25.0 * step as f32;
+        app.touch(Screen::Upper, Touch::Move, to, 560.0, 3.0 + 0.016 * f64::from(step));
+    }
+    assert_ne!(bones(&mut app, Screen::Upper, 3.17), front);
+    app.touch(Screen::Upper, Touch::Up, 1210.0, 560.0, 3.17);
+    let rest = bones(&mut app, Screen::Upper, 20.0);
+    let away = front.iter().zip(&rest).flat_map(|(a, b)| a.0.iter().zip(b.0));
+    assert!(away.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) < 0.01);
+
+    // The stick sends it around until it is dizzy, and that ends too.
+    for frame in 0..180 {
+        app.stick(1.0, 0.0, 21.0 + f64::from(frame) / 60.0);
+        app.tick(21.0 + f64::from(frame) / 60.0);
+    }
+    assert_ne!(bones(&mut app, Screen::Upper, 24.0), rest);
+    let sways = (0..100).any(|step| {
+        let body = bones(&mut app, Screen::Upper, 24.0 + 0.1 * f64::from(step))[0];
+        body.0[4].abs() > 0.01
+    });
+    assert!(sways, "it staggers");
+    bones(&mut app, Screen::Upper, 60.0);
+    let rest = bones(&mut app, Screen::Upper, 90.0);
+    let away = front.iter().zip(&rest).flat_map(|(a, b)| a.0.iter().zip(b.0));
+    assert!(away.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) < 0.01);
 }

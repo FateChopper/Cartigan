@@ -117,7 +117,8 @@ impl App {
                 // A manual stays still, and a running game has a pace of its own.
                 let still =
                     matches!(self.panel, Panel::Manual { .. }) || self.view == View::Playing;
-                !still && !matches!(self.view, View::Ritual { .. }) && self.prefs.waves
+                let lives = self.panel == Panel::Passport && self.prefs.motion != Motion::Still;
+                !still && !matches!(self.view, View::Ritual { .. }) && (self.prefs.waves || lives)
             }
         }
     }
@@ -340,6 +341,7 @@ impl App {
         self.sync_music(now);
         self.keep_erasing(now);
         self.keep_nudging(now);
+        self.keep_alive(now);
         self.watch_device(now);
         self.keep_company(now);
         if self.scraper.running {

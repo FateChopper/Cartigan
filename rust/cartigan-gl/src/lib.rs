@@ -337,8 +337,9 @@ uniform vec3 u_round;
 out vec4 color;
 void main() {
     vec3 n = normalize(v_normal);
-    // Every surface shows its outside, whichever way it was made.
-    if (n.z < 0.0) n = -n;
+    // What shows its inside is lit from there. At the very edge the normal can lean a bit too far.
+    if (n.z < -0.3) n = -n;
+    n = normalize(vec3(n.xy, max(n.z, 0.0)));
     float lit = dot(n, normalize(vec3(-0.34, 0.62, 0.71))) * 0.5 + 0.5;
     float shade = smoothstep(0.12, 0.92, lit);
     // Shade is a little cooler and richer than the color itself.

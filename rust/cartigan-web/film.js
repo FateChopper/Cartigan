@@ -2,13 +2,14 @@
 // film of the same build is the same, however slow the machine is.
 //   node film.js film.json out.mp4 [folder of the built preview]
 // film.json is a list of clips: { caption, seconds, query, prefs, before: [steps], steps: [[at, step, hold]] }
+// A step is a button, or a finger that goes along a path in pixels: { screen: 'upper', path: [[x, y], ...] }
 const { chromium } = require('playwright');
 const assert = require('assert'), fs = require('fs'), http = require('http'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
 
 const [film, out, folder = path.join(__dirname, '../target/web')] = process.argv.slice(2);
 const clips = JSON.parse(fs.readFileSync(film, 'utf8'));
-const FPS = 60, WIDE = 1080, HIGH = 1310, FADE = 0.3;
+const FPS = Number(process.env.FPS ?? 60), WIDE = 1080, HIGH = 1310, FADE = 0.3;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 const font = fs.readFileSync(path.join(__dirname, '../cartigan-ui/fonts/Title.ttf')).toString('base64');
 
@@ -17,8 +18,18 @@ const prepare = async ({ clip, FPS, WIDE, HIGH, FADE, font }) => {
   const { sound_samples, sample_rate } = await import(new URL('./pkg/cartigan_web.js', location).href);
   document.fonts.add(await new FontFace('Film', `url(data:font/ttf;base64,${font})`).load());
   const { app } = cartigan;
-  const press = (step, t, down) => {
-    if (step === 'Home') { if (down) app.home(t); }
+  let finger = null;
+  const along = ({ path }, share) => {
+    const at = Math.min(Math.max(share, 0), 1) * (path.length - 1), i = Math.min(Math.floor(at), path.length - 1);
+    const [from, to] = [path[i], path[Math.min(i + 1, path.length - 1)]];
+    return [0, 1].map(axis => from[axis] + (to[axis] - from[axis]) * (at - i));
+  };
+  const press = (step, t, down, hold) => {
+    if (step.path) {
+      app.touch(step.screen === 'lower', down ? 0 : 2, ...along(step, down ? 0 : 1), t);
+      finger = down ? { step, since: t, hold } : null;
+    }
+    else if (step === 'Home') { if (down) app.home(t); }
     else if (step === 'Ayn') { if (down) app.ayn(t); }
     else if (step === 'Louder' || step === 'Quieter') app.rocker(!down ? 2 : step === 'Louder' ? 1 : -1, t);
     else if (step === 'Message') { if (down) app.message(t); }
@@ -32,7 +43,7 @@ const prepare = async ({ clip, FPS, WIDE, HIGH, FADE, font }) => {
     } else { press(step, start, true); press(step, start, false); }
   }
   const events = [];
-  for (const [at, step, hold = 0.09] of clip.steps) events.push([at, step, true], [at + hold, step, false]);
+  for (const [at, step, hold = 0.09] of clip.steps) events.push([at, step, true, hold], [at + hold, step, false]);
   events.sort((a, b) => a[0] - b[0]);
   const picture = document.createElement('canvas');
   picture.width = WIDE; picture.height = HIGH;
@@ -45,7 +56,9 @@ const prepare = async ({ clip, FPS, WIDE, HIGH, FADE, font }) => {
   app.sounds();
   window.shoot = frame => {
     const at = frame / FPS;
-    while (events.length && events[0][0] <= at + 1e-6) { const [, step, down] = events.shift(); press(step, start + at, down); }
+    while (events.length && events[0][0] <= at + 1e-6) { const [, step, down, hold] = events.shift(); press(step, start + at, down, hold); }
+    const touch = finger && along(finger.step, (start + at - finger.since) / finger.hold);
+    if (touch) app.touch(finger.step.screen === 'lower', 1, ...touch, start + at);
     // Not cartigan.at(), because that also plays the sounds.
     app.frame(start + at); app.log();
     const played = app.sounds();
@@ -58,6 +71,11 @@ const prepare = async ({ clip, FPS, WIDE, HIGH, FADE, font }) => {
     context.fillText(clip.caption, WIDE / 2, 56);
     rounded(document.getElementById('upper'), 6, 84, 1068, 601);
     rounded(document.getElementById('lower'), 200, 697, 680, 592);
+    if (touch) {
+      const [x, y, scale] = finger.step.screen === 'lower' ? [200, 697, 680 / 1240] : [6, 84, 1068 / 1920];
+      context.beginPath(); context.arc(x + touch[0] * scale, y + touch[1] * scale, 17, 0, 7);
+      context.fillStyle = '#fff9'; context.fill(); context.lineWidth = 3; context.strokeStyle = '#fff'; context.stroke();
+    }
     const dark = Math.max(1 - at / FADE, 1 - (clip.seconds - at) / FADE, 0);
     if (dark > 0) { context.fillStyle = `rgba(11,32,48,${dark})`; context.fillRect(0, 0, WIDE, HIGH); }
     return picture.toDataURL('image/jpeg', 0.93).split(',')[1];

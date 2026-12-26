@@ -267,6 +267,7 @@ impl App {
             // A dark panel lights up for it.
             self.last_input = now;
             self.sound(Sound::Welcome);
+            self.life.won = true;
             self.animate(now, PARTY);
         }
     }
@@ -818,7 +819,6 @@ fn party(
     let gone = ((PARTY as f32 - time) / 0.5).clamp(0.0, 1.0);
     let come = if calm { 1.0 } else { (time / 0.6).clamp(0.0, 1.0) };
     let shown = ease_out(come) * gone;
-    p.above_figures();
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::hex(0x07101f).alpha(0.9 * shown));
     let (x, y) = (w / 2.0, 0.4 * h);
     let gold = cabinet::GOLD;
@@ -844,6 +844,12 @@ fn party(
             p.fill(dot, if index % 3 == 0 { half } else { 0.5 * c }, color.alpha(much));
         }
     }
+    // The player's character comes up from below and is happy about it.
+    let up = if calm { 1.0 } else { ease_back(((time - 0.35) / 0.6).clamp(0.0, 1.0)) } * gone;
+    let tall = 160.0 * c;
+    let place = Rect::new(x - tall / 2.0, h - 0.72 * tall * up, tall, tall);
+    p.figure(&app.prefs.look, true, place, app.cheering(time));
+    p.above_figures();
     let side = 84.0 * c * if calm { 1.0 } else { ease_back(come) };
     let spot = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
     p.fill(spot.inset(-3.2 * c), 0.2 * side, gold.alpha(shown));

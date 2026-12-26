@@ -151,6 +151,7 @@ pub struct App {
     pub(crate) maker: usize,
     pub(crate) closeup: Tween,
     pub(crate) look_changed: f64,
+    pub(crate) life: crate::lively::Life,
     /// How far a finger went sideways since it last chose a game.
     swipe: f32,
     /// The time of the last call that had one.
@@ -364,6 +365,7 @@ impl App {
             maker: 0,
             closeup: Tween::still(0.0),
             look_changed: f64::NEG_INFINITY,
+            life: crate::lively::Life::default(),
             swipe: 0.0,
             clock: 0.0,
             account: None,

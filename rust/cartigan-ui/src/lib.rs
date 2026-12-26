@@ -28,6 +28,7 @@ mod home;
 mod hub;
 pub mod kinds;
 mod layout;
+mod lively;
 pub mod media;
 pub mod mixer;
 pub mod music;

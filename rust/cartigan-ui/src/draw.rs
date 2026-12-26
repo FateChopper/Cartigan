@@ -13,6 +13,7 @@ use crate::geometry::Rect;
 use crate::guide;
 use crate::home;
 use crate::layout::{self, unit};
+use crate::lively;
 use crate::music::TRACKS;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
@@ -179,9 +180,15 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (w, _) = p.size;
     // The player, like the account on a console.
     let face = Rect::new(17.0 * u, 9.0 * u, 36.0 * u, 36.0 * u);
+    // It gets a little larger while something happens to it.
+    let much = app
+        .feeling(now)
+        .map_or(0.0, |(_, age)| phase(age, 0.0, 0.3) * (1.0 - phase(age, 1.5, 2.0)));
+    let face = face.scaled(1.0 + 0.2 * much);
+    app.stands(lively::Spot::Picture, Some((face, 1.0)));
     p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
-    p.fill(face, 18.0 * u, Color::WHITE);
-    profile::portrait(app, p, face.inset(1.6 * u), app.held(now), (0.0, 0.0));
+    p.fill(face, face.h / 2.0, Color::WHITE);
+    profile::portrait(app, p, face.inset(1.6 * u), app.alive(app.held(now), now));
     let base = 32.2 * u;
     let mut x = 62.0 * u;
     x += p.text(14.4 * u, x, base, Left, t.title, &app.status.date) + 16.0 * u;
@@ -314,6 +321,8 @@ fn named(app: &App, piece: Piece) -> Option<(String, String)> {
 }
 
 fn upper(app: &mut App, p: &mut Painter, now: f64) {
+    app.stands(lively::Spot::Stage, None);
+    app.stands(lively::Spot::Picture, None);
     let (w, h) = p.size;
     let u = layout::upper(app);
     let t = app.theme();
