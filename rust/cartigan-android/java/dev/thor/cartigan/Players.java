@@ -50,6 +50,8 @@ final class Players {
     private static final List<MediaController> all = new ArrayList<>();
     private static MediaController chosen;
     private static Now now;
+    /** What the screens know. */
+    private static Now told;
     /** The covers have numbers, because the threads that read pictures ask later. */
     private static volatile Bitmap cover;
     private static volatile int number;
@@ -125,6 +127,8 @@ final class Players {
     private static void follow(List<MediaController> found) {
         for (MediaController each : all) each.unregisterCallback(heard);
         all.clear();
+        // What the callbacks had to say on their way is lost.
+        stale = true;
         if (found != null && host != null) {
             for (MediaController each : found) {
                 if (each.getPackageName().equals(host.getPackageName())) continue;
@@ -185,21 +189,20 @@ final class Players {
         }
         main.removeCallbacks(lost);
         chosen = next;
-        Now before = now;
         now = found;
         // Some apps tell every second where they are, which the screen knows by itself.
-        if (before == null || !before.same(found)) tell();
+        if (told == null || !told.same(found)) tell();
     }
 
     /** Nothing plays any more. */
     private static void end() {
         main.removeCallbacks(lost);
-        boolean told = now == null;
+        boolean known = now == null;
         chosen = null;
         now = null;
         data = null;
         keep(null);
-        if (!told) tell();
+        if (!known) tell();
     }
 
     private static Now describe(MediaController from) {
@@ -260,6 +263,7 @@ final class Players {
     static void tell() {
         String row = "";
         Now guest = now;
+        told = guest;
         if (guest != null) {
             try {
                 row = new JSONObject().put("app", guest.app).put("title", guest.title).put("maker", guest.maker).put("cover", guest.cover)

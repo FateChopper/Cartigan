@@ -86,6 +86,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_heard(
         let Some(heard) = heard else { return std::ptr::null_mut() };
         let row = json!({
             "title": heard.title, "maker": heard.maker, "place": heard.place, "length": heard.length,
+            "plays": heard.plays, "own": heard.own,
         });
         java(&mut env, &row.to_string())
     })

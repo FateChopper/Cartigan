@@ -85,6 +85,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Haptics haptics;
     private Music music;
     private Remote remote;
+    private final Runnable hear = () -> {
+        if (!closed && remote != null) remote.tell(music.sounds());
+    };
     private Songs songs;
     private Pad pad;
     private Levels levels;
@@ -261,6 +264,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         haptics.close();
         music.close();
         remote.close();
+        main.removeCallbacks(hear);
         songs.close();
         web.shutdownNow();
         // Rust waits for the answers that are on their way.
@@ -436,6 +440,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             String effects = Native.effects();
             if (effects != null) main.post(() -> run(effects));
         }
+        // A few times a second at most.
+        if (!main.hasCallbacks(hear)) main.postDelayed(hear, 250);
     }
 
     // Life cycle --------------------------------------------------------------------------------
@@ -707,7 +713,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 boolean polite = effect.getBoolean("polite");
                 if (effect.has("uri")) music.play(effect.getString("uri"), effect.getDouble("at"), (float) effect.getDouble("volume"), effect.getBoolean("seek"), polite);
                 else music.play(effect.getBoolean("on"), polite);
-                remote.tell(effect.has("uri") || effect.getBoolean("on"), effect.has("uri"));
             }
             case "songs" -> {
                 if (effect.getBoolean("pick")) pick(songs.chosen(), PICK_SONGS);

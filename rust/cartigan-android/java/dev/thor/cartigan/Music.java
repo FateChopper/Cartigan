@@ -28,7 +28,7 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
     private String uri;
     private double at, since;
     private float volume;
-    private final Runnable lost;
+    private final Runnable lost, news;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable again = () -> start(true, true, false);
     private int tries;
@@ -38,6 +38,7 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
     /** `lost` runs when the speakers belong to another app from now on. */
     Music(Context context, Runnable lost, Runnable news) {
         this.lost = lost;
+        this.news = news;
         tape = new Tape(context, KIND, news);
         manager = context.getSystemService(AudioManager.class);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -86,6 +87,7 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
                 lost.run();
                 return;
             }
+            main.post(news);
         }
         if (uri != null) {
             // Getting the speakers may have taken a moment.
@@ -107,6 +109,9 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
         }
         return false;
     }
+
+    /** Whether the speakers are ours. */
+    boolean sounds() { return focused; }
 
     void close() {
         play(false, true);

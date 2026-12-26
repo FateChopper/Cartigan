@@ -59,6 +59,8 @@ pub(crate) struct Guests {
     now: Option<(Guest, f64)>,
     /// The last one, to show while its row leaves.
     last: Option<Guest>,
+    /// Where the last one was.
+    left: f64,
 }
 
 impl App {
@@ -66,7 +68,9 @@ impl App {
     pub fn set_guest(&mut self, guest: Option<Guest>, now: f64) {
         let there = guest.is_some();
         let length = guest.as_ref().map_or(0.0, |guest| guest.length);
+        let left = self.guest_place(now);
         if let Some((before, _)) = self.guests.now.take() {
+            self.guests.left = left;
             self.guests.last = Some(before);
         }
         self.guests.now = guest
@@ -90,7 +94,7 @@ impl App {
 
     /// Where its track is, in seconds.
     fn guest_place(&self, now: f64) -> f64 {
-        let Some((guest, told)) = &self.guests.now else { return 0.0 };
+        let Some((guest, told)) = &self.guests.now else { return self.guests.left };
         let since = if guest.plays { (now - told).max(0.0) * guest.speed } else { 0.0 };
         guest.place + since
     }

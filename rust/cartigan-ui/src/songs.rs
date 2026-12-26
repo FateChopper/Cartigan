@@ -268,6 +268,9 @@ pub struct Heard {
     pub maker: String,
     pub place: f64,
     pub length: f64,
+    pub plays: bool,
+    /// One of the player's own songs, and not a track of Cartigan.
+    pub own: bool,
 }
 
 pub(crate) fn clock(seconds: f64) -> String {
@@ -510,6 +513,8 @@ impl App {
             maker: self.tape(song).map_or("Cartigan", |tape| &tape.artist).to_owned(),
             place: self.music_place(now),
             length: self.song_length(song),
+            plays: self.music.running,
+            own: song >= OWN,
         })
     }
 
