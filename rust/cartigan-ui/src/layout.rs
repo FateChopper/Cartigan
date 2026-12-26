@@ -7,8 +7,8 @@ use crate::ayn::Grip;
 use crate::companion;
 use crate::geometry::Rect;
 use crate::prefs::{Arrange, Face};
-pub use crate::rooms::seek_bar;
 use crate::rooms::{self, Spot};
+pub use crate::songs::seek_bar;
 use crate::typing::{SHIFT, SIGNS};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -620,11 +620,7 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                 menu(app, open).hit(count, app.page_scroll.at(now), x, y).map(Action::Menu)
             }
             Panel::Music => {
-                let bar = seek_bar(app);
-                if bar.inset(-0.12 * bar.w).contains(x, y) {
-                    return Some(Action::Seek(((x - bar.x) / bar.w).clamp(0.0, 0.999)));
-                }
-                rooms::hit(app, x, y).map(Action::Spot)
+                crate::songs::grab(app, x, y).or_else(|| rooms::hit(app, x, y).map(Action::Spot))
             }
             Panel::Mixer => match crate::mixer::grab(app, x, y) {
                 Some((index, share)) => Some(Action::Fader(index, share)),

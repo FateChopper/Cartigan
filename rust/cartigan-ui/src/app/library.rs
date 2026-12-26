@@ -9,6 +9,7 @@ use super::{App, AppEntry, Disc, Discs, Effect, LibraryState, Panel, Tab, View};
 use crate::kinds::Kind;
 use crate::prefs::{Prefs, Session};
 use crate::stage::Piece;
+use crate::stamps::Stamps;
 
 /// Whether a file is a game that Peanuts Native prepared for itself.
 pub(super) fn is_prepared(game: &Game) -> bool {
@@ -152,6 +153,7 @@ impl App {
         self.learn_words();
         self.games = games;
         self.library = LibraryState::Ready;
+        self.stamps.due = true;
         self.clamp_log();
         self.art.clear();
         self.rebuild_filters();
@@ -341,6 +343,7 @@ impl App {
             prefs.discs.insert(id.clone(), disc.clone());
         }
         self.prefs = prefs;
+        self.stamps = Stamps { due: true, ..Stamps::default() };
         // They can be from before the discs of a game shared a case.
         self.join();
         if shelf {

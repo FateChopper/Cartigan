@@ -19,7 +19,7 @@ use crate::tween::{Tween, ease_out};
 pub(crate) const BUBBLES: [Dock; 5] =
     [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
-pub(crate) const ROOMS: [Dock; 14] = [
+pub(crate) const ROOMS: [Dock; 15] = [
     Dock::Tray,
     Dock::Keyboard,
     Dock::Profile,
@@ -34,6 +34,7 @@ pub(crate) const ROOMS: [Dock; 14] = [
     Dock::Quick,
     Dock::Power,
     Dock::Settings,
+    Dock::Stamps,
 ];
 
 /// What there is to do with what was chosen when the page behind Menu opened.
@@ -56,6 +57,7 @@ impl Dock {
             Self::Trophies => 0x17b3a2,
             Self::Steam => 0x2a5d9c,
             Self::Activity => 0x7cb342,
+            Self::Stamps => 0xd9a11e,
             Self::Notices => 0xe0535f,
             Self::Keyboard => 0x2fb0cf,
             Self::Quick => 0x8f7bf0,
@@ -78,6 +80,7 @@ impl Dock {
             Self::Keyboard => &data::LINE_SEARCH,
             Self::Settings => &data::LINE_SETTINGS,
             Self::Activity => &data::LINE_CHART,
+            Self::Stamps => &data::LINE_STAR,
             Self::Notices => &data::LINE_BELL,
             Self::Tray => &data::LINE_RECENT,
             Self::Pull => &data::LINE_SHUFFLE,
@@ -103,7 +106,7 @@ impl Dock {
                 "Build your avatar, pick a pose for your picture, and see how much \
                               you played."
             }
-            Self::Music => "All tracks, your favorites, a playlist and a timer.",
+            Self::Music => "Your own songs, Cartigan's, a playlist and a timer.",
             Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
             Self::Trophies => "Your trophies from RetroAchievements.",
             Self::Steam => "Your Steam library, and which friends are playing.",
@@ -111,6 +114,9 @@ impl Dock {
             Self::Keyboard => "Finds a game by a part of its title.",
             Self::Settings => "Everything you can change. Start opens them too.",
             Self::Activity => "What you played, day by day and week by week.",
+            Self::Stamps => {
+                "Stamps for what you play and collect. They raise your level, and that brings frames for your picture."
+            }
             Self::Notices => "Messages from your other apps, on this device only.",
             Self::Tray => {
                 "The cartridges you played last. Two presses swap the one in the console."
@@ -477,6 +483,9 @@ pub(crate) fn draw(
                 bubble(p, c, disc, (Color::hex(room.color()), room.icon(), 27.0), push);
                 if room == Dock::Notices {
                     count_badge(p, t, c, disc, app.notice_count());
+                }
+                if room == Dock::Stamps {
+                    count_badge(p, t, c, disc, app.fresh_stamps());
                 }
                 let line = Rect::new(rect.x, disc.y + side + 4.5 * c, rect.w, 17.0 * c);
                 let ink = if desk.spot == *spot { t.ink } else { t.muted };

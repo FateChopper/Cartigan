@@ -11,8 +11,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * Plays what Rust composes. There is a thread and an open track only while something sounds. Every
- * method belongs to the main thread.
+ * Plays what Rust composes, and the player's own files with Tape.java. There is a thread and an open
+ * track only while something composed sounds. Every method belongs to the main thread.
  */
 final class Music implements AudioManager.OnAudioFocusChangeListener {
     private static final int RATE = 48_000, BLOCK = 2 * 1024;
@@ -22,17 +22,23 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
     private final AudioFocusRequest focus;
     /** Other apps can ask for quiet at any time. */
     private volatile float duck = 1;
-    private volatile boolean wanted, closed;
+    private volatile boolean composed, closed;
+    private final Tape tape;
+    /** The file to play, or null for what Rust composes. */
+    private String uri;
+    private double at, since;
+    private float volume;
     private final Runnable lost;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable again = () -> play(true, true);
+    private final Runnable again = () -> start(true, true, false);
     private int tries;
     private boolean focused;
     private Thread thread;
 
     /** `lost` runs when the speakers belong to another app from now on. */
-    Music(Context context, Runnable lost) {
+    Music(Context context, Runnable lost, Runnable news) {
         this.lost = lost;
+        tape = new Tape(context, KIND, news);
         manager = context.getSystemService(AudioManager.class);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(KIND).setOnAudioFocusChangeListener(this).build();
@@ -40,8 +46,23 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
 
     /** `polite` leaves the speakers to an app that already uses them. */
     void play(boolean on, boolean polite) {
+        uri = null;
+        start(on, polite, false);
+    }
+
+    /** The same with a file, from `at` seconds on. Without `seek`, a file that plays already goes on. */
+    void play(String uri, double at, float volume, boolean seek, boolean polite) {
+        this.uri = uri;
+        this.at = at;
+        this.volume = volume;
+        since = Native.now();
+        start(true, polite, seek);
+    }
+
+    private void start(boolean on, boolean polite, boolean seek) {
         main.removeCallbacks(again);
-        wanted = on;
+        composed = on && uri == null;
+        if (uri == null) tape.stop();
         if (!on || !polite) tries = 0;
         if (!on) {
             // Gone while it fades, so a game never waits for the speakers.
@@ -51,7 +72,7 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
         }
         if (!focused) {
             // Our own music may still be fading out.
-            if (polite && thread == null && othersPlay()) {
+            if (polite && thread == null && !tape.sounds() && othersPlay()) {
                 // A game that just went to the back needs a moment to fall silent.
                 if (tries++ < 3) main.postDelayed(again, 1000);
                 else lost.run();
@@ -59,11 +80,17 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
             }
             focused = manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             duck = focused ? 1 : 0;
+            tape.duck(duck);
             tries = 0;
             if (!focused) {
                 lost.run();
                 return;
             }
+        }
+        if (uri != null) {
+            // Getting the speakers may have taken a moment.
+            if (!closed) tape.play(uri, at + Native.now() - since, volume, seek);
+            return;
         }
         synchronized (this) {
             if (thread == null && !closed) {
@@ -84,11 +111,13 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
     void close() {
         play(false, true);
         closed = true;
+        tape.close();
     }
 
     @Override public void onAudioFocusChange(int change) {
         duck = change == AudioManager.AUDIOFOCUS_GAIN ? 1
                 : change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ? 0.25f : 0;
+        tape.duck(duck);
         if (change != AudioManager.AUDIOFOCUS_LOSS) return;
         focused = false;
         lost.run();
@@ -110,7 +139,7 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
                 if (!sounds) {
                     // Checked together with starting, so no request gets lost in between.
                     synchronized (this) {
-                        if (!wanted) {
+                        if (!composed) {
                             thread = null;
                             return;
                         }

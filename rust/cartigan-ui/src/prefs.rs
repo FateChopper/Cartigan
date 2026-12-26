@@ -8,10 +8,10 @@ use crate::avatar::{self, Look};
 use crate::diary::Diary;
 use crate::fit::Fit;
 use crate::hub::BUBBLES;
-use crate::music::TRACKS;
 use crate::paper::is_paper;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
+use crate::songs::Song;
 use crate::style::Style;
 use crate::theme::{FOLDERS, ThemeName};
 use crate::tones::Tone;
@@ -279,6 +279,19 @@ fn each<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     Ok(all.into_iter().map(|value| serde_json::from_value(value).ok()).collect())
 }
 
+/// The same for a list or a map as it is, without the entries that can't be read.
+fn sane<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(from: D) -> Result<T, D::Error> {
+    use serde_json::Value;
+    let reads = |value: &Value| serde_json::from_value::<crate::songs::Song>(value.clone()).is_ok();
+    let mut value = Value::deserialize(from)?;
+    match &mut value {
+        Value::Array(all) => all.retain(reads),
+        Value::Object(all) => all.retain(|_, value| reads(value)),
+        _ => {}
+    }
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// What a game took from the battery while nothing charged it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -292,7 +305,7 @@ pub struct Drain {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
-    /// Games that were never opened are wrapped, and those played a lot show it.
+    /// Games that were played a lot show it.
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
@@ -379,6 +392,11 @@ pub struct Prefs {
     /// The look from before the last file with one.
     #[serde(deserialize_with = "lenient")]
     pub style_before: Option<Box<Style>>,
+    /// The best metal of every stamp, by its name. Without any the book was never opened.
+    #[serde(deserialize_with = "lenient")]
+    pub stamps: Option<BTreeMap<String, u8>>,
+    /// The frame around the profile picture.
+    pub picture_frame: usize,
     /// Looks that the player keeps, by their place on the page.
     #[serde(deserialize_with = "each")]
     pub looks: Vec<Option<Style>>,
@@ -391,7 +409,8 @@ pub struct Prefs {
     /// The game in front, by folder.
     pub folder_covers: BTreeMap<String, String>,
     /// The track that plays in a folder.
-    pub folder_tracks: BTreeMap<String, usize>,
+    #[serde(deserialize_with = "sane")]
+    pub folder_tracks: BTreeMap<String, Song>,
     #[serde(deserialize_with = "lenient")]
     pub folder_sorts: BTreeMap<String, Sort>,
     /// How a folder opens, if not like the others.
@@ -413,7 +432,8 @@ pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub backdrop: usize,
     /// The main track, or `None` for the one that goes with the theme.
-    pub track: Option<usize>,
+    #[serde(deserialize_with = "lenient")]
+    pub track: Option<Song>,
     /// Music plays while the player browses.
     pub music_on: bool,
     /// Clicks instead of chimes.
@@ -444,8 +464,18 @@ pub struct Prefs {
     pub banners: bool,
     /// Loudness of the music in percent.
     pub music_volume: u8,
-    pub music_stars: BTreeSet<usize>,
-    pub music_queue: Vec<usize>,
+    #[serde(deserialize_with = "sane")]
+    pub music_stars: BTreeSet<Song>,
+    #[serde(deserialize_with = "sane")]
+    pub music_queue: Vec<Song>,
+    /// The shelf whose songs follow each other.
+    #[serde(deserialize_with = "lenient")]
+    pub music_from: usize,
+    #[serde(deserialize_with = "lenient")]
+    pub shuffle: bool,
+    /// One song starts over instead of the next one.
+    #[serde(deserialize_with = "lenient")]
+    pub repeat_one: bool,
     /// Emulator package by system.
     pub players: BTreeMap<String, String>,
     /// The same for single games, by their id.
@@ -534,6 +564,8 @@ impl Default for Prefs {
             folder_order: Vec::new(),
             papers: [None, None],
             style_before: None,
+            stamps: None,
+            picture_frame: 0,
             looks: Vec::new(),
             folder_colors: BTreeMap::new(),
             folder_tints: BTreeMap::new(),
@@ -564,6 +596,9 @@ impl Default for Prefs {
             music_volume: 65,
             music_stars: BTreeSet::new(),
             music_queue: Vec::new(),
+            music_from: 0,
+            shuffle: false,
+            repeat_one: false,
             players: BTreeMap::new(),
             game_players: BTreeMap::new(),
             seats: BTreeMap::new(),
@@ -627,12 +662,11 @@ impl Prefs {
         prefs.volume = prefs.volume.min(VOLUMES);
         prefs.music_volume = prefs.music_volume.min(100);
         prefs.nickname = prefs.nickname.chars().take(MAX_NICKNAME).collect();
-        let known = |track: &usize| *track < TRACKS.len();
-        prefs.track = prefs.track.filter(known);
-        prefs.music_stars.retain(known);
-        prefs.folder_tracks.retain(|_, track| known(track));
+        prefs.track.take_if(|song| !song.is_sane());
+        prefs.music_stars.retain(Song::is_sane);
+        prefs.folder_tracks.retain(|_, song| song.is_sane());
         let mut seen = BTreeSet::new();
-        prefs.music_queue.retain(|track| known(track) && seen.insert(*track));
+        prefs.music_queue.retain(|song| song.is_sane() && seen.insert(song.clone()));
         Some(prefs)
     }
 

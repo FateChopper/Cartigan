@@ -6,7 +6,6 @@ use super::{App, Filter, LibraryState, Menu, Panel, Row, duration};
 use crate::diary::date_text;
 use crate::discord::Reach;
 use crate::layout;
-use crate::music::TRACKS;
 use crate::prefs::{Face, Motion, Ritual, Rumble, Seat};
 use crate::rooms::SWATCHES;
 use crate::theme::{FOLDERS, ThemeName};
@@ -306,7 +305,7 @@ impl App {
             names => names,
         };
         let (label, value): (&str, String) = match row {
-            Row::Wear => ("Wrap and wear on games", on(self.prefs.wear)),
+            Row::Wear => ("Wear on games", on(self.prefs.wear)),
             Row::Theme => ("Theme", theme_label((self.prefs.theme, self.prefs.nightfall)).into()),
             Row::Hue => {
                 let own = self.prefs.hue.checked_sub(1).and_then(|at| FOLDERS.get(at));
@@ -469,8 +468,8 @@ impl App {
                 ("Folder studio", name.map_or(usual, |(name, _)| name).into())
             }
             Row::FolderMusic => {
-                let own = self.folder_key().and_then(|key| self.prefs.folder_tracks.get(&key));
-                ("Folder music", own.map_or("Main", |track| TRACKS[*track]).into())
+                let own = self.folder_song();
+                ("Folder music", own.map_or("Main", |song| self.song_title(song)).into())
             }
             Row::FolderSort => {
                 ("Sort games", self.sort_of(&self.filters[self.filter]).label().into())
@@ -485,8 +484,12 @@ impl App {
             }
             Row::Arrange => ("Open folders as", self.prefs.arrange.label().into()),
             Row::MusicRoom => (
-                "Music room",
-                if self.hears_music() { TRACKS[self.track()].into() } else { String::new() },
+                "Music player",
+                if self.hears_music() {
+                    self.song_title(self.track()).into()
+                } else {
+                    String::new()
+                },
             ),
             Row::SignIn => ("Sign in", "Name and web API key".into()),
             Row::SignOut => ("Remove the account", "From this device".into()),

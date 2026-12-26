@@ -300,14 +300,6 @@ float cloud(vec2 p) {
     return mix(mix(dice(cell).x, dice(cell + vec2(1.0, 0.0)).x, t.x),
                mix(dice(cell + vec2(0.0, 1.0)).x, dice(cell + vec2(1.0)).x, t.x), t.y);
 }
-// How high the wrap lies: folds that run together at the corners.
-float folds(vec2 p) {
-    vec2 q = abs(p) - v_size.xy * 0.5;
-    float corner = exp(-length(q) / 34.0);
-    float angle = atan(q.y, q.x);
-    float fold = corner * sin(angle * 22.0 + 3.0 * cloud(p * 0.05)) * 1.3;
-    return fold + 1.6 * cloud(p * vec2(0.035, 0.012) + 7.0) + 0.6 * cloud(p * vec2(0.02, 0.11));
-}
 // The way out of a box from a place near its outline.
 vec2 way(vec2 p, vec2 half_, float round_) {
     vec2 q = abs(p) - half_ + round_;
@@ -435,20 +427,6 @@ void main() {
     vec2 place = v_own.xy;
     float px = max(fwidth(place.x), 0.001);
     float matter = v_look.x;
-    if (matter == 3.0) {
-        const vec2 E = vec2(0.6, 0.0);
-        vec2 slope = vec2(folds(place + E) - folds(place - E), folds(place + E.yx) - folds(place - E.yx));
-        n = normalize(n - (v_x * slope.x + v_y * slope.y) * 0.55 * abs(v_own.z));
-        d = reflect(-v, n);
-        float f = 0.05 + 0.75 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-        vec3 c = f * around(d, 0.05);
-        // Where two sheets are welded together.
-        float seam = front ? exp(-pow((place.y - v_size.y * 0.41) / 0.7, 2.0)) : 0.0;
-        c += 0.10 * seam * u_studio[2];
-        float a = 0.035 + 0.05 * f;
-        color = vec4(sqrt(min(c, vec3(1.0))) * 0.62 * v_color.a, a * v_color.a);
-        return;
-    }
     vec3 base = v_color.rgb * v_color.rgb;
     // Handling takes the color off the edges first, and leaves fine scratches in the gloss.
     float wear = v_look.y;

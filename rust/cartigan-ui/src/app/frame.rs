@@ -3,10 +3,11 @@
 use super::buttons::HOLD;
 use super::playing::{EJECT, RITUAL_FULL, RITUAL_SOUNDS};
 use super::{App, Effect, LibraryState, Panel, Screen, View};
-use crate::audio::Sound;
+use crate::audio::{Manner, Sound, TAKES};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
 use crate::media::die;
+use crate::music::TRACKS;
 use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
 
@@ -212,6 +213,35 @@ impl App {
         }
     }
 
+    fn plain_manner(&self) -> Manner {
+        // Without music, or with a song of the player, the chimes stay where they were written.
+        let own = self.hears_music() && self.track() < TRACKS.len();
+        let tuning = if own { crate::music::tuning(self.track()) } else { 0 };
+        Manner { clicks: self.prefs.clicks, tuning, take: 0 }
+    }
+
+    /// The number of a sound that is heard now. It fits the music, and never comes twice in a row.
+    pub fn number(&mut self, sound: Sound) -> usize {
+        let take = (self.manner.take + 1) % TAKES;
+        self.manner = Manner { take, ..self.plain_manner() };
+        sound.number(self.manner)
+    }
+
+    /// Numbers of the sounds that are heard most, whenever they changed. A platform that makes them
+    /// now answers the next button at once.
+    pub fn next_sounds(&mut self) -> Vec<usize> {
+        let manner = self.plain_manner();
+        if self.ready == Some(manner) || self.prefs.volume == 0 {
+            return Vec::new();
+        }
+        self.ready = Some(manner);
+        use Sound::{Back, Key, Move, Open, Row, Select, Slide, Toggle};
+        let often = [Move, Row, Key, Back, Select, Open, Slide, Toggle];
+        let takes =
+            |sound: Sound| (0..TAKES).map(move |take| sound.number(Manner { take, ..manner }));
+        often.into_iter().flat_map(takes).collect()
+    }
+
     /// Vibrates. When several things happen at once, only the strongest is felt.
     pub(crate) fn haptic(&mut self, feel: Feel) {
         if !self.prefs.haptics {
@@ -379,6 +409,7 @@ impl App {
         self.keep_alive(now);
         self.watch_device(now);
         self.keep_company(now);
+        self.keep_stamps(now);
         if self.scraper.running {
             // It waited while a game ran.
             self.pump(now);

@@ -507,9 +507,9 @@ impl App {
 
     /// It nods and steps from one leg to the other with the music.
     fn dance(&self, pose: &mut Pose, now: f64) {
-        let beat = self.music_place(now) * crate::music::bpm(self.track()) / 60.0;
+        let beat = self.music_place(now) * self.song_beats() / 60.0;
         // A fast track is felt at half its pace.
-        let beat = if crate::music::bpm(self.track()) > 100.0 { beat / 2.0 } else { beat };
+        let beat = if self.song_beats() > 100.0 { beat / 2.0 } else { beat };
         let nod = (0.5 + 0.5 * (beat * std::f64::consts::TAU).cos() as f32).powi(3);
         let step = (beat * std::f64::consts::PI).sin() as f32;
         pose.stance.head[1] += 0.055 * nod;

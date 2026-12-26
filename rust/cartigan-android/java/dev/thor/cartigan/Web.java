@@ -35,6 +35,8 @@ final class Web {
             + "|api\\.github\\.com/repos/libretro-thumbnails/[A-Za-z0-9_.&+-]+/git/trees/master:Named_"
             + "|media\\.retroachievements\\.org/(Badge|Images)/|images\\.igdb\\.com/igdb/image/upload/"
             + "|images\\.launchbox-app\\.com/|adb\\.arcadeitalia\\.net/(service_scraper\\.php\\?ajax=query_mame&|media/)"
+            + "|musicbrainz\\.org/ws/2/release-group/\\?|coverartarchive\\.org/release-group/"
+            + "|archive\\.org/download/mbid-|[a-z0-9-]+(\\.[a-z]+)?\\.archive\\.org/"
             + "|store\\.steampowered\\.com/api/storesearch/\\?"
             + "|raw\\.githubusercontent\\.com/FateChopper/Cartigan/(main|claude/project-thread-6ovkhf)/downloads/"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
@@ -192,7 +194,7 @@ final class Web {
                 address += "&y=" + encoded(key);
             }
             URL place = new URL(address);
-            for (int hops = 0; hops < 3; hops++) {
+            for (int hops = 0; hops < 5; hops++) {
                 HttpsURLConnection line = (HttpsURLConnection) place.openConnection();
                 // An open connection saves a second or so for the next of hundreds of pictures.
                 boolean reuse = false;
@@ -220,6 +222,8 @@ final class Web {
                     int status = line.getResponseCode();
                     String next = line.getHeaderField("Location");
                     if (open && status >= 301 && status <= 308 && next != null) {
+                        // The archive of album covers still writes http, but answers to https too.
+                        if (next.startsWith("http://")) next = "https://" + next.substring(7);
                         place = new URL(place, next);
                         if (!OPEN.matcher(place.toString()).matches()) return new Answer(404, NOTHING);
                         continue;

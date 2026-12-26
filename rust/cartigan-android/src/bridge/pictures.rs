@@ -22,11 +22,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_nextPicture(
                 return std::ptr::null_mut();
             };
             let (kind, uri, page) = match &request.source {
-                Source::Label { .. } | Source::Back { .. } => {
+                Source::Label { .. } | Source::Back { .. } | Source::Sleeve { .. } => {
                     print(core, &request);
                     continue;
                 }
                 Source::Uri(uri) => ("image", uri.clone(), 0),
+                Source::Song { uri, inside } => ("song", uri.clone(), usize::from(*inside)),
                 Source::App(package) => ("app", package.clone(), 0),
                 Source::Page(uri, page) => ("page", uri.clone(), *page),
             };

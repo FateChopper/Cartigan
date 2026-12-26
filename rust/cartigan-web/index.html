@@ -92,6 +92,7 @@
   if (test) app.at_once();
   app.play_history();
   app.samples(now());
+  if (params.has('songs')) app.songs(now());
   if (params.has('steam')) app.steam(now());
   if (params.has('trophies')) app.trophies();
   if (params.has('guide')) app.welcome(now());

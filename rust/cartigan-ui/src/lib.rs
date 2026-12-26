@@ -30,6 +30,7 @@ mod guide;
 pub mod haptics;
 mod home;
 mod hub;
+mod instruments;
 pub mod kinds;
 mod layout;
 mod lively;
@@ -55,9 +56,12 @@ pub mod skin;
 // Generated, and not every piece has a use yet.
 #[allow(dead_code, clippy::approx_constant)]
 mod skin_data;
+mod sleeves;
+pub mod songs;
 mod sources;
 mod spin;
 mod stage;
+mod stamps;
 pub mod steam;
 mod style;
 pub mod surf;

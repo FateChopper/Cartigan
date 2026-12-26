@@ -65,7 +65,7 @@ impl App {
             _ => self.shown.get(self.selected).copied(),
         };
         let piece = match game {
-            _ if self.panel == Panel::Passport => Piece::Avatar,
+            _ if matches!(self.panel, Panel::Passport | Panel::Stamps) => Piece::Avatar,
             _ if self.panel == Panel::Name && self.naming == Naming::Nickname => Piece::Avatar,
             _ if self.panel == Panel::Music => Piece::Record(self.track()),
             _ if self.panel == Panel::FolderMusic => {
@@ -139,6 +139,7 @@ impl App {
             self.say(format!("Removed {name} from Favorites"), now);
         } else {
             self.prefs.favorites.insert(id.clone());
+            self.stamps.due = true;
             self.say(format!("Added {name} to Favorites"), now);
         }
         let loved = self.prefs.favorites.contains(&id);
@@ -268,13 +269,14 @@ impl App {
                 self.closeup = Tween::still(0.0);
                 self.open_room(Panel::Passport, Spot::Nickname, now);
             }
-            Dock::Music => self.open_room(Panel::Music, Spot::Power, now),
+            Dock::Music => self.open_music(now),
             Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),
             Dock::Trophies => self.open_cabinet(now),
             Dock::Steam => self.open_steam(now),
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
+            Dock::Stamps => self.open_stamps(now),
             Dock::Power => self.open_menu(Menu::Power, now),
             Dock::Widgets => self.open_widgets(now),
             Dock::Notices => self.open_notices(now),

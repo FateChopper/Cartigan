@@ -228,6 +228,7 @@ impl App {
         let id = session.id.clone();
         self.stop_meter(&id, seconds);
         self.prefs.note_play(&id, whole, self.status.day, self.status.minute);
+        self.stamps.due = true;
         self.save();
     }
 

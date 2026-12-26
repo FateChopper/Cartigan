@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Access, Any, Dock, LibraryState, Menu, Panel, Status, System, Tab, View};
 use cartigan_ui::art::printed;
-use cartigan_ui::audio::{Sound, render};
+use cartigan_ui::audio::{Manner, Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
@@ -511,7 +511,14 @@ fn changing_the_density_keeps_the_selected_game() {
 
 #[test]
 fn a_still_screen_asks_for_no_frames() {
-    let still = Prefs { waves: false, motion: Motion::Still, saver_minutes: 0, ..Prefs::default() };
+    // With music it would wake up once, when the song is over.
+    let still = Prefs {
+        waves: false,
+        motion: Motion::Still,
+        saver_minutes: 0,
+        music_on: false,
+        ..Prefs::default()
+    };
     let mut app = app(still, 40);
     let mut painter = Painter::new(Fonts::new(None));
     press(&mut app, Button::Right, 1.0);
@@ -648,7 +655,7 @@ fn the_first_touch_only_wakes_a_dimmed_panel() {
 #[test]
 fn sounds_are_short_clean_and_follow_the_volume() {
     for sound in Sound::ALL {
-        let samples = render(sound, false);
+        let samples = render(sound, Manner::default());
         assert!((4_000..300_000).contains(&samples.len()), "{sound:?} {}", samples.len());
         assert!(samples.iter().any(|v| v.abs() > 0.03), "{sound:?} is silent");
         // It ends quietly, so stopping doesn't click.
@@ -657,6 +664,20 @@ fn sounds_are_short_clean_and_follow_the_volume() {
     let mut app = app(Prefs { volume: 0, ..Prefs::default() }, 20);
     press(&mut app, Button::Right, 1.0);
     assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Sound(..))));
+}
+
+#[test]
+fn a_sound_never_comes_twice_in_a_row_and_the_usual_ones_are_ready() {
+    let mut app = app(Prefs::default(), 20);
+    let ready = app.next_sounds();
+    assert_eq!(ready.len(), 24);
+    assert!(app.next_sounds().is_empty(), "nothing changed");
+    let heard = [(); 4].map(|()| app.number(Sound::Move));
+    assert!(heard.iter().all(|number| ready.contains(number)));
+    assert!(heard.windows(2).all(|two| two[0] != two[1]));
+    app.prefs.clicks = true;
+    let clicks = app.next_sounds();
+    assert!(clicks.len() == 24 && !clicks.iter().any(|number| ready.contains(number)));
 }
 
 /// Types on the keyboard that is showing.
@@ -4977,7 +4998,7 @@ fn a_bounce_never_lands_on_another_page() {
 
 #[test]
 fn the_character_notices_what_happens_and_then_the_screen_is_still_again() {
-    let quiet = Prefs { waves: false, saver_minutes: 0, ..Prefs::default() };
+    let quiet = Prefs { waves: false, saver_minutes: 0, music_on: false, ..Prefs::default() };
     let status = |charging: bool| Status {
         clock: "3:13 PM".into(),
         battery: Some(50),
@@ -5304,7 +5325,7 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
-    for step in 0..10 {
+    for step in 0..11 {
         press(&mut app, Button::Right, 2.0 + f64::from(step));
         let own = &app.prefs.bubbles;
         assert!(
@@ -5312,8 +5333,8 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
         );
         seen.insert(own.first().map_or("Avatar", |item| item.label()));
     }
-    // Nine rooms aren't at the bottom yet, and the tenth step comes back to the first.
-    assert_eq!((seen.len(), app.prefs.bubbles.len()), (10, 0));
+    // Ten rooms aren't at the bottom yet, and the eleventh step comes back to the first.
+    assert_eq!((seen.len(), app.prefs.bubbles.len()), (11, 0));
     press(&mut app, Button::Right, 20.0);
     let first = app.prefs.bubbles[0];
     assert_ne!(first, Dock::Profile);
@@ -5751,4 +5772,45 @@ fn the_theme_follows_the_hour_and_fades() {
     assert_eq!(at(&mut app, 6 * 60 + 59, 4.0).name, ThemeName::Dark);
     at(&mut app, 7 * 60, 5.0);
     assert_eq!(at(&mut app, 7 * 60, 6.0).panel, day.panel);
+}
+
+#[test]
+fn stamps_come_between_games_and_stay() {
+    let mut app = home(Prefs::default(), 20);
+    let kept = |app: &App, key: &str| {
+        app.prefs.stamps.as_ref().and_then(|kept| kept.get(key)).copied().unwrap_or(0)
+    };
+    app.tick(1.0);
+    assert_eq!(app.prefs.stamps, None, "nobody did anything yet");
+    let ids: Vec<String> = app.games().iter().map(|game| game.id.clone()).collect();
+    // What was there before the book comes in quietly, all at once.
+    app.prefs.play_seconds = ids[..3].iter().map(|id| (id.clone(), 4000)).collect();
+    app.set_games(app.scanned().to_vec(), 2.0);
+    app.take_effects();
+    app.tick(2.1);
+    assert_eq!((kept(&app, "hours"), kept(&app, "games")), (1, 1));
+    let effects = app.take_effects();
+    assert!(effects.contains(&Effect::SavePrefs));
+    assert!(!effects.iter().any(|effect| matches!(effect, Effect::Sound(..))), "{effects:?}");
+    // A new one is worth a sound, but not while a page is open.
+    app.prefs.favorites = ids[..2].iter().cloned().collect();
+    press(&mut app, Button::A, 3.0);
+    app.tick(4.0);
+    press(&mut app, Button::X, 5.0);
+    let place = app.game().map(|game| game.id.clone()).unwrap();
+    assert!(!place.is_empty());
+    app.prefs.favorites = ids[..3].iter().cloned().collect();
+    app.set_games(app.scanned().to_vec(), 5.1);
+    app.tick(5.2);
+    assert_eq!(kept(&app, "favorites"), 0, "the menu is open");
+    press(&mut app, Button::B, 6.0);
+    app.tick(6.1);
+    assert_eq!(kept(&app, "favorites"), 1);
+    // It stays without the favorites, and the file keeps it.
+    app.prefs.favorites.clear();
+    app.set_games(app.scanned().to_vec(), 7.0);
+    app.tick(7.1);
+    let prefs = Prefs::parse(&serde_json::to_string(&app.prefs).unwrap()).unwrap();
+    assert_eq!(prefs.stamps, app.prefs.stamps);
+    assert_eq!(kept(&app, "favorites"), 1);
 }

@@ -244,8 +244,7 @@ impl App {
             Row::Wear => (
                 &data::LINE_FOLDER,
                 ORANGE,
-                "Games you never opened are still wrapped, and the ones you play a lot get worn \
-                 edges.",
+                "Games you play a lot get worn edges and fine scratches.",
             ),
             Row::Theme => (
                 &data::LINE_PALETTE,
@@ -517,7 +516,7 @@ impl App {
                 (&data::LINE_PALETTE, PURPLE, "Give the folder a color and a game for its front.")
             }
             Row::FolderMusic => {
-                (&data::LINE_MUSIC, PINK, "A track of its own that plays while the folder is open.")
+                (&data::LINE_MUSIC, PINK, "A song of its own that plays while the folder is open.")
             }
             Row::FolderSort => (&data::LINE_SHUFFLE, GREEN, "The order of the games in it."),
             Row::FolderView => {
@@ -530,7 +529,7 @@ impl App {
                  change it while you look.",
             ),
             Row::MusicRoom => {
-                (&data::LINE_RECORD, PINK, "All tracks, your favorites, a playlist and a timer.")
+                (&data::LINE_RECORD, PINK, "Your own songs, Cartigan's, a playlist and a timer.")
             }
             Row::SignIn => (
                 &data::LINE_TROPHY,

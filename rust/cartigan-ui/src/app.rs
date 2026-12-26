@@ -21,7 +21,7 @@ use cartigan_core::game::Game;
 use crate::about::About;
 use crate::alone::Alone;
 use crate::art::ArtStore;
-use crate::audio::Sound;
+use crate::audio::{Manner, Sound};
 use crate::avatar::Stance;
 use crate::ayn::Strip;
 use crate::cabinet::Cabinet;
@@ -40,9 +40,11 @@ use crate::passage::{Page as PageKind, Place, Travel};
 use crate::power::Power;
 use crate::prefs::{Prefs, Session};
 use crate::regrid::Regrid;
-use crate::rooms::{Draft, Music, Spot};
+use crate::rooms::{Draft, Spot};
+use crate::songs::Music;
 use crate::spin::Spin;
 use crate::stage::Piece;
+use crate::stamps::Stamps;
 use crate::steam::Steam;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS};
@@ -179,6 +181,7 @@ pub struct App {
     pub(crate) papers: Papers,
     pub(crate) dress: Dress,
     pub(crate) looks: Looks,
+    pub(crate) stamps: Stamps,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
@@ -232,6 +235,9 @@ pub struct App {
     pub(crate) bounces: Option<crate::hub::Bounce>,
     /// What a press sounds like right now, if it isn't only a press.
     pub(crate) voice: Option<Sound>,
+    /// How the last sound was played, and the manner that the platform is ready for.
+    pub(crate) manner: Manner,
+    pub(crate) ready: Option<Manner>,
     /// The press that ejects a game is felt right now.
     pub(crate) felt_hold: bool,
     /// The list that the last finger moved.
@@ -398,6 +404,7 @@ impl App {
             papers: Papers::default(),
             dress: Dress::default(),
             looks: Looks::default(),
+            stamps: Stamps::default(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),
@@ -432,6 +439,8 @@ impl App {
             touched: None,
             bounces: None,
             voice: None,
+            manner: Manner::default(),
+            ready: None,
             felt_hold: false,
             list: None,
             settings_tab: 0,

@@ -479,9 +479,27 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review had nine findings, and a second look at the changes five more. All changed. The worst: lists and questions of a website would have opened on the hidden screen, a page that closed in the background stayed in memory, and quick presses of R3 doubled the work each time.
 - Checked: all tests, 112 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. The scripts for lists and fields were run in Chromium, taken from `Surf.java` as they are. Not tried: Android at all, so the close-up has never run, and frame rates on a Thor.
 
+## 2026-12-26: new sounds and music (for the build after 0.26.0)
+
+- Costis asked to improve all sound effects and music. Measured first: hardly anything in the six tracks was above 2 kHz, most of the rest was below 120 Hz, where small speakers play little, and they started over after 61 to 116 seconds without ever changing. The melody often held a note a semitone above a note of the chord.
+- `instruments.rs`: felt piano, electric piano, marimba, kalimba, harp, vibraphone, glass, flute, strings, bass and six drums. All computed, no recordings. The six melodies stay. Each got a second verse and an arrangement of 122 to 189 seconds, and chords give way to the notes that the melody holds. `room.rs` has a larger room.
+- `audio.rs`: every sound is new, in three versions that take turns. Chimes move by at most two semitones, so they fit the key of the music. Their rhythm stayed, so the vibrations still match. What seems loud is measured, and every sound has its own target.
+- Fixed: `Sounds.java` stopped at 40 sounds when there were 42, so the clicks for other keys and for the charger never played on Android.
+- Speed on the build machine: 0.9 to 1.3 percent of one core while music plays, about as before. `cargo run --release -p cartigan-ui --example listen` writes everything as WAV files.
+- Checked: all tests, 108 browser scenes and the live page, clippy for all targets and Android, javac. Nobody has listened to it yet: levels and brightness were only measured. Not tried on Android or a Thor. No Sentinel review yet.
+
+## 2026-12-26, build 0.27.0: stamp book, new sounds and music, music player
+
+- `stamps.rs`: twelve stamps in bronze, silver and gold from numbers that Cartigan already keeps, a level, and frames for the profile picture. A library with history gets its first stamps quietly, later ones are celebrated between games. The page is the last one behind Menu, so nothing else moved.
+- Brought in: the new sounds and music (PR 43) and the music player for own songs (PR 44), both from their own threads.
+- A Sentinel review of everything together had nine findings, and a second look three more. All changed. The worst: one odd number in a song's tags, or one folder that can't be read, would have lost the whole list of songs, songs with a wrong length were cut short, and news about covers dealt the shuffled list again.
+- Also changed: the tracks were 2 to 3 dB louder than before at the same setting, now they are about the same. Searching for songs and covers waits while a game runs.
+- Checked: all tests, 117 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny, gitleaks. Not tried: Android at all, so no song from a real folder has played yet, and nobody has listened on a Thor.
+
 ## 2026-12-26, realistic cartridges
 
 - Costis asked for better cartridge models and more realistic inlaid art. `media.rs` sorts the systems into eleven molds and a disc, and `stage.rs` has their measures. They are Cartigan's own shapes, without logos.
 - Recesses, ribs, contacts and the seam are computed in the shader (`solid.rs`) and add no triangles. The label lies 2.6 units deep: the edge of the recess covers it from the side and throws a shadow on it. The tiles in the grid have a recess too.
 - A cover fills its label. If more than 44 percent would be cut off, it takes a part of the label and the title stands beside it.
 - Speed: both screens together take 2 to 5 percent longer per frame without a graphics chip (365 to 374 ms with the usual grid, 352 to 369 ms with a dense one). Not measured on a Thor.
+- Costis asked for no plastic wrap. Games that were never opened look like all others now, and the setting is only about wear.

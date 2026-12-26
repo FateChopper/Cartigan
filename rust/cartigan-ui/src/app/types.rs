@@ -6,8 +6,8 @@ use crate::audio::Sound;
 use crate::finds::Reading;
 use crate::haptics::Feel;
 use crate::kinds::Kind;
-use crate::music::Tune;
 use crate::prefs::{Progress, Seat};
+use crate::songs::Play;
 use crate::tones::Shape;
 use crate::trophies::Secret;
 
@@ -158,11 +158,15 @@ pub enum Effect {
     },
     /// Play this from now on, or nothing. Without `seek`, a track that plays already goes on.
     Music {
-        tune: Option<Tune>,
+        tune: Option<Play>,
         seek: bool,
         /// Nobody asked for it just now, so music of another app goes on.
         polite: bool,
     },
+    /// Let the player choose the folder with their music, then call [`App::set_songs`].
+    PickSongs,
+    /// Read that folder again, because there may be new files.
+    LookForSongs,
     /// Keep [`App::account`] in a file of its own, or remove the file.
     SaveAccount,
     /// Keep [`App::steam_kept`] in a file of its own, or remove the file.
@@ -295,6 +299,8 @@ pub enum Dock {
     Settings,
     /// What was played, and when.
     Activity,
+    /// Stamps for what the player did.
+    Stamps,
     /// Notifications of other apps.
     Notices,
     /// The cartridges that were played last.
@@ -324,6 +330,7 @@ impl Dock {
             Self::Steam => "Steam",
             Self::Settings => "Settings",
             Self::Activity => "Activity log",
+            Self::Stamps => "Stamp book",
             Self::Power => "Battery",
             Self::Widgets => "Widgets",
             Self::Notices => "Notifications",
@@ -403,7 +410,7 @@ pub enum Panel {
     Menu(Menu),
     /// The avatar studio.
     Passport,
-    /// The music room.
+    /// The music player.
     Music,
     /// Color and cover of the chosen folder.
     Studio,
@@ -415,6 +422,8 @@ pub enum Panel {
     Hub,
     /// Themes, colors and wallpapers that go together, and the player's own.
     Looks,
+    /// The stamp book.
+    Stamps,
     /// Recent cartridges, and a few that wait for the player.
     Tray,
     /// Widgets of other apps.
