@@ -1,8 +1,8 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=22';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=23';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=22';
-import { GAMES, STILLS, picture } from './games.js?v=22';
-import { makeLand } from './land.js?v=22';
+import { makeFolders } from './folders.js?v=23';
+import { GAMES, STILLS, picture } from './games.js?v=23';
+import { makeLand } from './land.js?v=23';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -18,7 +18,7 @@ const FEATURES = [
   ['Your library, untouched', 'Cartigan reads the ROM, ES-DE and Pegasus folders you already have. It never writes to them, and it looks up missing covers. Games on a memory card wait while it is out.'],
   ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest, or find any game with a few letters.'],
   ['The Thor’s own controls', 'Change the performance mode, the fan and the stick lights, also from a menu over any app. Each game can bring its own mode.'],
-  ['Manuals and the web', 'Read a PDF manual or write a note on the lower screen. New and still being tested: websites on the upper screen, with a touchpad below.'],
+  ['Manuals and the web', 'Read a PDF manual or write a note on the lower screen. New, and not tried on a Thor yet: websites like on a DS, with the whole page above and a close-up below.'],
   ['Two-screen games', 'DS and 3DS games are set up to get both screens. Other games open on the screen you choose, and below them you can open a chat, a guide or a video.'],
   ['One screen works too', 'On a phone or handheld with one screen, Cartigan puts everything on it. Connect a controller, and a TV shows it all in one picture.'],
 ];
@@ -81,8 +81,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=22` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=22`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=23` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=23`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -369,7 +369,7 @@ async function load() {
   // The covers and the stills come together with the app. One that is missing only leaves its place empty.
   const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
   const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=22', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=23', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {

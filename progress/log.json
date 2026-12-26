@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T13:48:42+00:00",
+ "updated": "2026-12-26T16:45:41+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.26.0",
+   "date": "2026-12-26T16:42:00Z",
+   "tag": "Newest build",
+   "title": "Grids that flow, websites on both screens",
+   "summary": "Games and folders glide to their new places with another grid size. Websites show the whole page above and a close-up below, which hasn’t been tried on Android yet."
+  },
+  {
    "id": "0.25.0",
    "date": "2026-12-26T13:44:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Looks",
    "summary": "Eight ready-made looks on one page, room for four of your own, and any theme in 12 other colors. Checked in the preview, not on a Thor yet."
   },
@@ -249,6 +256,26 @@
   }
  ],
  "changes": [
+  [
+   "Grids flow to their new size",
+   "0.26.0",
+   "With another grid size, everything glides and grows from its old place to its new one."
+  ],
+  [
+   "Menus turn around halfway",
+   "0.26.0",
+   "A menu that you close while it opens turns around smoothly."
+  ],
+  [
+   "Websites on both screens",
+   "0.26.0",
+   "The whole page above with a frame on it, and a close-up of that part below, to drag, pinch and tap. It hasn’t run on Android yet."
+  ],
+  [
+   "Close-up or touchpad",
+   "0.26.0",
+   "Select changes between the two. The touchpad also shows if the device can’t do the close-up."
+  ],
   [
    "Eight ready-made looks",
    "0.25.0",
@@ -1028,7 +1055,7 @@
    "id": "task-27",
    "title": "Handheld grid",
    "state": "Built",
-   "text": "The right stick steps from 1 by 1 to 5 by 5, for games, apps and folders. Folders can also open as a shelf, a list, by system or one game at a time."
+   "text": "The right stick steps from 1 by 1 to 5 by 5, for games, apps and folders, and everything glides to its new place. Folders can also open as a shelf, a list, by system or one game at a time."
   },
   {
    "id": "task-28",
@@ -1052,7 +1079,7 @@
    "id": "task-31",
    "title": "Browser",
    "state": "Part",
-   "text": "The page on the upper screen, with a touchpad, the address, kept websites and Cartigan’s keyboard on the lower one. The sticks move the pointer and the page. With one screen, or on a TV, the bar opens your own browser. Links, text fields and videos still need a try on Android and on a real Thor."
+   "text": "Like on a DS: the whole page above with a frame on it, and a close-up of that part below, to drag, pinch and tap. Select changes to a touchpad. Address, kept websites and Cartigan’s keyboard are on the lower screen. The sticks move the pointer and the page. With one screen, or on a TV, the bar opens your own browser. The close-up, links, lists, text fields and videos still need a try on Android and on a real Thor."
   },
   {
    "id": "task-32",
