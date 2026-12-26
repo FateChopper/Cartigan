@@ -41,6 +41,7 @@ pub struct Presence {
 pub struct Discord {
     /// The game and its system. The outer level is empty while Android knows nothing yet.
     told: Option<Option<(String, String)>>,
+    /// The last answer, which stays until there is another one.
     refused: bool,
 }
 
@@ -54,7 +55,6 @@ impl App {
         let key = presence.as_ref().map(|shown| (shown.game.clone(), shown.system.clone()));
         if self.discord.told.as_ref() != Some(&key) {
             self.discord.told = Some(key);
-            self.discord.refused = false;
             self.effects.push(Effect::Presence(presence));
         }
     }
@@ -91,7 +91,7 @@ impl App {
             (false, _) => "Off",
             (true, Reach::Ready) if self.discord.refused => "Discord didn't answer",
             (true, Reach::Ready) => "On",
-            (true, _) => "Needs the Discord app",
+            (true, _) => "Install or update Discord",
         };
         text.into()
     }

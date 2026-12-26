@@ -1,99 +1,126 @@
 package dev.thor.cartigan;
 
-import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
+import android.os.Bundle;
 import android.os.Handler;
-import android.os.HandlerThread;
-import android.os.SystemClock;
-import android.util.Log;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.RemoteException;
+import java.util.function.Consumer;
 import org.json.JSONObject;
 
 /**
- * Shows the running game on Discord, once the player turned that on. Discord's kit hands it to the
- * Discord app on this device, so Cartigan needs no account and no key. A build without the kit does
- * nothing here. The kit wants one thread for everything, and that thread starts with the first game.
+ * Shows the running game on Discord, once the player turned that on. The Discord app on this device
+ * does it for the account that is signed in there, so Cartigan needs no account and no key. The work
+ * happens in {@link DiscordKit}, which only runs while there is a game to show. A build without
+ * Discord's kit does nothing here. Everything but {@link #state} is for the main thread.
  */
 final class Discord {
-    private static final String KIT = "com.discord.socialsdk.DiscordSocialSdkInit";
     private static final Intent SERVICE = new Intent("com.discord.socialsdk.rpc.IDiscordRpcService").setPackage("com.discord");
-    /** While the Discord app may still answer, and later. */
-    private static final int SOON = 200, LATER = 4_000, ANSWER = 15_000, GOODBYE = 3_000;
-    private static Handler thread;
-    private static boolean ready;
-    /** Uptime until which it asks often, and at which the connection ends, or 0. */
-    private static long busy, ends;
+    /** How long the kit gets to take a game away, and how often it may break during one game. */
+    private static final int GOODBYE = 3_000, BREAKS = 3;
+    private static final Handler main = new Handler(Looper.getMainLooper(), Discord::take);
+    private static final Messenger answers = new Messenger(main);
+
+    private static Consumer<Boolean> told;
+    private static Bundle shown;
+    private static Messenger kit;
+    private static Context bound;
+    private static int round, breaks;
+
+    private static final ServiceConnection line = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            kit = new Messenger(binder);
+            if (shown != null) send(DiscordKit.SHOW, shown);
+        }
+
+        @Override public void onServiceDisconnected(ComponentName name) {
+            kit = null;
+            // Android starts it again by itself, but not without end.
+            if (++breaks >= BREAKS) {
+                leave.run();
+                answer(false);
+            }
+        }
+    };
+
+    private static final Runnable leave = () -> {
+        if (bound == null) return;
+        bound.unbindService(line);
+        bound = null;
+        kit = null;
+    };
 
     private Discord() {}
 
-    /** 0 in a build without the kit, 1 while the Discord app is missing or too old, 2 once it can work. */
+    /** 0 in a build without the kit, 1 while the Discord app is missing or too old, 2 once it can work. Any thread. */
     static int state(Context context) {
         try {
-            Class.forName(KIT, false, Discord.class.getClassLoader());
+            Class.forName(DiscordKit.NAME, false, Discord.class.getClassLoader());
         } catch (ClassNotFoundException absent) {
             return 0;
         }
         return context.getPackageManager().resolveService(SERVICE, 0) == null ? 1 : 2;
     }
 
-    /** What Rust wants to show, or nothing. Main thread. */
-    static void show(Context context, JSONObject wish) {
+    /** What Rust wants to show, or nothing. `told` hears whether the Discord app took it. */
+    static void show(Context context, JSONObject wish, Consumer<Boolean> told) {
         String game = wish.optString("game");
-        if (thread == null) {
-            if (game.isEmpty()) return;
-            HandlerThread worker = new HandlerThread("discord", android.os.Process.THREAD_PRIORITY_BACKGROUND);
-            worker.start();
-            thread = new Handler(worker.getLooper());
-        }
-        Context app = context.getApplicationContext();
-        long start = System.currentTimeMillis() - (long) (wish.optDouble("played", 0) * 1000);
-        thread.post(() -> {
-            if (game.isEmpty()) over();
-            else if (load(app) && Native.presence(game, wish.optString("system"), start)) {
-                ends = 0;
-                busy = SystemClock.uptimeMillis() + ANSWER;
-                tick();
-            }
-        });
-    }
-
-    private static void over() {
-        if (!ready) return;
-        Native.presenceOver();
-        busy = ends = SystemClock.uptimeMillis() + GOODBYE;
-        tick();
-    }
-
-    private static final Runnable ticks = Discord::tick;
-
-    private static void tick() {
-        thread.removeCallbacks(ticks);
-        Native.presenceTick();
-        long now = SystemClock.uptimeMillis();
-        if (ends != 0 && now >= ends) {
-            Native.presenceClosed();
-            ends = 0;
+        if (game.isEmpty()) {
+            hide();
             return;
         }
-        thread.postDelayed(ticks, now < busy ? SOON : LATER);
+        main.removeCallbacks(leave);
+        Discord.told = told;
+        round++;
+        breaks = 0;
+        shown = new Bundle();
+        shown.putString("game", game);
+        shown.putString("system", wish.optString("system"));
+        shown.putLong("start", System.currentTimeMillis() - (long) (wish.optDouble("played", 0) * 1000));
+        if (bound == null) {
+            Context app = context.getApplicationContext();
+            if (app.bindService(new Intent(app, DiscordKit.class), line, Context.BIND_AUTO_CREATE)) bound = app;
+            else {
+                app.unbindService(line);
+                answer(false);
+            }
+        } else if (kit != null) send(DiscordKit.SHOW, shown);
     }
 
-    private static boolean load(Context app) {
-        if (ready) return true;
+    /** Takes the game away, also when the window closes. */
+    static void hide() {
+        told = null;
+        if (shown == null) return;
+        shown = null;
+        send(DiscordKit.OVER, null);
+        main.postDelayed(leave, GOODBYE);
+    }
+
+    private static void send(int what, Bundle data) {
+        if (kit == null) return;
+        Message message = Message.obtain(null, what, round, 0);
+        if (data != null) message.setData(data);
+        message.replyTo = answers;
         try {
-            Class.forName(KIT).getMethod("setEngineActivity", Activity.class).invoke(null, new Stand(app));
-            ready = true;
-        } catch (ReflectiveOperationException | LinkageError broken) {
-            Log.e("Cartigan", "Discord's kit didn't start: " + broken.getClass().getSimpleName());
+            kit.send(message);
+        } catch (RemoteException gone) {
+            // It comes back, and is told then.
         }
-        return ready;
     }
 
-    /**
-     * The kit keeps an activity for as long as the app lives, and only uses it to reach the Discord
-     * app. The real one can go away, so it gets one that never shows and stands for the whole app.
-     */
-    private static final class Stand extends Activity {
-        Stand(Context app) { attachBaseContext(app); }
+    private static boolean take(Message message) {
+        // An answer about a game that ended says nothing any more.
+        if (message.what == DiscordKit.ANSWER && message.arg1 == round && shown != null) answer(message.arg2 == 1);
+        return true;
+    }
+
+    private static void answer(boolean worked) {
+        if (told != null) told.accept(worked);
     }
 }

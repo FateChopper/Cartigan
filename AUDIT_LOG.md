@@ -349,3 +349,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 ## 2026-12-26, after 0.15.0: pictures without a limit
 
 - Costis: "Downloaded pictures shouldn't stop". The limit of 1 GB for pictures besides covers was not their idea. The default is "No limit" now, and a saved 1 GB from 0.15.0 becomes that once. Off and the other sizes stay as choices, and videos keep their limit. A search now stops for pictures only when the storage itself is full, and says so.
+
+## 2026-12-26, 0.16.0: Discord and one screen
+
+- Costis asked for Discord and sent its Social SDK. Discord's terms let an app contain it but not hand it out by itself, so it isn't in this repository. `build.sh` adds it if `DISCORD_SDK` names the file. Without it the setting is hidden.
+- Settings, Games, "Show the game on Discord" is off until the player turns it on. The Discord app on the same device gets the game, its system and the start time. Nothing is shown while paused, asleep or after ejecting. No sign-in and no key in Cartigan.
+- The Sentinel review found a blocker: Discord's kit waits for the Discord app on the main thread and trusts it, so a faulty one could freeze or close Home. It runs in a process of its own now. Also fixed: a game that stayed after the window closed, an answer that the settings never showed, a game that was lost when the Discord app restarted, and two texts.
+- Tried on the software Android with a stand-in for the Discord app: start, pause, resume, the stand-in stopped, crashing and hanging during a game. Cartigan and the game went on each time. Not tried: the real Discord app and a real Thor.
+- Pull requests 18, 19 and 20 are merged: one screen, a clock that a tall cartridge covered there, and no limit for downloaded pictures.
+- Checked: all tests, 82 browser scenes and the live page, clippy for all three targets, javac, cargo deny, gitleaks. semgrep's rules can't be downloaded here.

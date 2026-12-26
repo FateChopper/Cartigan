@@ -53,4 +53,6 @@ cartigan-android/build.sh    # target/apk, see the notes at the top of the scrip
 
 `cartigan-ui/skin` holds pictures of R370's own parts. `skin/run.js` makes them again from an R370 checkout.
 
+The early builds contain Discord's Social SDK, which belongs to Discord and is used under its own terms. It isn't in this repository, and a build works without it.
+
 The bundled font is M PLUS Rounded 1c, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).

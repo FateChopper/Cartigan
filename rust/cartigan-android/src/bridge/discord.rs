@@ -1,16 +1,17 @@
 //! Shows the game on Discord, through Discord's own kit.
 //!
 //! The kit isn't open source, so it is no part of this repository. `build.sh` adds it to the app if
-//! it gets one. Java loads it first, and here its functions are looked up by name. Everything below
-//! runs on one thread that Java keeps for this.
+//! it gets one. Java loads it first, and here its functions are looked up by name. Everything but
+//! the last function runs on one thread, in a process that only does this.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr::null_mut;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jlong};
+use jni::sys::{jboolean, jint, jlong};
 
 use super::draw::log;
 use super::{CORE, guard, lock, text};
@@ -114,6 +115,8 @@ struct Line {
 unsafe impl Send for Line {}
 
 static LINE: Mutex<Option<Line>> = Mutex::new(None);
+/// 1 if the Discord app took the game, 2 if it refused, and 0 once Java knows.
+static ANSWER: AtomicI32 = AtomicI32::new(0);
 
 impl Line {
     fn open() -> Option<Self> {
@@ -170,9 +173,7 @@ unsafe extern "C" fn told(result: *mut Object, _: *mut c_void) {
         if !good {
             log(&format!("Discord said no: {kind}"));
         }
-        if let Some(core) = CORE.get() {
-            lock(&core.app).presence_told(good);
-        }
+        ANSWER.store(if good { 1 } else { 2 }, Ordering::Relaxed);
     });
 }
 
@@ -208,19 +209,34 @@ extern "system" fn Java_dev_thor_cartigan_Native_presenceOver(_: JNIEnv, _: JCla
     });
 }
 
-/// Lets the kit work on its messages.
+/// Lets the kit work on its messages. Returns the answer that came in.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_thor_cartigan_Native_presenceTick(_: JNIEnv, _: JClass) {
-    guard((), || {
+extern "system" fn Java_dev_thor_cartigan_Native_presenceTick(_: JNIEnv, _: JClass) -> jint {
+    guard(0, || {
         if let Some(line) = lock(&LINE).as_ref() {
             // SAFETY: called on the thread that made the client.
             unsafe { (line.kit.run_callbacks)() };
         }
-    });
+        ANSWER.swap(0, Ordering::Relaxed)
+    })
 }
 
 /// Ends the connection.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_presenceClosed(_: JNIEnv, _: JClass) {
     guard((), || drop(lock(&LINE).take()));
+}
+
+/// How it went. This one runs in Cartigan's own process.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_presenceTold(
+    _: JNIEnv,
+    _: JClass,
+    worked: jboolean,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).presence_told(worked != 0);
+        }
+    });
 }
