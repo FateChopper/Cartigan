@@ -92,10 +92,16 @@ final class Native {
     static native boolean music(float[] out);
     /** The songs in the chosen folder as a list in JSON, each with the names that songs.rs has. Without a folder, its name is null. */
     static native void songs(String folder, String rows, double now);
+    /** Covers that were found since, as an object in JSON with the address of each song. */
+    static native void songCovers(String covers, double now);
+    /** Whether a game runs. Anything that only takes time waits for its end. */
+    static native boolean plays();
     /** How many songs were found so far, or -1 when the search is over without news. */
     static native void songsLooked(int count, double now);
     /** The file plays, and is `at` seconds into it. */
     static native void songAt(String uri, double at, double seconds, double now);
+    /** The file waits at this second of it, because another app needs quiet. */
+    static native void songWaits(String uri, double at);
     static native void songEnded(String uri, double now);
     static native void songFailed(String uri, double now);
     /** The address that looks for an album at MusicBrainz, or null if its name or artist is missing. */

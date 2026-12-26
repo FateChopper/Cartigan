@@ -14,9 +14,13 @@ import java.util.LinkedHashMap;
  */
 final class Sounds {
     /** Android gives an app about 40 tracks, and the music needs one. */
-    private static final int KEPT = 24;
+    private static final int KEPT = 32, MADE = 64;
     /** The one that waited longest comes first. */
     private final LinkedHashMap<Integer, AudioTrack> tracks = new LinkedHashMap<>(32, 0.75f, true);
+    /** Making a sound takes longer than handing it over, so more of them stay as they are. */
+    private final LinkedHashMap<Integer, float[]> made = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<Integer, float[]> oldest) { return size() > MADE; }
+    };
     private final Handler thread;
 
     Sounds() {
@@ -63,8 +67,10 @@ final class Sounds {
     private AudioTrack track(int number) {
         AudioTrack known = tracks.get(number);
         if (known != null) return known;
-        float[] samples = Native.sound(number);
+        float[] samples = made.get(number);
+        if (samples == null) samples = Native.sound(number);
         if (samples == null || samples.length == 0) return null;
+        made.put(number, samples);
         AudioTrack track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())

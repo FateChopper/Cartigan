@@ -789,7 +789,7 @@ pub struct Player {
 /// How much of the room is heard next to the notes themselves.
 const AIR: f32 = 0.9;
 /// The scores are written quietly.
-const GAIN: f32 = 1.5;
+const GAIN: f32 = 1.17;
 
 impl Default for Player {
     fn default() -> Self {

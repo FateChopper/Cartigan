@@ -135,6 +135,35 @@ fn share_covers(tapes: &mut [Tape]) {
     }
 }
 
+/// The songs of a folder in the order of the shelf. Sorting thousands takes a while, so the platform
+/// makes this before it asks for the app.
+#[derive(Debug, Default)]
+pub struct Shelf(Vec<Tape>);
+
+impl From<Vec<Tape>> for Shelf {
+    fn from(mut tapes: Vec<Tape>) -> Self {
+        for tape in &mut tapes {
+            if tape.title.trim().is_empty() {
+                tape.title = cleaned(&tape.file);
+            }
+        }
+        tapes.sort_by_cached_key(Tape::order);
+        share_covers(&mut tapes);
+        Self(tapes)
+    }
+}
+
+impl Shelf {
+    /// From a list in JSON. A song that can't be read leaves the others alone.
+    pub fn read(rows: &str) -> Self {
+        let rows: Vec<serde_json::Value> = serde_json::from_str(rows).unwrap_or_default();
+        rows.into_iter()
+            .filter_map(|row| serde_json::from_value(row).ok())
+            .collect::<Vec<Tape>>()
+            .into()
+    }
+}
+
 /// What the platform should play.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Play {
@@ -162,6 +191,8 @@ pub struct Music {
     running: bool,
     /// What the platform was told last.
     told: Option<(usize, u32)>,
+    /// The platform said where it is in the file, so it also says when that ends.
+    spoke: bool,
     /// When it stops by itself.
     pub until: Option<f64>,
     sleep: usize,
@@ -201,6 +232,7 @@ impl Default for Music {
             since: 0.0,
             running: false,
             told: None,
+            spoke: false,
             until: None,
             sleep: 0,
             trial: None,
@@ -259,22 +291,14 @@ fn with_song(spot: Spot, song: usize) -> Spot {
 
 impl App {
     /// The songs of the player's folder, or `None` without a folder.
-    pub fn set_songs(&mut self, folder: Option<String>, mut tapes: Vec<Tape>, now: f64) {
-        for tape in &mut tapes {
-            if tape.title.trim().is_empty() {
-                tape.title = cleaned(&tape.file);
-            }
-        }
-        tapes.sort_by_cached_key(Tape::order);
-        share_covers(&mut tapes);
-        let old = std::mem::replace(&mut self.music.tapes, tapes);
+    pub fn set_songs(&mut self, folder: Option<String>, shelf: impl Into<Shelf>, now: f64) {
+        let old = std::mem::replace(&mut self.music.tapes, shelf.into().0);
         let tapes = &self.music.tapes;
         self.music.places =
             tapes.iter().enumerate().map(|(at, tape)| (tape.uri.clone(), OWN + at)).collect();
         self.music.folder = folder;
         self.music.looking = None;
         self.music.ready = true;
-        self.music.deck.clear();
         // Every song that something points to has another place now, or none.
         let places = &self.music.places;
         let moved = |song: usize| match song.checked_sub(OWN) {
@@ -282,6 +306,8 @@ impl App {
             Some(at) => old.get(at).and_then(|tape| places.get(&tape.uri).copied()),
         };
         let (song, told, trial) = (moved(self.music.song), self.music.told, self.music.trial);
+        // A shuffled list keeps its order. If songs came or went, it is dealt again.
+        let deck = self.music.deck.iter().filter_map(|song| moved(*song)).collect();
         let kept = self.music.kept.and_then(|(song, at)| Some((moved(song)?, at)));
         let drift = self.music.drift.and_then(moved);
         let spot = song_of(self.spot).map(|song| moved(song).map(|to| with_song(self.spot, to)));
@@ -293,6 +319,7 @@ impl App {
         let told = told.map(|(song, volume)| (moved(song).unwrap_or(usize::MAX), volume));
         (self.music.told, self.music.kept, self.music.drift) = (told, kept, drift);
         self.music.trial = trial.and_then(moved);
+        self.music.deck = deck;
         match song {
             Some(song) => self.music.song = song,
             None => (self.music.song, self.music.at, self.music.since) = (0, 0.0, now),
@@ -301,11 +328,24 @@ impl App {
             let room = if self.panel == Panel::Music { Spot::Power } else { Spot::MainTrack };
             self.spot = spot.unwrap_or(room);
         }
-        let to = self.music.scroll.target().min(self.last_line());
-        self.music.scroll = Tween::still(to);
+        let last = self.last_line();
+        if self.music.scroll.target() > last {
+            self.music.scroll = Tween::still(last);
+        }
         self.sync_music(now);
         if matches!(self.panel, Panel::Music | Panel::FolderMusic) {
             self.show(now);
+        }
+        self.animate(now, 0.05);
+    }
+
+    /// Covers that were found since, by the address of the song.
+    pub fn set_song_covers(&mut self, covers: &HashMap<String, String>, now: f64) {
+        for (uri, cover) in covers {
+            let Some(place) = self.music.places.get(uri) else { continue };
+            if let Some(tape) = self.music.tapes.get_mut(place - OWN) {
+                tape.cover.clone_from(cover);
+            }
         }
         self.animate(now, 0.05);
     }
@@ -490,6 +530,7 @@ impl App {
     pub(crate) fn seek(&mut self, to: f64, now: f64) {
         let length = self.song_length(self.music.song);
         self.music.at = if length > 0.0 { to.clamp(0.0, length) } else { to.max(0.0) };
+        self.music.spoke = false;
         self.music.since = now;
         self.touch_state();
         if self.music.running {
@@ -594,11 +635,21 @@ impl App {
         }
         self.music.broken = 0;
         (self.music.at, self.music.since) = (at.max(0.0), now);
+        self.music.spoke = true;
         let place = self.music.song - OWN;
         if let Some(tape) = self.music.tapes.get_mut(place).filter(|_| seconds > 0.0) {
             tape.seconds = seconds;
         }
         self.touch_state();
+    }
+
+    /// The file waits at this second, because another app needs quiet for a moment.
+    pub fn song_waits(&mut self, uri: &str, at: f64) {
+        if self.plays_file(uri) {
+            (self.music.at, self.music.since) = (at.max(0.0), f64::INFINITY);
+            self.music.spoke = true;
+            self.touch_state();
+        }
     }
 
     pub fn song_ended(&mut self, uri: &str, now: f64) {
@@ -652,6 +703,7 @@ impl App {
             }
             (self.music.song, self.music.at, self.music.since) =
                 (song, kept.map_or(0.0, |(_, at)| at), now);
+            self.music.spoke = false;
             if self.panel == Panel::Music {
                 self.show(now);
             }
@@ -696,6 +748,10 @@ impl App {
 
     /// When the song that plays must be over.
     fn song_end(&self) -> Option<f64> {
+        // The length of a file is often only an estimate.
+        if self.music.spoke && self.music.song >= OWN {
+            return None;
+        }
         let length = self.song_length(self.music.song);
         let late = if self.music.song < OWN { 0.0 } else { LATE };
         (length > 0.0).then_some(self.music.since + length - self.music.at + late)
@@ -1598,6 +1654,43 @@ mod tests {
             Some(Play::File { uri, .. }) => uri,
             other => format!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_file_plays_to_its_real_end_and_waits_for_other_apps() {
+        let mut app = player(Prefs::default());
+        app.use_spot(Spot::Shelf(MINE), 2.0);
+        app.use_spot(Spot::Track(OWN), 2.0);
+        app.tick(2.0);
+        let own = app.music.tapes[0].uri.clone();
+        app.song_at(&own, 0.0, 100.0, 2.0);
+        app.tick(160.0);
+        assert_eq!(app.track(), OWN, "it is longer than it said");
+        app.song_waits(&own, 130.0);
+        assert_eq!(app.ran(1000.0), 130.0);
+        app.song_at(&own, 130.0, 170.0, 1000.0);
+        assert_eq!(app.ran(1005.0), 135.0);
+        app.song_ended(&own, 1040.0);
+        assert_eq!(app.track(), OWN + 1);
+    }
+
+    #[test]
+    fn a_bad_row_and_news_about_covers_leave_the_rest_alone() {
+        let rows = r#"[{"uri": "a", "title": "A", "number": -5}, 3, {"uri": "b", "title": "B"}]"#;
+        assert_eq!(Shelf::read(rows).0.len(), 1);
+        let mut app = player(Prefs { shuffle: true, ..Prefs::default() });
+        app.use_song_spot(Spot::Track(OWN), 2.0);
+        app.use_song_spot(Spot::Next, 3.0);
+        let deck = app.music.deck.clone();
+        assert!(!deck.is_empty());
+        app.set_songs(Some("Music".into()), shelf(), 4.0);
+        assert_eq!(app.music.deck, deck);
+        let own = app.music.tapes[2].uri.clone();
+        app.set_song_covers(
+            &HashMap::from([(own, "file:c".into()), ("gone".into(), "d".into())]),
+            5.0,
+        );
+        assert_eq!(app.music.tapes[2].cover, "file:c");
     }
 
     #[test]

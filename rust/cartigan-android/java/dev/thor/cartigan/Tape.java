@@ -27,6 +27,8 @@ final class Tape {
     private Deck deck;
     private final List<Deck> leaving = new ArrayList<>();
     private float volume, duck = 1;
+    /** Another app needs quiet for a moment, and the song goes on after that. */
+    private boolean waits;
     /** Something is heard, or will be in a moment. */
     private volatile boolean sounds;
 
@@ -76,8 +78,26 @@ final class Tape {
     void duck(float level) {
         on.post(() -> {
             duck = level;
+            wait(level == 0);
             fade();
         });
+    }
+
+    private void wait(boolean on) {
+        if (waits == on) return;
+        waits = on;
+        if (deck == null || !deck.ready) return;
+        try {
+            if (!on) {
+                start(deck);
+            } else if (deck.player.isPlaying()) {
+                deck.player.pause();
+                Native.songWaits(deck.uri, deck.player.getCurrentPosition() / 1000.0);
+                news.run();
+            }
+        } catch (IllegalStateException broken) {
+            fail(deck);
+        }
     }
 
     void close() {
@@ -139,6 +159,11 @@ final class Tape {
 
     private void start(Deck here) {
         try {
+            if (waits) {
+                Native.songWaits(here.uri, here.player.getCurrentPosition() / 1000.0);
+                news.run();
+                return;
+            }
             here.player.start();
             Native.songAt(here.uri, here.player.getCurrentPosition() / 1000.0, here.player.getDuration() / 1000.0, Native.now());
             news.run();

@@ -15,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -49,6 +51,7 @@ final class Songs {
     private boolean stale = true;
     /** What Rust knows. Only the one thread of `work` uses it. */
     private String told;
+    private JSONArray sent;
     /** The songs from the last time that the folder was read. Only that thread uses it too. */
     private JSONArray latest;
 
@@ -123,17 +126,17 @@ final class Songs {
             JSONArray found = scan(tree, root, name, known);
             if (found == null) return;
             tell(name, found);
-            keep(tree, found);
             latest = found;
             covers.look(found, () -> {
                 if (work.isShutdown()) return;
                 work.execute(() -> {
-                    if (latest == found) tell(name, found);
+                    if (latest == found) dress(name, found);
                 });
             });
+            keep(tree, found);
         } catch (IOException | JSONException | RuntimeException gone) {
             // What was known stays. A song that is gone says so when it should play.
-            if (known.isEmpty()) tell(name, new JSONArray());
+            if (known.isEmpty() && latest == null) tell(name, new JSONArray());
             else Native.songsLooked(-1, Native.now());
             news.run();
         }
@@ -145,8 +148,28 @@ final class Songs {
         // Without news, only the search is over.
         boolean same = all.equals(told);
         told = all;
+        sent = rows;
         if (same) Native.songsLooked(-1, Native.now());
         else Native.songs(name, rows.toString(), Native.now());
+        news.run();
+    }
+
+    /** Only the covers are new, so the player keeps its place in everything else. */
+    private void dress(String name, JSONArray songs) {
+        JSONArray rows = covers.dressed(songs);
+        JSONObject fresh = new JSONObject();
+        try {
+            for (int i = 0; i < rows.length(); i++) {
+                String cover = rows.getJSONObject(i).optString("cover");
+                if (!cover.equals(sent.getJSONObject(i).optString("cover"))) fresh.put(rows.getJSONObject(i).getString("uri"), cover);
+            }
+        } catch (JSONException impossible) {
+            return;
+        }
+        if (fresh.length() == 0) return;
+        told = name + rows;
+        sent = rows;
+        Native.songCovers(fresh.toString(), Native.now());
         news.run();
     }
 
@@ -182,7 +205,9 @@ final class Songs {
         String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
                 Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED};
         while (!open.isEmpty() && found.length() < MOST) {
+            if (!waited()) return null;
             Place place = open.remove();
+            List<Place> inside = new ArrayList<>();
             Map<String, JSONObject> songs = new java.util.LinkedHashMap<>();
             String cover = "";
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, place.id);
@@ -192,7 +217,7 @@ final class Songs {
                     String id = rows.getString(0), file = rows.getString(1);
                     if (id == null || file == null || file.startsWith(".")) continue;
                     if (Document.MIME_TYPE_DIR.equals(rows.getString(2))) {
-                        if (place.depth < DEEP) open.add(new Place(id, place.depth + 1));
+                        if (place.depth < DEEP) inside.add(new Place(id, place.depth + 1));
                         continue;
                     }
                     int dot = file.lastIndexOf('.');
@@ -205,9 +230,18 @@ final class Songs {
                         cover = uri;
                     }
                 }
+                open.addAll(inside);
+            } catch (IOException | RuntimeException closed) {
+                if (place.depth == 0) throw closed;
+                // One folder that can't be read leaves the others alone, and what was known of it stays.
+                songs.clear();
+                for (Map.Entry<String, JSONObject> song : known.entrySet()) {
+                    String id = DocumentsContract.getDocumentId(Uri.parse(song.getKey()));
+                    if (id.startsWith(place.id + "/") && found.length() < MOST) found.put(song.getValue());
+                }
             }
             for (JSONObject song : songs.values()) {
-                if (Thread.interrupted()) return null;
+                if (!waited()) return null;
                 if (found.length() >= MOST) break;
                 JSONObject before = known.get(song.getString("uri"));
                 if (before != null && before.optLong("size") == song.getLong("size") && before.optLong("changed") == song.getLong("changed")
@@ -234,6 +268,16 @@ final class Songs {
         return found;
     }
 
+    /** A game has the card and the processor for itself. Returns false if nobody needs the answer any more. */
+    static boolean waited() {
+        try {
+            while (Native.plays()) Thread.sleep(3000);
+            return !Thread.interrupted();
+        } catch (InterruptedException closed) {
+            return false;
+        }
+    }
+
     /** Adds what is written in the file. Returns false if Android can't read it as music. */
     private boolean facts(JSONObject song, String cover) throws JSONException {
         try (MediaMetadataRetriever file = new MediaMetadataRetriever()) {
@@ -249,7 +293,7 @@ final class Songs {
             }
             int disc = number(file.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER));
             int track = number(file.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER));
-            song.put("number", Math.max(0, disc - 1) * 1000 + track);
+            song.put("number", Math.max(0, Math.min(99, disc) - 1) * 1000 + Math.min(999, track));
             song.put("seconds", number(file.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000.0);
             // A picture next to the songs is quicker to read than one inside.
             song.put("beside", cover);

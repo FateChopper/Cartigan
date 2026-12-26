@@ -279,6 +279,19 @@ fn each<'de, D: Deserializer<'de>, T: DeserializeOwned>(
     Ok(all.into_iter().map(|value| serde_json::from_value(value).ok()).collect())
 }
 
+/// The same for a list or a map as it is, without the entries that can't be read.
+fn sane<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(from: D) -> Result<T, D::Error> {
+    use serde_json::Value;
+    let reads = |value: &Value| serde_json::from_value::<crate::songs::Song>(value.clone()).is_ok();
+    let mut value = Value::deserialize(from)?;
+    match &mut value {
+        Value::Array(all) => all.retain(reads),
+        Value::Object(all) => all.retain(|_, value| reads(value)),
+        _ => {}
+    }
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// What a game took from the battery while nothing charged it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -396,7 +409,7 @@ pub struct Prefs {
     /// The game in front, by folder.
     pub folder_covers: BTreeMap<String, String>,
     /// The track that plays in a folder.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "sane")]
     pub folder_tracks: BTreeMap<String, Song>,
     #[serde(deserialize_with = "lenient")]
     pub folder_sorts: BTreeMap<String, Sort>,
@@ -451,9 +464,9 @@ pub struct Prefs {
     pub banners: bool,
     /// Loudness of the music in percent.
     pub music_volume: u8,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "sane")]
     pub music_stars: BTreeSet<Song>,
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "sane")]
     pub music_queue: Vec<Song>,
     /// The shelf whose songs follow each other.
     #[serde(deserialize_with = "lenient")]

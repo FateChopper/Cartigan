@@ -235,7 +235,8 @@ impl App {
             return Vec::new();
         }
         self.ready = Some(manner);
-        let often = [Sound::Move, Sound::Row, Sound::Key, Sound::Back];
+        use Sound::{Back, Key, Move, Open, Row, Select, Slide, Toggle};
+        let often = [Move, Row, Key, Back, Select, Open, Slide, Toggle];
         let takes =
             |sound: Sound| (0..TAKES).map(move |take| sound.number(Manner { take, ..manner }));
         often.into_iter().flat_map(takes).collect()

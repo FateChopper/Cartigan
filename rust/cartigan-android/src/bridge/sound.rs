@@ -2,8 +2,9 @@
 
 use cartigan_core::albums;
 use cartigan_ui::App;
+use cartigan_ui::app::View;
 use cartigan_ui::audio::numbered;
-use cartigan_ui::songs::Tape;
+use cartigan_ui::songs::Shelf;
 use jni::JNIEnv;
 use jni::objects::{JClass, JFloatArray, JString};
 use jni::sys::{jboolean, jdouble, jfloatArray, jint, jstring};
@@ -62,11 +63,33 @@ extern "system" fn Java_dev_thor_cartigan_Native_songs(
 ) {
     guard((), || {
         let folder = (!folder.is_null()).then(|| text(&mut env, &folder));
-        let tapes: Vec<Tape> = serde_json::from_str(&text(&mut env, &rows)).unwrap_or_default();
+        let songs = Shelf::read(&text(&mut env, &rows));
         if let Some(core) = CORE.get() {
-            lock(&core.app).set_songs(folder, tapes, now);
+            lock(&core.app).set_songs(folder, songs, now);
         }
     })
+}
+
+/// Covers that were found since, by the address of the song.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songCovers(
+    mut env: JNIEnv,
+    _: JClass,
+    covers: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let covers = serde_json::from_str(&text(&mut env, &covers)).unwrap_or_default();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_song_covers(&covers, now);
+        }
+    })
+}
+
+/// Whether a game runs, so that everything else can wait.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_plays(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || CORE.get().is_some_and(|core| lock(&core.app).view() == View::Playing).into())
 }
 
 #[unsafe(no_mangle)]
@@ -103,6 +126,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_songAt(
     now: jdouble,
 ) {
     about(env, &uri, |app, uri| app.song_at(uri, at, seconds, now));
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_songWaits(
+    env: JNIEnv,
+    _: JClass,
+    uri: JString,
+    at: jdouble,
+) {
+    about(env, &uri, |app, uri| app.song_waits(uri, at));
 }
 
 #[unsafe(no_mangle)]

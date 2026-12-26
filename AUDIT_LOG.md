@@ -487,3 +487,11 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Fixed: `Sounds.java` stopped at 40 sounds when there were 42, so the clicks for other keys and for the charger never played on Android.
 - Speed on the build machine: 0.9 to 1.3 percent of one core while music plays, about as before. `cargo run --release -p cartigan-ui --example listen` writes everything as WAV files.
 - Checked: all tests, 108 browser scenes and the live page, clippy for all targets and Android, javac. Nobody has listened to it yet: levels and brightness were only measured. Not tried on Android or a Thor. No Sentinel review yet.
+
+## 2026-12-26, build 0.27.0: stamp book, new sounds and music, music player
+
+- `stamps.rs`: twelve stamps in bronze, silver and gold from numbers that Cartigan already keeps, a level, and frames for the profile picture. A library with history gets its first stamps quietly, later ones are celebrated between games. The page is the last one behind Menu, so nothing else moved.
+- Brought in: the new sounds and music (PR 43) and the music player for own songs (PR 44), both from their own threads.
+- A Sentinel review of everything together had nine findings, and a second look three more. All changed. The worst: one odd number in a song's tags, or one folder that can't be read, would have lost the whole list of songs, songs with a wrong length were cut short, and news about covers dealt the shuffled list again.
+- Also changed: the tracks were 2 to 3 dB louder than before at the same setting, now they are about the same. Searching for songs and covers waits while a game runs.
+- Checked: all tests, 117 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny, gitleaks. Not tried: Android at all, so no song from a real folder has played yet, and nobody has listened on a Thor.

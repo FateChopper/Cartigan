@@ -25,7 +25,7 @@ final class Covers {
     /** MusicBrainz allows one question a second. */
     private static final long GAP = 1_200;
     /** An album that wasn't found may be there later. */
-    private static final long AGAIN = 60L * 24 * 60 * 60 * 1000;
+    private static final long AGAIN = 60L * 24 * 60 * 60 * 1000, DAY = 24L * 60 * 60 * 1000;
     /** New covers show up together, because every song in the list is told again. */
     private static final long SHOW = 4_000;
     private final ConnectivityManager network;
@@ -98,12 +98,14 @@ final class Covers {
                 File file = entry.getKey().file(folder);
                 long since = System.currentTimeMillis() - missed.getLong(file.getName(), 0);
                 if (entry.getValue() || file.exists() || since >= 0 && since < AGAIN) continue;
+                if (!Songs.waited()) break;
                 // Nobody pays for covers by the megabyte, and offline there is nothing to ask.
                 if (round.get() != own || network.getActiveNetwork() == null || network.isActiveNetworkMetered()) break;
-                Boolean found = find(entry.getKey(), file);
-                if (found == null) break;
-                if (!found) missed.edit().putLong(file.getName(), System.currentTimeMillis()).apply();
-                fresh |= found;
+                Found found = find(entry.getKey(), file);
+                if (found == Found.NOBODY) break;
+                long back = found == Found.TROUBLE ? AGAIN - DAY : 0;
+                if (found != Found.HERE) missed.edit().putLong(file.getName(), System.currentTimeMillis() - back).apply();
+                fresh |= found == Found.HERE;
                 if (fresh && SystemClock.elapsedRealtime() - told > SHOW) {
                     news.run();
                     told = SystemClock.elapsedRealtime();
@@ -114,24 +116,32 @@ final class Covers {
         });
     }
 
-    /** Whether the cover is here now, or null if nobody could say, so that it is asked again. */
-    private Boolean find(Album album, File file) {
+    /** What came of a search. After trouble with one album the next one has its turn, and with nobody there no other. */
+    private enum Found { HERE, NONE, TROUBLE, NOBODY }
+
+    private static Found failed(int status) {
+        return status == 0 || status == 429 || status == 503 ? Found.NOBODY : Found.TROUBLE;
+    }
+
+    private Found find(Album album, File file) {
         String question = Native.albumQuestion(album.artist, album.name);
-        if (question == null) return false;
+        if (question == null) return Found.NONE;
         SystemClock.sleep(GAP);
         Web.Answer answer = Web.get(question, "");
-        if (answer.status() != 200) return null;
+        if (answer.status() != 200) return failed(answer.status());
         for (String address : Native.albumCovers(answer.text(), album.artist, album.name).split("\n")) {
             if (address.isEmpty()) continue;
             Web.Answer picture = Web.get(address, "");
             if (picture.status() == 404) continue;
-            if (picture.status() != 200) return null;
-            if (!folder.isDirectory() && !folder.mkdirs()) return null;
+            // Pictures come from many servers, so one that is down says nothing about the next.
+            if (picture.status() == 0 && network.getActiveNetwork() != null) return Found.TROUBLE;
+            if (picture.status() != 200) return failed(picture.status());
+            if (!folder.isDirectory() && !folder.mkdirs()) return Found.NOBODY;
             int kept = Pictures.keep(picture.body(), file, 0);
-            if (kept == 200) return true;
+            if (kept == 200) return Found.HERE;
             // Without room for it, the next one won't fit either.
-            if (kept != 415) return null;
+            if (kept != 415) return Found.NOBODY;
         }
-        return false;
+        return Found.NONE;
     }
 }

@@ -670,14 +670,14 @@ fn sounds_are_short_clean_and_follow_the_volume() {
 fn a_sound_never_comes_twice_in_a_row_and_the_usual_ones_are_ready() {
     let mut app = app(Prefs::default(), 20);
     let ready = app.next_sounds();
-    assert_eq!(ready.len(), 12);
+    assert_eq!(ready.len(), 24);
     assert!(app.next_sounds().is_empty(), "nothing changed");
     let heard = [(); 4].map(|()| app.number(Sound::Move));
     assert!(heard.iter().all(|number| ready.contains(number)));
     assert!(heard.windows(2).all(|two| two[0] != two[1]));
     app.prefs.clicks = true;
     let clicks = app.next_sounds();
-    assert!(clicks.len() == 12 && !clicks.iter().any(|number| ready.contains(number)));
+    assert!(clicks.len() == 24 && !clicks.iter().any(|number| ready.contains(number)));
 }
 
 /// Types on the keyboard that is showing.
