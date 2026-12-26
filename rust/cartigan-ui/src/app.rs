@@ -259,6 +259,7 @@ pub struct App {
     prepared: BTreeMap<String, String>,
     /// What the open list of emulators is about: a system, or one game of it.
     pub(crate) runs: (String, Option<String>),
+    pub(crate) cards: crate::cards::Cards,
     sizes: [(f32, f32); 2],
     /// Both halves share one screen.
     pub(crate) alone: Option<Alone>,
@@ -440,6 +441,7 @@ impl App {
             mood: (0.0, Color::WHITE),
             prepared: BTreeMap::new(),
             runs: Default::default(),
+            cards: Default::default(),
             sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
             alone: None,
             places: [None; 2],

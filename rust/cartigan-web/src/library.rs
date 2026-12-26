@@ -62,6 +62,9 @@ const SECOND: [&str; 13] = [
 ];
 const GENRES: [&str; 5] = ["Role-playing", "Platformer", "Racing", "Puzzle", "Strategy"];
 
+/// The name of the made-up memory card. Every third game is on it.
+pub const CARD: &str = "1A2B-3C4D";
+
 pub fn games(count: usize) -> Vec<Game> {
     (0..count)
         .map(|i| {
@@ -71,6 +74,8 @@ pub fn games(count: usize) -> Vec<Game> {
             Game {
                 id: format!("demo-{i}"),
                 uri: format!("demo:{i}"),
+                file: (i % 3 == 0)
+                    .then(|| format!("demo:/tree/{CARD}%3AROMs/document/{CARD}%3AROMs%2F{i}.rom")),
                 path: format!("{title}.rom"),
                 title,
                 system: SYSTEMS[i % systems].into(),

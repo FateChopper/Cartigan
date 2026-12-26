@@ -253,6 +253,11 @@ impl Preview {
         self.app.touch_state();
     }
 
+    /// The memory card with every third game goes out or comes back.
+    pub fn card(&mut self, inside: bool, now: f64) {
+        self.app.set_cards(vec![(library::CARD.into(), inside)], now);
+    }
+
     pub fn button(&mut self, name: &str, down: bool, now: f64) {
         let button = match name {
             "Up" => Button::Up,

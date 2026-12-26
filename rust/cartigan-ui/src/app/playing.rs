@@ -32,6 +32,11 @@ const SWAP: f64 = 6.0;
 impl App {
     pub(crate) fn play(&mut self, now: f64) {
         let Some(game) = self.game().cloned() else { return self.sound(Sound::Edge) };
+        let own = self.shown.get(self.selected).copied();
+        if own.is_some_and(|index| self.is_out(index)) && self.session_game() != own {
+            self.say("This game is on a card that is out. Put the card back in to play.", now);
+            return self.sound(Sound::Edge);
+        }
         if let Some(inserted) = self.session_game() {
             let same = self.games[inserted].id == game.id;
             let other_disc = same && !self.fresh() && self.disc_in() != self.disc_of(&game.id);
@@ -125,6 +130,7 @@ impl App {
             self.follow_selection(now, true);
             self.show(now);
         }
+        self.read_cards();
     }
 
     /// The platform looked for the game's file and its emulator.
@@ -280,6 +286,7 @@ impl App {
         self.show(now);
         self.rise(now);
         self.welcome_back(now);
+        self.read_cards();
     }
 
     /// The game comes up from the slot instead of from where the last one stood.

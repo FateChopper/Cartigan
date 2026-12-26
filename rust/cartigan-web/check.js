@@ -25,6 +25,8 @@ const drive = (page, steps) => page.evaluate(steps => {
     else if (step === 'Louder') { cartigan.app.rocker(1, t); cartigan.app.rocker(2, t); }
     else if (step === 'Message') cartigan.app.message(t);
     else if (step === 'Ayn') cartigan.app.ayn(t);
+    else if (step === 'Card out') { cartigan.app.card(true, t); cartigan.app.card(false, t); }
+    else if (step === 'Card in') cartigan.app.card(true, t);
     else if (step === 'Plug') cartigan.app.charge(0, t);
     else { cartigan.app.button(step, true, t); cartigan.app.button(step, false, t); }
   }
@@ -60,6 +62,9 @@ const scenes = {
   details: { steps: [1, 'A', 1, 'L3', 1], state: /^Collection\|140\|/, dark: true },
   searchFromHome: { steps: [1, 'L3', 1, 'A', 1], state: /^Search\|/ },
   plugged: { steps: [1, 'Plug', 0.7], state: /^Home\|/ },
+  cardOut: { steps: [1, 'A', 1, 'Right', 'Right', 'Right', 'Card out', 1, 'A', 1], state: /^Collection\|140\|/ },
+  cardOutShelf: { prefs: { arrange: 'Shelf' }, steps: [1, 'A', 1, 'Right', 'Right', 'Right', 'Card out', 1], state: /^Collection\|140\|/ },
+  cardBack: { steps: [1, 'A', 1, 'Card out', 1, 'Card in', 1], state: /^Collection\|140\|/, log: /Rescan/ },
   colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
   roundButtons: { prefs: { bubbles: ['tray', 'keyboard', 'music', 'steam', 'power'] }, steps: [1, 'Down', 1], state: /^Home\|/ },
   closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },

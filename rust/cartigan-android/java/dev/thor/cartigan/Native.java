@@ -79,6 +79,8 @@ final class Native {
     static native void paper(int screen, String file, double now);
     static native void goBack(boolean undo, double now);
     static native void folders(String[] roms, String[] esDe);
+    /** What Folders.cards says. */
+    static native void cards(String[] cards, double now);
     static native float[] sound(int index);
     /** Fills both channels in turn. Returns whether anything still sounds. */
     static native boolean music(float[] out);

@@ -176,6 +176,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         status(registerReceiver(clock, filter));
+        IntentFilter moves = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
+        for (String gone : new String[] {Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_REMOVED,
+                Intent.ACTION_MEDIA_BAD_REMOVAL}) moves.addAction(gone);
+        moves.addDataScheme("file");
+        registerReceiver(cards, moves);
     }
 
     private void rescue() {
@@ -207,6 +212,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         Displays.manager(this).unregisterDisplayListener(this);
         unregisterReceiver(clock);
+        unregisterReceiver(cards);
+        main.removeCallbacks(checkCards);
         Below.forget(this);
         levels.close();
         tones.close();
@@ -403,6 +410,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
         work.execute(this::readApps);
         checks.execute(this::device);
+        checkCards.run();
         // The services of the keyboard and the AYN button can still be starting after an update.
         for (int later : new int[] {4_000, 13_000}) main.postDelayed(() -> checkDevice.run(), later);
     }
@@ -449,6 +457,20 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private int port = Native.PORT_BOTTOM;
     private final BroadcastReceiver clock = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { status(intent); }
+    };
+
+    private final Runnable checkCards = () -> {
+        if (!closed) checks.execute(() -> {
+            Native.cards(folders.cards(this), Native.now());
+            settled();
+        });
+    };
+    private final BroadcastReceiver cards = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            // Several of these come at once, and Android's own file page needs a moment for a new card.
+            main.removeCallbacks(checkCards);
+            main.postDelayed(checkCards, Intent.ACTION_MEDIA_MOUNTED.equals(intent.getAction()) ? 1_500 : 300);
+        }
     };
 
     private void status(Intent intent) {
@@ -914,6 +936,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     private void showFolders() {
         Native.folders(folders.names(Folders.ROMS), folders.names(Folders.ES_DE));
+        checkCards.run();
     }
 
     private void saveBackup(Uri file) { save(file, Native.backup(), "backup"); }

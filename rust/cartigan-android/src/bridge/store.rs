@@ -167,6 +167,23 @@ extern "system" fn Java_dev_thor_cartigan_Native_folders(
     })
 }
 
+/// The cards with a chosen folder, each followed by whether it is in or out.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_cards(
+    mut env: JNIEnv,
+    _: JClass,
+    rows: JObjectArray,
+    now: jdouble,
+) {
+    guard((), || {
+        let rows = strings(&mut env, &rows).unwrap_or_default();
+        let cards = rows.chunks_exact(2).map(|row| (row[0].clone(), row[1] == "in")).collect();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_cards(cards, now);
+        }
+    })
+}
+
 /// Keeps the Steam account and library in a file of their own, or removes that file.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_saveSteam(_: JNIEnv, _: JClass) -> jboolean {

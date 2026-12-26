@@ -7,6 +7,9 @@ import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import java.io.FileNotFoundException;
@@ -105,6 +108,30 @@ final class Folders {
             names.add(name.isEmpty() ? (card ? "Whole card" : "Whole storage") : card ? name + " on card" : name);
         }
         return names.toArray(new String[0]);
+    }
+
+    /** Every card and drive with a chosen folder, by the name that starts its document ids, and "out" or "in", in turn. */
+    String[] cards(Context context) {
+        java.util.Map<String, String> cards = new java.util.TreeMap<>();
+        for (String link : links()) {
+            Uri tree = Uri.parse(link);
+            String id = DocumentsContract.getTreeDocumentId(tree);
+            int end = id.indexOf(':');
+            if (!"com.android.externalstorage.documents".equals(tree.getAuthority()) || end < 0) continue;
+            String card = id.substring(0, end);
+            if (!card.equals("primary") && !card.equals("home")) cards.put(card, "out");
+        }
+        for (StorageVolume volume : context.getSystemService(StorageManager.class).getStorageVolumes()) {
+            String state = volume.getState();
+            if (volume.getUuid() == null || !state.equals(Environment.MEDIA_MOUNTED) && !state.equals(Environment.MEDIA_MOUNTED_READ_ONLY)) continue;
+            cards.replaceAll((card, place) -> card.equalsIgnoreCase(volume.getUuid()) ? "in" : place);
+        }
+        List<String> rows = new ArrayList<>();
+        cards.forEach((card, place) -> {
+            rows.add(card);
+            rows.add(place);
+        });
+        return rows.toArray(new String[0]);
     }
 
     Uri chosen(String kind) {

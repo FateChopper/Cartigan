@@ -336,6 +336,7 @@ fn any_game(
     pose: Pose,
     detail: Detail,
 ) {
+    let pose = Pose { opacity: pose.opacity * app.solid(index), ..pose };
     if pose.opacity <= 0.003 {
         return;
     }

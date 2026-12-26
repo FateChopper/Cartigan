@@ -408,6 +408,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let on = index == selected;
         let (cx, cy) = (cell.center().0 - 0.8 * s, cell.center().1 - 1.6 * s);
         let (shift, alpha) = app.arrival((index / page.columns) as f32 - scroll, now);
+        let alpha = alpha * app.solid(game);
         let dy = shift * 30.0 * c;
         let lift = if on { lift * focus } else { 0.0 };
         let raise = 1.6 * lift;
@@ -724,6 +725,9 @@ impl App {
     /// The system of a game, and how long it was played.
     pub(crate) fn game_line(&self, index: usize) -> String {
         let game = &self.games[index];
+        if self.is_out(index) {
+            return format!("{}, on a card that is out", game.system);
+        }
         format!("{}, {}", game.system, self.play_line(&game.id))
     }
 }

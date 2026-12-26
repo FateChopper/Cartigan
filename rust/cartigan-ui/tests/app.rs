@@ -5285,3 +5285,39 @@ fn a_finger_on_the_character_leaves_the_other_screen_alone() {
     app.touch(Screen::Upper, Touch::Up, 80.0, 62.0, 3.0);
     assert_eq!(app.view(), View::Tab(Tab::Collection));
 }
+
+#[test]
+fn a_game_on_a_card_that_is_out_waits() {
+    let on_card = |i: usize| Game {
+        file: (i % 2 == 0).then(|| format!("content://x/tree/1A2B-3C4D%3AROMs/document/{i}")),
+        ..game(i)
+    };
+    let mut app = app(Prefs::default(), 0);
+    app.set_games((0..6).map(on_card).collect(), 0.0);
+    press(&mut app, Button::A, 0.0);
+    let card = |inside| vec![("1A2B-3C4D".to_owned(), inside)];
+    // How things are at the start is no news.
+    app.set_cards(card(false), 1.0);
+    assert_eq!(app.toast(), None);
+    app.take_effects();
+    press(&mut app, Button::A, 1.0);
+    assert!(app.toast().is_some_and(|text| text.contains("card that is out")), "{:?}", app.toast());
+    assert!(launches(&mut app, 1.0).is_empty());
+    // One that isn't on it still starts.
+    press(&mut app, Button::Right, 2.0);
+    press(&mut app, Button::A, 2.5);
+    let now = run(&mut app, 2.5, 1.5);
+    assert_eq!(launches(&mut app, now), [("uri-1".to_owned(), false)]);
+    // The card comes back during the game. Nothing disturbs that, and its games come after it.
+    app.set_cards(card(true), now);
+    assert!(!app.take_effects().contains(&Effect::Rescan));
+    app.home(now + 1.0);
+    assert!(app.take_effects().contains(&Effect::Rescan));
+    // Taken out again, it says how much is on it.
+    app.set_cards(card(false), now + 2.0);
+    assert!(app.toast().is_some_and(|text| text.contains("3 games")), "{:?}", app.toast());
+    // A folder that isn't used any more is no card that came back.
+    app.take_effects();
+    app.set_cards(Vec::new(), now + 3.0);
+    assert!(!app.take_effects().contains(&Effect::Rescan));
+}
