@@ -82,6 +82,10 @@ impl App {
         self.drop_draft();
         match std::mem::replace(&mut self.panel, Panel::Closed) {
             Panel::Closed => return,
+            Panel::Finds => {
+                self.clear_rooms();
+                self.show(now);
+            }
             Panel::Picker => {
                 self.drop_picker();
                 self.show(now);

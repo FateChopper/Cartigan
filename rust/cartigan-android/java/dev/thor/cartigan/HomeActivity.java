@@ -519,10 +519,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             Web.Answer answer = file.isEmpty() ? Web.get(url, key) : Web.picture(url, key);
             status = answer.status();
             java.io.File art = new java.io.File(getFilesDir(), "art");
+            long room = effect.optLong("room") << 20;
             if (status == 200 && file.endsWith(".mp4")) {
-                status = Pictures.keepFilm(answer.body(), new java.io.File(art, file), effect.optLong("room") << 20);
+                status = Pictures.keepFilm(answer.body(), new java.io.File(art, file), room);
             } else if (status == 200 && !file.isEmpty()) {
-                status = Pictures.keep(answer.body(), new java.io.File(art, file));
+                status = Pictures.keep(answer.body(), new java.io.File(art, file), room);
             } else if (status == 200) {
                 body = answer.text();
             }

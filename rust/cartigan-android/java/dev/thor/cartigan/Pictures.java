@@ -114,8 +114,30 @@ final class Pictures {
         return new Size(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
     }
 
-    /** Shrinks a downloaded picture to what the upper screen can show. Returns an HTTP status for it. */
-    static int keep(byte[] bytes, java.io.File file) {
+    /** Bytes of pictures other than covers, and of videos, or -1 before they are counted. */
+    private static final long[] USED = {-1, -1};
+
+    /** Whether all files of a kind stay within their room with this one. Then it counts from now on. */
+    private static synchronized boolean fits(java.io.File file, long size, long room) {
+        int kind = file.getName().endsWith(".mp4") ? 1 : 0;
+        // Rust removes files too, so a full room is counted again.
+        if (USED[kind] < 0 || USED[kind] + size > room) {
+            long used = 0;
+            java.io.File[] all = file.getParentFile().listFiles((folder, name) ->
+                    name.startsWith("more-") && name.endsWith(kind == 1 ? ".mp4" : ".webp"));
+            if (all != null) for (java.io.File one : all) used += one.length();
+            USED[kind] = used;
+        }
+        if (USED[kind] + size > room) return false;
+        USED[kind] += size;
+        return true;
+    }
+
+    /**
+     * Shrinks a downloaded picture to what the upper screen can show. Returns an HTTP status for it.
+     * A cover has no `room` and always comes in.
+     */
+    static int keep(byte[] bytes, java.io.File file, long room) {
         Bitmap picture;
         try {
             picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),
@@ -130,25 +152,26 @@ final class Pictures {
         java.io.File part = new java.io.File(file.getPath() + ".part");
         boolean written = false;
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
-            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 96, out);
+            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, room > 0 ? 88 : 96, out);
         } catch (IOException full) {
             // Below.
         }
         picture.recycle();
+        if (written && room > 0 && !fits(file, part.length(), room)) {
+            part.delete();
+            return 409;
+        }
         if (written && part.renameTo(file)) return 200;
         part.delete();
         return 507;
     }
 
     /** Writes a video as it is, if all of them together stay within `room` bytes. */
-    static synchronized int keepFilm(byte[] bytes, java.io.File file, long room) {
+    static int keepFilm(byte[] bytes, java.io.File file, long room) {
         // Every file of this kind starts with a box called "ftyp".
         if (bytes.length < 12 || bytes[4] != 'f' || bytes[5] != 't' || bytes[6] != 'y' || bytes[7] != 'p') return 415;
-        long used = bytes.length;
-        java.io.File[] all = file.getParentFile().listFiles((folder, name) -> name.endsWith(".mp4"));
-        if (all != null) for (java.io.File one : all) used += one.length();
         // Not 413, which says that one file is too large.
-        if (used > room) return 409;
+        if (!fits(file, bytes.length, room)) return 409;
         java.io.File part = new java.io.File(file.getPath() + ".part");
         boolean written = false;
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {

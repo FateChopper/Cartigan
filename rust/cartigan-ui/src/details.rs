@@ -16,8 +16,9 @@ use crate::finds::{Task, by_id, file_name, grid_url, picture_link};
 use crate::sources::{self, Site};
 use crate::steam::{self, Item};
 
-/// Megabytes that videos may take. The first one turns them off.
-pub const CLIPS: [u16; 5] = [0, 250, 500, 1000, 2000];
+/// Megabytes that videos may take, and the same for pictures other than covers. The first one turns
+/// them off.
+pub const SIZES: [u16; 6] = [0, 250, 500, 1000, 2000, 4000];
 
 // What was asked about a game already. A new source, or videos, are worth another look.
 const FREE: u8 = 1;
@@ -37,6 +38,10 @@ pub(crate) enum Kind {
 impl Kind {
     fn most(self) -> usize {
         if self == Self::Shot { SHOTS } else { 1 }
+    }
+
+    fn is_film(self) -> bool {
+        self == Self::Clip
     }
 
     fn ending(self) -> &'static str {
@@ -213,8 +218,20 @@ impl App {
     fn may_film(&self, index: usize) -> bool {
         let game = &self.games[index];
         let there = sources::on_steam(&game.system) || systems::steam_number(&game.uri).is_some();
-        let wanted = self.prefs.clips > 0 && !self.scraper.running && !self.scraper.full;
+        let wanted = self.prefs.clips > 0 && !self.scraper.running && !self.scraper.full[1];
         there && (self.scraper.films || wanted)
+    }
+
+    /// Whether there is room for more pictures.
+    fn may_picture(&self) -> bool {
+        self.prefs.stills > 0 && !self.scraper.full[0]
+    }
+
+    fn lacks_pictures(&self, index: usize) -> bool {
+        self.may_picture()
+            && [Kind::Shot, Kind::Logo, Kind::Backdrop]
+                .into_iter()
+                .any(|kind| self.sure_of(index, kind) == 0)
     }
 
     /// The sources that can say something about a game now.
@@ -230,9 +247,7 @@ impl App {
     pub(crate) fn wants_more(&self, index: usize) -> bool {
         let looked = self.more_of(index).map_or(0, |more| more.looked);
         let missing = self.about_of(index).is_none()
-            || [Kind::Shot, Kind::Logo, Kind::Backdrop]
-                .into_iter()
-                .any(|kind| self.sure_of(index, kind) == 0)
+            || self.lacks_pictures(index)
             || self.may_film(index) && self.sure_of(index, Kind::Clip) == 0;
         missing && self.sources_for(index) & !looked != 0
     }
@@ -277,7 +292,10 @@ impl App {
     /// Everything else was asked. SteamGridDB has logos and wide art for what is still without.
     /// Returns whether there is anything to ask.
     pub(crate) fn last_round(&mut self) -> bool {
-        if std::mem::replace(&mut self.scraper.dressed, true) || !self.grids_work() {
+        if std::mem::replace(&mut self.scraper.dressed, true)
+            || !self.grids_work()
+            || !self.may_picture()
+        {
             return false;
         }
         let games: Vec<String> = self.scraper.more.iter().cloned().collect();
@@ -300,7 +318,10 @@ impl App {
     pub(crate) fn end_details(&mut self) {
         for game in std::mem::take(&mut self.scraper.more) {
             let Some(index) = self.index_of(&game) else { continue };
-            if !self.scraper.lost.contains(&game) && !self.scraper.unsure.contains(&game) {
+            // Without room for its pictures, it isn't settled either.
+            let short = self.scraper.full[0] && self.sure_of(index, Kind::Shot) == 0;
+            if !short && !self.scraper.lost.contains(&game) && !self.scraper.unsure.contains(&game)
+            {
                 let asked = self.sources_for(index);
                 self.finds.entry(game).or_default().more.looked |= asked;
             }
@@ -311,7 +332,8 @@ impl App {
     pub(crate) fn plan(&mut self, index: usize, kind: Kind, urls: VecDeque<String>) {
         let id = &self.games[index].id;
         let wanted = self.scraper.more.contains(id) && self.sure_of(index, kind) < kind.most();
-        if urls.is_empty() || !wanted || (kind == Kind::Clip && !self.may_film(index)) {
+        let room = if kind.is_film() { self.may_film(index) } else { self.may_picture() };
+        if urls.is_empty() || !wanted || !room {
             return;
         }
         let game = id.clone();
@@ -327,7 +349,8 @@ impl App {
 
     /// The file for something that is asked for now.
     pub(crate) fn media_file(game: &str, kind: Kind, number: u32) -> String {
-        file_name(game, number).replace("webp", kind.ending())
+        // Android counts these apart from the covers.
+        format!("more-{}", file_name(game, number).replace("webp", kind.ending()))
     }
 
     pub(crate) fn keep_media(&mut self, game: &str, kind: Kind, number: u32) {
@@ -368,13 +391,20 @@ impl App {
         self.unplan(game, kind);
     }
 
-    /// The room for videos is used up.
-    pub(crate) fn films_full(&mut self) {
-        self.scraper.films = false;
-        self.scraper.full = true;
-        self.scraper.problem = Some("The space for videos is full. The rest goes on without them.");
-        self.scraper.tasks.retain(|task| !matches!(task, Task::Media { kind: Kind::Clip, .. }));
-        self.scraper.planned.retain(|(_, kind), _| *kind != Kind::Clip);
+    /// The room for videos or for pictures is used up.
+    pub(crate) fn space_full(&mut self, films: bool) {
+        self.scraper.full[usize::from(films)] = true;
+        self.scraper.films &= !films;
+        self.scraper.problem = Some(if films {
+            "The space for videos is full. The rest goes on without them."
+        } else {
+            "The space for pictures is full. The rest goes on without them."
+        });
+        let of_kind = |kind: Kind| kind.is_film() == films;
+        self.scraper
+            .tasks
+            .retain(|task| !matches!(task, Task::Media { kind, .. } if of_kind(*kind)));
+        self.scraper.planned.retain(|(_, kind), _| !of_kind(*kind));
     }
 
     /// Looks up the games of a system in a list of the libretro project, which has pictures of
@@ -403,7 +433,8 @@ impl App {
 
     /// Whether a list has to be asked for, because some game lacks what goes with it.
     pub(crate) fn wants_album(&self, system: &str, library: usize) -> bool {
-        !self.scraper.albums.contains(&(system.to_owned(), library))
+        self.may_picture()
+            && !self.scraper.albums.contains(&(system.to_owned(), library))
             && self.wanting(system).into_iter().any(|index| {
                 self.sure_of(index, Kind::Shot) < 2 || self.sure_of(index, Kind::Logo) == 0
             })
@@ -514,32 +545,45 @@ impl App {
 
     // The switches ------------------------------------------------------------------------------
 
-    /// The next size that videos may have. Without room for them, those that were found go.
-    pub(crate) fn change_clips(&mut self, now: f64) {
+    /// The next size that videos or pictures may have. Nothing is removed until the player leaves
+    /// the page, because Off is only one of the sizes on the way.
+    pub(crate) fn change_room(&mut self, films: bool, now: f64) {
         if self.scraper.running {
             return self.say("Stop the search first.", now);
         }
-        let place = CLIPS.iter().position(|size| *size == self.prefs.clips).unwrap_or(0);
-        self.scraper.full = false;
-        self.prefs.clips = CLIPS[(place + 1) % CLIPS.len()];
-        if self.prefs.clips == 0 {
-            let finds = self.finds.values_mut();
-            let gone: Vec<String> = finds.filter_map(|find| find.more.clip.take()).collect();
-            for find in self.finds.values_mut() {
-                find.more.looked &= !FILMS;
-            }
-            if !gone.is_empty() {
-                self.effects.push(Effect::DropArt(gone));
-                self.effects.push(Effect::SaveFinds);
-            }
-        }
+        let size = if films { &mut self.prefs.clips } else { &mut self.prefs.stills };
+        let place = SIZES.iter().position(|one| one == size).unwrap_or(0);
+        *size = SIZES[(place + 1) % SIZES.len()];
+        self.scraper.full[usize::from(films)] = false;
         self.save();
         self.sound(Sound::Toggle);
         self.animate(now, 0.05);
     }
 
-    pub(crate) fn clips_text(&self) -> String {
-        match self.prefs.clips {
+    /// Removes what was found of a kind that is off now.
+    pub(crate) fn clear_rooms(&mut self) {
+        let (no_films, no_stills) = (self.prefs.clips == 0, self.prefs.stills == 0);
+        let mut gone = Vec::new();
+        for more in self.finds.values_mut().map(|find| &mut find.more) {
+            if no_films {
+                gone.extend(more.clip.take());
+                more.looked &= !FILMS;
+            }
+            if no_stills {
+                gone.extend(more.logo.take().into_iter().chain(more.backdrop.take()));
+                gone.append(&mut more.shots);
+                // Turned on again, all of them can be found again.
+                more.looked &= FILMS;
+            }
+        }
+        if !gone.is_empty() {
+            self.effects.push(Effect::DropArt(gone));
+            self.effects.push(Effect::SaveFinds);
+        }
+    }
+
+    pub(crate) fn room_text(size: u16) -> String {
+        match size {
             0 => "Off".into(),
             size if size >= 1000 => format!("Up to {} GB", size / 1000),
             size => format!("Up to {size} MB"),

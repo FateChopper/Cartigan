@@ -96,7 +96,8 @@ pub enum Spot {
     // Covers and facts from the internet.
     /// Starts or stops the search.
     Scrape,
-    /// How much room videos may take.
+    /// How much room pictures and videos may take.
+    Stills,
     Clips,
     // The page about a game.
     /// A picture or the video, by its place in the strip.
@@ -582,7 +583,7 @@ impl App {
             | Spot::Keeper
             | Spot::Website => return self.use_cabinet(spot, now),
             Spot::Scrape => return self.toggle_search(now),
-            Spot::Clips => return self.change_clips(now),
+            Spot::Stills | Spot::Clips => return self.change_room(spot == Spot::Clips, now),
             Spot::Still(_) | Spot::Text | Spot::More => return self.use_about(spot, now),
             Spot::Medals => {
                 self.open_menu(Menu::Trophies, now);

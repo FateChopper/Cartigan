@@ -53,7 +53,7 @@ const UPRIGHT: &str = "?dimensions=600x900,342x482,660x930&types=static&nsfw=fal
 const STATIC: &str = "?types=static&nsfw=false&humor=false";
 /// Questions on their way at the same time.
 const LANES: usize = 6;
-/// What Android answers when a video would need more than its share of the storage.
+/// What Android answers when a file would need more than its share of the storage.
 const NO_ROOM: u16 = 409;
 /// Seconds that a server gets when it is asked too often, and how often in a row.
 const REST: f64 = 61.0;
@@ -441,8 +441,8 @@ pub struct Scraper {
     store_shut: bool,
     /// Games whose details may be there, but some answer about them got lost.
     pub(crate) lost: BTreeSet<String>,
-    /// The space for videos is used up.
-    pub(crate) full: bool,
+    /// The space for pictures, and for videos, is used up.
+    pub(crate) full: [bool; 2],
     /// When a server may be asked again, and how often in a row it wanted a rest.
     rests: BTreeMap<String, (f64, u8)>,
     /// GitHub can't be reached for the lists of boxes.
@@ -500,7 +500,7 @@ impl Default for Scraper {
             closed: BTreeSet::new(),
             store_shut: false,
             lost: BTreeSet::new(),
-            full: false,
+            full: [false; 2],
             rests: BTreeMap::new(),
             boxes_shut: false,
             saved: 0.0,
@@ -906,7 +906,7 @@ impl App {
         self.scraper.files = old.files;
         self.scraper.pass = old.pass;
         self.scraper.full = old.full;
-        self.scraper.films = films && self.prefs.clips > 0 && !old.full;
+        self.scraper.films = films && self.prefs.clips > 0 && !old.full[1];
         self.scraper.running = true;
         let mut systems: BTreeMap<String, (bool, [bool; 3], bool)> = BTreeMap::new();
         let mut store = Vec::new();
@@ -1251,8 +1251,11 @@ impl App {
             self.scraper.flying.insert(id, task);
             self.scraper.files.extend(file.clone().map(|file| (id, file)));
             let key = self.key_for(&url);
-            let film = file.as_ref().is_some_and(|file| file.ends_with(".mp4"));
-            let room = if film { self.prefs.clips } else { 0 };
+            let room = match self.scraper.flying.get(&id) {
+                Some(Task::Media { kind: Kind::Clip, .. }) => self.prefs.clips,
+                Some(Task::Media { .. }) => self.prefs.stills,
+                _ => 0,
+            };
             self.effects.push(Effect::Fetch { id, url, key, reading, file, room });
         }
         let through = self.scraper.flying.is_empty() && self.scraper.tasks.is_empty();
@@ -1583,11 +1586,11 @@ impl App {
         if status == 429 && self.give_rest(task, now) {
             return;
         }
-        if let Task::Media { game, kind: Kind::Clip, .. } = task
+        if let Task::Media { game, kind, .. } = task
             && status == NO_ROOM
         {
             let game = game.clone();
-            self.films_full();
+            self.space_full(*kind == Kind::Clip);
             self.scraper.lost.insert(game);
             return;
         }
@@ -2195,9 +2198,9 @@ impl App {
 pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 12.0, 82.0, 34.0), Spot::Back)];
     if app.panel == Panel::Finds {
-        let rows = [Spot::Clips, Spot::Medals, Spot::IgdbKey, Spot::GridKey];
+        let rows = [Spot::Stills, Spot::Clips, Spot::Medals, Spot::IgdbKey, Spot::GridKey];
         for (row, spot) in rows.into_iter().enumerate() {
-            all.push((at(11.0, 153.0 + 31.0 * row as f32, 396.0, 28.0), spot));
+            all.push((at(11.0, 141.0 + 27.5 * row as f32, 396.0, 25.5), spot));
         }
         all.push((at(11.0, 314.0, 396.0, 40.0), Spot::Scrape));
         return all;
@@ -2254,15 +2257,15 @@ pub(crate) fn draw(
         ]
     };
     for (index, (number, label)) in numbers.iter().enumerate() {
-        let card = at(11.0 + 202.0 * index as f32, 54.0, 194.0, 62.0);
+        let card = at(11.0 + 202.0 * index as f32, 53.0, 194.0, 56.0);
         p.fill(card, 14.0 * c, t.panel);
         p.stroke(card, 14.0 * c, 0.9 * c, t.edge);
         let (middle, _) = card.center();
-        p.text(26.0 * c, middle, card.y + 32.0 * c, Center, t.ink, number);
-        let line = Rect::new(card.x + 8.0 * c, card.y + 38.0 * c, card.w - 16.0 * c, 18.0 * c);
+        p.text(26.0 * c, middle, card.y + 29.0 * c, Center, t.ink, number);
+        let line = Rect::new(card.x + 8.0 * c, card.y + 34.0 * c, card.w - 16.0 * c, 18.0 * c);
         p.quiet_fit(11.4 * c, line, Center, t.muted, label);
     }
-    let row = at(11.0, 121.0, 396.0, 28.0);
+    let row = at(11.0, 114.0, 396.0, 25.5);
     p.fill(row, 12.0 * c, t.panel);
     let inside = Rect::new(row.x + 12.0 * c, row.y, row.w - 24.0 * c, row.h);
     p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, GameTDB, Wikipedia, Steam");
@@ -2277,8 +2280,8 @@ pub(crate) fn draw(
         }
         (None, false) if app.scraper.done => app.outcome(),
         (None, false) => {
-            "Your list of games stays here. Servers see systems and pictures. Steam and \
-             SteamGridDB also see the titles nobody else has."
+            "Your list of games stays here. Servers see what they are asked for: systems, \
+             pictures, and the titles that Steam, SteamGridDB and Wikipedia look up."
                 .into()
         }
     };
@@ -2302,7 +2305,7 @@ pub(crate) fn draw(
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
-            Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
+            Spot::Stills | Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
                 let chosen = desk.spot == *spot;
                 if chosen {
                     desk.ring(p, *rect, 12.0 * c);
@@ -2311,9 +2314,14 @@ pub(crate) fn draw(
                 let (ink, soft) =
                     if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
                 let inside = Rect::new(rect.x + 12.0 * c, rect.y, rect.w - 24.0 * c, rect.h);
-                if *spot == Spot::Clips {
-                    p.text_fit(13.0 * c, inside, Left, ink, "Videos");
-                    p.text_fit(11.4 * c, inside, Right, soft, &app.clips_text());
+                let room = match *spot {
+                    Spot::Stills => Some(("Pictures besides covers", app.prefs.stills)),
+                    Spot::Clips => Some(("Videos", app.prefs.clips)),
+                    _ => None,
+                };
+                if let Some((name, size)) = room {
+                    p.text_fit(13.0 * c, inside, Left, ink, name);
+                    p.text_fit(11.4 * c, inside, Right, soft, &App::room_text(size));
                     continue;
                 }
                 let (name, on, off) = match *spot {
@@ -2424,8 +2432,10 @@ impl App {
     /// Whether the upper screen shows the covers that came in.
     pub(crate) fn shows_finds(&self) -> bool {
         let done = self.scraper.done && !self.scraper.latest.is_empty();
-        let explained =
-            matches!(self.spot, Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey);
+        let explained = matches!(
+            self.spot,
+            Spot::Stills | Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey
+        );
         self.panel == Panel::Finds && !explained && (self.scraper.running || done)
     }
 }

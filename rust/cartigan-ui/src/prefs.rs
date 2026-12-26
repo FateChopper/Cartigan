@@ -315,6 +315,8 @@ pub struct Prefs {
     pub searched: bool,
     /// Megabytes for videos that were found, or 0 for none.
     pub clips: u16,
+    /// The same for pictures other than covers.
+    pub stills: u16,
     /// Pictures come out next to the game on the upper screen.
     pub prints: bool,
     /// The game in the console.
@@ -399,6 +401,7 @@ impl Default for Prefs {
             used_ayn: false,
             searched: false,
             clips: 500,
+            stills: 1000,
             prints: true,
             session: None,
         }

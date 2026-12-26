@@ -633,13 +633,21 @@ impl App {
                      key on the next page, register an application there with the address \
                      https://localhost, then copy its client ID and a new secret.",
                 ),
+                Spot::Stills => Card::new(
+                    &data::LINE_IMAGE,
+                    PINK,
+                    "Pictures",
+                    "Pictures from the games, logos and wide art. Press A for how much space they \
+                     may take. Covers always come in. Off removes the ones that were found when \
+                     you leave this page. Your own files stay.",
+                ),
                 Spot::Clips => Card::new(
                     &data::LINE_MEDIA,
                     PINK,
                     "Videos",
                     "Short trailers from Steam play without sound beside a game that rests on \
-                     this screen. Press A for how much space they may take. The first one turns \
-                     them off and removes them. Videos from your ES-DE folder always play.",
+                     this screen. Press A for how much space they may take. Off \
+                     removes the ones that were found when you leave this page. Your own always play.",
                 ),
                 Spot::GridKey => Card::new(
                     &data::LINE_IMAGE,

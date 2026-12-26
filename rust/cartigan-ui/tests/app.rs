@@ -2198,24 +2198,52 @@ fn the_page_about_a_game_shows_its_video_and_pictures() {
 }
 
 #[test]
-fn turning_videos_off_removes_what_was_found() {
-    let mut app = two_games();
-    let mut find = Find::default();
-    find.more.clip = Some("a-1.mp4".into());
-    app.finds.insert("GBA/Harbor Lights".into(), find);
-    open_search(&mut app);
-    (0..4).for_each(|_| press(&mut app, Button::Up, 1.4));
-    app.take_effects();
-    let mut gone = Vec::new();
-    for step in 0..3 {
-        press(&mut app, Button::A, 2.0 + f64::from(step));
-        gone.extend(app.take_effects().into_iter().filter_map(|effect| match effect {
-            Effect::DropArt(files) => Some(files),
-            _ => None,
-        }));
+fn turning_videos_or_pictures_off_removes_what_was_found() {
+    let drops = |app: &mut App| {
+        let effects = app.take_effects().into_iter();
+        effects
+            .filter_map(|e| if let Effect::DropArt(f) = e { Some(f) } else { None })
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    for (up, file) in [(4, "a-1.mp4"), (5, "a-2.webp")] {
+        let mut app = two_games();
+        let mut find = Find::default();
+        find.more.clip = Some("a-1.mp4".into());
+        find.more.shots = vec!["a-2.webp".into()];
+        app.finds.insert("GBA/Harbor Lights".into(), find);
+        open_search(&mut app);
+        (0..up).for_each(|_| press(&mut app, Button::Up, 1.4));
+        let size = |app: &App| if up == 4 { app.prefs.clips } else { app.prefs.stills };
+        while size(&app) != 0 {
+            press(&mut app, Button::A, 2.0);
+        }
+        assert!(drops(&mut app).is_empty(), "Off may only be on the way to another size");
+        press(&mut app, Button::B, 3.0);
+        assert_eq!(drops(&mut app), [file]);
     }
-    assert_eq!(app.prefs.clips, 0);
-    assert_eq!(gone, [["a-1.mp4".to_owned()]]);
+}
+
+#[test]
+fn pictures_stay_in_their_room_but_covers_always_come_in() {
+    let mut app = shelf_of("GBA", &["Harbor Lights", "Tide Pool"]);
+    let mut rooms = Vec::new();
+    for step in 0..60 {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, room, .. } = effect else { continue };
+            let picture = url.contains("/Named_");
+            if picture && url.ends_with(".png") {
+                assert_eq!(room > 0, !url.contains("Named_Boxarts"), "{url}");
+                rooms.push(room);
+            }
+            let (status, body) = if room > 0 { (409, String::new()) } else { library_server(&url) };
+            app.fetched(id, reading.read(status, &body), 2.0 + 0.1 * f64::from(step));
+        }
+    }
+    let find = &app.finds["Harbor Lights"];
+    assert!(rooms.contains(&1000) && find.cover.is_some() && find.more.about.is_some());
+    assert!(find.more.shots.is_empty());
+    assert_eq!(find.more.looked, 0, "with more room, it is looked for again");
 }
 
 /// Games of one system, with a search that is about to start.

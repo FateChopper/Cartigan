@@ -162,8 +162,8 @@ pub enum Effect {
         key: Option<Secret>,
         reading: Reading,
         file: Option<String>,
-        /// Megabytes that all videos in the art folder may take. A video that doesn't fit is
-        /// answered with 409. 0 for a picture.
+        /// Megabytes that all files of this kind may take. One that doesn't fit is answered with
+        /// 409. 0 for a cover, which always comes in.
         room: u16,
     },
     /// Write down [`App::finds`].
