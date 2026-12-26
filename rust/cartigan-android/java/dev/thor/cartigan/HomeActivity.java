@@ -23,8 +23,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
@@ -83,6 +81,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Launcher launcher;
     private Pictures pictures;
     private Sounds sounds;
+    private Haptics haptics;
     private Music music;
     private Pad pad;
     private Levels levels;
@@ -147,6 +146,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         launcher = new Launcher(this);
         pictures = new Pictures(this, this::settled);
         sounds = new Sounds();
+        haptics = new Haptics(this);
         music = new Music(this, () -> {
             Native.musicLost(Native.now());
             settled();
@@ -228,6 +228,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         checks.shutdown();
         pictures.close();
         sounds.close();
+        haptics.close();
         music.close();
         web.shutdownNow();
         // Rust waits for the answers that are on their way.
@@ -506,7 +507,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private void run(JSONObject effect) throws JSONException {
         switch (effect.getString("do")) {
             case "sound" -> sounds.play(effect.getInt("index"), (float) effect.getDouble("loudness"));
-            case "haptic" -> vibrate(effect.getDouble("strength"));
+            case "haptic" -> haptics.play(effect);
             case "save" -> work.execute(this::save);
             case "check" -> {
                 interrupted = false;
@@ -748,13 +749,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 if (views.length != 1 || views[0].screen != ScreenView.BOTH) arrange();
             }
         });
-    }
-
-    private void vibrate(double strength) {
-        Vibrator motor = getSystemService(Vibrator.class);
-        if (motor == null || !motor.hasVibrator()) return;
-        int force = motor.hasAmplitudeControl() ? (int) (60 + 195 * strength) : VibrationEffect.DEFAULT_AMPLITUDE;
-        motor.vibrate(VibrationEffect.createOneShot((long) (12 + 16 * strength), force));
     }
 
     private static String player(JSONObject effect) {

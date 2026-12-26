@@ -9,10 +9,13 @@ use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::{Answer, Find, Reading};
+use cartigan_ui::haptics::Feel;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
-use cartigan_ui::prefs::{Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Session};
+use cartigan_ui::prefs::{
+    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Session,
+};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::theme::ThemeName;
@@ -4809,4 +4812,44 @@ fn a_bounce_never_lands_on_another_page() {
     let gear = 643.0;
     app.touch(Screen::Lower, Touch::Down, gear, y, 6.08);
     assert_eq!(app.panel(), Panel::Music);
+}
+
+fn feels(app: &mut App) -> Vec<Feel> {
+    let effects = app.take_effects().into_iter();
+    effects.filter_map(|e| if let Effect::Haptic(feel) = e { Some(feel) } else { None }).collect()
+}
+
+#[test]
+fn a_press_is_felt_once_like_its_sound_even_without_sound() {
+    for volume in [0, 2] {
+        let mut app = app(Prefs { volume, ..Prefs::default() }, 20);
+        feels(&mut app);
+        app.button(Button::Right, 1.0);
+        let own = Feel::new(Sound::Move, false).scaled(Rumble::Medium);
+        assert_eq!(feels(&mut app), [own], "{volume}");
+    }
+    let mut app = app(Prefs { haptics: false, ..Prefs::default() }, 20);
+    app.button(Button::Right, 1.0);
+    assert_eq!(feels(&mut app), []);
+}
+
+#[test]
+fn holding_a_to_eject_is_felt_until_it_ends() {
+    let hold = Feel::hold(0.65).scaled(Rumble::Medium);
+    let mut app = playing(Prefs::default());
+    app.home(20.0);
+    feels(&mut app);
+    // Let go early: it stops.
+    app.button(Button::A, 21.0);
+    assert_eq!(feels(&mut app), std::slice::from_ref(&hold));
+    app.button_up(Button::A, 21.2);
+    assert_eq!(feels(&mut app)[0], Feel::default());
+    // Held to the end: it stops first, then the game springs out.
+    app.home(30.0);
+    feels(&mut app);
+    app.button(Button::A, 31.0);
+    assert_eq!(feels(&mut app), [hold]);
+    app.tick(31.7);
+    let eject = Feel::new(Sound::Eject, false).scaled(Rumble::Medium);
+    assert_eq!(feels(&mut app), [Feel::default(), eject]);
 }

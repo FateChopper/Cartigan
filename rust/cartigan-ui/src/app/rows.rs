@@ -7,7 +7,7 @@ use crate::diary::date_text;
 use crate::discord::Reach;
 use crate::layout;
 use crate::music::TRACKS;
-use crate::prefs::{Motion, Ritual};
+use crate::prefs::{Motion, Ritual, Rumble};
 use crate::rooms::SWATCHES;
 use crate::trophies::State;
 
@@ -307,7 +307,15 @@ impl App {
                     _ => "Loud".into(),
                 },
             ),
-            Row::Haptics => ("Vibration", on(self.prefs.haptics)),
+            Row::Haptics => (
+                "Vibration",
+                match self.prefs.rumble {
+                    _ if !self.prefs.haptics => "Off".into(),
+                    Rumble::Light => "Light".into(),
+                    Rumble::Medium => "Medium".into(),
+                    Rumble::Strong => "Strong".into(),
+                },
+            ),
             Row::Motion => (
                 if self.is_alone() { "Large game" } else { "Game on the upper screen" },
                 match self.prefs.motion {
