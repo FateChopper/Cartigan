@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T04:36:34+00:00",
+ "updated": "2026-12-26T05:29:38+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.19.0",
+   "date": "2026-12-26T05:28:00Z",
+   "tag": "Newest build",
+   "title": "Your own pictures",
+   "summary": "Each screen can have a picture of yours as its wallpaper. A whole look, with its pictures, fits into one file that you can share."
+  },
+  {
    "id": "0.18.0",
    "date": "2026-12-26T04:25:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "The new logo and a way out",
    "summary": "Cartigan has a new icon, and its two halves click together while it starts. If it ever fails to start three times in a row, a page of its own helps you out."
   },
@@ -200,6 +207,21 @@
   }
  ],
  "changes": [
+  [
+   "Your own wallpaper",
+   "0.19.0",
+   "Pick a picture for each screen under Settings, Home. Cartigan softens it only as far as names need it to stay readable."
+  ],
+  [
+   "Looks as files",
+   "0.19.0",
+   "Theme, wallpaper, pictures, layout and folder colors go into one file. The names of your own groups stay out of it."
+  ],
+  [
+   "Try someone else’s look",
+   "0.19.0",
+   "Open a look that you were given, and change back with one press, also after a restart. Tried on a simulated Android."
+  ],
   [
    "The new logo",
    "0.18.0",
@@ -833,8 +855,8 @@
   {
    "id": "task-32",
    "title": "Theme changes",
-   "state": "Part",
-   "text": "Light, dark and black. Themes can’t be imported yet."
+   "state": "Built",
+   "text": "Light, dark and black. Your own pictures as wallpaper, one for each screen, softened only as far as names need it. A whole look with its pictures goes into one file, and one from someone else can be opened and undone."
   },
   {
    "id": "task-33",
