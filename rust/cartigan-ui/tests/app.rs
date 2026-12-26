@@ -5166,6 +5166,24 @@ fn the_right_stick_goes_from_one_by_one_to_five_by_five_and_around() {
 }
 
 #[test]
+fn another_size_moves_everything_without_a_picture_of_the_old_page() {
+    let mut app = app(Prefs::default(), 60);
+    let mut painter = Painter::new(Fonts::new(None));
+    let mut frame = |app: &mut App, now: f64| {
+        app.tick(now);
+        app.draw(Screen::Lower, &mut painter, now);
+        (painter.passage.is_some(), painter.bodies.len())
+    };
+    frame(&mut app, 2.9);
+    let (_, before) = frame(&mut app, 3.0);
+    app.button(Button::R3, 3.0);
+    for step in 0..60 {
+        let (passes, count) = frame(&mut app, 3.0 + f64::from(step) / 120.0);
+        assert!(!passes && count >= before, "{step}: {count}");
+    }
+}
+
+#[test]
 fn the_right_stick_brings_a_list_back_to_the_grid_first() {
     let mut app = app(Prefs { arrange: Arrange::List, ..Prefs::default() }, 60);
     let own = app.game_name().to_owned();
@@ -5409,9 +5427,50 @@ fn webs(app: &mut App) -> Vec<Web> {
 
 const WEB: usize = 4;
 
+/// The page is only on the upper screen.
+fn on_the_pad() -> Prefs {
+    let mut prefs = Prefs::default();
+    prefs.sites.lens = false;
+    prefs
+}
+
+#[test]
+fn the_close_up_of_a_page_has_its_own_touches_and_gives_way_to_the_pad() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, WEB, 1.0);
+    press(&mut app, Button::A, 1.1);
+    let sent = webs(&mut app);
+    let Some(Web::Lens(Some((place, _)))) = sent.get(1) else { panic!("{sent:?}") };
+    let (x, y) = place.center();
+    let (w, h) = app.size(Screen::Lower);
+    assert!(place.x > 0.0 && place.y > 0.0 && place.x + place.w < w && place.y + place.h < h);
+    app.web_state("https://example.org", "", 100, (false, false), 1.2);
+    run(&mut app, 1.2, 0.6);
+    app.take_effects();
+    // Whatever Android's own view lets through does nothing.
+    app.touch(Screen::Lower, Touch::Down, x, y, 2.0);
+    app.touch(Screen::Lower, Touch::Move, x + 200.0, y, 2.1);
+    app.touch(Screen::Lower, Touch::Up, x + 200.0, y, 2.2);
+    tap(&mut app, x, y, 2.5);
+    assert!(webs(&mut app).is_empty());
+    app.web_touch(true, 2.6);
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Sound(..))));
+    // A button changes to the pad and back.
+    press(&mut app, Button::Select, 3.0);
+    assert_eq!((webs(&mut app), app.prefs.sites.lens), (vec![Web::Lens(None)], false));
+    press(&mut app, Button::Select, 3.5);
+    assert!(matches!(webs(&mut app)[..], [Web::Lens(Some(_))]));
+    // On a device that can't do it, the pad comes by itself, and the choice stays for another one.
+    app.web_flat(4.0);
+    assert_eq!((webs(&mut app), app.prefs.sites.lens), (vec![Web::Lens(None)], true));
+    app.web_flat(4.1);
+    press(&mut app, Button::Select, 4.2);
+    assert!(webs(&mut app).is_empty());
+}
+
 #[test]
 fn the_web_opens_only_when_asked_and_leaves_nothing_behind() {
-    let mut app = home(Prefs::default(), 20);
+    let mut app = home(on_the_pad(), 20);
     room(&mut app, WEB, 1.0);
     assert_eq!(app.panel(), Panel::Surf);
     assert_eq!(webs(&mut app), [Web::Ready], "the kept websites are only names");
@@ -5425,6 +5484,7 @@ fn the_web_opens_only_when_asked_and_leaves_nothing_behind() {
     assert_eq!(
         webs(&mut app),
         [
+            Web::Lens(None),
             Web::Open { url: Secret(there.into()), wide: false },
             Web::Show { shown: true, pointer: true }
         ],
@@ -5458,7 +5518,10 @@ fn a_field_of_a_website_gets_its_text_from_the_keyboard() {
     let mut app = home(Prefs::default(), 20);
     room(&mut app, WEB, 1.0);
     press(&mut app, Button::A, 1.1);
-    assert!(matches!(webs(&mut app)[..], [Web::Ready, Web::Open { .. }, Web::Show { .. }]));
+    assert!(matches!(
+        webs(&mut app)[..],
+        [Web::Ready, Web::Lens(Some(_)), Web::Open { .. }, Web::Show { .. }]
+    ));
     app.web_field("password", "old", 1.2);
     assert_eq!(app.panel(), Panel::Name);
     assert_eq!(webs(&mut app), [Web::Show { shown: true, pointer: false }]);
@@ -5483,7 +5546,7 @@ fn a_field_of_a_website_gets_its_text_from_the_keyboard() {
 
 #[test]
 fn a_finger_below_moves_the_pointer_above() {
-    let mut app = home(Prefs::default(), 20);
+    let mut app = home(on_the_pad(), 20);
     room(&mut app, WEB, 1.0);
     press(&mut app, Button::A, 1.1);
     app.web_state("https://example.org", "", 100, (false, false), 1.2);

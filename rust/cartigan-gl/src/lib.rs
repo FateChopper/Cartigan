@@ -477,6 +477,10 @@ pub struct Renderer {
     pages: Option<Pages>,
     /// The passage in the last frame.
     passing: Option<Passage>,
+    /// A game wants the memory, or did until this frame.
+    rests: bool,
+    /// There was no memory to get ready for a screen of this size.
+    lacks: (i32, i32),
     sprite_program: glow::Program,
     /// For shaders that make their own corners.
     empty_vao: glow::VertexArray,
@@ -817,6 +821,8 @@ impl Renderer {
                 passage_program,
                 pages: None,
                 passing: None,
+                rests: true,
+                lacks: (0, 0),
                 sprite_size: gl.get_uniform_location(sprite_program, "u_size"),
                 sprite_program,
                 empty_vao: gl.create_vertex_array()?,
@@ -1411,6 +1417,8 @@ impl Renderer {
 
     /// Gives back the memory that passages need, because a game wants it more.
     pub fn rest(&mut self) {
+        self.rests = true;
+        self.lacks = (0, 0);
         if self.passing.is_none()
             && let Some(pages) = self.pages.take()
         {
@@ -1477,7 +1485,14 @@ impl Renderer {
     /// corner.
     pub fn draw(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
         let passage = painter.passage.filter(|passage| {
-            if passage.begins { self.remember(painter).is_some() } else { self.passing.is_some() }
+            if passage.turns && self.passing.is_some() {
+                // What was the new page until now is the old one from here on.
+                self.pages.as_mut().map(Pages::turn).is_some()
+            } else if passage.begins || passage.turns {
+                self.remember(painter).is_some()
+            } else {
+                self.passing.is_some()
+            }
         });
         // Only now, because the last frame needs the pictures that were there.
         self.send(&mut painter.uploads);
@@ -1491,7 +1506,28 @@ impl Renderer {
             self.pages = pages;
         }
         self.passing = passage;
+        if !std::mem::take(&mut self.rests) && self.pages.is_none() && self.lacks != size {
+            self.prepare(size);
+        }
         drawn
+    }
+
+    /// Gets everything for a passage while nothing moves, because making it takes longer than a
+    /// frame. Drivers finish a shader only when it draws for the first time.
+    fn prepare(&mut self, size: (i32, i32)) {
+        // SAFETY: the caller of `new` keeps the context current.
+        let Ok(pages) = (unsafe { Pages::new(&self.gl, size) }) else {
+            self.lacks = size;
+            return;
+        };
+        self.target(Some(pages.canvas), [0, 0, size.0, size.1], false);
+        self.compose(&pages, &Passage::still(), (0, 0));
+        // SAFETY: as above.
+        unsafe {
+            pages.keep(&self.gl, 0);
+            pages.keep(&self.gl, 1);
+        }
+        self.pages = Some(pages);
     }
 
     /// Draws a page, or two on their way past each other.

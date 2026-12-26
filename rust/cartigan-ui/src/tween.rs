@@ -25,7 +25,7 @@ impl Tween {
         self.start + self.duration
     }
     /// The value, and its speed per second.
-    fn state(&self, now: f64) -> (f32, f32) {
+    pub(crate) fn state(&self, now: f64) -> (f32, f32) {
         if now >= self.end() || self.duration <= 0.0 {
             return (self.to, 0.0);
         }
@@ -33,8 +33,9 @@ impl Tween {
         let gap = self.from - self.to;
         let push = self.speed + PULL * gap;
         let fade = (-PULL * t).exp();
-        let value = self.to + (gap + push * t) * fade;
-        let speed = (push - PULL * (gap + push * t)) * fade;
+        let value = settle(self.from, self.speed, self.to, t);
+        let rest = (gap + push) * (-PULL).exp();
+        let speed = (push - PULL * (gap + push * t)) * fade - 3.0 * rest * t * t;
         (value, speed / self.duration as f32)
     }
     pub fn at(&self, now: f64) -> f32 {
@@ -43,11 +44,44 @@ impl Tween {
     /// Heads for a new target from wherever the value is now.
     pub fn go(&mut self, now: f64, to: f32, duration: f64) {
         let (from, speed) = self.state(now);
-        // Faster than this it would swing past the target.
-        let limit = PULL * (to - from).abs();
-        let speed = (speed * duration as f32).clamp(-limit, limit);
-        *self = Self { from, to, speed, start: now, duration };
+        *self =
+            Self { from, to, speed: held(from, speed * duration as f32, to), start: now, duration };
     }
+}
+
+/// For what runs from 0 to 1, like the way from one page to another.
+impl Tween {
+    /// The way back from here. What is left of it is what was done, and the speed turns around
+    /// without a jolt.
+    pub(crate) fn mirrored(&self, now: f64, duration: f64) -> Self {
+        let (at, speed) = self.state(now);
+        Self { from: 1.0 - at, to: 1.0, speed: -speed * duration as f32, start: now, duration }
+    }
+
+    /// The same way once more, as fast as it is now.
+    pub(crate) fn again(&self, now: f64, duration: f64) -> Self {
+        let speed = held(0.0, self.state(now).1 * duration as f32, 1.0);
+        Self { from: 0.0, to: 1.0, speed, start: now, duration }
+    }
+}
+
+/// Faster toward the target than this it would swing past it. Away from it any speed is fine.
+fn held(from: f32, speed: f32, to: f32) -> f32 {
+    let limit = PULL * (to - from);
+    if limit > 0.0 { speed.min(limit) } else { speed.max(limit) }
+}
+
+/// Where a spring is that never swings past `to`. `t` runs from 0 to 1, and `speed` is the distance
+/// it would go in that time.
+pub fn settle(from: f32, speed: f32, to: f32, t: f32) -> f32 {
+    if t >= 1.0 {
+        return to;
+    }
+    let (t, gap) = (t.max(0.0), from - to);
+    let push = held(from, speed, to) + PULL * gap;
+    // A spring never quite arrives, and the last bit would be a jump.
+    let rest = (gap + push) * (-PULL).exp();
+    to + (gap + push * t) * (-PULL * t).exp() - rest * t * t * t
 }
 
 pub fn ease_out(t: f32) -> f32 {

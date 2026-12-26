@@ -10,6 +10,7 @@ use crate::layout::{self, Action, Page};
 use crate::media::sign;
 use crate::paint::{Align, Camera, Painter, Soft};
 use crate::prefs::{Arrange, Face, Progress};
+use crate::regrid::Stand;
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -225,19 +226,21 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let scroll = app.rail.at(now);
     let chosen = app.filter;
     // Words and numbers grow with the folders, but never get too small to read.
-    let side = page.cell.0.min(page.cell.1);
-    let k = (side / 121.0).clamp(0.76 * c, 1.8 * c);
+    let words = |cell: &Rect| (cell.w.min(cell.h) / 121.0).clamp(0.76 * c, 1.8 * c);
+    let goal = page.rect(0, 0.0);
+    let own = words(&goal);
+    let moves = app.regridding(now).is_some();
     let focused = app.dock.is_none();
     let lift = if focused { app.lift.at(now) } else { 0.24 };
     let clip = layout::tray(app);
     let before = p.clip(Rect { y: clip.y - 4.0 * c, h: clip.h + 6.0 * c, ..clip });
     let light = t.name == ThemeName::Light;
     // Only what is chosen lies on a plate. It glides from one folder to the next.
-    let (from, to) = (page.rect(app.glide_from, scroll), page.rect(chosen, scroll));
+    let at = |index: usize| app.placed(index, &page, scroll, now);
+    let (from, to) = (at(app.glide_from), at(chosen));
     let g = app.glide.at(now);
-    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
-    let plate = app.zoomed(plate, to, now).inset(4.0 * c);
-    let side = side * app.growth(now);
+    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h).inset(4.0 * c);
+    let (side, k) = (to.w.min(to.h), words(&to));
     let shown = if focused { 1.0 } else { 0.0 };
     if shown > 0.0 {
         let round = (0.2 * side).min(24.0 * k);
@@ -247,40 +250,52 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.gradient(plate, round, top, top.mix(shade, if light { 0.1 } else { 0.22 }));
         p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, t.cursor);
     }
-    let name_at = |top: f32, high: f32| top + (0.8 * high).min(high - 21.0 * k);
+    let name_at = |top: f32, high: f32, k: f32| top + (0.8 * high).min(high - 21.0 * k);
     p.quad_clip = clip;
-    for index in page.range(app.filters.len(), scroll) {
-        let cell = app.zoomed(page.rect(index, scroll), to, now);
+    let mut badges = Vec::new();
+    for stand in app.on_grid(&page, (app.filters.len(), chosen), scroll, now) {
+        let Stand { index, cell, shows: here, .. } = stand;
+        let (side, k) = (cell.w.min(cell.h), words(&cell));
         let on = index == chosen;
         let near = if on { lift * shown } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
         // In a low cell it moves up, so the name stays below it.
-        let above = name_at(0.0, cell.h) - 0.21 * side;
+        let above = name_at(0.0, cell.h, k) - 0.21 * side;
         let high = (0.46 * cell.h).min(above) - 0.02 * near * cell.h;
         let (x, y) = (cell.center().0, cell.y + high);
         let wide = 0.71 * side * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
         // It stands on the ground.
         let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
         let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
-        p.soft(foot, foot.h / 2.0, 7.0 * c, dark);
-        stage::small_folder(app, p, index, (x, y), wide, near, now);
+        p.soft(foot, foot.h / 2.0, 7.0 * c, dark.alpha(dark.0[3] * here));
+        stage::small_folder(app, p, index, (x, y), wide, near, here, now);
         let name = app.filter_label(index);
         let line =
-            Rect::new(cell.x + 9.0 * c, name_at(cell.y, cell.h), cell.w - 18.0 * c, 16.0 * k);
-        let ink = if on { t.ink } else { t.ink.alpha(0.78) };
-        p.text_fit(12.6 * k, line, Align::Center, ink, &name);
+            Rect::new(cell.x + 9.0 * c, name_at(cell.y, cell.h, k), cell.w - 18.0 * c, 16.0 * k);
+        let ink = t.ink.alpha(if on { here } else { 0.78 * here });
+        if moves {
+            p.text_glide(12.6 * k, (12.6 * own, goal.w - 18.0 * c), line, ink, &name);
+        } else {
+            p.text_fit(12.6 * k, line, Align::Center, ink, &name);
+        }
+        badges.push((index, cell, here));
     }
     p.foreground();
-    for index in page.range(app.filters.len(), scroll) {
-        let cell = app.zoomed(page.rect(index, scroll), to, now);
+    for (index, cell, here) in badges {
+        let (side, k) = (cell.w.min(cell.h), words(&cell));
         let count = app.closed[index].count.to_string();
         let px = 10.6 * k;
         let wide = (p.fonts.width(px.round(), &count) + 9.0 * k).max(18.0 * k);
         let right = cell.center().0 + 0.36 * side;
         let badge = Rect::new(right - wide, cell.y + 0.13 * cell.h, wide, 18.0 * k);
-        p.soft(badge.offset(0.0, 1.2 * k), 9.0 * k, 2.0 * k, Color::BLACK.alpha(0.24));
-        p.fill(badge, 9.0 * k, t.panel);
-        p.text_fit(px, badge, Align::Center, t.ink, &count);
+        p.soft(badge.offset(0.0, 1.2 * k), 9.0 * k, 2.0 * k, Color::BLACK.alpha(0.24 * here));
+        p.fill(badge, 9.0 * k, t.panel.alpha(t.panel.0[3] * here));
+        let ink = t.ink.alpha(here);
+        if moves {
+            p.text_glide(px, (10.6 * own, f32::MAX), badge, ink, &count);
+        } else {
+            p.text_fit(px, badge, Align::Center, ink, &count);
+        }
     }
     p.unclip(before);
 }
@@ -385,11 +400,11 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let lift = app.lift.at(now);
     let focused = app.dock.is_none();
     // A case fills most of its slot.
-    let s = page.cell.0.min(page.cell.1) * 0.8 / CASE * app.growth(now);
-    let (from, to) = (page.rect(app.glide_from, scroll), page.rect(selected, scroll));
+    let fills = |cell: &Rect| cell.w.min(cell.h) * 0.8 / CASE;
+    let at = |index: usize| app.placed(index, &page, scroll, now);
+    let (from, to) = (at(app.glide_from), at(selected));
     let g = app.glide.at(now);
     let chosen = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
-    let chosen = app.zoomed(chosen, to, now);
     let count = app.shown_count();
     if count > 0 {
         let alpha = if focused { 1.0 } else { 0.35 };
@@ -402,16 +417,13 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
     let mut hearts = Vec::new();
-    let range = page.range(count, scroll);
-    // The chosen game comes last, so it passes over the others.
-    let order = range.clone().filter(|i| *i != selected).chain(range.filter(|i| *i == selected));
-    for index in order {
-        let cell = app.zoomed(page.rect(index, scroll), to, now);
+    for Stand { index, line, cell, shows } in app.on_grid(&page, (count, selected), scroll, now) {
+        let s = fills(&cell);
         let game = app.shown[index];
         let on = index == selected;
         let (cx, cy) = (cell.center().0 - 0.8 * s, cell.center().1 - 1.6 * s);
-        let (shift, alpha) = app.arrival((index / page.columns) as f32 - scroll, now);
-        let alpha = alpha * app.solid(game);
+        let (shift, alpha) = app.arrival(line as f32 - scroll, now);
+        let alpha = alpha * app.solid(game) * shows;
         let dy = shift * 30.0 * c;
         let lift = if on { lift * focus } else { 0.0 };
         let raise = 1.6 * lift;
@@ -432,11 +444,11 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let key = art::small(&id);
         case(p, camera, at, alpha, &key, cover.as_ref());
         if app.is_favorite(&id) {
-            hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, alpha));
+            hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, s, alpha));
         }
     }
     p.foreground();
-    for (x, y, alpha) in hearts {
+    for (x, y, s, alpha) in hearts {
         let spot =
             |half: f32| Rect::new(x - half * s, y - half * s, 2.0 * half * s, 2.0 * half * s);
         p.soft(spot(7.4).offset(0.0, 0.8 * s), 7.4 * s, 2.0 * s, Color::BLACK.alpha(0.25 * alpha));
@@ -648,17 +660,16 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let shown = app.apps_shown();
     let focused = app.dock.is_none();
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
-    let small = page.cell.0 < 120.0 * c;
-    let most = if small { 62.0 * c } else { 0.8 * page.cell.0 };
-    let unit = (page.cell.1 - 21.0 * c).min(most) / 62.0 * app.growth(now);
+    let unit = app.unit_at(layout::app_unit(app, &page), now);
+    let moves = app.regridding(now).is_some();
     let mut names = Vec::new();
-    let chosen = page.rect(app.app_selected, scroll);
-    for index in page.range(shown.len(), scroll) {
-        let cell = app.zoomed(page.rect(index, scroll), chosen, now);
+    let all = app.on_grid(&page, (shown.len(), app.app_selected), scroll, now);
+    for Stand { index, line, cell, shows } in all {
         let entry = shown[index];
         let on = index == app.app_selected;
         let lift = if on { app.lift.at(now) * focus } else { 0.0 };
-        let (shift, new) = app.arrival((index / page.columns) as f32 - scroll, now);
+        let (shift, new) = app.arrival(line as f32 - scroll, now);
+        let new = new * shows;
         let cell = cell.offset(0.0, shift * 30.0 * c);
         let push = app.push(Action::App(index), now);
         let (cx, cy) = (cell.center().0, cell.y + 0.42 * cell.h);
@@ -678,7 +689,11 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     p.foreground();
     for (line, ink, name) in names {
-        p.text_fit(10.8 * c, line, Align::Center, ink, &name);
+        if moves {
+            p.text_glide(10.8 * c, (10.8 * c, page.cell.0 - 6.0 * c), line, ink, &name);
+        } else {
+            p.text_fit(10.8 * c, line, Align::Center, ink, &name);
+        }
     }
     if shown.is_empty() {
         let text = if app.apps_ready { "No apps here" } else { "Loading your apps" };

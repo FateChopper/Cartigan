@@ -122,6 +122,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 Web::Ahead => json!({"do": "web", "what": "ahead"}),
                 Web::Reload => json!({"do": "web", "what": "reload"}),
                 Web::Wide(on) => json!({"do": "web", "what": "wide", "on": on}),
+                Web::Lens(lens) => json!({
+                    "do": "web",
+                    "what": "lens",
+                    "place": lens.map(|(place, _)| [place.x, place.y, place.w, place.h]),
+                    "round": lens.map(|(_, round)| round),
+                }),
                 Web::Show { shown, pointer } => {
                     json!({"do": "web", "what": "show", "shown": shown, "pointer": pointer})
                 }

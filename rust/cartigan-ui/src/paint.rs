@@ -1206,6 +1206,29 @@ impl Painter {
         self.write_fit(Weight::of(px), px, rect, align, color, text);
     }
 
+    /// Like [`Painter::text_fit`], for text that grows or shrinks to `goal`: its size and its room
+    /// there. It is cut like it will be there, and doesn't jump from pixel to pixel.
+    pub fn text_glide(&mut self, px: f32, goal: (f32, f32), rect: Rect, color: Color, text: &str) {
+        let (weight, size) = (Weight::of(goal.0), goal.0.round().clamp(6.0, 600.0));
+        let (fitted, scale) = (self.fonts.fit(size, text, goal.1), px / size);
+        let wide = self.fonts.width_in(weight, size, &fitted) * scale;
+        let mut pen = rect.x + (rect.w - wide) / 2.0;
+        let y = rect.y + rect.h / 2.0 + px * 0.34;
+        let mut before = None;
+        for c in fitted.chars() {
+            if let Some(before) = before.replace(c) {
+                pen += self.fonts.kern(weight, size, before, c) * scale;
+            }
+            let Some(glyph) = self.glyph(weight, size as u32, c) else { continue };
+            let Rect { x: left, y: top, w, h } = glyph.bounds;
+            if w > 0.0 {
+                let rect = Rect::new(pen + left * scale, y + top * scale, w * scale, h * scale);
+                self.push(rect, glyph.uv, [color; 2], [0.0, 0.0, 0.0, KIND_GLYPH]);
+            }
+            pen += glyph.advance * scale;
+        }
+    }
+
     /// Like [`Painter::text_fit`], for what stands back.
     pub fn quiet_fit(&mut self, px: f32, rect: Rect, align: Align, color: Color, text: &str) {
         self.write_fit(Weight::Quiet, px, rect, align, color, text);

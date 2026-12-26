@@ -733,6 +733,7 @@ pub fn small_folder(
     (x, y): (f32, f32),
     width: f32,
     lift: f32,
+    opacity: f32,
     now: f64,
 ) {
     let scale = width / FOLIO.size.0;
@@ -752,7 +753,8 @@ pub fn small_folder(
         taken: 0.0,
     };
     let tint = app.folder_color(index);
-    folder_piece(app, p, camera, index, Pose::at(at, turn), tint, open, true);
+    let pose = Pose { opacity, ..Pose::at(at, turn) };
+    folder_piece(app, p, camera, index, pose, tint, open, true);
 }
 
 /// How far the piece that comes and the one that leaves are from the middle.
