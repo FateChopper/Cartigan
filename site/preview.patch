@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index b9ce80b..601f58d 100644
+index 3812d61..901622d 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -489,6 +489,16 @@ impl App {
+@@ -496,6 +496,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -67,7 +67,7 @@ index 65c615a..a4b232e 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 1e95c3f..8566fc3 100644
+index a8f1530..2e93867 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
@@ -75,10 +75,10 @@ index 1e95c3f..8566fc3 100644
  use cartigan_ui::steam;
  use cartigan_ui::text::Fonts;
 +use cartigan_ui::theme::ThemeName;
+ use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
- use wasm_bindgen::prelude::*;
-@@ -33,11 +34,17 @@ struct Side {
+@@ -34,11 +35,17 @@ struct Side {
  pub struct Preview {
      app: App,
      sides: [Side; 2],
@@ -96,7 +96,7 @@ index 1e95c3f..8566fc3 100644
  }
  
  fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
-@@ -68,8 +75,68 @@ impl Preview {
+@@ -69,8 +76,68 @@ impl Preview {
          let own = Prefs::parse(prefs).unwrap_or_default();
          let mut app = App::new(own, fonts);
          app.art_root = "art/".into();
@@ -167,7 +167,7 @@ index 1e95c3f..8566fc3 100644
      }
  
      /// Fills the library with made-up games.
-@@ -77,6 +144,7 @@ impl Preview {
+@@ -78,6 +145,7 @@ impl Preview {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -175,7 +175,7 @@ index 1e95c3f..8566fc3 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -87,7 +155,7 @@ impl Preview {
+@@ -88,7 +156,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -184,7 +184,7 @@ index 1e95c3f..8566fc3 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -251,6 +319,44 @@ impl Preview {
+@@ -260,6 +328,56 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -200,12 +200,24 @@ index 1e95c3f..8566fc3 100644
 +                    self.app.touch_state();
 +                    continue;
 +                }
++                // A picture from a sample game is a part of its cover, in the pixels of a console.
++                if let Some((cover, kind)) = uri.rsplit_once(':')
++                    && let Some(image) = self.covers.get(cover)
++                {
++                    self.app.art.put(&request, part_of(image, kind, request.max.0));
++                    self.app.touch_state();
++                    continue;
++                }
 +            }
 +            let source = request.fallback.as_ref().unwrap_or(&request.source);
 +            let image = match source {
 +                _ if matches!(&request.source, Source::Uri(uri) if uri.contains("badge-")) => {
 +                    let Source::Uri(uri) = &request.source else { continue };
 +                    library::badge(uri)
++                }
++                _ if matches!(&request.source, Source::Uri(uri) if uri.starts_with("demo:shot") || uri.starts_with("demo:wide")) => {
++                    let Source::Uri(uri) = &request.source else { continue };
++                    library::view(uri, request.max)
 +                }
 +                Source::Page(_, page) => page_image(&self.app.fonts, *page),
 +                // There are no real icons here, so each app gets a made-up one.
@@ -229,7 +241,7 @@ index 1e95c3f..8566fc3 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          self.app.tick(now);
-@@ -279,8 +385,17 @@ impl Preview {
+@@ -288,8 +406,17 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -248,7 +260,7 @@ index 1e95c3f..8566fc3 100644
                      self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
                  }
                  if matches!(effect, Effect::OpenManual(_)) {
-@@ -296,26 +411,9 @@ impl Preview {
+@@ -305,31 +432,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
@@ -261,6 +273,11 @@ index 1e95c3f..8566fc3 100644
 -                {
 -                    let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
 -                    label(&self.app.fonts, &format!("{title} "), system, false, w, h)
+-                }
+-                (Source::Uri(uri), _)
+-                    if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
+-                {
+-                    library::view(uri, request.max)
 -                }
 -                (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
 -                (Source::Uri(uri), _) if uri.contains("try-") => {
@@ -278,7 +295,7 @@ index 1e95c3f..8566fc3 100644
          }
          let mut drawn = 0;
          for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
-@@ -327,6 +425,12 @@ impl Preview {
+@@ -341,6 +446,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -291,7 +308,7 @@ index 1e95c3f..8566fc3 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -334,21 +438,9 @@ impl Preview {
+@@ -348,21 +459,9 @@ impl Preview {
          Ok(drawn)
      }
  
@@ -314,10 +331,32 @@ index 1e95c3f..8566fc3 100644
          let titles = games.map(|(_, game)| &game.title);
          match reading {
              Reading::Pictures | Reading::Facts => titles
-@@ -410,6 +502,34 @@ pub fn sample_rate() -> u32 {
+@@ -424,6 +523,56 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
++/// The part of a sample cover above its title: whole, two closer views, or wide for behind.
++fn part_of(image: &Image, kind: &str, max: u32) -> Option<Image> {
++    let (left, top, part, w, h) = match kind {
++        "3" => (0.0, 0.06, 0.64, 288, 216),
++        "4" => (0.36, 0.06, 0.64, 288, 216),
++        "wide" if max < 900 => (0.0, 0.1, 1.0, 400, 166),
++        "wide" => (0.0, 0.1, 1.0, image.width as usize, image.width as usize * 5 / 12),
++        _ => (0.0, 0.0, 1.0, 320, 180),
++    };
++    let (iw, step) = (image.width as usize, part * f64::from(image.width) / w as f64);
++    let mut pixels = Vec::with_capacity(w * h * 4);
++    for y in 0..h {
++        for x in 0..w {
++            let column = (left * f64::from(image.width) + (x as f64 + 0.5) * step) as usize;
++            let row = (top * f64::from(image.height) + (y as f64 + 0.5) * step) as usize;
++            let at = (row * iw + column.min(iw - 1)) * 4;
++            pixels.extend_from_slice(image.pixels.get(at..at + 4)?);
++        }
++    }
++    Image::new(w as u32, h as u32, pixels)
++}
++
 +/// Averages the picture down to at most `side`, like Android's decoder does.
 +fn shrink(image: &Image, side: u32) -> Option<Image> {
 +    if image.width <= side {
@@ -350,7 +389,7 @@ index 1e95c3f..8566fc3 100644
  fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
      let mut image =
 diff --git a/rust/cartigan-web/src/library.rs b/rust/cartigan-web/src/library.rs
-index d6722e0..e3246f8 100644
+index 3fc34d5..74a8962 100644
 --- a/rust/cartigan-web/src/library.rs
 +++ b/rust/cartigan-web/src/library.rs
 @@ -7,11 +7,11 @@ use cartigan_ui::art::Image;
@@ -370,7 +409,7 @@ index d6722e0..e3246f8 100644
      ("com.example.browser", "Browser"),
      ("com.example.camera", "Camera"),
      ("com.example.files", "Files"),
-@@ -62,28 +62,35 @@ const SECOND: [&str; 13] = [
+@@ -62,36 +62,50 @@ const SECOND: [&str; 13] = [
  ];
  const GENRES: [&str; 5] = ["Role-playing", "Platformer", "Racing", "Puzzle", "Strategy"];
  
@@ -398,7 +437,6 @@ index d6722e0..e3246f8 100644
 -                genre: (i % 4 != 1).then(|| GENRES[i % 5].into()),
 -                developer: (i % 4 != 1).then(|| "Demo Works".into()),
 +                system: if count == 12 { SAMPLE_SYSTEMS[i % 6] } else { SYSTEMS[i % systems] }.into(),
-+                adjacent: art,
 +                media_image: None,
 +                genre: (!blank || i % 4 != 1).then(|| GENRES[i % 5].into()),
 +                developer: (!blank || i % 4 != 1).then(|| "Demo Works".into()),
@@ -411,10 +449,31 @@ index d6722e0..e3246f8 100644
                          .into(),
 -                ),
 +                )),
+                 players: (i % 4 == 3).then(|| "1-4".into()),
+                 rating: (i % 4 == 3).then_some(88),
+                 // Most have pictures, as if ES-DE had them, and some a video.
+-                shots: (0..if i % 4 == 1 { 0 } else { 3 })
+-                    .map(|k| format!("demo:shot:{}", 5 * i + k))
+-                    .collect(),
+-                backdrop: (i % 4 != 1).then(|| format!("demo:wide:{i}")),
+-                video: (i % 4 == 3).then(|| format!("demo:film:{i}")),
++                // The samples of the website have parts of their covers, and no video there.
++                shots: match &art {
++                    Some(art) => (2..5).map(|k| format!("{art}:{k}")).collect(),
++                    None => (0..if i % 4 == 1 { 0 } else { 3 })
++                        .map(|k| format!("demo:shot:{}", 5 * i + k))
++                        .collect(),
++                },
++                backdrop: match &art {
++                    Some(art) => Some(format!("{art}:wide")),
++                    None => (i % 4 != 1).then(|| format!("demo:wide:{i}")),
++                },
++                video: (art.is_none() && i % 4 == 3).then(|| format!("demo:film:{i}")),
++                adjacent: art,
                  manual: (i % 2 == 0).then(|| format!("demo:manual:{i}")),
                  ..Game::default()
              }
-@@ -271,3 +278,19 @@ pub fn badge(name: &str) -> Option<Image> {
+@@ -324,3 +338,19 @@ pub fn badge(name: &str) -> Option<Image> {
      }
      Image::new(SIDE as u32, SIDE as u32, pixels)
  }
