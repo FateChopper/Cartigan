@@ -4,6 +4,7 @@
 //! they already enumerated, and every imported file is size limited before it is parsed.
 
 pub mod book;
+mod collections;
 pub mod companion;
 pub mod covers;
 pub mod fingerprint;

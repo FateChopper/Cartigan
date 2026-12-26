@@ -51,7 +51,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online for covers once after the very first scan, later only when you start a search, and for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
 | Media and player lounges | Part | A character like on the Wii with a maker (24 hairstyles, 8 outfits, 11 kinds of headwear), profile pictures with twelve poses, and an activity log with time per day and game. The character breathes, blinks, answers a finger and the buttons, and notices games, achievements, the charger, messages, music and the time of day. No lounges |
-| Other launchers | Part | Reads ES-DE |
+| Other launchers | Part | Reads ES-DE, Pegasus files, and the pictures and videos that Batocera, RetroPie and Recalbox name in their lists. Never changes any of it |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |
 | Performance and quality | Part | Draws only when something changes. One light for everything, without ray tracing, as Costis asked. Speed on the Thor is unknown |

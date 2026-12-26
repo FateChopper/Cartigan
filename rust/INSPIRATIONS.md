@@ -44,7 +44,7 @@ Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf a
 | Jump | Several folders per console, duplicates merged | Later |
 | ZNeko | Color, transparency and glitter per cartridge | Seven colors now, clear and glitter next |
 | ZNeko | Multi-disc sets | Playlists group their discs, showing every disc comes next |
-| Nori | Reads ES-DE, Skraper and Pegasus art as it is | ES-DE now, the others later |
+| Nori | Reads ES-DE, Skraper and Pegasus art as it is | In |
 | Nori | Asks which screen a game needs | DS, 3DS and Wii U take both screens by themselves. In |
 | RESET Collection | Second screen per game, guided setup | Later |
 | ES-DE and Companion | The folder layout everyone uses | Read only, never changed. In |

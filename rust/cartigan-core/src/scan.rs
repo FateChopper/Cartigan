@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read};
 
+use crate::collections::Collections;
 use crate::companion::CompanionIndex;
 use crate::covers::Covers;
 use crate::fingerprint::rom_id;
@@ -103,6 +104,7 @@ pub fn scan(
 ) -> Result<Vec<Game>, ScanError> {
     let root = library.root();
     let mut companion = CompanionIndex::default();
+    let mut collections = Collections::default();
     let mut catalog = OfflineCatalog::default();
     let mut pending = vec![(root.id, String::new())];
     let mut seen = HashSet::new();
@@ -130,6 +132,10 @@ pub fn scan(
             }
             let uri = library.uri(&id);
             if catalog.offer(&path, &uri) || companion.offer(&path, &uri) {
+                continue;
+            }
+            companion.note(&path, &uri);
+            if collections.offer(&path, &uri) {
                 continue;
             }
             if Covers::is_image(&name) {
@@ -182,6 +188,7 @@ pub fn scan(
 
     let open = |uri: &str| library.open(uri);
     let mut games = companion.merge(games, &open, cancelled)?;
+    collections.merge(&mut games, companion.files(), &open, cancelled)?;
     catalog.merge(&mut games, &open, cancelled, MAX_INDEX_BYTES)?;
     crate::check(cancelled)?;
     if json_len(&games) > MAX_INDEX_BYTES {

@@ -84,6 +84,104 @@ fn an_unpacked_game_is_called_like_its_folder() {
     assert_eq!(titles, expected);
 }
 
+const PEGASUS: &str = "# Written by a scraper
+collection: Nintendo 64
+extension: z64
+directory: more
+
+game: Glass Harbor
+file: Glass Harbor (USA).z64
+developers:
+  North Pier
+  Low Tide
+genre: Adventure
+players: 1-4
+release: 1998-11-21
+rating: 80%
+summary: Short.
+description:
+  A town of glass.
+  It breaks at night.
+  .
+  Bring a lamp.
+assets.boxFront: art/harbor.png
+assets.video: art/harbor.mp4
+assets.logo: ../../secret.png
+
+game: Deep Field
+file: /storage/ABCD-1234/ROMs/n64/more/deep.z64
+
+game: Nowhere
+file: ../../elsewhere.z64
+";
+
+#[test]
+fn reads_what_pegasus_keeps_next_to_the_games() {
+    let library = Memory::new(&[
+        ("ROMs/n64/metadata.pegasus.txt", PEGASUS),
+        ("ROMs/n64/Glass Harbor (USA).z64", ""),
+        ("ROMs/n64/more/deep.z64", ""),
+        ("ROMs/n64/Plain.z64", ""),
+        ("ROMs/n64/art/harbor.png", ""),
+        ("ROMs/n64/art/harbor.mp4", ""),
+        ("ROMs/n64/media/Glass Harbor/box_back.jpg", ""),
+        ("ROMs/n64/media/Plain/boxart2D.png", ""),
+        ("ROMs/n64/media/Plain/cartridge.png", ""),
+        ("ROMs/n64/media/Plain/screenshot2.png", ""),
+        ("secret.png", ""),
+    ]);
+    let games = index(&library);
+    assert_eq!(games.len(), 3);
+    let game = &games["ROMs/n64/Glass Harbor (USA).z64"];
+    assert_eq!(game.library_title.as_deref(), Some("Glass Harbor"));
+    assert_eq!(game.developer.as_deref(), Some("North Pier, Low Tide"));
+    assert_eq!((game.players.as_deref(), game.rating), (Some("1-4"), Some(80)));
+    assert_eq!(game.release_date.as_deref(), Some("19981121T000000"));
+    let story = "A town of glass. It breaks at night.\n\nBring a lamp.";
+    assert_eq!(game.description.as_deref(), Some(story));
+    let file = |path: &str| Some(format!("memory:ROMs/n64/{path}"));
+    assert_eq!(game.adjacent, file("art/harbor.png"));
+    assert_eq!(game.video, file("art/harbor.mp4"));
+    assert_eq!(game.back_cover, file("media/Glass Harbor/box_back.jpg"));
+    assert_eq!(game.logo, None, "a path never leaves the library");
+    assert_eq!(games["ROMs/n64/more/deep.z64"].library_title.as_deref(), Some("Deep Field"));
+    let plain = &games["ROMs/n64/Plain.z64"];
+    assert_eq!(plain.adjacent, file("media/Plain/boxart2D.png"));
+    assert_eq!(plain.media_image, file("media/Plain/cartridge.png"));
+    assert_eq!(plain.shots, [file("media/Plain/screenshot2.png").unwrap()]);
+}
+
+#[test]
+fn finds_the_media_that_other_emulationstations_name_in_the_list() {
+    let library = Memory::new(&[
+        (
+            "ROMs/snes/gamelist.xml",
+            "<gameList><game><path>./One.sfc</path><image>./images/One-image.png</image>\
+             <thumbnail>./images/One-thumb.png</thumbnail><video>./videos/One.mp4</video>\
+             <marquee>./images/One-marquee.png</marquee></game>\
+             <game><path>./Two.sfc</path><image>~/../images/none.png</image></game>\
+             <game><path>./Three.sfc</path><image>/recalbox/share/roms/snes/images/Three.png</image>\
+             </game></gameList>",
+        ),
+        ("ROMs/snes/One.sfc", ""),
+        ("ROMs/snes/Two.sfc", ""),
+        ("ROMs/snes/Three.sfc", ""),
+        ("ROMs/snes/images/One-image.png", ""),
+        ("ROMs/snes/images/One-thumb.png", ""),
+        ("ROMs/snes/images/One-marquee.png", ""),
+        ("ROMs/snes/images/Three.png", ""),
+        ("ROMs/snes/videos/One.mp4", ""),
+    ]);
+    let games = index(&library);
+    let file = |path: &str| Some(format!("memory:ROMs/snes/{path}"));
+    let one = &games["ROMs/snes/One.sfc"];
+    assert_eq!(one.adjacent, file("images/One-thumb.png"));
+    assert_eq!(one.shots, [file("images/One-image.png").unwrap()]);
+    assert_eq!((&one.video, &one.logo), (&file("videos/One.mp4"), &file("images/One-marquee.png")));
+    assert_eq!(games["ROMs/snes/Two.sfc"].adjacent, None);
+    assert_eq!(games["ROMs/snes/Three.sfc"].adjacent, file("images/Three.png"), "one is the box");
+}
+
 #[test]
 fn builds_an_index_from_local_files_and_exports() {
     let library = Memory::new(&[

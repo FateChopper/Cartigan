@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::collections::{Files, Slot, place};
 use crate::game::Game;
 use crate::text::{len16, library_relative, stem, trim, truncate16};
 use crate::{Cancelled, Open, check};
@@ -37,7 +38,7 @@ const VIDEOS: &str = "videos";
 /// What Android plays without help.
 const VIDEO_TYPES: [&str; 4] = [".mp4", ".m4v", ".webm", ".mkv"];
 /// Longest description, which is about two pages.
-const MAX_DESCRIPTION: usize = 1600;
+pub(crate) const MAX_DESCRIPTION: usize = 1600;
 
 static ALTERNATIVE_EMULATOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?s)\A\s*(?:<\?xml.*?\?>)?\s*<alternativeEmulator>.*?</alternativeEmulator>")
@@ -49,9 +50,11 @@ pub struct CompanionIndex {
     /// Gamelists in scan order. `None` marks a path that two documents claim.
     gamelists: Vec<(String, Option<String>)>,
     art: HashMap<String, Option<String>>,
+    /// Pictures, videos and manuals that a list can point at, by their folded path.
+    files: Files,
 }
 
-fn folder(path: &str) -> &str {
+pub(crate) fn folder(path: &str) -> &str {
     &path[..path.rfind('/').map_or(0, |slash| slash + 1)]
 }
 
@@ -82,6 +85,8 @@ struct Row {
     minutes: String,
     players: String,
     rating: String,
+    /// What other EmulationStations name in the list. ES-DE finds media by the name of the game.
+    media: Vec<(Slot, String)>,
 }
 
 fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
@@ -114,6 +119,8 @@ fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
         }
         let mut row = Row::default();
         for field in game.children().filter(|node| node.is_element()) {
+            let media = Slot::of_list(field.tag_name().name());
+            let mut named = String::new();
             let slot = match field.tag_name().name() {
                 "path" => &mut row.path,
                 "name" => &mut row.name,
@@ -124,6 +131,7 @@ fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
                 "timeToBeatMinutes" => &mut row.minutes,
                 "players" => &mut row.players,
                 "rating" => &mut row.rating,
+                _ if media.is_some() => &mut named,
                 _ => continue,
             };
             let mut value = String::new();
@@ -135,13 +143,18 @@ fn parse_gamelist(text: &str) -> Option<Vec<Row>> {
                 }
             }
             *slot = trim(truncate16(&value, 2048)).to_owned();
+            if let Some(kind) = media.filter(|_| !named.is_empty()) {
+                row.media.push((kind, named));
+            }
         }
+        // Whether there is a box of its own decides what the main picture is.
+        row.media.sort_by_key(|(slot, _)| *slot == Slot::Main);
         rows.push(row);
     }
     Some(rows)
 }
 
-fn fill(slot: &mut Option<String>, value: &str) {
+pub(crate) fn fill(slot: &mut Option<String>, value: &str) {
     if !value.is_empty() && len16(value) <= 128 {
         *slot = Some(value.to_owned());
     }
@@ -176,7 +189,7 @@ fn describe(game: &mut Game, row: Row) {
 }
 
 /// Reads a text file of at most `limit` bytes and takes them from what is `left` for its kind.
-fn read(
+pub(crate) fn read(
     open: &Open<'_>,
     uri: &str,
     limit: usize,
@@ -262,6 +275,15 @@ impl CompanionIndex {
         true
     }
 
+    /// Remembers a picture, video or manual in case a list names it.
+    pub(crate) fn note(&mut self, path: &str, uri: &str) {
+        self.files.add(path, uri);
+    }
+
+    pub(crate) fn files(&self) -> &Files {
+        &self.files
+    }
+
     /// Adds metadata and covers, and folds the discs of a playlist into one entry.
     pub fn merge(
         &self,
@@ -301,10 +323,16 @@ impl CompanionIndex {
             if let Some(at) = format!("/{prefix}").rfind("/gamelists/") {
                 prefix = &prefix[at + 10..];
             }
-            for row in rows {
+            for mut row in rows {
+                let media = std::mem::take(&mut row.media);
                 let game = safe(&row.path).and_then(|path| find(&format!("{prefix}{path}")));
                 if let Some(index) = game {
                     describe(&mut games[index], row);
+                    for (slot, file) in media {
+                        if let Some(uri) = self.files.find(folder(&relative), &file) {
+                            place(&mut games[index], slot, uri);
+                        }
+                    }
                 }
             }
         }
