@@ -233,6 +233,11 @@ impl ArtStore {
         self.images.retain(|key, _| !key.starts_with("large:page:") || Some(key.as_str()) == page);
     }
 
+    /// Forgets the printed back of a game, because there is something new to print on it.
+    pub fn forget_back(&mut self, game: &str) {
+        self.images.remove(&format!("large:back:{game}"));
+    }
+
     /// Forgets the pictures of one game, because it has a new cover.
     pub fn forget(&mut self, game: &str) {
         let of_game = |key: &str| key.strip_suffix(game).is_some_and(|rest| rest.ends_with(':'));

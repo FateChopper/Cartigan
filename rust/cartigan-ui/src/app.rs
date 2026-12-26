@@ -13,6 +13,7 @@ mod rows;
 mod touch;
 mod types;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use cartigan_core::game::Game;
@@ -169,6 +170,8 @@ pub struct App {
     pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
     pub(crate) about: About,
+    /// What [`App::counts`] counted, and when.
+    pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
     /// What the scan of the folders found. The library has the player's Steam games too.
     scanned: Vec<Game>,
     /// Answers to older questions are late.
@@ -358,6 +361,7 @@ impl App {
             steam: Steam::default(),
             widgets: Widgets::default(),
             about: About::default(),
+            counted: Cell::new(None),
             scanned: Vec::new(),
             round: 0,
             reading: None,

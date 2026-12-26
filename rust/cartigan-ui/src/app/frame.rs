@@ -107,6 +107,8 @@ impl App {
         }
         let pages = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused);
         match screen {
+            // Its page is a still picture, and a video on it isn't ours to draw.
+            Screen::Upper if self.shows_about() => false,
             Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
             Screen::Lower => {
                 // A manual stays still, and a running game has a pace of its own.

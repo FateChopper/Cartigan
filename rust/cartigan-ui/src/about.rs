@@ -72,6 +72,16 @@ impl App {
         film.into_iter().chain(stills).take(STRIP).collect()
     }
 
+    /// Whether the upper screen shows the pictures of the open page.
+    pub(crate) fn shows_about(&self) -> bool {
+        let any = |index: usize| {
+            self.clip_of(index).is_some()
+                || self.backdrop_of(index).is_some()
+                || !self.shots_of(index).is_empty()
+        };
+        self.panel == Panel::About && self.subject().is_some_and(any)
+    }
+
     pub(crate) fn open_about(&mut self, now: f64) {
         let Some(index) = self.subject() else { return self.sound(Sound::Edge) };
         self.about.still = 0;
@@ -83,6 +93,7 @@ impl App {
             (true, false) => Spot::More,
         };
         self.open_room(Panel::About, spot, now);
+        self.animate(now, 0.6);
     }
 
     pub(crate) fn use_about(&mut self, spot: Spot, now: f64) {

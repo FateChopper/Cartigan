@@ -163,7 +163,7 @@ pub enum Effect {
         reading: Reading,
         file: Option<String>,
         /// Megabytes that all videos in the art folder may take. A video that doesn't fit is
-        /// answered with 413. 0 for a picture.
+        /// answered with 409. 0 for a picture.
         room: u16,
     },
     /// Write down [`App::finds`].

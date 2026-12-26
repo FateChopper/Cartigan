@@ -354,26 +354,35 @@ pub fn igdb_numbers(system: &str) -> &'static [u32] {
 /// Games on one page of a list from IGDB, which is the most it gives.
 pub const PAGE: usize = 500;
 
-/// Asks Wikidata for all video games on a system, with their genres, a developer, the first year,
-/// how many can play and the article about them. Names are under "mul" there if they are the same in every language.
+/// Asks Wikidata for all video games on a system, with their genres, a developer and the first year.
+/// Names are under "mul" there if they are the same in every language.
 pub fn question(platform: &str) -> String {
-    let name = |of: &str, to: &str| {
-        format!("?{of} rdfs:label ?{to} . FILTER(LANG(?{to}) IN (\"en\",\"mul\"))")
-    };
     format!(
         "SELECT ?name (GROUP_CONCAT(DISTINCT ?kind;separator=\"|\") AS ?genre) \
-         (MIN(?maker) AS ?developer) (MIN(YEAR(?day)) AS ?year) \
-         (MAX(?most) AS ?players) (SAMPLE(?page) AS ?article) WHERE {{ \
+         (MIN(?maker) AS ?developer) (MIN(YEAR(?day)) AS ?year) WHERE {{ \
          ?game wdt:P400 wd:{platform} ; wdt:P31 wd:Q7889 . {} \
          OPTIONAL {{ ?game wdt:P136 ?g . {} }} OPTIONAL {{ ?game wdt:P178 ?d . {} }} \
-         OPTIONAL {{ ?game wdt:P577 ?day }} \
-         OPTIONAL {{ ?game wdt:P1873 ?most }} \
-         OPTIONAL {{ ?page schema:about ?game ; \
-         schema:isPartOf <https://en.wikipedia.org/> }} }} GROUP BY ?game ?name",
-        name("game", "name"),
-        name("g", "kind"),
-        name("d", "maker"),
+         OPTIONAL {{ ?game wdt:P577 ?day }} }} GROUP BY ?game ?name",
+        named("game", "name"),
+        named("g", "kind"),
+        named("d", "maker"),
     )
+}
+
+/// Asks for the articles about the same games, and how many can play. On its own, because one
+/// question for everything takes Wikidata too long for the large systems.
+pub fn article_question(platform: &str) -> String {
+    format!(
+        "SELECT ?name (MAX(?most) AS ?players) (SAMPLE(?page) AS ?article) WHERE {{ \
+         ?game wdt:P400 wd:{platform} ; wdt:P31 wd:Q7889 . {} \
+         OPTIONAL {{ ?game wdt:P1873 ?most }} OPTIONAL {{ ?page schema:about ?game ; \
+         schema:isPartOf <https://en.wikipedia.org/> }} }} GROUP BY ?game ?name",
+        named("game", "name"),
+    )
+}
+
+fn named(of: &str, to: &str) -> String {
+    format!("?{of} rdfs:label ?{to} . FILTER(LANG(?{to}) IN (\"en\",\"mul\"))")
 }
 
 /// One plain word for the many kinds of games that Wikidata knows, or nothing for those that only
@@ -1022,7 +1031,7 @@ impl Names {
     }
 
     /// The facts in an answer to [`question`], in the order of [`FIELDS`]. Then the names of the
-    /// articles, and how many can play.
+    /// articles, and how many can play, from [`article_question`].
     pub fn answers(answer: &serde_json::Value) -> ([Self; 3], [Self; 2]) {
         let mut all: [Self; 3] = Default::default();
         let [mut articles, mut crowds] = <[Self; 2]>::default();

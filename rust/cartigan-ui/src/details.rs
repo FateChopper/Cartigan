@@ -203,14 +203,17 @@ impl App {
             Kind::Clip => usize::from(game.video.is_some()),
         };
         let found = self.more_of(index).map_or(0, |more| more.count(kind));
-        let waits = self.scraper.planned.get(&(game.id.clone(), kind)).copied().unwrap_or(0);
+        // Between searches nothing waits, and then this is asked about every game.
+        let planned = &self.scraper.planned;
+        let waits = if planned.is_empty() { None } else { planned.get(&(game.id.clone(), kind)) };
+        let waits = waits.copied().unwrap_or(0);
         own + found + waits
     }
 
     fn may_film(&self, index: usize) -> bool {
         let game = &self.games[index];
         let there = sources::on_steam(&game.system) || systems::steam_number(&game.uri).is_some();
-        let wanted = self.prefs.clips > 0 && !self.scraper.running;
+        let wanted = self.prefs.clips > 0 && !self.scraper.running && !self.scraper.full;
         there && (self.scraper.films || wanted)
     }
 
@@ -236,7 +239,7 @@ impl App {
 
     /// Games that a search can tell more about.
     pub(crate) fn plain(&self) -> usize {
-        (0..self.games.len()).filter(|index| self.wants_more(*index)).count()
+        self.counts()[2]
     }
 
     /// The questions about a system whose games miss something. They come after its covers.
@@ -297,7 +300,7 @@ impl App {
     pub(crate) fn end_details(&mut self) {
         for game in std::mem::take(&mut self.scraper.more) {
             let Some(index) = self.index_of(&game) else { continue };
-            if !self.scraper.unsure.contains(&game) {
+            if !self.scraper.lost.contains(&game) && !self.scraper.unsure.contains(&game) {
                 let asked = self.sources_for(index);
                 self.finds.entry(game).or_default().more.looked |= asked;
             }
@@ -355,8 +358,8 @@ impl App {
         status: u16,
     ) {
         urls.pop_front();
-        if !matches!(status, 404 | 413 | 415) {
-            self.scraper.unsure.insert(game.to_owned());
+        if !matches!(status, 404 | 409 | 413 | 415) {
+            self.scraper.lost.insert(game.to_owned());
         }
         if !urls.is_empty() {
             let task = Task::Media { game: game.to_owned(), kind, urls };
@@ -368,6 +371,7 @@ impl App {
     /// The room for videos is used up.
     pub(crate) fn films_full(&mut self) {
         self.scraper.films = false;
+        self.scraper.full = true;
         self.scraper.problem = Some("The space for videos is full. The rest goes on without them.");
         self.scraper.tasks.retain(|task| !matches!(task, Task::Media { kind: Kind::Clip, .. }));
         self.scraper.planned.retain(|(_, kind), _| *kind != Kind::Clip);
@@ -411,6 +415,7 @@ impl App {
         let id = self.games[index].id.clone();
         let more = &mut self.finds.entry(id.clone()).or_default().more;
         (more.about, more.from) = (Some(text), Some(from.into()));
+        self.art.forget_back(&id);
         self.scraper.facts.insert(id);
     }
 
@@ -515,6 +520,7 @@ impl App {
             return self.say("Stop the search first.", now);
         }
         let place = CLIPS.iter().position(|size| *size == self.prefs.clips).unwrap_or(0);
+        self.scraper.full = false;
         self.prefs.clips = CLIPS[(place + 1) % CLIPS.len()];
         if self.prefs.clips == 0 {
             let finds = self.finds.values_mut();

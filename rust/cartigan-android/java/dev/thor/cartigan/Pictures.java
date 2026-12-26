@@ -147,7 +147,8 @@ final class Pictures {
         long used = bytes.length;
         java.io.File[] all = file.getParentFile().listFiles((folder, name) -> name.endsWith(".mp4"));
         if (all != null) for (java.io.File one : all) used += one.length();
-        if (used > room) return 413;
+        // Not 413, which says that one file is too large.
+        if (used > room) return 409;
         java.io.File part = new java.io.File(file.getPath() + ".part");
         boolean written = false;
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {

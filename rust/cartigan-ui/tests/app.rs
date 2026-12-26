@@ -1995,6 +1995,33 @@ fn wikipedia_gets_a_rest_when_it_is_asked_too_often() {
     assert_eq!(app.finds["Harbor Lights"].more.looked, 0, "the next search asks again");
 }
 
+#[test]
+fn a_question_that_got_lost_is_asked_again_next_time() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let lost = |url: &str| {
+        if url.contains("wikidata") { (500, String::new()) } else { library_server(url) }
+    };
+    answer_all(&mut app, lost);
+    assert_eq!(app.finds["Harbor Lights"].more.looked, 0);
+    press(&mut app, Button::A, 60.0);
+    answer_all(&mut app, library_server);
+    let more = &app.finds["Harbor Lights"].more;
+    assert!(more.about.is_some() && more.looked > 0);
+}
+
+#[test]
+fn a_busy_picture_server_gets_a_rest_too() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let busy = |url: &str| {
+        if url.contains("/Named_Snaps/") { (429, String::new()) } else { library_server(url) }
+    };
+    answer_all(&mut app, busy);
+    assert!(app.finds["Harbor Lights"].more.about.is_some(), "the others go on");
+    app.tick(100.0);
+    answer_all(&mut app, library_server);
+    assert_eq!(app.finds["Harbor Lights"].more.shots.len(), 2);
+}
+
 /// Steam's store with one game that has everything.
 fn store_server(url: &str) -> (u16, String) {
     let item = r#"{"response": {"store_items": [{"appid": 620, "success": 1,
@@ -2051,9 +2078,17 @@ fn a_game_on_steam_gets_everything_and_videos_stay_in_their_room() {
 
     // Android says when there is no room left. The rest of the search goes on.
     let mut app = start();
-    answer_all(&mut app, |url| if url == FILM { (413, String::new()) } else { store_server(url) });
+    answer_all(&mut app, |url| if url == FILM { (409, String::new()) } else { store_server(url) });
     let more = &app.finds["steam:620"].more;
     assert!(more.clip.is_none() && more.backdrop.is_some());
+    // Another search doesn't try the same again.
+    press(&mut app, Button::A, 60.0);
+    assert!(!answer_all(&mut app, store_server).iter().any(|url| url == FILM));
+    // One file that is too large says nothing about the others.
+    let mut app = start();
+    answer_all(&mut app, |url| if url == FILM { (413, String::new()) } else { store_server(url) });
+    press(&mut app, Button::A, 60.0);
+    assert!(app.finds["steam:620"].more.looked > 0);
 
     // The first search by itself leaves the videos to the player.
     let mut first = App::new(Prefs::default(), Fonts::new(None));
