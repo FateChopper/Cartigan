@@ -30,12 +30,12 @@ use crate::typing::Letters;
 use Align::{Center, Left};
 
 /// The colors of the round tiles, from the buttons in the top row.
-const ORANGE: u32 = 0xff9d3c;
-const PINK: u32 = 0xf2618f;
-const BLUE: u32 = 0x3f97f0;
-const GREEN: u32 = 0x17b3a2;
-const PURPLE: u32 = 0x8f7bf0;
-const SLATE: u32 = 0x5f7488;
+pub(crate) const ORANGE: u32 = 0xff9d3c;
+pub(crate) const PINK: u32 = 0xf2618f;
+pub(crate) const BLUE: u32 = 0x3f97f0;
+pub(crate) const GREEN: u32 = 0x17b3a2;
+pub(crate) const PURPLE: u32 = 0x8f7bf0;
+pub(crate) const SLATE: u32 = 0x5f7488;
 
 /// What the upper screen shows next to a list.
 #[derive(Debug, Clone)]

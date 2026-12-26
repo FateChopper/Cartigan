@@ -14,7 +14,7 @@ Cartigan in Rust for one person's AYN Thor. It also runs on devices with one scr
 - During a single-screen game the lower screen is a Now Playing panel that dims. DS and 3DS games get both screens.
 - Smoothness comes before detail. The top screen is 1920 × 1080 at 120 Hz. The lower one is 1240 × 1080, sold as 60 Hz and overclocked by Costis. Never cap either screen. Draw at the display's own size, so a 4K TV gets 4K.
 - Music plays while browsing and never during a game. Games make real cartridge, case and disc sounds, and the interface has soft chimes. Both must be warm: Costis called a first draft "too screechy" and liked `trailer-music-2`.
-- The lower screen has three designs that the player can swap. "All in one" is the default: systems on the left, games on the right, bubbles and a large button at the bottom. Costis chose this on 2026-12-25.
+- The lower screen has three designs that the player can swap. "HOME menu" is the default: large folders to the side, bubbles and a large button at the bottom. Costis chose it later on 2026-12-25 over "All in one", which stays as a choice.
 - Keep it calm: one quiet background, one thing that moves at a time. Settings, menus and the tour use both screens. 3D shapes are round and soft.
 - Every build comes with an APK, a picture and a short video.
 - Missing label art comes from the box art or a screenshot. With no art, the title is printed.
