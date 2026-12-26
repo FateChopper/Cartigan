@@ -558,3 +558,15 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Discs: the print starts at 46 of 120 mm, with a mirror band inside it, and the read side has its color, black for PlayStation.
 - Pictures: covers keep up to 1024 by 1024 pixels (704 by 1024 before, so wide ones gain most). One that is enlarged goes through a sharper filter.
 - For 120 Hz: solid parts are drawn from the front to the back, so that hidden ones cost nothing, there are two coarser meshes for small parts, and the ground under a label skips the light. Without a graphics chip, a frame of the grid takes 350 to 357 ms (338 to 382 before) and one of the insert 289 to 297 ms (270 to 284 before). Not measured on a Thor.
+
+## 2026-12-26, build 0.30.0: high quality, developer settings, refined menus
+
+- Costis asked for higher resolution everywhere, 120 Hz for every animation, a developer section, and more refined menus.
+- Pictures: icons, folders and the AYN menu were drawn again at two to three times the size, pictures beside a game and album covers load larger, and what lies on the ground has a real contact shadow. Full-size pictures share at most 96 MB.
+- Merged from their own threads: the character with materials and shadows (PR 53), cartridges, cards and discs after the real measures (PR 54, 55), vibration and sounds of each machine (PR 51), album covers at 1200 pixels (PR 52). The 59 rebuilt machines follow in the next build.
+- 120 Hz: the calm half speed starts after a minute instead of ten seconds and can be turned off. New characters are made on a thread of their own. Opaque parts are drawn front to back, with coarser meshes for small ones.
+- Settings, Developer: frame rate, every loading animation one after another with a count of the frames that were on time, how long full speed lasts, both screens, graphics chip, pictures in memory, loading pictures again, the device report and Android's developer options.
+- Menus: an icon and color for each row, real switches, arrows where left and right change a choice, one sheet for all settings, larger groups with icons, a scroll mark, round keys in the AYN menu.
+- Two Sentinel reviews had eleven findings. Ten changed. Left: sending large pictures to the graphics chip in one call, whose cost only a Thor can show.
+- Preparing a frame on the processor takes up to 0.2 ms here. What the graphics chip needs is unknown until a Thor shows it.
+- Checked: all 377 tests, 126 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny for licenses, bans and sources, parity with R370, gitleaks. Not tried on Android or a Thor.
