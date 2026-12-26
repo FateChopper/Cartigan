@@ -539,3 +539,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Album cover lookups tell MusicBrainz the version and the public GitHub page (PR 49). Costis agreed to that.
 - Two Sentinel reviews had thirteen findings, all changed. The worst: a press on pause in the quick menu showed only after 0.7 seconds, and pressing Next again and again could have hit a Thor setting when the row left for a moment.
 - Checked: all tests, 123 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny, gitleaks. Not tried on Android or a Thor, so neither the media buttons nor the speed of the machines.
+
+## 2026-12-26, vibration and timing of the loading animations (for the build after 0.29.0)
+
+- Costis asked to refine the loading animations and add haptics. Until now every cartridge was heard and felt about 0.1 seconds after the picture showed it landing, and nearly all machines felt alike.
+- `machines.rs` has one list per kind of machine of what is heard and felt, and when. A test holds every knock to within 0.03 seconds of the picture, and another makes sure that no vibration swallows the next one on Android.
+- Five new sounds, each with a vibration in the same rhythm: a machine that comes to stand, a cartridge along its rails, a small card that clicks in, a disc on its spindle, a floppy drive that looks for its first track. Handhelds feel lighter and sound quieter than consoles.
+- Skipping or taking the game out stops the vibration at once. A disc has faded out when the game takes over. "Insert it quickly", less motion and Off are as before.
+- Also new: a small run-up before a game goes in, machines rock when it lands, a power button goes down on eleven machines, and the light of a floppy drive flickers whenever its head moves.
+- An independent review had two findings, both changed: the closing tray was often not felt, and a skip at the wrong moment could let a disc go on.
+- Checked: all 364 tests, 123 browser scenes and the live page, clippy for all targets, fmt, gitleaks. Nobody has felt or heard it on a Thor yet.

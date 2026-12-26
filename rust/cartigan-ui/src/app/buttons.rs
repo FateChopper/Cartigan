@@ -93,8 +93,8 @@ impl App {
         match self.view {
             View::Ritual { .. } => match button {
                 B => {
-                    self.sound(Sound::Back);
                     self.cancel_ritual(now);
+                    self.sound(Sound::Back);
                 }
                 _ => self.finish_ritual(now),
             },

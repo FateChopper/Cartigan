@@ -46,10 +46,23 @@ pub enum Sound {
     Shut,
     /// A small motor pulls something in or pushes it out.
     Motor,
+    /// A machine comes to stand.
+    Settle,
+    /// A cartridge goes down its rails, all the way into its contacts.
+    Slot,
+    /// A small card is pressed in, and comes back a little with a click.
+    Snap,
+    /// A disc lies down on its spindle.
+    Seat,
+    /// A drive takes a floppy, and its head looks for the first track.
+    Floppy,
 }
 
+/// When the head of a floppy drive moves, in seconds after the start of [`Sound::Floppy`].
+pub const HEAD: [f32; 8] = [0.12, 0.16, 0.2, 0.32, 0.36, 0.4, 0.44, 0.56];
+
 impl Sound {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 29] = [
         Self::Move,
         Self::Select,
         Self::Back,
@@ -74,6 +87,11 @@ impl Sound {
         Self::Latch,
         Self::Shut,
         Self::Motor,
+        Self::Settle,
+        Self::Slot,
+        Self::Snap,
+        Self::Seat,
+        Self::Floppy,
     ];
 
     /// Its number among all sounds, played in this manner. [`numbered`] turns it back into samples.
@@ -97,6 +115,11 @@ impl Sound {
                 | Self::Latch
                 | Self::Shut
                 | Self::Motor
+                | Self::Settle
+                | Self::Slot
+                | Self::Snap
+                | Self::Seat
+                | Self::Floppy
         )
     }
 
@@ -105,17 +128,20 @@ impl Sound {
         match self {
             Self::Type => 0.03,
             Self::Move => 0.045,
+            Self::Settle => 0.04,
             Self::Motor => 0.06,
             Self::Slide => 0.055,
+            Self::Seat => 0.065,
             Self::Toggle | Self::Row => 0.07,
             Self::Edge => 0.075,
             Self::Key | Self::Back | Self::Open => 0.085,
             Self::Select | Self::Bubble | Self::Latch => 0.095,
             Self::CaseOpen | Self::CaseClose | Self::Favorite | Self::Game | Self::Shut => 0.11,
-            Self::PowerOn | Self::Charge | Self::DiscSpin => 0.12,
+            Self::PowerOn | Self::Charge | Self::DiscSpin | Self::Floppy => 0.12,
+            Self::Snap => 0.14,
             Self::Welcome => 0.13,
             Self::Eject => 0.15,
-            Self::Insert => 0.2,
+            Self::Insert | Self::Slot => 0.2,
         }
     }
 }
@@ -486,7 +512,12 @@ fn chime(s: &mut Synth, sound: Sound) {
         | Sound::Eject
         | Sound::Latch
         | Sound::Shut
-        | Sound::Motor => {}
+        | Sound::Motor
+        | Sound::Settle
+        | Sound::Slot
+        | Sound::Snap
+        | Sound::Seat
+        | Sound::Floppy => {}
     }
 }
 
@@ -557,6 +588,42 @@ fn click(s: &mut Synth, sound: Sound) {
             s.knock(0.0, CAP, 0.15);
             s.hum(0.01, 0.32);
             s.knock(0.32, SHELL, 0.3);
+        }
+        Sound::Settle => {
+            // Rubber feet on a table.
+            s.thump(0.0, 0.11, 190.0, 105.0, 0.5);
+            s.knock(0.0, SHELL, 0.12);
+            s.thump(0.06, 0.08, 165.0, 110.0, 0.22);
+        }
+        Sound::Slot => {
+            // It rubs along the rails, slower and rougher against the springs, and is home.
+            s.slide(0.0, 0.26, (0.1, 0.3), 1.1, 0.75);
+            s.knock(0.0, CAP, 0.07);
+            s.knock(0.19, LATCH, 0.14);
+            s.knock(0.24, SHELL, 0.8);
+            s.thump(0.24, 0.16, 210.0, 92.0, 0.75);
+            s.knock(0.275, LATCH, 0.35);
+        }
+        Sound::Snap => {
+            s.slide(0.0, 0.06, (0.16, 0.36), 0.8, 0.4);
+            s.knock(0.05, LATCH, 0.6);
+            s.thump(0.05, 0.05, 260.0, 170.0, 0.3);
+            s.knock(0.13, LIFT, 0.4);
+        }
+        Sound::Seat => {
+            // Onto the bed, and over the balls of the spindle.
+            s.thump(0.0, 0.07, 240.0, 170.0, 0.4);
+            s.knock(0.0, LIFT, 0.15);
+            s.knock(0.06, CAP, 0.4);
+        }
+        Sound::Floppy => {
+            s.knock(0.0, LATCH, 0.45);
+            s.knock(0.008, SHELL, 0.6);
+            s.hum(0.04, 0.62);
+            for at in HEAD {
+                s.knock(at, CAP, 0.32);
+                s.thump(at, 0.03, 210.0, 170.0, 0.3);
+            }
         }
         Sound::Edge => {
             s.knock(0.0, SHELL, 0.25);

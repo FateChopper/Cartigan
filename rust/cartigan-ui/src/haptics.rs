@@ -3,7 +3,7 @@
 //! The Thor has one motor that swings (an LRA). It can't change its pitch, but it starts and stops
 //! within a few thousandths of a second. So the feel comes from rhythm, force and length.
 
-use crate::audio::Sound;
+use crate::audio::{HEAD, Sound};
 use crate::prefs::Rumble;
 
 /// How one beat feels. Java has a primitive of Android for each.
@@ -141,6 +141,28 @@ impl Feel {
                 });
                 feel
             }
+            (Sound::Settle, _) => Self::of(&[(0, Low, 0.4), (60, Low, 0.2)]),
+            // Every ridge of the rails, closer and stronger, then the weight of it, then a spring.
+            (Sound::Slot, _) => Self::of(&[
+                (0, Tick, 0.2),
+                (48, Low, 0.25),
+                (92, Low, 0.32),
+                (132, Low, 0.4),
+                (168, Low, 0.48),
+                (202, Low, 0.56),
+                (240, Thud, 1.0),
+                (282, Tick, 0.4),
+            ]),
+            (Sound::Snap, _) => Self::of(&[(0, Low, 0.25), (50, Click, 0.9), (130, Tick, 0.6)]),
+            (Sound::Seat, _) => Self::of(&[(0, Low, 0.4), (60, Tick, 0.55)]),
+            (Sound::Floppy, _) => {
+                let mut feel = Self::of(&[(0, Thud, 0.75)]);
+                feel.0.extend(HEAD.map(|at| {
+                    let at = (at * 1000.0).round() as u32;
+                    Beat { at, kind: Tick, force: 0.45 }
+                }));
+                feel
+            }
             (Sound::Eject, _) => {
                 Self::of(&[(0, Click, 0.95), (45, Low, 0.5), (85, Low, 0.35), (130, Low, 0.2)])
             }
@@ -171,6 +193,24 @@ impl Feel {
     /// The same, as strong as the player wants it.
     pub fn scaled(mut self, rumble: Rumble) -> Self {
         self.0.iter_mut().for_each(|beat| beat.force *= rumble.share());
+        self
+    }
+
+    /// The same from something lighter than a console, from 0 to 1. What is faint already stays.
+    pub fn hefted(mut self, heft: f32) -> Self {
+        for beat in &mut self.0 {
+            beat.force = (beat.force * heft).max(beat.force.min(0.25));
+        }
+        self
+    }
+
+    /// The same, but gone after so many seconds. It fades in the last quarter of a second.
+    pub fn within(mut self, seconds: f32) -> Self {
+        let left = |beat: &Beat| seconds - beat.at as f32 / 1000.0;
+        self.0.retain(|beat| left(beat) > 0.03);
+        for beat in &mut self.0 {
+            beat.force *= (left(beat) / 0.25).min(1.0);
+        }
         self
     }
 
