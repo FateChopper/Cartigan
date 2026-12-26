@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 3812d61..901622d 100644
+index 4b973ae..ee0f6a0 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -496,6 +496,16 @@ impl App {
+@@ -502,6 +502,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,7 +20,7 @@ index 3812d61..901622d 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index 65c615a..a4b232e 100644
+index ff35fcf..13019d4 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -20,6 +20,8 @@
@@ -32,7 +32,7 @@ index 65c615a..a4b232e 100644
  <script type="module">
    import init, { Preview, sound_samples, sample_rate } from './pkg/cartigan_web.js';
    const params = new URLSearchParams(location.search);
-@@ -34,6 +36,33 @@
+@@ -43,6 +45,33 @@
    let saved = '';
    try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
    const app = new Preview(upper, lower, params.get('prefs') || saved);
@@ -67,10 +67,10 @@ index 65c615a..a4b232e 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index a8f1530..2e93867 100644
+index 77a5f22..d735bc6 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
-@@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
+@@ -16,6 +16,7 @@ use cartigan_ui::power::Device;
  use cartigan_ui::prefs::Prefs;
  use cartigan_ui::steam;
  use cartigan_ui::text::Fonts;
@@ -78,10 +78,10 @@ index a8f1530..2e93867 100644
  use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-@@ -34,11 +35,17 @@ struct Side {
- pub struct Preview {
-     app: App,
+@@ -37,11 +38,17 @@ pub struct Preview {
      sides: [Side; 2],
+     /// Both sides draw on the same canvas, like on a device with one screen.
+     alone: bool,
 +    skip: bool,
 +    bare: bool,
      log: Vec<String>,
@@ -95,14 +95,14 @@ index a8f1530..2e93867 100644
 +    behind: std::collections::BTreeMap<String, (usize, usize)>,
  }
  
- fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
-@@ -69,8 +76,68 @@ impl Preview {
+ /// Gets the one context of a canvas.
+@@ -78,8 +85,68 @@ impl Preview {
          let own = Prefs::parse(prefs).unwrap_or_default();
          let mut app = App::new(own, fonts);
          app.art_root = "art/".into();
 -        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
--        Ok(Self { app, sides, log, player: Player::default(), sounds, later })
-+        Ok(Self { app, sides, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default() })
+-        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later })
++        Ok(Self { app, sides, alone, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default() })
 +    }
 +
 +    /// Moves on without drawing, to get to a later part of a recording quickly.
@@ -167,7 +167,7 @@ index a8f1530..2e93867 100644
      }
  
      /// Fills the library with made-up games.
-@@ -78,6 +145,7 @@ impl Preview {
+@@ -87,6 +154,7 @@ impl Preview {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -175,7 +175,7 @@ index a8f1530..2e93867 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -88,7 +156,7 @@ impl Preview {
+@@ -97,7 +165,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -184,7 +184,7 @@ index a8f1530..2e93867 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -260,6 +328,56 @@ impl Preview {
+@@ -274,6 +342,56 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -240,8 +240,8 @@ index a8f1530..2e93867 100644
 +
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
-         self.app.tick(now);
-@@ -288,8 +406,17 @@ impl Preview {
+         if self.alone {
+@@ -307,8 +425,17 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -260,7 +260,7 @@ index a8f1530..2e93867 100644
                      self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
                  }
                  if matches!(effect, Effect::OpenManual(_)) {
-@@ -305,31 +432,9 @@ impl Preview {
+@@ -324,31 +451,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
@@ -293,9 +293,9 @@ index a8f1530..2e93867 100644
 +        if self.skip {
 +            return Ok(0);
          }
-         let mut drawn = 0;
-         for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
-@@ -341,6 +446,12 @@ impl Preview {
+         if self.alone {
+             return self.frame_alone(now);
+@@ -363,6 +468,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -308,8 +308,8 @@ index a8f1530..2e93867 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -348,21 +459,9 @@ impl Preview {
-         Ok(drawn)
+@@ -393,21 +504,9 @@ impl Preview {
+         Ok(2)
      }
  
 -    fn stand_in(&self, source: &Source, max: (u32, u32)) -> Option<Image> {
@@ -331,7 +331,7 @@ index a8f1530..2e93867 100644
          let titles = games.map(|(_, game)| &game.title);
          match reading {
              Reading::Pictures | Reading::Facts => titles
-@@ -424,6 +523,56 @@ pub fn sample_rate() -> u32 {
+@@ -469,6 +568,56 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
