@@ -14,7 +14,7 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "The lower screen during a game, build 0.14.0"
+      "last_task": "Performance, fan and lights, build 0.15.0"
     },
     {
       "agent_id": "ab20c0d5ea8316f0b",
@@ -25,10 +25,9 @@
     }
   ],
   "sentinel_session_id": "ab20c0d5ea8316f0b",
-  "phase": "Build 0.14.0, the lower screen during a game. Next: JamesDSP, then Discord",
+  "phase": "Build 0.15.0, performance, fan, stick lights and videos of games. Next: Discord and one screen",
   "open_blockers": [
-    "0.14.0 needs a try on the Thor: speed of a game with the new lower screen, the keyboard, a cover search",
-    "Fan, performance and stick lights need the device report from the Thor",
+    "0.15.0 needs a try on the Thor: performance mode, fan, stick lights, keyboard, videos",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",

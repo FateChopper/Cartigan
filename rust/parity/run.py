@@ -30,6 +30,21 @@ TAGS = ["(USA)", "(usa, Europe)", "[!]", "(En,Fr,De)", "(En)", "(It)", "(Hu)", "
         "[Hack]", "(U)", "(J,E)", "(Rev", "( Europe )", "(uſa)", "(En,Fr-XX)", "()", "(USA,)"]
 
 
+# What Cartigan keeps about a game and R370 didn't. R370 also cut descriptions after 820 characters.
+ADDED = {"logo", "backdrop", "shots", "video", "players", "rating"}
+
+
+def as_r370(result):
+    """Leaves out of a merge what R370 didn't have, so that only real differences are left."""
+    if len(result) < 2 or not isinstance(result[1], list):
+        return result
+    games = [{key: value for key, value in game.items() if key not in ADDED} for game in result[1]]
+    for game in games:
+        if "description" in game:
+            game["description"] = game["description"].encode("utf-16-le")[:1640].decode("utf-16-le", "ignore")
+    return [result[0], games, *result[2:]]
+
+
 def name(r):
     return " ".join([r.choice(WORDS)] + r.choices(TAGS, k=r.randrange(4)))
 
@@ -180,6 +195,8 @@ def main():
     for case, old, new in zip(cases, *results):
         if not isinstance(new, list):
             new = [new]
+        if case["op"] == "merge":
+            new = as_r370(new)
         totals[case["op"]] = totals.get(case["op"], 0) + 1
         if old != new:
             failures.append((case, old, new))

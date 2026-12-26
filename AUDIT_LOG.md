@@ -323,3 +323,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A review by an agent that didn't write it had ten findings. Eight are fixed: a lost answer from Wikidata counted as asked, the sweep of the art folder was slow for large libraries, the still page was drawn all the time, a full video space was tried again and again, one large file counted as a full space, the counts on the search page were made for every frame, an old printed back stayed, and a busy picture server got no rest. Pictures besides covers got a limit of 1 GB too, and Off only removes files when the player leaves the page. Open: IGDB's lists take tens of MB for the largest systems while a search runs.
 - Checked: 126 app tests, 74 browser scenes and the live page, clippy for all three targets, javac, cargo deny. Not run: parity/run.py, gitleaks and semgrep.
 - Not tried: a real Thor, videos on Android, and right keys for IGDB and SteamGridDB.
+
+## 2026-12-26, 0.15.0: the Thor's own settings, and videos on Android
+
+- The Power page and the quick menu change the Thor's performance mode, its fan and the lights of its sticks. The helper app writes the settings (version 2, so it asks to be updated once). It only takes values that are known, refuses a quiet or stopped fan at a higher speed, and leaves a value alone that it doesn't know.
+- The Sentinel review found no blocker and six things, all fixed: an answer that came after the page closed, a fan shown as off when it wasn't known, unknown values in the helper, a choice that jumped to another row, an old page after a change, and Up from the row of three.
+- Pull request 17 (descriptions, pictures, videos) is merged.
+- On the software Android: a video from the ES-DE folder plays beside its game with the right place and corners, stops for the next game, another app and sleep, plays again after waking, and a touch reaches the screen below it. The settings of the Thor change, and high performance moves a quiet fan to smart.
+- Checked: all tests, 75 browser scenes and the live page, clippy for all three targets, javac for both apps, parity with the Java of R370 (21,000 of 21,000, leaving out the new pictures, videos, players and ratings, and descriptions after 820 characters), cargo deny, gitleaks.
+- Not run: semgrep, its rules can't be downloaded here. Not tried: a real Thor, and a search for new pictures and videos on Android.
