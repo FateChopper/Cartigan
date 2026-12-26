@@ -379,7 +379,7 @@ impl App {
                 ("Sleep now", text.into())
             }
             Row::BatterySaver => ("Battery saver", "Open".into()),
-            Row::Power => ("Battery and screen", self.power_line()),
+            Row::Power => ("Battery and screen", self.power_line().replace(", about ", ", ")),
             Row::Access => (
                 "What Cartigan may do",
                 format!("{} of {}", self.given(), 5 + usize::from(device.below > 0)),

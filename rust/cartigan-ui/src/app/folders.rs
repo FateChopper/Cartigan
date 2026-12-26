@@ -295,7 +295,7 @@ impl App {
         Color::hex(self.closed.get(index).map_or(FOLDERS[0].1, |folder| folder.color))
     }
 
-    pub(super) fn apply_filter(&mut self, keep: Option<&str>, now: f64) {
+    pub(crate) fn apply_filter(&mut self, keep: Option<&str>, now: f64) {
         self.shown = self.matching(&self.filters[self.filter]);
         self.selected = keep
             .and_then(|id| self.shown.iter().position(|index| self.games[*index].id == id))

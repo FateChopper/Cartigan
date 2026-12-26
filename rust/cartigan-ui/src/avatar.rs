@@ -2,10 +2,14 @@
 //! the ones people made on the Wii. Every shape here is our own and is built from formulas, so any
 //! mix of choices gives a whole character. The renderer keeps the meshes and only moves them.
 
+pub(crate) mod builder;
+pub mod grain;
 mod wear;
 
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
+
+use grain::Kind;
 
 use crate::geometry::{Mat4, Rect};
 use crate::theme::Color;
@@ -188,21 +192,52 @@ const GLAD: usize = 12;
 /// Hair that hangs free.
 const TAIL: usize = 13;
 
+/// A point of a mesh while it is made.
+#[derive(Clone, Copy)]
+struct Point {
+    at: V3,
+    normal: V3,
+    color: V3,
+    bone: usize,
+    shine: f32,
+    kind: Kind,
+    /// Its place on the picture of its surface, across and along. For an eye it is the place in it.
+    grain: [f32; 2],
+}
+
+/// A point of a finished mesh, as small as the graphics chip takes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[repr(C)]
-pub struct Point {
+pub struct Corner {
     pub at: [f32; 3],
-    pub normal: [f32; 3],
-    pub color: [f32; 3],
-    /// Bone, and how much it shines.
-    pub info: [f32; 2],
+    pub grain: [f32; 2],
+    /// From -1 to 1. The last one only fills up the space.
+    pub normal: [i16; 4],
+    pub color: [u8; 4],
+    /// Bone, how much it shines, and its [`Kind`].
+    pub info: [u8; 4],
+}
+
+impl From<Point> for Corner {
+    fn from(point: Point) -> Self {
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let [x, y, z] = point.normal.map(|v| (v * f32::from(i16::MAX)).round() as i16);
+        let [r, g, b] = point.color.map(byte);
+        Self {
+            at: point.at,
+            grain: point.grain,
+            normal: [x, y, z, 0],
+            color: [r, g, b, 255],
+            info: [point.bone as u8, byte(point.shine), point.kind as u8, 0],
+        }
+    }
 }
 
 /// A finished character, ready to be moved around.
 #[derive(Debug)]
 pub struct Model {
-    pub points: Vec<Point>,
-    pub triangles: Vec<u16>,
+    pub points: Vec<Corner>,
+    pub triangles: Vec<u32>,
     /// Where the head sits on the body, and the height of the eyes in the head.
     neck: f32,
     eyes: f32,
@@ -224,6 +259,8 @@ pub struct Figure {
     pub area: Rect,
     pub bones: [Mat4; BONES],
     pub view: Mat4,
+    /// How the lamp sees it, for the shadows.
+    pub lamp: Mat4,
     /// In pixels, from the lower end of the area.
     pub fade: f32,
     /// Cut to a circle.
@@ -252,20 +289,21 @@ struct Stuff {
     color: Color,
     bone: usize,
     shine: f32,
+    kind: Kind,
 }
 
 #[derive(Default)]
 struct Mesh {
     points: Vec<Point>,
-    triangles: Vec<u16>,
+    triangles: Vec<u32>,
 }
 
 impl Mesh {
-    fn point(&mut self, at: V3, normal: V3, stuff: Stuff) -> u16 {
+    fn point(&mut self, at: V3, normal: V3, grain: [f32; 2], stuff: Stuff) -> u32 {
         let [r, g, b, _] = stuff.color.0;
-        let info = [stuff.bone as f32, stuff.shine];
-        self.points.push(Point { at, normal, color: [r, g, b], info });
-        (self.points.len() - 1) as u16
+        let Stuff { bone, shine, kind, .. } = stuff;
+        self.points.push(Point { at, normal, color: [r, g, b], bone, shine, kind, grain });
+        (self.points.len() - 1) as u32
     }
 
     /// Changes the color of every point since `from`.
@@ -282,14 +320,15 @@ impl Mesh {
         at: impl Fn(f32, f32) -> V3,
     ) {
         let start = self.points.len();
-        let wide = if round { columns } else { columns + 1 };
+        let wide = columns + 1;
         for row in 0..=rows {
             for column in 0..wide {
                 let place = at(column as f32 / columns as f32, row as f32 / rows as f32);
-                self.point(place, [0.0; 3], stuff);
+                self.point(place, [0.0; 3], [0.0; 2], stuff);
             }
         }
-        let index = |column: usize, row: usize| start + row * wide + column % wide;
+        let index = |column: usize, row: usize| start + row * wide + column;
+        self.lay(start, (columns, rows), round, stuff.kind);
         for row in 0..rows {
             for column in 0..columns {
                 let [a, b] = [index(column, row), index(column + 1, row)];
@@ -306,9 +345,19 @@ impl Mesh {
                         for (sum, part) in self.points[corner].normal.iter_mut().zip(normal) {
                             *sum += part;
                         }
-                        self.triangles.push(corner as u16);
+                        self.triangles.push(corner as u32);
                     }
                 }
+            }
+        }
+        if round {
+            // Both ends of a row are the same place.
+            for row in 0..=rows {
+                let [first, last] = [index(0, row), index(columns, row)];
+                let sum: V3 = std::array::from_fn(|i| {
+                    self.points[first].normal[i] + self.points[last].normal[i]
+                });
+                (self.points[first].normal, self.points[last].normal) = (sum, sum);
             }
         }
         // The points at a pole share one place, so they share one normal too.
@@ -336,6 +385,37 @@ impl Mesh {
             .sum();
         let way = if out < 0.0 { -1.0 } else { 1.0 };
         self.points[start..].iter_mut().for_each(|p| p.normal = unit(p.normal.map(|v| v * way)));
+    }
+
+    /// Lays the picture of a surface over a sheet, so that it is as large everywhere on average.
+    fn lay(&mut self, start: usize, (columns, rows): (usize, usize), round: bool, kind: Kind) {
+        let far = |a: usize, b: usize| {
+            let [x, y, z] = sub(self.points[a].at, self.points[b].at);
+            (x * x + y * y + z * z).sqrt()
+        };
+        let index = |column: usize, row: usize| start + row * (columns + 1) + column;
+        let (across, along) = kind.tile();
+        let around: f32 = (0..=rows)
+            .flat_map(|row| (0..columns).map(move |column| (column, row)))
+            .map(|(column, row)| far(index(column, row), index(column + 1, row)))
+            .sum();
+        let mut around = around / (rows + 1) as f32 / across;
+        if round {
+            // It has to meet itself.
+            around = around.round().max(1.0);
+        }
+        let mut places = vec![0.0; rows + 1];
+        for row in 0..rows {
+            let step: f32 =
+                (0..=columns).map(|column| far(index(column, row), index(column, row + 1))).sum();
+            places[row + 1] = places[row] + step / (columns + 1) as f32 / along;
+        }
+        for (row, place) in places.into_iter().enumerate() {
+            for column in 0..=columns {
+                let across = around * column as f32 / columns as f32;
+                self.points[index(column, row)].grain = [across, place];
+            }
+        }
     }
 
     fn ball(&mut self, detail: usize, middle: V3, size: V3, stuff: Stuff) {
@@ -476,12 +556,13 @@ struct Pen<'a> {
     side: f32,
     tilt: f32,
     detail: usize,
+    kind: Kind,
 }
 
 const LAYER: f32 = 0.0045;
 
 impl Pen<'_> {
-    fn dot(&mut self, (x, y): P, color: Color, shine: f32) -> u16 {
+    fn dot(&mut self, (x, y): P, grain: [f32; 2], color: Color, shine: f32) -> u32 {
         let (sin, cos) = self.tilt.sin_cos();
         let (x, y) = (x * cos - y * sin, x * sin + y * cos);
         let x = self.middle.0 + x * self.size * self.side;
@@ -489,7 +570,8 @@ impl Pen<'_> {
         let normal = self.skull.normal(x, y);
         let mut at = [x, y, self.skull.front(x, y)];
         (0..3).for_each(|i| at[i] += normal[i] * self.layer);
-        self.mesh.point(at, normal, Stuff { color, bone: self.bone, shine })
+        let stuff = Stuff { color, bone: self.bone, shine, kind: self.kind };
+        self.mesh.point(at, normal, grain, stuff)
     }
 
     fn next(&mut self) {
@@ -504,15 +586,16 @@ impl Pen<'_> {
 
     fn oval(&mut self, (x, y): P, (rx, ry): P, color: Color, shine: f32) {
         let around = 2 * self.detail;
-        let middle = self.dot((x, y), color, shine);
+        let middle = self.dot((x, y), [0.0; 2], color, shine);
         for ring in 1..=2 {
             for step in 0..around {
                 let (sin, cos) = (step as f32 / around as f32 * TAU).sin_cos();
                 let share = ring as f32 / 2.0;
-                self.dot((x + rx * cos * share, y + ry * sin * share), color, shine);
+                let place = (x + rx * cos * share, y + ry * sin * share);
+                self.dot(place, [cos * share, sin * share], color, shine);
             }
         }
-        let count = around as u16;
+        let count = around as u32;
         for step in 0..count {
             let (a, b) = (middle + 1 + step, middle + 1 + (step + 1) % count);
             self.mesh.triangles.extend([middle, a, b, a, a + count, b, b, a + count, b + count]);
@@ -520,17 +603,25 @@ impl Pen<'_> {
         self.next();
     }
 
+    /// An oval that is a part of an eye.
+    fn part(&mut self, kind: Kind, middle: P, size: P, color: Color) {
+        self.kind = kind;
+        self.oval(middle, size, color, 0.4);
+        self.kind = Kind::Paint;
+    }
+
     /// The area between two bends that share their ends.
     fn lens(&mut self, from: P, upper: P, to: P, lower: P, color: Color) {
-        let columns = 2 * self.detail as u16;
-        let rows = 3u16;
-        let start = self.mesh.points.len() as u16;
+        let columns = 2 * self.detail as u32;
+        let rows = 4u32;
+        let start = self.mesh.points.len() as u32;
         for column in 0..=columns {
-            let t = f32::from(column) / f32::from(columns);
+            let t = column as f32 / columns as f32;
             let (a, b) = (bend(from, upper, to, t), bend(from, lower, to, t));
             for row in 0..=rows {
-                let s = f32::from(row) / f32::from(rows);
-                self.dot((mix(a.0, b.0, s), mix(a.1, b.1, s)), color, 0.0);
+                let s = row as f32 / rows as f32;
+                let place = (mix(a.0, b.0, s), mix(a.1, b.1, s));
+                self.dot(place, [2.0 * t - 1.0, 1.0 - 2.0 * s], color, 0.0);
             }
         }
         for column in 0..columns {
@@ -545,13 +636,13 @@ impl Pen<'_> {
 
     /// A line with round ends. It can get thinner toward its end.
     fn line(&mut self, from: P, over: P, to: P, (thick, thin): P, color: Color) {
-        let steps = 2 * self.detail as u16;
-        let caps = 5u16;
+        let steps = 2 * self.detail as u32;
+        let caps = 5u32;
         let rows = steps + 2 * caps;
-        let start = self.mesh.points.len() as u16;
+        let start = self.mesh.points.len() as u32;
         for row in 0..=rows {
             // Rows before and after the line itself round off its ends.
-            let along = (f32::from(row) - f32::from(caps)) / f32::from(steps);
+            let along = (row as f32 - caps as f32) / steps as f32;
             let t = along.clamp(0.0, 1.0);
             let at = bend(from, over, to, t);
             let (before, after) = (
@@ -564,9 +655,9 @@ impl Pen<'_> {
             let half = mix(thick, thin, t) / 2.0;
             let (ahead, half) = if (1..rows).contains(&row) || half > 0.0 {
                 let beyond = if row < caps {
-                    f32::from(caps - row) / f32::from(caps)
+                    (caps - row) as f32 / caps as f32
                 } else if row > steps + caps {
-                    f32::from(row - steps - caps) / f32::from(caps)
+                    (row - steps - caps) as f32 / caps as f32
                 } else {
                     0.0
                 };
@@ -578,7 +669,9 @@ impl Pen<'_> {
             for side in [-1.0, 0.0, 1.0] {
                 let place =
                     (at.0 + dx * ahead - dy * half * side, at.1 + dy * ahead + dx * half * side);
-                self.dot(place, color, 0.0);
+                // Hair of a brow follows the line.
+                let grain = [side * half * 0.6, t * 0.4];
+                self.dot(place, grain, color, 0.0);
             }
         }
         for row in 0..rows {
@@ -603,24 +696,25 @@ const LIGHT: Color = Color::hex(0xffffff);
 
 /// One eye. Its outer side is on the right.
 fn eye(pen: &mut Pen, design: u8, iris: Color, skin: Color) {
-    let shine = |pen: &mut Pen, x: f32, y: f32, r: f32| pen.oval((x, y), (r, r), LIGHT, 0.0);
+    let shine =
+        |pen: &mut Pen, x: f32, y: f32, r: f32| pen.part(Kind::Spark, (x, y), (r, r), LIGHT);
     match design {
         0 => {
             pen.on(GAZE);
-            pen.oval((0.0, 0.0), (0.42, 0.66), INK, 0.4);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.42, 0.66), INK);
             shine(pen, -0.1, 0.24, 0.13);
         }
         1 => {
             pen.on(GAZE);
-            pen.oval((0.0, 0.0), (0.46, 0.94), INK, 0.4);
-            pen.oval((0.0, -0.28), (0.33, 0.52), iris, 0.0);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.46, 0.94), INK);
+            pen.part(Kind::Iris, (0.0, -0.28), (0.33, 0.52), iris);
             shine(pen, -0.12, 0.42, 0.17);
         }
         2 | 7 => {
-            pen.oval((0.0, 0.0), (0.86, 1.0), LIGHT, 0.0);
+            pen.part(Kind::White, (0.0, 0.0), (0.86, 1.0), LIGHT);
             pen.on(GAZE);
-            pen.oval((-0.05, -0.04), (0.56, 0.74), iris, 0.0);
-            pen.oval((-0.05, -0.04), (0.3, 0.42), INK, 0.0);
+            pen.part(Kind::Iris, (-0.05, -0.04), (0.56, 0.74), iris);
+            pen.part(Kind::Pupil, (-0.05, -0.04), (0.3, 0.42), INK);
             shine(pen, -0.22, 0.3, 0.17);
             pen.on(LIDS);
             pen.line((-0.92, 0.35), (0.0, 1.62), (0.95, 0.35), (0.2, 0.26), INK);
@@ -640,56 +734,64 @@ fn eye(pen: &mut Pen, design: u8, iris: Color, skin: Color) {
             }
         }
         3 => {
+            pen.kind = Kind::White;
             pen.lens((-1.0, -0.12), (-0.1, 1.15), (1.05, 0.22), (0.1, -1.1), LIGHT);
+            pen.kind = Kind::Paint;
             pen.on(GAZE);
-            pen.oval((0.02, 0.03), (0.42, 0.48), iris, 0.0);
-            pen.oval((0.02, 0.03), (0.22, 0.27), INK, 0.0);
+            pen.part(Kind::Iris, (0.02, 0.03), (0.42, 0.48), iris);
+            pen.part(Kind::Pupil, (0.02, 0.03), (0.22, 0.27), INK);
             shine(pen, -0.12, 0.18, 0.12);
             pen.on(LIDS);
             pen.line((-1.0, -0.12), (-0.1, 1.15), (1.1, 0.24), (0.14, 0.24), INK);
         }
         4 => pen.line((-0.8, -0.3), (0.0, 1.15), (0.8, -0.3), (0.26, 0.26), INK),
         5 => {
-            pen.oval((0.0, -0.08), (0.84, 0.72), LIGHT, 0.0);
+            pen.part(Kind::White, (0.0, -0.08), (0.84, 0.72), LIGHT);
             pen.on(GAZE);
-            pen.oval((0.0, -0.14), (0.46, 0.6), iris, 0.0);
-            pen.oval((0.0, -0.16), (0.24, 0.32), INK, 0.0);
+            pen.part(Kind::Iris, (0.0, -0.14), (0.46, 0.6), iris);
+            pen.part(Kind::Pupil, (0.0, -0.16), (0.24, 0.32), INK);
             pen.on(LIDS);
             // The lid is a piece of the face again.
+            pen.kind = Kind::Skin;
             pen.lens((-1.0, 0.06), (0.0, 1.9), (1.0, 0.06), (0.0, 0.06), skin);
+            pen.kind = Kind::Paint;
             pen.line((-0.94, 0.05), (0.0, 0.12), (0.98, 0.02), (0.22, 0.26), INK);
         }
         6 => pen.line((-0.72, 0.0), (0.0, 0.05), (0.72, 0.0), (0.26, 0.26), INK),
         8 => {
-            pen.oval((0.0, -0.05), (0.86, 0.82), LIGHT, 0.0);
+            pen.part(Kind::White, (0.0, -0.05), (0.86, 0.82), LIGHT);
             pen.on(GAZE);
-            pen.oval((-0.08, -0.12), (0.44, 0.54), iris, 0.0);
-            pen.oval((-0.08, -0.12), (0.23, 0.3), INK, 0.0);
+            pen.part(Kind::Iris, (-0.08, -0.12), (0.44, 0.54), iris);
+            pen.part(Kind::Pupil, (-0.08, -0.12), (0.23, 0.3), INK);
             pen.on(LIDS);
+            pen.kind = Kind::Skin;
             pen.lens((-1.1, 0.04), (-0.2, 1.7), (1.0, 0.72), (0.0, 0.36), skin);
+            pen.kind = Kind::Paint;
             pen.line((-1.0, 0.02), (0.0, 0.34), (0.98, 0.68), (0.28, 0.2), INK);
         }
         9 => {
-            pen.oval((0.0, -0.04), (0.8, 0.84), LIGHT, 0.0);
+            pen.part(Kind::White, (0.0, -0.04), (0.8, 0.84), LIGHT);
             pen.on(GAZE);
-            pen.oval((0.0, 0.0), (0.46, 0.6), iris, 0.0);
-            pen.oval((0.0, 0.0), (0.25, 0.34), INK, 0.0);
+            pen.part(Kind::Iris, (0.0, 0.0), (0.46, 0.6), iris);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.25, 0.34), INK);
             shine(pen, -0.14, 0.2, 0.15);
             pen.on(LIDS);
+            pen.kind = Kind::Skin;
             pen.lens((-0.95, 0.72), (0.2, 1.7), (1.1, 0.0), (0.0, 0.42), skin);
+            pen.kind = Kind::Paint;
             pen.line((-0.9, 0.7), (0.0, 0.42), (1.0, 0.02), (0.18, 0.26), INK);
         }
         10 => {
-            pen.oval((0.0, 0.0), (0.94, 0.94), INK, 0.0);
-            pen.oval((0.0, 0.0), (0.78, 0.78), LIGHT, 0.0);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.94, 0.94), INK);
+            pen.part(Kind::White, (0.0, 0.0), (0.78, 0.78), LIGHT);
             pen.on(GAZE);
-            pen.oval((0.0, 0.0), (0.27, 0.27), INK, 0.0);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.27, 0.27), INK);
         }
         _ => {
-            pen.oval((0.0, 0.0), (0.8, 1.1), INK, 0.0);
-            pen.oval((0.0, -0.2), (0.66, 0.82), iris, 0.0);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.8, 1.1), INK);
+            pen.part(Kind::Iris, (0.0, -0.2), (0.66, 0.82), iris);
             pen.on(GAZE);
-            pen.oval((0.0, -0.02), (0.32, 0.46), INK, 0.0);
+            pen.part(Kind::Pupil, (0.0, -0.02), (0.32, 0.46), INK);
             shine(pen, -0.26, 0.48, 0.27);
             shine(pen, 0.26, -0.44, 0.15);
             pen.on(LIDS);
@@ -787,7 +889,7 @@ fn nose(mesh: &mut Mesh, skull: Skull, design: u8, size: f32, y: f32, skin: Colo
             detail,
             middle,
             [wide * size, high * size, deep * size],
-            Stuff { color, bone: HEAD, shine: 0.25 },
+            Stuff { color, bone: HEAD, shine: 0.25, kind: Kind::Skin },
         );
     };
     match design {
@@ -815,6 +917,7 @@ fn nose(mesh: &mut Mesh, skull: Skull, design: u8, size: f32, y: f32, skin: Colo
         side: 1.0,
         tilt: 0.0,
         detail,
+        kind: Kind::Paint,
     };
     match design {
         4 => pen.line(
@@ -929,7 +1032,23 @@ fn cut_of(design: u8) -> Option<Cut> {
     CUTS.get(usize::from(place)).copied().filter(|_| design != BALD)
 }
 
+/// Steps around the head for its grooves.
+const GROOVES: usize = 4096;
+
+/// The locks that hair falls into, from -1 to 1, by where they grow.
+fn lock(root: f32) -> f32 {
+    (root * 21.0 + 1.2 * (root * 5.0).sin()).sin()
+}
+
 impl Cut {
+    /// Where a strand grows that passes a place. In front they are combed away from the part.
+    fn root(&self, around: f32, down: f32) -> f32 {
+        let combed = self.sweep / 17.0
+            * smooth(4.0, 60.0, down)
+            * smooth(2.4, 1.0, (around - self.part).abs());
+        self.part + (around - self.part) / (1.0 + combed)
+    }
+
     /// Where it ends in a direction, in degrees down from the top.
     fn end(&self, around: f32) -> f32 {
         let away = around.abs();
@@ -961,13 +1080,36 @@ fn hair(
     let cut = cut_of(design)?;
     let own = color;
     let color = if matches!(design, 16 | 18) { color.mix(skin, 0.35) } else { color };
-    let stuff = Stuff { color, bone: HEAD, shine: if cut.curls > 0.0 { 0.12 } else { 0.4 } };
+    let shine = if cut.curls > 0.0 { 0.2 } else { 0.4 };
+    let stuff = Stuff { color, bone: HEAD, shine, kind: Kind::Hair };
     let strands = cut.curls == 0.0 && detail > 8 && !matches!(design, 16 | 18);
     let from = mesh.points.len();
     let (press_from, press_to) = wear::press_end(hat);
-    mesh.sheet((8 * detail, 2 * detail), true, stuff, |u, v| {
+    // Fine enough for the strands.
+    let (columns, rows) = (if strands { 10 } else { 8 } * detail, 2 * detail);
+    // What is the same all the way down, because there are many points.
+    let ends: Vec<f32> = (0..=columns)
+        .map(|column| {
+            let around = column as f32 / columns as f32 * TAU - PI;
+            let last = cut.end(around);
+            if !strands {
+                return last;
+            }
+            // Its lower edge is made of locks that don't all end at one height.
+            let root = cut.root(around, last);
+            let uneven = if last > 130.0 { 0.4 } else { 1.0 };
+            last + uneven * (0.7 * lock(root) + 0.8 * (root * 47.0).sin())
+        })
+        .collect();
+    let grooves: Vec<f32> = (0..if strands { GROOVES } else { 0 })
+        .map(|index| {
+            let root = index as f32 / GROOVES as f32 * TAU - PI;
+            0.010 * lock(root) + 0.005 * (root * 47.0 + 2.0 * (root * 7.0).sin()).sin()
+        })
+        .collect();
+    mesh.sheet((columns, rows), true, stuff, |u, v| {
         let around = u * TAU - PI;
-        let last = cut.end(around);
+        let last = ends[((u * columns as f32).round() as usize).min(columns)];
         let down = last * v;
         // It gets thin at its edge, but only just before.
         let edge = 1.0 - (1.0 - (1.0 - v) / 0.16).max(0.0).powi(2);
@@ -980,7 +1122,10 @@ fn hair(
         };
         // Fine grooves that follow the hair, and none at the very top where they would meet.
         let groove = if strands {
-            0.011 * (around * 21.0 + 1.2 * (around * 5.0).sin()).sin() * smooth(8.0, 45.0, down)
+            let root = cut.root(around, down);
+            let place = ((root + PI) / TAU * GROOVES as f32).round() as usize % GROOVES;
+            let ends = 1.0 - 0.6 * smooth(last - 16.0, last, down);
+            grooves[place] * smooth(8.0, 45.0, down) * ends
         } else {
             0.0
         };
@@ -1001,6 +1146,17 @@ fn hair(
             (z + z / long * out) * narrow - 0.05 * hang,
         ]
     });
+    if strands {
+        // The strands run the way that the hair is combed.
+        let many = mesh.points[from..].iter().map(|point| point.grain[0]).fold(0.0, f32::max);
+        for (index, point) in mesh.points[from..].iter_mut().enumerate() {
+            let column = index % (columns + 1);
+            let around = column as f32 / columns as f32 * TAU - PI;
+            let row = index / (columns + 1);
+            let down = ends[column] * row as f32 / rows as f32;
+            point.grain[0] = (cut.root(around, down) + PI) / TAU * many;
+        }
+    }
     // A soft ring of light around the crown, and darker toward the ends.
     mesh.paint(from, |point| {
         let [x, y, z] = point.at;
@@ -1130,7 +1286,7 @@ fn beard(
         _ => None,
     };
     if let Some((under, thick, wide)) = shell {
-        let stuff = Stuff { color, bone: HEAD, shine: 0.1 };
+        let stuff = Stuff { color, bone: HEAD, shine: 0.1, kind: Kind::Hair };
         mesh.sheet((3 * detail, detail), false, stuff, |u, v| {
             let around = (2.0 * u - 1.0) * wide;
             let side = smooth(0.42, 1.25, around.abs());
@@ -1156,7 +1312,7 @@ fn beard(
                     place(from),
                     place(to),
                     wide,
-                    Stuff { color, bone: HEAD, shine: 0.1 },
+                    Stuff { color, bone: HEAD, shine: 0.1, kind: Kind::Hair },
                 );
             };
             match design {
@@ -1176,7 +1332,7 @@ fn glasses(mesh: &mut Mesh, skull: Skull, design: u8, (gap, y): P, color: Color,
     if design == 0 {
         return;
     }
-    let stuff = Stuff { color, bone: HEAD, shine: 0.9 };
+    let stuff = Stuff { color, bone: HEAD, shine: 0.9, kind: Kind::Smooth };
     let ahead = skull.front(gap * 0.6, y) + 0.12;
     // Half the size of a lens, how square it is, whether it is dark, and whether it has a frame below.
     let ((wide, high), square, dark, whole) = match design {
@@ -1211,7 +1367,7 @@ fn glasses(mesh: &mut Mesh, skull: Skull, design: u8, (gap, y): P, color: Color,
             [x, y + up * reach, depth(x)]
         };
         if dark {
-            let lens = Stuff { color: Color::hex(0x20242c), bone: HEAD, shine: 1.0 };
+            let lens = Stuff { color: Color::hex(0x20242c), ..stuff };
             mesh.sheet((around, 3), true, lens, |u, v| place(u * TAU, v));
         }
         let (from, span) = if whole { (0.0, TAU) } else { (-0.12, PI + 0.24) };
@@ -1246,13 +1402,15 @@ impl Model {
     /// Builds a character. A small one in a list needs less `detail` than a large one.
     pub fn new(look: &Look, large: bool) -> Self {
         let look = &sane(look);
-        let detail = if large { 16 } else { 8 };
+        let detail = if large { 22 } else { 8 };
         let color = |part: usize, colors: &[u32]| Color::hex(colors[usize::from(look[part])]);
-        let mut mesh = Mesh::default();
+        let (points, corners) = if large { (52_000, 290_000) } else { (13_000, 68_000) };
+        let mut mesh =
+            Mesh { points: Vec::with_capacity(points), triangles: Vec::with_capacity(corners) };
         let skull = SKULLS[usize::from(look[FACE])];
         let skin = color(SKIN, &SKINS);
         let hairy = color(HAIR_COLOR, &HAIRS);
-        let head = Stuff { color: skin, bone: HEAD, shine: 0.22 };
+        let head = Stuff { color: skin, bone: HEAD, shine: 0.22, kind: Kind::Skin };
         mesh.sheet((4 * detail, 3 * detail), true, head, |u, v| skull.at(u * TAU, v * PI));
         let cut = cut_of(look[HAIR]);
         mesh.paint(0, |point| {
@@ -1261,13 +1419,15 @@ impl Model {
             wear::complexion(point, skull, edge);
         });
         for side in [-1.0, 1.0] {
-            let x = side * (skull.wide + 0.0);
-            mesh.ball(detail / 2 + 2, [x, -0.06, -0.06], [0.12, 0.21, 0.14], head);
+            // Under long hair there is less room.
+            let out = if cut.is_some_and(|cut| cut.side > 130.0) { 0.07 } else { 0.12 };
+            let x = side * skull.wide;
+            mesh.ball(detail / 2 + 2, [x, -0.06, -0.06], [out, 0.21, 0.14], head);
             let inside = Stuff { color: skin.mix(Color::hex(0x8a2f24), 0.22), shine: 0.0, ..head };
             mesh.ball(
                 detail / 2 + 2,
-                [x + side * 0.035, -0.05, -0.01],
-                [0.085, 0.13, 0.11],
+                [x + side * 0.29 * out, -0.05, -0.01],
+                [0.71 * out, 0.13, 0.11],
                 inside,
             );
         }
@@ -1285,6 +1445,7 @@ impl Model {
             side: 1.0,
             tilt: 0.0,
             detail,
+            kind: Kind::Paint,
         };
         marks(&mut pen, look[MARKS]);
         let size = 1.0 + 0.4 * step(look, MOUTH_SIZE);
@@ -1305,7 +1466,9 @@ impl Model {
             let place = 0.33 + 0.13 * step(look, BROW_HEIGHT);
             pen.middle = (side * (0.36 + 0.11 * step(look, BROW_GAP)), place);
             pen.size = 0.21 * (1.0 + 0.4 * step(look, BROW_SIZE));
+            pen.kind = Kind::Hair;
             brow(&mut pen, look[BROWS], hairy.mix(Color::BLACK, 0.18));
+            pen.kind = Kind::Paint;
         }
         let place = -0.24 + 0.12 * step(look, NOSE_HEIGHT);
         nose(
@@ -1332,10 +1495,9 @@ impl Model {
         // The body, from the feet at 0 up to the neck.
         let frame = wear::body(&mut mesh, look, detail);
         let slope = |y: f32| (skull.front(0.0, y + 0.03) - skull.front(0.0, y - 0.03)) / 0.06;
-        debug_assert!(mesh.points.len() < usize::from(u16::MAX));
         Self {
-            points: mesh.points,
-            triangles: mesh.triangles,
+            points: mesh.points.into_iter().map(Corner::from).collect(),
+            triangles: mesh.triangles.into_boxed_slice().into(),
             neck: frame.top + 0.92 * skull.high,
             eyes,
             mouth: lips,
@@ -1717,6 +1879,26 @@ pub fn part_at(look: &Look, area: Rect, close: f32, (x, y): (f32, f32)) -> Optio
     }
 }
 
+/// How the lamp above on the left sees a character. It looks at what is in the middle.
+fn lamp(middle: f32, reach: f32) -> Mat4 {
+    let toward = unit(LAMP);
+    let side = unit([toward[2], 0.0, -toward[0]]);
+    let up = [
+        toward[1] * side[2] - toward[2] * side[1],
+        toward[2] * side[0] - toward[0] * side[2],
+        toward[0] * side[1] - toward[1] * side[0],
+    ];
+    let mut m = Mat4::IDENTITY;
+    for (row, (way, size)) in [(side, reach), (up, reach), (toward, -5.0)].into_iter().enumerate() {
+        (0..3).for_each(|i| m.0[4 * i + row] = way[i] / size);
+        m.0[12 + row] = -way[1] * middle / size;
+    }
+    m
+}
+
+/// Where the light comes from: to the right, up, and toward the player.
+pub const LAMP: V3 = [-0.40, 0.66, 0.636];
+
 /// Puts a character into a part of the screen.
 pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
     let Pose { yaw, blink, sway, breath, lean, hop, squash, swing, close, fade, stance, round } =
@@ -1797,7 +1979,10 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
     ] {
         bones[bone] = at;
     }
-    Figure { model: model.clone(), area, bones, view, fade: fade * area.h, round }
+    // Close to the face the shadows can be as fine as the face is large.
+    let near = close.min(1.0);
+    let lamp = lamp(mix(2.35, model.neck, near), mix(3.0, 2.0, near));
+    Figure { model: model.clone(), area, bones, view, lamp, fade: fade * area.h, round }
 }
 
 #[cfg(test)]
@@ -1813,19 +1998,42 @@ mod tests {
                 look[part] = choice;
                 for large in [false, true] {
                     let model = Model::new(&look, large);
-                    assert!(model.points.len() < usize::from(u16::MAX), "{}", model.points.len());
-                    assert!(model.triangles.iter().all(|t| usize::from(*t) < model.points.len()));
+                    assert!(model.points.len() < 90_000, "{}", model.points.len());
+                    assert!(model.triangles.iter().all(|t| (*t as usize) < model.points.len()));
                     for point in &model.points {
                         assert!(
                             point.at.iter().all(|v| v.abs() < 4.0),
                             "part {part}, choice {choice}"
                         );
-                        let long: f32 = point.normal.iter().map(|v| v * v).sum();
+                        let long: f32 =
+                            point.normal.iter().map(|v| (f32::from(*v) / 32767.0).powi(2)).sum();
                         assert!((long - 1.0).abs() < 0.01, "part {part}, choice {choice}: {long}");
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    #[ignore = "prints how large and how slow a character is"]
+    fn cost() {
+        for large in [true, false] {
+            let start = std::time::Instant::now();
+            let made: Vec<_> = (0..COUNTS[HAIR])
+                .map(|hair| {
+                    let mut look = START;
+                    (look[HAIR], look[OUTFIT], look[HAT]) = (hair, hair % 8, hair % 12);
+                    Model::new(&look, large)
+                })
+                .collect();
+            let time = start.elapsed().as_secs_f64() * 1000.0 / made.len() as f64;
+            let most = |size: fn(&Model) -> usize| made.iter().map(size).max().unwrap_or_default();
+            let (points, corners) = (most(|m| m.points.len()), most(|m| m.triangles.len()));
+            println!("large {large}: {time:.2} ms, {points} points, {} triangles", corners / 3);
+        }
+        let start = std::time::Instant::now();
+        grain::pictures();
+        println!("pictures: {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
     }
 
     #[test]

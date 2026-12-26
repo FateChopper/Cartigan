@@ -261,6 +261,12 @@ impl ArtStore {
         }
     }
 
+    /// How many pictures there are, and how many bytes they take.
+    pub(crate) fn weight(&self) -> (usize, usize) {
+        let all = self.images.values().filter_map(|(_, image)| image.as_ref());
+        all.fold((0, 0), |(count, bytes), image| (count + 1, bytes + image.pixels.len()))
+    }
+
     /// Whether the picture was asked for and can't be read.
     pub fn failed(&self, key: &str) -> bool {
         matches!(self.images.get(key), Some((_, None)))

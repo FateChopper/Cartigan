@@ -405,6 +405,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, no
         let slot = place(sheet, u, index);
         let near = if keys { (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0) } else { 0.0 };
         let spot = disc(slot.center().0);
+        p.fill(spot, half, t.edge.mix(t.panel, 0.66).alpha(1.0 - near));
         let side = 24.0 * u;
         let icon =
             Rect::new(spot.center().0 - side / 2.0, spot.center().1 - side / 2.0, side, side);

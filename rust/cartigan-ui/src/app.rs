@@ -1,7 +1,7 @@
 //! State shared by both screens, and everything the player can do to it.
 
 mod buttons;
-mod change;
+pub(crate) mod change;
 mod folders;
 mod frame;
 mod game;
@@ -321,6 +321,11 @@ pub struct App {
     /// Those of the last insert, and what the counts were when it began.
     pub(crate) insert_rate: Option<[(u32, u32); 2]>,
     pub(crate) insert_from: Option<[(u32, u32); 2]>,
+    pub(crate) rehearsal: Option<crate::developer::Rehearsal>,
+    /// The switch that was used last, and when.
+    pub(crate) flip: Option<(Row, f64)>,
+    /// What the graphics chip calls itself.
+    pub chip: String,
     /// How often each screen can show a new picture in a second.
     pub hertz: [f64; 2],
     pub(crate) tray: Tray,
@@ -332,7 +337,7 @@ pub struct App {
     pub(crate) hold: Option<f64>,
     /// When a paused game started to come out.
     pub(crate) eject: Option<f64>,
-    ritual_sound: usize,
+    pub(crate) ritual_sound: usize,
     pub(crate) ritual_quick: bool,
     pending: Option<Pending>,
     /// Number of the latest attempt to start or resume a game. Answers about older ones are late.
@@ -506,6 +511,9 @@ impl App {
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,
+            rehearsal: None,
+            flip: None,
+            chip: String::new(),
             hertz: [60.0; 2],
             tray: Tray::default(),
             discs: Discs::new(),

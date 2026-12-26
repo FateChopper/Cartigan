@@ -324,6 +324,8 @@ pub struct Prefs {
     pub waves: bool,
     /// The frame rate shows on both screens.
     pub show_rate: bool,
+    /// Seconds at full speed without input, or 0 for always.
+    pub full_speed: u16,
     /// Light from the plug when the charger goes in.
     pub charge_show: bool,
     /// Friends on Discord see the game that runs.
@@ -530,6 +532,7 @@ impl Default for Prefs {
             look_version: LOOK,
             waves: true,
             show_rate: false,
+            full_speed: 60,
             charge_show: true,
             discord: false,
             columns: 4,

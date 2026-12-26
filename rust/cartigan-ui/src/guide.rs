@@ -7,6 +7,9 @@ use crate::app::{
 };
 use crate::audio::Sound;
 use crate::cabinet;
+use crate::developer::{
+    CHIP, FULL_SPEEDS, IN_MEMORY, LAST_INSERT, LOWER, SCREEN, UPPER, full_speed,
+};
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::hub::Own;
@@ -194,6 +197,26 @@ fn words(options: &[&str]) -> Vec<String> {
 }
 
 impl App {
+    /// Whether a row can only be on or off.
+    pub(crate) fn is_switch(row: &Row) -> bool {
+        matches!(
+            row,
+            Row::Waves
+                | Row::Prints
+                | Row::Wear
+                | Row::ShowRate
+                | Row::Discord
+                | Row::MusicOn
+                | Row::ReducedMotion
+                | Row::Mark
+                | Row::ChargeShow
+                | Row::SameLight
+                | Row::DspUse
+                | Row::Knob(Knob::Sticks)
+                | Row::Swap
+        )
+    }
+
     /// What there is to choose from in a row.
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
@@ -224,22 +247,15 @@ impl App {
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
+            Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
-            Row::Waves
-            | Row::Prints
-            | Row::Wear
-            | Row::ShowRate
-            | Row::Discord
-            | Row::MusicOn
-            | Row::ReducedMotion
-            | Row::Mark
-            | Row::Swap => words(&["Off", "On"]),
+            row if Self::is_switch(row) => words(&["Off", "On"]),
             _ => Vec::new(),
         }
     }
 
-    fn about(&self, row: &Row) -> Card {
+    pub(crate) fn tells(&self, row: &Row) -> (&'static Skin, u32, &str) {
         let (icon, color, text): (&'static Skin, u32, &str) = match row {
             Row::Wear => (
                 &data::LINE_FOLDER,
@@ -282,6 +298,45 @@ impl App {
                 "Shows how many pictures each screen gets per second, 120 on a smooth one. After a game \
                  went in, it also says how many of all frames of that animation were on time.",
             ),
+            Row::Rehearse => (
+                &data::LINE_PLAY,
+                GREEN,
+                "One game of every system goes into its machine, without starting. Afterwards you \
+                 see how many frames were on time. B ends it, any other button goes on.",
+            ),
+            Row::FullSpeed => (
+                &data::LINE_BOLT,
+                ORANGE,
+                "Everything moves with every picture the screens can show. After this time without \
+                 a button or a touch, the wallpaper takes half of them to save battery.",
+            ),
+            Row::Reload => (
+                &data::LINE_IMAGE,
+                BLUE,
+                "Forgets the pictures in memory and reads them from the card again. Nothing is deleted.",
+            ),
+            Row::AndroidDeveloper => (
+                &data::LINE_ANDROID,
+                GREEN,
+                "Android only has this page after you tapped its build number seven times, in \
+                 Android's settings under About.",
+            ),
+            Row::Fact(UPPER | LOWER | SCREEN, _) => (
+                &data::LINE_WINDOWS,
+                BLUE,
+                "How many points Cartigan draws there, and how often the screen can show a new picture.",
+            ),
+            Row::Fact(LAST_INSERT, _) => (
+                &data::LINE_CHART,
+                GREEN,
+                "Frames that were on time, of all the frames in it. Both screens count.",
+            ),
+            Row::Fact(IN_MEMORY, _) => (
+                &data::LINE_IMAGE,
+                PINK,
+                "Covers, icons and other pictures that are ready to be drawn.",
+            ),
+            Row::Fact(CHIP, _) => (&data::LINE_WRENCH, SLATE, "What draws both screens."),
             Row::Discord => (
                 &data::LINE_USER,
                 PURPLE,
@@ -772,7 +827,11 @@ impl App {
                  them.",
             ),
         };
-        let text = self.alone_text(row).unwrap_or(text);
+        (icon, color, self.alone_text(row).unwrap_or(text))
+    }
+
+    fn about(&self, row: &Row) -> Card {
+        let (icon, color, text) = self.tells(row);
         let (label, value) = self.row_text(row);
         let mut card = Card::new(icon, color, &label, text);
         card.options = self.options(row);
@@ -1065,6 +1124,15 @@ fn tile(p: &mut Painter, rect: Rect, color: Color, alpha: f32) {
     let gloss = Rect::new(rect.x + 7.0 * u, rect.y + 5.0 * u, rect.w - 14.0 * u, 34.0 * u);
     let shine = Color::WHITE;
     p.gradient(gloss, 24.0 * u, shine.alpha(0.42 * alpha), shine.alpha(0.03 * alpha));
+}
+
+/// The same tile, small enough for a row.
+pub(crate) fn chip(p: &mut Painter, rect: Rect, color: u32, icon: &Skin) {
+    let (color, round) = (Color::hex(color), rect.h * 0.32);
+    p.gradient(rect, round, color.mix(Color::WHITE, 0.2), color.mix(Color::BLACK, 0.12));
+    let gloss = Rect { h: rect.h * 0.46, ..rect }.inset(rect.h * 0.05);
+    p.gradient(gloss, round * 0.85, Color::WHITE.alpha(0.3), Color::WHITE.alpha(0.03));
+    p.icon(icon, rect.inset(rect.h * 0.2), Color::WHITE);
 }
 
 /// The upper screen next to a list: what the chosen row is, and what it can be.

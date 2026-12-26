@@ -86,6 +86,7 @@ impl Preview {
         let own = Prefs::parse(prefs).unwrap_or_default();
         let mut app = App::new(own, fonts);
         app.art_root = "art/".into();
+        app.chip = sides[0].renderer.chip();
         app.set_songs(None, Vec::new(), 0.0);
         let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
         Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })

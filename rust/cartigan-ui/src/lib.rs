@@ -17,6 +17,7 @@ mod cards;
 pub mod charge;
 mod companion;
 pub mod details;
+mod developer;
 mod diary;
 pub mod discord;
 mod draw;

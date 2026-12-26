@@ -105,7 +105,7 @@ impl App {
     }
 
     /// Seconds from the press until the game is in.
-    pub(super) fn ritual_long(&self) -> f32 {
+    pub(crate) fn ritual_long(&self) -> f32 {
         if self.ritual_quick { RITUAL_FULL } else { machines::LONG }
     }
 
@@ -123,6 +123,9 @@ impl App {
     pub(super) fn finish_ritual(&mut self, now: f64) {
         let long = self.ritual_long();
         self.leave_ritual(now);
+        if self.is_rehearsing() {
+            return self.next_rehearsal(now);
+        }
         let Some(pending) = &mut self.pending else { return };
         pending.due = true;
         self.ritual_sound = usize::MAX;
@@ -148,6 +151,9 @@ impl App {
 
     pub(super) fn cancel_ritual(&mut self, now: f64) {
         self.leave_ritual(now);
+        if self.is_rehearsing() {
+            return self.end_rehearsal(now);
+        }
         self.pending = None;
         self.put_back(now);
         self.changed = f64::MIN;
@@ -384,6 +390,7 @@ impl App {
     /// Takes back an attempt that never reached the emulator.
     pub(super) fn withdraw(&mut self, now: f64) {
         self.leave_ritual(now);
+        self.end_rehearsal(now);
         self.pending = None;
         if matches!(self.view, View::Ritual { .. }) {
             self.view = self.page();
