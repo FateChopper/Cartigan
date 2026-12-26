@@ -544,9 +544,7 @@ impl App {
             // The finger set it on its way.
             Action::Band(..) => self.save(),
             Action::Spot(spot) => self.use_spot(spot, now),
-            Action::Seek(share) => {
-                self.seek(f64::from(share) * crate::music::duration(self.track()), now);
-            }
+            Action::Seek(share) => self.seek_share(share, now),
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),

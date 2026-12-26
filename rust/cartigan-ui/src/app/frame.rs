@@ -7,6 +7,7 @@ use crate::audio::{Manner, Sound, TAKES};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
 use crate::media::die;
+use crate::music::TRACKS;
 use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
 
@@ -213,8 +214,9 @@ impl App {
     }
 
     fn plain_manner(&self) -> Manner {
-        // Without music the chimes stay where they were written.
-        let tuning = if self.hears_music() { crate::music::tuning(self.track()) } else { 0 };
+        // Without music, or with a song of the player, the chimes stay where they were written.
+        let own = self.hears_music() && self.track() < TRACKS.len();
+        let tuning = if own { crate::music::tuning(self.track()) } else { 0 };
         Manner { clicks: self.prefs.clicks, tuning, take: 0 }
     }
 

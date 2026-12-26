@@ -26,6 +26,8 @@ final class Folders {
     private static final String[] ALL_ROMS = {ROMS, "roms2", "roms3", "roms4"};
     private final ContentResolver resolver;
     private final SharedPreferences saved;
+    /** Songs.java keeps its folder there. */
+    private final SharedPreferences music;
     /** What was chosen before a change that no scan has confirmed yet. */
     private Map<String, ?> working;
     /** Goes up with every choice, so a scan of older folders settles nothing. */
@@ -34,6 +36,7 @@ final class Folders {
     Folders(Context context) {
         resolver = context.getContentResolver();
         saved = context.getSharedPreferences("folders", Context.MODE_PRIVATE);
+        music = context.getSharedPreferences(Songs.PLACE, Context.MODE_PRIVATE);
     }
 
     /**
@@ -73,6 +76,7 @@ final class Folders {
         }
         working = null;
         List<String> used = links();
+        used.add(music.getString(Songs.FOLDER, ""));
         for (UriPermission grant : resolver.getPersistedUriPermissions()) {
             if (used.contains(grant.getUri().toString())) continue;
             try {
@@ -102,12 +106,21 @@ final class Folders {
     String[] names(String kind) {
         List<String> names = new ArrayList<>();
         for (String link : kind.equals(ROMS) ? links(ALL_ROMS) : links(ES_DE)) {
-            String id = DocumentsContract.getTreeDocumentId(Uri.parse(link));
-            String name = id.substring(Math.max(id.lastIndexOf('/'), id.lastIndexOf(':')) + 1);
-            boolean card = !id.startsWith("primary:") && id.contains(":");
-            names.add(name.isEmpty() ? (card ? "Whole card" : "Whole storage") : card ? name + " on card" : name);
+            names.add(called(DocumentsContract.getTreeDocumentId(Uri.parse(link))));
         }
         return names.toArray(new String[0]);
+    }
+
+    /** The name of a folder, from its document id. */
+    static String called(String id) {
+        String name = id.substring(Math.max(id.lastIndexOf('/'), id.lastIndexOf(':')) + 1);
+        boolean card = !id.startsWith("primary:") && id.contains(":");
+        return name.isEmpty() ? (card ? "Whole card" : "Whole storage") : card ? name + " on card" : name;
+    }
+
+    /** Whether games or ES-DE are in this folder. Folders from before an unfinished scan count too. */
+    synchronized boolean uses(String link) {
+        return links().contains(link) || working != null && working.containsValue(link);
     }
 
     /** Every card and drive with a chosen folder, by the name that starts its document ids, and "out" or "in", in turn. */

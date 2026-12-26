@@ -90,6 +90,18 @@ final class Native {
     static native float[] sound(int number);
     /** Fills both channels in turn. Returns whether anything still sounds. */
     static native boolean music(float[] out);
+    /** The songs in the chosen folder as a list in JSON, each with the names that songs.rs has. Without a folder, its name is null. */
+    static native void songs(String folder, String rows, double now);
+    /** How many songs were found so far, or -1 when the search is over without news. */
+    static native void songsLooked(int count, double now);
+    /** The file plays, and is `at` seconds into it. */
+    static native void songAt(String uri, double at, double seconds, double now);
+    static native void songEnded(String uri, double now);
+    static native void songFailed(String uri, double now);
+    /** The address that looks for an album at MusicBrainz, or null if its name or artist is missing. */
+    static native String albumQuestion(String artist, String album);
+    /** Where the cover can be, one address in each line. Empty if no answer is surely this album. */
+    static native String albumCovers(String answer, String artist, String album);
     /** Another app has the speakers for good. */
     static native void musicLost(double now);
     static native boolean saveAccount();

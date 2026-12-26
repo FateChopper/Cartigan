@@ -269,7 +269,7 @@ impl App {
                 self.closeup = Tween::still(0.0);
                 self.open_room(Panel::Passport, Spot::Nickname, now);
             }
-            Dock::Music => self.open_room(Panel::Music, Spot::Power, now),
+            Dock::Music => self.open_music(now),
             Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),
             Dock::Trophies => self.open_cabinet(now),
