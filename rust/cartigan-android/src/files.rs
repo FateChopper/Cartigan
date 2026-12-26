@@ -16,6 +16,8 @@ use cartigan_ui::trophies::{Account, Secret};
 const KEPT: &str = "before-updates";
 const COPIES: usize = 5;
 const UNDO: &str = "prefs.before-going-back.json";
+/// There while the choices to go back to are from Rescue.java. The next update doesn't end those.
+const RESCUED: &str = "rescued";
 
 pub struct Files {
     root: PathBuf,
@@ -66,6 +68,7 @@ impl Files {
     }
     pub fn drop_undo(&self) {
         let _ = fs::remove_file(self.root.join(UNDO));
+        let _ = fs::remove_file(self.root.join(RESCUED));
     }
 
     /// Copies the choices on the first start of a new version, before it can change them. Returns
@@ -82,7 +85,9 @@ impl Files {
             });
             // Without a copy, the next start tries again.
             if saved {
-                self.drop_undo();
+                if fs::remove_file(self.root.join(RESCUED)).is_err() {
+                    self.drop_undo();
+                }
                 let _ = self.write("version.txt", version.as_bytes());
             }
             for (_, old) in self.copies().iter().skip(COPIES) {
@@ -251,13 +256,18 @@ mod tests {
         assert_eq!(files.kept().unwrap().columns, 3);
         assert_eq!(files.keep_before("10", 104), Some(104));
         assert_eq!(files.kept().unwrap().columns, 5);
+        // An update ends going back, but not after Rescue.java did it.
+        files.keep_undo(&Prefs { columns: 6, ..Prefs::default() }.to_json()).unwrap();
+        fs::write(root.join(RESCUED), "").unwrap();
         // Damaged choices are no copy, and the good ones stay.
         fs::write(root.join("prefs.json"), "{").unwrap();
         assert_eq!(files.keep_before("11", 105), Some(104));
+        assert_eq!(files.undo().unwrap().columns, 6);
         save(4);
         for version in 12..20 {
             files.keep_before(&version.to_string(), 106);
         }
+        assert_eq!(files.undo(), None, "the update after that does");
         assert_eq!(files.copies().len(), COPIES);
         assert_eq!(files.kept().unwrap().columns, 4);
         files.keep_undo(&Prefs { columns: 6, ..Prefs::default() }.to_json()).unwrap();

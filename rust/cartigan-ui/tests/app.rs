@@ -3576,7 +3576,7 @@ fn case(gone: &[usize]) -> Vec<Game> {
 
 #[test]
 fn another_disc_only_replaces_a_running_one_on_a_second_press() {
-    let mut app = App::new(Prefs::default(), Fonts::new(None));
+    let mut app = App::new(Prefs { mark: false, ..Prefs::default() }, Fonts::new(None));
     app.booted(1);
     app.set_apps(vec![app_entry(&"com.retroarch")], 0.0);
     app.set_games(case(&[]), 0.0);

@@ -31,6 +31,10 @@ impl App {
             self.drag = None;
             return;
         }
+        if self.entry.is_some() && (touch != Touch::Down || self.skip_entry(now)) {
+            self.drag = None;
+            return;
+        }
         let unit = layout::unit(self.size(screen), screen);
         if screen == Screen::Lower {
             let side = 52.0 * layout::lower(self);

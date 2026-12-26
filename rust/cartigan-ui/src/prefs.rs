@@ -224,6 +224,8 @@ pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub motion: Motion,
     pub reduced_motion: bool,
+    /// A short animation while Cartigan starts.
+    pub mark: bool,
     /// Minutes without input before the screen saver starts. 0 turns it off.
     pub saver_minutes: u8,
     pub dim_while_playing: bool,
@@ -371,6 +373,7 @@ impl Default for Prefs {
             haptics: true,
             motion: Motion::default(),
             reduced_motion: false,
+            mark: true,
             saver_minutes: 1,
             dim_while_playing: true,
             black_when_dim: false,

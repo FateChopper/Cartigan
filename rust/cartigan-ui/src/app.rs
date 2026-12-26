@@ -25,6 +25,7 @@ use crate::avatar::Stance;
 use crate::ayn::Strip;
 use crate::cabinet::Cabinet;
 use crate::companion::Companion;
+use crate::entry::Entry;
 use crate::finds::{Finds, Scraper};
 use crate::geometry::Rect;
 use crate::kinds::Kind;
@@ -190,6 +191,8 @@ pub struct App {
     errand: bool,
     /// When the screen saver started.
     pub(crate) saver: Option<f64>,
+    /// The animation while Cartigan starts.
+    pub(crate) entry: Option<Entry>,
     /// The bar at the bottom has focus instead of the page above it.
     pub(crate) dock: Option<usize>,
     /// Where the frame around the choice comes from, and how far it has got.
@@ -378,6 +381,7 @@ impl App {
             away: false,
             errand: false,
             saver: None,
+            entry: None,
             dock: None,
             glide_from: 0,
             glide: Tween::still(1.0),

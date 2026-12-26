@@ -10,7 +10,7 @@ mod store;
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use cartigan_core::book::Book;
@@ -56,6 +56,9 @@ const VERSION: &str = match option_env!("VERSION_CODE") {
     None => "0",
 };
 static CORE: OnceLock<Core> = OnceLock::new();
+/// Whether any screen ever got a picture.
+static DRAWN: AtomicBool = AtomicBool::new(false);
+
 /// Opens a lock even if a thread panicked while it held it.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -107,9 +110,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
         let secrets = text(&mut env, &secrets);
         CORE.get_or_init(|| {
             // Only the place in the code, because a message could hold something private.
-            std::panic::set_hook(Box::new(|problem| {
+            let report = std::path::Path::new(&secrets).join("problem.txt");
+            std::panic::set_hook(Box::new(move |problem| {
                 if let Some(place) = problem.location() {
-                    draw::log(&format!("Problem at {}:{}", place.file(), place.line()));
+                    let place = format!("{}:{}", place.file(), place.line());
+                    draw::log(&format!("Problem at {place}"));
+                    let _ = std::fs::write(&report, place);
                 }
             }));
             let fonts = Fonts::new(Some(Box::new(system_font)));
@@ -118,7 +124,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             let kept = files.keep_before(VERSION, day);
             let mut app = App::new(files.prefs(), fonts.clone());
             app.kept = kept;
-            app.returned = kept.is_some() && files.undo().is_some();
+            app.returned = files.undo().is_some();
             // Before the games, because the time of an interrupted one is written down with them.
             app.status.day = day;
             app.status.minute = u32::try_from(minute).unwrap_or(0);

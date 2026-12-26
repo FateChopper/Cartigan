@@ -51,7 +51,7 @@ final class Look {
         }
         String theme = word(text, "theme", "Light");
         letters = word(text, "letters", "Qwerty");
-        still = text.contains("\"reduced_motion\":true");
+        still = text.contains("\"reducedMotion\":true");
         bright = theme.equals("Light");
         boolean black = theme.equals("Amoled");
         panel = bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47;

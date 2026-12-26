@@ -379,3 +379,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Tried on simulated Android: the mode with start, pause, resume and Cartigan killed during a game, each time read from Android's settings. A real search with 23 games found 17 of 22 covers. On a mobile connection it leaves LaunchBox out and says so. On Wi-Fi the simulated line was too slow for LaunchBox's 110 MB: after 15 minutes the search gave up on it and went on with the others. So the end of that list was only read on a computer, never on Android.
 - libretro's own picture for Okami (USA) on the PlayStation 2 shows another game. That is an error in their collection. "Change cover" helps.
 - Checked: all tests, 83 browser scenes and the live page, clippy for all three targets, javac, parity, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, build 0.18.0: a way out, a startup animation and the new logo
+
+- After three starts in a row that ended early, or 40 seconds without a picture, a page of its own takes over on both screens (`Rescue.java`, `Starts.java`). It runs in its own process and never loads the Rust library. It offers another try, the choices from before the last update, fresh choices, a new list of games, a report, Android's page for Home apps and the one for Cartigan. Settings can undo both changes of the choices, also after the next update.
+- The report holds how Cartigan ended lately, class names and places in its code. It has no messages, names of games or accounts.
+- While Cartigan starts, the upper half of the logo falls from the upper screen onto its lower half (`entry.rs`). Any press skips it. It never shows with reduced motion or while a game waits. Settings, Device has a switch.
+- Costis picked the logo with two uniform screens and liked the refined one. It is the icon now, also for themed icons.
+- Two older faults are fixed: "Reduce motion" didn't reach the keyboard and the quick menu, and opening Cartigan from its icon and then pressing Home left two copies running.
+- A Sentinel review had twelve findings, four of them serious: a crashing scan that would have repeated forever, a count that was cleared too early, the page's second window staying over other apps, and play time and a waiting game that weren't carried over. All are fixed.
+- Tried on simulated Android: three real crashes, of Java and of the library, bring up the page. The report, the older choices, the fresh choices, the new list and both pages of Android work. The startup animation was only watched in the browser preview.
+- Checked: all tests, 85 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not run: parity, because the reader of the games did not change. Not tried: a real Thor.

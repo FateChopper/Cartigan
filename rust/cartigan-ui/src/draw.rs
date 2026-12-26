@@ -28,7 +28,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
-use crate::{about, ayn, finds, mixer, notices, tones, typing};
+use crate::{about, ayn, entry, finds, mixer, notices, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -41,6 +41,10 @@ impl App {
             (painter.stage, painter.caption) = (stage, self.caption());
         }
         painter.over_all = self.is_alone() && screen == Screen::Lower;
+        if painter.over_all && self.entry.is_some() {
+            // One window has the whole animation, and it is on the other half.
+            return painter.foreground();
+        }
         match screen {
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
@@ -63,11 +67,14 @@ impl App {
         if self.saver.is_none() {
             ayn::draw(self, painter, screen, &t, now);
         }
+        let covered = entry::draw(self, painter, screen, now);
         let own_light = !self.prefs.same_light && !self.is_alone();
         if screen == Screen::Lower && own_light && self.prefs.lower_light < 100 {
             // The Thor's lower screen is an OLED too, so darker pixels really take less.
             let dark = 1.0 - f32::from(self.prefs.lower_light) / 100.0;
-            painter.above_figures();
+            if !covered {
+                painter.above_figures();
+            }
             painter.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK.alpha(dark));
         }
         if self.prefs.show_rate {

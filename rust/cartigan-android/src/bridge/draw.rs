@@ -1,6 +1,7 @@
 //! Draws each screen on its own thread.
 
 use std::ffi::{c_char, c_void};
+use std::sync::atomic::Ordering;
 
 use cartigan_gl::Renderer;
 use cartigan_ui::Screen;
@@ -9,9 +10,9 @@ use cartigan_ui::geometry::Rect;
 use cartigan_ui::pace::Pace;
 use jni::JNIEnv;
 use jni::objects::JClass;
-use jni::sys::{jdouble, jfloat, jint, jstring};
+use jni::sys::{jboolean, jdouble, jfloat, jint, jstring};
 
-use super::{CORE, Core, Side, guard, java, lock, screen};
+use super::{CORE, Core, DRAWN, Side, guard, java, lock, screen};
 
 #[link(name = "EGL")]
 unsafe extern "C" {
@@ -145,6 +146,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             log(&problem);
             return -1.0;
         }
+        DRAWN.store(true, Ordering::Relaxed);
         if let Some(problem) = renderer.take_problem() {
             log(&problem);
         }
@@ -209,8 +211,14 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
     if spoiled {
         return 0.0;
     }
+    DRAWN.store(true, Ordering::Relaxed);
     let next = next.map_or(-1.0, |time| (time - now).max(0.0));
     if unsettled && !(0.0..0.03).contains(&next) { 0.03 } else { next }
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_drawn(_: JNIEnv, _: JClass) -> jboolean {
+    DRAWN.load(Ordering::Relaxed).into()
 }
 
 /// Tells whether the shared state changed since `seen`, so the other screen can follow.

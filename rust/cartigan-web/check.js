@@ -124,6 +124,8 @@ const scenes = {
   igdbkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'Up', 1], state: /^Settings|^Home/ },
   picker: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Down', 'A', 0.5, 0.5, 0.5, 0.5, 0.5, 'Right', 0.5], state: /^Inspect|^Collection/, log: /Fetch .*Named_Boxarts/ },
   saver: { steps: [1, 'Down', 1, 65, 9], state: /^Home/, dark: true, off: true },
+  mark: { query: 'boot', steps: [0.03, 0.03, 0.9, 0.5], state: /^Home/, dark: true },
+  markOver: { query: 'boot', steps: [0.03, 0.5, 'A', 0.6, 'Down', 1], state: /^Home/ },
   empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
   // A device with one screen shows both halves in one window.
   oneWide: { one: '2400x1080', steps: [1, 'Down', 1], state: /^Home\|/ },

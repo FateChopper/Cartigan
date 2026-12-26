@@ -24,6 +24,8 @@ final class Native {
     static native void surfaceChanged(int screen, int view, int width, int height, float hertz);
     static native double draw(int screen, int view, double now);
 
+    /** Whether any screen ever got a picture. */
+    static native boolean drawn();
     static native long revision();
     static native void button(int button, boolean down, double now);
     static native void touch(int screen, int phase, float x, float y, double now);

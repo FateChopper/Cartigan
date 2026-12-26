@@ -112,6 +112,11 @@ impl Preview {
         self.app.gather(now);
     }
 
+    /// Starts like the app does on the device, with the animation.
+    pub fn boot(&mut self) {
+        self.app.booted(1);
+    }
+
     /// The tour, as it comes up by itself after the first scan.
     pub fn welcome(&mut self, now: f64) {
         self.app.welcome(now);

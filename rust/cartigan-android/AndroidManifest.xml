@@ -65,6 +65,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Takes over when Cartigan can't start. In a process of its own, see Rescue.java. -->
+        <activity
+            android:name="dev.thor.cartigan.Rescue"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":rescue"
+            android:screenOrientation="sensorLandscape"
+            android:taskAffinity="dev.thor.cartigan.rescue" />
         <!-- Only runs while a game shows on Discord. See DiscordKit.java. -->
         <service
             android:name="dev.thor.cartigan.DiscordKit"

@@ -219,6 +219,7 @@ impl App {
             | Row::MusicOn
             | Row::Haptics
             | Row::ReducedMotion
+            | Row::Mark
             | Row::Swap => words(&["Off", "On"]),
             _ => Vec::new(),
         }
@@ -297,6 +298,11 @@ impl App {
                 &data::LINE_STOP,
                 SLATE,
                 "Pages change at once, and nothing swings, floats or flies.",
+            ),
+            Row::Mark => (
+                &data::LINE_PLAY,
+                GREEN,
+                "A short animation while Cartigan starts. Any button skips it, and it never shows while a game waits.",
             ),
             Row::Saver => (
                 &data::LINE_MOON,

@@ -493,6 +493,8 @@ pub enum Row {
     Haptics,
     Motion,
     ReducedMotion,
+    /// The animation while Cartigan starts.
+    Mark,
     Saver,
     Dim,
     Swap,

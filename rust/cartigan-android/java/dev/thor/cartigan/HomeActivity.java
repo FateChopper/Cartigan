@@ -99,6 +99,16 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private android.database.ContentObserver lightWatch;
     /** A widget opened that app, not the player from the keys of a game. */
     private boolean fromWidget;
+    /** Null if Cartigan can't start and Rescue.java took over. */
+    private Starts starts;
+    private long shownSince;
+    private static java.lang.ref.WeakReference<HomeActivity> latest;
+    /** The start isn't over while the list of games is made by itself. */
+    private volatile boolean firstScan;
+
+    /** Looks whether Cartigan works, a while after it came to the front. */
+    private final Runnable checkStart = this::checkStart;
+    private final Runnable leaveStart = () -> starts.left();
 
     private final Runnable checkDevice = () -> {
         if (!closed) checks.execute(this::device);
@@ -106,10 +116,27 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Starts.broken(this)) {
+            // Nothing of Cartigan is touched. Android goes straight to onDestroy from here.
+            rescue();
+            return;
+        }
+        // Android gives the Home button a window of its own, beside one from the icon. Two would run at once.
+        HomeActivity other = latest == null ? null : latest.get();
+        if (other != null && !other.closed) other.finishAndRemoveTask();
+        latest = new java.lang.ref.WeakReference<>(this);
+        starts = new Starts(this);
+        boolean usual = starts.begin();
         Native.start(getFilesDir().getPath(), getNoBackupFilesDir().getPath(), Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0),
                 java.time.LocalDate.now().toEpochDay(), java.time.LocalTime.now().toSecondOfDay() / 60, Native.now());
         folders = new Folders(this);
         showFolders();
+        // A first scan that never ended, or Rescue.java took the list away. If this very scan is what
+        // crashes, the next start goes without it.
+        if (usual && folders.chosen(Folders.ROMS) != null && !new java.io.File(getFilesDir(), "library.json").exists()) {
+            firstScan = true;
+            scan();
+        }
         launcher = new Launcher(this);
         pictures = new Pictures(this, this::settled);
         sounds = new Sounds();
@@ -144,7 +171,33 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         status(registerReceiver(clock, filter));
     }
 
+    private void rescue() {
+        startActivity(new Intent(this, Rescue.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        finish();
+    }
+
+    private void checkStart() {
+        long shown = android.os.SystemClock.uptimeMillis() - shownSince;
+        if (Native.drawn() && !firstScan) {
+            starts.worked();
+        } else if (!Native.drawn() && shown >= Starts.DRAWS && hasWindowFocus() && getSystemService(PowerManager.class).isInteractive()) {
+            starts.failed();
+            rescue();
+        } else {
+            main.postDelayed(checkStart, 5_000);
+        }
+    }
+
     @Override protected void onDestroy() {
+        main.removeCallbacks(checkStart);
+        if (starts == null) {
+            super.onDestroy();
+            return;
+        }
+        if (main.hasCallbacks(leaveStart)) {
+            main.removeCallbacks(leaveStart);
+            starts.left();
+        }
         Displays.manager(this).unregisterDisplayListener(this);
         unregisterReceiver(clock);
         Below.forget(this);
@@ -315,6 +368,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onResume();
         resumed = true;
         interrupted = false;
+        starts.resume();
+        shownSince = android.os.SystemClock.uptimeMillis();
+        main.removeCallbacks(checkStart);
+        main.removeCallbacks(leaveStart);
+        main.postDelayed(checkStart, Starts.WORKS);
         QuickMenu.drop();
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
@@ -343,6 +401,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onPause() {
         interrupted = true;
+        main.removeCallbacks(checkStart);
+        boolean soon = android.os.SystemClock.uptimeMillis() - shownSince < Starts.WORKS;
+        if (Native.drawn() && !soon && !firstScan) starts.worked();
+        // Android shows its question about the Home app over one that crashes, so what comes right after this still counts.
+        else if (soon) main.postDelayed(leaveStart, Starts.LEAVES);
         Native.behind();
         pad.release();
         // The music stops when Cartigan is covered.
@@ -953,6 +1016,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 folders.settle(answer == Native.REPLACED, choice);
                 showFolders();
             }
+            if (firstScan) {
+                // Without a new list, the one that Rescue.java took away is better than none.
+                java.io.File list = new java.io.File(getFilesDir(), "library.json"), before = new java.io.File(getFilesDir(), "library.before-rescue.json");
+                if (!list.exists() && before.exists()) before.renameTo(list);
+            }
+            firstScan = false;
             settled();
         }, "scan").start();
         settled();

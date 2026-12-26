@@ -30,7 +30,10 @@ impl App {
         if self.asleep {
             return None;
         }
-        if now < self.active_until[screen as usize] || self.is_erasing() || self.is_holding_volume()
+        if self.entry.is_some()
+            || now < self.active_until[screen as usize]
+            || self.is_erasing()
+            || self.is_holding_volume()
         {
             return Some(now);
         }
@@ -228,7 +231,7 @@ impl App {
     /// The device restarted if `boot` changed. Its clock started over, so time since the game began
     /// means nothing.
     pub fn booted(&mut self, boot: i64) {
-        self.sound(Sound::Welcome);
+        self.start_entry();
         self.boot = boot;
         if let Some(session) = self.prefs.session.as_mut().filter(|s| s.boot != boot) {
             session.since = None;
@@ -344,6 +347,7 @@ impl App {
             self.saver = Some(now);
             self.revision += 1;
         }
+        self.keep_entry(now);
         self.arrange_halves(now);
         if self.view != View::Paused {
             self.hold = None;

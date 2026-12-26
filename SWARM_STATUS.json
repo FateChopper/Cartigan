@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Performance mode for each game, build 0.17.0"
+      "last_task": "Recovery page, startup animation and new logo, build 0.18.0"
     },
     {
-      "agent_id": "ab20c0d5ea8316f0b",
+      "agent_id": "a278e88b2348a0d9f",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.14.0"
+      "last_task": "Review of build 0.18.0"
     }
   ],
-  "sentinel_session_id": "ab20c0d5ea8316f0b",
-  "phase": "Build 0.17.0, a performance mode for each game and a faster search. Next: the open items in rust/CHECKLIST.md",
+  "sentinel_session_id": "a278e88b2348a0d9f",
+  "phase": "Build 0.18.0, a way out when Cartigan can't start, a startup animation and the new logo. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.17.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, the real Discord app",
+    "0.18.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",

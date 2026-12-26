@@ -98,6 +98,15 @@ impl App {
         self.alone.is_some()
     }
 
+    /// What stands in front of the scene comes in once more.
+    pub(crate) fn come_in(&mut self, now: f64) {
+        if let Some(alone) = &mut self.alone {
+            alone.enter = Tween::still(0.0);
+            alone.enter.go(now, 1.0, COMES);
+            self.animate(now, COMES);
+        }
+    }
+
     /// Whether the folders and games stand in one row in front of a wide scene.
     pub(crate) fn is_wide(&self) -> bool {
         self.alone.is_some_and(|alone| !is_tall(alone.size))

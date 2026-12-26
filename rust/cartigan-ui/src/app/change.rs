@@ -40,6 +40,7 @@ impl App {
                 | Row::Haptics
                 | Row::Motion
                 | Row::ReducedMotion
+                | Row::Mark
                 | Row::Saver
                 | Row::Dim
                 | Row::Swap
@@ -103,6 +104,7 @@ impl App {
             }
             Row::Haptics => prefs.haptics = !prefs.haptics,
             Row::ReducedMotion => prefs.reduced_motion = !prefs.reduced_motion,
+            Row::Mark => prefs.mark = !prefs.mark,
             Row::Motion => {
                 const ORDER: [Motion; 3] = [Motion::Sway, Motion::Turn, Motion::Still];
                 prefs.motion = next_of(&ORDER, prefs.motion, forward);

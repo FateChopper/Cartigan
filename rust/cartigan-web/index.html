@@ -94,6 +94,7 @@
   if (params.has('steam')) app.steam(now());
   if (params.has('trophies')) app.trophies();
   if (params.has('guide')) app.welcome(now());
+  if (params.has('boot')) app.boot();
   if (!test) setInterval(status, 20000);
 
   const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', Backspace: 'B', Escape: 'B',

@@ -19,6 +19,7 @@ mod diary;
 pub mod discord;
 mod draw;
 mod dsp;
+mod entry;
 pub mod finds;
 pub mod fit;
 pub mod geometry;

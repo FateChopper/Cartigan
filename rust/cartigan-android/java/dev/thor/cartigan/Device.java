@@ -210,7 +210,7 @@ final class Device {
         }
     }
 
-    private static String version(Context context) {
+    static String version(Context context) {
         try {
             return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
         } catch (android.content.pm.PackageManager.NameNotFoundException never) {

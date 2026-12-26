@@ -59,6 +59,9 @@ impl App {
         if self.eject.is_some() {
             return;
         }
+        if self.skip_entry(now) {
+            return;
+        }
         self.press_from(button);
         if button == Button::A {
             self.pressed = now;

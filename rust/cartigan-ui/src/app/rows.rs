@@ -57,6 +57,7 @@ impl App {
                 Row::Letters,
                 Row::Haptics,
                 Row::ReducedMotion,
+                Row::Mark,
                 Row::Saver,
                 Row::Dim,
                 Row::Swap,
@@ -77,7 +78,9 @@ impl App {
                 let version = Row::Fact("Version", crate::VERSION.unwrap_or("Preview").to_owned());
                 let mut rows =
                     vec![version, Row::Guide, Row::Access, Row::Report, Row::Backup, Row::Restore];
-                rows.extend(self.kept.map(|_| Row::GoBack));
+                if self.kept.is_some() || self.returned {
+                    rows.push(Row::GoBack);
+                }
                 rows
             }
         }
@@ -303,6 +306,7 @@ impl App {
                 },
             ),
             Row::ReducedMotion => ("Reduce motion", on(self.prefs.reduced_motion)),
+            Row::Mark => ("Startup animation", on(self.prefs.mark)),
             Row::Saver => (
                 "Screen saver",
                 match self.prefs.saver_minutes {
