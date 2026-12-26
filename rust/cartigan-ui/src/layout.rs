@@ -88,7 +88,7 @@ pub fn upper(app: &App) -> f32 {
 }
 
 /// Units that the upper half needs at least from side to side.
-const NARROW: f32 = 366.0;
+pub(crate) const NARROW: f32 = 366.0;
 
 /// A scrolling page of equal cells.
 #[derive(Debug, Clone, Copy)]
