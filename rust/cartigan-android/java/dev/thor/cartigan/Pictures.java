@@ -114,6 +114,8 @@ final class Pictures {
         return new Size(Math.max(1, (int) (w * scale)), Math.max(1, (int) (h * scale)));
     }
 
+    private static final java.util.concurrent.Semaphore SHRINKING = new java.util.concurrent.Semaphore(3);
+
     /** Bytes of pictures other than covers, and of videos, or -1 before they are counted. */
     private static final long[] USED = {-1, -1};
 
@@ -139,6 +141,16 @@ final class Pictures {
      */
     static int keep(byte[] bytes, java.io.File file, long room) {
         boolean cover = !file.getName().startsWith("more-");
+        // Many come in at once, and each one takes megabytes and a core while it is made smaller.
+        SHRINKING.acquireUninterruptibly();
+        try {
+            return shrink(bytes, file, room, cover);
+        } finally {
+            SHRINKING.release();
+        }
+    }
+
+    private static int shrink(byte[] bytes, java.io.File file, long room, boolean cover) {
         Bitmap picture;
         try {
             picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),

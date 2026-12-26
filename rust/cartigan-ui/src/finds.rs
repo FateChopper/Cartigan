@@ -53,7 +53,7 @@ const UPRIGHT: &str = "?dimensions=600x900,342x482,660x930&types=static&nsfw=fal
 /// Logos and wide art.
 const STATIC: &str = "?types=static&nsfw=false&humor=false";
 /// Questions on their way at the same time.
-const LANES: usize = 6;
+const LANES: usize = 16;
 /// What Android answers when a file would need more than its share of the storage.
 const NO_ROOM: u16 = 409;
 /// Seconds that a server gets when it is asked too often, and how often in a row.
@@ -327,48 +327,79 @@ pub(crate) enum Task {
     },
 }
 
-/// Questions that are slow or counted, so only a few of them are on their way at once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lane {
-    /// Wikidata takes its time for a system.
-    Wiki,
-    /// IGDB answers four times a second.
-    Igdb,
-    Medals,
-    Store,
-    /// Wikipedia likes a few questions at a time.
-    Articles,
+/// How many questions a server gets at once. Some count what they are asked, some are slow, and all
+/// of them are free, so none gets as many as it could take.
+fn width(host: &str) -> usize {
+    match host {
+        // Its pictures are small, and most of a search is about them.
+        "raw.githubusercontent.com" => 8,
+        "shared.akamai.steamstatic.com" | "images.igdb.com" => 4,
+        // It answers four times a second, and `Web.java` keeps the time.
+        "api.igdb.com" => 3,
+        // Its limit for one address is five.
+        "query.wikidata.org" => 2,
+        "en.wikipedia.org" | "art.gametdb.com" | "www.steamgriddb.com" => 3,
+        "store.steampowered.com" | "id.twitch.tv" => 1,
+        _ if host.ends_with(".steamgriddb.com") => 4,
+        _ => 2,
+    }
 }
 
-impl Lane {
-    fn width(self) -> usize {
-        match self {
-            Self::Wiki | Self::Medals => 2,
-            Self::Articles => 3,
-            Self::Igdb | Self::Store => 1,
-        }
-    }
+fn host_of(url: &str) -> &str {
+    url.strip_prefix("https://").and_then(|rest| rest.split('/').next()).unwrap_or_default()
 }
 
 impl Task {
-    fn lane(&self) -> Option<Lane> {
+    /// The server that a question goes to.
+    fn host(&self) -> &str {
         match self {
-            Self::Wiki { .. } => Some(Lane::Wiki),
-            Self::List { site: Site::Igdb, .. } | Self::Cases => Some(Lane::Igdb),
-            Self::List { site: Site::Medals, .. } | Self::Medal { .. } => Some(Lane::Medals),
-            Self::Named { .. } | Self::Shop | Self::Sought { .. } => Some(Lane::Store),
-            Self::Article { .. } => Some(Lane::Articles),
-            _ => None,
+            Self::Stock { .. } | Self::Stocks { .. } => "api.github.com",
+            Self::Shelf { system, .. } | Self::Album { system, .. } => IDS
+                .iter()
+                .find(|(own, _)| own == system)
+                .map_or(host_of(LISTS), |ids| host_of(ids.1)),
+            Self::Shelves { .. } | Self::Facts { .. } => host_of(LISTS),
+            Self::Wiki { .. } => host_of(WIKI),
+            Self::Article { .. } => "en.wikipedia.org",
+            Self::List { site: Site::Igdb, .. } | Self::Cases => host_of(sources::IGDB),
+            Self::List { site: Site::Medals, .. } | Self::Medal { .. } => host_of(sources::MEDALS),
+            Self::List { site: Site::Small, .. } => "www.gametdb.com",
+            Self::Pass => host_of(sources::PASS),
+            Self::Named { .. } | Self::Shop | Self::Sought { .. } => "store.steampowered.com",
+            Self::Boxed { .. }
+            | Self::Store { .. }
+            | Self::Known { .. }
+            | Self::StoreItem { .. } => "api.steampowered.com",
+            Self::Search { .. }
+            | Self::Grids { .. }
+            | Self::Dress { .. }
+            | Self::Dresses { .. }
+            | Self::Lookup
+            | Self::Offers { .. } => host_of(GRIDS),
+            Self::Cover { urls, .. } | Self::Media { urls, .. } => {
+                urls.front().map_or("", |url| host_of(url))
+            }
+            Self::Sample { small: url, .. } | Self::Take { url } => host_of(url),
         }
     }
 
-    /// The server that gets a rest when it says that it is asked too often.
-    fn host(&self) -> Option<&str> {
-        match self {
-            Self::Article { .. } => Some("en.wikipedia.org"),
-            Self::Media { urls, .. } => urls.front()?.strip_prefix("https://")?.split('/').next(),
-            _ => None,
-        }
+    /// Whether it can wait until a busy server had a rest. The player waits for the others, the
+    /// next site can have a cover too, and the lists of GitHub's own service, which counts by the
+    /// hour, can be done without.
+    fn is_patient(&self) -> bool {
+        self.site().is_none()
+            && !matches!(
+                self,
+                Self::Stock { .. }
+                    | Self::Stocks { .. }
+                    | Self::Shelves { .. }
+                    | Self::Lookup
+                    | Self::Shop
+                    | Self::Offers { .. }
+                    | Self::StoreItem { .. }
+                    | Self::Sample { .. }
+                    | Self::Take { .. }
+            )
     }
 
     /// The site that a question goes to.
@@ -1202,18 +1233,22 @@ impl App {
         }
     }
 
-    /// Whether a question can go now, or has to wait for others of its kind.
-    fn can_go(&self, task: &Task) -> bool {
-        let rests = |host| self.scraper.rests.get(host).is_some_and(|rest| self.clock < rest.0);
-        if task.host().is_some_and(rests) {
-            return false;
+    /// The place of the first question that can go now. The others wait for their server, while
+    /// the rest of them are asked.
+    fn next_task(&self) -> Option<usize> {
+        let mut busy: BTreeMap<&str, usize> = BTreeMap::new();
+        for task in self.scraper.flying.values() {
+            *busy.entry(task.host()).or_default() += 1;
         }
-        let Some(lane) = task.lane() else { return true };
-        let mut flying = self.scraper.flying.values();
-        if lane == Lane::Igdb && self.scraper.pass.is_none() {
-            return !flying.any(|task| *task == Task::Pass);
-        }
-        flying.filter(|task| task.lane() == Some(lane)).count() < lane.width()
+        let rests = self.scraper.rests.iter().filter(|(_, rest)| self.clock < rest.0);
+        busy.extend(rests.map(|(host, _)| (host.as_str(), usize::MAX)));
+        // The questions of IGDB wait for their pass.
+        let no_pass = self.scraper.pass.is_none() && busy.contains_key(host_of(sources::PASS));
+        self.scraper.tasks.iter().position(|task| {
+            let host = task.host();
+            busy.get(host).is_none_or(|count| *count < width(host))
+                && !(no_pass && host == host_of(sources::IGDB))
+        })
     }
 
     /// The key that goes along with a question. Everyone only gets their own.
@@ -1239,11 +1274,12 @@ impl App {
         }
         self.clock = now;
         while self.scraper.flying.len() < LANES {
-            let place = self.scraper.tasks.iter().position(|task| self.can_go(task));
-            let Some(mut task) = place.and_then(|place| self.scraper.tasks.remove(place)) else {
+            let Some(mut task) =
+                self.next_task().and_then(|place| self.scraper.tasks.remove(place))
+            else {
                 break;
             };
-            if task.lane() == Some(Lane::Igdb) && self.scraper.pass.is_none() {
+            if task.host() == host_of(sources::IGDB) && self.scraper.pass.is_none() {
                 self.scraper.tasks.push_front(std::mem::replace(&mut task, Task::Pass));
             }
             let Some((url, reading, file)) = self.question(&task) else { continue };
@@ -1460,7 +1496,7 @@ impl App {
             self.fetch_failed(&task, status, now);
         } else {
             self.scraper.failures = 0;
-            if let Some(rest) = task.host().and_then(|host| self.scraper.rests.get_mut(host)) {
+            if let Some(rest) = self.scraper.rests.get_mut(task.host()) {
                 rest.1 = 0;
             }
             self.take_answer(id, task, answer, now);
@@ -1529,11 +1565,14 @@ impl App {
     /// Some servers only answer so many questions a minute. The rest of the search goes on
     /// meanwhile. Returns false if that happened too often.
     fn give_rest(&mut self, task: &Task, now: f64) -> bool {
-        let Some(host) = task.host().map(str::to_owned) else { return false };
+        if !task.is_patient() {
+            return false;
+        }
+        let host = task.host().to_owned();
         let rest = self.scraper.rests.entry(host.clone()).or_default();
         if now >= rest.0 {
             // Others were on their way already, and say nothing new.
-            *rest = (now + REST, rest.1 + 1);
+            *rest = (now + REST * f64::from(1_u32 << rest.1.min(RESTS)), rest.1 + 1);
         }
         if rest.1 <= RESTS {
             self.scraper.tasks.push_back(task.clone());
@@ -1542,9 +1581,7 @@ impl App {
         // The next search can ask about these.
         for task in std::mem::take(&mut self.scraper.tasks) {
             match &task {
-                Task::Article { game, .. } | Task::Media { game, .. }
-                    if task.host() == Some(host.as_str()) =>
-                {
+                Task::Article { game, .. } | Task::Media { game, .. } if task.host() == host => {
                     self.scraper.lost.insert(game.clone());
                 }
                 _ => self.scraper.tasks.push_back(task),
@@ -1579,7 +1616,7 @@ impl App {
         let extra = matches!(task, Task::Wiki { .. })
             // GitHub counts these lists, and the search also works without them.
             || matches!(task, Task::Stock { .. } | Task::Stocks { .. })
-            || status != 0 && (task.site().is_some() || task.lane().is_some())
+            || status != 0 && (task.site().is_some() || task.host() == "store.steampowered.com" || matches!(task, Task::Article { .. }))
             || matches!(task, Task::Boxed { .. }) && status != 0
             // The same goes for a picture that somebody else has.
             || matches!(task, Task::Cover { game, .. } if self.scraper.turns.contains_key(game))

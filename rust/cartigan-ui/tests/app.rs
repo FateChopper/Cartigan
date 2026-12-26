@@ -1,13 +1,13 @@
 //! Drives the whole interface the way a player does, without a screen.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Access, Any, LibraryState, Menu, Panel, Status, System, Tab, View};
 use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
-use cartigan_ui::finds::{Answer, Find};
+use cartigan_ui::finds::{Answer, Find, Reading};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
@@ -1816,7 +1816,7 @@ fn answer_all(app: &mut App, reply: impl Fn(&str) -> (u16, String)) -> Vec<Strin
             }
             _ => None,
         }));
-        assert!(open.len() <= 6, "too many at once");
+        assert!(open.len() <= 16, "too many at once");
         let Some((id, url, reading)) = open.pop_front() else { break };
         let (status, body) = reply(&url);
         asked.push(url);
@@ -2021,6 +2021,84 @@ fn a_busy_picture_server_gets_a_rest_too() {
     app.tick(100.0);
     answer_all(&mut app, library_server);
     assert_eq!(app.finds["Harbor Lights"].more.shots.len(), 2);
+}
+
+/// How long a search takes with servers that need their usual time, and the most questions that
+/// each server had to answer at once.
+fn time_search(app: &mut App) -> (f64, BTreeMap<String, usize>) {
+    let (mut now, mut busy) = (1.5, BTreeMap::new());
+    let (mut coming, mut most) = (Vec::<(f64, u32, String, Reading)>::new(), BTreeMap::new());
+    loop {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, .. } = effect else { continue };
+            let host = url.split('/').nth(2).unwrap().to_owned();
+            let takes = match host.as_str() {
+                "query.wikidata.org" => 12.0,
+                "raw.githubusercontent.com" => 0.25,
+                "en.wikipedia.org" => 0.2,
+                _ => 0.6,
+            };
+            let there = busy.entry(host.clone()).or_insert(0);
+            *there += 1;
+            let top = most.entry(host).or_insert(0);
+            *top = (*there).max(*top);
+            coming.push((now + takes, id, url, reading));
+        }
+        let Some(next) = (0..coming.len()).min_by(|a, b| coming[*a].0.total_cmp(&coming[*b].0))
+        else {
+            return (now - 1.5, most);
+        };
+        let (at, id, url, reading) = coming.swap_remove(next);
+        now = at;
+        *busy.get_mut(url.split('/').nth(2).unwrap()).unwrap() -= 1;
+        let (status, body) = if url.contains("query.wikidata.org") {
+            let rows: Vec<String> = (0..60)
+                .map(|n| {
+                    format!(
+                        r#"{{"name": {{"value": "Harbor {n}"}}, "article": {{"value": "https://en.wikipedia.org/wiki/Harbor_{n}"}}}}"#
+                    )
+                })
+                .collect();
+            (200, format!(r#"{{"results": {{"bindings": [{}]}}}}"#, rows.join(",")))
+        } else if url.contains("/no-intro") {
+            let rows: Vec<String> =
+                (0..60).map(|n| format!("game (\nname \"Harbor {n} (USA)\"\n)\n")).collect();
+            (200, rows.concat())
+        } else if url.contains("wikipedia.org/api") {
+            (200, r#"{"type": "standard", "extract": "A puzzle game about a harbor and its lights at night."}"#.into())
+        } else if url.contains("/Named_") && url.ends_with(".png") {
+            (200, String::new())
+        } else {
+            NO
+        };
+        app.fetched(id, reading.read(status, &body), now);
+    }
+}
+
+#[test]
+fn a_search_asks_several_servers_at_the_same_time() {
+    let mut app = two_games();
+    let games = ["GBA", "SNES", "NES", "N64", "Genesis"].iter().flat_map(|system| {
+        (0..60).map(move |n| Game {
+            id: format!("{system}/{n}"),
+            title: format!("Harbor {n}"),
+            system: (*system).into(),
+            path: format!("{system}/Harbor {n}.zip"),
+            ..Game::default()
+        })
+    });
+    app.set_games(games.collect(), 0.5);
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let (took, most) = time_search(&mut app);
+    let full = |find: &&Find| find.cover.is_some() && find.more.shots.len() > 1;
+    let full = |find: &&Find| full(find) && find.more.about.is_some() && find.more.looked > 0;
+    assert_eq!(app.finds.values().filter(full).count(), 300);
+    // Six questions at once, whoever they were for, took 90 seconds.
+    assert!(took < 70.0, "{took}");
+    let width = |host: &str| most[host];
+    assert_eq!(width("raw.githubusercontent.com"), 8);
+    assert_eq!((width("query.wikidata.org"), width("en.wikipedia.org")), (2, 3), "{most:?}");
 }
 
 /// Steam's store with one game that has everything.
@@ -2656,6 +2734,9 @@ fn free_sources_cover_switch_and_facts() {
     press(&mut app, Button::A, 1.5);
     let asked = answer_all(&mut app, reply);
     assert!(!asked.iter().any(|url| url.contains("steamgriddb")));
+    assert!(app.finds["Switch/Night Ferry"].cover.is_some(), "it needn't wait for Wikidata");
+    app.tick(100.0);
+    answer_all(&mut app, reply);
     let find = &app.finds["Switch/Night Ferry"];
     assert!(find.cover.is_some());
     assert_eq!(find.genre.as_deref(), Some("Puzzle"));
@@ -2792,7 +2873,7 @@ fn a_search_gives_up_and_waits() {
     app.grid_key = Some(Secret("mine".into()));
     open_search(&mut app);
     press(&mut app, Button::A, 1.5);
-    assert!(answer_all(&mut app, |_| (0, String::new())).len() <= 8);
+    assert!(answer_all(&mut app, |_| (0, String::new())).len() <= 18);
     // A second press stops it, and a late answer changes nothing.
     press(&mut app, Button::A, 100.0);
     let late: Vec<_> = app.take_effects();

@@ -39,6 +39,11 @@ final class Web {
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
     private static final int LIMIT = 12 << 20;
 
+    static {
+        // Android keeps five open connections for all servers together, and a search asks more.
+        System.setProperty("http.maxConnections", "16");
+    }
+
     /** The HTTP status, or 0 without a connection, and what the server said. */
     record Answer(int status, byte[] body) {
         String text() { return new String(body, StandardCharsets.UTF_8); }
