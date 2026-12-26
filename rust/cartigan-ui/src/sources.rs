@@ -25,6 +25,7 @@ const FIRST_PICTURE: u32 = 100;
 /// Where a game is looked for after the free collections, in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Turn {
+    Book,
     Listed(Site),
     Grids,
     Store,
@@ -41,7 +42,9 @@ pub(crate) enum Site {
     Small,
 }
 
-pub(crate) const TURNS: [Turn; 6] = [
+pub(crate) const TURNS: [Turn; 7] = [
+    // It has nearly every game, and the box of the right country.
+    Turn::Book,
     // Its covers are twice as large as those of RetroAchievements.
     Turn::Listed(Site::Igdb),
     Turn::Listed(Site::Medals),
@@ -50,6 +53,23 @@ pub(crate) const TURNS: [Turn; 6] = [
     Turn::Listed(Site::Small),
     Turn::Screen,
 ];
+
+/// The server of ArcadeDB.
+pub(crate) const CABINETS: &str = "adb.arcadeitalia.net";
+
+/// Systems whose games go by the names of MAME.
+pub(crate) fn in_arcade(system: &str) -> bool {
+    system == "Arcade"
+}
+
+/// The question about an arcade game, by the name of its file.
+pub(crate) fn cabinet(path: &str) -> Option<String> {
+    let set = scrape::stem(path);
+    let fits = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+    (!set.is_empty() && set.len() <= 20 && set.bytes().all(fits)).then(|| {
+        format!("https://{CABINETS}/service_scraper.php?ajax=query_mame&lang=en&game_name={set}")
+    })
+}
 
 /// Systems whose games are often on Steam as well, under the same name.
 pub(crate) fn on_steam(system: &str) -> bool {

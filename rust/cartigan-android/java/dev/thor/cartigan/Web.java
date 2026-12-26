@@ -34,9 +34,14 @@ final class Web {
             + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/(switch|ps3|wii)tdb\\.txt"
             + "|api\\.github\\.com/repos/libretro-thumbnails/[A-Za-z0-9_.&+-]+/git/trees/master:Named_"
             + "|media\\.retroachievements\\.org/(Badge|Images)/|images\\.igdb\\.com/igdb/image/upload/"
+            + "|images\\.launchbox-app\\.com/|adb\\.arcadeitalia\\.net/(service_scraper\\.php\\?ajax=query_mame&|media/mame/)"
             + "|store\\.steampowered\\.com/api/storesearch/\\?"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
+    /** Everything that LaunchBox knows, about 110 MB. Nothing of it is stored. */
+    static final String BOOK = "https://gamesdb.launchbox-app.com/Metadata.zip";
+    /** The whole book may take this long. */
+    private static final long LONG_READ = 900_000_000_000L;
     private static final int LIMIT = 12 << 20;
 
     static {
@@ -87,6 +92,41 @@ final class Web {
                 android.os.SystemClock.sleep(wait / 1_000_000L + 1);
             }
             asked = System.nanoTime();
+        }
+    }
+
+    /** Takes the pieces of a long text, and says if it wants more. */
+    interface Reader { boolean read(byte[] piece, int size); }
+
+    /** Reads the book without keeping it. Returns 200 at its end, or 499 if nobody wants the rest. */
+    static int book(Reader reader) {
+        long start = System.nanoTime();
+        HttpsURLConnection line = null;
+        try {
+            line = (HttpsURLConnection) new URL(BOOK).openConnection();
+            line.setInstanceFollowRedirects(false);
+            line.setUseCaches(false);
+            line.setConnectTimeout(8_000);
+            line.setReadTimeout(15_000);
+            line.setRequestProperty("User-Agent", "Cartigan Android");
+            if (line.getResponseCode() != 200) return line.getResponseCode();
+            try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
+                    new java.io.BufferedInputStream(line.getInputStream(), 256 * 1024))) {
+                java.util.zip.ZipEntry entry = in.getNextEntry();
+                while (entry != null && !entry.getName().equals("Metadata.xml")) entry = in.getNextEntry();
+                if (entry == null) return 404;
+                byte[] piece = new byte[256 * 1024];
+                for (int size; (size = in.read(piece)) >= 0;) {
+                    if (size > 0 && !reader.read(piece, size)) return 499;
+                    if (System.nanoTime() - start > LONG_READ) return 0;
+                }
+                return 200;
+            }
+        } catch (IOException | RuntimeException offline) {
+            return 0;
+        } finally {
+            // The rest of the file isn't wanted, so the connection can't be used again.
+            if (line != null) line.disconnect();
         }
     }
 

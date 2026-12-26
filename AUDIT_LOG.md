@@ -349,3 +349,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 ## 2026-12-26, after 0.15.0: pictures without a limit
 
 - Costis: "Downloaded pictures shouldn't stop". The limit of 1 GB for pictures besides covers was not their idea. The default is "No limit" now, and a saved 1 GB from 0.15.0 becomes that once. Off and the other sizes stay as choices, and videos keep their limit. A search now stops for pictures only when the storage itself is full, and says so.
+
+## 2026-12-26, after 0.15.0: a faster search with LaunchBox and ArcadeDB
+
+- Costis: "Use all scraper websites and such to accelerate scraping". Up to 16 questions are on their way at once instead of 6. Every server has its own share (`finds.rs`, `width`), so a slow one keeps nobody else back. A busy one gets longer and longer rests.
+- LaunchBox needs no account. Its maker offers the whole database to other apps as one file, new every day (110 MB, 530 MB unpacked). `cartigan-core/src/book.rs` reads it while it comes in, stores nothing of it, and took 3 seconds and 51 MB of memory here. Of 2,100 names from the No-Intro and Redump lists, it had 98 % with cover and description. It is read on Wi-Fi only (`ACCESS_NETWORK_STATE` is new for that), stops during games and behind other apps, and comes back only for games it wasn't asked about.
+- Its pictures are large, so libretro's come first and LaunchBox fills what is missing. Wikidata and Wikipedia are only asked for what LaunchBox lacks.
+- ArcadeDB needs no account either: story, pictures and a short video for arcade games, one connection at a time, as it asks. The page about a game names it and arcade-history.com as the source.
+- Tried with the real servers and 104 games: 9 seconds instead of 28, and descriptions for 100 games. The old search had 2 descriptions by then, because Wikidata and Wikipedia had asked it to wait.
+- Not used: TheGamesDB (a key only on request, with a monthly limit), MobyGames (a paid key), RAWG (forbids passing its data on), ScreenScraper (Costis has to register the app), Hasheous (needs a hash of every game file).
+

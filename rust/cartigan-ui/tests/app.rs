@@ -2023,6 +2023,114 @@ fn a_busy_picture_server_gets_a_rest_too() {
     assert_eq!(app.finds["Harbor Lights"].more.shots.len(), 2);
 }
 
+/// Answers everything, with a book from LaunchBox about Harbor Lights.
+fn answer_with_book(
+    app: &mut App,
+    status: u16,
+    reply: impl Fn(&str) -> (u16, String),
+) -> Vec<String> {
+    let text = include_bytes!("../../cartigan-core/tests/data/book.xml");
+    let mut asked = Vec::new();
+    for step in 0..400 {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, .. } = effect else { continue };
+            let answer = if reading == Reading::Book {
+                let mut book = app.book.take().expect("a book to read into");
+                if status == 200 && book.read(text) {
+                    Answer::Book(book.close())
+                } else {
+                    Answer::Failed(status)
+                }
+            } else {
+                let (status, body) = reply(&url);
+                reading.read(status, &body)
+            };
+            asked.push(url);
+            app.fetched(id, answer, 2.0 + 0.1 * f64::from(step));
+        }
+    }
+    asked
+}
+
+#[test]
+fn the_book_of_launchbox_has_everything() {
+    let pictures = |url: &str| {
+        if url.starts_with("https://images.launchbox-app.com/") { (200, String::new()) } else { NO }
+    };
+    let books = |asked: &[String]| asked.iter().filter(|url| url.ends_with(".zip")).count();
+    let mut app = shelf_of("GBA", &["Harbor Lights (USA)"]);
+    let asked = answer_with_book(&mut app, 200, pictures);
+    let find = app.finds["Harbor Lights (USA)"].clone();
+    assert!(find.cover.is_some() && find.more.logo.is_some(), "{asked:?}");
+    assert!(asked.iter().any(|url| url.ends_with("/us.jpg")));
+    assert_eq!(find.more.shots.len(), 2);
+    assert_eq!(find.more.from.as_deref(), Some("LaunchBox"));
+    assert_eq!((find.genre.as_deref(), find.year.as_deref()), (Some("Puzzle"), Some("2001")));
+    assert!(!asked.iter().any(|url| url.contains("wikidata")), "nothing is left to ask: {asked:?}");
+    // It is large, so it is only read again for games that it wasn't asked about.
+    press(&mut app, Button::A, 100.0);
+    assert_eq!((books(&asked), books(&answer_with_book(&mut app, 200, pictures))), (1, 0));
+
+    // The smaller pictures of the others come first.
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let asked = answer_with_book(&mut app, 200, library_server);
+    assert!(!asked.iter().any(|url| url.contains("images.launchbox")), "{asked:?}");
+
+    // Without it the search goes on, and the next one tries again.
+    for status in [0, 412, 500] {
+        let mut app = shelf_of("GBA", &["Harbor Lights"]);
+        let asked = answer_with_book(&mut app, status, library_server);
+        assert!(app.finds["Harbor Lights"].cover.is_some(), "{asked:?}");
+        assert!(asked.iter().any(|url| url.contains("wikidata")));
+        press(&mut app, Button::A, 100.0);
+        assert_eq!(books(&answer_with_book(&mut app, status, library_server)), 1);
+    }
+}
+
+#[test]
+fn the_book_waits_while_a_game_runs() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let asks = |app: &mut App| {
+        app.take_effects().into_iter().find_map(|effect| match effect {
+            Effect::Fetch { id, reading: Reading::Book, .. } => Some(id),
+            _ => None,
+        })
+    };
+    let id = asks(&mut app).expect("the book comes first");
+    let mut book = app.book.take().unwrap();
+    assert!(book.read(b"<LaunchBox>"));
+    app.behind();
+    assert!(!book.read(b"<LaunchBox>"), "nothing is read behind another app");
+    app.fetched(id, Answer::Failed(499), 3.0);
+    assert_eq!(asks(&mut app), None);
+    app.returned(4.0);
+    app.tick(4.0);
+    assert!(asks(&mut app).is_some_and(|new| new != id), "it begins again");
+}
+
+#[test]
+fn arcade_games_get_their_story_and_video() {
+    let cabinet = r#"{"release": 6, "result": [{"game_name": "hpatrol", "manufacturer": "Tidewater",
+        "genre": "Shooter / Flying", "players": 2, "year": "1984",
+        "history": "Arcade game:\r\n\r\nHarbor Patrol (c) 1984 Tidewater.\r\n\r\nKeep the harbor safe from smugglers through sixteen long nights.\r\n\r\n- TECHNICAL -\r\nBoard",
+        "url_image_ingame": "https://adb.arcadeitalia.net/media/mame/machines/hpatrol/ingame",
+        "url_image_title": "https://elsewhere.example/title",
+        "url_image_flyer": "https://adb.arcadeitalia.net/media/mame/machines/hpatrol/flyer",
+        "url_video_shortplay": "https://adb.arcadeitalia.net/media/mame/machines/hpatrol/video"}]}"#;
+    let mut app = shelf_of("Arcade", &["hpatrol"]);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.ends_with("&game_name=hpatrol") => (200, cabinet.into()),
+        _ if url.contains("/machines/hpatrol/") => (200, String::new()),
+        _ => NO,
+    });
+    let find = &app.finds["hpatrol"];
+    assert!(find.cover.is_some() && find.more.clip.is_some(), "{asked:?}");
+    let about = "Keep the harbor safe from smugglers through sixteen long nights.";
+    assert_eq!(find.more.about.as_deref(), Some(about));
+    assert_eq!((find.more.shots.len(), find.genre.as_deref()), (1, Some("Shooter")));
+    assert!(!asked.iter().any(|url| url.contains("elsewhere")));
+}
+
 /// How long a search takes with servers that need their usual time, and the most questions that
 /// each server had to answer at once.
 fn time_search(app: &mut App) -> (f64, BTreeMap<String, usize>) {

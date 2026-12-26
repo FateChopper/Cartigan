@@ -4,6 +4,7 @@ use cartigan_core::systems;
 use cartigan_ui::Effect;
 use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
+use cartigan_ui::finds::Reading;
 use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::jstring;
@@ -16,10 +17,17 @@ use super::{CORE, guard, java, lock};
 extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
-        let (effects, clicks) = {
+        let (effects, clicks, book) = {
             let mut app = lock(&core.app);
-            (app.take_effects(), app.prefs.clicks)
+            (app.take_effects(), app.prefs.clicks, app.book.take())
         };
+        let asks = |effect: &Effect| match effect {
+            Effect::Fetch { id, reading: Reading::Book, .. } => Some(*id),
+            _ => None,
+        };
+        if let (Some(id), Some(book)) = (effects.iter().find_map(asks), book) {
+            *lock(&core.book) = Some((id, book));
+        }
         if effects.is_empty() {
             return std::ptr::null_mut();
         }

@@ -513,6 +513,11 @@ impl Wanted {
         self.certain
     }
 
+    /// The regions and other marks of its file.
+    pub(crate) fn tags(&self) -> &str {
+        &self.tags
+    }
+
     /// The number of the game that its file is marked with.
     pub fn serial(&self) -> Option<&str> {
         self.serial.as_deref()
@@ -802,7 +807,7 @@ fn details_of(game: &serde_json::Value) -> Details {
 }
 
 /// A fact that can be shown, or nothing if it doesn't look like one.
-fn clean(field: usize, fact: &str) -> Option<String> {
+pub fn clean(field: usize, fact: &str) -> Option<String> {
     let fact = printable(fact, 60);
     let year = fact.len() == 4 && fact.bytes().all(|b| b.is_ascii_digit());
     let fits = !fact.is_empty() && !fact.starts_with("<unknown") && (field != 2 || year);
@@ -844,7 +849,7 @@ fn entries<'a>(list: &'a str, mut each: impl FnMut(Entry<'a>)) {
 
 impl Names {
     /// Everything is in, so it can be looked up from now on.
-    fn sorted(mut self) -> Self {
+    pub(crate) fn sorted(mut self) -> Self {
         let Self { titles, loose, heads, tails, serials, .. } = &mut self;
         for index in [titles, loose, heads, tails, serials] {
             index.0.sort_unstable();
@@ -960,7 +965,7 @@ impl Names {
     }
 
     /// A title from a website, which has a colon where the lists have a dash.
-    fn call(&mut self, title: &str, value: &str) {
+    pub(crate) fn call(&mut self, title: &str, value: &str) {
         let name = title.replace(": ", " - ");
         self.add(&Entry { name: Some(&name), ..Entry::default() }, |_| value.to_owned());
     }

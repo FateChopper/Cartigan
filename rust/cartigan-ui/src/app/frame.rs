@@ -281,6 +281,7 @@ impl App {
     /// Another app covers the upper screen, so the lower one must not go dark by itself.
     pub fn behind(&mut self) {
         self.away = true;
+        self.scraper.book.hold();
         self.keep_finds(self.clock);
         self.drop_strip();
         self.music.asked = false;

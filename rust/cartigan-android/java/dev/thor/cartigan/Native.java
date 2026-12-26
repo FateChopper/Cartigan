@@ -76,6 +76,7 @@ final class Native {
     static native void fit(String file, String text, double now);
     static native void answered(int round, int part, int status, String body, double now);
     /** An answer for the search for covers and facts. `reading` says how to understand it. */
+    static native boolean leaf(int id, byte[] piece, int size);
     static native void fetched(int id, int reading, int status, String body, double now);
     static native boolean saveFinds();
     static native boolean saveKeys();

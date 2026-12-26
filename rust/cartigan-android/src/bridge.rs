@@ -12,6 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use cartigan_core::book::Book;
 use cartigan_gl::Renderer;
 use cartigan_ui::art::Request;
 use cartigan_ui::music::Player;
@@ -40,6 +41,8 @@ struct Core {
     files: Files,
     /// Requests handed to Java, by key, for when the picture can't be decoded.
     loading: Mutex<HashMap<u64, Request>>,
+    /// The book of LaunchBox that is read now, by the number of its question.
+    book: Mutex<Option<(u32, Box<Book>)>>,
     /// Makes the music, a block at a time, on the thread that plays it.
     player: Mutex<Player>,
     /// Goes up with every scan, so an older scan stops.
@@ -150,6 +153,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                 fonts: fonts.clone(),
                 files,
                 loading: Mutex::default(),
+                book: Mutex::default(),
                 player: Mutex::default(),
                 scan: AtomicU64::new(0),
             }

@@ -3,7 +3,7 @@
 use cartigan_ui::App;
 use cartigan_ui::finds::{Answer, Reading};
 use jni::JNIEnv;
-use jni::objects::{JClass, JObjectArray, JString};
+use jni::objects::{JByteArray, JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jint, jstring};
 
 use super::library::strings;
@@ -139,6 +139,25 @@ extern "system" fn Java_dev_thor_cartigan_Native_answered(
     })
 }
 
+/// The next piece of the book that a question asked for. Returns whether more is wanted.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_leaf(
+    env: JNIEnv,
+    _: JClass,
+    id: jint,
+    piece: JByteArray,
+    size: jint,
+) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let Ok(piece) = env.convert_byte_array(&piece) else { return 0 };
+        let size = usize::try_from(size).unwrap_or(0).min(piece.len());
+        let mut book = lock(&core.book);
+        let book = book.as_mut().filter(|(own, _)| *own == id as u32);
+        book.is_some_and(|(_, book)| book.read(&piece[..size])).into()
+    })
+}
+
 /// An answer for the search for covers and facts.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_fetched(
@@ -155,9 +174,18 @@ extern "system" fn Java_dev_thor_cartigan_Native_fetched(
         let reading = Reading::numbered(usize::try_from(reading).unwrap_or(0));
         // A long list takes a while, and the screens go on meanwhile.
         let status = u16::try_from(status).unwrap_or(0);
-        // The search has to hear back in any case, or it would wait forever.
-        let answer = guard(Answer::Failed(500), || reading.read(status, &body));
         let Some(core) = CORE.get() else { return };
+        // The search has to hear back in any case, or it would wait forever.
+        let answer = guard(Answer::Failed(500), || match reading {
+            Reading::Book => {
+                let book = lock(&core.book).take_if(|(own, _)| *own == id as u32);
+                match book {
+                    Some((_, book)) if status == 200 => Answer::Book(book.close()),
+                    _ => Answer::Failed(if status == 200 { 500 } else { status }),
+                }
+            }
+            _ => reading.read(status, &body),
+        });
         lock(&core.app).fetched(id as u32, answer, now);
     })
 }

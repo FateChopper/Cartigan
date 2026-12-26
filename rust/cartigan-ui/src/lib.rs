@@ -11,6 +11,7 @@ pub mod audio;
 pub mod avatar;
 pub mod ayn;
 mod beside;
+mod book;
 mod cabinet;
 mod companion;
 pub mod details;
