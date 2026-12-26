@@ -945,8 +945,8 @@ impl Renderer {
                     let Page { height, pixels } = skin::page(*page);
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[*page]));
                     self.whole(PAGE_WIDTH, height, &pixels);
-                    // Its parts are 4 pixels apart, so there is room for two steps.
-                    self.sharpen(Some(2));
+                    // Its parts are 8 pixels apart, so there is room for three steps.
+                    self.sharpen(Some(3));
                 }
             }
         }

@@ -24,12 +24,14 @@ use crate::theme::Color;
 use crate::tween::{Tween, ease_in_out, ease_out, mix, phase};
 
 /// Largest size of a picture on the upper screen, and of a print.
-const LARGE: (u32, u32) = (1408, 1024);
+const LARGE: (u32, u32) = (1920, 1440);
 const PRINT: (u32, u32) = (640, 512);
 /// Seconds that a game rests before its prints come out, and before its video plays.
 const RESTS: f64 = 0.8;
 const PLAYS: f64 = 2.4;
 const COMES: f64 = 0.5;
+/// Seconds that they take to leave when the game starts or moves on.
+const LEAVES: f64 = 0.28;
 /// Seconds until the left print turns to the next picture, and that it takes for it.
 const STAYS: f64 = 6.0;
 const TURNS: f64 = 0.7;
@@ -93,6 +95,9 @@ pub(crate) struct About {
     pieces: RefCell<Option<(StoryKey, Arc<Story>)>>,
     /// The game whose prints are out, and since when.
     out: Option<(String, f64)>,
+    /// The prints as they were drawn last, and since when they leave.
+    beside: Vec<Print>,
+    leaves: Option<f64>,
     told: Option<Film>,
 }
 
@@ -108,13 +113,38 @@ impl Default for About {
             story: RefCell::new(None),
             pieces: RefCell::new(None),
             out: None,
+            beside: Vec::new(),
+            leaves: None,
             told: None,
         }
     }
 }
 
+impl About {
+    /// The prints that the last picture had.
+    pub(crate) fn take_beside(&mut self) -> Vec<Print> {
+        std::mem::take(&mut self.beside)
+    }
+}
+
 /// The game, the length of its text, the size of the letters and the width of a line.
 type StoryKey = (String, usize, [u32; 2]);
+
+/// A picture in its frame that stands beside a game.
+#[derive(Debug, Clone)]
+pub(crate) struct Print {
+    slot: usize,
+    /// -1 for the left one and 1 for the right one.
+    side: f32,
+    image: Option<Arc<Image>>,
+    /// Whether the video plays on it, and how far it turned to the front for that.
+    films: bool,
+    flat: f32,
+    /// Degrees that it turned on its way to the next picture.
+    flip: f32,
+    /// How far it came out, from 0 to 1.
+    come: f32,
+}
 
 /// A description, ready to be read.
 #[derive(Debug, Default)]
@@ -528,15 +558,41 @@ fn shape_of(image: &Image) -> (f32, f32) {
     }
 }
 
-/// Two prints that stand on the shelf beside a game that rests there.
-pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64) {
-    let Some(index) = app.resting().filter(|_| now - app.changed >= RESTS) else { return };
-    let (left, top) = stage::corner(p, u);
+/// Two prints that stand on the shelf beside a game that rests there. `were` are those of the
+/// picture before this one, and they leave when it isn't their turn any more.
+pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64, were: Vec<Print>) {
+    let own = beside(app, now);
+    if !own.is_empty() {
+        app.about.leaves = None;
+        own.iter().for_each(|print| stand(p, u, print, 0.0));
+        app.about.beside = own;
+        return;
+    }
+    if were.is_empty() || app.prefs.reduced_motion {
+        return;
+    }
+    let from = *app.about.leaves.get_or_insert(now);
+    if from == now {
+        // Those of the same game come out again when it is back at rest.
+        app.about.out = None;
+        app.animate_screen(Screen::Upper, now, LEAVES + 0.1);
+    }
+    let gone = ((now - from) / LEAVES) as f32;
+    if gone < 1.0 {
+        were.iter().for_each(|print| stand(p, u, print, ease_in_out(gone)));
+        app.about.beside = were;
+    }
+}
+
+/// The prints for the game that rests there now.
+fn beside(app: &mut App, now: f64) -> Vec<Print> {
+    let mut ready = Vec::new();
+    let Some(index) = app.resting().filter(|_| now - app.changed >= RESTS) else { return ready };
     let film = app.clip_of(index).filter(|_| app.plays_films());
     let shots = app.shots_of(index);
     let mut sides: Vec<(f32, Option<String>)> = Vec::new();
     match (&film, &shots[..]) {
-        (None, []) => return,
+        (None, []) => return ready,
         (None, [only]) => sides.push((1.0, Some(only.clone()))),
         (None, [one, two, ..]) => {
             sides.extend([(-1.0, Some(one.clone())), (1.0, Some(two.clone()))])
@@ -570,16 +626,18 @@ pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64) {
             flip = 180.0 * if way < 0.5 { half } else { half - 1.0 };
         }
     }
-    let mut ready = Vec::new();
     for (side, uri) in &sides {
         let image = uri.as_ref().and_then(|uri| app.still_art(uri, PRINT, "print"));
         // Without a picture, there is still the video.
         if image.is_some() || (film.is_some() && *side > 0.0 && uri.is_none()) {
-            ready.push((*side, image));
+            let films = film.is_some() && *side > 0.0;
+            let flip = if *side < 0.0 { flip } else { 0.0 };
+            let slot = ready.len();
+            ready.push(Print { slot, side: *side, image, films, flat: 0.0, flip, come: 1.0 });
         }
     }
     if ready.is_empty() {
-        return;
+        return ready;
     }
     let id = &app.games[index].id;
     let still = app.prefs.reduced_motion;
@@ -588,56 +646,60 @@ pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64) {
         app.animate_screen(Screen::Upper, now, COMES + 0.1);
     }
     let since = app.about.out.as_ref().map_or(0.0, |(_, at)| now - at);
-    let come = ease_out((since / COMES) as f32);
-    let flat = if film.is_some() { phase((now - app.changed) as f32, 1.7, 2.3) } else { 0.0 };
-    let camera = stage::camera(p, u);
-    for (slot, (side, image)) in ready.into_iter().enumerate() {
-        let films = film.is_some() && side > 0.0;
-        let shape =
-            if films { (16.0, 9.0) } else { image.as_ref().map_or((16.0, 9.0), |i| shape_of(i)) };
-        let (w, h) = within(shape, ROOM);
-        let x = stage::GAME.0 + side * mix(70.0, ASIDE, come);
-        let y = stage::SHELF - h / 2.0 - RIM + top;
-        let lean = if films { 1.0 - flat } else { 1.0 };
-        let away = -50.0 * if films { lean } else { 1.0 };
-        let turn = Mat4::rotate_x((-3.0 * lean).to_radians())
-            * Mat4::rotate_y(
-                (-side * (17.0 * lean + 40.0 * (1.0 - come)) + if side < 0.0 { flip } else { 0.0 })
-                    .to_radians(),
-            );
-        let at = Mat4::translate(x + left, y, away) * turn;
-        let mut object = p.object(camera);
-        object.opacity = come;
-        let card = Soft {
-            depth: 7.0,
-            radius: 12.0,
-            edge: 3.5,
-            color: Color::hex(0xf4f7fa),
-            gloss: 0.4,
-            matter: Matter::Plastic,
-            wear: 0.0,
-        };
-        let size = (w + 2.0 * RIM, h + 2.0 * RIM);
-        let corner = at * Mat4::translate(-size.0 / 2.0, -size.1 / 2.0, 0.0);
-        p.puff(&mut object, &corner, size, card);
-        object.over = Some(away + 1.0);
-        let spot = corner * Mat4::translate(RIM, RIM, 0.3);
-        let dark = Color::hex(0x10151c);
-        let paint = match &image {
-            Some(image) => {
-                p.picture(slot, Some(image));
-                Paint::Raw {
-                    layer: crate::paint::LAYER_PICTURE + slot,
-                    uv: cut(image, w / h),
-                    radius: 7.0,
-                }
-            }
-            None => Paint::Fill(dark, dark, 7.0),
-        };
-        p.plane(&mut object, &spot, (w, h), true, paint, Color::WHITE);
-        p.finish(object);
-        stage::shade(p, u, x + left, (17.0 * -side * lean, 0.0), (size.0, 9.0), 0.7 * come);
+    for print in &mut ready {
+        print.come = ease_out((since / COMES) as f32);
+        print.flat = if print.films { phase((now - app.changed) as f32, 1.7, 2.3) } else { 0.0 };
     }
+    ready
+}
+
+/// Draws one of them. `gone` is how far it left, from 0 to 1.
+fn stand(p: &mut Painter, u: f32, print: &Print, gone: f32) {
+    let Print { slot, side, ref image, films, flat, flip, come } = *print;
+    let (left, top) = stage::corner(p, u);
+    let camera = stage::camera(p, u);
+    let seen = come * (1.0 - gone);
+    let shape =
+        if films { (16.0, 9.0) } else { image.as_ref().map_or((16.0, 9.0), |i| shape_of(i)) };
+    let (w, h) = within(shape, ROOM);
+    let x = stage::GAME.0 + side * (mix(70.0, ASIDE, come) + 46.0 * gone);
+    let y = stage::SHELF - h / 2.0 - RIM + top;
+    let lean = if films { 1.0 - flat } else { 1.0 };
+    let away = -50.0 * if films { lean } else { 1.0 };
+    let turn = Mat4::rotate_x((-3.0 * lean).to_radians())
+        * Mat4::rotate_y((-side * (17.0 * lean + 40.0 * (1.0 - come)) + flip).to_radians());
+    let at = Mat4::translate(x + left, y, away) * turn;
+    let mut object = p.object(camera);
+    object.opacity = seen;
+    let card = Soft {
+        depth: 7.0,
+        radius: 12.0,
+        edge: 3.5,
+        color: Color::hex(0xf4f7fa),
+        gloss: 0.4,
+        matter: Matter::Plastic,
+        wear: 0.0,
+    };
+    let size = (w + 2.0 * RIM, h + 2.0 * RIM);
+    let corner = at * Mat4::translate(-size.0 / 2.0, -size.1 / 2.0, 0.0);
+    p.puff(&mut object, &corner, size, card);
+    object.over = Some(away + 1.0);
+    let spot = corner * Mat4::translate(RIM, RIM, 0.3);
+    let dark = Color::hex(0x10151c);
+    let paint = match image {
+        Some(image) => {
+            p.picture(slot, Some(image));
+            Paint::Raw {
+                layer: crate::paint::LAYER_PICTURE + slot,
+                uv: cut(image, w / h),
+                radius: 7.0,
+            }
+        }
+        None => Paint::Fill(dark, dark, 7.0),
+    };
+    p.plane(&mut object, &spot, (w, h), true, paint, Color::WHITE);
+    p.finish(object);
+    stage::shade(p, u, x + left, (17.0 * -side * lean, 0.0), (size.0, 9.0), 0.7 * seen);
 }
 
 /// The part of a picture that fills a shape. A picture that is meant to be stretched stays whole.
@@ -1135,5 +1197,40 @@ mod tests {
         let pages = super::pages(&fonts, 20.0, &dense, 300.0, 6);
         assert!(pages.len() > 1);
         assert_eq!(pages.iter().map(|page| joined(page)).collect::<String>(), dense);
+    }
+
+    #[test]
+    fn prints_leave_step_by_step_when_the_game_starts() {
+        let prefs = crate::prefs::Prefs { guided: true, ..Default::default() };
+        let mut app = App::new(prefs, Fonts::new(None));
+        let game = cartigan_core::game::Game {
+            id: "one".into(),
+            title: "One".into(),
+            system: "GBA".into(),
+            shots: vec!["1.png".into(), "2.png".into()],
+            ..Default::default()
+        };
+        app.set_games(vec![game], 0.0);
+        app.button(crate::app::Button::A, 1.0);
+        let mut painter = Painter::new(Fonts::new(None));
+        let mut look = |app: &mut App, from: f64, to: f64| {
+            let steps = ((to - from) * 60.0).round() as usize;
+            for step in 0..=steps {
+                let now = from + step as f64 / 60.0;
+                app.tick(now);
+                painter.begin(1920.0, 1080.0);
+                app.draw(Screen::Upper, &mut painter, now);
+                while let Some(request) = app.art.next_request() {
+                    let pixels = [90, 120, 150, 255].repeat(32 * 18);
+                    app.art.put(&request, Image::new(32, 18, pixels));
+                }
+            }
+            app.about.beside.len()
+        };
+        assert_eq!(look(&mut app, 1.0, 4.0), 2);
+        app.view = View::Ritual { start: 4.1 };
+        assert_eq!(look(&mut app, 4.1, 4.2), 2, "on their way out");
+        assert_eq!(look(&mut app, 4.2, 4.6), 0);
+        assert_eq!(app.about.out, None);
     }
 }

@@ -56,7 +56,7 @@ pub fn page(index: usize) -> Page {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::skin_data::{BRAND, FOLDER_BACK, PAGES, RECORD, SLEEVE0};
+    use crate::skin_data::{BRAND, FOLDER_BACK, PAGES, RECORD, SLEEVE_BACK};
 
     #[test]
     fn pictures_lie_on_their_pages() {
@@ -64,7 +64,7 @@ mod tests {
         for page in &pages {
             assert_eq!(page.pixels.len(), (PAGE_WIDTH * page.height * 4) as usize);
         }
-        for skin in [BRAND, FOLDER_BACK, RECORD, SLEEVE0] {
+        for skin in [BRAND, FOLDER_BACK, RECORD, SLEEVE_BACK] {
             let [left, top, right, bottom] = skin.picture.uv;
             assert!(left < right && top < bottom && right <= PAGE_WIDTH as f32);
             assert!(bottom + skin.picture.mask <= pages[skin.picture.page].height as f32);

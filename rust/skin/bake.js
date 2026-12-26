@@ -12,6 +12,8 @@ const zlib = require('zlib');
 const ROOT = path.resolve(__dirname, '../..');
 const OUT = path.join(ROOT, 'rust/cartigan-ui');
 const SCALE = 3;
+// Folders fill much more of the Thor's lower screen than they did in R370.
+const FINE = 6;
 const PAGE = 2048;
 
 const pictures = []; // {name, w, h, data (RGBA, premultiplied), cw, ch: size in CSS pixels}
@@ -105,8 +107,8 @@ const HIDE = `*,*::before,*::after{visibility:hidden!important}
  [data-shot] [data-skip] *::before,[data-shot] [data-skip] *::after{visibility:hidden!important}
  [data-keep]{visibility:visible!important;opacity:1!important;clip-path:none!important;overflow:visible!important}`;
 
-async function open(browser) {
-  const page = await browser.newPage({viewport: {width: 1440, height: 900}, deviceScaleFactor: SCALE});
+async function open(browser, scale = SCALE) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, deviceScaleFactor: scale});
   await page.goto('file://' + path.join(ROOT, 'progress/r370.html'));
   await page.waitForTimeout(4000);
   const frames = {};
@@ -154,5 +156,5 @@ async function restore({page}, frame) {
   await style(frame, 'flat', '');
 }
 
-module.exports = {pictures, open, style, shot, isolate, restore, encode, decode, tinted, premultiply, SCALE, PAGE, OUT, ROOT};
+module.exports = {pictures, open, style, shot, isolate, restore, encode, decode, tinted, premultiply, SCALE, FINE, PAGE, OUT, ROOT};
 if (require.main === module) require('./run.js');
