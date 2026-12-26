@@ -1,8 +1,8 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=21';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=22';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=21';
-import { GAMES, STILLS, picture } from './games.js?v=21';
-import { makeLand } from './land.js?v=21';
+import { makeFolders } from './folders.js?v=22';
+import { GAMES, STILLS, picture } from './games.js?v=22';
+import { makeLand } from './land.js?v=22';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -81,8 +81,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=21` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=21`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=22` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=22`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -91,7 +91,23 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
   scene.load = () => { for (const v of videos) if (!v.getAttribute('src')) { v.preload = 'auto'; v.src = v.dataset.from; } };
   // A video holds on to its decoder and its pictures until its address is gone. Phones have few of either.
   scene.unload = () => { for (const v of videos) if (v.getAttribute('src')) { v.pause(); v.removeAttribute('src'); v.load(); } };
-  scene.start = () => { clearTimeout(scene.timer); scene.load(); for (const v of videos) { v.currentTime = 0; v.play().catch(() => {}); } };
+  // Both screens begin together, once both have a picture. Some phones load nothing before play, so the wait has an end.
+  scene.start = () => {
+    clearTimeout(scene.timer); scene.load();
+    for (const v of videos) if (v.currentTime) v.currentTime = 0;
+    const end = performance.now() + 1500;
+    const go = () => {
+      if (videos.some(v => v.readyState < 3 || v.seeking) && performance.now() < end) scene.timer = setTimeout(go, 50);
+      else for (const v of videos) v.play().catch(() => {});
+    };
+    go();
+  };
+  // The lower screen runs a little faster or slower when it is not where the upper one is.
+  const [upper, lower] = videos;
+  lower?.addEventListener('timeupdate', () => {
+    const behind = upper.ended ? 0 : upper.currentTime - lower.currentTime;
+    lower.playbackRate = Math.abs(behind) < .06 ? 1 : Math.min(2, Math.max(.5, 1 + behind));
+  });
   videos[0].addEventListener('ended', () => { scene.timer = setTimeout(() => scene.on && !paused && scene.start(), 900); });
   // With reduced motion one still picture is enough.
   for (const v of videos) v.addEventListener('loadedmetadata', () => { if (calm.matches) v.currentTime = 2.4; });
@@ -353,7 +369,7 @@ async function load() {
   // The covers and the stills come together with the app. One that is missing only leaves its place empty.
   const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
   const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=21', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=22', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
