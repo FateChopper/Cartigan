@@ -59,4 +59,46 @@ fn main() {
         }
         println!("{line}");
     }
+    inserts();
+}
+
+/// The same while a game of each system goes into its machine, and the most parts in one frame.
+fn inserts() {
+    let mut all = Vec::new();
+    for system in cartigan_core::systems::names() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        let game = Game {
+            id: "one".into(),
+            title: "One".into(),
+            system: system.into(),
+            ..Game::default()
+        };
+        app.set_games(vec![game], 0.0);
+        app.resize(Screen::Upper, 1920.0, 1080.0);
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        app.button(Button::A, 1.0);
+        app.button_up(Button::A, 1.0);
+        app.tick(3.0);
+        app.button(Button::A, 4.0);
+        let mut painters = [(); 2].map(|()| Painter::new(app.fonts.clone()));
+        let (mut times, mut parts) = (Vec::new(), 0);
+        for frame in 1..240 {
+            let now = 4.0 + f64::from(frame) / 120.0;
+            app.tick(now);
+            let start = Instant::now();
+            app.draw(Screen::Upper, &mut painters[0], now);
+            app.draw(Screen::Lower, &mut painters[1], now);
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            parts = parts.max(painters[0].bodies.len());
+        }
+        times.sort_by(f64::total_cmp);
+        all.push((times[120], times[227], parts, system));
+    }
+    all.sort_by(|a, b| b.1.total_cmp(&a.1));
+    println!("inserts, both screens together, the slowest five:");
+    for (typical, slow, parts, system) in &all[..5] {
+        println!("{system:16}  {typical:.3} ms, 95 of 100 under {slow:.3}, {parts} parts");
+    }
+    let most = all.iter().max_by_key(|(_, _, parts, _)| parts).expect("a system");
+    println!("most parts: {} in {}", most.2, most.3);
 }
