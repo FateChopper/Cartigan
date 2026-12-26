@@ -64,7 +64,12 @@ final class Players {
     /** Where a track is only counts as news if it is this many milliseconds from where it should be. */
     private static final int DRIFT = 1500;
 
-    private static final Runnable changed = Players::read, again = Players::read, lost = Players::end;
+    private static final Runnable changed = Players::read, lost = Players::end;
+    /** After a press the strip already shows what should happen, so it hears of it in any case. */
+    private static final Runnable again = () -> {
+        read();
+        tell();
+    };
     private static final MediaSessionManager.OnActiveSessionsChangedListener sessions = Players::follow;
     private static final MediaController.Callback heard = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState state) { soon(); }

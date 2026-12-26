@@ -66,8 +66,9 @@ impl App {
     pub fn set_guest(&mut self, guest: Option<Guest>, now: f64) {
         let there = guest.is_some();
         let length = guest.as_ref().map_or(0.0, |guest| guest.length);
-        let before = self.guests.now.take();
-        self.guests.last = before.map(|(guest, _)| guest);
+        if let Some((before, _)) = self.guests.now.take() {
+            self.guests.last = Some(before);
+        }
         self.guests.now = guest
             .map(|guest| Guest {
                 length: if length.is_finite() { length.max(0.0) } else { 0.0 },
