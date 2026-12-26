@@ -10,6 +10,12 @@ export class Preview {
         wasm.__wbg_preview_free(ptr, 0);
     }
     /**
+     * Makes every picture at once, so that a test sees the finished page.
+     */
+    at_once() {
+        wasm.preview_at_once(this.__wbg_ptr);
+    }
+    /**
      * The Thor's AYN button.
      * @param {number} now
      */
@@ -691,14 +697,6 @@ function __wbg_get_imports() {
             const ret = arg0.getContext(getStringFromWasm0(arg1, arg2), arg3);
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         }, arguments); },
-        __wbg_getError_8687e93ec4a1d62e: function(arg0) {
-            const ret = arg0.getError();
-            return ret;
-        },
-        __wbg_getError_bb38cafe57b0913f: function(arg0) {
-            const ret = arg0.getError();
-            return ret;
-        },
         __wbg_getExtension_30c10f49f67eb05d: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = arg0.getExtension(getStringFromWasm0(arg1, arg2));
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
