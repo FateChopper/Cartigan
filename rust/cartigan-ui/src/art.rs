@@ -67,6 +67,25 @@ impl Image {
     pub fn half(&self) -> Self {
         let (w, h) = ((self.width / 2).max(1), (self.height / 2).max(1));
         let row = self.width as usize * 4;
+        if self.width > 1 && self.height > 1 {
+            // Whole rows at a time, because this happens while a list scrolls.
+            let mut pixels = vec![0; (w * h * 4) as usize];
+            let line = w as usize * 4;
+            for (to, from) in pixels.chunks_exact_mut(line).zip(self.pixels.chunks_exact(2 * row)) {
+                let (above, below) = from.split_at(row);
+                let pairs = above.chunks_exact(8).zip(below.chunks_exact(8));
+                for (to, (above, below)) in to.chunks_exact_mut(4).zip(pairs) {
+                    for i in 0..4 {
+                        let sum = u16::from(above[i])
+                            + u16::from(above[i + 4])
+                            + u16::from(below[i])
+                            + u16::from(below[i + 4]);
+                        to[i] = ((sum + 2) / 4) as u8;
+                    }
+                }
+            }
+            return Self { width: w, height: h, pixels, ..*self };
+        }
         let mut pixels = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h as usize {
             for x in 0..w as usize {
@@ -150,6 +169,8 @@ pub struct Request {
 
 const MAX_IMAGES: usize = 140;
 const MAX_LARGE: usize = 12;
+/// Small pictures that stay while a game runs. Each takes up to 0.8 MB.
+const RESTING: usize = 12;
 /// How the keys of wallpapers start.
 pub(crate) const PAPER: &str = "large:paper:";
 
@@ -232,9 +253,19 @@ impl ArtStore {
         matches!(self.images.get(key), Some((_, None)))
     }
 
-    /// Forgets the full-size pictures of the upper screen. They load again when they are needed.
-    pub fn drop_large(&mut self) {
-        self.images.retain(|key, _| !is_large(key));
+    /// Makes room for a game. The full-size pictures go, and all but the newest small ones. They
+    /// load again when they are needed, and the graphics chip still has what was on the screen.
+    pub fn rest(&mut self) {
+        let mut used: Vec<u64> = self
+            .images
+            .iter()
+            .filter(|(key, (_, image))| !is_large(key) && image.is_some())
+            .map(|(_, (used, _))| *used)
+            .collect();
+        used.sort_unstable_by(|a, b| b.cmp(a));
+        let last = used.get(RESTING - 1).copied().unwrap_or(0);
+        self.images
+            .retain(|key, (used, image)| !is_large(key) && (image.is_none() || *used >= last));
     }
 
     /// Forgets every manual page but this one. A page takes as much memory as 50 small covers.
@@ -460,6 +491,43 @@ mod tests {
         store.put(&new, Some(plain([1, 2, 3, 255])));
         let shown = store.get("small:a", || panic!("it is there already"));
         assert!(shown.is_some(), "the picture that was asked for last");
+    }
+
+    #[test]
+    fn a_game_gets_the_memory_of_the_pictures() {
+        let mut store = ArtStore::default();
+        let mut add = |key: &str| {
+            store.get(key, || (Source::Uri(key.into()), None, (8, 8)));
+            let request = store.next_request().expect("a request");
+            store.put(&request, (key != "small:lost").then(|| plain([1, 2, 3, 255])));
+        };
+        add("small:lost");
+        add("large:a");
+        (0..40).for_each(|i| add(&format!("small:{i}")));
+        store.get("small:3", || panic!("it is there"));
+        store.rest();
+        assert!(!store.images.contains_key("large:a"));
+        assert!(store.failed("small:lost"), "it isn't tried again");
+        assert!(store.images.contains_key("small:3") && store.images.contains_key("small:39"));
+        assert_eq!(store.images.len(), 1 + RESTING);
+    }
+
+    #[test]
+    fn half_a_picture_is_the_average_of_four() {
+        for (w, h) in [(8, 6), (7, 5), (2, 2), (1, 4), (4, 1), (1, 1)] {
+            let value = |x: u32, y: u32| (x * 29 + y * 53) as u8;
+            let pixels = (0..h).flat_map(|y| (0..w).flat_map(move |x| [value(x, y), 9, 0, 255]));
+            let half = Image::new(w, h, pixels.collect()).expect("a picture").half();
+            assert_eq!((half.width, half.height), ((w / 2).max(1), (h / 2).max(1)));
+            if w > 1 && h > 1 {
+                for (i, pixel) in half.pixels.chunks_exact(4).enumerate() {
+                    let (x, y) = (2 * (i as u32 % half.width), 2 * (i as u32 / half.width));
+                    let all = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
+                    let sum: u32 = all.iter().map(|(x, y)| u32::from(value(*x, *y))).sum();
+                    assert_eq!(pixel, [((sum + 2) / 4) as u8, 9, 0, 255]);
+                }
+            }
+        }
     }
 
     #[test]

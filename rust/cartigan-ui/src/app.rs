@@ -290,6 +290,8 @@ pub struct App {
     pub(crate) pressed: f64,
     /// Frames per second and missed refreshes of each screen.
     pub rates: [(u32, u32); 2],
+    /// How often each screen can show a new picture in a second.
+    pub hertz: [f64; 2],
     pub(crate) tray: Tray,
     /// Every disc of the games that have more than one file.
     discs: Discs,
@@ -455,6 +457,7 @@ impl App {
             explained: (String::new(), f64::MIN),
             pressed: f64::MIN,
             rates: [(0, 0); 2],
+            hertz: [60.0; 2],
             tray: Tray::default(),
             discs: Discs::new(),
             joined: Default::default(),

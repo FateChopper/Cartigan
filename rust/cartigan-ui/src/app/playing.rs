@@ -192,8 +192,8 @@ impl App {
     fn show_playing(&mut self, now: f64) {
         self.save();
         self.panel = Panel::Closed;
-        // The game needs the memory more than the pictures of the upper screen do.
-        self.art.drop_large();
+        // The game needs the memory more than the pictures do.
+        self.art.rest();
         self.view = View::Playing;
         self.scraper.book.hold();
         self.play_selected = 0;

@@ -12,6 +12,7 @@ use cartigan_ui::finds::Reading;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
+use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::steam;
@@ -58,11 +59,12 @@ fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue
     Ok(context.dyn_into()?)
 }
 
-fn side(canvas: HtmlCanvasElement, fonts: &Fonts) -> Result<Side, JsValue> {
+fn side(canvas: HtmlCanvasElement, fonts: &Fonts, rows: u32) -> Result<Side, JsValue> {
     let context = context(&canvas)?;
     // SAFETY: a WebGL context is always current.
-    let renderer = unsafe { Renderer::new(glow::Context::from_webgl2_context(context)) }?;
-    Ok(Side { canvas, renderer, painter: Painter::new(fonts.clone()), drawn: u64::MAX, wake: None })
+    let renderer = unsafe { Renderer::new(glow::Context::from_webgl2_context(context), rows) }?;
+    let painter = Painter::with_rows(fonts.clone(), rows);
+    Ok(Side { canvas, renderer, painter, drawn: u64::MAX, wake: None })
 }
 
 #[wasm_bindgen]
@@ -76,7 +78,7 @@ impl Preview {
     ) -> Result<Self, JsValue> {
         let fonts = Fonts::new(None);
         let alone = upper == lower;
-        let sides = [side(upper, &fonts)?, side(lower, &fonts)?];
+        let sides = [side(upper, &fonts, ART_ROWS[0])?, side(lower, &fonts, ART_ROWS[1])?];
         let own = Prefs::parse(prefs).unwrap_or_default();
         let mut app = App::new(own, fonts);
         app.art_root = "art/".into();

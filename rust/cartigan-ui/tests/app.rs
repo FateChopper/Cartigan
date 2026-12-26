@@ -1120,6 +1120,21 @@ fn the_screen_saver_starts_when_nobody_is_there_and_any_press_only_ends_it() {
 }
 
 #[test]
+fn a_quick_screen_calms_down_while_nobody_touches_it() {
+    let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
+    app.hertz = [120.0, 60.0];
+    press(&mut app, Button::Right, 50.0);
+    assert_eq!(app.next_frame(Screen::Upper, 59.0), Some(59.0));
+    let next = app.next_frame(Screen::Upper, 61.0).unwrap();
+    assert!((0.003..0.02).contains(&(next - 61.0)), "{next}");
+    let after = app.next_frame(Screen::Upper, next + 0.001).unwrap();
+    assert!((after - next - 1.0 / 60.0).abs() < 1e-6, "every other refresh");
+    assert_eq!(app.next_frame(Screen::Lower, 61.0), Some(61.0), "this one is slow already");
+    press(&mut app, Button::Right, 70.0);
+    assert_eq!(app.next_frame(Screen::Upper, 71.0), Some(71.0), "at full speed again");
+}
+
+#[test]
 fn the_waves_move_only_where_someone_can_see_them() {
     let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
     press(&mut app, Button::Right, 1.0);

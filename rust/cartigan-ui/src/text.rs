@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use ab_glyph::{Font, FontArc, FontVec, GlyphId, ScaleFont};
+use ab_glyph::{Font, FontArc, FontRef, GlyphId, ScaleFont};
 
 /// Large titles stand this much closer than usual, in ems.
 const TIGHT: f32 = 0.018;
@@ -27,7 +27,7 @@ impl Weight {
 
 /// Loads a platform font for scripts that the bundled one doesn't cover. Called with 0, 1, 2 and so on
 /// until it returns `None`, and only once a missing character turns up.
-pub type FontLoader = Box<dyn Fn(usize) -> Option<Vec<u8>> + Send>;
+pub type FontLoader = Box<dyn Fn(usize) -> Option<&'static [u8]> + Send>;
 
 #[derive(Default)]
 struct Fallback {
@@ -78,7 +78,7 @@ impl Fonts {
                 return (main.clone(), id);
             };
             fallback.next += 1;
-            if let Ok(font) = FontVec::try_from_vec_and_index(bytes, 0) {
+            if let Ok(font) = FontRef::try_from_slice_and_index(bytes, 0) {
                 fallback.loaded.push(FontArc::new(font));
             }
         }
