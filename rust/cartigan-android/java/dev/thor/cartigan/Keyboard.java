@@ -49,8 +49,8 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     private int start = -1, end = -1;
     /** The word that the suggestions are for. */
     private String part = "";
-    /** This app took too long to tell what is written. */
-    private boolean slow;
+    /** How often in a row this app took too long to tell what is written. */
+    private int slow;
     private final Runnable asking = this::ask;
     private final Runnable again = new Runnable() {
         @Override public void run() {
@@ -248,7 +248,7 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         end = info.initialSelEnd;
         if (same) keys.refresh();
         else {
-            slow = false;
+            slow = 0;
             place();
         }
         capital();
@@ -384,14 +384,14 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
             return;
         }
         keys.capital(to.getCursorCapsMode(field.inputType) != 0);
-        if (slow) return;
-        // Only to be shown while it is written. An app that takes long is left alone after that.
+        if (slow > 1) return;
+        // Only to be shown while it is written. An app that takes long twice is left alone after that.
         long from = android.os.SystemClock.uptimeMillis();
         CharSequence before = to.getTextBeforeCursor(120, 0), after = before == null ? null : to.getTextAfterCursor(60, 0);
         CharSequence chosen = after == null ? null : to.getSelectedText(0);
         if (chosen != null) before = before + chosen.toString();
-        slow = android.os.SystemClock.uptimeMillis() - from > 300;
-        if (slow) before = after = null;
+        slow = android.os.SystemClock.uptimeMillis() - from > 300 ? slow + 1 : 0;
+        if (slow > 1) before = after = null;
         keys.text(before, after);
         suggest(chosen == null || chosen.length() == 0 ? before : null, after);
     }

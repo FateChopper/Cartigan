@@ -128,6 +128,7 @@ impl App {
 
     /// The AYN button. It never brings Cartigan over a game or changes the page below the strip.
     pub fn ayn(&mut self, now: f64) {
+        self.finish_bounce(now);
         self.wake(now);
         if self.strip.open.is_some() {
             return self.close_strip(now);

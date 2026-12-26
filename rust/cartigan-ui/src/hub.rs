@@ -135,6 +135,16 @@ pub(crate) struct Touched {
     until: Option<f64>,
 }
 
+/// A round button that was pressed, and only does what it's for when it lands.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Bounce {
+    pub(crate) lands: f64,
+    action: Action,
+    /// What the pressed button was on, and where.
+    page: (View, Panel),
+    source: Rect,
+}
+
 /// Seconds that it takes to go down, and to come up again.
 const DOWN: f64 = 0.06;
 const RISE: f64 = 0.26;
@@ -203,25 +213,35 @@ impl App {
             // This is later.
             return false;
         }
+        self.finish_bounce(now);
         self.sound(Sound::Bubble);
+        let lands = now + if self.prefs.reduced_motion { 0.0 } else { WAIT };
+        let page = (self.view, self.panel);
+        self.bounces = Some(Bounce { lands, action, page, source: self.source });
         if self.prefs.reduced_motion {
-            self.bounces = Some((now, action));
             self.finish_bounce(now);
             return true;
         }
-        if !self.touched.is_some_and(|touched| touched.action == action) {
+        let held = |touched: Touched| {
+            touched.action == action && touched.until.is_none_or(|until| until >= now)
+        };
+        if !self.touched.is_some_and(held) {
             self.touched = Some(Touched { action, since: now, until: None });
         }
         self.touch_up(now);
-        self.bounces = Some((now + WAIT, action));
         true
     }
 
     /// Does at once what a round button that still bounces is for.
     pub fn finish_bounce(&mut self, now: f64) {
-        let Some((_, action)) = self.bounces.take() else { return };
+        let Some(bounce) = self.bounces.take() else { return };
+        // The game ended, or the screen slept, while the button was still up.
+        if bounce.page != (self.view, self.panel) || now > bounce.lands + 1.0 {
+            return;
+        }
+        self.source = bounce.source;
         let before = self.voice.replace(Sound::Bubble);
-        self.act(action, now);
+        self.act(bounce.action, now);
         self.voice = before;
         self.revision += 1;
     }

@@ -4786,3 +4786,27 @@ fn a_round_button_bounces_before_its_page_opens_and_sounds_like_itself() {
     app.tick(4.5);
     assert_eq!(app.panel(), Panel::Closed);
 }
+
+#[test]
+fn a_bounce_never_lands_on_another_page() {
+    let mut app = app(Prefs::default(), 20);
+    let (x, y) = (235.0, 987.0);
+    let tap = |app: &mut App, now: f64| {
+        app.touch(Screen::Lower, Touch::Down, x, y, now);
+        app.touch(Screen::Lower, Touch::Up, x, y, now + 0.05);
+    };
+    // It opens before the strip, which changes nothing below it.
+    tap(&mut app, 1.0);
+    app.ayn(1.06);
+    assert_eq!(app.panel(), Panel::Music);
+    app.home(2.0);
+    // The screen was off for a while.
+    tap(&mut app, 3.0);
+    app.tick(5.0);
+    assert_eq!(app.panel(), Panel::Closed);
+    // Two presses in a row both count.
+    tap(&mut app, 6.0);
+    let gear = 643.0;
+    app.touch(Screen::Lower, Touch::Down, gear, y, 6.08);
+    assert_eq!(app.panel(), Panel::Music);
+}

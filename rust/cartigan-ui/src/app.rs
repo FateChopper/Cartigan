@@ -220,8 +220,8 @@ pub struct App {
     /// When other games came in.
     pub(crate) swapped: f64,
     pub(crate) touched: Option<crate::hub::Touched>,
-    /// The round button that still bounces, and when it does what it's for.
-    pub(crate) bounces: Option<(f64, Action)>,
+    /// The round button that still bounces.
+    pub(crate) bounces: Option<crate::hub::Bounce>,
     /// What a press sounds like right now, if it isn't only a press.
     pub(crate) voice: Option<Sound>,
     /// The list that the last finger moved.

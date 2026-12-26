@@ -20,6 +20,8 @@ rust=$!
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$out/res.zip"
 cp -r assets "$out/assets"
 cp ../cartigan-ui/fonts/Title.ttf "$out/assets/"
+# The word list asks for its credits wherever it goes.
+cat ../cartigan-core/data/LICENSE.txt ../cartigan-core/data/SCOWL.txt > "$out/assets/words-license.txt"
 
 sign() {
     "$BUILD_TOOLS/zipalign" -f -P 16 4 "$1" "$1.aligned"

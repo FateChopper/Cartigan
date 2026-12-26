@@ -334,7 +334,7 @@ impl App {
     /// Advances whatever runs by itself. Call before drawing.
     pub fn tick(&mut self, now: f64) {
         self.clock = now;
-        if self.bounces.is_some_and(|(at, _)| now >= at) {
+        if self.bounces.is_some_and(|bounce| now >= bounce.lands) {
             self.finish_bounce(now);
         }
         self.sync_music(now);

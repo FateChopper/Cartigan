@@ -366,6 +366,7 @@ impl App {
 
     /// Types a character from a hardware keyboard into the search field.
     pub fn type_char(&mut self, c: char, now: f64) {
+        self.finish_bounce(now);
         let writing = matches!(self.panel, Panel::Notes { writing: true } | Panel::Name);
         if writing || self.view == View::Tab(Tab::Search) {
             self.wake(now);
