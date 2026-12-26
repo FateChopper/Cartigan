@@ -4,8 +4,9 @@ use cartigan_core::systems;
 
 use super::{Access, Any, App, Button, Effect, Naming, Panel, Row, Tab};
 use crate::audio::Sound;
+use crate::haptics::Feel;
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face, Motion, Ritual, Sort, VOLUMES};
+use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, Sort, VOLUMES};
 use crate::rooms::Spot;
 use crate::theme::ThemeName;
 use crate::trophies::State;
@@ -108,7 +109,16 @@ impl App {
                 let step = if forward { 1 } else { VOLUMES };
                 prefs.volume = (prefs.volume + step) % (VOLUMES + 1);
             }
-            Row::Haptics => prefs.haptics = !prefs.haptics,
+            Row::Haptics => {
+                const ORDER: [Option<Rumble>; 4] =
+                    [None, Some(Rumble::Light), Some(Rumble::Medium), Some(Rumble::Strong)];
+                let own = prefs.haptics.then_some(prefs.rumble);
+                let next = next_of(&ORDER, own, forward);
+                prefs.haptics = next.is_some();
+                prefs.rumble = next.unwrap_or_default();
+                // A sample of how strong it is now.
+                self.haptic(Feel::new(Sound::Insert, false));
+            }
             Row::ReducedMotion => prefs.reduced_motion = !prefs.reduced_motion,
             Row::Mark => prefs.mark = !prefs.mark,
             Row::Motion => {
