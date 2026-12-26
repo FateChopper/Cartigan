@@ -1,7 +1,7 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=10';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=11';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=10';
-import { makeLand } from './land.js?v=10';
+import { makeFolders } from './folders.js?v=11';
+import { makeLand } from './land.js?v=11';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -19,8 +19,8 @@ const FEATURES = [
   ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest.'],
   ['The Thor’s own controls', 'Change the performance mode, the fan and the stick lights, also from a menu over any app.'],
   ['Manuals and notes', 'Read a PDF manual or write a note on the lower screen.'],
-  ['Two-screen games', 'DS and 3DS games are set up to get both screens.'],
-  ['An app below your game', 'Open a chat, a guide or a video on the lower screen while you play.'],
+  ['Two-screen games', 'DS and 3DS games are set up to get both screens. Below other games, open a chat, a guide or a video.'],
+  ['One screen works too', 'On a phone or handheld with one screen, Cartigan puts everything on it, wide or upright.'],
 ];
 $('tiles').innerHTML = FEATURES.map(([name, text], i) =>
   `<li><div class="folder" style="background-image: url(${small}folder-${i}.webp)"></div><h3>${name}</h3><p>${text}</p></li>`).join('');
@@ -79,8 +79,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=10` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=10`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=11` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=11`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -348,7 +348,7 @@ function controls() {
 }
 
 async function load() {
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=10', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=11', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {

@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T01:21:00+00:00",
+ "updated": "2026-12-26T01:59:58+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.16.0",
+   "date": "2026-12-26T01:56:33Z",
+   "tag": "Newest build",
+   "title": "Discord, and devices with one screen",
+   "summary": "Your friends on Discord can see which game you play, once you turn it on. On a phone or handheld with one screen, Cartigan now fills it."
+  },
+  {
    "id": "0.15.0",
    "date": "2026-12-26T00:56:17Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "A page for every game",
    "summary": "Every game has a page with its story, facts, pictures and a video. The Thor’s performance mode, fan and stick lights can be changed in Cartigan too."
   },
@@ -179,6 +186,21 @@
   }
  ],
  "changes": [
+  [
+   "Your game on Discord",
+   "0.16.0",
+   "Settings, Games, Show the game on Discord. It is off until you turn it on, needs the Discord app on the same device, and shows the game, its system and how long you play. It ends when you pause. It was tried with a stand-in for the Discord app, not with the real one."
+  ],
+  [
+   "Devices with one screen",
+   "0.16.0",
+   "Cartigan counts the screens itself. With one, it shows a single scene, wide or upright: the large game, the row of folders or games, and any other page as a card that slides in. A game that waits has a Jump back in button."
+  ],
+  [
+   "No limit for downloaded pictures",
+   "0.16.0",
+   "Pictures stop only when the storage is full. You can still choose a limit, and videos keep theirs."
+  ],
   [
    "A page for every game",
    "0.15.0",
@@ -887,6 +909,12 @@
    "text": "Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor."
   },
   {
+   "id": "new-one-screen",
+   "title": "Devices with one screen",
+   "state": "Built",
+   "text": "One scene with everything on it, wide or upright, by touch and by buttons. Tried on a simulated phone only."
+  },
+  {
    "id": "task-53",
    "title": "Accuracy and speed",
    "state": "Open",
@@ -1286,7 +1314,7 @@
    "id": "task-112",
    "title": "Private social features",
    "state": "Part",
-   "text": "Steam friends and what they play, with your own key. Any app opens below a running game. Discord can't show the game yet."
+   "text": "Steam friends and what they play, with your own key. Any app opens below a running game. Discord shows the running game through the Discord app, once you turn it on. That was tried with a stand-in for the app, not with the real one."
   },
   {
    "id": "task-120",

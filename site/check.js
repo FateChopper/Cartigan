@@ -53,7 +53,11 @@ const server = http.createServer((request, response) => {
       await page.click('#again');
       await page.waitForTimeout(600);
       const at = await page.locator('#lower').boundingBox();
-      await page.mouse.click(at.x + at.width * .14, at.y + at.height * .3);
+      const tap = () => page.mouse.click(at.x + at.width * .14, at.y + at.height * .3);
+      await tap();
+      await page.waitForTimeout(900);
+      // The tour may have moved on just before. Then the first tap only chooses the folder.
+      if (await page.evaluate(() => cartigan.state().app.startsWith('Home'))) await tap();
       await page.until(() => cartigan.state().app.startsWith('Collection'));
       await page.waitForTimeout(900);
       await page.click('[data-key=A]');
