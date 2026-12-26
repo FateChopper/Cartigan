@@ -3,6 +3,7 @@
 //! A frame is a few draw calls: the wallpaper, what is behind the objects, every plane of
 //! every object, what is in front of them, and one more for every character.
 
+mod cost;
 mod figure;
 mod passage;
 mod scene;
@@ -26,6 +27,7 @@ use cartigan_ui::theme::ThemeName;
 use cartigan_ui::wave::{self, GROUPS, Vertex};
 use glow::HasContext;
 
+use crate::cost::Clock;
 use crate::figure::Figures;
 use crate::passage::Pages;
 
@@ -488,6 +490,8 @@ pub struct Renderer {
     rests: bool,
     /// There was no memory to get ready for a screen of this size.
     lacks: (i32, i32),
+    /// Runs while someone wants to know. `Some(None)` where the driver can't tell.
+    clock: Option<Option<Clock>>,
     sprite_program: glow::Program,
     /// For shaders that make their own corners.
     empty_vao: glow::VertexArray,
@@ -842,6 +846,7 @@ impl Renderer {
                 passing: None,
                 rests: true,
                 lacks: (0, 0),
+                clock: None,
                 sprite_size: gl.get_uniform_location(sprite_program, "u_size"),
                 sprite_program,
                 empty_vao: gl.create_vertex_array()?,
@@ -874,6 +879,23 @@ impl Renderer {
     pub fn chip(&self) -> String {
         // SAFETY: the context is current wherever the renderer is used.
         unsafe { self.gl.get_parameter_string(glow::RENDERER) }
+    }
+
+    /// Seconds that the graphics chip took for frames before this one, as far as it told. Only
+    /// measures from the first call with `on` until one without.
+    pub fn costs(&mut self, on: bool) -> Vec<f32> {
+        // SAFETY: the context is current wherever the renderer is used.
+        unsafe {
+            if !on {
+                if let Some(clock) = self.clock.take().flatten() {
+                    clock.delete(&self.gl);
+                }
+                return Vec::new();
+            }
+            let gl = &self.gl;
+            let clock = self.clock.get_or_insert_with(|| Clock::new(gl));
+            clock.as_mut().map_or(Vec::new(), |clock| clock.take(gl))
+        }
     }
 
     pub fn context(&self) -> &glow::Context {
@@ -1414,6 +1436,19 @@ impl Renderer {
     /// Draws a finished painter into a part of the screen. `x` and `y` count from the lower left
     /// corner.
     pub fn draw(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
+        // SAFETY: the caller of `new` keeps the context current.
+        if let Some(clock) = self.clock.iter_mut().flatten().next() {
+            unsafe { clock.begin(&self.gl) };
+        }
+        let drawn = self.draw_now(painter, x, y);
+        if let Some(clock) = self.clock.iter_mut().flatten().next() {
+            // SAFETY: as above.
+            unsafe { clock.end(&self.gl) };
+        }
+        drawn
+    }
+
+    fn draw_now(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
         let passage = painter.passage.filter(|passage| {
             if passage.turns && self.passing.is_some() {
                 // What was the new page until now is the old one from here on.

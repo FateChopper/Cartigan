@@ -233,6 +233,10 @@ impl App {
         if heard {
             return;
         }
+        if let (Some(withheld), Sound::Row | Sound::Toggle) = (&mut self.withheld, sound) {
+            *withheld = Some(sound);
+            return;
+        }
         let feel = Feel::new(sound, self.prefs.clicks).hefted(heft).within(seconds);
         // An empty one would stop what is felt now.
         if !feel.0.is_empty() {

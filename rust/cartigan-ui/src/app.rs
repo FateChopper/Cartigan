@@ -36,6 +36,7 @@ use crate::layout::Action;
 use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
+use crate::pace::Cost;
 use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Travel};
 use crate::power::Power;
@@ -237,6 +238,8 @@ pub struct App {
     pub(crate) bounces: Option<crate::hub::Bounce>,
     /// What a press sounds like right now, if it isn't only a press.
     pub(crate) voice: Option<Sound>,
+    /// The sound of a row, until it is known whether a switch flips. `Some(None)` waits for one.
+    pub(crate) withheld: Option<Option<Sound>>,
     /// How the last sound was played, and the manner that the platform is ready for.
     pub(crate) manner: Manner,
     pub(crate) ready: Option<Manner>,
@@ -316,6 +319,8 @@ pub struct App {
     pub(crate) pressed: f64,
     /// Frames per second and missed refreshes of each screen.
     pub rates: [(u32, u32); 2],
+    /// What a frame of each screen costs the processor and the graphics chip, while that is shown.
+    pub costs: [[Option<Cost>; 2]; 2],
     /// All frames and missed refreshes of each screen so far.
     pub totals: [(u32, u32); 2],
     /// Those of the last insert, and what the counts were when it began.
@@ -452,6 +457,7 @@ impl App {
             touched: None,
             bounces: None,
             voice: None,
+            withheld: None,
             manner: Manner::default(),
             ready: None,
             felt_hold: false,
@@ -508,6 +514,7 @@ impl App {
             explained: (String::new(), f64::MIN),
             pressed: f64::MIN,
             rates: [(0, 0); 2],
+            costs: [[None; 2]; 2],
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,

@@ -6061,3 +6061,57 @@ fn full_speed_lasts_as_long_as_it_was_chosen() {
     app.prefs.full_speed = 10;
     assert!(quick(&app, 9.0) && !quick(&app, 20.0));
 }
+
+#[test]
+fn a_switch_feels_and_sounds_different_for_on_and_off() {
+    let mut app = developer(Prefs { volume: 3, ..Prefs::default() });
+    let sounds = |effects: &[Effect]| -> Vec<Sound> {
+        let own = |e: &Effect| if let Effect::Sound(sound, _) = e { Some(*sound) } else { None };
+        effects.iter().filter_map(own).collect()
+    };
+    for (now, on) in [(1.4, true), (1.8, false), (2.2, true)] {
+        app.take_effects();
+        press(&mut app, Button::A, now);
+        assert_eq!(app.prefs.show_rate, on);
+        let effects = app.take_effects();
+        let own = if on { Sound::On } else { Sound::Off };
+        assert_eq!(sounds(&effects), [own]);
+        let felt = effects.iter().filter(|e| matches!(e, Effect::Haptic(_))).count();
+        assert_eq!(felt, 1);
+    }
+    assert_ne!(Feel::new(Sound::On, false), Feel::new(Sound::Off, false));
+    // Something that is no switch sounds as before.
+    for step in 0..3 {
+        press(&mut app, Button::Down, 3.0 + f64::from(step) * 0.2);
+    }
+    app.take_effects();
+    let before = app.prefs.full_speed;
+    press(&mut app, Button::A, 4.0);
+    assert_ne!(app.prefs.full_speed, before);
+    assert_eq!(sounds(&app.take_effects()).len(), 1);
+}
+
+#[test]
+fn the_machine_that_missed_the_most_is_named() {
+    let mut app = developer(Prefs { waves: false, ..Prefs::default() });
+    press(&mut app, Button::Down, 1.3);
+    press(&mut app, Button::A, 1.4);
+    // The second machine is the only one that misses something.
+    let mut systems = vec![app.game().expect("a game").system.clone()];
+    let mut now = 1.4;
+    while matches!(app.view(), View::Ritual { .. }) {
+        now += 0.05;
+        app.tick(now);
+        let late = u32::from(systems.len() == 2);
+        for all in &mut app.totals {
+            *all = (all.0 + 6, all.1 + late);
+        }
+        if let (View::Ritual { .. }, Some(game)) = (app.view(), app.game()) {
+            if systems.last() != Some(&game.system) {
+                systems.push(game.system.clone());
+            }
+        }
+    }
+    let said = app.toast().expect("a result");
+    assert!(said.contains(&format!("Most missed: {},", systems[1])), "{said}");
+}

@@ -110,9 +110,57 @@ impl Pace {
     }
 }
 
+/// Milliseconds that something took, typically and at worst, over the last second.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Cost {
+    pub typical: f32,
+    pub worst: f32,
+}
+
+/// Adds up what every frame takes.
+#[derive(Debug, Default)]
+pub struct Meter {
+    sum: f32,
+    worst: f32,
+    count: u32,
+    since: f64,
+    cost: Option<Cost>,
+}
+
+impl Meter {
+    /// Another frame, at `now`, that took this many seconds.
+    pub fn add(&mut self, now: f64, seconds: f32) {
+        self.sum += seconds;
+        self.worst = self.worst.max(seconds);
+        self.count += 1;
+        // The very first answer comes at once.
+        if self.cost.is_none() || !(0.0..1.0).contains(&(now - self.since)) {
+            let typical = 1000.0 * self.sum / self.count as f32;
+            self.cost = Some(Cost { typical, worst: 1000.0 * self.worst });
+            (self.sum, self.worst, self.count, self.since) = (0.0, 0.0, 0, now);
+        }
+    }
+
+    pub fn cost(&self) -> Option<Cost> {
+        self.cost
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_meter_tells_the_typical_and_the_worst_of_a_second() {
+        let mut meter = Meter::default();
+        assert_eq!(meter.cost(), None);
+        meter.add(5.0, 0.004);
+        for i in 1..=100 {
+            meter.add(5.0 + f64::from(i) / 100.0, if i == 50 { 0.012 } else { 0.002 });
+        }
+        let cost = meter.cost().expect("a second is over");
+        assert!((cost.typical - 2.1).abs() < 0.01 && (cost.worst - 12.0).abs() < 0.01, "{cost:?}");
+    }
 
     /// Draws at `hertz` with starts that are up to 2 ms off, and returns the times it got.
     fn run(claimed: f64, hertz: f64, frames: usize) -> (Pace, Vec<f64>) {

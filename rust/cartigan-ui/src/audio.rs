@@ -56,13 +56,16 @@ pub enum Sound {
     Seat,
     /// A drive takes a floppy, and its head looks for the first track.
     Floppy,
+    /// A switch goes to its other side.
+    On,
+    Off,
 }
 
 /// When the head of a floppy drive moves, in seconds after the start of [`Sound::Floppy`].
 pub const HEAD: [f32; 8] = [0.12, 0.16, 0.2, 0.32, 0.36, 0.4, 0.44, 0.56];
 
 impl Sound {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 31] = [
         Self::Move,
         Self::Select,
         Self::Back,
@@ -92,6 +95,8 @@ impl Sound {
         Self::Snap,
         Self::Seat,
         Self::Floppy,
+        Self::On,
+        Self::Off,
     ];
 
     /// Its number among all sounds, played in this manner. [`numbered`] turns it back into samples.
@@ -132,7 +137,7 @@ impl Sound {
             Self::Motor => 0.06,
             Self::Slide => 0.055,
             Self::Seat => 0.065,
-            Self::Toggle | Self::Row => 0.07,
+            Self::Toggle | Self::Row | Self::On | Self::Off => 0.07,
             Self::Edge => 0.075,
             Self::Key | Self::Back | Self::Open => 0.085,
             Self::Select | Self::Bubble | Self::Latch => 0.095,
@@ -348,9 +353,13 @@ pub fn render(sound: Sound, manner: Manner) -> Vec<f32> {
     // Chimes ring in a small room. Quick ones less, so many in a row stay clear.
     let (mut room, air) = match sound {
         _ if clicks => (Room::new(0.24, 0.16, 0.5), 0.35),
-        Sound::Move | Sound::Type | Sound::Toggle | Sound::Edge | Sound::Row => {
-            (Room::new(0.4, 0.35, 0.5), 0.35)
-        }
+        Sound::Move
+        | Sound::Type
+        | Sound::Toggle
+        | Sound::Edge
+        | Sound::Row
+        | Sound::On
+        | Sound::Off => (Room::new(0.4, 0.35, 0.5), 0.35),
         Sound::Welcome | Sound::Favorite | Sound::Charge => (Room::new(0.9, 1.5, 0.45), 0.9),
         _ => (Room::new(0.6, 0.7, 0.45), 0.55),
     };
@@ -435,6 +444,16 @@ fn chime(s: &mut Synth, sound: Sound) {
         Sound::Toggle => {
             s.knock(0.0, CAP, 0.08);
             s.chime(0.004, 0.1, 13.0, 0.26);
+        }
+        Sound::On => {
+            s.knock(0.0, CAP, 0.08);
+            s.chime(0.004, 0.06, 9.0, 0.2);
+            s.chime(0.06, 0.12, 13.0, 0.27);
+        }
+        Sound::Off => {
+            s.knock(0.0, CAP, 0.08);
+            s.chime(0.004, 0.06, 9.0, 0.24);
+            s.chime(0.06, 0.12, 4.0, 0.23);
         }
         Sound::Type => {
             s.knock(0.0, CAP, 0.12);
@@ -640,6 +659,14 @@ fn click(s: &mut Synth, sound: Sound) {
         Sound::Toggle => {
             s.knock(0.0, LIFT, 0.5);
             s.knock(0.024, CAP, 0.4);
+        }
+        Sound::On => {
+            s.knock(0.0, CAP, 0.35);
+            s.knock(0.045, LIFT, 0.55);
+        }
+        Sound::Off => {
+            s.knock(0.0, LIFT, 0.5);
+            s.knock(0.045, SHELL, 0.3);
         }
         Sound::Bubble => {
             s.knock(0.0, CAP, 0.3);

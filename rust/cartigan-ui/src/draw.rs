@@ -16,6 +16,7 @@ use crate::home;
 use crate::layout::{self, unit};
 use crate::lively;
 use crate::machines::LONG;
+use crate::pace::Cost;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
 use crate::prefs::{Motion, Progress, Ritual};
@@ -174,12 +175,28 @@ fn rate(app: &App, p: &mut Painter, screen: Screen) {
         let (drawn, late) = all[screen as usize];
         text += &format!(". Insert: {drawn} of {} frames", drawn + late);
     }
+    // What one frame costs, and what it may cost.
+    let part = |name: &str, cost: Option<Cost>| {
+        cost.map(|cost| format!("{name} {:.1} ms, worst {:.1}", cost.typical, cost.worst))
+    };
+    let [processor, chip] = app.costs[screen as usize];
+    let parts: Vec<String> =
+        [part("CPU", processor), part("GPU", chip)].into_iter().flatten().collect();
+    let mut lines = vec![text];
+    if !parts.is_empty() {
+        let room = 1000.0 / app.hertz[screen as usize].max(1.0);
+        lines.push(format!("{}. Limit {room:.1} ms", parts.join(". ")));
+    }
     p.above_figures();
     let px = 11.0 * u;
-    let wide = p.fonts.width(px.round(), &text) + 16.0 * u;
-    let rect = Rect::new(8.0 * u, p.size.1 - 26.0 * u, wide, 18.0 * u);
+    let wide = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let tall = 15.0 * u * lines.len() as f32;
+    let rect = Rect::new(8.0 * u, p.size.1 - 11.0 * u - tall, wide + 16.0 * u, tall + 3.0 * u);
     p.fill(rect, 9.0 * u, Color::BLACK.alpha(0.72));
-    p.text_fit(px, rect, Center, Color::WHITE, &text);
+    for (i, line) in lines.iter().enumerate() {
+        let y = rect.y + (1.5 + 15.0 * i as f32) * u;
+        p.text_fit(px, Rect::new(rect.x + 8.0 * u, y, wide, 15.0 * u), Left, Color::WHITE, line);
+    }
 }
 
 // Upper screen ------------------------------------------------------------------------------------

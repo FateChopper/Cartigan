@@ -84,6 +84,9 @@ impl Feel {
             (Sound::Move, _) => Self::of(&[(0, Tick, 0.4)]),
             (Sound::Type, _) => Self::of(&[(0, Tick, 0.55)]),
             (Sound::Toggle, _) => Self::of(&[(0, Tick, 0.8)]),
+            // Onto something firm, and back into something soft.
+            (Sound::On, _) => Self::of(&[(0, Tick, 0.45), (50, Click, 0.75)]),
+            (Sound::Off, _) => Self::of(&[(0, Click, 0.55), (50, Low, 0.35)]),
             (Sound::Key, _) => Self::of(&[(0, Click, 0.6)]),
             (Sound::Row, false) => Self::of(&[(0, Low, 0.6), (40, Tick, 0.45)]),
             (Sound::Row, true) => Self::of(&[(0, Click, 0.5)]),

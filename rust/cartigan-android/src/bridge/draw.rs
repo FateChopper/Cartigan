@@ -2,12 +2,13 @@
 
 use std::ffi::{c_char, c_void};
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use cartigan_gl::Renderer;
 use cartigan_ui::Screen;
 use cartigan_ui::app::View;
 use cartigan_ui::geometry::Rect;
-use cartigan_ui::pace::Pace;
+use cartigan_ui::pace::{Meter, Pace};
 use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::{jboolean, jdouble, jfloat, jint, jstring};
@@ -123,6 +124,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
     now: jdouble,
 ) -> jdouble {
     guard(-1.0, || {
+        let start = Instant::now();
         let Some(core) = CORE.get() else { return -1.0 };
         if index == BOTH {
             return draw_both(core, view, now);
@@ -132,14 +134,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         if side.view != view {
             return -1.0;
         }
-        let Side { painter, pace, waited, renderer: Some(renderer), .. } = &mut *side else {
+        let Side { painter, pace, waited, meters, renderer: Some(renderer), .. } = &mut *side
+        else {
             return -1.0;
         };
         // The shared state is free again before the slower work on the graphics driver.
-        let (next, playing) = {
+        let (next, playing, measured) = {
             let time = pace.frame(now, *waited);
             let mut app = lock(&core.app);
             app.rates[screen as usize] = pace.rate();
+            app.costs[screen as usize] = meters.each_ref().map(Meter::cost);
             app.totals[screen as usize] = pace.total();
             app.hertz[screen as usize] = pace.hertz();
             if app.chip.is_empty() {
@@ -148,12 +152,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.tick(now);
             app.draw(screen, painter, time);
             let next = app.next_frame(screen, now);
-            (next, app.view() == View::Playing)
+            (next, app.view() == View::Playing, app.prefs.show_rate)
         };
+        let costs = renderer.costs(measured);
         if let Err(problem) = renderer.draw(painter, 0, 0) {
             log(&problem);
             return -1.0;
         }
+        measure(meters, now, measured.then_some((start, costs)));
         DRAWN.store(true, Ordering::Relaxed);
         if let Some(problem) = renderer.take_problem() {
             log(&problem);
@@ -171,18 +177,31 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
     })
 }
 
+/// Notes what a frame that began at `start` cost the processor, and what the graphics chip told
+/// about earlier ones. Without anything to note, it forgets.
+fn measure(meters: &mut [Meter; 2], now: f64, costs: Option<(Instant, Vec<f32>)>) {
+    let Some((start, chip)) = costs else {
+        *meters = Default::default();
+        return;
+    };
+    meters[0].add(now, start.elapsed().as_secs_f32());
+    chip.into_iter().for_each(|seconds| meters[1].add(now, seconds));
+}
+
 /// Draws both halves into one window.
 fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
+    let start = Instant::now();
     let (mut upper, mut lower) = (lock(&core.sides[0]), lock(&core.sides[1]));
     if upper.view != view || lower.view != view {
         return -1.0;
     }
     // The shared state is free again before the slower work on the graphics driver.
-    let (places, window, next, playing) = {
+    let (places, window, next, playing, measured) = {
         let mut app = lock(&core.app);
         let waited = upper.waited;
         let time = upper.pace.frame(now, waited);
         app.rates = [upper.pace.rate(); 2];
+        app.costs = [upper.meters.each_ref().map(Meter::cost); 2];
         app.totals = [upper.pace.total(); 2];
         app.hertz = [upper.pace.hertz(); 2];
         app.tick(now);
@@ -197,11 +216,19 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
             }
         }
         let places = halves.map(|half| seen(half).then_some(half));
-        (places, window, app.next_alone(now), app.view() == View::Playing)
+        (places, window, app.next_alone(now), app.view() == View::Playing, app.prefs.show_rate)
     };
     let (mut spoiled, mut unsettled) = (false, false);
+    // The chip draws both halves of a frame, so it takes their sum.
+    let mut costs: Vec<f32> = Vec::new();
     for (side, half) in [&mut upper, &mut lower].into_iter().zip(places) {
         let Side { painter, renderer: Some(renderer), .. } = &mut **side else { return -1.0 };
+        for (i, seconds) in renderer.costs(measured).into_iter().enumerate() {
+            match costs.get_mut(i) {
+                Some(sum) => *sum += seconds,
+                None => costs.push(seconds),
+            }
+        }
         if let Some(half) = half {
             // OpenGL counts from the lower left corner.
             let below = window.1 - half.y - half.h;
@@ -220,6 +247,7 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         // A half that doesn't show sends nothing, so it must not keep the other one awake.
         unsettled |= half.is_some() && renderer.unsettled();
     }
+    measure(&mut upper.meters, now, measured.then_some((start, costs)));
     if spoiled {
         return 0.0;
     }

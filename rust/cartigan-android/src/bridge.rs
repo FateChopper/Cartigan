@@ -19,7 +19,7 @@ use cartigan_core::book::Book;
 use cartigan_gl::Renderer;
 use cartigan_ui::art::Request;
 use cartigan_ui::music::Player;
-use cartigan_ui::pace::Pace;
+use cartigan_ui::pace::{Meter, Pace};
 use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, Painter, Screen};
@@ -35,6 +35,8 @@ struct Side {
     pace: Pace,
     /// Whether the next frame isn't due right after the last one.
     waited: bool,
+    /// What a frame costs the processor and the graphics chip.
+    meters: [Meter; 2],
     renderer: Option<Renderer>,
     /// The latest view for this screen. An older one that still draws has another context.
     view: jint,
@@ -186,6 +188,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                     painter: Painter::with_rows(fonts.clone(), rows).build_ahead(),
                     pace: Pace::new(120.0),
                     waited: false,
+                    meters: Default::default(),
                     renderer: None,
                     view: 0,
                 })

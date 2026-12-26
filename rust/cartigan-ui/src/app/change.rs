@@ -73,9 +73,16 @@ impl App {
     pub(super) fn use_row(&mut self, row: &Row, button: Button, now: f64) {
         let before = self.voice.replace(Sound::Row);
         let was = self.switched(row);
+        self.withheld = was.map(|_| None);
         self.use_row_now(row, button, now);
-        if was.is_some() && was != self.switched(row) {
-            self.flip_switch(row, now);
+        let withheld = self.withheld.take().flatten();
+        match self.switched(row) {
+            // Up for on and down for off, so nobody has to look.
+            Some(on) if was == Some(!on) => {
+                self.flip_switch(row, now);
+                self.sound(if on { Sound::On } else { Sound::Off });
+            }
+            _ => withheld.into_iter().for_each(|sound| self.sound(sound)),
         }
         self.voice = before;
     }

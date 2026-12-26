@@ -34,6 +34,10 @@ pub(crate) struct Rehearsal {
     played: usize,
     /// Frames and missed refreshes of all of them, on each screen.
     counts: [(u32, u32); 2],
+    /// The system whose machine missed the most, and how many.
+    worst: Option<(String, u32)>,
+    /// The system of the machine that plays now.
+    system: String,
     /// The folder and the game that were chosen before.
     from: (Filter, Option<String>),
 }
@@ -161,18 +165,30 @@ impl App {
         }
         left.reverse();
         let from = (self.filters[self.filter].clone(), self.game().map(|game| game.id.clone()));
-        self.rehearsal = Some(Rehearsal { left, played: 0, counts: [(0, 0); 2], from });
+        self.rehearsal = Some(Rehearsal {
+            left,
+            played: 0,
+            counts: [(0, 0); 2],
+            worst: None,
+            system: String::new(),
+            from,
+        });
         self.filter = self.place_of(&Filter::All);
         self.next_rehearsal(now);
     }
 
     /// Goes on with the next one, or back to the settings after the last.
     pub(crate) fn next_rehearsal(&mut self, now: f64) {
-        let insert = self.insert_rate.take();
+        let (insert, alone) = (self.insert_rate.take(), self.is_alone());
         let Some(rehearsal) = &mut self.rehearsal else { return };
         if let (View::Ritual { .. }, Some(insert)) = (self.view, insert) {
             for (all, (drawn, late)) in rehearsal.counts.iter_mut().zip(insert) {
                 *all = (all.0 + drawn, all.1 + late);
+            }
+            // Alone, both counts are those of the one screen.
+            let late = if alone { insert[0].1 } else { insert[0].1 + insert[1].1 };
+            if late > rehearsal.worst.as_ref().map_or(0, |(_, most)| *most) {
+                rehearsal.worst = Some((rehearsal.system.clone(), late));
             }
         }
         let next = loop {
@@ -184,6 +200,9 @@ impl App {
         };
         let Some(id) = next else { return self.end_rehearsal(now) };
         rehearsal.played += 1;
+        if let Some(game) = self.games.iter().find(|game| game.id == id) {
+            rehearsal.system.clone_from(&game.system);
+        }
         self.insert_from = None;
         self.view = View::Ritual { start: now };
         self.apply_filter(Some(&id), now);
@@ -214,11 +233,14 @@ impl App {
             1 => "1 animation".to_owned(),
             count => format!("{count} animations"),
         };
-        let text = if self.is_alone() {
+        let mut text = if self.is_alone() {
             format!("{what}. Frames on time: {}.", on_time(upper))
         } else {
             format!("{what}. Frames on time: {} above, {} below.", on_time(upper), on_time(lower))
         };
+        if let Some((system, late)) = rehearsal.worst {
+            text += &format!(" Most missed: {system}, {late}.");
+        }
         self.say(text, now);
     }
 }
