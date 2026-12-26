@@ -126,6 +126,7 @@ pub struct App {
     pub(crate) mixer: Mixer,
     pub(crate) tones: Tones,
     pub(crate) power: Power,
+    pub(crate) discord: crate::discord::Discord,
     pub(crate) notices: Notices,
     pub(crate) strip: Strip,
     /// The page of the tour.
@@ -295,7 +296,7 @@ pub struct App {
     /// That attempt resumes the game in the console.
     resuming: bool,
     /// The platform handed that attempt to the emulator.
-    begun: bool,
+    pub(crate) begun: bool,
     /// The game that the latest one replaced. It goes back in if the new one doesn't start.
     replaced: Option<Session>,
     /// The game that a second press puts in the console, and until when.
@@ -339,6 +340,7 @@ impl App {
             mixer: Mixer::default(),
             tones: Tones::default(),
             power: Power::default(),
+            discord: crate::discord::Discord::default(),
             notices: Notices::default(),
             strip: Strip::default(),
             draft: String::new(),
@@ -523,6 +525,7 @@ impl App {
         self.sync_widgets();
         self.sync_film();
         self.sync_light();
+        self.sync_discord();
         std::mem::take(&mut self.effects)
     }
 

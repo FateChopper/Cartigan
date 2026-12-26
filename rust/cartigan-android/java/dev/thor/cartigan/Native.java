@@ -47,6 +47,14 @@ final class Native {
     /** Brightness or the time until the screens turn off didn't change. */
     static native void refused(double now);
     static native void toned(boolean worked, double now);
+    /** Whether Discord took the game. */
+    static native void presenceTold(boolean worked);
+    /** These belong to the one thread in DiscordKit.java. `start` is in milliseconds since 1970. */
+    static native boolean presence(String game, String system, long start);
+    static native void presenceOver();
+    /** Returns 1 if the Discord app took the game since the last call, 2 if it refused, or 0. */
+    static native int presenceTick();
+    static native void presenceClosed();
     static native void rocker(int step, double now);
     static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2, AYN_BACK = 3;
     static native void ayn(int state, double now);

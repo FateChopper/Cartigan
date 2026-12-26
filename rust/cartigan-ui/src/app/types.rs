@@ -118,6 +118,8 @@ pub enum Effect {
     Widgets(Option<[f32; 4]>),
     /// Play a video over a part of the upper screen, or stop.
     Film(Option<crate::about::Film>),
+    /// Show this game on Discord, or none, then call [`App::presence_told`].
+    Presence(Option<crate::discord::Presence>),
     /// Tell [`App::set_widget_offers`] what the apps have.
     WidgetOffers,
     /// Add the one with this key, or remove one by its place, then call [`App::set_widgets`].
@@ -476,6 +478,7 @@ pub enum Row {
     Waves,
     Prints,
     ShowRate,
+    Discord,
     Columns,
     /// How the first page looks.
     Face,

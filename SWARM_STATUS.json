@@ -25,9 +25,9 @@
     }
   ],
   "sentinel_session_id": "ab20c0d5ea8316f0b",
-  "phase": "Build 0.15.0, performance, fan, stick lights and videos of games. Next: Discord and one screen",
+  "phase": "Build 0.16.0, Discord and one screen. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.15.0 needs a try on the Thor: performance mode, fan, stick lights, keyboard, videos",
+    "0.16.0 needs a try on the Thor: performance mode, fan, stick lights, keyboard, videos, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",

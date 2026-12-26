@@ -25,6 +25,11 @@
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
         </intent>
+        <!-- To show the running game there, once the player turned that on. -->
+        <intent>
+            <action android:name="com.discord.socialsdk.rpc.IDiscordRpcService" />
+        </intent>
+        <package android:name="com.discord" />
         <!-- Its page for other launchers has no filter, so Android has to be told that it is meant. -->
         <package android:name="dev.nxnative.android.peanuts" />
         <package android:name="dev.nxnative.android" />
@@ -60,6 +65,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Only runs while a game shows on Discord. See DiscordKit.java. -->
+        <service
+            android:name="dev.thor.cartigan.DiscordKit"
+            android:exported="false"
+            android:process=":discord" />
         <!-- Does nothing until the player turns it on in Android's settings. See Notices.java. -->
         <service
             android:name="dev.thor.cartigan.Notices"

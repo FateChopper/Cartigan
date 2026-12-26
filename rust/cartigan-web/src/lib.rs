@@ -7,6 +7,7 @@ use cartigan_gl::Renderer;
 use cartigan_ui::app::{LibraryState, Status, View};
 use cartigan_ui::art::{Image, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
+use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
@@ -163,6 +164,7 @@ impl Preview {
                 glow: Some(20),
                 tint: Some(0x00e0c6),
             },
+            discord: Reach::Ready,
         };
         self.app.set_device(device, now);
         self.app.set_ayn(true, now);

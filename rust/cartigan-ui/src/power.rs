@@ -45,6 +45,7 @@ pub struct Device {
     /// Cartigan is the Home app.
     pub home: bool,
     pub thor: crate::thor::Thor,
+    pub discord: crate::discord::Reach,
 }
 
 /// What the page remembers.

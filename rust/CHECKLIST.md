@@ -68,7 +68,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Manuals and achievements | Part | Reads PDF manuals from ES-DE, also during a game, and opens them where you left off. RetroAchievements points, latest games and unlocks, never tried with a real account |
 | Game-specific hardware settings | Open | |
 | PC shortcuts and companion widgets | Part | Files for Steam, Epic, GOG and Amazon games start in GameNative, Steam ones also in GameHub Lite, and your own Steam library stands among them. Widgets have a page. Never tried with either app |
-| Private social features | Part | Steam friends and what they play, with your own key. Any app opens below a running game. Discord can't show the game yet |
+| Private social features | Part | Steam friends and what they play, with your own key. Any app opens below a running game. Discord shows the running game through the Discord app, once turned on in Settings, Games. Tried with a stand-in for that app, not with the real one |
 | Manual and touch on the Thor | Open | Needs the device |
 | Input during play | Built | The lower screen never takes the controller. Needs the device |
 | Notifications | Built | A list on the lower screen with counts on the menu. Needs Android's notification access. Contents stay in memory only |

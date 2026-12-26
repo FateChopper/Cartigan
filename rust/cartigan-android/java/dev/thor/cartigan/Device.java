@@ -36,6 +36,7 @@ final class Device {
             facts.put("keys", Keyboard.state(context));
             facts.put("below", Below.state(context));
             facts.put("thor", Below.look(context));
+            facts.put("discord", Discord.state(context));
             facts.put("mayChange", Settings.System.canWrite(context));
             RoleManager roles = context.getSystemService(RoleManager.class);
             facts.put("home", roles != null && roles.isRoleHeld(RoleManager.ROLE_HOME));

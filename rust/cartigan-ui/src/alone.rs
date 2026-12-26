@@ -86,9 +86,9 @@ fn stand(size: (f32, f32), front: Front) -> (Rect, f32) {
             let units = mix(426.0, 394.0, crate::tween::phase(w / high, 1.1, 1.6));
             (Rect::new(0.0, 0.0, w, high), units)
         }
-        // The name is beside it.
-        Front::Row => (Rect::new(0.52 * w, 0.06 * h, 0.44 * w, 0.56 * h), 316.0),
-        Front::Card => (Rect::new(0.0, 0.0, place(size, front, 1.0).x, h), 394.0),
+        // The name is beside it. The tallest cartridge stays below the clock.
+        Front::Row => (Rect::new(0.52 * w, 0.085 * h, 0.44 * w, 0.56 * h), 350.0),
+        Front::Card => (Rect::new(0.0, 0.07 * h, place(size, front, 1.0).x, 0.93 * h), 394.0),
     }
 }
 
@@ -378,6 +378,23 @@ mod tests {
                 }
             }
             assert!(place((w, h), Front::Nothing, 1.0).x >= w);
+        }
+    }
+
+    #[test]
+    fn the_tallest_piece_stays_below_the_clock() {
+        use crate::stage::{HEIGHT, SHELF};
+        // A standard cartridge with its contacts, and how much an edge that turns to the front grows.
+        const TALL: f32 = 237.0 + 15.0;
+        // Where the clock ends, in shares of the window.
+        const LINE: f32 = 33.0 / 460.0;
+        for (w, h) in WINDOWS.into_iter().filter(|size| !is_tall(*size)) {
+            for front in [Front::Row, Front::Card] {
+                let (piece, high) = stand((w, h), front);
+                let unit = (piece.w / layout::NARROW).min(piece.h / high);
+                let top = piece.center().1 + (SHELF - TALL - HEIGHT / 2.0) * unit;
+                assert!(top > LINE * h, "{w} x {h}, {front:?}: {top}");
+            }
         }
     }
 

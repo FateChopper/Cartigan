@@ -215,6 +215,7 @@ impl App {
             | Row::Prints
             | Row::Wear
             | Row::ShowRate
+            | Row::Discord
             | Row::MusicOn
             | Row::Haptics
             | Row::ReducedMotion
@@ -249,6 +250,12 @@ impl App {
                 &data::LINE_CHART,
                 SLATE,
                 "Shows how many pictures each screen gets per second. A smooth screen says 120.",
+            ),
+            Row::Discord => (
+                &data::LINE_USER,
+                PURPLE,
+                "Your friends on Discord see the game, its system and how long you play. It goes \
+                 through the Discord app on this device, and ends when you pause.",
             ),
             Row::Face => (
                 &data::LINE_WINDOWS,

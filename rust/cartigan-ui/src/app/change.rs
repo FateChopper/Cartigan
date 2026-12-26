@@ -30,6 +30,7 @@ impl App {
                 | Row::Waves
                 | Row::Prints
                 | Row::ShowRate
+                | Row::Discord
                 | Row::Columns
                 | Row::Face
                 | Row::Ritual
@@ -80,6 +81,7 @@ impl App {
             Row::Waves => prefs.waves = !prefs.waves,
             Row::Prints => prefs.prints = !prefs.prints,
             Row::ShowRate => prefs.show_rate = !prefs.show_rate,
+            Row::Discord => prefs.discord = !prefs.discord,
             Row::Columns => {
                 prefs.columns = 3 + (prefs.columns - 3 + if forward { 1 } else { 3 }) % 4;
             }
