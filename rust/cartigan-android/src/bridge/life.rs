@@ -2,6 +2,7 @@
 
 use cartigan_ui::AppEntry;
 use cartigan_ui::app::Status;
+use cartigan_ui::charge::Port;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::widgets::Offer;
 use jni::JNIEnv;
@@ -143,6 +144,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
     charging: jboolean,
     day: jlong,
     minute: jint,
+    port: jint,
+    now: jdouble,
 ) {
     guard((), || {
         let status = Status {
@@ -154,7 +157,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_status(
             minute: u32::try_from(minute).unwrap_or(0),
         };
         let Some(core) = CORE.get() else { return };
-        lock(&core.app).set_status(status);
+        let port = usize::try_from(port).ok().and_then(|port| Port::ALL.get(port));
+        lock(&core.app).set_status(status, port.copied().unwrap_or_default(), now);
     })
 }
 

@@ -77,7 +77,7 @@ Ideas only. Tandem, slot., Boxshelf and SleepManager are GPL, and Thor Wayfinder
 | Source | Idea | State |
 | --- | --- | --- |
 | 3DS | Activity Log | In, with a week chart and time per game |
-| Wii, Switch | A profile picture on the home screen | In, with nine poses |
+| Wii, Switch | A profile picture on the home screen | In, with twelve poses |
 | Thor Wayfinder | Quick panel with performance, fan, refresh rate and stick lights | Next, after a device report from the Thor |
 | Thor Wayfinder | Volume and brightness per screen, keyboard and trackpad below | Part: brightness, and a darker lower screen |
 | Thor Wayfinder | Speaker and headphone equalizer with AutoEQ files | In |

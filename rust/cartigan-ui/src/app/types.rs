@@ -1,5 +1,7 @@
 //! The words that Cartigan's parts share: buttons, pages, rows, and work for the platform.
 
+use serde::{Deserialize, Serialize};
+
 use crate::audio::Sound;
 use crate::finds::Reading;
 use crate::haptics::Feel;
@@ -33,6 +35,7 @@ pub enum Button {
     Select,
     /// The right stick, pressed.
     R3,
+    L3,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,7 +275,8 @@ impl Tab {
 }
 
 /// A button in the bar at the bottom of the lower screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Dock {
     Quick,
     Keyboard,
@@ -296,6 +300,7 @@ pub enum Dock {
     /// Widgets of other apps.
     Widgets,
     /// One kind of apps, or `None` for all.
+    #[serde(skip)]
     Kind(Option<Kind>),
 }
 
@@ -349,6 +354,8 @@ pub enum Menu {
     Power,
     /// What Android lets Cartigan do.
     Access,
+    /// The five round buttons at the bottom.
+    Bubbles,
 }
 
 /// Groups of settings.
@@ -488,6 +495,16 @@ pub enum Row {
     ShowRate,
     Discord,
     Columns,
+    /// As many next to each other as below each other: games, and the folders on the first page.
+    Grid,
+    FolderRows,
+    /// The color of the keys and chosen rows.
+    Accent,
+    /// Which round buttons are at the bottom, and one of them by its place.
+    Bubbles,
+    Bubble(usize),
+    /// Light from the plug when the charger goes in.
+    ChargeShow,
     /// How the first page looks.
     Face,
     Ritual,

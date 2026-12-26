@@ -14,6 +14,8 @@ This is an early build. It has been tested by automated tests, in a browser, and
 | Y | Edit the folder | Details, or an app's options | Turn it over | |
 | L1, R1 | A page at a time | Previous or next folder | Turn it | |
 | L2, R2 | | Jump through the list | Change its color | |
+| L3 | Search | Details, and again to close them | Details | |
+| R3 | Size of the folders | Size of the grid | | |
 | Start | Settings | Settings | Play | |
 | Select | Apps | Apps | | |
 | AYN | Quick controls | Quick controls | Quick controls | Quick controls |
@@ -25,6 +27,8 @@ Settings, Apps chooses what opens each system: an emulator, or RetroArch with on
 The AYN button and the notification list each need a permission that only the player can turn on in Android's settings. Cartigan says where.
 
 The right stick or a finger also turns a game you took out. Any button skips the insert.
+
+Your character answers on its own page. Poke it, stroke its head or drag it around, on either screen. With the buttons, Y goes through its gestures and the right stick turns it. The profile picture at the top left answers a poke too.
 
 ## Layout
 

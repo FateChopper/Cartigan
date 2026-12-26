@@ -51,7 +51,7 @@ flat out vec3 v_shape;
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     // Room for antialiasing, or for the blur of a soft shape.
-    float grow = a_shape.w == 0.0 ? a_shape.y + 1.0 : (a_shape.w == 3.0 ? 1.0 : 0.0);
+    float grow = a_shape.w == 0.0 ? a_shape.y + 1.0 : (a_shape.w == 3.0 || a_shape.w == 8.0 ? 1.0 : 0.0);
     vec2 local = corner * (a_rect.zw + grow);
     float s = sin(a_shape.z), c = cos(a_shape.z);
     vec2 pixel = a_rect.xy + vec2(c * local.x - s * local.y, s * local.x + c * local.y);
@@ -81,7 +81,44 @@ uniform sampler2D u_art;
 uniform sampler2D u_page;
 uniform sampler2D u_skin;
 out vec4 color;
+// A glossy ball of thin colored glass, lit from the upper left. `calm` takes its lights away.
+vec4 bubble(highp vec2 p, vec4 tint, float calm) {
+    float r = length(p);
+    float z = sqrt(max(1.0 - r * r, 0.0));
+    // Seen at a slant it catches the sky, so its edge is bright all around.
+    float rim = pow(1.0 - z, 2.4);
+    vec3 pale = mix(tint.rgb, vec3(1.0), 0.62);
+    vec3 c = mix(tint.rgb, pale, 0.22 - 0.2 * p.y);
+    // The light that went through gathers on the other side.
+    float through = max(dot(p, vec2(0.28, 0.96)), 0.0);
+    c = mix(c, pale, 0.85 * calm * through * through * (1.0 - smoothstep(0.7, 1.02, r)));
+    // Its skin breaks light into colors, most where it is seen at a slant.
+    vec3 film = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + 1.5 * r + 0.35 * p.x - 0.3 * p.y));
+    c += (film - 0.36) * 0.3 * calm * smoothstep(0.5, 0.95, r);
+    c = mix(c, vec3(1.0), 0.72 * rim);
+    // A wide window in the upper half, bent by the ball.
+    float window = smoothstep(0.0, 0.05, 0.85 - length(p - vec2(0.0, -0.05)));
+    float sill = p.y - 0.42 * p.x * p.x + 0.16;
+    window *= (1.0 - smoothstep(-0.03, 0.03, sill)) * (0.2 + 0.62 * (1.0 - smoothstep(-0.75, -0.1, p.y)));
+    c = mix(c, vec3(1.0), window * calm);
+    // The lamp itself, and its echo at the bottom.
+    vec2 lamp = p - vec2(-0.46, -0.54);
+    lamp = vec2(0.78 * lamp.x - 0.63 * lamp.y, 0.63 * lamp.x + 0.78 * lamp.y) / vec2(0.21, 0.095);
+    vec2 echo = (p - vec2(0.5, 0.58)) / 0.075;
+    float spark = 1.0 - smoothstep(0.75, 1.25, length(lamp));
+    spark += 0.75 - 0.75 * smoothstep(0.5, 1.4, length(echo));
+    c = mix(c, vec3(1.0), min(spark, 1.0) * calm);
+    float solid = max(mix(0.86, 1.0, rim), max(window, spark));
+    return vec4(clamp(c, 0.0, 1.0), min(solid, 1.0) * tint.a);
+}
 void main() {
+    if (v_shape.z == 8.0) {
+        float cover = clamp(v_half.x - length(v_local) + 0.5, 0.0, 1.0);
+        vec4 c = bubble(v_local / v_half.x, v_color, v_shape.y);
+        c.a *= cover;
+        color = vec4(c.rgb * c.a, c.a);
+        return;
+    }
     if (v_shape.z >= 5.0) {
         highp vec2 size = vec2(textureSize(u_skin, 0));
         vec4 c = texture(u_skin, v_uv / size);
@@ -338,8 +375,9 @@ uniform vec3 u_round;
 out vec4 color;
 void main() {
     vec3 n = normalize(v_normal);
-    // Every surface shows its outside, whichever way it was made.
-    if (n.z < 0.0) n = -n;
+    // What shows its inside is lit from there. At the very edge the normal can lean a bit too far.
+    if (n.z < -0.3) n = -n;
+    n = normalize(vec3(n.xy, max(n.z, 0.0)));
     float lit = dot(n, normalize(vec3(-0.34, 0.62, 0.71))) * 0.5 + 0.5;
     float shade = smoothstep(0.12, 0.92, lit);
     // Shade is a little cooler and richer than the color itself.

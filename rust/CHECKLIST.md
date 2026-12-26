@@ -13,12 +13,12 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | One logo | Built | Costis picked the two screens as icon. Their halves click together while Cartigan starts, which any button skips and a setting turns off |
 | One type system | Built | M PLUS Rounded 1c everywhere, other scripts from Android's fonts |
 | Upper header | Built | The player's profile picture, the date, clock and battery, contrast checked in every theme |
-| Status indicators | Built | Battery level, charging and time |
+| Status indicators | Built | Battery level, charging and time. When the charger goes in, light spreads from the plug (not seen on a Thor yet) |
 | Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy, floating Symbols, a Dot grid and R370's waves, all moving, drawn at the screen's own size in three themes |
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
 | Cocoon-inspired bottom-screen redesign | Built | A HOME menu of 3D folders that stand on a plain floor, with their games looking out. Two other designs can be picked instead. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons |
-| Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
+| Handheld grid | Built | The right stick steps from 1 by 1 to 5 by 5, for games, apps and folders. Folders can also open as a shelf, a list, by system or one game at a time |
 | Smart folders | Built | All games, favorites, recent, media, Playing, Finished and Someday, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders, pages and menus grow out of what was pressed and shrink back into it. Neighbors slide past while the title and buttons stand still. Two pages never show through each other |
 | Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has fourteen places and the actions for the page |
@@ -47,10 +47,10 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Default players | Built | Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list. The list follows ES-DE 3.5's of December 2026 |
 | Peanuts Native | Built | Its prepared games are among the Switch games, and it can be chosen instead of Eden in Settings, Apps, or for one game. Written after its own instructions for launchers. Never tried with the real app |
 | Settings → Games → Scrape | Built | Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB (large scans first), LaunchBox, ArcadeDB and Wikidata, all without an account. LaunchBox's 110 MB are only read on Wi-Fi. SteamGridDB joins in with your own key, but was never tried with a real one. ES-DE's artwork comes first and is never changed |
-| Game → Story and pictures | Built | Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor |
+| Game → Story and pictures | Built | Description, facts, pictures and a video without sound, large on the upper screen, and on all of it with A. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor |
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online for covers once after the very first scan, later only when you start a search, and for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
-| Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
+| Media and player lounges | Part | A character like on the Wii with a maker (24 hairstyles, 8 outfits, 11 kinds of headwear), profile pictures with twelve poses, and an activity log with time per day and game. The character breathes, blinks, answers a finger and the buttons, and notices games, achievements, the charger, messages, music and the time of day. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |

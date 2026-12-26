@@ -17,7 +17,7 @@
 <main>
   <canvas id="upper" width="1920" height="1080" tabindex="0" aria-label="Upper screen: the chosen folder or game"></canvas>
   <canvas id="lower" width="1240" height="1080" tabindex="0" aria-label="Lower screen: your folders"></canvas>
-  <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2. <kbd>+</kbd> and <kbd>-</kbd> are the volume buttons, <kbd>H</kbd> is the AYN button, and <kbd>N</kbd> sends a sample message. You can also use a controller, touch or a mouse. The games are made up.</p>
+  <p id="help">Arrow keys move. <kbd>Enter</kbd> is A, <kbd>Backspace</kbd> is B, <kbd>X</kbd> and <kbd>Y</kbd> are themselves, <kbd>Q</kbd> and <kbd>E</kbd> are L1 and R1, <kbd>1</kbd> and <kbd>3</kbd> are L2 and R2, <kbd>L</kbd> and <kbd>R</kbd> press the sticks. <kbd>+</kbd> and <kbd>-</kbd> are the volume buttons, <kbd>H</kbd> is the AYN button, <kbd>C</kbd> plugs the charger in, and <kbd>N</kbd> sends a sample message. You can also use a controller, touch or a mouse. The games are made up.</p>
   <button id="home">Home button</button>
 </main>
 <script type="module">
@@ -99,12 +99,13 @@
   if (!test) setInterval(status, 20000);
 
   const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', Backspace: 'B', Escape: 'B',
-    x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', Tab: null, ' ': 'A' };
+    x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', Tab: null, ' ': 'A', l: 'L3', r: 'R3' };
   const volume = { '+': 1, '=': 1, '-': -1 };
   const repeats = new Set(['Up', 'Down', 'Left', 'Right']);
   addEventListener('keydown', event => {
     if (event.key === 'n') app.message(now());
     else if (event.key === 'h') app.ayn(now());
+    else if (event.key === 'c') app.charge(0, now());
     else if (volume[event.key]) app.rocker(volume[event.key], now());
   });
   for (const [type, down] of [['keydown', true], ['keyup', false]]) {
@@ -126,7 +127,7 @@
   }
   document.getElementById('home').onclick = () => { wake(); app.home(now()); };
 
-  const pads = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', , , 'Up', 'Down', 'Left', 'Right'];
+  const pads = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
   const held = {};
   function pad() {
     for (const p of navigator.getGamepads?.() || []) {

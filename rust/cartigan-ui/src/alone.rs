@@ -117,6 +117,11 @@ impl App {
         self.is_alone() && self.front() == Front::Card
     }
 
+    /// Whether the other half is as large as the window, with the scene behind it.
+    pub(crate) fn is_row(&self) -> bool {
+        self.is_wide() && self.front() == Front::Row
+    }
+
     /// Whether nothing is in front of the scene, or soon will be.
     pub(crate) fn is_bare(&self) -> bool {
         self.alone.is_some_and(|alone| {
@@ -191,7 +196,13 @@ impl App {
             rows.retain(|row| {
                 !matches!(
                     row,
-                    Row::Face | Row::Columns | Row::Arrange | Row::FolderView | Row::Prints
+                    Row::Face
+                        | Row::Columns
+                        | Row::Grid
+                        | Row::FolderRows
+                        | Row::Arrange
+                        | Row::FolderView
+                        | Row::Prints
                 )
             });
         }
@@ -250,7 +261,7 @@ impl App {
             self.panel = Panel::Manual { page, count };
         }
         // Another arrangement has other places for everything.
-        self.forget_finger();
+        self.forget_finger(self.clock);
         self.revision += 1;
         self.arrange_halves(self.clock);
         self.end_lists();

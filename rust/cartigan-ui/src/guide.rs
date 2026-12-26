@@ -17,7 +17,7 @@ use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
-use crate::theme::{Color, Theme, ThemeName};
+use crate::theme::{self, Color, Theme, ThemeName};
 use crate::thor::Knob;
 use crate::tween::ease_out;
 use crate::typing::Letters;
@@ -196,11 +196,20 @@ impl App {
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
             Row::Theme => ThemeName::ALL.iter().map(|theme| theme.label().into()).collect(),
+            Row::Accent => std::iter::once("As the theme".to_owned())
+                .chain(theme::FOLDERS.iter().map(|(name, _)| (*name).to_owned()))
+                .collect(),
+            Row::Bubble(place) => {
+                self.bubble_choices(*place).iter().map(|room| room.label().to_owned()).collect()
+            }
             Row::Wallpaper => self.wallpapers().iter().map(|paper| paper.label().into()).collect(),
             Row::Letters => Letters::ALL.iter().map(|letters| letters.label().into()).collect(),
             Row::Arrange => Arrange::ALL.iter().map(|view| view.label().into()).collect(),
             Row::Columns if self.railed() => words(&["2", "3", "4", "5"]),
             Row::Columns => words(&["3", "4", "5", "6"]),
+            Row::Grid | Row::FolderRows => {
+                words(&["Automatic", "1 by 1", "2 by 2", "3 by 3", "4 by 4", "5 by 5"])
+            }
             Row::Face => Face::ALL.iter().map(|face| face.label().into()).collect(),
             Row::Ritual => words(&["Insert the game", "Insert it quickly", "Start right away"]),
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
@@ -263,9 +272,35 @@ impl App {
                 "All in one keeps the systems next to their games. HOME menu has large folders to \
                  the side. Carousel shows one large folder and its games.",
             ),
+            Row::Accent => (
+                &data::LINE_PALETTE,
+                self.prefs.accent.checked_sub(1).map_or(PURPLE, |at| theme::FOLDERS[at].1),
+                "The color of Start, of chosen rows and of the edges around them.",
+            ),
+            Row::Bubbles => (
+                &data::LINE_ALL,
+                BLUE,
+                "Which five round buttons are at the bottom. Everything else stays in Menu, on X.",
+            ),
+            Row::Bubble(place) => {
+                let room = self.bubbles().get(*place).copied().unwrap_or(Dock::Settings);
+                (room.icon(), room.color(), "Left and right put another one here.")
+            }
             Row::Columns => {
                 (&data::LINE_ALL, GREEN, "How many games stand next to each other in a folder.")
             }
+            Row::Grid => (
+                &data::LINE_ALL,
+                GREEN,
+                "How many games or apps show at once in a folder. Press the right stick there to \
+                 step through the sizes.",
+            ),
+            Row::FolderRows => (
+                &data::LINE_ALL,
+                GREEN,
+                "How many folders show at once on the first page. Press the right stick there to \
+                 step through the sizes.",
+            ),
             Row::Ritual => (
                 &data::LINE_GAMEPAD,
                 ORANGE,
@@ -314,6 +349,12 @@ impl App {
                 &data::LINE_CLOCK,
                 PURPLE,
                 "What the lower screen does during a game that only needs the upper one.",
+            ),
+            Row::ChargeShow => (
+                &data::LINE_BOLT,
+                GREEN,
+                "When the charger goes in, light spreads from the plug and a battery shows how \
+                 full it is.",
             ),
             Row::Swap => (
                 &data::LINE_WINDOWS,

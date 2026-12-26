@@ -263,8 +263,8 @@ impl App {
         self.power.meter = self.status.battery.filter(|_| !self.status.charging);
     }
 
-    /// The battery or the clock moved.
-    pub fn set_status(&mut self, status: crate::app::Status) {
+    /// Counts what a game takes, as long as nothing charges the battery.
+    pub(crate) fn meter_status(&mut self, status: crate::app::Status) {
         if status.charging {
             self.power.meter = None;
         }
@@ -303,6 +303,7 @@ impl App {
             Row::Timeout,
             Row::Saver,
             Row::Dim,
+            Row::ChargeShow,
             Row::SleepNow,
             Row::BatterySaver,
         ];

@@ -14,7 +14,7 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Word suggestions, bounce and button sounds, build 0.20.0"
+      "last_task": "Grid sizes, details, search, charging, bubbles and colors, build 0.21.0"
     },
     {
       "agent_id": "aa9c1e134a33caaab",
@@ -25,9 +25,9 @@
     }
   ],
   "sentinel_session_id": "aa9c1e134a33caaab",
-  "phase": "Build 0.20.0, word suggestions, bouncing round buttons, button sounds. Next: the open items in rust/CHECKLIST.md",
+  "phase": "Build 0.21.0, grid sizes, details on the left stick, search, charging animation, glossy bubbles, colors. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.20.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, the real Discord app",
+    "0.21.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",

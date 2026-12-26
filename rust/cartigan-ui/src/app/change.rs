@@ -2,13 +2,14 @@
 
 use cartigan_core::systems;
 
-use super::{Access, Any, App, Button, Effect, Naming, Panel, Row, Tab};
+use super::{Access, Any, App, Button, Effect, Menu, Naming, Panel, Row, Tab};
 use crate::audio::Sound;
 use crate::haptics::Feel;
+use crate::hub::BUBBLES;
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, Sort, VOLUMES};
+use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, VOLUMES};
 use crate::rooms::Spot;
-use crate::theme::ThemeName;
+use crate::theme::{FOLDERS, ThemeName};
 use crate::trophies::State;
 use crate::tween::Tween;
 use crate::typing::Letters;
@@ -38,6 +39,11 @@ impl App {
                 | Row::ShowRate
                 | Row::Discord
                 | Row::Columns
+                | Row::Grid
+                | Row::FolderRows
+                | Row::Accent
+                | Row::Bubble(_)
+                | Row::ChargeShow
                 | Row::Face
                 | Row::Ritual
                 | Row::MusicOn
@@ -89,10 +95,30 @@ impl App {
             Row::Wallpaper => prefs.wallpaper = next_of(&papers, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,
             Row::Prints => prefs.prints = !prefs.prints,
+            Row::ChargeShow => prefs.charge_show = !prefs.charge_show,
             Row::ShowRate => prefs.show_rate = !prefs.show_rate,
             Row::Discord => prefs.discord = !prefs.discord,
             Row::Columns => {
                 prefs.columns = 3 + (prefs.columns - 3 + if forward { 1 } else { 3 }) % 4;
+                prefs.grid = 0;
+            }
+            Row::Grid => {
+                prefs.grid = (prefs.grid + if forward { 1 } else { SIZES }) % (SIZES + 1);
+            }
+            Row::FolderRows => {
+                let step = if forward { 1 } else { SIZES };
+                prefs.folder_rows = (prefs.folder_rows + step) % (SIZES + 1);
+            }
+            Row::Accent => {
+                let step = if forward { 1 } else { FOLDERS.len() };
+                prefs.accent = (prefs.accent + step) % (FOLDERS.len() + 1);
+            }
+            Row::Bubbles => return self.open_menu(Menu::Bubbles, now),
+            Row::Bubble(place) => {
+                let (mut all, choices) = (self.bubbles(), self.bubble_choices(*place));
+                let Some(own) = all.get_mut(*place) else { return };
+                *own = next_of(&choices, *own, forward);
+                self.prefs.bubbles = if all == BUBBLES { Vec::new() } else { all };
             }
             Row::Ritual => {
                 const ORDER: [Ritual; 3] = [Ritual::Full, Ritual::Quick, Ritual::Off];
@@ -289,7 +315,7 @@ impl App {
                 self.prefs.players.insert(system.clone(), next);
             }
         }
-        self.follow_selection(now, true);
+        self.follow_pages(now);
         self.save();
         self.sound(Sound::Toggle);
         self.animate(now, 0.05);

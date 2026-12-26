@@ -102,6 +102,10 @@ fn chord(name: &str) -> [f32; 4] {
 const SCALE: [f32; 13] = [0.0, 0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 12.0, 14.0, 16.0, 17.0, 19.0];
 
 /// Eighth notes in a bar, and in the whole track, which is played twice with small changes.
+pub(crate) fn bpm(track: usize) -> f64 {
+    SCORES[track % SCORES.len()].bpm
+}
+
 fn size(score: &Score) -> (usize, usize) {
     let bar = score.lead.find(' ').unwrap_or(8);
     (bar, 2 * bar * score.lead.split(' ').count())

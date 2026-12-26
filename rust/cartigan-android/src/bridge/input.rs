@@ -19,8 +19,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_button(
     guard((), || {
         use Button::*;
         // The order of the constants in Native.java.
-        const BUTTONS: [Button; 15] =
-            [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3];
+        const BUTTONS: [Button; 16] =
+            [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3, L3];
         let (Some(core), Some(button)) = (CORE.get(), BUTTONS.get(button as usize)) else { return };
         let mut app = lock(&core.app);
         if down != 0 { app.button(*button, now) } else { app.button_up(*button, now) }

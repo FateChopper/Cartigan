@@ -451,6 +451,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     private int battery = -1;
     private boolean charging;
+    private int port = Native.PORT_BOTTOM;
     private final BroadcastReceiver clock = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { status(intent); }
     };
@@ -462,12 +463,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
             battery = level < 0 || scale <= 0 ? -1 : level * 100 / scale;
-            charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+            charging = plugged != 0;
+            port = plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS ? Native.PORT_BEHIND : Displays.port(this);
         }
         Date time = new Date();
         String pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd");
         Native.status(DateFormat.getTimeFormat(this).format(time), DateFormat.format(pattern, time).toString(), battery, charging,
-                java.time.LocalDate.now().toEpochDay(), java.time.LocalTime.now().toSecondOfDay() / 60);
+                java.time.LocalDate.now().toEpochDay(), java.time.LocalTime.now().toSecondOfDay() / 60, port, Native.now());
         settled();
     }
 

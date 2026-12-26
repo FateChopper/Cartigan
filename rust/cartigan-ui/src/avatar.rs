@@ -2,6 +2,8 @@
 //! the ones people made on the Wii. Every shape here is our own and is built from formulas, so any
 //! mix of choices gives a whole character. The renderer keeps the meshes and only moves them.
 
+mod wear;
+
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
@@ -39,7 +41,11 @@ pub const GLASSES: usize = 23;
 pub const GLASSES_COLOR: usize = 24;
 pub const BEARD: usize = 25;
 pub const MARKS: usize = 26;
-pub const PARTS: usize = 27;
+pub const OUTFIT: usize = 27;
+pub const TROUSERS: usize = 28;
+pub const HAT: usize = 29;
+pub const HAT_COLOR: usize = 30;
+pub const PARTS: usize = 31;
 
 /// One choice for every part. Sizes and places go from 0 to 6, with 3 in the middle.
 pub type Look = [u8; PARTS];
@@ -47,32 +53,47 @@ pub type Look = [u8; PARTS];
 const STEPS: u8 = 7;
 /// How many choices every part has.
 pub const COUNTS: Look = [
-    12, STEPS, STEPS, 8, 8, 20, 8, 12, STEPS, STEPS, STEPS, 12, 6, STEPS, STEPS, STEPS, 8, STEPS,
-    STEPS, 12, 4, STEPS, STEPS, 8, 6, 8, 8,
+    16, STEPS, STEPS, 8, 16, 24, 16, 12, STEPS, STEPS, STEPS, 12, 8, STEPS, STEPS, STEPS, 8, STEPS,
+    STEPS, 12, 8, STEPS, STEPS, 8, 8, 8, 8, 8, 8, 12, 16,
 ];
 /// The character before anything is chosen.
 pub const START: Look =
-    [5, 3, 3, 0, 1, 2, 1, 0, 3, 3, 3, 1, 0, 3, 3, 3, 0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0];
+    [5, 3, 3, 0, 1, 2, 1, 0, 3, 3, 3, 1, 0, 3, 3, 3, 0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
 
-pub const SHIRTS: [u32; 12] = [
+// New colors go to the end, because a saved character knows them by their place.
+pub const SHIRTS: [u32; 16] = [
     0xe0393e, 0xf0822e, 0xf7cf3c, 0x94cf3f, 0x219a58, 0x2f62cf, 0x47b7ea, 0xf27ba6, 0x8450c4,
-    0x7d5237, 0xf3f5f6, 0x31363f,
+    0x7d5237, 0xf3f5f6, 0x31363f, 0x7fd9c4, 0xb9a4ee, 0x8d1f3c, 0x8b95a3,
 ];
-pub const SKINS: [u32; 8] =
-    [0xffe1c9, 0xfbcfa6, 0xf0b684, 0xdc9a66, 0xb97747, 0x8f5834, 0x653a24, 0xf6c3b5];
-pub const HAIRS: [u32; 8] =
-    [0x2a2530, 0x5b3826, 0x8d5732, 0xc4884a, 0xf0cd74, 0xb0b5bd, 0xc24a34, 0x3b72c4];
-pub const IRISES: [u32; 6] = [0x37231c, 0x7a4a26, 0x3c8a4c, 0x3a7fd0, 0x7d8894, 0x8a57c4];
-pub const LIPS: [u32; 4] = [0xc4574a, 0xe0768a, 0xa5333f, 0x8e5641];
-pub const FRAMES: [u32; 6] = [0x26282e, 0x8a5430, 0xd33b41, 0x2f66c9, 0xe2b13f, 0xe9edf0];
+pub const SKINS: [u32; 16] = [
+    0xffe1c9, 0xfbcfa6, 0xf0b684, 0xdc9a66, 0xb97747, 0x8f5834, 0x653a24, 0xf6c3b5, 0xfff0e2,
+    0xe6ab84, 0xa5673c, 0x4a2b1e, 0x9bd48a, 0x8cc4f0, 0xc3a8ee, 0xb9c3cc,
+];
+pub const HAIRS: [u32; 16] = [
+    0x2a2530, 0x5b3826, 0x8d5732, 0xc4884a, 0xf0cd74, 0xb0b5bd, 0xc24a34, 0x3b72c4, 0xf4f1ea,
+    0xe5813a, 0xf08ab4, 0x8a5bc8, 0x35b3a6, 0x5fb04a, 0x7a2436, 0x39414f,
+];
+pub const IRISES: [u32; 8] =
+    [0x37231c, 0x7a4a26, 0x3c8a4c, 0x3a7fd0, 0x7d8894, 0x8a57c4, 0xc78a22, 0x1fa3a0];
+pub const LIPS: [u32; 8] =
+    [0xc4574a, 0xe0768a, 0xa5333f, 0x8e5641, 0xf0a08c, 0xd6336c, 0x6d2f4f, 0x5a3a34];
+pub const FRAMES: [u32; 8] =
+    [0x26282e, 0x8a5430, 0xd33b41, 0x2f66c9, 0xe2b13f, 0xe9edf0, 0x2f9a6a, 0xf08ab4];
+pub const TROUSERS_COLORS: [u32; 8] =
+    [0x4a5160, 0x3f66a8, 0x25282f, 0xc9ab7c, 0x5f6b3c, 0x7c3b46, 0xe4e7ea, 0x6d5546];
+/// Of a hat, or whatever else is on the head.
+pub const HATS: [u32; 16] = [
+    0xe0393e, 0xf2c23e, 0xf0822e, 0x94cf3f, 0x219a58, 0x2f62cf, 0x47b7ea, 0xf27ba6, 0x8450c4,
+    0x7d5237, 0xf3f5f6, 0x31363f, 0x7fd9c4, 0xb9a4ee, 0x8d1f3c, 0x8b95a3,
+];
 
 /// A page of the maker.
 pub struct Tab {
     pub name: &'static str,
     /// The part whose choices are shown as faces.
     pub part: Option<usize>,
-    /// The part that is a color, with the colors.
-    pub tint: Option<(usize, &'static [u32])>,
+    /// The parts that are a color, with their colors.
+    pub tints: &'static [(usize, &'static [u32])],
     /// Parts that go up and down a step.
     pub steps: &'static [(usize, &'static str)],
     /// The upper screen moves close to the face.
@@ -80,63 +101,64 @@ pub struct Tab {
 }
 
 /// The last page of the maker, for the picture and not for the character.
-pub const PORTRAIT: usize = 11;
+pub const PORTRAIT: usize = 12;
 
-pub const TABS: [Tab; 12] = [
-    Tab { name: "Your character", part: None, tint: None, steps: &[], close: false },
+pub const TABS: [Tab; 13] = [
+    Tab { name: "Your character", part: None, tints: &[], steps: &[], close: false },
     Tab {
-        name: "Body",
-        part: None,
-        tint: Some((SHIRT, &SHIRTS)),
+        name: "Clothes",
+        part: Some(OUTFIT),
+        tints: &[(SHIRT, &SHIRTS), (TROUSERS, &TROUSERS_COLORS)],
         steps: &[(HEIGHT, "Height"), (BUILD, "Build")],
         close: false,
     },
-    Tab { name: "Face", part: Some(FACE), tint: Some((SKIN, &SKINS)), steps: &[], close: true },
+    Tab { name: "Face", part: Some(FACE), tints: &[(SKIN, &SKINS)], steps: &[], close: true },
+    Tab { name: "Hair", part: Some(HAIR), tints: &[(HAIR_COLOR, &HAIRS)], steps: &[], close: true },
     Tab {
-        name: "Hair",
-        part: Some(HAIR),
-        tint: Some((HAIR_COLOR, &HAIRS)),
+        name: "Headwear",
+        part: Some(HAT),
+        tints: &[(HAT_COLOR, &HATS)],
         steps: &[],
         close: true,
     },
     Tab {
         name: "Eyebrows",
         part: Some(BROWS),
-        tint: None,
+        tints: &[],
         steps: &[(BROW_SIZE, "Size"), (BROW_HEIGHT, "Height"), (BROW_GAP, "Space")],
         close: true,
     },
     Tab {
         name: "Eyes",
         part: Some(EYES),
-        tint: Some((EYE_COLOR, &IRISES)),
+        tints: &[(EYE_COLOR, &IRISES)],
         steps: &[(EYE_SIZE, "Size"), (EYE_HEIGHT, "Height"), (EYE_GAP, "Space")],
         close: true,
     },
     Tab {
         name: "Nose",
         part: Some(NOSE),
-        tint: None,
+        tints: &[],
         steps: &[(NOSE_SIZE, "Size"), (NOSE_HEIGHT, "Height")],
         close: true,
     },
     Tab {
         name: "Mouth",
         part: Some(MOUTH),
-        tint: Some((MOUTH_COLOR, &LIPS)),
+        tints: &[(MOUTH_COLOR, &LIPS)],
         steps: &[(MOUTH_SIZE, "Size"), (MOUTH_HEIGHT, "Height")],
         close: true,
     },
     Tab {
         name: "Glasses",
         part: Some(GLASSES),
-        tint: Some((GLASSES_COLOR, &FRAMES)),
+        tints: &[(GLASSES_COLOR, &FRAMES)],
         steps: &[],
         close: true,
     },
-    Tab { name: "Beard", part: Some(BEARD), tint: None, steps: &[], close: true },
-    Tab { name: "Marks", part: Some(MARKS), tint: None, steps: &[], close: true },
-    Tab { name: "Profile picture", part: None, tint: None, steps: &[], close: false },
+    Tab { name: "Beard", part: Some(BEARD), tints: &[], steps: &[], close: true },
+    Tab { name: "Marks", part: Some(MARKS), tints: &[], steps: &[], close: true },
+    Tab { name: "Profile picture", part: None, tints: &[], steps: &[], close: false },
 ];
 
 /// Makes a saved look safe, whatever is in it.
@@ -149,11 +171,22 @@ pub fn sane(saved: &[u8]) -> Look {
 // Meshes ------------------------------------------------------------------------------------------
 
 /// The parts that move by themselves.
-pub const BONES: usize = 5;
+pub const BONES: usize = 14;
 const BODY: usize = 0;
 const HEAD: usize = 1;
 const LIDS: usize = 2;
 const ARMS: [usize; 2] = [3, 4];
+const FORES: [usize; 2] = [5, 6];
+const LEGS: usize = 7;
+/// What looks around in the eyes.
+const GAZE: usize = 8;
+const FOREHEAD: usize = 9;
+const MOUTHS: usize = 10;
+/// An open smile and eyes that laugh. They have no size until they take the place of the others.
+const SMILE: usize = 11;
+const GLAD: usize = 12;
+/// Hair that hangs free.
+const TAIL: usize = 13;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[repr(C)]
@@ -173,7 +206,14 @@ pub struct Model {
     /// Where the head sits on the body, and the height of the eyes in the head.
     neck: f32,
     eyes: f32,
+    mouth: f32,
+    /// How much the face leans there, so that what closes stays on it.
+    slopes: [f32; 2],
+    brows: f32,
+    hip: f32,
     shoulder: (f32, f32),
+    elbow: f32,
+    tail: V3,
 }
 
 /// A character in a part of the screen.
@@ -228,8 +268,12 @@ impl Mesh {
         (self.points.len() - 1) as u16
     }
 
+    /// Changes the color of every point since `from`.
+    fn paint(&mut self, from: usize, change: impl FnMut(&mut Point)) {
+        self.points[from..].iter_mut().for_each(change);
+    }
+
     /// A surface from a formula. `across` goes from 0 to 1 and meets itself again if it is `round`.
-    /// The renderer turns every normal toward the eye, so their side doesn't matter.
     fn sheet(
         &mut self,
         (columns, rows): (usize, usize),
@@ -281,7 +325,17 @@ impl Mesh {
                 self.points[ring].iter_mut().for_each(|p| p.normal = sum);
             }
         }
-        self.points[start..].iter_mut().for_each(|p| p.normal = unit(p.normal));
+        // Whichever way the formula runs, normals point outward.
+        let count = (self.points.len() - start) as f32;
+        let middle: V3 = std::array::from_fn(|i| {
+            self.points[start..].iter().map(|p| p.at[i]).sum::<f32>() / count
+        });
+        let out: f32 = self.points[start..]
+            .iter()
+            .map(|p| (0..3).map(|i| p.normal[i] * (p.at[i] - middle[i])).sum::<f32>())
+            .sum();
+        let way = if out < 0.0 { -1.0 } else { 1.0 };
+        self.points[start..].iter_mut().for_each(|p| p.normal = unit(p.normal.map(|v| v * way)));
     }
 
     fn ball(&mut self, detail: usize, middle: V3, size: V3, stuff: Stuff) {
@@ -319,7 +373,8 @@ impl Mesh {
             side[2] * along[0] - side[0] * along[2],
             side[0] * along[1] - side[1] * along[0],
         ];
-        self.sheet((2 * detail, 10), true, stuff, |u, v| {
+        let rows = if detail > 9 { 20 } else { 10 };
+        self.sheet((2 * detail, rows), true, stuff, |u, v| {
             let (sin, cos) = (u * TAU).sin_cos();
             // Round caps take the first and the last part.
             let (share, ahead, radius) = if v < 0.3 {
@@ -441,6 +496,12 @@ impl Pen<'_> {
         self.layer += LAYER;
     }
 
+    /// What follows belongs to a part that moves over the ones before it, so it needs some room.
+    fn on(&mut self, bone: usize) {
+        self.bone = bone;
+        self.next();
+    }
+
     fn oval(&mut self, (x, y): P, (rx, ry): P, color: Color, shine: f32) {
         let around = 2 * self.detail;
         let middle = self.dot((x, y), color, shine);
@@ -545,19 +606,23 @@ fn eye(pen: &mut Pen, design: u8, iris: Color, skin: Color) {
     let shine = |pen: &mut Pen, x: f32, y: f32, r: f32| pen.oval((x, y), (r, r), LIGHT, 0.0);
     match design {
         0 => {
-            pen.oval((0.0, 0.0), (0.4, 0.62), INK, 0.4);
+            pen.on(GAZE);
+            pen.oval((0.0, 0.0), (0.42, 0.66), INK, 0.4);
             shine(pen, -0.1, 0.24, 0.13);
         }
         1 => {
+            pen.on(GAZE);
             pen.oval((0.0, 0.0), (0.46, 0.94), INK, 0.4);
             pen.oval((0.0, -0.28), (0.33, 0.52), iris, 0.0);
             shine(pen, -0.12, 0.42, 0.17);
         }
         2 | 7 => {
             pen.oval((0.0, 0.0), (0.86, 1.0), LIGHT, 0.0);
+            pen.on(GAZE);
             pen.oval((-0.05, -0.04), (0.56, 0.74), iris, 0.0);
             pen.oval((-0.05, -0.04), (0.3, 0.42), INK, 0.0);
             shine(pen, -0.22, 0.3, 0.17);
+            pen.on(LIDS);
             pen.line((-0.92, 0.35), (0.0, 1.62), (0.95, 0.35), (0.2, 0.26), INK);
             if design == 7 {
                 for (x, y, dx, dy) in
@@ -576,16 +641,20 @@ fn eye(pen: &mut Pen, design: u8, iris: Color, skin: Color) {
         }
         3 => {
             pen.lens((-1.0, -0.12), (-0.1, 1.15), (1.05, 0.22), (0.1, -1.1), LIGHT);
+            pen.on(GAZE);
             pen.oval((0.02, 0.03), (0.42, 0.48), iris, 0.0);
             pen.oval((0.02, 0.03), (0.22, 0.27), INK, 0.0);
             shine(pen, -0.12, 0.18, 0.12);
+            pen.on(LIDS);
             pen.line((-1.0, -0.12), (-0.1, 1.15), (1.1, 0.24), (0.14, 0.24), INK);
         }
         4 => pen.line((-0.8, -0.3), (0.0, 1.15), (0.8, -0.3), (0.26, 0.26), INK),
         5 => {
             pen.oval((0.0, -0.08), (0.84, 0.72), LIGHT, 0.0);
+            pen.on(GAZE);
             pen.oval((0.0, -0.14), (0.46, 0.6), iris, 0.0);
             pen.oval((0.0, -0.16), (0.24, 0.32), INK, 0.0);
+            pen.on(LIDS);
             // The lid is a piece of the face again.
             pen.lens((-1.0, 0.06), (0.0, 1.9), (1.0, 0.06), (0.0, 0.06), skin);
             pen.line((-0.94, 0.05), (0.0, 0.12), (0.98, 0.02), (0.22, 0.26), INK);
@@ -593,30 +662,37 @@ fn eye(pen: &mut Pen, design: u8, iris: Color, skin: Color) {
         6 => pen.line((-0.72, 0.0), (0.0, 0.05), (0.72, 0.0), (0.26, 0.26), INK),
         8 => {
             pen.oval((0.0, -0.05), (0.86, 0.82), LIGHT, 0.0);
+            pen.on(GAZE);
             pen.oval((-0.08, -0.12), (0.44, 0.54), iris, 0.0);
             pen.oval((-0.08, -0.12), (0.23, 0.3), INK, 0.0);
+            pen.on(LIDS);
             pen.lens((-1.1, 0.04), (-0.2, 1.7), (1.0, 0.72), (0.0, 0.36), skin);
             pen.line((-1.0, 0.02), (0.0, 0.34), (0.98, 0.68), (0.28, 0.2), INK);
         }
         9 => {
             pen.oval((0.0, -0.04), (0.8, 0.84), LIGHT, 0.0);
+            pen.on(GAZE);
             pen.oval((0.0, 0.0), (0.46, 0.6), iris, 0.0);
             pen.oval((0.0, 0.0), (0.25, 0.34), INK, 0.0);
             shine(pen, -0.14, 0.2, 0.15);
+            pen.on(LIDS);
             pen.lens((-0.95, 0.72), (0.2, 1.7), (1.1, 0.0), (0.0, 0.42), skin);
             pen.line((-0.9, 0.7), (0.0, 0.42), (1.0, 0.02), (0.18, 0.26), INK);
         }
         10 => {
             pen.oval((0.0, 0.0), (0.94, 0.94), INK, 0.0);
             pen.oval((0.0, 0.0), (0.78, 0.78), LIGHT, 0.0);
+            pen.on(GAZE);
             pen.oval((0.0, 0.0), (0.27, 0.27), INK, 0.0);
         }
         _ => {
             pen.oval((0.0, 0.0), (0.8, 1.1), INK, 0.0);
             pen.oval((0.0, -0.2), (0.66, 0.82), iris, 0.0);
+            pen.on(GAZE);
             pen.oval((0.0, -0.02), (0.32, 0.46), INK, 0.0);
             shine(pen, -0.26, 0.48, 0.27);
             shine(pen, 0.26, -0.44, 0.15);
+            pen.on(LIDS);
             pen.line((-0.86, 0.5), (0.0, 1.8), (1.02, 0.46), (0.16, 0.3), INK);
         }
     }
@@ -787,7 +863,7 @@ const CUT: Cut = Cut {
     curls: 0.0,
 };
 
-const CUTS: [Cut; 19] = [
+const CUTS: [Cut; 23] = [
     // Short, straight fringe, side part, spikes, bowl.
     CUT,
     Cut { front: 69.0, side: 98.0, teeth: 5.0, count: 9.0, thick: 0.11, ..CUT },
@@ -830,29 +906,68 @@ const CUTS: [Cut; 19] = [
     Cut { front: 50.0, side: 84.0, back: 116.0, thick: 0.02, ..CUT },
     Cut { front: 43.0, side: 90.0, back: 126.0, thick: 0.1, ..CUT },
     Cut { front: 53.0, side: 90.0, back: 120.0, thick: 0.02, ..CUT },
+    // Braids, a quiff, long waves, swept over one side. The bald head is a number before these.
+    Cut { front: 47.0, sweep: 24.0, side: 93.0, back: 120.0, thick: 0.09, ..CUT },
+    Cut { front: 45.0, side: 90.0, back: 120.0, thick: 0.05, ..CUT },
+    Cut {
+        front: 46.0,
+        part: -0.45,
+        sweep: 34.0,
+        side: 184.0,
+        back: 192.0,
+        thick: 0.18,
+        curls: 0.03,
+        ..CUT
+    },
+    Cut { front: 47.0, part: 0.95, sweep: 31.0, side: 108.0, back: 130.0, thick: 0.15, ..CUT },
 ];
+/// The place of the bald head among the choices.
+const BALD: u8 = 19;
 
-fn hair(mesh: &mut Mesh, skull: Skull, design: u8, color: Color, skin: Color, detail: usize) {
-    let Some(cut) = CUTS.get(usize::from(design)).copied() else { return };
-    let own = color;
-    let color = if matches!(design, 16 | 18) { color.mix(skin, 0.35) } else { color };
-    let stuff = Stuff { color, bone: HEAD, shine: if cut.curls > 0.0 { 0.12 } else { 0.4 } };
-    let end = |around: f32| {
+fn cut_of(design: u8) -> Option<Cut> {
+    let place = if design > BALD { design - 1 } else { design };
+    CUTS.get(usize::from(place)).copied().filter(|_| design != BALD)
+}
+
+impl Cut {
+    /// Where it ends in a direction, in degrees down from the top.
+    fn end(&self, around: f32) -> f32 {
         let away = around.abs();
-        let off = (around - cut.part).abs();
-        let teeth = if cut.count > 0.0 {
-            let t = (around * cut.count / 2.0 + 0.25).rem_euclid(1.0);
-            cut.teeth * (1.0 - (2.0 * t - 1.0).abs())
+        let off = (around - self.part).abs();
+        let teeth = if self.count > 0.0 {
+            let t = (around * self.count / 2.0 + 0.25).rem_euclid(1.0);
+            self.teeth * (1.0 - (2.0 * t - 1.0).abs())
         } else {
             0.0
         };
-        let front = cut.front + cut.sweep * smooth(0.0, 1.15, off) + teeth;
-        let sides = mix(cut.side, cut.back, smooth(1.7, 2.3, away));
-        mix(front, sides, smooth(0.92, 1.32, away))
-    };
-    mesh.sheet((6 * detail, 2 * detail), true, stuff, |u, v| {
+        let front = self.front + self.sweep * smooth(0.0, 1.15, off) + teeth;
+        let sides = mix(self.side, self.back, smooth(1.7, 2.3, away));
+        // Long hair falls in one line, and short hair makes room for the ears.
+        let turn =
+            if self.side > 130.0 { smooth(0.72, 1.5, away) } else { smooth(0.92, 1.32, away) };
+        mix(front, sides, turn)
+    }
+}
+
+/// Returns what hangs from where, if some of it does.
+fn hair(
+    mesh: &mut Mesh,
+    skull: Skull,
+    (design, hat): (u8, u8),
+    color: Color,
+    skin: Color,
+    detail: usize,
+) -> Option<V3> {
+    let cut = cut_of(design)?;
+    let own = color;
+    let color = if matches!(design, 16 | 18) { color.mix(skin, 0.35) } else { color };
+    let stuff = Stuff { color, bone: HEAD, shine: if cut.curls > 0.0 { 0.12 } else { 0.4 } };
+    let strands = cut.curls == 0.0 && detail > 8 && !matches!(design, 16 | 18);
+    let from = mesh.points.len();
+    let (press_from, press_to) = wear::press_end(hat);
+    mesh.sheet((8 * detail, 2 * detail), true, stuff, |u, v| {
         let around = u * TAU - PI;
-        let last = end(around);
+        let last = cut.end(around);
         let down = last * v;
         // It gets thin at its edge, but only just before.
         let edge = 1.0 - (1.0 - (1.0 - v) / 0.16).max(0.0).powi(2);
@@ -863,7 +978,16 @@ fn hair(mesh: &mut Mesh, skull: Skull, design: u8, color: Color, skin: Color, de
         } else {
             1.0
         };
-        let thick = 0.014 + (cut.thick * round + curls) * edge.max(0.0).sqrt();
+        // Fine grooves that follow the hair, and none at the very top where they would meet.
+        let groove = if strands {
+            0.011 * (around * 21.0 + 1.2 * (around * 5.0).sin()).sin() * smooth(8.0, 45.0, down)
+        } else {
+            0.0
+        };
+        let full = cut.thick * round + curls;
+        // What is on the head presses it flat, down to about the ears.
+        let full = mix(full.min(wear::pressed(hat)), full, smooth(press_from, press_to, down));
+        let thick = 0.014 + (full + groove) * edge.max(0.0).sqrt();
         let bent = down.min(100.0).to_radians();
         let [x, y, z] = skull.at(around, bent);
         let long = ((x * x + z * z).sqrt()).max(1e-4);
@@ -877,9 +1001,24 @@ fn hair(mesh: &mut Mesh, skull: Skull, design: u8, color: Color, skin: Color, de
             (z + z / long * out) * narrow - 0.05 * hang,
         ]
     });
+    // A soft ring of light around the crown, and darker toward the ends.
+    mesh.paint(from, |point| {
+        let [x, y, z] = point.at;
+        let down = (y / (x * x + y * y + z * z).sqrt().max(1e-4)).acos().to_degrees();
+        let ring = if strands { (-((down - 47.0) / 10.0).powi(2)).exp() } else { 0.0 };
+        let low = smooth(70.0, 150.0, down) + smooth(-0.6, -1.7, y);
+        point.color = point.color.map(|v| {
+            let v = v * (1.0 - 0.1 * low.min(1.6));
+            v + 0.1 * ring * (0.35 + v) * (1.0 - v)
+        });
+    });
+    let mut tail = None;
+    let free = Stuff { bone: TAIL, ..stuff };
     let ball = |mesh: &mut Mesh, at: V3, size: V3| mesh.ball(detail, at, size, stuff);
     let high = skull.high;
     match design {
+        // Nothing stands up under a hat.
+        3 | 11 | 12 | 16 | 21 if wear::flat(hat) => {}
         3 => {
             for (index, (around, down, long)) in [
                 (0.0, 24.0, 0.44),
@@ -909,9 +1048,11 @@ fn hair(mesh: &mut Mesh, skull: Skull, design: u8, color: Color, skin: Color, de
         }
         9 => {
             ball(mesh, [0.0, 0.62 * high, -1.02], [0.24, 0.22, 0.2]);
-            mesh.limb(detail, [0.0, 0.6 * high, -1.2], [0.18, -0.72, -1.32], (0.27, 0.1), stuff);
+            tail = Some([0.0, 0.6 * high, -1.1]);
+            mesh.limb(detail, [0.0, 0.6 * high, -1.2], [0.18, -0.72, -1.32], (0.27, 0.1), free);
         }
         10 => {
+            tail = Some([0.0, 0.2, -0.18]);
             for side in [-1.0, 1.0] {
                 let x = side * (skull.wide + 0.12);
                 ball(mesh, [x, 0.22, -0.18], [0.17, 0.17, 0.17]);
@@ -920,7 +1061,7 @@ fn hair(mesh: &mut Mesh, skull: Skull, design: u8, color: Color, skin: Color, de
                     [x + side * 0.12, 0.1, -0.2],
                     [x + side * 0.24, -0.82, -0.14],
                     (0.24, 0.09),
-                    stuff,
+                    free,
                 );
             }
         }
@@ -942,8 +1083,31 @@ fn hair(mesh: &mut Mesh, skull: Skull, design: u8, color: Color, skin: Color, de
                 mesh.limb(detail / 2, from, to, (0.17, 0.05), crest);
             }
         }
+        20 => {
+            tail = Some([0.0, -0.25, 0.0]);
+            for side in [-1.0, 1.0] {
+                let x = side * (skull.wide - 0.02);
+                let line = [[x, -0.3, 0.0], [x + side * 0.12, -0.8, 0.12], [0.92 * x, -1.35, 0.3]];
+                wear::braid(mesh, line, detail, free);
+            }
+        }
+        21 => {
+            // One soft wave that rises from the forehead and leans back.
+            mesh.sheet((6 * detail, 2 * detail), true, stuff, |u, v| {
+                let ((su, cu), (sv, cv)) = ((u * TAU).sin_cos(), (v * PI).sin_cos());
+                let (x, y, z) = (su * sv, cv, cu * sv);
+                let groove = 1.0 + 0.045 * (x * 15.0 + 2.5 * y).sin() * sv;
+                let lean = 0.34 * (y + 1.0);
+                [
+                    (0.66 - 0.1 * y) * x * groove + 0.12 * (y + 0.4),
+                    0.88 * high + 0.4 * y * groove + 0.1 * x,
+                    0.52 + 0.4 * z * groove - lean,
+                ]
+            });
+        }
         _ => {}
     }
+    tail
 }
 
 fn beard(
@@ -1089,10 +1253,23 @@ impl Model {
         let skin = color(SKIN, &SKINS);
         let hairy = color(HAIR_COLOR, &HAIRS);
         let head = Stuff { color: skin, bone: HEAD, shine: 0.22 };
-        mesh.sheet((3 * detail, 2 * detail), true, head, |u, v| skull.at(u * TAU, v * PI));
+        mesh.sheet((4 * detail, 3 * detail), true, head, |u, v| skull.at(u * TAU, v * PI));
+        let cut = cut_of(look[HAIR]);
+        mesh.paint(0, |point| {
+            let around = point.at[0].atan2(point.at[2]);
+            let edge = cut.map_or(0.0, |cut| cut.end(around).min(100.0));
+            wear::complexion(point, skull, edge);
+        });
         for side in [-1.0, 1.0] {
             let x = side * (skull.wide + 0.0);
             mesh.ball(detail / 2 + 2, [x, -0.06, -0.06], [0.12, 0.21, 0.14], head);
+            let inside = Stuff { color: skin.mix(Color::hex(0x8a2f24), 0.22), shine: 0.0, ..head };
+            mesh.ball(
+                detail / 2 + 2,
+                [x + side * 0.035, -0.05, -0.01],
+                [0.085, 0.13, 0.11],
+                inside,
+            );
         }
 
         let eyes = -0.02 + 0.14 * step(look, EYE_HEIGHT);
@@ -1112,13 +1289,18 @@ impl Model {
         marks(&mut pen, look[MARKS]);
         let size = 1.0 + 0.4 * step(look, MOUTH_SIZE);
         (pen.middle, pen.size) = ((0.0, lips), 0.27 * size);
+        pen.bone = MOUTHS;
         mouth(&mut pen, look[MOUTH], color(MOUTH_COLOR, &LIPS));
+        (pen.bone, pen.layer) = (SMILE, LAYER);
+        mouth(&mut pen, 1, color(MOUTH_COLOR, &LIPS));
         for side in [-1.0, 1.0] {
             (pen.side, pen.layer, pen.bone) = (side, LAYER, LIDS);
             (pen.middle, pen.size) =
                 ((side * gap, eyes), 0.165 * (1.0 + 0.42 * step(look, EYE_SIZE)));
             eye(&mut pen, look[EYES], color(EYE_COLOR, &IRISES), skin);
-            pen.bone = HEAD;
+            (pen.bone, pen.layer) = (GLAD, LAYER);
+            eye(&mut pen, 4, INK, skin);
+            pen.bone = FOREHEAD;
             pen.layer = 6.0 * LAYER;
             let place = 0.33 + 0.13 * step(look, BROW_HEIGHT);
             pen.middle = (side * (0.36 + 0.11 * step(look, BROW_GAP)), place);
@@ -1136,7 +1318,8 @@ impl Model {
             detail / 2 + 2,
         );
         beard(&mut mesh, skull, look[BEARD], lips, hairy, skin, detail);
-        hair(&mut mesh, skull, look[HAIR], hairy, skin, detail);
+        let tail = hair(&mut mesh, skull, (look[HAIR], look[HAT]), hairy, skin, detail);
+        wear::hat(&mut mesh, skull, look, cut.map_or(0.0, |cut| cut.thick), detail);
         glasses(
             &mut mesh,
             skull,
@@ -1147,65 +1330,21 @@ impl Model {
         );
 
         // The body, from the feet at 0 up to the neck.
-        let tall = 1.0 + 0.2 * step(look, HEIGHT);
-        let wide = 1.0 + 0.3 * step(look, BUILD);
-        let shirt = Stuff { color: color(SHIRT, &SHIRTS), bone: BODY, shine: 0.2 };
-        let trousers = Stuff { color: Color::hex(0x4a5160), bone: BODY, shine: 0.05 };
-        let hip = 0.82 * tall;
-        let top = 1.98 * tall;
-        let limb = 0.17 * (0.5 + 0.5 * wide);
-        for side in [-1.0, 1.0] {
-            let x = side * 0.23 * wide;
-            mesh.turned(
-                detail,
-                (x, 0.0),
-                &[
-                    (hip + 0.12, 0.24 * wide, 0.24 * wide),
-                    (0.4 * tall, 0.2 * wide, 0.2 * wide),
-                    (0.1, 0.19 * wide, 0.19 * wide),
-                ],
-                trousers,
-            );
-            let shoe = Stuff { color: Color::hex(0x2c3038), bone: BODY, shine: 0.4 };
-            mesh.ball(detail / 2 + 3, [x, 0.1, 0.1], [0.2 * wide, 0.13, 0.3], shoe);
-        }
-        mesh.turned(
-            detail,
-            (0.0, 0.0),
-            &[
-                (hip - 0.08, 0.0, 0.0),
-                (hip - 0.08, 0.44 * wide, 0.33 * wide),
-                (hip + 0.02, 0.52 * wide, 0.39 * wide),
-                (mix(hip, top, 0.4), 0.5 * wide, 0.38 * wide),
-                (mix(hip, top, 0.75), 0.41 * wide, 0.33 * wide),
-                (mix(hip, top, 0.95), 0.29 * wide, 0.26 * wide),
-                (top + 0.08, 0.16, 0.16),
-                (top + 0.12, 0.0, 0.0),
-            ],
-            shirt,
-        );
-        let shoulder = (0.33 * wide, mix(hip, top, 0.82));
-        for (bone, side) in ARMS.into_iter().zip([-1.0, 1.0]) {
-            // An arm hangs down from its shoulder, which is its 0.
-            let reach = -0.74 * tall;
-            let sleeve = Stuff { bone, ..shirt };
-            mesh.limb(
-                detail / 2 + 2,
-                [0.0; 3],
-                [side * 0.05, reach, 0.0],
-                (limb, 0.8 * limb),
-                sleeve,
-            );
-            let hand = Stuff { bone, ..head };
-            mesh.ball(detail / 2 + 2, [side * 0.06, reach - 0.13, 0.0], [0.17, 0.18, 0.17], hand);
-        }
+        let frame = wear::body(&mut mesh, look, detail);
+        let slope = |y: f32| (skull.front(0.0, y + 0.03) - skull.front(0.0, y - 0.03)) / 0.06;
         debug_assert!(mesh.points.len() < usize::from(u16::MAX));
         Self {
             points: mesh.points,
             triangles: mesh.triangles,
-            neck: top + 0.92 * skull.high,
+            neck: frame.top + 0.92 * skull.high,
             eyes,
-            shoulder,
+            mouth: lips,
+            slopes: [slope(eyes), slope(lips)],
+            brows: skull.front(gap, 0.33),
+            hip: frame.hip,
+            shoulder: frame.shoulder,
+            elbow: frame.elbow,
+            tail: tail.unwrap_or_default(),
         }
     }
 }
@@ -1265,11 +1404,13 @@ fn marks(pen: &mut Pen, design: u8) {
     }
 }
 
-/// How the character holds itself in the profile picture. Angles are in radians.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+/// How the character holds itself. Angles are in radians.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stance {
     /// Each arm away from the body, and to the front.
     pub arms: [[f32; 2]; 2],
+    /// Each elbow, up along the side and to the front.
+    pub elbows: [[f32; 2]; 2],
     /// The head to its side, down, and around.
     pub head: [f32; 3],
     pub yaw: f32,
@@ -1277,93 +1418,190 @@ pub struct Stance {
     pub lids: f32,
     /// Moves of a hand, the head and the whole character while it holds the pose.
     pub lively: [f32; 3],
+    pub face: Mien,
 }
 
-const LAX: [f32; 2] = [0.3, 0.0];
+/// What a face shows. Everything is 0 on a calm one.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Mien {
+    /// Where the eyes look, from -1 to 1 to its left and up.
+    pub gaze: [f32; 2],
+    /// From -1 for a frown to 1 for surprise.
+    pub brows: f32,
+    /// An open smile takes the place of the mouth at 1.
+    pub smile: f32,
+    /// Eyes that laugh take the place of the eyes at 1.
+    pub glad: f32,
+}
 
-pub const STANCES: [(&str, Stance); 9] = [
-    (
-        "Relaxed",
-        Stance { arms: [LAX, LAX], head: [0.0; 3], yaw: 0.0, lids: 0.0, lively: [0.0, 0.02, 0.0] },
-    ),
+impl Mien {
+    const CALM: Self = Self { gaze: [0.0; 2], brows: 0.0, smile: 0.0, glad: 0.0 };
+
+    pub fn toward(&self, to: &Self, t: f32) -> Self {
+        Self {
+            gaze: std::array::from_fn(|i| mix(self.gaze[i], to.gaze[i], t)),
+            brows: mix(self.brows, to.brows, t),
+            smile: mix(self.smile, to.smile, t),
+            glad: mix(self.glad, to.glad, t),
+        }
+    }
+}
+
+const LAX: [f32; 2] = [0.26, 0.02];
+const BENT: [f32; 2] = [0.0, 0.22];
+
+const RELAXED: Stance = Stance {
+    arms: [LAX, LAX],
+    elbows: [BENT, BENT],
+    head: [0.0; 3],
+    yaw: 0.0,
+    lids: 0.0,
+    lively: [0.0, 0.02, 0.0],
+    face: Mien::CALM,
+};
+
+impl Default for Stance {
+    fn default() -> Self {
+        RELAXED
+    }
+}
+
+/// The places of some poses in [`STANCES`].
+pub const HELLO: usize = 1;
+pub const HOORAY: usize = 2;
+pub const TADA: usize = 6;
+pub const HERO: usize = 7;
+pub const ASLEEP: usize = 8;
+pub const LAUGHING: usize = 10;
+pub const SURPRISED: usize = 11;
+
+pub const STANCES: [(&str, Stance); 12] = [
+    ("Relaxed", RELAXED),
     (
         "Hello",
         Stance {
-            arms: [LAX, [2.45, 0.1]],
+            arms: [LAX, [1.85, 0.5]],
+            elbows: [BENT, [0.75, 0.0]],
             head: [0.12, 0.0, 0.0],
             yaw: 0.1,
-            lids: 0.0,
-            lively: [0.3, 0.03, 0.0],
+            lively: [0.42, 0.03, 0.0],
+            face: Mien { brows: 0.5, ..Mien::CALM },
+            ..RELAXED
         },
     ),
     (
         "Hooray",
         Stance {
-            arms: [[2.55, 0.1], [2.55, 0.1]],
+            arms: [[2.2, 0.1], [2.2, 0.1]],
+            elbows: [[0.42, 0.0], [0.42, 0.0]],
             head: [0.0, -0.16, 0.0],
-            yaw: 0.0,
-            lids: 0.0,
-            lively: [0.12, 0.02, 0.12],
+            lively: [0.16, 0.02, 0.12],
+            face: Mien { brows: 0.6, smile: 1.0, glad: 1.0, ..Mien::CALM },
+            ..RELAXED
         },
     ),
     (
         "Cool",
         Stance {
-            arms: [[0.55, 0.0], [0.55, 0.0]],
+            arms: [[0.75, -0.15], [0.75, -0.15]],
+            elbows: [[-1.45, 0.25], [-1.45, 0.25]],
             head: [-0.14, 0.05, -0.35],
             yaw: 0.62,
             lids: 0.42,
-            lively: [0.0, 0.02, 0.0],
+            ..RELAXED
         },
     ),
     (
         "Thinking",
         Stance {
-            arms: [LAX, [-0.36, 2.35]],
-            head: [-0.18, -0.12, 0.3],
+            arms: [[0.12, 0.45], [0.0, 1.0]],
+            elbows: [[-1.1, 0.5], [-0.42, 1.2]],
+            head: [-0.18, -0.08, 0.3],
             yaw: -0.24,
-            lids: 0.0,
             lively: [0.03, 0.05, 0.0],
+            face: Mien { gaze: [0.8, 0.9], brows: 0.4, ..Mien::CALM },
+            ..RELAXED
         },
     ),
     (
         "Shy",
         Stance {
-            arms: [[-0.3, 0.6], [-0.3, 0.6]],
-            head: [0.2, 0.24, -0.25],
+            arms: [[0.1, 0.55], [0.1, 0.55]],
+            elbows: [[-0.75, 0.75], [-0.75, 0.75]],
+            head: [0.2, 0.2, -0.25],
             yaw: 0.3,
-            lids: 0.25,
+            lids: 0.1,
             lively: [0.02, 0.05, 0.0],
+            face: Mien { gaze: [-0.9, -0.7], brows: 0.5, ..Mien::CALM },
         },
     ),
     (
         "Ta-da",
         Stance {
-            arms: [[1.55, 0.25], [1.55, 0.25]],
+            arms: [[1.3, 0.25], [1.3, 0.25]],
+            elbows: [[0.5, 0.2], [0.5, 0.2]],
             head: [0.1, -0.08, 0.0],
-            yaw: 0.0,
-            lids: 0.0,
             lively: [0.05, 0.03, 0.03],
+            face: Mien { smile: 1.0, brows: 0.5, ..Mien::CALM },
+            ..RELAXED
         },
     ),
     (
         "Hero",
         Stance {
-            arms: [[0.75, -0.1], [2.95, 0.0]],
+            arms: [[0.75, -0.15], [2.2, 0.35]],
+            elbows: [[-1.45, 0.25], [0.45, 0.0]],
             head: [0.0, -0.22, 0.15],
             yaw: -0.4,
-            lids: 0.0,
             lively: [0.0, 0.01, 0.0],
+            face: Mien { gaze: [0.3, 0.8], brows: -0.6, ..Mien::CALM },
+            ..RELAXED
         },
     ),
     (
         "Asleep",
         Stance {
-            arms: [[0.24, 0.0], [0.24, 0.0]],
+            arms: [[0.2, 0.0], [0.2, 0.0]],
             head: [0.3, 0.2, 0.0],
             yaw: 0.12,
             lids: 1.0,
             lively: [0.0, 0.05, 0.0],
+            ..RELAXED
+        },
+    ),
+    (
+        "Playing",
+        Stance {
+            arms: [[0.22, 0.62], [0.22, 0.62]],
+            elbows: [[-0.5, 1.05], [-0.5, 1.05]],
+            head: [-0.06, 0.16, 0.12],
+            yaw: 0.2,
+            lively: [0.0, 0.03, 0.02],
+            face: Mien { gaze: [0.0, -0.8], brows: -0.4, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Laughing",
+        Stance {
+            arms: [[0.3, 0.5], [0.3, 0.5]],
+            elbows: [[-1.0, 0.8], [-1.0, 0.8]],
+            head: [0.14, -0.14, 0.0],
+            yaw: -0.12,
+            lively: [0.0, 0.06, 0.05],
+            face: Mien { smile: 1.0, glad: 1.0, brows: 0.3, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Surprised",
+        Stance {
+            arms: [[0.95, 0.5], [0.95, 0.5]],
+            elbows: [[1.6, 0.4], [1.6, 0.4]],
+            head: [0.0, -0.08, 0.1],
+            lively: [0.03, 0.02, 0.0],
+            face: Mien { smile: 0.85, brows: 1.0, ..Mien::CALM },
+            ..RELAXED
         },
     ),
 ];
@@ -1375,106 +1613,191 @@ pub const BACKDROPS: [u32; 8] =
 impl Stance {
     /// On the way from one to another.
     pub fn toward(&self, to: &Self, t: f32) -> Self {
-        let arm = |i: usize| std::array::from_fn(|j| mix(self.arms[i][j], to.arms[i][j], t));
+        let both = |from: [[f32; 2]; 2], to: [[f32; 2]; 2]| -> [[f32; 2]; 2] {
+            std::array::from_fn(|i| std::array::from_fn(|j| mix(from[i][j], to[i][j], t)))
+        };
         Self {
-            arms: [arm(0), arm(1)],
+            arms: both(self.arms, to.arms),
+            elbows: both(self.elbows, to.elbows),
             head: std::array::from_fn(|i| mix(self.head[i], to.head[i], t)),
             yaw: mix(self.yaw, to.yaw, t),
             lids: mix(self.lids, to.lids, t),
             lively: std::array::from_fn(|i| mix(self.lively[i], to.lively[i], t)),
+            face: self.face.toward(&to.face, t),
         }
     }
 }
 
-/// How the character stands.
+/// How the character stands, and how it is seen.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Pose {
-    /// Turned to its left, in radians.
+    /// Turned to its left, in radians, on top of its stance.
     pub yaw: f32,
     /// From 0 with open eyes to 1 with closed ones.
     pub blink: f32,
-    /// From 0 with hanging arms to 1 with a hand up, and where it is in its wave.
-    pub wave: f32,
+    /// Whatever is lively about its stance, from -1 to 1.
     pub sway: f32,
     /// Breathing, from -1 to 1.
     pub breath: f32,
+    /// From one leg to the other, from -1 to 1.
+    pub lean: f32,
     /// Off the ground, and pressed together.
     pub hop: f32,
     pub squash: f32,
+    /// How far hair that hangs free lags behind, in radians: forward, and to the side.
+    pub swing: [f32; 2],
     /// From the whole character at 0 to its head at 1, and more for only its face.
     pub close: f32,
     /// How much of its space, from below, fades into what is behind it.
     pub fade: f32,
-    /// It poses for its picture instead of waving.
-    pub stance: Option<Stance>,
+    pub stance: Stance,
     pub round: bool,
+}
+
+/// Moves whatever is around a point as if the point was the middle.
+fn around([x, y, z]: V3, turn: Mat4) -> Mat4 {
+    Mat4::translate(x, y, z) * turn * Mat4::translate(-x, -y, -z)
+}
+
+/// Makes a piece of the face lower along the face, which leans by `slope` there.
+fn flatten(y: f32, slope: f32, much: f32) -> Mat4 {
+    if much <= 0.0 {
+        // Out of sight in the middle of the head.
+        return Mat4::scale(0.0);
+    }
+    let mut m = Mat4::IDENTITY;
+    // The depth follows the height, so nothing sinks into the face or floats in front of it.
+    (m.0[5], m.0[6]) = (much, slope * (much - 1.0));
+    around([0.0, y, 0.0], m)
+}
+
+/// How much of the height shows, and what is in its middle.
+fn framed(aspect: f32, close: f32, neck: f32) -> (f32, f32) {
+    // Room for the highest hat on the tallest head.
+    let whole = 5.3;
+    let least = mix(whole, 3.3, close);
+    // A narrow space shows as much from side to side.
+    let high = least * (0.84 / aspect).max(1.0);
+    let middle = mix(whole / 2.0 - 0.12, neck + 0.14, close.min(1.0))
+        // The feet stay on the ground when there is room to spare above.
+        + (high - least) / 2.0 * (1.0 - close.min(1.0));
+    (high, middle)
+}
+
+/// What a finger is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Head,
+    Belly,
+    Hand,
+    Feet,
+}
+
+/// The part of a standing character that is under a finger, when it shows in `area`.
+pub fn part_at(look: &Look, area: Rect, close: f32, (x, y): (f32, f32)) -> Option<Part> {
+    let look = sane(look);
+    let (tall, wide) = (1.0 + 0.2 * step(&look, HEIGHT), 1.0 + 0.3 * step(&look, BUILD));
+    let skull = SKULLS[usize::from(look[FACE])];
+    let neck = 1.98 * tall + 0.92 * skull.high;
+    let (high, middle) = framed(area.w / area.h.max(1.0), close, neck);
+    let unit = high / area.h.max(1.0);
+    let (cx, cy) = area.center();
+    let (away, up) = (((x - cx) * unit).abs(), middle - (y - cy) * unit);
+    // Fingers are thick, so there is some room around everything.
+    if up > neck + skull.high + 0.7 || up < -0.35 {
+        None
+    } else if up > 1.98 * tall {
+        (away < skull.wide + 0.4).then_some(Part::Head)
+    } else if up < 0.75 * tall {
+        (away < 0.75 * wide).then_some(Part::Feet)
+    } else if away < 0.42 * wide {
+        Some(Part::Belly)
+    } else {
+        (away < 1.4).then_some(Part::Hand)
+    }
 }
 
 /// Puts a character into a part of the screen.
 pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
-    let Pose { yaw, blink, wave, sway, breath, hop, squash, close, fade, stance, round } = pose;
+    let Pose { yaw, blink, sway, breath, lean, hop, squash, swing, close, fade, stance, round } =
+        pose;
     let stretch = |x: f32, y: f32| {
         let mut m = Mat4::IDENTITY;
         (m.0[0], m.0[5], m.0[10]) = (x, y, x);
         m
     };
-    let body = Mat4::translate(0.0, hop, 0.0)
-        * Mat4::rotate_y(yaw)
+    let face = stance.face;
+    let legs = Mat4::translate(0.0, hop + stance.lively[2] * (0.5 + 0.5 * sway), 0.0)
+        * Mat4::rotate_y(yaw + stance.yaw)
         * stretch(1.0 + 0.4 * squash, 1.0 - squash);
+    // The hips move to one side and the chest stays above the feet.
+    let body = legs
+        * around([0.0, model.hip, 0.0], Mat4::rotate_z(-0.045 * lean))
+        * around([0.0, model.hip, 0.0], stretch(1.0 + 0.006 * breath, 1.0 + 0.008 * breath));
+    let [side, down, turn] = stance.head;
     let head = body
-        * Mat4::translate(0.0, model.neck + 0.012 * breath, 0.0)
-        * match stance {
-            Some(Stance { head: [side, down, around], lively, .. }) => {
-                Mat4::rotate_z(side + lively[1] * sway)
-                    * Mat4::rotate_y(around)
-                    * Mat4::rotate_x(down)
-            }
-            None => Mat4::rotate_z(0.03 * breath + 0.1 * wave) * Mat4::rotate_y(0.25 * yaw),
-        };
-    let lids = head
-        * Mat4::translate(0.0, model.eyes, 0.0)
-        * {
-            let mut m = Mat4::IDENTITY;
-            m.0[5] = 1.0 - 0.9 * blink;
-            m
-        }
-        * Mat4::translate(0.0, -model.eyes, 0.0);
-    let arm = |side: f32| {
-        let shoulder = Mat4::translate(side * model.shoulder.0, model.shoulder.1, 0.0);
-        if let Some(stance) = stance {
-            let [out, ahead] = stance.arms[usize::from(side > 0.0)];
-            // The hand that is up moves the most.
-            let moved = 0.03 * breath + stance.lively[0] * sway * (out - 0.3).clamp(0.0, 1.0);
-            return shoulder * Mat4::rotate_z(side * (out + moved)) * Mat4::rotate_x(-ahead);
-        }
-        // Only one hand waves.
-        let up = if side > 0.0 { wave } else { 0.0 };
-        let angle = 0.3 + 0.03 * breath + up * (1.8 + 0.28 * sway);
-        shoulder * Mat4::rotate_z(side * angle)
+        * Mat4::translate(0.0, model.neck, 0.0)
+        * Mat4::rotate_z(side + (0.02 + stance.lively[1]) * sway.mul_add(0.7, 0.3 * breath))
+        * Mat4::rotate_z(0.05 * lean)
+        * Mat4::rotate_y(turn)
+        * Mat4::rotate_x(down);
+    let glad = (2.0 * face.glad - 1.0).max(0.0);
+    let open = (1.0 - 0.9 * blink.max(stance.lids)) * (1.0 - 2.0 * face.glad).max(0.0);
+    let lids = head * flatten(model.eyes, model.slopes[0], open);
+    let [left, up] = face.gaze;
+    // The eyes turn around the middle of the head, so they stay on it.
+    let gaze = lids * Mat4::rotate_y(0.034 * left) * Mat4::rotate_x(-0.024 * up);
+    let brows = head
+        * Mat4::rotate_x(-0.055 * face.brows - 0.03 * face.glad + 0.03 * blink)
+        * Mat4::translate(0.0, 0.0, 0.004 * model.brows);
+    let wide = (2.0 * face.smile - 1.0).max(0.0);
+    let arm = |index: usize| {
+        let side = index as f32 * 2.0 - 1.0;
+        let [out, ahead] = stance.arms[index];
+        // The hand that is up moves the most.
+        let moved = stance.lively[0] * sway * (out - 0.3).clamp(0.0, 1.0);
+        let [bent, reach] = stance.elbows[index];
+        let arm = body
+            * Mat4::translate(side * model.shoulder.0, model.shoulder.1, 0.0)
+            * Mat4::rotate_z(side * (out + 0.03 * breath + 0.35 * moved))
+            * Mat4::rotate_x(-ahead);
+        let fore = arm
+            * Mat4::translate(0.0, -model.elbow, 0.0)
+            * Mat4::rotate_z(side * (bent + moved))
+            * Mat4::rotate_x(-reach);
+        [arm, fore]
     };
+    let [[left_arm, left_fore], [right_arm, right_fore]] = [arm(0), arm(1)];
+    let tail = head * around(model.tail, Mat4::rotate_x(swing[0]) * Mat4::rotate_z(swing[1]));
     // The eye is far away, so the face stays round.
     let far = 22.0;
-    let whole = 5.05;
-    // A narrow space shows as much from side to side.
     let aspect = area.w / area.h.max(1.0);
-    let least = mix(whole, 3.3, close);
-    let high = least * (0.84 / aspect).max(1.0);
-    let middle = mix(whole / 2.0 - 0.12, model.neck + 0.14, close.min(1.0))
-        // The feet stay on the ground when there is room to spare above.
-        + (high - least) / 2.0 * (1.0 - close.min(1.0));
+    let (high, middle) = framed(aspect, close, model.neck);
     let fov = 2.0 * (high / 2.0 / far).atan();
     let view = Mat4::perspective(fov, aspect, far - 6.0, far + 6.0)
         * Mat4::translate(0.0, 0.0, -far)
         * Mat4::rotate_x(0.05)
         * Mat4::translate(0.0, -middle, 0.0);
-    Figure {
-        model: model.clone(),
-        area,
-        bones: [body, head, lids, body * arm(-1.0), body * arm(1.0)],
-        view,
-        fade: fade * area.h,
-        round,
+    let mut bones = [Mat4::IDENTITY; BONES];
+    for (bone, at) in [
+        (BODY, body),
+        (HEAD, head),
+        (LIDS, lids),
+        (ARMS[0], left_arm),
+        (ARMS[1], right_arm),
+        (FORES[0], left_fore),
+        (FORES[1], right_fore),
+        (LEGS, legs),
+        (GAZE, gaze),
+        (FOREHEAD, brows),
+        (MOUTHS, head * flatten(model.mouth, model.slopes[1], (1.0 - 2.0 * face.smile).max(0.0))),
+        (SMILE, head * flatten(model.mouth, model.slopes[1], wide)),
+        (GLAD, head * flatten(model.eyes, model.slopes[0], glad)),
+        (TAIL, tail),
+    ] {
+        bones[bone] = at;
     }
+    Figure { model: model.clone(), area, bones, view, fade: fade * area.h, round }
 }
 
 #[cfg(test)]
@@ -1512,7 +1835,10 @@ mod tests {
         let mut odd = START.to_vec();
         odd[HAIR] = 7;
         odd[SKIN] = 99;
+        // A character from before there were hats and other clothes.
+        odd.truncate(OUTFIT);
         let look = sane(&odd);
+        assert_eq!((look[OUTFIT], look[HAT]), (0, 0));
         assert_eq!((look[HAIR], look[SKIN]), (7, START[SKIN]));
     }
 }

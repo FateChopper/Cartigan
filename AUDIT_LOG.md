@@ -411,3 +411,25 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Two Sentinel reviews had 9 and 7 findings, all changed. Two worth knowing: the page with signs on the system keyboard could crash it since 0.16.0 or so, and a waiting press could have landed on another page.
 - Tried on simulated Android: typing in Messages, the page with signs, a suggestion taken by finger and with a controller. That needed a longer time limit in the test build, because the simulated device answers slower than the 0.3 seconds after which the keyboard stops asking an app for its text.
 - Checked: all tests, 90 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, build 0.21.0: grid sizes, details, search, a charging animation and glossy bubbles
+
+- The right stick steps the grid from 1 by 1 to 5 by 5 and starts over, for games, apps and the folders of the HOME menu. Both directions show exactly that many on the Thor's lower screen. In a list it brings the grid back first. Changing between grid, shelf and lists is in Menu and Edit now.
+- The left stick opens the details of a game and closes them. Among the folders it opens the search.
+- The search takes words in any order and names of systems, and shows the first three results with their covers above the keyboard. It has a round button on every page of folders and games.
+- When the charger goes in, light spreads from the plug (`charge.rs`): from the middle of the lower edge on a Thor, by rotation on a phone, from the middle without a cable. Settings and the battery page can turn it off.
+- The round buttons are bubbles, drawn in the shader (`bubble` in cartigan-gl): a bright rim, thin colors of a film, a window and a spot of light at the bottom.
+- Twelve colors for the keys and chosen rows, each made lighter or darker until it has a contrast of 4.5 on its panel. The five round buttons at the bottom can be chosen from the fourteen in Menu. Both are part of a look.
+- The folder or game no longer vanishes at once on the upper screen when Music or the avatar opens. "Pull one" could bring back a game that was kept for someday right away.
+- Pull requests 30 (a vibration for every sound), 31 (current emulators) and 32 (less work and memory while nothing moves) are merged.
+- Pull requests 33 (the page about a game with a strip of pictures and videos) and 34 (a character that moves by itself, answers a touch and has more to wear) are merged. A review of the second had six findings, all changed: among others the profile picture snapped back after a poke, the party hat was cut off at the top, and a finger on the character took the touches of the other screen.
+- A Sentinel review had eleven findings, all changed. The worst: another size chosen in Settings could leave the page of folders empty until the next press, the charger chimed over a running game, and names of systems with two words were never found.
+
+## 2026-12-26, pull request: descriptions, facts and pictures look better
+
+- Costis asked for a better way to show what the search finds. The page was looked at with seven real games first. The picture was small on a dark screen, a logo stood under a title screen with the same logo, both screens had the same line of facts, texts broke off in the middle of a sentence, and only five pictures fit.
+- "Story and pictures": the picture is larger, with the logo, hearts for the rating, the maker and the year beside it. A on the chosen picture or video gives it the whole upper screen. Facts have bubbles. The story ends its pages with a sentence where it can, and what it doesn't need goes to the pictures. Their strip scrolls and ends with "Find more".
+- The page of a game has the same facts. Beside a game that rests, the left print turns through all pictures once. The cards during a game have a picture, and up to three lines without a cut.
+- A video that gets another size plays on, and on the whole screen all of it shows, also in 4:3.
+- An independent review had seven points, all changed. The worst: a long story without pictures pushed "Find more" off the screen. Also: Japanese text lost its end, a part of the strip outside a single screen's page could be pressed, and a video that arrived during the page took the place of the chosen picture.
+- Checked: all interface tests, 91 browser scenes and the live page, clippy for three targets, javac. Not tried: Android, where the video that plays on is new, and a real Thor.

@@ -2,7 +2,6 @@
 
 use super::{Any, App, Dock, Effect, Filter, Menu, Naming, Panel, Tab, View};
 use crate::audio::Sound;
-use crate::hub::BUBBLES;
 use crate::kinds::Kind;
 use crate::layout;
 use crate::prefs::Arrange;
@@ -93,7 +92,16 @@ impl App {
             self.roll(now);
             self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
         }
-        self.animate(now, 0.46);
+        // The avatar and the record wait until the one before them is on its way.
+        let late = matches!(self.piece, Piece::Avatar | Piece::Record(_));
+        self.animate(now, if late { 0.65 } else { 0.46 });
+    }
+
+    /// Brings what is chosen on every page into sight again, after the pages changed their shape.
+    pub(crate) fn follow_pages(&mut self, now: f64) {
+        self.follow_folder(now, true);
+        self.follow_selection(now, true);
+        self.follow_apps(now);
     }
 
     pub(super) fn follow_selection(&mut self, now: f64, jump: bool) {
@@ -109,7 +117,7 @@ impl App {
         self.scroll.go(now, scroll, time);
     }
 
-    pub(super) fn select(&mut self, index: usize, now: f64) {
+    pub(crate) fn select(&mut self, index: usize, now: f64) {
         if index >= self.shown.len() || index == self.selected {
             self.sound(Sound::Edge);
             return;
@@ -207,7 +215,7 @@ impl App {
     pub(crate) fn dock_items(&self) -> Vec<Dock> {
         // While a game goes in, the page that it came from stays.
         match self.lower_page() {
-            View::Tab(Tab::Home | Tab::Collection | Tab::Apps) => BUBBLES.to_vec(),
+            View::Tab(Tab::Home | Tab::Collection | Tab::Apps) => self.bubbles(),
             _ => Vec::new(),
         }
     }

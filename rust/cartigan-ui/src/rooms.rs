@@ -33,7 +33,8 @@ pub enum Spot {
     Tab(usize),
     /// A face to choose from.
     Choice(u8),
-    Tint(u8),
+    /// A color of one of the parts that have some on this page.
+    Tint(usize, u8),
     /// One size or place, and whether it goes up.
     Step(usize, bool),
     Surprise,
@@ -249,23 +250,22 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
             if !tab.steps.is_empty() {
                 low -= 31.0;
             }
-            if let Some((_, colors)) = tab.tint {
-                // On its own page a color gets more room.
-                let (columns, high) = if tab.part.is_none() { (4, 74.0) } else { (8, 27.0) };
+            for (row, (_, colors)) in tab.tints.iter().enumerate().rev() {
+                let (columns, high) = (8, if tab.tints.len() > 1 { 24.0 } else { 26.0 });
                 let rows = colors.len().div_ceil(columns);
-                let side = (high - 5.0f32).min(48.0);
+                let side = high - 5.0f32;
                 let share = wide / columns.min(colors.len()) as f32;
                 let first = low - rows as f32 * high;
                 for index in 0..colors.len() {
                     let x = left + (index % columns) as f32 * share + (share - side) / 2.0;
                     let y = first + (index / columns) as f32 * high + (high - side) / 2.0;
-                    all.push((at(x, y, side, side), Spot::Tint(index as u8)));
+                    all.push((at(x, y, side, side), Spot::Tint(row, index as u8)));
                 }
                 low = first - 4.0;
             }
             if let Some(part) = tab.part {
                 let count = usize::from(avatar::COUNTS[part]);
-                let columns = if count > 12 { 5 } else { 4 };
+                let columns = if count > 20 { 6 } else { 4 };
                 let rows = count.div_ceil(columns);
                 let (w, h) = (wide / columns as f32, ((low - top) / rows as f32).min(88.0));
                 for index in 0..count {
@@ -275,9 +275,9 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
                 }
             }
             if app.maker == PORTRAIT {
-                let (w, h) = (wide / 3.0, 74.0);
+                let (w, h) = (wide / 4.0, 74.0);
                 for index in 0..STANCES.len() {
-                    let (x, y) = ((index % 3) as f32 * w, (index / 3) as f32 * h);
+                    let (x, y) = ((index % 4) as f32 * w, (index / 4) as f32 * h);
                     let place = at(left + x + 2.0, top + y + 2.0, w - 4.0, h - 4.0);
                     all.push((place, Spot::Stance(index)));
                 }
@@ -402,6 +402,9 @@ pub fn hit(app: &App, x: f32, y: f32) -> Option<Spot> {
             return Some(Spot::Back);
         }
     }
+    if app.panel == Panel::About && !app.reaches(x) {
+        return None;
+    }
     spots(app).into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, spot)| spot)
 }
 
@@ -456,7 +459,9 @@ impl App {
                 self.use_spot(Spot::Surprise, now);
                 self.spot = spot;
             }
+            (Panel::Passport, Y) => self.gesture(now),
             (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
+            (Panel::About, Down) if self.enter_strip(now) => {}
             (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
@@ -516,8 +521,8 @@ impl App {
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
         }
-        if let Spot::Still(place) = self.spot {
-            self.choose_still(place, now);
+        if self.panel == Panel::About {
+            self.see_spot(now);
         }
         if self.panel == Panel::Trophies {
             self.follow_badge(now);
@@ -633,8 +638,8 @@ impl App {
                     self.change_look(look, now);
                 }
             }
-            Spot::Tint(color) => {
-                if let Some((part, _)) = TABS[self.maker].tint {
+            Spot::Tint(row, color) => {
+                if let Some(&(part, _)) = TABS[self.maker].tints.get(row) {
                     let mut look = self.prefs.look;
                     look[part] = color;
                     self.change_look(look, now);
@@ -1007,7 +1012,11 @@ impl App {
                 look[*part] = 2 + look[*part] % 3;
             }
         }
-        for (part, often) in [(avatar::GLASSES, 3), (avatar::BEARD, 4), (avatar::MARKS, 3)] {
+        // People come in the colors of people here. The others are there to be chosen.
+        look[avatar::SKIN] %= 12;
+        for (part, often) in
+            [(avatar::GLASSES, 3), (avatar::BEARD, 4), (avatar::MARKS, 3), (avatar::HAT, 3)]
+        {
             if self.random(often, now + 71.0 + part as f64) > 0 {
                 look[part] = 0;
             }

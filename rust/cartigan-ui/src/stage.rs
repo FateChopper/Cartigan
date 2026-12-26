@@ -928,7 +928,14 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
         }
         (_, Piece::Avatar | Piece::Record(_)) => {
             let still = app.prefs.reduced_motion;
-            let came = if still { 1.0 } else { ease_out(since as f32 / 0.5) };
+            // What was there before leaves first, but it doesn't have to be gone.
+            let out = since as f32 / 0.3;
+            let leaves = !still && out < 1.0 && !matches!(app.before, None | Some(Piece::Nothing));
+            let came = if still { 1.0 } else { ease_out((since as f32 - 0.12).max(0.0) / 0.5) };
+            if leaves {
+                goes(app, p, u, out, scene.ground);
+                scene.leaving = Some((1.0 - out, 0.0, 0.0));
+            }
             if let Piece::Record(track) = app.piece {
                 sheets::record(app, p, u, (left, top), track, came, now);
                 shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), came);
@@ -945,6 +952,30 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
         }
     }
     scene
+}
+
+/// The folder or game that stood here makes room for something else.
+fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32) {
+    let (left, top) = corner(p, u);
+    let (turn, seen) = (app.spin.left, ground * (1.0 - t));
+    let leave = |(x, y): (f32, f32)| {
+        let mut pose = Pose::at((x + left, y + top - 34.0 * t * t), turned(turn));
+        (pose.opacity, pose.scale) = (seen, 1.0 - 0.1 * t);
+        pose
+    };
+    match app.before {
+        Some(Piece::Folder(index)) if index < app.filters.len() => {
+            let (pose, tint) = (leave(folder_at(turn)), app.folder_color(index));
+            folder_piece(app, p, camera(p, u), index, pose, tint, Open::default(), true);
+            folder_shade(p, u, pose.x, turn, seen);
+        }
+        Some(Piece::Game(index)) if index < app.games.len() => {
+            let pose = leave(game_at(app, index, turn));
+            game_piece(app, p, u, index, pose);
+            game_shade(app, p, u, index, pose.x, turn, seen);
+        }
+        _ => {}
+    }
 }
 
 /// The box hands over a game: 0 is the closed box and 1 the game alone.

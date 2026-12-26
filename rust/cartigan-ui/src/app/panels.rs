@@ -1,6 +1,6 @@
 //! The pages over the lower screen: notes, shelves, names and accounts.
 
-use super::{Any, App, Button, Effect, Menu, Naming, Panel, View};
+use super::{Any, App, Button, Effect, Menu, Naming, Panel, Tab, View};
 use crate::audio::Sound;
 use crate::cabinet;
 use crate::layout;
@@ -104,6 +104,10 @@ impl App {
             }
             Panel::Manual { .. } => self.art.keep_page(None),
             _ => self.show(now),
+        }
+        // The list below a menu shares its place with the menu.
+        if self.view == View::Tab(Tab::Settings) {
+            self.follow_page(now);
         }
         self.save();
         self.animate(now, 0.05);

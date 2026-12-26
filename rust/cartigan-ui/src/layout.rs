@@ -232,7 +232,8 @@ fn inner(app: &App) -> Rect {
 /// The slots inside the tray. Only whole rows show, so nothing is ever cut off at rest.
 fn slots(app: &App, columns: usize, high: f32) -> Page {
     let inner = inner(app);
-    let rows = (inner.h / high + 0.35).floor().max(1.0);
+    // A tall screen has room for more than were asked for.
+    let rows = (inner.h / high + 0.35).floor().max(app.prefs.grid as f32).max(1.0);
     Page::padded(inner, 0.0, columns, (inner.w / columns as f32, inner.h / rows))
 }
 
@@ -245,7 +246,12 @@ pub fn home(app: &App) -> Page {
     match app.prefs.face {
         Face::Together => rail(app),
         Face::Tiles => {
-            let side = 121.0 * c;
+            let (side, own) = (121.0 * c, app.prefs.folder_rows as f32);
+            if own > 0.0 {
+                let wide = (tray.w - 19.0 * c) / own;
+                let rows = (tray.h / wide).floor().max(own);
+                return Page::sideways(tray, 9.5 * c, rows as usize, (wide, tray.h / rows));
+            }
             let rows = ((tray.h / side + 0.05).floor()).max(1.0);
             let high = side.min(tray.h / rows);
             let area = Rect::new(tray.x, tray.center().1 - rows * high / 2.0, tray.w, rows * high);
@@ -297,7 +303,12 @@ pub fn action(app: &App, index: usize) -> Rect {
     let mut wide = 0.0;
     for (at, (_, label)) in app.actions().iter().enumerate().take(index + 1) {
         right -= wide;
-        wide = if label.len() > 5 { 87.0 } else { 71.0 } * c;
+        wide = match label.len() {
+            // Only a sign.
+            0 => 38.0,
+            1..=5 => 71.0,
+            _ => 87.0,
+        } * c;
         if at == index {
             break;
         }
@@ -398,6 +409,15 @@ fn tiles(app: &App) -> Page {
     if app.is_wide() {
         return row(app);
     }
+    let (columns, wide) = columns(app);
+    slots(app, columns, wide * 0.88)
+}
+
+/// How many games, or apps in a size of the player's choice, are next to each other, and how wide each of them is.
+fn columns(app: &App) -> (usize, f32) {
+    if app.prefs.grid > 0 {
+        return (app.prefs.grid, inner(app).w / app.prefs.grid as f32);
+    }
     let (inner, c) = (inner(app), lower(app));
     // Next to the systems there is room for one game less. Wider screens get more games, not
     // bigger ones.
@@ -407,7 +427,7 @@ fn tiles(app: &App) -> Page {
         app.prefs.columns as f32 * (inner.w / (388.0 * c)).max(1.0)
     };
     let columns = (columns + 0.05) as usize;
-    slots(app, columns, inner.w / columns as f32 * 0.88)
+    (columns, inner.w / columns as f32)
 }
 
 pub fn apps(app: &App) -> Page {
@@ -415,8 +435,15 @@ pub fn apps(app: &App) -> Page {
         return row(app);
     }
     let c = lower(app);
-    let columns = ((inner(app).w / (78.0 * c) + 0.05) as usize).max(3);
-    slots(app, columns, 82.0 * c)
+    if app.prefs.grid == 0 {
+        // As many as fit.
+        let columns = ((inner(app).w / (78.0 * c) + 0.05) as usize).max(3);
+        return slots(app, columns, 82.0 * c);
+    }
+    let (columns, wide) = columns(app);
+    // Large ones need room for a name, too.
+    let high = if wide > 120.0 * c { 0.88 * wide } else { 82.0 * c };
+    slots(app, columns, high.min(wide + 14.0 * c))
 }
 
 /// The card of a menu, as tall as its rows need.
@@ -526,7 +553,9 @@ pub fn guess(app: &App, index: usize) -> Rect {
     let Frame { w, u, .. } = frame(app);
     let width = 10.0 * KEY * u / 3.0;
     let x = (w - 3.0 * width) / 2.0 + index as f32 * width;
-    Rect::new(x, keys_top(app) - 37.0 * u, width, 34.0 * u).inset(3.0 * u)
+    // Games that were found have a picture, too.
+    let high = if app.is_searching() { 60.0 } else { 34.0 };
+    Rect::new(x, keys_top(app) - (high + 3.0) * u, width, high * u).inset(3.0 * u)
 }
 
 /// The three controls under a manual page: back a page, close, forward.
@@ -656,7 +685,10 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
     }
     let keys = app.actions();
     if let Some(index) = find(keys.len(), &|i| action(app, i)) {
-        return Some(Action::Press(keys[index].0));
+        return Some(match keys[index].0 {
+            Button::L3 => Action::Dock(Dock::Keyboard),
+            key => Action::Press(key),
+        });
     }
     let kinds = app.kinds_shown();
     if let Some(index) = find(kinds.len(), &|i| kind(app, i)) {
@@ -715,4 +747,30 @@ fn games(app: &App, x: f32, y: f32, now: f64) -> Option<usize> {
         _ => return grid(app).hit(app.shown_count(), app.scroll.at(now), x, y),
     };
     app.selected.checked_add_signed(away).filter(|to| *to < app.shown_count())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prefs::{Prefs, SIZES};
+
+    #[test]
+    fn every_size_of_the_grid_shows_that_many_both_ways() {
+        // The Thor's lower screen, with the systems beside the games and without.
+        for face in Face::ALL {
+            for size in 1..=SIZES {
+                let prefs = Prefs { grid: size, folder_rows: size, face, ..Prefs::default() };
+                let mut app = App::new(prefs, crate::text::Fonts::new(None));
+                app.resize(Screen::Lower, 1240.0, 1080.0);
+                for page in [grid(&app), apps(&app)] {
+                    let shown = (page.columns, (page.visible + 0.01) as usize);
+                    assert_eq!(shown, (size, size), "{face:?}");
+                }
+                if face == Face::Tiles {
+                    let page = home(&app);
+                    assert_eq!((page.columns, (page.visible + 0.01) as usize), (size, size));
+                }
+            }
+        }
+    }
 }

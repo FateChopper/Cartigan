@@ -30,13 +30,23 @@ final class Trailer {
 
     /** Plays what Rust asks for, or stops. */
     void show(ScreenView over, JSONObject film) {
-        hide();
+        Film same = this.over == over && over != null && over.getWidth() > 0 ? shown : null;
+        if (same == null || !same.plays(film.optString("uri"))) {
+            hide();
+            same = null;
+        }
         JSONArray room = film.optJSONArray("place");
-        if (over == null || room == null || film.optString("uri").isEmpty()) return;
+        if (over == null || room == null || film.optString("uri").isEmpty()) {
+            hide();
+            return;
+        }
         this.over = over;
         told = film;
         ViewGroup root = over.getRootView().findViewById(android.R.id.content);
-        if (root == null) return;
+        if (root == null) {
+            hide();
+            return;
+        }
         if (over.getWidth() == 0) {
             // A new window has not measured it yet.
             over.postDelayed(() -> {
@@ -53,7 +63,19 @@ final class Trailer {
         int high = (int) Math.round(room.optDouble(3) * over.getHeight());
         FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(wide, high, Gravity.TOP | Gravity.LEFT);
         place.setMargins(left, top, 0, 0);
-        shown = new Film(over.getContext(), Uri.parse(film.optString("uri")), (float) film.optDouble("round") * high);
+        float round = (float) film.optDouble("round") * high;
+        if (same != null && same.getParent() == root) {
+            // It only gets another size, and plays on.
+            same.round = round;
+            same.setLayoutParams(place);
+            return;
+        }
+        if (same != null) {
+            hide();
+            this.over = over;
+            told = film;
+        }
+        shown = new Film(over.getContext(), film.optString("uri"), round);
         root.addView(shown, place);
     }
 
@@ -75,13 +97,16 @@ final class Trailer {
     /** The view belongs to one video, and so does its player. */
     @SuppressLint("ViewConstructor")
     private static final class Film extends TextureView implements TextureView.SurfaceTextureListener {
-        private final Uri uri;
+        private final String uri;
+        /** Its corners in pixels. A video without any has the whole screen. */
+        float round;
         private MediaPlayer player;
         private Surface surface;
 
-        Film(Context context, Uri uri, float round) {
+        Film(Context context, String uri, float round) {
             super(context);
             this.uri = uri;
+            this.round = round;
             setAlpha(0);
             // A touch goes to the screen below.
             setClickable(false);
@@ -90,7 +115,7 @@ final class Trailer {
             setClipToOutline(true);
             setOutlineProvider(new ViewOutlineProvider() {
                 @Override public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), round);
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), Film.this.round);
                 }
             });
             setSurfaceTextureListener(this);
@@ -117,7 +142,7 @@ final class Trailer {
                 return true;
             });
             try {
-                started.setDataSource(getContext(), uri);
+                started.setDataSource(getContext(), Uri.parse(uri));
                 started.setSurface(surface);
                 started.setVolume(0, 0);
                 started.setLooping(true);
@@ -127,13 +152,20 @@ final class Trailer {
             }
         }
 
-        /** Fills the room, and cuts what is too much. */
+        /** Whether it is this video, and still can play. */
+        boolean plays(String other) {
+            return player != null && uri.equals(other);
+        }
+
+        /** Fills the room and cuts what is too much, but on the whole screen all of it shows. */
         private void fill(int w, int h) {
             float wide = getWidth(), high = getHeight();
             if (w <= 0 || h <= 0 || wide <= 0 || high <= 0) return;
             float own = (float) w / h, room = wide / high;
             Matrix change = new Matrix();
-            change.setScale(Math.max(1, own / room), Math.max(1, room / own), wide / 2, high / 2);
+            float across = own / room, down = room / own;
+            if (round > 0) change.setScale(Math.max(1, across), Math.max(1, down), wide / 2, high / 2);
+            else change.setScale(Math.min(1, across), Math.min(1, down), wide / 2, high / 2);
             setTransform(change);
         }
 
@@ -145,7 +177,14 @@ final class Trailer {
             surface = null;
         }
 
-        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {}
+        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
+            invalidateOutline();
+            try {
+                if (player != null) fill(player.getVideoWidth(), player.getVideoHeight());
+            } catch (IllegalStateException notReady) {
+                // It says its size once it knows it.
+            }
+        }
 
         @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
             end();

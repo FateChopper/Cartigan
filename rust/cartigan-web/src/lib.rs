@@ -7,6 +7,7 @@ use cartigan_gl::Renderer;
 use cartigan_ui::app::{LibraryState, Status, View};
 use cartigan_ui::art::{Image, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
+use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
 use cartigan_ui::mixer::Levels;
@@ -238,8 +239,17 @@ impl Preview {
 
     pub fn status(&mut self, clock: String, date: String, battery: u8, day: i32) {
         let day = i64::from(day);
+        let charging = self.app.status.charging;
         self.app.status =
-            Status { clock, date, battery: Some(battery), charging: false, day, minute: 913 };
+            Status { clock, date, battery: Some(battery), charging, day, minute: 913 };
+        self.app.touch_state();
+    }
+
+    /// The charger goes in at one of the edges, or out again with any other number.
+    pub fn charge(&mut self, port: usize, now: f64) {
+        let port = Port::ALL.get(port).copied();
+        let status = Status { charging: port.is_some(), ..self.app.status.clone() };
+        self.app.set_status(status, port.unwrap_or_default(), now);
         self.app.touch_state();
     }
 
@@ -260,6 +270,7 @@ impl Preview {
             "Start" => Button::Start,
             "Select" => Button::Select,
             "R3" => Button::R3,
+            "L3" => Button::L3,
             _ => return,
         };
         if down {

@@ -139,6 +139,11 @@ impl Feel {
             (Sound::Welcome, false) => {
                 Self::of(&[(50, Low, 0.3), (200, Low, 0.4), (350, Tick, 0.45), (500, Click, 0.55)])
             }
+            // Stronger with every note, as the battery fills.
+            (Sound::Charge, false) => {
+                Self::of(&[(0, Low, 0.3), (130, Low, 0.4), (280, Tick, 0.5), (460, Click, 0.65)])
+            }
+            (Sound::Charge, true) => Self::of(&[(0, Click, 0.6), (60, Low, 0.35), (160, Low, 0.5)]),
             (Sound::Welcome, true) => Self::of(&[(0, Click, 0.5), (36, Low, 0.35)]),
         }
     }

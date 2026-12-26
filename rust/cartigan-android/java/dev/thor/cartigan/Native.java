@@ -3,7 +3,7 @@ package dev.thor.cartigan;
 /** Everything the Rust library offers. Any thread may call these unless noted. */
 final class Native {
     static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, A = 4, B = 5, X = 6, Y = 7,
-            L1 = 8, R1 = 9, L2 = 10, R2 = 11, START = 12, SELECT = 13, R3 = 14;
+            L1 = 8, R1 = 9, L2 = 10, R2 = 11, START = 12, SELECT = 13, R3 = 14, L3 = 15;
 
     static { System.loadLibrary("cartigan_android"); }
 
@@ -40,7 +40,10 @@ final class Native {
     static native void checked(int launch, String problem, double now);
     static native void launchFailed(int launch, String reason, double now);
     static native void say(String message, double now);
-    static native void status(String clock, String date, int battery, boolean charging, long day, int minute);
+    /** The edge that a charger is at, as the player holds the device. */
+    static final int PORT_BOTTOM = 0, PORT_RIGHT = 1, PORT_TOP = 2, PORT_LEFT = 3, PORT_BEHIND = 4;
+
+    static native void status(String clock, String date, int battery, boolean charging, long day, int minute, int port, double now);
     /** Android's volumes for media, notifications and the alarm. */
     static native void levels(byte[] levels, byte[] min, byte[] max, String output, double now);
     /** The volume buttons: 1, -1, 0 to mute, or 2 when one came up again. */

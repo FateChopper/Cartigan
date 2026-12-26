@@ -151,6 +151,7 @@ pub struct App {
     pub(crate) maker: usize,
     pub(crate) closeup: Tween,
     pub(crate) look_changed: f64,
+    pub(crate) life: crate::lively::Life,
     /// How far a finger went sideways since it last chose a game.
     swipe: f32,
     /// The time of the last call that had one.
@@ -273,6 +274,9 @@ pub struct App {
     pub(crate) group_mark: Tween,
     /// When a folder was opened last.
     opened: f64,
+    pub(crate) plug: Option<crate::charge::Plug>,
+    /// When the size of what is on the page changed, and how large it still looked then.
+    resized: (f64, f32),
     /// The page that the chosen row is on, and where the frame around it is.
     pub(crate) pointer: (Option<Place>, Tween),
     pub(crate) shade: [Tween; 3],
@@ -368,6 +372,7 @@ impl App {
             maker: 0,
             closeup: Tween::still(0.0),
             look_changed: f64::NEG_INFINITY,
+            life: crate::lively::Life::default(),
             swipe: 0.0,
             clock: 0.0,
             account: None,
@@ -444,6 +449,8 @@ impl App {
             last_card: Default::default(),
             group_mark: Tween::still(0.0),
             opened: f64::MIN,
+            plug: None,
+            resized: (f64::MIN, 1.0),
             pointer: (None, Tween::still(0.0)),
             shade: Color::hex(FOLDERS[0].1).0[..3]
                 .try_into()
@@ -486,6 +493,9 @@ impl App {
 
     pub fn theme(&self) -> Theme {
         let mut theme = theme(self.prefs.theme);
+        if let Some((_, color)) = self.prefs.accent.checked_sub(1).and_then(|at| FOLDERS.get(at)) {
+            theme = theme.colored(Color::hex(*color));
+        }
         if self.prefs.wallpaper == Wallpaper::Picture {
             theme.muted = over_picture(&theme);
         }

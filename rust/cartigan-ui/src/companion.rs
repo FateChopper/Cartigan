@@ -8,12 +8,13 @@ use std::f32::consts::TAU;
 use cartigan_core::titles;
 
 use crate::app::{App, Panel, PlayTool, Screen, View, beat, duration};
+use crate::art::Source;
 use crate::audio::Sound;
 use crate::cabinet;
 use crate::geometry::Rect;
 use crate::hub;
 use crate::layout::{self, Action};
-use crate::paint::{Align, Painter};
+use crate::paint::{ART_CELL, Align, Painter};
 use crate::prefs::Motion;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -36,6 +37,10 @@ const SETTLES: f64 = 1.8;
 /// Seconds that a card stays, and that the next one takes to come.
 const CARD: f64 = 9.0;
 const TURNS: f32 = 0.55;
+/// Size of the text on a card, its lines, and how many cards the description gets at most.
+const TEXT: f32 = 11.4;
+const ROWS: usize = 3;
+const PARTS: usize = 6;
 /// Seconds that a ring on the water lasts.
 const RIPPLE: f32 = 1.6;
 const SPARKS: usize = 16;
@@ -91,6 +96,8 @@ struct Card {
     text: String,
     /// Badges to show instead of the icon, and which of them the text is about.
     badges: Vec<(Option<String>, bool)>,
+    /// A picture from the game to show instead of the icon.
+    still: Option<String>,
 }
 
 /// Where a button is. The last one ejects, and is a wide key.
@@ -267,6 +274,7 @@ impl App {
             // A dark panel lights up for it.
             self.last_input = now;
             self.sound(Sound::Welcome);
+            self.life.won = true;
             self.animate(now, PARTY);
         }
     }
@@ -285,7 +293,7 @@ impl App {
         let mut cards = Vec::new();
         let mut card = |icon, head: String, text: String| {
             if !text.trim().is_empty() {
-                cards.push(Card { icon, head, text, badges: Vec::new() });
+                cards.push(Card { icon, head, text, badges: Vec::new(), still: None });
             }
         };
         let game = &self.games[index];
@@ -303,15 +311,11 @@ impl App {
         if let Some(time) = duration(week.saturating_add(session)).filter(|_| week > 600) {
             card(&data::LINE_CLOCK, "This week".into(), format!("{time} with this game"));
         }
-        if let Some(text) = self.about_of(index) {
-            // A sentence or two at a time, so there is something new to read.
-            let mut part = String::new();
-            for sentence in text.split_inclusive(". ") {
-                part += sentence;
-                if part.len() > 60 {
-                    card(&data::LINE_ALL, "About the game".into(), std::mem::take(&mut part));
-                }
-            }
+        // A few lines at a time, so there is something new to read.
+        let c = layout::lower(self);
+        let room =
+            card_place(self).w - if self.stills_of(index).is_empty() { 82.0 } else { 105.0 } * c;
+        for part in self.pieces(index, (TEXT * c, room), ROWS).into_iter().take(PARTS) {
             card(&data::LINE_ALL, "About the game".into(), part);
         }
         let facts = [self.developer_of(index), self.year_of(index), self.genre_of(index)];
@@ -320,6 +324,15 @@ impl App {
         let liked = self.rating_of(index).map(|share| format!("{share}% of its players like it"));
         let more: Vec<String> = self.players_of(index).into_iter().chain(liked).collect();
         card(&data::LINE_USER, "Good to know".into(), more.join(". "));
+        // Everything about the game itself comes with a picture from it, each with another one.
+        let stills = self.stills_of(index);
+        if !stills.is_empty() {
+            let yours = |card: &Card| matches!(card.head.as_str(), "Your note" | "This week");
+            let own = cards.iter_mut().filter(|card| !yours(card));
+            for (place, card) in own.enumerate() {
+                card.still = Some(stills[place % stills.len()].uri.clone());
+            }
+        }
         if let Some(id) = self.company_id() {
             let badges = self.badges_of(id);
             let missing: Vec<_> = badges_missing(badges).collect();
@@ -331,6 +344,7 @@ impl App {
                     head: format!("Next up, {got} of {}", badges.len()),
                     text: format!("{}: {}", badge.title, badge.about),
                     badges: row.map(|(at, badge)| (badge.picture.clone(), at == place)).collect(),
+                    still: None,
                 };
                 // They take turns with the rest.
                 cards.insert((2 * place).min(cards.len()), next);
@@ -713,11 +727,11 @@ fn about(
     p.unclip(before);
     // Which of them it is.
     let count = cards.len().min(9);
-    let first = place.center().0 - (count as f32 - 1.0) * 3.5 * c;
+    let first = place.x + place.w - 14.0 * c - (count as f32 - 1.0) * 7.0 * c;
     for dot in 0..count {
         let on = dot == number % count;
         let half = if on { 1.9 } else { 1.4 } * c;
-        let (x, y) = (first + dot as f32 * 7.0 * c, place.y + place.h - 6.0 * c);
+        let (x, y) = (first + dot as f32 * 7.0 * c, place.y + 15.0 * c);
         let dot = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
         p.fill(dot, half, t.ink.alpha(if on { 0.9 } else { 0.35 } * shown));
     }
@@ -733,7 +747,17 @@ fn one_card(
 ) {
     use Align::Left;
     let mut left = place.x + 13.0 * c;
-    if card.badges.is_empty() {
+    let still = card.still.as_ref().and_then(|uri| {
+        let key = format!("still:{uri}");
+        let image = app.art.get(&key, || (Source::Uri(uri.clone()), None, ART_CELL))?;
+        Some((key, image))
+    });
+    if let Some((key, image)) = still {
+        let spot = Rect::new(place.x + 8.0 * c, place.y + 8.0 * c, 72.0 * c, place.h - 16.0 * c);
+        p.art(&key, Some(&image), spot, 11.0 * c, shown);
+        p.stroke(spot, 11.0 * c, 0.9 * c, Color::WHITE.alpha(0.2 * shown));
+        left = spot.x + spot.w + 6.0 * c;
+    } else if card.badges.is_empty() {
         let disc = Rect::new(left, place.y + 14.0 * c, 38.0 * c, 38.0 * c);
         p.fill(disc, 19.0 * c, t.accent.alpha(0.2 * shown));
         p.icon(card.icon, disc.inset(9.5 * c), t.accent.alpha(shown));
@@ -754,12 +778,13 @@ fn one_card(
     }
     left += 5.0 * c;
     let room = place.x + place.w - 14.0 * c - left;
-    let head = Rect::new(left, place.y + 7.0 * c, room, 16.0 * c);
+    // The dots are at the end of the first line.
+    let head = Rect::new(left, place.y + 7.0 * c, room - 70.0 * c, 16.0 * c);
     p.text_fit(12.2 * c, head, Left, t.accent.alpha(shown), &card.head);
-    let lines = p.fonts.wrap(11.4 * c, &card.text, room, 2);
+    let lines = p.fonts.wrap(TEXT * c, &card.text, room, ROWS);
     for (index, line) in lines.iter().enumerate() {
-        let y = place.y + (36.0 + 14.6 * index as f32) * c;
-        p.quiet(11.4 * c, left, y, Left, t.ink.alpha(shown), line);
+        let y = place.y + (35.0 + 13.8 * index as f32) * c;
+        p.quiet(TEXT * c, left, y, Left, t.ink.alpha(shown), line);
     }
 }
 
@@ -818,7 +843,6 @@ fn party(
     let gone = ((PARTY as f32 - time) / 0.5).clamp(0.0, 1.0);
     let come = if calm { 1.0 } else { (time / 0.6).clamp(0.0, 1.0) };
     let shown = ease_out(come) * gone;
-    p.above_figures();
     p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::hex(0x07101f).alpha(0.9 * shown));
     let (x, y) = (w / 2.0, 0.4 * h);
     let gold = cabinet::GOLD;
@@ -844,6 +868,12 @@ fn party(
             p.fill(dot, if index % 3 == 0 { half } else { 0.5 * c }, color.alpha(much));
         }
     }
+    // The player's character comes up from below and is happy about it.
+    let up = if calm { 1.0 } else { ease_back(((time - 0.35) / 0.6).clamp(0.0, 1.0)) } * gone;
+    let tall = 160.0 * c;
+    let place = Rect::new(x - tall / 2.0, h - 0.72 * tall * up, tall, tall);
+    p.figure(&app.prefs.look, true, place, app.cheering(time));
+    p.above_figures();
     let side = 84.0 * c * if calm { 1.0 } else { ease_back(come) };
     let spot = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
     p.fill(spot.inset(-3.2 * c), 0.2 * side, gold.alpha(shown));
