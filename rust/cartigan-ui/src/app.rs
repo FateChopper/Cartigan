@@ -266,6 +266,8 @@ pub struct App {
     pub(crate) alone: Option<Alone>,
     /// Because a TV shows them, and the lower screen rests.
     pub(crate) docked: bool,
+    /// The game on the lower screen took the place of the window that has the buttons, not of the other one.
+    pub(crate) covered: bool,
     /// What each screen showed last, and how it gets from there to the next page.
     pub(crate) places: [Option<Place>; 2],
     pub(crate) passages: [Option<(f64, Way)>; 2],
@@ -448,6 +450,7 @@ impl App {
             sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
             alone: None,
             docked: false,
+            covered: false,
             places: [None; 2],
             passages: [None; 2],
             source: Rect::default(),

@@ -59,10 +59,17 @@ extern "system" fn Java_dev_thor_cartigan_Native_wanted(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_thor_cartigan_Native_started(_: JNIEnv, _: JClass, launch: jint) {
+extern "system" fn Java_dev_thor_cartigan_Native_started(
+    _: JNIEnv,
+    _: JClass,
+    launch: jint,
+    covers: jboolean,
+) {
     guard((), || {
         if let Some(core) = CORE.get() {
-            lock(&core.app).started(launch as u32);
+            let mut app = lock(&core.app);
+            app.started(launch as u32);
+            app.set_covered(covers != 0);
         }
     })
 }

@@ -5342,6 +5342,21 @@ fn a_finger_on_the_character_leaves_the_other_screen_alone() {
 }
 
 #[test]
+fn a_card_that_came_back_is_read_after_a_game_that_closed_itself() {
+    let mut app = app(Prefs::default(), 3);
+    app.set_cards(vec![("1A2B-3C4D".to_owned(), false)], 0.0);
+    press(&mut app, Button::A, 0.0);
+    press(&mut app, Button::A, 0.5);
+    let now = run(&mut app, 0.5, 1.5);
+    assert_eq!(launches(&mut app, now).len(), 1);
+    app.set_cards(vec![("1A2B-3C4D".to_owned(), true)], now);
+    assert!(!app.take_effects().contains(&Effect::Rescan));
+    app.returned(now + 60.0);
+    run(&mut app, now + 60.0, 2.0);
+    assert!(app.take_effects().contains(&Effect::Rescan));
+}
+
+#[test]
 fn a_game_on_a_card_that_is_out_waits() {
     let on_card = |i: usize| Game {
         file: (i % 2 == 0).then(|| format!("content://x/tree/1A2B-3C4D%3AROMs/document/{i}")),

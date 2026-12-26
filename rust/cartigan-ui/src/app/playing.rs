@@ -336,6 +336,14 @@ impl App {
         }
     }
 
+    /// Whether the lower screen is Android's main one, so that a game there covers Cartigan as usual.
+    pub fn set_covered(&mut self, covered: bool) {
+        if self.covered != covered {
+            self.covered = covered;
+            self.touch_state();
+        }
+    }
+
     /// Takes back an attempt that never reached the emulator.
     pub(super) fn withdraw(&mut self, now: f64) {
         self.pending = None;
@@ -380,6 +388,7 @@ impl App {
         }
         self.show(now);
         self.welcome_back(now);
+        self.read_cards();
     }
 
     /// The platform couldn't start the game. A game that was in the console before stays there.

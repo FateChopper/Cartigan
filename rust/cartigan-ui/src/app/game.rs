@@ -279,6 +279,7 @@ impl App {
         let game = self.session_game().map(|index| &self.games[index]);
         self.view == View::Playing
             && !self.is_alone()
+            && !self.covered
             && game.is_some_and(|game| self.seat(&game.system, Some(&game.id)) == Seat::Lower)
     }
 

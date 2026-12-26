@@ -435,3 +435,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A video that gets another size plays on, and on the whole screen all of it shows, also in 4:3.
 - An independent review had seven points, all changed. The worst: a long story without pictures pushed "Find more" off the screen. Also: Japanese text lost its end, a part of the strip outside a single screen's page could be pressed, and a video that arrived during the page took the place of the chosen picture.
 - Checked: all interface tests, 91 browser scenes and the live page, clippy for three targets, javac. Not tried: Android, where the video that plays on is new, and a real Thor.
+
+## 2026-12-26, build 0.22.0: memory cards, a TV, the lower screen for games, and smoother pages
+
+- Games on a memory card that is out stay as ghosts with everything written down about them, don't start, and come back with the card (`cards.rs`). New games on it are found then, but never during a game.
+- With a controller connected, a TV shows folders and games in one picture and the lower screen rests. "On a TV" in Settings changes that.
+- Pull request 35 is merged: the screen that a system or one game opens on, PS Vita, Xbox and Xbox 360, and emulators that Android 13 refused to open.
+- The grid zooms from one size to the next, and the details fade in and between pictures. These were three hard cuts.
+- Android ignores Home while the lower screen has the focus. With the AYN button allowed, Cartigan's service hears it and leads back. It answers first and covers the game after, or Android goes Home as well.
+- A Sentinel review had four findings, all changed: the black lower screen could stay away after sleep while docked, a game below could play on under Cartigan after waking up, a card that came back during a game that closed itself wasn't read, and a hint promised a tap that did nothing where the lower screen is Android's main one. Emulators that open through a page that closes itself no longer count as a tap on the upper screen in the first three seconds.
+- Tried on simulated Android: a virtual card out and back, a simulated controller and TV and unplugging both, a stand-in emulator on the lower screen with a tap, Home, sleep and wake. Sleep while docked was not tried, nor "Both screens" as a choice.
+- Checked: all tests, 102 browser scenes and the live page, parity, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor, card, TV or controller.

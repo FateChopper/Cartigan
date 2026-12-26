@@ -108,6 +108,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private boolean beside;
     /** That app is the game itself, and this window stays above it. */
     private boolean playsBelow;
+    /** The number of the screen it is on, and when it was asked for. */
+    private int lower;
+    private long begun;
+    private static final long OPENS = 3_000;
     private boolean resumed, onTop;
     private android.database.ContentObserver lightWatch;
     /** A widget opened that app, not the player from the keys of a game. */
@@ -270,6 +274,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             whole = docked();
             Native.docked(whole, Native.now());
             if (whole) rest(other);
+        } else if (whole && !yielded) {
+            whole = false;
+            Native.docked(false, Native.now());
         }
         boolean two = other != null && !whole && openSecond(other, 1 - mine), alone = !two && !yielded;
         if (alone) {
@@ -386,15 +393,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Only acts when a screen really came or went. Android reports every brightness step too. */
     private void rearrange() {
         if (yielded || lent || beside || isFinishing()) return;
-        if (Displays.other(this) != null && docked()) {
-            if (!whole) arrange();
-            return;
-        }
-        if (whole) {
+        boolean on = Displays.other(this) != null;
+        // A sleeping screen is still there. Building everything again would only make waking slow.
+        if (whole && resting != null && resting.isShowing() && Displays.attached(this, resting.getDisplay()) && (!on || docked())) return;
+        if (whole || on && docked()) {
             arrange();
             return;
         }
-        // A sleeping screen is still there. Building everything again would only make waking slow.
         if (second != null && second.isShowing() && Displays.attached(this, second.getDisplay())) return;
         Display other = Displays.other(this);
         boolean same = other == null ? second == null
@@ -885,8 +890,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
                 effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), display);
         if (problem == null) {
-            Native.started(launch);
+            Native.started(launch, low && !stays);
             if (!stays) return;
+            lower = display;
+            begun = android.os.SystemClock.uptimeMillis();
             // This window is not covered, so Android doesn't say that something else is in front.
             playsBelow = true;
             makeRoom();
@@ -944,7 +951,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     @Override public void onTopResumedActivityChanged(boolean top) {
         onTop = top;
         // Android ignores Home while the lower screen has the focus, so a tap up here leads back.
-        if (top && beside && (fromWidget || playsBelow) && !closed) cover();
+        // An emulator can open through a page that closes itself, which looks the same for a moment.
+        long early = playsBelow ? begun + OPENS - android.os.SystemClock.uptimeMillis() : 0;
+        if (top && early > 0) main.postDelayed(() -> {
+            if (onTop && playsBelow()) cover();
+        }, early);
+        else if (top && beside && (fromWidget || playsBelow) && !closed) cover();
         if (top || widgets == null || !widgets.used()) return;
         main.postDelayed(() -> {
             if (closed || onTop || !resumed || beside || second == null || !widgets.used()) return;
@@ -982,10 +994,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Stops the game on the lower screen before Cartigan's window hides it, and takes the buttons back. */
     private void pauseBelow() {
         playsBelow = false;
-        Display lower = Displays.other(this);
-        if (lower == null) return;
         try {
-            Curtain.hang(this, lower.getDisplayId());
+            // After sleep this can come before that screen is on, so it goes by the number.
+            Curtain.hang(this, lower);
             startActivity(new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException refused) {
             // The game plays on behind the window. The player can still go back to it.

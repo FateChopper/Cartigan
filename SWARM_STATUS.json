@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Grid sizes, details, search, charging, bubbles and colors, build 0.21.0"
+      "last_task": "Memory cards, TV, screen for a game, zooming grid, build 0.22.0"
     },
     {
-      "agent_id": "aae24571680569a62",
+      "agent_id": "a0b1cec9d8665d817",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Two reviews of build 0.21.0"
+      "last_task": "Review of build 0.22.0"
     }
   ],
-  "sentinel_session_id": "aae24571680569a62",
-  "phase": "Build 0.21.0, grid sizes, details on the left stick, search, charging animation, glossy bubbles, colors. Next: the open items in rust/CHECKLIST.md",
+  "sentinel_session_id": "a0b1cec9d8665d817",
+  "phase": "Build 0.22.0, memory cards, one picture on a TV, the screen for a game, zooming grid. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.21.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
+    "0.22.0 needs a try on the Thor: a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
@@ -46,10 +46,10 @@
     "cargo_deny": "pass",
     "gitleaks": "pass",
     "semgrep": "not run",
-    "sentinel": "11 and 6 findings, all changed",
+    "sentinel": "4 findings, all changed",
     "thor": "0.7.0 tried by Costis, later ones not run"
   },
-  "last_run": "2026-12-26T08:00:00Z",
+  "last_run": "2026-12-26T09:45:00Z",
   "next_scheduled_run": "2026-12-27T07:00:00Z",
   "last_verified_commit": "set by the commit that adds this file"
 }

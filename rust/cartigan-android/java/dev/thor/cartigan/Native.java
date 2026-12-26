@@ -35,7 +35,7 @@ final class Native {
     static native void behind();
     static native void sleep(boolean asleep, double now);
     static native boolean wanted(int launch);
-    static native void started(int launch);
+    static native void started(int launch, boolean covers);
     static native void letGo();
     static native void checked(int launch, String problem, double now);
     static native void launchFailed(int launch, String reason, double now);
