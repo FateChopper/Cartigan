@@ -82,7 +82,8 @@ const scenes = {
   swap: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'B', 1, 'Right', 'A', 1, 'A', 3.6, 30, 'Home', 1, 'Right', 'Right', 'A', 1, 'A', 0.5], state: /^Paused/ },
   update: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 1], state: /^Settings\|/ },
   access: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/, log: /Allow\(Change\)/ },
-  power: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Left', 'Down', 'Left', 0.5], state: /^Home\|/, log: /Light\(\d+\)/ },
+  power: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Left', 'Down', 'Left', 0.5], state: /^Home\|/, log: /Light\(\d+\)/ },
+  thor: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Right', 'Down', 'Right', 0.5], state: /^Home\|/, log: /Knob\(Speed, 1\)[^]*Knob\(Fan, 5\)/ },
   dsp: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'A', 1, 'Start', 1, 'A', 0.5], state: /^Home\|/, log: /OpenAny\(JamesDsp/ },
   equalizer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'A', 1, 'Right', 'Up', 'Up', 'Right', 'X', 'X', 0.6], state: /^Home\|/, log: /Tone\(Some/ },
   quick: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/ },
@@ -112,6 +113,9 @@ const scenes = {
   settings: { steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
   search: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 'A', 1], state: /^Search\|/ },
   note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
+  about: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 'R1', 1, 1], state: /^Inspect/, dark: true },
+  film: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 1], state: /^Inspect/, dark: true, log: /Film\(Some/ },
+  prints: { steps: [1, 'A', 1, 1, 1, 1, 1], state: /^Collection/, log: /Film\(Some/ },
   shelf: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'A', 'A', 'A', 'Right', 'A', 'Start', 1], state: /^Inspect/ },
   finds: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'A', 0.5, 0.5, 0.5], state: /^Settings|^Home/, log: /Fetch .*libretro-database/ },
   gridkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'A', 1], state: /^Settings|^Home/ },
@@ -124,6 +128,7 @@ const scenes = {
   oneTall: { one: '1080x2400', steps: [1, 'A', 1, 'Down', 1], state: /^Collection\|140\|/ },
   oneSquare: { one: '720x720', steps: [1, 'Start', 0.5, 'Down', 1], state: /^Settings/ },
   oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
+  oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
 };
 

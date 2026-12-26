@@ -19,6 +19,7 @@ use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, Theme, ThemeName};
+use crate::thor::Knob;
 use crate::tween::ease_out;
 use crate::typing::Letters;
 
@@ -205,11 +206,13 @@ impl App {
             Row::Ritual => words(&["Insert the game", "Insert it quickly", "Start right away"]),
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
+            Row::Knob(knob) => self.knob_options(*knob),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
             Row::Waves
+            | Row::Prints
             | Row::Wear
             | Row::ShowRate
             | Row::MusicOn
@@ -237,6 +240,11 @@ impl App {
             Row::Waves => {
                 (&data::LINE_IMAGE, BLUE, "Off keeps the wallpaper still and saves some battery.")
             }
+            Row::Prints => (
+                &data::LINE_IMAGE,
+                PINK,
+                "Pictures from a game, and its video, come out beside it when you stay on it for a moment.",
+            ),
             Row::ShowRate => (
                 &data::LINE_CHART,
                 SLATE,
@@ -549,6 +557,29 @@ impl App {
                 "Lets Cartigan set Android's brightness and the time until the screens turn off. \
                  Android opens a page with a switch for it.",
             ),
+            Row::Knob(_) if self.power.device.thor.state < 2 => (
+                &data::LINE_WRENCH,
+                PURPLE,
+                "The Thor's performance mode, fan and stick lights. A small helper inside Cartigan \
+                 changes them. Android asks a few questions first: allow each of them.",
+            ),
+            Row::Knob(Knob::Speed) => (
+                &data::LINE_BOLT,
+                ORANGE,
+                "How fast the Thor may run. Standard is enough for most systems. High performance \
+                 is for the heaviest games. It gets warmer and the battery empties faster.",
+            ),
+            Row::Knob(Knob::Fan) => (
+                &data::LINE_FAN,
+                BLUE,
+                "Smart follows the heat. Off and Quiet are only there while the Thor runs slow \
+                 enough for them.",
+            ),
+            Row::Knob(_) => (
+                &data::LINE_STICK,
+                PURPLE,
+                "The lights around both sticks. They take a little of the battery.",
+            ),
             Row::Below => (
                 &data::LINE_MUSIC,
                 BLUE,
@@ -662,6 +693,22 @@ impl App {
                      key on the next page, register an application there with the address \
                      https://localhost, then copy its client ID and a new secret.",
                 ),
+                Spot::Stills => Card::new(
+                    &data::LINE_IMAGE,
+                    PINK,
+                    "Pictures",
+                    "Pictures from the games, logos and wide art. Press A for how much space they \
+                     may take. Covers always come in. Off removes the ones that were found when \
+                     you leave this page. Your own files stay.",
+                ),
+                Spot::Clips => Card::new(
+                    &data::LINE_MEDIA,
+                    PINK,
+                    "Videos",
+                    "Short trailers from Steam play without sound beside a game that rests on \
+                     this screen. Press A for how much space they may take. Off \
+                     removes the ones that were found when you leave this page. Your own always play.",
+                ),
                 Spot::GridKey => Card::new(
                     &data::LINE_IMAGE,
                     BLUE,
@@ -677,12 +724,12 @@ impl App {
             }
             Panel::Tray => {
                 let room = Dock::Tray;
-                Card::new(room.icon(), room.color(), room.label(), self.room_text(room))
+                Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
             }
             Panel::Hub => match self.spot {
                 Spot::Room(room) => {
                     let mut card =
-                        Card::new(room.icon(), room.color(), room.label(), self.room_text(room));
+                        Card::new(room.icon(), room.color(), room.label(), self.dock_text(room));
                     if room == Dock::Notices && self.notice_count() > 0 {
                         card.options = vec![format!("{} new", self.notice_count())];
                     }
@@ -704,7 +751,7 @@ impl App {
             },
             Panel::Widgets => {
                 let room = Dock::Widgets;
-                Card::new(room.icon(), room.color(), room.label(), self.room_text(room))
+                Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
             }
             Panel::Equalizer => self.about(&Row::Equalizer),
             Panel::Mixer => {
@@ -732,7 +779,7 @@ impl App {
             }
             Panel::Trophies => {
                 let room = Dock::Trophies;
-                let mut card = Card::new(room.icon(), GREEN, room.label(), self.room_text(room));
+                let mut card = Card::new(room.icon(), GREEN, room.label(), self.dock_text(room));
                 if let Some((badge, title, text, facts)) = cabinet::told(self) {
                     (card.badge, card.title, card.text) = (badge, title, text);
                     card.own = facts.len();

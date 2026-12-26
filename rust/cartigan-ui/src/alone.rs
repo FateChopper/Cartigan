@@ -178,9 +178,12 @@ impl App {
             });
         }
         if self.is_wide() {
-            // One row is all there is, so nothing about it can be chosen.
+            // One row is all there is, so nothing about it can be chosen. Pictures have no room.
             rows.retain(|row| {
-                !matches!(row, Row::Face | Row::Columns | Row::Arrange | Row::FolderView)
+                !matches!(
+                    row,
+                    Row::Face | Row::Columns | Row::Arrange | Row::FolderView | Row::Prints
+                )
             });
         }
         rows
@@ -213,7 +216,8 @@ impl App {
         })
     }
 
-    pub(crate) fn room_text(&self, room: Dock) -> &'static str {
+    /// What a place in the menu is good for.
+    pub(crate) fn dock_text(&self, room: Dock) -> &'static str {
         match room {
             Dock::Quick if self.is_alone() => "Volume, theme and sounds.",
             _ => room.about(),

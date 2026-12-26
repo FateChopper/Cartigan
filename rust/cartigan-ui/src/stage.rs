@@ -38,9 +38,9 @@ pub const WIDTH: f32 = 701.0;
 pub const HEIGHT: f32 = 394.0;
 /// The middle of the box and of a game that hangs free.
 const BOX: (f32, f32) = (350.45, 170.0);
-const GAME: (f32, f32) = (350.45, 160.7);
+pub const GAME: (f32, f32) = (350.45, 160.7);
 /// The ground that everything stands on.
-const SHELF: f32 = 272.0;
+pub const SHELF: f32 = 272.0;
 /// How far a game travels to disappear behind the edge at the hinge.
 const TRAVEL: f32 = 362.0;
 /// How far a paused game is still in the slot.
@@ -142,7 +142,11 @@ pub fn camera(p: &Painter, u: f32) -> Camera {
 
 /// Where R370's page starts on a screen of another shape, in its units.
 pub fn corner(p: &Painter, u: f32) -> (f32, f32) {
-    let stage = p.stage;
+    corner_of(p.stage, u)
+}
+
+/// The same for any part of a screen.
+pub fn corner_of(stage: Rect, u: f32) -> (f32, f32) {
     ((stage.x + stage.w / 2.0) / u - WIDTH / 2.0, (stage.y + stage.h / 2.0) / u - HEIGHT / 2.0)
 }
 
@@ -957,7 +961,7 @@ fn trade(
 
 /// Darkens the shelf right under a piece at `x` that is turned by `yaw` degrees. `lift` is how far it
 /// is off the shelf, from 0 to 1.
-fn shade(
+pub fn shade(
     p: &mut Painter,
     u: f32,
     x: f32,

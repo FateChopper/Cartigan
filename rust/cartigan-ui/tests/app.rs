@@ -14,6 +14,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::thor::{Knob, Thor};
 use cartigan_ui::tones::Shape;
 use cartigan_ui::trophies::{Account, Secret};
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
@@ -1880,7 +1881,7 @@ fn a_search_finds_covers_and_facts() {
     // The game's own release has no picture there, so another one steps in.
     let boxes = "https://raw.githubusercontent.com/libretro-thumbnails/\
         Nintendo_-_Game_Boy_Advance/master/Named_Boxarts/Harbor%20Lights";
-    let covers: Vec<&String> = asked.iter().filter(|url| url.ends_with(".png")).collect();
+    let covers: Vec<&String> = asked.iter().filter(|url| url.contains("/Named_Boxarts/")).collect();
     assert_eq!(
         covers,
         [&format!("{boxes}%20%28Europe%29.png"), &format!("{boxes}%20%28USA%29.png")]
@@ -1900,6 +1901,350 @@ fn a_search_finds_covers_and_facts() {
     assert!(asked.iter().any(|url| url == "https://cdn2.steamgriddb.com/grid/a.png"));
     assert!(!asked.iter().any(|url| url.contains("evil")));
     assert!(app.finds["Switch/Night Ferry"].cover.is_some());
+}
+
+/// What the servers of a search for one Game Boy Advance game know besides its cover.
+fn library_server(url: &str) -> (u16, String) {
+    let list = "game (\nname \"Harbor Lights (USA)\"\n)";
+    let facts = r#"{"results": {"bindings": [{"name": {"value": "Harbor Lights"},
+        "players": {"value": "4"},
+        "article": {"value": "https://en.wikipedia.org/wiki/Harbor_Lights_(game)"}}]}}"#;
+    let article = r#"{"type": "standard",
+        "extract": "Harbor Lights is a puzzle game about a town that lost its lighthouse."}"#;
+    let body = match url {
+        _ if url.contains("metadat/no-intro") => list,
+        _ if url.contains("query.wikidata.org") => facts,
+        _ if url == "https://en.wikipedia.org/api/rest_v1/page/summary/Harbor_Lights_(game)" => {
+            article
+        }
+        _ if url.contains("/Named_") && url.ends_with(".png") => "",
+        _ => return NO,
+    };
+    (200, body.into())
+}
+
+#[test]
+fn a_search_brings_descriptions_and_pictures_too() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let asked = answer_all(&mut app, library_server);
+    let more = app.finds["Harbor Lights"].more.clone();
+    assert!(more.about.as_ref().is_some_and(|text| text.contains("lighthouse")), "{asked:?}");
+    assert_eq!(more.from.as_deref(), Some("Wikipedia"));
+    assert_eq!(more.players.as_deref(), Some("1 to 4 players"));
+    assert_eq!((more.shots.len(), more.logo.is_some(), more.clip), (2, true, None));
+    let files: BTreeSet<&String> = more.shots.iter().chain(&more.logo).collect();
+    assert_eq!(files.len(), 3, "every picture has a file of its own");
+
+    // Everybody was asked, so another search has no reason to go online for it again.
+    press(&mut app, Button::A, 60.0);
+    let again = answer_all(&mut app, library_server);
+    let repeated = |url: &&String| url.contains("Named_") || url.contains("wikipedia.org/api");
+    assert_eq!(again.iter().filter(repeated).count(), 0, "{again:?}");
+
+    // What the player already has is never asked for, and always comes first.
+    let mut app = two_games();
+    let own = Game {
+        id: "own".into(),
+        title: "Harbor Lights".into(),
+        system: "GBA".into(),
+        path: "gba/Harbor Lights.zip".into(),
+        description: Some("My own words.".into()),
+        logo: Some("content://logo".into()),
+        shots: vec!["content://1".into(), "content://2".into()],
+        ..Game::default()
+    };
+    app.set_games(vec![own], 0.5);
+    open_search(&mut app);
+    press(&mut app, Button::A, 1.5);
+    let asked = answer_all(&mut app, library_server);
+    let extra = ["Named_Snaps", "Named_Titles", "Named_Logos", "wikipedia.org/api"];
+    assert!(!asked.iter().any(|url| extra.iter().any(|part| url.contains(part))), "{asked:?}");
+    assert_eq!(app.finds["own"].more.about, None);
+}
+
+#[test]
+fn wikipedia_gets_a_rest_when_it_is_asked_too_often() {
+    let busy = |url: &str| {
+        if url.contains("wikipedia.org/api") { (429, String::new()) } else { library_server(url) }
+    };
+    let articles =
+        |asked: &[String]| asked.iter().filter(|url| url.contains("wikipedia.org/api")).count();
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    assert_eq!(articles(&answer_all(&mut app, busy)), 1);
+    assert!(app.finds["Harbor Lights"].more.shots.len() == 2, "the rest goes on");
+    app.prefs.reduced_motion = true;
+    let wake = app.next_frame(Screen::Lower, 30.0).expect("it wakes up by itself");
+    assert!((60.0..70.0).contains(&wake), "{wake}");
+    app.tick(wake);
+    answer_all(&mut app, library_server);
+    let more = &app.finds["Harbor Lights"].more;
+    assert!(more.about.is_some() && more.looked > 0);
+    // It isn't asked forever.
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let mut count = articles(&answer_all(&mut app, busy));
+    for step in 1..20 {
+        let now = 100.0 * f64::from(step);
+        app.tick(now);
+        for effect in app.take_effects() {
+            if let Effect::Fetch { id, url, reading, .. } = effect {
+                count += articles(&[url]);
+                app.fetched(id, reading.read(429, ""), now + 1.0);
+            }
+        }
+    }
+    assert_eq!(count, 4);
+    assert_eq!(app.finds["Harbor Lights"].more.looked, 0, "the next search asks again");
+}
+
+#[test]
+fn a_question_that_got_lost_is_asked_again_next_time() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let lost = |url: &str| {
+        if url.contains("wikidata") { (500, String::new()) } else { library_server(url) }
+    };
+    answer_all(&mut app, lost);
+    assert_eq!(app.finds["Harbor Lights"].more.looked, 0);
+    press(&mut app, Button::A, 60.0);
+    answer_all(&mut app, library_server);
+    let more = &app.finds["Harbor Lights"].more;
+    assert!(more.about.is_some() && more.looked > 0);
+}
+
+#[test]
+fn a_busy_picture_server_gets_a_rest_too() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    let busy = |url: &str| {
+        if url.contains("/Named_Snaps/") { (429, String::new()) } else { library_server(url) }
+    };
+    answer_all(&mut app, busy);
+    assert!(app.finds["Harbor Lights"].more.about.is_some(), "the others go on");
+    app.tick(100.0);
+    answer_all(&mut app, library_server);
+    assert_eq!(app.finds["Harbor Lights"].more.shots.len(), 2);
+}
+
+/// Steam's store with one game that has everything.
+fn store_server(url: &str) -> (u16, String) {
+    let item = r#"{"response": {"store_items": [{"appid": 620, "success": 1,
+        "assets": {"asset_url_format": "steam/apps/620/${FILENAME}?t=1",
+                   "library_hero": "library_hero.jpg"},
+        "basic_info": {"short_description": "Row from pier to pier and light the lamps again."},
+        "categories": {"supported_player_categoryids": [2, 9]},
+        "reviews": {"summary_filtered": {"review_count": 90, "percent_positive": 91}},
+        "release": {"steam_release_date": 1303171200},
+        "screenshots": {"all_ages_screenshots": [
+            {"filename": "steam/apps/620/one.jpg"}, {"filename": "steam/apps/620/two.jpg"},
+            {"filename": "../../elsewhere.jpg"}]},
+        "trailers": {"highlights": [{"all_ages": true, "microtrailer": [
+            {"filename": "620/1/film.webm", "type": "video/webm"},
+            {"filename": "620/1/film.mp4", "type": "video/mp4"}]}]}}]}}"#;
+    match url {
+        _ if url.contains("GetItems") => (200, item.into()),
+        _ if url.contains("steamstatic.com") && !url.contains("elsewhere") => (200, String::new()),
+        _ => NO,
+    }
+}
+
+fn steam_game() -> Game {
+    Game {
+        id: "steam:620".into(),
+        title: "Harbor Lights".into(),
+        system: "Steam".into(),
+        uri: cartigan_core::systems::pc_link("steam", "620").expect("a link"),
+        path: "Steam/Harbor Lights.steam".into(),
+        ..Game::default()
+    }
+}
+
+const FILM: &str = "https://video.akamai.steamstatic.com/store_trailers/620/1/film.mp4";
+
+#[test]
+fn a_game_on_steam_gets_everything_and_videos_stay_in_their_room() {
+    let start = || {
+        let mut app = two_games();
+        app.set_games(vec![steam_game()], 0.5);
+        open_search(&mut app);
+        press(&mut app, Button::A, 1.5);
+        app
+    };
+    let mut app = start();
+    let asked = answer_all(&mut app, store_server);
+    assert!(asked.iter().any(|url| url == FILM), "{asked:?}");
+    assert!(!asked.iter().any(|url| url.contains("elsewhere")));
+    let more = app.finds["steam:620"].more.clone();
+    assert_eq!(more.from.as_deref(), Some("Steam"));
+    assert_eq!((more.shots.len(), more.rating, more.day), (2, Some(91), Some(15083)));
+    assert!(more.logo.is_some() && more.backdrop.is_some());
+    assert!(more.clip.as_ref().is_some_and(|file| file.ends_with(".mp4")));
+
+    // Android says when there is no room left. The rest of the search goes on.
+    let mut app = start();
+    answer_all(&mut app, |url| if url == FILM { (409, String::new()) } else { store_server(url) });
+    let more = &app.finds["steam:620"].more;
+    assert!(more.clip.is_none() && more.backdrop.is_some());
+    // Another search doesn't try the same again.
+    press(&mut app, Button::A, 60.0);
+    assert!(!answer_all(&mut app, store_server).iter().any(|url| url == FILM));
+    // One file that is too large says nothing about the others.
+    let mut app = start();
+    answer_all(&mut app, |url| if url == FILM { (413, String::new()) } else { store_server(url) });
+    press(&mut app, Button::A, 60.0);
+    assert!(app.finds["steam:620"].more.looked > 0);
+
+    // The first search by itself leaves the videos to the player.
+    let mut first = App::new(Prefs::default(), Fonts::new(None));
+    first.set_games(vec![steam_game()], 0.0);
+    first.take_effects();
+    assert!(first.search_first(1.0));
+    let asked = answer_all(&mut first, store_server);
+    assert!(!asked.iter().any(|url| url.contains("video.akamai")), "{asked:?}");
+    assert!(first.finds["steam:620"].more.backdrop.is_some());
+}
+
+/// The last video that Android was told to play, or to stop.
+fn films(app: &mut App) -> Vec<Option<cartigan_ui::about::Film>> {
+    let effects = app.take_effects().into_iter();
+    effects
+        .filter_map(|effect| if let Effect::Film(film) = effect { Some(film) } else { None })
+        .collect()
+}
+
+/// Draws both screens for a while, and answers for their pictures.
+fn watch(app: &mut App, from: f64, to: f64) {
+    let mut painter = Painter::new(Fonts::new(None));
+    let mut now = from;
+    while now < to {
+        app.tick(now);
+        for (screen, size) in [(Screen::Upper, (1920.0, 1080.0)), (Screen::Lower, (1240.0, 1080.0))]
+        {
+            painter.begin(size.0, size.1);
+            app.draw(screen, &mut painter, now);
+        }
+        while let Some(request) = app.art.next_request() {
+            let pixels = [90, 120, 150, 255].repeat(32 * 18);
+            app.art.put(&request, cartigan_ui::art::Image::new(32, 18, pixels));
+        }
+        now += 0.1;
+    }
+}
+
+fn filmed(prefs: Prefs) -> App {
+    let mut app = home(Prefs { guided: true, ..prefs }, 1);
+    let one = Game {
+        video: Some("content://film.mp4".into()),
+        shots: vec!["content://1.png".into(), "content://2.png".into()],
+        ..game(0)
+    };
+    app.set_games(vec![one, game(1)], 0.0);
+    press(&mut app, Button::A, 1.0);
+    app.take_effects();
+    app
+}
+
+#[test]
+fn a_video_plays_beside_a_game_that_rests_and_stops_when_something_happens() {
+    let mut app = filmed(Prefs::default());
+    watch(&mut app, 1.1, 2.0);
+    assert!(films(&mut app).is_empty(), "not while the player goes through the games");
+    watch(&mut app, 2.0, 5.0);
+    let told = films(&mut app);
+    let [Some(film)] = &told[..] else { panic!("{told:?}") };
+    assert_eq!(film.uri, "content://film.mp4");
+    let [x, y, w, h] = film.place;
+    assert!(x > 0.6 && x + w < 1.0 && y > 0.0 && y + h < 1.0, "right of the game: {film:?}");
+    press(&mut app, Button::Right, 5.1);
+    watch(&mut app, 5.1, 5.3);
+    assert_eq!(films(&mut app), [None], "the next game has none");
+    press(&mut app, Button::Left, 6.0);
+    watch(&mut app, 6.0, 9.5);
+    assert_eq!(films(&mut app).len(), 1);
+    app.behind();
+    app.tick(9.6);
+    assert_eq!(films(&mut app), [None], "another app is in front");
+    app.home(20.0);
+    app.sleep(true, 21.0);
+    films(&mut app);
+    // Without the pictures there is no place for it, and calm screens stay calm.
+    for prefs in [
+        Prefs { prints: false, ..Prefs::default() },
+        Prefs { reduced_motion: true, ..Prefs::default() },
+    ] {
+        let mut app = filmed(prefs);
+        watch(&mut app, 1.1, 6.0);
+        assert!(films(&mut app).is_empty());
+    }
+}
+
+#[test]
+fn the_page_about_a_game_shows_its_video_and_pictures() {
+    let mut app = filmed(Prefs::default());
+    press(&mut app, Button::Y, 2.0);
+    (0..4).for_each(|_| press(&mut app, Button::Down, 2.1));
+    press(&mut app, Button::Right, 2.1);
+    press(&mut app, Button::A, 2.2);
+    assert_eq!(app.panel(), Panel::About);
+    watch(&mut app, 2.3, 4.0);
+    let told = films(&mut app);
+    assert!(matches!(&told[..], [Some(film)] if film.place[2] > 0.5), "large: {told:?}");
+    press(&mut app, Button::R1, 4.1);
+    watch(&mut app, 4.1, 5.0);
+    assert_eq!(films(&mut app), [None], "a picture is next");
+    // The button at the lower end looks for more about this one game.
+    press(&mut app, Button::Down, 5.0);
+    press(&mut app, Button::A, 5.1);
+    let effects = app.take_effects();
+    assert!(effects.iter().any(|effect| matches!(effect, Effect::Fetch { .. })));
+    press(&mut app, Button::B, 6.0);
+    assert_eq!((app.view(), app.panel()), (View::Inspect, Panel::Closed));
+}
+
+#[test]
+fn turning_videos_or_pictures_off_removes_what_was_found() {
+    let drops = |app: &mut App| {
+        let effects = app.take_effects().into_iter();
+        effects
+            .filter_map(|e| if let Effect::DropArt(f) = e { Some(f) } else { None })
+            .flatten()
+            .collect::<Vec<_>>()
+    };
+    for (up, file) in [(4, "a-1.mp4"), (5, "a-2.webp")] {
+        let mut app = two_games();
+        let mut find = Find::default();
+        find.more.clip = Some("a-1.mp4".into());
+        find.more.shots = vec!["a-2.webp".into()];
+        app.finds.insert("GBA/Harbor Lights".into(), find);
+        open_search(&mut app);
+        (0..up).for_each(|_| press(&mut app, Button::Up, 1.4));
+        let size = |app: &App| if up == 4 { app.prefs.clips } else { app.prefs.stills };
+        while size(&app) != 0 {
+            press(&mut app, Button::A, 2.0);
+        }
+        assert!(drops(&mut app).is_empty(), "Off may only be on the way to another size");
+        press(&mut app, Button::B, 3.0);
+        assert_eq!(drops(&mut app), [file]);
+    }
+}
+
+#[test]
+fn pictures_stay_in_their_room_but_covers_always_come_in() {
+    let mut app = shelf_of("GBA", &["Harbor Lights", "Tide Pool"]);
+    let mut rooms = Vec::new();
+    for step in 0..60 {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, room, .. } = effect else { continue };
+            let picture = url.contains("/Named_");
+            if picture && url.ends_with(".png") {
+                assert_eq!(room > 0, !url.contains("Named_Boxarts"), "{url}");
+                rooms.push(room);
+            }
+            let (status, body) = if room > 0 { (409, String::new()) } else { library_server(&url) };
+            app.fetched(id, reading.read(status, &body), 2.0 + 0.1 * f64::from(step));
+        }
+    }
+    let find = &app.finds["Harbor Lights"];
+    assert!(rooms.contains(&1000) && find.cover.is_some() && find.more.about.is_some());
+    assert!(find.more.shots.is_empty());
+    assert_eq!(find.more.looked, 0, "with more room, it is looked for again");
 }
 
 /// Games of one system, with a search that is about to start.
@@ -2740,7 +3085,7 @@ fn covers_from_an_older_version_get_sharper() {
             _ => (404, String::new()),
         });
         assert!(asked.iter().any(|url| url == scan));
-        assert!(!asked.iter().any(|url| url.ends_with(".png")), "it has the small one");
+        assert!(!asked.iter().any(|url| url.contains("/Named_Boxarts/")), "it has the small one");
         assert_eq!(app.finds["Other"].cover.as_deref(), Some("old.webp"), "the player's pick");
         let find = app.finds["Tide Pool"].clone();
         (find.cover.expect("a cover") == "old.webp", find.sharp)
@@ -3135,6 +3480,57 @@ fn a_finger_drags_a_band_and_y_turns_the_equalizer_off() {
 
 fn device() -> Device {
     Device { timeout: 60, brightness: Some(255), may_change: true, ..Device::default() }
+}
+
+#[test]
+fn the_thors_own_settings_turn_and_never_run_hot_with_a_slow_fan() {
+    let knobs = |app: &mut App| -> Vec<(Knob, u32)> {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|effect| match effect {
+            Effect::Knob(knob, value) => Some((knob, value)),
+            _ => None,
+        })
+        .collect()
+    };
+    let mut app = home(Prefs::default(), 20);
+    let thor = Thor { state: 2, fan: Some(1), sticks: Some(false), ..Thor::default() };
+    app.set_device(Device { thor: Thor { state: 1, ..Thor::default() }, ..device() }, 1.0);
+    room(&mut app, POWER, 1.0);
+    // Without the helper there is only the way to it.
+    app.button(Button::A, 2.0);
+    let effects = app.take_effects();
+    assert!(effects.contains(&Effect::Allow(Access::Below)));
+    assert!(!effects.iter().any(|effect| matches!(effect, Effect::Knob(..))));
+    // The rows that come with it leave the choice where it was.
+    app.button(Button::Down, 2.5);
+    app.set_device(Device { thor, ..device() }, 3.0);
+    app.button(Button::Left, 3.5);
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Light(_))));
+    app.button(Button::Up, 3.6);
+    app.button(Button::Up, 3.7);
+    app.button(Button::Left, 4.0);
+    assert_eq!(knobs(&mut app), [], "nothing is slower than standard");
+    app.button(Button::Right, 4.1);
+    app.button(Button::Right, 4.2);
+    app.button(Button::Right, 4.3);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 1), (Knob::Speed, 2)]);
+    // The quiet fan gave way to the smart one, and only the louder one is left.
+    app.button(Button::Down, 5.0);
+    app.button(Button::Left, 5.1);
+    assert_eq!(knobs(&mut app), []);
+    app.button(Button::A, 5.2);
+    app.button(Button::A, 5.3);
+    assert_eq!(knobs(&mut app), [(Knob::Fan, 5), (Knob::Fan, 4)]);
+    // An answer from before the change doesn't undo it on the page.
+    app.set_device(Device { thor: Thor { state: 2, ..Thor::default() }, ..device() }, 5.4);
+    app.button(Button::A, 5.5);
+    assert_eq!(knobs(&mut app), [(Knob::Fan, 5)]);
+    // On any other device nothing of it is there.
+    app.set_device(device(), 20.0);
+    app.button(Button::Up, 21.0);
+    app.button(Button::Up, 21.1);
+    app.button(Button::Left, 21.2);
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Light(_))));
 }
 
 #[test]
@@ -3794,4 +4190,47 @@ fn a_manual_is_on_the_card_where_nothing_covers_it() {
     assert_eq!(app.view(), View::Manual { page: 0, count: 9 });
     app.stand_alone(Some(WINDOWS[0]));
     assert_eq!((app.view(), app.panel()), (View::Inspect, open));
+}
+
+#[test]
+fn a_video_on_one_screen_never_covers_what_is_in_front_of_the_scene() {
+    let watch = |app: &mut App, from: f64, seconds: f64| {
+        let mut painter = Painter::new(Fonts::new(None));
+        for step in 0..(seconds * 10.0) as usize {
+            let now = from + 0.1 * step as f64;
+            app.tick(now);
+            for screen in [Screen::Upper, Screen::Lower] {
+                app.draw(screen, &mut painter, now);
+            }
+            while let Some(request) = app.art.next_request() {
+                let pixels = [90, 120, 150, 255].repeat(32 * 18);
+                app.art.put(&request, cartigan_ui::art::Image::new(32, 18, pixels));
+            }
+        }
+    };
+    for window in WINDOWS {
+        let mut app = filmed(Prefs::default());
+        app.stand_alone(Some(window));
+        let inside = |app: &App, film: &cartigan_ui::about::Film, now: f64| {
+            let ([x, y, w, h], half) = (film.place, app.halves(now).expect("halves")[1]);
+            let (right, below) = ((x + w) * window.0, (y + h) * window.1);
+            assert!(x >= 0.0 && y >= 0.0 && right <= window.0, "{window:?} {film:?}");
+            assert!(right <= half.x || below <= half.y, "{window:?} {film:?} {half:?}");
+        };
+        watch(&mut app, 1.1, 5.0);
+        let told = films(&mut app);
+        if window.0 > 1.15 * window.1 {
+            assert!(told.is_empty(), "the row has no room for it: {window:?} {told:?}");
+        }
+        told.iter().flatten().for_each(|film| inside(&app, film, 6.1));
+        press(&mut app, Button::Y, 7.0);
+        (0..4).for_each(|_| press(&mut app, Button::Down, 7.1));
+        press(&mut app, Button::Right, 7.1);
+        press(&mut app, Button::A, 7.2);
+        assert_eq!(app.panel(), Panel::About);
+        watch(&mut app, 7.3, 2.0);
+        let told = films(&mut app);
+        let Some(Some(film)) = told.last() else { panic!("{window:?} {told:?}") };
+        inside(&app, film, 9.3);
+    }
 }

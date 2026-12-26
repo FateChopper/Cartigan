@@ -8,7 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{systems, titles};
 
@@ -354,22 +354,35 @@ pub fn igdb_numbers(system: &str) -> &'static [u32] {
 /// Games on one page of a list from IGDB, which is the most it gives.
 pub const PAGE: usize = 500;
 
-/// Asks Wikidata for all video games on a system, with their genres, a developer and the first
-/// year. Names are under "mul" there if they are the same in every language.
+/// Asks Wikidata for all video games on a system, with their genres, a developer and the first year.
+/// Names are under "mul" there if they are the same in every language.
 pub fn question(platform: &str) -> String {
-    let name = |of: &str, to: &str| {
-        format!("?{of} rdfs:label ?{to} . FILTER(LANG(?{to}) IN (\"en\",\"mul\"))")
-    };
     format!(
         "SELECT ?name (GROUP_CONCAT(DISTINCT ?kind;separator=\"|\") AS ?genre) \
          (MIN(?maker) AS ?developer) (MIN(YEAR(?day)) AS ?year) WHERE {{ \
          ?game wdt:P400 wd:{platform} ; wdt:P31 wd:Q7889 . {} \
          OPTIONAL {{ ?game wdt:P136 ?g . {} }} OPTIONAL {{ ?game wdt:P178 ?d . {} }} \
          OPTIONAL {{ ?game wdt:P577 ?day }} }} GROUP BY ?game ?name",
-        name("game", "name"),
-        name("g", "kind"),
-        name("d", "maker"),
+        named("game", "name"),
+        named("g", "kind"),
+        named("d", "maker"),
     )
+}
+
+/// Asks for the articles about the same games, and how many can play. On its own, because one
+/// question for everything takes Wikidata too long for the large systems.
+pub fn article_question(platform: &str) -> String {
+    format!(
+        "SELECT ?name (MAX(?most) AS ?players) (SAMPLE(?page) AS ?article) WHERE {{ \
+         ?game wdt:P400 wd:{platform} ; wdt:P31 wd:Q7889 . {} \
+         OPTIONAL {{ ?game wdt:P1873 ?most }} OPTIONAL {{ ?page schema:about ?game ; \
+         schema:isPartOf <https://en.wikipedia.org/> }} }} GROUP BY ?game ?name",
+        named("game", "name"),
+    )
+}
+
+fn named(of: &str, to: &str) -> String {
+    format!("?{of} rdfs:label ?{to} . FILTER(LANG(?{to}) IN (\"en\",\"mul\"))")
 }
 
 /// One plain word for the many kinds of games that Wikidata knows, or nothing for those that only
@@ -711,6 +724,83 @@ pub fn printable(text: &str, most: usize) -> String {
     text.chars().filter(|c| !odd(*c)).take(most).collect()
 }
 
+/// A description for the screen: one paragraph that ends with a whole sentence if it's too long.
+pub fn prose(text: &str, most: usize) -> Option<String> {
+    let mut plain = text.to_owned();
+    for (code, sign) in
+        [("&quot;", "\""), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")]
+    {
+        plain = plain.replace(code, sign);
+    }
+    let words: Vec<&str> = plain.split_whitespace().collect();
+    let mut text = printable(&words.join(" "), usize::MAX);
+    if let Some((cut, _)) = text.char_indices().nth(most) {
+        text.truncate(cut);
+        let end = text.rfind(". ").filter(|end| *end > cut / 3);
+        text.truncate(end.map_or_else(|| text.rfind(' ').unwrap_or(cut), |end| end + 1));
+    }
+    (!text.is_empty()).then_some(text)
+}
+
+/// What a site knows about a game besides its cover.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Details {
+    pub about: Option<String>,
+    /// In words, such as `1 player`.
+    pub players: Option<String>,
+    /// From 0 to 100.
+    pub rating: Option<u8>,
+    /// Days since 1970 when it came out.
+    pub day: Option<i64>,
+    /// The names of pictures from the game, and of a wide one for behind it.
+    pub shots: Vec<String>,
+    pub backdrop: Option<String>,
+}
+
+/// Longest description that a search keeps.
+pub const ABOUT: usize = 900;
+/// Pictures from the game that a search keeps.
+pub const SHOTS: usize = 4;
+
+/// In words, how many can play.
+pub fn players(alone: bool, together: bool) -> Option<String> {
+    let text = match (alone, together) {
+        (true, true) => "1 or more players",
+        (true, false) => "1 player",
+        (false, true) => "2 or more players",
+        (false, false) => return None,
+    };
+    Some(text.into())
+}
+
+fn picture_id(value: &serde_json::Value) -> Option<String> {
+    let id = value["image_id"].as_str()?;
+    let fits = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    fits.then(|| id.to_owned())
+}
+
+/// What an entry from IGDB says.
+fn details_of(game: &serde_json::Value) -> Details {
+    let list = |name: &str| game[name].as_array().map_or(&[][..], Vec::as_slice);
+    let mode = |word: &str| {
+        list("game_modes").iter().filter_map(|mode| mode["name"].as_str()).any(|m| m == word)
+    };
+    let together = ["Multiplayer", "Co-operative", "Split screen", "Battle Royale"];
+    // A few votes say little.
+    let voted = game["total_rating_count"].as_u64().is_some_and(|count| count >= 5);
+    let rating =
+        game["total_rating"].as_f64().filter(|share| voted && (1.0..=100.0).contains(share));
+    Details {
+        about: game["summary"].as_str().and_then(|text| prose(text, ABOUT)),
+        players: players(mode("Single player"), together.into_iter().any(mode)),
+        rating: rating.map(|share| share.round() as u8),
+        day: game["first_release_date"].as_i64().map(|seconds| seconds.div_euclid(86_400)),
+        shots: list("screenshots").iter().filter_map(picture_id).take(SHOTS).collect(),
+        backdrop: list("artworks").iter().find_map(picture_id),
+    }
+}
+
 /// A fact that can be shown, or nothing if it doesn't look like one.
 fn clean(field: usize, fact: &str) -> Option<String> {
     let fact = printable(fact, 60);
@@ -903,33 +993,48 @@ impl Names {
 
     /// A page of games from IGDB, and whether it was full. The value is the name of the picture.
     pub fn covers(list: &serde_json::Value) -> (Self, bool) {
+        let full = list.as_array().is_some_and(|games| games.len() >= PAGE);
+        (Self::listed(list, |game| picture_id(&game["cover"])), full)
+    }
+
+    /// The same page with what else it says about the games. The value is [`Details`] as JSON.
+    pub fn details(list: &serde_json::Value) -> Self {
+        Self::listed(list, |game| {
+            let details = details_of(game);
+            (details != Details::default()).then(|| serde_json::to_string(&details).ok())?
+        })
+    }
+
+    fn listed(
+        list: &serde_json::Value,
+        value: impl Fn(&serde_json::Value) -> Option<String>,
+    ) -> Self {
         let mut names = Self::default();
         let games = list.as_array().map_or(&[][..], Vec::as_slice);
-        let picture = |game: &serde_json::Value| {
-            let id = game["cover"]["image_id"].as_str()?;
-            let fits = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-            fits.then(|| id.to_owned())
-        };
         for game in games {
-            if let (Some(title), Some(id)) = (game["name"].as_str(), picture(game)) {
+            if let (Some(title), Some(id)) = (game["name"].as_str(), value(game)) {
                 names.call(title, &id);
             }
         }
         // Other names come last, so the game that is really called so wins.
         for game in games {
-            let others = game["alternative_names"].as_array().into_iter().flatten();
-            if let Some(id) = picture(game) {
+            let others = game["alternative_names"].as_array().map_or(&[][..], Vec::as_slice).iter();
+            if others.len() > 0
+                && let Some(id) = value(game)
+            {
                 others
                     .filter_map(|other| other["name"].as_str())
                     .for_each(|title| names.call(title, &id));
             }
         }
-        (names.sorted(), games.len() >= PAGE)
+        names.sorted()
     }
 
-    /// The facts in an answer to [`question`], in the order of [`FIELDS`].
-    pub fn answers(answer: &serde_json::Value) -> [Self; 3] {
+    /// The facts in an answer to [`question`], in the order of [`FIELDS`]. Then the names of the
+    /// articles, and how many can play, from [`article_question`].
+    pub fn answers(answer: &serde_json::Value) -> ([Self; 3], [Self; 2]) {
         let mut all: [Self; 3] = Default::default();
+        let [mut articles, mut crowds] = <[Self; 2]>::default();
         for row in answer["results"]["bindings"].as_array().into_iter().flatten() {
             let text = |field: &str| row[field]["value"].as_str().unwrap_or_default();
             let entry = Entry { name: Some(text("name")), ..Entry::default() };
@@ -941,8 +1046,21 @@ impl Names {
                     all[field].add(&entry, |_| fact);
                 }
             }
+            let article = text("article").strip_prefix("https://en.wikipedia.org/wiki/");
+            let fits = |name: &&str| {
+                !name.is_empty()
+                    && name.bytes().all(|b| b.is_ascii_graphic() && b != b'?' && b != b'#')
+            };
+            if let Some(name) = article.filter(fits) {
+                articles.add(&entry, |_| name.replace('/', "%2F"));
+            }
+            match text("players").parse::<u32>() {
+                Ok(1) => crowds.add(&entry, |_| "1 player".into()),
+                Ok(most @ 2..=99) => crowds.add(&entry, |_| format!("1 to {most} players")),
+                _ => {}
+            }
         }
-        all.map(Self::sorted)
+        (all.map(Self::sorted), [articles, crowds].map(Self::sorted))
     }
 
     /// The value of the first entry.
@@ -1287,15 +1405,19 @@ mod tests {
              "genre": {"value": "cyberpunk video game|action role-playing game"},
              "developer": {"value": "Tidewater"}},
             {"name": {"value": "Night Ferry"}, "genre": {"value": "fantasy video game"},
-             "year": {"value": "-1"}},
+             "year": {"value": "-1"}, "players": {"value": "4"},
+             "article": {"value": "https://en.wikipedia.org/wiki/Night/Ferry"}},
         ]}});
-        let facts = Names::answers(&answer);
+        let (facts, [articles, crowds]) = Names::answers(&answer);
+        let ferry = Wanted::new("Night Ferry.chd", "");
+        assert_eq!(articles.find(&ferry), Some("Night%2FFerry"));
+        assert_eq!(crowds.find(&ferry), Some("1 to 4 players"));
         let found =
             facts.each_ref().map(|names| names.find(&Wanted::new("Orbital Drift (USA).chd", "")));
         assert_eq!(found, [Some("Role-playing"), Some("Tidewater"), Some("1998")]);
         assert!(facts.iter().all(|names| names.find(&Wanted::new("Night Ferry", "")).is_none()));
         // Whatever it is, it's no list of games.
-        assert!(Names::answers(&serde_json::Value::Null)[0].is_empty());
+        assert!(Names::answers(&serde_json::Value::Null).0[0].is_empty());
     }
 
     /// Takes the real lists from a folder, if there is one, and checks what they give.

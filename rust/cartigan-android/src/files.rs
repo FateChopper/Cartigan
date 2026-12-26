@@ -1,5 +1,6 @@
 //! Preferences and the library index on disk.
 
+use std::collections::HashSet;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
@@ -191,8 +192,10 @@ impl Files {
         self.write("finds.json", &serde_json::to_vec(finds)?)
     }
 
-    pub fn has_art(&self, file: &str) -> bool {
-        self.art().join(file).is_file()
+    /// The names of all pictures and videos that are there.
+    pub fn all_art(&self) -> HashSet<String> {
+        let names = fs::read_dir(self.art()).into_iter().flatten().flatten();
+        names.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
     }
 
     /// Removes pictures by name. Anything that isn't a plain name stays.
@@ -204,9 +207,7 @@ impl Files {
 
     /// Removes what no game uses, such as samples from a page that never closed.
     pub fn sweep_art(&self, used: impl Fn(&str) -> bool) {
-        let names = fs::read_dir(self.art()).into_iter().flatten().flatten();
-        let names = names.map(|entry| entry.file_name().to_string_lossy().into_owned());
-        let unused: Vec<String> = names.filter(|name| !used(name)).collect();
+        let unused: Vec<String> = self.all_art().into_iter().filter(|name| !used(name)).collect();
         self.drop_art(&unused);
     }
 

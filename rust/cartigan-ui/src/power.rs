@@ -44,6 +44,7 @@ pub struct Device {
     pub below: u8,
     /// Cartigan is the Home app.
     pub home: bool,
+    pub thor: crate::thor::Thor,
 }
 
 /// What the page remembers.
@@ -66,6 +67,13 @@ pub struct Power {
     meter: Option<u8>,
 }
 
+impl Power {
+    /// Cartigan changed something, so what Android says next can still be the old value.
+    pub(crate) fn touched(&mut self, now: f64) {
+        self.changed = Some(now);
+    }
+}
+
 impl Device {
     /// From 0 to 1, as it looks.
     fn light(&self) -> Option<f32> {
@@ -82,17 +90,25 @@ impl App {
     /// What Android says about the device.
     pub fn set_device(&mut self, mut device: Device, now: f64) {
         self.watch_setup(device.keys, now);
+        let page = match self.panel {
+            Panel::Menu(menu @ (Menu::Power | Menu::Access)) => Some(menu),
+            _ => None,
+        };
+        let chosen = page.and_then(|menu| self.menu_rows(menu).get(self.panel_row).cloned());
         let power = &mut self.power;
         if power.changed.is_some_and(|at| (0.0..ECHO).contains(&(now - at))) {
             device.brightness = power.device.brightness;
             device.timeout = power.device.timeout;
+            device.thor = power.device.thor.clone();
         }
         if power.device != device {
             power.device = device;
             self.follow_fader(crate::mixer::Fader::Light, now);
-            // The list can be shorter now.
-            if let Panel::Menu(menu @ (Menu::Power | Menu::Access)) = self.panel {
-                self.panel_row = self.panel_row.min(self.menu_rows(menu).len() - 1);
+            // The list can be longer or shorter now, and the choice stays what it was.
+            if let Some(menu) = page {
+                let rows = self.menu_rows(menu);
+                let same = rows.iter().position(|row| Some(row) == chosen.as_ref());
+                self.panel_row = same.unwrap_or(self.panel_row).min(rows.len() - 1);
             }
             self.revision += 1;
         }
@@ -277,6 +293,11 @@ impl App {
         if !self.prefs.same_light {
             rows.insert(2, Row::LowerLight);
         }
+        let knobs = self.knob_rows();
+        // The two that matter during a game come first, and the lights after the screens.
+        let (first, rest) = knobs.split_at(knobs.len().min(2));
+        rows.splice(0..0, first.iter().cloned());
+        rows.extend(rest.iter().cloned());
         if let Some(watts) = device.watts {
             let label = if self.status.charging { "Charges with" } else { "Uses now" };
             rows.push(Row::Fact(label, format!("{watts:.1} W")));
@@ -324,6 +345,7 @@ impl App {
         };
         let given = |on: bool| if on { "Allowed" } else { "Turn on" }.to_owned();
         match row {
+            Row::Knob(knob) => self.knob_text(*knob),
             Row::Light => {
                 let text = device.light().map(|light| format!("{:.0}%", light * 100.0));
                 ("Brightness", ask(text))
@@ -382,6 +404,10 @@ impl App {
                 } else {
                     self.sound(Sound::Edge);
                 }
+                return true;
+            }
+            Row::Knob(knob) => {
+                self.turn_knob(*knob, forward, pressed, now);
                 return true;
             }
             Row::Light => {

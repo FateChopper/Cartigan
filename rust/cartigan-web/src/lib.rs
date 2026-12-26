@@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::steam;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::thor::Thor;
 use cartigan_ui::trophies::Account;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use wasm_bindgen::prelude::*;
@@ -154,6 +155,14 @@ impl Preview {
             keys: 2,
             below: 2,
             home: true,
+            thor: Thor {
+                state: 2,
+                speed: 0,
+                fan: Some(4),
+                sticks: Some(true),
+                glow: Some(20),
+                tint: Some(0x00e0c6),
+            },
         };
         self.app.set_device(device, now);
         self.app.set_ayn(true, now);
@@ -322,6 +331,11 @@ impl Preview {
                 {
                     let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
                     label(&self.app.fonts, &format!("{title} "), system, false, w, h)
+                }
+                (Source::Uri(uri), _)
+                    if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
+                {
+                    library::view(uri, request.max)
                 }
                 (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
                 (Source::Uri(uri), _) if uri.contains("try-") => {

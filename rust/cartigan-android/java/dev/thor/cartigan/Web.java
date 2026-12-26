@@ -29,6 +29,7 @@ final class Web {
     /** Public lists and pictures, without any account. */
     private static final Pattern OPEN = Pattern.compile(
             "https://(shared\\.akamai\\.steamstatic\\.com/store_item_assets/"
+            + "|video\\.akamai\\.steamstatic\\.com/store_trailers/|en\\.wikipedia\\.org/api/rest_v1/page/summary/"
             + "|api\\.steampowered\\.com/IStoreBrowseService/GetItems/v1/\\?input_json="
             + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/(switch|ps3|wii)tdb\\.txt"
             + "|api\\.github\\.com/repos/libretro-thumbnails/[A-Za-z0-9_.&+-]+/git/trees/master:Named_"

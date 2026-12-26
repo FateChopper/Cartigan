@@ -21,7 +21,7 @@ const CLOCK_SET: i64 = 19_723;
 /// Games on the page at once.
 pub const LINES: usize = 4;
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONTHS: [&str; 12] =
+pub(crate) const MONTHS: [&str; 12] =
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /// Seconds by game, by day. Days count from January 1, 1970, where the player is.

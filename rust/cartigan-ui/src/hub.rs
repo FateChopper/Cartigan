@@ -119,7 +119,9 @@ impl Dock {
             Self::Widgets => {
                 "Clocks, weather, players and more. When one opens its app, tap up here to come back."
             }
-            Self::Power => "Time left, brightness of each screen, and when they sleep.",
+            Self::Power => {
+                "Time left, brightness, sleep, and on a Thor its speed, fan and stick lights."
+            }
             Self::Kind(_) => "",
         }
     }

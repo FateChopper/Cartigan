@@ -311,6 +311,19 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Checked: all tests, 71 browser scenes and the live page, clippy for all three targets, javac. On the software Android: the update from 0.14.0, Cartigan's equalizer in Android's sound system, and the way to JamesDSP's page.
 - The Sentinel review found no blocker and six smaller things, all fixed: covers that arrived in the first seconds behind another app were not saved, JamesDSP's page offered to get the app until the list of apps was read, its message named an equalizer that was off, the achievements list still slid on the way back from a game and dropped its first highlight, and the light after the dark ignored Reduced motion.
 
+## 2026-12-25, after 0.14.1: descriptions, pictures and videos
+
+- Costis asked for descriptions, screenshots, videos and everything else, used like Cocoon and other frontends do. Read from ES-DE now too: logos, fan art, screenshots, title screens, videos, players and rating. A search adds what is missing: descriptions from Wikipedia, IGDB and Steam, whose name stands under the text, screens and logos from libretro, and screens, logo, wide art, rating and a short trailer from Steam.
+- Used on a new page about each game (Details, Story and pictures), beside a game that rests on the upper screen, and in the cards during a game. HOME looks as before.
+- `Web.java` lists two more places: `en.wikipedia.org/api/rest_v1/page/summary/` and `video.akamai.steamstatic.com/store_trailers/`.
+- Videos have 500 MB unless the player picks something else. The first search by itself leaves them out, because nobody agreed to that much data yet. Both are our choice, not yet confirmed by Costis.
+- Videos of older games only come from the player's own ES-DE folder. ScreenScraper has them, and wants the maker of an app to register it first.
+- Asked with the real servers for four games: all four got pictures, two everything. Wikipedia answered this shared address with "too many requests" for one of the other two. The search waits a minute then, three times in a row at most, and leaves the rest for the next one.
+- Not tried: a real Thor, videos on Android, and right keys for IGDB and SteamGridDB.
+- A review by an agent that didn't write it had ten findings. Eight are fixed: a lost answer from Wikidata counted as asked, the sweep of the art folder was slow for large libraries, the still page was drawn all the time, a full video space was tried again and again, one large file counted as a full space, the counts on the search page were made for every frame, an old printed back stayed, and a busy picture server got no rest. Pictures besides covers got a limit of 1 GB too, and Off only removes files when the player leaves the page. Open: IGDB's lists take tens of MB for the largest systems while a search runs.
+- Checked: 126 app tests, 74 browser scenes and the live page, clippy for all three targets, javac, cargo deny. Not run: parity/run.py, gitleaks and semgrep.
+- Not tried: a real Thor, videos on Android, and right keys for IGDB and SteamGridDB.
+
 ## 2026-12-26: devices with one screen
 
 - Costis asked for Cartigan on one screen, and wants it like iiSU and Cocoon there. Cartigan counts the screens itself. With one it shows one scene that fills the screen: the large game with its name, the folders or games in one row in front of it, and any other page as a card that slides in. An upright phone keeps the lower part for the pages. The Thor keeps its two screens.
@@ -320,4 +333,5 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A reviewer who didn't write it found no change with two screens. On one screen, manuals were hidden behind their own card, a carousel that wasn't drawn still took touches, widgets were built again for each frame while their card came in, the AYN menu could open out of reach, and the dock covered a key in nearly square windows. All fixed.
 - Run on a software Android phone with one screen: setup with a real folder, upright and wide, touch and controller keys, HOME, a folder. That run showed that menus covered their own explanation, so they are at the side now.
 - Not tried: a real phone or handheld with one screen, and a game in an emulator on one. On a Thor, check that it doesn't turn when the lower screen is off. It would if its built-in buttons said that they are an external controller.
+- Together with the descriptions and videos: a game's page fits its picture and video next to the card. In a wide window the row leaves no room for the pictures beside a game, so that setting is hidden there. A test checks that a video never covers the card. Videos on one screen were not tried on Android.
 - cargo-deny, gitleaks and semgrep are missing on the machine that this was made on. No dependency changed.

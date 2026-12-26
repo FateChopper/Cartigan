@@ -3,6 +3,7 @@
 //! [`App`] holds everything the two screens share. Each screen owns a [`Painter`], which turns the
 //! state into sprites and planes that any GPU backend can draw. Nothing here touches the platform.
 
+pub mod about;
 mod alone;
 pub mod app;
 pub mod art;
@@ -12,6 +13,7 @@ pub mod ayn;
 mod beside;
 mod cabinet;
 mod companion;
+pub mod details;
 mod diary;
 mod draw;
 mod dsp;
@@ -48,6 +50,7 @@ mod stage;
 pub mod steam;
 pub mod text;
 pub mod theme;
+pub mod thor;
 pub mod tones;
 mod tray;
 pub mod trophies;
