@@ -92,7 +92,7 @@ pub fn covers(answer: &str, artist: &str, album: &str) -> Vec<String> {
         found.push(((!exact, kind), id));
     }
     found.sort_by_key(|(order, _)| *order);
-    let link = |id| format!("https://coverartarchive.org/release-group/{id}/front-500");
+    let link = |id| format!("https://coverartarchive.org/release-group/{id}/front-1200");
     found.into_iter().take(TRIES).map(|(_, id)| link(id)).collect()
 }
 
@@ -118,7 +118,7 @@ mod tests {
         let number = |link: String| {
             let id =
                 link.strip_prefix("https://coverartarchive.org/release-group/").expect("a link");
-            assert!(id.ends_with("/front-500"));
+            assert!(id.ends_with("/front-1200"));
             id[..8].parse().expect("a number")
         };
         covers(&answer, artist, album).into_iter().map(number).collect()

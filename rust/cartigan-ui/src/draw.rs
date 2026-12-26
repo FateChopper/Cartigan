@@ -346,6 +346,8 @@ fn named(app: &App, piece: Piece) -> Option<(String, String)> {
 fn upper(app: &mut App, p: &mut Painter, now: f64) {
     app.stands(lively::Spot::Stage, None);
     app.stands(lively::Spot::Picture, None);
+    // Another page forgets them.
+    let beside = app.about.take_beside();
     let (w, h) = p.size;
     let u = layout::upper(app);
     let t = app.theme();
@@ -402,7 +404,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         return guide::draw(app, p, &t, u, &card, now);
     }
     // The rings go under the pieces, but the pieces say when they are there.
-    about::prints(app, p, u, now);
+    about::prints(app, p, u, now, beside);
     let scene = stage::build(app, p, u, now);
     if scene.ground > 0.01 {
         let (left, top) = stage::corner(p, u);

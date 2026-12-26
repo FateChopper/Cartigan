@@ -430,7 +430,10 @@ void main() {
         vec2 q = abs(p) - v_size.yz + 5.0;
         float away = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 5.0;
         // Dark and sharp where it touches, and a soft shade from the light above around it.
-        float lift = v_form.y;
+        // Its lower corners are round, so towards its ends it is a little off the ground.
+        float end = clamp((abs(p.x) - v_size.y) / max(v_form.w, 0.01) + 1.0, 0.0, 1.0);
+        float gap = v_form.w * (1.0 - sqrt(1.0 - end * end));
+        float lift = max(v_form.y, smoothstep(0.0, 26.0, gap));
         float touch = (1.0 - lift) * (1.0 - smoothstep(-6.0 - 30.0 * lift, 7.0 + 40.0 * lift, away));
         float shade = 1.0 - smoothstep(-20.0, 80.0, away);
         float a = (0.5 * touch + 0.34 * shade * shade) * v_color.a;

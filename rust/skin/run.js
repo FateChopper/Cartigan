@@ -5,7 +5,7 @@ const B = require('./bake.js');
 
 (async () => {
   const browser = await chromium.launch({args: ['--use-angle=swiftshader', '--force-color-profile=srgb']});
-  const stage = await B.open(browser);
+  let stage = await B.open(browser);
   const {page, frames} = stage;
   await frames.stage.evaluate(() => {
     const show = window.showHero;
@@ -40,8 +40,6 @@ const B = require('./bake.js');
     B.pictures.push({name, ...picture, x: box.x - at.x, y: box.y - at.y, cw: box.w, ch: box.h});
   };
   const lower = async () => {
-    const grid = frames.grid;
-    const tint = (e, color) => e.evaluate((e, color) => e.closest('.ld-folder').style.setProperty('--tint', color), color);
     for (const [tone, wallpaper] of [['light', 'Light'], ['dark', 'Dark'], ['black', 'AMOLED']]) {
       await theme(wallpaper);
       await page.waitForTimeout(700);
@@ -52,12 +50,20 @@ const B = require('./bake.js');
       }), list);
       console.log(tone, (await look(frames.grid, [['.ld-folder.chosen .ld-caption'], ['.ld-folder:not(.chosen) .ld-caption'], ['.ld-pocket b'], ['.ld-tools', '::before'], ['.ld-tool'], ['.ld-samples i']])).join('\n'));
       console.log(tone, (await look(frames.stage, [['#day'], ['.readings'], ['#now'], ['#charge', '::after'], ['#name'], ['#subtitle'], ['#subtitle', '::before'], ['.plaque']])).join('\n'));
-      if (tone === 'light') {
-        await sprite('folder_back', grid, '.ld-folder:not(.chosen) .ld-file', 'all', [4, 8, 4, 8], {tint, skip: ['.ld-samples', '.ld-pocket']});
-        await sprite('folder_pocket', grid, '.ld-folder:not(.chosen) .ld-pocket', 'all', [4, 2, 4, 8], {tint, skip: ['.ld-badge', 'b']});
-      }
       await sprite('ground_' + tone, frames.stage, '#ground', 'all', [12, 8, 12, 8]);
     }
+  };
+  // The same two parts of a folder, from a second copy of R370 with more pixels.
+  const folders = async () => {
+    const usual = stage;
+    stage = await B.open(browser, B.FINE);
+    const grid = stage.frames.grid;
+    const tint = (e, color) => e.evaluate((e, color) => e.closest('.ld-folder').style.setProperty('--tint', color), color);
+    await stage.page.waitForTimeout(700);
+    await sprite('folder_back', grid, '.ld-folder:not(.chosen) .ld-file', 'all', [4, 8, 4, 8], {tint, skip: ['.ld-samples', '.ld-pocket']});
+    await sprite('folder_pocket', grid, '.ld-folder:not(.chosen) .ld-pocket', 'all', [4, 2, 4, 8], {tint, skip: ['.ld-badge', 'b']});
+    await stage.page.close();
+    stage = usual;
   };
   // The player passport and the music room, on both screens.
   const rooms = async () => {
@@ -120,25 +126,26 @@ const B = require('./bake.js');
       stick: 'M12 13V7.500M12 2.500a2.500 2.500 0 1 1-.01 0M4 20v-4a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4ZM15.500 16.500h.1', bag: 'M5 8h14l1 13H4ZM8.500 10.500V7a3.500 3.500 0 0 1 7 0v3.500', chat: 'M4 4h16a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 20 16h-8l-5 4.500V16H4a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 4 4ZM8 10h.1M12 10h.1M16 10h.1',
       wrench: 'M20.500 7.500a5.500 5.500 0 0 1-7.500 5L6.500 19a2.100 2.100 0 0 1-3-3L10 9.500a5.500 5.500 0 0 1 6.500-7L13.500 5.500l1 4 4 1Z', wifi: 'M3 9.500q9-8 18 0M6.200 13q5.800-5 11.600 0M9.400 16.500q2.600-2.200 5.200 0M12 19.800v.200', bluetooth: 'M7 7.500l10 9L12 21V3l5 4.500-10 9', camera: 'M4 8h3.500L9 5.500h6L16.500 8H20a1.500 1.500 0 0 1 1.500 1.500V17a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 17V9.500A1.500 1.500 0 0 1 4 8ZM15.500 13a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0', windows: 'M8 8h12v12H8ZM16 8V4H4v12h4', bell: 'M6 16v-6a6 6 0 0 1 12 0v6l1.500 2h-15ZM10 20.500q2 1.500 4 0', battery: 'M3 7h15a1.500 1.500 0 0 1 1.500 1.500v7A1.500 1.500 0 0 1 18 17H3a1.500 1.500 0 0 1-1.500-1.500v-7A1.500 1.500 0 0 1 3 7ZM22 10.500v3M5 10.500v3M8.500 10.500v3',
       chart: 'M4 20V11M9.500 20V5M15 20v-7M20.500 20V8', clock: 'M12 3a9 9 0 1 1-.01 0M12 7v5.500l3.500 2', image: 'M4 4h16v16H4ZM4 16l5-5 4 4 2.500-2.500L20 17M15.500 7.500a1 1 0 1 1-.01 0', fan: 'M12 11a1.500 1.500 0 1 1-.01 0M12 9.500C9 6 11 2.500 15 3c1 3-1 5-3 6.500M14 13c4.500-1 7 2 5 5.500-3 .5-4.500-2-5-5.500M10 13c-1.500 4.500-5.500 5-7 1.500 1-3 4-3 7-1.500',
+      sun: 'M12 8.400a3.600 3.600 0 1 1-.01 0M12 2.700v2.100M12 19.200v2.100M2.700 12h2.100M19.200 12h2.100M5.400 5.400l1.500 1.500M17.100 17.100l1.500 1.500M5.400 18.600l1.500-1.500M17.100 6.900l1.500-1.500', house: 'M2.700 12 12 3.500 21.300 12M5.500 10v10.500h13V10M10.250 20.500v-5.400h3.500v5.400',
       equal: 'M6 4v5M6 13v7M12 4v9M12 17v3M18 4v3M18 11v9M4 11h4M10 15h4M16 9h4', bolt: 'M13 2 5 14h6l-1 8 9-13h-6Z',
       speaker: 'M3 9h4l5-5v16l-5-5H3zm13-1q4 4 0 8m3-11q6 7 0 14'};
-    const sheet = await browser.newPage({viewport: {width: 1600, height: 1400}, deviceScaleFactor: 1});
+    const sheet = await browser.newPage({viewport: {width: 2800, height: 2800}, deviceScaleFactor: 1});
     const all = [];
-    for (const [name, d] of Object.entries({...solid, ...big})) all.push(['pocket_' + name.replace(/-/g, '_'), 144, `<svg viewBox="${big[name] ? '0 0 40 40' : '0 0 24 24'}" width="144" height="144" fill="#fff" fill-rule="evenodd"><path d="${d}"/></svg>`]);
+    for (const [name, d] of Object.entries({...solid, ...big})) all.push(['pocket_' + name.replace(/-/g, '_'), 320, `<svg viewBox="${big[name] ? '0 0 40 40' : '0 0 24 24'}" width="320" height="320" fill="#fff" fill-rule="evenodd"><path d="${d}"/></svg>`]);
     for (const name of ['more', 'cancel', 'place', 'tv']) delete lines[name];
-    for (const [name, d] of Object.entries({...lines, ...extra})) all.push(['line_' + name, 84, `<svg viewBox="0 0 24 24" width="84" height="84" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path ${/^(previous|forward|stop|go)$/.test(name) ? 'fill="#fff" ' : ''}d="${d}"/></svg>`]);
+    for (const [name, d] of Object.entries({...lines, ...extra})) all.push(['line_' + name, 192, `<svg viewBox="0 0 24 24" width="192" height="192" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path ${/^(previous|forward|stop|go)$/.test(name) ? 'fill="#fff" ' : ''}d="${d}"/></svg>`]);
     await sheet.setContent('<style>body{margin:0;display:flex;flex-wrap:wrap;gap:4px;align-content:start}svg{display:block}</style>' + all.map(a => a[2]).join(''));
     const boxes = await sheet.$$eval('svg', l => l.map(e => { const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; }));
     const whole = B.premultiply(B.decode(await sheet.screenshot({omitBackground: true})));
     all.forEach(([name, size], i) => {
       const data = Buffer.alloc(size * size * 4);
       for (let y = 0; y < size; y++) whole.data.copy(data, y * size * 4, ((boxes[i].y + y) * whole.w + boxes[i].x) * 4, ((boxes[i].y + y) * whole.w + boxes[i].x + size) * 4);
-      B.pictures.push({name, w: size, h: size, data, x: 0, y: 0, cw: size / 3, ch: size / 3});
+      B.pictures.push({name, w: size, h: size, data, x: 0, y: 0, cw: size > 200 ? 48 : 28, ch: size > 200 ? 48 : 28});
     });
     // The brand mark on the box of all games.
-    const mark = await browser.newPage({viewport: {width: 160, height: 160}});
+    const mark = await browser.newPage({viewport: {width: 384, height: 384}});
     const brand = fs.readFileSync(path.join(process.env.R370 || '/tmp/r370/Cartigan', 'app/src/main/assets/brand.webp')).toString('base64');
-    await mark.setContent(`<body style="margin:0"><img style="filter:brightness(0) invert(1);width:160px;height:160px" src="data:image/webp;base64,${brand}">`);
+    await mark.setContent(`<body style="margin:0"><img style="filter:brightness(0) invert(1);width:384px;height:384px" src="data:image/webp;base64,${brand}">`);
     await mark.waitForTimeout(200);
     B.pictures.push({name: 'brand', ...B.premultiply(B.decode(await mark.screenshot({omitBackground: true}))), x: 0, y: 0, cw: 53, ch: 53});
   };
@@ -148,7 +155,10 @@ const B = require('./bake.js');
   await page.keyboard.press('ArrowLeft');
   await page.waitForTimeout(1200);
   await lower();
+  await folders();
   await icons();
+  // The covers of R370's three tracks gave way to new ones.
+  B.pictures.splice(0, B.pictures.length, ...B.pictures.filter(p => !/^(sleeve[012]|sleeve_side|sleeve_small|record_label)/.test(p.name)));
   await browser.close();
   require('./pack.js')(B);
 })();

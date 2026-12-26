@@ -157,7 +157,7 @@ final class Pictures {
         try {
             picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),
                     (decoder, info, source) -> {
-                        Size size = fit(info.getSize().getWidth(), info.getSize().getHeight(), 1408, 2048);
+                        Size size = fit(info.getSize().getWidth(), info.getSize().getHeight(), 1920, 2048);
                         decoder.setTargetSize(size.getWidth(), size.getHeight());
                         decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                     });

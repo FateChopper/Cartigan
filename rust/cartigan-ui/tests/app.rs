@@ -5252,6 +5252,49 @@ fn holding_a_to_eject_is_felt_until_it_ends() {
     assert_eq!(feels(&mut app), [Feel::default(), eject]);
 }
 
+/// What a game of this system feels like on its way in, up to `end` seconds after the press.
+fn insert_feels(system: &str, end: f64) -> (App, Vec<Feel>) {
+    let mut app = app(Prefs::default(), 20);
+    app.set_games(vec![Game { id: "a".into(), system: system.into(), ..Game::default() }], 0.0);
+    app.tick(2.0);
+    feels(&mut app);
+    app.button(Button::A, 10.0);
+    assert_eq!(feels(&mut app).len(), 1, "the press itself");
+    let mut felt = Vec::new();
+    for step in 1..(end * 100.0) as u32 {
+        app.tick(10.0 + f64::from(step) / 100.0);
+        felt.extend(feels(&mut app));
+    }
+    (app, felt)
+}
+
+#[test]
+fn a_machine_is_felt_for_as_long_as_it_is_there() {
+    let strongest = |felt: &[Feel]| felt.iter().map(Feel::peak).fold(0.0, f32::max);
+    let (_, console) = insert_feels("SNES", 2.0);
+    let (_, handheld) = insert_feels("Switch", 2.0);
+    let (_, disc) = insert_feels("PS1", 2.0);
+    assert_eq!((console.len(), handheld.len(), disc.len()), (3, 4, 4));
+    assert!(strongest(&console) > strongest(&handheld) + 0.1);
+    // The disc has slowed down when the game takes over.
+    let last = disc[3].0.last().expect("it spins").at;
+    assert!(1450 + last < 2100, "{last}");
+    // Skipped: it stops at once. So does it when B takes the game out again.
+    for button in [Button::A, Button::B] {
+        let (mut app, _) = insert_feels("PS1", 1.6);
+        app.button(button, 11.6);
+        assert_eq!(feels(&mut app)[0], Feel::default(), "{button:?}");
+        // Even if the platform hasn't taken the last vibration yet.
+        let (mut app, _) = insert_feels("PS1", 1.4);
+        app.tick(11.47);
+        app.button(button, 11.47);
+        let back =
+            (button == Button::B).then(|| Feel::new(Sound::Back, false).scaled(Rumble::Medium));
+        let left: Vec<Feel> = std::iter::once(Feel::default()).chain(back).collect();
+        assert_eq!(feels(&mut app), left, "{button:?}");
+    }
+}
+
 #[test]
 fn the_right_stick_goes_from_one_by_one_to_five_by_five_and_around() {
     let mut app = home(Prefs::default(), 60);

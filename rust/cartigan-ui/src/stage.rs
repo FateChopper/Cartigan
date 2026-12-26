@@ -1343,11 +1343,11 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             }
             if let Piece::Record(track) = app.piece {
                 sheets::record(app, p, u, (left, top), track, (came, 0.0), now);
-                shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), came);
+                shade(p, u, (left + GAME.0, 0.0), (0.0, 0.0), (230.0, 20.0, 6.0), came);
             } else {
                 let camera = camera(p, u);
                 profile::character(app, p, camera, (left, top), came, now);
-                shade(p, u, left + GAME.0, (0.0, 0.0), (70.0, 34.0), came);
+                shade(p, u, (left + GAME.0, 0.0), (0.0, 0.0), (70.0, 34.0, 6.0), came);
             }
             scene.caption.0 = came;
         }
@@ -1381,7 +1381,7 @@ fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32, now: f64) {
         }
         Some(Piece::Record(song)) => {
             sheets::record(app, p, u, (left, top), song, (1.0, t), now);
-            shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), 1.0 - t);
+            shade(p, u, (left + GAME.0, 0.0), (0.0, 0.0), (230.0, 20.0, 6.0), 1.0 - t);
         }
         _ => {}
     }
@@ -1446,18 +1446,18 @@ fn trade(
     game_shade(app, p, u, game, pose.x, turn, phase(t, 0.7, 1.0));
 }
 
-/// Darkens the shelf right under a piece at `x` that is turned by `yaw` degrees. `lift` is how far it
+/// Darkens the shelf right under a piece at `x`, and so far behind the middle or before it, that is turned by `yaw` degrees. `lift` is how far it
 /// is off the shelf, from 0 to 1.
 pub fn shade(
     p: &mut Painter,
     u: f32,
-    x: f32,
+    (x, z): (f32, f32),
     (yaw, lift): (f32, f32),
-    size: (f32, f32),
+    size: (f32, f32, f32),
     strength: f32,
 ) {
     let top = corner(p, u).1;
-    p.contact(camera(p, u), (x, SHELF + top), (yaw.to_radians(), lift), size, strength);
+    p.contact(camera(p, u), [x, SHELF + top, z], (yaw.to_radians(), lift), size, strength);
 }
 
 /// The shadow of a tipped piece is softer, because less of it touches the shelf.
@@ -1472,12 +1472,12 @@ fn game_shade(
 ) {
     let size = game_foot(app, index).1;
     let lift = turn[0].to_radians().sin().abs();
-    shade(p, u, x, (turn[1], lift), (size.0.max(30.0), size.1), strength);
+    shade(p, u, (x, 0.0), (turn[1], lift), (size.0.max(30.0), size.1, 6.0), strength);
 }
 
 fn folder_shade(p: &mut Painter, u: f32, x: f32, turn: [f32; 3], strength: f32) {
     let lift = turn[0].to_radians().sin().abs();
-    shade(p, u, x, (turn[1], lift), (292.0, 52.0), strength);
+    shade(p, u, (x, 0.0), (turn[1], lift), (292.0, 52.0, 27.0), strength);
 }
 
 /// Where the light of the slot is while a machine takes the game, `t` seconds after the press.

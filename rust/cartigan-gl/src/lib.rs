@@ -121,10 +121,11 @@ void main() {
     }
     if (v_shape.z >= 5.0) {
         highp vec2 size = vec2(textureSize(u_skin, 0));
-        vec4 c = texture(u_skin, v_uv / size);
+        // Between two steps, the sharper one counts more.
+        vec4 c = texture(u_skin, v_uv / size, -0.5);
         if (v_shape.z == 6.0) {
             // The light of the part, and as much of its color as shows.
-            float outline = texture(u_skin, (v_uv + vec2(0.0, v_shape.x)) / size).a;
+            float outline = texture(u_skin, (v_uv + vec2(0.0, v_shape.x)) / size, -0.5).a;
             c = vec4(c.rgb + v_color.rgb * c.a, outline);
         } else {
             c = v_shape.z == 7.0 ? vec4(v_color.rgb * c.a, c.a) : vec4(c.rgb * v_color.rgb, c.a);
@@ -150,7 +151,7 @@ void main() {
     } else {
         cover = clamp(0.5 - d, 0.0, 1.0);
     }
-    if (v_shape.z == 2.0) c *= texture(u_art, v_uv);
+    if (v_shape.z == 2.0) c *= texture(u_art, v_uv, -0.5);
     if (v_shape.z == 4.0) c *= texture(u_page, v_uv);
     float a = c.a * cover;
     // A pinch of noise hides banding in dark gradients.
@@ -1024,8 +1025,8 @@ impl Renderer {
                     let Page { height, pixels } = skin::page(*page);
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[*page]));
                     self.whole(PAGE_WIDTH, height, &pixels);
-                    // Its parts are 4 pixels apart, so there is room for two steps.
-                    self.sharpen(Some(2));
+                    // Its parts are 8 pixels apart, so there is room for three steps.
+                    self.sharpen(Some(3));
                 }
             }
         }

@@ -150,7 +150,7 @@ pub(crate) fn igdb_cover(picture: &str) -> String {
 
 /// A picture from a game at IGDB, or art for behind it.
 pub(crate) fn igdb_wide(picture: &str) -> String {
-    format!("{IGDB_ART}t_720p/{picture}.jpg")
+    format!("{IGDB_ART}t_1080p/{picture}.jpg")
 }
 
 /// The first lines of an article, by its name in an address.

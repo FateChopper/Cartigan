@@ -4,9 +4,9 @@ const path = require('path');
 const crypto = require('crypto');
 
 module.exports = B => {
-  const {PAGE, OUT} = B, PAD = 2;
-  // Steps of four pixels, so that no two parts mix in the smaller copies that the app makes.
-  const whole = size => Math.ceil((size + 2 * PAD) / 4) * 4;
+  const {PAGE, OUT} = B, PAD = 4;
+  // Steps of eight pixels, so that no two parts mix in the smaller copies that the app makes.
+  const whole = size => Math.ceil((size + 2 * PAD) / 8) * 8;
   const items = [], byHash = new Map();
   const place = p => {
     const key = crypto.createHash('sha1').update(`${p.w}x${p.h}`).update(p.data).digest('hex');
@@ -42,7 +42,7 @@ module.exports = B => {
   fs.rmSync(path.join(OUT, 'skin'), {recursive: true, force: true});
   fs.mkdirSync(path.join(OUT, 'skin'), {recursive: true});
   pages.forEach((page, i) => {
-    const h = Math.ceil(page.y / 4) * 4;
+    const h = Math.ceil(page.y / 8) * 8;
     page.h = h;
     const png = B.encode({w: PAGE, h, data: page.data.subarray(0, PAGE * h * 4)});
     fs.writeFileSync(path.join(OUT, `skin/page${i}.png`), png);
