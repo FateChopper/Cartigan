@@ -48,7 +48,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Game → Story and pictures | Built | Description, facts, pictures and a video without sound, large on the upper screen, and on all of it with A. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor |
 | Accuracy and speed | Open | |
 | Services and privacy | Built | Goes online for covers once after the very first scan, later only when you start a search, and for a RetroAchievements account that you enter. Web.java lists every server. Your keys stay on the device and out of backups |
-| Media and player lounges | Part | A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges |
+| Media and player lounges | Part | A character like on the Wii with a maker (24 hairstyles, 8 outfits, 11 kinds of headwear), profile pictures with twelve poses, and an activity log with time per day and game. The character breathes, blinks, answers a finger and the buttons, and notices games, achievements, the charger, messages, music and the time of day. No lounges |
 | Other launchers | Part | Reads ES-DE |
 | Ten core departments | Open | |
 | Research and design review | Part | See INSPIRATIONS.md |

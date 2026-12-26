@@ -5,6 +5,7 @@ use cartigan_core::systems;
 use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
 use crate::audio::Sound;
 use crate::layout::Action;
+use crate::lively::Mood;
 use crate::media::needs_both_screens;
 use crate::prefs::{Progress, Ritual, Session};
 use crate::tween::Tween;
@@ -80,6 +81,7 @@ impl App {
         let player = player.map(|choice| systems::split(&choice).0.to_owned());
         self.effects.push(Effect::Check { launch, uri, system, player });
         self.animate(now, f64::from(RITUAL_FULL - skipped) + 0.05);
+        self.feel(Mood::Ready, now);
     }
 
     /// Whether one more press puts this game in, although another one is there.
@@ -277,6 +279,7 @@ impl App {
         self.eject = None;
         self.show(now);
         self.rise(now);
+        self.welcome_back(now);
     }
 
     /// The game comes up from the slot instead of from where the last one stood.
@@ -377,6 +380,7 @@ impl App {
             self.apply_filter(Some(&session.id), now);
         }
         self.show(now);
+        self.welcome_back(now);
     }
 
     /// The platform couldn't start the game. A game that was in the console before stays there.

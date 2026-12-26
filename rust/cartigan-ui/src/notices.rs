@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::app::{Access, App, Button, Effect, Panel, Screen, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::lively::Mood;
 use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
@@ -106,6 +107,7 @@ impl App {
                 self.sound(Sound::Favorite);
             }
             self.animate(now, STAYS + 0.4);
+            self.feel(Mood::Curious, now);
         }
         self.animate(now, 0.3);
     }

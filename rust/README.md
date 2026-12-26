@@ -28,6 +28,8 @@ The AYN button and the notification list each need a permission that only the pl
 
 The right stick or a finger also turns a game you took out. Any button skips the insert.
 
+Your character answers on its own page. Poke it, stroke its head or drag it around, on either screen. With the buttons, Y goes through its gestures and the right stick turns it. The profile picture at the top left answers a poke too.
+
 ## Layout
 
 | Crate | What it does |

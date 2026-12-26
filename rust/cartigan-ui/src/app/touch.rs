@@ -35,6 +35,9 @@ impl App {
             self.drag = None;
             return;
         }
+        if touch != Touch::Down && self.hold_character(touch, x, y, now) {
+            return;
+        }
         let unit = layout::unit(self.size(screen), screen);
         if screen == Screen::Lower {
             let side = 52.0 * layout::lower(self);
@@ -75,6 +78,10 @@ impl App {
                 }
                 if screen == Screen::Lower && self.accompanies() && self.end_party() {
                     self.drag = None;
+                    return;
+                }
+                if self.grab_character(screen, x, y, now) {
+                    (self.drag, self.list) = (None, None);
                     return;
                 }
                 let action = layout::hit(self, screen, x, y, now);
@@ -365,6 +372,7 @@ impl App {
         if x.hypot(y) <= 0.15 {
             return;
         }
+        self.stick_character(x, y, now);
         if self.saver.is_some() || self.turns() {
             self.wake(now);
         }

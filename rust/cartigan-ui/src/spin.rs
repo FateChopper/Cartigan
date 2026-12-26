@@ -66,6 +66,11 @@ impl Spin {
         self.held.is_some() || (0..2).any(|i| (far[i] - self.goal[i]).abs() > 0.004)
     }
 
+    /// How far it still has to go until it rests.
+    pub fn rolls(&self, now: f64) -> f32 {
+        self.turned(now)[0] - self.goal[0]
+    }
+
     pub fn hold(&mut self, now: f64) {
         self.at = self.turned(now);
         self.speed = [0.0; 2];
