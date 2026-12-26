@@ -20,7 +20,7 @@ use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::spin::Spin;
 use crate::stage;
-use crate::theme::{Color, Theme, ThemeName, theme};
+use crate::theme::{Color, Theme, ThemeName};
 use crate::trophies::Badge;
 use crate::tween::{ease_back, ease_in_out, ease_out, mix, swing};
 
@@ -404,8 +404,8 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
         return p.fill(whole, 0.0, Color::BLACK);
     }
     let night =
-        if app.prefs.theme == ThemeName::Amoled { ThemeName::Amoled } else { ThemeName::Dark };
-    let t = theme(night);
+        if app.theme_name() == ThemeName::Amoled { ThemeName::Amoled } else { ThemeName::Dark };
+    let t = app.dyed(night);
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let time = if calm { 0.0 } else { now - app.companion.since };
     let since = if app.prefs.reduced_motion { 60.0 } else { (now - app.companion.since) as f32 };
@@ -414,7 +414,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     let lit = 1.0 - settled;
 
     // The live wallpaper at night, in the light of the game.
-    app.wallpaper_in(p, Screen::Lower, night, now);
+    app.wallpaper_in(p, Screen::Lower, &t, true, now);
     // Two of them drift through each other like northern lights.
     // Yellow turns to mud in the dark, so the night itself takes the coolest color.
     let cool = |color: &Color| color.0[2] - 0.5 * (color.0[0] + color.0[1]);

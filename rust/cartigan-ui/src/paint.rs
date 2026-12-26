@@ -373,6 +373,8 @@ pub struct Painter {
     /// The wallpaper, behind everything else.
     pub waves: Option<Waves>,
     pub scene: Option<Scene>,
+    /// The wallpaper before that one, while it fades away on top of it.
+    pub leaving: Option<Scene>,
     /// In front of those two.
     pub paper: Option<Paper>,
     /// Another page is coming in.
@@ -448,6 +450,7 @@ impl Painter {
             sprites: Vec::new(),
             waves: None,
             scene: None,
+            leaving: None,
             paper: None,
             passage: None,
             last: Last::default(),
@@ -504,6 +507,7 @@ impl Painter {
         self.objects = 0;
         self.waves = None;
         self.scene = None;
+        self.leaving = None;
         self.paper = None;
         self.passage = None;
         // A large one is only worth its memory while it shows.

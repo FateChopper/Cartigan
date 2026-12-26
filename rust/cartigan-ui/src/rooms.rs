@@ -15,7 +15,9 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{about, cabinet, diary, finds, guide, hub, mixer, notices, surf, tones, tray, widgets};
+use crate::{
+    about, cabinet, diary, finds, guide, hub, looks, mixer, notices, surf, tones, tray, widgets,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -136,6 +138,11 @@ pub enum Spot {
     Automatic,
     Before,
     After,
+    // The looks.
+    /// One that Cartigan brings, or one of the player's own.
+    Dress(usize),
+    Kept(usize),
+    LookBefore,
     // Folder music.
     MainTrack,
     FolderTrack(usize),
@@ -204,6 +211,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Mixer
             | Panel::Equalizer
             | Panel::Hub
+            | Panel::Looks
             | Panel::Tray
             | Panel::Widgets
             | Panel::Surf
@@ -383,6 +391,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Trophies => all = cabinet::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
         Panel::About => all = about::spots(app, at),
+        Panel::Looks => all = looks::spots(app, at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
             let rows =
@@ -467,6 +476,7 @@ impl App {
             (Panel::Passport, Y) => self.gesture(now),
             (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
             (Panel::About, Down) if self.enter_strip(now) => {}
+            (Panel::Looks, X | Y) => self.look_button(button, now),
             (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
@@ -747,6 +757,7 @@ impl App {
                 }
                 queue.swap(at, to);
             }
+            Spot::Dress(_) | Spot::Kept(_) | Spot::LookBefore => return self.use_look(spot, now),
             Spot::Swatch(index) => {
                 self.tint_folder((index > 0).then_some(SWATCHES[index].1));
             }
@@ -909,7 +920,7 @@ impl App {
 
     /// The track outside of folders with music of their own.
     pub(crate) fn main_track(&self) -> usize {
-        let night = self.prefs.theme != ThemeName::Light;
+        let night = self.theme_name() != ThemeName::Light;
         self.prefs.track.unwrap_or(if night { 5 } else { 3 })
     }
 

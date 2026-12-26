@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::app::{App, Button, Dock, Filter, Tab, View};
 use crate::art::{self, Image};
 use crate::geometry::{Mat4, Rect};
-use crate::hub::{self, CURSOR, bubble};
+use crate::hub::{self, bubble};
 use crate::layout::{self, Action, Page};
 use crate::media::sign;
 use crate::paint::{Align, Camera, Painter, Soft};
@@ -215,7 +215,7 @@ fn rail(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let half = 24.0 * c + 3.6 * c;
         let y = middle(at);
         let frame = Rect::new(page.area.w / 2.0 - half, y - half, 2.0 * half, 2.0 * half);
-        p.stroke(frame, half, 3.0 * c, CURSOR.alpha(ring));
+        p.stroke(frame, half, 3.0 * c, t.cursor.alpha(ring));
     }
 }
 
@@ -245,7 +245,7 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.soft(plate.offset(0.0, 3.0 * c), round, 15.0 * c, shade.alpha(0.42));
         let top = if light { Color::WHITE } else { t.panel.mix(shade, 0.12) };
         p.gradient(plate, round, top, top.mix(shade, if light { 0.1 } else { 0.22 }));
-        p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, CURSOR);
+        p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, t.cursor);
     }
     let name_at = |top: f32, high: f32| top + (0.8 * high).min(high - 21.0 * k);
     p.quad_clip = clip;
@@ -324,7 +324,7 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);
         let under = Rect::new(line.center().0 - long / 2.0, line.y + 28.0 * c, long, 3.4 * c);
-        p.fill(under, 1.7 * c, CURSOR.alpha(alpha));
+        p.fill(under, 1.7 * c, t.cursor.alpha(alpha));
     }
     let count = app.tasted();
     for place in 0..count {
@@ -456,7 +456,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 
 /// The frame around what is chosen.
 fn cursor(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
-    let glow = hub::CURSOR;
+    let glow = t.cursor;
     let round = 14.0 * c;
     p.soft(rect, round, 6.0 * c, glow.alpha(0.34 * alpha));
     let light = if t.name == ThemeName::Light { 0.62 } else { 0.1 };
@@ -565,7 +565,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let b = disc(app, (at.ceil() as usize).min(last));
         let frame = Rect { x: mix(a.x, b.x, at.fract()), ..a };
         let frame = frame.inset(-(3.4 + 5.0 * (1.0 - shown)) * c);
-        p.stroke(frame, frame.h / 2.0, 2.8 * c, CURSOR.alpha(shown));
+        p.stroke(frame, frame.h / 2.0, 2.8 * c, t.cursor.alpha(shown));
     }
     back_in(app, p, t, c, now);
     let Some(verb) = app.verb() else { return };

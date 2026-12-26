@@ -2,14 +2,14 @@
 
 use cartigan_core::systems;
 
-use super::{Access, Any, App, Button, Effect, Menu, Naming, Panel, Row, Tab};
+use super::{Access, Any, App, Button, Effect, Menu, Naming, Panel, Row, THEMES, Tab};
 use crate::audio::Sound;
 use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
 use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
 use crate::rooms::Spot;
-use crate::theme::{FOLDERS, ThemeName};
+use crate::theme::FOLDERS;
 use crate::trophies::State;
 use crate::tween::Tween;
 use crate::typing::Letters;
@@ -33,6 +33,7 @@ impl App {
             row,
             Row::Wear
                 | Row::Theme
+                | Row::Hue
                 | Row::Wallpaper
                 | Row::Waves
                 | Row::Prints
@@ -92,7 +93,15 @@ impl App {
         let prefs = &mut self.prefs;
         match row {
             Row::Wear => prefs.wear = !prefs.wear,
-            Row::Theme => prefs.theme = next_of(&ThemeName::ALL, prefs.theme, forward),
+            Row::Theme => {
+                let own = (prefs.theme, prefs.nightfall);
+                (prefs.theme, prefs.nightfall) = next_of(&THEMES, own, forward);
+            }
+            Row::Hue => {
+                let step = if forward { 1 } else { FOLDERS.len() };
+                prefs.hue = (prefs.hue + step) % (FOLDERS.len() + 1);
+            }
+            Row::Looks => return self.open_looks(now),
             Row::Wallpaper => prefs.wallpaper = next_of(&papers, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,
             Row::Prints => prefs.prints = !prefs.prints,

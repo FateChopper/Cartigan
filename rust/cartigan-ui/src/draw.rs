@@ -20,7 +20,7 @@ use crate::passage::MENU_DIM;
 use crate::prefs::{Motion, Progress, Ritual};
 use crate::profile;
 use crate::rooms;
-use crate::scene::{Scene, Wallpaper};
+use crate::scene::Wallpaper;
 use crate::sheets;
 use crate::shelf;
 use crate::skin::Skin;
@@ -38,6 +38,7 @@ impl App {
     pub fn draw(&mut self, screen: Screen, painter: &mut Painter, now: f64) {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
+        self.follow_dress(now);
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
         }
@@ -87,26 +88,28 @@ impl App {
 
     /// The wallpaper. Both screens show the same moment, so the waves line up.
     fn wallpaper(&mut self, painter: &mut Painter, screen: Screen, now: f64) {
-        self.wallpaper_in(painter, screen, self.prefs.theme, now);
+        let theme = self.theme();
+        self.wallpaper_in(painter, screen, &theme, false, now);
     }
 
-    /// The wallpaper in the colors of any theme.
+    /// The wallpaper in the colors of any theme. `night` is for a game, in the dark theme.
     pub(crate) fn wallpaper_in(
         &mut self,
         painter: &mut Painter,
         screen: Screen,
-        theme: ThemeName,
+        theme: &Theme,
+        night: bool,
         now: f64,
     ) {
         // Where they stand still, they stand like this.
         let moves = self.prefs.waves && !self.prefs.reduced_motion;
         let time = if moves { now } else { 3.2 };
         let lower = screen == Screen::Lower;
-        let all = crate::theme::theme(theme).waves;
+        let all = theme.waves;
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
         if self.prefs.wallpaper == Wallpaper::Picture {
-            painter.paper = self.paper(screen, theme, moves, now);
+            painter.paper = self.paper(screen, theme.name, moves, now);
             if let Some(paper) = &painter.paper {
                 // Glass and varnish take on its colors.
                 let [ink, ..] = paper.image.inks;
@@ -120,13 +123,14 @@ impl App {
             self.put_papers_away();
         }
         // Behind a picture too, until it is there.
-        if matches!(self.prefs.wallpaper, Wallpaper::Waves | Wallpaper::Picture) {
+        [painter.scene, painter.leaving] = if night {
+            [self.night_scene(theme.name, time, now), None]
+        } else {
+            self.scenes(lower, time, now)
+        };
+        if painter.scene.is_none_or(|scene| scene.shown < 1.0) {
             // Slow enough to forget.
             painter.waves = Some(Waves::at(theme, lower, 0.45 * time));
-        } else {
-            let shade = self.shade(now);
-            let scene = Scene::at(self.prefs.wallpaper, theme, shade, lower, time);
-            painter.scene = Some(scene);
         }
     }
 }
@@ -137,7 +141,7 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         // The scene is there already, but its light falls on the small pieces too. Only a page of
         // its own needs a card.
         app.wallpaper(p, Screen::Lower, now);
-        (p.waves, p.scene, p.paper) = (None, None, None);
+        (p.waves, p.scene, p.leaving, p.paper) = (None, None, None, None);
         if app.is_card() {
             // In a tall window its lower corners are below the edge.
             let ((w, h), c) = (p.size, layout::lower(app));

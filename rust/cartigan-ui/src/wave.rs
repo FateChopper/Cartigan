@@ -2,7 +2,7 @@
 //!
 //! The shapes never change, so the GPU keeps them. A frame only says how far each layer moved.
 
-use crate::theme::{ThemeName, theme};
+use crate::theme::{self, Color, Theme, ThemeName};
 use crate::tween::swing;
 
 /// Width of the drawing. Its height depends on the screen, and it always fills it.
@@ -50,6 +50,8 @@ const DRIFT: usize = 5;
 pub struct Waves {
     pub theme: ThemeName,
     pub lower: bool,
+    /// Sky, base, deep, crest, glint and accent.
+    pub colors: [f32; 18],
     pub groups: [[f32; 3]; GROUPS],
 }
 
@@ -62,7 +64,7 @@ fn between(from: [f32; 3], to: [f32; 3], t: f32) -> [f32; 3] {
 }
 
 impl Waves {
-    pub fn at(theme: ThemeName, lower: bool, time: f64) -> Self {
+    pub fn at(theme: &Theme, lower: bool, time: f64) -> Self {
         let mut groups = [[0.0, 0.0, 1.0]; GROUPS];
         groups[SUN] = between([-420.0, -140.0, 0.6], [2200.0, 160.0, 1.0], swing(time, 24.0));
         groups[FAR] = between([400.0, -230.0, 1.0], [-400.0, 60.0, 1.0], swing(time, 16.0));
@@ -80,7 +82,9 @@ impl Waves {
                 drift[2],
             ];
         }
-        Self { theme, lower, groups }
+        let theme::Waves { sky, base, deep, crest, glint, accent } = theme.waves;
+        let colors = flat([sky, base, deep, crest, glint, accent]);
+        Self { theme: theme.name, lower, colors, groups }
     }
 }
 
@@ -254,10 +258,8 @@ pub fn build(name: ThemeName, lower: bool) -> Vec<Vertex> {
     b.vertices
 }
 
-/// Sky, base, deep, crest, glint and accent, as the renderer wants them.
-pub fn colors(name: ThemeName) -> [f32; 18] {
-    let w = theme(name).waves;
-    let all = [w.sky, w.base, w.deep, w.crest, w.glint, w.accent];
+/// Six colors as the renderer wants them.
+pub(crate) fn flat(all: [Color; 6]) -> [f32; 18] {
     std::array::from_fn(|i| all[i / 3].0[i % 3])
 }
 
@@ -267,13 +269,14 @@ mod tests {
 
     #[test]
     fn the_waves_cover_the_screen_wherever_they_are() {
+        let light = theme::theme(ThemeName::Light);
         for lower in [false, true] {
             let vertices = build(ThemeName::Light, lower);
             for group in [FAR, FLOW, NEAR] {
                 let xs = vertices.iter().filter(|v| v.group == group as f32).map(|v| v.at[0]);
                 let (low, high) = xs.fold((f32::MAX, f32::MIN), |(l, h), x| (l.min(x), h.max(x)));
                 for step in 0..240 {
-                    let waves = Waves::at(ThemeName::Light, lower, f64::from(step) * 0.2);
+                    let waves = Waves::at(&light, lower, f64::from(step) * 0.2);
                     let [dx, dy, alpha] = waves.groups[group];
                     assert!(low + dx <= 0.0 && high + dx >= WIDTH, "group {group}");
                     assert!(dy.abs() < 300.0 && alpha == 1.0);

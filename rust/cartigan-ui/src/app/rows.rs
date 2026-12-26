@@ -9,11 +9,28 @@ use crate::layout;
 use crate::music::TRACKS;
 use crate::prefs::{Face, Motion, Ritual, Rumble, Seat};
 use crate::rooms::SWATCHES;
-use crate::theme::FOLDERS;
+use crate::theme::{FOLDERS, ThemeName};
 use crate::trophies::State;
 
 /// ROMs folders that Cartigan reads.
 pub const MAX_ROM_FOLDERS: usize = 4;
+
+/// A theme, and the one at night if there is another.
+pub(crate) const THEMES: [(ThemeName, Option<ThemeName>); 5] = [
+    (ThemeName::Light, None),
+    (ThemeName::Dark, None),
+    (ThemeName::Amoled, None),
+    (ThemeName::Light, Some(ThemeName::Dark)),
+    (ThemeName::Light, Some(ThemeName::Amoled)),
+];
+
+pub(crate) fn theme_label((theme, night): (ThemeName, Option<ThemeName>)) -> &'static str {
+    match night {
+        None => theme.label(),
+        Some(ThemeName::Amoled) => "Light, AMOLED at night",
+        Some(_) => "Light, dark at night",
+    }
+}
 
 impl App {
     /// The settings in the group that is showing.
@@ -31,8 +48,8 @@ impl App {
     fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
-                let mut rows =
-                    vec![Row::HomeApp, Row::Face, Row::Theme, Row::Accent, Row::Wallpaper];
+                let mut rows = vec![Row::HomeApp, Row::Looks, Row::Face, Row::Theme, Row::Hue];
+                rows.extend([Row::Accent, Row::Wallpaper]);
                 rows.extend(self.paper_rows());
                 rows.extend([
                     Row::Waves,
@@ -200,6 +217,7 @@ impl App {
                     Row::Power,
                     Row::MusicRoom,
                     Row::Face,
+                    Row::Looks,
                     Row::Theme,
                     Row::Sounds,
                     Row::Dim,
@@ -289,7 +307,12 @@ impl App {
         };
         let (label, value): (&str, String) = match row {
             Row::Wear => ("Wrap and wear on games", on(self.prefs.wear)),
-            Row::Theme => ("Theme", self.prefs.theme.label().into()),
+            Row::Theme => ("Theme", theme_label((self.prefs.theme, self.prefs.nightfall)).into()),
+            Row::Hue => {
+                let own = self.prefs.hue.checked_sub(1).and_then(|at| FOLDERS.get(at));
+                ("Color of the theme", own.map_or("Original", |(name, _)| *name).into())
+            }
+            Row::Looks => ("Looks", "Choose".into()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
             Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),

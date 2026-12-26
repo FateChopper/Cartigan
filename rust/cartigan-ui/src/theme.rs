@@ -29,6 +29,61 @@ impl Color {
         let [r, g, b, _] = self.0;
         0.2126 * Self::channel(r) + 0.7152 * Self::channel(g) + 0.0722 * Self::channel(b)
     }
+    /// Hue in degrees, and how full the color is, from 0 to 1.
+    fn hue(self) -> (f32, f32) {
+        let [r, g, b, _] = self.0;
+        let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+        let wide = high - low;
+        if wide < 0.001 {
+            return (0.0, 0.0);
+        }
+        let part = if high == r {
+            ((g - b) / wide).rem_euclid(6.0)
+        } else if high == g {
+            (b - r) / wide + 2.0
+        } else {
+            (r - g) / wide + 4.0
+        };
+        (part * 60.0, wide / (1.0 - (high + low - 1.0).abs()).max(0.001))
+    }
+    fn of_hue(hue: f32, full: f32, light: f32) -> Self {
+        let wide = full * light.min(1.0 - light);
+        let at = |place: f32| {
+            let k = (place + hue / 30.0).rem_euclid(12.0);
+            light - wide * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)
+        };
+        Self([at(0.0), at(8.0), at(4.0), 1.0])
+    }
+    /// The same color for a page in another color than mint. It stays exactly as light, so what
+    /// could be read before can be read after.
+    pub fn dyed(self, dye: Option<Self>) -> Self {
+        /// Where the colors of Cartigan are around.
+        const MINT: f32 = 178.0;
+        /// No color may get much stronger than it was. Green would glow.
+        const STRONGER: f32 = 1.3;
+        let (own, full) = self.hue();
+        let [r, g, b, _] = self.0;
+        let most = STRONGER * (r.max(g).max(b) - r.min(g).min(b));
+        let Some(dye) = dye.filter(|_| full > 0.0) else { return self };
+        let aside = (own - MINT + 180.0).rem_euclid(360.0) - 180.0;
+        // Neighbors stay neighbors, only closer together.
+        let hue = dye.hue().0 + 0.4 * aside;
+        let wanted = self.luminance();
+        let color = |light: f32| {
+            let wide = full * (1.0 - (2.0 * light - 1.0).abs());
+            Self::of_hue(hue, full * (most / wide.max(0.001)).min(1.0), light)
+        };
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..12 {
+            let middle = (low + high) / 2.0;
+            if color(middle).luminance() < wanted {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        color((low + high) / 2.0).alpha(self.0[3])
+    }
     /// WCAG contrast ratio, from 1 to 21.
     pub fn contrast(self, other: Self) -> f32 {
         let (a, b) = (self.luminance() + 0.05, other.luminance() + 0.05);
@@ -85,6 +140,8 @@ pub struct Theme {
     pub on_accent: Color,
     /// The outline and lower lip of the dock.
     pub edge: Color,
+    /// The outline around the chosen folder and the chosen game.
+    pub cursor: Color,
     /// Time and battery.
     pub reading: Color,
     /// Titles on the wallpaper of the upper screen.
@@ -93,7 +150,47 @@ pub struct Theme {
     pub waves: Waves,
 }
 
+impl Waves {
+    fn blend(self, other: Self, pair: impl Fn(Color, Color) -> Color) -> Self {
+        Self {
+            sky: pair(self.sky, other.sky),
+            base: pair(self.base, other.base),
+            deep: pair(self.deep, other.deep),
+            crest: pair(self.crest, other.crest),
+            glint: pair(self.glint, other.glint),
+            accent: pair(self.accent, other.accent),
+        }
+    }
+}
+
 impl Theme {
+    /// Every color of two themes, put together by `pair`. The name is the one of `other`.
+    fn blend(self, other: Self, pair: impl Fn(Color, Color) -> Color) -> Self {
+        Self {
+            name: other.name,
+            back: pair(self.back, other.back),
+            panel: pair(self.panel, other.panel),
+            row: pair(self.row, other.row),
+            ink: pair(self.ink, other.ink),
+            muted: pair(self.muted, other.muted),
+            accent: pair(self.accent, other.accent),
+            on_accent: pair(self.on_accent, other.on_accent),
+            edge: pair(self.edge, other.edge),
+            cursor: pair(self.cursor, other.cursor),
+            reading: pair(self.reading, other.reading),
+            title: pair(self.title, other.title),
+            title_shadow: pair(self.title_shadow, other.title_shadow),
+            waves: self.waves.blend(other.waves, pair),
+        }
+    }
+    /// A step on the way from this theme to another one.
+    pub fn mix(self, other: Self, t: f32) -> Self {
+        self.blend(other, |a, b| a.mix(b, t))
+    }
+    /// The same theme in another color. See [`Color::dyed`].
+    pub fn dyed(self, dye: Option<Color>) -> Self {
+        if dye.is_none() { self } else { self.blend(self, |own, _| own.dyed(dye)) }
+    }
     /// The same theme with another color for its keys and chosen rows. It gets lighter or darker
     /// until it stands out from the panels.
     pub fn colored(self, color: Color) -> Self {
@@ -127,6 +224,7 @@ pub fn theme(name: ThemeName) -> Theme {
             accent: hex(0x006c62),
             on_accent: hex(0xffffff),
             edge: hex(0x8bc5bf),
+            cursor: hex(0x00c6da),
             reading: hex(0x0a2228),
             title: hex(0x102437),
             title_shadow: Color([0.063, 0.141, 0.255, 0.14]),
@@ -149,6 +247,7 @@ pub fn theme(name: ThemeName) -> Theme {
             accent: hex(0x62f6dc),
             on_accent: hex(0x000000),
             edge: hex(0x39878a),
+            cursor: hex(0x00c6da),
             reading: hex(0xffffff),
             title: hex(0xf2fbff),
             title_shadow: Color([0.0, 0.0, 0.0, 0.73]),
@@ -171,6 +270,7 @@ pub fn theme(name: ThemeName) -> Theme {
             accent: hex(0xa9e6de),
             on_accent: hex(0x000000),
             edge: hex(0x63807f),
+            cursor: hex(0x00c6da),
             reading: hex(0xffffff),
             title: hex(0xf2fbff),
             title_shadow: Color([0.0, 0.0, 0.0, 0.73]),
@@ -239,6 +339,29 @@ mod tests {
             assert!(t.accent.contrast(t.panel) >= 3.0, "{name:?} focus");
         }
         assert!(NIGHT_MUTED.contrast(Color::BLACK) >= 4.5);
+    }
+
+    #[test]
+    fn another_color_is_as_light_as_the_one_before() {
+        for name in ThemeName::ALL {
+            let own = theme(name);
+            for (color, rgb) in FOLDERS {
+                let dyed = own.dyed(Some(Color::hex(rgb)));
+                for (before, after) in [
+                    (own.panel, dyed.panel),
+                    (own.ink, dyed.ink),
+                    (own.muted, dyed.muted),
+                    (own.accent, dyed.accent),
+                    (own.waves.sky, dyed.waves.sky),
+                    (own.waves.base, dyed.waves.base),
+                ] {
+                    assert!(before.contrast(after) < 1.02, "{name:?} {color}");
+                }
+            }
+            // Mint is what it is already, or close to it.
+            let mint = own.dyed(Some(Color::hex(0x12bda3))).accent.0;
+            assert!(mint.iter().zip(own.accent.0).all(|(a, b)| (a - b).abs() < 0.12));
+        }
     }
 
     #[test]

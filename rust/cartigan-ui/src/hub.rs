@@ -472,7 +472,7 @@ pub(crate) fn draw(
                 let side = 50.0 * c;
                 let disc = Rect::new(rect.center().0 - side / 2.0, rect.y + 5.0 * c, side, side);
                 if desk.spot == *spot {
-                    p.stroke(disc.inset(-4.6 * c), side / 2.0 + 4.6 * c, 3.0 * c, CURSOR);
+                    p.stroke(disc.inset(-4.6 * c), side / 2.0 + 4.6 * c, 3.0 * c, t.cursor);
                 }
                 bubble(p, c, disc, (Color::hex(room.color()), room.icon(), 27.0), push);
                 if room == Dock::Notices {
@@ -498,9 +498,6 @@ pub(crate) fn draw(
         }
     }
 }
-
-/// The color of the frame around whatever the buttons are on.
-pub(crate) const CURSOR: Color = Color::hex(0x00c6da);
 
 impl App {
     /// The round buttons at the bottom, as the player wants them.

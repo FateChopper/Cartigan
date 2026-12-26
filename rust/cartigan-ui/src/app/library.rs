@@ -131,11 +131,24 @@ impl App {
         let held = self.tray_choice().map(|game| game.id.clone());
         let first = self.games.is_empty();
         let current = self.game().map(|game| game.id.clone());
-        games.sort_by_cached_key(|game| {
-            (titles::key(&self.name_for(game)), game.system.clone(), game.id.clone())
+        // The keys are most of the work, so each is made once.
+        let mut lined: Vec<_> = games
+            .into_iter()
+            .map(|game| {
+                let name = self.name_for(&game);
+                (titles::key(&name), name, game)
+            })
+            .collect();
+        lined.sort_by(|(a, _, one), (b, _, other)| {
+            (a, &one.system, &one.id).cmp(&(b, &other.system, &other.id))
         });
-        self.names = games.iter().map(|game| self.name_for(game)).collect();
-        self.keys = self.names.iter().map(|name| titles::key(name)).collect();
+        let mut games = Vec::with_capacity(lined.len());
+        (self.names, self.keys) = (Vec::new(), Vec::new());
+        for (key, name, game) in lined {
+            self.keys.push(key);
+            self.names.push(name);
+            games.push(game);
+        }
         self.learn_words();
         self.games = games;
         self.library = LibraryState::Ready;

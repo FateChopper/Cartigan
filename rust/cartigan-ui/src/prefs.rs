@@ -288,6 +288,11 @@ pub struct Prefs {
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
+    /// The theme from the evening to the morning, if another one.
+    #[serde(deserialize_with = "lenient")]
+    pub nightfall: Option<ThemeName>,
+    /// A color of [`crate::theme::FOLDERS`] for the whole theme, counted from 1, or 0 for mint.
+    pub hue: usize,
     #[serde(deserialize_with = "lenient")]
     pub wallpaper: Wallpaper,
     #[serde(deserialize_with = "lenient")]
@@ -366,6 +371,9 @@ pub struct Prefs {
     /// The look from before the last file with one.
     #[serde(deserialize_with = "lenient")]
     pub style_before: Option<Box<Style>>,
+    /// Looks that the player keeps, by their place on the page.
+    #[serde(deserialize_with = "lenient")]
+    pub looks: Vec<Option<Style>>,
     /// Folder color by folder.
     pub folder_colors: BTreeMap<String, usize>,
     /// Folder color by folder, as RGB. It goes before the one above.
@@ -478,6 +486,8 @@ impl Default for Prefs {
         Self {
             wear: true,
             theme: ThemeName::default(),
+            nightfall: None,
+            hue: 0,
             wallpaper: Wallpaper::default(),
             look_version: LOOK,
             waves: true,
@@ -516,6 +526,7 @@ impl Default for Prefs {
             folder_order: Vec::new(),
             papers: [None, None],
             style_before: None,
+            looks: Vec::new(),
             folder_colors: BTreeMap::new(),
             folder_tints: BTreeMap::new(),
             folder_names: BTreeMap::new(),
@@ -590,10 +601,14 @@ impl Prefs {
         prefs.grid = prefs.grid.min(SIZES);
         prefs.folder_rows = prefs.folder_rows.min(SIZES);
         prefs.accent = prefs.accent.min(FOLDERS.len());
+        prefs.hue = prefs.hue.min(FOLDERS.len());
+        prefs.nightfall.take_if(|night| *night == ThemeName::Light);
+        prefs.looks.truncate(crate::looks::KEPT);
         prefs.bubbles = sane_bubbles(std::mem::take(&mut prefs.bubbles));
         prefs.recent.truncate(30);
+        let kept = prefs.looks.iter_mut().flatten().flat_map(|style| &mut style.papers);
         let before = prefs.style_before.iter_mut().flat_map(|style| &mut style.papers);
-        for paper in prefs.papers.iter_mut().chain(before) {
+        for paper in prefs.papers.iter_mut().chain(before).chain(kept) {
             paper.take_if(|file| !is_paper(file));
         }
         prefs.tones = prefs.tones.map(Tone::sane);
@@ -613,10 +628,11 @@ impl Prefs {
         Some(prefs)
     }
 
-    /// The wallpapers of this look and of the one before it.
+    /// The wallpapers of this look, of the one before it and of those that the player keeps.
     pub fn wallpaper_files(&self) -> impl Iterator<Item = &String> {
         let before = self.style_before.iter().flat_map(|style| &style.papers);
-        self.papers.iter().chain(before).flatten()
+        let kept = self.looks.iter().flatten().flat_map(|style| &style.papers);
+        self.papers.iter().chain(before).chain(kept).flatten()
     }
 
     pub fn to_json(&self) -> String {

@@ -11,7 +11,6 @@ use crate::app::{App, Button, Naming, Panel, Tab, View};
 use crate::art;
 use crate::audio::Sound;
 use crate::geometry::Rect;
-use crate::hub::CURSOR;
 use crate::layout::{self, Action, DONE, ERASE};
 use crate::paint::{Align, Painter};
 use crate::skin_data as data;
@@ -562,7 +561,7 @@ fn cap(
             (color.mix(Color::WHITE, 0.74), color.mix(Color::WHITE, 0.46), 0.42)
         }
         Some((color, false)) => (plain_top.mix(color, 0.26), plain_low.mix(color, 0.42), 0.3),
-        None => (plain_top.mix(CURSOR, 0.3 * push), plain_low.mix(CURSOR, 0.45 * push), 0.0),
+        None => (plain_top.mix(t.cursor, 0.3 * push), plain_low.mix(t.cursor, 0.45 * push), 0.0),
     };
     let shadow = match color {
         Some((color, true)) => color.alpha(0.42),
@@ -678,7 +677,7 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
     if let Some(frame) = &app.typing.frame {
         let [x, y, w, h] = frame.each_ref().map(|tween| tween.at(now));
         let round = if app.key.0 == GUESSES && !finds { h / 2.0 + 3.6 * u } else { 16.6 * u };
-        p.stroke(Rect::new(x, y, w, h).inset(-3.6 * u), round, 3.2 * u, CURSOR);
+        p.stroke(Rect::new(x, y, w, h).inset(-3.6 * u), round, 3.2 * u, t.cursor);
     }
     // The letter rises above the key, where no thumb is in the way.
     for (rect, seen, label) in above {

@@ -26,24 +26,25 @@ use crate::avatar::Stance;
 use crate::ayn::Strip;
 use crate::cabinet::Cabinet;
 use crate::companion::Companion;
+use crate::dress::Dress;
 use crate::entry::Entry;
 use crate::finds::{Finds, Scraper};
 use crate::geometry::Rect;
 use crate::kinds::Kind;
 use crate::layout::Action;
+use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
-use crate::paper::{Papers, over_picture};
+use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Way};
 use crate::power::Power;
 use crate::prefs::{Prefs, Session};
 use crate::rooms::{Draft, Music, Spot};
-use crate::scene::Wallpaper;
 use crate::spin::Spin;
 use crate::stage::Piece;
 use crate::steam::Steam;
 use crate::text::Fonts;
-use crate::theme::{Color, FOLDERS, Theme, theme};
+use crate::theme::{Color, FOLDERS};
 use crate::tones::Tones;
 use crate::tray::Tray;
 use crate::trophies::{Account, Secret, Trophies};
@@ -56,6 +57,7 @@ pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
 pub use rows::MAX_ROM_FOLDERS;
+pub(crate) use rows::{THEMES, theme_label};
 pub use types::*;
 
 /// One of the discs in a case.
@@ -175,6 +177,8 @@ pub struct App {
     /// Where the pictures are, as an address that ends in a slash.
     pub art_root: String,
     pub(crate) papers: Papers,
+    pub(crate) dress: Dress,
+    pub(crate) looks: Looks,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
@@ -392,6 +396,8 @@ impl App {
             finds: Finds::new(),
             art_root: String::new(),
             papers: Papers::default(),
+            dress: Dress::default(),
+            looks: Looks::default(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),
@@ -502,17 +508,6 @@ impl App {
             active_until: [0.0; 2],
             revision: 0,
         }
-    }
-
-    pub fn theme(&self) -> Theme {
-        let mut theme = theme(self.prefs.theme);
-        if let Some((_, color)) = self.prefs.accent.checked_sub(1).and_then(|at| FOLDERS.get(at)) {
-            theme = theme.colored(Color::hex(*color));
-        }
-        if self.prefs.wallpaper == Wallpaper::Picture {
-            theme.muted = over_picture(&theme);
-        }
-        theme
     }
 
     pub fn view(&self) -> View {

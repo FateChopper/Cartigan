@@ -499,7 +499,7 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..11 {
+    for _ in 0..13 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -4594,7 +4594,7 @@ fn a_tap_counts_while_a_card_slides_in() {
     app.tick(now + 0.02);
     let card = app.halves(now + 0.12).expect("halves")[1];
     // The row with the theme.
-    let spot = (card.x + 0.3 * card.w, card.y + 0.53 * card.h);
+    let spot = (card.x + 0.3 * card.w, card.y + 0.66 * card.h);
     app.touch_alone(Touch::Down, spot.0, spot.1, now + 0.12);
     app.touch_alone(Touch::Move, spot.0, spot.1, now + 0.2);
     let later = app.halves(now + 0.2).expect("halves")[1];
@@ -5280,7 +5280,7 @@ fn the_charger_shows_once_when_it_goes_in() {
 fn the_round_buttons_are_five_different_ones_of_your_choice() {
     let mut app = home(Prefs::default(), 20);
     press(&mut app, Button::Start, 1.0);
-    (0..14).for_each(|_| press(&mut app, Button::Down, 1.1));
+    (0..16).for_each(|_| press(&mut app, Button::Down, 1.1));
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
@@ -5315,7 +5315,7 @@ fn another_size_in_the_settings_keeps_what_is_chosen_in_sight() {
     let mut app = home(Prefs { folder_rows: 1, ..Prefs::default() }, 20);
     (0..9).for_each(|_| press(&mut app, Button::Down, 1.0));
     press(&mut app, Button::Start, 2.0);
-    (0..13).for_each(|_| press(&mut app, Button::Down, 2.1));
+    (0..15).for_each(|_| press(&mut app, Button::Down, 2.1));
     (0..2).for_each(|_| press(&mut app, Button::Left, 2.2));
     assert_eq!(app.prefs.folder_rows, 5);
     press(&mut app, Button::B, 3.0);
@@ -5574,4 +5574,68 @@ fn a_newer_build_comes_only_when_the_player_asks() {
     app.update_found("", 0, 3.2);
     press(&mut app, Button::A, 3.3);
     assert_eq!(updates(&mut app), [false, false]);
+}
+
+#[test]
+fn looks_go_on_and_off_and_the_player_keeps_four() {
+    let mut app = home(Prefs { guided: true, columns: 5, ..Prefs::default() }, 20);
+    let first = app.prefs.clone();
+    press(&mut app, Button::X, 1.0);
+    for button in [Button::Down, Button::Down, Button::Right, Button::Right, Button::Right] {
+        press(&mut app, button, 1.1);
+    }
+    press(&mut app, Button::A, 2.0);
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+    press(&mut app, Button::Down, 2.1);
+    press(&mut app, Button::A, 2.2);
+    // Two after each other, and still one press back to the start.
+    for (time, theme) in [(3.0, ThemeName::Light), (4.0, ThemeName::Light)] {
+        press(&mut app, Button::Right, time);
+        press(&mut app, Button::A, time + 0.1);
+        assert_eq!((app.prefs.theme, app.prefs.columns), (theme, 5));
+    }
+    let meadow = (app.prefs.hue, app.prefs.wallpaper);
+    assert_eq!(meadow.1, Wallpaper::Hills);
+    // Kept, taken away and brought back.
+    press(&mut app, Button::Down, 5.0);
+    press(&mut app, Button::Down, 5.1);
+    press(&mut app, Button::A, 5.2);
+    let kept = app.prefs.looks.clone();
+    assert_eq!(kept.iter().flatten().count(), 1);
+    press(&mut app, Button::X, 5.3);
+    assert_eq!(app.prefs.looks.iter().flatten().count(), 0);
+    press(&mut app, Button::X, 5.4);
+    assert_eq!(app.prefs.looks, kept);
+    press(&mut app, Button::Y, 6.0);
+    assert_eq!((app.prefs.hue, app.prefs.wallpaper), (first.hue, first.wallpaper));
+    press(&mut app, Button::A, 6.1);
+    assert_eq!((app.prefs.hue, app.prefs.wallpaper), meadow);
+    let again = Prefs::parse(&app.prefs.to_json()).unwrap();
+    assert_eq!(again, app.prefs);
+}
+
+#[test]
+fn the_theme_follows_the_hour_and_fades() {
+    let prefs = Prefs { nightfall: Some(ThemeName::Dark), ..Prefs::default() };
+    let mut app = home(prefs, 3);
+    let at = |app: &mut App, minute: u32, now: f64| {
+        let status = Status { day: 20_000, minute, ..Status::default() };
+        app.set_status(status, Port::default(), now);
+        let mut painter = Painter::new(Fonts::new(None));
+        app.draw(Screen::Upper, &mut painter, now);
+        app.theme()
+    };
+    let day = at(&mut app, 18 * 60 + 59, 1.0);
+    assert_eq!(day.name, ThemeName::Light);
+    // Right after the change it looks as before, and then every step is a little darker.
+    let mut last = day.panel.luminance();
+    for step in 0..=10 {
+        let now = at(&mut app, 19 * 60, 2.0 + 0.06 * f64::from(step)).panel.luminance();
+        assert!(now <= last + 0.001 && (step > 0 || now > last - 0.02), "{step}: {last} {now}");
+        last = now;
+    }
+    assert_eq!(at(&mut app, 19 * 60, 3.0).name, ThemeName::Dark);
+    assert_eq!(at(&mut app, 6 * 60 + 59, 4.0).name, ThemeName::Dark);
+    at(&mut app, 7 * 60, 5.0);
+    assert_eq!(at(&mut app, 7 * 60, 6.0).panel, day.panel);
 }

@@ -2,7 +2,9 @@
 
 use cartigan_core::systems;
 
-use crate::app::{Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, Tab, View};
+use crate::app::{
+    Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, THEMES, Tab, View, theme_label,
+};
 use crate::audio::Sound;
 use crate::cabinet;
 use crate::draw::{self, side_room};
@@ -17,7 +19,7 @@ use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
-use crate::theme::{self, Color, Theme, ThemeName};
+use crate::theme::{self, Color, Theme};
 use crate::thor::Knob;
 use crate::tween::ease_out;
 use crate::typing::Letters;
@@ -195,7 +197,10 @@ impl App {
     /// What there is to choose from in a row.
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
-            Row::Theme => ThemeName::ALL.iter().map(|theme| theme.label().into()).collect(),
+            Row::Theme => THEMES.iter().map(|theme| theme_label(*theme).into()).collect(),
+            Row::Hue => std::iter::once("Original".to_owned())
+                .chain(theme::FOLDERS.iter().map(|(name, _)| (*name).to_owned()))
+                .collect(),
             Row::Accent => std::iter::once("As the theme".to_owned())
                 .chain(theme::FOLDERS.iter().map(|(name, _)| (*name).to_owned()))
                 .collect(),
@@ -242,7 +247,23 @@ impl App {
                 "Games you never opened are still wrapped, and the ones you play a lot get worn \
                  edges.",
             ),
-            Row::Theme => (&data::LINE_PALETTE, PURPLE, "The colors of both screens."),
+            Row::Theme => (
+                &data::LINE_PALETTE,
+                PURPLE,
+                "The colors of both screens. It can also be light by day and dark from 7 in the \
+                 evening to 7 in the morning.",
+            ),
+            Row::Hue => (
+                &data::LINE_PALETTE,
+                self.prefs.hue.checked_sub(1).map_or(GREEN, |at| theme::FOLDERS[at].1),
+                "Turns the pages and the wallpaper into another color. Everything stays as easy to \
+                 read.",
+            ),
+            Row::Looks => (
+                &data::LINE_PALETTE,
+                PINK,
+                "Colors and wallpapers that go together, and room to keep four of your own.",
+            ),
             Row::Wallpaper => (
                 &data::LINE_IMAGE,
                 BLUE,

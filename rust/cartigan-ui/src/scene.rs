@@ -68,6 +68,8 @@ pub const LOOP: f64 = 3000.0;
 pub struct Scene {
     pub wallpaper: Wallpaper,
     pub lower: bool,
+    /// How visible it is, from 0 to 1.
+    pub shown: f32,
     /// Part of [`LOOP`], from 0 to 1.
     pub phase: f32,
     /// Top, bottom, first and second shape, light and the color of the chosen folder.
@@ -75,24 +77,25 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn at(
-        wallpaper: Wallpaper,
-        theme: ThemeName,
-        shade: Color,
-        lower: bool,
-        time: f64,
-    ) -> Self {
-        let all = colors(wallpaper, theme, shade);
+    pub fn at(wallpaper: Wallpaper, colors: [Color; 6], lower: bool, time: f64) -> Self {
         Self {
             wallpaper,
             lower,
+            shown: 1.0,
             phase: (time / LOOP).rem_euclid(1.0) as f32,
-            colors: std::array::from_fn(|i| all[i / 3].0[i % 3]),
+            colors: crate::wave::flat(colors),
         }
     }
 }
 
-fn colors(wallpaper: Wallpaper, theme: ThemeName, shade: Color) -> [Color; 6] {
+/// Top, bottom, first and second shape, light and the color of the chosen folder. `dye` is the
+/// color of the theme if it isn't mint.
+pub(crate) fn colors(
+    wallpaper: Wallpaper,
+    theme: ThemeName,
+    dye: Option<Color>,
+    shade: Color,
+) -> [Color; 6] {
     use Wallpaper::{Bubbles, Candy, Dots, Hills, Picture, Ribbons, Stars, Symbols, Tiles, Waves};
     let [top, low, first, second, light] = match (theme, wallpaper) {
         (ThemeName::Light, Bubbles | Picture | Waves) => {
@@ -123,7 +126,13 @@ fn colors(wallpaper: Wallpaper, theme: ThemeName, shade: Color) -> [Color; 6] {
         (ThemeName::Amoled, Candy) => [0x000000, 0x000000, 0x08161c, 0x0a3a44, 0x69ffdf],
         (ThemeName::Amoled, Dots | Symbols) => [0x000000, 0x000000, 0x1b6d78, 0x123840, 0x69ffdf],
     }
-    .map(Color::hex);
+    .map(|rgb| Color::hex(rgb).dyed(dye));
+    // Some stars stay golden.
+    let second = match (wallpaper, theme) {
+        (Stars, ThemeName::Light) => Color::hex(0xffe9a8),
+        (Stars, _) => Color::hex(0xffdf94),
+        _ => second,
+    };
     let shade = match theme {
         ThemeName::Light => shade.mix(Color::WHITE, 0.3),
         ThemeName::Dark => shade.mix(Color::hex(0x0b1838), 0.25),
@@ -141,7 +150,7 @@ mod tests {
     fn text_is_readable_on_every_wallpaper() {
         for name in ThemeName::ALL {
             for wallpaper in Wallpaper::ALL {
-                let [top, low, ..] = colors(wallpaper, name, Color::hex(0x2998f6));
+                let [top, low, ..] = colors(wallpaper, name, None, Color::hex(0x2998f6));
                 for back in [top, low] {
                     let contrast = theme(name).title.contrast(back);
                     assert!(contrast >= 7.0, "{name:?} {wallpaper:?}: {contrast:.1}");
@@ -152,7 +161,7 @@ mod tests {
 
     #[test]
     fn a_wallpaper_starts_over_without_a_jump() {
-        let at = |time| Scene::at(Wallpaper::Tiles, ThemeName::Dark, Color::WHITE, true, time);
+        let at = |time| Scene::at(Wallpaper::Tiles, [Color::WHITE; 6], true, time);
         assert_eq!(at(3.0), at(3.0 + LOOP * 4.0));
     }
 }

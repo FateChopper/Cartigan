@@ -413,6 +413,8 @@ pub enum Panel {
     Activity,
     /// Everything else, behind Menu.
     Hub,
+    /// Themes, colors and wallpapers that go together, and the player's own.
+    Looks,
     /// Recent cartridges, and a few that wait for the player.
     Tray,
     /// Widgets of other apps.
@@ -500,6 +502,10 @@ pub(crate) struct Folder {
 pub enum Row {
     Wear,
     Theme,
+    /// The color of the whole theme.
+    Hue,
+    /// To the page with looks.
+    Looks,
     Wallpaper,
     Waves,
     Prints,

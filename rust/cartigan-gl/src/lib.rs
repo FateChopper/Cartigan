@@ -1018,7 +1018,7 @@ impl Renderer {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.use_program(Some(self.wave_program));
             gl.uniform_3_f32_slice(self.wave_groups.as_ref(), waves.groups.as_flattened());
-            gl.uniform_3_f32_slice(self.wave_colors.as_ref(), &wave::colors(waves.theme));
+            gl.uniform_3_f32_slice(self.wave_colors.as_ref(), &waves.colors);
             gl.uniform_2_f32(self.wave_size.as_ref(), wave::WIDTH, wave::height(waves.lower));
             gl.bind_vertex_array(Some(wallpaper.vao));
             gl.draw_arrays(glow::TRIANGLES, 0, wallpaper.count);
@@ -1235,7 +1235,14 @@ impl Renderer {
             let Some(shader) = shader else { return Ok(()) };
             gl.disable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
-            gl.disable(glow::BLEND);
+            if scene.shown < 1.0 {
+                // On its way in or out, over the wallpaper before or after it.
+                gl.enable(glow::BLEND);
+                gl.blend_color(0.0, 0.0, 0.0, scene.shown);
+                gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
+            } else {
+                gl.disable(glow::BLEND);
+            }
             gl.use_program(Some(shader.program));
             let lower = f32::from(u8::from(scene.lower));
             gl.uniform_4_f32(shader.view.as_ref(), w / h, lower, scene.phase, 1.0 / h);
@@ -1508,7 +1515,7 @@ impl Renderer {
                 self.problem = Some(problem);
             }
         }
-        if let Some(scene) = &painter.scene {
+        for scene in painter.scene.iter().chain(&painter.leaving) {
             if let Err(problem) = self.scene(scene, painter.size) {
                 self.problem = Some(problem);
             }

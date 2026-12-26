@@ -17,6 +17,9 @@ pub struct Style {
     #[serde(deserialize_with = "lenient")]
     theme: ThemeName,
     #[serde(deserialize_with = "lenient")]
+    nightfall: Option<ThemeName>,
+    hue: usize,
+    #[serde(deserialize_with = "lenient")]
     wallpaper: Wallpaper,
     waves: bool,
     #[serde(deserialize_with = "lenient")]
@@ -47,11 +50,24 @@ fn is_own(key: &str) -> bool {
     key.starts_with("shelf:")
 }
 
+impl Style {
+    /// Theme, color and wallpaper, for a small picture of it.
+    pub(crate) fn colors(&self) -> (ThemeName, usize, usize, Wallpaper) {
+        (self.theme, self.hue, self.accent.unwrap_or(0), self.wallpaper)
+    }
+    /// The same layout and folders in other colors.
+    pub(crate) fn in_colors(self, theme: ThemeName, hue: usize, wallpaper: Wallpaper) -> Self {
+        Self { theme, nightfall: None, hue, accent: Some(0), wallpaper, waves: true, ..self }
+    }
+}
+
 impl App {
-    fn style(&self) -> Style {
+    pub(crate) fn style(&self) -> Style {
         let prefs = &self.prefs;
         Style {
             theme: prefs.theme,
+            nightfall: prefs.nightfall,
+            hue: prefs.hue,
             wallpaper: prefs.wallpaper,
             waves: prefs.waves,
             face: prefs.face,
@@ -67,10 +83,12 @@ impl App {
         }
     }
 
-    fn wear_style(&mut self, style: Style, now: f64) {
+    pub(crate) fn wear_style(&mut self, style: Style, now: f64) {
         let row = self.rows().get(self.row_selected).cloned();
         let prefs = &mut self.prefs;
         prefs.theme = style.theme;
+        prefs.nightfall = style.nightfall.filter(|night| *night != ThemeName::Light);
+        prefs.hue = style.hue.min(FOLDERS.len());
         prefs.wallpaper = style.wallpaper;
         prefs.waves = style.waves;
         prefs.face = style.face;
