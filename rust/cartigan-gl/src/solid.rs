@@ -37,7 +37,7 @@ fn bend(t: f32) -> ([f32; 2], [f32; 2]) {
 pub fn mesh() -> Mesh {
     const TURNS: usize = 20;
     const ROLLS: usize = 10;
-    const AROUND: usize = 180;
+    const AROUND: usize = 256;
     let mut slab = Vec::new();
     for corner in 0..4 {
         let (sx, sy) = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)][corner];
@@ -123,6 +123,52 @@ pub fn mesh() -> Mesh {
     mesh
 }
 
+/// How wide the texture of the grain is, in pixels.
+pub const GRAIN: usize = 512;
+
+/// Noise from 0 to 1 that repeats after `many` cells.
+fn noise(x: f32, y: f32, many: u32, seed: u32) -> f32 {
+    let dice = |x: u32, y: u32| {
+        let mut h = (x % many)
+            .wrapping_mul(0x9e37_79b1)
+            .wrapping_add((y % many).wrapping_mul(0x85eb_ca77))
+            .wrapping_add(seed.wrapping_mul(0xc2b2_ae3d));
+        h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+        h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+        ((h ^ (h >> 15)) & 0xffff) as f32 / 65535.0
+    };
+    let (cx, cy) = (x as u32, y as u32);
+    let [tx, ty] = [x.fract(), y.fract()].map(|t| t * t * (3.0 - 2.0 * t));
+    let row = |cy: u32| dice(cx, cy) * (1.0 - tx) + dice(cx + 1, cy) * tx;
+    row(cy) * (1.0 - ty) + row(cy + 1) * ty
+}
+
+/// The fine relief that a mold leaves in plastic. It repeats without an edge. Red and green are how
+/// much the surface leans to the side and down, and blue is how high it is.
+pub fn grain() -> Vec<u8> {
+    let side = GRAIN as f32;
+    let mut high = Vec::with_capacity(GRAIN * GRAIN);
+    for y in 0..GRAIN {
+        for x in 0..GRAIN {
+            let octave = |many: u32, seed| {
+                let step = many as f32 / side;
+                noise(x as f32 * step, y as f32 * step, many, seed)
+            };
+            high.push(0.62 * octave(220, 1) + 0.32 * octave(110, 2) + 0.06 * octave(24, 3));
+        }
+    }
+    let mut pixels = Vec::with_capacity(4 * GRAIN * GRAIN);
+    for y in 0..GRAIN {
+        for x in 0..GRAIN {
+            let at = |x: usize, y: usize| high[y % GRAIN * GRAIN + x % GRAIN];
+            let lean = [at(x + GRAIN - 1, y) - at(x + 1, y), at(x, y + GRAIN - 1) - at(x, y + 1)];
+            let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            pixels.extend([to(0.5 + 2.2 * lean[0]), to(0.5 + 2.2 * lean[1]), to(at(x, y)), 255]);
+        }
+    }
+    pixels
+}
+
 pub const VERTEX: &str = r"#version 300 es
 precision highp float;
 layout(location=0) in vec4 a_ring;
@@ -161,6 +207,10 @@ void main() {
                                    : (a_ring.x > 0.0 ? a_corners.z : a_corners.w);
     float radius = abs(corner_);
     vec2 ring = a_ring.zw, side = a_turn.xy;
+    if (radius >= min(half_.x, half_.y) - 0.01) {
+        // As round as it gets is a circle.
+        ring = side = normalize(ring);
+    }
     if (corner_ < 0.0) {
         // Cut off straight.
         ring /= abs(ring.x) + abs(ring.y);
@@ -182,6 +232,15 @@ void main() {
         // Not quite flat, so that reflections have a shape.
         if (a_form.z == SLAB) normal.xy += 0.1 * a_roll.y * a_roll.y * place / half_;
         v_own = vec4(place, a_roll.y, -at.z);
+        if (a_form.z == SLAB && (a_size.w != 0.0 || a_form.w > 0.0)) {
+            // The front is smaller than the back, and leans.
+            float front = 1.0 + at.z / a_size.z;
+            at.xy -= place / half_ * a_form.w * front;
+            float down = at.y / a_size.y;
+            at.z -= front * (a_size.w > 0.0 ? a_size.w * (1.0 - down) : -a_size.w * down);
+            normal.z += a_roll.x * a_form.w / a_size.z;
+            normal.y -= max(a_roll.y, 0.0) * a_size.w / a_size.y;
+        }
     }
     vec3 p = vec3(dot(a_row0, vec4(at, 1.0)), dot(a_row1, vec4(at, 1.0)), dot(a_row2, vec4(at, 1.0)));
     v_x = normalize(vec3(a_row0.x, a_row1.x, a_row2.x));
@@ -288,6 +347,7 @@ flat in vec4 v_well;
 flat in vec4 v_ribs;
 flat in vec4 v_rear;
 out vec4 color;
+uniform highp sampler2D u_grain;
 LIGHT
 const highp float TAU = 6.2831853;
 vec3 dice(vec2 cell) {
@@ -309,7 +369,7 @@ vec2 way(vec2 p, vec2 half_, float round_) {
 }
 // A recess with upright walls. The eye sees its ground shifted, and its walls beside that. `n` is
 // the surface around it.
-void sink(vec4 hole, vec3 v, inout vec3 n, inout float sun, inout float air) {
+void sink(vec4 hole, float deep, vec3 v, inout vec3 n, inout float sun, inout float air) {
     float round_ = min(v_look.z, min(hole.z, hole.w));
     vec2 p = v_own.xy - hole.xy;
     float d = box(p, hole.zw, round_);
@@ -321,7 +381,7 @@ void sink(vec4 hole, vec3 v, inout vec3 n, inout float sun, inout float air) {
         return;
     }
     vec2 slant = vec2(dot(v, v_x), dot(v, v_y)) / max(dot(v, n), 0.04);
-    vec2 q = p - slant * WELL;
+    vec2 q = p - slant * deep;
     float e = box(q, hole.zw, round_);
     if (e > 0.0) {
         float t = clamp(-d / max(e - d, 0.001), 0.0, 1.0);
@@ -331,7 +391,7 @@ void sink(vec4 hole, vec3 v, inout vec3 n, inout float sun, inout float air) {
         return;
     }
     slant = vec2(dot(LAMP, v_x), dot(LAMP, v_y)) / max(dot(LAMP, n), 0.2);
-    sun = smoothstep(1.0, -1.0, box(q + slant * WELL, hole.zw, round_));
+    sun = smoothstep(1.0, -1.0, box(q + slant * deep, hole.zw, round_));
     air = mix(0.45, 1.0, smoothstep(0.0, 5.0, -e));
 }
 // The colors of light that the tracks of a disc throw back, for a difference in path.
@@ -396,7 +456,7 @@ void main() {
         float r = length(v_own.xy) / v_size.w;
         if (v_form.z == COAT) {
             if (!front) discard;
-            bool print = r > 0.335 && r < 0.965;
+            bool print = r > 0.385 && r < 0.983;
             vec3 c = tracks(n, v, 0.13, print ? 0.25 : 0.9) * (print ? 0.2 : 0.75);
             c += fresnel(facing) * around(d, 0.06) * 0.8;
             c *= smoothstep(0.125, 0.14, r);
@@ -409,16 +469,31 @@ void main() {
         vec3 silver = 0.5 * light + 0.45 * seen;
         float solid_ = 1.0;
         vec3 c = silver;
+        float px = max(fwidth(r), 0.0005);
         if (!front) {
-            if (v_own.z < -0.5) c = 0.7 * silver + 1.4 * tracks(n, v, 0.34, 0.95);
+            // The side that is read, with the track that is written from the middle.
+            if (v_own.z < -0.5) {
+                float read = smoothstep(0.385, 0.385 + px, r);
+                c = v_color.rgb * v_color.rgb
+                  * (0.7 * silver + 1.4 * read * tracks(n, v, 0.34, 0.95));
+                c += (0.04 + fresnel(facing)) * seen;
+            }
+        } else if (r > 0.36 && r < 0.385) {
+            // The bare metal around the hub, where the number of the pressing stands.
+            float turn = atan(v_own.y, v_own.x) / TAU;
+            float code = step(0.45, dice(vec2(floor(turn * 260.0), 3.0)).x)
+                       * step(abs(turn - 0.2), 0.11)
+                       * smoothstep(0.367, 0.367 + px, r) * smoothstep(0.379, 0.379 - px, r);
+            c *= 1.0 - 0.45 * code;
+            c += 0.25 * around(d, 0.05);
         }
-        float hub = smoothstep(0.30, 0.292, r);
+        float hub = smoothstep(0.36 + px, 0.36 - px, r);
         // Clear plastic around the hole and at the rim.
-        float rim = smoothstep(0.972, 0.98, r);
+        float rim = smoothstep(0.984, 0.989, r);
         float clear = max(hub, rim * 0.7);
         solid_ = mix(1.0, 0.36 + 0.5 * (1.0 - facing), clear);
         c = mix(c, 0.55 * light + 0.5 * seen, clear);
-        float ring = exp(-pow((r - 0.215) / 0.006, 2.0)) + exp(-pow((r - 0.145) / 0.01, 2.0));
+        float ring = exp(-pow((r - 0.283) / 0.007, 2.0)) + exp(-pow((r - 0.142) / 0.008, 2.0));
         c += 0.35 * ring * light;
         solid_ = min(solid_ + 0.3 * ring * hub, 1.0);
         float a = solid_ * v_color.a;
@@ -440,10 +515,51 @@ void main() {
         float scratch = smoothstep(0.93, 1.0, cloud(vec2(place.x * 2.4 + place.y * 1.9, (place.x - place.y) * 0.03)));
         gloss *= 1.0 - 0.6 * max(rubbed, scratch * wear);
     }
+    // The grain of the mold, or of what else it is made of.
+    vec2 flat_ = abs(v_own.z) > 0.5 ? place : vec2(place.x + place.y, v_own.w);
+    float fine = max(length(fwidth(v_own.xy)), fwidth(v_own.w));
+    float extras = v_look.w;
+    float arrow = floor(extras / 4.0);
+    extras -= 4.0 * arrow;
+    bool foot = extras >= 2.0;
+    bool seam = mod(extras, 2.0) >= 1.0;
+    vec2 long_ = v_size.x >= v_size.y ? flat_ : flat_.yx;
+    if (matter == METAL || matter == WOOD) flat_ = long_ * vec2(0.05, 1.0);
+    vec4 grain = textureLod(u_grain, flat_ / GRAIN, log2(max(fine * 512.0 / GRAIN, 1.0)));
+    vec2 bump = grain.xy * 2.0 - 1.0;
+    float coarse = matter == METAL ? 0.16 : matter == RUBBER ? 0.3 : matter == WOOD ? 0.05
+                 : matter == PLASTIC ? 0.07 : 0.0;
+    if (matter == METAL) bump = v_size.x >= v_size.y ? vec2(0.0, bump.y) : vec2(bump.y, 0.0);
+    n = normalize(n + (v_x * bump.x + v_y * bump.y) * coarse);
+    if (matter == WOOD) {
+        // Rings of a tree cut along its trunk, with fine dark pores.
+        float bend = textureLod(u_grain, long_ * vec2(0.0016, 0.006), 2.0).b;
+        float ring = fract(long_.y * 0.075 + bend * 3.2);
+        float late = smoothstep(0.15, 0.85, ring) * smoothstep(1.0, 0.9, ring);
+        float pore = smoothstep(0.52, 0.72, grain.b);
+        base *= mix(vec3(1.0), vec3(0.42, 0.30, 0.22), 0.75 * late);
+        base *= 1.0 - 0.45 * pore;
+    } else if (matter == PLASTIC) {
+        // Plastic never flows into a mold quite evenly.
+        base *= 0.96 + 0.08 * textureLod(u_grain, place * 0.0021, 3.0).b;
+        gloss *= 0.8 + 0.4 * grain.b;
+    }
     // How much of the window's light and of the light around it gets here.
     float sun = 1.0, air = 1.0, gold = 0.0;
     if (v_own.z > 0.98) {
-        if (v_well.z > 0.0) sink(v_well, v, n, sun, air);
+        if (v_well.z > 0.0) sink(v_well, WELL, v, n, sun, air);
+        if (v_rear.w < 0.0) sink(v_rear * vec4(1.0, 1.0, 1.0, -1.0), 1.1, v, n, sun, air);
+        if (arrow > 0.0) {
+            // A triangle that points down.
+            vec2 p = vec2(abs(place.x), place.y - arrow);
+            float side = dot(p - vec2(0.0, 5.0), vec2(0.8192, 0.5736));
+            float top = -p.y - 5.0;
+            float in_ = max(side, top);
+            vec2 g = side > top ? vec2(0.8192 * sign(place.x), 0.5736) : vec2(0.0, -1.0);
+            float wall = smoothstep(-1.6, -0.8, in_) * smoothstep(0.6, -0.2, in_);
+            n = normalize(n - (v_x * g.x + v_y * g.y) * 0.8 * wall);
+            air *= 1.0 - 0.2 * smoothstep(0.0, -1.5, in_);
+        }
         if (v_ribs.w > 0.0) {
             vec2 p = place - v_ribs.xy;
             if (v_ribs.z < 0.0) p.x = abs(place.x) - v_ribs.x;
@@ -455,7 +571,7 @@ void main() {
             air *= 1.0 - in_ * (0.24 - 0.24 * cos(wave));
         }
     } else if (v_own.z < -0.98) {
-        if (v_rear.z > 0.0) sink(v_rear, v, n, sun, air);
+        if (v_rear.z > 0.0) sink(v_rear, WELL, v, n, sun, air);
         if (v_ribs.w < 0.0) {
             vec2 p = place - v_ribs.xy, q = abs(v_ribs.zw);
             float in_ = smoothstep(px, -px, box(p, q, 2.0));
@@ -466,7 +582,26 @@ void main() {
             base = mix(base, mix(vec3(0.01, 0.035, 0.025), vec3(0.86, 0.55, 0.16), pad), in_);
             gold = in_ * pad;
         }
-    } else if (v_look.w > 0.0) {
+    } else if (foot && place.y > 0.5 * v_size.y - 0.5) {
+        // An opening in the lower end, and in it the edge of a board with its contacts.
+        vec2 p = vec2(place.x, v_own.w - 0.52 * v_size.z);
+        vec2 half_ = vec2(0.41 * v_size.x, 0.26 * v_size.z);
+        float mouth = box(p, half_, 2.0);
+        if (mouth < 0.0) {
+            vec3 deep = normalize(cross(v_x, v_y));
+            vec2 q = p - vec2(dot(v, v_x), -dot(v, deep)) / max(dot(v, v_y), 0.1) * 5.0;
+            float board = smoothstep(0.7, -0.7, abs(q.y) - 0.07 * v_size.z);
+            board *= step(abs(q.x), half_.x - 5.0);
+            float next = abs(fract(q.x / 6.4) - 0.5);
+            float pad = smoothstep(0.36, 0.30, next);
+            base = mix(base * 0.05, mix(vec3(0.01, 0.05, 0.03), vec3(0.86, 0.55, 0.16), pad), board);
+            gold = board * pad;
+            sun = 0.5 * board;
+            air = mix(0.25, 0.8, board);
+        } else {
+            air *= mix(0.7, 1.0, smoothstep(0.0, 2.0, mouth));
+        }
+    } else if (seam) {
         // Two halves meet around its side.
         float to = abs(v_own.w - 0.52 * v_size.z) * smoothstep(1.0, 0.0, abs(v_own.z));
         float line = abs(v_own.z) < 0.02 ? smoothstep(1.0, 0.4, to) : 0.0;
@@ -480,7 +615,7 @@ void main() {
     // Light enters soft plastic and leaves it a little further on, in a richer color.
     float turn = smoothstep(0.55, 0.0, dot(n, LAMP)) * smoothstep(-0.9, -0.1, dot(n, LAMP));
     c += base * base * 0.16 * turn;
-    if (matter == 2.0) {
+    if (matter == GLITTER) {
         // Flakes at three depths, each lying a little differently.
         for (int i = 0; i < 3; i++) {
             float many = 0.55 + 0.3 * float(i);
@@ -497,11 +632,26 @@ void main() {
     }
     float f = fresnel(facing) * gloss;
     // Molded plastic isn't polished, so it shows the window softly.
-    float rough = 0.1 + 0.3 * wear + 0.3 * v_look.w;
+    float rough = matter == PLASTIC ? 0.22 + 0.3 * wear : matter == RUBBER ? 0.9 : matter == WOOD ? 0.12 : 0.05;
     c = c * (1.0 - f) + air * (f * around(d, rough) + gloss * 0.02 * around(d, 0.8));
     c += gold * base * 0.7 * around(d, 0.15);
+    if (matter == METAL) {
+        // Metal has no color but that of its reflections.
+        float edge = pow(1.0 - facing, 5.0);
+        c = mix(base, vec3(1.0), 0.6 * edge) * air
+          * (0.30 * light + 0.85 * around(d, 0.32) + 0.25 * around(d, 0.08));
+    } else if (matter == GLOSS) {
+        c += air * (0.03 + 0.5 * f) * around(d, 0.02);
+    } else if (matter == GLASS) {
+        // The picture tube lies a little behind the glass, and gets less light near its frame.
+        vec2 q = abs(place) / (0.5 * v_size.xy);
+        float frame = 1.0 - 0.45 * smoothstep(0.7, 1.0, max(q.x, q.y));
+        c = base * light * 0.55 * frame + air * (0.02 + 1.3 * fresnel(facing)) * around(d, 0.015);
+    } else if (matter == RUBBER) {
+        c = base * light * 0.94 + air * 0.012 * around(d, 1.0);
+    }
     float thick = 1.0;
-    if (matter == 1.0) {
+    if (matter == CLEAR) {
         // Clear plastic: what is behind it shows, and light gathers at the edges.
         float edge = pow(1.0 - facing, 1.6);
         vec3 through = around(refract(-v, n, 0.67), 0.5);

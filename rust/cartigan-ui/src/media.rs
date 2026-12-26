@@ -114,6 +114,21 @@ pub fn plastic(system: &str) -> Color {
     })
 }
 
+/// The color of the side of a disc that is read.
+pub fn foil(system: &str) -> Color {
+    Color::hex(match short_name(system) {
+        // The first PlayStation reads through black plastic.
+        "PS1" => 0x2a2a33,
+        "Dreamcast" | "NAOMI" | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i" => {
+            0xf3f6f0
+        }
+        // Two layers have a golden shine.
+        "Xbox" | "X360" | "Wii" | "Wii U" => 0xf6ecd2,
+        "PS3" => 0xcfd6f0,
+        _ => 0xf0f2f6,
+    })
+}
+
 /// The sign on a system's folder, and how large it is compared to the others.
 pub fn sign(system: &str) -> (&'static Skin, f32) {
     match short_name(system) {

@@ -17,7 +17,7 @@ use crate::stage::Piece;
 use crate::tween::Tween;
 
 /// The largest a cover gets: enough for a cartridge that fills the upper screen.
-const LARGE: (u32, u32) = (704, 1024);
+const LARGE: (u32, u32) = (1024, 1024);
 
 impl App {
     /// The emulator for a system: the player's choice if it is still installed, or the best match.
@@ -420,11 +420,7 @@ impl App {
         };
         let key = format!("{}:label:{}", if large { "large" } else { "small" }, game.id);
         self.art.get(&key, || {
-            let max = match (large, on_disc) {
-                (true, true) => (LARGE.0, LARGE.0),
-                (true, false) => LARGE,
-                (false, _) => ART_CELL,
-            };
+            let max = if large { LARGE } else { ART_CELL };
             let printed = Source::Label {
                 title: self.names[index].clone(),
                 system: game.system.clone(),

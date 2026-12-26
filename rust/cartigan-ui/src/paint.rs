@@ -109,15 +109,17 @@ pub struct Body {
     /// The first three rows of the matrix from its corner to the screen.
     pub rows: [[f32; 4]; 3],
     pub eye: [f32; 4],
-    /// Width, height, depth and corner radius.
+    /// Width, height, depth, and the corner radius. For a slab, [`Cut::slope`] instead of that.
     pub size: [f32; 4],
-    /// How far its edges roll, how much it shines, [`SLAB`], [`DISC`] or [`COAT`], and its hole.
+    /// How far its edges roll, how much it shines, [`SLAB`], [`DISC`] or [`COAT`], and its hole. For
+    /// a slab, [`Cut::taper`] instead of that.
     pub form: [f32; 4],
     pub color: [f32; 4],
     /// Middle and half of its range of depth, and how far parts can be from the middle.
     pub order: [f32; 4],
-    /// The number of its [`Matter`], how much it was used, how round its recesses are, and 1 for a
-    /// shell of two halves.
+    /// The number of its [`Matter`], how much it was used, how round its recesses are, and
+    /// what else the mold did: 1 for a shell of two halves, 2 for contacts at its lower end, and 4
+    /// for each unit from its middle down to the arrow.
     pub look: [f32; 4],
     /// Radius of the top left, top right, bottom right and bottom left corner. Below zero it is cut
     /// off straight.
@@ -127,7 +129,7 @@ pub struct Body {
     /// Where its front is ribbed, in the same way. Below zero, the half width stands for a pair, one
     /// on each side. With a half height below zero, there are contacts on its back instead.
     pub ribs: [f32; 4],
-    /// The recess in its back.
+    /// The recess in its back. With a half height below zero, a shallow one in its front instead.
     pub rear: [f32; 4],
 }
 
@@ -282,6 +284,17 @@ pub struct Cut {
     pub ribs: Ribs,
     /// Two halves meet around its side.
     pub seam: bool,
+    /// A shallow recess in the front for a name. It gives way to the one in the back.
+    pub inlay: Option<[f32; 4]>,
+    /// How far below its upper edge an arrow in the front shows which end goes in first.
+    pub arrow: Option<f32>,
+    /// Contacts in an opening at its lower end.
+    pub foot: bool,
+    /// How much further back the upper edge of the front lies than its lower edge. Below zero, the
+    /// lower edge lies further back.
+    pub slope: f32,
+    /// How much smaller the front is than the back, on each side.
+    pub taper: f32,
 }
 
 /// Fine relief on a body.
@@ -313,6 +326,15 @@ pub enum Matter {
     /// Shows what is inside.
     Clear,
     Glitter,
+    /// A dark screen. Its color is what lies behind the glass.
+    Glass,
+    /// Polished plastic, like the lid of a piano.
+    Gloss,
+    /// In its own color, finely brushed along its longer side.
+    Metal,
+    Rubber,
+    /// With its grain along the longer side. The color is the light part of it.
+    Wood,
 }
 
 /// Where the eye is, in the units of the planes.
@@ -334,7 +356,7 @@ impl Camera {
 
 /// The hole of a disc, as a share of its radius, and where its print begins and ends.
 pub const HOLE: f32 = 0.125;
-pub const PRINT: (f32, f32) = (0.335, 0.965);
+pub const PRINT: (f32, f32) = (0.385, 0.983);
 
 /// An object that is being put together.
 pub struct Object {
@@ -1052,31 +1074,43 @@ impl Painter {
                 [x, y, w, -h]
             }
         };
-        let seam = f32::from(u8::from(cut.seam));
+        let rear = match (cut.rear, cut.inlay) {
+            (Some(place), _) => area(place),
+            (None, Some(place)) => {
+                let [x, y, w, h] = area(place);
+                [x, y, w, -h]
+            }
+            (None, None) => [0.0; 4],
+        };
+        let arrow = cut.arrow.map_or(0.0, |down| (down - size.1 / 2.0).round().max(0.0));
+        let extras = f32::from(u8::from(cut.seam) + 2 * u8::from(cut.foot)) + 4.0 * arrow;
+        // The front keeps some of its size.
+        let taper = cut.taper.clamp(0.0, 0.8 * most);
         let body = Body {
-            look: [matter as u8 as f32, wear, cut.round.max(GAP + 0.1), seam],
+            look: [matter as u8 as f32, wear, cut.round.max(GAP + 0.1), extras],
             corners,
             well: cut.well.map_or([0.0; 4], area),
             ribs,
-            rear: cut.rear.map_or([0.0; 4], area),
+            rear,
             ..self.blank(
                 object,
                 at,
-                [size.0, size.1, depth, least],
-                [edge, gloss, SLAB, 0.0],
+                [size.0, size.1, depth, cut.slope],
+                [edge, gloss, SLAB, taper],
                 color,
             )
         };
         self.body(object, body);
     }
 
-    /// Adds a disc of this radius around the middle of `at`, or only the light on one.
-    pub fn disc(&mut self, object: &mut Object, at: &Mat4, radius: f32, coat: bool) {
+    /// Adds a disc of this radius around the middle of `at`, or only the light on one. `foil` is the
+    /// color of the side that is read.
+    pub fn disc(&mut self, object: &mut Object, at: &Mat4, radius: f32, coat: bool, foil: Color) {
         let at = *at * Mat4::translate(-radius, -radius, 0.0);
         let (side, kind) = (2.0 * radius, if coat { COAT } else { DISC });
         let form = [0.012 * side, 1.0, kind, HOLE * radius];
         let size = [side, side, 0.03 * side, radius];
-        let body = self.blank(object, &at, size, form, Color::WHITE);
+        let body = self.blank(object, &at, size, form, foil);
         self.body(object, body);
     }
 

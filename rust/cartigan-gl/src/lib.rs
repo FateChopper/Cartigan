@@ -15,8 +15,8 @@ use cartigan_ui::art::Image;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
     ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GAP, GLYPH_ATLAS, Kind, LAYER_ART,
-    LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, RINGS, SLAB,
-    Sprite, Upload, WELL,
+    LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, Matter, PAGE_SLOT, PICTURES, Painter, Quad, RINGS,
+    SLAB, Sprite, Upload, WELL,
 };
 use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
@@ -239,6 +239,30 @@ vec4 look(int layer, highp vec2 uv) {
     SAMPLE
     return vec4(0.0);
 }
+highp vec2 extent(int layer) {
+    SIZES
+    return vec2(1.0);
+}
+// A picture that is shown larger than it is. The curve through its pixels keeps edges sharper than
+// straight lines from one to the next.
+vec4 enlarged(int layer, highp vec2 uv, highp vec2 size) {
+    highp vec2 at = uv * size, middle = floor(at - 0.5) + 0.5, t = at - middle;
+    highp vec2 w0 = t * (-0.5 + t * (1.0 - 0.5 * t));
+    highp vec2 w1 = 1.0 + t * t * (-2.5 + 1.5 * t);
+    highp vec2 w2 = t * (0.5 + t * (2.0 - 1.5 * t));
+    highp vec2 w3 = t * t * (-0.5 + 0.5 * t);
+    highp vec2 w12 = w1 + w2;
+    highp vec2 p0 = (middle - 1.0) / size, p3 = (middle + 2.0) / size;
+    highp vec2 p12 = (middle + w2 / w12) / size;
+    vec4 c = look(layer, vec2(p12.x, p0.y)) * w12.x * w0.y
+           + look(layer, vec2(p0.x, p12.y)) * w0.x * w12.y
+           + look(layer, p12) * w12.x * w12.y
+           + look(layer, vec2(p3.x, p12.y)) * w3.x * w12.y
+           + look(layer, vec2(p12.x, p3.y)) * w12.x * w3.y;
+    highp float all = w12.x * w0.y + w12.y * (w0.x + w12.x + w3.x) + w12.x * w3.y;
+    return clamp(c / all, 0.0, 1.0);
+}
+uniform highp sampler2D u_grain;
 LIGHT
 void main() {
     int layer = int(v_info.x + 0.5);
@@ -255,7 +279,12 @@ void main() {
     } else {
         highp vec2 uv = v_uv;
         highp float down = v_info.y > 0.0 ? v_info.y : 0.0;
-        c = look(layer, uv);
+        highp vec2 size = extent(layer);
+        if (layer > ART && max(length(dx * size), length(dy * size)) < 0.9) {
+            c = enlarged(layer, uv, size);
+        } else {
+            c = look(layer, uv);
+        }
         if (down > 0.0) outline = look(layer, uv + vec2(0.0, down)).a;
         if (down > 0.0) {
             c = vec4(c.rgb + v_tint.rgb * c.a, outline);
@@ -295,10 +324,16 @@ void main() {
         // Paper or film on a solid part, in the same light.
         highp vec3 n = v_face.xyz, v = normalize(v_eye);
         highp vec3 even = c.rgb / c.a;
-        even = even * even * air * (ambient(n) + sun * u_studio[2] * key(n));
+        // White paper throws back more light than plastic of any color.
+        even = even * even * air * 1.36 * (ambient(n) + sun * u_studio[2] * key(n));
         highp float f = fresnel(max(dot(n, v), 0.0)) * v_face.w;
         // Not quite flat, like the front under it.
         highp vec3 bent = normalize(n + vec3(0.1 * v_local / v_half, 0.0));
+        if (v_edge.w > 0.0) {
+            // Coated paper has fibers, which only the light on it shows.
+            highp vec2 bump = texture(u_grain, v_local / 70.0).xy * 2.0 - 1.0;
+            bent = normalize(bent + 0.05 * vec3(bump, 0.0));
+        }
         even = even * (1.0 - f) + f * air * around(reflect(-v, bent), 0.08);
         c.rgb = vec3(film(even)) * c.a;
     }
@@ -566,6 +601,8 @@ impl LightPlaces {
 struct Lit {
     plane: (glow::Program, LightPlaces),
     solid: (glow::Program, LightPlaces),
+    /// What [`solid::grain`] makes.
+    grain: glow::Texture,
 }
 
 /// # Safety
@@ -590,14 +627,29 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
         }
     });
     let samplers = format!("{names}\n#define PAGE(page) vec2(textureSize(page, 0))");
+    let matter = |matter: Matter| format!("{:.1}", f32::from(matter as u8));
+    let sizes = (0..LAYER_FILL)
+        .map(|i| format!("if (layer == {i}) return vec2(textureSize(u_layer{i}, 0));"))
+        .collect::<Vec<_>>()
+        .join("\n    ");
     let fill = |source: &str| {
         source
+            .replace("SIZES", &sizes)
             .replace("SAMPLERS", &samplers)
             .replace("SAMPLE", &looks)
             .replace("LIGHT\n", solid::LIGHT)
             .replace("FILL", &LAYER_FILL.to_string())
             .replace("GLYPHS", &LAYER_GLYPHS.to_string())
             .replace("ART", &LAYER_ART.to_string())
+            .replace("GRAIN", "110.0")
+            .replace("PLASTIC", &matter(Matter::Plastic))
+            .replace("CLEAR", &matter(Matter::Clear))
+            .replace("GLITTER", &matter(Matter::Glitter))
+            .replace("GLASS", &matter(Matter::Glass))
+            .replace("GLOSS", &matter(Matter::Gloss))
+            .replace("METAL", &matter(Matter::Metal))
+            .replace("RUBBER", &matter(Matter::Rubber))
+            .replace("WOOD", &matter(Matter::Wood))
             .replace("WELL", &format!("{WELL:.2}"))
             .replace("GAP", &format!("{GAP:.2}"))
             .replace("SLAB", &format!("{SLAB:.1}"))
@@ -614,8 +666,33 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
                 let name = gl.get_uniform_location(program, &format!("u_layer{unit}"));
                 gl.uniform_1_i32(name.as_ref(), unit as i32);
             }
+            let name = gl.get_uniform_location(program, "u_grain");
+            gl.uniform_1_i32(name.as_ref(), LAYER_FILL as i32);
+        }
+        // It repeats, and has smaller copies for what is far away.
+        let grain = texture(gl, None)?;
+        let side = solid::GRAIN as i32;
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            side,
+            side,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(Some(&solid::grain())),
+        );
+        gl.generate_mipmap(glow::TEXTURE_2D);
+        for (name, value) in [
+            (glow::TEXTURE_MIN_FILTER, glow::LINEAR_MIPMAP_LINEAR),
+            (glow::TEXTURE_WRAP_S, glow::REPEAT),
+            (glow::TEXTURE_WRAP_T, glow::REPEAT),
+        ] {
+            gl.tex_parameter_i32(glow::TEXTURE_2D, name, value as i32);
         }
         Ok(Lit {
+            grain,
             plane: (plane, LightPlaces::of(gl, plane)),
             solid: (solid, LightPlaces::of(gl, solid)),
         })
@@ -1096,6 +1173,8 @@ impl Renderer {
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
                 gl.bind_texture(glow::TEXTURE_2D, Some(*layer));
             }
+            gl.active_texture(glow::TEXTURE0 + LAYER_FILL as u32);
+            gl.bind_texture(glow::TEXTURE_2D, Some(lit.grain));
             gl.enable(glow::DEPTH_TEST);
             gl.depth_func(glow::LEQUAL);
             gl.cull_face(glow::BACK);

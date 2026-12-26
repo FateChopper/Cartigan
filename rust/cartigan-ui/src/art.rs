@@ -472,6 +472,8 @@ pub(crate) fn print_line(
 pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> Option<Image> {
     match source {
         Source::Label { title, system, on_disc } => {
+            // A cover can be wide, but what is printed for a cartridge is upright.
+            let width = if *on_disc { width } else { width.min(height * 4 / 5) };
             label(fonts, title, system, *on_disc, width, height)
         }
         Source::Back { title, text } => back(fonts, title, text, width, height),
