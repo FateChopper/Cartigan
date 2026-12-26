@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T03:25:34+00:00",
+ "updated": "2026-12-26T04:36:34+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.18.0",
+   "date": "2026-12-26T04:25:00Z",
+   "tag": "Newest build",
+   "title": "The new logo and a way out",
+   "summary": "Cartigan has a new icon, and its two halves click together while it starts. If it ever fails to start three times in a row, a page of its own helps you out."
+  },
+  {
    "id": "0.17.0",
    "date": "2026-12-26T03:21:08Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Power for each game",
    "summary": "Each game can bring its own performance mode for the Thor. The search for covers and stories is faster and asks two more places, without an account."
   },
@@ -193,6 +200,31 @@
   }
  ],
  "changes": [
+  [
+   "The new logo",
+   "0.18.0",
+   "Two screens of the same size are the app’s icon now, also in the themed icons of Android."
+  ],
+  [
+   "A startup animation",
+   "0.18.0",
+   "The upper half of the logo falls onto the lower one and clicks into place. Any button skips it, a setting turns it off, and it never shows while a game waits. It has only been watched in a browser so far."
+  ],
+  [
+   "Help when Cartigan can’t start",
+   "0.18.0",
+   "After three failed starts in a row, or 40 seconds without a picture, a separate page offers another try, your older choices, fresh ones, a new list of games, a report, or another Home app. Tried on a simulated Android."
+  ],
+  [
+   "Reduce motion everywhere",
+   "0.18.0",
+   "The setting now also reaches the keyboard and the quick menu."
+  ],
+  [
+   "Only one Cartigan",
+   "0.18.0",
+   "Opening Cartigan from its icon and then pressing Home no longer leaves two copies running."
+  ],
   [
    "A performance mode for each game",
    "0.17.0",
@@ -705,8 +737,8 @@
   {
    "id": "task-17",
    "title": "Native recovery",
-   "state": "Part",
-   "text": "Redraws after losing its graphics context, and the inserted game survives Cartigan being closed by Android. Choices and notes can be saved to a file and brought back. There is no recovery screen yet."
+   "state": "Built",
+   "text": "Redraws after losing its graphics context, and the inserted game survives Cartigan being closed by Android. Choices and notes can be saved to a file and brought back. After three failed starts, a separate page offers another try, older or fresh choices, a new list of games, a report, and another Home app. Tried on a simulated Android only."
   },
   {
    "id": "task-18",
@@ -723,8 +755,8 @@
   {
    "id": "task-20",
    "title": "One logo",
-   "state": "Part",
-   "text": "New icon. No startup mark."
+   "state": "Built",
+   "text": "Two screens of the same size. The halves click together while Cartigan starts, which any button skips and a setting turns off."
   },
   {
    "id": "task-21",
@@ -988,7 +1020,7 @@
    "id": "task-61",
    "title": "Final alpha and trailer",
    "state": "Open",
-   "text": "There is a trailer preview. The final alpha and its trailer come later."
+   "text": "There is a trailer of the early build. The final alpha and its trailer come later."
   },
   {
    "id": "task-62",
