@@ -183,7 +183,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             }
             let side = |rows| {
                 Mutex::new(Side {
-                    painter: Painter::with_rows(fonts.clone(), rows),
+                    painter: Painter::with_rows(fonts.clone(), rows).build_ahead(),
                     pace: Pace::new(120.0),
                     waited: false,
                     renderer: None,

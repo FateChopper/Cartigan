@@ -2,6 +2,7 @@
 
 use std::f32::consts::{PI, TAU};
 
+use super::grain::Kind;
 use super::{
     ARMS, BODY, FORES, HAT, HAT_COLOR, HATS, HEAD, HEIGHT, LEGS, Look, Mesh, OUTFIT, P, Point,
     SHIRT, SHIRTS, SKIN, SKINS, Skull, Stuff, TROUSERS, TROUSERS_COLORS, V3, smooth, step,
@@ -84,7 +85,7 @@ impl Torso {
     /// A flat star on the chest.
     fn star(&self, mesh: &mut Mesh, share: f32, size: f32, stuff: Stuff) {
         let (_, deep) = self.ring(share);
-        mesh.sheet((20, 4), true, stuff, |u, v| {
+        mesh.sheet((40, 4), true, stuff, |u, v| {
             let turn = u * TAU;
             // Straight sides between five points and the corners between them.
             let part = (u * 5.0 + 0.5).rem_euclid(1.0) - 0.5;
@@ -112,6 +113,16 @@ fn hoop(
     });
 }
 
+/// Soft folds of a shirt: where it bunches up above its hem, and from under the arms to the middle.
+fn creases(around: f32, share: f32) -> f32 {
+    let low = (-((share - 0.13) / 0.1).powi(2)).exp();
+    let bunch = (share * 62.0 + 1.7 * (around * 2.0).sin() + 0.9 * (around * 5.0).cos()).sin();
+    let side = smooth(0.5, 1.3, around.abs()) * smooth(2.7, 1.9, around.abs());
+    let high = (-((share - 0.62) / 0.13).powi(2)).exp();
+    let pull = (share * 40.0 + 5.0 * around.abs()).sin();
+    0.017 * low * bunch + 0.012 * high * side * pull
+}
+
 /// How a body is put together, for whatever moves it.
 pub(super) struct Frame {
     pub top: f32,
@@ -125,9 +136,10 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
     let wide = 1.0 + 0.3 * step(look, BUILD);
     let color = |part: usize, colors: &[u32]| Color::hex(colors[usize::from(look[part])]);
     let (main, below) = (color(SHIRT, &SHIRTS), color(TROUSERS, &TROUSERS_COLORS));
-    let skin = Stuff { color: color(SKIN, &SKINS), bone: BODY, shine: 0.2 };
-    let cloth = |color: Color, bone: usize| Stuff { color, bone, shine: 0.12 };
+    let skin = Stuff { color: color(SKIN, &SKINS), bone: BODY, shine: 0.2, kind: Kind::Skin };
     let outfit = look[OUTFIT];
+    let kind = if outfit == 0 { Kind::Knit } else { Kind::Jersey };
+    let cloth = |color: Color, bone: usize| Stuff { color, bone, shine: 0.12, kind };
     let light = main.luminance() > 0.75;
     let white = Color::hex(0xf6f7f9);
     // Light clothes get a dark second color, and all the others a white one.
@@ -137,7 +149,7 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
     let hip = 0.82 * tall;
     let top = 1.98 * tall;
     let torso = Torso { low: hip - 0.1, high: top + 0.1, wide };
-    legs(mesh, look, detail, (hip, tall, wide), cloth(below, LEGS));
+    legs(mesh, look, detail, (hip, tall, wide), Stuff { kind: Kind::Twill, ..cloth(below, LEGS) });
 
     // The shirt, and its folded lower edge.
     let shirt = match outfit {
@@ -149,7 +161,8 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
         let share = ((v - 0.08) / 0.92).max(0.0);
         let [x, y, z] = torso.at(u * TAU - PI, share, 0.0);
         let shut = (v / 0.08).min(1.0);
-        [x * shut, y - 0.03 * (1.0 - (1.0 - shut).powi(2)) + 0.03, z * shut]
+        let fold = 1.0 + creases(u * TAU - PI, share) * shut;
+        [x * shut * fold, y - 0.03 * (1.0 - (1.0 - shut).powi(2)) + 0.03, z * shut * fold]
     });
     if outfit == STRIPES {
         let (low, high) = (torso.low, torso.high);
@@ -166,6 +179,7 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
     });
 
     let sleeve = if outfit == JACKET { main } else { shirt };
+    let sleeves = if outfit == JACKET { Kind::Twill } else { kind };
     let limb = 0.165 * (0.5 + 0.5 * wide);
     let elbow = 0.37 * tall;
     let bare = matches!(outfit, TEE | DUNGAREES | DRESS);
@@ -175,7 +189,7 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
         let on = |stuff: Stuff, bone: usize| Stuff { bone, ..stuff };
         let from = mesh.points.len();
         let small = detail / 2 + 3;
-        let own = if bare { skin } else { cloth(sleeve, arm) };
+        let own = if bare { skin } else { Stuff { kind: sleeves, ..cloth(sleeve, arm) } };
         mesh.limb(
             small,
             [0.0; 3],
@@ -203,7 +217,7 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
         let wrist = -elbow - 0.02;
         if !bare {
             let edge = if outfit == SMART { white } else { sleeve.mix(Color::BLACK, 0.1) };
-            let cuff = cloth(edge, fore);
+            let cuff = Stuff { kind: Kind::Rib, ..cloth(edge, fore) };
             let round = 0.72 * limb;
             hoop(mesh, small, cuff, |a| [a.sin() * round, wrist, a.cos() * round], |_| 0.045);
         }
@@ -214,7 +228,7 @@ pub(super) fn body(mesh: &mut Mesh, look: &Look, detail: usize) -> Frame {
         mesh.limb(small, [side * -0.03, wrist - 0.06, 0.06], thumb, (0.07, 0.055), hand);
     }
 
-    clothes(mesh, &torso, outfit, detail, [main, second, deeper, below]);
+    clothes(mesh, &torso, (outfit, kind), detail, [main, second, deeper, below]);
     if outfit == DRESS {
         let from = mesh.points.len();
         let (low, high) = (0.42 * tall, torso.y(0.46));
@@ -262,12 +276,44 @@ fn legs(
             trousers,
         );
         mesh.paint(from, |point| darken(point, 0.3 * smooth(hip - 0.28, hip, point.at[1])));
-        // A round shoe on a light sole.
-        let shoe = Stuff { color: Color::hex(0x333845), bone: LEGS, shine: 0.45 };
-        let sole = Stuff { color: Color::hex(0xe8ebee), bone: LEGS, shine: 0.1 };
-        let x = x + side * 0.015;
-        mesh.ball(detail / 2 + 3, [x, 0.085, 0.09], [0.205 * wide, 0.125, 0.295], shoe);
-        mesh.ball(detail / 2 + 3, [x, 0.03, 0.09], [0.215 * wide, 0.045, 0.31], sole);
+        shoe(mesh, detail, x + side * 0.015, wide);
+    }
+}
+
+/// A round shoe with a toe cap and laces, on a light sole with a groove around it.
+fn shoe(mesh: &mut Mesh, detail: usize, x: f32, wide: f32) {
+    let small = detail / 2 + 3;
+    let leather =
+        Stuff { color: Color::hex(0x333845), bone: LEGS, shine: 0.45, kind: Kind::Leather };
+    let rubber = Stuff { color: Color::hex(0xe8ebee), bone: LEGS, shine: 0.25, kind: Kind::Smooth };
+    mesh.ball(small, [x, 0.085, 0.09], [0.205 * wide, 0.125, 0.295], leather);
+    mesh.sheet((4 * small, 14), true, rubber, |u, v| {
+        let (sin, cos) = (u * TAU).sin_cos();
+        // Flat below, round above, and a thin line in the middle of its side.
+        let line = 1.0 - 0.03 * (-((v - 0.55) / 0.05).powi(2)).exp();
+        let out = (1.0 - (2.0 * v - 1.0).abs().powi(6)).max(0.0).sqrt() * line;
+        [x + 0.217 * wide * sin * out, mix(-0.012, 0.075, v), 0.09 + 0.312 * cos * out]
+    });
+    let top = |across: f32, z: f32, lift: f32| {
+        let t = (z - 0.09) / 0.295;
+        let round = (1.0 - t * t - across * across).max(0.0).sqrt();
+        [x + 0.205 * wide * across, 0.085 + 0.125 * round + lift, z]
+    };
+    let cap = |u: f32| (1.9 * u - 0.95) * 0.92;
+    let seam = Stuff { color: Color::hex(0x20242e), ..leather };
+    if detail > 8 {
+        for part in 0..10 {
+            let place = |i: i32| {
+                let across = cap(i as f32 / 10.0);
+                top(across, 0.27 - 0.09 * across * across, 0.0)
+            };
+            mesh.limb(4, place(part), place(part + 1), (0.008, 0.008), seam);
+        }
+        let lace = Stuff { color: Color::hex(0xf1f3f5), shine: 0.1, kind: Kind::Rib, ..leather };
+        for z in [0.225, 0.175] {
+            mesh.limb(5, top(-0.36, z, 0.0), top(0.0, z - 0.006, 0.008), (0.015, 0.016), lace);
+            mesh.limb(5, top(0.0, z - 0.006, 0.008), top(0.36, z, 0.0), (0.016, 0.015), lace);
+        }
     }
 }
 
@@ -275,17 +321,19 @@ fn legs(
 fn clothes(
     mesh: &mut Mesh,
     torso: &Torso,
-    outfit: u8,
+    (outfit, kind): (u8, Kind),
     detail: usize,
     [main, second, deeper, below]: [Color; 4],
 ) {
-    let cloth = |color: Color| Stuff { color, bone: BODY, shine: 0.12 };
-    let metal = Stuff { color: Color::hex(0xd8dde3), bone: BODY, shine: 0.9 };
+    let cloth = |color: Color| Stuff { color, bone: BODY, shine: 0.12, kind };
+    let twill = |color: Color| Stuff { kind: Kind::Twill, ..cloth(color) };
+    let rib = |color: Color| Stuff { kind: Kind::Rib, ..cloth(color) };
+    let metal = Stuff { color: Color::hex(0xd8dde3), bone: BODY, shine: 0.9, kind: Kind::Metal };
     let collar = |mesh: &mut Mesh, color: Color, share: f32, thick: f32| {
-        hoop(mesh, detail, cloth(color), |a| torso.at(a, share, 0.01), |_| thick);
+        hoop(mesh, detail, rib(color), |a| torso.at(a, share, 0.01), |_| thick);
     };
     let hem = |mesh: &mut Mesh, color: Color| {
-        hoop(mesh, detail, cloth(color), |a| torso.at(a, 0.03, -0.012), |_| 0.04);
+        hoop(mesh, detail, rib(color), |a| torso.at(a, 0.03, -0.012), |_| 0.04);
     };
     match outfit {
         TEE => {
@@ -318,7 +366,7 @@ fn clothes(
             // Open in front. Its edges roll outward a little.
             let gap = 0.34;
             let from = mesh.points.len();
-            mesh.sheet((3 * detail, 2 * detail), false, cloth(main), |u, v| {
+            mesh.sheet((3 * detail, 2 * detail), false, twill(main), |u, v| {
                 let share = mix(0.0, 0.9, v);
                 let open = gap + 0.14 * smooth(0.6, 1.0, v);
                 let around = mix(open, TAU - open, u);
@@ -341,7 +389,7 @@ fn clothes(
             hoop(
                 mesh,
                 detail,
-                cloth(deeper),
+                twill(deeper),
                 |a| torso.at(a, 0.87, 0.045),
                 |a| 0.055 * smooth(0.35, 0.8, a.abs()) + 0.002,
             );
@@ -359,18 +407,23 @@ fn clothes(
                 );
                 let from = torso.at(side * 0.04, 0.79, 0.06);
                 let to = torso.at(side * 0.3, 0.79, 0.07);
-                mesh.limb(8, from, to, (0.03, 0.082), cloth(below));
+                mesh.limb(8, from, to, (0.03, 0.082), Stuff { kind: Kind::Silk, ..cloth(below) });
             }
-            mesh.ball(8, torso.at(0.0, 0.79, 0.07), [0.045, 0.05, 0.04], cloth(below));
+            mesh.ball(
+                8,
+                torso.at(0.0, 0.79, 0.07),
+                [0.045, 0.05, 0.04],
+                Stuff { kind: Kind::Silk, ..cloth(below) },
+            );
             for share in [0.62, 0.45, 0.28] {
                 let [x, y, z] = torso.at(0.0, share, 0.004);
-                let button = Stuff { shine: 0.6, ..cloth(second) };
+                let button = Stuff { shine: 0.6, kind: Kind::Smooth, ..cloth(second) };
                 mesh.ball(6, [x, y, z], [0.028, 0.028, 0.016], button);
             }
         }
         DUNGAREES => {
             let from = mesh.points.len();
-            mesh.sheet((3 * detail, 10), true, cloth(below), |u, v| {
+            mesh.sheet((3 * detail, 10), true, twill(below), |u, v| {
                 let around = u * TAU - PI;
                 let top = 0.36 + 0.02 * smooth(1.0, 2.0, around.abs());
                 torso.at(around, v * top, 0.03 * ((1.0 - v) * 12.0).min(1.0))
@@ -378,15 +431,15 @@ fn clothes(
             mesh.paint(from, |point| {
                 darken(point, 0.18 * smooth(0.12, 0.0, fall(point, torso.low, torso.high)));
             });
-            torso.patch(mesh, (-0.72, 0.72), (0.3, 0.68), 0.04, cloth(below));
+            torso.patch(mesh, (-0.72, 0.72), (0.3, 0.68), 0.04, twill(below));
             let pocket = below.mix(Color::BLACK, 0.12);
-            torso.patch(mesh, (-0.34, 0.34), (0.4, 0.57), 0.055, cloth(pocket));
+            torso.patch(mesh, (-0.34, 0.34), (0.4, 0.57), 0.055, twill(pocket));
             for side in [-1.0, 1.0] {
                 // Straps go over the shoulders.
                 let points = [(0.56, 0.66), (0.72, 0.8), (1.2, 0.88), (2.1, 0.86), (2.6, 0.7)]
                     .map(|(a, share)| torso.at(side * a, share, 0.02));
                 for pair in points.windows(2) {
-                    mesh.limb(7, pair[0], pair[1], (0.052, 0.052), cloth(below));
+                    mesh.limb(7, pair[0], pair[1], (0.052, 0.052), twill(below));
                 }
                 let button = Stuff { color: Color::hex(0xf2c74a), ..metal };
                 mesh.ball(7, torso.at(side * 0.56, 0.645, 0.06), [0.045, 0.045, 0.025], button);
@@ -477,7 +530,16 @@ fn dome(
 
 pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail: usize) {
     let color = Color::hex(HATS[usize::from(look[HAT_COLOR])]);
-    let stuff = Stuff { color, bone: HEAD, shine: 0.12 };
+    let kind = match look[HAT] {
+        3 => Kind::Knit,
+        4 => Kind::Smooth,
+        5 => Kind::Metal,
+        7 | 10 => Kind::Silk,
+        8 => Kind::Jersey,
+        6 | 11 => Kind::Paint,
+        _ => Kind::Twill,
+    };
+    let stuff = Stuff { color, bone: HEAD, shine: 0.12, kind };
     let light = if color.luminance() > 0.75 { Color::hex(0x3a4356) } else { Color::hex(0xf6f7f9) };
     let other = Stuff { color: light, ..stuff };
     let darker = Stuff { color: color.mix(Color::BLACK, 0.2), ..stuff };
@@ -538,7 +600,7 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
             });
             for side in [-1.0, 1.0] {
                 let x = side * (skull.wide + off);
-                let soft = Stuff { color: Color::hex(0x2b2f3a), ..stuff };
+                let soft = Stuff { color: Color::hex(0x2b2f3a), kind: Kind::Leather, ..stuff };
                 mesh.ball(detail, [x, -0.06, -0.06], [0.13, 0.3, 0.3], soft);
                 mesh.ball(detail, [x + side * 0.1, -0.06, -0.06], [0.13, 0.25, 0.25], stuff);
                 let cap = Stuff { shine: 0.5, ..other };
@@ -551,7 +613,7 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
             let (low, round) = (0.8 * high, 0.56);
             let tip = |u: f32| (((u * 5.0 + 0.5).rem_euclid(1.0) - 0.5).abs() * 2.0).powf(0.85);
             let up = |u: f32| mix(0.46, 0.2, tip(u));
-            mesh.sheet((50, 8), true, gold, |u, v| {
+            mesh.sheet((160, 16), true, gold, |u, v| {
                 let turn = u * TAU;
                 let (share, inset) = if v < 0.5 { (v * 2.0, 0.0) } else { (2.0 - 2.0 * v, -0.05) };
                 let wide = round + inset + 0.09 * share;
@@ -565,7 +627,7 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
                 mesh.ball(8, at, [0.055, 0.055, 0.055], gold);
                 let turn = (point as f32 + 0.5) / 5.0 * TAU;
                 let gem = [turn.sin() * (round + 0.03), low + 0.1, turn.cos() * (round + 0.03)];
-                let ruby = Stuff { color: Color::hex(0xe2435b), ..gold };
+                let ruby = Stuff { color: Color::hex(0xe2435b), kind: Kind::Smooth, ..gold };
                 mesh.ball(7, gem, [0.045, 0.05, 0.045], ruby);
             }
         }
@@ -573,7 +635,7 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
             for side in [-1.0f32, 1.0] {
                 // Ears of a cat: flat, with a pink inside.
                 let ear = |mesh: &mut Mesh, size: f32, ahead: f32, stuff: Stuff| {
-                    mesh.sheet((2 * detail, 12), true, stuff, |u, v| {
+                    mesh.sheet((2 * detail, detail + 6), true, stuff, |u, v| {
                         let (sin, cos) = (u * TAU).sin_cos();
                         let wide = 0.36 * size * (1.0 - v.powf(1.5)).max(0.0).sqrt();
                         let up = 0.7 * size * v;
@@ -596,7 +658,7 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
             let lift = 1.0 + 0.75 * hair;
             let at = [x * lift, y * lift, z * lift];
             for side in [-1.0f32, 1.0] {
-                mesh.sheet((2 * detail, 12), true, stuff, |u, v| {
+                mesh.sheet((2 * detail, detail + 6), true, stuff, |u, v| {
                     let (sin, cos) = (u * TAU).sin_cos();
                     let wide = 0.05 + 0.2 * (v * PI * 0.86).sin();
                     let out = side * 0.4 * v;
@@ -627,8 +689,8 @@ pub(super) fn hat(mesh: &mut Mesh, skull: Skull, look: &Look, hair: f32, detail:
         }
         9 => {
             let end = |around: f32| 58.0 + 10.0 * (0.5 - 0.5 * around.cos());
-            dome(mesh, skull, detail, stuff, (40.0, end), |_, _| 0.1);
-            let silk = Stuff { shine: 0.35, ..stuff };
+            dome(mesh, skull, detail, stuff, (24.0, end), |_, _| 0.1);
+            let silk = Stuff { shine: 0.35, kind: Kind::Silk, ..stuff };
             mesh.turned(
                 2 * detail,
                 (0.0, 0.0),

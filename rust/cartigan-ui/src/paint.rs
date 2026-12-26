@@ -6,6 +6,7 @@ use std::sync::{Arc, Weak};
 use ab_glyph::{Font, PxScale, point};
 
 use crate::art::Image;
+use crate::avatar::builder::Builder;
 use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::geometry::{Mat4, Rect};
 use crate::paper::Paper;
@@ -471,6 +472,8 @@ pub struct Painter {
     pub figures: Vec<Figure>,
     /// Finished characters, with the frame that last used each.
     models: HashMap<(Look, bool), (u64, Arc<Model>)>,
+    /// Makes them between frames. Without it, a frame waits for each new one.
+    builder: Option<Builder>,
     clip: Rect,
     glyphs: HashMap<(Weight, u32, char), Glyph>,
     shelf: Shelf,
@@ -537,6 +540,7 @@ impl Painter {
             uploads: Vec::new(),
             figures: Vec::new(),
             models: HashMap::new(),
+            builder: None,
             clip: Rect::default(),
             glyphs: HashMap::new(),
             shelf: Shelf { x: 0, y: 0, height: 0 },
@@ -552,6 +556,12 @@ impl Painter {
             objects: 0,
             frame: 0,
         }
+    }
+
+    /// Never lets a frame wait for a new character.
+    pub fn build_ahead(mut self) -> Self {
+        self.builder = Builder::new();
+        self
     }
 
     /// Starts a frame. Keeps every buffer, so steady browsing doesn't allocate.
@@ -594,6 +604,13 @@ impl Painter {
         self.clip = Rect::new(0.0, 0.0, width, height);
         self.quad_clip = self.clip;
         self.frame += 1;
+        while let Some(builder) = &mut self.builder {
+            match builder.take() {
+                Ok(Some((key, model))) => _ = self.models.insert(key, (self.frame, model)),
+                Ok(None) => break,
+                Err(()) => self.builder = None,
+            }
+        }
     }
 
     pub fn shown(&self) -> Frame<'_> {
@@ -630,7 +647,8 @@ impl Painter {
 
     /// Forgets every texture, for a renderer that lost its graphics context.
     pub fn reset_textures(&mut self) {
-        *self = Self::with_rows(self.fonts.clone(), self.art_rows);
+        let builder = self.builder.take();
+        *self = Self { builder, ..Self::with_rows(self.fonts.clone(), self.art_rows) };
     }
 
     pub fn art_rows(&self) -> u32 {
@@ -893,11 +911,24 @@ impl Painter {
 
     /// Shows a character. `large` is for one that fills much of the screen.
     pub fn figure(&mut self, look: &Look, large: bool, area: Rect, pose: Pose) {
+        let key = (*look, large);
+        let building = !self.models.contains_key(&key)
+            && self.builder.as_mut().is_some_and(|builder| builder.ask(key));
+        if building {
+            // What was there a frame ago stays until the new one is ready.
+            self.spoiled = true;
+            let near = |old: &&Figure| {
+                let (x, y) = (old.area.x - area.x, old.area.y - area.y);
+                x.abs() < area.w / 2.0 && y.abs() < area.h / 2.0
+            };
+            if let Some(old) = self.last.figures.iter().find(near) {
+                self.figures.push(avatar::figure(&old.model, area, pose));
+            }
+            return;
+        }
         let frame = self.frame;
-        let (used, model) = self
-            .models
-            .entry((*look, large))
-            .or_insert_with(|| (frame, Arc::new(Model::new(look, large))));
+        let (used, model) =
+            self.models.entry(key).or_insert_with(|| (frame, Arc::new(Model::new(look, large))));
         *used = frame;
         self.figures.push(avatar::figure(model, area, pose));
     }
@@ -1509,6 +1540,40 @@ mod tests {
         p.begin(100.0, 100.0);
         p.begin(100.0, 100.0);
         assert!(p.models.is_empty());
+    }
+
+    #[test]
+    fn no_frame_waits_for_a_new_character() {
+        let mut p = Painter::new(Fonts::new(None)).build_ahead();
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        // Draws until the character with this look shows. Returns what each frame before it had.
+        let show = |p: &mut Painter, look: &Look| {
+            let mut before = Vec::new();
+            for _ in 0..2000 {
+                p.begin(100.0, 100.0);
+                p.figure(look, true, area, Pose::default());
+                if !p.take_spoiled() {
+                    assert_eq!(p.figures.len(), 1);
+                    return before;
+                }
+                before.push(p.figures.first().map(|figure| figure.model.clone()));
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("it never came");
+        };
+        let mut look = avatar::START;
+        let before = show(&mut p, &look);
+        assert!(!before.is_empty() && before.iter().all(Option::is_none));
+        let first = p.figures[0].model.clone();
+        look[avatar::SHIRT] += 1;
+        let before = show(&mut p, &look);
+        assert!(!before.is_empty());
+        let stays = |old: &Option<Arc<Model>>| old.as_ref().is_some_and(|o| Arc::ptr_eq(o, &first));
+        assert!(before.iter().all(stays));
+        assert!(!Arc::ptr_eq(&p.figures[0].model, &first));
+        // A lost context doesn't take that away.
+        p.reset_textures();
+        assert!(p.builder.is_some());
     }
 
     #[test]
