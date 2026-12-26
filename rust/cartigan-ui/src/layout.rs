@@ -425,7 +425,10 @@ pub fn card(app: &App, menu: Menu) -> Rect {
     let rows = app.menu_rows(menu).len() as f32;
     let height = (76.0 * c + rows * 51.0 * c + 10.0 * c).min(h - 24.0 * c);
     let width = 383.0 * c;
-    Rect::new((w - width) / 2.0, (h - height) / 2.0, width, height)
+    // In front of a wide scene it leaves room for what the row says about itself.
+    let beside = app.is_wide() && !app.is_card();
+    let x = if beside { w - width - margin(app) } else { (w - width) / 2.0 };
+    Rect::new(x, (h - height) / 2.0, width, height)
 }
 
 pub fn menu(app: &App, menu: Menu) -> Page {

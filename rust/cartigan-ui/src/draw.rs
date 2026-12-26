@@ -1013,8 +1013,12 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let tools = app.tools();
     let bottom = layout::tool(app, 0).y;
     let lines = ((bottom - y - 6.0 * u) / (24.0 * u)).max(1.0) as usize;
-    let text =
-        game.description.as_deref().unwrap_or("Drag on either screen to turn the game around.");
+    let usual = if app.is_alone() {
+        "Drag the large game to turn it around."
+    } else {
+        "Drag on either screen to turn the game around."
+    };
+    let text = game.description.as_deref().unwrap_or(usual);
     for line in p.fonts.wrap(17.0 * u, text, w - 48.0 * u, lines) {
         p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, &line);
         y += 24.0 * u;

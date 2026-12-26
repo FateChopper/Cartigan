@@ -8,6 +8,7 @@ use crate::cabinet;
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::hub::Own;
+use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face};
@@ -676,11 +677,12 @@ impl App {
             }
             Panel::Tray => {
                 let room = Dock::Tray;
-                Card::new(room.icon(), room.color(), room.label(), room.about())
+                Card::new(room.icon(), room.color(), room.label(), self.room_text(room))
             }
             Panel::Hub => match self.spot {
                 Spot::Room(room) => {
-                    let mut card = Card::new(room.icon(), room.color(), room.label(), room.about());
+                    let mut card =
+                        Card::new(room.icon(), room.color(), room.label(), self.room_text(room));
                     if room == Dock::Notices && self.notice_count() > 0 {
                         card.options = vec![format!("{} new", self.notice_count())];
                     }
@@ -702,7 +704,7 @@ impl App {
             },
             Panel::Widgets => {
                 let room = Dock::Widgets;
-                Card::new(room.icon(), room.color(), room.label(), room.about())
+                Card::new(room.icon(), room.color(), room.label(), self.room_text(room))
             }
             Panel::Equalizer => self.about(&Row::Equalizer),
             Panel::Mixer => {
@@ -730,7 +732,7 @@ impl App {
             }
             Panel::Trophies => {
                 let room = Dock::Trophies;
-                let mut card = Card::new(room.icon(), GREEN, room.label(), room.about());
+                let mut card = Card::new(room.icon(), GREEN, room.label(), self.room_text(room));
                 if let Some((badge, title, text, facts)) = cabinet::told(self) {
                     (card.badge, card.title, card.text) = (badge, title, text);
                     card.own = facts.len();
@@ -884,6 +886,10 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
         app.explained = (card.title.clone(), now);
         app.animate_screen(Screen::Upper, now, 0.3);
     }
+    let beside = app.is_wide() && !app.is_card();
+    if let (true, Panel::Menu(menu)) = (beside, app.panel) {
+        p.stage = Rect::new(0.0, p.stage.y, layout::card(app, menu).x, p.stage.h);
+    }
     let since = ((now - app.explained.1) / 0.26) as f32;
     let shown = if app.prefs.reduced_motion { 1.0 } else { ease_out(since.clamp(0.0, 1.0)) };
     let w = p.stage.w;
@@ -923,6 +929,10 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     for (index, line) in lines.iter().enumerate() {
         let y = y + (27.0 + 21.5 * index as f32) * u;
         p.text(px, middle, y, Center, t.title.alpha(0.86 * shown), line);
+    }
+    if beside {
+        // The row is where they would be, and the menu has the one that counts.
+        return;
     }
     // Everything it can be, in as many rows as it takes.
     let px = 14.6 * u;

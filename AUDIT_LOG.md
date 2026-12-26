@@ -310,3 +310,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A new achievement comes straight out of the dark. Measured frame by frame in the browser: no flash. The list of achievements glides, and a game's page fades in.
 - Checked: all tests, 71 browser scenes and the live page, clippy for all three targets, javac. On the software Android: the update from 0.14.0, Cartigan's equalizer in Android's sound system, and the way to JamesDSP's page.
 - The Sentinel review found no blocker and six smaller things, all fixed: covers that arrived in the first seconds behind another app were not saved, JamesDSP's page offered to get the app until the list of apps was read, its message named an equalizer that was off, the achievements list still slid on the way back from a game and dropped its first highlight, and the light after the dark ignored Reduced motion.
+
+## 2026-12-26: devices with one screen
+
+- Costis asked for Cartigan on one screen, and wants it like iiSU and Cocoon there. Cartigan counts the screens itself. With one it shows one scene that fills the screen: the large game with its name, the folders or games in one row in front of it, and any other page as a card that slides in. An upright phone keeps the lower part for the pages. The Thor keeps its two screens.
+- A game that waits has a "Jump back in" button in the row. Settings about a second screen are hidden, and in a wide window also those about layout and columns.
+- A phone without its own buttons can be turned. A handheld stays wide.
+- A tap on Cartigan's icon counts as the Home button now, on the Thor too, so a game that waits stays inserted.
+- A reviewer who didn't write it found no change with two screens. On one screen, manuals were hidden behind their own card, a carousel that wasn't drawn still took touches, widgets were built again for each frame while their card came in, the AYN menu could open out of reach, and the dock covered a key in nearly square windows. All fixed.
+- Run on a software Android phone with one screen: setup with a real folder, upright and wide, touch and controller keys, HOME, a folder. That run showed that menus covered their own explanation, so they are at the side now.
+- Not tried: a real phone or handheld with one screen, and a game in an emulator on one. On a Thor, check that it doesn't turn when the lower screen is off. It would if its built-in buttons said that they are an external controller.
+- cargo-deny, gitleaks and semgrep are missing on the machine that this was made on. No dependency changed.

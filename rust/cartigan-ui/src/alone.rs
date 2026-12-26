@@ -4,7 +4,7 @@
 //! it without a wallpaper of its own. Folders and games stand in a row in front of the scene, and
 //! any other page is a card on it. In a tall window both keep the lower part to themselves.
 
-use crate::app::{App, Panel, Row, Screen, Tab, Touch, View};
+use crate::app::{App, Dock, Panel, Row, Screen, Tab, Touch, View};
 use crate::geometry::Rect;
 use crate::layout;
 use crate::prefs::Face;
@@ -197,6 +197,10 @@ impl App {
                  the battery."
             }
             Row::Guide => "A short tour of Cartigan.",
+            Row::Keys => {
+                "Turn it on in Android's list once, then come back and choose it. What you type \
+                 only goes to the app that you type in."
+            }
             Row::Timeout if self.power.device.may_change => {
                 "How long Android waits before the screen turns off. A game can keep it on."
             }
@@ -207,6 +211,13 @@ impl App {
             Row::SleepNow if self.strip_allowed() => "Turns the screen off, like the power button.",
             _ => return None,
         })
+    }
+
+    pub(crate) fn room_text(&self, room: Dock) -> &'static str {
+        match room {
+            Dock::Quick if self.is_alone() => "Volume, theme and sounds.",
+            _ => room.about(),
+        }
     }
 
     /// The only window has this size now, or `None` when each half has a screen of its own.

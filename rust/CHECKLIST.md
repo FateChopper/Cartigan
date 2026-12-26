@@ -29,6 +29,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Slow rotation | Built | Swings, turns all the way around, or stands still |
 | Touch companion pages | Built | Notes and the manual open over Now Playing. The first touch only wakes a dark screen |
 | OLED behavior | Built | Stays on, settles into the dark and drifts, or turns fully black |
+| Devices with one screen | Built | One scene with everything on it, wide or upright, by touch and by buttons. Tried on a simulated phone only |
 | Dual-screen games | Built | DS, 3DS and Wii U games get both screens |
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
