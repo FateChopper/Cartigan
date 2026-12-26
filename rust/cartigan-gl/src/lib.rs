@@ -14,9 +14,9 @@ use std::sync::{Arc, Weak};
 use cartigan_ui::art::Image;
 use cartigan_ui::avatar::{BONES, Model, Point};
 use cartigan_ui::paint::{
-    ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GLYPH_ATLAS, Kind, LAYER_ART,
+    ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GAP, GLYPH_ATLAS, Kind, LAYER_ART,
     LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, RINGS, SLAB,
-    Sprite, Upload,
+    Sprite, Upload, WELL,
 };
 use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
@@ -171,8 +171,12 @@ layout(location=7) in vec4 a_info;
 layout(location=8) in vec4 a_size;
 layout(location=9) in vec4 a_face;
 layout(location=10) in vec4 a_eye;
+layout(location=11) in vec4 a_well;
+layout(location=12) in vec4 a_across;
 uniform vec2 u_size;
 out highp vec3 v_eye;
+flat out highp vec4 v_well;
+flat out highp vec4 v_edge;
 flat out highp vec4 v_face;
 flat out highp vec2 v_hole;
 // Edges cross pixels whose middle is outside of the plane, so stay inside for the picture.
@@ -198,6 +202,8 @@ void main() {
     vec4 bottom = corner.x == 0.0 ? a_corner2 : a_corner3;
     gl_Position = corner.y == 0.0 ? top : bottom;
     v_face = a_face;
+    v_well = a_well;
+    v_edge = a_across;
     v_hole = a_size.zw;
     if (a_eye.z > 0.0) {
         // Back from the screen to the place in space.
@@ -224,6 +230,8 @@ flat in highp vec2 v_half;
 in highp vec3 v_eye;
 flat in highp vec4 v_face;
 flat in highp vec2 v_hole;
+flat in highp vec4 v_well;
+flat in highp vec4 v_edge;
 SAMPLERS
 out vec4 color;
 highp vec2 dx, dy;
@@ -263,15 +271,35 @@ void main() {
         c *= clamp(0.5 - d / soft, 0.0, 1.0);
         if (v_hole.x > 0.0) c *= clamp(0.5 + (length(v_local) - v_hole.x) / soft, 0.0, 1.0);
     }
+    // How much of the window's light and of the light around it gets here.
+    highp float sun = 1.0, air = 1.0;
+    if (v_edge.w > 0.0 && c.a > 0.004) {
+        // Paper on the ground of a recess. The opening is above it, so its edge hides some of it.
+        highp vec3 n = v_face.xyz, v = normalize(v_eye);
+        highp vec3 low = cross(n, v_edge.xyz);
+        highp vec2 p = v_local - v_well.xy, half_ = v_well.zw;
+        highp float round_ = v_edge.w;
+        highp float paper = box(p, half_ - GAP, round_ - GAP);
+        highp vec2 slant = vec2(dot(v, v_edge.xyz), dot(v, low)) / max(dot(v, n), 0.04);
+        highp float mouth = box(p + slant * WELL, half_, round_);
+        // It was cut out of a white sheet.
+        highp float cut_ = smoothstep(-0.9 - soft, -0.9 + soft, paper);
+        c.rgb = mix(c.rgb, vec3(0.93) * c.a, 0.8 * cut_);
+        c *= clamp(0.5 - paper / soft, 0.0, 1.0)
+           * clamp(0.5 - mouth / soft, 0.0, 1.0);
+        slant = vec2(dot(LAMP, v_edge.xyz), dot(LAMP, low)) / max(dot(LAMP, n), 0.2);
+        sun = smoothstep(1.0, -1.0, box(p + slant * WELL, half_, round_));
+        air = mix(0.66, 1.0, smoothstep(0.0, 5.0, -box(p, half_, round_)));
+    }
     if (v_face.w > 0.0 && c.a > 0.004) {
         // Paper or film on a solid part, in the same light.
         highp vec3 n = v_face.xyz, v = normalize(v_eye);
         highp vec3 even = c.rgb / c.a;
-        even = even * even * daylight(n);
+        even = even * even * air * (ambient(n) + sun * u_studio[2] * key(n));
         highp float f = fresnel(max(dot(n, v), 0.0)) * v_face.w;
         // Not quite flat, like the front under it.
         highp vec3 bent = normalize(n + vec3(0.1 * v_local / v_half, 0.0));
-        even = even * (1.0 - f) + f * around(reflect(-v, bent), 0.08);
+        even = even * (1.0 - f) + f * air * around(reflect(-v, bent), 0.08);
         c.rgb = vec3(film(even)) * c.a;
     }
     c *= v_info.w;
@@ -570,6 +598,8 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             .replace("FILL", &LAYER_FILL.to_string())
             .replace("GLYPHS", &LAYER_GLYPHS.to_string())
             .replace("ART", &LAYER_ART.to_string())
+            .replace("WELL", &format!("{WELL:.2}"))
+            .replace("GAP", &format!("{GAP:.2}"))
             .replace("SLAB", &format!("{SLAB:.1}"))
             .replace("COAT", &format!("{COAT:.1}"))
             .replace("RINGS", &format!("{RINGS:.1}"))
@@ -773,7 +803,7 @@ impl Renderer {
             let plane_buffer = gl.create_buffer()?;
             gl.bind_vertex_array(Some(plane_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(plane_buffer));
-            for index in 0..11 {
+            for index in 0..13 {
                 gl.enable_vertex_attrib_array(index);
                 gl.vertex_attrib_divisor(index, 1);
             }
@@ -786,7 +816,7 @@ impl Renderer {
             let triangles = bytes(&mesh.triangles);
             gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, triangles, glow::STATIC_DRAW);
             let body_buffer = gl.create_buffer()?;
-            for index in 0..12 {
+            for index in 0..16 {
                 gl.enable_vertex_attrib_array(index);
                 if index < 3 {
                     let stride = size_of::<solid::Corner>() as i32;
@@ -1091,13 +1121,13 @@ impl Renderer {
                     gl.disable(glow::CULL_FACE);
                     gl.bind_vertex_array(Some(self.plane_vao));
                     gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
-                    self.point_at::<Quad>(run.from, 0, 11);
+                    self.point_at::<Quad>(run.from, 0, 13);
                     gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, count);
                     continue;
                 }
                 gl.bind_vertex_array(Some(self.solid_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
-                self.point_at::<Body>(run.from, 3, 9);
+                self.point_at::<Body>(run.from, 3, 13);
                 let (slab, all) = self.solid_counts;
                 if run.kind == Kind::Floor {
                     gl.disable(glow::CULL_FACE);

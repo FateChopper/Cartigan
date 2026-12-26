@@ -95,10 +95,15 @@ pub struct Quad {
     pub face: [f32; 4],
     /// The camera of its object.
     pub eye: [f32; 4],
+    /// The recess that it lies in: from its own middle to the middle of the opening, and half of the
+    /// opening.
+    pub well: [f32; 4],
+    /// The direction of its upper edge, and how round the opening is. Zero without a recess.
+    pub across: [f32; 4],
 }
 
 /// A solid part, ready to draw. The renderer has its mesh and only needs its measures.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[repr(C)]
 pub struct Body {
     /// The first three rows of the matrix from its corner to the screen.
@@ -111,8 +116,19 @@ pub struct Body {
     pub color: [f32; 4],
     /// Middle and half of its range of depth, and how far parts can be from the middle.
     pub order: [f32; 4],
-    /// The number of its [`Matter`], and how much it was used.
+    /// The number of its [`Matter`], how much it was used, how round its recesses are, and 1 for a
+    /// shell of two halves.
     pub look: [f32; 4],
+    /// Radius of the top left, top right, bottom right and bottom left corner. Below zero it is cut
+    /// off straight.
+    pub corners: [f32; 4],
+    /// The recess in its front: its middle, from the middle of the body, and half of its size.
+    pub well: [f32; 4],
+    /// Where its front is ribbed, in the same way. Below zero, the half width stands for a pair, one
+    /// on each side. With a half height below zero, there are contacts on its back instead.
+    pub ribs: [f32; 4],
+    /// The recess in its back.
+    pub rear: [f32; 4],
 }
 
 /// Soft plastic with round corners.
@@ -182,6 +198,24 @@ fn away(corners: &[[f32; 4]; 4]) -> bool {
     (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0.0
 }
 
+/// How much closer the opening of a recess is than the corners of a plane on its ground, where the
+/// eye sees the one through the other.
+fn sunk(camera: Camera, at: &Mat4, (w, h): (f32, f32)) -> [f32; 4] {
+    let m = &at.0;
+    let long = m[8].hypot(m[9]).hypot(m[10]).max(1e-6);
+    [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(|(x, y)| {
+        let to = |row: usize| m[row] * x + m[row + 4] * y + m[row + 12];
+        let eye = if camera.distance > 0.0 {
+            [camera.x - to(0), camera.y - to(1), camera.distance - to(2)]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        let far = eye[0].hypot(eye[1]).hypot(eye[2]);
+        let facing = (0..3).map(|i| m[8 + i] * eye[i]).sum::<f32>() / (long * far);
+        WELL * long * eye[2] / far / facing.max(0.04)
+    })
+}
+
 /// What a plane shows.
 #[derive(Debug, Clone, Copy)]
 pub enum Paint {
@@ -232,6 +266,45 @@ impl Soft {
     };
 }
 
+/// How deep a recess is, and how much narrower than its opening the label in it, in units.
+pub const WELL: f32 = 2.6;
+pub const GAP: f32 = 1.1;
+
+/// What a mold cuts into a body. Places are left, top, width and height, from its corner.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Cut {
+    /// As in [`Body::corners`].
+    pub corners: [f32; 4],
+    /// Recesses in the front and in the back, and how round they are.
+    pub well: Option<[f32; 4]>,
+    pub rear: Option<[f32; 4]>,
+    pub round: f32,
+    pub ribs: Ribs,
+    /// Two halves meet around its side.
+    pub seam: bool,
+}
+
+/// Fine relief on a body.
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Ribs {
+    #[default]
+    None,
+    Front([f32; 4]),
+    /// The same on the other side too.
+    Pair([f32; 4]),
+    /// Gold contacts on the back.
+    Contacts([f32; 4]),
+}
+
+/// The recess that the next planes of an object lie in.
+#[derive(Debug, Clone, Copy)]
+pub struct Well {
+    /// Takes the middle of the opening to the screen.
+    pub at: Mat4,
+    pub size: (f32, f32),
+    pub round: f32,
+}
+
 /// What a body is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Matter {
@@ -275,6 +348,8 @@ pub struct Object {
     pub over: Option<f32>,
     /// How much the next planes shine.
     pub gloss: f32,
+    /// They lie on the ground of this recess, and its edge covers them.
+    pub well: Option<Well>,
     /// What follows fades by itself, so everything behind it has to be there already.
     pub late: bool,
     /// Whose turn it is to be drawn, how close they are, and the planes themselves.
@@ -838,6 +913,7 @@ impl Painter {
             shade: Color::WHITE,
             over: None,
             gloss: 0.0,
+            well: None,
             late: false,
             planes: Vec::new(),
         }
@@ -863,6 +939,12 @@ impl Painter {
         if object.over.is_some() {
             // Well in front of what it is printed on, because graphics chips round depth.
             corners.iter_mut().for_each(|corner| corner[2] += PROUD);
+            if object.well.is_some() {
+                // As close as the opening above it, along the line to the eye. The shader cuts off
+                // what the edge of the recess covers.
+                let sunk = sunk(object.camera, at, size);
+                corners.iter_mut().zip(sunk).for_each(|(corner, by)| corner[2] += by);
+            }
         }
         // Prints follow the surface under them, whichever part of it they are on.
         let depth = object.over.unwrap_or(depth);
@@ -892,6 +974,19 @@ impl Painter {
         };
         let m = &at.0;
         let long = (m[8] * m[8] + m[9] * m[9] + m[10] * m[10]).sqrt().max(1e-6);
+        let (mut well, mut across) = ([0.0; 4], [0.0; 4]);
+        if let Some(Well { at: mouth, size: (wide, tall), round }) = object.well {
+            // From the middle of this plane to the middle of the opening, along its own edges.
+            let to = |side: usize, half: f32| {
+                let axis = &m[4 * side..4 * side + 3];
+                let square: f32 = axis.iter().map(|v| v * v).sum::<f32>().max(1e-9);
+                let far: f32 = (0..3).map(|i| axis[i] * (mouth.0[12 + i] - m[12 + i])).sum();
+                far / square - half
+            };
+            well = [to(0, w / 2.0), to(1, h / 2.0), wide / 2.0, tall / 2.0];
+            let edge = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt().max(1e-6);
+            across = [m[0] / edge, m[1] / edge, m[2] / edge, round.max(GAP + 0.1)];
+        }
         let quad = Quad {
             corners,
             uv,
@@ -901,6 +996,8 @@ impl Painter {
             size: [size.0, size.1, hole, 0.0],
             face: [m[8] / long, m[9] / long, m[10] / long, object.gloss],
             eye: object.camera.eye(),
+            well,
+            across,
         };
         let turn = 2 * u8::from(object.late) + 1;
         object.planes.push((turn, depth, Item::Plane(quad)));
@@ -930,12 +1027,49 @@ impl Painter {
     /// Adds a soft slab, like a pillow: round corners, and edges that roll off to the back. It fills
     /// `size` from the corner of `at`, and its front lies on that plane.
     pub fn puff(&mut self, object: &mut Object, at: &Mat4, size: (f32, f32), soft: Soft) {
-        let Soft { depth, radius, edge, color, gloss, matter, wear } = soft;
-        let radius = radius.min(size.0 / 2.0).min(size.1 / 2.0);
-        let edge = edge.min(radius).min(depth / 2.0);
-        let size = [size.0, size.1, depth, radius];
-        let look = [matter as u8 as f32, wear, 0.0, 0.0];
-        self.body(object, at, size, [edge, gloss, SLAB, 0.0], color, look);
+        self.mold(object, at, size, soft, Cut { corners: [soft.radius; 4], ..Cut::default() });
+    }
+
+    /// The same with corners of its own, and with what a mold cuts into it. The radius of `soft`
+    /// doesn't count here.
+    pub fn mold(&mut self, object: &mut Object, at: &Mat4, size: (f32, f32), soft: Soft, cut: Cut) {
+        let Soft { depth, edge, color, gloss, matter, wear, .. } = soft;
+        let most = size.0.min(size.1) / 2.0;
+        let corners = cut.corners.map(|radius| radius.clamp(-most, most));
+        let least = corners.iter().fold(most, |least, radius| least.min(radius.abs()));
+        let edge = edge.min(least).min(depth / 2.0);
+        // From its corner to its middle.
+        let area = |[x, y, w, h]: [f32; 4]| {
+            [x + (w - size.0) / 2.0, y + (h - size.1) / 2.0, w / 2.0, h / 2.0]
+        };
+        let ribs = match cut.ribs {
+            Ribs::None => [0.0; 4],
+            Ribs::Front(place) => area(place),
+            Ribs::Pair(place) => {
+                let [x, y, w, h] = area(place);
+                [x.abs(), y, -w, h]
+            }
+            Ribs::Contacts(place) => {
+                let [x, y, w, h] = area(place);
+                [x, y, w, -h]
+            }
+        };
+        let seam = f32::from(u8::from(cut.seam));
+        let body = Body {
+            look: [matter as u8 as f32, wear, cut.round.max(GAP + 0.1), seam],
+            corners,
+            well: cut.well.map_or([0.0; 4], area),
+            ribs,
+            rear: cut.rear.map_or([0.0; 4], area),
+            ..self.blank(
+                object,
+                at,
+                [size.0, size.1, depth, least],
+                [edge, gloss, SLAB, 0.0],
+                color,
+            )
+        };
+        self.body(object, body);
     }
 
     /// Adds a disc of this radius around the middle of `at`, or only the light on one.
@@ -944,33 +1078,36 @@ impl Painter {
         let (side, kind) = (2.0 * radius, if coat { COAT } else { DISC });
         let form = [0.012 * side, 1.0, kind, HOLE * radius];
         let size = [side, side, 0.03 * side, radius];
-        self.body(object, &at, size, form, Color::WHITE, [0.0; 4]);
+        let body = self.blank(object, &at, size, form, Color::WHITE);
+        self.body(object, body);
     }
 
-    fn body(
-        &mut self,
-        object: &mut Object,
+    /// A body with nothing special about it.
+    fn blank(
+        &self,
+        object: &Object,
         at: &Mat4,
         size: [f32; 4],
         form: [f32; 4],
         color: Color,
-        look: [f32; 4],
-    ) {
+    ) -> Body {
         let m = &at.0;
-        let rows = [0, 1, 2].map(|row| [m[row], m[row + 4], m[row + 8], m[row + 12]]);
-        let [w, h, depth, _] = size;
-        let [x, y, z, own] = rows[2];
-        let middle = x * w / 2.0 + y * h / 2.0 - z * depth / 2.0 + own;
         let [r, g, b, a] = color.0;
-        let body = Body {
-            rows,
+        Body {
+            rows: [0, 1, 2].map(|row| [m[row], m[row + 4], m[row + 8], m[row + 12]]),
             eye: object.camera.eye(),
             size,
             form,
             color: [r, g, b, a * object.opacity],
-            order: [0.0; 4],
-            look,
-        };
+            corners: [size[3]; 4],
+            ..Body::default()
+        }
+    }
+
+    fn body(&mut self, object: &mut Object, body: Body) {
+        let Body { rows, size: [w, h, depth, _], form, look, .. } = body;
+        let [x, y, z, own] = rows[2];
+        let middle = x * w / 2.0 + y * h / 2.0 - z * depth / 2.0 + own;
         let film = look[0] == Matter::Film as u8 as f32;
         let coat = form[2] == COAT || film;
         // What is clear comes after what is inside of it.
@@ -1070,7 +1207,7 @@ impl Painter {
             form: [yaw, lift, FLOOR, 0.0],
             color: [0.0, 0.0, 0.0, strength],
             order: BEHIND,
-            look: [0.0; 4],
+            ..Body::default()
         });
     }
 
@@ -1091,7 +1228,7 @@ impl Painter {
             form: [0.0, 0.0, RINGS, 0.0],
             color: [r, g, b, strength],
             order: BEHIND,
-            look: [0.0; 4],
+            ..Body::default()
         });
     }
 

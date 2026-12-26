@@ -8,7 +8,7 @@ use crate::geometry::{Mat4, Rect};
 use crate::hub::{self, bubble};
 use crate::layout::{self, Action, Page};
 use crate::media::sign;
-use crate::paint::{Align, Camera, Painter, Soft};
+use crate::paint::{Align, Camera, Cut, GAP, Painter, Soft, WELL, Well};
 use crate::prefs::{Arrange, Face, Progress};
 use crate::regrid::Stand;
 use crate::sheets;
@@ -631,19 +631,33 @@ fn case(
     let mut object = p.object(camera);
     object.opacity = alpha;
     let soft = Soft {
-        depth: 12.0,
-        radius: 15.0,
-        edge: 5.0,
+        depth: 24.0,
+        radius: 30.0,
+        edge: 8.0,
         color: Color::hex(0xf1f5f8),
         gloss: 0.6,
         ..Soft::PLAIN
     };
-    p.puff(&mut object, &at, (CASE, CASE), soft);
-    let inset = 3.0;
-    let side = CASE - 2.0 * inset;
-    if let Some(paint) = p.art_paint(key, art, 1.0, 12.0) {
+    // Twice as fine as the grid, so that the recess is half as deep.
+    let at = at * Mat4::scale(0.5);
+    let whole = 2.0 * CASE;
+    let inset = 6.0;
+    let mouth = whole - 2.0 * inset;
+    let round = 21.0;
+    let cut = Cut {
+        corners: [30.0; 4],
+        well: Some([inset, inset, mouth, mouth]),
+        round,
+        ..Cut::default()
+    };
+    p.mold(&mut object, &at, (whole, whole), soft, cut);
+    let side = mouth - 2.0 * GAP;
+    if let Some(paint) = p.art_paint(key, art, 1.0, 0.0) {
         object.gloss = 0.6;
-        let at = at * Mat4::translate(inset, inset, 0.2);
+        let middle = at * Mat4::translate(CASE, CASE, 0.0);
+        object.over = Some(0.0);
+        object.well = Some(Well { at: middle, size: (mouth, mouth), round });
+        let at = at * Mat4::translate(inset + GAP, inset + GAP, 0.2 - WELL);
         p.plane(&mut object, &at, (side, side), false, paint, Color::WHITE);
     }
     p.finish(object);

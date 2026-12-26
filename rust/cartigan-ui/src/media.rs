@@ -8,13 +8,29 @@ use crate::theme::Color;
 /// The mold that a game is made in. They are Cartigan's own shapes and carry no logos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Die {
+    /// A plain upright cartridge with a grip at its lower end.
     Standard,
-    /// A narrow dark card.
-    Switch,
-    /// A wide low cartridge with shoulders.
+    /// Nearly square, with ribs to hold it by above the label and a step at one corner.
+    Pocket,
+    /// Wide and low, with shoulders.
     Advance,
-    /// A small dark card.
+    /// A thin card with a corner cut off, and one with a tab at its side.
     Ds,
+    Tab,
+    /// A narrow thin card.
+    Switch,
+    /// Tall, with ribs on the left of the label.
+    Tower,
+    /// Wide, with ribs on both sides of the label.
+    Super,
+    /// Wide, with a round top.
+    Arch,
+    /// Wide and dark, with soft shoulders.
+    Mega,
+    /// A card that is hardly thicker than its contacts.
+    Card,
+    /// A small disc in a case with a window.
+    Window,
     Disc,
 }
 
@@ -62,14 +78,40 @@ pub fn short_name(system: &str) -> &str {
 
 pub fn die(system: &str) -> Die {
     match short_name(system) {
-        "Switch" => Die::Switch,
+        "GB" | "GBC" | "Poké Mini" => Die::Pocket,
+        "Switch" | "Vita" => Die::Switch,
         "GBA" => Die::Advance,
         "NDS" => Die::Ds,
+        "3DS" => Die::Tab,
+        "NES" => Die::Tower,
+        "SNES" => Die::Super,
+        "N64" => Die::Arch,
+        "Genesis" | "Sega 32X" | "SMS" | "SG-1000" => Die::Mega,
+        "PC Engine" | "SGX" => Die::Card,
+        "PSP" => Die::Window,
         "PS1" | "PS2" | "PS3" | "Xbox" | "X360" | "Dreamcast" | "NAOMI" | "Wii" | "Wii U"
         | "GameCube" | "GC" | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i"
         | "Steam" | "PC" => Die::Disc,
         _ => Die::Standard,
     }
+}
+
+/// The color of the plastic that a system's games come in.
+pub fn plastic(system: &str) -> Color {
+    Color::hex(match short_name(system) {
+        "GB" => 0xb4b6bb,
+        "GBC" => 0x45404f,
+        "GBA" => 0x565a6b,
+        "NDS" => 0x50555e,
+        "Switch" => 0x3a3f49,
+        "Vita" => 0x2b3c5c,
+        "NES" => 0xa5a6a9,
+        "SNES" => 0xb9bac3,
+        "N64" => 0x92949b,
+        "Genesis" | "Sega 32X" | "SMS" | "SG-1000" | "2600" | "5200" | "7800" | "Jaguar"
+        | "Coleco" | "Intv" | "Arcade" => 0x33363d,
+        _ => 0xe2e6ea,
+    })
 }
 
 /// The sign on a system's folder, and how large it is compared to the others.
@@ -122,7 +164,7 @@ fn hsl(hue: f32, saturation: f32, light: f32) -> Color {
 
 /// Colors of the strip above a cover: its left and right end, the sign and the name.
 pub fn strip(system: &str) -> [Color; 4] {
-    if die(system) == Die::Switch {
+    if short_name(system) == "Switch" {
         let red = Color::hex(0xc01831);
         return [red, red, Color::WHITE, Color::WHITE];
     }

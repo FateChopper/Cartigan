@@ -478,3 +478,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Costis asked for a better web with the DS feature. This reading of it isn't confirmed yet: the whole page above and a close-up below (`Twin.java`). The page is on a hidden screen twice as fine as the upper one, and both screens show its pictures. A device that can't do it gets the pad after 4 seconds, by itself.
 - A Sentinel review had nine findings, and a second look at the changes five more. All changed. The worst: lists and questions of a website would have opened on the hidden screen, a page that closed in the background stayed in memory, and quick presses of R3 doubled the work each time.
 - Checked: all tests, 112 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. The scripts for lists and fields were run in Chromium, taken from `Surf.java` as they are. Not tried: Android at all, so the close-up has never run, and frame rates on a Thor.
+
+## 2026-12-26, realistic cartridges
+
+- Costis asked for better cartridge models and more realistic inlaid art. `media.rs` sorts the systems into eleven molds and a disc, and `stage.rs` has their measures. They are Cartigan's own shapes, without logos.
+- Recesses, ribs, contacts and the seam are computed in the shader (`solid.rs`) and add no triangles. The label lies 2.6 units deep: the edge of the recess covers it from the side and throws a shadow on it. The tiles in the grid have a recess too.
+- A cover fills its label. If more than 44 percent would be cut off, it takes a part of the label and the title stands beside it.
+- Speed: both screens together take 2 to 5 percent longer per frame without a graphics chip (365 to 374 ms with the usual grid, 352 to 369 ms with a dense one). Not measured on a Thor.
