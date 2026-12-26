@@ -291,6 +291,13 @@ export class Preview {
         wasm.preview_skip(this.__wbg_ptr, on);
     }
     /**
+     * A made-up folder with music.
+     * @param {number} now
+     */
+    songs(now) {
+        wasm.preview_songs(this.__wbg_ptr, now);
+    }
+    /**
      * Pairs of sound number and loudness since the last call.
      * @returns {Float32Array}
      */
@@ -391,11 +398,11 @@ export function sample_rate() {
 
 /**
  * Pairs of left and right samples.
- * @param {number} index
+ * @param {number} number
  * @returns {Float32Array}
  */
-export function sound_samples(index) {
-    const ret = wasm.sound_samples(index);
+export function sound_samples(number) {
+    const ret = wasm.sound_samples(number);
     var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;

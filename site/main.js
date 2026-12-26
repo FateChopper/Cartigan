@@ -1,8 +1,8 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=23';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=24';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=23';
-import { GAMES, STILLS, picture } from './games.js?v=23';
-import { makeLand } from './land.js?v=23';
+import { makeFolders } from './folders.js?v=24';
+import { GAMES, STILLS, picture } from './games.js?v=24';
+import { makeLand } from './land.js?v=24';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -81,8 +81,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=23` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=23`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=24` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=24`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -191,6 +191,7 @@ setLook(look);
 const prefs = () => JSON.stringify({
   theme: look === 'AMOLED' ? 'Amoled' : look, saverMinutes: 0, reducedMotion: calm.matches, waves: !calm.matches,
   favorites: ['demo-2', 'demo-5'], recent: ['demo-6', 'demo-0', 'demo-4'],
+  stamps: { hours: 2, games: 1, devoted: 1, systems: 2, row: 1, days: 1, weekends: 1, mix: 1 },
 });
 
 function press(name, down = true) {
@@ -369,7 +370,7 @@ async function load() {
   // The covers and the stills come together with the app. One that is missing only leaves its place empty.
   const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
   const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=23', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=24', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
