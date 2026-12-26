@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T20:43:43+00:00",
+ "updated": "2026-12-26T23:38:37+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.30.0",
+   "date": "2026-12-26T23:34:00Z",
+   "tag": "Newest build",
+   "title": "Sharper, and closer to the real ones",
+   "summary": "A character with real materials, cartridges after the measures of the real ones, menus with icons, and a Developer group in the settings. Not tried on Android or a Thor yet."
+  },
+  {
    "id": "0.29.0",
    "date": "2026-12-26T20:35:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "A machine for every system",
    "summary": "Each of 59 systems takes its games its own way, with slots, lids, trays and handhelds that turn around. Not tried on Android or a Thor yet."
   },
@@ -277,6 +284,36 @@
   }
  ],
  "changes": [
+  [
+   "A finer character",
+   "0.30.0",
+   "Knit, denim, leather, hair and skin have surfaces of their own, and the character throws soft shadows."
+  ],
+  [
+   "More accurate cartridges",
+   "0.30.0",
+   "Fifteen shapes with name plates, screws, arrows and a molded grain, and discs with a mirror band and a read side of their own."
+  ],
+  [
+   "Sharper pictures",
+   "0.30.0",
+   "Icons and folders are drawn at two to three times the size, and covers and album art load larger."
+  ],
+  [
+   "Every machine feels its own",
+   "0.30.0",
+   "Sound and vibration follow what you see: a cartridge on its rails, a card that clicks in, a disc on its spindle."
+  ],
+  [
+   "Menus with icons",
+   "0.30.0",
+   "Each setting has an icon and real switches, and the menu behind the AYN button has round keys."
+  ],
+  [
+   "A Developer group",
+   "0.30.0",
+   "See the frame rate, play all loading animations in a row, and see how many frames came on time."
+  ],
   [
    "59 ways to insert a game",
    "0.29.0",
@@ -1134,7 +1171,7 @@
    "id": "task-26",
    "title": "Fully 3D cartridges",
    "state": "Built",
-   "text": "Eleven shapes for the systems, with seams, grips and gold contacts, and a disc. The cover fills a label that lies in a recess. Each of 59 systems takes them its own way, with slots, lids, trays and handhelds that turn around. Not tried on a Thor yet."
+   "text": "Fifteen shapes for the systems after the measures of the real ones, with a molded grain, seams, grips, name plates, screws and gold contacts, and discs with a mirror band. The cover fills a label that lies in a recess. Each of 59 systems takes them its own way, with slots, lids, trays and handhelds that turn around. Not tried on a Thor yet."
   },
   {
    "id": "task-152",
@@ -1344,7 +1381,7 @@
    "id": "task-55",
    "title": "Media and player lounges",
    "state": "Part",
-   "text": "A character like on the Wii with a maker, profile pictures with twelve poses, and an activity log with time per day and game. The character breathes, blinks, and reacts to touch, games, achievements, the charger and the time of day. No lounges."
+   "text": "A character like on the Wii with a maker, profile pictures with twelve poses, and an activity log with time per day and game. Knit, denim, leather, hair and skin have surfaces of their own, with soft shadows. The character breathes, blinks, and reacts to touch, games, achievements, the charger and the time of day. No lounges."
   },
   {
    "id": "task-56",
@@ -1650,7 +1687,7 @@
    "id": "task-68",
    "title": "Handheld display rates",
    "state": "Part",
-   "text": "Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and a setting shows the frame rate."
+   "text": "Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and Settings, Developer shows the frame rate and counts the frames of every loading animation."
   },
   {
    "id": "task-69",
