@@ -2,6 +2,7 @@
 //! shows the chosen picture or the video large, and prints that stand beside a game that rests on
 //! the upper screen. What it shows comes from [`crate::details`].
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use crate::app::{App, Effect, Panel, Screen, Tab, View};
@@ -9,15 +10,18 @@ use crate::art::{Image, Source};
 use crate::audio::Sound;
 use crate::draw::side_room;
 use crate::geometry::{Mat4, Rect};
+use crate::hub;
 use crate::layout;
 use crate::paint::{ART_CELL, Align, Matter, Paint, Painter, Soft};
 use crate::prefs::Motion;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
+use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
+use crate::text::Fonts;
 use crate::theme::Color;
-use crate::tween::{ease_out, mix, phase};
+use crate::tween::{Tween, ease_in_out, ease_out, mix, phase};
 
 /// Largest size of a picture on the upper screen, and of a print.
 const LARGE: (u32, u32) = (1408, 1024);
@@ -26,18 +30,39 @@ const PRINT: (u32, u32) = (640, 512);
 const RESTS: f64 = 0.8;
 const PLAYS: f64 = 2.4;
 const COMES: f64 = 0.5;
+/// Seconds until the left print turns to the next picture, and that it takes for it.
+const STAYS: f64 = 6.0;
+const TURNS: f64 = 0.7;
 /// How far the prints stand from the middle, and the room for one.
 const ASIDE: f32 = 222.0;
 const ROOM: (f32, f32) = (176.0, 128.0);
 const RIM: f32 = 6.0;
 /// The picture on the page's upper screen: its middle and its room.
-const FRAME: (f32, f32, f32, f32) = (350.5, 163.0, 440.0, 250.0);
+const FRAME: (f32, f32, f32, f32) = (449.0, 197.0, 452.0, 338.0);
+/// The same on a stage that has no room for anything beside it.
+const ABOVE: (f32, f32, f32, f32) = (350.5, 163.0, 440.0, 250.0);
+/// The logo and the facts beside the picture: where they start, and their width.
+const COLUMN: (f32, f32) = (28.0, 172.0);
+/// Units from side to side that both of them need.
+const BOTH: f32 = 690.0;
 /// Free units that a picture keeps at both sides on a narrow stage.
 const BORDER: f32 = 14.0;
-/// Lines of the description that fit on the page.
-const LINES: usize = 8;
-/// Pictures in the strip.
-pub(crate) const STRIP: usize = 5;
+/// Seconds in which a picture grows to the whole screen, and in which the strip moves on.
+const GROWS: f64 = 0.32;
+/// The story and the strip share the page from here to there.
+const TOP: f32 = 88.0;
+const LOW: f32 = 354.0;
+const GAP: f32 = 12.0;
+/// Units from the edge of the page, and the width of what stands there.
+const EDGE: f32 = 11.0;
+const WIDE: f32 = 396.0;
+/// Lines of the story beside the smallest strip.
+const LINES: usize = 9;
+/// Lowest and highest picture in the strip.
+const PICTURE: (f32, f32) = (72.0, 132.0);
+/// Free units around the story, and for the line below it.
+const PAD: f32 = 10.0;
+const FOOT: f32 = 16.0;
 
 /// A video that Android plays over a part of the upper screen, without sound and in a loop.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,16 +74,67 @@ pub struct Film {
     pub round: f32,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct About {
     /// The chosen picture, and when it was chosen.
     pub still: usize,
     since: f64,
-    /// The part of the description that shows.
+    /// The page of the story that shows.
     part: usize,
+    /// How much of the upper screen the picture takes: 0 for its frame, 1 for everything.
+    whole: Tween,
+    /// How far the strip moved to the left, in units.
+    strip: Tween,
+    /// The story in lines, which only change with the game and the size of the screen.
+    story: RefCell<Option<(StoryKey, Arc<Story>)>>,
+    /// The same story for the small card during a game.
+    pieces: RefCell<Option<(StoryKey, Arc<Story>)>>,
     /// The game whose prints are out, and since when.
     out: Option<(String, f64)>,
     told: Option<Film>,
+}
+
+impl Default for About {
+    fn default() -> Self {
+        Self {
+            still: 0,
+            since: 0.0,
+            part: 0,
+            whole: Tween::still(0.0),
+            strip: Tween::still(0.0),
+            story: RefCell::new(None),
+            pieces: RefCell::new(None),
+            out: None,
+            told: None,
+        }
+    }
+}
+
+/// The game, the length of its text, and the size of a unit.
+type StoryKey = (String, usize, u32);
+
+/// A description, ready to be read.
+#[derive(Debug, Default)]
+struct Story {
+    /// Size of the letters and height of a line, in units.
+    px: f32,
+    step: f32,
+    pages: Vec<Vec<String>>,
+}
+
+impl Story {
+    /// Lines of the longest page.
+    fn rows(&self) -> usize {
+        self.pages.iter().map(Vec::len).max().unwrap_or(0)
+    }
+}
+
+/// Where the parts of the page are, in units.
+struct Plan {
+    /// Height of the story's card, if there is a story.
+    card: Option<f32>,
+    /// Top and height of the pictures.
+    strip: (f32, f32),
 }
 
 /// One thing in the strip of pictures.
@@ -72,7 +148,119 @@ impl App {
     fn items(&self, index: usize) -> Vec<Item> {
         let film = self.clip_of(index).map(Item::Film);
         let stills = self.stills_of(index).into_iter().map(|still| Item::Still(still.uri));
-        film.into_iter().chain(stills).take(STRIP).collect()
+        film.into_iter().chain(stills).collect()
+    }
+
+    fn story(&self, index: usize) -> Arc<Story> {
+        let text = self.about_of(index).unwrap_or("");
+        let c = layout::lower(self);
+        let key = (self.games[index].id.clone(), text.len(), c.to_bits());
+        if let Some((_, story)) = self.about.story.borrow().as_ref().filter(|(own, _)| *own == key)
+        {
+            return story.clone();
+        }
+        let width = (WIDE - 2.0 * PAD - 4.0) * c;
+        let most = if self.items(index).is_empty() { LINES + 4 } else { LINES };
+        // A short text is larger, so it doesn't look lost.
+        let large = pages(&self.fonts, 15.0 * c, text, width, most);
+        let (px, step, pages) = if large.len() < 2 && large.iter().all(|page| page.len() < 7) {
+            (15.0, 19.0, large)
+        } else {
+            (13.0, 16.2, pages(&self.fonts, 13.0 * c, text, width, most))
+        };
+        let story = Arc::new(Story { px, step, pages });
+        *self.about.story.borrow_mut() = Some((key, story.clone()));
+        story
+    }
+
+    /// The description in pieces of a few lines, for the card during a game.
+    pub(crate) fn pieces(&self, index: usize, (px, width): (f32, f32), rows: usize) -> Vec<String> {
+        let text = self.about_of(index).unwrap_or("");
+        let key = (self.games[index].id.clone(), text.len(), px.to_bits());
+        let mut kept = self.about.pieces.borrow_mut();
+        if kept.as_ref().is_none_or(|(own, _)| *own != key) {
+            let pages = pages(&self.fonts, px, text, width, rows);
+            *kept = Some((key, Arc::new(Story { pages, ..Story::default() })));
+        }
+        let all = kept.iter().flat_map(|(_, story)| &story.pages);
+        all.map(|lines| lines.join(" ")).collect()
+    }
+
+    /// The story takes what it needs, and the pictures grow into the rest.
+    fn about_plan(&self, index: usize) -> Plan {
+        let story = self.story(index);
+        let foot = story.pages.len() > 1 || self.author_of(index).is_some();
+        let card = (story.rows() > 0)
+            .then(|| 2.0 * PAD + story.step * story.rows() as f32 + if foot { FOOT } else { 0.0 });
+        let top = TOP + card.map_or(0.0, |high| high + GAP);
+        Plan { card, strip: (top, (LOW - top).clamp(PICTURE.0, PICTURE.1)) }
+    }
+
+    /// Left edge and width of everything in the strip, before it moves. The last one looks for more.
+    fn row(&self, index: usize) -> Vec<(f32, f32)> {
+        let (_, high) = self.about_plan(index).strip;
+        let mut left = EDGE;
+        let shapes = self.items(index).into_iter().map(|item| match item {
+            Item::Film(_) => 16.0 / 9.0,
+            Item::Still(uri) if self.backdrop_of(index).as_ref() == Some(&uri) => 16.0 / 9.0,
+            Item::Still(_) => 4.0 / 3.0,
+        });
+        let widths = shapes.map(|shape| shape * high).chain([high.max(96.0)]);
+        let place = |width: f32| {
+            let own = (left, width);
+            left += width + 8.0;
+            own
+        };
+        widths.map(place).collect()
+    }
+
+    /// Moves the strip so that one place in it can be seen, and a part of the next.
+    fn move_strip(&mut self, place: usize, now: f64) {
+        let Some(index) = self.subject() else { return };
+        let row = self.row(index);
+        let Some((left, width)) = row.get(place).copied() else { return };
+        let end = row.last().map_or(0.0, |(left, width)| left + width);
+        let most = (end - EDGE - WIDE).max(0.0);
+        let peek = 34.0;
+        let was = self.about.strip.target();
+        let to =
+            was.max(left + width + peek - EDGE - WIDE).min(left - EDGE - peek).clamp(0.0, most);
+        let time = self.seconds(GROWS);
+        self.about.strip.go(now, to, time);
+    }
+
+    /// The picture fills the upper screen, or goes back to its frame.
+    fn change_size(&mut self, now: f64) {
+        let to = 1.0 - self.about.whole.target();
+        let time = self.seconds(GROWS);
+        self.about.whole.go(now, to, time);
+        self.animate(now, GROWS);
+    }
+
+    /// Down leads to the picture that shows, not to the one that happens to be below.
+    pub(crate) fn enter_strip(&mut self, now: f64) -> bool {
+        let Some(index) = self.subject().filter(|_| matches!(self.spot, Spot::Text)) else {
+            return false;
+        };
+        let place = self.about.still;
+        self.spot = if place < self.items(index).len() { Spot::Still(place) } else { Spot::More };
+        self.see_spot(now);
+        self.sound(Sound::Move);
+        self.animate(now, GROWS);
+        true
+    }
+
+    /// Keeps the chosen place of the strip in sight, and shows its picture above.
+    pub(crate) fn see_spot(&mut self, now: f64) {
+        match self.spot {
+            Spot::Still(place) => self.choose_still(place, now),
+            Spot::More => {
+                let last = self.subject().map_or(0, |index| self.items(index).len());
+                self.move_strip(last, now);
+                self.animate(now, GROWS);
+            }
+            _ => {}
+        }
     }
 
     /// Whether the upper screen shows the pictures of the open page.
@@ -90,6 +278,8 @@ impl App {
         self.about.still = 0;
         self.about.part = 0;
         self.about.since = now;
+        self.about.whole = Tween::still(0.0);
+        self.about.strip = Tween::still(0.0);
         let spot = match (self.items(index).is_empty(), self.about_of(index).is_some()) {
             (false, _) => Spot::Still(0),
             (true, true) => Spot::Text,
@@ -102,7 +292,8 @@ impl App {
     pub(crate) fn use_about(&mut self, spot: Spot, now: f64) {
         let Some(index) = self.subject() else { return };
         match spot {
-            Spot::Still(place) => self.choose_still(place, now),
+            Spot::Still(place) if place != self.about.still => self.choose_still(place, now),
+            Spot::Still(_) if self.shows_about() => self.change_size(now),
             Spot::Text => self.about.part += 1,
             Spot::More => return self.search_for(index, now),
             _ => {}
@@ -118,6 +309,7 @@ impl App {
             self.about.since = now;
             self.animate(now, 0.6);
         }
+        self.move_strip(place, now);
     }
 
     /// One of the shoulder buttons, which go through the pictures from anywhere.
@@ -157,12 +349,27 @@ impl App {
         })
     }
 
-    /// The room for the large picture of the page, in units.
-    fn frame_room(&self) -> (f32, f32) {
-        let (.., w, h) = FRAME;
-        let narrow =
-            self.stand().map_or(w, |(place, _)| place.w / layout::upper(self) - 2.0 * BORDER);
-        (w.min(narrow), h)
+    /// Width and height of the upper screen in units, or of its part above the page.
+    fn stage_units(&self) -> (f32, f32) {
+        let u = layout::upper(self);
+        let (w, h) = self.stand().map_or(self.size(Screen::Upper), |(place, _)| (place.w, place.h));
+        (w / u, h / u)
+    }
+
+    /// Middle and size of a picture of this shape on the page's upper screen, in units. `whole` is
+    /// how much of the screen it takes.
+    fn frame(&self, shape: (f32, f32), whole: f32) -> [f32; 4] {
+        let stage = self.stage_units();
+        let (x, y, w, h) = if stage.0 >= BOTH { FRAME } else { ABOVE };
+        let (w, h) = within(shape, (w.min(stage.0 - 2.0 * BORDER), h));
+        let full = within(shape, stage);
+        let middle = (stage::WIDTH / 2.0, stage::HEIGHT / 2.0);
+        [
+            mix(x, middle.0, whole),
+            mix(y, middle.1, whole),
+            mix(w, full.0, whole),
+            mix(h, full.1, whole),
+        ]
     }
 
     /// When the upper screen has to be drawn for them, if nothing else moves there.
@@ -173,8 +380,35 @@ impl App {
         if came < COMES {
             return Some(now);
         }
-        let due = [RESTS, PLAYS].into_iter().find(|at| since < *at)?;
-        Some(self.changed + due + 0.01)
+        if let Some(due) = [RESTS, PLAYS].into_iter().find(|at| since < *at) {
+            return Some(self.changed + due + 0.01);
+        }
+        // Once around, and then it rests, so a device that lies there has nothing to draw.
+        let turns = self.album(self.resting()?).len();
+        let (turn, way) = Self::turned(since);
+        if turn > 0 && turn <= turns && way < 1.0 {
+            return Some(now);
+        }
+        (turn < turns).then(|| self.changed + RESTS + STAYS * (turn + 1) as f64 + 0.01)
+    }
+
+    /// The pictures that take turns on the left print. A single one just stays.
+    fn album(&self, index: usize) -> Vec<String> {
+        let mut shots = self.shots_of(index);
+        if self.clip_of(index).is_none() && shots.len() > 1 {
+            // That one is on the right.
+            shots.remove(1);
+        }
+        if shots.len() < 2 || !self.plays_films() {
+            shots.clear();
+        }
+        shots
+    }
+
+    /// How often the left print turned after this many seconds, and how far the last turn is.
+    fn turned(since: f64) -> (usize, f32) {
+        let time = (since - RESTS).max(0.0);
+        ((time / STAYS) as usize, ((time % STAYS) / TURNS).min(1.0) as f32)
     }
 
     fn plays_films(&self) -> bool {
@@ -214,13 +448,13 @@ impl App {
         if self.panel == Panel::About {
             let items = self.items(self.subject()?);
             let Item::Film(uri) = items.get(self.about.still)? else { return None };
-            let (x, y, ..) = FRAME;
-            let (w, h) = within((16.0, 9.0), self.frame_room());
+            let whole = self.about.whole.target();
+            let [x, y, w, h] = self.frame((16.0, 9.0), whole);
             // The page comes first, and a finger that only passes by starts nothing.
             return (now - self.about.since > 0.5).then(|| Film {
                 uri: uri.clone(),
                 place: place((x, y), (w, h)),
-                round: 12.0 / h,
+                round: 12.0 * (1.0 - whole) / h,
             });
         }
         let uri = self.film_beside(now)?;
@@ -274,6 +508,29 @@ pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64) {
             sides.extend([(-1.0, Some(one.clone())), (1.0, Some(two.clone()))]);
         }
     }
+    let album = app.album(index);
+    let mut flip = 0.0;
+    if let Some((_, print)) = sides.iter_mut().find(|(side, _)| *side < 0.0)
+        && !album.is_empty()
+    {
+        let (turn, way) = App::turned(now - app.changed);
+        let turn = turn.min(album.len());
+        let was = &album[turn.saturating_sub(1) % album.len()];
+        let own = &album[turn % album.len()];
+        // The next one loads while this one shows, and nothing turns to an empty print.
+        let next = album[(turn + 1) % album.len()].clone();
+        let there = [own, &next].map(|uri| app.still_art(uri, PRINT, "print").is_some())[0];
+        let way = if turn == 0 || now - app.changed > RESTS + STAYS * (album.len() + 1) as f64 {
+            1.0
+        } else {
+            way
+        };
+        *print = Some(if there && way >= 0.5 { own } else { was }.clone());
+        if there && way < 1.0 {
+            let half = ease_in_out(way);
+            flip = 180.0 * if way < 0.5 { half } else { half - 1.0 };
+        }
+    }
     let mut ready = Vec::new();
     for (side, uri) in &sides {
         let image = uri.as_ref().and_then(|uri| app.still_art(uri, PRINT, "print"));
@@ -305,7 +562,10 @@ pub(crate) fn prints(app: &mut App, p: &mut Painter, u: f32, now: f64) {
         let lean = if films { 1.0 - flat } else { 1.0 };
         let away = -50.0 * if films { lean } else { 1.0 };
         let turn = Mat4::rotate_x((-3.0 * lean).to_radians())
-            * Mat4::rotate_y((-side * (17.0 * lean + 40.0 * (1.0 - come))).to_radians());
+            * Mat4::rotate_y(
+                (-side * (17.0 * lean + 40.0 * (1.0 - come)) + if side < 0.0 { flip } else { 0.0 })
+                    .to_radians(),
+            );
         let at = Mat4::translate(x + left, y, away) * turn;
         let mut object = p.object(camera);
         object.opacity = come;
@@ -360,28 +620,116 @@ fn cut(image: &Image, aspect: f32) -> [f32; 4] {
 pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 12.0, 82.0, 34.0), Spot::Back)];
     let Some(index) = app.subject() else { return all };
-    if app.about_of(index).is_some() {
-        all.push((at(11.0, 78.0, 396.0, 154.0), Spot::Text));
+    let plan = app.about_plan(index);
+    if let Some(high) = plan.card {
+        all.push((at(EDGE, TOP, WIDE, high), Spot::Text));
     }
-    for place in 0..app.items(index).len() {
-        all.push((at(11.0 + 79.6 * place as f32, 240.0, 76.0, 62.0), Spot::Still(place)));
+    let moved = app.about.strip.at(app.clock);
+    let row = app.row(index);
+    let last = row.len() - 1;
+    for (place, (left, width)) in row.into_iter().enumerate() {
+        let spot = if place == last { Spot::More } else { Spot::Still(place) };
+        all.push((at(left - moved, plan.strip.0, width, plan.strip.1), spot));
     }
-    all.push((at(11.0, 314.0, 396.0, 40.0), Spot::More));
     all
 }
 
+/// Something short to know about a game, with a color of its own.
+pub(crate) struct Fact {
+    icon: &'static Skin,
+    color: Color,
+    text: String,
+}
+
 /// Facts in the order in which people ask for them.
-pub(crate) fn facts(app: &App, index: usize) -> Vec<String> {
-    let own = |text: Option<&str>| text.map(str::to_owned);
-    let rating = app.rating_of(index).map(|share| format!("{share}% like it"));
+pub(crate) fn facts(app: &App, index: usize) -> Vec<Fact> {
+    let fact = |icon, color, text: Option<String>| {
+        text.map(|text| Fact { icon, color: Color::hex(color), text })
+    };
+    let genre = app.genre_of(index).map(str::to_owned);
+    let rating = app.rating_of(index).map(|share| format!("{share}%"));
     let all = [
-        app.released(index),
-        own(app.developer_of(index)),
-        own(app.genre_of(index)),
-        app.players_of(index),
-        rating,
+        fact(&data::LINE_HEART, 0xf0607d, rating),
+        fact(&data::LINE_GAMEPAD, 0x7f6fe8, genre),
+        fact(&data::LINE_USER, 0x25b79d, app.players_of(index)),
+        fact(&data::LINE_CLOCK, 0x4f8ff0, app.released(index)),
     ];
     all.into_iter().flatten().collect()
+}
+
+/// Who made a game, and for what.
+fn made(app: &App, index: usize) -> String {
+    let system = &app.games[index].system;
+    match app.developer_of(index) {
+        Some(maker) => format!("{maker} for {system}"),
+        None => system.clone(),
+    }
+}
+
+/// The facts in a row, each with its bubble. They get smaller together if there is no room.
+pub(crate) fn chips(p: &mut Painter, c: f32, line: Rect, ink: Color, facts: &[Fact]) {
+    let (disc, px, near, gap) = (20.0, 12.0, 5.0, 13.0);
+    let size = (px * c).round();
+    let words: Vec<f32> = facts.iter().map(|fact| p.fonts.width(size, &fact.text)).collect();
+    let fixed = facts.len() as f32 * (disc + near) + (facts.len().max(1) - 1) as f32 * gap;
+    let wide = words.iter().sum::<f32>() + fixed * c;
+    let less = (line.w / wide.max(1.0)).min(1.0);
+    let c = c * less;
+    let mut x = line.x;
+    let y = line.center().1;
+    for (fact, word) in facts.iter().zip(words) {
+        let round = Rect::new(x, y - disc * c / 2.0, disc * c, disc * c);
+        hub::bubble(p, c, round, (fact.color, fact.icon, 11.5), 0.0);
+        x += (disc + near) * c;
+        // A rounded size can be a little wider than the room for it.
+        let room = Rect::new(x, line.y, word * less + 3.0 * c, line.h);
+        p.text_fit(px * c, room, Align::Left, ink, &fact.text);
+        x += word * less + gap * c;
+    }
+}
+
+/// Breaks a text into pages that end with a sentence, if one ends late enough on the page.
+fn pages(fonts: &Fonts, px: f32, text: &str, width: f32, most: usize) -> Vec<Vec<String>> {
+    // Lists come as one paragraph with dots in it.
+    let text = text.replace(" • ", "\n• ");
+    let words: Vec<(&str, bool)> = text
+        .lines()
+        .flat_map(|line| line.split_whitespace().enumerate().map(|(at, word)| (word, at == 0)))
+        .collect();
+    let mut all = Vec::new();
+    let mut from = 0;
+    while from < words.len() {
+        let mut lines: Vec<String> = Vec::new();
+        // Lines and words up to the last end of a sentence.
+        let mut stop = None;
+        let mut at = from;
+        while let Some((word, first)) = words.get(at) {
+            let joined = lines.last().filter(|_| !first).map(|line| format!("{line} {word}"));
+            match joined.filter(|joined| fonts.width(px, joined) <= width) {
+                Some(joined) => *lines.last_mut().expect("a line exists") = joined,
+                None if lines.len() == most => break,
+                // A word wider than the line, such as Japanese text, breaks between characters.
+                None => lines.extend(fonts.wrap(px, word, width, most - lines.len())),
+            }
+            at += 1;
+            let next = words.get(at).is_none_or(|(_, first)| *first);
+            if next || word.trim_end_matches(['"', '\'', ')', '”']).ends_with(['.', '!', '?', '。'])
+            {
+                let last = lines.last().cloned().unwrap_or_default();
+                stop = Some((at, lines.len(), last));
+            }
+        }
+        if at < words.len()
+            && let Some((end, count, last)) = stop.filter(|(_, count, _)| 2 * count > most)
+        {
+            lines.truncate(count);
+            lines[count - 1] = last;
+            at = end;
+        }
+        all.push(lines);
+        from = at;
+    }
+    all
 }
 
 pub(crate) fn draw(
@@ -391,100 +739,120 @@ pub(crate) fn draw(
     (x, y): (f32, f32),
     spots: &[(Rect, Spot)],
 ) {
-    use Align::{Center, Left, Right};
+    use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
     let Some(index) = app.subject() else { return };
-    let name = p.fonts.fit((17.0 * c).round(), &app.names[index], 300.0 * c);
-    p.text(17.0 * c, x + 14.0 * c, y + 35.0 * c, Left, t.ink, &name);
-    let line = Rect::new(x + 14.0 * c, y + 52.0 * c, 390.0 * c, 18.0 * c);
-    p.quiet_fit(12.0 * c, line, Left, t.muted, &facts(app, index).join(", "));
-    let text = app.about_of(index).map(str::to_owned);
+    let line = Rect::new(x + 14.0 * c, y + 10.0 * c, 304.0 * c, 24.0 * c);
+    p.text_fit(18.0 * c, line, Left, t.ink, &app.names[index]);
+    let line = Rect::new(x + 14.0 * c, y + 33.0 * c, 304.0 * c, 16.0 * c);
+    p.quiet_fit(12.0 * c, line, Left, t.muted, &made(app, index));
+    let line = Rect::new(x + 14.0 * c, y + 56.0 * c, 390.0 * c, 24.0 * c);
+    chips(p, c, line, t.ink, &facts(app, index));
+    if app.about_of(index).is_none() {
+        let line = Rect::new(x + 14.0 * c, y + 234.0 * c, 390.0 * c, 20.0 * c);
+        p.quiet_fit(13.0 * c, line, Left, t.muted, "There is no description yet.");
+    }
     let items = app.items(index);
-    if text.is_none() {
-        let line = Rect::new(x + 40.0 * c, y + 136.0 * c, 338.0 * c, 20.0 * c);
-        p.quiet_fit(13.0 * c, line, Center, t.muted, "Nobody told anything about this game yet.");
-    }
-    if items.is_empty() {
-        let line = Rect::new(x + 40.0 * c, y + 260.0 * c, 338.0 * c, 20.0 * c);
-        p.quiet_fit(12.0 * c, line, Center, t.muted, "No pictures from the game yet");
-    }
-    let running = app.scraper.running;
+    // The strip ends with the page, which is only a part of a single screen.
+    let page = if app.is_alone() { Rect::new(x, 0.0, 418.0 * c, p.size.1) } else { all_of(p) };
+    let before = p.clip(page);
     for (rect, spot) in spots {
         match *spot {
             Spot::Back => desk.back(p, *rect),
-            Spot::Text => {
-                let chosen = desk.spot == *spot;
-                if chosen {
-                    desk.ring(p, *rect, 14.0 * c);
-                }
-                p.fill(*rect, 14.0 * c, t.panel);
-                p.stroke(*rect, 14.0 * c, 0.9 * c, t.edge);
-                // A short text is larger, so it doesn't look lost.
-                let text = text.as_deref().unwrap_or("");
-                let large = p.fonts.wrap(15.0 * c, text, 374.0 * c, LINES);
-                let short = large.len() < LINES - 1;
-                let (px, step) = if short { (15.0, 18.6) } else { (12.4, 14.9) };
-                let rows = if short { large } else { p.fonts.wrap(px * c, text, 374.0 * c, 80) };
-                let parts = rows.len().div_ceil(LINES).max(1);
-                app.about.part %= parts;
-                // A long text goes on when it's pressed.
-                let first = app.about.part * LINES;
-                for (row, line) in rows.iter().skip(first).take(LINES).enumerate() {
-                    let base = rect.y + (5.0 + px + step * row as f32) * c;
-                    p.quiet(px * c, rect.x + 11.0 * c, base, Left, t.ink, line);
-                }
-                let low = Rect::new(
-                    rect.x + 11.0 * c,
-                    rect.y + rect.h - 18.0 * c,
-                    rect.w - 22.0 * c,
-                    14.0 * c,
-                );
-                if let Some(author) = app.author_of(index) {
-                    p.quiet_fit(10.0 * c, low, Left, t.muted, &format!("From {author}"));
-                }
-                if parts > 1 {
-                    let place = format!("{} of {parts}", app.about.part + 1);
-                    p.quiet_fit(10.0 * c, low, Right, t.muted, &place);
-                }
-            }
+            Spot::Text => story(app, p, desk, index, *rect),
             Spot::Still(place) => {
-                let Some(item) = items.get(place) else { continue };
-                let round = 10.0 * c;
-                if desk.spot == *spot {
-                    desk.ring(p, *rect, round);
-                }
-                p.fill(*rect, round, Color::hex(0x10151c));
-                let uri = match item {
-                    Item::Still(uri) => Some(uri.clone()),
-                    Item::Film(_) => {
-                        app.shots_of(index).into_iter().next().or_else(|| app.backdrop_of(index))
-                    }
-                };
-                if let Some(uri) = uri {
-                    let key = format!("still:{uri}");
-                    let image = app.art.get(&key, || (Source::Uri(uri), None, ART_CELL));
-                    let shown = if app.about.still == place { 1.0 } else { 0.72 };
-                    p.art(&key, image.as_ref(), rect.inset(1.6 * c), round - 1.6 * c, shown);
-                }
-                if matches!(item, Item::Film(_)) {
-                    let ((x, y), half) = (rect.center(), 13.0 * c);
-                    let disc = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
-                    p.fill(disc, half, Color::BLACK.alpha(0.55));
-                    p.icon(&data::LINE_PLAY, disc.inset(6.5 * c), Color::WHITE);
+                if let Some(item) = items.get(place) {
+                    picture(app, p, desk, (index, place), item, *rect);
                 }
             }
             Spot::More => {
                 let ink = desk.key(p, *rect, *spot, false);
-                let label = if running { "Looking for more" } else { "Look for more online" };
-                p.text_fit(14.0 * c, *rect, Center, ink, label);
+                let (x, y) = rect.center();
+                let half = 11.0 * c;
+                let sign = Rect::new(x - half, y - 20.0 * c, 2.0 * half, 2.0 * half);
+                p.icon(&data::LINE_SEARCH, sign, ink);
+                let label = if app.scraper.running { "Looking" } else { "Find more" };
+                let line = Rect::new(rect.x, y + 7.0 * c, rect.w, 16.0 * c);
+                p.text_fit(12.4 * c, line, Center, ink, label);
             }
             _ => {}
         }
     }
+    p.unclip(before);
 }
 
-/// The upper screen of the page: the chosen picture in front of the game's wide art. Returns
-/// whether there is anything to show.
+fn all_of(p: &Painter) -> Rect {
+    Rect::new(0.0, 0.0, p.size.0, p.size.1)
+}
+
+/// The description, one page at a time.
+fn story(app: &mut App, p: &mut Painter, desk: &Desk, index: usize, rect: Rect) {
+    use Align::{Left, Right};
+    let (t, c) = (desk.t, desk.c);
+    let round = 14.0 * c;
+    if desk.spot == Spot::Text {
+        desk.ring(p, rect, round);
+    }
+    p.fill(rect, round, t.panel);
+    p.stroke(rect, round, 0.9 * c, t.edge);
+    let story = app.story(index);
+    let count = story.pages.len().max(1);
+    app.about.part %= count;
+    let left = rect.x + (PAD + 2.0) * c;
+    for (row, line) in story.pages.get(app.about.part).into_iter().flatten().enumerate() {
+        let base = rect.y + (PAD + 0.8 * story.px + 1.0 + story.step * row as f32) * c;
+        p.quiet(story.px * c, left, base, Left, t.ink, line);
+    }
+    let right = rect.x + rect.w - (PAD + 2.0) * c;
+    let low = Rect::new(left, rect.y + rect.h - 21.0 * c, right - left, 14.0 * c);
+    if let Some(author) = app.author_of(index) {
+        p.quiet_fit(10.4 * c, low, Left, t.muted, &format!("From {author}"));
+    }
+    if count > 1 {
+        let place = format!("Page {} of {count}", app.about.part + 1);
+        p.quiet_fit(10.4 * c, low, Right, t.muted, &place);
+    }
+}
+
+/// One picture of the strip.
+fn picture(
+    app: &mut App,
+    p: &mut Painter,
+    desk: &Desk,
+    (index, place): (usize, usize),
+    item: &Item,
+    rect: Rect,
+) {
+    if rect.x > p.size.0 || rect.x + rect.w < 0.0 {
+        return;
+    }
+    let c = desk.c;
+    let round = 10.0 * c;
+    if desk.spot == Spot::Still(place) {
+        desk.ring(p, rect, round);
+    }
+    p.fill(rect, round, Color::hex(0x10151c));
+    let uri = match item {
+        Item::Still(uri) => Some(uri.clone()),
+        // A video looks like the wide art, because the first picture is right beside it.
+        Item::Film(_) => app.backdrop_of(index).or_else(|| app.shots_of(index).into_iter().next()),
+    };
+    if let Some(uri) = uri {
+        let key = format!("still:{uri}");
+        let image = app.art.get(&key, || (Source::Uri(uri), None, ART_CELL));
+        let shown = if app.about.still == place { 1.0 } else { 0.8 };
+        p.art(&key, image.as_ref(), rect.inset(1.4 * c), round - 1.4 * c, shown);
+    }
+    if matches!(item, Item::Film(_)) {
+        let ((x, y), half) = (rect.center(), 15.0 * c);
+        let disc = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+        p.fill(disc, half, Color::BLACK.alpha(0.55));
+        p.icon(&data::LINE_PLAY, disc.inset(7.5 * c), Color::WHITE);
+    }
+}
+
+/// The upper screen of the page: the chosen picture in front of the game's wide art, and beside it
+/// the logo and what people think. Returns whether there is anything to show.
 pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     let Some(index) = app.subject() else { return false };
     let items = app.items(index);
@@ -501,24 +869,32 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
             Rect::new((w - iw * scale) / 2.0, (h - ih * scale) / 2.0, iw * scale, ih * scale);
         p.page(image, whole);
     }
+    let whole = app.about.whole.at(now).clamp(0.0, 1.0);
     let veil = Color::hex(0x070b12);
-    p.gradient(Rect::new(0.0, 0.0, w, h), 0.0, veil.alpha(0.5), veil.alpha(0.86));
-    let (x, y, ..) = FRAME;
-    let room = app.frame_room();
-    let (middle, side) = (p.stage.center().0, side_room(p, u, 90.0));
+    p.gradient(
+        Rect::new(0.0, 0.0, w, h),
+        0.0,
+        veil.alpha(mix(0.36, 1.0, whole)),
+        veil.alpha(mix(0.66, 1.0, whole)),
+    );
+    let both = app.stage_units().0 >= BOTH;
+    if both {
+        // Darker behind the words, and it fades out before the picture.
+        let shade = Rect::new(-0.3 * w, -0.2 * h, 0.44 * w, 1.4 * h);
+        p.soft(shade, 0.0, 0.3 * w, veil.alpha(0.72 * (1.0 - whole)));
+    }
     let (uri, films) = match item {
         Item::Still(uri) => (Some(uri), false),
-        Item::Film(_) => (app.shots_of(index).into_iter().next().or(backdrop), true),
+        Item::Film(_) => (backdrop.or_else(|| app.shots_of(index).into_iter().next()), true),
     };
     let image = uri.and_then(|uri| app.still_art(&uri, LARGE, "still"));
     let shape = match &image {
-        _ if films => (16.0, 9.0),
-        Some(image) => shape_of(image),
-        None => (16.0, 9.0),
+        Some(image) if !films => shape_of(image),
+        _ => (16.0, 9.0),
     };
     let still = app.prefs.reduced_motion;
     let come = if still { 1.0 } else { ease_out(((now - app.about.since) / 0.35) as f32) };
-    let (fw, fh) = within(shape, room);
+    let [x, y, fw, fh] = app.frame(shape, whole);
     let camera = stage::camera(p, u);
     let mut object = p.object(camera);
     object.opacity = come;
@@ -527,35 +903,147 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
         * Mat4::scale(grow)
         * Mat4::translate(-fw / 2.0, -fh / 2.0, 0.0);
     let dark = Color::hex(0x10151c);
-    let rim = Color::WHITE.alpha(0.24);
+    let round = 12.0 * (1.0 - whole);
+    let rim = Color::WHITE.alpha(0.3 * (1.0 - whole));
     let around = corner * Mat4::translate(-1.4, -1.4, -0.2);
-    p.plane(&mut object, &around, (fw + 2.8, fh + 2.8), true, Paint::Fill(rim, rim, 13.4), rim);
+    let edge = Paint::Fill(rim, rim, round + 1.4);
+    p.plane(&mut object, &around, (fw + 2.8, fh + 2.8), true, edge, rim);
     let paint = match &image {
         Some(image) => {
             p.picture(0, Some(image));
-            Paint::Raw { layer: crate::paint::LAYER_PICTURE, uv: cut(image, fw / fh), radius: 12.0 }
+            Paint::Raw {
+                layer: crate::paint::LAYER_PICTURE,
+                uv: cut(image, fw / fh),
+                radius: round,
+            }
         }
-        None => Paint::Fill(dark, dark, 12.0),
+        None => Paint::Fill(dark, dark, round),
     };
-    p.plane(&mut object, &corner, (fw, fh), true, paint, Color::WHITE);
-    let logo = app.logo_of(index).and_then(|uri| app.still_art(&uri, PRINT, "logo"));
-    if let Some(image) = &logo {
-        let (lw, lh) =
-            within((image.width as f32, image.height as f32), (250.0_f32.min(room.0), 58.0));
-        let spot = Mat4::translate(x + left - lw / 2.0, 328.0 + top - lh / 2.0, 1.0);
-        p.picture(1, Some(image));
-        p.plane(&mut object, &spot, (lw, lh), true, Paint::Slot(1, 0.0), Color::WHITE);
-    }
+    // An old video doesn't fill a wide screen, and then only the video should be bright.
+    let light = if films { Color::WHITE.mix(Color::BLACK, 0.8 * whole) } else { Color::WHITE };
+    p.plane(&mut object, &corner, (fw, fh), true, paint, light);
     p.finish(object);
+    if whole < 1.0 {
+        if both {
+            column(app, p, u, index, 1.0 - whole);
+        } else {
+            below(app, p, u, index, 1.0 - whole);
+        }
+    }
+    true
+}
+
+/// Draws the logo with its middle or its left edge at a place. Returns its height in units.
+fn logo(
+    app: &mut App,
+    p: &mut Painter,
+    u: f32,
+    index: usize,
+    room: (f32, f32),
+    shown: f32,
+    place: impl Fn((f32, f32)) -> (f32, f32),
+) -> Option<f32> {
+    let uri = app.logo_of(index)?;
+    let image = app.still_art(&uri, PRINT, "logo")?;
+    let (w, h) = within((image.width as f32, image.height as f32), room);
+    let (left, top) = stage::corner(p, u);
+    let (x, y) = place((w, h));
+    let mut object = p.object(stage::camera(p, u));
+    object.opacity = shown;
+    p.picture(1, Some(&image));
+    let spot = Mat4::translate(x + left, y + top, 1.0);
+    p.plane(&mut object, &spot, (w, h), true, Paint::Slot(1, 0.0), Color::WHITE);
+    p.finish(object);
+    Some(h)
+}
+
+/// The logo, who made it and how much people like it, to the left of the picture.
+fn column(app: &mut App, p: &mut Painter, u: f32, index: usize, shown: f32) {
+    use Align::Left;
+    let (left, top) = stage::corner(p, u);
+    let (x, wide) = COLUMN;
+    // The logo stands on a line, and everything else hangs from it.
+    let line = 206.0;
+    let seen = logo(app, p, u, index, (wide, 112.0), shown, |(_, h)| (x, line - h));
     p.foreground();
-    if logo.is_none() {
+    let ink = Color::WHITE.alpha(shown);
+    let soft = Color::WHITE.alpha(0.8 * shown);
+    let at = (left + x) * u;
+    if seen.is_none() {
+        let lines = p.fonts.wrap(25.0 * u, &app.names[index], wide * u, 4);
+        let first = line - 8.0 - 29.0 * (lines.len() as f32 - 1.0);
+        for (row, text) in lines.iter().enumerate() {
+            let base = (top + first + 29.0 * row as f32) * u;
+            p.text(25.0 * u, at, base, Left, ink, text);
+        }
+    }
+    let mut y = line + 30.0;
+    if let Some(share) = app.rating_of(index) {
+        hearts(p, u, (at, (top + y - 13.0) * u), share, shown);
+        y += 27.0;
+    }
+    for text in p.fonts.wrap(14.0 * u, &made(app, index), wide * u, 2) {
+        p.quiet(14.0 * u, at, (top + y) * u, Left, soft, &text);
+        y += 18.0;
+    }
+    if let Some(year) = app.year_of(index) {
+        p.quiet(14.0 * u, at, (top + y) * u, Left, soft, year);
+    }
+}
+
+/// The logo and one line below the picture, where nothing fits beside it.
+fn below(app: &mut App, p: &mut Painter, u: f32, index: usize, shown: f32) {
+    let (_, top) = stage::corner(p, u);
+    let middle = stage::WIDTH / 2.0;
+    let room = (250.0_f32.min(app.stage_units().0 - 2.0 * BORDER), 58.0);
+    let seen = logo(app, p, u, index, room, shown, |(w, h)| (middle - w / 2.0, 328.0 - h / 2.0));
+    p.foreground();
+    let (x, side) = (p.stage.center().0, side_room(p, u, 90.0));
+    if seen.is_none() {
         let px = 28.96 * u;
         let name = p.fonts.fit(px.round(), &app.names[index], side);
-        p.text(px, middle, (top + 337.0) * u, Align::Center, Color::WHITE, &name);
+        p.text(px, x, (top + 337.0) * u, Align::Center, Color::WHITE.alpha(shown), &name);
     }
-    let line = facts(app, index).join(", ");
-    let line = p.fonts.fit((14.0 * u).round(), &line, side);
-    let ink = Color::WHITE.alpha(0.8);
-    p.text(14.0 * u, middle, (top + 376.0) * u, Align::Center, ink, &line);
-    true
+    let line = p.fonts.fit((14.0 * u).round(), &made(app, index), side);
+    let ink = Color::WHITE.alpha(0.8 * shown);
+    p.text(14.0 * u, x, (top + 376.0) * u, Align::Center, ink, &line);
+}
+
+/// Five hearts, filled as far as people like the game.
+fn hearts(p: &mut Painter, u: f32, (x, y): (f32, f32), share: u8, shown: f32) {
+    let (side, step) = (18.0 * u, 22.0 * u);
+    let full = 5.0 * f32::from(share.min(100)) / 100.0;
+    for (color, much) in [(Color::hex(0x5d6673), 5.0), (Color::hex(0xff5f7e), full)] {
+        let wide = much.floor() * step + much.fract() * side;
+        let before = p.clip(Rect::new(x, y, wide, side));
+        for place in 0..5 {
+            // A square on its corner, with a round half on both upper sides.
+            let color = color.alpha(shown);
+            let middle = (x + place as f32 * step + 0.5 * side, y + 0.55 * side);
+            p.diamond(middle, 0.39 * side, color);
+            for lobe in [-0.194, 0.194] {
+                let (x, y) = (middle.0 + lobe * side, middle.1 - 0.194 * side);
+                let half = 0.275 * side;
+                p.fill(Rect::new(x - half, y - half, 2.0 * half, 2.0 * half), half, color);
+            }
+        }
+        p.unclip(before);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_end_with_a_sentence_and_lose_no_word() {
+        let fonts = Fonts::new(None);
+        let text =
+            "One short line. ".repeat(30) + "• A list • with parts • 日本語".repeat(3).as_str();
+        let pages = pages(&fonts, 20.0, &text, 300.0, 6);
+        assert!(pages.len() > 2 && pages.iter().all(|page| (1..=6).contains(&page.len())));
+        assert!(pages[0].last().is_some_and(|line| line.ends_with('.')), "{pages:?}");
+        let plain = |text: &str| text.split_whitespace().collect::<String>();
+        assert_eq!(plain(&pages.concat().join(" ")), plain(&text));
+    }
 }

@@ -411,3 +411,11 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Two Sentinel reviews had 9 and 7 findings, all changed. Two worth knowing: the page with signs on the system keyboard could crash it since 0.16.0 or so, and a waiting press could have landed on another page.
 - Tried on simulated Android: typing in Messages, the page with signs, a suggestion taken by finger and with a controller. That needed a longer time limit in the test build, because the simulated device answers slower than the 0.3 seconds after which the keyboard stops asking an app for its text.
 - Checked: all tests, 90 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, pull request: descriptions, facts and pictures look better
+
+- Costis asked for a better way to show what the search finds. The page was looked at with seven real games first. The picture was small on a dark screen, a logo stood under a title screen with the same logo, both screens had the same line of facts, texts broke off in the middle of a sentence, and only five pictures fit.
+- "Story and pictures": the picture is larger, with the logo, hearts for the rating, the maker and the year beside it. A on the chosen picture or video gives it the whole upper screen. Facts have bubbles. The story ends its pages with a sentence where it can, and what it doesn't need goes to the pictures. Their strip scrolls and ends with "Find more".
+- The page of a game has the same facts. Beside a game that rests, the left print turns through all pictures once. The cards during a game have a picture, and up to three lines without a cut.
+- A video that gets another size plays on, and on the whole screen all of it shows, also in 4:3.
+- Checked: all interface tests, 91 browser scenes and the live page, clippy for three targets, javac. Not tried: Android, where the video that plays on is new, and a real Thor.

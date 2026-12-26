@@ -2513,13 +2513,58 @@ fn the_page_about_a_game_shows_its_video_and_pictures() {
     press(&mut app, Button::R1, 4.1);
     watch(&mut app, 4.1, 5.0);
     assert_eq!(films(&mut app), [None], "a picture is next");
-    // The button at the lower end looks for more about this one game.
-    press(&mut app, Button::Down, 5.0);
-    press(&mut app, Button::A, 5.1);
+    // Pressed again, the picture takes the whole screen, and the video does the same.
+    press(&mut app, Button::A, 5.0);
+    press(&mut app, Button::L1, 5.1);
+    watch(&mut app, 5.1, 6.0);
+    let told = films(&mut app);
+    assert!(matches!(&told[..], [Some(film)] if film.place[2] > 0.99 && film.round == 0.0));
+    press(&mut app, Button::A, 6.1);
+    watch(&mut app, 6.1, 7.0);
+    let told = films(&mut app);
+    assert!(matches!(&told[..], [Some(film)] if film.place[2] < 0.8), "back: {told:?}");
+    // The story is above the pictures, and the way down leads back to the one that shows.
+    press(&mut app, Button::R1, 7.1);
+    press(&mut app, Button::Up, 7.2);
+    press(&mut app, Button::Down, 7.3);
+    watch(&mut app, 7.3, 8.0);
+    assert_eq!(films(&mut app), [None], "the picture still shows");
+    // The end of the strip looks for more about this one game.
+    (0..8).for_each(|_| press(&mut app, Button::Right, 8.1));
+    press(&mut app, Button::A, 8.2);
     let effects = app.take_effects();
     assert!(effects.iter().any(|effect| matches!(effect, Effect::Fetch { .. })));
-    press(&mut app, Button::B, 6.0);
+    press(&mut app, Button::B, 9.0);
     assert_eq!((app.view(), app.panel()), (View::Inspect, Panel::Closed));
+}
+
+#[test]
+fn the_left_print_turns_through_all_pictures_once() {
+    let mut app = home(Prefs { guided: true, waves: false, ..Prefs::default() }, 1);
+    let shots = (1..5).map(|number| format!("content://{number}.png")).collect();
+    app.set_games(vec![Game { shots, ..game(0) }, game(1)], 0.0);
+    press(&mut app, Button::A, 1.0);
+    let mut painter = Painter::new(Fonts::new(None));
+    let mut asked = std::collections::BTreeSet::new();
+    let mut look = |app: &mut App, from: f64, to: f64| {
+        let mut now = from;
+        while now < to {
+            app.tick(now);
+            painter.begin(1920.0, 1080.0);
+            app.draw(Screen::Upper, &mut painter, now);
+            while let Some(request) = app.art.next_request() {
+                if request.max.0 == 640 {
+                    asked.insert(format!("{:?}", request.source));
+                }
+                let pixels = [90, 120, 150, 255].repeat(32 * 18);
+                app.art.put(&request, cartigan_ui::art::Image::new(32, 18, pixels));
+            }
+            now += 0.1;
+        }
+        asked.len()
+    };
+    assert_eq!(look(&mut app, 1.1, 4.0), 3, "two that show, and the next one");
+    assert_eq!(look(&mut app, 4.0, 30.0), 4);
 }
 
 #[test]
