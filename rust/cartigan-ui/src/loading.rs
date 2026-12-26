@@ -2,8 +2,9 @@
 //! game, wakes up, and goes down with it into the console.
 
 use crate::app::App;
+use crate::audio::{HEAD, Sound};
 use crate::geometry::Mat4;
-use crate::machines::{Face, Kind, LONG, Machine, Part, Way};
+use crate::machines::{CLOSED, Face, Kind, LANDS, LONG, Machine, Part, Way};
 use crate::media::die;
 use crate::paint::{Cut, HOLE, Object, Paint, Painter, Soft, WELL, Well};
 use crate::stage::{self, Detail, Pose, turned};
@@ -38,8 +39,19 @@ struct Beat {
     /// How far a closed lid still has to be pressed down.
     press: f32,
     leave: f32,
-    /// How far everything gives way for a moment, because something landed in it or closed.
+    /// How far everything gives way for a moment, because something landed in it or closed, and the
+    /// degrees that it rocks.
     jolt: f32,
+    rock: f32,
+    /// How far its power button is down.
+    push: f32,
+    /// Its lamp, which may be on before its screen, and flicker.
+    lamp: f32,
+}
+
+/// How bright a light still is so many seconds after it flashed.
+fn fade(since: f32) -> f32 {
+    1.0 - phase(since, 0.03, 0.09)
 }
 
 /// A knock that dies away.
@@ -47,18 +59,9 @@ fn knock(since: f32) -> f32 {
     if since <= 0.0 { 0.0 } else { (-15.0 * since).exp() * (30.0 * since).sin() }
 }
 
-impl Way {
-    /// When the game arrives in its place.
-    fn lands(self) -> f32 {
-        match self {
-            Self::Edge { flap: true } | Self::Fold => 0.98,
-            _ => 1.03,
-        }
-    }
-}
-
 impl Beat {
-    fn at(t: f32, way: Way) -> Self {
+    fn at(t: f32, machine: &Machine, disc: bool) -> Self {
+        let way = machine.way;
         // Down the hinge it gets faster, like something that falls.
         let leave = ((t - 1.74) / (LONG - 1.74)).clamp(0.0, 1.0);
         let mut beat = Self {
@@ -69,11 +72,33 @@ impl Beat {
             shut: phase(t, 1.12, 1.36),
             turn: phase(t, 1.12, 1.56),
             lit: phase(t, 1.44, 1.6),
-            tray: phase(t, 1.08, 1.42),
+            tray: phase(t, 1.14, 1.46),
             press: 1.0 - phase(t, 1.36, 1.43),
             leave: leave * leave,
-            jolt: 3.4 * knock(t - way.lands()) + 1.8 * knock(t - 1.34),
+            jolt: 3.4 * knock(t - LANDS),
+            rock: 1.3 * knock(t - LANDS),
+            push: 0.0,
+            lamp: 0.0,
         };
+        // What closes, or comes to its end.
+        let shuts = match way {
+            Way::Front { door: true, .. } | Way::Lid | Way::Edge { flap: true } => Some(CLOSED),
+            Way::Tray => Some(1.46),
+            Way::Hatch => Some(1.28),
+            // It is open all the way.
+            Way::Fold => Some(1.55),
+            _ => None,
+        };
+        if let Some(at) = shuts {
+            beat.jolt += 1.8 * knock(t - at);
+            beat.rock -= 0.7 * knock(t - at);
+        }
+        if let Some(at) = machine.power(disc) {
+            beat.lit = phase(t, at, at + 0.13);
+            // Down with a click, and halfway back.
+            beat.push = phase(t, at - 0.09, at) * (1.0 - 0.55 * phase(t, at + 0.05, at + 0.17));
+            beat.jolt += 0.7 * knock(t - at);
+        }
         if matches!(way, Way::Fold | Way::Edge { .. }) {
             // The game waits behind it or above it, so that has to be there first.
             beat.rise = ease_back((t - 0.26) / 0.4);
@@ -94,6 +119,15 @@ impl Beat {
             beat.shut = phase(t, 1.08, 1.28);
             beat.turn = phase(t, 1.28, 1.66);
             beat.lit = phase(t, 1.58, 1.72);
+        }
+        beat.lamp = beat.lit;
+        if let Some((at, _)) =
+            machine.sounds(disc).iter().find(|(_, sound)| *sound == Sound::Floppy)
+        {
+            // It lights up whenever the head moves.
+            let step = |head: &f32| ((t - at - head) / 0.012).clamp(0.0, 1.0) * fade(t - at - head);
+            beat.lamp =
+                HEAD.iter().map(step).fold(0.0, f32::max).max(phase(t, at + 0.6, at + 0.68));
         }
         beat
     }
@@ -258,13 +292,15 @@ fn moment(
     way: f32,
     t: f32,
 ) -> Moment {
-    let beat = Beat::at(t, machine.way);
+    let disc = die(&app.games[index].system).is_disc();
+    let beat = Beat::at(t, machine, disc);
     let ((mx, my), leans) = stand(machine);
     let down = way * beat.leave;
     let (mx, my) = (mx + left, my + top);
     let from_hinge = way * (1.0 - beat.rise);
     // It folds open and leans back, so both screens face the player.
     let leans = if machine.way == Way::Fold { mix(leans, -30.0, beat.turn) } else { leans };
+    let leans = leans + beat.rock;
     let frame = Mat4::translate(mx, my + down + beat.jolt, 0.0) * turned([leans, machine.yaw, 0.0]);
     let around = turns(machine);
     let spun = if around { turned([0.0, 180.0 * beat.turn, 0.0]) } else { Mat4::IDENTITY };
@@ -281,6 +317,10 @@ fn moment(
     if matches!(machine.way, Way::Edge { flap: true } | Way::Fold) {
         // Past its place, and back up with a click.
         go += 0.07 * (phase(t, 0.9, 1.02) - phase(t, 1.02, 1.12));
+    }
+    if !matches!(machine.way, Way::Lid | Way::Tray | Way::Hatch | Way::Upright) {
+        // It takes a small run-up.
+        go -= 0.06 * phase(t, 0.5, 0.66) * (1.0 - phase(t, 0.68, 0.86));
     }
     let mut at = between(before.at, inside.at, go);
     if machine.way == Way::Tray {
@@ -626,6 +666,7 @@ fn build(
         }
     }
     object.over = Some(0.0);
+    let power = machine.button();
     for (number, each) in machine.parts.iter().enumerate() {
         let over = 0.3 + 0.12 * number as f32;
         // The front of what folds open is inside.
@@ -645,7 +686,12 @@ fn build(
         });
         let raised = under.fold(0.0f32, |most, part| most.max(part.high));
         let over = if each.high == 0.0 { over + raised } else { over };
-        part(p, object, place, each, over);
+        if power == Some(number) {
+            let down = Part { high: each.high - 0.62 * (each.high - raised) * beat.push, ..*each };
+            part(p, object, place, &down, over);
+        } else {
+            part(p, object, place, each, over);
+        }
     }
     let (on, ..) = machine.lamp;
     let place = match on {
@@ -676,7 +722,7 @@ fn build(
     });
     // The light of an upright slot is in it.
     let out = if machine.way == Way::Upright { RIM - 1.0 } else { out };
-    lamp(p, object, &(place * Mat4::translate(0.0, 0.0, out)), machine, beat.lit);
+    lamp(p, object, &(place * Mat4::translate(0.0, 0.0, out)), machine, beat.lamp);
 
     let [sx, sy] = machine.slot;
     let (_, (wide, deep)) = stage::game_foot(app, index);

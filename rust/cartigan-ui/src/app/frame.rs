@@ -6,6 +6,7 @@ use super::{App, Effect, LibraryState, Panel, Screen, View};
 use crate::audio::{Manner, Sound, TAKES};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
+use crate::machines::machine;
 use crate::music::TRACKS;
 use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
@@ -201,6 +202,11 @@ impl App {
     }
 
     pub(crate) fn sound(&mut self, sound: Sound) {
+        self.sound_of(sound, 1.0, f32::MAX);
+    }
+
+    /// A sound of something that weighs from 0 to 1. Its vibration ends within these seconds.
+    fn sound_of(&mut self, sound: Sound, heft: f32, seconds: f32) {
         let plain = matches!(sound, Sound::Select | Sound::Open);
         let sound = self.voice.filter(|_| plain).unwrap_or(sound);
         // A round button was heard when it went down.
@@ -208,10 +214,14 @@ impl App {
         if heard {
             return;
         }
-        self.haptic(Feel::new(sound, self.prefs.clicks));
+        let feel = Feel::new(sound, self.prefs.clicks).hefted(heft).within(seconds);
+        // An empty one would stop what is felt now.
+        if !feel.0.is_empty() {
+            self.haptic(feel);
+        }
         if self.prefs.volume > 0 {
             let loudness = f32::from(self.prefs.volume) / f32::from(VOLUMES);
-            self.effects.push(Effect::Sound(sound, loudness * loudness));
+            self.effects.push(Effect::Sound(sound, loudness * loudness * heft));
         }
     }
 
@@ -269,7 +279,14 @@ impl App {
         if held {
             self.haptic(Feel::hold(HOLD));
         } else {
-            // Before whatever comes next, or it would stop that.
+            self.stop_haptic();
+        }
+    }
+
+    /// Ends a vibration that belongs to something that is over. Before whatever comes next, or it
+    /// would stop that.
+    pub(super) fn stop_haptic(&mut self) {
+        if self.prefs.haptics {
             self.effects.insert(0, Effect::Haptic(Feel::default()));
         }
     }
@@ -442,7 +459,12 @@ impl App {
             let t = (now - start) as f32;
             let sounds = self.ritual_sounds();
             while let Some((_, sound)) = sounds.get(self.ritual_sound).filter(|(at, _)| t >= *at) {
-                self.sound(*sound);
+                if self.ritual_quick {
+                    self.sound(*sound);
+                } else {
+                    let heft = self.game().map_or(1.0, |game| machine(&game.system).heft());
+                    self.sound_of(*sound, heft, self.ritual_long() - t);
+                }
                 self.ritual_sound += 1;
             }
             if t >= self.ritual_long() && self.pending.as_ref().is_some_and(|p| !p.due) {
