@@ -12,6 +12,7 @@ use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
 use crate::skin_data as data;
 use crate::theme::Color;
+use crate::trophies::Secret;
 
 /// Where a finger moves the pointer, in units of the page, and where it scrolls.
 const PAD: (f32, f32, f32, f32) = (10.0, 56.0, 362.0, 246.0);
@@ -23,6 +24,7 @@ const BALLS: [u32; MOST] =
     [0xe5484d, 0x2f8fe0, 0x3aa76d, 0xf0a030, 0x8a63d2, 0x12a5a5, 0xe0649a, 0x6b7a90];
 /// Longest address that is worth keeping.
 const LONGEST: usize = 2048;
+const HTTPS: &str = "https://";
 
 /// A website that the player kept.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,7 +131,11 @@ pub enum WebKey {
 pub enum Web {
     /// A page will probably come soon, so Android can load what it takes.
     Ready,
-    Open(String),
+    /// The address, and whether it is the page for computers.
+    Open {
+        url: Secret,
+        wide: bool,
+    },
     Past,
     Ahead,
     Reload,
@@ -146,10 +152,10 @@ pub enum Web {
     Click,
     /// Text for the field that is chosen, and whether that was all.
     Write {
-        text: String,
+        text: Secret,
         enter: bool,
     },
-    Outside(String),
+    Outside(Secret),
     /// Cookies and everything else that websites left behind.
     Forget,
     Close,
@@ -205,11 +211,16 @@ fn address(text: &str, seeker: Seeker) -> String {
     if plain { format!("https://{rest}") } else { seeker.url(text) }
 }
 
-/// The name of the computer in an address.
-fn host(url: &str) -> &str {
+/// The computer in an address, with everything that belongs to its name.
+fn place(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = host.rsplit('@').next().unwrap_or_default();
+    host.rsplit('@').next().unwrap_or_default()
+}
+
+/// The name of the computer in an address.
+fn host(url: &str) -> &str {
+    let host = place(url);
     host.strip_prefix("www.").unwrap_or(host)
 }
 
@@ -286,6 +297,8 @@ impl App {
     }
 
     pub(crate) fn open_surf(&mut self, now: f64) {
+        // Nothing that was typed stays.
+        self.draft.clear();
         if self.surf.url.is_empty() {
             self.web(Web::Ready);
         }
@@ -306,13 +319,13 @@ impl App {
 
     fn visit(&mut self, url: String, now: f64) {
         if self.is_alone() {
-            return self.web(Web::Outside(url));
+            return self.web(Web::Outside(Secret(url)));
         }
         self.surf.url.clone_from(&url);
         self.surf.title.clear();
         self.surf.progress = 0;
         self.surf.choosing = false;
-        self.web(Web::Open(url));
+        self.web(Web::Open { url: Secret(url), wide: self.surf.wide });
         self.open_surf(now);
     }
 
@@ -328,8 +341,19 @@ impl App {
         if self.surf.url.is_empty() || !self.is_surfing() {
             return;
         }
-        if url.len() <= LONGEST && url.starts_with("https://") {
-            url.clone_into(&mut self.surf.url);
+        // Whatever is in sight, its real place shows.
+        let there = match url.starts_with(HTTPS) {
+            _ if url.is_empty() => self.surf.url.clone(),
+            true if url.len() <= LONGEST => url.to_owned(),
+            true => format!("{HTTPS}{}/", place(url)),
+            false => url.chars().take(40).collect(),
+        };
+        let moved = place(&there) != place(&self.surf.url);
+        self.surf.url = there;
+        if moved && self.panel == Panel::Name && self.naming == Naming::Field {
+            // The text was meant for the page before.
+            self.open_surf(now);
+            self.say("The page changed, so nothing was typed.", now);
         }
         self.surf.title = title.chars().filter(|c| !c.is_control()).take(120).collect();
         self.surf.progress = progress.min(100);
@@ -356,7 +380,7 @@ impl App {
         if self.surf.url.is_empty() {
             return;
         }
-        self.surf = Surf { told: self.surf.told, ..Surf::default() };
+        self.surf = Surf { told: self.surf.told, wide: self.surf.wide, ..Surf::default() };
         if self.is_surfing() {
             self.open_surf(now);
         }
@@ -367,7 +391,7 @@ impl App {
     pub fn forget_surf(&mut self) {
         self.surf.told = None;
         if !self.surf.url.is_empty() && !self.is_alone() {
-            self.web(Web::Open(self.surf.url.clone()));
+            self.web(Web::Open { url: Secret(self.surf.url.clone()), wide: self.surf.wide });
         }
     }
 
@@ -380,7 +404,7 @@ impl App {
             return;
         }
         if !self.is_surfing() || self.is_alone() {
-            self.surf = Surf::default();
+            self.surf = Surf { wide: self.surf.wide, ..Surf::default() };
             return self.web(Web::Close);
         }
         let shown = !self.absent() && !self.strip_open() && !self.surf.choosing;
@@ -417,7 +441,7 @@ impl App {
     pub(crate) fn finish_field(&mut self, now: f64) {
         let text = std::mem::take(&mut self.draft);
         let enter = !self.surf.long;
-        self.web(Web::Write { text, enter });
+        self.web(Web::Write { text: Secret(text), enter });
         self.surf.secret = false;
         self.open_surf(now);
         self.sound(Sound::Select);
@@ -438,6 +462,7 @@ impl App {
             WebKey::Ahead if self.surf.ahead => self.web(Web::Ahead),
             WebKey::Past | WebKey::Ahead => self.sound(Sound::Edge),
             WebKey::Reload => self.web(Web::Reload),
+            WebKey::Keep if !self.surf.url.starts_with(HTTPS) => self.sound(Sound::Edge),
             WebKey::Keep => {
                 if let Some(index) = self.kept() {
                     self.prefs.sites.kept.remove(index);
@@ -463,7 +488,10 @@ impl App {
                 let kind = if self.surf.wide { "computers" } else { "phones" };
                 self.say(format!("Pages for {kind}"), now);
             }
-            WebKey::Outside => self.web(Web::Outside(self.surf.url.clone())),
+            WebKey::Outside if self.surf.url.starts_with(HTTPS) => {
+                self.web(Web::Outside(Secret(self.surf.url.clone())));
+            }
+            WebKey::Outside => self.sound(Sound::Edge),
             WebKey::Seeker => {
                 self.prefs.sites.seeker = self.prefs.sites.seeker.next();
                 self.save();
@@ -549,6 +577,22 @@ impl App {
     }
 }
 
+/// A name that is too long loses its start, because its end says whose it is.
+fn ending(p: &Painter, size: f32, host: &str, wide: f32) -> String {
+    let size = size.round();
+    if p.fonts.width(size, host) <= wide {
+        return host.to_owned();
+    }
+    let mut rest = host.chars();
+    loop {
+        rest.next();
+        let text = format!("\u{2026}{}", rest.as_str());
+        if rest.as_str().is_empty() || p.fonts.width(size, &text) <= wide {
+            return text;
+        }
+    }
+}
+
 pub(crate) fn draw(
     app: &App,
     p: &mut Painter,
@@ -581,6 +625,7 @@ pub(crate) fn draw(
         let line = Rect::new(card.x + 8.0 * c, card.y + 4.0 * c, card.w - 16.0 * c, 22.0 * c);
         p.text_fit(15.0 * c, line, Center, t.ink, &title);
         let line = line.offset(0.0, 21.0 * c);
+        let below = ending(p, 11.5 * c, &below, line.w);
         let help = "Slide and tap, or use the sticks and A";
         p.quiet_fit(11.5 * c, line, Center, t.muted, if below.is_empty() { help } else { &below });
         let rail = place(RAIL);
@@ -608,7 +653,8 @@ pub(crate) fn draw(
                 p.icon(&data::LINE_SEARCH, mark, ink);
                 let line = Rect::new(rect.x + 34.0 * c, rect.y, rect.w - 46.0 * c, rect.h);
                 if app.is_on_page() {
-                    p.text_fit(13.0 * c, line, Left, ink, host(&surf.url));
+                    let host = ending(p, 13.0 * c, host(&surf.url), line.w);
+                    p.text_fit(13.0 * c, line, Left, ink, &host);
                     if surf.progress < 100 {
                         let long = (rect.w - 32.0 * c) * f32::from(surf.progress.max(6)) / 100.0;
                         let bar =

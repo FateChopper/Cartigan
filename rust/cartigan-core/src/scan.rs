@@ -189,10 +189,50 @@ pub fn scan(
     let open = |uri: &str| library.open(uri);
     let mut games = companion.merge(games, &open, cancelled)?;
     collections.merge(&mut games, companion.files(), &open, cancelled)?;
+    lighten(&mut games, MAX_INDEX_BYTES);
     catalog.merge(&mut games, &open, cancelled, MAX_INDEX_BYTES)?;
     crate::check(cancelled)?;
     if json_len(&games) > MAX_INDEX_BYTES {
         return Err(ScanError::TooLarge);
     }
     Ok(games)
+}
+
+/// The games matter more than what other launchers know about them. If all of it is too much, the
+/// least important parts go first.
+fn lighten(games: &mut [Game], limit: usize) {
+    let steps: [fn(&mut Game); 4] = [
+        |game| game.shots.clear(),
+        |game| (game.back_cover, game.media_image) = (None, None),
+        |game| (game.logo, game.video, game.manual, game.backdrop) = (None, None, None, None),
+        |game| game.description = None,
+    ];
+    for step in steps {
+        if json_len(&games) <= limit {
+            return;
+        }
+        games.iter_mut().for_each(step);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Game, json_len, lighten};
+
+    #[test]
+    fn a_library_that_is_too_large_loses_pictures_and_never_games() {
+        let game = Game {
+            title: "Alpha".into(),
+            description: Some("Text".into()),
+            shots: vec!["content://a".repeat(20); 12],
+            ..Game::default()
+        };
+        let mut games = vec![game; 40];
+        let whole = json_len(&games);
+        lighten(&mut games, whole);
+        assert_eq!(games[0].shots.len(), 12);
+        lighten(&mut games, whole / 2);
+        assert!(games.len() == 40 && games.iter().all(|game| game.shots.is_empty()));
+        assert!(games[0].description.is_some());
+    }
 }

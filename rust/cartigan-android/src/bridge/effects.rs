@@ -114,7 +114,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Widgets(place) => json!({"do": "widgets", "place": place}),
             Effect::Web(web) => match web {
                 Web::Ready => json!({"do": "web", "what": "ready"}),
-                Web::Open(url) => json!({"do": "web", "what": "open", "url": url}),
+                Web::Open { url, wide } => {
+                    json!({"do": "web", "what": "open", "url": url.0, "wide": wide})
+                },
                 Web::Past => json!({"do": "web", "what": "past"}),
                 Web::Ahead => json!({"do": "web", "what": "ahead"}),
                 Web::Reload => json!({"do": "web", "what": "reload"}),
@@ -126,9 +128,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 Web::Scroll(by) => json!({"do": "web", "what": "scroll", "by": by}),
                 Web::Click => json!({"do": "web", "what": "click"}),
                 Web::Write { text, enter } => {
-                    json!({"do": "web", "what": "write", "text": text, "enter": enter})
+                    json!({"do": "web", "what": "write", "text": text.0, "enter": enter})
                 }
-                Web::Outside(url) => json!({"do": "web", "what": "outside", "url": url}),
+                Web::Outside(url) => json!({"do": "web", "what": "outside", "url": url.0}),
                 Web::Forget => json!({"do": "web", "what": "forget"}),
                 Web::Close => json!({"do": "web", "what": "close"}),
             },

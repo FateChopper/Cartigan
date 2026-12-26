@@ -349,9 +349,9 @@ impl Preview {
                 if let Effect::Web(web) = &effect {
                     // No website opens here either, only what Android says about one.
                     match web {
-                        Web::Open(url) => {
+                        Web::Open { url, .. } => {
                             self.app.web_state(
-                                url,
+                                &url.0,
                                 "A guide for every game",
                                 100,
                                 (true, false),

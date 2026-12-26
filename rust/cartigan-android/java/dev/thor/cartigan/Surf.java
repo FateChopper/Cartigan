@@ -69,6 +69,7 @@ final class Surf {
             };
             const kinds = ['text', 'search', 'url', 'email', 'tel', 'number', 'password'];
             const writes = (e) => !!e && e.tagName === 'INPUT' && kinds.includes(e.type) && !e.readOnly && !e.disabled;
+            const name = (e) => [e.tagName, e.id, e.name, e.type, e.offsetLeft, e.offsetWidth].join();
             const long = (e) => !!e && (e.isContentEditable || e.tagName === 'TEXTAREA' && !e.readOnly && !e.disabled);
             """;
     /** Takes the place of the click, as parts of what is in sight. */
@@ -77,7 +78,7 @@ final class Surf {
               const at = field || frame;
               if (!at) return null;
               const r = at.getBoundingClientRect();
-              const who = [at.tagName, at.id, at.name, r.width, r.height].join();
+              const who = name(at);
               const seen = window.visualViewport;
               const x = seen.offsetLeft + across * seen.width - left, y = seen.offsetTop + down * seen.height - top;
               const over = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -85,10 +86,16 @@ final class Surf {
               if (writes(at)) return at.value.length > 900 ? ['area', '', who, over] : [at.type, at.value, who, over];
               return long(at) ? ['area', '', who, over] : null;
             })""";
-    /** Takes the text and whether it replaces what is there. Answers whether nothing else is empty. */
-    private static final String WRITE = "((text, all) => {" + FIELD + """
-              const { field } = deep();
-              if (!writes(field) && !long(field)) return false;
+    /**
+     * Takes the text, whether it replaces what is there, and the field that it is for. Answers
+     * whether nothing else is empty, or nothing if another field has the cursor now.
+     */
+    private static final String WRITE = "((text, all, who) => {" + FIELD + """
+              const { field, frame } = deep();
+              const at = field || frame;
+              if (!at || name(at) !== who) return null;
+              if (frame) return 'frame';
+              if (!writes(field) && !long(field)) return null;
               const page = field.ownerDocument;
               if (all) field.select();
               page.execCommand(text ? 'insertText' : 'delete', false, text);
@@ -115,6 +122,10 @@ final class Surf {
     private long moved;
     /** The field that the player saw last, and whether new text takes the place of the old one. */
     private String last = "";
+    /** Counts the pages, so text goes only to the one that it was typed for. */
+    private int pages, asked;
+    /** The address that was last made a safe one. Some websites send that back to where it came from. */
+    private String secured = "";
     private boolean replaces, inFrame;
 
     Surf(Activity activity, Runnable settled) {
@@ -126,7 +137,10 @@ final class Surf {
         String what = effect.getString("what");
         switch (what) {
             case "ready" -> ready();
-            case "open" -> open(over, effect.getString("url"));
+            case "open" -> {
+                wide = effect.getBoolean("wide");
+                open(over, effect.getString("url"));
+            }
             case "outside" -> outside(effect.getString("url"));
             case "wide" -> {
                 wide = effect.getBoolean("on");
@@ -188,7 +202,6 @@ final class Surf {
                 ended("Android has no web view that works right now. Look for updates of Android System WebView.");
                 return;
             }
-            page.dress(wide);
             room = new FrameLayout(over.getContext());
             room.setBackgroundColor(Color.WHITE);
             room.setAlpha(0);
@@ -202,6 +215,8 @@ final class Surf {
             page.requestFocus();
         }
         endFilm();
+        page.dress(wide);
+        secured = "";
         page.loadUrl(url);
     }
 
@@ -368,6 +383,7 @@ final class Surf {
 
     private void click() {
         View target = film != null ? film : page;
+        secured = "";
         long now = SystemClock.uptimeMillis();
         pointer.press();
         touch(target, now, now, MotionEvent.ACTION_DOWN);
@@ -402,6 +418,7 @@ final class Surf {
                 String who = field.getString(2), kind = field.getString(0);
                 boolean again = who.equals(last) && !field.getBoolean(3);
                 last = who;
+                asked = pages;
                 if (again) return;
                 inFrame = kind.equals("frame");
                 if (inFrame) {
@@ -423,20 +440,29 @@ final class Surf {
 
     private void write(String text, boolean enter) {
         Page own = page;
-        if (inFrame) {
-            InputConnection field = own.field(new EditorInfo());
-            if (field == null) return;
-            android.os.Handler thread = field.getHandler();
-            Runnable write = () -> field.commitText(text, 1);
-            if (thread != null) thread.post(write);
-            else write.run();
+        if (asked != pages) {
+            say("The page changed, so nothing was typed.");
             return;
         }
-        own.evaluateJavascript(WRITE + "(" + JSONObject.quote(text) + "," + replaces + ")", answer -> {
-            if (page != own || !enter || !"true".equals(answer)) return;
-            own.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
-            own.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+        own.evaluateJavascript(WRITE + "(" + JSONObject.quote(inFrame ? "" : text) + "," + replaces + "," + JSONObject.quote(last) + ")", answer -> {
+            if (page != own) return;
+            if (answer == null || answer.equals("null")) say("The page changed, so nothing was typed.");
+            else if (answer.equals("\"frame\"")) writeFrame(own, text);
+            else if (enter && answer.equals("true")) {
+                own.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+                own.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+            }
         });
+    }
+
+    /** Text for a frame of another website, which takes it like from any keyboard. */
+    private static void writeFrame(Page own, String text) {
+        InputConnection field = own.field(new EditorInfo());
+        if (field == null) return;
+        android.os.Handler thread = field.getHandler();
+        Runnable write = () -> field.commitText(text, 1);
+        if (thread != null) thread.post(write);
+        else write.run();
     }
 
     private void endFilm() {
@@ -473,6 +499,8 @@ final class Surf {
             may.setBuiltInZoomControls(true);
             may.setDisplayZoomControls(false);
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false);
+            // Android offers to keep passwords otherwise.
+            setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
             setWebViewClient(new Client());
             setWebChromeClient(new Chrome());
             setDownloadListener((url, agent, how, type, size) ->
@@ -500,7 +528,14 @@ final class Surf {
             String kind = to.getScheme();
             if ("https".equalsIgnoreCase(kind)) return false;
             if ("http".equalsIgnoreCase(kind)) {
-                if (request.isForMainFrame()) view.loadUrl(to.buildUpon().scheme("https").build().toString());
+                if (!request.isForMainFrame()) return true;
+                String safe = to.buildUpon().scheme("https").build().toString();
+                if (safe.equals(secured)) {
+                    say("This website has no safe page. The globe opens it in your own browser.");
+                } else {
+                    secured = safe;
+                    view.loadUrl(safe);
+                }
                 return true;
             }
             if ("about".equalsIgnoreCase(kind) || "blob".equalsIgnoreCase(kind) || "data".equalsIgnoreCase(kind)) return request.isForMainFrame();
@@ -510,6 +545,7 @@ final class Surf {
 
         @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
             last = "";
+            pages++;
             report();
         }
 

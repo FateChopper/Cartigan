@@ -16,6 +16,8 @@ const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_SHEET_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SHEETS: usize = 128;
 const MAX_FILES: usize = 200_000;
+/// Folders that one collection can name.
+const MAX_FOLDERS: usize = 64;
 const MAX_ENTRIES: usize = 20_000;
 /// Pictures of the screen that one game can have.
 const MAX_SHOTS: usize = 12;
@@ -320,13 +322,18 @@ impl Collections {
             // The folders of the collection come before its games.
             let mut folders = vec![base.to_owned()];
             for (at, first) in entries.iter().enumerate().take(MAX_ENTRIES * 16) {
+                if first.key == "collection" {
+                    folders.truncate(1);
+                }
                 if first.key == "directory" || first.key == "directories" {
                     let more = first.lines.iter().filter_map(|line| resolve(base, line));
-                    folders.extend(more.map(|folder| folder + "/").take(64));
+                    let room = MAX_FOLDERS.saturating_sub(folders.len());
+                    folders.extend(more.map(|folder| folder + "/").take(room));
                 }
                 if first.key != "game" {
                     continue;
                 }
+                check(cancelled)?;
                 let rest = &entries[at + 1..];
                 let end = rest.iter().position(|e| e.key == "game" || e.key == "collection");
                 let own = &entries[at..=at + end.unwrap_or(rest.len())];

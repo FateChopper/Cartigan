@@ -5417,7 +5417,10 @@ fn the_web_opens_only_when_asked_and_leaves_nothing_behind() {
     let there = "https://duckduckgo.com/?q=example.org%2Fa+guide";
     assert_eq!(
         webs(&mut app),
-        [Web::Open(there.into()), Web::Show { shown: true, pointer: true }],
+        [
+            Web::Open { url: Secret(there.into()), wide: false },
+            Web::Show { shown: true, pointer: true }
+        ],
         "text with a space is a search"
     );
     app.web_state("https://www.example.org/x", "A guide", 100, (true, false), 1.5);
@@ -5448,13 +5451,13 @@ fn a_field_of_a_website_gets_its_text_from_the_keyboard() {
     let mut app = home(Prefs::default(), 20);
     room(&mut app, WEB, 1.0);
     press(&mut app, Button::A, 1.1);
-    assert!(matches!(webs(&mut app)[..], [Web::Ready, Web::Open(_), Web::Show { .. }]));
+    assert!(matches!(webs(&mut app)[..], [Web::Ready, Web::Open { .. }, Web::Show { .. }]));
     app.web_field("password", "old", 1.2);
     assert_eq!(app.panel(), Panel::Name);
     assert_eq!(webs(&mut app), [Web::Show { shown: true, pointer: false }]);
     write(&mut app, "er 1", 1.3);
     press(&mut app, Button::Start, 1.4);
-    let text = "older 1".to_owned();
+    let text = Secret("older 1".to_owned());
     assert_eq!(
         webs(&mut app),
         [Web::Write { text, enter: true }, Web::Show { shown: true, pointer: true }]
@@ -5463,7 +5466,7 @@ fn a_field_of_a_website_gets_its_text_from_the_keyboard() {
     app.web_field("area", "one\ntwo", 1.5);
     write(&mut app, "three", 1.6);
     press(&mut app, Button::Start, 1.7);
-    assert!(webs(&mut app).contains(&Web::Write { text: "three".into(), enter: false }));
+    assert!(webs(&mut app).contains(&Web::Write { text: Secret("three".into()), enter: false }));
     // B keeps the page and writes nothing.
     app.web_field("text", "", 1.8);
     press(&mut app, Button::B, 1.9);
@@ -5511,4 +5514,32 @@ fn clearing_the_web_asks_first_and_one_screen_uses_the_other_browser() {
     run(&mut app, 0.5, 0.5);
     room(&mut app, WEB, 1.0);
     assert!(app.take_effects().contains(&Effect::OpenAny(Any::Browser)));
+}
+
+#[test]
+fn typed_text_never_reaches_another_page() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, WEB, 1.0);
+    press(&mut app, Button::A, 1.1);
+    app.web_state("https://bank.example/in", "", 100, (false, false), 1.2);
+    app.web_field("password", "", 1.3);
+    write(&mut app, "hidden", 1.4);
+    // The same website may move within itself, and another one ends the typing.
+    app.web_state("https://bank.example/in?again", "", 100, (false, false), 1.5);
+    assert_eq!(app.panel(), Panel::Name);
+    app.web_state("https://other.example/", "", 100, (false, false), 1.6);
+    assert_eq!(app.panel(), Panel::Surf);
+    assert!(!webs(&mut app).iter().any(|web| matches!(web, Web::Write { .. })));
+    // It isn't in a log either.
+    app.web_field("password", "hidden", 1.7);
+    press(&mut app, Button::Start, 1.8);
+    let effects = app.take_effects();
+    assert!(effects.iter().any(|effect| matches!(effect, Effect::Web(Web::Write { .. }))));
+    assert!(!format!("{effects:?}").contains("hidden"));
+
+    // A long address still says whose it is.
+    let long = format!("https://evil.example/{}", "x".repeat(3000));
+    app.web_state(&long, "Bank", 100, (false, false), 1.9);
+    press(&mut app, Button::Y, 2.0);
+    assert_eq!(app.prefs.sites.kept.last().expect("kept").url, "https://evil.example/");
 }
