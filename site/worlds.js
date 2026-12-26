@@ -3,7 +3,7 @@
 import * as THREE from './three/three.module.min.js';
 import { SVGLoader } from './three/SVGLoader.js';
 import { RoomEnvironment } from './three/RoomEnvironment.js';
-import { GLYPHS } from './folders.js?v=11';
+import { GLYPHS } from './folders.js?v=12';
 
 export const SHAPE = .68;
 export function block(size, depth, r, bevel, fine = 3) {

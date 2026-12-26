@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T01:59:58+00:00",
+ "updated": "2026-12-26T03:25:34+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.17.0",
+   "date": "2026-12-26T03:21:08Z",
+   "tag": "Newest build",
+   "title": "Power for each game",
+   "summary": "Each game can bring its own performance mode for the Thor. The search for covers and stories is faster and asks two more places, without an account."
+  },
+  {
    "id": "0.16.0",
    "date": "2026-12-26T01:56:33Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Discord, and devices with one screen",
    "summary": "Your friends on Discord can see which game you play, once you turn it on. On a phone or handheld with one screen, Cartigan now fills it."
   },
@@ -186,6 +193,21 @@
   }
  ],
  "changes": [
+  [
+   "A performance mode for each game",
+   "0.17.0",
+   "Under Details, Power picks the Thor’s performance mode for that game: as usual, standard, performance or high. When you pause or eject, the Thor goes back to its own mode and fan."
+  ],
+  [
+   "A faster search",
+   "0.17.0",
+   "Up to 16 questions are on their way at once instead of 6, and a slow server no longer holds up the others. A computer test with 104 games took 9 seconds instead of 28."
+  ],
+  [
+   "LaunchBox and ArcadeDB",
+   "0.17.0",
+   "The search also reads these two, without an account. LaunchBox’s list has 110 MB, so it is only read on Wi-Fi. ArcadeDB knows arcade games and has short videos of them."
+  ],
   [
    "Your game on Discord",
    "0.16.0",
@@ -900,13 +922,13 @@
    "id": "task-52",
    "title": "Settings → Games → Scrape",
    "state": "Built",
-   "text": "Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB, Wikidata and Steam’s store, all without an account. IGDB, RetroAchievements and SteamGridDB join in with your own keys, but were never tried with real ones. ES-DE’s artwork comes first and is never changed."
+   "text": "Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB, LaunchBox, ArcadeDB, Wikidata and Steam’s store, all without an account. IGDB, RetroAchievements and SteamGridDB join in with your own keys, but were never tried with real ones. ES-DE’s artwork comes first and is never changed."
   },
   {
    "id": "new-story",
    "title": "Game → Story and pictures",
    "state": "Built",
-   "text": "Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor."
+   "text": "Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor."
   },
   {
    "id": "new-one-screen",
@@ -1301,8 +1323,8 @@
   {
    "id": "task-110",
    "title": "Game-specific hardware settings",
-   "state": "Open",
-   "text": "The fan and performance mode can be changed for everything, but not for each game yet."
+   "state": "Part",
+   "text": "Each game can bring its own performance mode, chosen on its page. The Thor goes back to its own mode and fan when you pause or eject. Tried on a simulated Android, not on a Thor."
   },
   {
    "id": "task-111",
