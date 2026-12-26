@@ -122,6 +122,7 @@ impl App {
     /// Ends the ritual. The game starts now, or as soon as it has been checked.
     pub(super) fn finish_ritual(&mut self, now: f64) {
         let long = self.ritual_long();
+        self.leave_ritual(now);
         let Some(pending) = &mut self.pending else { return };
         pending.due = true;
         self.ritual_sound = usize::MAX;
@@ -133,7 +134,20 @@ impl App {
         }
     }
 
+    /// A machine that goes away early isn't felt any longer.
+    fn leave_ritual(&mut self, now: f64) {
+        if let View::Ritual { start } = self.view {
+            let early = now - start < f64::from(self.ritual_long());
+            if early && !self.ritual_quick && self.ritual_sound > 0 {
+                // Nor is what nobody has taken yet.
+                self.effects.retain(|effect| !matches!(effect, Effect::Haptic(_)));
+                self.stop_haptic();
+            }
+        }
+    }
+
     pub(super) fn cancel_ritual(&mut self, now: f64) {
+        self.leave_ritual(now);
         self.pending = None;
         self.put_back(now);
         self.changed = f64::MIN;

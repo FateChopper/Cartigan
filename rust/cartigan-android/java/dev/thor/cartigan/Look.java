@@ -158,7 +158,10 @@ final class Look {
     void icon(Canvas canvas, String name, float x, float y, float side, int color) {
         Bitmap picture = pictures.computeIfAbsent(name, which -> {
             try (InputStream in = context.getAssets().open("quick/" + which + ".png")) {
-                return BitmapFactory.decodeStream(in);
+                Bitmap whole = BitmapFactory.decodeStream(in);
+                // They are shown at many sizes, most of them smaller.
+                if (whole != null) whole.setHasMipMap(true);
+                return whole;
             } catch (IOException missing) {
                 return null;
             }

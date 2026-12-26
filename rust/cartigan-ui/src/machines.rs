@@ -179,7 +179,8 @@ const NES: Machine = Machine {
     lamp: (Front, [-104.0, 24.0, 7.0, 7.0], 0xff3b30),
     parts: &[
         flat(Front, [0.0, 23.0, 240.0, 36.0], 2.0, 0x55565a),
-        many(knob(Front, [-70.0, 24.0, 52.0, 13.0], 3.0, 2.0, 0x2b2c30), 2, 1),
+        knob(Front, [-83.0, 24.0, 18.0, 13.0], 3.0, 2.0, 0x2b2c30),
+        knob(Front, [-57.0, 24.0, 18.0, 13.0], 3.0, 2.0, 0x2b2c30),
         ports([62.0, 24.0, 76.0, 22.0], 4.0, 0x2b2c30, 2),
         flat(Top, [82.0, -20.0, 40.0, 100.0], 2.0, 0x8f8e8b),
         flat(Front, [0.0, 4.6, 240.0, 1.4], 0.5, 0x2e2f33),
@@ -312,14 +313,15 @@ const VCS: Machine = Machine {
         flat(Front, [0.0, 2.0, 250.0, 46.0], 2.0, 0x8a5a33),
         many(flat(Front, [0.0, 2.0, 250.0, 34.0], 0.5, 0x744826), 1, 4),
         many(flat(Top, [0.0, 64.0, 246.0, 28.0], 0.5, 0x3a3a3f), 1, 5),
-        many(knob(Top, [-84.0, -40.0, 52.0, 22.0], 10.0, 3.0, 0xc7cbd1), 2, 1),
+        knob(Top, [-97.0, -40.0, 18.0, 22.0], 10.0, 3.0, 0xc7cbd1),
+        knob(Top, [-71.0, -40.0, 18.0, 22.0], 10.0, 3.0, 0xc7cbd1),
         many(knob(Top, [84.0, -40.0, 52.0, 22.0], 10.0, 3.0, 0xc7cbd1), 2, 1),
         flat(Top, [0.0, 4.0, 246.0, 2.0], 0.5, 0x3a3a3f),
         many(flat(Top, [0.0, -72.0, 180.0, 12.0], 0.5, 0x101012), 24, 1),
         flat(Top, [-84.0, -22.0, 40.0, 1.6], 0.5, 0xff8a2b),
         flat(Top, [84.0, -22.0, 40.0, 1.6], 0.5, 0xff8a2b),
     ],
-    lamp: (Top, [0.0, -54.0, 12.0, 5.0], 0xff8a2b),
+    lamp: (Top, [-115.0, -40.0, 8.0, 5.0], 0xff8a2b),
     scale: 0.5,
     ..LYING
 };
@@ -1526,60 +1528,81 @@ impl Machine {
     }
 }
 
-impl Way {
-    /// What there is to hear, and when.
-    pub fn sounds(self) -> &'static [(f32, Sound)] {
-        match self {
-            Self::Top { flaps: true } => {
-                &[(0.5, Sound::Latch), (1.04, Sound::Insert), (1.45, Sound::PowerOn)]
+/// When the game arrives in its place.
+pub const LANDS: f32 = 1.03;
+/// When a door or a lid is closed again.
+pub const CLOSED: f32 = 1.34;
+
+impl Machine {
+    /// What there is to hear and to feel, and when. Each sound starts as long before its knock as
+    /// it takes to get there, so the knock falls together with what there is to see.
+    pub fn sounds(&self, disc: bool) -> &'static [(f32, Sound)] {
+        use Sound::{DiscSpin, Floppy, Insert, Latch, Motor, PowerOn, Seat, Settle, Shut};
+        use Sound::{Slot, Snap};
+        match self.way {
+            Way::Top { flaps: true } => &[(0.46, Latch), (0.79, Slot), (1.45, PowerOn)],
+            Way::Front { door: true, .. } => {
+                &[(0.46, Latch), (0.79, Slot), (1.28, Shut), (1.5, PowerOn)]
             }
-            Self::Front { door: true, .. } => &[
-                (0.46, Sound::Latch),
-                (1.04, Sound::Insert),
-                (1.3, Sound::Shut),
-                (1.5, Sound::PowerOn),
-            ],
             // Discs that are pulled in.
-            Self::Upright => &[(0.72, Sound::Motor), (1.3, Sound::DiscSpin)],
-            Self::Lid => &[
-                (0.3, Sound::Latch),
-                (1.0, Sound::Latch),
-                (1.28, Sound::Shut),
-                (1.42, Sound::DiscSpin),
-            ],
-            Self::Tray => &[(0.4, Sound::Motor), (1.08, Sound::Motor), (1.45, Sound::DiscSpin)],
-            Self::Hatch => &[
-                (0.46, Sound::Latch),
-                (1.04, Sound::Insert),
-                (1.24, Sound::Shut),
-                (1.6, Sound::PowerOn),
-            ],
-            Self::Edge { flap: true } => &[
-                (0.56, Sound::Latch),
-                (0.96, Sound::Insert),
-                (1.24, Sound::Shut),
-                (1.46, Sound::PowerOn),
-            ],
-            Self::Fold => &[(0.94, Sound::Insert), (1.14, Sound::Latch), (1.5, Sound::PowerOn)],
-            Self::Back => &[(1.04, Sound::Insert), (1.54, Sound::PowerOn)],
-            Self::Top { .. } | Self::Front { .. } | Self::Edge { .. } | Self::Side => {
-                &[(1.04, Sound::Insert), (1.42, Sound::PowerOn)]
+            Way::Upright => &[(0.54, Settle), (0.72, Motor), (1.3, DiscSpin)],
+            Way::Front { .. } if disc => &[(0.54, Settle), (0.72, Motor), (1.3, DiscSpin)],
+            // Floppies go in all the way. Other cards look out.
+            Way::Front { .. } if self.out == 0.0 => &[(0.54, Settle), (1.03, Floppy)],
+            Way::Front { .. } => &[(0.54, Settle), (0.98, Snap), (1.42, PowerOn)],
+            Way::Lid => &[(0.3, Latch), (1.02, Seat), (1.28, Shut), (1.45, DiscSpin)],
+            Way::Tray => &[(0.42, Motor), (1.02, Seat), (1.14, Motor), (1.5, DiscSpin)],
+            Way::Hatch => &[(0.46, Latch), (0.92, Insert), (1.22, Shut), (1.56, DiscSpin)],
+            Way::Edge { flap: true } => {
+                &[(0.54, Latch), (0.97, Snap), (1.28, Shut), (1.46, PowerOn)]
+            }
+            Way::Fold => &[(0.58, Settle), (0.97, Snap), (1.17, Latch), (1.5, PowerOn)],
+            Way::Back => &[(0.54, Settle), (0.79, Slot), (1.54, PowerOn)],
+            Way::Top { .. } | Way::Edge { .. } | Way::Side => {
+                &[(0.54, Settle), (0.79, Slot), (1.42, PowerOn)]
             }
         }
     }
+
+    /// When its switch clicks, if it has one.
+    pub fn power(&self, disc: bool) -> Option<f32> {
+        let on = self.sounds(disc).iter().find(|(_, sound)| *sound == Sound::PowerOn);
+        on.map(|(at, _)| at + 0.045)
+    }
+
+    /// The number of the part that turns it on: the button closest to its lamp. Handhelds have none
+    /// that anyone can see.
+    pub fn button(&self) -> Option<usize> {
+        if !matches!(self.way, Way::Top { .. } | Way::Front { .. } | Way::Side) {
+            return None;
+        }
+        let (on, [x, y, ..], _) = self.lamp;
+        let far = |part: &Part| (part.at[0] - x).hypot(part.at[1] - y);
+        let buttons = self.parts.iter().enumerate().filter(|(_, part)| {
+            let [_, _, w, h] = part.at;
+            part.kind == Kind::One && (2.0..12.0).contains(&part.high) && w.max(h) < 36.0
+        });
+        // One on the same face is closer than any on another.
+        let near = |part: &Part| far(part) + if part.on == on { 0.0 } else { 1000.0 };
+        buttons.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).map(|(number, _)| number)
+    }
+
+    /// How heavy it feels, up to 1 for a console. Handhelds are light.
+    pub fn heft(&self) -> f32 {
+        let [w, h, d] = self.size;
+        (w * h * d / 2.4e6).powf(0.3).clamp(0.55, 1.0)
+    }
 }
 
-/// The same for a system. A slot that takes a disc pulls it in.
+/// What there is to hear when a game of this system goes in, and when.
 pub fn sounds(system: &str) -> &'static [(f32, Sound)] {
-    match machine(system).way {
-        Way::Front { .. } if die(system).is_disc() => Way::Upright.sounds(),
-        way => way.sounds(),
-    }
+    machine(system).sounds(die(system).is_disc())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::haptics::Feel;
 
     #[test]
     fn every_system_has_a_machine_of_its_own() {
@@ -1610,5 +1633,55 @@ mod tests {
             assert!(sounds.windows(2).all(|pair| pair[0].0 < pair[1].0), "{system}");
             assert!(sounds.iter().all(|(at, _)| (0.3..LONG - 0.4).contains(at)), "{system}");
         }
+    }
+
+    #[test]
+    fn a_knock_falls_together_with_what_there_is_to_see() {
+        for system in cartigan_core::systems::names() {
+            let sounds = sounds(system);
+            let hits = |wanted: &[(Sound, f32)]| {
+                let hit = |(at, sound): &(f32, Sound)| {
+                    wanted.iter().find(|(one, _)| one == sound).map(|(_, after)| at + after)
+                };
+                sounds.iter().filter_map(hit).collect::<Vec<_>>()
+            };
+            let lands = [
+                (Sound::Slot, 0.24),
+                (Sound::Snap, 0.05),
+                (Sound::Seat, 0.0),
+                (Sound::Insert, 0.11),
+                (Sound::Floppy, 0.0),
+            ];
+            let landed = hits(&lands);
+            let pulled = sounds.contains(&(0.72, Sound::Motor));
+            assert!(pulled || landed.len() == 1, "{system}: {landed:?}");
+            assert!(landed.iter().all(|at| (at - LANDS).abs() <= 0.031), "{system}: {landed:?}");
+            if !matches!(machine(system).way, Way::Hatch) {
+                let shut = hits(&[(Sound::Shut, 0.06)]);
+                assert!(shut.iter().all(|at| (at - CLOSED).abs() < 0.01), "{system}: {shut:?}");
+            }
+        }
+    }
+
+    /// `Haptics.java` drops what is weaker than something that still goes on.
+    #[test]
+    fn no_vibration_swallows_the_next_one() {
+        let feel = |sound| Feel::new(sound, false);
+        for system in cartigan_core::systems::names() {
+            for pair in sounds(system).windows(2) {
+                let [(at, sound), (next, other)] = [pair[0], pair[1]];
+                let last = feel(sound).0.last().map_or(0.0, |beat| beat.at as f32 / 1000.0);
+                let quiet = next - (at + last + 0.02);
+                // Frames come up to three hundredths of a second late.
+                let felt = quiet > 0.03 || feel(other).peak() >= feel(sound).peak();
+                assert!(felt, "{system}: {other:?} is lost after {sound:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_console_feels_heavier_than_a_handheld() {
+        let heft = |system| machine(system).heft();
+        assert!(heft("SNES") > heft("GBA") + 0.2 && heft("PS2") > heft("Switch") + 0.2);
     }
 }
