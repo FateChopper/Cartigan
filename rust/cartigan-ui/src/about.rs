@@ -948,9 +948,7 @@ fn story(app: &mut App, p: &mut Painter, desk: &Desk, index: usize, rect: Rect) 
     use Align::{Left, Right};
     let (t, c) = (desk.t, desk.c);
     let round = 14.0 * c;
-    if desk.spot == Spot::Text {
-        desk.ring(p, rect, round);
-    }
+    desk.ring(p, rect, round, desk.near(Spot::Text));
     p.fill(rect, round, t.panel);
     p.stroke(rect, round, 0.9 * c, t.edge);
     let story = app.story(index);
@@ -986,9 +984,7 @@ fn picture(
     }
     let c = desk.c;
     let round = 10.0 * c;
-    if desk.spot == Spot::Still(place) {
-        desk.ring(p, rect, round);
-    }
+    desk.ring(p, rect, round, desk.near(Spot::Still(place)));
     p.fill(rect, round, Color::hex(0x10151c));
     let uri = match item {
         Item::Still(uri) => Some(uri.clone()),

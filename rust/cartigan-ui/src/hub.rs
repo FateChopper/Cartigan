@@ -477,8 +477,10 @@ pub(crate) fn draw(
             Spot::Room(room) => {
                 let side = 50.0 * c;
                 let disc = Rect::new(rect.center().0 - side / 2.0, rect.y + 5.0 * c, side, side);
-                if desk.spot == *spot {
-                    p.stroke(disc.inset(-4.6 * c), side / 2.0 + 4.6 * c, 3.0 * c, t.cursor);
+                let near = desk.near(*spot);
+                if near > 0.0 {
+                    let far = 4.6 * c * near;
+                    p.stroke(disc.inset(-far), side / 2.0 + far, 3.0 * c, t.cursor.alpha(near));
                 }
                 bubble(p, c, disc, (Color::hex(room.color()), room.icon(), 27.0), push);
                 if room == Dock::Notices {
@@ -488,7 +490,7 @@ pub(crate) fn draw(
                     count_badge(p, t, c, disc, app.fresh_stamps());
                 }
                 let line = Rect::new(rect.x, disc.y + side + 4.5 * c, rect.w, 17.0 * c);
-                let ink = if desk.spot == *spot { t.ink } else { t.muted };
+                let ink = t.muted.mix(t.ink, near);
                 p.text_fit(11.6 * c, line, Align::Center, ink, room.label());
             }
             Spot::Own(which) => {

@@ -385,7 +385,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, no
     }
     let quiet = app.loudness(Fader::Media) == 0.0;
     for (row, fader) in SLIDERS.into_iter().enumerate() {
-        let chosen = app.strip.row == row;
+        let chosen = f32::from(u8::from(app.strip.row == row));
         mixer::strip_slider(app, p, (t, u), track(sheet, u, row), (fader, chosen), now);
     }
     let keys = app.strip.row == KEYS;

@@ -43,6 +43,7 @@ use crate::power::Power;
 use crate::prefs::{Prefs, Session};
 use crate::regrid::Regrid;
 use crate::rooms::{Draft, Spot};
+use crate::sheets::Choice;
 use crate::songs::Music;
 use crate::spin::Spin;
 use crate::stage::Piece;
@@ -238,6 +239,8 @@ pub struct App {
     pub(crate) bounces: Option<crate::hub::Bounce>,
     /// What a press sounds like right now, if it isn't only a press.
     pub(crate) voice: Option<Sound>,
+    /// How the mark on the page over the lower screen moves on.
+    pub(crate) choice: Choice,
     /// The sound of a row, until it is known whether a switch flips. `Some(None)` waits for one.
     pub(crate) withheld: Option<Option<Sound>>,
     /// How the last sound was played, and the manner that the platform is ready for.
@@ -457,6 +460,7 @@ impl App {
             touched: None,
             bounces: None,
             voice: None,
+            choice: Choice::default(),
             withheld: None,
             manner: Manner::default(),
             ready: None,

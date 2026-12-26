@@ -1358,13 +1358,13 @@ fn list(app: &mut App, p: &mut Painter, desk: &Desk, at: Place, now: f64) {
             song == app.track()
         };
         let round = 11.0 * c;
-        if chosen {
-            p.fill(rect, round, t.accent);
-        } else if current {
+        if current {
             p.fill(rect, round, t.row.mix(t.accent, 0.16));
         }
-        let ink = if chosen { t.on_accent } else { t.ink };
-        let quiet = if chosen { t.on_accent.alpha(0.82) } else { t.muted };
+        let near = desk.near(spot);
+        p.fill(rect, round, t.accent.alpha(near));
+        let ink = t.ink.mix(t.on_accent, near);
+        let quiet = t.muted.mix(t.on_accent.alpha(0.82), near);
         let side = 32.0 * c;
         let art = Rect::new(rect.x + 4.0 * c, rect.y + 4.0 * c, side, side);
         cover(app, p, song, art, 6.0 * c, (128, 1.0));

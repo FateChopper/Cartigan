@@ -619,9 +619,7 @@ fn progress_line(
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
     let round = 13.0 * c;
-    if own {
-        desk.ring(p, rect, round);
-    }
+    desk.ring(p, rect, round, if own { up } else { 0.0 });
     p.fill(rect, round, t.panel.alpha(0.92 * come));
     p.fill(rect, round, t.accent.alpha(up * come));
     if !own {

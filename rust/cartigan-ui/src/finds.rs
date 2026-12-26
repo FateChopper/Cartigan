@@ -2466,15 +2466,10 @@ pub(crate) fn draw(
         match *spot {
             Spot::Back => desk.back(p, *rect),
             Spot::Stills | Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
-                let chosen = desk.spot == *spot;
-                if chosen {
-                    desk.ring(p, *rect, 12.0 * c);
-                }
-                if chosen {
-                    p.fill(*rect, 12.0 * c, t.accent);
-                }
-                let (ink, soft) =
-                    if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
+                let near = desk.near(*spot);
+                desk.ring(p, *rect, 12.0 * c, near);
+                p.fill(*rect, 12.0 * c, t.accent.alpha(near));
+                let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
                 let (color, icon) = match *spot {
                     Spot::Stills => (PINK, &data::LINE_IMAGE),
                     Spot::Clips => (PURPLE, &data::LINE_MEDIA),
@@ -2563,12 +2558,9 @@ fn picker(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
             }
             Spot::Offer(place) => {
                 let Some(offer) = offers.get(place) else { continue };
-                let chosen = desk.spot == *spot;
-                let round = 11.0 * c;
-                if chosen {
-                    desk.ring(p, *rect, round);
-                }
-                p.fill(*rect, round, if chosen { t.accent } else { t.panel });
+                let (round, near) = (11.0 * c, desk.near(*spot));
+                desk.ring(p, *rect, round, near);
+                p.fill(*rect, round, t.panel.mix(t.accent, near));
                 let art =
                     Rect::new(rect.x + 15.0 * c, rect.y + 6.0 * c, rect.w - 30.0 * c, 88.0 * c);
                 let busy = app.scraper.picker.taking == Some(place);
@@ -2577,7 +2569,7 @@ fn picker(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 let image = app.art.get(&key, || (Source::Uri(uri), None, ART_CELL));
                 let art = image.as_ref().map_or(art, |image| standing(art, image));
                 p.art(&key, image.as_ref(), art, 7.0 * c, if busy { 0.4 } else { 1.0 });
-                let ink = if chosen { t.on_accent } else { t.muted };
+                let ink = t.muted.mix(t.on_accent, near);
                 let line =
                     Rect::new(rect.x + 3.0 * c, rect.y + 96.0 * c, rect.w - 6.0 * c, 17.0 * c);
                 p.text_fit(9.8 * c, line, Center, ink, if busy { "Loading" } else { offer.from });

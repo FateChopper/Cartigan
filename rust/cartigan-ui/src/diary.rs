@@ -308,7 +308,7 @@ pub(crate) fn draw(
     if glides && !games.is_empty() {
         let row = (at - app.log_top as f32).clamp(0.0, (LINES - 1) as f32);
         let line = Rect::new(x + 13.0 * c, y + (203.0 + 38.0 * row) * c, 392.0 * c, 34.0 * c);
-        desk.ring(p, line, 10.0 * c);
+        desk.ring(p, line, 10.0 * c, 1.0);
         p.fill(line, 10.0 * c, t.accent);
     }
     for (rect, spot) in spots {

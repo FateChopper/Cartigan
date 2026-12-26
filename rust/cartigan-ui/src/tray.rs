@@ -327,19 +327,13 @@ pub(crate) fn draw(
             Spot::Cart(place) => {
                 let Some(game) = games.get(place).copied() else { continue };
                 let label = Rect::new(rect.x, rect.y + (high - lip) * c, rect.w, lip * c);
-                let chosen = desk.spot == *spot;
-                if chosen {
-                    let own = label.inset(3.0 * c);
-                    desk.ring(p, own, 11.0 * c);
-                    p.fill(own, 11.0 * c, t.accent);
-                }
+                let (own, near) = (label.inset(3.0 * c), desk.near(*spot));
+                desk.ring(p, own, 11.0 * c, near);
+                p.fill(own, 11.0 * c, t.accent.alpha(near));
                 let (line, marked) = app.tray_line(game, now);
-                let ink = if chosen { t.on_accent } else { t.ink };
-                let soft = match (chosen, marked) {
-                    (true, _) => t.on_accent,
-                    (_, true) => t.accent.mix(t.ink, 0.35),
-                    _ => t.muted,
-                };
+                let ink = t.ink.mix(t.on_accent, near);
+                let soft = if marked { t.accent.mix(t.ink, 0.35) } else { t.muted };
+                let soft = soft.mix(t.on_accent, near);
                 let text =
                     Rect::new(label.x + 7.0 * c, label.y + 4.0 * c, label.w - 14.0 * c, 17.0 * c);
                 p.text_fit(11.6 * c, text, Center, ink, &app.names[game]);

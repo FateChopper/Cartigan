@@ -454,7 +454,7 @@ fn percent(share: f32) -> String {
 
 /// A slider like on the 3DS: a deep groove, a filled part and a knob to grab.
 /// `kick` swells the knob right after a step.
-fn slider(p: &mut Painter, t: &Theme, c: f32, line: Rect, (share, kick): (f32, f32), chosen: bool) {
+fn slider(p: &mut Painter, t: &Theme, c: f32, line: Rect, (share, kick): (f32, f32), near: f32) {
     let round = line.h / 2.0;
     p.fill(line, round, t.edge.mix(t.ink, 0.12));
     p.fill(line.inset(1.0 * c), round, t.row.mix(t.edge, 0.55));
@@ -465,13 +465,13 @@ fn slider(p: &mut Painter, t: &Theme, c: f32, line: Rect, (share, kick): (f32, f
         let shine = Rect::new(full.x + 3.0 * c, full.y + 1.8 * c, full.w - 6.0 * c, 2.6 * c);
         p.fill(shine, 1.3 * c, Color::WHITE.alpha(0.28));
     }
-    let side = (if chosen { 23.0 } else { 20.0 } + 4.0 * kick) * c;
+    let side = (20.0 + 3.0 * near + 4.0 * kick) * c;
     if kick > 0.0 {
         let glow = side + 9.0 * kick * c;
         let halo = Rect::new(x - glow / 2.0, line.center().1 - glow / 2.0, glow, glow);
         p.fill(halo, glow / 2.0, t.accent.alpha(0.26 * kick));
     }
-    let dot = if chosen { t.accent } else { t.edge };
+    let dot = t.edge.mix(t.accent, near);
     knob(p, t, c, (x, line.center().1), side, dot);
 }
 
@@ -509,7 +509,7 @@ pub(crate) fn strip_slider(
     p: &mut Painter,
     (t, u): (&Theme, f32),
     line: Rect,
-    (fader, chosen): (Fader, bool),
+    (fader, near): (Fader, f32),
     now: f64,
 ) {
     let share = app.mixer.shown[fader as usize].at(now).clamp(0.0, 1.0);
@@ -526,11 +526,11 @@ pub(crate) fn strip_slider(
         // One large key instead of a slider that would do nothing.
         let key = Rect::new(line.x - 36.0 * u, line.center().1 - 14.0 * u, 0.0, 28.0 * u);
         let key = Rect { w: line.x + line.w + 82.0 * u - key.x, ..key };
-        let (fill, ink) = if chosen { (t.accent, t.on_accent) } else { (t.row, t.ink) };
+        let (fill, ink) = (t.row.mix(t.accent, near), t.ink.mix(t.on_accent, near));
         p.fill(key, key.h / 2.0, fill);
         return p.text_fit(13.0 * u, key, Align::Center, ink, "Let Cartigan change the brightness");
     }
-    slider(p, t, u, line, (share, kick), chosen);
+    slider(p, t, u, line, (share, kick), near);
     for (up, rect) in [false, true].into_iter().zip(ends(line, u)) {
         let push = app.push(Action::Strip(Grip::Step(fader, up)), now);
         let held = app.mixer.hold.is_some_and(|hold| hold.fader == fader && hold.up == up);
@@ -565,12 +565,10 @@ pub(crate) fn draw(
     for (rect, spot) in spots {
         let Spot::Fader(index) = *spot else { continue };
         let fader = Fader::ALL[index];
-        let chosen = desk.spot == *spot;
+        let near = desk.near(*spot);
         let round = 14.0 * c;
-        if chosen {
-            desk.ring(p, *rect, round);
-            p.fill(*rect, round, t.panel);
-        }
+        desk.ring(p, *rect, round, near);
+        p.fill(*rect, round, t.panel.alpha(near));
         let share = app.mixer.shown[index].at(now).clamp(0.0, 1.0);
         let groove = track(*rect, c);
         let name = Rect::new(groove.x, rect.y + 3.0 * c, groove.w, 17.0 * c);
@@ -582,7 +580,7 @@ pub(crate) fn draw(
         let ink = t.muted.mix(t.ink, kick);
         p.text_fit((12.0 + 1.4 * kick) * c, name, Right, ink, &label);
         let groove = groove.offset(3.0 * c * app.shake(fader, now), 0.0);
-        slider(p, t, c, groove, (share, kick), chosen);
+        slider(p, t, c, groove, (share, kick), near);
         for (up, rect) in [false, true].into_iter().zip(ends(groove, c)) {
             let push = app.push(Action::Spot(Spot::Nudge(index, up)), now);
             end_key(p, t, c, rect, up, push);
@@ -636,7 +634,7 @@ pub(crate) fn bar(app: &App, p: &mut Painter, screen: Screen, t: &Theme, u: f32,
     let icon = Rect::new(rect.x + 15.0 * u, rect.y + (high - side) / 2.0, side, side);
     speaker(p, u, icon, share, kick, t.ink);
     let line = Rect::new(rect.x + 50.0 * u, rect.y + 16.0 * u, width - 112.0 * u, 10.0 * u);
-    slider(p, t, u * 0.86, line, (share, kick), true);
+    slider(p, t, u * 0.86, line, (share, kick), 1.0);
     let value = Rect::new(rect.x + width - 54.0 * u, rect.y, 42.0 * u, high);
     p.text_fit((13.0 + 1.4 * kick) * u, value, Align::Right, t.ink, &percent(share));
 }

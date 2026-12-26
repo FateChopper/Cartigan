@@ -1,6 +1,6 @@
 //! Draws R370's pages with a layout of their own, and the record on the upper screen.
 
-use crate::app::{App, Panel, Tab, View};
+use crate::app::{App, Panel, Screen, Tab, View};
 use crate::art;
 use crate::avatar::{self, BACKDROPS, Pose, STANCES, TABS};
 use crate::geometry::{Mat4, Rect};
@@ -16,7 +16,7 @@ use crate::skin_data as data;
 use crate::stage;
 use crate::surf;
 use crate::theme::{Color, HEART, Theme, VEIL};
-use crate::tween::{mix, phase, swing};
+use crate::tween::{Tween, mix, phase, swing};
 use crate::{
     about, cabinet, diary, finds, looks, mixer, notices, songs, stamps, tones, tray, widgets,
 };
@@ -35,23 +35,78 @@ pub(crate) struct Desk<'a> {
     /// How far the page still has to rise.
     pub lift: f32,
     pub spot: Spot,
+    /// What was chosen before, and how far the choice has moved on from there.
+    pub before: Spot,
+    pub come: f32,
+}
+
+/// What is chosen on a page, and what was chosen there before.
+#[derive(Debug)]
+pub(crate) struct Choice {
+    page: Panel,
+    spot: Spot,
+    before: Spot,
+    come: Tween,
+}
+
+impl Default for Choice {
+    fn default() -> Self {
+        let come = Tween::still(1.0);
+        Self { page: Panel::Closed, spot: Spot::Back, before: Spot::Back, come }
+    }
+}
+
+impl Choice {
+    fn at(&self, now: f64) -> (Spot, f32) {
+        (self.before, self.come.at(now))
+    }
+}
+
+impl App {
+    /// Lets the mark leave the one before when another is chosen on the same page.
+    pub(crate) fn keep_choice(&mut self, now: f64) {
+        let (page, spot) = (self.panel, self.spot);
+        if (page, spot) == (self.choice.page, self.choice.spot) {
+            return;
+        }
+        let mut come = Tween::still(1.0);
+        if page == self.choice.page {
+            let time = self.seconds(0.13);
+            come = Tween::still(0.0);
+            come.go(now, 1.0, time);
+            self.animate_screen(Screen::Lower, now, time + 0.02);
+        }
+        self.choice = Choice { page, spot, before: self.choice.spot, come };
+    }
 }
 
 impl Desk<'_> {
-    /// The two lines around whatever is chosen.
-    pub fn ring(&self, p: &mut Painter, rect: Rect, round: f32) {
-        let c = self.c;
-        p.fill(rect.inset(-3.0 * c), round + 3.0 * c, self.t.ink);
-        p.fill(rect.inset(-1.9 * c), round + 1.9 * c, self.t.panel);
+    /// The two lines around whatever is chosen. They grow with `near`.
+    pub fn ring(&self, p: &mut Painter, rect: Rect, round: f32, near: f32) {
+        if near <= 0.0 {
+            return;
+        }
+        let far = self.c * near;
+        p.fill(rect.inset(-3.0 * far), round + 3.0 * far, self.t.ink.alpha(near));
+        p.fill(rect.inset(-1.9 * far), round + 1.9 * far, self.t.panel.alpha(near));
+    }
+
+    /// How much something is chosen. It comes from 0, and the one before it goes back there.
+    pub fn near(&self, spot: Spot) -> f32 {
+        if spot == self.spot {
+            self.come
+        } else if spot == self.before {
+            1.0 - self.come
+        } else {
+            0.0
+        }
     }
 
     /// A round button. `on` fills it with the accent color.
     pub fn key(&self, p: &mut Painter, rect: Rect, spot: Spot, on: bool) -> Color {
         let (t, c) = (self.t, self.c);
         let round = (rect.h / 2.0).min(24.0 * c);
-        if self.spot == spot {
-            self.ring(p, rect, round);
-        }
+        self.ring(p, rect, round, self.near(spot));
         let face = if on { t.accent } else { t.row.mix(t.edge, 0.16) };
         p.fill(rect.offset(0.0, 1.6 * c), round, if on { t.accent } else { t.edge });
         p.fill(rect, round, face);
@@ -82,24 +137,24 @@ impl Desk<'_> {
     /// A line of a plain list.
     fn line(&self, p: &mut Painter, rect: Rect, spot: Spot, label: &str, value: &str) {
         let (t, c) = (self.t, self.c);
-        let chosen = self.spot == spot;
-        if chosen {
-            self.ring(p, rect, 9.5 * c);
-            p.fill(rect, 9.5 * c, t.accent);
-        }
-        let ink = if chosen { t.on_accent } else { t.ink };
+        let near = self.near(spot);
+        self.ring(p, rect, 9.5 * c, near);
+        p.fill(rect, 9.5 * c, t.accent.alpha(near));
+        let ink = t.ink.mix(t.on_accent, near);
         let inside = Rect::new(rect.x + 9.5 * c, rect.y, rect.w - 19.0 * c, rect.h);
         let long = p.fonts.width((11.6 * c).round(), label) + 8.0 * c;
         p.text_fit(11.6 * c, inside, Left, ink, label);
         let rest = Rect::new(inside.x + long, inside.y, (inside.w - long).max(1.0), inside.h);
-        p.text_fit(10.4 * c, rest, Right, if chosen { ink } else { t.muted }, value);
+        p.text_fit(10.4 * c, rest, Right, t.muted.mix(t.on_accent, near), value);
     }
 }
 
 pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     let (w, h) = p.size;
     let (c, x, y) = rooms::origin(app);
-    let desk = Desk { t, c, lift: 14.0 * c * app.sheet_shift(now), spot: app.spot };
+    let (before, come) = app.choice.at(now);
+    let lift = 14.0 * c * app.sheet_shift(now);
+    let desk = Desk { t, c, lift, spot: app.spot, before, come };
     let mut spots = rooms::spots(app);
     for (rect, _) in &mut spots {
         rect.y += desk.lift;
@@ -179,9 +234,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
         match *spot {
             Spot::Tab(index) => {
                 let open = index == app.maker;
-                if desk.spot == *spot {
-                    desk.ring(p, rect.inset(1.0 * c), 8.0 * c);
-                }
+                desk.ring(p, rect.inset(1.0 * c), 8.0 * c, desk.near(*spot));
                 if open {
                     p.fill(rect.inset(1.0 * c), 8.0 * c, t.accent);
                 }
@@ -195,9 +248,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
             Spot::Choice(choice) => {
                 let own = tab.part.is_some_and(|part| look[part] == choice);
                 let round = 10.0 * c;
-                if desk.spot == *spot {
-                    desk.ring(p, *rect, round);
-                }
+                desk.ring(p, *rect, round, desk.near(*spot));
                 let back = if own { t.accent } else { t.row.mix(t.edge, 0.16) };
                 p.fill(*rect, round, back);
                 p.stroke(*rect, round, 0.9 * c, if own { t.accent } else { t.edge.alpha(0.7) });
@@ -217,9 +268,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
             Spot::Stance(index) => {
                 let own = index == app.prefs.stance;
                 let round = 12.0 * c;
-                if desk.spot == *spot {
-                    desk.ring(p, *rect, round);
-                }
+                desk.ring(p, *rect, round, desk.near(*spot));
                 p.fill(*rect, round, if own { t.accent } else { t.row.mix(t.edge, 0.16) });
                 let side = rect.h - 17.0 * c;
                 let face = Rect::new(rect.center().0 - side / 2.0, rect.y + 3.0 * c, side, side);
@@ -235,9 +284,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
             }
             Spot::Backdrop(index) => {
                 let round = rect.w / 2.0;
-                if desk.spot == *spot {
-                    desk.ring(p, *rect, round);
-                }
+                desk.ring(p, *rect, round, desk.near(*spot));
                 p.fill(*rect, round, Color::hex(BACKDROPS[index]));
                 p.stroke(*rect, round, 0.9 * c, t.edge);
                 if index == app.prefs.backdrop {
@@ -248,9 +295,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
             Spot::Tint(row, color) => {
                 let Some((part, colors)) = tab.tints.get(row).copied() else { continue };
                 let round = rect.w / 2.0;
-                if desk.spot == *spot {
-                    desk.ring(p, *rect, round);
-                }
+                desk.ring(p, *rect, round, desk.near(*spot));
                 p.fill(*rect, round, Color::hex(colors[usize::from(color)]));
                 p.stroke(*rect, round, 0.9 * c, t.edge);
                 if look[part] == color {
@@ -285,10 +330,8 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
             _ => {
                 let (label, value) = app.maker_text(*spot);
                 desk.line(p, *rect, *spot, label, &value);
-                if desk.spot != *spot {
-                    let under = Rect::new(rect.x, rect.y + rect.h + 4.0 * c, rect.w, 0.8 * c);
-                    p.fill(under, 0.0, t.edge.alpha(0.45));
-                }
+                let under = Rect::new(rect.x, rect.y + rect.h + 4.0 * c, rect.w, 0.8 * c);
+                p.fill(under, 0.0, t.edge.alpha(0.45 * (1.0 - desk.near(*spot))));
             }
         }
     }
@@ -340,15 +383,13 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
     let tint = key.as_ref().and_then(|key| app.prefs.folder_tints.get(key).copied());
     let front = key.as_ref().and_then(|key| app.prefs.folder_covers.get(key).cloned());
     for (rect, spot) in spots {
-        let focused = desk.spot == *spot;
+        let near = desk.near(*spot);
         // A plain button with a thin outline.
         let plain = |p: &mut Painter, text: &str| {
-            if focused {
-                desk.ring(p, *rect, 9.5 * c);
-            }
-            p.fill(*rect, 9.5 * c, if focused { t.accent } else { t.row });
+            desk.ring(p, *rect, 9.5 * c, near);
+            p.fill(*rect, 9.5 * c, t.row.mix(t.accent, near));
             p.stroke(*rect, 9.5 * c, 0.9 * c, t.edge);
-            let ink = if focused { t.on_accent } else { t.ink };
+            let ink = t.ink.mix(t.on_accent, near);
             p.text_fit(11.6 * c, rect.inset(9.0 * c), Center, ink, text);
         };
         match *spot {
@@ -358,9 +399,7 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                     0 => app.folder_color(app.filter),
                     _ => Color::hex(SWATCHES[index].1),
                 };
-                if focused {
-                    desk.ring(p, *rect, rect.w / 2.0);
-                }
+                desk.ring(p, *rect, rect.w / 2.0, near);
                 p.gradient(*rect, rect.w / 2.0, color.mix(Color::WHITE, 0.16), color);
                 let chosen = match tint {
                     None => index == 0,
@@ -385,9 +424,7 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 plain(p, if front.is_some() { "Front cover, chosen" } else { "Front cover" });
             }
             Spot::Save => {
-                if focused {
-                    desk.ring(p, *rect, 9.5 * c);
-                }
+                desk.ring(p, *rect, 9.5 * c, near);
                 p.fill(*rect, 9.5 * c, t.accent);
                 p.text_fit(12.4 * c, *rect, Center, t.on_accent, "Save");
             }
@@ -396,11 +433,9 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
             Spot::After => plain(p, "Next"),
             Spot::Pick(place) => {
                 let Some(game) = app.shown.get(place).copied() else { continue };
-                if focused {
-                    desk.ring(p, *rect, 9.5 * c);
-                }
+                desk.ring(p, *rect, 9.5 * c, near);
                 let id = app.games[game].id.clone();
-                p.fill(*rect, 9.5 * c, if focused { t.accent } else { t.row });
+                p.fill(*rect, 9.5 * c, t.row.mix(t.accent, near));
                 let mine = front.as_ref() == Some(&id);
                 let edge = if mine { t.accent } else { t.edge };
                 p.stroke(*rect, 9.5 * c, if mine { 2.4 } else { 0.9 } * c, edge);
@@ -410,7 +445,7 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 p.art(&art::small(&id), cover.as_ref(), art, 6.0 * c, 1.0);
                 let line =
                     Rect::new(rect.x + 6.0 * c, rect.y + 76.0 * c, rect.w - 12.0 * c, 16.0 * c);
-                let ink = if focused { t.on_accent } else { t.ink };
+                let ink = t.ink.mix(t.on_accent, near);
                 p.text_fit(10.4 * c, line, Center, ink, &app.names[game]);
             }
             _ => {}

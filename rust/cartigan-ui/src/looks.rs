@@ -198,7 +198,7 @@ pub(crate) fn draw(
     };
     p.text_fit(12.4 * c, line, Left, t.ink, hint);
     for (rect, spot) in spots {
-        let chosen = desk.spot == *spot;
+        let near = desk.near(*spot);
         let (key, label, worn) = match *spot {
             Spot::Back => {
                 desk.back(p, *rect);
@@ -224,11 +224,9 @@ pub(crate) fn draw(
             _ => continue,
         };
         let round = 12.0 * c;
-        if chosen {
-            desk.ring(p, *rect, round);
-        }
+        desk.ring(p, *rect, round, near);
         p.fill(rect.offset(0.0, 1.4 * c), round, t.edge);
-        p.fill(*rect, round, if chosen { t.accent } else { t.panel });
+        p.fill(*rect, round, t.panel.mix(t.accent, near));
         let inside = rect.inset(4.0 * c);
         let view = Rect { h: inside.h - 19.0 * c, ..inside };
         match key {
@@ -239,7 +237,7 @@ pub(crate) fn draw(
                 desk.icon(p, view, &data::LINE_PLUS, 20.0, t.muted);
             }
         }
-        let ink = if chosen { t.on_accent } else { t.ink };
+        let ink = t.ink.mix(t.on_accent, near);
         let words = Rect::new(inside.x, view.y + view.h, inside.w, inside.h - view.h);
         p.text_fit(10.8 * c, words.offset(0.0, 1.0 * c), Center, ink, &label);
         if worn {

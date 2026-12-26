@@ -281,15 +281,10 @@ pub(crate) fn draw(
     for (rect, spot) in spots {
         let Spot::Notice(line) = *spot else { continue };
         let Some(notice) = app.notices.all.get(line).cloned() else { continue };
-        let chosen = desk.spot == *spot;
-        let round = 12.0 * c;
-        if chosen {
-            desk.ring(p, *rect, round);
-        }
-        if chosen {
-            p.fill(*rect, round, t.accent);
-        }
-        let (ink, soft) = if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
+        let (round, near) = (12.0 * c, desk.near(*spot));
+        desk.ring(p, *rect, round, near);
+        p.fill(*rect, round, t.accent.alpha(near));
+        let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
         let art = Rect::new(rect.x + 7.0 * c, rect.y + 7.0 * c, 33.0 * c, 33.0 * c);
         icon(app, p, &notice, art, 8.0 * c);
         let (title, text) = lines(&notice);
@@ -319,8 +314,7 @@ pub(crate) fn draw(
                 p.text_fit(12.6 * c, *rect, Center, ink, label);
             }
             Spot::Dismiss(line) => {
-                let chosen = desk.spot == Spot::Notice(line);
-                let ink = if chosen { t.on_accent } else { t.muted };
+                let ink = t.muted.mix(t.on_accent, desk.near(Spot::Notice(line)));
                 desk.icon(p, *rect, &data::LINE_REMOVE, 16.0, ink);
             }
             _ => {}

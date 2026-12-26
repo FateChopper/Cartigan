@@ -451,15 +451,13 @@ pub(crate) fn draw(
     p.text_fit(12.0 * c, at(20.0, 322.0, 76.0, 20.0), Left, t.ink, "frame");
     let held = app.held(now);
     for (rect, spot) in spots {
-        let chosen = desk.spot == *spot;
+        let near = desk.near(*spot);
         match *spot {
             Spot::Back => desk.back(p, *rect),
             Spot::Stamp(index) => {
                 let (own, tier) = (&STAMPS[index], app.stamp(index));
                 let round = 14.0 * c;
-                if chosen {
-                    desk.ring(p, *rect, round);
-                }
+                desk.ring(p, *rect, round, near);
                 p.fill(rect.offset(0.0, 1.2 * c), round, t.edge.alpha(0.8));
                 p.fill(*rect, round, t.panel);
                 let side = 43.0 * c;
@@ -494,8 +492,10 @@ pub(crate) fn draw(
                 let (name, needs) = FRAMES[index];
                 let side = 42.0 * c;
                 let disc = Rect::new(rect.center().0 - side / 2.0, rect.y + 2.0 * c, side, side);
-                if chosen {
-                    p.stroke(disc.inset(-3.4 * c), side / 2.0 + 3.4 * c, 2.2 * c, t.cursor);
+                if near > 0.0 {
+                    let far = 3.4 * c * near;
+                    let line = disc.inset(-far);
+                    p.stroke(line, side / 2.0 + far, 2.2 * c, t.cursor.alpha(near));
                 }
                 p.soft(disc.offset(0.0, 1.4 * c), side / 2.0, 3.0 * c, Color::BLACK.alpha(0.2));
                 frame(p, disc, index);

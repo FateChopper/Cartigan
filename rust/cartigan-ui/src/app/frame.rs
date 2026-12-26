@@ -471,6 +471,7 @@ impl App {
             self.revision += 1;
         }
         self.keep_entry(now);
+        self.keep_choice(now);
         self.arrange_halves(now);
         if self.view != View::Paused {
             self.hold = None;
