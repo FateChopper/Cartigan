@@ -2,6 +2,7 @@
 //! the ones people made on the Wii. Every shape here is our own and is built from formulas, so any
 //! mix of choices gives a whole character. The renderer keeps the meshes and only moves them.
 
+pub(crate) mod builder;
 pub mod grain;
 mod wear;
 
