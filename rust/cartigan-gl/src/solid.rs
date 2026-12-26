@@ -526,24 +526,30 @@ void main() {
     bool foot = extras >= 2.0;
     bool seam = mod(extras, 2.0) >= 1.0;
     vec2 long_ = v_size.x >= v_size.y ? flat_ : flat_.yx;
-    if (matter == METAL || matter == WOOD) flat_ = long_ * vec2(0.05, 1.0);
-    vec4 grain = textureLod(u_grain, flat_ / GRAIN, log2(max(fine * 512.0 / GRAIN, 1.0)));
+    if (matter == METAL || matter == WOOD) flat_ = long_ * vec2(matter == WOOD ? 0.018 : 0.05, 1.0);
+    // Nobody sees it on what is far away or small, like the many tiles of a list.
+    float near = smoothstep(0.95, 0.65, fine);
+    // Nor on the ground of a recess, because paper covers it.
+    vec2 ground = abs(place - v_well.xy) - v_well.zw;
+    if (v_own.z > 0.98 && v_well.z > 0.0 && max(ground.x, ground.y) < -1.0) near = 0.0;
+    vec4 grain = vec4(0.5);
+    if (near > 0.0) grain = textureLod(u_grain, flat_ / GRAIN, log2(max(fine * 512.0 / GRAIN, 1.0)));
     vec2 bump = grain.xy * 2.0 - 1.0;
     float coarse = matter == METAL ? 0.16 : matter == RUBBER ? 0.3 : matter == WOOD ? 0.05
                  : matter == PLASTIC ? 0.07 : 0.0;
     if (matter == METAL) bump = v_size.x >= v_size.y ? vec2(0.0, bump.y) : vec2(bump.y, 0.0);
-    n = normalize(n + (v_x * bump.x + v_y * bump.y) * coarse);
+    if (near > 0.0) n = normalize(n + (v_x * bump.x + v_y * bump.y) * coarse * near);
     if (matter == WOOD) {
         // Rings of a tree cut along its trunk, with fine dark pores.
-        float bend = textureLod(u_grain, long_ * vec2(0.0016, 0.006), 2.0).b;
+        float bend = textureLod(u_grain, long_ * vec2(0.0009, 0.004), 2.0).b;
         float ring = fract(long_.y * 0.075 + bend * 3.2);
         float late = smoothstep(0.15, 0.85, ring) * smoothstep(1.0, 0.9, ring);
         float pore = smoothstep(0.52, 0.72, grain.b);
         base *= mix(vec3(1.0), vec3(0.42, 0.30, 0.22), 0.75 * late);
-        base *= 1.0 - 0.45 * pore;
-    } else if (matter == PLASTIC) {
-        // Plastic never flows into a mold quite evenly.
-        base *= 0.96 + 0.08 * textureLod(u_grain, place * 0.0021, 3.0).b;
+        base *= 1.0 - 0.28 * pore;
+    } else if (matter == PLASTIC && near > 0.0) {
+        // Its color and its shine are never quite even.
+        base *= 0.94 + 0.12 * grain.b;
         gloss *= 0.8 + 0.4 * grain.b;
     }
     // How much of the window's light and of the light around it gets here.
@@ -665,3 +671,31 @@ void main() {
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
     color = vec4((film(c) + noise / 255.0) * a, a);
 }";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_grain_repeats_without_an_edge() {
+        let pixels = grain();
+        let high = |x: usize, y: usize| i32::from(pixels[4 * (y * GRAIN + x) + 2]);
+        let step = |of: &dyn Fn(usize) -> i32| (0..GRAIN).map(of).max().unwrap_or(0);
+        let within = step(&|y| (high(100, y) - high(101, y)).abs());
+        let across = step(&|y| (high(GRAIN - 1, y) - high(0, y)).abs());
+        let down = step(&|x| (high(x, GRAIN - 1) - high(x, 0)).abs());
+        assert!(within > 0 && across <= 2 * within && down <= 2 * within);
+    }
+
+    #[test]
+    fn every_mesh_has_whole_triangles_of_its_own_corners() {
+        let mesh = mesh();
+        assert_eq!(mesh.from[0], 0);
+        assert!(mesh.from.windows(2).all(|pair| pair[0] < pair[1] && pair[1] % 3 == 0));
+        assert_eq!(mesh.from[3] + FLOOR as usize, mesh.triangles.len());
+        assert!(mesh.corners.len() < usize::from(u16::MAX));
+        assert!(mesh.triangles.iter().all(|corner| usize::from(*corner) < mesh.corners.len()));
+        // Parts under 40 pixels must stay cheap, because a machine has up to 80 of them.
+        assert!((mesh.from[3] - mesh.from[2]) / 3 < 400);
+    }
+}

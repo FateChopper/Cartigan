@@ -239,6 +239,7 @@ vec4 look(int layer, highp vec2 uv) {
     SAMPLE
     return vec4(0.0);
 }
+// How many pixels a large picture has.
 highp vec2 extent(int layer) {
     SIZES
     return vec2(1.0);
@@ -279,12 +280,13 @@ void main() {
     } else {
         highp vec2 uv = v_uv;
         highp float down = v_info.y > 0.0 ? v_info.y : 0.0;
-        highp vec2 size = extent(layer);
-        if (layer > ART && max(length(dx * size), length(dy * size)) < 0.9) {
-            c = enlarged(layer, uv, size);
-        } else {
-            c = look(layer, uv);
+        bool grown = false;
+        highp vec2 size;
+        if (layer > ART) {
+            size = extent(layer);
+            grown = max(dot(dx * size, dx * size), dot(dy * size, dy * size)) < 0.8;
         }
+        c = grown ? enlarged(layer, uv, size) : look(layer, uv);
         if (down > 0.0) outline = look(layer, uv + vec2(0.0, down)).a;
         if (down > 0.0) {
             c = vec4(c.rgb + v_tint.rgb * c.a, outline);
@@ -628,7 +630,7 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
     });
     let samplers = format!("{names}\n#define PAGE(page) vec2(textureSize(page, 0))");
     let matter = |matter: Matter| format!("{:.1}", f32::from(matter as u8));
-    let sizes = (0..LAYER_FILL)
+    let sizes = (LAYER_PICTURE..LAYER_FILL)
         .map(|i| format!("if (layer == {i}) return vec2(textureSize(u_layer{i}, 0));"))
         .collect::<Vec<_>>()
         .join("\n    ");

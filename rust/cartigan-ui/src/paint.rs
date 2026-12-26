@@ -1579,4 +1579,30 @@ mod tests {
         let slabs = Run { kind: Kind::Slabs, from: 0, to: 2 };
         assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1 }]);
     }
+
+    #[test]
+    fn a_mold_tells_the_shader_what_it_cut() {
+        let mut p = Painter::new(Fonts::new(None));
+        p.size = (1920.0, 1080.0);
+        let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 2.0 });
+        let soft = Soft { depth: 9.0, edge: 2.0, ..Soft::PLAIN };
+        let cut = Cut {
+            seam: true,
+            foot: true,
+            arrow: Some(80.0),
+            inlay: Some([10.0, 10.0, 40.0, 20.0]),
+            ..Cut::default()
+        };
+        p.mold(&mut object, &Mat4::IDENTITY, (100.0, 100.0), soft, cut);
+        // The print on the back needs the place of the name.
+        let cut = Cut { rear: Some([10.0, 10.0, 80.0, 80.0]), ..cut };
+        p.mold(&mut object, &Mat4::IDENTITY, (19.0, 19.0), soft, cut);
+        p.finish(object);
+        assert_eq!(p.bodies[0].look[3], 1.0 + 2.0 + 4.0 * 30.0);
+        assert_eq!(p.bodies[0].rear, [-20.0, -30.0, 20.0, -10.0]);
+        assert!(p.bodies[1].rear[3] > 0.0);
+        // Under 40 pixels a coarse mesh is enough.
+        let kinds = p.runs.iter().map(|run| run.kind).collect::<Vec<_>>();
+        assert_eq!(kinds, [Kind::Slabs, Kind::Small]);
+    }
 }
