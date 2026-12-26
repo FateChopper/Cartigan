@@ -27,7 +27,12 @@ details{border-bottom:1px solid #d6e0df;padding:15px 0}summary{cursor:pointer}de
 .actions{gap:9px 12px}
 @media(max-width:410px),(min-width:656px) and (max-width:900px){.actions{gap:6px}.actions a,#apk{font-size:14px;padding:12px 11px}#apk svg{display:none}}
 @media(max-width:355px),(min-width:656px) and (max-width:730px){.actions a,#apk{font-size:13px;padding:12px 8px}}
-nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}</style></head>
+nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}.work{display:grid;grid-template-columns:minmax(0,1fr) 15rem;gap:clamp(1rem,6vw,5rem);padding-block:2rem;border-bottom:1px solid #c7d9d7;align-items:center}
+.work h2{font-size:clamp(1.5rem,3vw,2.3rem);letter-spacing:-.04em;line-height:1.15}.work p{max-width:55ch;margin:1rem 0}
+.work p+p{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem}.work a{display:inline-flex;align-items:center;min-height:44px;color:#005f54;font-weight:800}
+.work img{display:block;width:100%;border:3px solid #102f38;border-radius:.55rem}.work img+img{width:65%;margin:.3rem auto 0}.work small{color:#405960}
+@media(max-width:655px){.work{grid-template-columns:1fr}.work figure{width:min(90%,20rem);margin:auto}}
+</style></head>
 <body>
 <header><a class="brand" href="../"><img src="./brand.webp" alt="">Cartigan</a><nav><a id="latest" href="./r370.html?rev=883590a6">Play R370</a><a href="./">Newest</a><a href="https://github.com/FateChopper/Cartigan/releases">Releases</a><a href="https://github.com/FateChopper/Cartigan">GitHub ↗</a></nav></header>
 <main><section class="mast"><div class="wrap split"><div>
@@ -39,12 +44,18 @@ nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}</s
 <div class="clock" id="updated" role="status" aria-live="polite">Loading revision history…</div></div>
 <figure class="display"><div class="panel"><img id="top" alt="Upper display showing the selected folder" src="370top.webp"></div><div class="panel lower"><img id="lower" alt="Lower display showing the library grid" src="370lower.webp"></div><figcaption id="caption">Classic · R370</figcaption></figure>
 </div></section>
+<section class="wrap work" aria-labelledby="work-title">
+<div><h2 id="work-title">R371 in development</h2>
+<p>Open Grid and press M. Quick controls stay on the upper display, and closing them returns you to the same folder. Try swapping the screens first.</p>
+<p><a href="../development/r371/draft-0cc57cc5.html">Try the browser draft</a><a href="../development/r371/Cartigan-R371-Work-0cc57cc5.zip" download>Draft source</a></p>
+<small>The draft keeps settings separate. The latest signed Classic APK is R370.</small></div>
+<figure><img src="../development/r371/quick-0cc57cc5.webp" alt="Quick controls on the upper display, with Wi-Fi selected"><img src="../development/r371/folder-0cc57cc5.webp" alt="Game Library folder artwork on the lower display"></figure></section>
 <section class="wrap content" id="activity"><div role="group" aria-label="Development log" class="tabs"><button data-page="changes" aria-pressed="true">What changed</button><button data-page="history" aria-pressed="false">Revisions</button><button data-page="list" aria-pressed="false">Checklist</button></div>
 <div class="body"><section class="feed" id="feed" aria-label="Revision activity"></section>
 <aside><h2>Release checklist</h2><p class="number" id="count">90 <small>of 153 checked</small></p>
 <div class="meter" aria-hidden="true"><i id="bar"></i><b></b></div>
 <div class="line">Earlier software checks<strong id="done">90</strong></div><div class="line open">Awaiting acceptance<strong id="open">63</strong></div>
-<hr><p id="pending"></p><p><a href="../downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256" download>R370 checksum · SHA-256</a></p><a id="release" href="https://github.com/FateChopper/Cartigan/releases/tag/v0.0.8-alpha">Previous release notes · R366 ↗</a></aside>
+<hr><p id="pending"></p><p><a href="../downloads/Cartigan-R370-Source.zip" download>R370 source</a> · <a href="../downloads/Cartigan-R370-Source.zip.sha256">Source checksum</a></p><p><a href="../downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256" download>R370 checksum · SHA-256</a></p><a id="release" href="https://github.com/FateChopper/Cartigan/releases/tag/v0.0.8-alpha">Previous release notes · R366 ↗</a></aside>
 </div></section></main>
 <footer><span>Cartigan for AYN Thor</span><span>Checks for updates every minute while open</span></footer>
 <noscript>Enable JavaScript to compare revisions and browse the checklist.</noscript>
