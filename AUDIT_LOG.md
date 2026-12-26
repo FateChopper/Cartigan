@@ -345,3 +345,7 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Together with the descriptions and videos: a game's page fits its picture and video next to the card. In a wide window the row leaves no room for the pictures beside a game, so that setting is hidden there. A test checks that a video never covers the card. Videos on one screen were not tried on Android.
 - cargo-deny, gitleaks and semgrep are missing on the machine that this was made on. No dependency changed.
 - Tried on the software Android before the merge: one display with HOME, the page about a game with its video exactly on the picture, starting a game in a stand-in emulator, Home, "Jump back in", resuming, and a second display that appears during a game. gitleaks and cargo deny are clean. Open: a tall cartridge covers the clock on one screen.
+
+## 2026-12-26, after 0.15.0: pictures without a limit
+
+- Costis: "Downloaded pictures shouldn't stop". The limit of 1 GB for pictures besides covers was not their idea. The default is "No limit" now, and a saved 1 GB from 0.15.0 becomes that once. Off and the other sizes stay as choices, and videos keep their limit. A search now stops for pictures only when the storage itself is full, and says so.

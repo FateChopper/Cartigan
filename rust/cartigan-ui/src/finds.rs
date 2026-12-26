@@ -19,6 +19,7 @@ use crate::details::{Kind, More};
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::paint::{ART_CELL, Align, Painter};
+use crate::prefs::NO_LIMIT;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
@@ -1253,7 +1254,7 @@ impl App {
             let key = self.key_for(&url);
             let room = match self.scraper.flying.get(&id) {
                 Some(Task::Media { kind: Kind::Clip, .. }) => self.prefs.clips,
-                Some(Task::Media { .. }) => self.prefs.stills,
+                Some(Task::Media { .. }) if self.prefs.stills != NO_LIMIT => self.prefs.stills,
                 _ => 0,
             };
             self.effects.push(Effect::Fetch { id, url, key, reading, file, room });

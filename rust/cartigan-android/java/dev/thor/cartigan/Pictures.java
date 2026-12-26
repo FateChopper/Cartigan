@@ -135,9 +135,10 @@ final class Pictures {
 
     /**
      * Shrinks a downloaded picture to what the upper screen can show. Returns an HTTP status for it.
-     * A cover has no `room` and always comes in.
+     * Without a limit, `room` is 0. That is always so for covers.
      */
     static int keep(byte[] bytes, java.io.File file, long room) {
+        boolean cover = !file.getName().startsWith("more-");
         Bitmap picture;
         try {
             picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),
@@ -152,11 +153,17 @@ final class Pictures {
         java.io.File part = new java.io.File(file.getPath() + ".part");
         boolean written = false;
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
-            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, room > 0 ? 88 : 96, out);
+            written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, cover ? 96 : 88, out);
         } catch (IOException full) {
             // Below.
         }
         picture.recycle();
+        if (!cover && room == 0) {
+            // A limit that is set later counts these too.
+            synchronized (Pictures.class) {
+                USED[0] = -1;
+            }
+        }
         if (written && room > 0 && !fits(file, part.length(), room)) {
             part.delete();
             return 409;

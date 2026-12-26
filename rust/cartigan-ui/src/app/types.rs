@@ -165,7 +165,7 @@ pub enum Effect {
         reading: Reading,
         file: Option<String>,
         /// Megabytes that all files of this kind may take. One that doesn't fit is answered with
-        /// 409. 0 for a cover, which always comes in.
+        /// 409. 0 for no limit, like for covers.
         room: u16,
     },
     /// Write down [`App::finds`].

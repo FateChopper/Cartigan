@@ -11,7 +11,7 @@ use cartigan_ui::finds::{Answer, Find};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
-use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Ritual, Session};
+use cartigan_ui::prefs::{Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::thor::{Knob, Thor};
@@ -2226,8 +2226,34 @@ fn turning_videos_or_pictures_off_removes_what_was_found() {
 }
 
 #[test]
-fn pictures_stay_in_their_room_but_covers_always_come_in() {
+fn pictures_have_no_limit_until_the_player_sets_one() {
     let mut app = shelf_of("GBA", &["Harbor Lights", "Tide Pool"]);
+    let mut pictures = 0;
+    for step in 0..60 {
+        for effect in app.take_effects() {
+            let Effect::Fetch { id, url, reading, room, .. } = effect else { continue };
+            assert_eq!(room, 0, "{url}");
+            pictures += u32::from(url.contains("/Named_") && !url.contains("Named_Boxarts"));
+            let (status, body) = library_server(&url);
+            app.fetched(id, reading.read(status, &body), 2.0 + 0.1 * f64::from(step));
+        }
+    }
+    assert!(pictures > 0);
+
+    // The limit that 0.15.0 came with goes away once. A choice stays, also the same one made later.
+    let stills = |text: &str| Prefs::parse(text).unwrap().stills;
+    assert_eq!(stills(r#"{"lookVersion": 4, "stills": 1000}"#), NO_LIMIT);
+    assert_eq!(stills(r#"{"lookVersion": 4}"#), NO_LIMIT);
+    assert_eq!(stills(r#"{"lookVersion": 4, "stills": 0}"#), 0);
+    assert_eq!(stills(r#"{"lookVersion": 4, "stills": 250}"#), 250);
+    assert_eq!(stills(&Prefs { stills: 1000, ..Prefs::default() }.to_json()), 1000);
+}
+
+#[test]
+fn pictures_stay_in_their_room_but_covers_always_come_in() {
+    let mut app = two_games();
+    app.prefs.stills = 1000;
+    let mut app = shelf(app, "GBA", &["Harbor Lights", "Tide Pool"]);
     let mut rooms = Vec::new();
     for step in 0..60 {
         for effect in app.take_effects() {
@@ -2249,7 +2275,10 @@ fn pictures_stay_in_their_room_but_covers_always_come_in() {
 
 /// Games of one system, with a search that is about to start.
 fn shelf_of(system: &str, files: &[&str]) -> App {
-    let mut app = two_games();
+    shelf(two_games(), system, files)
+}
+
+fn shelf(mut app: App, system: &str, files: &[&str]) -> App {
     let game = |file: &&str| Game {
         id: (*file).into(),
         title: (*file).into(),
