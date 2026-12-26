@@ -30,6 +30,12 @@ export class Preview {
         wasm.preview_blank(this.__wbg_ptr);
     }
     /**
+     * Starts like the app does on the device, with the animation.
+     */
+    boot() {
+        wasm.preview_boot(this.__wbg_ptr);
+    }
+    /**
      * @param {string} name
      * @param {boolean} down
      * @param {number} now

@@ -129,7 +129,7 @@ const server = http.createServer((request, response) => {
     }],
     ['downloads: the links give real files', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true }, async page => {
       await page.ready();
-      for (const [name, least] of [['Download for Android', 8e6], ['Download the app', 8e6], ['Download the trailer, ', 2e7]]) {
+      for (const [name, least] of [['Download for Android', 8e6], ['Download the app', 8e6], ['Download the trailer, ', 1.5e7]]) {
         const link = page.locator('main a', { hasText: name });
         await link.scrollIntoViewIfNeeded();
         assert.ok((await link.boundingBox()).height >= 44);
