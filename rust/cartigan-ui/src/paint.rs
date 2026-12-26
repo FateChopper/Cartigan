@@ -134,13 +134,16 @@ pub struct Body {
 }
 
 impl Body {
-    /// Whether nobody could tell a smoother edge from a coarse one, on any screen.
-    fn is_small(&self) -> bool {
-        const SMALL: f32 = 40.0;
+    /// The mesh for a slab. Nobody could tell a smoother edge from a coarse one on small parts.
+    fn mesh(&self) -> Kind {
         let long = |axis: usize| {
             self.rows.iter().map(|row| row[axis] * row[axis]).sum::<f32>().sqrt() * self.size[axis]
         };
-        long(0).max(long(1)).max(long(2)) * self.eye[3] < SMALL
+        match long(0).max(long(1)).max(long(2)) * self.eye[3] {
+            pixels if pixels < 40.0 => Kind::Small,
+            pixels if pixels < 280.0 => Kind::Middle,
+            _ => Kind::Slabs,
+        }
     }
 }
 
@@ -167,7 +170,8 @@ pub struct Run {
 pub enum Kind {
     Planes,
     Slabs,
-    /// The same with fewer triangles, for parts that take up little of the screen.
+    /// The same with fewer triangles, for parts that take up less of the screen.
+    Middle,
     Small,
     Discs,
     Floor,
@@ -1197,6 +1201,24 @@ impl Painter {
         // What is solid comes first, so that everything that lies on it blends with it. Stable, so
         // planes at the same depth stay in the order they were added.
         object.planes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        if object.opacity >= 1.0 {
+            // Nothing shows through these, so the closest goes first. The graphics chip then skips
+            // every part of the others that it hides.
+            let opaque = |item: &Item| match item {
+                Item::Body(body) => {
+                    body.form[2] == SLAB
+                        && body.color[3] >= 1.0
+                        && body.look[0] != f32::from(Matter::Clear as u8)
+                }
+                Item::Plane(_) => false,
+            };
+            let count = object
+                .planes
+                .iter()
+                .take_while(|(turn, _, item)| *turn == 0 && opaque(item))
+                .count();
+            object.planes[..count].reverse();
+        }
         let slot = (self.objects as f32).min(OBJECTS - 1.0);
         self.objects += 1;
         let half = 1.0 / OBJECTS;
@@ -1218,8 +1240,7 @@ impl Painter {
                 Item::Body(mut body) => {
                     body.order = [middle, half, REACH, order];
                     let kind = match body.form[2] {
-                        SLAB if body.is_small() => Kind::Small,
-                        SLAB => Kind::Slabs,
+                        SLAB => body.mesh(),
                         _ => Kind::Discs,
                     };
                     self.bodies.push(body);
@@ -1576,7 +1597,7 @@ mod tests {
         p.puff(&mut object, &at, (90.0, 90.0), soft);
         p.puff(&mut object, &(at * Mat4::translate(0.0, 0.0, 9.0)), (50.0, 50.0), soft);
         p.finish(object);
-        let slabs = Run { kind: Kind::Slabs, from: 0, to: 2 };
+        let slabs = Run { kind: Kind::Middle, from: 0, to: 2 };
         assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1 }]);
     }
 
@@ -1584,7 +1605,7 @@ mod tests {
     fn a_mold_tells_the_shader_what_it_cut() {
         let mut p = Painter::new(Fonts::new(None));
         p.size = (1920.0, 1080.0);
-        let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 2.0 });
+        let mut object = p.object(Camera { x: 350.0, y: 197.0, distance: 900.0, scale: 3.0 });
         let soft = Soft { depth: 9.0, edge: 2.0, ..Soft::PLAIN };
         let cut = Cut {
             seam: true,
@@ -1596,13 +1617,15 @@ mod tests {
         p.mold(&mut object, &Mat4::IDENTITY, (100.0, 100.0), soft, cut);
         // The print on the back needs the place of the name.
         let cut = Cut { rear: Some([10.0, 10.0, 80.0, 80.0]), ..cut };
-        p.mold(&mut object, &Mat4::IDENTITY, (19.0, 19.0), soft, cut);
+        p.mold(&mut object, &Mat4::IDENTITY, (50.0, 50.0), soft, cut);
+        p.mold(&mut object, &Mat4::IDENTITY, (13.0, 13.0), soft, cut);
         p.finish(object);
-        assert_eq!(p.bodies[0].look[3], 1.0 + 2.0 + 4.0 * 30.0);
-        assert_eq!(p.bodies[0].rear, [-20.0, -30.0, 20.0, -10.0]);
+        // What is in front is drawn first.
+        assert_eq!(p.bodies[2].look[3], 1.0 + 2.0 + 4.0 * 30.0);
+        assert_eq!(p.bodies[2].rear, [-20.0, -30.0, 20.0, -10.0]);
         assert!(p.bodies[1].rear[3] > 0.0);
-        // Under 40 pixels a coarse mesh is enough.
+        // Smaller ones make do with a coarser mesh.
         let kinds = p.runs.iter().map(|run| run.kind).collect::<Vec<_>>();
-        assert_eq!(kinds, [Kind::Slabs, Kind::Small]);
+        assert_eq!(kinds, [Kind::Small, Kind::Middle, Kind::Slabs]);
     }
 }

@@ -18,8 +18,8 @@ pub const FLOOR: i32 = 6;
 pub struct Mesh {
     pub corners: Vec<Corner>,
     pub triangles: Vec<u16>,
-    /// Where the triangles of the slab, the disc, the slab for small parts and the floor begin.
-    pub from: [usize; 4],
+    /// Where the triangles of the slab, the disc, the coarser slabs and the floor begin.
+    pub from: [usize; 5],
 }
 
 /// How round a corner is. 2 is a circle. A little more bends without a visible beginning.
@@ -55,8 +55,9 @@ pub fn mesh() -> Mesh {
             ([0.0, 0.0, cos, sin], [cos, sin])
         })
         .collect();
-    let mut mesh = Mesh { corners: Vec::new(), triangles: Vec::new(), from: [0; 4] };
-    let kinds = [(slab(20), 10, false), (disc, 10, true), (slab(5), 3, false)];
+    let mut mesh = Mesh { corners: Vec::new(), triangles: Vec::new(), from: [0; 5] };
+    let kinds =
+        [(slab(20), 10, false), (disc, 10, true), (slab(10), 5, false), (slab(5), 3, false)];
     for (kind, (ring, rolls, hole)) in kinds.into_iter().enumerate() {
         mesh.from[kind] = mesh.triangles.len();
         let first = mesh.corners.len();
@@ -114,7 +115,7 @@ pub fn mesh() -> Mesh {
             }
         }
     }
-    mesh.from[3] = mesh.triangles.len();
+    mesh.from[4] = mesh.triangles.len();
     // Four corners for the floor.
     let first = mesh.corners.len() as u16;
     for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -506,6 +507,13 @@ void main() {
         return;
     }
     vec2 place = v_own.xy;
+    if (v_own.z > 0.98 && v_well.z > 0.0 && v_look.x != CLEAR
+        && box(place - v_well.xy, v_well.zw, v_look.z) < -14.0) {
+        // The ground of a recess. Paper covers nearly all of it, so it isn't worth much work.
+        vec3 c = film(v_color.rgb * v_color.rgb * daylight(n));
+        color = vec4(c * v_color.a, v_color.a);
+        return;
+    }
     float px = max(fwidth(place.x), 0.001);
     float matter = v_look.x;
     vec3 base = v_color.rgb * v_color.rgb;
@@ -531,10 +539,7 @@ void main() {
     vec2 long_ = v_size.x >= v_size.y ? flat_ : flat_.yx;
     if (matter == METAL || matter == WOOD) flat_ = long_ * vec2(matter == WOOD ? 0.018 : 0.05, 1.0);
     // Nobody sees it on what is far away or small, like the many tiles of a list.
-    float near = smoothstep(0.95, 0.65, fine);
-    // Nor on the ground of a recess, because paper covers it.
-    vec2 ground = abs(place - v_well.xy) - v_well.zw;
-    if (v_own.z > 0.98 && v_well.z > 0.0 && max(ground.x, ground.y) < -1.0) near = 0.0;
+    float near = smoothstep(0.72, 0.6, fine);
     vec4 grain = vec4(0.5);
     if (near > 0.0) grain = textureLod(u_grain, flat_ / GRAIN, log2(max(fine * 512.0 / GRAIN, 1.0)));
     vec2 bump = grain.xy * 2.0 - 1.0;
@@ -695,10 +700,10 @@ mod tests {
         let mesh = mesh();
         assert_eq!(mesh.from[0], 0);
         assert!(mesh.from.windows(2).all(|pair| pair[0] < pair[1] && pair[1] % 3 == 0));
-        assert_eq!(mesh.from[3] + FLOOR as usize, mesh.triangles.len());
+        assert_eq!(mesh.from[4] + FLOOR as usize, mesh.triangles.len());
         assert!(mesh.corners.len() < usize::from(u16::MAX));
         assert!(mesh.triangles.iter().all(|corner| usize::from(*corner) < mesh.corners.len()));
         // Parts under 40 pixels must stay cheap, because a machine has up to 80 of them.
-        assert!((mesh.from[3] - mesh.from[2]) / 3 < 400);
+        assert!((mesh.from[4] - mesh.from[3]) / 3 < 400);
     }
 }

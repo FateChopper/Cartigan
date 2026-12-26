@@ -568,7 +568,7 @@ pub struct Renderer {
     solid_vao: glow::VertexArray,
     body_buffer: glow::Buffer,
     /// As in [`solid::Mesh::from`].
-    solid_from: [i32; 4],
+    solid_from: [i32; 5],
     plane_vao: glow::VertexArray,
     plane_buffer: glow::Buffer,
     wave_program: glow::Program,
@@ -1210,7 +1210,7 @@ impl Renderer {
                 gl.bind_vertex_array(Some(self.solid_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
                 self.point_at::<Body>(run.from, 3, 13);
-                let [slab, disc, small, floor] = self.solid_from;
+                let [slab, disc, middle, small, floor] = self.solid_from;
                 if run.kind == Kind::Floor {
                     gl.disable(glow::CULL_FACE);
                     let count = solid::FLOOR;
@@ -1226,8 +1226,9 @@ impl Renderer {
                 gl.enable(glow::CULL_FACE);
                 let (first, many) = match run.kind {
                     Kind::Slabs => (slab, disc - slab),
+                    Kind::Middle => (middle, small - middle),
                     Kind::Small => (small, floor - small),
-                    _ => (disc, small - disc),
+                    _ => (disc, middle - disc),
                 };
                 gl.draw_elements_instanced(
                     glow::TRIANGLES,

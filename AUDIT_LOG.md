@@ -549,3 +549,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Also new: a small run-up before a game goes in, machines rock when it lands, a power button goes down on eleven machines, and the light of a floppy drive flickers whenever its head moves.
 - An independent review had two findings, both changed: the closing tray was often not felt, and a skip at the wrong moment could let a disc go on.
 - Checked: all 364 tests, 123 browser scenes and the live page, clippy for all targets, fmt, gitleaks. Nobody has felt or heard it on a Thor yet.
+
+## 2026-12-26, sharper and more accurate cartridges, cards and discs (for build 0.30.0)
+
+- Costis asked for higher resolution, more accuracy, and high quality renders and textures. Still no plastic wrap and no logos.
+- Materials: molded plastic has a fine grain from a texture that Cartigan makes itself. New for the machines: glass, polished plastic, brushed metal, rubber and wood (`Matter`), fronts that slope or get smaller (`Cut::slope`, `Cut::taper`), and round knobs that are true circles.
+- Shapes: a raised plate with lowered sides and two screws on SNES games, plates for the names, arrows, screws on the backs, and contacts in an opening at the lower end. Lynx, Game Gear, Jaguar and the Atari, ColecoVision and Intellivision games have molds of their own. PC Engine cards and PSP discs have the right thickness. Measures from consolemods.org. Older games of the Atari kind are thicker in reality than here.
+- Discs: the print starts at 46 of 120 mm, with a mirror band inside it, and the read side has its color, black for PlayStation.
+- Pictures: covers keep up to 1024 by 1024 pixels (704 by 1024 before, so wide ones gain most). One that is enlarged goes through a sharper filter.
+- For 120 Hz: solid parts are drawn from the front to the back, so that hidden ones cost nothing, there are two coarser meshes for small parts, and the ground under a label skips the light. Without a graphics chip, a frame of the grid takes 350 to 357 ms (338 to 382 before) and one of the insert 289 to 297 ms (270 to 284 before). Not measured on a Thor.
