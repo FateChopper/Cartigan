@@ -54,6 +54,14 @@ export class Preview {
         wasm.preview_button(this.__wbg_ptr, ptr0, len0, val2, val3);
     }
     /**
+     * The memory card with every third game goes out or comes back.
+     * @param {boolean} inside
+     * @param {number} now
+     */
+    card(inside, now) {
+        wasm.preview_card(this.__wbg_ptr, inside, now);
+    }
+    /**
      * The charger goes in at one of the edges, or out again with any other number.
      * @param {number} port
      * @param {number} now
