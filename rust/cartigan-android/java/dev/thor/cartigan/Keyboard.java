@@ -47,6 +47,8 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     private final java.util.Set<Integer> down = new java.util.HashSet<>();
     /** Where the cursor is, or -1 if the app doesn't tell. */
     private int start = -1, end = -1;
+    /** The word that the suggestions are for. */
+    private String part = "";
     /** This app took too long to tell what is written. */
     private boolean slow;
     private final Runnable asking = this::ask;
@@ -276,7 +278,9 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
             keys.release();
             // Android may keep the view.
             keys.text(null, null);
+            keys.words(new String[0]);
         }
+        part = "";
         clearBelow();
         keys = null;
     }
@@ -376,6 +380,7 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         if (to == null || plain()) {
             keys.capital(false);
             keys.text(null, null);
+            suggest(null, null);
             return;
         }
         keys.capital(to.getCursorCapsMode(field.inputType) != 0);
@@ -388,6 +393,46 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         slow = android.os.SystemClock.uptimeMillis() - from > 300;
         if (slow) before = after = null;
         keys.text(before, after);
+        suggest(chosen == null || chosen.length() == 0 ? before : null, after);
+    }
+
+    /** Only here in memory, and the words come from a list in the app. */
+    private void suggest(CharSequence before, CharSequence after) {
+        String[] lines = {""};
+        if (before != null && start == end && !goesOn(after) && Keys.helps(field)) {
+            try {
+                String found = Native.words(before.toString());
+                if (found != null) lines = found.split("\n", -1);
+            } catch (LinkageError missing) {
+                // The keyboard works without them.
+            }
+        }
+        part = lines[0];
+        keys.words(java.util.Arrays.copyOfRange(lines, 1, lines.length));
+    }
+
+    /** Whether the cursor is inside a word. */
+    private static boolean goesOn(CharSequence after) {
+        if (after == null || after.length() == 0) return false;
+        char next = after.charAt(0);
+        return Character.isLetterOrDigit(next) || next == '\'' || next == '\u2019';
+    }
+
+    @Override public void take(String word) {
+        InputConnection to = getCurrentInputConnection();
+        if (to == null || part.isEmpty()) return;
+        // A letter may have come in since then.
+        CharSequence before = to.getTextBeforeCursor(part.length() + 1, 0), after = to.getTextAfterCursor(1, 0);
+        String own = before == null ? "" : before.toString();
+        boolean longer = own.length() > part.length() && Character.isLetterOrDigit(own.charAt(0));
+        if (own.endsWith(part) && !longer && start == end && !goesOn(after)) {
+            to.beginBatchEdit();
+            to.deleteSurroundingText(part.length(), 0);
+            to.commitText(after != null && after.length() > 0 && after.charAt(0) == ' ' ? word : word + " ", 1);
+            to.endBatchEdit();
+        }
+        part = "";
+        capital();
     }
 
     @Override public String hint() {
@@ -455,6 +500,7 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
                 if (first && !pulledRight) keys.strike(Keys.SHIFT);
                 pulledRight = true;
             }
+            case KeyEvent.KEYCODE_BUTTON_THUMBL -> { if (first) keys.take(0); }
             case KeyEvent.KEYCODE_BUTTON_THUMBR -> { if (first) accent(); }
             case KeyEvent.KEYCODE_BUTTON_START -> { if (first) keys.strike(Keys.DONE); }
             // On the way up, so the app doesn't get half of it.

@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use cartigan_core::words::{self, fragment};
+
 use crate::app::Screen;
 use crate::app::{App, Button, Naming, Panel, Tab, View};
 use crate::audio::Sound;
@@ -116,17 +118,6 @@ fn accent(letter: char) -> Option<char> {
 fn cut(text: &str, behind: usize) -> usize {
     let mut from_end = text.char_indices().rev().map(|(at, _)| at);
     behind.checked_sub(1).map_or(text.len(), |skip| from_end.nth(skip).unwrap_or(0))
-}
-
-/// The unfinished word before the cursor.
-fn fragment(text: &str) -> &str {
-    let start = text
-        .char_indices()
-        .rev()
-        .take_while(|(_, c)| c.is_alphanumeric() || *c == '\'')
-        .last()
-        .map_or(text.len(), |(at, _)| at);
-    &text[start..]
 }
 
 impl App {
@@ -243,14 +234,16 @@ impl App {
         let common = COMMON.split_whitespace().filter(|word| word.starts_with(&part));
         let own =
             self.typing.words.range(part.clone()..).take_while(|word| word.starts_with(&part));
-        for word in common.chain(own.map(String::as_str)) {
-            if word != part && !found.iter().any(|other| other == word) {
+        let mut add = |word: &str, most: usize| {
+            let new = word != part && !found.iter().any(|other| other.eq_ignore_ascii_case(word));
+            if new && found.len() < most {
                 found.push(word.to_owned());
             }
-            if found.len() == 3 {
-                break;
-            }
-        }
+        };
+        // Each of the three lists has a place that the ones before it can't take.
+        common.for_each(|word| add(word, 1));
+        own.for_each(|word| add(word, 2));
+        words::suggest(&part).iter().for_each(|word| add(word, words::MOST));
         found
     }
 

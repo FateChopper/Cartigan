@@ -55,4 +55,6 @@ cartigan-android/build.sh    # target/apk, see the notes at the top of the scrip
 
 The early builds contain Discord's Social SDK, which belongs to Discord and is used under its own terms. It isn't in this repository, and a build works without it.
 
+The words that the keyboard suggests are under [CC BY-SA 4.0](cartigan-core/data/LICENSE.txt), made from [wordfreq](https://github.com/rspeer/wordfreq) and the English Hunspell dictionaries.
+
 The bundled font is M PLUS Rounded 1c, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).

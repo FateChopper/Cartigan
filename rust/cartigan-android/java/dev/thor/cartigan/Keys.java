@@ -23,7 +23,7 @@ final class Keys extends View {
     private static final String[] ACCENTS = {"aáàâäãåæ", "cç", "eéèêë", "iíìîï", "nñ", "oóòôöõøœ", "sß", "uúùûü", "yýÿ"};
     private static final int WIDE = 58;
     /** Above the keys: the text and three bubbles. On a screen of its own there are hints below. */
-    private static final int HIGH = 54, STRIP = 50, CARD = 104, FOOT = 40;
+    private static final int HIGH = 54, STRIP = 50, CARD = 104, FOOT = 40, WORDS = 46;
     private static final int[] COLORS = {0xff3f97f0, 0xff8f7bf0, 0xff64748b};
     private static final long WAIT = 420, AGAIN = 55, HOLD = 380, SHOWN = 420;
     private static final String[] TOOLS = {"screens", "keyboard", "down"};
@@ -43,6 +43,8 @@ final class Keys extends View {
         void change();
         void moveAway();
         boolean canMove();
+        /** Puts a suggested word in place of the unfinished one. */
+        void take(String word);
     }
 
     /** One finger, or the last press of one. */
@@ -85,6 +87,11 @@ final class Keys extends View {
     private String done = "Enter", hint = "";
     /** Around the cursor. Never kept anywhere else. */
     private String before, after;
+    /** Whether this field may have suggestions, and the ones that show in the row above the keys. */
+    private boolean helps;
+    private String[] words = {};
+    /** The word under a finger, and where the frame was before it went up to them. */
+    private int touched = -1, toucher = -1, homeRow = 1, homeColumn;
     /** The accents over a held letter, and which one the finger is on. */
     private String accents;
     private Press lettered;
@@ -114,7 +121,7 @@ final class Keys extends View {
     void begin(EditorInfo field) {
         shift = 0;
         small = false;
-        page = null;
+        renew();
         int type = field.inputType & InputType.TYPE_MASK_CLASS, kind = field.inputType & InputType.TYPE_MASK_VARIATION;
         signs = false;
         secret = type == InputType.TYPE_CLASS_TEXT && (kind == InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -124,12 +131,57 @@ final class Keys extends View {
         row = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE || type == InputType.TYPE_CLASS_DATETIME ? 0 : 1;
         column = 0;
         done = owner.doneName();
+        words = new String[0];
+        boolean wanted = helps(field);
+        if (wanted != helps) requestLayout();
+        helps = wanted;
         hint = owner.hint();
         before = after = null;
         canMove = owner.canMove();
         frame[2] = 0;
         release();
         invalidate();
+    }
+
+    /** Only for sentences: not for passwords, addresses, numbers or where the app doesn't want it. */
+    static boolean helps(EditorInfo field) {
+        if ((field.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
+                || (field.inputType & (InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE)) != 0) return false;
+        return switch (field.inputType & InputType.TYPE_MASK_VARIATION) {
+            case InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                    InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+                    InputType.TYPE_TEXT_VARIATION_FILTER, InputType.TYPE_TEXT_VARIATION_PERSON_NAME, InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS -> false;
+            default -> true;
+        };
+    }
+
+    void words(String[] next) {
+        if (java.util.Arrays.equals(words, next)) return;
+        words = next;
+        touched = -1;
+        if (row < 0) {
+            if (words.length == 0) goHome();
+            else column = Math.min(column, words.length - 1);
+        }
+        invalidate();
+    }
+
+    private void goHome() {
+        row = homeRow;
+        column = homeColumn;
+        clamp();
+    }
+
+    /** Takes a suggestion, if there is one in that place. */
+    void take(int index) {
+        if (index < 0 || index >= words.length) return;
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        String word = words[index];
+        if (row < 0) goHome();
+        framedAt = SystemClock.uptimeMillis();
+        words = new String[0];
+        invalidate();
+        owner.take(word);
     }
 
     /** The app starts the same field again. Whatever the player set stays. */
@@ -183,6 +235,12 @@ final class Keys extends View {
         return page;
     }
 
+    /** Other keys, or in other places. */
+    private void renew() {
+        page = null;
+        places = null;
+    }
+
     private String[] signs() {
         if (signs && shift == 0) return new String[] {"1234567890", "!?@#%&*()/", "-+=_:;'\"~|", "\u000e<>[]€$^\b", LAST};
         if (signs) return new String[] {"áàâäãåæçñß", "éèêëíìîïýÿ", "óòôöõøœúùû", "\u000eü¿¡°£¥…\b", LAST};
@@ -222,14 +280,14 @@ final class Keys extends View {
                     shift = small ? 2 : (shift + 1) % 3;
                     small = false;
                 }
-                page = null;
+                renew();
                 clamp();
             }
             case SIGNS -> {
                 signs = !signs;
                 shift = 0;
                 small = false;
-                page = null;
+                renew();
                 clamp();
             }
             case LEFT -> owner.cursor(-1);
@@ -253,7 +311,8 @@ final class Keys extends View {
             show();
             return;
         }
-        strike(rows()[row].charAt(column));
+        if (row < 0) take(column);
+        else strike(rows()[row].charAt(column));
     }
 
     private void show() {
@@ -268,6 +327,24 @@ final class Keys extends View {
             return;
         }
         String[] rows = rows();
+        if (row < 0) {
+            if (y > 0) goHome();
+            else column = Math.max(0, Math.min(words.length - 1, column + x));
+            framedAt = SystemClock.uptimeMillis();
+            invalidate();
+            return;
+        }
+        if (row == 0 && y < 0 && words.length > 0) {
+            homeRow = row;
+            homeColumn = column;
+            float from = key(row, column).centerX();
+            row = -1;
+            column = from < word(0).right ? 0 : from < word(1).right ? 1 : 2;
+            column = Math.min(column, words.length - 1);
+            framedAt = SystemClock.uptimeMillis();
+            invalidate();
+            return;
+        }
         if (x != 0) column = Math.max(0, Math.min(rows[row].length() - 1, column + x));
         int next = Math.max(0, Math.min(rows.length - 1, row + y));
         if (next != row) {
@@ -287,7 +364,7 @@ final class Keys extends View {
     }
 
     private void clamp() {
-        column = Math.min(column, rows()[row].length() - 1);
+        if (row >= 0) column = Math.min(column, rows()[row].length() - 1);
     }
 
     // Measures, in the units of layout.rs -------------------------------------------------------
@@ -298,24 +375,26 @@ final class Keys extends View {
         int wide = MeasureSpec.getSize(width), most = getResources().getDisplayMetrics().heightPixels;
         if (alone) {
             int whole = MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED ? most : MeasureSpec.getSize(height);
+            int above = CARD + (helps ? WORDS : 0);
             // The keys get whatever the text and the hints leave.
-            unit = Math.min(wide / 596f, whole / (5f * HIGH + CARD + FOOT));
-            first = CARD;
-            high = Math.min(78, (whole / unit - CARD - FOOT) / 5);
-            page = null;
+            unit = Math.min(wide / 596f, whole / (5f * HIGH + above + FOOT));
+            first = above;
+            high = Math.min(78, (whole / unit - above - FOOT) / 5);
+            renew();
             setMeasuredDimension(wide, whole);
             return;
         }
-        float all = 5 * HIGH + STRIP + 12;
+        first = STRIP + (helps ? WORDS : 0);
+        float all = 5 * HIGH + first + 12;
         unit = Math.min(wide / 596f, 0.7f * most / all);
         // Over an app on the same screen it leaves half of that.
         if (wide > 1.4f * most) unit = Math.min(unit, 0.52f * most / all);
-        page = null;
+        renew();
         setMeasuredDimension(wide, Math.round(unit * all));
     }
 
     @Override protected void onSizeChanged(int width, int height, int before, int beforeHigh) {
-        page = null;
+        renew();
     }
 
     private static float wide(char key) {
@@ -327,7 +406,7 @@ final class Keys extends View {
     }
 
     private RectF key(int row, int column) {
-        if (page == null || places == null) {
+        if (places == null) {
             String[] rows = rows();
             places = new RectF[rows.length][];
             for (int r = 0; r < rows.length; r++) {
@@ -346,6 +425,12 @@ final class Keys extends View {
         }
         float w = WIDE * unit, left = (getWidth() - whole * w) / 2 + before * w, top = (first + row * high) * unit, gap = 3 * unit;
         return new RectF(left + gap, top + gap, left + wide(keys.charAt(column)) * w - gap, top + high * unit - gap);
+    }
+
+    /** One of three places in the row above the keys. */
+    private RectF word(int index) {
+        float left = getWidth() / 2f - 5 * WIDE * unit, w = 10 * WIDE * unit / 3, gap = 3 * unit, top = (first - WORDS) * unit;
+        return new RectF(left + index * w + gap, top + gap, left + (index + 1) * w - gap, top + WORDS * unit - gap);
     }
 
     private RectF tool(int index) {
@@ -388,6 +473,10 @@ final class Keys extends View {
                 fingers.remove(id);
                 if (tool >= 0 && tool(tool).contains(x, y)) use(tool);
                 tool = -1;
+                if (id == toucher) {
+                    if (touched >= 0 && word(touched).contains(x, y)) take(touched);
+                    touched = toucher = -1;
+                }
             }
             case MotionEvent.ACTION_CANCEL -> release();
             default -> { }
@@ -398,6 +487,12 @@ final class Keys extends View {
 
     private void down(int id, float x, float y) {
         for (int i = 0; i < TOOLS.length; i++) if (tool(i).contains(x, y) && (i > 0 || canMove)) tool = i;
+        for (int i = 0; i < words.length; i++) {
+            if (!word(i).contains(x, y)) continue;
+            touched = i;
+            toucher = id;
+            return;
+        }
         if (tool >= 0 || y < (first - 4) * unit) return;
         String[] rows = rows();
         int hit = Math.max(0, Math.min(rows.length - 1, (int) ((y / unit - first) / high)));
@@ -457,7 +552,7 @@ final class Keys extends View {
         fingers.clear();
         accents = null;
         lettered = null;
-        tool = -1;
+        tool = touched = toucher = -1;
     }
 
     private void offerAccents() {
@@ -523,6 +618,7 @@ final class Keys extends View {
         look.gradient(canvas, box, alone ? 0 : 24 * u, look.sky, look.ground);
         card(canvas, u);
         tools(canvas, u);
+        words(canvas, u);
         if (alone) hints(canvas, u);
         String[] rows = rows();
         for (int r = 0; r < rows.length; r++) for (int c = 0; c < rows[r].length(); c++) key(canvas, rows[r].charAt(c), key(r, c), now, u);
@@ -580,6 +676,17 @@ final class Keys extends View {
             place.inset(0.05f * push * place.width(), 0.05f * push * place.height());
             look.cap(canvas, place, place.height() / 2, COLORS[i], true, push, u);
             look.icon(canvas, TOOLS[i], place.centerX(), place.centerY(), 0.54f * place.height(), Color.WHITE);
+        }
+    }
+
+    private void words(Canvas canvas, float u) {
+        for (int i = 0; i < words.length; i++) {
+            RectF place = word(i);
+            float push = touched == i ? 1 : 0;
+            place.inset(0.02f * push * place.width(), 0.05f * push * place.height());
+            look.cap(canvas, place, place.height() / 2, i == 0 ? look.accent : 0, false, push, u);
+            float size = 18 * u;
+            look.text(canvas, look.fit(words[i], size, place.width() - 24 * u), place.centerX(), place.centerY(), size, place.width() - 24 * u, look.ink, Paint.Align.CENTER);
         }
     }
 
@@ -669,7 +776,7 @@ final class Keys extends View {
 
     /** The frame runs from key to key. Returns whether it is still on its way. */
     private boolean frame(Canvas canvas, long now, float u) {
-        RectF to = key(row, column);
+        RectF to = row < 0 ? word(column) : key(row, column);
         float[] wanted = {to.left, to.top, to.right, to.bottom};
         float share = look.still ? 1 : Math.min(1, (now - framedAt) / 130f);
         boolean moving = false;

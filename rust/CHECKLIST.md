@@ -34,7 +34,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Docked landscape | Open | |
 | Thor controls | Built | Buttons, D-pad, sticks and touch. Needs the real buttons |
 | AYN and Quick | Part | The AYN button opens a quick menu on top of any app or game, on whichever screen has the buttons, also after Android closed Cartigan. The player has to turn on an accessibility service for it. Only tried with a simulated key |
-| Keyboard | Part | Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after the player turns it on, on the lower screen while an app on the upper one asks for text. No word suggestions there |
+| Keyboard | Built | Keys on screen for search, notes and names. They sink, spring back and show their letter. A hardware keyboard types too. The same keyboard works in every app after the player turns it on, on the lower screen while an app on the upper one asks for text. Three suggestions finish or mend an English word, never in passwords or addresses, and nothing typed is kept |
 | Volume rocker | Built | One volume for both screens. An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going |
 | Boot and launch | Built | Starts from the saved library, checks every game before it launches, and brings a paused one back. Tried with a stand-in emulator only |
 | Music, sound effects and haptics | Built | Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off |

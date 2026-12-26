@@ -15,6 +15,7 @@ pub mod systems;
 mod text;
 pub mod titles;
 pub mod user_systems;
+pub mod words;
 
 use std::io::{self, Read};
 

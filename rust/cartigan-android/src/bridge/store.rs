@@ -1,5 +1,6 @@
 //! Files that keep the player's choices, and answers from servers.
 
+use cartigan_core::words;
 use cartigan_ui::App;
 use cartigan_ui::app::Screen;
 use cartigan_ui::finds::{Answer, Reading};
@@ -55,6 +56,23 @@ extern "system" fn Java_dev_thor_cartigan_Native_look(mut env: JNIEnv, _: JClass
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
         let look = lock(&core.app).look_file();
         java(&mut env, &look)
+    })
+}
+
+/// The unfinished word at the end of a text and what it could be, one in each line. For the
+/// keyboard, which also runs while nothing else of Cartigan does. Nothing of it is kept.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_words(
+    mut env: JNIEnv,
+    _: JClass,
+    before: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let before = text(&mut env, &before);
+        let part = words::fragment(&before);
+        let lines: Vec<String> =
+            std::iter::once(part.to_owned()).chain(words::suggest(part)).collect();
+        java(&mut env, &lines.join("\n"))
     })
 }
 
