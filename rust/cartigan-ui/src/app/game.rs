@@ -10,7 +10,7 @@ use super::library::is_prepared;
 use super::{App, Disc, Effect, Menu, Panel, Row, Tool, View};
 use crate::art::{self, Image, Source};
 use crate::audio::Sound;
-use crate::media::{FINISHES, die};
+use crate::media::{Die, FINISHES, die};
 use crate::paint::ART_CELL;
 use crate::prefs::Seat;
 use crate::stage::Piece;
@@ -397,11 +397,20 @@ impl App {
         })
     }
 
+    /// Whether what Cartigan prints on a game has to fit a disc.
+    pub(crate) fn prints_round(&self, index: usize) -> bool {
+        match die(&self.games[index].system) {
+            Die::Disc => true,
+            Die::Window => self.cover_uri(index).is_none(),
+            _ => false,
+        }
+    }
+
     /// The picture on the front of the cartridge or disc: its own scan, or else the cover.
     pub(crate) fn label_art(&mut self, index: usize, large: bool) -> Option<Arc<Image>> {
         let own = self.cover_uri(index);
+        let on_disc = self.prints_round(index);
         let game = &self.games[index];
-        let on_disc = die(&game.system).is_disc();
         let scan = match (&game.media_image, &own) {
             // Cartridges have a label, and a photo of a whole cartridge doesn't belong on it.
             (Some(scan), own) if on_disc || own.is_none() => Some(scan.clone()),
