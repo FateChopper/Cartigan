@@ -20,9 +20,15 @@ use super::{CORE, guard, java, lock};
 extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
-        let (effects, clicks, book) = {
+        let (effects, mut sounds, book) = {
             let mut app = lock(&core.app);
-            (app.take_effects(), app.prefs.clicks, app.book.take())
+            let effects = app.take_effects();
+            let heard = effects.iter().filter_map(|effect| match effect {
+                Effect::Sound(sound, _) => Some(app.number(*sound)),
+                _ => None,
+            });
+            let heard = heard.collect::<Vec<_>>();
+            (effects, (heard.into_iter(), app.next_sounds()), app.book.take())
         };
         let asks = |effect: &Effect| match effect {
             Effect::Fetch { id, reading: Reading::Book, .. } => Some(*id),
@@ -31,15 +37,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
         if let (Some(id), Some(book)) = (effects.iter().find_map(asks), book) {
             *lock(&core.book) = Some((id, book));
         }
-        if effects.is_empty() {
+        if effects.is_empty() && sounds.1.is_empty() {
             return std::ptr::null_mut();
         }
-        let list: Vec<_> = effects
+        let mut list: Vec<_> = effects
         .into_iter()
         .map(|effect| match effect {
-            Effect::Sound(sound, loudness) => {
-                let index = sound.index(clicks);
-                json!({"do": "sound", "index": index, "loudness": loudness})
+            Effect::Sound(_, loudness) => {
+                json!({"do": "sound", "number": sounds.0.next(), "loudness": loudness})
             }
             Effect::Haptic(feel) => {
                 let beat = |beat: &Beat| json!([beat.at, beat.kind.index(), beat.force]);
@@ -193,6 +198,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::OpenManual(uri) => json!({"do": "manual", "uri": uri}),
         })
         .collect();
+        if !sounds.1.is_empty() {
+            list.push(json!({"do": "sounds", "numbers": sounds.1}));
+        }
         java(&mut env, &json!(list).to_string())
     })
 }

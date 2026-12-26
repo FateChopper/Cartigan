@@ -1,6 +1,7 @@
-//! Short interface sounds, synthesized once at startup.
+//! Short interface sounds, made the first time they are heard.
 
-use crate::room::{Room, Warmth, soften};
+use crate::instruments::{Body, Chance, Frame, Note, Stroke, sine};
+use crate::room::{Room, soften};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 
@@ -67,323 +68,475 @@ impl Sound {
         Self::Charge,
     ];
 
-    /// Its number among all sounds. The set of clicks comes after the set of chimes.
-    pub fn index(self, clicks: bool) -> usize {
+    /// Its number among all sounds, played in this manner. [`numbered`] turns it back into samples.
+    pub fn number(self, manner: Manner) -> usize {
         let own = Self::ALL.iter().position(|sound| *sound == self).unwrap_or(0);
-        own + if clicks { Self::ALL.len() } else { 0 }
+        let set = if manner.clicks { Self::ALL.len() } else { 0 };
+        // Plastic has no key.
+        let tuned = !manner.clicks && self.is_chime();
+        let tuning = if tuned { (manner.tuning + MIDDLE).clamp(0, 2 * MIDDLE) } else { MIDDLE };
+        own + set + SOUNDS * (tuning as usize + TUNINGS * (manner.take % TAKES))
+    }
+
+    /// The games themselves always sound like plastic, springs and motors.
+    fn is_chime(self) -> bool {
+        !matches!(self, Self::Insert | Self::PowerOn | Self::DiscSpin | Self::Eject)
+    }
+
+    /// How loud it should seem. What repeats all day is quiet, and a game that lands is not.
+    fn weight(self) -> f32 {
+        match self {
+            Self::Type => 0.03,
+            Self::Move => 0.045,
+            Self::Slide => 0.055,
+            Self::Toggle | Self::Row => 0.07,
+            Self::Edge => 0.075,
+            Self::Key | Self::Back | Self::Open => 0.085,
+            Self::Select | Self::Bubble => 0.095,
+            Self::CaseOpen | Self::CaseClose | Self::Favorite | Self::Game => 0.11,
+            Self::PowerOn | Self::Charge | Self::DiscSpin => 0.12,
+            Self::Welcome => 0.13,
+            Self::Eject => 0.15,
+            Self::Insert => 0.2,
+        }
     }
 }
 
-/// Samples of the sound with a number from [`Sound::index`], or none.
-pub fn numbered(index: usize) -> Vec<f32> {
-    let clicks = index >= Sound::ALL.len();
-    let sound = Sound::ALL.get(index % Sound::ALL.len()).filter(|_| index < 2 * Sound::ALL.len());
-    sound.map(|sound| render(*sound, clicks)).unwrap_or_default()
+/// Room for this many sounds in a number, both sets together.
+const SOUNDS: usize = 64;
+const _: () = assert!(2 * Sound::ALL.len() <= SOUNDS);
+/// Chimes move by at most this many semitones, up or down.
+const MIDDLE: i32 = 6;
+const TUNINGS: usize = 2 * MIDDLE as usize + 1;
+/// Every sound comes in a few versions, so nothing repeats exactly.
+pub const TAKES: usize = 3;
+
+/// How a sound is played.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Manner {
+    /// Clicks like a cartridge's instead of chimes.
+    pub clicks: bool,
+    /// Semitones that the chimes move, so they fit the music.
+    pub tuning: i32,
+    /// Which of the [`TAKES`].
+    pub take: usize,
 }
 
+/// Samples of the sound with a number from [`Sound::number`], or none.
+pub fn numbered(number: usize) -> Vec<f32> {
+    let (own, rest) = (number % SOUNDS, number / SOUNDS);
+    let (tuning, take) = ((rest % TUNINGS) as i32 - MIDDLE, rest / TUNINGS);
+    let clicks = own >= Sound::ALL.len();
+    let own = if clicks { own - Sound::ALL.len() } else { own };
+    match Sound::ALL.get(own) {
+        Some(sound) if take < TAKES => render(*sound, Manner { clicks, tuning, take }),
+        _ => Vec::new(),
+    }
+}
+
+const RATE: f32 = SAMPLE_RATE as f32;
+
+/// Pitch, milliseconds and loudness of what rings in a thing when it is knocked.
+type Modes = &'static [(f32, f32, f32)];
+/// A cartridge or a case.
+const SHELL: Modes =
+    &[(290.0, 26.0, 0.8), (640.0, 17.0, 0.6), (1190.0, 11.0, 0.45), (2150.0, 6.0, 0.25)];
+/// A small key or a switch.
+const CAP: Modes = &[(760.0, 9.0, 0.7), (1540.0, 6.0, 0.6), (2700.0, 4.0, 0.3)];
+/// A key that comes back up.
+const LIFT: Modes = &[(980.0, 7.0, 0.6), (2050.0, 5.0, 0.5), (3300.0, 3.0, 0.2)];
+/// A latch made of spring steel.
+const LATCH: Modes =
+    &[(1130.0, 13.0, 0.5), (2260.0, 10.0, 0.45), (3420.0, 7.0, 0.25), (520.0, 14.0, 0.5)];
+
 struct Synth {
-    out: Vec<f32>,
-    noise: u32,
-    low: f32,
+    out: Vec<Frame>,
+    chance: Chance,
+    /// Semitones for the chimes, and a hair for everything.
+    tuning: f32,
+    bend: f32,
 }
 
 impl Synth {
-    /// Adds a decaying tone that slides between two pitches.
-    fn tone(&mut self, start: f32, length: f32, from: f32, to: f32, level: f32) {
-        let mut phase = 0.0f32;
-        let n = length * SAMPLE_RATE as f32;
-        for i in 0..n as usize {
-            let t = i as f32 / n;
-            phase += (from + (to - from) * t) / SAMPLE_RATE as f32;
-            let attack = (i as f32 / 90.0).min(1.0);
-            let wave = (phase * std::f32::consts::TAU).sin()
-                + 0.25 * (phase * 2.0 * std::f32::consts::TAU).sin();
-            self.add(start, i, wave * level * attack * (1.0 - t).powi(3));
-        }
-    }
-
-    /// Adds a small bell. A higher `shine` is glassier.
-    fn bell(&mut self, start: f32, length: f32, hertz: f32, level: f32, shine: f32) {
-        // Round like a marimba: one soft overtone that is gone at once.
-        let shine = 0.55 * shine;
-        let n = length * SAMPLE_RATE as f32;
-        for i in 0..n as usize {
-            let (t, turn) = (i as f32 / n, i as f32 * hertz / SAMPLE_RATE as f32);
-            let ring = (turn * 2.0 * std::f32::consts::TAU).sin() * shine * (-9.0 * t).exp();
-            let wave = (turn.fract() * std::f32::consts::TAU + ring).sin();
-            let fade = (-4.2 * t).exp() * (1.0 - t);
-            self.add(start, i, wave * level * (i as f32 / 130.0).min(1.0) * fade);
-        }
-    }
-
-    /// Adds air that rushes by, from one brightness to another.
-    fn air(&mut self, start: f32, length: f32, from: f32, to: f32, level: f32) {
-        let n = length * SAMPLE_RATE as f32;
-        for i in 0..n as usize {
-            self.noise ^= self.noise << 13;
-            self.noise ^= self.noise >> 17;
-            self.noise ^= self.noise << 5;
-            let white = self.noise as f32 / u32::MAX as f32 * 2.0 - 1.0;
-            let t = i as f32 / n;
-            self.low += (white - self.low) * (from + (to - from) * t);
-            self.add(start, i, self.low * level * (t * std::f32::consts::PI).sin().powi(2) * 0.5);
-        }
-    }
-
-    /// Adds a burst of filtered noise: plastic on plastic. A higher `tone` is brighter.
-    fn click(&mut self, start: f32, length: f32, tone: f32, level: f32) {
-        let n = length * SAMPLE_RATE as f32;
-        for i in 0..n as usize {
-            self.noise ^= self.noise << 13;
-            self.noise ^= self.noise >> 17;
-            self.noise ^= self.noise << 5;
-            let white = self.noise as f32 / u32::MAX as f32 * 2.0 - 1.0;
-            self.low += (white - self.low) * tone;
-            let t = i as f32 / n;
-            self.add(start, i, self.low * level * (i as f32 / 24.0).min(1.0) * (1.0 - t).powi(4));
-        }
-    }
-
-    /// Adds a motor that speeds up and settles, with the air of a spinning disc.
-    fn whir(&mut self, start: f32, length: f32) {
-        let mut phase = 0.0f32;
-        let n = length * SAMPLE_RATE as f32;
-        for i in 0..n as usize {
-            let t = i as f32 / n;
-            let speed = 1.0 - (1.0 - t).powi(3);
-            phase += (70.0 + 330.0 * speed) / SAMPLE_RATE as f32;
-            self.noise ^= self.noise << 13;
-            self.noise ^= self.noise >> 17;
-            self.noise ^= self.noise << 5;
-            let white = self.noise as f32 / u32::MAX as f32 * 2.0 - 1.0;
-            self.low += (white - self.low) * (0.02 + 0.1 * speed);
-            let hum = (phase * std::f32::consts::TAU).sin() * 0.07;
-            let level = (t * 8.0).min(1.0) * (1.0 - t).min(0.35) / 0.35;
-            self.add(start, i, (hum + self.low * 0.8) * level);
-        }
-    }
-
-    fn add(&mut self, start: f32, index: usize, value: f32) {
-        let at = (start * SAMPLE_RATE as f32) as usize + index;
+    fn add(&mut self, start: f32, index: usize, value: Frame) {
+        let at = (start * RATE) as usize + index;
         if at >= self.out.len() {
-            self.out.resize(at + 1, 0.0);
+            self.out.resize(at + 1, [0.0; 2]);
         }
-        self.out[at] += value;
+        self.out[at][0] += value[0];
+        self.out[at][1] += value[1];
+    }
+
+    fn note(&mut self, start: f32, mut note: Note) {
+        let (mut block, mut at) = ([[0.0; 2]; 256], 0);
+        let mut on = true;
+        while on {
+            on = note.fill(&mut block);
+            for frame in block {
+                self.add(start, at, frame);
+                at += 1;
+            }
+        }
+    }
+
+    /// Adds the chime that Cartigan is known by: a small bar of wood with a breath of glass.
+    /// Notes are semitones from middle C.
+    fn chime(&mut self, start: f32, long: f32, note: f32, level: f32) {
+        let force = 0.5 + 0.12 * self.chance.next();
+        let place = 0.12 * self.chance.next();
+        let note = note + self.tuning + self.bend;
+        let stroke = Stroke { note, wait: 0.0, hold: long, level, force, place };
+        self.note(start, Note::ring(Body::Marimba, stroke));
+        let glass = Stroke { hold: 1.4 * long, level: 0.34 * level, place: -place, ..stroke };
+        self.note(start, Note::ring(Body::Glass, glass));
+    }
+
+    /// Adds something that is knocked: a burst of noise, and what it makes ring.
+    fn knock(&mut self, start: f32, modes: Modes, level: f32) {
+        let bend = 1.0 + 0.6 * self.bend;
+        let count = (0.09 * RATE) as usize;
+        let mut low = 0.0f32;
+        for i in 0..count {
+            let t = i as f32 / RATE;
+            low += (self.chance.next() - low) * 0.35;
+            let ring = modes.iter().map(|(hertz, long, loud)| {
+                sine((hertz * bend * t).fract()) * loud * (-t * 1000.0 / long).exp()
+            });
+            let value = ring.sum::<f32>() + 0.9 * low * (-t * 420.0).exp();
+            // Two thousandths of a second at the end keep it from cracking.
+            let edge = (t * 2500.0).min(1.0) * ((count - i) as f32 / 96.0).min(1.0);
+            self.add(start, i, [value * level * edge; 2]);
+        }
+    }
+
+    /// Adds something heavy that lands.
+    fn thump(&mut self, start: f32, long: f32, from: f32, to: f32, level: f32) {
+        let mut phase = 0.0f32;
+        let count = (long * RATE) as usize;
+        for i in 0..count {
+            let t = i as f32 / count as f32;
+            phase = (phase + (to + (from - to) * (-6.0 * t).exp()) / RATE).fract();
+            // The overtone is what a small speaker can play of it.
+            let wave = sine(phase) + 0.35 * sine((2.0 * phase).fract());
+            let shape = (i as f32 / 60.0).min(1.0) * (1.0 - t).powi(3);
+            self.add(start, i, [wave * level * shape; 2]);
+        }
+    }
+
+    /// Adds air, or something that slides. It goes from one brightness to another and from one side
+    /// to the other. With `grit` it is rough.
+    fn slide(&mut self, start: f32, long: f32, (from, to): (f32, f32), level: f32, grit: f32) {
+        let count = (long * RATE) as usize;
+        let (mut low, mut slow, mut rough) = ([0.0f32; 2], 0.0f32, 0.0f32);
+        for i in 0..count {
+            let t = i as f32 / count as f32;
+            let open = from + (to - from) * t;
+            low[0] += (self.chance.next() - low[0]) * open;
+            low[1] += (low[0] - low[1]) * open;
+            // Without the rumble below it.
+            slow += (low[1] - slow) * open * 0.25;
+            if i % 150 == 0 {
+                rough = 0.5 + 0.5 * self.chance.next();
+            }
+            let shape = (t * std::f32::consts::PI).sin().powi(2) * (1.0 - grit * rough);
+            let value = (low[1] - slow) * level * shape;
+            let place = 0.35 * (2.0 * t - 1.0);
+            self.add(start, i, [value * (1.0 - place), value * (1.0 + place)]);
+        }
+    }
+
+    /// Adds a motor that speeds up and settles, with a disc that rushes round.
+    fn whir(&mut self, start: f32, long: f32) {
+        let (mut phase, mut turn, mut low, mut slow) = (0.0f32, 0.0f32, [0.0f32; 2], 0.0f32);
+        let count = (long * RATE) as usize;
+        for i in 0..count {
+            let t = i as f32 / count as f32;
+            let speed = 1.0 - (1.0 - t).powi(3);
+            phase = (phase + (60.0 + 250.0 * speed) / RATE).fract();
+            turn = (turn + (4.0 + 22.0 * speed) / RATE).fract();
+            let hum = sine(phase)
+                + 0.5 * sine((2.0 * phase).fract())
+                + 0.22 * sine((3.0 * phase).fract())
+                + 0.1 * sine((5.0 * phase).fract());
+            let open = 0.05 + 0.13 * speed;
+            low[0] += (self.chance.next() - low[0]) * open;
+            low[1] += (low[0] - low[1]) * open;
+            slow += (low[1] - slow) * 0.02;
+            // Once a turn it rushes a little louder.
+            let air = (low[1] - slow) * (1.0 + 0.35 * sine(turn));
+            let shape = (t * 7.0).min(1.0) * ((1.0 - t) / 0.4).min(1.0).powi(2);
+            let sway = 0.2 * sine((turn * 0.5).fract());
+            let value = (0.05 * hum + 0.9 * air) * shape;
+            self.add(start, i, [value * (1.0 - sway), value * (1.0 + sway)]);
+        }
     }
 }
 
-/// Semitones above the C below middle C as a frequency.
-fn note(semitones: f32) -> f32 {
-    130.812_79 * 2f32.powf(semitones / 12.0)
-}
-
-/// Pairs of left and right samples of a sound, from -1 to 1. The games themselves always sound like plastic, springs and
-/// motors. For everything else there are bright chimes, or `clicks`.
-pub fn render(sound: Sound, clicks: bool) -> Vec<f32> {
-    let mut s = Synth { out: Vec::new(), noise: 0x9e37_79b9, low: 0.0 };
-    let plain = clicks || !chime(&mut s, sound);
-    if plain {
-        click(&mut s, sound);
+/// Pairs of left and right samples of a sound, from -1 to 1. The games themselves always sound like
+/// plastic, springs and motors. For everything else there are warm chimes, or clicks.
+pub fn render(sound: Sound, manner: Manner) -> Vec<f32> {
+    let clicks = manner.clicks || !sound.is_chime();
+    let mut chance = Chance::new((manner.take * Sound::ALL.len() + sound as usize) as u32);
+    let bend = if manner.take == 0 { 0.0 } else { 0.05 * chance.next() };
+    let mut s = Synth { out: Vec::new(), chance, tuning: manner.tuning as f32, bend };
+    if clicks {
+        click(&mut s, sound)
+    } else {
+        chime(&mut s, sound)
     }
     // Chimes ring in a small room. Quick ones less, so many in a row stay clear.
-    let air = match sound {
-        _ if plain => 0.08,
-        Sound::Move | Sound::Type | Sound::Toggle | Sound::Edge | Sound::Row => 0.12,
-        Sound::Welcome | Sound::Favorite | Sound::Charge => 0.42,
-        _ => 0.28,
+    let (mut room, air) = match sound {
+        _ if clicks => (Room::new(0.24, 0.16, 0.5), 0.35),
+        Sound::Move | Sound::Type | Sound::Toggle | Sound::Edge | Sound::Row => {
+            (Room::new(0.4, 0.35, 0.5), 0.35)
+        }
+        Sound::Welcome | Sound::Favorite | Sound::Charge => (Room::new(0.9, 1.5, 0.45), 0.9),
+        _ => (Room::new(0.6, 0.7, 0.45), 0.55),
     };
-    let mut room = Room::new(0.55);
-    let mut warmth = Warmth::default();
-    let tail = if air < 0.2 { SAMPLE_RATE / 8 } else { SAMPLE_RATE / 2 } as usize;
-    let count = s.out.len() + tail;
-    let mut out = Vec::with_capacity(2 * count);
-    for index in 0..count {
-        let own = s.out.get(index).copied().unwrap_or(0.0) * 0.7;
-        let own = warmth.next(own) * if plain { 1.7 } else { 1.25 };
-        let (left, right) = room.next(own, own);
-        // The last bit fades, so nothing ever ends with a crack.
-        let end = ((count - index) as f32 / tail as f32).min(1.0);
-        let end = end * end;
-        out.extend([left, right].map(|side| soften((own + side * air) * end)));
+    let (mut out, mut index) = (Vec::with_capacity(4 * s.out.len()), 0);
+    while index < s.out.len() || !room.is_quiet() {
+        let [left, right] = s.out.get(index).copied().unwrap_or_default();
+        let (near, far) = room.next(left, right);
+        out.push([left + near * air, right + far * air]);
+        index += 1;
     }
-    out
+    let scale = scale(&out, if clicks && sound.is_chime() { 0.55 } else { 1.0 } * sound.weight());
+    // What nobody hears any more only costs memory.
+    let faint = |frame: &Frame| frame[0].abs().max(frame[1].abs()) * scale < 0.0015;
+    let end = out.iter().rposition(|frame| !faint(frame)).map_or(0, |last| last + 1);
+    // The last bit fades, so nothing ever ends with a crack.
+    let tail = SAMPLE_RATE as usize / 50;
+    out.resize(end + tail, [0.0; 2]);
+    let count = out.len();
+    let fade = |index: usize| ((count - 1 - index) as f32 / tail as f32).min(1.0);
+    let ears = out.iter().enumerate();
+    ears.flat_map(|(index, frame)| frame.map(|v| soften(v * scale * fade(index)))).collect()
 }
 
-/// Returns whether there is a chime for it.
-fn chime(s: &mut Synth, sound: Sound) -> bool {
+/// How much louder it has to be to seem as loud as `weight`. It counts the loudest twentieth of a
+/// second, and low notes less, as ears and small speakers do.
+fn scale(out: &[Frame], weight: f32) -> f32 {
+    let window = SAMPLE_RATE as usize / 20;
+    let (mut low, mut sum, mut most, mut peak) = (0.0f32, 0.0f64, 0.0f64, 0.0f32);
+    let mut power = Vec::with_capacity(out.len());
+    for (index, frame) in out.iter().enumerate() {
+        let both = 0.5 * (frame[0] + frame[1]);
+        low += (both - low) * 0.026;
+        power.push(f64::from(both - low).powi(2));
+        sum += power[index] - if index >= window { power[index - window] } else { 0.0 };
+        most = most.max(sum);
+        peak = peak.max(frame[0].abs()).max(frame[1].abs());
+    }
+    let loud = (most / window as f64).sqrt() as f32;
+    (weight / loud.max(1e-6)).min(0.72 / peak.max(1e-6))
+}
+
+/// The notes are A, B, C sharp, E and F sharp, which go together in any order.
+fn chime(s: &mut Synth, sound: Sound) {
     match sound {
-        Sound::Move => {
-            s.bell(0.0, 0.09, note(28.0), 0.2, 0.3);
-        }
+        Sound::Move => s.chime(0.0, 0.05, 16.0, 0.3),
         Sound::Select => {
-            s.bell(0.0, 0.1, note(21.0), 0.26, 0.4);
-            s.bell(0.055, 0.24, note(28.0), 0.3, 0.45);
+            s.chime(0.0, 0.08, 9.0, 0.26);
+            s.chime(0.055, 0.2, 16.0, 0.3);
         }
         Sound::Back => {
-            s.bell(0.0, 0.1, note(23.0), 0.24, 0.3);
-            s.bell(0.055, 0.2, note(16.0), 0.26, 0.3);
+            s.chime(0.0, 0.08, 11.0, 0.25);
+            s.chime(0.055, 0.18, 4.0, 0.3);
         }
         Sound::CaseOpen => {
-            s.air(0.0, 0.22, 0.05, 0.4, 0.5);
-            for (i, step) in [9.0, 16.0, 21.0, 25.0].into_iter().enumerate() {
-                s.bell(0.03 + 0.045 * i as f32, 0.34, note(step), 0.2, 0.5);
+            s.knock(0.0, SHELL, 0.12);
+            s.slide(0.0, 0.24, (0.08, 0.42), 0.5, 0.0);
+            for (i, note) in [-3.0, 4.0, 9.0, 13.0].into_iter().enumerate() {
+                s.chime(0.03 + 0.045 * i as f32, 0.3, note, 0.2);
             }
         }
         Sound::CaseClose => {
-            s.air(0.0, 0.18, 0.35, 0.05, 0.45);
-            for (i, step) in [21.0, 16.0, 9.0].into_iter().enumerate() {
-                s.bell(0.045 * i as f32, 0.24, note(step), 0.2, 0.35);
+            s.slide(0.0, 0.18, (0.36, 0.08), 0.45, 0.0);
+            for (i, note) in [9.0, 4.0, -3.0].into_iter().enumerate() {
+                s.chime(0.045 * i as f32, 0.2, note, 0.2);
             }
-            s.click(0.12, 0.03, 0.4, 0.4);
+            s.knock(0.12, SHELL, 0.26);
         }
         Sound::Edge => {
-            s.tone(0.0, 0.07, 190.0, 150.0, 0.34);
-            s.tone(0.075, 0.09, 165.0, 130.0, 0.3);
+            // Felt on wood: it says no without a buzz.
+            s.thump(0.0, 0.08, 230.0, 165.0, 0.34);
+            s.thump(0.075, 0.1, 190.0, 140.0, 0.3);
         }
         Sound::Open => {
-            s.air(0.0, 0.16, 0.06, 0.4, 0.34);
-            s.bell(0.02, 0.16, note(16.0), 0.2, 0.4);
-            s.bell(0.075, 0.28, note(23.0), 0.24, 0.5);
+            s.slide(0.0, 0.18, (0.08, 0.4), 0.4, 0.0);
+            s.chime(0.02, 0.14, 4.0, 0.22);
+            s.chime(0.075, 0.26, 11.0, 0.26);
         }
         Sound::Slide => {
-            s.air(0.0, 0.13, 0.12, 0.5, 0.5);
-            s.bell(0.03, 0.14, note(18.0), 0.18, 0.3);
+            s.slide(0.0, 0.14, (0.14, 0.44), 0.7, 0.0);
+            s.chime(0.03, 0.12, 6.0, 0.2);
         }
         Sound::Toggle => {
-            s.click(0.0, 0.01, 0.6, 0.3);
-            s.bell(0.004, 0.12, note(26.0), 0.24, 0.6);
+            s.knock(0.0, CAP, 0.08);
+            s.chime(0.004, 0.1, 13.0, 0.26);
         }
         Sound::Type => {
-            s.bell(0.0, 0.05, note(33.0), 0.13, 0.2);
-            s.click(0.0, 0.01, 0.5, 0.3);
+            s.knock(0.0, CAP, 0.12);
+            s.chime(0.0, 0.04, 9.0, 0.12);
         }
         Sound::Favorite => {
-            for (i, step) in [21.0, 25.0, 28.0, 33.0].into_iter().enumerate() {
-                s.bell(0.06 * i as f32, 0.4, note(step), 0.2, 0.6);
+            for (i, note) in [9.0, 13.0, 16.0, 21.0].into_iter().enumerate() {
+                s.chime(0.06 * i as f32, 0.4, note, 0.2 + 0.02 * i as f32);
             }
         }
         Sound::Welcome => {
-            s.air(0.0, 0.5, 0.02, 0.3, 0.3);
-            for (at, step, long) in [
-                (0.05, 4.0, 1.1),
-                (0.05, 9.0, 1.1),
-                (0.2, 16.0, 0.9),
-                (0.35, 21.0, 0.9),
-                (0.5, 28.0, 1.3),
-                (0.5, 13.0, 1.3),
+            s.slide(0.0, 0.7, (0.04, 0.26), 0.3, 0.0);
+            let warm = Stroke {
+                note: -15.0 + s.tuning,
+                wait: 0.0,
+                hold: 1.0,
+                level: 0.16,
+                force: 0.3,
+                place: 0.0,
+            };
+            s.note(0.05, Note::low(warm));
+            for (note, place) in [(-3.0, -0.6), (4.0, 0.6), (13.0, 0.0)] {
+                let hold = Stroke { note: note + s.tuning, level: 0.05, hold: 0.9, place, ..warm };
+                let pad = Note::pad(hold, &mut s.chance);
+                s.note(0.05, pad);
+            }
+            for (at, note, long) in [
+                (0.05, -8.0, 0.9),
+                (0.05, -3.0, 0.9),
+                (0.2, 4.0, 0.8),
+                (0.35, 9.0, 0.8),
+                (0.5, 16.0, 1.2),
+                (0.5, 1.0, 1.2),
             ] {
-                s.bell(at, long, note(step), 0.17, 0.5);
+                s.chime(at, long, note, 0.19);
             }
         }
         Sound::Bubble => {
-            s.tone(0.0, 0.075, 300.0, 640.0, 0.24);
-            s.bell(0.05, 0.22, note(25.0), 0.24, 0.3);
+            // A drop that falls into water, and the ring it leaves.
+            let mut phase = 0.0f32;
+            for i in 0..(0.075 * RATE) as usize {
+                let t = i as f32 / (0.075 * RATE);
+                phase = (phase + (310.0 + 380.0 * t * t) / RATE).fract();
+                let shape = (i as f32 / 110.0).min(1.0) * (1.0 - t).powi(2);
+                s.add(0.0, i, [sine(phase) * 0.24 * shape; 2]);
+            }
+            s.chime(0.05, 0.2, 13.0, 0.26);
         }
         Sound::Game => {
-            s.click(0.0, 0.02, 0.3, 0.45);
-            s.bell(0.0, 0.13, note(9.0), 0.26, 0.3);
-            s.bell(0.065, 0.32, note(21.0), 0.26, 0.4);
+            s.knock(0.0, SHELL, 0.14);
+            s.chime(0.0, 0.12, -3.0, 0.3);
+            s.chime(0.065, 0.3, 9.0, 0.28);
         }
         Sound::Row => {
-            s.bell(0.0, 0.07, note(16.0), 0.26, 0.15);
-            s.bell(0.04, 0.15, note(18.0), 0.22, 0.2);
+            s.chime(0.0, 0.06, 4.0, 0.26);
+            s.chime(0.04, 0.12, 6.0, 0.22);
         }
         Sound::Key => {
-            s.click(0.0, 0.012, 0.35, 0.35);
-            s.bell(0.004, 0.2, note(19.0), 0.28, 0.35);
+            s.knock(0.0, CAP, 0.1);
+            s.chime(0.004, 0.16, 9.0, 0.28);
         }
         Sound::Charge => {
             // Up a warm chord, as the battery fills.
-            s.air(0.0, 0.9, 0.02, 0.22, 0.26);
-            for (at, step, long) in
-                [(0.0, 4.0, 0.7), (0.13, 9.0, 0.7), (0.28, 13.0, 0.8), (0.46, 16.0, 1.1)]
+            s.slide(0.0, 0.9, (0.04, 0.22), 0.3, 0.0);
+            for (at, note, long) in
+                [(0.0, -8.0, 0.6), (0.13, -3.0, 0.6), (0.28, 1.0, 0.7), (0.46, 4.0, 1.0)]
             {
-                s.bell(at, long, note(step), 0.2, 0.35);
+                s.chime(at, long, note, 0.18 + 0.1 * at);
             }
         }
-        Sound::Insert | Sound::PowerOn | Sound::DiscSpin | Sound::Eject => return false,
+        // These are never chimes.
+        Sound::Insert | Sound::PowerOn | Sound::DiscSpin | Sound::Eject => {}
     }
-    true
 }
 
 fn click(s: &mut Synth, sound: Sound) {
     match sound {
-        Sound::Move => s.click(0.0, 0.016, 0.45, 0.4),
+        Sound::Move | Sound::Type => s.knock(0.0, CAP, 0.4),
         Sound::Select => {
-            s.click(0.0, 0.018, 0.6, 0.55);
-            s.click(0.028, 0.014, 0.35, 0.3);
+            s.knock(0.0, CAP, 0.55);
+            s.knock(0.034, LIFT, 0.3);
         }
         Sound::Back => {
-            s.click(0.0, 0.03, 0.2, 0.6);
-            s.click(0.03, 0.012, 0.5, 0.2);
+            s.knock(0.0, SHELL, 0.4);
+            s.knock(0.034, LIFT, 0.25);
         }
         Sound::CaseOpen => {
-            s.click(0.0, 0.025, 0.8, 0.7);
-            s.click(0.05, 0.22, 0.12, 0.7);
-            s.click(0.24, 0.04, 0.4, 0.5);
+            s.knock(0.0, LATCH, 0.6);
+            s.slide(0.03, 0.24, (0.1, 0.28), 0.9, 0.5);
+            s.knock(0.24, SHELL, 0.45);
         }
         Sound::CaseClose => {
-            s.click(0.0, 0.1, 0.12, 0.5);
-            s.click(0.09, 0.03, 0.7, 0.8);
-            s.tone(0.09, 0.06, 240.0, 170.0, 0.25);
+            s.slide(0.0, 0.12, (0.26, 0.12), 0.9, 0.4);
+            s.knock(0.09, SHELL, 0.7);
+            s.knock(0.098, LATCH, 0.4);
+            s.thump(0.09, 0.08, 230.0, 150.0, 0.3);
         }
         Sound::Insert => {
-            s.click(0.0, 0.12, 0.16, 0.7);
-            s.click(0.11, 0.035, 0.5, 1.0);
-            s.tone(0.11, 0.13, 150.0, 80.0, 0.6);
+            // Along the rails, against the springs of the contacts, and home.
+            s.slide(0.0, 0.12, (0.12, 0.3), 1.3, 0.6);
+            s.knock(0.074, LATCH, 0.16);
+            s.knock(0.11, SHELL, 0.8);
+            s.thump(0.11, 0.16, 210.0, 92.0, 0.75);
+            s.knock(0.124, LATCH, 0.35);
         }
         Sound::PowerOn => {
             // A slide switch: up against the spring, then home.
-            s.click(0.0, 0.03, 0.3, 0.5);
-            s.click(0.045, 0.02, 0.8, 0.9);
-            s.tone(0.045, 0.05, 210.0, 150.0, 0.3);
+            s.slide(0.0, 0.05, (0.2, 0.4), 0.7, 0.5);
+            s.knock(0.0, CAP, 0.25);
+            s.knock(0.045, LATCH, 0.6);
+            s.thump(0.045, 0.06, 230.0, 150.0, 0.3);
         }
         Sound::DiscSpin => {
-            s.click(0.0, 0.02, 0.8, 0.8);
-            s.whir(0.05, 1.1);
+            s.knock(0.0, LATCH, 0.4);
+            s.knock(0.006, SHELL, 0.3);
+            s.whir(0.05, 1.25);
+            // The laser finds its place.
+            s.knock(0.62, CAP, 0.05);
+            s.knock(0.71, CAP, 0.035);
         }
         Sound::Eject => {
-            s.tone(0.0, 0.05, 110.0, 190.0, 0.5);
-            s.click(0.0, 0.03, 0.6, 0.9);
-            s.click(0.04, 0.16, 0.15, 0.5);
+            s.knock(0.0, LATCH, 0.8);
+            s.thump(0.0, 0.07, 120.0, 210.0, 0.5);
+            s.slide(0.02, 0.2, (0.3, 0.12), 1.2, 0.5);
+            s.knock(0.135, SHELL, 0.16);
         }
         Sound::Edge => {
-            s.click(0.0, 0.03, 0.1, 0.8);
-            s.tone(0.0, 0.04, 140.0, 110.0, 0.3);
+            s.knock(0.0, SHELL, 0.25);
+            s.thump(0.0, 0.07, 180.0, 130.0, 0.5);
         }
         Sound::Open | Sound::Welcome => {
-            s.click(0.0, 0.02, 0.5, 0.5);
-            s.click(0.03, 0.09, 0.14, 0.5);
+            s.knock(0.0, CAP, 0.5);
+            s.slide(0.02, 0.12, (0.14, 0.3), 0.8, 0.4);
         }
         Sound::Slide => {
-            s.click(0.0, 0.08, 0.2, 0.6);
-            s.click(0.07, 0.014, 0.6, 0.35);
+            s.slide(0.0, 0.1, (0.16, 0.36), 1.0, 0.4);
+            s.knock(0.07, CAP, 0.35);
         }
         Sound::Toggle => {
-            s.click(0.0, 0.014, 0.7, 0.6);
-            s.click(0.02, 0.012, 0.4, 0.4);
+            s.knock(0.0, LIFT, 0.5);
+            s.knock(0.024, CAP, 0.4);
         }
-        Sound::Type => s.click(0.0, 0.014, 0.35, 0.45),
         Sound::Bubble => {
-            s.click(0.0, 0.012, 0.3, 0.4);
-            s.tone(0.0, 0.05, 250.0, 420.0, 0.26);
+            s.knock(0.0, CAP, 0.3);
+            s.thump(0.0, 0.07, 270.0, 430.0, 0.3);
         }
         Sound::Game => {
-            s.click(0.0, 0.03, 0.25, 0.7);
-            s.click(0.045, 0.018, 0.6, 0.55);
+            s.knock(0.0, SHELL, 0.6);
+            s.knock(0.045, LATCH, 0.5);
         }
-        Sound::Row => s.click(0.0, 0.022, 0.28, 0.6),
+        Sound::Row => s.knock(0.0, SHELL, 0.5),
         Sound::Charge => {
-            s.click(0.0, 0.024, 0.3, 0.6);
-            s.tone(0.03, 0.4, 160.0, 420.0, 0.2);
+            s.knock(0.0, SHELL, 0.4);
+            s.knock(0.008, LATCH, 0.3);
+            s.thump(0.03, 0.42, 160.0, 330.0, 0.32);
         }
         Sound::Key => {
-            s.click(0.0, 0.016, 0.5, 0.55);
-            s.click(0.022, 0.02, 0.2, 0.35);
+            s.knock(0.0, CAP, 0.6);
+            s.knock(0.026, LIFT, 0.22);
         }
         Sound::Favorite => {
-            s.click(0.0, 0.016, 0.7, 0.5);
-            s.click(0.06, 0.016, 0.8, 0.6);
+            s.knock(0.0, LIFT, 0.4);
+            s.knock(0.06, LATCH, 0.5);
         }
     }
 }
@@ -392,30 +545,56 @@ fn click(s: &mut Synth, sound: Sound) {
 mod tests {
     use super::*;
 
-    fn chime_for(sound: Sound) -> bool {
-        !matches!(sound, Sound::Insert | Sound::PowerOn | Sound::DiscSpin | Sound::Eject)
+    fn peak(all: &[f32]) -> f32 {
+        all.iter().fold(0.0f32, |loud, v| v.abs().max(loud))
+    }
+
+    fn sounds_well(sound: Sound, clicks: bool) {
+        for take in 0..TAKES {
+            let samples = numbered(sound.number(Manner { clicks, tuning: 0, take }));
+            let loud = peak(&samples);
+            assert!((0.03..0.8).contains(&loud), "{sound:?} {clicks}: {loud}");
+            // Nothing that repeats all day may be shrill. Plastic may snap a little.
+            let harsh = crate::room::harshness(&samples);
+            let most = if clicks || !sound.is_chime() { 0.5 } else { 0.25 };
+            assert!(harsh < most, "{sound:?} {clicks} is shrill: {harsh}");
+            let last = peak(&samples[samples.len() - 80..]);
+            assert!(last < 0.002, "{sound:?} {clicks} ends with a crack: {last}");
+            assert!(samples.len() < 6 * SAMPLE_RATE as usize, "{sound:?}");
+        }
     }
 
     #[test]
     fn every_sound_is_short_and_loud_enough_and_ends_quietly() {
+        std::thread::scope(|all| {
+            for some in Sound::ALL.chunks(6) {
+                all.spawn(move || {
+                    for sound in some {
+                        sounds_well(*sound, false);
+                        sounds_well(*sound, true);
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_number_says_how_a_sound_is_played() {
+        let mut seen = std::collections::HashSet::new();
         for sound in Sound::ALL {
-            for clicks in [false, true] {
-                let samples = numbered(sound.index(clicks));
-                let peak = |all: &[f32]| all.iter().fold(0.0f32, |loud, v| v.abs().max(loud));
-                let loud = peak(&samples);
-                assert!((0.03..0.8).contains(&loud), "{sound:?} {clicks}: {loud}");
-                // Nothing that repeats all day may be shrill.
-                let harsh = crate::room::harshness(&samples);
-                // Plastic may snap a little.
-                assert!(
-                    harsh < if clicks || !chime_for(sound) { 0.5 } else { 0.25 },
-                    "{sound:?} is shrill: {harsh}"
-                );
-                let last = peak(&samples[samples.len() - 80..]);
-                assert!(last < 0.002, "{sound:?} {clicks} ends with a crack: {last}");
-                assert!(samples.len() < 5 * SAMPLE_RATE as usize, "{sound:?}");
+            for take in 0..TAKES {
+                let manner = Manner { clicks: false, tuning: -2, take };
+                assert!(seen.insert(sound.number(manner)));
+                assert!(seen.insert(sound.number(Manner { clicks: true, ..manner })));
             }
         }
-        assert!(numbered(2 * Sound::ALL.len()).is_empty());
+        let low = Manner { clicks: false, tuning: -2, take: 1 };
+        assert_eq!(numbered(Sound::Key.number(low)), render(Sound::Key, low));
+        assert_ne!(render(Sound::Key, low), render(Sound::Key, Manner { take: 2, ..low }));
+        assert_ne!(render(Sound::Key, low), render(Sound::Key, Manner { tuning: 0, ..low }));
+        // Plastic sounds the same in every key, so it is kept only once.
+        assert_eq!(Sound::Eject.number(low), Sound::Eject.number(Manner { tuning: 1, ..low }));
+        assert!(numbered(SOUNDS - 1).is_empty());
+        assert!(numbered(usize::MAX).is_empty());
     }
 }

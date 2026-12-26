@@ -478,3 +478,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Costis asked for a better web with the DS feature. This reading of it isn't confirmed yet: the whole page above and a close-up below (`Twin.java`). The page is on a hidden screen twice as fine as the upper one, and both screens show its pictures. A device that can't do it gets the pad after 4 seconds, by itself.
 - A Sentinel review had nine findings, and a second look at the changes five more. All changed. The worst: lists and questions of a website would have opened on the hidden screen, a page that closed in the background stayed in memory, and quick presses of R3 doubled the work each time.
 - Checked: all tests, 112 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. The scripts for lists and fields were run in Chromium, taken from `Surf.java` as they are. Not tried: Android at all, so the close-up has never run, and frame rates on a Thor.
+
+## 2026-12-26: new sounds and music (for the build after 0.26.0)
+
+- Costis asked to improve all sound effects and music. Measured first: hardly anything in the six tracks was above 2 kHz, most of the rest was below 120 Hz, where small speakers play little, and they started over after 61 to 116 seconds without ever changing. The melody often held a note a semitone above a note of the chord.
+- `instruments.rs`: felt piano, electric piano, marimba, kalimba, harp, vibraphone, glass, flute, strings, bass and six drums. All computed, no recordings. The six melodies stay. Each got a second verse and an arrangement of 122 to 189 seconds, and chords give way to the notes that the melody holds. `room.rs` has a larger room.
+- `audio.rs`: every sound is new, in three versions that take turns. Chimes move by at most two semitones, so they fit the key of the music. Their rhythm stayed, so the vibrations still match. What seems loud is measured, and every sound has its own target.
+- Fixed: `Sounds.java` stopped at 40 sounds when there were 42, so the clicks for other keys and for the charger never played on Android.
+- Speed on the build machine: 0.9 to 1.3 percent of one core while music plays, about as before. `cargo run --release -p cartigan-ui --example listen` writes everything as WAV files.
+- Checked: all tests, 108 browser scenes and the live page, clippy for all targets and Android, javac. Nobody has listened to it yet: levels and brightness were only measured. Not tried on Android or a Thor. No Sentinel review yet.

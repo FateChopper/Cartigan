@@ -9,43 +9,45 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 
 /**
- * Plays the short sounds that Rust makes. Each is made once and then kept, a few times over, so a quick
- * second one lets the first one ring out.
+ * Plays the short sounds that Rust makes. Each is made once and then kept. Rust has a few versions of
+ * every sound and takes turns, so a quick second one lets the first one ring out.
  */
 final class Sounds {
     /** Android gives an app about 40 tracks, and the music needs one. */
-    private static final int COUNT = 40, VOICES = 3, KEPT = 18;
+    private static final int KEPT = 24;
     /** The one that waited longest comes first. */
     private final LinkedHashMap<Integer, AudioTrack> tracks = new LinkedHashMap<>(32, 0.75f, true);
-    private final int[] turns = new int[COUNT];
     private final Handler thread;
 
     Sounds() {
         HandlerThread worker = new HandlerThread("sounds", android.os.Process.THREAD_PRIORITY_AUDIO);
         worker.start();
         thread = new Handler(worker.getLooper());
+    }
+
+    /** Makes a sound that will be heard soon. */
+    void prepare(int number) {
         thread.post(() -> {
             try {
-                for (int i = 0; i < 4 * VOICES; i++) track(i);
+                track(number);
             } catch (RuntimeException noAudioYet) {
                 // Right after a start Android may not have audio. Playing tries again.
             }
         });
     }
 
-    void play(int sound, float loudness) {
-        if (sound < 0 || sound >= COUNT) return;
-        thread.post(() -> {
-            int index = sound * VOICES + (turns[sound] = (turns[sound] + 1) % VOICES);
+    void play(int number, float loudness) {
+        // Before the sounds that are only prepared, so a button never waits for them.
+        thread.postAtFrontOfQueue(() -> {
             try {
-                AudioTrack track = track(index);
+                AudioTrack track = track(number);
                 if (track == null) return;
                 track.stop();
                 track.setPlaybackHeadPosition(0);
                 track.setVolume(loudness);
                 track.play();
             } catch (RuntimeException audioRestarted) {
-                AudioTrack broken = tracks.remove(index);
+                AudioTrack broken = tracks.remove(number);
                 if (broken != null) broken.release();
             }
         });
@@ -58,10 +60,10 @@ final class Sounds {
         });
     }
 
-    private AudioTrack track(int index) {
-        AudioTrack known = tracks.get(index);
+    private AudioTrack track(int number) {
+        AudioTrack known = tracks.get(number);
         if (known != null) return known;
-        float[] samples = Native.sound(index / VOICES);
+        float[] samples = Native.sound(number);
         if (samples == null || samples.length == 0) return null;
         AudioTrack track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -73,7 +75,7 @@ final class Sounds {
                 .setBufferSizeInBytes(samples.length * 4)
                 .build();
         track.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
-        tracks.put(index, track);
+        tracks.put(number, track);
         Iterator<AudioTrack> oldest = tracks.values().iterator();
         while (tracks.size() > KEPT) {
             oldest.next().release();

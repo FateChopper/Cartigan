@@ -3,7 +3,7 @@
 use super::buttons::HOLD;
 use super::playing::{EJECT, RITUAL_FULL, RITUAL_SOUNDS};
 use super::{App, Effect, LibraryState, Panel, Screen, View};
-use crate::audio::Sound;
+use crate::audio::{Manner, Sound, TAKES};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
 use crate::media::die;
@@ -210,6 +210,33 @@ impl App {
             let loudness = f32::from(self.prefs.volume) / f32::from(VOLUMES);
             self.effects.push(Effect::Sound(sound, loudness * loudness));
         }
+    }
+
+    fn plain_manner(&self) -> Manner {
+        // Without music the chimes stay where they were written.
+        let tuning = if self.hears_music() { crate::music::tuning(self.track()) } else { 0 };
+        Manner { clicks: self.prefs.clicks, tuning, take: 0 }
+    }
+
+    /// The number of a sound that is heard now. It fits the music, and never comes twice in a row.
+    pub fn number(&mut self, sound: Sound) -> usize {
+        let take = (self.manner.take + 1) % TAKES;
+        self.manner = Manner { take, ..self.plain_manner() };
+        sound.number(self.manner)
+    }
+
+    /// Numbers of the sounds that are heard most, whenever they changed. A platform that makes them
+    /// now answers the next button at once.
+    pub fn next_sounds(&mut self) -> Vec<usize> {
+        let manner = self.plain_manner();
+        if self.ready == Some(manner) || self.prefs.volume == 0 {
+            return Vec::new();
+        }
+        self.ready = Some(manner);
+        let often = [Sound::Move, Sound::Row, Sound::Key, Sound::Back];
+        let takes =
+            |sound: Sound| (0..TAKES).map(move |take| sound.number(Manner { take, ..manner }));
+        often.into_iter().flat_map(takes).collect()
     }
 
     /// Vibrates. When several things happen at once, only the strongest is felt.

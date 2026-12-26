@@ -11,10 +11,10 @@ use super::{CORE, guard, lock};
 extern "system" fn Java_dev_thor_cartigan_Native_sound(
     env: JNIEnv,
     _: JClass,
-    index: jint,
+    number: jint,
 ) -> jfloatArray {
     guard(std::ptr::null_mut(), || {
-        let samples = usize::try_from(index).map(numbered).unwrap_or_default();
+        let samples = usize::try_from(number).map(numbered).unwrap_or_default();
         let Ok(array) = env.new_float_array(samples.len() as i32) else {
             return std::ptr::null_mut();
         };
