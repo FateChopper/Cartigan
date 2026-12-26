@@ -2279,11 +2279,9 @@ pub(crate) fn draw(
             "You can leave this page. The search goes on and waits during games.".into()
         }
         (None, false) if app.scraper.done => app.outcome(),
-        (None, false) => {
-            "Your list of games stays here. Servers see what they are asked for: systems, \
-             pictures, and the titles that Steam, SteamGridDB and Wikipedia look up."
-                .into()
-        }
+        (None, false) => "Your list of games stays here. Servers see systems and pictures. Steam, \
+             Wikipedia and SteamGridDB also see titles."
+            .into(),
     };
     let lines = p.fonts.wrap(11.4 * c, &text, 380.0 * c, 2);
     for (index, line) in lines.iter().enumerate() {
