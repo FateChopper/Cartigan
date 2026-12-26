@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T17:47:07+00:00",
+ "updated": "2026-12-26T18:35:46+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.28.0",
+   "date": "2026-12-26T18:32:00Z",
+   "tag": "Newest build",
+   "title": "Every system its own cartridge",
+   "summary": "Eleven cartridge shapes for the different systems, with the cover set into the label. Not tried on Android or a Thor yet."
+  },
+  {
    "id": "0.27.0",
    "date": "2026-12-26T17:41:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Your own music, and a stamp book",
    "summary": "A music player for the songs in your own folder, all new sounds, and stamps, levels and frames for your profile picture. Not tried on Android or a Thor yet."
   },
@@ -263,6 +270,26 @@
   }
  ],
  "changes": [
+  [
+   "Eleven cartridge shapes",
+   "0.28.0",
+   "Game Boy, GBA, DS, 3DS, Switch, NES, SNES, N64, Genesis, PC Engine and one for all others, with seams, grips and gold contacts. PSP games look like a PSP disc in its shell, and other discs stay discs."
+  ],
+  [
+   "Covers set into the label",
+   "0.28.0",
+   "The cover fills a label that lies in a recess, and the edge throws a shadow on it."
+  ],
+  [
+   "No plastic wrap",
+   "0.28.0",
+   "Games that you never opened look like all the others now."
+  ],
+  [
+   "Covers melt into each other",
+   "0.28.0",
+   "When another song starts in the music player, the old cover glides out while the new one comes in."
+  ],
   [
    "Your own songs",
    "0.27.0",
@@ -1080,7 +1107,7 @@
    "id": "task-26",
    "title": "Fully 3D cartridges",
    "state": "Built",
-   "text": "R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge."
+   "text": "Eleven shapes for the systems, with seams, grips and gold contacts, and a disc. The cover fills a label that lies in a recess. They go into a slot at the hinge."
   },
   {
    "id": "task-152",
