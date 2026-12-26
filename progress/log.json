@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T11:07:28+00:00",
+ "updated": "2026-12-26T13:48:42+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.25.0",
+   "date": "2026-12-26T13:44:00Z",
+   "tag": "Newest build",
+   "title": "Looks",
+   "summary": "Eight ready-made looks on one page, room for four of your own, and any theme in 12 other colors. Checked in the preview, not on a Thor yet."
+  },
+  {
    "id": "0.24.0",
    "date": "2026-12-26T11:04:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Updates from Settings",
    "summary": "Cartigan can look for a newer build and load it. Android asks you before anything is installed."
   },
@@ -242,6 +249,31 @@
   }
  ],
  "changes": [
+  [
+   "Eight ready-made looks",
+   "0.25.0",
+   "Original, Blossom, Meadow, Lavender, Sketchbook, Starlight, Dusk and Arcade. A puts one on, and Y brings back the look from before."
+  ],
+  [
+   "Keep your own",
+   "0.25.0",
+   "Four places for looks that you made yourself. X takes one away, and X again brings it back."
+  ],
+  [
+   "Any theme in another color",
+   "0.25.0",
+   "Light, dark and black each come in 12 other colors, and the wallpaper follows."
+  ],
+  [
+   "Light by day, dark by night",
+   "0.25.0",
+   "A theme that turns dark at 7 PM and light again at 7 AM."
+  ],
+  [
+   "Soft fades",
+   "0.25.0",
+   "Colors and wallpapers fade into each other when you change them."
+  ],
   [
    "Newer builds from Settings",
    "0.24.0",
@@ -1026,7 +1058,7 @@
    "id": "task-32",
    "title": "Theme changes",
    "state": "Built",
-   "text": "Light, dark and black. Your own pictures as wallpaper, one for each screen, softened only as far as names need it. A whole look with its pictures goes into one file, and one from someone else can be opened and undone."
+   "text": "Light, dark, black, or light by day and dark by night, each in 12 other colors. Eight ready-made looks and four of your own. Your own pictures as wallpaper, one for each screen, softened only as far as names need it. A whole look with its pictures goes into one file, and one from someone else can be opened and undone."
   },
   {
    "id": "task-33",
