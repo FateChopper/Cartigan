@@ -118,6 +118,13 @@ export class Preview {
         wasm.preview_game_closed(this.__wbg_ptr, now);
     }
     /**
+     * Music in a made-up app.
+     * @param {number} now
+     */
+    guest(now) {
+        wasm.preview_guest(this.__wbg_ptr, now);
+    }
+    /**
      * @param {number} now
      */
     home(now) {
@@ -130,6 +137,17 @@ export class Preview {
      */
     load(count, now) {
         wasm.preview_load(this.__wbg_ptr, count, now);
+    }
+    /**
+     * Fills it with a few games of one system instead.
+     * @param {string} system
+     * @param {number} now
+     */
+    load_system(system, now) {
+        const val2 = +now;
+        const ptr0 = passStringToWasm0(system, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.preview_load_system(this.__wbg_ptr, ptr0, len0, val2);
     }
     /**
      * Work a device would have done since the last call, one entry per line.

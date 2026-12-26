@@ -2,7 +2,7 @@
 
 A plain page with no build step. The page is `index.html` at the top of the repository, and this folder holds everything it loads. Serve the repository with any web server. GitHub Pages serves it from `main`.
 
-The screens under "Go on, open a folder." run the real app, compiled to WebAssembly from `rust/` on the branch `claude/project-thread-6ovkhf` (commit 4d2d03f, version 0.28.0), with twelve real games. `preview.patch` holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
+The screens under "Go on, open a folder." run the real app, compiled to WebAssembly from `rust/` on the branch `claude/project-thread-6ovkhf` (commit 5b6651d, version 0.29.0), with twelve real games. `preview.patch` holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
 
 To build the app again:
 

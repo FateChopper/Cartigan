@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T18:35:46+00:00",
+ "updated": "2026-12-26T20:43:43+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.29.0",
+   "date": "2026-12-26T20:35:00Z",
+   "tag": "Newest build",
+   "title": "A machine for every system",
+   "summary": "Each of 59 systems takes its games its own way, with slots, lids, trays and handhelds that turn around. Not tried on Android or a Thor yet."
+  },
+  {
    "id": "0.28.0",
    "date": "2026-12-26T18:32:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Every system its own cartridge",
    "summary": "Eleven cartridge shapes for the different systems, with the cover set into the label. Not tried on Android or a Thor yet."
   },
@@ -270,6 +277,26 @@
   }
  ],
  "changes": [
+  [
+   "59 ways to insert a game",
+   "0.29.0",
+   "Front doors, slots, disc lids, trays, handhelds that turn around or fold open, home computers and arcade cabinets. Any button skips it, and B cancels."
+  ],
+  [
+   "New sounds for them",
+   "0.29.0",
+   "A catch, a lid that closes and a small motor, each with its own vibration."
+  ],
+  [
+   "Music from other apps",
+   "0.29.0",
+   "The quick menu behind the AYN button shows what another app plays, and can pause or skip it once Cartigan may read notifications."
+  ],
+  [
+   "Headphone buttons",
+   "0.29.0",
+   "Buttons on headphones and Bluetooth speakers play, pause and skip Cartigan’s own music."
+  ],
   [
    "Eleven cartridge shapes",
    "0.28.0",
@@ -1107,7 +1134,7 @@
    "id": "task-26",
    "title": "Fully 3D cartridges",
    "state": "Built",
-   "text": "Eleven shapes for the systems, with seams, grips and gold contacts, and a disc. The cover fills a label that lies in a recess. They go into a slot at the hinge."
+   "text": "Eleven shapes for the systems, with seams, grips and gold contacts, and a disc. The cover fills a label that lies in a recess. Each of 59 systems takes them its own way, with slots, lids, trays and handhelds that turn around. Not tried on a Thor yet."
   },
   {
    "id": "task-152",
@@ -1203,7 +1230,7 @@
    "id": "task-41",
    "title": "AYN and Quick",
    "state": "Part",
-   "text": "The AYN button opens a quick menu on top of any app or game, with volume, brightness, notifications, the keyboard and eight more keys, also after Android closed Cartigan. You turn on an accessibility service for it once."
+   "text": "The AYN button opens a quick menu on top of any app or game, with volume, brightness, notifications, the keyboard and eight more keys, also after Android closed Cartigan. You turn on an accessibility service for it once. When another app plays music or a video, the menu can pause or skip it. That part was never tried on Android."
   },
   {
    "id": "task-42",
@@ -1227,7 +1254,7 @@
    "id": "task-45",
    "title": "Music, sound effects and haptics",
    "state": "Built",
-   "text": "A vibration of its own for every sound, in three strengths. Soft chimes in the key of the music, or R370’s cartridge clicks, and six tracks that are made while they play. Your own songs from a folder, with covers, favorites, a playlist, shuffle, repeat and a sleep timer. Music plays while browsing, stops for games and can be turned off. Vibration, the new sounds and own songs were not tried on a Thor yet."
+   "text": "A vibration of its own for every sound, in three strengths. Soft chimes in the key of the music, or R370’s cartridge clicks, and six tracks that are made while they play. Your own songs from a folder, with covers, favorites, a playlist, shuffle, repeat and a sleep timer. Music plays while browsing, stops for games and can be turned off. Buttons on headphones and Bluetooth speakers control it. Vibration, the new sounds, own songs and headphone buttons were not tried on a Thor yet."
   },
   {
    "id": "new-stamps",
