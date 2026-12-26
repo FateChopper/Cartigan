@@ -340,19 +340,18 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     if app.view == View::Playing {
         p.drop_pictures();
         p.foreground();
-        status(app, p, &t, u, now);
-        let (w, h) = (p.stage.w, p.stage.h);
         let below = app.plays_below();
+        if below && app.dim(now) >= 1.0 {
+            // The game is on the other screen, and this one is an OLED.
+            return p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
+        }
+        status(app, p, &t, u, now);
         let words =
             if below { "Running below. Tap here to pause it." } else { "Running in your emulator" };
         let name = app.session_game().map_or("", |index| &app.names[index]);
         let name = p.fonts.fit((TITLE * u).round(), name, w * 0.8);
         title(p, &t, TITLE * u, w / 2.0, h * 0.5, Center, 1.0, &name);
         subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, words);
-        if below && app.dim(now) >= 1.0 {
-            // The game is on the other screen, and this one is an OLED.
-            p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
-        }
         return;
     }
     if app.shows_finds() {

@@ -51,6 +51,7 @@ Cartigan in Rust for one person's AYN Thor. It also runs on devices with one scr
 
 - `Presentation` for the lower screen must not take focus, or it steals the controller from the game.
 - Cartigan's `Presentation` is no page to Android, so a game behind it plays on. `Curtain.java` goes between them on the lower screen and pauses it.
+- Since Android 13 a page that lists the intents it takes gets no others, even by its name. `Launcher.accepted` leaves out what such a page doesn't take.
 - Android may call either screen the main one. Tell them apart by size, 1240 × 1080.
 - RetroArch reads plain paths in every build, but links only in newer ones. Send it a path.
 - RetroArch keeps the same game running when it gets the same intent again. Others start over if their task is cleared.

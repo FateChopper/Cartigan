@@ -52,7 +52,7 @@ final class Launcher {
         try {
             // Asking again could start a computer game a second time.
             if (resume && computer(uri) && bringBack(player, display)) return null;
-            Intent intent = intent(Uri.parse(uri), system, player, core);
+            Intent intent = accepted(intent(Uri.parse(uri), system, player, core));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             // RetroArch compares the game itself and keeps running if it is the same one. The
             // others start over when their task is cleared.
@@ -70,6 +70,20 @@ final class Launcher {
         } catch (RuntimeException broken) {
             return "The emulator didn't start. Open it once by itself, then try again.";
         }
+    }
+
+    /**
+     * Since Android 13 a page that lists the intents it takes gets no others, even by its name. If
+     * this one isn't on the list, the link or the action goes, as long as an extra still names the game.
+     */
+    private Intent accepted(Intent intent) {
+        if (intent.getComponent() == null || intent.getExtras() == null || packages.resolveActivity(intent, 0) != null) return intent;
+        Intent bare = new Intent(intent).setData(null);
+        if (packages.resolveActivity(bare, 0) != null) return bare;
+        Intent plain = new Intent(intent).setAction(null);
+        if (packages.resolveActivity(plain, 0) != null) return plain;
+        bare.setAction(null);
+        return packages.resolveActivity(bare, 0) != null ? bare : intent;
     }
 
     /**
@@ -165,7 +179,7 @@ final class Launcher {
             only(i, p, p + ".core.ps3.Emulator").putExtra("gamePath", needPath(game));
         } else if (system.equals("PS Vita")) {
             only(i, p, p.equals("com.sbro.emucorev") ? p + ".core.vita.Emulator" : "org.vita3k.emulator.Emulator");
-            return i.setAction(Intent.ACTION_MAIN).setData(null).putExtra("AppStartParameters", new String[] {"-r", vita(game)});
+            return i.setAction(null).setData(null).putExtra("AppStartParameters", new String[] {"-r", vita(game)});
         } else if (p.startsWith("aenu.ax360e")) {
             only(i, p, "aenu.ax360e.EmulatorActivity").setAction("aenu.intent.action.AX360E").putExtra("game_uri", uri);
         } else if (p.startsWith("xendroid.compose")) {
