@@ -6,6 +6,8 @@ use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
 use crate::audio::Sound;
 use crate::layout::Action;
 use crate::lively::Mood;
+use crate::machines;
+use crate::media::die;
 use crate::prefs::{Progress, Ritual, Session};
 use crate::tween::Tween;
 
@@ -16,11 +18,14 @@ fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
     (Some(package.to_owned()), core.map(str::to_owned))
 }
 
-/// How long a game takes to go from the upper screen into the slot at the hinge.
+/// How long a game takes to go from the upper screen into the slot at the hinge, where it doesn't
+/// go into the machine of its system first.
 pub(crate) const RITUAL_FULL: f32 = 1.1;
 /// Where the quick insert joins the full one: the game faces the player.
 pub(crate) const RITUAL_INSERT: f32 = 0.4;
-pub(super) const RITUAL_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::PowerOn)];
+/// What there is to hear then, and when.
+const RITUAL_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::PowerOn)];
+const DISC_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::DiscSpin)];
 /// How long the game takes to come out of the slot.
 pub(crate) const EJECT: f64 = 0.6;
 /// Seconds that a card may take to answer before the game goes back in its case.
@@ -61,14 +66,15 @@ impl App {
             return self.sound(Sound::Edge);
         }
         self.ritual_quick = self.prefs.ritual == Ritual::Quick;
+        let long = self.ritual_long();
         let skipped = match self.prefs.ritual {
-            _ if self.prefs.reduced_motion => RITUAL_FULL,
-            Ritual::Off => RITUAL_FULL,
+            _ if self.prefs.reduced_motion => long,
+            Ritual::Off => long,
             Ritual::Quick => RITUAL_INSERT,
             Ritual::Full => 0.0,
         };
         self.view = View::Ritual { start: now - f64::from(skipped) };
-        self.ritual_sound = RITUAL_SOUNDS.iter().take_while(|(at, _)| *at < skipped).count();
+        self.ritual_sound = self.ritual_sounds().iter().take_while(|(at, _)| *at < skipped).count();
         self.sound(Sound::Game);
         self.launch += 1;
         let player = self.player_of(&game);
@@ -78,13 +84,13 @@ impl App {
             player: player.clone(),
             checked: false,
             until: now + PATIENCE,
-            due: skipped >= RITUAL_FULL,
+            due: skipped >= long,
         });
         let uri = self.hand_over(&game, player.as_deref());
         let (launch, system) = (self.launch, game.system);
         let player = player.map(|choice| systems::split(&choice).0.to_owned());
         self.effects.push(Effect::Check { launch, uri, system, player });
-        self.animate(now, f64::from(RITUAL_FULL - skipped) + 0.05);
+        self.animate(now, f64::from(long - skipped) + 0.05);
         self.feel(Mood::Ready, now);
     }
 
@@ -98,15 +104,31 @@ impl App {
         self.animate(now, 0.05);
     }
 
+    /// Seconds from the press until the game is in.
+    pub(super) fn ritual_long(&self) -> f32 {
+        if self.ritual_quick { RITUAL_FULL } else { machines::LONG }
+    }
+
+    /// What there is to hear on the way, and when.
+    pub(super) fn ritual_sounds(&self) -> &'static [(f32, Sound)] {
+        let system = self.game().map_or("", |game| &game.system);
+        match (self.ritual_quick, die(system).is_disc()) {
+            (false, _) => machines::sounds(system),
+            (true, true) => &DISC_SOUNDS,
+            (true, false) => &RITUAL_SOUNDS,
+        }
+    }
+
     /// Ends the ritual. The game starts now, or as soon as it has been checked.
     pub(super) fn finish_ritual(&mut self, now: f64) {
+        let long = self.ritual_long();
         let Some(pending) = &mut self.pending else { return };
         pending.due = true;
-        self.ritual_sound = RITUAL_SOUNDS.len();
+        self.ritual_sound = usize::MAX;
         if pending.checked {
             self.start(now);
         } else {
-            self.view = View::Ritual { start: now - f64::from(RITUAL_FULL) };
+            self.view = View::Ritual { start: now - f64::from(long) };
             self.animate(now, 0.05);
         }
     }

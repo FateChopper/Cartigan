@@ -43,7 +43,9 @@
   let saved = '';
   try { if (!test) saved = localStorage.getItem('cartigan') || ''; } catch {}
   const app = new Preview(upper, lower, params.get('prefs') || saved);
-  if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
+  // ?system=NES has games of one system only.
+  if (params.has('system')) app.load_system(params.get('system'), now());
+  else if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
 
   let audio;
   const buffers = new Map();

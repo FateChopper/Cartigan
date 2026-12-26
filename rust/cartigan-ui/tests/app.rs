@@ -149,6 +149,50 @@ fn any_button_skips_the_ritual_and_b_cancels_it_on_every_frame() {
 }
 
 #[test]
+fn the_machine_of_every_system_takes_its_game_on_every_window() {
+    let mut painter = Painter::new(Fonts::new(None));
+    for (number, system) in cartigan_core::systems::names().enumerate() {
+        let mut app = match number % 3 {
+            0 => app(Prefs { swap_screens: number % 2 == 0, ..Prefs::default() }, 0),
+            _ => alone(WINDOWS[number % WINDOWS.len()], Prefs::default()),
+        };
+        app.set_games(vec![Game { system: system.into(), ..game(0) }], 1.0);
+        if app.view() == View::Tab(Tab::Home) {
+            press(&mut app, Button::A, 1.0);
+        }
+        app.take_effects();
+        press(&mut app, Button::A, 2.0);
+        for effect in app.take_effects() {
+            if let Effect::Check { launch, .. } = effect {
+                app.checked(launch, None, 2.0);
+            }
+        }
+        for step in 0..20 {
+            let now = 2.01 + 0.1 * f64::from(step);
+            app.tick(now);
+            for screen in [Screen::Upper, Screen::Lower] {
+                app.draw(screen, &mut painter, now);
+            }
+            assert!(matches!(app.view(), View::Ritual { .. }), "{system} at {now}");
+        }
+        app.tick(4.2);
+        assert_eq!(app.view(), View::Playing, "{system}");
+    }
+}
+
+#[test]
+fn a_quick_insert_stays_as_short_as_it_was() {
+    let mut app = app(Prefs { ritual: Ritual::Quick, ..Prefs::default() }, 20);
+    press(&mut app, Button::A, 2.0);
+    let launch = number(&mut app);
+    app.checked(launch, None, 2.0);
+    app.tick(2.6);
+    assert!(matches!(app.view(), View::Ritual { .. }));
+    app.tick(2.75);
+    assert_eq!(app.view(), View::Playing);
+}
+
+#[test]
 fn a_missing_game_puts_the_cartridge_back() {
     let mut app = app(Prefs::default(), 20);
     press(&mut app, Button::A, 1.0);
@@ -5390,7 +5434,7 @@ fn a_card_that_came_back_is_read_after_a_game_that_closed_itself() {
     app.set_cards(vec![("1A2B-3C4D".to_owned(), false)], 0.0);
     press(&mut app, Button::A, 0.0);
     press(&mut app, Button::A, 0.5);
-    let now = run(&mut app, 0.5, 1.5);
+    let now = run(&mut app, 0.5, 2.2);
     assert_eq!(launches(&mut app, now).len(), 1);
     app.set_cards(vec![("1A2B-3C4D".to_owned(), true)], now);
     assert!(!app.take_effects().contains(&Effect::Rescan));
@@ -5419,7 +5463,7 @@ fn a_game_on_a_card_that_is_out_waits() {
     // One that isn't on it still starts.
     press(&mut app, Button::Right, 2.0);
     press(&mut app, Button::A, 2.5);
-    let now = run(&mut app, 2.5, 1.5);
+    let now = run(&mut app, 2.5, 2.2);
     assert_eq!(launches(&mut app, now), [("uri-1".to_owned(), false)]);
     // The card comes back during the game. Nothing disturbs that, and its games come after it.
     app.set_cards(card(true), now);

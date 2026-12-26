@@ -511,3 +511,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review had five findings, four changed: the back of PSP games was cut to a pill shape, made-up labels on some systems showed the title twice, the light on the cut corner of DS cards ran along the whole wall, and a test that would have missed the first one. Not changed: a tall cover on a wide label loses up to 39 percent, because covers that fill the label are the point of the new models.
 - The solid shader now uses all 16 vertex attributes that OpenGL ES 3.0 guarantees, so the next one needs a texture or a uniform.
 - Checked: all tests, 117 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny, gitleaks. Not tried on Android or a Thor, so neither the shaders nor their speed.
+
+## 2026-12-26, every system takes its games its own way (for the build after 0.28.0)
+
+- Costis asked for a custom loading animation for every system, like how the cartridge gets loaded. `machines.rs` has a machine for each of the 59 systems as plain data: front doors, slots, lids, trays, handhelds that turn around or fold open, home computers and cabinets. They are Cartigan's own shapes, without logos. `loading.rs` has the one timeline that they share. Systems that the player adds get a plain console or a disc player.
+- It takes 2.1 seconds instead of 1.1. Any button still skips it, B still cancels it, and "Insert it quickly" keeps the old short drop.
+- Three new sounds with vibrations: a catch, a lid that closes, and a small motor. Nobody has listened to them on a device.
+- An independent review had five findings, all changed. The worst: every key of a home computer was its own molded piece, 85 on one of them. Blocks of many small keys are painted on now.
+- Speed without a graphics chip: a frame of the insert takes about as long as one of the shelf (247 to 306 ms against 252 to 294 ms). Not measured on a Thor.
+- Checked: all tests, 121 browser scenes and the live page, clippy for all targets, gitleaks, and cargo deny for licenses, bans and sources. Not run, because their servers can't be reached from here: the advisories of cargo deny, and semgrep. Not tried on Android or a Thor.

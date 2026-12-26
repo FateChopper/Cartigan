@@ -105,6 +105,12 @@ pub fn games(count: usize) -> Vec<Game> {
         .collect()
 }
 
+/// A few games of one system.
+pub fn games_of(system: &str) -> Vec<Game> {
+    let own = |game| Game { system: system.into(), ..game };
+    games(6).into_iter().map(own).collect()
+}
+
 const ON_STEAM: [(&str, u32); 6] = [
     ("Northern Signal", 2610),
     ("Paper Fleet", 745),

@@ -326,7 +326,7 @@ pub struct App {
     /// When a paused game started to come out.
     pub(crate) eject: Option<f64>,
     ritual_sound: usize,
-    ritual_quick: bool,
+    pub(crate) ritual_quick: bool,
     pending: Option<Pending>,
     /// Number of the latest attempt to start or resume a game. Answers about older ones are late.
     launch: u32,

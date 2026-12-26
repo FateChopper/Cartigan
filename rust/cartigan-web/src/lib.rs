@@ -109,6 +109,12 @@ impl Preview {
         self.app.library = LibraryState::Ready;
     }
 
+    /// Fills it with a few games of one system instead.
+    pub fn load_system(&mut self, system: &str, now: f64) {
+        self.load(6, now);
+        self.app.set_games(library::games_of(system), now);
+    }
+
     /// A made-up folder with music.
     pub fn songs(&mut self, now: f64) {
         self.app.set_songs(Some("Music".into()), library::songs(), now);

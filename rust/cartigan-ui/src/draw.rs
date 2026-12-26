@@ -14,6 +14,7 @@ use crate::guide;
 use crate::home;
 use crate::layout::{self, unit};
 use crate::lively;
+use crate::machines::LONG;
 use crate::paint::{Align, Painter, Studio};
 use crate::passage::MENU_DIM;
 use crate::prefs::{Motion, Progress, Ritual};
@@ -596,7 +597,12 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     }
     if let View::Ritual { start } = app.view {
         if app.prefs.ritual != Ritual::Off && !app.prefs.reduced_motion {
-            let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
+            let t = (now - start) as f32;
+            let t = if app.ritual_quick {
+                (t / RITUAL_FULL).clamp(0.0, 1.0)
+            } else {
+                stage::slot_time(t.clamp(0.0, LONG))
+            };
             stage::slot(p, c, t, app.upside_down());
         }
     }
