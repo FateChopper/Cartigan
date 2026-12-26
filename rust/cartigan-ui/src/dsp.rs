@@ -22,9 +22,10 @@ impl App {
     }
 
     pub(crate) fn dsp_rows(&self) -> Vec<Row> {
-        match self.dsp_app() {
-            Some(_) => vec![Row::DspUse, Row::DspOpen],
-            None => vec![Row::DspSite],
+        if self.dsp_on() || self.dsp_app().is_some() {
+            vec![Row::DspUse, Row::DspOpen]
+        } else {
+            vec![Row::DspSite]
         }
     }
 
@@ -38,22 +39,28 @@ impl App {
     }
 
     pub(crate) fn use_dsp(&mut self, row: &Row, now: f64) {
-        let Some(package) = self.dsp_app() else {
+        if *row == Row::DspSite {
             self.sound(Sound::Select);
             return self.effects.push(Effect::OpenAny(Any::JamesDsp));
-        };
+        }
         if *row == Row::DspUse {
             self.sound(Sound::Toggle);
             self.prefs.james_dsp = !self.prefs.james_dsp;
             self.save();
             if !self.prefs.james_dsp {
-                return self
-                    .say("Cartigan's equalizer is back. Stop JamesDSP in its app too.", now);
+                let text = if self.tone().on {
+                    "Cartigan's equalizer is back. Stop JamesDSP in its app too."
+                } else {
+                    "JamesDSP is off in Cartigan. Stop it in its app too."
+                };
+                return self.say(text, now);
             }
         } else {
             self.sound(Sound::Select);
         }
         // Only its own app can start it, and Android asks the player there.
-        self.effects.push(Effect::OpenApp(package.into()));
+        if let Some(package) = self.dsp_app() {
+            self.effects.push(Effect::OpenApp(package.into()));
+        }
     }
 }

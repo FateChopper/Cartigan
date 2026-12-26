@@ -52,6 +52,8 @@ const UPRIGHT: &str = "?dimensions=600x900,342x482,660x930&types=static&nsfw=fal
 const LANES: usize = 6;
 /// Failures in a row after which nothing more is asked.
 const PATIENCE: u32 = 3;
+/// Seconds between two times that a running search is saved.
+const SAVES: f64 = 5.0;
 /// Covers after which the results are written down, in case the battery gives up.
 const KEEP_EVERY: usize = 20;
 /// Covers next to each other on the upper screen.
@@ -356,6 +358,8 @@ pub struct Scraper {
     store_shut: bool,
     /// GitHub can't be reached for the lists of boxes.
     boxes_shut: bool,
+    /// When the finds were saved last.
+    saved: f64,
     /// The new ID for IGDB, while its secret is typed.
     igdb_id: Option<String>,
     /// What IGDB wants to see with every question, and whether an old one was replaced already.
@@ -400,6 +404,7 @@ impl Default for Scraper {
             closed: BTreeSet::new(),
             store_shut: false,
             boxes_shut: false,
+            saved: 0.0,
             igdb_id: None,
             pass: None,
             renewed: false,
@@ -1253,11 +1258,29 @@ impl App {
             self.take_answer(id, task, answer, now);
         }
         self.pump(now);
+        // A search can take minutes, and the device may turn off before its end. Behind another app
+        // only the last few answers still come, and Android may close Cartigan right after them.
+        let due = !(0.0..SAVES).contains(&(now - self.scraper.saved));
+        if self.scraper.running && (due || self.absent()) {
+            self.save_finds(now);
+        }
         let share = self.scraper.share();
         if share != self.scraper.bar.target() {
             self.scraper.bar.go(now, share, 0.4);
         }
         self.animate(now, 0.5);
+    }
+
+    fn save_finds(&mut self, now: f64) {
+        self.scraper.saved = now;
+        self.effects.push(Effect::SaveFinds);
+    }
+
+    /// Keeps what a search found so far, when Android may close Cartigan soon.
+    pub(crate) fn keep_finds(&mut self, now: f64) {
+        if self.scraper.running {
+            self.save_finds(now);
+        }
     }
 
     /// One of the other sites didn't answer. The search goes on without it.
