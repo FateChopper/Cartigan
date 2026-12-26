@@ -407,13 +407,21 @@ impl App {
         let before = self.places[index].replace(place);
         // On one screen the halves move in front of one scene instead. Only what trades places in the
         // row, or lies over it, has its own way there.
+        let alone = self.is_alone();
         let passes = |old: &Place| {
             let row = |place: &Place| matches!(place.page, Page::Home | Page::Folder);
-            !self.is_alone() || screen == Screen::Lower && row(old) && row(&place)
+            !alone || screen == Screen::Lower && row(old) && row(&place)
         };
-        let way = before
-            .filter(|old| *old != place && passes(old))
-            .and_then(|old| self.way(screen, old, place));
+        let changed = before.filter(|old| *old != place);
+        if changed.is_some_and(|old| !passes(&old)) {
+            // What was still on its way there is over.
+            self.passages[index] = None;
+            if let Some(menu) = place.menu {
+                // It has to know where to go back to.
+                self.card_growth(menu, true);
+            }
+        }
+        let way = changed.filter(|old| passes(old)).and_then(|old| self.way(screen, old, place));
         let begins = way.is_some() && !self.prefs.reduced_motion;
         if begins {
             self.passages[index] = way.map(|way| (now, way));

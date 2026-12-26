@@ -808,8 +808,7 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     let since = (now - app.changed).max(0.0);
     let own = if app.other_slot { OTHER_SLOT } else { GAME_SLOT };
     p.game_slot = own;
-    // New pictures would hold up what still moves.
-    if since > 0.3 && now >= app.belt.end() {
+    if since > 0.3 {
         app.fetch_ahead();
     }
     match (app.view, app.piece) {

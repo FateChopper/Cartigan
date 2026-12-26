@@ -4690,8 +4690,11 @@ fn on_one_screen_a_folder_and_its_games_trade_places_in_front_of_the_scene() {
             assert_eq!(app.next_alone(at + 0.1), Some(at + 0.1), "it goes on");
             assert_eq!(passes(&mut app, at + 0.6), [false, false], "{window:?}, {button:?}");
         }
-        // A card comes in by itself.
-        press(&mut app, Button::X, 5.0);
-        assert_eq!(passes(&mut app, 5.0), [false, false], "{window:?}");
+        // A card comes in by itself, even when a folder is still on its way.
+        press(&mut app, Button::B, 5.0);
+        assert_eq!(passes(&mut app, 5.0), [false, true], "{window:?}");
+        press(&mut app, Button::X, 5.1);
+        assert_eq!(passes(&mut app, 5.1), [false, false], "{window:?}");
+        assert_eq!(passes(&mut app, 5.15), [false, false], "{window:?}");
     }
 }
