@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T08:03:28+00:00",
+ "updated": "2026-12-26T09:43:59+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.22.0",
+   "date": "2026-12-26T09:39:00Z",
+   "tag": "Newest build",
+   "title": "Memory cards, a TV and more consoles",
+   "summary": "Games on a memory card wait for it when it is out. Cartigan fits on a TV, and a game can open on the screen you choose."
+  },
+  {
    "id": "0.21.0",
    "date": "2026-12-26T07:57:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Grid sizes, search and a livelier character",
    "summary": "The right stick changes how many games you see, and the left one opens everything about a game. Plug the charger in, and light spreads across both screens."
   },
@@ -221,6 +228,36 @@
   }
  ],
  "changes": [
+  [
+   "Games wait for their memory card",
+   "0.22.0",
+   "Take the card out, and its games stay as ghosts. Put it back, and they return, with anything new on it."
+  ],
+  [
+   "Cartigan on a TV",
+   "0.22.0",
+   "With a controller connected, a TV shows folders and games in one picture while the lower screen rests. A setting changes that. Never tried with a real TV."
+  ],
+  [
+   "Choose the screen",
+   "0.22.0",
+   "A system or a single game can open on the upper screen, the lower one or both. Tried with a stand-in for the emulator."
+  ],
+  [
+   "PS Vita, Xbox and Xbox 360",
+   "0.22.0",
+   "They have folders, covers and today’s emulators. Not tried with a real emulator yet."
+  ],
+  [
+   "A grid that zooms",
+   "0.22.0",
+   "The grid zooms from one size to the next, and the details of a game fade in."
+  ],
+  [
+   "Home while a game is on the lower screen",
+   "0.22.0",
+   "Android ignored the Home button there. With the AYN button turned on in Cartigan, Home works."
+  ],
   [
    "The grid on the right stick",
    "0.21.0",
@@ -986,8 +1023,8 @@
   {
    "id": "task-39",
    "title": "Docked landscape",
-   "state": "Open",
-   "text": "Playing on a TV isn’t started."
+   "state": "Part",
+   "text": "With a controller connected, a TV shows folders and games in one picture and the lower screen rests. A setting changes that. Never tried with a real TV."
   },
   {
    "id": "task-40",
@@ -1047,7 +1084,7 @@
    "id": "task-49",
    "title": "SD data",
    "state": "Part",
-   "text": "Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Removal not tried."
+   "text": "Up to four ROMs folders across a card and internal storage. A card that lists as empty never clears the collection. Games on a card that is out stay as ghosts, and are read again when it is back. Not tried with a real card."
   },
   {
    "id": "task-50",
@@ -1078,6 +1115,18 @@
    "title": "Devices with one screen",
    "state": "Built",
    "text": "One scene with everything on it, wide or upright, by touch and by buttons. Tried on a simulated phone only."
+  },
+  {
+   "id": "new-choose",
+   "title": "Choose the screen",
+   "state": "Built",
+   "text": "Upper, lower or both screens, for a system or a single game. A game on the lower screen pauses after a tap on the upper one. Tried on a simulated Android with a stand-in for the emulator, not on a Thor."
+  },
+  {
+   "id": "new-vita",
+   "title": "PS Vita, Xbox and Xbox 360",
+   "state": "Built",
+   "text": "Folders, covers and today’s emulators for them. A Vita game is a .psvita file with its title ID, as in ES-DE. Tried on a simulated Android with stand-ins, not with a real emulator."
   },
   {
    "id": "task-53",
