@@ -20,15 +20,17 @@ use crate::book::Shelf;
 use crate::details::{BOOK, Kind, More};
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
+use crate::guide::{self, BLUE, GREEN, ORANGE, PINK, PURPLE};
 use crate::paint::{ART_CELL, Align, Painter};
 use crate::prefs::NO_LIMIT;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
+use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::sources::{self, Site, TURNS, Turn};
 use crate::stage;
 use crate::steam;
-use crate::theme::Theme;
+use crate::theme::{Color, Theme};
 use crate::trophies::{Account, Secret};
 use crate::tween::{Tween, ease_out};
 
@@ -2403,8 +2405,27 @@ pub(crate) fn draw(
         p.quiet_fit(11.4 * c, line, Center, t.muted, label);
     }
     let row = at(11.0, 114.0, 396.0, 25.5);
-    p.fill(row, 12.0 * c, t.panel);
-    let inside = Rect::new(row.x + 12.0 * c, row.y, row.w - 24.0 * c, row.h);
+    // The sources lie on one sheet, like the rows of the settings.
+    let listed = |spot: &Spot| {
+        matches!(spot, Spot::Stills | Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey)
+    };
+    let own: Vec<Rect> =
+        spots.iter().filter(|(_, spot)| listed(spot)).map(|(rect, _)| *rect).collect();
+    let end = own.iter().map(|rect| rect.y + rect.h).fold(row.y + row.h, f32::max);
+    let sheet = Rect { h: end - row.y, ..row };
+    p.soft(sheet.offset(0.0, 1.5 * c), 13.0 * c, 6.0 * c, Color::BLACK.alpha(0.12));
+    p.fill(sheet, 13.0 * c, t.panel);
+    for rect in own {
+        let line = Rect::new(rect.x + 37.0 * c, rect.y - 2.0 * c, rect.w - 49.0 * c, 0.8 * c);
+        p.fill(line, 0.0, t.edge.alpha(0.5));
+    }
+    let mark = |p: &mut Painter, rect: Rect, color: u32, icon: &Skin| {
+        let side = 20.0 * c;
+        let tile = Rect::new(rect.x + 9.0 * c, rect.center().1 - side / 2.0, side, side);
+        guide::chip(p, tile, color, icon);
+        Rect::new(rect.x + 37.0 * c, rect.y, rect.w - 49.0 * c, rect.h)
+    };
+    let inside = mark(p, row, GREEN, &data::LINE_GLOBE);
     p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, LaunchBox and more");
     p.quiet_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
     let text = match (app.scraper.problem, running) {
@@ -2449,10 +2470,19 @@ pub(crate) fn draw(
                 if chosen {
                     desk.ring(p, *rect, 12.0 * c);
                 }
-                p.fill(*rect, 12.0 * c, if chosen { t.accent } else { t.panel });
+                if chosen {
+                    p.fill(*rect, 12.0 * c, t.accent);
+                }
                 let (ink, soft) =
                     if chosen { (t.on_accent, t.on_accent) } else { (t.ink, t.muted) };
-                let inside = Rect::new(rect.x + 12.0 * c, rect.y, rect.w - 24.0 * c, rect.h);
+                let (color, icon) = match *spot {
+                    Spot::Stills => (PINK, &data::LINE_IMAGE),
+                    Spot::Clips => (PURPLE, &data::LINE_MEDIA),
+                    Spot::Medals => (GREEN, &data::LINE_TROPHY),
+                    Spot::IgdbKey => (BLUE, &data::LINE_GAMEPAD),
+                    _ => (ORANGE, &data::LINE_STAR),
+                };
+                let inside = mark(p, *rect, color, icon);
                 let room = match *spot {
                     Spot::Stills => Some(("Pictures besides covers", app.prefs.stills)),
                     Spot::Clips => Some(("Videos", app.prefs.clips)),
