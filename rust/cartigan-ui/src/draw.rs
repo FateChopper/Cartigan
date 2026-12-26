@@ -53,7 +53,7 @@ impl App {
             painter.foreground();
         }
         self.pass(screen, painter, now);
-        let bare = painter.waves.is_none() && painter.scene.is_none() && !painter.over_all;
+        let bare = !painter.has_wallpaper() && !painter.over_all;
         if painter.passage.is_some() && bare {
             // Around a page that is still growing.
             self.wallpaper(painter, screen, now);
@@ -97,12 +97,28 @@ impl App {
         now: f64,
     ) {
         // Where they stand still, they stand like this.
-        let time = if self.prefs.waves && !self.prefs.reduced_motion { now } else { 3.2 };
+        let moves = self.prefs.waves && !self.prefs.reduced_motion;
+        let time = if moves { now } else { 3.2 };
         let lower = screen == Screen::Lower;
         let all = crate::theme::theme(theme).waves;
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
-        if self.prefs.wallpaper == Wallpaper::Waves {
+        if self.prefs.wallpaper == Wallpaper::Picture {
+            painter.paper = self.paper(screen, theme, moves, now);
+            if let Some(paper) = &painter.paper {
+                // Glass and varnish take on its colors.
+                let [ink, ..] = paper.image.inks;
+                let sky = all.sky.mix(paper.image.tint, 0.4);
+                painter.studio = Studio::new(sky, all.deep.mix(ink, 0.4), all.glint, mood);
+                if paper.shown >= 1.0 {
+                    return;
+                }
+            }
+        } else {
+            self.put_papers_away();
+        }
+        // Behind a picture too, until it is there.
+        if matches!(self.prefs.wallpaper, Wallpaper::Waves | Wallpaper::Picture) {
             // Slow enough to forget.
             painter.waves = Some(Waves::at(theme, lower, 0.45 * time));
         } else {
@@ -119,7 +135,7 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         // The scene is there already, but its light falls on the small pieces too. Only a page of
         // its own needs a card.
         app.wallpaper(p, Screen::Lower, now);
-        (p.waves, p.scene) = (None, None);
+        (p.waves, p.scene, p.paper) = (None, None, None);
         if app.is_card() {
             // In a tall window its lower corners are below the edge.
             let ((w, h), c) = (p.size, layout::lower(app));
@@ -269,7 +285,8 @@ fn piece_caption(
 fn subtitle(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text: &str) {
     let px = 15.4 * u;
     let text = p.fonts.fit(px.round(), text, side_room(p, u, 90.0));
-    title(p, t, px, x, y, Center, 0.74 * alpha, &text);
+    let soft = if p.paper.is_some() { 0.92 } else { 0.74 };
+    title(p, t, px, x, y, Center, soft * alpha, &text);
 }
 
 /// A button's letter in a circle, and what it does. Returns where the next one starts.

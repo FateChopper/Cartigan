@@ -390,3 +390,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review had twelve findings, four of them serious: a crashing scan that would have repeated forever, a count that was cleared too early, the page's second window staying over other apps, and play time and a waiting game that weren't carried over. All are fixed.
 - Tried on simulated Android: three real crashes, of Java and of the library, bring up the page. The report, the older choices, the fresh choices, the new list and both pages of Android work. The startup animation was only watched in the browser preview.
 - Checked: all tests, 85 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not run: parity, because the reader of the games did not change. Not tried: a real Thor.
+
+## 2026-12-26, build 0.19.0: your own wallpapers and looks as files
+
+- Settings, Home has "Your own picture". Android's file picker opens, and the picture is copied into Cartigan's own folder, scaled so it fills the larger screen (`Pictures.paper`). Each screen can have its own. They drift slowly while the moving wallpaper is on.
+- Names stay readable: the theme's color lies over the picture only as far as nine tenths of it need it for a contrast of 4.5, and what is left stops where large letters still have 3 (`paper.rs`, checked in the shader for every pixel). The colors get back what the haze takes.
+- A look is one file with the theme, wallpaper, pictures, layout and folder colors (`style.rs`). Names of the player's own groups are left out. Opening one keeps the look before, also over a restart, and one press changes back.
+- Pictures in a file from someone else are decoded and written anew by Android. Names of files in it are never used.
+- A Sentinel review had nine findings, all changed: a nested file that could have ended Cartigan, the look before that was lost at a restart, the cursor landing on another setting, contrast in small bright spots, a missing picture that stayed, a backup text that didn't mention pictures, a hidden lower picture in a file from one screen, memory, and a repeat upload that could come late.
+- Tried on simulated Android: a picture for each screen, a saved look, a changed look with one picture, the way back, and a file with two million open brackets.
+- Checked: all tests, 88 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not run: parity, because the reader of the games did not change. Not tried: a real Thor.

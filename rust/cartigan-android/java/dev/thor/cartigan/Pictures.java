@@ -185,6 +185,45 @@ final class Pictures {
         return 507;
     }
 
+    /**
+     * Saves a picture as wallpaper, just large enough to fill a screen of this size. Returns the name
+     * that it got in the folder, or null if it can't be read or saved.
+     */
+    static String paper(ImageDecoder.Source from, java.io.File folder, int width, int height) {
+        SHRINKING.acquireUninterruptibly();
+        Bitmap picture = null;
+        try {
+            picture = ImageDecoder.decodeBitmap(from, (decoder, info, source) -> {
+                int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                double scale = Math.min(1, Math.max((double) width / w, (double) height / h));
+                scale = Math.min(scale, (double) MAX_PAPER / Math.max(w, h));
+                decoder.setTargetSize(Math.max(1, (int) Math.round(w * scale)), Math.max(1, (int) Math.round(h * scale)));
+                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            });
+            String name = "paper-" + Long.toString(System.currentTimeMillis(), 36) + "-"
+                    + Integer.toString(PAPERS.incrementAndGet(), 36) + ".webp";
+            java.io.File part = new java.io.File(folder, name + ".part");
+            boolean written;
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
+                written = picture.compress(Bitmap.CompressFormat.WEBP_LOSSY, 96, out);
+            } catch (IOException full) {
+                written = false;
+            }
+            if (written && part.renameTo(new java.io.File(folder, name))) return name;
+            part.delete();
+            return null;
+        } catch (IOException | RuntimeException | OutOfMemoryError unreadable) {
+            return null;
+        } finally {
+            if (picture != null) picture.recycle();
+            SHRINKING.release();
+        }
+    }
+
+    /** The same as MOST in paper.rs. */
+    private static final int MAX_PAPER = 4096;
+    private static final AtomicInteger PAPERS = new AtomicInteger();
+
     /** Writes a video as it is, if all of them together stay within `room` bytes. */
     static int keepFilm(byte[] bytes, java.io.File file, long room) {
         // Every file of this kind starts with a box called "ftyp".

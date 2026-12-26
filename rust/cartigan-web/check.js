@@ -105,6 +105,10 @@ const scenes = {
   nextGame: { steps: [1, 'A', 1, 'Right', 0.12, 'Right', 0.08], state: /^Collection\|140\|/ },
   symbols: { prefs: { wallpaper: 'Symbols' }, steps: [1, 'Down', 1], state: /^Home\|/ },
   dots: { prefs: { wallpaper: 'Dots', theme: 'Dark' }, steps: [1, 'Down', 1], state: /^Home\|/, dark: true },
+  // Your own pictures. Pure white and pure black with stripes are the hardest to read names on.
+  paperLight: { prefs: { wallpaper: 'Picture', papers: ['paper-black.webp', null] }, steps: [1, 1, 1], state: /^Home\|/ },
+  paperDark: { prefs: { wallpaper: 'Picture', papers: ['paper-white.webp', null], theme: 'Dark' }, steps: [1, 1, 1], state: /^Home\|/ },
+  paperTwo: { prefs: { wallpaper: 'Picture', papers: ['paper-2.webp', 'paper-3.webp'], face: 'Bubbles' }, steps: [1, 'A', 1, 1], state: /^Collection\|140\|/ },
   menu: { steps: [1, 'A', 1, 'X', 1], state: /^Collection/ },
   bubbles: { steps: [1, 'Up', 'Right', 0.5], state: /^Home\|/ },
   tiles: { prefs: { face: 'Tiles' }, steps: [1, 'Right', 'Down', 1], state: /^Home\|/ },

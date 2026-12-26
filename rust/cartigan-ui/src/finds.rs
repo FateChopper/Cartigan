@@ -806,9 +806,10 @@ impl App {
         self.grid_key.is_some() && !self.scraper.refused
     }
 
-    /// The files in the art folder that belong to a game.
+    /// The files in the art folder that belong to a game or are a wallpaper.
     pub fn used_art(&self) -> HashSet<&str> {
-        self.finds.values().flat_map(|find| find.files().map(String::as_str)).collect()
+        let found = self.finds.values().flat_map(Find::files);
+        found.chain(self.prefs.wallpaper_files()).map(String::as_str).collect()
     }
 
     /// The place of a game in the library.

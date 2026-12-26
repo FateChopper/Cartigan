@@ -23,12 +23,15 @@ pub enum Wallpaper {
     Dots,
     /// Small things from a game room, that float over the same grid.
     Symbols,
+    /// One that the player picked. See [`crate::paper`].
+    Picture,
     /// The waves of R370.
     #[default]
     Waves,
 }
 
 impl Wallpaper {
+    /// All that Cartigan brings.
     pub const ALL: [Self; 9] = [
         Self::Waves,
         Self::Bubbles,
@@ -51,6 +54,7 @@ impl Wallpaper {
             Self::Candy => "Candy",
             Self::Dots => "Dot grid",
             Self::Symbols => "Symbols",
+            Self::Picture => "Your picture",
             Self::Waves => "Waves",
         }
     }
@@ -89,23 +93,29 @@ impl Scene {
 }
 
 fn colors(wallpaper: Wallpaper, theme: ThemeName, shade: Color) -> [Color; 6] {
-    use Wallpaper::{Bubbles, Candy, Dots, Hills, Ribbons, Stars, Symbols, Tiles, Waves};
+    use Wallpaper::{Bubbles, Candy, Dots, Hills, Picture, Ribbons, Stars, Symbols, Tiles, Waves};
     let [top, low, first, second, light] = match (theme, wallpaper) {
-        (ThemeName::Light, Bubbles | Waves) => [0xf3fbff, 0xbfe9f2, 0xffffff, 0x8fdde8, 0xffffff],
+        (ThemeName::Light, Bubbles | Picture | Waves) => {
+            [0xf3fbff, 0xbfe9f2, 0xffffff, 0x8fdde8, 0xffffff]
+        }
         (ThemeName::Light, Tiles) => [0xf4f8fb, 0xd3e6f0, 0xffffff, 0xaed9ea, 0xffffff],
         (ThemeName::Light, Hills) => [0x9fdcff, 0xe9faff, 0xa6e3a0, 0x7fd0a4, 0xffffff],
         (ThemeName::Light, Ribbons) => [0xeef6ff, 0xc9ecf0, 0x8fe0dc, 0xa9ccff, 0xffffff],
         (ThemeName::Light, Stars) => [0xe4ecff, 0xd3f1f4, 0xffffff, 0xffe9a8, 0xffffff],
         (ThemeName::Light, Candy) => [0xf0fbfb, 0xcdeff0, 0xffffff, 0xb2e4ec, 0xffffff],
         (ThemeName::Light, Dots | Symbols) => [0xfbfcfd, 0xe3f0f4, 0xffffff, 0xaed3de, 0xffffff],
-        (ThemeName::Dark, Bubbles | Waves) => [0x0b1838, 0x12385e, 0x2f79a8, 0x33c3c4, 0x9df3ff],
+        (ThemeName::Dark, Bubbles | Picture | Waves) => {
+            [0x0b1838, 0x12385e, 0x2f79a8, 0x33c3c4, 0x9df3ff]
+        }
         (ThemeName::Dark, Tiles) => [0x0d1a33, 0x143252, 0x23486e, 0x2c8f9f, 0x8df4eb],
         (ThemeName::Dark, Hills) => [0x0a1433, 0x26407a, 0x1d5a5c, 0x123d4d, 0xcfe4ff],
         (ThemeName::Dark, Ribbons) => [0x0a1530, 0x102a4c, 0x1c8f9c, 0x4858b8, 0x9df3ff],
         (ThemeName::Dark, Stars) => [0x070d26, 0x1a2a5e, 0xffffff, 0xffdf94, 0xcfe4ff],
         (ThemeName::Dark, Candy) => [0x0f2140, 0x153556, 0x1b3f63, 0x226a80, 0x8df4eb],
         (ThemeName::Dark, Dots | Symbols) => [0x0c1a36, 0x133152, 0x4b86b4, 0x2a5a80, 0x9df3ff],
-        (ThemeName::Amoled, Bubbles | Waves) => [0x000000, 0x000000, 0x0c4a5c, 0x0b7a7a, 0x69ffdf],
+        (ThemeName::Amoled, Bubbles | Picture | Waves) => {
+            [0x000000, 0x000000, 0x0c4a5c, 0x0b7a7a, 0x69ffdf]
+        }
         (ThemeName::Amoled, Tiles) => [0x000000, 0x000000, 0x0c1c26, 0x0b5a62, 0x69ffdf],
         (ThemeName::Amoled, Hills) => [0x000000, 0x030a18, 0x062a28, 0x031618, 0xaad4ff],
         (ThemeName::Amoled, Ribbons) => [0x000000, 0x000000, 0x075a60, 0x1a2f78, 0x69ffdf],

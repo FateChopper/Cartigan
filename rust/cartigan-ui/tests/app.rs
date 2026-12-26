@@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::theme::ThemeName;
 use cartigan_ui::thor::{Knob, Thor};
 use cartigan_ui::tones::Shape;
 use cartigan_ui::trophies::{Account, Secret};
@@ -492,7 +493,7 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..9 {
+    for _ in 0..10 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -893,6 +894,56 @@ fn the_calm_wallpaper_takes_over_once_and_a_new_choice_stays() {
     assert_eq!((old.wallpaper, old.columns), (Wallpaper::Waves, 5));
     let chosen = Prefs { wallpaper: Wallpaper::Bubbles, ..old };
     assert_eq!(Prefs::parse(&chosen.to_json()).unwrap().wallpaper, Wallpaper::Bubbles);
+}
+
+#[test]
+fn a_look_goes_into_a_file_without_private_names_and_comes_back() {
+    let mut one = App::new(Prefs::default(), Fonts::new(None));
+    one.prefs.theme = ThemeName::Dark;
+    one.set_paper(Screen::Upper, "paper-1.webp", 1.0);
+    one.prefs.folder_colors = [("system:nes".into(), 3), ("shelf:My secret".into(), 4)].into();
+    let file = one.look_file();
+    assert!(!file.contains("secret") && file.contains("paper-1.webp"));
+
+    let mut other = App::new(Prefs::default(), Fonts::new(None));
+    other.prefs.folder_colors = [("shelf:Mine".into(), 2), ("system:nes".into(), 1)].into();
+    let before = other.prefs.to_json();
+    for wrong in ["", "[]", "{}", r#"{"cartigan":1,"choices":{}}"#, r#"{"cartiganLook":1}"#] {
+        assert!(!other.open_look(wrong, [None, None], 2.0), "{wrong}");
+        assert_eq!(other.prefs.to_json(), before);
+    }
+    // The name comes from the platform, and never from the file.
+    assert!(other.open_look(&file, [Some("paper-9.webp".into()), None], 2.0));
+    assert_eq!(other.prefs.theme, ThemeName::Dark);
+    assert_eq!(other.prefs.wallpaper, Wallpaper::Picture);
+    assert_eq!(other.prefs.papers, [Some("paper-9.webp".into()), None]);
+    let colors = [("shelf:Mine".into(), 2), ("system:nes".into(), 3)].into();
+    assert_eq!(other.prefs.folder_colors, colors);
+    assert!(other.used_art().contains("paper-9.webp"));
+
+    // The look before survives a restart, with its pictures and with its place in the settings.
+    let again = Prefs::parse(&other.prefs.to_json()).unwrap();
+    assert_eq!(again, other.prefs);
+    let mut third = App::new(again, Fonts::new(None));
+    third.set_paper(Screen::Upper, "paper-5.webp", 1.0);
+    assert!(third.open_look(&file, [None, None], 2.0));
+    assert!(third.used_art().contains("paper-5.webp"));
+
+    // Without its picture there is still a wallpaper.
+    assert!(other.open_look(&file, [None, Some("../x".into())], 3.0));
+    assert_eq!(other.prefs.wallpaper, Wallpaper::Waves);
+    let odd = r#"{"cartiganLook":1,"look":{"theme":"Pink","columns":99,"folderColors":7}}"#;
+    assert!(other.open_look(odd, [None, None], 4.0));
+    assert_eq!((other.prefs.theme, other.prefs.columns), (ThemeName::Light, 6));
+}
+
+#[test]
+fn a_wallpaper_must_be_a_file_that_cartigan_saved() {
+    let mut app = App::new(Prefs::default(), Fonts::new(None));
+    app.set_paper(Screen::Lower, "../library.json", 1.0);
+    assert_eq!(app.prefs.papers, [None, None]);
+    let text = r#"{"lookVersion":9,"papers":["paper-1.webp","../../x.webp"]}"#;
+    assert_eq!(Prefs::parse(text).unwrap().papers, [Some("paper-1.webp".into()), None]);
 }
 
 fn notice(key: &str) -> Notice {
@@ -4678,7 +4729,7 @@ fn on_one_screen_a_folder_and_its_games_trade_places_in_front_of_the_scene() {
                 app.draw(screen, painter, now);
             }
             let lower = &painters[1];
-            assert!(lower.waves.is_none() && lower.scene.is_none(), "it would cover the scene");
+            assert!(!lower.has_wallpaper(), "it would cover the scene");
             [painters[0].passage.is_some(), lower.passage.is_some()]
         };
         assert_eq!(passes(&mut app, 1.0), [false, false]);

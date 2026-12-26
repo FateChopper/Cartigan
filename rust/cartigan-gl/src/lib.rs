@@ -17,6 +17,7 @@ use cartigan_ui::paint::{
     ART_ATLAS, Body, CELL_STEPS, COAT, FLOOR, Frame, GLYPH_ATLAS, Kind, LAYER_ART, LAYER_FILL,
     LAYER_GLYPHS, LAYER_PICTURE, PAGE_SLOT, PICTURES, Painter, Quad, RINGS, SLAB, Sprite, Upload,
 };
+use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
 use cartigan_ui::scene::{Scene, Wallpaper as Live};
 use cartigan_ui::skin::{self, PAGE_WIDTH, Page};
@@ -399,6 +400,20 @@ struct Wallpaper {
     count: i32,
 }
 
+/// The player's own picture behind everything.
+struct Backdrop {
+    program: glow::Program,
+    place: Option<glow::UniformLocation>,
+    sky: Option<glow::UniformLocation>,
+    look: Option<glow::UniformLocation>,
+    limits: Option<glow::UniformLocation>,
+    texture: glow::Texture,
+    /// Weak, because the texture is all that it takes from then on.
+    image: Weak<Image>,
+    /// Frames since the picture was uploaded, for [`AGAIN`].
+    frames: u32,
+}
+
 /// The shader of a live wallpaper.
 struct SceneShader {
     program: glow::Program,
@@ -411,6 +426,10 @@ pub struct Renderer {
     /// Made when a wallpaper first shows.
     /// `None` for one that this graphics chip doesn't take, so it isn't tried on every frame.
     scenes: HashMap<Live, Option<SceneShader>>,
+    /// Made when a picture first shows. `Some(None)` where that didn't work.
+    backdrop: Option<Option<Backdrop>>,
+    /// A picture was drawn that is still due to be sent again.
+    settling: bool,
     passage_program: glow::Program,
     passage_places: [Option<glow::UniformLocation>; 7],
     passage_corner: Option<glow::UniformLocation>,
@@ -749,6 +768,8 @@ impl Renderer {
             let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             Ok(Self {
                 scenes: HashMap::new(),
+                backdrop: None,
+                settling: false,
                 passage_corner: gl.get_uniform_location(passage_program, "u_corner"),
                 passage_places: passage::NAMES
                     .map(|name| gl.get_uniform_location(passage_program, name)),
@@ -1182,6 +1203,73 @@ impl Renderer {
         Ok(())
     }
 
+    /// Draws the player's picture over the whole viewport.
+    fn paper(&mut self, paper: &Paper, size: (f32, f32)) -> Result<(), String> {
+        if self.backdrop.is_none() {
+            let made = self.backdrop();
+            let problem = made.as_ref().err().cloned();
+            self.backdrop = Some(made.ok());
+            if let Some(problem) = problem {
+                return Err(problem);
+            }
+        }
+        let Some(Some(mut backdrop)) = self.backdrop.take() else {
+            self.backdrop = Some(None);
+            return Ok(());
+        };
+        let gl = &self.gl;
+        // SAFETY: the shader draws four corners without any buffer.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(backdrop.texture));
+            let new = !std::ptr::eq(backdrop.image.as_ptr(), Arc::as_ptr(&paper.image));
+            if new {
+                (backdrop.image, backdrop.frames) = (Arc::downgrade(&paper.image), 0);
+            }
+            if new || AGAIN.contains(&backdrop.frames) {
+                let image = &paper.image;
+                self.whole(image.width, image.height, &image.pixels);
+                self.sharpen(None);
+            }
+            backdrop.frames = backdrop.frames.saturating_add(1);
+            self.settling = backdrop.frames <= AGAIN[1];
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            gl.use_program(Some(backdrop.program));
+            let [wide, high, x, y] = paper.part(size);
+            gl.uniform_4_f32(backdrop.place.as_ref(), wide, high, x, y);
+            let sky: Vec<f32> = paper.sky.iter().flat_map(|color| color.0[..3].to_vec()).collect();
+            gl.uniform_3_f32_slice(backdrop.sky.as_ref(), &sky);
+            gl.uniform_2_f32(backdrop.look.as_ref(), paper.veil, paper.shown);
+            let [dark, bright] = paper.limits;
+            gl.uniform_2_f32(backdrop.limits.as_ref(), dark, bright);
+            gl.bind_vertex_array(Some(self.empty_vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+        self.backdrop = Some(Some(backdrop));
+        Ok(())
+    }
+
+    fn backdrop(&self) -> Result<Backdrop, String> {
+        let gl = &self.gl;
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe {
+            let program = program(gl, scene::PAPER_VERTEX, scene::PAPER)?;
+            Ok(Backdrop {
+                program,
+                place: gl.get_uniform_location(program, "u_place"),
+                sky: gl.get_uniform_location(program, "u_sky"),
+                look: gl.get_uniform_location(program, "u_look"),
+                texture: texture(gl, None)?,
+                limits: gl.get_uniform_location(program, "u_limits"),
+                image: Weak::new(),
+                frames: 0,
+            })
+        }
+    }
+
     /// Draws everything but the wallpaper.
     fn page(&mut self, frame: &Frame, x: i32, y: i32) -> Result<(), String> {
         let gl = &self.gl;
@@ -1327,7 +1415,7 @@ impl Renderer {
 
     /// Whether something waits to be sent again, so the next frame shouldn't take long.
     pub fn unsettled(&self) -> bool {
-        !self.sent.is_empty() || !self.skins.is_empty() || self.fresh
+        !self.sent.is_empty() || !self.skins.is_empty() || self.fresh || self.settling
     }
 
     /// What went wrong since the last call.
@@ -1379,6 +1467,12 @@ impl Renderer {
         }
         if let Some(scene) = &painter.scene {
             if let Err(problem) = self.scene(scene, painter.size) {
+                self.problem = Some(problem);
+            }
+        }
+        self.settling = false;
+        if let Some(paper) = &painter.paper {
+            if let Err(problem) = self.paper(paper, painter.size) {
                 self.problem = Some(problem);
             }
         }

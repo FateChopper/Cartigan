@@ -20,21 +20,32 @@ impl App {
         self.fitting(self.group_rows())
     }
 
+    /// Finds a setting again after others came or went above it.
+    pub(crate) fn stay_on(&mut self, row: &Row) {
+        if let Some(place) = self.rows().iter().position(|other| other == row) {
+            self.row_selected = place;
+        }
+    }
+
     fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
-                vec![
-                    Row::HomeApp,
-                    Row::Face,
-                    Row::Theme,
-                    Row::Wallpaper,
+                let mut rows = vec![Row::HomeApp, Row::Face, Row::Theme, Row::Wallpaper];
+                rows.extend(self.paper_rows());
+                rows.extend([
                     Row::Waves,
                     Row::Motion,
                     Row::Wear,
                     Row::Arrange,
                     Row::Prints,
                     Row::Columns,
-                ]
+                    Row::SaveLook,
+                    Row::OpenLook,
+                ]);
+                if self.prefs.style_before.is_some() {
+                    rows.push(Row::UndoLook);
+                }
+                rows
             }
             1 => {
                 let mut rows = vec![Row::Ritual, Row::RomFolder];
@@ -375,6 +386,10 @@ impl App {
             | Row::Report => self.power_text(row),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Restore => ("Bring back a backup", "Open".into()),
+            Row::Paper(_) | Row::OnePaper => self.paper_text(row),
+            Row::SaveLook => ("Save your look as a file", "Save".into()),
+            Row::OpenLook => ("Open a look", "Open".into()),
+            Row::UndoLook => ("Back to the look before", "Undo".into()),
             Row::GoBack if self.returned => ("Undo going back", "Undo".into()),
             Row::GoBack => {
                 ("Go back to before the update", self.kept.map(date_text).unwrap_or_default())

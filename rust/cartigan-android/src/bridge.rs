@@ -136,7 +136,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             let there = files.all_art();
             app.set_finds(files.finds(), |file| there.contains(file));
             app.art_root = files.art_root();
-            let used = app.used_art();
+            // Going back to an older copy of the choices brings back its wallpaper too.
+            let older: Vec<_> = [files.kept(), files.undo()].into_iter().flatten().collect();
+            let mut used = app.used_art();
+            used.extend(older.iter().flat_map(|prefs| prefs.wallpaper_files()).map(String::as_str));
             files.sweep_art(|file| used.contains(file));
             drop(used);
             if let Some(games) = files.games() {
