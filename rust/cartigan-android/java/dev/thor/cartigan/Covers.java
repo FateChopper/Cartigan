@@ -29,6 +29,8 @@ final class Covers {
     /** New covers show up together, because every song in the list is told again. */
     private static final long SHOW = 4_000;
     private final ConnectivityManager network;
+    /** MusicBrainz wants a version and a link from every app, to reach whoever makes it. */
+    private final String name;
     private final File folder;
     private final SharedPreferences missed;
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -44,6 +46,7 @@ final class Covers {
     }
 
     Covers(Context context) {
+        name = "Cartigan/" + Device.version(context) + " ( https://github.com/FateChopper/Cartigan )";
         network = context.getSystemService(ConnectivityManager.class);
         folder = new File(context.getFilesDir(), "albums");
         missed = context.getSharedPreferences("covers", Context.MODE_PRIVATE);
@@ -127,11 +130,11 @@ final class Covers {
         String question = Native.albumQuestion(album.artist, album.name);
         if (question == null) return Found.NONE;
         SystemClock.sleep(GAP);
-        Web.Answer answer = Web.get(question, "");
+        Web.Answer answer = Web.get(question, "", name);
         if (answer.status() != 200) return failed(answer.status());
         for (String address : Native.albumCovers(answer.text(), album.artist, album.name).split("\n")) {
             if (address.isEmpty()) continue;
-            Web.Answer picture = Web.get(address, "");
+            Web.Answer picture = Web.get(address, "", name);
             if (picture.status() == 404) continue;
             // Pictures come from many servers, so one that is down says nothing about the next.
             if (picture.status() == 0 && network.getActiveNetwork() != null) return Found.TROUBLE;
