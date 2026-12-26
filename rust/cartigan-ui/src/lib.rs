@@ -58,6 +58,7 @@ mod skin_data;
 mod sources;
 mod spin;
 mod stage;
+mod stamps;
 pub mod steam;
 mod style;
 pub mod surf;

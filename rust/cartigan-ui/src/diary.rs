@@ -28,7 +28,7 @@ pub(crate) const MONTHS: [&str; 12] =
 pub type Diary = BTreeMap<i64, BTreeMap<String, u64>>;
 
 /// Where in the week a day is, from Monday at 0.
-fn weekday(day: i64) -> usize {
+pub(crate) fn weekday(day: i64) -> usize {
     (day + 3).rem_euclid(7) as usize
 }
 

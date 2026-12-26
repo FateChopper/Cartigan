@@ -43,6 +43,7 @@ use crate::regrid::Regrid;
 use crate::rooms::{Draft, Music, Spot};
 use crate::spin::Spin;
 use crate::stage::Piece;
+use crate::stamps::Stamps;
 use crate::steam::Steam;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS};
@@ -179,6 +180,7 @@ pub struct App {
     pub(crate) papers: Papers,
     pub(crate) dress: Dress,
     pub(crate) looks: Looks,
+    pub(crate) stamps: Stamps,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
@@ -398,6 +400,7 @@ impl App {
             papers: Papers::default(),
             dress: Dress::default(),
             looks: Looks::default(),
+            stamps: Stamps::default(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),

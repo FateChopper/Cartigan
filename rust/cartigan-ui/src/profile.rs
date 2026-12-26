@@ -68,6 +68,11 @@ pub fn portrait(app: &App, p: &mut Painter, area: Rect, pose: Pose) {
     p.figure(&app.prefs.look, area.h > 90.0, area, pose);
 }
 
+/// The profile picture without its frame, in the pose that the player chose.
+pub(crate) fn face(app: &App, p: &mut Painter, area: Rect, stance: Stance) {
+    portrait(app, p, area, Pose { stance, ..Pose::default() });
+}
+
 /// The character with sparks around it. `rise` runs from 0 to 1 while it comes in.
 pub fn character(
     app: &App,

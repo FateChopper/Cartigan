@@ -295,6 +295,8 @@ pub enum Dock {
     Settings,
     /// What was played, and when.
     Activity,
+    /// Stamps for what the player did.
+    Stamps,
     /// Notifications of other apps.
     Notices,
     /// The cartridges that were played last.
@@ -324,6 +326,7 @@ impl Dock {
             Self::Steam => "Steam",
             Self::Settings => "Settings",
             Self::Activity => "Activity log",
+            Self::Stamps => "Stamp book",
             Self::Power => "Battery",
             Self::Widgets => "Widgets",
             Self::Notices => "Notifications",
@@ -415,6 +418,8 @@ pub enum Panel {
     Hub,
     /// Themes, colors and wallpapers that go together, and the player's own.
     Looks,
+    /// The stamp book.
+    Stamps,
     /// Recent cartridges, and a few that wait for the player.
     Tray,
     /// Widgets of other apps.

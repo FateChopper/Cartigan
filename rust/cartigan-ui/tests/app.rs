@@ -5302,7 +5302,7 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
-    for step in 0..10 {
+    for step in 0..11 {
         press(&mut app, Button::Right, 2.0 + f64::from(step));
         let own = &app.prefs.bubbles;
         assert!(
@@ -5310,8 +5310,8 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
         );
         seen.insert(own.first().map_or("Avatar", |item| item.label()));
     }
-    // Nine rooms aren't at the bottom yet, and the tenth step comes back to the first.
-    assert_eq!((seen.len(), app.prefs.bubbles.len()), (10, 0));
+    // Ten rooms aren't at the bottom yet, and the eleventh step comes back to the first.
+    assert_eq!((seen.len(), app.prefs.bubbles.len()), (11, 0));
     press(&mut app, Button::Right, 20.0);
     let first = app.prefs.bubbles[0];
     assert_ne!(first, Dock::Profile);
@@ -5749,4 +5749,45 @@ fn the_theme_follows_the_hour_and_fades() {
     assert_eq!(at(&mut app, 6 * 60 + 59, 4.0).name, ThemeName::Dark);
     at(&mut app, 7 * 60, 5.0);
     assert_eq!(at(&mut app, 7 * 60, 6.0).panel, day.panel);
+}
+
+#[test]
+fn stamps_come_between_games_and_stay() {
+    let mut app = home(Prefs::default(), 20);
+    let kept = |app: &App, key: &str| {
+        app.prefs.stamps.as_ref().and_then(|kept| kept.get(key)).copied().unwrap_or(0)
+    };
+    app.tick(1.0);
+    assert_eq!(app.prefs.stamps, None, "nobody did anything yet");
+    let ids: Vec<String> = app.games().iter().map(|game| game.id.clone()).collect();
+    // What was there before the book comes in quietly, all at once.
+    app.prefs.play_seconds = ids[..3].iter().map(|id| (id.clone(), 4000)).collect();
+    app.set_games(app.scanned().to_vec(), 2.0);
+    app.take_effects();
+    app.tick(2.1);
+    assert_eq!((kept(&app, "hours"), kept(&app, "games")), (1, 1));
+    let effects = app.take_effects();
+    assert!(effects.contains(&Effect::SavePrefs));
+    assert!(!effects.iter().any(|effect| matches!(effect, Effect::Sound(..))), "{effects:?}");
+    // A new one is worth a sound, but not while a page is open.
+    app.prefs.favorites = ids[..2].iter().cloned().collect();
+    press(&mut app, Button::A, 3.0);
+    app.tick(4.0);
+    press(&mut app, Button::X, 5.0);
+    let place = app.game().map(|game| game.id.clone()).unwrap();
+    assert!(!place.is_empty());
+    app.prefs.favorites = ids[..3].iter().cloned().collect();
+    app.set_games(app.scanned().to_vec(), 5.1);
+    app.tick(5.2);
+    assert_eq!(kept(&app, "favorites"), 0, "the menu is open");
+    press(&mut app, Button::B, 6.0);
+    app.tick(6.1);
+    assert_eq!(kept(&app, "favorites"), 1);
+    // It stays without the favorites, and the file keeps it.
+    app.prefs.favorites.clear();
+    app.set_games(app.scanned().to_vec(), 7.0);
+    app.tick(7.1);
+    let prefs = Prefs::parse(&serde_json::to_string(&app.prefs).unwrap()).unwrap();
+    assert_eq!(prefs.stamps, app.prefs.stamps);
+    assert_eq!(kept(&app, "favorites"), 1);
 }

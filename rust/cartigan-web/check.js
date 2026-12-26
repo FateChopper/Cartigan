@@ -108,6 +108,7 @@ const scenes = {
   volumeBar: { steps: [1, 'Louder', 0.6], state: /^Home\|/, log: /Level .*level: 10/ },
   steam: { query: 'games=12&steam=1', steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 0.5], state: /^Home\|/ },
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
+  stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   looks: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1], state: /^Settings\|/ },
   lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'Right', 'A', 0.8], state: /^Settings\|/, dark: true, log: /SavePrefs/ },
   web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },

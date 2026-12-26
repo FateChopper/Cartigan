@@ -94,9 +94,11 @@ impl App {
             Panel::Shelves | Panel::Name => {
                 // A shelf disappears when its last game is taken off.
                 self.prefs.shelves.retain(|_, games| !games.is_empty());
+                self.stamps.due = true;
                 self.rebuild_filters();
             }
             Panel::Notes { .. } => {
+                self.stamps.due = true;
                 if let Some(id) = self.subject().map(|index| self.games[index].id.clone()) {
                     if self.note().trim().is_empty() {
                         self.prefs.notes.remove(&id);

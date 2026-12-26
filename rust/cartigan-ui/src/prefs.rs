@@ -379,6 +379,11 @@ pub struct Prefs {
     /// The look from before the last file with one.
     #[serde(deserialize_with = "lenient")]
     pub style_before: Option<Box<Style>>,
+    /// The best metal of every stamp, by its name. Without any the book was never opened.
+    #[serde(deserialize_with = "lenient")]
+    pub stamps: Option<BTreeMap<String, u8>>,
+    /// The frame around the profile picture.
+    pub picture_frame: usize,
     /// Looks that the player keeps, by their place on the page.
     #[serde(deserialize_with = "each")]
     pub looks: Vec<Option<Style>>,
@@ -534,6 +539,8 @@ impl Default for Prefs {
             folder_order: Vec::new(),
             papers: [None, None],
             style_before: None,
+            stamps: None,
+            picture_frame: 0,
             looks: Vec::new(),
             folder_colors: BTreeMap::new(),
             folder_tints: BTreeMap::new(),

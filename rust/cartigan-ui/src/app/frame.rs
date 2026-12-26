@@ -379,6 +379,7 @@ impl App {
         self.keep_alive(now);
         self.watch_device(now);
         self.keep_company(now);
+        self.keep_stamps(now);
         if self.scraper.running {
             // It waited while a game ran.
             self.pump(now);

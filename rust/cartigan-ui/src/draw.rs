@@ -29,7 +29,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
-use crate::{about, ayn, charge, entry, finds, mixer, notices, tones, typing};
+use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -193,8 +193,10 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let face = face.scaled(1.0 + 0.2 * much);
     app.stands(lively::Spot::Picture, Some((face, 1.0)));
     p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
-    p.fill(face, face.h / 2.0, Color::WHITE);
-    profile::portrait(app, p, face.inset(1.6 * u), app.alive(app.held(now), now));
+    let frame = app.picture_frame();
+    let (edge, inner) = if frame == 0 { (0.0, 1.6) } else { (1.6, 1.8) };
+    stamps::frame(p, face.inset(-edge * u), frame);
+    profile::portrait(app, p, face.inset(inner * u), app.alive(app.held(now), now));
     let base = 32.2 * u;
     let mut x = 62.0 * u;
     x += p.text(14.4 * u, x, base, Left, t.title, &app.status.date) + 16.0 * u;
@@ -423,7 +425,13 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     }
     match app.piece {
         Piece::Avatar => {
-            let page = TABS[app.maker].name;
+            let level;
+            let page = if app.panel == Panel::Stamps {
+                level = format!("Level {}", app.level_of_player());
+                &level
+            } else {
+                TABS[app.maker].name
+            };
             piece_caption(p, &t, u, scene.caption, app.nickname(), page);
         }
         Piece::Record(track) => {

@@ -16,7 +16,8 @@ use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
 use crate::{
-    about, cabinet, diary, finds, guide, hub, looks, mixer, notices, surf, tones, tray, widgets,
+    about, cabinet, diary, finds, guide, hub, looks, mixer, notices, stamps, surf, tones, tray,
+    widgets,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +65,10 @@ pub enum Spot {
     Week(bool),
     /// A played game, by its rank.
     Log(usize),
+    // The stamp book.
+    Stamp(usize),
+    /// A frame for the profile picture.
+    Frame(usize),
     // The tour.
     Page(bool),
     TurnOn,
@@ -212,6 +217,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Equalizer
             | Panel::Hub
             | Panel::Looks
+            | Panel::Stamps
             | Panel::Tray
             | Panel::Widgets
             | Panel::Surf
@@ -392,6 +398,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
         Panel::About => all = about::spots(app, at),
         Panel::Looks => all = looks::spots(app, at),
+        Panel::Stamps => all = stamps::spots(at),
         Panel::FolderMusic => {
             all.push((at(327.0, 8.0, 82.0, 37.0), Spot::Back));
             let rows =
@@ -757,6 +764,7 @@ impl App {
                 }
                 queue.swap(at, to);
             }
+            Spot::Stamp(_) | Spot::Frame(_) => return self.use_stamp(spot, now),
             Spot::Dress(_) | Spot::Kept(_) | Spot::LookBefore => return self.use_look(spot, now),
             Spot::Swatch(index) => {
                 self.tint_folder((index > 0).then_some(SWATCHES[index].1));

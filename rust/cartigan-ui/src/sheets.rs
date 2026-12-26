@@ -18,7 +18,7 @@ use crate::stage;
 use crate::surf;
 use crate::theme::{Color, HEART, SHADOW, Theme, VEIL};
 use crate::tween::{mix, phase, swing};
-use crate::{about, cabinet, diary, finds, looks, mixer, notices, tones, tray, widgets};
+use crate::{about, cabinet, diary, finds, looks, mixer, notices, stamps, tones, tray, widgets};
 use crate::{home, hub};
 
 use Align::{Center, Left, Right};
@@ -112,6 +112,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Music => music(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
         Panel::Looks => looks::draw(app, p, &desk, origin, &spots),
+        Panel::Stamps => stamps::draw(app, p, &desk, origin, &spots, now),
         Panel::Widgets => widgets::draw(app, p, &desk, origin, &spots),
         Panel::Surf => surf::draw(app, p, &desk, origin, &spots),
         Panel::Tray => tray::draw(app, p, &desk, origin, &spots, now),
