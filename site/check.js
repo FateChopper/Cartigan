@@ -80,7 +80,7 @@ const server = http.createServer((request, response) => {
       await page.ready();
       const stuck = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => ['sticky', 'fixed'].includes(getComputedStyle(el).position) && !el.closest('dialog')).length);
       assert.equal(stuck, 0);
-      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause', 'you', 'friends', 'more']) {
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'story', 'pause', 'you', 'friends', 'more']) {
         await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
       }
@@ -113,7 +113,7 @@ const server = http.createServer((request, response) => {
     }],
     ['lite phone: few videos at once, and nothing moves by itself', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
       await page.ready();
-      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'pause', 'you', 'friends', 'more']) {
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'black', 'story', 'pause', 'you', 'friends', 'more']) {
         await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
         const [playing, loaded] = await page.evaluate(() => { const all = [...document.querySelectorAll('[data-clip] video')]; return [all.filter(v => !v.paused).length, all.filter(v => v.src).length]; });

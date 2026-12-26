@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-25T23:27:47+00:00",
+ "updated": "2026-12-26T01:21:00+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.15.0",
+   "date": "2026-12-26T00:56:17Z",
+   "tag": "Newest build",
+   "title": "A page for every game",
+   "summary": "Every game has a page with its story, facts, pictures and a video. The Thor’s performance mode, fan and stick lights can be changed in Cartigan too."
+  },
+  {
    "id": "0.14.1",
    "date": "2026-12-25T23:24:31Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "More ways to shape the sound",
    "summary": "The equalizer page can hand the sound to the free JamesDSP app, covers found so far survive an interrupted search, and the download is 3 MB smaller."
   },
@@ -172,6 +179,21 @@
   }
  ],
  "changes": [
+  [
+   "A page for every game",
+   "0.15.0",
+   "Story and pictures, under Details, shows the description, the facts, screenshots and a silent video, large on the upper screen. They come from ES-DE first, then from Wikipedia, IGDB, Steam, libretro and SteamGridDB."
+  ],
+  [
+   "Pictures beside your game",
+   "0.15.0",
+   "When you stay on a game for a moment, two of its pictures come out beside it, and its video plays there if it has one."
+  ],
+  [
+   "The Thor’s own controls",
+   "0.15.0",
+   "Performance mode, fan and stick lights are on the Battery and screen page, and in the quick menu over any app. High performance never runs with a quiet fan. Cartigan’s helper app asks to be updated once for this."
+  ],
   [
    "Sound through JamesDSP",
    "0.14.1",
@@ -826,7 +848,7 @@
    "id": "task-47",
    "title": "Sleep and lighting",
    "state": "Part",
-   "text": "One brightness for both screens in every app, seen working on a Thor, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. Stick lights, fan and performance wait for a report from a Thor."
+   "text": "One brightness for both screens in every app, seen working on a Thor, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. The performance mode, fan and stick lights can be changed too, also in the quick menu over any app. Those were tried on a simulated Android, not on a Thor."
   },
   {
    "id": "task-48",
@@ -857,6 +879,12 @@
    "title": "Settings → Games → Scrape",
    "state": "Built",
    "text": "Covers, genre, maker and year for games that lack them, from libretro, a PlayStation cover collection, GameTDB, Wikidata and Steam’s store, all without an account. IGDB, RetroAchievements and SteamGridDB join in with your own keys, but were never tried with real ones. ES-DE’s artwork comes first and is never changed."
+  },
+  {
+   "id": "new-story",
+   "title": "Game → Story and pictures",
+   "state": "Built",
+   "text": "Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor."
   },
   {
    "id": "task-53",
@@ -1246,7 +1274,7 @@
    "id": "task-110",
    "title": "Game-specific hardware settings",
    "state": "Open",
-   "text": "Fan and performance settings per game wait for a report from a Thor."
+   "text": "The fan and performance mode can be changed for everything, but not for each game yet."
   },
   {
    "id": "task-111",

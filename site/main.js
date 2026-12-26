@@ -1,7 +1,7 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=9';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=10';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=9';
-import { makeLand } from './land.js?v=9';
+import { makeFolders } from './folders.js?v=10';
+import { makeLand } from './land.js?v=10';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -17,7 +17,7 @@ root.classList.add('js');
 const FEATURES = [
   ['Your library, untouched', 'Cartigan reads the ROM and ES-DE folders you already have. It never writes to them, and it looks up missing covers.'],
   ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest.'],
-  ['Where you left off', 'An inserted game stays in, even if Android closes Cartigan.'],
+  ['The Thor’s own controls', 'Change the performance mode, the fan and the stick lights, also from a menu over any app.'],
   ['Manuals and notes', 'Read a PDF manual or write a note on the lower screen.'],
   ['Two-screen games', 'DS and 3DS games are set up to get both screens.'],
   ['An app below your game', 'Open a chat, a guide or a video on the lower screen while you play.'],
@@ -36,6 +36,7 @@ const LOOSE = {
   browse: [[5, '55%', '5%', 9, -12], [1, '89%', '16%', 12, 10], [3, '78%', '78%', 13, -16], [0, '-3%', '76%', 12, 12]],
   insert: [[2, '37%', '4%', 9, -12], [4, '-2%', '12%', 13, 11], [5, '17%', '80%', 12, -15], [6, '92%', '80%', 11, 14]],
   giants: [[4, '84%', '7%', 14, 14], [1, '76%', '40%', 9, -12], [6, '3%', '55%', 15, 12], [2, '12%', '90%', 9, -9]],
+  story: [[1, '37%', '4%', 9, -12], [6, '-2%', '13%', 13, 11], [3, '17%', '81%', 12, -15], [4, '91%', '79%', 11, 14]],
   pause: [[3, '56%', '4%', 9, -12], [2, '88%', '13%', 13, 12], [0, '66%', '82%', 11, -14], [6, '-3%', '78%', 12, 10]],
   you: [[6, '55%', '5%', 9, -12], [0, '89%', '14%', 12, 11], [3, '78%', '80%', 12, -15], [1, '-3%', '74%', 12, 12]],
   friends: [[4, '55%', '5%', 9, -12], [2, '89%', '13%', 12, 11], [5, '80%', '80%', 12, -15], [0, '-3%', '76%', 12, 12]],
@@ -78,8 +79,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=9` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=9`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=10` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=10`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -347,7 +348,7 @@ function controls() {
 }
 
 async function load() {
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=9', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=10', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
