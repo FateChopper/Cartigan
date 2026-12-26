@@ -35,6 +35,7 @@ final class Pad {
             case KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> Native.START;
             case KeyEvent.KEYCODE_BUTTON_SELECT -> Native.SELECT;
             case KeyEvent.KEYCODE_BUTTON_THUMBR -> Native.R3;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL -> Native.L3;
             default -> -1;
         };
     }

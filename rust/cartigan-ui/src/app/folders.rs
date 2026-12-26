@@ -243,7 +243,34 @@ impl App {
             Filter::System(name) => all.filter(|i| self.games[*i].system == *name).collect(),
             Filter::Search => {
                 let query = titles::key(&self.query);
-                all.filter(|i| self.keys[*i].contains(&query)).collect()
+                let systems: BTreeMap<&str, String> = self
+                    .games
+                    .iter()
+                    .map(|game| game.system.as_str())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .map(|system| (system, titles::key(system)))
+                    .collect();
+                let words: Vec<&str> = query.split(' ').filter(|word| !word.is_empty()).collect();
+                // Every word counts, wherever it is: "mario 64" and "zelda snes" both work.
+                let mut found: Vec<usize> = all
+                    .filter(|i| {
+                        let system = &systems[self.games[*i].system.as_str()];
+                        let fits = |word: &&str| {
+                            self.keys[*i].contains(word)
+                                || system.split(' ').any(|own| own == *word)
+                        };
+                        self.keys[*i].contains(&query) || words.iter().all(fits)
+                    })
+                    .collect();
+                // Titles that start with it come first, then those with a word that does.
+                found.sort_by_key(|i| {
+                    let title = &self.keys[*i];
+                    let inside =
+                        title.split(' ').any(|word| words.iter().any(|w| word.starts_with(w)));
+                    (!title.starts_with(&query), !inside)
+                });
+                found
             }
             Filter::Media | Filter::Android => Vec::new(),
         }

@@ -411,3 +411,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Two Sentinel reviews had 9 and 7 findings, all changed. Two worth knowing: the page with signs on the system keyboard could crash it since 0.16.0 or so, and a waiting press could have landed on another page.
 - Tried on simulated Android: typing in Messages, the page with signs, a suggestion taken by finger and with a controller. That needed a longer time limit in the test build, because the simulated device answers slower than the 0.3 seconds after which the keyboard stops asking an app for its text.
 - Checked: all tests, 90 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
+
+## 2026-12-26, build 0.21.0: grid sizes, details, search, a charging animation and glossy bubbles
+
+- The right stick steps the grid from 1 by 1 to 5 by 5 and starts over, for games, apps and the folders of the HOME menu. Both directions show exactly that many on the Thor's lower screen. In a list it brings the grid back first. Changing between grid, shelf and lists is in Menu and Edit now.
+- The left stick opens the details of a game and closes them. Among the folders it opens the search.
+- The search takes words in any order and names of systems, and shows the first three results with their covers above the keyboard. It has a round button on every page of folders and games.
+- When the charger goes in, light spreads from the plug (`charge.rs`): from the middle of the lower edge on a Thor, by rotation on a phone, from the middle without a cable. Settings and the battery page can turn it off.
+- The round buttons are bubbles, drawn in the shader (`bubble` in cartigan-gl): a bright rim, thin colors of a film, a window and a spot of light at the bottom.
+- Twelve colors for the keys and chosen rows, each made lighter or darker until it has a contrast of 4.5 on its panel. The five round buttons at the bottom can be chosen from the fourteen in Menu. Both are part of a look.
+- The folder or game no longer vanishes at once on the upper screen when Music or the avatar opens. "Pull one" could bring back a game that was kept for someday right away.
+- Pull requests 30 (a vibration for every sound), 31 (current emulators) and 32 (less work and memory while nothing moves) are merged.

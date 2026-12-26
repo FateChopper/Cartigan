@@ -93,6 +93,25 @@ pub struct Theme {
     pub waves: Waves,
 }
 
+impl Theme {
+    /// The same theme with another color for its keys and chosen rows. It gets lighter or darker
+    /// until it stands out from the panels.
+    pub fn colored(self, color: Color) -> Self {
+        let (black, white) = (Color::hex(0x000000), Color::hex(0xffffff));
+        let end = if self.name == ThemeName::Light { black } else { white };
+        let readable = |accent: &Color| accent.contrast(self.panel) >= 4.5;
+        let steps = (0..20).map(|step| color.mix(end, step as f32 * 0.05));
+        let accent = steps.into_iter().find(readable).unwrap_or(self.accent);
+        let dark = accent.contrast(black) >= accent.contrast(white);
+        Self {
+            accent,
+            on_accent: if dark { black } else { white },
+            edge: self.panel.mix(accent, 0.5),
+            ..self
+        }
+    }
+}
+
 pub fn theme(name: ThemeName) -> Theme {
     const fn hex(rgb: u32) -> Color {
         Color::hex(rgb)
@@ -220,5 +239,16 @@ mod tests {
             assert!(t.accent.contrast(t.panel) >= 3.0, "{name:?} focus");
         }
         assert!(NIGHT_MUTED.contrast(Color::BLACK) >= 4.5);
+    }
+
+    #[test]
+    fn every_color_of_the_keys_can_be_read_in_every_theme() {
+        for name in ThemeName::ALL {
+            for (color, rgb) in FOLDERS {
+                let t = theme(name).colored(Color::hex(rgb));
+                assert!(t.accent.contrast(t.panel) >= 4.5, "{name:?} {color}");
+                assert!(t.on_accent.contrast(t.accent) >= 4.5, "{name:?} {color}");
+            }
+        }
     }
 }

@@ -85,12 +85,13 @@ impl App {
                     && self.prefs.play_seconds.get(id).is_none_or(|seconds| *seconds == 0)
                     && self.steam_seconds(&self.games[index]).is_none();
                 let rank = match self.prefs.progress.get(id) {
-                    Some(Progress::Finished) => 5,
+                    Some(Progress::Finished) => 7,
                     Some(Progress::Someday) => 0,
                     _ if fresh => 1,
-                    _ => 3,
+                    _ => 4,
                 };
-                let again = u8::from(self.tray.seen.contains(id));
+                // Behind everything of its kind that didn't come up yet, also one for someday.
+                let again = 2 * u8::from(self.tray.seen.contains(id));
                 (rank + again, self.random(1 << 20, now + index as f64) as f64, index)
             })
             .collect();

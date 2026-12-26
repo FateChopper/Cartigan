@@ -14,6 +14,8 @@ This is an early build. It has been tested by automated tests, in a browser, and
 | Y | Edit the folder | Details, or an app's options | Turn it over | |
 | L1, R1 | A page at a time | Previous or next folder | Turn it | |
 | L2, R2 | | Jump through the list | Change its color | |
+| L3 | Search | Details, and again to close them | Details | |
+| R3 | Size of the folders | Size of the grid | | |
 | Start | Settings | Settings | Play | |
 | Select | Apps | Apps | | |
 | AYN | Quick controls | Quick controls | Quick controls | Quick controls |

@@ -3,15 +3,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::app::Dock;
 use crate::avatar::{self, Look};
 use crate::diary::Diary;
 use crate::fit::Fit;
+use crate::hub::BUBBLES;
 use crate::music::TRACKS;
 use crate::paper::is_paper;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
 use crate::style::Style;
-use crate::theme::ThemeName;
+use crate::theme::{FOLDERS, ThemeName};
 use crate::tones::Tone;
 use crate::typing::Letters;
 
@@ -144,6 +146,8 @@ impl Sort {
 }
 
 pub const VOLUMES: u8 = 3;
+/// Sizes that the right stick goes through, from one large piece to five by five.
+pub(crate) const SIZES: usize = 5;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
 const LOOK: u8 = 5;
@@ -200,6 +204,12 @@ impl Progress {
     }
 }
 
+/// Five different ones, or none for the usual ones.
+pub(crate) fn sane_bubbles(own: Vec<Dock>) -> Vec<Dock> {
+    let unlike = own.iter().enumerate().all(|(at, item)| !own[..at].contains(item));
+    if own.len() == BUBBLES.len() && unlike { own } else { Vec::new() }
+}
+
 /// A choice from a newer version counts as the default instead of spoiling the whole file.
 pub(crate) fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
     from: D,
@@ -235,9 +245,21 @@ pub struct Prefs {
     pub waves: bool,
     /// The frame rate shows on both screens.
     pub show_rate: bool,
+    /// Light from the plug when the charger goes in.
+    pub charge_show: bool,
     /// Friends on Discord see the game that runs.
     pub discord: bool,
     pub columns: usize,
+    /// As many games next to each other as below each other, or 0 for `columns` and whatever
+    /// fits below.
+    pub grid: usize,
+    /// The same for the folders on the first page.
+    pub folder_rows: usize,
+    /// A color of [`crate::theme::FOLDERS`] for the keys, counted from 1, or 0 for the theme's own.
+    pub accent: usize,
+    /// The round buttons at the bottom, or none for the usual ones.
+    #[serde(deserialize_with = "lenient")]
+    pub bubbles: Vec<Dock>,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
@@ -396,8 +418,13 @@ impl Default for Prefs {
             look_version: LOOK,
             waves: true,
             show_rate: false,
+            charge_show: true,
             discord: false,
             columns: 4,
+            grid: 0,
+            folder_rows: 0,
+            accent: 0,
+            bubbles: Vec::new(),
             face: Face::default(),
             ritual: Ritual::default(),
             volume: 2,
@@ -492,6 +519,10 @@ impl Prefs {
         }
         prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);
+        prefs.grid = prefs.grid.min(SIZES);
+        prefs.folder_rows = prefs.folder_rows.min(SIZES);
+        prefs.accent = prefs.accent.min(FOLDERS.len());
+        prefs.bubbles = sane_bubbles(std::mem::take(&mut prefs.bubbles));
         prefs.recent.truncate(30);
         let before = prefs.style_before.iter_mut().flat_map(|style| &mut style.papers);
         for paper in prefs.papers.iter_mut().chain(before) {

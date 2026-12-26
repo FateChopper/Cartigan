@@ -8,6 +8,7 @@ use cartigan_core::words::{self, fragment};
 
 use crate::app::Screen;
 use crate::app::{App, Button, Naming, Panel, Tab, View};
+use crate::art;
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::hub::CURSOR;
@@ -189,6 +190,11 @@ impl App {
         sentence || self.panel == Panel::Name && text.ends_with(' ')
     }
 
+    /// Whether the open page is the search for games.
+    pub(crate) fn is_searching(&self) -> bool {
+        self.panel == Panel::Closed && self.view == View::Tab(Tab::Search)
+    }
+
     /// Starts a new text with the cursor at its end.
     pub(crate) fn begin_typing(&mut self) {
         let words = std::mem::take(&mut self.typing.words);
@@ -223,8 +229,7 @@ impl App {
             if self.query.is_empty() {
                 return Vec::new();
             }
-            let names = self.shown.iter().map(|game| self.names[*game].clone());
-            return names.filter(|name| *name != self.query).take(3).collect();
+            return self.shown.iter().take(3).map(|game| self.names[*game].clone()).collect();
         }
         let part = fragment(self.before_cursor()).to_lowercase();
         if part.chars().count() < 2 {
@@ -251,20 +256,22 @@ impl App {
     pub(crate) fn take_guess(&mut self, index: usize, now: f64) {
         let Some(word) = self.typing.guesses.get(index).cloned() else { return };
         if self.panel == Panel::Closed {
-            self.query = word;
-            self.typing.behind = 0;
-            self.search(now);
-        } else {
-            let part = fragment(self.before_cursor()).chars().count();
-            let large = fragment(self.before_cursor()).starts_with(char::is_uppercase);
-            for _ in 0..part {
-                self.erase(now);
+            // One of the games that were found.
+            self.open_folder(now);
+            if index != self.selected {
+                self.select(index, now);
             }
-            for (at, c) in word.chars().chain([' ']).enumerate() {
-                let c = if at == 0 && large { c.to_uppercase().next().unwrap_or(c) } else { c };
-                if !self.insert(c) {
-                    break;
-                }
+            return;
+        }
+        let part = fragment(self.before_cursor()).chars().count();
+        let large = fragment(self.before_cursor()).starts_with(char::is_uppercase);
+        for _ in 0..part {
+            self.erase(now);
+        }
+        for (at, c) in word.chars().chain([' ']).enumerate() {
+            let c = if at == 0 && large { c.to_uppercase().next().unwrap_or(c) } else { c };
+            if !self.insert(c) {
+                break;
             }
         }
         self.key = (4, 3);
@@ -574,9 +581,34 @@ pub fn card(p: &mut Painter, t: &Theme, u: f32, rect: Rect) {
     cap(p, t, u, rect, 18.0 * u, None, 0.0);
 }
 
+/// The first games that were found, with their pictures.
+pub fn finds(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
+    for index in 0..app.typing.guesses.len() {
+        let Some(game) = app.shown.get(index).copied() else { break };
+        let rect = layout::guess(app, index);
+        let rect = rect.scaled(1.0 - 0.06 * app.push(Action::Guess(index), now));
+        cap(p, t, u, rect, 13.0 * u, None, 0.0);
+        let side = rect.h - 10.0 * u;
+        let place = Rect::new(rect.x + 5.0 * u, rect.y + 5.0 * u, side, side);
+        let cover = app.cover(game, false);
+        let key = art::small(&app.games[game].id);
+        p.art(&key, cover.as_ref(), place, 9.0 * u, 1.0);
+        let left = place.x + side + 7.0 * u;
+        let room = rect.x + rect.w - left - 5.0 * u;
+        let px = 14.0 * u;
+        let lines = p.fonts.wrap(px, &app.names[game], room, 2);
+        let top = rect.center().1 - 8.0 * u * lines.len() as f32;
+        for (at, line) in lines.iter().enumerate() {
+            let line_rect = Rect::new(left, top + 16.0 * u * at as f32, room, 16.0 * u);
+            p.text_fit(px, line_rect, Align::Left, t.ink, line);
+        }
+    }
+}
+
 /// The keyboard with its suggestions. `done` names its last key, which stands out if `finishes`.
 pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes: bool, now: f64) {
-    for (index, word) in app.typing.guesses.iter().enumerate() {
+    let finds = app.is_searching();
+    for (index, word) in app.typing.guesses.iter().enumerate().filter(|_| !finds) {
         let rect = layout::guess(app, index);
         let rect = rect.scaled(1.0 - 0.06 * app.push(Action::Guess(index), now));
         cap(p, t, u, rect, rect.h / 2.0, Some((t.accent, false)), 0.0);
@@ -642,7 +674,7 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
     }
     if let Some(frame) = &app.typing.frame {
         let [x, y, w, h] = frame.each_ref().map(|tween| tween.at(now));
-        let round = if app.key.0 == GUESSES { h / 2.0 + 3.6 * u } else { 16.6 * u };
+        let round = if app.key.0 == GUESSES && !finds { h / 2.0 + 3.6 * u } else { 16.6 * u };
         p.stroke(Rect::new(x, y, w, h).inset(-3.6 * u), round, 3.2 * u, CURSOR);
     }
     // The letter rises above the key, where no thumb is in the way.

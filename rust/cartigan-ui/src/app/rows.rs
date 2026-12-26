@@ -7,8 +7,9 @@ use crate::diary::date_text;
 use crate::discord::Reach;
 use crate::layout;
 use crate::music::TRACKS;
-use crate::prefs::{Motion, Ritual, Rumble};
+use crate::prefs::{Face, Motion, Ritual, Rumble};
 use crate::rooms::SWATCHES;
+use crate::theme::FOLDERS;
 use crate::trophies::State;
 
 /// ROMs folders that Cartigan reads.
@@ -30,7 +31,8 @@ impl App {
     fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
-                let mut rows = vec![Row::HomeApp, Row::Face, Row::Theme, Row::Wallpaper];
+                let mut rows =
+                    vec![Row::HomeApp, Row::Face, Row::Theme, Row::Accent, Row::Wallpaper];
                 rows.extend(self.paper_rows());
                 rows.extend([
                     Row::Waves,
@@ -39,9 +41,12 @@ impl App {
                     Row::Arrange,
                     Row::Prints,
                     Row::Columns,
-                    Row::SaveLook,
-                    Row::OpenLook,
+                    Row::Grid,
                 ]);
+                if self.prefs.face == Face::Tiles {
+                    rows.push(Row::FolderRows);
+                }
+                rows.extend([Row::Bubbles, Row::SaveLook, Row::OpenLook]);
                 if self.prefs.style_before.is_some() {
                     rows.push(Row::UndoLook);
                 }
@@ -119,6 +124,9 @@ impl App {
             Menu::Power => ("Battery and screen".into(), self.power_line()),
             Menu::Access => {
                 ("What Cartigan may do".into(), "Android asks you for each of them".into())
+            }
+            Menu::Bubbles => {
+                ("Round buttons".into(), "Whatever isn't here stays in Menu, on X".into())
             }
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
             Menu::Steam => ("Steam".into(), self.steam_line()),
@@ -199,7 +207,7 @@ impl App {
             Menu::Folder => {
                 let mut rows = vec![Row::FolderName, Row::FolderStudio, Row::FolderMusic];
                 if !self.shown.is_empty() {
-                    rows.extend([Row::FolderSort, Row::FolderView, Row::Columns]);
+                    rows.extend([Row::FolderSort, Row::FolderView, Row::Columns, Row::Grid]);
                 }
                 rows.extend([Row::FolderEarlier, Row::FolderLater]);
                 rows
@@ -222,6 +230,7 @@ impl App {
                 }
                 std::iter::once(None).chain(all.into_iter().map(Some)).map(Row::Runs).collect()
             }
+            Menu::Bubbles => (0..self.bubbles().len()).map(Row::Bubble).collect(),
             Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
             Menu::Fit => self.fit_rows(),
@@ -272,6 +281,7 @@ impl App {
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
             Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),
+            Row::ChargeShow => ("Charging animation", on(self.prefs.charge_show)),
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
             Row::Discord => ("Show the game on Discord", self.discord_line()),
             Row::Columns => {
@@ -279,6 +289,18 @@ impl App {
                 let count = self.prefs.columns - usize::from(self.railed());
                 ("Games per row", count.to_string())
             }
+            Row::Grid => ("Size of the grid", grid(self.prefs.grid)),
+            Row::Accent => {
+                let own = self.prefs.accent.checked_sub(1).and_then(|at| FOLDERS.get(at));
+                ("Color of the keys", own.map_or("As the theme", |(name, _)| *name).into())
+            }
+            Row::Bubbles => ("Round buttons", "Choose".into()),
+            Row::Bubble(place) => {
+                const PLACES: [&str; 5] = ["First", "Second", "Third", "Fourth", "Fifth"];
+                let own = self.bubbles().get(*place).map_or("", |room| room.label());
+                (PLACES.get(*place).unwrap_or(&""), own.into())
+            }
+            Row::FolderRows => ("Size of the folders", grid(self.prefs.folder_rows)),
             Row::Face => (
                 if self.is_alone() { "Layout" } else { "Lower screen" },
                 self.prefs.face.label().into(),
@@ -493,4 +515,9 @@ impl App {
         };
         (label.to_owned(), value)
     }
+}
+
+/// The words for a size that the right stick goes through.
+fn grid(size: usize) -> String {
+    if size == 0 { "Automatic".into() } else { format!("{size} by {size}") }
 }

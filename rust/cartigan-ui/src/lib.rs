@@ -13,6 +13,7 @@ pub mod ayn;
 mod beside;
 mod book;
 mod cabinet;
+pub mod charge;
 mod companion;
 pub mod details;
 mod diary;

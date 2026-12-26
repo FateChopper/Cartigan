@@ -19,9 +19,9 @@ use crate::tween::{Tween, ease_out};
 pub(crate) const BUBBLES: [Dock; 5] =
     [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
-const ROOMS: [Dock; 14] = [
+pub(crate) const ROOMS: [Dock; 14] = [
     Dock::Tray,
-    Dock::Pull,
+    Dock::Keyboard,
     Dock::Profile,
     Dock::Music,
     Dock::Browser,
@@ -29,7 +29,7 @@ const ROOMS: [Dock; 14] = [
     Dock::Steam,
     Dock::Activity,
     Dock::Notices,
-    Dock::Keyboard,
+    Dock::Pull,
     Dock::Widgets,
     Dock::Quick,
     Dock::Power,
@@ -189,7 +189,9 @@ impl App {
             _ => None,
         };
         let menu = std::iter::once((Button::X, "Menu"));
-        menu.chain(own.map(|label| (Button::Y, label))).collect()
+        let find = matches!(self.lower_page(), View::Tab(Tab::Home | Tab::Collection));
+        let find = find.then_some((Button::L3, ""));
+        menu.chain(own.map(|label| (Button::Y, label))).chain(find).collect()
     }
 
     // Touch -------------------------------------------------------------------------------------
@@ -407,12 +409,12 @@ pub(crate) fn bubble(
     let low = (1.9 * near + 11.0 * hop) * c;
     let faint = color.alpha(0.42 * (1.0 - 0.6 * hop));
     p.soft(rect.offset(0.0, low), round, (4.4 * near + 5.0 * hop) * c, faint);
-    let shade = Color::BLACK.alpha(alpha);
-    let end = color.mix(shade, 0.05 + 0.1 * push);
-    p.gradient(rect, round, color.mix(Color::WHITE.alpha(alpha), 0.36 - 0.12 * push), end);
-    gleam(p, rect, alpha * (1.0 - 0.4 * push));
+    p.ball(rect, 1.0 - 0.4 * push, color);
     let ((x, y), half) = (rect.center(), side * c / 2.0 * (1.0 - 0.06 * push));
     let place = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+    // White on white glass needs something to stand out from.
+    let deep = color.mix(Color::BLACK.alpha(alpha), 0.55);
+    p.icon(icon, place.offset(0.0, 1.2 * c), deep.alpha(0.55 * alpha));
     p.icon(icon, place, Color::WHITE.alpha(alpha));
 }
 
@@ -501,6 +503,19 @@ pub(crate) fn draw(
 pub(crate) const CURSOR: Color = Color::hex(0x00c6da);
 
 impl App {
+    /// The round buttons at the bottom, as the player wants them.
+    pub(crate) fn bubbles(&self) -> Vec<Dock> {
+        let own = &self.prefs.bubbles;
+        if own.is_empty() { BUBBLES.to_vec() } else { own.clone() }
+    }
+
+    /// What one of them can be: everything behind Menu that isn't at the bottom already.
+    pub(crate) fn bubble_choices(&self, place: usize) -> Vec<Dock> {
+        let now = self.bubbles();
+        let free = |room: &Dock| now.get(place) == Some(room) || !now.contains(room);
+        ROOMS.into_iter().filter(free).collect()
+    }
+
     /// The buttons on the bubbles. Everything else leads back to the games.
     pub(crate) fn dock_button(&mut self, place: usize, button: Button, now: f64) {
         let items = self.dock_items();

@@ -28,7 +28,7 @@ use crate::stage::{self, Piece};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
-use crate::{about, ayn, entry, finds, mixer, notices, tones, typing};
+use crate::{about, ayn, charge, entry, finds, mixer, notices, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -67,6 +67,7 @@ impl App {
         }
         if self.saver.is_none() {
             ayn::draw(self, painter, screen, &t, now);
+            charge::draw(self, painter, screen, &t, now);
         }
         let covered = entry::draw(self, painter, screen, now);
         let own_light = !self.prefs.same_light && !self.is_alone();
@@ -194,7 +195,9 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     }
     let mut x = w - 20.0 * u;
     if let Some(level) = app.status.battery {
-        let body = Rect::new(x - 26.0 * u, base - 11.6 * u, 23.4 * u, 13.0 * u);
+        let place = Rect::new(x - 26.0 * u, base - 11.6 * u, 23.4 * u, 13.0 * u);
+        // It grows for a moment when the charger goes in.
+        let body = place.scaled(1.0 + app.battery_beat(now));
         p.stroke(body, 3.9 * u, 1.2 * u, t.title);
         let knob = Rect::new(body.x + 24.2 * u, body.y + 3.8 * u, 1.7 * u, 5.4 * u);
         p.fill(knob, 0.8 * u, t.title);
@@ -205,15 +208,24 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         };
         let inside = body.inset(2.4 * u);
         let share = (f32::from(level.min(100)) / 100.0).max(0.08);
-        p.fill(Rect::new(inside.x, inside.y, inside.w * share, inside.h), 1.8 * u, color);
+        let full = Rect::new(inside.x, inside.y, inside.w * share, inside.h);
+        p.fill(full, 1.8 * u, color);
         if app.status.charging {
+            if app.prefs.waves && !app.prefs.reduced_motion {
+                // A shine runs through it, as long as the wallpaper moves anyway.
+                let at = full.x + full.w * (1.6 * (now / 2.6).fract() as f32 - 0.3);
+                let shine = Rect::new(at - 1.6 * u, full.y, 3.2 * u, full.h);
+                let before = p.clip(full);
+                p.soft(shine, 1.6 * u, 2.4 * u, Color::WHITE.alpha(0.75));
+                p.unclip(before);
+            }
             // A plus inside the battery.
             let ((cx, cy), long, thin) = (body.center(), 7.0 * u, 1.8 * u);
             for (w, h) in [(long, thin), (thin, long)] {
                 p.fill(Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), 0.9 * u, Color::WHITE);
             }
         }
-        x = body.x - 7.0 * u;
+        x = place.x - 7.0 * u;
         x -= p.text(14.4 * u, x, base, Right, t.title, &format!("{level}%")) + 17.0 * u;
     }
     p.text(17.6 * u, x, base + 0.6 * u, Right, t.title, &app.status.clock);
@@ -732,21 +744,21 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
 fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
     let (w, h) = p.size;
     quiet_floor(app, p, t, now);
-    let app = &*app;
     p.foreground();
+    typing::finds(app, p, t, u, now);
+    let app = &*app;
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, 220.0 * c, "Search");
+    let count = match app.shown_count() {
+        _ if app.query.is_empty() => format!("{} games", app.games().len()),
+        0 => "Nothing found".to_owned(),
+        1 => "1 game".to_owned(),
+        count => format!("{count} games"),
+    };
+    let line = Rect::new(118.0 * c, 13.0 * c, w - 260.0 * c, 22.0 * c);
+    p.quiet_fit(13.0 * c, line, Left, t.muted, &count);
     hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
     let field = Rect::new(20.0 * u, 70.0 * u, w - 40.0 * u, 58.0 * u);
-    text_field(app, p, t, u, field, &app.query, "Type part of a title");
-    if !app.query.is_empty() {
-        let count = match app.shown_count() {
-            0 => "No games found".to_owned(),
-            1 => app.game_name().to_owned(),
-            count => format!("{count} games, starting with {}", app.game_name()),
-        };
-        let line = Rect::new(22.0 * u, 132.0 * u, w - 44.0 * u, 26.0 * u);
-        p.quiet_fit(17.0 * u, line, Left, t.muted, &count);
-    }
+    text_field(app, p, t, u, field, &app.query, "Part of a title, or a system");
     typing::draw(app, p, t, u, "Show", true, now);
     let keys = [("X", "Delete"), ("Y", "Space"), ("L2", "Signs"), ("R2", "Shift")];
     for (at, (key, label)) in keys.into_iter().enumerate() {

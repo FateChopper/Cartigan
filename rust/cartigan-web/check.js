@@ -25,6 +25,7 @@ const drive = (page, steps) => page.evaluate(steps => {
     else if (step === 'Louder') { cartigan.app.rocker(1, t); cartigan.app.rocker(2, t); }
     else if (step === 'Message') cartigan.app.message(t);
     else if (step === 'Ayn') cartigan.app.ayn(t);
+    else if (step === 'Plug') cartigan.app.charge(0, t);
     else { cartigan.app.button(step, true, t); cartigan.app.button(step, false, t); }
   }
   return { state: cartigan.app.state(), log };
@@ -53,6 +54,14 @@ const scenes = {
   black: { prefs: { theme: 'Amoled' }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
   opening: { steps: [1, 'A', 0.12], state: /^Collection\|140\|/ },
   collection: { steps: [1, 'A', 1, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
+  oneByOne: { prefs: { grid: 1 }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
+  twoByTwo: { steps: [1, 'A', 1, ...'12345'.split('').flatMap(() => ['R3', 0.4])], state: /^Collection\|140\|/ },
+  largeFolders: { prefs: { folderRows: 2 }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  details: { steps: [1, 'A', 1, 'L3', 1], state: /^Collection\|140\|/, dark: true },
+  searchFromHome: { steps: [1, 'L3', 1, 'A', 1], state: /^Search\|/ },
+  plugged: { steps: [1, 'Plug', 0.7], state: /^Home\|/ },
+  colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
+  roundButtons: { prefs: { bubbles: ['tray', 'keyboard', 'music', 'steam', 'power'] }, steps: [1, 'Down', 1], state: /^Home\|/ },
   closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },
   dense: { prefs: { columns: 6 }, steps: [1, 'A', 1, 'Down', 1], state: /^Collection/ },
   still: { prefs: { reducedMotion: true }, steps: [1, 'A', 0.01, 'Right', 0.01], state: /^Collection/ },
@@ -73,12 +82,12 @@ const scenes = {
   music: { query: 'games=12', steps: [1, 'X', 'Right', 'Right', 'Right', 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 4/ },
   account: { query: 'games=12', steps: [1, 'X', 'Down', 'A', 1, 'A', 1, 'Down', 'A', 'Start', 1, 'A', 'Start', 1], state: /^Home\|/, log: /SaveAccount[^]*Ask .*secret/ },
   studio: { steps: [1, 'Y', 0.5, 'Down', 'A', 1, 'Right', 'Right', 'A', 1], state: /^Home\|/ },
-  row: { steps: [1, 'A', 1, 'R3', 'Right', 'Right', 1], state: /^Collection\|140\|/ },
-  list: { steps: [1, 'A', 1, 'R3', 'R3', 'Down', 1], state: /^Collection\|140\|/ },
-  categories: { steps: [1, 'A', 1, 'R3', 'R3', 'R3', 'Right', 'Down', 1], state: /^Collection\|140\|/ },
-  physical: { steps: [1, 'A', 1, 'R3', 'R3', 'R3', 'R3', 'Right', 1], state: /^Collection\|140\|/ },
+  row: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'A', 'Right', 'Right', 1], state: /^Collection\|140\|/ },
+  list: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'Down', 1], state: /^Collection\|140\|/ },
+  categories: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'Right', 'Down', 1], state: /^Collection\|140\|/ },
+  physical: { steps: [1, 'A', 1, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'X', 'Down', 'Down', 'Down', 'Right', 'A', 0.6, 'Right', 1], state: /^Collection\|140\|/ },
   tray: { steps: [1, 'X', 'A', 1, 'Right', 1], state: /^Home\|/ },
-  pull: { steps: [1, 'X', 'Right', 'A', 1, 'Right', 1], state: /^Home\|/ },
+  pull: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'Right', 1], state: /^Home\|/ },
   swap: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'B', 1, 'Right', 'A', 1, 'A', 3.6, 30, 'Home', 1, 'Right', 'Right', 'A', 1, 'A', 0.5], state: /^Paused/ },
   update: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 1], state: /^Settings\|/ },
   access: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.5, 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/, log: /Allow\(Change\)/ },
@@ -114,9 +123,9 @@ const scenes = {
   tiles: { prefs: { face: 'Tiles' }, steps: [1, 'Right', 'Down', 1], state: /^Home\|/ },
   tilesOpen: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
   carousel: { prefs: { face: 'Carousel' }, steps: [1, 'Right', 'Right', 1], state: /^Home\|/ },
-  key: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 0.5, 'A', 0.06], state: /^Search\|/ },
+  key: { steps: [1, 'X', 'Right', 'A', 0.5, 'A', 0.06], state: /^Search\|/ },
   settings: { steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
-  search: { steps: [1, 'X', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 'A', 1], state: /^Search\|/ },
+  search: { steps: [1, 'X', 'Right', 'A', 'A', 1], state: /^Search\|/ },
   note: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Right', 'A', 'A', 'Right', 'A', 'L1', 'Y', 'Start', 1], state: /^Inspect/ },
   gameSpeed: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'Right', 'A', 0.3, 'A', 0.3, 'A', 1], state: /^Inspect/ },
   about: { steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 'R1', 1, 1], state: /^Inspect/, dark: true },

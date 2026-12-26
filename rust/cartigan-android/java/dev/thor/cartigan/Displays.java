@@ -52,6 +52,17 @@ final class Displays {
         return null;
     }
 
+    /** The edge where the charger goes in. Phones have it below the screen, and turn. The Thor and other handhelds don't. */
+    static int port(Activity activity) {
+        if (hasButtons() || other(activity) != null) return Native.PORT_BOTTOM;
+        return switch (activity.getWindowManager().getDefaultDisplay().getRotation()) {
+            case Surface.ROTATION_90 -> Native.PORT_RIGHT;
+            case Surface.ROTATION_180 -> Native.PORT_TOP;
+            case Surface.ROTATION_270 -> Native.PORT_LEFT;
+            default -> Native.PORT_BOTTOM;
+        };
+    }
+
     /** Whether the device has its own buttons, like a handheld. Those are made to be held one way. */
     static boolean hasButtons() {
         for (int id : InputDevice.getDeviceIds()) {

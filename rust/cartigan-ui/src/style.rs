@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::app::{App, Screen};
+use crate::app::{App, Dock, Screen};
 use crate::paper::is_paper;
-use crate::prefs::{Arrange, Face, lenient};
+use crate::prefs::{Arrange, Face, SIZES, lenient, sane_bubbles};
 use crate::scene::Wallpaper;
-use crate::theme::ThemeName;
+use crate::theme::{FOLDERS, ThemeName};
 
 /// What a look has. Everything but the pictures, which go into the file on their own.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -24,6 +24,12 @@ pub struct Style {
     #[serde(deserialize_with = "lenient")]
     arrange: Arrange,
     columns: usize,
+    /// These are missing in looks from before 0.21, which leave them as they are.
+    grid: Option<usize>,
+    folder_rows: Option<usize>,
+    accent: Option<usize>,
+    #[serde(deserialize_with = "lenient")]
+    bubbles: Option<Vec<Dock>>,
     /// As in the choices, but without the groups that the player made: their names are private.
     #[serde(deserialize_with = "lenient")]
     folder_colors: BTreeMap<String, usize>,
@@ -51,6 +57,10 @@ impl App {
             face: prefs.face,
             arrange: prefs.arrange,
             columns: prefs.columns,
+            grid: Some(prefs.grid),
+            folder_rows: Some(prefs.folder_rows),
+            accent: Some(prefs.accent),
+            bubbles: Some(prefs.bubbles.clone()),
             folder_colors: prefs.folder_colors.clone(),
             folder_tints: prefs.folder_tints.clone(),
             papers: prefs.papers.clone(),
@@ -66,6 +76,12 @@ impl App {
         prefs.face = style.face;
         prefs.arrange = style.arrange;
         prefs.columns = style.columns.clamp(3, 6);
+        prefs.grid = style.grid.unwrap_or(prefs.grid).min(SIZES);
+        prefs.folder_rows = style.folder_rows.unwrap_or(prefs.folder_rows).min(SIZES);
+        prefs.accent = style.accent.unwrap_or(prefs.accent).min(FOLDERS.len());
+        if let Some(bubbles) = style.bubbles {
+            prefs.bubbles = sane_bubbles(bubbles);
+        }
         prefs.folder_colors = style.folder_colors;
         prefs.folder_tints = style.folder_tints;
         prefs.papers = style.papers;
@@ -73,7 +89,7 @@ impl App {
             self.stay_on(&row);
         }
         self.rebuild_filters();
-        self.follow_folder(now, true);
+        self.follow_pages(now);
         self.save();
         self.animate(now, 0.6);
     }

@@ -9,11 +9,15 @@ use crate::ayn::Grip;
 use crate::layout::{self, Action, Page};
 use crate::media::FINISHES;
 use crate::mixer::Fader;
-use crate::prefs::Arrange;
-use crate::tween::Tween;
+use crate::prefs::{Arrange, Face, SIZES};
+use crate::rooms::Spot;
+use crate::tween::{Tween, ease_out, mix};
 
 /// How long A must be held to eject a paused game.
 pub(super) const HOLD: f64 = 0.65;
+
+/// Seconds until everything has its new size.
+const GROWS: f64 = 0.3;
 
 impl App {
     /// Moves within a list of `count` items in rows of `columns`. `None` means it left the list.
@@ -75,8 +79,14 @@ impl App {
         if self.strip_open() {
             return self.strip_button(button, now);
         }
+        if button == Button::L3 && self.show_more(now) {
+            return;
+        }
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
+        }
+        if button == Button::R3 && self.next_size(now) {
+            return;
         }
         use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
         if let Some(place) = self.dock {
@@ -165,10 +175,13 @@ impl App {
                     A => self.open_folder(now),
                     X => self.open_hub(now),
                     Y => self.open_menu(Menu::Folder, now),
-                    Button::R3 => self.open_tray(now),
                     L1 | R1 => {
                         let home = layout::home(self);
-                        let page = home.columns * (home.visible as usize).max(3);
+                        // With one row, or one folder in the middle, a page is a few of them.
+                        let sized = self.prefs.folder_rows > 0 && !self.is_wide();
+                        let sized = sized && self.prefs.face == Face::Tiles;
+                        let least = if sized { 1 } else { 3 };
+                        let page = home.columns * (home.visible as usize).max(least);
                         let last = self.filters.len() - 1;
                         let to = if button == R1 {
                             (self.filter + page).min(last)
@@ -243,6 +256,91 @@ impl App {
         }
     }
 
+    /// The left stick opens the page about what is chosen, and closes it again. Among the folders
+    /// it opens the search. Returns whether this page has a use for it.
+    fn show_more(&mut self, now: f64) -> bool {
+        if self.panel == Panel::About {
+            self.use_spot(Spot::Back, now);
+            return true;
+        }
+        if self.panel != Panel::Closed {
+            return false;
+        }
+        match self.view {
+            View::Tab(Tab::Home) if !self.needs_setup() => self.open_tab(Tab::Search, now),
+            View::Tab(Tab::Collection) | View::Inspect | View::Playing | View::Paused => {
+                self.open_about(now);
+            }
+            View::Tab(Tab::Apps) if self.chosen_app().is_some() => self.open_menu(Menu::App, now),
+            _ => return false,
+        }
+        true
+    }
+
+    /// The right stick shows more on one page: 1 by 1, 2 by 2, and so on up to 5 by 5, and then
+    /// from the start. Returns whether this page has a use for it.
+    fn next_size(&mut self, now: f64) -> bool {
+        let folders = self.view == View::Tab(Tab::Home) && !self.railed();
+        if !matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps))
+            || self.needs_setup()
+        {
+            return false;
+        }
+        if self.is_wide() || folders && self.is_carousel() {
+            self.say("These always stand in one row here", now);
+            self.sound(Sound::Edge);
+            return true;
+        }
+        let page = |app: &Self| match app.view {
+            View::Tab(Tab::Home) if folders => layout::home(app),
+            _ if app.holds_apps() => layout::apps(app),
+            _ => layout::grid(app),
+        };
+        let extent = |app: &Self| {
+            let (wide, high) = page(app).cell;
+            wide.min(high)
+        };
+        let grid = folders || self.holds_apps() || self.arrange() == Arrange::Grid;
+        let old = extent(self);
+        let size = if folders { &mut self.prefs.folder_rows } else { &mut self.prefs.grid };
+        // After the one that looks best by itself comes the next one with more.
+        let own = match *size {
+            0 if folders => 2,
+            0 => 3,
+            own => own,
+        };
+        let next = own % SIZES + 1;
+        if grid {
+            *size = next;
+        } else if let Some(key) = self.folder_key() {
+            // First back to where games have a size.
+            self.prefs.folder_views.insert(key, Arrange::Grid);
+            self.rearrange(now);
+        }
+        self.resized = (now, (old / extent(self)).clamp(0.6, 1.7));
+        if folders {
+            self.follow_folder(now, true);
+        } else {
+            self.follow_selection(now, true);
+            self.follow_page(now);
+        }
+        let words = if grid { format!("{next} by {next}") } else { Arrange::Grid.label().into() };
+        self.toast = Some((words, now + 1.2));
+        self.sound(Sound::Slide);
+        self.save();
+        self.animate(now, GROWS);
+        true
+    }
+
+    /// How large what is on the page is while its size changes.
+    pub(crate) fn growth(&self, now: f64) -> f32 {
+        let t = ((now - self.resized.0) / GROWS) as f32;
+        if self.prefs.reduced_motion || !(0.0..1.0).contains(&t) {
+            return 1.0;
+        }
+        mix(self.resized.1, 1.0, ease_out(t))
+    }
+
     /// Buttons that are down no longer count, for example because another window took over.
     pub fn let_go(&mut self) {
         self.hold = None;
@@ -309,7 +407,6 @@ impl App {
             Button::Y => self.inspect(now),
             Button::L1 | Button::R1 => self.next_folder(button == Button::R1, now),
             Button::L2 | Button::R2 => self.jump(button == Button::R2, now),
-            Button::R3 => self.next_layout(now),
             _ if self.arrange() != Arrange::Grid => self.walk(button, now),
             _ => {
                 let page = layout::grid(self);

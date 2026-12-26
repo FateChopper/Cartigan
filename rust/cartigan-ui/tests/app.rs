@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
-use cartigan_ui::app::{Access, Any, LibraryState, Menu, Panel, Status, System, Tab, View};
+use cartigan_ui::app::{Access, Any, Dock, LibraryState, Menu, Panel, Status, System, Tab, View};
 use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
+use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::{Answer, Find, Reading};
 use cartigan_ui::haptics::Feel;
@@ -497,7 +498,7 @@ fn changing_the_density_keeps_the_selected_game() {
         press(&mut app, Button::Right, f64::from(step));
     }
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..10 {
+    for _ in 0..11 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -1375,7 +1376,7 @@ fn a_new_folder_joins_its_usual_neighbors_after_others_moved() {
     // The second folder moves behind the third.
     press(&mut app, Button::Down, 1.0);
     press(&mut app, Button::Y, 2.0);
-    for _ in 0..7 {
+    for _ in 0..8 {
         press(&mut app, Button::Down, 2.1);
     }
     press(&mut app, Button::A, 2.3);
@@ -1400,14 +1401,14 @@ fn room(app: &mut App, place: usize, now: f64) {
     press(app, Button::A, now);
 }
 const TRAY: usize = 0;
-const PULL: usize = 1;
+const SEARCH: usize = 1;
 const AVATAR: usize = 2;
 const MUSIC: usize = 3;
 const TROPHIES: usize = 5;
 const STEAM: usize = 6;
 const DIARY: usize = 7;
 const NOTICES: usize = 8;
-const SEARCH: usize = 9;
+const PULL: usize = 9;
 const WIDGETS: usize = 10;
 const QUICK: usize = 11;
 const POWER: usize = 12;
@@ -1524,7 +1525,11 @@ fn every_layout_keeps_the_selected_game() {
             press(&mut app, Button::Right, now);
         }
         let own = app.game_name().to_owned();
-        press(&mut app, Button::R3, now + 0.1);
+        // Layout stands behind the favorite, below three rows of rooms.
+        press(&mut app, Button::X, now + 0.1);
+        (0..3).for_each(|_| press(&mut app, Button::Down, now + 0.1));
+        press(&mut app, Button::Right, now + 0.1);
+        press(&mut app, Button::A, now + 0.1);
         assert_eq!(app.game_name(), own);
         app.set_games((0..200).map(game).collect(), now + 0.2);
         assert_eq!(app.game_name(), own);
@@ -3929,7 +3934,7 @@ fn brightness_and_sleep_need_the_player_first_and_then_follow_the_buttons() {
     app.button(Button::Down, 11.0);
     app.button(Button::Right, 11.0);
     assert!(app.take_effects().contains(&Effect::Timeout(120)));
-    (0..3).for_each(|_| app.button(Button::Down, 12.0));
+    (0..4).for_each(|_| app.button(Button::Down, 12.0));
     app.button(Button::A, 12.0);
     assert!(app.take_effects().contains(&Effect::Allow(Access::Ayn)));
     app.set_ayn(true, 13.0);
@@ -3945,19 +3950,19 @@ fn a_game_only_counts_what_it_took_from_the_battery_itself() {
         ..Status::default()
     };
     let mut app = app(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
-    app.set_status(status(80, false));
+    app.set_status(status(80, false), Port::Bottom, 1.0);
     press(&mut app, Button::A, 2.0);
     launches(&mut app, 2.0);
     let id = inserted(&app).expect("a game runs").to_owned();
-    app.set_status(status(74, false));
+    app.set_status(status(74, false), Port::Bottom, 1800.0);
     app.home(1802.0);
     let drain = app.prefs.drain[&id];
     assert_eq!((drain.percent, drain.seconds / 60), (6, 30));
     // Plugged in for a while: that stretch says nothing.
     app.button(Button::A, 1900.0);
     launches(&mut app, 1901.0);
-    app.set_status(status(76, true));
-    app.set_status(status(70, false));
+    app.set_status(status(76, true), Port::Bottom, 1902.0);
+    app.set_status(status(70, false), Port::Bottom, 3900.0);
     app.home(4000.0);
     assert_eq!(app.prefs.drain[&id], drain);
 }
@@ -4405,8 +4410,8 @@ fn a_second_screen_can_come_and_go_at_any_time() {
         }
     };
     use Button::*;
-    const BUTTONS: [Button; 15] =
-        [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3];
+    const BUTTONS: [Button; 16] =
+        [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Start, Select, R3, L3];
     let mut painters = [Painter::new(Fonts::new(None)), Painter::new(Fonts::new(None))];
     for round in 0..30 {
         let swap_screens = round % 2 == 1;
@@ -4416,7 +4421,7 @@ fn a_second_screen_can_come_and_go_at_any_time() {
             now += [0.0, 0.004, 0.1, 0.9, 70.0][random(5)];
             let (x, y) = (random(2400) as f32, random(2400) as f32);
             match random(24) {
-                0..=11 => app.button(BUTTONS[random(15)], now),
+                0..=11 => app.button(BUTTONS[random(16)], now),
                 12..=18 => {
                     let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][random(4)];
                     app.touch_alone(touch, x, y, now);
@@ -4867,4 +4872,199 @@ fn holding_a_to_eject_is_felt_until_it_ends() {
     app.tick(31.7);
     let eject = Feel::new(Sound::Eject, false).scaled(Rumble::Medium);
     assert_eq!(feels(&mut app), [Feel::default(), eject]);
+}
+
+#[test]
+fn the_right_stick_goes_from_one_by_one_to_five_by_five_and_around() {
+    let mut app = home(Prefs::default(), 60);
+    let (looks, folder) = (app.prefs.columns, app.game_name().to_owned());
+    let mut sizes = Vec::new();
+    for step in 0..6 {
+        press(&mut app, Button::R3, 2.0 + f64::from(step));
+        sizes.push(app.prefs.folder_rows);
+    }
+    assert_eq!(sizes, [3, 4, 5, 1, 2, 3]);
+    press(&mut app, Button::A, 10.0);
+    (0..7).for_each(|_| press(&mut app, Button::Right, 11.0));
+    let own = app.game_name().to_owned();
+    sizes.clear();
+    for step in 0..6 {
+        press(&mut app, Button::R3, 12.0 + f64::from(step));
+        assert_eq!(app.game_name(), own, "the choice stays");
+        sizes.push(app.prefs.grid);
+    }
+    assert_eq!(sizes, [4, 5, 1, 2, 3, 4]);
+    assert_eq!(app.prefs.columns, looks);
+    assert_ne!(own, folder);
+}
+
+#[test]
+fn the_right_stick_brings_a_list_back_to_the_grid_first() {
+    let mut app = app(Prefs { arrange: Arrange::List, ..Prefs::default() }, 60);
+    let own = app.game_name().to_owned();
+    press(&mut app, Button::R3, 2.0);
+    assert_eq!(app.prefs.folder_views.values().next(), Some(&Arrange::Grid));
+    assert_eq!((app.prefs.grid, app.game_name()), (0, own.as_str()));
+    press(&mut app, Button::R3, 3.0);
+    assert_eq!(app.prefs.grid, 4);
+}
+
+#[test]
+fn the_left_stick_opens_the_details_and_closes_them() {
+    let mut app = app(Prefs::default(), 20);
+    let view = app.view();
+    press(&mut app, Button::L3, 2.0);
+    assert_eq!(app.panel(), Panel::About);
+    press(&mut app, Button::L3, 3.0);
+    assert_eq!((app.panel(), app.view()), (Panel::Closed, view));
+    // No game is chosen among the folders, so it finds one there.
+    press(&mut app, Button::B, 4.0);
+    press(&mut app, Button::L3, 5.0);
+    assert_eq!(app.view(), View::Tab(Tab::Search));
+}
+
+#[test]
+fn a_game_that_was_found_is_one_press_away() {
+    let mut app = home(Prefs::default(), 60);
+    press(&mut app, Button::L3, 2.0);
+    "game 04".chars().for_each(|c| app.type_char(c, 2.1));
+    // "Game 004" has both words too, behind those that start with them.
+    assert_eq!(app.shown_count(), 11);
+    // Up from the first row of keys to the second game.
+    (0..3).for_each(|_| press(&mut app, Button::Up, 3.0));
+    press(&mut app, Button::Left, 3.1);
+    press(&mut app, Button::Left, 3.1);
+    press(&mut app, Button::Right, 3.1);
+    press(&mut app, Button::A, 3.2);
+    assert_eq!((app.view(), app.game_name()), (View::Tab(Tab::Collection), "Game 041"));
+}
+
+#[test]
+fn a_search_takes_the_words_in_any_order_and_knows_systems() {
+    let named = |name: &str, system: &str, index: usize| Game {
+        title: name.into(),
+        system: system.into(),
+        ..game(index)
+    };
+    let mut app = home(Prefs::default(), 1);
+    let games = [("Kart Racer", "SNES"), ("Super Kart", "N64"), ("Kart Racer", "N64")];
+    let games = games.into_iter().enumerate();
+    app.set_games(games.map(|(at, (name, system))| named(name, system, at)).collect(), 1.0);
+    let mut find = |text: &str| {
+        press(&mut app, Button::L3, 2.0);
+        text.chars().for_each(|c| app.type_char(c, 2.1));
+        let found = (app.shown_count(), app.game_name().to_owned());
+        press(&mut app, Button::B, 3.0);
+        found
+    };
+    assert_eq!(find("racer kart"), (2, "Kart Racer".into()));
+    assert_eq!(find("kart n64"), (2, "Kart Racer".into()));
+    assert_eq!(find("kart"), (3, "Kart Racer".into()));
+    assert_eq!(find("super"), (1, "Super Kart".into()));
+    let games = [("Kart Racer", "Wii U"), ("Kart Racer", "PC-88"), ("Kart Racer", "SNES")];
+    let games = games.into_iter().enumerate();
+    app.set_games(games.map(|(at, (name, system))| named(name, system, at)).collect(), 4.0);
+    for (text, count) in [("wii u", 1), ("kart wii", 1), ("pc-88", 1), ("racer", 3)] {
+        press(&mut app, Button::L3, 5.0);
+        text.chars().for_each(|c| app.type_char(c, 5.1));
+        assert_eq!(app.shown_count(), count, "{text}");
+        press(&mut app, Button::B, 6.0);
+    }
+}
+
+#[test]
+fn a_charger_is_silent_during_a_game_and_while_cartigan_is_away() {
+    let status = |charging| Status { battery: Some(40), charging, ..Status::default() };
+    for away in [false, true] {
+        let mut app = if away { home(Prefs::default(), 20) } else { playing(Prefs::default()) };
+        if away {
+            app.behind();
+        }
+        app.set_status(status(false), Port::Bottom, 71.0);
+        app.take_effects();
+        app.set_status(status(true), Port::Bottom, 72.0);
+        let heard = app.take_effects();
+        assert!(!heard.iter().any(|effect| matches!(effect, Effect::Sound(Sound::Charge, _))));
+    }
+}
+
+#[test]
+fn the_charger_shows_once_when_it_goes_in() {
+    let status = |charging| Status { battery: Some(40), charging, ..Status::default() };
+    let still = Prefs { waves: false, motion: Motion::Still, saver_minutes: 0, ..Prefs::default() };
+    let charged = |app: &mut App| {
+        let charge = |effect: &Effect| matches!(effect, Effect::Sound(Sound::Charge, _));
+        app.take_effects().iter().filter(|effect| charge(effect)).count()
+    };
+    // Cartigan starts with the charger in, and nothing went in.
+    let mut app = home(still.clone(), 20);
+    app.set_status(status(true), Port::Bottom, 20.0);
+    assert_eq!(charged(&mut app), 0);
+    app.set_status(status(false), Port::Bottom, 30.0);
+    app.set_status(status(true), Port::Bottom, 40.0);
+    assert_eq!(charged(&mut app), 1);
+    for screen in [Screen::Upper, Screen::Lower] {
+        assert!(app.next_frame(screen, 41.0).is_some_and(|next| next <= 41.0));
+    }
+    // A loose plug doesn't start it again and again.
+    app.set_status(status(false), Port::Bottom, 41.0);
+    app.set_status(status(true), Port::Bottom, 42.0);
+    assert_eq!(charged(&mut app), 0);
+    app.prefs.charge_show = false;
+    app.set_status(status(false), Port::Bottom, 50.0);
+    app.set_status(status(true), Port::Bottom, 60.0);
+    assert_eq!(charged(&mut app), 0);
+}
+
+#[test]
+fn the_round_buttons_are_five_different_ones_of_your_choice() {
+    let mut app = home(Prefs::default(), 20);
+    press(&mut app, Button::Start, 1.0);
+    (0..14).for_each(|_| press(&mut app, Button::Down, 1.1));
+    press(&mut app, Button::A, 1.2);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
+    let mut seen = BTreeSet::new();
+    for step in 0..10 {
+        press(&mut app, Button::Right, 2.0 + f64::from(step));
+        let own = &app.prefs.bubbles;
+        assert!(
+            own.is_empty() || own.iter().enumerate().all(|(at, item)| !own[..at].contains(item))
+        );
+        seen.insert(own.first().map_or("Avatar", |item| item.label()));
+    }
+    // Nine rooms aren't at the bottom yet, and the tenth step comes back to the first.
+    assert_eq!((seen.len(), app.prefs.bubbles.len()), (10, 0));
+    press(&mut app, Button::Right, 20.0);
+    let first = app.prefs.bubbles[0];
+    assert_ne!(first, Dock::Profile);
+    // It survives a restart, and a file with one of them twice counts as the usual ones.
+    let text = serde_json::to_string(&app.prefs).unwrap();
+    assert_eq!(Prefs::parse(&text).unwrap().bubbles[0], first);
+    let twice = r#"{"bubbles":["music","music","steam","tray","quick"]}"#;
+    assert!(Prefs::parse(twice).unwrap().bubbles.is_empty());
+    let strange = r#"{"bubbles":["music","nothing"],"accent":99}"#;
+    assert_eq!(
+        (Prefs::parse(strange).unwrap().bubbles.len(), Prefs::parse(strange).unwrap().accent),
+        (0, 12)
+    );
+}
+
+#[test]
+fn another_size_in_the_settings_keeps_what_is_chosen_in_sight() {
+    // One folder at a time, and the last of them is chosen.
+    let mut app = home(Prefs { folder_rows: 1, ..Prefs::default() }, 20);
+    (0..9).for_each(|_| press(&mut app, Button::Down, 1.0));
+    press(&mut app, Button::Start, 2.0);
+    (0..13).for_each(|_| press(&mut app, Button::Down, 2.1));
+    (0..2).for_each(|_| press(&mut app, Button::Left, 2.2));
+    assert_eq!(app.prefs.folder_rows, 5);
+    press(&mut app, Button::B, 3.0);
+    let mut painter = Painter::new(Fonts::new(None));
+    app.tick(5.0);
+    app.draw(Screen::Lower, &mut painter, 5.0);
+    let dense = painter.quads.len();
+    let mut fresh = home(Prefs { folder_rows: 5, ..Prefs::default() }, 20);
+    fresh.tick(5.0);
+    fresh.draw(Screen::Lower, &mut painter, 5.0);
+    assert!(dense * 10 > painter.quads.len() * 8, "{dense} of {}", painter.quads.len());
 }

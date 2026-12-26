@@ -85,6 +85,9 @@ pub fn character(
     rise: f32,
     now: f64,
 ) {
+    if rise <= 0.0 {
+        return;
+    }
     let still = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let since = (now - app.changed).max(0.0);
     let mut pose = if still { Pose::default() } else { alive(app, since, now) };
@@ -100,6 +103,8 @@ pub fn character(
     }
     pose.yaw += 2.4 * (1.0 - rise);
     let (x, ground, high) = PLACE;
+    // It grows up from the ground, because it can't be seen through.
+    let high = high * (0.04 + 0.96 * rise);
     let u = camera.scale;
     let area = Rect::new(
         (x + corner.0 - high / 2.0) * u,

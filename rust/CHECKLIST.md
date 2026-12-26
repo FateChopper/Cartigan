@@ -13,12 +13,12 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | One logo | Built | Costis picked the two screens as icon. Their halves click together while Cartigan starts, which any button skips and a setting turns off |
 | One type system | Built | M PLUS Rounded 1c everywhere, other scripts from Android's fonts |
 | Upper header | Built | The player's profile picture, the date, clock and battery, contrast checked in every theme |
-| Status indicators | Built | Battery level, charging and time |
+| Status indicators | Built | Battery level, charging and time. When the charger goes in, light spreads from the plug (not seen on a Thor yet) |
 | Live wallpapers | Built | Bubbles, Tiles, Hills, Ribbons, Stars, Candy, floating Symbols, a Dot grid and R370's waves, all moving, drawn at the screen's own size in three themes |
 | Screen savers | Built | After 1, 3 or 10 minutes the upper screen shows one game after another and the lower one goes black. Or off |
 | Fully 3D cartridges | Built | R370's own cartridges: a standard one, GBA, DS and Switch, and a disc. They go into a slot at the hinge |
 | Cocoon-inspired bottom-screen redesign | Built | A HOME menu of 3D folders that stand on a plain floor, with their games looking out. Two other designs can be picked instead. Glossy bubbles, one large button that says what A does, and a menu page behind X. Every control works by touch and by buttons |
-| Handheld grid | Built | 3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time |
+| Handheld grid | Built | The right stick steps from 1 by 1 to 5 by 5, for games, apps and folders. Folders can also open as a shelf, a list, by system or one game at a time |
 | Smart folders | Built | All games, favorites, recent, media, Playing, Finished and Someday, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders, pages and menus grow out of what was pressed and shrink back into it. Neighbors slide past while the title and buttons stand still. Two pages never show through each other |
 | Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has fourteen places and the actions for the page |

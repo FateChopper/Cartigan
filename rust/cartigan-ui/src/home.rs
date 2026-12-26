@@ -154,7 +154,7 @@ fn folder_place(app: &App, page: &Page, index: usize, scroll: f32) -> (Rect, (f3
         let y = page.area.y + 68.0 * c;
         return (cell, (x - 32.2 * s, y - 28.0 * s), s);
     }
-    let s = 1.28 * cell.w / 121.0;
+    let s = 1.28 * cell.w.min(cell.h) / 121.0;
     (cell, (cell.center().0 - 32.2 * s, cell.y + 18.5 * cell.h / 121.0), s)
 }
 
@@ -224,6 +224,9 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::home(app);
     let scroll = app.rail.at(now);
     let chosen = app.filter;
+    // Words and numbers grow with the folders, but never get too small to read.
+    let side = page.cell.0.min(page.cell.1);
+    let k = (side / 121.0).clamp(0.76 * c, 1.8 * c);
     let focused = app.dock.is_none();
     let lift = if focused { app.lift.at(now) } else { 0.24 };
     let clip = layout::tray(app);
@@ -235,41 +238,46 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h).inset(4.0 * c);
     let shown = if focused { 1.0 } else { 0.0 };
     if shown > 0.0 {
-        let round = 24.0 * c;
+        let round = (0.2 * side).min(24.0 * k);
         let shade = app.shade(now);
         p.soft(plate.offset(0.0, 3.0 * c), round, 15.0 * c, shade.alpha(0.42));
         let top = if light { Color::WHITE } else { t.panel.mix(shade, 0.12) };
         p.gradient(plate, round, top, top.mix(shade, if light { 0.1 } else { 0.22 }));
         p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, CURSOR);
     }
+    let name_at = |top: f32, high: f32| top + (0.8 * high).min(high - 21.0 * k);
     p.quad_clip = clip;
     for index in page.range(app.filters.len(), scroll) {
         let cell = page.rect(index, scroll);
         let on = index == chosen;
         let near = if on { lift * shown } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
-        let (x, y) = (cell.center().0, cell.y + (0.46 - 0.02 * near) * cell.h);
-        let wide = 0.71 * cell.w * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
+        // In a low cell it moves up, so the name stays below it.
+        let above = name_at(0.0, cell.h) - 0.21 * side;
+        let high = (0.46 * cell.h).min(above) - 0.02 * near * cell.h;
+        let (x, y) = (cell.center().0, cell.y + high);
+        let wide = 0.71 * side * (1.0 + 0.07 * near) * (1.0 - 0.06 * push) * app.growth(now);
         // It stands on the ground.
         let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
         let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
         p.soft(foot, foot.h / 2.0, 7.0 * c, dark);
         stage::small_folder(app, p, index, (x, y), wide, near, now);
         let name = app.filter_label(index);
-        let line = Rect::new(cell.x + 9.0 * c, cell.y + 0.8 * cell.h, cell.w - 18.0 * c, 16.0 * c);
+        let line =
+            Rect::new(cell.x + 9.0 * c, name_at(cell.y, cell.h), cell.w - 18.0 * c, 16.0 * k);
         let ink = if on { t.ink } else { t.ink.alpha(0.78) };
-        p.text_fit(12.6 * c, line, Align::Center, ink, &name);
+        p.text_fit(12.6 * k, line, Align::Center, ink, &name);
     }
     p.foreground();
     for index in page.range(app.filters.len(), scroll) {
         let cell = page.rect(index, scroll);
         let count = app.closed[index].count.to_string();
-        let px = 10.6 * c;
-        let wide = (p.fonts.width(px.round(), &count) + 9.0 * c).max(18.0 * c);
-        let right = cell.x + 0.86 * cell.w;
-        let badge = Rect::new(right - wide, cell.y + 0.13 * cell.h, wide, 18.0 * c);
-        p.soft(badge.offset(0.0, 1.2 * c), 9.0 * c, 2.0 * c, Color::BLACK.alpha(0.24));
-        p.fill(badge, 9.0 * c, t.panel);
+        let px = 10.6 * k;
+        let wide = (p.fonts.width(px.round(), &count) + 9.0 * k).max(18.0 * k);
+        let right = cell.center().0 + 0.36 * side;
+        let badge = Rect::new(right - wide, cell.y + 0.13 * cell.h, wide, 18.0 * k);
+        p.soft(badge.offset(0.0, 1.2 * k), 9.0 * k, 2.0 * k, Color::BLACK.alpha(0.24));
+        p.fill(badge, 9.0 * k, t.panel);
         p.text_fit(px, badge, Align::Center, t.ink, &count);
     }
     p.unclip(before);
@@ -375,7 +383,7 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let lift = app.lift.at(now);
     let focused = app.dock.is_none();
     // A case fills most of its slot.
-    let s = page.cell.0.min(page.cell.1) * 0.8 / CASE;
+    let s = page.cell.0.min(page.cell.1) * 0.8 / CASE * app.growth(now);
     let (from, to) = (page.rect(app.glide_from, scroll), page.rect(selected, scroll));
     let g = app.glide.at(now);
     let chosen = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
@@ -479,6 +487,14 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.quiet_fit(small, rest, Align::Left, t.muted.alpha(shown), &count);
     }
     for (index, (key, label)) in app.actions().into_iter().enumerate() {
+        if label.is_empty() {
+            let (x, y) = layout::action(app, index).center();
+            let half = 14.0 * c;
+            let disc = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+            let look = (Color::hex(Dock::Keyboard.color()), Dock::Keyboard.icon(), 15.0);
+            bubble(p, c, disc, look, app.push(Action::Dock(Dock::Keyboard), now));
+            continue;
+        }
         let push = app.push(Action::Press(key), now);
         let spot = layout::action(app, index);
         let plate =
@@ -628,7 +644,9 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let shown = app.apps_shown();
     let focused = app.dock.is_none();
     let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
-    let unit = (page.cell.1 - 21.0 * c).min(62.0 * c) / 62.0;
+    let small = page.cell.0 < 120.0 * c;
+    let most = if small { 62.0 * c } else { 0.8 * page.cell.0 };
+    let unit = (page.cell.1 - 21.0 * c).min(most) / 62.0 * app.growth(now);
     let mut names = Vec::new();
     for index in page.range(shown.len(), scroll) {
         let cell = page.rect(index, scroll);

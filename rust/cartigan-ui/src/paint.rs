@@ -65,6 +65,8 @@ pub const KIND_SKIN: f32 = 5.0;
 pub const KIND_TINTED: f32 = 6.0;
 /// The outline of a piece, filled with a color.
 pub const KIND_INK: f32 = 7.0;
+/// A glossy ball of colored glass. The second number of its shape is how bright its lights are.
+pub const KIND_BUBBLE: f32 = 8.0;
 
 /// Textures that a plane can show. The skin pages come first.
 pub const LAYER_GLYPHS: usize = PAGES.len();
@@ -616,6 +618,11 @@ impl Painter {
 
     pub fn stroke(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
         self.push(rect, [0.0; 4], [color; 2], [radius, width, 0.0, KIND_STROKE]);
+    }
+
+    /// A glossy ball of colored glass as wide as `rect`. `lights` is how bright it shines, up to 1.
+    pub(crate) fn ball(&mut self, rect: Rect, lights: f32, color: Color) {
+        self.push(rect, [0.0; 4], [color; 2], [rect.h / 2.0, lights, 0.0, KIND_BUBBLE]);
     }
 
     /// The first skin page, or all of them for objects.

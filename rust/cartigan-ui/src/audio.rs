@@ -38,10 +38,12 @@ pub enum Sound {
     Row,
     /// Any other key on the screen.
     Key,
+    /// The charger goes in.
+    Charge,
 }
 
 impl Sound {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Move,
         Self::Select,
         Self::Back,
@@ -62,6 +64,7 @@ impl Sound {
         Self::Game,
         Self::Row,
         Self::Key,
+        Self::Charge,
     ];
 
     /// Its number among all sounds. The set of clicks comes after the set of chimes.
@@ -186,7 +189,7 @@ pub fn render(sound: Sound, clicks: bool) -> Vec<f32> {
     let air = match sound {
         _ if plain => 0.08,
         Sound::Move | Sound::Type | Sound::Toggle | Sound::Edge | Sound::Row => 0.12,
-        Sound::Welcome | Sound::Favorite => 0.42,
+        Sound::Welcome | Sound::Favorite | Sound::Charge => 0.42,
         _ => 0.28,
     };
     let mut room = Room::new(0.55);
@@ -289,6 +292,15 @@ fn chime(s: &mut Synth, sound: Sound) -> bool {
             s.click(0.0, 0.012, 0.35, 0.35);
             s.bell(0.004, 0.2, note(19.0), 0.28, 0.35);
         }
+        Sound::Charge => {
+            // Up a warm chord, as the battery fills.
+            s.air(0.0, 0.9, 0.02, 0.22, 0.26);
+            for (at, step, long) in
+                [(0.0, 4.0, 0.7), (0.13, 9.0, 0.7), (0.28, 13.0, 0.8), (0.46, 16.0, 1.1)]
+            {
+                s.bell(at, long, note(step), 0.2, 0.35);
+            }
+        }
         Sound::Insert | Sound::PowerOn | Sound::DiscSpin | Sound::Eject => return false,
     }
     true
@@ -361,6 +373,10 @@ fn click(s: &mut Synth, sound: Sound) {
             s.click(0.045, 0.018, 0.6, 0.55);
         }
         Sound::Row => s.click(0.0, 0.022, 0.28, 0.6),
+        Sound::Charge => {
+            s.click(0.0, 0.024, 0.3, 0.6);
+            s.tone(0.03, 0.4, 160.0, 420.0, 0.2);
+        }
         Sound::Key => {
             s.click(0.0, 0.016, 0.5, 0.55);
             s.click(0.022, 0.02, 0.2, 0.35);
