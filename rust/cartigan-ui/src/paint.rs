@@ -17,14 +17,17 @@ use crate::text::{Fonts, Weight, font_scale};
 use crate::theme::Color;
 use crate::wave::Waves;
 
-pub const GLYPH_ATLAS: u32 = 4096;
+/// Width and height. Even a page of Japanese fills less than a third of it.
+pub const GLYPH_ATLAS: (u32, u32) = (4096, 1024);
 pub const ART_ATLAS: u32 = 4096;
 /// Largest picture in the art atlas.
 pub const ART_CELL: (u32, u32) = (408, 512);
 /// Smaller copies of each cell. Its sides are whole pixels in all of them.
 pub const CELL_STEPS: u32 = 3;
 const ART_COLUMNS: u32 = ART_ATLAS / ART_CELL.0;
-const ART_CELLS: usize = (ART_COLUMNS * (ART_ATLAS / ART_CELL.1)) as usize;
+/// Rows of small pictures that each screen has room for. Every row takes 11 MB, with its smaller
+/// copies. The upper screen shows three at once, and the lower one a grid of them.
+pub const ART_ROWS: [u32; 2] = [2, 6];
 /// Slots for large pictures: three covers in a folder, a manual page, a game and its back.
 pub const PICTURES: usize = 7;
 /// The slot that sprites can show too.
@@ -394,6 +397,7 @@ pub struct Painter {
     clip: Rect,
     glyphs: HashMap<(Weight, u32, char), Glyph>,
     shelf: Shelf,
+    art_rows: u32,
     /// Atlas cell by picture. A cell remembers the frame that last used it.
     cells: HashMap<String, usize>,
     cell_use: Vec<(u64, String)>,
@@ -425,8 +429,15 @@ fn nothing() -> Option<Arc<Image>> {
 }
 
 impl Painter {
+    /// For the lower screen, which shows the most.
     pub fn new(fonts: Fonts) -> Self {
+        Self::with_rows(fonts, ART_ROWS[1])
+    }
+
+    /// With room for this many rows of small pictures.
+    pub fn with_rows(fonts: Fonts, art_rows: u32) -> Self {
         Self {
+            art_rows,
             fonts,
             size: (1.0, 1.0),
             stage: Rect::new(0.0, 0.0, 1.0, 1.0),
@@ -540,7 +551,11 @@ impl Painter {
 
     /// Forgets every texture, for a renderer that lost its graphics context.
     pub fn reset_textures(&mut self) {
-        *self = Self::new(self.fonts.clone());
+        *self = Self::with_rows(self.fonts.clone(), self.art_rows);
+    }
+
+    pub fn art_rows(&self) -> u32 {
+        self.art_rows
     }
 
     /// Whether something is behind the page.
@@ -683,7 +698,8 @@ impl Painter {
         let cell = self.cell(key, image)?;
         let [u0, v0, u1, v1] = self.cell_uv[cell];
         let (w, h) = (u1 - u0, v1 - v0);
-        let aspect = (w / h) / aspect;
+        let texture = ART_ATLAS as f32 / (self.art_rows * ART_CELL.1) as f32;
+        let aspect = (w / h) * texture / aspect;
         if aspect > 1.0 {
             let trim = w * (1.0 - 1.0 / aspect) / 2.0;
             return Some([u0 + trim, v0, u1 - trim, v1]);
@@ -718,7 +734,7 @@ impl Painter {
         let image = image?;
         let cell = if let Some(cell) = known {
             cell
-        } else if self.cell_use.len() < ART_CELLS {
+        } else if self.cell_use.len() < (ART_COLUMNS * self.art_rows) as usize {
             self.cell_use.push((0, String::new()));
             self.cell_uv.push([0.0; 4]);
             self.cell_name.push(0.5);
@@ -741,9 +757,14 @@ impl Painter {
         let x = cell as u32 % ART_COLUMNS * ART_CELL.0;
         let y = cell as u32 / ART_COLUMNS * ART_CELL.1;
         // Half a pixel in, so filtering never picks up the neighboring picture.
-        let edge = |v: u32, by: f32| (v as f32 + by) / ART_ATLAS as f32;
-        self.cell_uv[cell] =
-            [edge(x, 0.5), edge(y, 0.5), edge(x + image.width, -0.5), edge(y + image.height, -0.5)];
+        let across = |v: u32, by: f32| (v as f32 + by) / ART_ATLAS as f32;
+        let down = |v: u32, by: f32| (v as f32 + by) / (self.art_rows * ART_CELL.1) as f32;
+        self.cell_uv[cell] = [
+            across(x, 0.5),
+            down(y, 0.5),
+            across(x + image.width, -0.5),
+            down(y + image.height, -0.5),
+        ];
         self.uploads.push(Upload::Art { x, y, image: image.clone() });
         Some(cell)
     }
@@ -1083,13 +1104,13 @@ impl Painter {
         {
             let bounds = outline.px_bounds();
             let (w, h) = (bounds.width() as u32, bounds.height() as u32);
-            if w + 2 > GLYPH_ATLAS || h + 2 > GLYPH_ATLAS {
+            if w + 2 > GLYPH_ATLAS.0 || h + 2 > GLYPH_ATLAS.1 {
                 return None;
             }
-            if self.shelf.x + w + 2 > GLYPH_ATLAS {
+            if self.shelf.x + w + 2 > GLYPH_ATLAS.0 {
                 self.shelf = Shelf { x: 0, y: self.shelf.y + self.shelf.height, height: 0 };
             }
-            if self.shelf.y + h + 2 > GLYPH_ATLAS {
+            if self.shelf.y + h + 2 > GLYPH_ATLAS.1 {
                 // Full. Start over; glyphs already in this frame may show wrong for one frame.
                 self.glyphs.clear();
                 self.spoiled = true;
@@ -1104,12 +1125,12 @@ impl Painter {
                 pixels[((gy + 1) * (w + 2) + gx + 1) as usize] = (coverage.min(1.0) * 255.0) as u8;
             });
             self.uploads.push(Upload::Glyph { x, y, w: w + 2, h: h + 2, pixels });
-            let side = GLYPH_ATLAS as f32;
+            let (wide, high) = (GLYPH_ATLAS.0 as f32, GLYPH_ATLAS.1 as f32);
             glyph.uv = [
-                x as f32 / side,
-                y as f32 / side,
-                (x + w + 2) as f32 / side,
-                (y + h + 2) as f32 / side,
+                x as f32 / wide,
+                y as f32 / high,
+                (x + w + 2) as f32 / wide,
+                (y + h + 2) as f32 / high,
             ];
             glyph.bounds =
                 Rect::new(bounds.min.x - 1.0, bounds.min.y - 1.0, w as f32 + 2.0, h as f32 + 2.0);
@@ -1202,6 +1223,20 @@ impl Painter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_picture_keeps_its_shape_in_any_atlas() {
+        for rows in ART_ROWS {
+            let mut p = Painter::with_rows(Fonts::new(None), rows);
+            p.begin(1000.0, 1000.0);
+            let image = Image::new(400, 400, vec![200; 400 * 400 * 4]).map(Arc::new);
+            assert!(p.art("small:a", image.as_ref(), Rect::new(0.0, 0.0, 50.0, 100.0), 0.0, 1.0));
+            let [left, top, right, bottom] = p.sprites[0].uv;
+            let wide = (right - left) * ART_ATLAS as f32;
+            let high = (bottom - top) * (rows * ART_CELL.1) as f32;
+            assert!((high - 399.0).abs() < 0.1 && (high / wide - 2.0).abs() < 0.01);
+        }
+    }
 
     #[test]
     fn a_character_only_takes_memory_while_it_shows() {

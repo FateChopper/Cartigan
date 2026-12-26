@@ -17,6 +17,11 @@ const DIM_READING: f64 = 120.0;
 /// Seconds that the screen saver shows each game.
 const SAVER_EACH: f64 = 12.0;
 
+/// Seconds without input after which what never stops moves with half the frames of a quick screen.
+const CALM_AFTER: f64 = 10.0;
+/// What counts as one. Half of anything slower would show.
+const QUICK: f64 = 100.0;
+
 /// The next beat of a steady pace. Beats don't depend on how long the last picture took, so what
 /// is drawn less often than the screen shows still moves evenly.
 pub(crate) fn beat(now: f64, step: f64) -> f64 {
@@ -51,7 +56,9 @@ impl App {
             });
         }
         if self.moving(screen) {
-            return Some(now);
+            let hertz = self.hertz[screen as usize];
+            let calm = hertz >= QUICK && now - self.last_input >= CALM_AFTER;
+            return Some(if calm { beat(now, 2.0 / hertz) } else { now });
         }
         let mut wake: Option<f64> = None;
         let mut at = |time: f64| {

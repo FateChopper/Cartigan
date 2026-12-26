@@ -9,6 +9,8 @@ mod sound;
 mod store;
 
 use std::collections::HashMap;
+use std::ffi::c_void;
+use std::os::fd::AsRawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -18,6 +20,7 @@ use cartigan_gl::Renderer;
 use cartigan_ui::art::Request;
 use cartigan_ui::music::Player;
 use cartigan_ui::pace::Pace;
+use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::{App, Painter, Screen};
 use jni::JNIEnv;
@@ -30,6 +33,8 @@ use crate::files::Files;
 struct Side {
     painter: Painter,
     pace: Pace,
+    /// Whether the next frame isn't due right after the last one.
+    waited: bool,
     renderer: Option<Renderer>,
     /// The latest view for this screen. An older one that still draws has another context.
     view: jint,
@@ -82,8 +87,35 @@ fn screen(index: jint) -> Screen {
     if index == 0 { Screen::Upper } else { Screen::Lower }
 }
 
+unsafe extern "C" {
+    fn mmap(
+        at: *mut c_void,
+        size: usize,
+        access: i32,
+        kind: i32,
+        file: i32,
+        from: i64,
+    ) -> *mut c_void;
+}
+
+/// Shows a file of the system as if it were in memory. Only the parts that are read take any, and
+/// Android can take those back. The fonts for Japanese and Chinese alone are over 15 MB.
+fn map(path: &str) -> Option<&'static [u8]> {
+    const READ: i32 = 1;
+    const PRIVATE: i32 = 2;
+    let file = std::fs::File::open(path).ok()?;
+    let size = usize::try_from(file.metadata().ok()?.len()).ok().filter(|size| *size > 0)?;
+    // SAFETY: the file is open and that long. Nothing changes or shortens a file of the system
+    // while Android runs, and nothing ever takes this place in memory back.
+    unsafe {
+        let start = mmap(std::ptr::null_mut(), size, READ, PRIVATE, file.as_raw_fd(), 0);
+        // -1 stands for a failure.
+        (start as isize != -1).then(|| std::slice::from_raw_parts(start.cast::<u8>(), size))
+    }
+}
+
 /// Fonts for scripts that the bundled font doesn't cover, most useful first.
-fn system_font(index: usize) -> Option<Vec<u8>> {
+fn system_font(index: usize) -> Option<&'static [u8]> {
     const FONTS: [&str; 5] = [
         "NotoSansCJK-Regular.ttc",
         "NotoSansSymbols-Regular-Subsetted.ttf",
@@ -91,7 +123,7 @@ fn system_font(index: usize) -> Option<Vec<u8>> {
         "NotoNaskhArabic-Regular.ttf",
         "Roboto-Regular.ttf",
     ];
-    FONTS.iter().filter_map(|name| std::fs::read(format!("/system/fonts/{name}")).ok()).nth(index)
+    FONTS.iter().filter_map(|name| map(&format!("/system/fonts/{name}"))).nth(index)
 }
 
 #[unsafe(no_mangle)]
@@ -149,17 +181,18 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             } else {
                 app.gather(now);
             }
-            let side = || {
+            let side = |rows| {
                 Mutex::new(Side {
-                    painter: Painter::new(fonts.clone()),
+                    painter: Painter::with_rows(fonts.clone(), rows),
                     pace: Pace::new(120.0),
+                    waited: false,
                     renderer: None,
                     view: 0,
                 })
             };
             Core {
                 app: Mutex::new(app),
-                sides: [side(), side()],
+                sides: ART_ROWS.map(side),
                 fonts: fonts.clone(),
                 files,
                 loading: Mutex::default(),
