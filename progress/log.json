@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T06:21:55+00:00",
+ "updated": "2026-12-26T08:03:28+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.21.0",
+   "date": "2026-12-26T07:57:00Z",
+   "tag": "Newest build",
+   "title": "Grid sizes, search and a livelier character",
+   "summary": "The right stick changes how many games you see, and the left one opens everything about a game. Plug the charger in, and light spreads across both screens."
+  },
+  {
    "id": "0.20.0",
    "date": "2026-12-26T06:19:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "A keyboard that finishes words",
    "summary": "The keyboard offers English words while you type. The round buttons bounce, and every kind of button has its own sound."
   },
@@ -214,6 +221,56 @@
   }
  ],
  "changes": [
+  [
+   "The grid on the right stick",
+   "0.21.0",
+   "Press it to step from 1 by 1 to 5 by 5, for games, apps and folders."
+  ],
+  [
+   "Details on the left stick",
+   "0.21.0",
+   "Press it on a game for its story, facts, pictures and videos. A puts the chosen picture on the whole upper screen."
+  ],
+  [
+   "Search with covers",
+   "0.21.0",
+   "Type words in any order, or the name of a system. The first three results stand above the keyboard with their covers."
+  ],
+  [
+   "Light when you plug it in",
+   "0.21.0",
+   "When the charger goes in, light spreads from the port across both screens. A setting turns it off. It hasn’t been seen on a Thor yet."
+  ],
+  [
+   "Glossy round buttons",
+   "0.21.0",
+   "They look like bubbles, and you choose which five stand at the bottom."
+  ],
+  [
+   "Twelve colors",
+   "0.21.0",
+   "Pick a color for the buttons and the chosen row. Names stay readable in each."
+  ],
+  [
+   "A character that is alive",
+   "0.21.0",
+   "It breathes, blinks and reacts when you touch it, and to games, achievements, music and the time of day. There are 24 hairstyles, 8 outfits and 11 kinds of headwear."
+  ],
+  [
+   "A vibration for every sound",
+   "0.21.0",
+   "Each sound has its own, in three strengths. Nobody has felt them on a Thor yet."
+  ],
+  [
+   "Today’s emulators",
+   "0.21.0",
+   "The list follows the one of ES-DE 3.5 from December 2026."
+  ],
+  [
+   "Less work at rest",
+   "0.21.0",
+   "Cartigan needs less memory, and draws less while nothing moves."
+  ],
   [
    "Word suggestions",
    "0.20.0",
@@ -828,7 +885,7 @@
    "id": "task-23",
    "title": "Status indicators",
    "state": "Built",
-   "text": "Battery level, charging and time."
+   "text": "Battery level, charging and time. When the charger goes in, light spreads from the port. Nobody has seen that on a Thor yet."
   },
   {
    "id": "task-24",
@@ -858,7 +915,7 @@
    "id": "task-27",
    "title": "Handheld grid",
    "state": "Built",
-   "text": "3 to 6 per row. Folders can also open as a shelf, a list, by system or one game at a time."
+   "text": "The right stick steps from 1 by 1 to 5 by 5, for games, apps and folders. Folders can also open as a shelf, a list, by system or one game at a time."
   },
   {
    "id": "task-28",
@@ -966,7 +1023,7 @@
    "id": "task-45",
    "title": "Music, sound effects and haptics",
    "state": "Built",
-   "text": "Vibration, soft chimes or R370's cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off."
+   "text": "A vibration of its own for every sound, in three strengths, not felt on a Thor yet. Soft chimes or R370’s cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off."
   },
   {
    "id": "task-46",
@@ -996,7 +1053,7 @@
    "id": "task-50",
    "title": "Default players",
    "state": "Built",
-   "text": "Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list."
+   "text": "Automatic choice or your own for each system and for a single game: any installed emulator, or RetroArch with exactly the core you pick from a list. The list follows ES-DE 3.5’s of December 2026."
   },
   {
    "id": "task-51",
@@ -1014,7 +1071,7 @@
    "id": "new-story",
    "title": "Game → Story and pictures",
    "state": "Built",
-   "text": "Description, facts, pictures and a video without sound, large on the upper screen. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor."
+   "text": "Description, facts, pictures and a video without sound, large on the upper screen, and on all of it with A. From ES-DE first, then LaunchBox, ArcadeDB, Wikipedia, IGDB, Steam, libretro and SteamGridDB. Pictures and the video also come out beside a game that rests. Not tried on a Thor."
   },
   {
    "id": "new-one-screen",
@@ -1038,7 +1095,7 @@
    "id": "task-55",
    "title": "Media and player lounges",
    "state": "Part",
-   "text": "A character like on the Wii with a maker, profile pictures with nine poses, and an activity log with time per day and game. No lounges."
+   "text": "A character like on the Wii with a maker, profile pictures with twelve poses, and an activity log with time per day and game. The character breathes, blinks, and reacts to touch, games, achievements, the charger and the time of day. No lounges."
   },
   {
    "id": "task-56",

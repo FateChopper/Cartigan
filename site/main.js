@@ -1,8 +1,8 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=16';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=17';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=16';
-import { GAMES, STILLS, picture } from './games.js?v=16';
-import { makeLand } from './land.js?v=16';
+import { makeFolders } from './folders.js?v=17';
+import { GAMES, STILLS, picture } from './games.js?v=17';
+import { makeLand } from './land.js?v=17';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -16,7 +16,7 @@ root.classList.add('js');
 /* ---- The other folders ---- */
 const FEATURES = [
   ['Your library, untouched', 'Cartigan reads the ROM and ES-DE folders you already have. It never writes to them, and it looks up missing covers.'],
-  ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest.'],
+  ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest, or find any game with a few letters.'],
   ['The Thor’s own controls', 'Change the performance mode, the fan and the stick lights, also from a menu over any app. Each game can bring its own mode.'],
   ['Manuals and notes', 'Read a PDF manual or write a note on the lower screen.'],
   ['Two-screen games', 'DS and 3DS games are set up to get both screens. Below other games, open a chat, a guide or a video.'],
@@ -36,6 +36,8 @@ const LOOSE = {
   browse: [[5, '55%', '5%', 9, -12], [1, '89%', '16%', 12, 10], [3, '78%', '78%', 13, -16], [0, '-3%', '76%', 12, 12]],
   insert: [[2, '37%', '4%', 9, -12], [4, '-2%', '12%', 13, 11], [5, '17%', '80%', 12, -15], [6, '92%', '80%', 11, 14]],
   giants: [[4, '84%', '7%', 14, 14], [1, '76%', '40%', 9, -12], [6, '3%', '55%', 15, 12], [2, '12%', '90%', 9, -9]],
+  grid: [[0, '37%', '4%', 9, -12], [3, '-2%', '12%', 13, 11], [1, '17%', '80%', 12, -15], [5, '92%', '80%', 11, 14]],
+  charge: [[4, '55%', '5%', 9, -12], [1, '89%', '15%', 12, 11], [6, '79%', '79%', 12, -15], [2, '-3%', '76%', 12, 12]],
   story: [[1, '37%', '4%', 9, -12], [6, '-2%', '13%', 13, 11], [3, '17%', '81%', 12, -15], [4, '91%', '79%', 11, 14]],
   pause: [[3, '56%', '4%', 9, -12], [2, '88%', '13%', 13, 12], [0, '66%', '82%', 11, -14], [6, '-3%', '78%', 12, 10]],
   you: [[6, '55%', '5%', 9, -12], [0, '89%', '14%', 12, 11], [3, '78%', '80%', 12, -15], [1, '-3%', '74%', 12, 12]],
@@ -79,8 +81,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=16` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=16`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=17` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=17`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -296,7 +298,7 @@ function loop(now) {
 }
 last = performance.now(); requestAnimationFrame(loop);
 
-const PAD = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', , , 'Up', 'Down', 'Left', 'Right'], held = {};
+const PAD = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'], held = {};
 function pads() {
   for (const pad of navigator.getGamepads?.() || []) pad?.buttons.forEach((button, i) => {
     if (PAD[i] && button.pressed !== !!held[i]) { held[i] = button.pressed; take(); press(PAD[i], button.pressed); }
@@ -311,7 +313,7 @@ function tell() {
 
 function controls() {
   const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', ' ': 'A',
-    Backspace: 'B', Escape: 'B', x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', h: 'Home' };
+    Backspace: 'B', Escape: 'B', x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', l: 'L3', r: 'R3', h: 'Home' };
   for (const type of ['keydown', 'keyup']) lower.addEventListener(type, event => {
     const name = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
     if (!name || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -351,7 +353,7 @@ async function load() {
   // The covers and the stills come together with the app. One that is missing only leaves its place empty.
   const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
   const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=16', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=17', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
