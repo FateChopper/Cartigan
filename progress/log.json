@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T16:45:41+00:00",
+ "updated": "2026-12-26T17:47:07+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.27.0",
+   "date": "2026-12-26T17:41:00Z",
+   "tag": "Newest build",
+   "title": "Your own music, and a stamp book",
+   "summary": "A music player for the songs in your own folder, all new sounds, and stamps, levels and frames for your profile picture. Not tried on Android or a Thor yet."
+  },
+  {
    "id": "0.26.0",
    "date": "2026-12-26T16:42:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Grids that flow, websites on both screens",
    "summary": "Games and folders glide to their new places with another grid size. Websites show the whole page above and a close-up below, which hasn’t been tried on Android yet."
   },
@@ -256,6 +263,36 @@
   }
  ],
  "changes": [
+  [
+   "Your own songs",
+   "0.27.0",
+   "Pick a folder with MP3, FLAC, M4A, OGG, Opus or WAV files. Covers come from the folder, the file or a search online."
+  ],
+  [
+   "A player like a record player",
+   "0.27.0",
+   "The record turns on the upper screen. Below are favorites, a playlist, shuffle, repeat and a sleep timer."
+  ],
+  [
+   "All new sounds",
+   "0.27.0",
+   "Every sound effect is new, in three versions that take turns, and the chimes fit the key of the music."
+  ],
+  [
+   "Longer music",
+   "0.27.0",
+   "Cartigan’s six tracks now last two to three minutes, with new instruments."
+  ],
+  [
+   "Stamp book",
+   "0.27.0",
+   "Twelve stamps in bronze, silver and gold for things like playtime, finished games and days in a row."
+  ],
+  [
+   "Levels and frames",
+   "0.27.0",
+   "Stamps raise your level, and levels bring frames for your profile picture."
+  ],
   [
    "Grids flow to their new size",
    "0.26.0",
@@ -1073,7 +1110,7 @@
    "id": "task-30",
    "title": "Dock and shortcuts",
    "state": "Built",
-   "text": "Five glossy bubbles: profile, music, web, trophies and settings. The menu page has fourteen places and the actions for the page."
+   "text": "Five glossy bubbles: profile, music, web, trophies and settings. The menu page has fifteen places and the actions for the page."
   },
   {
    "id": "task-31",
@@ -1163,7 +1200,13 @@
    "id": "task-45",
    "title": "Music, sound effects and haptics",
    "state": "Built",
-   "text": "A vibration of its own for every sound, in three strengths, not felt on a Thor yet. Soft chimes or R370’s cartridge clicks, and six tracks that are made while they play. Music plays while browsing, stops for games and can be turned off."
+   "text": "A vibration of its own for every sound, in three strengths. Soft chimes in the key of the music, or R370’s cartridge clicks, and six tracks that are made while they play. Your own songs from a folder, with covers, favorites, a playlist, shuffle, repeat and a sleep timer. Music plays while browsing, stops for games and can be turned off. Vibration, the new sounds and own songs were not tried on a Thor yet."
+  },
+  {
+   "id": "new-stamps",
+   "title": "Stamp book and levels",
+   "state": "Built",
+   "text": "Twelve stamps in bronze, silver and gold for playtime, different games, finished games and more, a level from them, and five frames for the profile picture. Not tried on a Thor yet."
   },
   {
    "id": "task-46",
