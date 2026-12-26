@@ -14,20 +14,20 @@
       "role": "Orchestrator and builder",
       "domain": "rust/",
       "status": "active",
-      "last_task": "Own pictures as wallpaper and looks as files, build 0.19.0"
+      "last_task": "Word suggestions, bounce and button sounds, build 0.20.0"
     },
     {
       "agent_id": "aa9c1e134a33caaab",
       "role": "Sentinel",
       "domain": "review",
       "status": "retired",
-      "last_task": "Review of build 0.19.0"
+      "last_task": "Review of build 0.20.0"
     }
   ],
   "sentinel_session_id": "aa9c1e134a33caaab",
-  "phase": "Build 0.19.0, own pictures as wallpaper and looks as files. Next: the open items in rust/CHECKLIST.md",
+  "phase": "Build 0.20.0, word suggestions, bouncing round buttons, button sounds. Next: the open items in rust/CHECKLIST.md",
   "open_blockers": [
-    "0.19.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, the real Discord app",
+    "0.20.0 needs a try on the Thor: performance mode, also for single games, fan, stick lights, keyboard, videos, the real Discord app",
     "Peanuts Native was never tried with the real app",
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",

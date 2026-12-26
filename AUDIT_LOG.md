@@ -400,3 +400,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - A Sentinel review had nine findings, all changed: a nested file that could have ended Cartigan, the look before that was lost at a restart, the cursor landing on another setting, contrast in small bright spots, a missing picture that stayed, a backup text that didn't mention pictures, a hidden lower picture in a file from one screen, memory, and a repeat upload that could come late.
 - Tried on simulated Android: a picture for each screen, a saved look, a changed look with one picture, the way back, and a file with two million open brackets.
 - Checked: all tests, 88 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not run: parity, because the reader of the games did not change. Not tried: a real Thor.
+
+## 2026-12-26, build 0.20.0: a keyboard that finishes words, and round buttons that bounce
+
+- Costis saw that the top of the round buttons is darker, and sent a picture. The shine began 5% below the edge, so a rim of the darker color stayed above it. It now begins at the edge, also on the large key, Eject and the keys of both keyboards.
+- The round buttons give way, jump past their place and come back. What they open waits 0.14 seconds for that, or not at all when another press, Home or the AYN button comes first. It is dropped if the page changed in the meantime.
+- Round buttons, games, rows of settings and other keys each have a press sound of their own. Folders, switches, pages, Back and letters already did.
+- Both keyboards offer up to three words that finish or mend the one being typed (`words.rs`, 30,000 English words). Never in passwords, addresses, names, numbers or where an app doesn't want it. Nothing typed is kept, logged or sent. The list is CC BY-SA 4.0, and its credits are in the app as `words-license.txt`.
+- Pull request 28 is merged: folders open and change more smoothly on one screen.
+- Two Sentinel reviews had 9 and 7 findings, all changed. Two worth knowing: the page with signs on the system keyboard could crash it since 0.16.0 or so, and a waiting press could have landed on another page.
+- Tried on simulated Android: typing in Messages, the page with signs, a suggestion taken by finger and with a controller. That needed a longer time limit in the test build, because the simulated device answers slower than the 0.3 seconds after which the keyboard stops asking an app for its text.
+- Checked: all tests, 90 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
