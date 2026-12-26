@@ -47,6 +47,7 @@ mod stage;
 pub mod steam;
 pub mod text;
 pub mod theme;
+pub mod thor;
 pub mod tones;
 mod tray;
 pub mod trophies;

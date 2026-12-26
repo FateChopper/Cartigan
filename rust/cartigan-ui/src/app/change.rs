@@ -49,6 +49,7 @@ impl App {
                 | Row::Letters
                 | Row::Light
                 | Row::LowerLight
+                | Row::Knob(_)
                 | Row::SameLight
                 | Row::Timeout
                 | Row::SteamLibrary
@@ -210,6 +211,7 @@ impl App {
             | Row::Power
             | Row::Light
             | Row::LowerLight
+            | Row::Knob(_)
             | Row::SameLight
             | Row::Timeout
             | Row::SleepNow

@@ -35,6 +35,7 @@ final class Device {
             facts.put("brightness", Light.level(context));
             facts.put("keys", Keyboard.state(context));
             facts.put("below", Below.state(context));
+            facts.put("thor", Below.look(context));
             facts.put("mayChange", Settings.System.canWrite(context));
             RoleManager roles = context.getSystemService(RoleManager.class);
             facts.put("home", roles != null && roles.isRoleHeld(RoleManager.ROLE_HOME));
@@ -108,7 +109,7 @@ final class Device {
             + "|fan_?(speed|mode|level)|perf(ormance)?_?mode|bright|refresh_rate|thermal|joystick|trigger_");
     private static final Pattern OTHERS = Pattern.compile("lock_?screen|accessib|notif|night|adb");
     /** A number or a switch says nothing about a person. Anything else stays out. */
-    private static final Pattern PLAIN = Pattern.compile("-?[0-9]{1,6}(\\.[0-9]{1,6})?|true|false|on|off");
+    private static final Pattern PLAIN = Pattern.compile("-?[0-9]{1,6}(\\.[0-9]{1,6})?|true|false|on|off|[01],[01]");
 
     static String report(Activity activity) {
         StringBuilder text = new StringBuilder("Cartigan device report\n\n");

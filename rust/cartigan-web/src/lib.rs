@@ -15,6 +15,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::steam;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::thor::Thor;
 use cartigan_ui::trophies::Account;
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
 use wasm_bindgen::prelude::*;
@@ -146,6 +147,14 @@ impl Preview {
             keys: 2,
             below: 2,
             home: true,
+            thor: Thor {
+                state: 2,
+                speed: 0,
+                fan: Some(4),
+                sticks: Some(true),
+                glow: Some(20),
+                tint: Some(0x00e0c6),
+            },
         };
         self.app.set_device(device, now);
         self.app.set_ayn(true, now);

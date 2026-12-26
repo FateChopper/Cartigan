@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sets the volume of the Thor's lower screen for Cartigan, and nothing else. Android only lets apps
+<!-- Changes what only the Thor has for Cartigan: the volume of its lower screen, its speed, its fan and
+     its stick lights. Nothing else. Android only lets apps
      made for Android 5 change a setting that the maker of a device added, so it is one. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.thor.cartigan.below">
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
-    <application android:allowBackup="false" android:label="Cartigan, lower volume">
+    <application android:allowBackup="false" android:label="Cartigan helper">
         <activity
             android:name="dev.thor.cartigan.below.Hello"
             android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@android:style/Theme.NoDisplay" />
         <provider
-            android:name="dev.thor.cartigan.below.Volume"
+            android:name="dev.thor.cartigan.below.Dial"
             android:authorities="dev.thor.cartigan.below"
             android:exported="true" />
     </application>

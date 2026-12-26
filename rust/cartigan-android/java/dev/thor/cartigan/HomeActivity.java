@@ -126,6 +126,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             main.removeCallbacks(checkDevice);
             main.postDelayed(checkDevice, 250);
         });
+        Below.watch(this, lightWatch);
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
@@ -452,6 +453,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 lights();
             }
             case "timeout" -> changed(Device.timeout(this, effect.getInt("seconds")));
+            case "knob" -> Below.turn(this, effect.getString("name"), effect.getInt("value"), took -> main.post(() -> {
+                if (!closed) changed(took);
+            }));
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(lower(), effect.optJSONArray("place"));
             case "widget_offers" -> widgets.offers();

@@ -20,20 +20,27 @@ import android.view.animation.DecelerateInterpolator;
 import java.util.List;
 
 /**
- * What the AYN button opens on top of any app or game: volume, brightness, ten keys and the
- * notifications, which open right in it. It looks like the strip in ayn.rs but needs nothing of
+ * What the AYN button opens on top of any app or game: volume, brightness, ten keys, on a Thor its
+ * speed, fan and stick lights, and the notifications, which open right in it. It looks like the strip in ayn.rs but needs nothing of
  * Cartigan to run. While it is open the buttons belong to it, and the game keeps running below.
  */
 final class QuickMenu extends View {
     /** Seconds without a touch until it leaves by itself. */
     private static final long STAYS = 15_000;
-    private static final int KEYS = 2, SLOW = 330, FAST = 90;
+    private static final int KEYS = 2, KNOBS = 3, SLOW = 330, FAST = 90;
     /** Two rows of keys. */
     private static final int ACROSS = 5;
     private static final String[] ICONS = {"home", "bell", "keyboard", "recents", "sleep", "wifi", "bluetooth", "quiet", "screenshot", "settings"};
     private static final String[] NAMES = {"Home", "Notifications", "Keyboard", "Recents", "Sleep", "Wi-Fi", "Bluetooth", "Mute", "Capture", "Settings"};
     /** How high the menu, one notification, and what is above and below the list are. */
     private static final float SHORT = 236, LINE = 50, HEAD = 46, FOOT = 34;
+    /** How much higher it is with the Thor's own settings. */
+    private static final float MORE = 52;
+    private static final String[] TURNS = {"speed", "fan", "sticks"}, TITLES = {"Performance", "Fan", "Stick lights"},
+            SPEEDS = {"Standard", "Performance", "High"};
+    /** The Thor's numbers for its fan. The faster it runs, the fewer of the quiet ones there are. */
+    private static final int[] FANS = {0, 1, 4, 5};
+    private static final String[] WINDS = {"Off", "Quiet", "Smart", "Sport"};
     private static QuickMenu open;
 
     private final AccessibilityService service;
@@ -41,7 +48,12 @@ final class QuickMenu extends View {
     private final AudioManager audio;
     private final Look look;
     private final Paint paint;
-    /** 0 is the volume, 1 the brightness, and 2 the keys. */
+    /** This device has them, and Cartigan may turn them. */
+    private final boolean turns;
+    /** What they are now, or -1. */
+    private final int[] knobs = {-1, -1, -1};
+    private int knob, asked;
+    /** 0 is the volume, 1 the brightness, 2 the keys, and 3 the Thor's own settings. */
     private int row, key, held, dragged = -1;
     /** The notifications are open. They stay in memory only while that is so. */
     private boolean listed;
@@ -168,6 +180,7 @@ final class QuickMenu extends View {
         audio = service.getSystemService(AudioManager.class);
         light = share(Light.level(service));
         look = new Look(service);
+        turns = Below.knobs(service) == 2;
         paint = look.paint;
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -175,6 +188,7 @@ final class QuickMenu extends View {
         stay();
         post(watch);
         read();
+        learn();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -271,6 +285,10 @@ final class QuickMenu extends View {
             float to = Math.round(light * 20 + way) / 20f;
             // The first levels are far apart for the eye, so a step is never less than one of them.
             setLight(way < 0 ? Math.min(to, share(level - 1)) : Math.max(to, share(level + 1)));
+        } else if (row == KNOBS) {
+            if (knob + way < 0 || knob + way >= TURNS.length) return false;
+            knob += way;
+            invalidate();
         } else {
             int next = key + way;
             // Each row ends at its own end.
@@ -330,6 +348,46 @@ final class QuickMenu extends View {
         } catch (RuntimeException missing) {
             // Nothing opens, and the game goes on.
         }
+    }
+
+    // The Thor's own settings -------------------------------------------------------------------
+
+    /** The helper answers from another process, so this waits elsewhere. */
+    private void learn() {
+        if (!turns) return;
+        int which = ++asked;
+        Below.look(service, thor -> post(() -> {
+            // A press since then knows better.
+            if (which != asked) return;
+            for (int at = 0; at < TURNS.length; at++) knobs[at] = at == 2 ? (thor.has("sticks") ? thor.optBoolean("sticks") ? 1 : 0 : -1) : thor.optInt(TURNS[at], -1);
+            invalidate();
+        }));
+    }
+
+    private String says(int at) {
+        int now = knobs[at];
+        if (now < 0) return "\u2026";
+        if (at == 0) return SPEEDS[Math.min(2, now)];
+        if (at == 2) return now > 0 ? "On" : "Off";
+        int wind = java.util.Arrays.binarySearch(FANS, now);
+        return wind < 0 ? "Your own" : WINDS[wind];
+    }
+
+    /** Goes to the next choice, and from the last one to the first. */
+    private void turn(int at) {
+        stay();
+        int now = knobs[at];
+        if (now < 0) return;
+        int next = (now + 1) % (at == 0 ? 3 : 2);
+        if (at == 1) {
+            int wind = java.util.Arrays.binarySearch(FANS, now), least = Math.max(0, knobs[0]);
+            next = wind < 0 ? 4 : wind + 1 < FANS.length ? FANS[wind + 1] : FANS[Math.min(2, least)];
+        }
+        knobs[at] = next;
+        asked++;
+        invalidate();
+        // The fan can change with the speed, and the Thor may not take it, so it is asked again.
+        Below.turn(service, TURNS[at], next, took -> post(this::learn));
     }
 
     // Notifications -----------------------------------------------------------------------------
@@ -464,7 +522,10 @@ final class QuickMenu extends View {
         if (row == KEYS && next >= 0 && next < ICONS.length) key = next;
         else {
             if (row < KEYS && row + way == KEYS) key %= ACROSS;
-            row = Math.max(0, Math.min(KEYS, row + way));
+            // Down from the keys to what is below them, and back up to the last row of keys.
+            if (row == KEYS && way > 0 && turns) knob = key % ACROSS * TURNS.length / ACROSS;
+            if (row == KNOBS && way < 0) key = ICONS.length - ACROSS + knob * (ACROSS - 1) / (TURNS.length - 1);
+            row = Math.max(0, Math.min(turns ? KNOBS : KEYS, row + way));
         }
         invalidate();
     }
@@ -515,6 +576,7 @@ final class QuickMenu extends View {
         if (listed) openLine();
         else if (row == 0) mute();
         else if (row == 1) setLight(light > 0.15f ? 0.1f : 0.7f);
+        else if (row == KNOBS) turn(knob);
         else use(key);
     }
 
@@ -580,6 +642,11 @@ final class QuickMenu extends View {
                     row = KEYS;
                     key = which;
                 }
+                int turned = knobAt(x, y);
+                if (turned >= 0) {
+                    row = KNOBS;
+                    knob = turned;
+                }
                 invalidate();
             }
             case MotionEvent.ACTION_MOVE -> {
@@ -598,6 +665,7 @@ final class QuickMenu extends View {
                 dragged = -1;
                 hold(0);
                 if (free && row == KEYS && keyAt(x, y) == key) use(key);
+                if (free && row == KNOBS && knobAt(x, y) == knob) turn(knob);
             }
             default -> {
                 dragged = -1;
@@ -633,8 +701,8 @@ final class QuickMenu extends View {
 
     private RectF sheet(float grown) {
         float u = unit(), wide = Math.min(388 * u, getWidth() - 16 * u), left = (getWidth() - wide) / 2, over = 10 * u;
-        float tall = Math.max(SHORT * u, Math.min(330 * u, getHeight() - 20 * u));
-        return new RectF(left, over, left + wide, over + SHORT * u + (tall - SHORT * u) * grown);
+        float small = (turns ? SHORT + MORE : SHORT) * u, tall = Math.max(small, Math.min(330 * u, getHeight() - 20 * u));
+        return new RectF(left, over, left + wide, over + small + (tall - small) * grown);
     }
 
     private RectF track(int at) {
@@ -648,6 +716,17 @@ final class QuickMenu extends View {
         float u = unit(), slot = (sheet.width() - 20 * u) / ACROSS, left = sheet.left + 10 * u + at % ACROSS * slot;
         float over = sheet.top + (85 + 73 * (at / ACROSS)) * u;
         return new RectF(left, over, left + slot, over + 72 * u);
+    }
+
+    private RectF pill(int at) {
+        RectF sheet = sheet();
+        float u = unit(), slot = (sheet.width() - 20 * u) / TURNS.length, left = sheet.left + 10 * u + at * slot, over = sheet.top + 234 * u;
+        return new RectF(left + 3 * u, over, left + slot - 3 * u, over + 42 * u);
+    }
+
+    private int knobAt(float x, float y) {
+        for (int at = 0; turns && at < TURNS.length; at++) if (pill(at).contains(x, y)) return at;
+        return -1;
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -740,6 +819,7 @@ final class QuickMenu extends View {
         boolean quiet = loud() == 0;
         slider(canvas, 0, quiet ? "quiet" : "loud", loud());
         slider(canvas, 1, "sun", light);
+        if (turns) knobs(canvas);
         for (int at = 0; at < ICONS.length; at++) {
             RectF slot = place(at);
             boolean chosen = row == KEYS && key == at, back = at == 0 && covers(), mute = ICONS[at].equals("quiet");
@@ -754,6 +834,19 @@ final class QuickMenu extends View {
             float half = 8 * u;
             look.fill(canvas, new RectF(x + 8 * u, y - 19 * u, x + 8 * u + 2 * half, y - 19 * u + 2 * half), half, 0xffe5484d);
             look.text(canvas, count > 9 ? "9+" : String.valueOf(count), x + 16 * u, y - 11 * u, 10 * u, 2 * half, Color.WHITE, Paint.Align.CENTER);
+        }
+    }
+
+    /** Three wide keys that say what is chosen. */
+    private void knobs(Canvas canvas) {
+        float u = unit();
+        for (int at = 0; at < TURNS.length; at++) {
+            RectF key = pill(at);
+            boolean chosen = row == KNOBS && knob == at;
+            look.fill(canvas, key, 15 * u, chosen ? look.accent : look.row);
+            float room = key.width() - 16 * u;
+            look.text(canvas, TITLES[at], key.centerX(), key.top + 13 * u, 10.5f * u, room, chosen ? look.onAccent : look.muted, Paint.Align.CENTER);
+            look.text(canvas, says(at), key.centerX(), key.top + 28.5f * u, 13.5f * u, room, chosen ? look.onAccent : look.ink, Paint.Align.CENTER);
         }
     }
 

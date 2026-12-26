@@ -18,6 +18,7 @@ use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
 use crate::theme::{Color, Theme, ThemeName};
+use crate::thor::Knob;
 use crate::tween::ease_out;
 use crate::typing::Letters;
 
@@ -171,6 +172,7 @@ impl App {
             Row::Ritual => words(&["Insert the game", "Insert it quickly", "Start right away"]),
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
+            Row::Knob(knob) => self.knob_options(*knob),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
@@ -514,6 +516,29 @@ impl App {
                 ORANGE,
                 "Lets Cartigan set Android's brightness and the time until the screens turn off. \
                  Android opens a page with a switch for it.",
+            ),
+            Row::Knob(_) if self.power.device.thor.state < 2 => (
+                &data::LINE_WRENCH,
+                PURPLE,
+                "The Thor's performance mode, fan and stick lights. A small helper inside Cartigan \
+                 changes them. Android asks a few questions first: allow each of them.",
+            ),
+            Row::Knob(Knob::Speed) => (
+                &data::LINE_BOLT,
+                ORANGE,
+                "How fast the Thor may run. Standard is enough for most systems. High performance \
+                 is for the heaviest games. It gets warmer and the battery empties faster.",
+            ),
+            Row::Knob(Knob::Fan) => (
+                &data::LINE_FAN,
+                BLUE,
+                "Smart follows the heat. Off and Quiet are only there while the Thor runs slow \
+                 enough for them.",
+            ),
+            Row::Knob(_) => (
+                &data::LINE_STICK,
+                PURPLE,
+                "The lights around both sticks. They take a little of the battery.",
             ),
             Row::Below => (
                 &data::LINE_MUSIC,

@@ -14,6 +14,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{Arrange, Face, Motion, Prefs, Progress, Ritual, Session};
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::text::Fonts;
+use cartigan_ui::thor::{Knob, Thor};
 use cartigan_ui::tones::Shape;
 use cartigan_ui::trophies::{Account, Secret};
 use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
@@ -3135,6 +3136,57 @@ fn a_finger_drags_a_band_and_y_turns_the_equalizer_off() {
 
 fn device() -> Device {
     Device { timeout: 60, brightness: Some(255), may_change: true, ..Device::default() }
+}
+
+#[test]
+fn the_thors_own_settings_turn_and_never_run_hot_with_a_slow_fan() {
+    let knobs = |app: &mut App| -> Vec<(Knob, u32)> {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|effect| match effect {
+            Effect::Knob(knob, value) => Some((knob, value)),
+            _ => None,
+        })
+        .collect()
+    };
+    let mut app = home(Prefs::default(), 20);
+    let thor = Thor { state: 2, fan: Some(1), sticks: Some(false), ..Thor::default() };
+    app.set_device(Device { thor: Thor { state: 1, ..Thor::default() }, ..device() }, 1.0);
+    room(&mut app, POWER, 1.0);
+    // Without the helper there is only the way to it.
+    app.button(Button::A, 2.0);
+    let effects = app.take_effects();
+    assert!(effects.contains(&Effect::Allow(Access::Below)));
+    assert!(!effects.iter().any(|effect| matches!(effect, Effect::Knob(..))));
+    // The rows that come with it leave the choice where it was.
+    app.button(Button::Down, 2.5);
+    app.set_device(Device { thor, ..device() }, 3.0);
+    app.button(Button::Left, 3.5);
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Light(_))));
+    app.button(Button::Up, 3.6);
+    app.button(Button::Up, 3.7);
+    app.button(Button::Left, 4.0);
+    assert_eq!(knobs(&mut app), [], "nothing is slower than standard");
+    app.button(Button::Right, 4.1);
+    app.button(Button::Right, 4.2);
+    app.button(Button::Right, 4.3);
+    assert_eq!(knobs(&mut app), [(Knob::Speed, 1), (Knob::Speed, 2)]);
+    // The quiet fan gave way to the smart one, and only the louder one is left.
+    app.button(Button::Down, 5.0);
+    app.button(Button::Left, 5.1);
+    assert_eq!(knobs(&mut app), []);
+    app.button(Button::A, 5.2);
+    app.button(Button::A, 5.3);
+    assert_eq!(knobs(&mut app), [(Knob::Fan, 5), (Knob::Fan, 4)]);
+    // An answer from before the change doesn't undo it on the page.
+    app.set_device(Device { thor: Thor { state: 2, ..Thor::default() }, ..device() }, 5.4);
+    app.button(Button::A, 5.5);
+    assert_eq!(knobs(&mut app), [(Knob::Fan, 5)]);
+    // On any other device nothing of it is there.
+    app.set_device(device(), 20.0);
+    app.button(Button::Up, 21.0);
+    app.button(Button::Up, 21.1);
+    app.button(Button::Left, 21.2);
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Light(_))));
 }
 
 #[test]

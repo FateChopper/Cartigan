@@ -82,6 +82,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::SameLight(on) => json!({"do": "same_light", "on": on}),
             Effect::Light(level) => json!({"do": "light", "level": level}),
             Effect::Timeout(seconds) => json!({"do": "timeout", "seconds": seconds}),
+            Effect::Knob(knob, value) => {
+                json!({"do": "knob", "name": knob.name(), "value": value})
+            }
             Effect::Tone(shape) => {
                 let (edges, gains) = shape.iter().flat_map(|shape| &shape.bands).copied().unzip::<f32, f32, Vec<_>, Vec<_>>();
                 let gain = shape.map_or(0.0, |shape| shape.gain);
