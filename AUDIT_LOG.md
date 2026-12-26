@@ -521,6 +521,16 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Speed without a graphics chip: a frame of the insert takes about as long as one of the shelf (247 to 306 ms against 252 to 294 ms). Not measured on a Thor.
 - Checked: all tests, 121 browser scenes and the live page, clippy for all targets, gitleaks, and cargo deny for licenses, bans and sources. Not run, because their servers can't be reached from here: the advisories of cargo deny, and semgrep. Not tried on Android or a Thor.
 
+## 2026-12-26, refined loading animations (for build 0.29.0)
+
+- Costis asked to refine them, add more details and make sure that nothing clips. A new test moves every game into its machine from three starting angles and looks at 85 moments of each: is a part of the game inside a part of the machine, or is anything outside the screen? 34 of the 59 systems had at least one such place. None is left.
+- A second test checks that every part stays on its face and that no two raised parts, openings or lights cut through each other. It found, among others, vents that ran under the slot of the SNES, N64 and Master System.
+- Details: controller sockets with contacts, rubber feet, a seam around the body, openings with depth, screws and battery doors on the backs, vents with lit edges, spindles and lenses under disc lids, trays with a bowl, and two to four parts more on nearly every machine. Still no logos.
+- Movement: the machine dips when the game lands, a disc starts to spin while its lid closes, and covers open only when the machine stands still. No jumps, measured at 120 frames per second.
+- An independent review had six findings. Changed: the first test let doors pass that stayed in the way, which hid four that brushed the game (Switch, Vita, PSP, Peanuts Native), a click that came too late, a battery door over two screws, a test name that promised too much, and machines for added systems weren't tested. Not changed: ColecoVision has 33 molded parts, one more than planned.
+- Speed without a graphics chip: 244 to 293 ms for a frame of the insert, 256 to 274 ms for one of the shelf. Not measured on a Thor.
+- Checked: all 358 tests, 121 browser scenes and the live page, clippy for all targets, fmt, gitleaks, and cargo deny for licenses, bans and sources. Its advisories and semgrep can't be reached from here. Not tried on Android or a Thor.
+
 ## 2026-12-26, build 0.29.0: a machine for every system, and music of other apps
 
 - Brought in the insert animations with a machine for each of the 59 systems from their own thread (PR 47).

@@ -137,6 +137,20 @@ pub(crate) fn game_foot(app: &App, index: usize) -> (f32, (f32, f32)) {
     (y + h - CART.origin[1], (w, shell.depth))
 }
 
+/// How wide a game is with everything that sticks out.
+pub(crate) fn game_width(app: &App, index: usize) -> f32 {
+    let kind = die(&app.games[index].system);
+    if kind.is_disc() {
+        return CART.size.0;
+    }
+    let shell = Shell::of(kind);
+    let [left, _, w, _] = shell.body;
+    // Its part is measured from the corner of its body.
+    let out = shell.part.map_or((0.0, w), |([x, _, wide, _], _)| (x.min(0.0), w.max(x + wide)));
+    let middle = CART.origin[0] - left;
+    2.0 * (middle - out.0).max(out.1 - middle)
+}
+
 /// How tall a game is.
 pub(crate) fn game_height(app: &App, index: usize) -> f32 {
     let kind = die(&app.games[index].system);

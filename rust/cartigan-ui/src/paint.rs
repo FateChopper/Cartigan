@@ -1388,6 +1388,93 @@ impl Painter {
     }
 }
 
+/// A body of an object, for tests about what touches what.
+#[cfg(test)]
+pub(crate) struct Solid {
+    /// Takes a point from the body to the screen.
+    rows: [[f32; 4]; 3],
+    pub size: [f32; 3],
+    corners: [f32; 4],
+    hole: f32,
+}
+
+#[cfg(test)]
+impl Object {
+    pub(crate) fn solids(&self) -> Vec<Solid> {
+        let bodies = self.planes.iter().filter_map(|(_, _, item)| match item {
+            Item::Body(body) if body.form[2] != COAT => Some(body),
+            _ => None,
+        });
+        bodies
+            .map(|Body { rows, size: [w, h, depth, _], corners, form, .. }| Solid {
+                rows: *rows,
+                size: [*w, *h, *depth],
+                corners: *corners,
+                hole: if form[2] == DISC { form[3] } else { 0.0 },
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+impl Solid {
+    /// Only a place, to look at points from.
+    pub fn frame(at: &Mat4) -> Self {
+        let m = &at.0;
+        let rows = [0, 1, 2].map(|row| [m[row], m[row + 4], m[row + 8], m[row + 12]]);
+        Self { rows, size: [0.0; 3], corners: [0.0; 4], hole: 0.0 }
+    }
+
+    /// Takes a point from the screen to the body.
+    pub fn own(&self, point: [f32; 3]) -> [f32; 3] {
+        [0, 1, 2].map(|axis| {
+            let long: f32 = self.rows.iter().map(|row| row[axis] * row[axis]).sum();
+            (0..3).map(|i| self.rows[i][axis] * (point[i] - self.rows[i][3])).sum::<f32>() / long
+        })
+    }
+
+    /// How deep a point is inside, or how far outside if below zero. In units of the screen.
+    pub fn depth(&self, point: [f32; 3]) -> f32 {
+        let [x, y, z] = self.own(point);
+        let [w, h, d] = self.size;
+        let corner = match (x < w / 2.0, y < h / 2.0) {
+            (true, true) => self.corners[0],
+            (false, true) => self.corners[1],
+            (false, false) => self.corners[2],
+            (true, false) => self.corners[3],
+        };
+        let round = corner.abs();
+        let q = [(x - w / 2.0).abs() - w / 2.0 + round, (y - h / 2.0).abs() - h / 2.0 + round];
+        let away = q[0].max(0.0).hypot(q[1].max(0.0)) + q[0].max(q[1]).min(0.0) - round;
+        let long = self.rows.iter().map(|row| row[2] * row[2]).sum::<f32>().sqrt();
+        let hole = (x - w / 2.0).hypot(y - h / 2.0) - self.hole;
+        (-away).min(-z).min(z + d).min(if self.hole > 0.0 { hole } else { f32::MAX }) * long
+    }
+
+    /// Points all over its surface.
+    pub fn points(&self) -> Vec<[f32; 3]> {
+        const FINE: usize = 14;
+        let [w, h, d] = self.size;
+        let mut points = Vec::new();
+        for x in 0..=FINE {
+            for y in 0..=FINE {
+                for z in [0.0, 0.5, 1.0] {
+                    let part = |i: usize| i as f32 / FINE as f32;
+                    let own = [w * part(x), h * part(y), -d * z];
+                    let to = |row: [f32; 4]| {
+                        row[0] * own[0] + row[1] * own[1] + row[2] * own[2] + row[3]
+                    };
+                    let point = self.rows.map(to);
+                    if self.depth(point) > -0.01 {
+                        points.push(point);
+                    }
+                }
+            }
+        }
+        points
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
