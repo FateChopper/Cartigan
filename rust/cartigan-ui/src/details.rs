@@ -13,12 +13,13 @@ use crate::app::{App, Effect};
 use crate::audio::Sound;
 use crate::diary;
 use crate::finds::{Task, by_id, file_name, grid_url, picture_link};
+use crate::prefs::NO_LIMIT;
 use crate::sources::{self, Site};
 use crate::steam::{self, Item};
 
-/// Megabytes that videos may take, and the same for pictures other than covers. The first one turns
-/// them off.
-pub const SIZES: [u16; 6] = [0, 250, 500, 1000, 2000, 4000];
+/// Megabytes that videos may take. The first one turns them off. Pictures other than covers have the
+/// same choices, and no limit as the last one.
+pub const SIZES: [u16; 7] = [0, 250, 500, 1000, 2000, 4000, NO_LIMIT];
 
 // What was asked about a game already. A new source, or videos, are worth another look.
 const FREE: u8 = 1;
@@ -552,8 +553,9 @@ impl App {
             return self.say("Stop the search first.", now);
         }
         let size = if films { &mut self.prefs.clips } else { &mut self.prefs.stills };
-        let place = SIZES.iter().position(|one| one == size).unwrap_or(0);
-        *size = SIZES[(place + 1) % SIZES.len()];
+        let sizes = if films { &SIZES[..SIZES.len() - 1] } else { &SIZES[..] };
+        let place = sizes.iter().position(|one| one == size).unwrap_or(0);
+        *size = sizes[(place + 1) % sizes.len()];
         self.scraper.full[usize::from(films)] = false;
         self.save();
         self.sound(Sound::Toggle);
@@ -585,6 +587,7 @@ impl App {
     pub(crate) fn room_text(size: u16) -> String {
         match size {
             0 => "Off".into(),
+            NO_LIMIT => "No limit".into(),
             size if size >= 1000 => format!("Up to {} GB", size / 1000),
             size => format!("Up to {size} MB"),
         }

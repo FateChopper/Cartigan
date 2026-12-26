@@ -704,8 +704,8 @@ impl App {
                     &data::LINE_IMAGE,
                     PINK,
                     "Pictures",
-                    "Pictures from the games, logos and wide art. Press A for how much space they \
-                     may take. Covers always come in. Off removes the ones that were found when \
+                    "Pictures from the games, logos and wide art. Press A to change how much \
+                     space they may take. Covers always come in. Off removes the ones that were found when \
                      you leave this page. Your own files stay.",
                 ),
                 Spot::Clips => Card::new(

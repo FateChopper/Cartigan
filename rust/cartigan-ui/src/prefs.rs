@@ -124,7 +124,10 @@ impl Sort {
 pub const VOLUMES: u8 = 3;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
-const LOOK: u8 = 4;
+const LOOK: u8 = 5;
+
+/// What [`Prefs::stills`] says when pictures may take all the space they need.
+pub const NO_LIMIT: u16 = u16::MAX;
 pub const MUSIC_VOLUMES: [u8; 7] = [0, 15, 35, 50, 65, 80, 100];
 
 /// A game that was started and not taken out yet. Saved, so it survives Android closing Cartigan.
@@ -317,7 +320,7 @@ pub struct Prefs {
     pub searched: bool,
     /// Megabytes for videos that were found, or 0 for none.
     pub clips: u16,
-    /// The same for pictures other than covers.
+    /// The same for pictures other than covers, or [`NO_LIMIT`].
     pub stills: u16,
     /// Pictures come out next to the game on the upper screen.
     pub prints: bool,
@@ -404,7 +407,7 @@ impl Default for Prefs {
             used_ayn: false,
             searched: false,
             clips: 500,
-            stills: 1000,
+            stills: NO_LIMIT,
             prints: true,
             session: None,
         }
@@ -428,6 +431,10 @@ impl Prefs {
         // The same for games that turn all the way around.
         if prefs.look_version < 4 && prefs.motion == Motion::Sway {
             prefs.motion = Motion::default();
+        }
+        // 0.15.0 came with a limit for pictures that nobody had asked for.
+        if prefs.look_version < 5 && prefs.stills == 1000 {
+            prefs.stills = NO_LIMIT;
         }
         prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);
