@@ -476,7 +476,8 @@ void main() {
             if (v_own.z < -0.5) {
                 float read = smoothstep(0.385, 0.385 + px, r);
                 c = v_color.rgb * v_color.rgb
-                  * (0.7 * silver + 1.4 * read * tracks(n, v, 0.34, 0.95));
+                  * (0.62 * silver + 1.7 * read * tracks(n, v, 0.34, 0.95));
+                c += 0.12 * read * tracks(n, v, 0.2, 1.0);
                 c += (0.04 + fresnel(facing)) * seen;
             }
         } else if (r > 0.36 && r < 0.385) {

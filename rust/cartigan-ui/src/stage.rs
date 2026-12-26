@@ -353,6 +353,8 @@ struct Shell {
     foot: bool,
     /// Middles of the screws in the front.
     screws: &'static [[f32; 2]],
+    /// The same for the lower end of its back, as shares of its width.
+    behind: &'static [f32],
 }
 
 impl Shell {
@@ -373,6 +375,7 @@ impl Shell {
             arrow: None,
             foot: true,
             screws: &[],
+            behind: &[0.08, 0.92],
         };
         match kind {
             Die::Standard | Die::Disc => plain,
@@ -387,6 +390,7 @@ impl Shell {
                 part: Some(([0.0, -14.0, 190.0, 40.0], [8.0; 4])),
                 inlay: Some([66.0, 10.0, 72.0, 23.0]),
                 arrow: Some(200.0),
+                behind: &[0.5],
                 ..plain
             },
             Die::Advance => Self {
@@ -400,6 +404,7 @@ impl Shell {
                 part: Some(([-10.0, 5.0, 238.0, 84.0], [15.0, 15.0, 10.0, 10.0])),
                 inlay: Some([74.0, 6.0, 70.0, 16.0]),
                 arrow: Some(136.0),
+                behind: &[0.5],
                 ..plain
             },
             Die::Ds | Die::Tab => Self {
@@ -413,6 +418,7 @@ impl Shell {
                 part: (kind == Die::Tab).then_some(([190.0, 16.0, 25.0, 34.0], [5.0; 4])),
                 arrow: Some(202.0),
                 foot: false,
+                behind: &[],
                 ..plain
             },
             Die::Switch => Self {
@@ -425,6 +431,7 @@ impl Shell {
                 name: None,
                 arrow: Some(219.0),
                 foot: false,
+                behind: &[],
                 ..plain
             },
             Die::Tower => Self {
@@ -448,6 +455,7 @@ impl Shell {
                 name: Some((120.0, 143.0, 13.0)),
                 plate: Some(([36.0, 0.0, 168.0, 156.0], [12.0, 12.0, 7.0, 7.0], 4.0)),
                 screws: &[[22.0, 139.0], [218.0, 139.0]],
+                behind: &[],
                 ..plain
             },
             Die::Arch => Self {
@@ -481,6 +489,7 @@ impl Shell {
                 name: Some((74.0, 212.0, 13.0)),
                 arrow: Some(188.0),
                 foot: false,
+                behind: &[],
                 ..plain
             },
             Die::Lip => Self {
@@ -492,6 +501,7 @@ impl Shell {
                 name: Some((103.0, 201.0, 13.0)),
                 plate: Some(([0.0, 24.0, 206.0, 192.0], [8.0; 4], 2.4)),
                 foot: false,
+                behind: &[],
                 ..plain
             },
             Die::Block => Self {
@@ -511,6 +521,7 @@ impl Shell {
                 ribs: Ribs::Pair([20.0, 158.0, 38.0, 36.0]),
                 name: Some((102.0, 180.0, 12.0)),
                 inlay: Some([66.0, 163.0, 72.0, 26.0]),
+                behind: &[0.5],
                 ..plain
             },
             Die::Bar => Self {
@@ -530,6 +541,7 @@ impl Shell {
                 ribs: Ribs::None,
                 name: Some((103.0, 202.0, 10.0)),
                 foot: false,
+                behind: &[],
                 ..plain
             },
         }
@@ -646,7 +658,11 @@ fn put_game(
     // Only the piece in the middle has a back, because there is one place for its picture.
     let shows_back = detail == Detail::Full && app.piece == Piece::Game(index) && at.0[10] < 0.0;
     let back = shows_back.then(|| {
-        let below = if let Ribs::Contacts([_, top, ..]) = shell.ribs { h - top } else { 0.0 };
+        let below = match shell.ribs {
+            Ribs::Contacts([_, top, ..]) => h - top,
+            _ if shell.behind.is_empty() => 0.0,
+            _ => 14.0,
+        };
         let room = (w - 28.0, h - 28.0 - below);
         let image = app.back_cover(index);
         let (left, top, wide, tall) = image.as_ref().map_or_else(
@@ -688,8 +704,16 @@ fn put_game(
     } else {
         p.mold(object, &corner, (w, h), soft, cut);
     }
-    if !small && back.is_none() {
-        screws(p, object, corner, &shell);
+    if back.is_some() {
+        let at = at * Mat4::translate(x, y, -half) * BEHIND;
+        for share in shell.behind {
+            screw(p, object, &(at * Mat4::translate(-w * share, h - 14.0, 0.0)));
+        }
+    } else if !small {
+        let low = shell.plate.map_or(0.0, |(_, _, low)| low);
+        for [x, y] in shell.screws {
+            screw(p, object, &(corner * Mat4::translate(*x, *y, -low)));
+        }
     }
     let [left, top, wide, tall] = shell.label;
     object.over = Some(half + pose.z);
@@ -700,6 +724,7 @@ fn put_game(
             Ribs::Pair([x, y, wide, tall]) if y < base && base < y + tall => w - 2.0 * (x + wide),
             _ => w,
         };
+        let room = shell.inlay.map_or(room, |[_, _, wide, _]| room.min(wide));
         let px = px * ((room - 14.0) / p.fonts.width(px, &text).max(1.0)).min(1.0);
         engrave(p, object, corner, (middle, base, px), color, &text);
     }
@@ -715,9 +740,7 @@ fn put_game(
     }
     object.well = None;
     if let Some((image, [left, top, wide, tall])) = back {
-        let mut turn = Mat4::IDENTITY;
-        (turn.0[0], turn.0[10]) = (-1.0, -1.0);
-        let rear = at * Mat4::translate(x + left + wide, y + top, -half) * turn;
+        let rear = at * Mat4::translate(x + left + wide, y + top, -half) * BEHIND;
         object.over = Some(pose.z - half);
         let middle = rear * Mat4::translate(wide / 2.0, tall / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: (wide, tall), round });
@@ -727,20 +750,23 @@ fn put_game(
     object.over = None;
 }
 
-/// Screws that sit in holes of the front, with six notches for their own tool.
-fn screws(p: &mut Painter, object: &mut Object, corner: Mat4, shell: &Shell) {
-    let low = shell.plate.map_or(0.0, |(_, _, low)| low);
-    for [x, y] in shell.screws {
-        let at = corner * Mat4::translate(*x, *y, -low);
-        for (radius, high, color, matter) in [
-            (6.0, 0.3, Color::hex(0x24262b), Matter::Plastic),
-            (4.6, 0.8, Color::hex(0xb9bcc2), Matter::Metal),
-            (2.4, 1.2, Color::hex(0x8d9097), Matter::Metal),
-        ] {
-            let spot = at * Mat4::translate(-radius, -radius, high);
-            let soft = Soft { depth: 2.0, radius, edge: 0.6, color, matter, ..Soft::PLAIN };
-            p.puff(object, &spot, (2.0 * radius, 2.0 * radius), soft);
-        }
+/// Turns what looks out of the front around, so that it looks out of the back.
+const BEHIND: Mat4 = {
+    let mut turn = Mat4::IDENTITY;
+    (turn.0[0], turn.0[10]) = (-1.0, -1.0);
+    turn
+};
+
+/// A screw that sits in its hole. `at` is its middle.
+fn screw(p: &mut Painter, object: &mut Object, at: &Mat4) {
+    for (radius, high, color, matter) in [
+        (6.0, 0.3, Color::hex(0x24262b), Matter::Plastic),
+        (4.6, 0.8, Color::hex(0xb9bcc2), Matter::Metal),
+        (2.4, 1.2, Color::hex(0x8d9097), Matter::Metal),
+    ] {
+        let spot = *at * Mat4::translate(-radius, -radius, high);
+        let soft = Soft { depth: 2.0, radius, edge: 0.6, color, matter, ..Soft::PLAIN };
+        p.puff(object, &spot, (2.0 * radius, 2.0 * radius), soft);
     }
 }
 
