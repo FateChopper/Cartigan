@@ -4,6 +4,7 @@ use cartigan_core::systems;
 
 use super::{App, Filter, LibraryState, Menu, Panel, Row, duration};
 use crate::diary::date_text;
+use crate::discord::Reach;
 use crate::layout;
 use crate::music::TRACKS;
 use crate::prefs::{Motion, Ritual};
@@ -41,6 +42,9 @@ impl App {
                     rows.push(Row::AddRomFolder);
                 }
                 rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan]);
+                if self.power.device.discord != Reach::Never {
+                    rows.push(Row::Discord);
+                }
                 rows
             }
             2 => vec![
@@ -255,6 +259,7 @@ impl App {
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
             Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
+            Row::Discord => ("Show the game on Discord", self.discord_line()),
             Row::Columns => {
                 // Next to the systems there is room for one less.
                 let count = self.prefs.columns - usize::from(self.railed());

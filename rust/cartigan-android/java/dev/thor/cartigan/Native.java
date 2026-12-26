@@ -47,6 +47,11 @@ final class Native {
     /** Brightness or the time until the screens turn off didn't change. */
     static native void refused(double now);
     static native void toned(boolean worked, double now);
+    /** These belong to the one thread in Discord.java. `start` is in milliseconds since 1970. */
+    static native boolean presence(String game, String system, long start);
+    static native void presenceOver();
+    static native void presenceTick();
+    static native void presenceClosed();
     static native void rocker(int step, double now);
     static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2, AYN_BACK = 3;
     static native void ayn(int state, double now);

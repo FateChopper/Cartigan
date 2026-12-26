@@ -493,6 +493,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
             case "film" -> trailer.show(half(0), effect);
+            case "presence" -> Discord.show(this, effect);
             case "widget_offers" -> widgets.offers();
             case "add_widget" -> widgets.add(effect.getString("key"));
             case "remove_widget" -> widgets.remove(effect.getInt("at"));

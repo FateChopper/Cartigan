@@ -15,6 +15,7 @@ mod cabinet;
 mod companion;
 pub mod details;
 mod diary;
+pub mod discord;
 mod draw;
 mod dsp;
 pub mod finds;

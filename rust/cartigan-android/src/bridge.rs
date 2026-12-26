@@ -1,3 +1,4 @@
+mod discord;
 mod draw;
 mod effects;
 mod input;

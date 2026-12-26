@@ -2,6 +2,8 @@
 # Builds a signed APK for 64-bit ARM into target/apk.
 #
 # Needs ANDROID_NDK_HOME, BUILD_TOOLS (a build-tools folder) and PLATFORM (a platforms folder).
+# DISCORD_SDK can name Discord's Social SDK for Android (discord_partner_sdk.aar), which can't be in this repository.
+# Without it, everything works except showing the game on Discord.
 # KEYSTORE, KEY_ALIAS and KEY_PASS_FILE name the signing key. They never belong in this repository.
 set -eu
 cd "$(dirname "$0")"
@@ -42,15 +44,22 @@ sign "$out/below.zip" "$out/assets/below.apk"
     --java "$out/gen" "$out/res.zip"
 javac -Xlint:all,-deprecation,-options -Werror --release 17 -cp "$PLATFORM/android.jar" -d "$out/classes" \
     java/dev/thor/cartigan/*.java
+discord=
+if [ -n "${DISCORD_SDK:-}" ]; then
+    unzip -q "$DISCORD_SDK" 'libs/*' 'jni/arm64-v8a/*' -d "$out/discord"
+    cp "$out/discord/jni/arm64-v8a/libdiscord_partner_sdk.so" "$out/lib/arm64-v8a/"
+    discord="$out/discord/libs/discord_partner_sdk.jar $out/discord/libs/libwebrtc.jar"
+fi
+# shellcheck disable=SC2086
 find "$out/classes" -name '*.class' -exec "$BUILD_TOOLS/d8" --release --min-api 29 --lib "$PLATFORM/android.jar" \
-    --output "$out/dex" {} +
+    --output "$out/dex" $discord {} +
 wait $rust
 
 cp ../target/aarch64-linux-android/release/libcartigan_android.so "$out/lib/arm64-v8a/"
 "$(ls -d "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)/llvm-strip" "$out/lib/arm64-v8a/libcartigan_android.so"
 cp "$out/base.apk" "$out/unsigned.apk"
-(cd "$out/dex" && zip -q "$out/unsigned.apk" classes.dex)
+(cd "$out/dex" && zip -q "$out/unsigned.apk" classes*.dex)
 # Stored, not compressed, so Android maps the library straight from the APK.
-(cd "$out" && zip -q -0 unsigned.apk lib/arm64-v8a/libcartigan_android.so)
+(cd "$out" && zip -q -0 unsigned.apk lib/arm64-v8a/*.so)
 sign "$out/unsigned.apk" "$out/cartigan-$version.apk"
 "$BUILD_TOOLS/apksigner" verify --verbose "$out/cartigan-$version.apk"

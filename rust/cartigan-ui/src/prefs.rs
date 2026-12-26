@@ -200,6 +200,8 @@ pub struct Prefs {
     pub waves: bool,
     /// The frame rate shows on both screens.
     pub show_rate: bool,
+    /// Friends on Discord see the game that runs.
+    pub discord: bool,
     pub columns: usize,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
@@ -343,6 +345,7 @@ impl Default for Prefs {
             look_version: LOOK,
             waves: true,
             show_rate: false,
+            discord: false,
             columns: 4,
             face: Face::default(),
             ritual: Ritual::default(),

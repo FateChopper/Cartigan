@@ -7,6 +7,7 @@ use cartigan_ui::app::{Access, Any, LibraryState, Menu, Panel, Status, System, T
 use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Sound, render};
 use cartigan_ui::avatar;
+use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::{Answer, Find};
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
@@ -4233,4 +4234,43 @@ fn a_video_on_one_screen_never_covers_what_is_in_front_of_the_scene() {
         let Some(Some(film)) = told.last() else { panic!("{window:?} {told:?}") };
         inside(&app, film, 9.3);
     }
+}
+
+#[test]
+fn discord_sees_a_game_only_while_it_runs_and_only_if_the_player_wants() {
+    let shown = |app: &mut App| -> Vec<Option<(String, f64)>> {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|effect| match effect {
+            Effect::Presence(shown) => Some(shown.map(|shown| (shown.game, shown.played))),
+            _ => None,
+        })
+        .collect()
+    };
+    for (wants, reach) in [(false, Reach::Ready), (true, Reach::NoApp), (true, Reach::Never)] {
+        let mut app = playing(Prefs { discord: wants, ..Prefs::default() });
+        app.set_device(Device { discord: reach, ..device() }, 11.0);
+        app.tick(12.0);
+        assert!(shown(&mut app).iter().all(Option::is_none), "{wants} {reach:?}");
+    }
+
+    let mut app = playing(Prefs { discord: true, ..Prefs::default() });
+    app.tick(40.0);
+    app.set_device(Device { discord: Reach::Ready, ..device() }, 40.0);
+    let game = app.game_name().to_owned();
+    let told = shown(&mut app);
+    assert!(matches!(&told[..], [Some((name, played))] if *name == game && *played > 20.0));
+    app.tick(50.0);
+    assert_eq!(shown(&mut app), [], "nothing new to tell");
+
+    // Sleep, a pause and the end take it away. It comes back with the time that was played.
+    app.sleep(true, 60.0);
+    assert_eq!(shown(&mut app), [None]);
+    app.sleep(false, 1000.0);
+    app.tick(1001.0);
+    assert!(matches!(&shown(&mut app)[..], [Some((_, played))] if *played < 60.0));
+    app.home(1010.0);
+    assert_eq!(shown(&mut app), [None]);
+    // A new window tells it again, in case something was left over.
+    app.rebuilt(1020.0);
+    assert_eq!(shown(&mut app), [None]);
 }
