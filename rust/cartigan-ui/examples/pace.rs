@@ -2,10 +2,10 @@
 use std::time::Instant;
 
 use cartigan_core::game::Game;
-use cartigan_ui::app::Panel;
+use cartigan_ui::app::{Panel, View};
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::text::Fonts;
-use cartigan_ui::{App, Button, Painter, Screen};
+use cartigan_ui::{App, AppEntry, Button, Painter, Screen};
 
 fn main() {
     let systems = ["nds", "n3ds", "switch", "psx", "gc", "snes", "gba", "psp"];
@@ -73,6 +73,16 @@ fn inserts() {
             system: system.into(),
             ..Game::default()
         };
+        let players = [
+            "com.retroarch.aarch64",
+            "org.azahar_emu.azahar",
+            "dev.eden.eden_emulator",
+            "org.ppsspp.ppsspp",
+            "org.dolphinemu.dolphinemu",
+        ];
+        let entry =
+            |p: &str| AppEntry { package: p.into(), label: p.into(), ..AppEntry::default() };
+        app.set_apps(players.map(entry).into(), 0.0);
         app.set_games(vec![game], 0.0);
         app.resize(Screen::Upper, 1920.0, 1080.0);
         app.resize(Screen::Lower, 1240.0, 1080.0);
@@ -80,6 +90,10 @@ fn inserts() {
         app.button_up(Button::A, 1.0);
         app.tick(3.0);
         app.button(Button::A, 4.0);
+        if !matches!(app.view(), View::Ritual { .. }) {
+            // None of these apps plays it.
+            continue;
+        }
         let mut painters = [(); 2].map(|()| Painter::new(app.fonts.clone()));
         let (mut times, mut parts) = (Vec::new(), 0);
         for frame in 1..240 {
@@ -95,7 +109,7 @@ fn inserts() {
         all.push((times[120], times[227], parts, system));
     }
     all.sort_by(|a, b| b.1.total_cmp(&a.1));
-    println!("inserts, both screens together, the slowest five:");
+    println!("{} inserts, both screens together, the slowest five:", all.len());
     for (typical, slow, parts, system) in &all[..5] {
         println!("{system:16}  {typical:.3} ms, 95 of 100 under {slow:.3}, {parts} parts");
     }
