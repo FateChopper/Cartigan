@@ -218,7 +218,7 @@ impl Feel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::{SAMPLE_RATE, render};
+    use crate::audio::{Manner, SAMPLE_RATE, render};
 
     fn all() -> Vec<(String, Feel)> {
         let mut all = vec![("hold".into(), Feel::hold(0.65)), ("notch".into(), Feel::notch(1.0))];
@@ -247,7 +247,7 @@ mod tests {
     fn a_beat_never_comes_without_its_sound() {
         for sound in Sound::ALL {
             for clicks in [false, true] {
-                let samples = render(sound, clicks);
+                let samples = render(sound, Manner { clicks, ..Manner::default() });
                 let loud = |from: usize, to: usize| {
                     let part = &samples[from.min(samples.len())..to.min(samples.len())];
                     part.iter().fold(0.0f32, |loud, v| v.abs().max(loud))

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use cartigan_core::game::Game;
 use cartigan_ui::app::{Access, Any, Dock, LibraryState, Menu, Panel, Status, System, Tab, View};
 use cartigan_ui::art::printed;
-use cartigan_ui::audio::{Sound, render};
+use cartigan_ui::audio::{Manner, Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
@@ -648,7 +648,7 @@ fn the_first_touch_only_wakes_a_dimmed_panel() {
 #[test]
 fn sounds_are_short_clean_and_follow_the_volume() {
     for sound in Sound::ALL {
-        let samples = render(sound, false);
+        let samples = render(sound, Manner::default());
         assert!((4_000..300_000).contains(&samples.len()), "{sound:?} {}", samples.len());
         assert!(samples.iter().any(|v| v.abs() > 0.03), "{sound:?} is silent");
         // It ends quietly, so stopping doesn't click.
@@ -657,6 +657,20 @@ fn sounds_are_short_clean_and_follow_the_volume() {
     let mut app = app(Prefs { volume: 0, ..Prefs::default() }, 20);
     press(&mut app, Button::Right, 1.0);
     assert!(!app.take_effects().iter().any(|e| matches!(e, Effect::Sound(..))));
+}
+
+#[test]
+fn a_sound_never_comes_twice_in_a_row_and_the_usual_ones_are_ready() {
+    let mut app = app(Prefs::default(), 20);
+    let ready = app.next_sounds();
+    assert_eq!(ready.len(), 12);
+    assert!(app.next_sounds().is_empty(), "nothing changed");
+    let heard = [(); 4].map(|()| app.number(Sound::Move));
+    assert!(heard.iter().all(|number| ready.contains(number)));
+    assert!(heard.windows(2).all(|two| two[0] != two[1]));
+    app.prefs.clicks = true;
+    let clicks = app.next_sounds();
+    assert!(clicks.len() == 12 && !clicks.iter().any(|number| ready.contains(number)));
 }
 
 /// Types on the keyboard that is showing.

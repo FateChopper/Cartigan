@@ -315,8 +315,8 @@ impl Preview {
         self.app.tick(now);
         for effect in self.app.take_effects() {
             if let Effect::Sound(sound, loudness) = effect {
-                let index = sound.index(self.app.prefs.clicks);
-                self.sounds.extend([index as f32, loudness]);
+                let number = self.app.number(sound);
+                self.sounds.extend([number as f32, loudness]);
             } else {
                 if let Effect::Music { tune, seek, .. } = effect {
                     self.player.set(tune, seek);
@@ -519,8 +519,8 @@ impl Preview {
 
 /// Pairs of left and right samples.
 #[wasm_bindgen]
-pub fn sound_samples(index: usize) -> Vec<f32> {
-    numbered(index)
+pub fn sound_samples(number: usize) -> Vec<f32> {
+    numbered(number)
 }
 
 #[wasm_bindgen]

@@ -1,69 +1,103 @@
-//! What makes synthetic sound pleasant: a small room around it, and peaks that round off instead of
+//! What makes synthetic sound pleasant: a room around it, and peaks that round off instead of
 //! breaking.
 
-/// Samples that each path through the room takes. They share no factor, so nothing rings.
-const PATHS: [usize; 4] = [2473, 3119, 3637, 4273];
+use crate::audio::SAMPLE_RATE;
 
-/// Four echoes that feed each other, with walls that swallow the highs.
+const PATHS: usize = 8;
+/// Milliseconds that each path through the room takes. They share no rhythm, so nothing rings.
+const LONG: [f32; PATHS] = [31.7, 37.3, 41.9, 47.1, 53.3, 59.9, 67.3, 73.1];
+/// The same for the small steps that blur a sound before it reaches the walls.
+const BLUR: [f32; 3] = [4.7, 7.9, 12.3];
+
+/// A line that hands back what went in a while ago.
+struct Line {
+    held: Vec<f32>,
+    at: usize,
+}
+
+impl Line {
+    fn new(milliseconds: f32) -> Self {
+        let length = (milliseconds * SAMPLE_RATE as f32 / 1000.0) as usize;
+        Self { held: vec![0.0; length.max(1)], at: 0 }
+    }
+
+    fn read(&self) -> f32 {
+        self.held[self.at]
+    }
+
+    fn write(&mut self, value: f32) {
+        // Tiny leftovers would make the processor slow.
+        self.held[self.at] = if value.abs() < 1e-9 { 0.0 } else { value };
+        self.at += 1;
+        if self.at == self.held.len() {
+            self.at = 0;
+        }
+    }
+}
+
+/// Eight echoes that feed each other, with walls that swallow the highs.
 pub struct Room {
-    paths: [Vec<f32>; 4],
-    at: [usize; 4],
-    dull: [f32; 4],
-    /// How much comes back from the walls, from 0 to 1.
-    live: f32,
+    blur: [Line; BLUR.len()],
+    paths: [Line; PATHS],
+    /// What each path keeps after one round.
+    keep: [f32; PATHS],
+    dull: [f32; PATHS],
+    /// How much of the highs a wall leaves, from 0 to 1.
+    open: f32,
+    /// Takes the rumble out of what goes in, or low notes would turn to mud.
+    rumble: f32,
     /// The loudest that is still in the room, roughly.
     level: f32,
 }
 
 impl Room {
-    pub fn new(live: f32) -> Self {
+    /// `size` stretches the room, and a sound takes `seconds` to die away in it.
+    pub fn new(size: f32, seconds: f32, open: f32) -> Self {
         Self {
-            paths: PATHS.map(|length| vec![0.0; length]),
-            at: [0; 4],
-            dull: [0.0; 4],
-            live,
+            blur: BLUR.map(|long| Line::new(long * size)),
+            paths: LONG.map(|long| Line::new(long * size)),
+            // A thousandth is left after `seconds`.
+            keep: LONG.map(|long| 0.001f32.powf(long * size / 1000.0 / seconds)),
+            dull: [0.0; PATHS],
+            open,
+            rumble: 0.0,
             level: 0.0,
         }
     }
 
     /// Only the room, without the sound that goes in.
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
-        let mut back = [0.0; 4];
-        for (i, back) in back.iter_mut().enumerate() {
-            let out = self.paths[i][self.at[i]];
-            self.dull[i] += (out - self.dull[i]) * 0.42;
-            *back = self.dull[i];
+        let both = 0.5 * (left + right);
+        self.rumble += (both - self.rumble) * 0.026;
+        let mut into = both - self.rumble;
+        for line in &mut self.blur {
+            let old = line.read();
+            let fresh = into + 0.6 * old;
+            line.write(fresh);
+            into = old - 0.6 * fresh;
         }
-        let [a, b, c, d] = back;
-        let mixed = [a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d];
-        let into = [left, right, right, left];
-        for i in 0..4 {
-            // Tiny leftovers would make the processor slow.
-            let value = into[i] * 0.5 + mixed[i] * 0.5 * self.live;
-            self.paths[i][self.at[i]] = if value.abs() < 1e-9 { 0.0 } else { value };
-            self.at[i] = (self.at[i] + 1) % PATHS[i];
+        let side = 0.25 * (left - right);
+        let mut sum = 0.0;
+        for ((dull, path), keep) in self.dull.iter_mut().zip(&self.paths).zip(&self.keep) {
+            *dull += (path.read() * keep - *dull) * self.open;
+            sum += *dull;
         }
-        self.level = (self.level * 0.9998).max(a.abs()).max(b.abs()).max(c.abs()).max(d.abs());
-        (a + c * 0.7, b + d * 0.7)
+        let shared = sum * 2.0 / PATHS as f32;
+        let (mut out, mut loud) = ([0.0f32; 2], 0.0f32);
+        for (index, (path, dull)) in self.paths.iter_mut().zip(&self.dull).enumerate() {
+            let ear = index % 2;
+            let own = if ear == 0 { into + side } else { into - side };
+            path.write(own + dull - shared);
+            // Every other pair is turned around, so both ears hear a different room.
+            out[ear] += if index % 4 < 2 { *dull } else { -*dull };
+            loud = loud.max(dull.abs());
+        }
+        self.level = (self.level * 0.9998).max(loud);
+        (out[0] * 0.5, out[1] * 0.5)
     }
 
     pub fn is_quiet(&self) -> bool {
         self.level < 0.000_1
-    }
-}
-
-/// Takes the edge off: everything above a few kilohertz gets quieter, twice as steeply as with one
-/// step.
-#[derive(Default)]
-pub struct Warmth([f32; 2]);
-
-impl Warmth {
-    pub fn next(&mut self, value: f32) -> f32 {
-        // About 3 kHz at 48000 samples per second.
-        const OPEN: f32 = 0.33;
-        self.0[0] += (value - self.0[0]) * OPEN;
-        self.0[1] += (self.0[0] - self.0[1]) * OPEN;
-        self.0[1]
     }
 }
 
@@ -98,13 +132,13 @@ mod tests {
 
     #[test]
     fn a_clap_fades_away_on_both_sides() {
-        let mut room = Room::new(0.8);
+        let mut room = Room::new(1.0, 1.6, 0.6);
         room.next(1.0, 1.0);
         let heard: Vec<_> = (0..48_000 * 4).map(|_| room.next(0.0, 0.0)).collect();
         let loudest = |from: usize, to: usize| {
             heard[from..to].iter().map(|(l, r)| l.abs().max(r.abs())).fold(0.0, f32::max)
         };
-        assert!(loudest(0, 9_600) > 0.05);
+        assert!(loudest(0, 9_600) > 0.02);
         assert!(loudest(96_000, 192_000) < 0.001);
         assert!(heard.iter().any(|(l, r)| (l - r).abs() > 0.01), "both ears hear something else");
         assert!(room.is_quiet());

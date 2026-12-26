@@ -30,6 +30,7 @@ mod guide;
 pub mod haptics;
 mod home;
 mod hub;
+mod instruments;
 pub mod kinds;
 mod layout;
 mod lively;

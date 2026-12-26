@@ -48,6 +48,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
 node cartigan-web/film.js clips.json out.mp4   # films the preview
+cargo run --release -p cartigan-ui --example listen -- FOLDER   # every sound and track as WAV
 cartigan-web/build.sh        # target/web, serve it with any web server
 node cartigan-web/check.js   # needs Playwright
 cartigan-android/build.sh    # target/apk, see the notes at the top of the script

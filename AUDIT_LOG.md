@@ -471,3 +471,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Speed: with 2,000 games every page takes less than 0.2 ms of processor time per frame on the build machine, so 120 Hz isn't limited there. Taking in a library got about 30 percent faster (10,000 games: 44 to 31 ms). These are not device numbers.
 - A Sentinel review had seven findings, all changed. The worst: trying a second look after going back lost the look from the start.
 - Checked: all tests, 108 browser scenes and the live page, clippy for all targets, cargo deny, gitleaks. Not tried on Android or a Thor.
+
+## 2026-12-26: new sounds and music (for the build after 0.25.0)
+
+- Costis asked to improve all sound effects and music. Measured first: hardly anything in the six tracks was above 2 kHz, most of the rest was below 120 Hz, where small speakers play little, and they started over after 61 to 116 seconds without ever changing. The melody often held a note a semitone above a note of the chord.
+- `instruments.rs`: felt piano, electric piano, marimba, kalimba, harp, vibraphone, glass, flute, strings, bass and six drums. All computed, no recordings. The six melodies stay. Each got a second verse and an arrangement of 122 to 189 seconds, and chords give way to the notes that the melody holds. `room.rs` has a larger room.
+- `audio.rs`: every sound is new, in three versions that take turns. Chimes move by at most two semitones, so they fit the key of the music. Their rhythm stayed, so the vibrations still match. What seems loud is measured, and every sound has its own target.
+- Fixed: `Sounds.java` stopped at 40 sounds when there were 42, so the clicks for other keys and for the charger never played on Android.
+- Speed on the build machine: 0.9 to 1.3 percent of one core while music plays, about as before. `cargo run --release -p cartigan-ui --example listen` writes everything as WAV files.
+- Checked: all tests, 108 browser scenes and the live page, clippy for all targets and Android, javac. Nobody has listened to it yet: levels and brightness were only measured. Not tried on Android or a Thor. No Sentinel review yet.

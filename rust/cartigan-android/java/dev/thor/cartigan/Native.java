@@ -86,7 +86,8 @@ final class Native {
     static native void folders(String[] roms, String[] esDe);
     /** What Folders.cards says. */
     static native void cards(String[] cards, double now);
-    static native float[] sound(int index);
+    /** Both channels in turn, or nothing for a number that no sound has. */
+    static native float[] sound(int number);
     /** Fills both channels in turn. Returns whether anything still sounds. */
     static native boolean music(float[] out);
     /** Another app has the speakers for good. */

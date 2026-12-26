@@ -600,7 +600,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     private void run(JSONObject effect) throws JSONException {
         switch (effect.getString("do")) {
-            case "sound" -> sounds.play(effect.getInt("index"), (float) effect.getDouble("loudness"));
+            case "sound" -> sounds.play(effect.getInt("number"), (float) effect.getDouble("loudness"));
+            case "sounds" -> {
+                JSONArray numbers = effect.getJSONArray("numbers");
+                for (int i = 0; i < numbers.length(); i++) sounds.prepare(numbers.getInt(i));
+            }
             case "haptic" -> haptics.play(effect);
             case "save" -> work.execute(this::save);
             case "check" -> {
