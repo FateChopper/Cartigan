@@ -14,7 +14,7 @@ use crate::hub;
 use crate::layout;
 use crate::paint::{ART_CELL, Align, Matter, Paint, Painter, Soft};
 use crate::prefs::Motion;
-use crate::rooms::Spot;
+use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -78,6 +78,8 @@ pub struct Film {
 pub(crate) struct About {
     /// The chosen picture, and when it was chosen.
     pub still: usize,
+    /// What the strip had when it was looked at last.
+    seen: Vec<Item>,
     since: f64,
     /// The page of the story that shows.
     part: usize,
@@ -98,6 +100,7 @@ impl Default for About {
     fn default() -> Self {
         Self {
             still: 0,
+            seen: Vec::new(),
             since: 0.0,
             part: 0,
             whole: Tween::still(0.0),
@@ -110,8 +113,8 @@ impl Default for About {
     }
 }
 
-/// The game, the length of its text, and the size of a unit.
-type StoryKey = (String, usize, u32);
+/// The game, the length of its text, the size of the letters and the width of a line.
+type StoryKey = (String, usize, [u32; 2]);
 
 /// A description, ready to be read.
 #[derive(Debug, Default)]
@@ -154,19 +157,18 @@ impl App {
     fn story(&self, index: usize) -> Arc<Story> {
         let text = self.about_of(index).unwrap_or("");
         let c = layout::lower(self);
-        let key = (self.games[index].id.clone(), text.len(), c.to_bits());
+        let key = (self.games[index].id.clone(), text.len(), [c, WIDE].map(f32::to_bits));
         if let Some((_, story)) = self.about.story.borrow().as_ref().filter(|(own, _)| *own == key)
         {
             return story.clone();
         }
         let width = (WIDE - 2.0 * PAD - 4.0) * c;
-        let most = if self.items(index).is_empty() { LINES + 4 } else { LINES };
         // A short text is larger, so it doesn't look lost.
-        let large = pages(&self.fonts, 15.0 * c, text, width, most);
+        let large = pages(&self.fonts, 15.0 * c, text, width, LINES);
         let (px, step, pages) = if large.len() < 2 && large.iter().all(|page| page.len() < 7) {
             (15.0, 19.0, large)
         } else {
-            (13.0, 16.2, pages(&self.fonts, 13.0 * c, text, width, most))
+            (13.0, 16.2, pages(&self.fonts, 13.0 * c, text, width, LINES))
         };
         let story = Arc::new(Story { px, step, pages });
         *self.about.story.borrow_mut() = Some((key, story.clone()));
@@ -176,14 +178,14 @@ impl App {
     /// The description in pieces of a few lines, for the card during a game.
     pub(crate) fn pieces(&self, index: usize, (px, width): (f32, f32), rows: usize) -> Vec<String> {
         let text = self.about_of(index).unwrap_or("");
-        let key = (self.games[index].id.clone(), text.len(), px.to_bits());
+        let key = (self.games[index].id.clone(), text.len(), [px, width].map(f32::to_bits));
         let mut kept = self.about.pieces.borrow_mut();
         if kept.as_ref().is_none_or(|(own, _)| *own != key) {
             let pages = pages(&self.fonts, px, text, width, rows);
             *kept = Some((key, Arc::new(Story { pages, ..Story::default() })));
         }
         let all = kept.iter().flat_map(|(_, story)| &story.pages);
-        all.map(|lines| lines.join(" ")).collect()
+        all.map(|lines| joined(lines)).collect()
     }
 
     /// The story takes what it needs, and the pictures grow into the rest.
@@ -219,14 +221,49 @@ impl App {
         let Some(index) = self.subject() else { return };
         let row = self.row(index);
         let Some((left, width)) = row.get(place).copied() else { return };
-        let end = row.last().map_or(0.0, |(left, width)| left + width);
-        let most = (end - EDGE - WIDE).max(0.0);
+        let most = strip_end(&row);
         let peek = 34.0;
         let was = self.about.strip.target();
         let to =
             was.max(left + width + peek - EDGE - WIDE).min(left - EDGE - peek).clamp(0.0, most);
         let time = self.seconds(GROWS);
         self.about.strip.go(now, to, time);
+        self.animate(now, GROWS);
+    }
+
+    /// A finger moves the strip.
+    pub(crate) fn drag_strip(&mut self, dx: f32, now: f64) {
+        let Some(index) = self.subject() else { return };
+        let most = strip_end(&self.row(index));
+        let to = self.about.strip.at(now) - dx / layout::lower(self);
+        self.about.strip = Tween::still(to.clamp(0.0, most));
+    }
+
+    /// Whether a finger can reach this part of the strip. On a single screen it ends with the page.
+    pub(crate) fn reaches(&self, x: f32) -> bool {
+        let (c, left, _) = rooms::origin(self);
+        !self.is_alone() || (left..left + 418.0 * c).contains(&x)
+    }
+
+    /// A search can bring pictures while the page is open. Whatever was chosen stays chosen.
+    fn keep_place(&mut self, now: f64) {
+        let Some(index) = self.subject().filter(|_| self.panel == Panel::About) else { return };
+        let items = self.items(index);
+        if items == self.about.seen {
+            return;
+        }
+        let was = self.about.seen.get(self.about.still);
+        let place = was.and_then(|was| items.iter().position(|item| item == was)).unwrap_or(0);
+        self.about.still = place;
+        self.about.seen = items;
+        if let Spot::Still(spot) = &mut self.spot {
+            *spot = place;
+        }
+        let last = self.about.seen.len();
+        if last == 0 && matches!(self.spot, Spot::Still(_)) {
+            self.spot = Spot::More;
+        }
+        self.move_strip(if self.spot == Spot::More { last } else { place }, now);
     }
 
     /// The picture fills the upper screen, or goes back to its frame.
@@ -278,6 +315,7 @@ impl App {
         self.about.still = 0;
         self.about.part = 0;
         self.about.since = now;
+        self.about.seen = self.items(index);
         self.about.whole = Tween::still(0.0);
         self.about.strip = Tween::still(0.0);
         let spot = match (self.items(index).is_empty(), self.about_of(index).is_some()) {
@@ -426,6 +464,7 @@ impl App {
     /// Tells Android what to play and where, or that it has to stop.
     pub(crate) fn sync_film(&mut self) {
         let now = self.clock;
+        self.keep_place(now);
         let film = self.wanted_film(now);
         if film != self.about.told {
             self.about.told.clone_from(&film);
@@ -688,14 +727,50 @@ pub(crate) fn chips(p: &mut Painter, c: f32, line: Rect, ink: Color, facts: &[Fa
     }
 }
 
+/// How far the strip can move, in units.
+fn strip_end(row: &[(f32, f32)]) -> f32 {
+    row.last().map_or(0.0, |(left, width)| (left + width - EDGE - WIDE).max(0.0))
+}
+
+/// Lines as one text again. Between two signs of a script without spaces there is none.
+fn joined(lines: &[String]) -> String {
+    let mut all = String::new();
+    for line in lines {
+        let dense = |c: Option<char>| c.is_some_and(|c| c >= '\u{2e80}');
+        if !all.is_empty() && !(dense(all.chars().last()) && dense(line.chars().next())) {
+            all.push(' ');
+        }
+        all.push_str(line);
+    }
+    all
+}
+
+/// How a word follows the one before it.
+#[derive(Clone, Copy, PartialEq)]
+enum Join {
+    Line,
+    Space,
+    Tight,
+}
+
 /// Breaks a text into pages that end with a sentence, if one ends late enough on the page.
 fn pages(fonts: &Fonts, px: f32, text: &str, width: f32, most: usize) -> Vec<Vec<String>> {
     // Lists come as one paragraph with dots in it.
     let text = text.replace(" • ", "\n• ");
-    let words: Vec<(&str, bool)> = text
-        .lines()
-        .flat_map(|line| line.split_whitespace().enumerate().map(|(at, word)| (word, at == 0)))
-        .collect();
+    let mut words: Vec<(&str, Join)> = Vec::new();
+    for line in text.lines() {
+        for (at, word) in line.split_whitespace().enumerate() {
+            let join = if at == 0 { Join::Line } else { Join::Space };
+            if fonts.width(px, word) <= width {
+                words.push((word, join));
+                continue;
+            }
+            // Wider than the line, such as Japanese text, so it breaks between characters.
+            words.extend(word.char_indices().map(|(at, c)| {
+                (&word[at..at + c.len_utf8()], if at == 0 { join } else { Join::Tight })
+            }));
+        }
+    }
     let mut all = Vec::new();
     let mut from = 0;
     while from < words.len() {
@@ -703,18 +778,22 @@ fn pages(fonts: &Fonts, px: f32, text: &str, width: f32, most: usize) -> Vec<Vec
         // Lines and words up to the last end of a sentence.
         let mut stop = None;
         let mut at = from;
-        while let Some((word, first)) = words.get(at) {
-            let joined = lines.last().filter(|_| !first).map(|line| format!("{line} {word}"));
-            match joined.filter(|joined| fonts.width(px, joined) <= width) {
-                Some(joined) => *lines.last_mut().expect("a line exists") = joined,
+        while let Some((word, join)) = words.get(at) {
+            let line = lines.last().and_then(|line| match join {
+                Join::Line => None,
+                Join::Space => Some(format!("{line} {word}")),
+                Join::Tight => Some(format!("{line}{word}")),
+            });
+            match line.filter(|line| fonts.width(px, line) <= width) {
+                Some(line) => *lines.last_mut().expect("a line exists") = line,
                 None if lines.len() == most => break,
-                // A word wider than the line, such as Japanese text, breaks between characters.
-                None => lines.extend(fonts.wrap(px, word, width, most - lines.len())),
+                None => lines.push((*word).to_owned()),
             }
             at += 1;
-            let next = words.get(at).is_none_or(|(_, first)| *first);
-            if next || word.trim_end_matches(['"', '\'', ')', '”']).ends_with(['.', '!', '?', '。'])
-            {
+            let next = words.get(at).map(|(_, join)| *join);
+            let ends = word.trim_end_matches(['"', '\'', ')', '”']).ends_with(['.', '!', '?']);
+            let ends = ends && next != Some(Join::Tight) || word.ends_with(['。', '！', '？']);
+            if ends || next.is_none_or(|join| join == Join::Line) {
                 let last = lines.last().cloned().unwrap_or_default();
                 stop = Some((at, lines.len(), last));
             }
@@ -1045,5 +1124,9 @@ mod tests {
         assert!(pages[0].last().is_some_and(|line| line.ends_with('.')), "{pages:?}");
         let plain = |text: &str| text.split_whitespace().collect::<String>();
         assert_eq!(plain(&pages.concat().join(" ")), plain(&text));
+        let dense = "灯台のある静かな町".repeat(60);
+        let pages = super::pages(&fonts, 20.0, &dense, 300.0, 6);
+        assert!(pages.len() > 1);
+        assert_eq!(pages.iter().map(|page| joined(page)).collect::<String>(), dense);
     }
 }

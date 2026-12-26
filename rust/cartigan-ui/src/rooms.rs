@@ -402,6 +402,9 @@ pub fn hit(app: &App, x: f32, y: f32) -> Option<Spot> {
             return Some(Spot::Back);
         }
     }
+    if app.panel == Panel::About && !app.reaches(x) {
+        return None;
+    }
     spots(app).into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, spot)| spot)
 }
 

@@ -234,6 +234,7 @@ impl App {
                 let rows = self.menu_rows(menu).len();
                 return self.drag_rows(&layout::menu(self, menu), rows, dy, now);
             }
+            (_, Panel::About) if on_lower => return self.drag_strip(dx, now),
             (_, Panel::Closed) => {}
             _ if on_lower => return,
             _ => {}

@@ -2539,6 +2539,42 @@ fn the_page_about_a_game_shows_its_video_and_pictures() {
 }
 
 #[test]
+fn the_strip_of_pictures_stays_on_the_page_and_keeps_what_was_chosen() {
+    let mut app = filmed(Prefs::default());
+    let text = "Keep the harbor safe from smugglers through sixteen long nights. ".repeat(30);
+    let one = Game { description: Some(text), ..game(0) };
+    let open = |app: &mut App, one: Game| {
+        app.set_games(vec![one, game(1)], 1.0);
+        press(app, Button::Y, 2.0);
+        (0..4).for_each(|_| press(app, Button::Down, 2.1));
+        press(app, Button::Right, 2.1);
+        press(app, Button::A, 2.2);
+        assert_eq!(app.panel(), Panel::About);
+    };
+    // With a long story and no pictures, "Find more" is still on the screen and can be touched.
+    open(&mut app, one.clone());
+    watch(&mut app, 2.3, 3.0);
+    app.take_effects();
+    tap(&mut app, 100.0, 1000.0, 3.0);
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Fetch { .. })));
+
+    // A video that arrives later comes first, but the chosen picture stays.
+    let mut app = filmed(Prefs::default());
+    let shots: Vec<String> = (1..5).map(|number| format!("content://{number}.png")).collect();
+    let one = Game { shots, ..one };
+    open(&mut app, one.clone());
+    watch(&mut app, 2.3, 3.0);
+    films(&mut app);
+    app.set_games(vec![Game { video: Some("content://film.mp4".into()), ..one }, game(1)], 3.0);
+    watch(&mut app, 3.0, 5.0);
+    assert_eq!(app.panel(), Panel::About);
+    assert!(films(&mut app).iter().all(Option::is_none), "nobody asked for the video");
+    press(&mut app, Button::Left, 5.1);
+    watch(&mut app, 5.1, 6.0);
+    assert!(matches!(&films(&mut app)[..], [Some(_)]), "it is to the left");
+}
+
+#[test]
 fn the_left_print_turns_through_all_pictures_once() {
     let mut app = home(Prefs { guided: true, waves: false, ..Prefs::default() }, 1);
     let shots = (1..5).map(|number| format!("content://{number}.png")).collect();
