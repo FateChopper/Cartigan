@@ -340,6 +340,9 @@ impl App {
             {
                 let asked = self.sources_for(index);
                 self.finds.entry(game).or_default().more.looked |= asked;
+            } else if self.was_in_book(&game) {
+                // The others are asked again, but not for the whole book.
+                self.finds.entry(game).or_default().more.looked |= BOOK;
             }
         }
     }
@@ -396,8 +399,11 @@ impl App {
         mut urls: VecDeque<String>,
         status: u16,
     ) {
-        urls.pop_front();
+        let last = urls.pop_front();
         if !matches!(status, 404 | 409 | 413 | 415) {
+            if last.is_some_and(|url| url.starts_with(cartigan_core::book::PICTURES)) {
+                self.scraper.book.tear(game);
+            }
             self.scraper.lost.insert(game.to_owned());
         }
         if !urls.is_empty() {

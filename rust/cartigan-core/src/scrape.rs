@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{systems, titles};
 
-/// Entries kept from one list. The longest real one has about half of this.
-const LIMIT: usize = 60_000;
+/// Entries kept from one list. The longest real one is LaunchBox's for Windows, with less than half
+/// of this.
+const LIMIT: usize = 200_000;
 
 /// What the libretro project calls a system. More than one if it keeps models or media apart.
 pub fn libraries(system: &str) -> &'static [&'static str] {

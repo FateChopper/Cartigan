@@ -1,12 +1,13 @@
 //! LaunchBox and ArcadeDB in a search. The first gives everything about all games in one file, the
 //! second answers for one arcade game at a time.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use cartigan_core::book::{Book, Page, shelves};
 use cartigan_core::scrape::{ABOUT, Details, Wanted, prose};
+use cartigan_core::systems;
 use serde_json::Value;
 
 use crate::app::App;
@@ -30,6 +31,8 @@ pub(crate) struct Shelf {
     /// Pictures for games, to use when nobody else has some.
     leaves: BTreeMap<String, Page>,
     stop: Arc<AtomicBool>,
+    /// Games with a picture there that got lost.
+    torn: BTreeSet<String>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +50,10 @@ impl Shelf {
         self.state == State::Open
     }
 
+    pub fn tear(&mut self, game: &str) {
+        self.torn.insert(game.to_owned());
+    }
+
     pub fn hold(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
@@ -56,8 +63,13 @@ impl App {
     /// Whether the book may have a game. During a search only if this one reads it.
     pub(crate) fn in_book(&self, index: usize) -> bool {
         let there = !shelves(&self.games[index].system).is_empty()
-            && self.steam_number_of(&self.games[index].id).is_none();
+            && systems::steam_number(&self.games[index].uri).is_none();
         there && (!self.scraper.running || self.scraper.book.state != State::Closed)
+    }
+
+    /// This search read the book, and nothing from it got lost for a game.
+    pub(crate) fn was_in_book(&self, game: &str) -> bool {
+        self.scraper.book.state == State::Read && !self.scraper.book.torn.contains(game)
     }
 
     /// The book comes along if it wasn't asked about some game yet. For a single game it is too
@@ -141,7 +153,8 @@ impl App {
 
     pub(crate) fn book_failed(&mut self, status: u16) {
         self.book = None;
-        if status == HELD {
+        // It also stops when it can't be read, and then it wouldn't go better the next time.
+        if status == HELD && self.scraper.book.stop.load(Ordering::Relaxed) {
             // It begins again when the player is back.
             return self.scraper.tasks.push_front(Task::Book);
         }
@@ -172,7 +185,7 @@ impl App {
     pub(crate) fn use_leaves(&mut self) -> bool {
         for (game, page) in std::mem::take(&mut self.scraper.book.leaves) {
             let Some(index) = self.index_of(&game) else { continue };
-            if !page.covers.is_empty() && !self.has_cover(index) {
+            if !page.covers.is_empty() && (!self.has_cover(index) || self.makes_do(index)) {
                 self.scraper.tasks.push_back(Task::Cover { game, urls: page.covers.into() });
             }
             self.plan(index, Kind::Logo, page.logos.into());

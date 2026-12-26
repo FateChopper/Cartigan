@@ -2131,6 +2131,72 @@ fn arcade_games_get_their_story_and_video() {
     assert!(!asked.iter().any(|url| url.contains("elsewhere")));
 }
 
+#[test]
+fn a_book_that_cant_be_read_is_put_away() {
+    let mut app = shelf_of("GBA", &["Harbor Lights"]);
+    // The platform stopped, but nobody told it to.
+    let asked = answer_with_book(&mut app, 499, library_server);
+    assert_eq!(asked.iter().filter(|url| url.ends_with(".zip")).count(), 1);
+    assert!(app.finds["Harbor Lights"].cover.is_some());
+}
+
+#[test]
+fn a_server_for_extras_that_is_away_ends_nothing() {
+    let files: Vec<String> = (0..60).map(|n| format!("patrol{n}")).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let mut app = shelf_of("Arcade", &files);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.contains("arcadeitalia") => (0, String::new()),
+        _ => NO,
+    });
+    assert_eq!(asked.iter().filter(|url| url.contains("arcadeitalia")).count(), 3);
+
+    // The pictures of LaunchBox come last, when nobody else answers any more.
+    let mut app = shelf_of("GBA", &["Harbor Lights (USA)"]);
+    let text = |url: &str| {
+        if url.contains("images.launchbox") { (0, String::new()) } else { library_server(url) }
+    };
+    let books = |asked: &[String]| asked.iter().filter(|url| url.ends_with(".zip")).count();
+    answer_with_book(&mut app, 200, text);
+    // Another search may fetch what got lost.
+    press(&mut app, Button::A, 100.0);
+    assert!(books(&answer_with_book(&mut app, 200, text)) <= 1);
+}
+
+#[test]
+fn several_lists_with_an_old_pass_get_a_new_one_together() {
+    let igdb = r#"[{"name": "Harbor Lights", "cover": {"image_id": "co7"}}]"#;
+    let passes = std::cell::Cell::new(0);
+    let old = std::cell::Cell::new(3);
+    let mut app = with_accounts("GBA", &["Harbor Lights"]);
+    let games = ["GBA", "SNES", "NES"].map(|system| Game {
+        id: system.into(),
+        title: "Harbor Lights".into(),
+        system: system.into(),
+        path: format!("{system}/Harbor Lights.zip"),
+        ..Game::default()
+    });
+    press(&mut app, Button::A, 1.6);
+    app.set_games(games.into(), 1.7);
+    app.take_effects();
+    press(&mut app, Button::A, 1.8);
+    let asked = answer_all(&mut app, |url| match url {
+        _ if url.contains("twitch") => {
+            passes.set(passes.get() + 1);
+            (200, format!(r#"{{"access_token": "pass{}"}}"#, passes.get().min(2)))
+        }
+        _ if url.contains("api.igdb.com") && old.get() > 0 => {
+            old.set(old.get() - 1);
+            (401, String::new())
+        }
+        _ if url.contains("api.igdb.com") => (200, igdb.into()),
+        _ if url.contains("images.igdb.com") => (200, String::new()),
+        _ => NO,
+    });
+    assert_eq!(passes.get(), 2, "{asked:?}");
+    assert_eq!(app.finds.values().filter(|find| find.cover.is_some()).count(), 3, "{asked:?}");
+}
+
 /// How long a search takes with servers that need their usual time, and the most questions that
 /// each server had to answer at once.
 fn time_search(app: &mut App) -> (f64, BTreeMap<String, usize>) {

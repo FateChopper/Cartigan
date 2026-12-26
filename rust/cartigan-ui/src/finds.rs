@@ -404,6 +404,11 @@ impl Task {
         }
     }
 
+    /// The search is also of use without these, so a server that is out of reach doesn't end it.
+    fn is_extra(&self) -> bool {
+        matches!(self, Self::Media { .. } | Self::Cabinet { .. })
+    }
+
     /// Whether it can wait until a busy server had a rest. The player waits for the others, the
     /// next site can have a cover too, and the lists of GitHub's own service, which counts by the
     /// hour, can be done without.
@@ -509,6 +514,11 @@ pub struct Scraper {
     /// What IGDB wants to see with every question, and whether an old one was replaced already.
     pass: Option<Secret>,
     renewed: bool,
+    /// Questions that are still on their way with the old one.
+    stale: usize,
+    /// How often in a row a server for extras didn't answer. After [`PATIENCE`] times this search
+    /// goes on without it.
+    silent: BTreeMap<String, u32>,
     /// Games for which a server didn't answer, so a later search looks again.
     pub(crate) unsure: BTreeSet<String>,
     /// The last search went through all games.
@@ -563,6 +573,8 @@ impl Default for Scraper {
             igdb_id: None,
             pass: None,
             renewed: false,
+            stale: 0,
+            silent: BTreeMap::new(),
             unsure: BTreeSet::new(),
             done: false,
             total: 0,
@@ -884,7 +896,7 @@ impl App {
     }
 
     /// Its cover is only a picture of the screen, so every search looks for the box again.
-    fn makes_do(&self, index: usize) -> bool {
+    pub(crate) fn makes_do(&self, index: usize) -> bool {
         let game = &self.games[index];
         let find = self.finds.get(&game.id);
         game.adjacent.is_none()
@@ -1404,6 +1416,17 @@ impl App {
     fn question(&mut self, task: &Task) -> Option<(String, Reading, Option<String>)> {
         let search = |title: String| format!("{GRIDS}search/autocomplete/{}", escaped(&title));
         let covers = |id: &String| format!("{GRIDS}grids/{id}{UPRIGHT}");
+        let gone = self.scraper.silent.get(task.host()).is_some_and(|count| *count >= PATIENCE);
+        if let Task::Media { game, .. } | Task::Cabinet { game } = task
+            && gone
+        {
+            if let Task::Media { kind, urls, .. } = task {
+                self.media_failed(game, *kind, urls.clone(), 0);
+            } else {
+                self.scraper.lost.insert(game.clone());
+            }
+            return None;
+        }
         Some(match task {
             Task::Stock { system, library } => {
                 (stock_link(system, *library)?, Reading::Folder, None)
@@ -1545,6 +1568,7 @@ impl App {
             self.fetch_failed(&task, status, now);
         } else {
             self.scraper.failures = 0;
+            self.scraper.silent.remove(task.host());
             if let Some(rest) = self.scraper.rests.get_mut(task.host()) {
                 rest.1 = 0;
             }
@@ -1583,6 +1607,14 @@ impl App {
         if site == Site::Igdb && status == 401 && *task != Task::Pass && !self.scraper.renewed {
             self.scraper.renewed = true;
             self.scraper.pass = None;
+            // Others are on their way with the same old one.
+            let old =
+                self.scraper.flying.values().filter(|task| task.host() == host_of(sources::IGDB));
+            self.scraper.stale = old.count();
+            return self.scraper.tasks.push_front(task.clone());
+        }
+        if site == Site::Igdb && status == 401 && self.scraper.stale > 0 && *task != Task::Pass {
+            self.scraper.stale -= 1;
             return self.scraper.tasks.push_front(task.clone());
         }
         // One game or one system that a site can't tell something about says nothing about others.
@@ -1669,12 +1701,20 @@ impl App {
             || matches!(task, Task::Stock { .. } | Task::Stocks { .. })
             || status != 0 && (task.site().is_some() || task.host() == "store.steampowered.com" || matches!(task, Task::Article { .. }))
             || matches!(task, Task::Boxed { .. }) && status != 0
+            || task.is_extra() && status == 0
             || matches!(task, Task::Cabinet { .. })
             // The same goes for a picture that somebody else has.
             || matches!(task, Task::Cover { game, .. } if self.scraper.turns.contains_key(game))
                 && status == 429;
         if *task == Task::Book {
             return self.book_failed(status);
+        }
+        if task.is_extra() {
+            if status == 0 || status >= 500 && status != 507 {
+                *self.scraper.silent.entry(task.host().to_owned()).or_default() += 1;
+            } else {
+                self.scraper.silent.remove(task.host());
+            }
         }
         if status == 429 && self.give_rest(task, now) {
             return;
@@ -2364,7 +2404,7 @@ pub(crate) fn draw(
     let row = at(11.0, 114.0, 396.0, 25.5);
     p.fill(row, 12.0 * c, t.panel);
     let inside = Rect::new(row.x + 12.0 * c, row.y, row.w - 24.0 * c, row.h);
-    p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, LaunchBox, ArcadeDB and more");
+    p.text_fit(13.0 * c, inside, Left, t.ink, "libretro, LaunchBox and more");
     p.quiet_fit(11.4 * c, inside, Right, t.muted, "On, no account needed");
     let text = match (app.scraper.problem, running) {
         (Some(problem), _) => problem.to_owned(),

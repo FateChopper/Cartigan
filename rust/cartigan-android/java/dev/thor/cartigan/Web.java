@@ -34,7 +34,7 @@ final class Web {
             + "|cdn[0-9]*\\.steamgriddb\\.com/|art\\.gametdb\\.com/|www\\.gametdb\\.com/(switch|ps3|wii)tdb\\.txt"
             + "|api\\.github\\.com/repos/libretro-thumbnails/[A-Za-z0-9_.&+-]+/git/trees/master:Named_"
             + "|media\\.retroachievements\\.org/(Badge|Images)/|images\\.igdb\\.com/igdb/image/upload/"
-            + "|images\\.launchbox-app\\.com/|adb\\.arcadeitalia\\.net/(service_scraper\\.php\\?ajax=query_mame&|media/mame/)"
+            + "|images\\.launchbox-app\\.com/|adb\\.arcadeitalia\\.net/(service_scraper\\.php\\?ajax=query_mame&|media/)"
             + "|store\\.steampowered\\.com/api/storesearch/\\?"
             + "|query\\.wikidata\\.org/sparql\\?|raw\\.githubusercontent\\.com/"
             + "(libretro/libretro-database/master/(dat|metadat)/|libretro-thumbnails/|xlenore/ps[x2]-covers/main/covers/)).+");
@@ -116,9 +116,14 @@ final class Web {
                 while (entry != null && !entry.getName().equals("Metadata.xml")) entry = in.getNextEntry();
                 if (entry == null) return 404;
                 byte[] piece = new byte[256 * 1024];
-                for (int size; (size = in.read(piece)) >= 0;) {
+                for (int size = 0, count = 0; count >= 0;) {
+                    // It comes in crumbs, and every call to Rust copies the whole piece.
+                    count = in.read(piece, size, piece.length - size);
+                    size += Math.max(count, 0);
+                    if (size < piece.length && count >= 0) continue;
                     if (size > 0 && !reader.read(piece, size)) return 499;
                     if (System.nanoTime() - start > LONG_READ) return 0;
+                    size = 0;
                 }
                 return 200;
             }
