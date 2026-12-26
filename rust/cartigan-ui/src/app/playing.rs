@@ -356,7 +356,6 @@ impl App {
     pub(super) fn start_eject(&mut self, now: f64) {
         self.hold = None;
         self.sound(Sound::Eject);
-        self.haptic(0.6);
         if self.prefs.reduced_motion {
             self.put_away(now);
         } else if self.eject.is_none() {

@@ -5,6 +5,7 @@ use super::playing::{EJECT, RITUAL_FULL, RITUAL_SOUNDS};
 use super::{App, Effect, LibraryState, Panel, Screen, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::haptics::Feel;
 use crate::media::die;
 use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
@@ -200,15 +201,43 @@ impl App {
         let sound = self.voice.filter(|_| plain).unwrap_or(sound);
         // A round button was heard when it went down.
         let heard = self.voice == Some(Sound::Bubble) && matches!(sound, Sound::Bubble);
-        if !heard && self.prefs.volume > 0 {
+        if heard {
+            return;
+        }
+        self.haptic(Feel::new(sound, self.prefs.clicks));
+        if self.prefs.volume > 0 {
             let loudness = f32::from(self.prefs.volume) / f32::from(VOLUMES);
             self.effects.push(Effect::Sound(sound, loudness * loudness));
         }
     }
 
-    pub(crate) fn haptic(&mut self, strength: f32) {
-        if self.prefs.haptics {
-            self.effects.push(Effect::Haptic(strength));
+    /// Vibrates. When several things happen at once, only the strongest is felt.
+    pub(crate) fn haptic(&mut self, feel: Feel) {
+        if !self.prefs.haptics {
+            return;
+        }
+        let feel = feel.scaled(self.prefs.rumble);
+        let waits =
+            |effect: &&mut Effect| matches!(effect, Effect::Haptic(old) if !old.0.is_empty());
+        match self.effects.iter_mut().find(waits) {
+            Some(Effect::Haptic(old)) if old.peak() < feel.peak() => *old = feel,
+            Some(_) => {}
+            None => self.effects.push(Effect::Haptic(feel)),
+        }
+    }
+
+    /// While A stays down to eject a game, the vibration grows. It ends with the press.
+    pub(super) fn sync_hold(&mut self) {
+        let held = self.hold.is_some();
+        if held == self.felt_hold {
+            return;
+        }
+        self.felt_hold = held;
+        if held {
+            self.haptic(Feel::hold(HOLD));
+        } else {
+            // Before whatever comes next, or it would stop that.
+            self.effects.insert(0, Effect::Haptic(Feel::default()));
         }
     }
 
@@ -321,7 +350,6 @@ impl App {
                 return self.pause(now);
             }
             self.sound(Sound::Eject);
-            self.haptic(0.6);
             self.put_away(now);
         }
     }
@@ -383,9 +411,6 @@ impl App {
                 let _ = at;
                 let disc = self.game().is_some_and(|game| die(&game.system).is_disc());
                 self.sound(if disc && *sound == Sound::PowerOn { Sound::DiscSpin } else { *sound });
-                if *sound == Sound::Insert {
-                    self.haptic(1.0);
-                }
                 self.ritual_sound += 1;
             }
             if t >= RITUAL_FULL && self.pending.as_ref().is_some_and(|p| !p.due) {

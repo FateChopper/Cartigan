@@ -5,6 +5,7 @@ use cartigan_ui::Effect;
 use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
 use cartigan_ui::finds::Reading;
+use cartigan_ui::haptics::Beat;
 use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::jstring;
@@ -38,7 +39,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 let index = sound.index(clicks);
                 json!({"do": "sound", "index": index, "loudness": loudness})
             }
-            Effect::Haptic(strength) => json!({"do": "haptic", "strength": strength}),
+            Effect::Haptic(feel) => {
+                let beat = |beat: &Beat| json!([beat.at, beat.kind.index(), beat.force]);
+                json!({
+                    "do": "haptic", "beats": feel.0.iter().map(beat).collect::<Vec<_>>(),
+                    "wave": feel.wave(), "bare": feel.bare(),
+                })
+            }
             Effect::Launch { launch, uri, system, player, core, both_screens, resume } => json!({
                 "do": "launch", "launch": launch, "uri": uri, "system": system, "player": player,
                 "both": both_screens, "resume": resume, "core": systems::core_file(&system, core.as_deref().unwrap_or("")),

@@ -224,6 +224,8 @@ pub struct App {
     pub(crate) bounces: Option<crate::hub::Bounce>,
     /// What a press sounds like right now, if it isn't only a press.
     pub(crate) voice: Option<Sound>,
+    /// The press that ejects a game is felt right now.
+    pub(crate) felt_hold: bool,
     /// The list that the last finger moved.
     list: Option<List>,
     pub(crate) settings_tab: usize,
@@ -409,6 +411,7 @@ impl App {
             touched: None,
             bounces: None,
             voice: None,
+            felt_hold: false,
             list: None,
             settings_tab: 0,
             app_selected: 0,
@@ -549,6 +552,7 @@ impl App {
         self.sync_light();
         self.sync_discord();
         self.sync_game_speed();
+        self.sync_hold();
         std::mem::take(&mut self.effects)
     }
 

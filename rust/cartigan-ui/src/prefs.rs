@@ -25,6 +25,26 @@ pub enum Ritual {
     Off,
 }
 
+/// How strong the vibration is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Rumble {
+    Light,
+    #[default]
+    Medium,
+    Strong,
+}
+
+impl Rumble {
+    /// Android asks for steps like these. Closer ones feel alike.
+    pub(crate) fn share(self) -> f32 {
+        match self {
+            Self::Light => 0.5,
+            Self::Medium => 0.7,
+            Self::Strong => 1.0,
+        }
+    }
+}
+
 /// What the selected game does on the upper screen while nothing happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Motion {
@@ -222,7 +242,10 @@ pub struct Prefs {
     pub ritual: Ritual,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
     pub volume: u8,
+    /// Buttons and games can be felt.
     pub haptics: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub rumble: Rumble,
     #[serde(deserialize_with = "lenient")]
     pub motion: Motion,
     pub reduced_motion: bool,
@@ -379,6 +402,7 @@ impl Default for Prefs {
             ritual: Ritual::default(),
             volume: 2,
             haptics: true,
+            rumble: Rumble::default(),
             motion: Motion::default(),
             reduced_motion: false,
             mark: true,

@@ -53,6 +53,7 @@ Cartigan in Rust for one person's AYN Thor. It also runs on devices with one scr
 - Android may call either screen the main one. Tell them apart by size, 1240 × 1080.
 - RetroArch reads plain paths in every build, but links only in newer ones. Send it a path.
 - RetroArch keeps the same game running when it gets the same intent again. Others start over if their task is cleared.
+- Emulators change their package names. ARMSX2 has been `com.armsx2` since its rewrite and `come.nanodata.armsx2` before. ES-DE's `es_find_rules.xml` for Android lists the current ones. Check it before a build that touches `systems.rs`.
 - To bring a running emulator back, send the exact same intent without `CLEAR_TASK`. Its launcher intent needs `RESET_TASK_IF_NEEDED`, or the menu opens on top of the game.
 - A card that isn't ready can list as an empty folder. An empty scan never replaces a library.
 - ES-DE writes a second root element before `<gameList>`. A strict XML parser rejects the file.
