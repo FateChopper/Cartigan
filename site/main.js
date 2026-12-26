@@ -1,8 +1,8 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=19';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=20';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=19';
-import { GAMES, STILLS, picture } from './games.js?v=19';
-import { makeLand } from './land.js?v=19';
+import { makeFolders } from './folders.js?v=20';
+import { GAMES, STILLS, picture } from './games.js?v=20';
+import { makeLand } from './land.js?v=20';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -81,8 +81,8 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=19` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=19`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=20` });
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=20`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -353,7 +353,7 @@ async function load() {
   // The covers and the stills come together with the app. One that is missing only leaves its place empty.
   const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
   const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=19', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=20', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {

@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 1ed5c5e..80ebc02 100644
+index 192020a..c8b27e2 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -552,6 +552,16 @@ impl App {
+@@ -554,6 +554,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -50,7 +50,7 @@ index bdbafb8..6732227 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 659af6a..2bfc21d 100644
+index 62e9232..beb7704 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -19,6 +19,7 @@ use cartigan_ui::prefs::Prefs;
@@ -261,7 +261,7 @@ index 659af6a..2bfc21d 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          if self.alone {
-@@ -342,9 +486,29 @@ impl Preview {
+@@ -342,14 +486,34 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -291,9 +291,15 @@ index 659af6a..2bfc21d 100644
 +                    }
 +                    self.later.push((due, *id, *reading));
                  }
+                 if let Effect::Update { get } = effect {
+                     match get {
+                         true => self.app.update_loads(42, now),
+-                        false => self.app.update_found("9.9.9", 18, now),
++                        false => self.app.update_found("", 0, now),
+                     }
+                 }
                  if let Effect::Web(web) = &effect {
-                     // No website opens here either, only what Android says about one.
-@@ -352,7 +516,7 @@ impl Preview {
+@@ -358,7 +522,7 @@ impl Preview {
                          Web::Open { url, .. } => {
                              self.app.web_state(
                                  &url.0,
@@ -302,7 +308,7 @@ index 659af6a..2bfc21d 100644
                                  100,
                                  (true, false),
                                  now,
-@@ -375,33 +539,9 @@ impl Preview {
+@@ -381,33 +545,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
@@ -339,7 +345,7 @@ index 659af6a..2bfc21d 100644
          }
          if self.alone {
              return self.frame_alone(now);
-@@ -416,6 +556,12 @@ impl Preview {
+@@ -422,6 +562,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -352,7 +358,7 @@ index 659af6a..2bfc21d 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -460,14 +606,17 @@ impl Preview {
+@@ -466,14 +612,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -373,7 +379,7 @@ index 659af6a..2bfc21d 100644
                      )
                  })
                  .collect(),
-@@ -522,6 +671,34 @@ pub fn sample_rate() -> u32 {
+@@ -528,6 +677,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
