@@ -461,7 +461,7 @@ impl App {
             Row::UndoLook => (
                 &data::LINE_PALETTE,
                 PURPLE,
-                "The look from before you opened that file. Another press changes it again.",
+                "The look you had before this one. Another press changes it again.",
             ),
             Row::GoBack => (
                 &data::LINE_RECENT,

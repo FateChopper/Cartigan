@@ -164,10 +164,10 @@ impl Waves {
 }
 
 impl Theme {
-    /// Every color of two themes, put together by `pair`. The name is the one of `other`.
+    /// Every color of two themes, put together by `pair`.
     fn blend(self, other: Self, pair: impl Fn(Color, Color) -> Color) -> Self {
         Self {
-            name: other.name,
+            name: self.name,
             back: pair(self.back, other.back),
             panel: pair(self.panel, other.panel),
             row: pair(self.row, other.row),
@@ -185,7 +185,8 @@ impl Theme {
     }
     /// A step on the way from this theme to another one.
     pub fn mix(self, other: Self, t: f32) -> Self {
-        self.blend(other, |a, b| a.mix(b, t))
+        let name = if t < 0.5 { self.name } else { other.name };
+        Self { name, ..self.blend(other, |a, b| a.mix(b, t)) }
     }
     /// The same theme in another color. See [`Color::dyed`].
     pub fn dyed(self, dye: Option<Color>) -> Self {

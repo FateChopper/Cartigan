@@ -463,3 +463,11 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - `downloads/latest.json` is written with every early build from now on.
 - A Sentinel review had six findings, all changed. The worst: Android 13 tells the maker of a file only when asked in the older way, so every update would have been refused. Also: an answer about an older installation counted for the current one, and other apps could have sent an answer on Android 10 to 12.
 - Checked: all tests, 106 browser scenes and the live page, clippy for all targets, javac, cargo deny, gitleaks. Not tried: Android at all, because the simulated one had reached the end of its time, and a real Thor. The first real try is the build after this one.
+
+## 2026-12-26, build 0.25.0: looks and theme colors
+
+- Costis asked to continue. Chosen from what they asked for before: more customization, polish and speed.
+- `looks.rs`: a page with eight ready-made looks and four places for the player's own. `dress.rs`: any theme in 12 other colors with the same luminance, so contrast stays, a dark theme from 7 in the evening to 7 in the morning, and half a second of fading between colors and wallpapers.
+- Speed: with 2,000 games every page takes less than 0.2 ms of processor time per frame on the build machine, so 120 Hz isn't limited there. Taking in a library got about 30 percent faster (10,000 games: 44 to 31 ms). These are not device numbers.
+- A Sentinel review had seven findings, all changed. The worst: trying a second look after going back lost the look from the start.
+- Checked: all tests, 108 browser scenes and the live page, clippy for all targets, cargo deny, gitleaks. Not tried on Android or a Thor.

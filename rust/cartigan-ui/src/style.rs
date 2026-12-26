@@ -61,6 +61,23 @@ impl Style {
     }
 }
 
+impl Style {
+    /// What the player made since a look was kept stays: the colors of their own groups, and their
+    /// pictures if the look has none.
+    pub(crate) fn beside(mut self, now: Self) -> Self {
+        fn own<T>(kept: &mut BTreeMap<String, T>, now: BTreeMap<String, T>) {
+            kept.retain(|key, _| !is_own(key));
+            kept.extend(now.into_iter().filter(|(key, _)| is_own(key)));
+        }
+        own(&mut self.folder_colors, now.folder_colors);
+        own(&mut self.folder_tints, now.folder_tints);
+        if self.papers.iter().all(Option::is_none) {
+            self.papers = now.papers;
+        }
+        self
+    }
+}
+
 impl App {
     pub(crate) fn style(&self) -> Style {
         let prefs = &self.prefs;
@@ -141,21 +158,17 @@ impl App {
             return false;
         };
         let before = self.style();
-        // The player's own groups keep their colors.
         let known = |key: &String| !is_own(key) && key.len() <= 80;
-        let own = |key: &String| is_own(key);
         style.folder_colors = std::mem::take(&mut style.folder_colors)
             .into_iter()
             .filter(|(key, _)| known(key))
             .take(MAX_FOLDERS)
-            .chain(before.folder_colors.clone().into_iter().filter(|(key, _)| own(key)))
             .collect();
         style.folder_tints = std::mem::take(&mut style.folder_tints)
             .into_iter()
             .filter(|(key, _)| known(key))
             .map(|(key, color)| (key, color & 0xff_ffff))
             .take(MAX_FOLDERS)
-            .chain(before.folder_tints.clone().into_iter().filter(|(key, _)| own(key)))
             .collect();
         style.papers = papers.map(|file| file.filter(|file| is_paper(file)));
         let mut text = "Your new look is on. Settings can bring back the one before it.";
@@ -163,10 +176,7 @@ impl App {
             style.wallpaper = Wallpaper::default();
             text = "Your new look is on, but its picture can't be read.";
         }
-        if style.papers.iter().all(Option::is_none) {
-            // It has no use for them, so the player's own stay to choose from.
-            style.papers.clone_from(&before.papers);
-        }
+        let style = style.beside(before.clone());
         self.prefs.style_before = Some(Box::new(before));
         self.wear_style(style, now);
         self.say(text, now);

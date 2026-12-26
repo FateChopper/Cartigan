@@ -5610,8 +5610,56 @@ fn looks_go_on_and_off_and_the_player_keeps_four() {
     assert_eq!((app.prefs.hue, app.prefs.wallpaper), (first.hue, first.wallpaper));
     press(&mut app, Button::A, 6.1);
     assert_eq!((app.prefs.hue, app.prefs.wallpaper), meadow);
+    // After going back and trying yet another one, the way back is still the first look.
+    press(&mut app, Button::Y, 6.2);
+    press(&mut app, Button::Up, 6.3);
+    press(&mut app, Button::A, 6.4);
+    assert_ne!(app.prefs.hue, first.hue);
+    press(&mut app, Button::Y, 6.5);
+    assert_eq!((app.prefs.hue, app.prefs.wallpaper), (first.hue, first.wallpaper));
     let again = Prefs::parse(&app.prefs.to_json()).unwrap();
     assert_eq!(again, app.prefs);
+
+    // Pictures and groups from after it was kept stay.
+    app.set_paper(Screen::Upper, "paper-7.webp", 7.0);
+    app.prefs.folder_colors.insert("shelf:Mine".into(), 4);
+    press(&mut app, Button::Down, 7.1);
+    press(&mut app, Button::A, 7.2);
+    assert_eq!(app.prefs.wallpaper, meadow.1);
+    assert_eq!(app.prefs.papers[0].as_deref(), Some("paper-7.webp"));
+    assert_eq!(app.prefs.folder_colors.get("shelf:Mine"), Some(&4));
+
+    // One that can't be read doesn't take the others with it.
+    let mut file: serde_json::Value = serde_json::from_str(&app.prefs.to_json()).unwrap();
+    let good = file["looks"][2].clone();
+    file["looks"] = serde_json::json!([{ "hue": "red" }, good]);
+    let looks = Prefs::parse(&file.to_string()).unwrap().looks;
+    assert!(looks[0].is_none() && looks[1].is_some());
+}
+
+#[test]
+fn a_wallpaper_that_is_interrupted_goes_on_from_where_it_was() {
+    let mut app = home(Prefs::default(), 3);
+    let mut painter = Painter::new(Fonts::new(None));
+    let mut shown = |app: &mut App, wallpaper: Wallpaper, now: f64| {
+        app.prefs.wallpaper = wallpaper;
+        app.draw(Screen::Upper, &mut painter, now);
+        let of = |kind| {
+            let all = painter.scene.iter().chain(&painter.leaving);
+            all.filter(|scene| scene.wallpaper == kind).map(|scene| scene.shown).sum::<f32>()
+        };
+        (of(Wallpaper::Stars), of(Wallpaper::Tiles))
+    };
+    shown(&mut app, Wallpaper::Waves, 1.0);
+    shown(&mut app, Wallpaper::Stars, 2.0);
+    let (part, _) = shown(&mut app, Wallpaper::Stars, 2.2);
+    assert!(part > 0.2 && part < 0.6);
+    assert_eq!(shown(&mut app, Wallpaper::Tiles, 2.2), (part, 0.0));
+    assert_eq!(shown(&mut app, Wallpaper::Tiles, 3.0), (0.0, 1.0));
+    shown(&mut app, Wallpaper::Waves, 4.0);
+    let (_, left) = shown(&mut app, Wallpaper::Waves, 4.2);
+    assert_eq!(shown(&mut app, Wallpaper::Tiles, 4.2), (0.0, left));
+    assert_eq!(shown(&mut app, Wallpaper::Tiles, 5.0), (0.0, 1.0));
 }
 
 #[test]

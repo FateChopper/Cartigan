@@ -223,7 +223,7 @@ const scenes = {
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
     // The page that comes in takes its time without a graphics chip.
     await page.waitForTimeout(4000);
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.668);
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.8);
     const saved = await page.evaluate(async () => {
       const read = () => JSON.parse(localStorage.getItem('cartigan'));
       for (let i = 0; i < 100 && !read(); i++) await new Promise(done => setTimeout(done, 100));

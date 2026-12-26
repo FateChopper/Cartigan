@@ -64,7 +64,11 @@ impl App {
     pub(crate) fn open_looks(&mut self, now: f64) {
         self.looks = Looks { before: Some(Box::new(self.style())), removed: None };
         let own = self.style();
-        let kept = (0..KEPT).find(|index| self.kept_look(*index) == Some(&own)).map(Spot::Kept);
+        let kept = (0..KEPT)
+            .find(|index| {
+                self.kept_look(*index).is_some_and(|kept| kept.clone().beside(own.clone()) == own)
+            })
+            .map(Spot::Kept);
         let ready = (0..READY.len()).find(|index| self.ready(*index) == own).map(Spot::Dress);
         self.open_room(Panel::Looks, kept.or(ready).unwrap_or(Spot::Dress(0)), now);
     }
@@ -74,7 +78,7 @@ impl App {
             return self.sound(Sound::Edge);
         }
         // However many the player tries, one press leads back to where it began.
-        if let Some(before) = self.looks.before.take() {
+        if let Some(before) = self.looks.before.clone() {
             self.prefs.style_before = Some(before);
         }
         self.wear_style(style, now);
@@ -85,11 +89,10 @@ impl App {
         match spot {
             Spot::Dress(index) => self.put_on(self.ready(index), now),
             Spot::Kept(index) => match self.kept_look(index).cloned() {
-                Some(style) => self.put_on(style, now),
+                Some(style) => self.put_on(style.beside(self.style()), now),
                 None => self.keep_look(index, self.style(), now),
             },
             _ => {
-                self.looks.before = None;
                 self.undo_look(now);
                 self.sound(Sound::Select);
             }
@@ -211,7 +214,11 @@ pub(crate) fn draw(
                 (Some(style.colors()), READY[index].0.to_owned(), style == own)
             }
             Spot::Kept(index) => match app.kept_look(index) {
-                Some(style) => (Some(style.colors()), format!("Look {}", index + 1), *style == own),
+                Some(style) => (
+                    Some(style.colors()),
+                    format!("Look {}", index + 1),
+                    style.clone().beside(own.clone()) == own,
+                ),
                 None => (None, "Keep this one".to_owned(), false),
             },
             _ => continue,

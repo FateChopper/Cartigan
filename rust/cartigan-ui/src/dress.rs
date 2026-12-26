@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::paper::over_picture;
 use crate::scene::{self, Scene, Wallpaper};
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
-use crate::tween::ease_in_out;
+use crate::tween::{ease_in_out, mix};
 
 /// Seconds from one to the next.
 const TURNS: f64 = 0.5;
@@ -24,14 +24,27 @@ pub(crate) struct Dress {
     before: Option<Before>,
     /// The theme of `key`. Making one takes longer than drawing a page.
     worn: Option<Theme>,
-    /// The wallpaper of the last frame, with its colors.
-    last: Option<(Wallpaper, [Color; 6])>,
+    /// The wallpaper of the last frame.
+    last: Option<Last>,
+    /// The one that faded away in the last frame, and how much of it was left.
+    left: Option<(Wallpaper, f32)>,
 }
 
 #[derive(Debug, Clone)]
 struct Before {
     theme: Theme,
-    scene: (Wallpaper, [Color; 6]),
+    scene: Last,
+    /// The waves could be seen.
+    waves: bool,
+    /// How much of the new wallpaper was there already.
+    already: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Last {
+    wallpaper: Wallpaper,
+    colors: [Color; 6],
+    shown: f32,
 }
 
 pub(crate) fn color(choice: usize) -> Option<Color> {
@@ -80,12 +93,11 @@ impl App {
 
     /// Notices other colors, and lets them come in slowly.
     pub(crate) fn follow_dress(&mut self, now: f64) {
-        if self.prefs.nightfall.is_some() && self.status.day == 0 {
-            return;
-        }
+        // At the start the hour can be unknown for a moment.
+        let known = self.prefs.nightfall.is_none() || self.status.day != 0;
         let key = self.dress_key();
         let time = self.seconds(TURNS);
-        if self.dress.key != Some(key) {
+        if known && self.dress.key != Some(key) {
             let old = self.dress.key;
             let seen = old.zip(self.dress.last).filter(|_| time > 0.0);
             self.dress.before = seen.map(|(old, scene)| {
@@ -95,7 +107,9 @@ impl App {
                     Some(before) => before.theme.mix(theme, self.dress.part),
                     None => theme,
                 };
-                Before { theme, scene }
+                let waves = scene.wallpaper == Wallpaper::Waves || scene.shown < 1.0;
+                let already = self.dress.left.filter(|(left, _)| *left == key.3);
+                Before { theme, scene, waves, already: already.map_or(0.0, |(_, shown)| shown) }
             });
             self.dress.worn = Some(dressed(key));
             self.dress.key = Some(key);
@@ -122,20 +136,24 @@ impl App {
             own = scene::colors(wallpaper, self.theme_name(), color(self.prefs.hue), shade);
         }
         let mut leaving = None;
+        let mut own_shown = 1.0;
         if let Some(before) = &self.dress.before {
-            let (old, colors) = before.scene;
+            if before.waves {
+                // It comes in over them.
+                own_shown = mix(before.already, 1.0, self.dress.part);
+            }
+            let Last { wallpaper: old, colors, shown } = before.scene;
             if old == wallpaper {
                 own = std::array::from_fn(|i| colors[i].mix(own[i], self.dress.part));
+                own_shown = mix(shown, 1.0, self.dress.part);
             } else if is_scene(old) {
-                let shown = 1.0 - self.dress.part;
+                let shown = shown * (1.0 - self.dress.part);
                 leaving = Some(Scene { shown, ..Scene::at(old, colors, lower, time) });
             }
         }
-        self.dress.last = Some((wallpaper, own));
-        // From the waves it comes in over them.
-        let waves = self.dress.before.as_ref().is_some_and(|old| old.scene.0 == Wallpaper::Waves);
-        let shown = if waves { self.dress.part } else { 1.0 };
-        let scene = || Scene { shown, ..Scene::at(wallpaper, own, lower, time) };
+        self.dress.last = Some(Last { wallpaper, colors: own, shown: own_shown });
+        self.dress.left = leaving.map(|scene: Scene| (scene.wallpaper, scene.shown));
+        let scene = || Scene { shown: own_shown, ..Scene::at(wallpaper, own, lower, time) };
         [is_scene(wallpaper).then(scene), leaving]
     }
 

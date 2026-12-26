@@ -271,6 +271,14 @@ pub(crate) fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+/// The same for every entry of a list, so one that can't be read leaves the others alone.
+fn each<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    from: D,
+) -> Result<Vec<Option<T>>, D::Error> {
+    let all: Vec<serde_json::Value> = lenient(from)?;
+    Ok(all.into_iter().map(|value| serde_json::from_value(value).ok()).collect())
+}
+
 /// What a game took from the battery while nothing charged it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -372,7 +380,7 @@ pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub style_before: Option<Box<Style>>,
     /// Looks that the player keeps, by their place on the page.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "each")]
     pub looks: Vec<Option<Style>>,
     /// Folder color by folder.
     pub folder_colors: BTreeMap<String, usize>,
