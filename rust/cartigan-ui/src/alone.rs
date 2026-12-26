@@ -242,6 +242,7 @@ impl App {
     pub(crate) fn dock_text(&self, room: Dock) -> &'static str {
         match room {
             Dock::Quick if self.is_alone() => "Volume, theme and sounds.",
+            Dock::Browser if self.is_alone() => "Opens the web browser of this device.",
             _ => room.about(),
         }
     }

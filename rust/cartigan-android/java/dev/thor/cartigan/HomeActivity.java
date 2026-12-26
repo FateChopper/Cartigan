@@ -88,6 +88,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Levels levels;
     private Tones tones;
     private Widgets widgets;
+    private Surf surf;
     private final Trailer trailer = new Trailer();
     private Presentation second;
     /** An empty window on the lower screen while a TV shows everything. */
@@ -162,7 +163,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             Native.musicLost(Native.now());
             settled();
         });
-        pad = new Pad(this::settled);
+        surf = new Surf(this, this::settled);
+        pad = new Pad(this::settled, surf);
         levels = new Levels(this, this::settled);
         tones = new Tones(worked -> {
             Native.toned(worked, Native.now());
@@ -231,6 +233,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         levels.close();
         tones.close();
         widgets.hide();
+        surf.close();
         trailer.hide();
         Discord.hide();
         Light.unwatch(this, lightWatch);
@@ -264,6 +267,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         if (pad != null) pad.release();
         // They hang on the views that go away. Rust asks for them again.
         widgets.hide();
+        surf.close();
         trailer.hide();
         Native.widgetsGone();
         closeSecond();
@@ -438,6 +442,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onResume();
         resumed = true;
         interrupted = false;
+        surf.stop(false);
         starts.resume();
         shownSince = android.os.SystemClock.uptimeMillis();
         main.removeCallbacks(checkStart);
@@ -475,6 +480,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onPause() {
         interrupted = true;
+        surf.stop(true);
         main.removeCallbacks(checkStart);
         boolean soon = android.os.SystemClock.uptimeMillis() - shownSince < Starts.WORKS;
         if (Native.drawn() && !soon && !firstScan) starts.worked();
@@ -653,6 +659,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             }));
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
+            case "web" -> surf.run(half(0), effect);
             case "film" -> trailer.show(half(0), effect);
             case "presence" -> Discord.show(this, effect, worked -> {
                 Native.presenceTold(worked);

@@ -17,6 +17,7 @@ const MAX_SHELF_NAME: usize = 20;
 const MAX_FOLDER_NAME: usize = 32;
 /// Characters of an account name or key.
 const MAX_KEY: usize = 64;
+const MAX_WEB: usize = 1000;
 
 impl App {
     /// The game that a page is about: the one in the console, or the one taken out.
@@ -126,7 +127,9 @@ impl App {
                 | Naming::IgdbId
                 | Naming::IgdbSecret
                 | Naming::SteamUser
-                | Naming::SteamKey => {
+                | Naming::SteamKey
+                | Naming::Address
+                | Naming::Field => {
                     if self.key_page().is_some() {
                         &["Cancel", "Get key", "Paste"]
                     } else {
@@ -233,6 +236,7 @@ impl App {
                 self.open_room(Panel::Finds, Spot::IgdbKey, now);
             }
             Naming::SteamUser | Naming::SteamKey => self.open_menu(Menu::Steam, now),
+            Naming::Address | Naming::Field => self.open_surf(now),
         }
     }
 
@@ -256,6 +260,8 @@ impl App {
                 }
             }
             Naming::Nickname => self.prefs.nickname = text,
+            Naming::Address => return self.finish_address(&text, now),
+            Naming::Field => return self.finish_field(now),
             Naming::Color => {
                 let digits = text.trim_start_matches('#');
                 match u32::from_str_radix(digits, 16) {
@@ -325,6 +331,7 @@ impl App {
             (Panel::Name, Naming::Folder) => MAX_FOLDER_NAME,
             (Panel::Name, Naming::Nickname) => MAX_NICKNAME,
             (Panel::Name, Naming::Color) => 7,
+            (Panel::Name, Naming::Address | Naming::Field) => MAX_WEB,
             (Panel::Name, _) => MAX_KEY,
             _ => MAX_NOTE,
         }
@@ -335,8 +342,10 @@ impl App {
         if self.panel != Panel::Name {
             return;
         }
-        let room = MAX_KEY.saturating_sub(self.draft.chars().count());
-        let text = text.trim().chars().filter(|c| !c.is_control() && !c.is_whitespace());
+        let room = self.typing_limit().min(MAX_WEB).saturating_sub(self.draft.chars().count());
+        let words = matches!(self.naming, Naming::Address | Naming::Field);
+        let fits = |c: &char| !c.is_control() && (words || !c.is_whitespace());
+        let text = text.trim().chars().filter(fits);
         self.draft.extend(text.take(room));
         self.typing.behind = 0;
         self.sound(Sound::Move);

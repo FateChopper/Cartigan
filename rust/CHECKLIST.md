@@ -22,7 +22,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Smart folders | Built | All games, favorites, recent, media, Playing, Finished and Someday, your own shelves, one per system and all apps in categories. Name, color, front cover, music, sorting, layout and order can change |
 | Folder motion | Built | Folders, pages and menus grow out of what was pressed and shrink back into it. Neighbors slide past while the title and buttons stand still. Two pages never show through each other |
 | Dock and shortcuts | Built | Five glossy bubbles: profile, music, web, trophies and settings. The menu page has fourteen places and the actions for the page |
-| Browser | Open | Opens your own browser from the bar |
+| Browser | Part | The page on the upper screen, with a touchpad, the address, kept websites and Cartigan's keyboard on the lower one. The sticks move the pointer and the page. With one screen, or on a TV, the bar opens your own browser. Links, text fields and videos still need a try on a real Thor |
 | Theme changes | Built | Light, dark and black. The player's own pictures as wallpaper, one for each screen, softened only as far as names need it. A whole look with its pictures goes into one file, and one from someone else can be opened and undone |
 | Widgets | Built | A page on the lower screen for widgets of other apps, by touch. Android asks once before it lets Cartigan show them. An app that opens from one gets the lower screen |
 | In-game companion | Built | The game floats in light of its own colors, with a rolling clock, cards about it, achievements as they unlock, sound, notes, the manual, dim and eject |

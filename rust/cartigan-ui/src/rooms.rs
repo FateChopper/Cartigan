@@ -15,7 +15,7 @@ use crate::music::{TRACKS, Tune, duration};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::theme::ThemeName;
 use crate::tween::Tween;
-use crate::{about, cabinet, diary, finds, guide, hub, mixer, notices, tones, tray, widgets};
+use crate::{about, cabinet, diary, finds, guide, hub, mixer, notices, surf, tones, tray, widgets};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spot {
@@ -100,6 +100,8 @@ pub enum Spot {
     /// How much room pictures and videos may take.
     Stills,
     Clips,
+    /// A key of the deck for the web.
+    Web(crate::surf::WebKey),
     // The page about a game.
     /// A picture or the video, by its place in the strip.
     Still(usize),
@@ -204,6 +206,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Hub
             | Panel::Tray
             | Panel::Widgets
+            | Panel::Surf
             | Panel::Guide
             | Panel::Notices
             | Panel::Trophies
@@ -374,6 +377,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Hub => all = hub::spots(app, at),
         Panel::Tray => all = tray::spots(app, at),
         Panel::Widgets => all = widgets::spots(app, at),
+        Panel::Surf => all = surf::spots(app, at),
         Panel::Guide => all = guide::spots(app, at),
         Panel::Notices => all = notices::spots(app, at),
         Panel::Trophies => all = cabinet::spots(app, at),
@@ -448,6 +452,7 @@ impl App {
     pub(crate) fn room_button(&mut self, button: Button, now: f64) {
         use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Start, Up, X, Y};
         match (self.panel, button) {
+            (Panel::Surf, _) if self.web_button(button, now) => {}
             (_, B) => self.use_spot(Spot::Back, now),
             (_, A) => self.use_spot(self.spot, now),
             (Panel::Passport, L1 | R1) => {
@@ -556,6 +561,7 @@ impl App {
         }
         match spot {
             Spot::Back => return self.leave_room(now),
+            Spot::Web(key) => return self.use_web_key(key, now),
             Spot::Nickname => {
                 let name = self.prefs.nickname.clone();
                 return self.ask_name(Naming::Nickname, name, now);
@@ -960,7 +966,8 @@ impl App {
             self.touch_state();
         }
         // A game has the speakers for itself.
-        let busy = matches!(self.view, View::Playing | View::Ritual { .. });
+        // So does a website.
+        let busy = matches!(self.view, View::Playing | View::Ritual { .. }) || self.hears_page();
         let running = self.music.on && self.prefs.music_volume > 0 && !busy && !self.absent();
         if running != self.music.running {
             self.music.at = self.music_place(now);

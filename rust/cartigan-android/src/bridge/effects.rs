@@ -7,6 +7,7 @@ use cartigan_ui::app::{Access, Any, System};
 use cartigan_ui::finds::Reading;
 use cartigan_ui::haptics::Beat;
 use cartigan_ui::prefs::Seat;
+use cartigan_ui::surf::Web;
 use jni::JNIEnv;
 use jni::objects::JClass;
 use jni::sys::jstring;
@@ -111,6 +112,26 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain})
             }
             Effect::Widgets(place) => json!({"do": "widgets", "place": place}),
+            Effect::Web(web) => match web {
+                Web::Ready => json!({"do": "web", "what": "ready"}),
+                Web::Open(url) => json!({"do": "web", "what": "open", "url": url}),
+                Web::Past => json!({"do": "web", "what": "past"}),
+                Web::Ahead => json!({"do": "web", "what": "ahead"}),
+                Web::Reload => json!({"do": "web", "what": "reload"}),
+                Web::Wide(on) => json!({"do": "web", "what": "wide", "on": on}),
+                Web::Show { shown, pointer } => {
+                    json!({"do": "web", "what": "show", "shown": shown, "pointer": pointer})
+                }
+                Web::Move(x, y) => json!({"do": "web", "what": "move", "x": x, "y": y}),
+                Web::Scroll(by) => json!({"do": "web", "what": "scroll", "by": by}),
+                Web::Click => json!({"do": "web", "what": "click"}),
+                Web::Write { text, enter } => {
+                    json!({"do": "web", "what": "write", "text": text, "enter": enter})
+                }
+                Web::Outside(url) => json!({"do": "web", "what": "outside", "url": url}),
+                Web::Forget => json!({"do": "web", "what": "forget"}),
+                Web::Close => json!({"do": "web", "what": "close"}),
+            },
             Effect::Film(film) => match film {
                 Some(Film { uri, place, round }) => {
                     json!({"do": "film", "uri": uri, "place": place, "round": round})

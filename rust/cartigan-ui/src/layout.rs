@@ -32,6 +32,8 @@ pub enum Action {
     /// What is told about the game that runs.
     Card,
     Setup(usize),
+    /// The pad or the rail for a website.
+    Glass(crate::surf::Glass),
     Key(char),
     /// A suggested word.
     Guess(usize),
@@ -620,6 +622,10 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
             },
             Panel::Equalizer => match crate::tones::grab(app, x, y) {
                 Some((index, share)) => Some(Action::Band(index, share)),
+                None => rooms::hit(app, x, y).map(Action::Spot),
+            },
+            Panel::Surf => match crate::surf::glass(app, x, y) {
+                Some(glass) => Some(Action::Glass(glass)),
                 None => rooms::hit(app, x, y).map(Action::Spot),
             },
             panel if rooms::is_room(panel) => rooms::hit(app, x, y).map(Action::Spot),

@@ -104,7 +104,7 @@ impl Dock {
                               you played."
             }
             Self::Music => "All tracks, your favorites, a playlist and a timer.",
-            Self::Browser => "Opens the web browser of this device.",
+            Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
             Self::Trophies => "Your trophies from RetroAchievements.",
             Self::Steam => "Your Steam library, and which friends are playing.",
             Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",

@@ -526,6 +526,7 @@ impl App {
             Action::Folder(index) if index == self.filter => self.open_folder(now),
             Action::Folder(index) => self.choose_folder(index, now),
             Action::Dock(item) => self.use_dock(item, now),
+            Action::Glass(glass) => self.tap_glass(glass),
             // While a bubble has the buttons, the large key opens that one.
             Action::Primary => match self.left_dock.take() {
                 Some(place) if place < self.dock_items().len() => {

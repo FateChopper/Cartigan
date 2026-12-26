@@ -127,6 +127,8 @@ pub enum Effect {
     /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
     /// that, take them away.
     Widgets(Option<[f32; 4]>),
+    /// Something for the website on the upper screen.
+    Web(crate::surf::Web),
     /// Play a video over a part of the upper screen, or stop.
     Film(Option<crate::about::Film>),
     /// Show this game on Discord, or none, then call [`App::presence_told`].
@@ -411,6 +413,8 @@ pub enum Panel {
     Tray,
     /// Widgets of other apps.
     Widgets,
+    /// The web, with its page on the upper screen.
+    Surf,
     /// Every volume.
     Mixer,
     /// Ten bands for all sound.
@@ -456,6 +460,9 @@ pub enum Naming {
     /// The Steam account.
     SteamUser,
     SteamKey,
+    /// Where the web goes, and a field of the page there.
+    Address,
+    Field,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

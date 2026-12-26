@@ -287,6 +287,59 @@ extern "system" fn Java_dev_thor_cartigan_Native_widgets(
     })
 }
 
+/// Where the website on the upper screen is.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_web(
+    mut env: JNIEnv,
+    _: JClass,
+    url: JString,
+    title: JString,
+    progress: jint,
+    past: jboolean,
+    ahead: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        let (url, title) = (text(&mut env, &url), text(&mut env, &title));
+        if let Some(core) = CORE.get() {
+            let ways = (past != 0, ahead != 0);
+            lock(&core.app).web_state(&url, &title, progress.clamp(0, 100) as u8, ways, now);
+        }
+    })
+}
+
+/// A field of that website wants text.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_webField(
+    mut env: JNIEnv,
+    _: JClass,
+    kind: JString,
+    value: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let (kind, value) = (text(&mut env, &kind), text(&mut env, &value));
+        if let Some(core) = CORE.get() {
+            lock(&core.app).web_field(&kind, &value, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_webEnded(
+    mut env: JNIEnv,
+    _: JClass,
+    reason: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let reason = text(&mut env, &reason);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).web_ended(&reason, now);
+        }
+    })
+}
+
 /// The views below the widgets went away.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_widgetsGone(_: JNIEnv, _: JClass) {
@@ -295,6 +348,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_widgetsGone(_: JNIEnv, _: JClas
             let mut app = lock(&core.app);
             app.forget_widgets();
             app.forget_film();
+            app.forget_surf();
         }
     })
 }

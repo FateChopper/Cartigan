@@ -1009,6 +1009,9 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::SteamKey => {
                     ("Steam web API key", "From steamcommunity.com/dev/apikey", "Sign in")
                 }
+                Naming::Address => ("Search the web", "Words, or an address", "Go"),
+                Naming::Field if app.is_secret() => ("Password", "For the website above", "Done"),
+                Naming::Field => ("Type into the page", "", "Done"),
                 Naming::Key => ("Web API key", "From your settings on the website", "Sign in"),
             };
             title(p, heading);
@@ -1019,6 +1022,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::GridKey | Naming::IgdbId => {
                     "It stays on this device. Leave it empty to remove it."
                 }
+                Naming::Field => "Goes to the website above, and nowhere else.",
                 Naming::SteamUser => "Only Steam is asked. Cartigan never wants your password.",
                 Naming::Key | Naming::SteamKey | Naming::IgdbSecret => {
                     "It stays on this device and is never part of a backup."
@@ -1043,8 +1047,11 @@ fn text_field(app: &App, p: &mut Painter, t: &Theme, u: f32, field: Rect, text: 
     let inside = field.inset(16.0 * u);
     let px = 22.0 * u;
     // The start of a long text goes out of sight, so the cursor never does.
-    let mut before = app.before_cursor();
-    let after = &text[before.len()..];
+    let dots = |part: &str| "\u{2022}".repeat(part.chars().count());
+    let (start, rest) = text.split_at(app.before_cursor().len());
+    let hidden = (dots(start), dots(rest));
+    let (mut before, after) =
+        if app.is_secret() { (&*hidden.0, &*hidden.1) } else { (start, rest) };
     while p.fonts.width(px.round(), before) > inside.w - 4.0 * u {
         before = &before[before.chars().next().map_or(before.len(), char::len_utf8)..];
     }

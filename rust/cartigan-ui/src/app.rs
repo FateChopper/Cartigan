@@ -179,6 +179,7 @@ pub struct App {
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
     pub(crate) companion: Companion,
+    pub(crate) surf: crate::surf::Surf,
     pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
     pub(crate) about: About,
@@ -394,6 +395,7 @@ impl App {
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),
             companion: Companion::default(),
+            surf: Default::default(),
             steam: Steam::default(),
             widgets: Widgets::default(),
             about: About::default(),
@@ -567,6 +569,7 @@ impl App {
         // Whatever changed the choices, the sound follows.
         self.sync_tone();
         self.sync_widgets();
+        self.sync_surf();
         self.sync_film();
         self.sync_light();
         self.sync_discord();

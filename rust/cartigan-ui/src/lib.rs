@@ -57,6 +57,7 @@ mod spin;
 mod stage;
 pub mod steam;
 mod style;
+pub mod surf;
 pub mod text;
 pub mod theme;
 pub mod thor;

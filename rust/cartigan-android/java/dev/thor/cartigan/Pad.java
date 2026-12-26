@@ -16,7 +16,12 @@ final class Pad {
     private final Runnable repeat = this::repeat;
     private final Runnable turning = this::turn;
 
-    Pad(Runnable settled) { this.settled = settled; }
+    private final Surf surf;
+
+    Pad(Runnable settled, Surf surf) {
+        this.settled = settled;
+        this.surf = surf;
+    }
 
     private static int button(int code) {
         return switch (code) {
@@ -65,8 +70,12 @@ final class Pad {
 
     boolean motion(MotionEvent event) {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.getAction() != MotionEvent.ACTION_MOVE) return false;
-        float x = strongest(event, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_X);
-        float y = strongest(event, MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_Y);
+        // A website has the sticks for itself.
+        boolean page = surf.steers();
+        if (page) surf.sticks(rest(event.getAxisValue(MotionEvent.AXIS_X)), rest(event.getAxisValue(MotionEvent.AXIS_Y)),
+                rest(event.getAxisValue(MotionEvent.AXIS_RZ)));
+        float x = strongest(event, MotionEvent.AXIS_HAT_X, page ? MotionEvent.AXIS_HAT_X : MotionEvent.AXIS_X);
+        float y = strongest(event, MotionEvent.AXIS_HAT_Y, page ? MotionEvent.AXIS_HAT_Y : MotionEvent.AXIS_Y);
         // Leaving a direction takes less than entering it, so a resting thumb doesn't flicker.
         float limit = direction < 0 ? 0.6f : 0.4f;
         int next = -1;
@@ -83,8 +92,8 @@ final class Pad {
         }
 
         boolean still = turnX == 0 && turnY == 0;
-        turnX = rest(event.getAxisValue(MotionEvent.AXIS_Z));
-        turnY = rest(event.getAxisValue(MotionEvent.AXIS_RZ));
+        turnX = page ? 0 : rest(event.getAxisValue(MotionEvent.AXIS_Z));
+        turnY = page ? 0 : rest(event.getAxisValue(MotionEvent.AXIS_RZ));
         if (still && (turnX != 0 || turnY != 0)) main.post(turning);
         return true;
     }

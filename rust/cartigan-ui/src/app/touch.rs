@@ -170,6 +170,13 @@ impl App {
                     drag.moved = true;
                     self.touch_up(now);
                 }
+                if let (Some(Action::Glass(glass)), true) = (drag.action, drag.moved) {
+                    let (dx, dy) = (x - drag.last.0, y - drag.last.1);
+                    self.slide_glass(glass, dx, dy, now - drag.time);
+                    (drag.last, drag.time) = ((x, y), now);
+                    self.drag = Some(drag);
+                    return;
+                }
                 if drag.moved && !matches!(drag.action, Some(Action::Strip(_))) {
                     let (dx, dy) = (x - drag.last.0, y - drag.last.1);
                     self.drag_by(screen, dx, dy, now, &mut drag.velocity, now - drag.time);

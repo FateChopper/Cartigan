@@ -17,6 +17,7 @@ use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::steam;
+use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::thor::Thor;
 use cartigan_ui::trophies::Account;
@@ -344,6 +345,22 @@ impl Preview {
                 if let Effect::Fetch { id, reading, .. } = &effect {
                     // Nothing goes online here. The answers are made up and take their time.
                     self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
+                }
+                if let Effect::Web(web) = &effect {
+                    // No website opens here either, only what Android says about one.
+                    match web {
+                        Web::Open(url) => {
+                            self.app.web_state(
+                                url,
+                                "A guide for every game",
+                                100,
+                                (true, false),
+                                now,
+                            );
+                        }
+                        Web::Click => self.app.web_field("search", "", now),
+                        _ => {}
+                    }
                 }
                 if matches!(effect, Effect::OpenManual(_)) {
                     self.app.manual_opened(12, now);

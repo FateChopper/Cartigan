@@ -269,6 +269,7 @@ impl App {
                 self.open_room(Panel::Passport, Spot::Nickname, now);
             }
             Dock::Music => self.open_room(Panel::Music, Spot::Power, now),
+            Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),
             Dock::Trophies => self.open_cabinet(now),
             Dock::Steam => self.open_steam(now),

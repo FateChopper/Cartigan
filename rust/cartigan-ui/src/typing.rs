@@ -349,7 +349,10 @@ impl App {
             ERASE => self.erase(now),
             DONE => self.insert('\n'),
             c if c.is_control() => false,
-            ' ' if exact || self.before_cursor().is_empty() => false,
+            ' ' if self.panel == Panel::Name && self.naming == Naming::Field => self.insert(' '),
+            ' ' if exact && self.naming != Naming::Address || self.before_cursor().is_empty() => {
+                false
+            }
             c => {
                 let mut large = c.to_uppercase();
                 let c = match (self.capital(), large.next(), large.next()) {

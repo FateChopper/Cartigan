@@ -385,6 +385,9 @@ pub struct Prefs {
     pub arrange: Arrange,
     /// Empty until the player chooses one.
     pub nickname: String,
+    /// Kept websites, and who searches.
+    #[serde(deserialize_with = "lenient")]
+    pub sites: crate::surf::Sites,
     /// The player's character.
     #[serde(deserialize_with = "look")]
     pub look: Look,
@@ -522,6 +525,7 @@ impl Default for Prefs {
             folder_views: BTreeMap::new(),
             arrange: Arrange::default(),
             nickname: String::new(),
+            sites: Default::default(),
             look: avatar::START,
             stance: 1,
             backdrop: 0,

@@ -94,6 +94,11 @@ final class Native {
     static native boolean saveAccount();
     static native boolean saveSteam();
     static native void widgetsGone();
+    /** Where the website on the upper screen is, how much of it is there, and which ways lead on. */
+    static native void web(String url, String title, int progress, boolean past, boolean ahead, double now);
+    /** The player pressed on a field of it. */
+    static native void webField(String kind, String value, double now);
+    static native void webEnded(String reason, double now);
     /** The names of the widgets on the page. */
     static native void widgets(String[] names, double now);
     /** Key, name, app and package of each widget that can be added. */

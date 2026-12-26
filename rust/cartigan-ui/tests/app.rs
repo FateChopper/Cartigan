@@ -18,6 +18,7 @@ use cartigan_ui::prefs::{
     Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session,
 };
 use cartigan_ui::scene::Wallpaper;
+use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::theme::ThemeName;
 use cartigan_ui::thor::{Knob, Thor};
@@ -1742,7 +1743,8 @@ fn every_control_below_works_by_touch_and_by_buttons() {
         }
         let mut app = fresh();
         tap(&mut app, at(2), 985.0, 1.0);
-        assert!(app.take_effects().contains(&Effect::OpenAny(Any::Browser)));
+        assert_eq!(app.panel(), Panel::Surf);
+        press(&mut app, Button::B, 1.5);
         tap(&mut app, at(4), 985.0, 2.0);
         assert_eq!(app.view(), View::Tab(Tab::Settings));
         // The keys at the top and the large one below.
@@ -5390,4 +5392,123 @@ fn a_game_on_a_card_that_is_out_waits() {
     app.take_effects();
     app.set_cards(Vec::new(), now + 3.0);
     assert!(!app.take_effects().contains(&Effect::Rescan));
+}
+
+/// What the website on the upper screen was told.
+fn webs(app: &mut App) -> Vec<Web> {
+    let effects = app.take_effects().into_iter();
+    effects.filter_map(|e| if let Effect::Web(web) = e { Some(web) } else { None }).collect()
+}
+
+const WEB: usize = 4;
+
+#[test]
+fn the_web_opens_only_when_asked_and_leaves_nothing_behind() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, WEB, 1.0);
+    assert_eq!(app.panel(), Panel::Surf);
+    assert_eq!(webs(&mut app), [Web::Ready], "the kept websites are only names");
+
+    press(&mut app, Button::X, 1.2);
+    assert_eq!(app.panel(), Panel::Name);
+    write(&mut app, "example.org/a guide", 1.3);
+    press(&mut app, Button::Start, 1.4);
+    assert_eq!(app.panel(), Panel::Surf);
+    let there = "https://duckduckgo.com/?q=example.org%2Fa+guide";
+    assert_eq!(
+        webs(&mut app),
+        [Web::Open(there.into()), Web::Show { shown: true, pointer: true }],
+        "text with a space is a search"
+    );
+    app.web_state("https://www.example.org/x", "A guide", 100, (true, false), 1.5);
+    press(&mut app, Button::A, 1.6);
+    press(&mut app, Button::B, 1.7);
+    assert_eq!(webs(&mut app), [Web::Click, Web::Past]);
+
+    // Nothing of it ends up in what is saved.
+    assert!(!serde_json::to_string(&app.prefs).expect("prefs").contains("example.org"));
+    press(&mut app, Button::Y, 1.8);
+    assert!(app.prefs.sites.kept.iter().any(|site| site.url == "https://www.example.org/x"));
+    press(&mut app, Button::Y, 1.9);
+    assert!(!serde_json::to_string(&app.prefs).expect("prefs").contains("example.org"));
+
+    // On its first page B leads out, and the page ends.
+    app.web_state("https://www.example.org/x", "A guide", 100, (false, false), 2.0);
+    app.take_effects();
+    press(&mut app, Button::B, 2.1);
+    assert_eq!((app.panel(), app.view()), (Panel::Closed, View::Tab(Tab::Home)));
+    assert_eq!(webs(&mut app), [Web::Close]);
+    app.web_field("text", "late", 2.2);
+    app.web_state("https://late.example", "Late", 100, (true, true), 2.2);
+    assert!(webs(&mut app).is_empty());
+}
+
+#[test]
+fn a_field_of_a_website_gets_its_text_from_the_keyboard() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, WEB, 1.0);
+    press(&mut app, Button::A, 1.1);
+    assert!(matches!(webs(&mut app)[..], [Web::Ready, Web::Open(_), Web::Show { .. }]));
+    app.web_field("password", "old", 1.2);
+    assert_eq!(app.panel(), Panel::Name);
+    assert_eq!(webs(&mut app), [Web::Show { shown: true, pointer: false }]);
+    write(&mut app, "er 1", 1.3);
+    press(&mut app, Button::Start, 1.4);
+    let text = "older 1".to_owned();
+    assert_eq!(
+        webs(&mut app),
+        [Web::Write { text, enter: true }, Web::Show { shown: true, pointer: true }]
+    );
+    // Several lines stay in the page, and new text comes to them.
+    app.web_field("area", "one\ntwo", 1.5);
+    write(&mut app, "three", 1.6);
+    press(&mut app, Button::Start, 1.7);
+    assert!(webs(&mut app).contains(&Web::Write { text: "three".into(), enter: false }));
+    // B keeps the page and writes nothing.
+    app.web_field("text", "", 1.8);
+    press(&mut app, Button::B, 1.9);
+    assert_eq!(app.panel(), Panel::Surf);
+    assert!(!webs(&mut app).iter().any(|web| matches!(web, Web::Write { .. } | Web::Close)));
+}
+
+#[test]
+fn a_finger_below_moves_the_pointer_above() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, WEB, 1.0);
+    press(&mut app, Button::A, 1.1);
+    app.web_state("https://example.org", "", 100, (false, false), 1.2);
+    run(&mut app, 1.2, 0.6);
+    app.take_effects();
+    app.touch(Screen::Lower, Touch::Down, 500.0, 500.0, 2.0);
+    app.touch(Screen::Lower, Touch::Move, 600.0, 540.0, 2.05);
+    app.touch(Screen::Lower, Touch::Move, 620.0, 540.0, 2.10);
+    app.touch(Screen::Lower, Touch::Up, 620.0, 540.0, 2.12);
+    let sent = webs(&mut app);
+    assert!(!sent.is_empty() && sent.iter().all(|web| matches!(web, Web::Move(x, _) if *x > 0.0)));
+    tap(&mut app, 500.0, 500.0, 3.0);
+    assert_eq!(webs(&mut app), [Web::Click]);
+    app.touch(Screen::Lower, Touch::Down, 1180.0, 300.0, 4.0);
+    app.touch(Screen::Lower, Touch::Move, 1180.0, 400.0, 4.05);
+    app.touch(Screen::Lower, Touch::Up, 1180.0, 400.0, 4.1);
+    assert!(matches!(webs(&mut app)[..], [Web::Scroll(by)] if by > 0.0));
+}
+
+#[test]
+fn clearing_the_web_asks_first_and_one_screen_uses_the_other_browser() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, WEB, 1.0);
+    for _ in 0..4 {
+        press(&mut app, Button::Down, 1.1);
+    }
+    press(&mut app, Button::Right, 1.1);
+    press(&mut app, Button::A, 1.2);
+    assert_eq!(webs(&mut app), [Web::Ready]);
+    press(&mut app, Button::A, 1.4);
+    assert_eq!(webs(&mut app), [Web::Forget]);
+
+    let mut app = alone(WINDOWS[0], Prefs::default());
+    app.home(0.5);
+    run(&mut app, 0.5, 0.5);
+    room(&mut app, WEB, 1.0);
+    assert!(app.take_effects().contains(&Effect::OpenAny(Any::Browser)));
 }

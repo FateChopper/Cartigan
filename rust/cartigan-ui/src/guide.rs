@@ -776,6 +776,7 @@ impl App {
             Panel::Menu(Menu::Folders) => false,
             Panel::Equalizer => true,
             Panel::Widgets
+            | Panel::Surf
             | Panel::Menu(_)
             | Panel::Mixer
             | Panel::Guide
@@ -869,6 +870,12 @@ impl App {
             Panel::Widgets => {
                 let room = Dock::Widgets;
                 Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
+            }
+            Panel::Surf => {
+                let room = Dock::Browser;
+                let (title, host) = self.web_lines();
+                let text = if host.is_empty() { self.dock_text(room) } else { &host };
+                Card::new(room.icon(), room.color(), &title, text)
             }
             Panel::Equalizer => self.about(&Row::Equalizer),
             Panel::Mixer => {

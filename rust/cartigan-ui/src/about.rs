@@ -940,6 +940,8 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     let (left, top) = stage::corner(p, u);
     let backdrop = app.backdrop_of(index);
     let behind = backdrop.clone().and_then(|uri| app.still_art(&uri, LARGE, "still"));
+    // Without this the wallpaper shines through while the page fades.
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
     if let Some(image) = &behind {
         // It fills the screen, and what doesn't fit hangs over the edges.
         let (iw, ih) = (image.width as f32, image.height as f32);
