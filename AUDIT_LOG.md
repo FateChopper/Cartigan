@@ -538,3 +538,4 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - `Remote.java`: buttons on headphones and Bluetooth speakers play, pause and skip Cartigan's own music, and see which song it is. They go to other apps while a game or another app has the speakers. When the headphones come off, the player's own songs pause.
 - Album cover lookups tell MusicBrainz the version and the public GitHub page (PR 49). Costis agreed to that.
 - Two Sentinel reviews had thirteen findings, all changed. The worst: a press on pause in the quick menu showed only after 0.7 seconds, and pressing Next again and again could have hit a Thor setting when the row left for a moment.
+- Checked: all tests, 123 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny, gitleaks. Not tried on Android or a Thor, so neither the media buttons nor the speed of the machines.
