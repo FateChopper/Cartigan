@@ -14,6 +14,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.ImageDecoder;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -28,6 +29,7 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.format.DateFormat;
+import android.util.Base64;
 import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.KeyEvent;
@@ -40,7 +42,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Date;
@@ -62,8 +66,11 @@ import org.json.JSONObject;
  * the controller, so touching it can't interrupt a game.
  */
 public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener {
-    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6, OPEN_FIT = 7;
+    private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6, OPEN_FIT = 7,
+            PAPER_ABOVE = 8, PAPER_BELOW = 9, SAVE_LOOK = 10, OPEN_LOOK = 11;
     private static final int MAX_BACKUP = 8 << 20;
+    /** Two large pictures as text. */
+    private static final int MAX_LOOK = 48 << 20;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     /** On its own, so a slow app list never delays a game. */
@@ -516,6 +523,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             // Some file apps don't know what a .json file is.
             case "restore" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), OPEN_BACKUP);
+            case "paper" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("image/*"), effect.getInt("screen") == 0 ? PAPER_ABOVE : PAPER_BELOW);
+            case "save_look" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Cartigan look.json"), SAVE_LOOK);
+            case "open_look" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), OPEN_LOOK);
             case "go_back" -> work.execute(() -> {
                 Native.goBack(effect.optBoolean("undo"), Native.now());
                 settled();
@@ -950,6 +963,64 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
     }
 
+    private java.io.File art() { return new java.io.File(getFilesDir(), "art"); }
+
+    /** Fills the larger of both screens, so a picture can move from one to the other. */
+    private String paper(ImageDecoder.Source from) {
+        int width = 1920, height = 1080;
+        for (Display display : getSystemService(DisplayManager.class).getDisplays()) {
+            Display.Mode mode = display.getMode();
+            width = Math.max(width, Math.max(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
+            height = Math.max(height, Math.min(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
+        }
+        return Pictures.paper(from, art(), width, height);
+    }
+
+    private void choosePaper(int screen, Uri file) {
+        String name = paper(ImageDecoder.createSource(getContentResolver(), file));
+        if (name == null) Native.say("That picture can't be read, so nothing changed.", Native.now());
+        else Native.paper(screen, name, Native.now());
+        settled();
+    }
+
+    private void saveLook(Uri file) {
+        try {
+            JSONObject look = new JSONObject(Native.look());
+            JSONArray names = look.optJSONArray("papers"), pictures = new JSONArray();
+            for (int i = 0; names != null && i < names.length(); i++) {
+                java.io.File picture = names.isNull(i) ? null : new java.io.File(art(), names.getString(i));
+                boolean there = picture != null && picture.isFile();
+                pictures.put(there ? Base64.encodeToString(Files.readAllBytes(picture.toPath()), Base64.NO_WRAP) : JSONObject.NULL);
+            }
+            look.remove("papers");
+            save(file, look.put("pictures", pictures).toString(), "look");
+        } catch (IOException | JSONException | RuntimeException | OutOfMemoryError problem) {
+            Native.say("The look couldn't be saved.", Native.now());
+            settled();
+        }
+    }
+
+    /** The pictures in a look may come from anyone, so they are read and saved like any other picture. */
+    private void openLook(Uri file) {
+        try {
+            String text = read(file, MAX_LOOK);
+            String[] names = {"", ""};
+            JSONObject look = new JSONObject(text);
+            JSONArray pictures = look.has("cartiganLook") ? look.optJSONArray("pictures") : null;
+            for (int i = 0; pictures != null && i < Math.min(2, pictures.length()); i++) {
+                if (pictures.isNull(i)) continue;
+                byte[] bytes = Base64.decode(pictures.getString(i), Base64.DEFAULT);
+                String name = paper(ImageDecoder.createSource(ByteBuffer.wrap(bytes)));
+                if (name != null) names[i] = name;
+            }
+            look.remove("pictures");
+            Native.openLook(look.toString(), names[0], names[1], Native.now());
+        } catch (IOException | JSONException | RuntimeException | OutOfMemoryError | StackOverflowError problem) {
+            Native.say("That file isn't a Cartigan look, so nothing changed.", Native.now());
+        }
+        settled();
+    }
+
     private void openBackup(Uri file) {
         try {
             Native.restore(read(file, MAX_BACKUP), Native.now());
@@ -978,6 +1049,17 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         if (request == OPEN_FIT) {
             work.execute(() -> openFit(picked));
+            return;
+        }
+        if (request == PAPER_ABOVE || request == PAPER_BELOW) {
+            work.execute(() -> choosePaper(request == PAPER_ABOVE ? 0 : 1, picked));
+            return;
+        }
+        if (request == SAVE_LOOK || request == OPEN_LOOK) {
+            work.execute(() -> {
+                if (request == SAVE_LOOK) saveLook(picked);
+                else openLook(picked);
+            });
             return;
         }
         if (request == SAVE_BACKUP || request == OPEN_BACKUP) {

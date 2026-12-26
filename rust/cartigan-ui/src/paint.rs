@@ -8,6 +8,7 @@ use ab_glyph::{Font, PxScale, point};
 use crate::art::Image;
 use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::geometry::{Mat4, Rect};
+use crate::paper::Paper;
 use crate::passage::Passage;
 use crate::scene::Scene;
 use crate::skin::{Picture, Skin};
@@ -367,6 +368,8 @@ pub struct Painter {
     /// The wallpaper, behind everything else.
     pub waves: Option<Waves>,
     pub scene: Option<Scene>,
+    /// In front of those two.
+    pub paper: Option<Paper>,
     /// Another page is coming in.
     pub passage: Option<Passage>,
     last: Last,
@@ -432,6 +435,7 @@ impl Painter {
             sprites: Vec::new(),
             waves: None,
             scene: None,
+            paper: None,
             passage: None,
             last: Last::default(),
             split: 0,
@@ -487,6 +491,7 @@ impl Painter {
         self.objects = 0;
         self.waves = None;
         self.scene = None;
+        self.paper = None;
         self.passage = None;
         // A large one is only worth its memory while it shows.
         self.models.retain(|(_, large), (used, _)| !large || *used == frame);
@@ -536,6 +541,11 @@ impl Painter {
     /// Forgets every texture, for a renderer that lost its graphics context.
     pub fn reset_textures(&mut self) {
         *self = Self::new(self.fonts.clone());
+    }
+
+    /// Whether something is behind the page.
+    pub fn has_wallpaper(&self) -> bool {
+        self.waves.is_some() || self.scene.is_some() || self.paper.is_some()
     }
 
     /// Everything after this call is drawn in front of the objects.

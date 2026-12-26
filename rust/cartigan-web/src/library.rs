@@ -233,6 +233,24 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
     answer.to_string()
 }
 
+/// A stand-in for a photo that somebody picked. `paper-white` and `paper-black` are the hard ones.
+pub fn paper(uri: &str) -> Option<Image> {
+    let name = uri.rsplit_once("paper-")?.1.strip_suffix(".webp")?;
+    let plain = match name {
+        "white" => 255.0,
+        "black" => 0.0,
+        name => return landscape(name.parse().ok()?, (1920, 1080)),
+    };
+    let (w, h) = (1200u32, 675u32);
+    let pixels = (0..w * h).flat_map(|at| {
+        // Fine stripes in one half, because letters are hardest to read on those.
+        let striped = at % w > w / 2 && at / w / 6 % 2 == 0;
+        let value = if striped { 255.0 - plain } else { plain } as u8;
+        [value, value, value, 255]
+    });
+    Image::new(w, h, pixels.collect())
+}
+
 /// A made-up picture from a game: hills under a sky, in the large pixels of an old console, or
 /// smooth and wide for behind it.
 pub fn view(uri: &str, max: (u32, u32)) -> Option<Image> {
@@ -243,6 +261,10 @@ pub fn view(uri: &str, max: (u32, u32)) -> Option<Image> {
         true => (400, 166),
         false => (256, 224),
     };
+    landscape(seed, (w, h))
+}
+
+fn landscape(seed: u32, (w, h): (usize, usize)) -> Option<Image> {
     const SKIES: [[[f32; 3]; 2]; 4] = [
         [[42.0, 92.0, 160.0], [244.0, 196.0, 150.0]],
         [[24.0, 26.0, 74.0], [196.0, 92.0, 128.0]],

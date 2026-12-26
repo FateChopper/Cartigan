@@ -223,6 +223,11 @@ impl ArtStore {
         }
     }
 
+    /// Whether the picture was asked for and can't be read.
+    pub fn failed(&self, key: &str) -> bool {
+        matches!(self.images.get(key), Some((_, None)))
+    }
+
     /// Forgets the full-size pictures of the upper screen. They load again when they are needed.
     pub fn drop_large(&mut self) {
         self.images.retain(|key, _| !is_large(key));

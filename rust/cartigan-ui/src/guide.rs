@@ -13,7 +13,6 @@ use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face};
 use crate::rooms::Spot;
-use crate::scene::Wallpaper;
 use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -197,7 +196,7 @@ impl App {
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
             Row::Theme => ThemeName::ALL.iter().map(|theme| theme.label().into()).collect(),
-            Row::Wallpaper => Wallpaper::ALL.iter().map(|paper| paper.label().into()).collect(),
+            Row::Wallpaper => self.wallpapers().iter().map(|paper| paper.label().into()).collect(),
             Row::Letters => Letters::ALL.iter().map(|letters| letters.label().into()).collect(),
             Row::Arrange => Arrange::ALL.iter().map(|view| view.label().into()).collect(),
             Row::Columns if self.railed() => words(&["2", "3", "4", "5"]),
@@ -351,12 +350,37 @@ impl App {
                 &data::LINE_NOTE,
                 SLATE,
                 "Writes your choices, notes and play time to a file. Accounts and keys are never \
-                 in it.",
+                 in it. Neither are wallpaper pictures: those go with your look.",
             ),
             Row::Restore => (
                 &data::LINE_NOTE,
                 SLATE,
                 "Reads such a file and replaces the choices you have now.",
+            ),
+            Row::Paper(_) => (
+                &data::LINE_IMAGE,
+                BLUE,
+                "Pick any picture on this device. Cartigan keeps a copy, fills the screen with it and \
+                 softens it just enough to keep names readable.",
+            ),
+            Row::OnePaper => {
+                (&data::LINE_IMAGE, BLUE, "The picture of the upper screen, below as well.")
+            }
+            Row::SaveLook => (
+                &data::LINE_PALETTE,
+                PURPLE,
+                "Theme, wallpaper, your pictures, layout and folder colors in one file. Your games, \
+                 names and notes aren't in it.",
+            ),
+            Row::OpenLook => (
+                &data::LINE_PALETTE,
+                PURPLE,
+                "Takes on a look from such a file. One press brings back the one you have now.",
+            ),
+            Row::UndoLook => (
+                &data::LINE_PALETTE,
+                PURPLE,
+                "The look from before you opened that file. Another press changes it again.",
             ),
             Row::GoBack => (
                 &data::LINE_RECENT,

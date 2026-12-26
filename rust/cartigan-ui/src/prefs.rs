@@ -7,8 +7,10 @@ use crate::avatar::{self, Look};
 use crate::diary::Diary;
 use crate::fit::Fit;
 use crate::music::TRACKS;
+use crate::paper::is_paper;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
+use crate::style::Style;
 use crate::theme::ThemeName;
 use crate::tones::Tone;
 use crate::typing::Letters;
@@ -179,7 +181,7 @@ impl Progress {
 }
 
 /// A choice from a newer version counts as the default instead of spoiling the whole file.
-fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
+pub(crate) fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
     from: D,
 ) -> Result<T, D::Error> {
     let value = serde_json::Value::deserialize(from)?;
@@ -258,6 +260,12 @@ pub struct Prefs {
     pub discs: BTreeMap<String, String>,
     /// Folders that the player moved, from front to back.
     pub folder_order: Vec<String>,
+    /// The pictures behind the upper and the lower screen, by their names in the art folder.
+    #[serde(deserialize_with = "lenient")]
+    pub papers: [Option<String>; 2],
+    /// The look from before the last file with one.
+    #[serde(deserialize_with = "lenient")]
+    pub style_before: Option<Box<Style>>,
     /// Folder color by folder.
     pub folder_colors: BTreeMap<String, usize>,
     /// Folder color by folder, as RGB. It goes before the one above.
@@ -390,6 +398,8 @@ impl Default for Prefs {
             progress: BTreeMap::new(),
             discs: BTreeMap::new(),
             folder_order: Vec::new(),
+            papers: [None, None],
+            style_before: None,
             folder_colors: BTreeMap::new(),
             folder_tints: BTreeMap::new(),
             folder_names: BTreeMap::new(),
@@ -459,6 +469,10 @@ impl Prefs {
         prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);
         prefs.recent.truncate(30);
+        let before = prefs.style_before.iter_mut().flat_map(|style| &mut style.papers);
+        for paper in prefs.papers.iter_mut().chain(before) {
+            paper.take_if(|file| !is_paper(file));
+        }
         prefs.tones = prefs.tones.map(Tone::sane);
         prefs.fit.take_if(|fit| !fit.is_sane());
         if !(20..=100).contains(&prefs.lower_light) {
@@ -474,6 +488,12 @@ impl Prefs {
         let mut seen = BTreeSet::new();
         prefs.music_queue.retain(|track| known(track) && seen.insert(*track));
         Some(prefs)
+    }
+
+    /// The wallpapers of this look and of the one before it.
+    pub fn wallpaper_files(&self) -> impl Iterator<Item = &String> {
+        let before = self.style_before.iter().flat_map(|style| &style.papers);
+        self.papers.iter().chain(before).flatten()
     }
 
     pub fn to_json(&self) -> String {

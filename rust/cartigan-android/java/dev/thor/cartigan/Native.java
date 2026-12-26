@@ -69,6 +69,9 @@ final class Native {
     static native boolean save();
     static native String backup();
     static native void restore(String backup, double now);
+    static native String look();
+    static native void openLook(String look, String upper, String lower, double now);
+    static native void paper(int screen, String file, double now);
     static native void goBack(boolean undo, double now);
     static native void folders(String[] roms, String[] esDe);
     static native float[] sound(int index);

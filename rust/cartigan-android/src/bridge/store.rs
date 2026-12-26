@@ -1,6 +1,7 @@
 //! Files that keep the player's choices, and answers from servers.
 
 use cartigan_ui::App;
+use cartigan_ui::app::Screen;
 use cartigan_ui::finds::{Answer, Reading};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JObjectArray, JString};
@@ -44,6 +45,54 @@ extern "system" fn Java_dev_thor_cartigan_Native_restore(
             return;
         }
         lock(&core.app).restore(&backup, now);
+    })
+}
+
+/// The look as text, without its pictures.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_look(mut env: JNIEnv, _: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let look = lock(&core.app).look_file();
+        java(&mut env, &look)
+    })
+}
+
+/// Takes on a look. An empty name stands for no picture.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_openLook(
+    mut env: JNIEnv,
+    _: JClass,
+    look: JString,
+    upper: JString,
+    lower: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let look = text(&mut env, &look);
+        let papers = [text(&mut env, &upper), text(&mut env, &lower)];
+        if let Some(core) = CORE.get() {
+            let papers = papers.map(|file| (!file.is_empty()).then_some(file));
+            lock(&core.app).open_look(&look, papers, now);
+        }
+    })
+}
+
+/// A picture that the player picked for the wallpaper of one screen. 0 is the upper one.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_paper(
+    mut env: JNIEnv,
+    _: JClass,
+    screen: jint,
+    file: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let file = text(&mut env, &file);
+        let screen = if screen == 0 { Screen::Upper } else { Screen::Lower };
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_paper(screen, &file, now);
+        }
     })
 }
 

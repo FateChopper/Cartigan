@@ -7,7 +7,6 @@ use crate::audio::Sound;
 use crate::mixer::Fader;
 use crate::prefs::{Arrange, Face, Motion, Ritual, Sort, VOLUMES};
 use crate::rooms::Spot;
-use crate::scene::Wallpaper;
 use crate::theme::ThemeName;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -74,11 +73,12 @@ impl App {
 
     fn change_row(&mut self, row: &Row, forward: bool, now: f64) {
         let key = self.folder_key();
+        let papers = self.wallpapers();
         let prefs = &mut self.prefs;
         match row {
             Row::Wear => prefs.wear = !prefs.wear,
             Row::Theme => prefs.theme = next_of(&ThemeName::ALL, prefs.theme, forward),
-            Row::Wallpaper => prefs.wallpaper = next_of(&Wallpaper::ALL, prefs.wallpaper, forward),
+            Row::Wallpaper => prefs.wallpaper = next_of(&papers, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,
             Row::Prints => prefs.prints = !prefs.prints,
             Row::ShowRate => prefs.show_rate = !prefs.show_rate,
@@ -253,6 +253,10 @@ impl App {
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
             Row::Backup => return self.effects.push(Effect::Backup),
             Row::Restore => return self.effects.push(Effect::Restore),
+            Row::Paper(_) | Row::OnePaper => return self.use_paper(row, now),
+            Row::SaveLook => return self.effects.push(Effect::SaveLook),
+            Row::OpenLook => return self.effects.push(Effect::OpenLook),
+            Row::UndoLook => return self.undo_look(now),
             Row::GoBack => return self.effects.push(Effect::GoBack { undo: self.returned }),
             Row::Rescan => return self.effects.push(Effect::Rescan),
             Row::Scrape => return self.open_finds(now),

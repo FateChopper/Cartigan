@@ -390,7 +390,7 @@ impl App {
     }
 
     /// Keeps the chosen folder on screen.
-    pub(super) fn follow_folder(&mut self, now: f64, jump: bool) {
+    pub(crate) fn follow_folder(&mut self, now: f64, jump: bool) {
         let home = layout::home(self);
         let row = (self.filter / home.columns) as f32;
         // The one before and the one behind stay in sight.

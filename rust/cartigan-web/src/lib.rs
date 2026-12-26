@@ -298,6 +298,10 @@ impl Preview {
                 if matches!(effect, Effect::PickRomFolder) {
                     self.load(140, now);
                 }
+                if let Effect::PickPaper(screen) = effect {
+                    let number = 1 + self.log.len() % 4;
+                    self.app.set_paper(screen, &format!("paper-{number}.webp"), now);
+                }
                 if let Effect::Check { launch, .. } = effect {
                     self.app.checked(launch, None, now);
                 }
@@ -332,6 +336,7 @@ impl Preview {
         while let Some(request) = self.app.art.next_request() {
             let source = request.fallback.as_ref().unwrap_or(&request.source);
             let image = match (&request.source, source) {
+                (Source::Uri(uri), _) if uri.contains("paper-") => library::paper(uri),
                 // A cover that was found looks different from a printed one.
                 (Source::Uri(uri), Source::Label { title, system, .. })
                     if uri.starts_with("art/") =>

@@ -87,6 +87,13 @@ pub enum Effect {
     Backup,
     /// Read a file that the player picks and hand it to [`App::restore`].
     Restore,
+    /// Let the player pick a picture, save it in the art folder as large as the screens need it and
+    /// hand its name to [`App::set_paper`].
+    PickPaper(Screen),
+    /// Write [`App::look_file`] to a file that the player picks.
+    SaveLook,
+    /// Read such a file and hand it to [`App::open_look`].
+    OpenLook,
     /// Hand the copy from before the last update to [`App::go_back`]. `undo` asks for what that
     /// replaced instead.
     GoBack {
@@ -507,6 +514,12 @@ pub enum Row {
     HomeApp,
     Backup,
     Restore,
+    Paper(Screen),
+    /// The upper picture on both screens.
+    OnePaper,
+    SaveLook,
+    OpenLook,
+    UndoLook,
     /// To the copy from before the last update, or away from it again.
     GoBack,
     Player(String),

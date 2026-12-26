@@ -32,10 +32,12 @@ use crate::kinds::Kind;
 use crate::layout::Action;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
+use crate::paper::{Papers, over_picture};
 use crate::passage::{Page as PageKind, Place, Way};
 use crate::power::Power;
 use crate::prefs::{Prefs, Session};
 use crate::rooms::{Draft, Music, Spot};
+use crate::scene::Wallpaper;
 use crate::spin::Spin;
 use crate::stage::Piece;
 use crate::steam::Steam;
@@ -169,6 +171,7 @@ pub struct App {
     pub finds: Finds,
     /// Where the pictures are, as an address that ends in a slash.
     pub art_root: String,
+    pub(crate) papers: Papers,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
@@ -366,6 +369,7 @@ impl App {
             igdb: None,
             finds: Finds::new(),
             art_root: String::new(),
+            papers: Papers::default(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),
@@ -468,7 +472,11 @@ impl App {
     }
 
     pub fn theme(&self) -> Theme {
-        theme(self.prefs.theme)
+        let mut theme = theme(self.prefs.theme);
+        if self.prefs.wallpaper == Wallpaper::Picture {
+            theme.muted = over_picture(&theme);
+        }
+        theme
     }
 
     pub fn view(&self) -> View {
