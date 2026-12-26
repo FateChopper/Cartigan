@@ -4714,3 +4714,38 @@ fn the_page_of_a_game_offers_its_performance_mode_only_on_a_thor() {
     assert_eq!(choose(1, 1), (None, true), "the helper comes first");
     assert_eq!(choose(0, 1), (None, false));
 }
+
+#[test]
+fn on_one_screen_a_folder_and_its_games_trade_places_in_front_of_the_scene() {
+    for window in WINDOWS {
+        let prefs = Prefs { face: Face::Tiles, ..Prefs::default() };
+        let mut app = alone(window, prefs);
+        let mut painters = [Painter::new(Fonts::new(None)), Painter::new(Fonts::new(None))];
+        // Whether each half is on its way from one page to another.
+        let mut passes = |app: &mut App, now: f64| {
+            app.tick(now);
+            let halves = [Screen::Upper, Screen::Lower];
+            for (screen, painter) in halves.into_iter().zip(&mut painters) {
+                app.draw(screen, painter, now);
+            }
+            let lower = &painters[1];
+            assert!(!lower.has_wallpaper(), "it would cover the scene");
+            [painters[0].passage.is_some(), lower.passage.is_some()]
+        };
+        assert_eq!(passes(&mut app, 1.0), [false, false]);
+        // Out of the open folder, in again, and on to the next one.
+        for (at, button) in [(2.0, Button::B), (3.0, Button::A), (4.0, Button::R1)] {
+            press(&mut app, button, at);
+            assert_eq!(passes(&mut app, at), [false, true], "{window:?}, {button:?}");
+            assert_eq!(passes(&mut app, at + 0.1), [false, true], "{window:?}, {button:?}");
+            assert_eq!(app.next_alone(at + 0.1), Some(at + 0.1), "it goes on");
+            assert_eq!(passes(&mut app, at + 0.6), [false, false], "{window:?}, {button:?}");
+        }
+        // A card comes in by itself, even when a folder is still on its way.
+        press(&mut app, Button::B, 5.0);
+        assert_eq!(passes(&mut app, 5.0), [false, true], "{window:?}");
+        press(&mut app, Button::X, 5.1);
+        assert_eq!(passes(&mut app, 5.1), [false, false], "{window:?}");
+        assert_eq!(passes(&mut app, 5.15), [false, false], "{window:?}");
+    }
+}

@@ -89,6 +89,7 @@
       test ? 20811 : Math.floor((date - date.getTimezoneOffset() * 60000) / 86400000));
   }
   status();
+  if (test) app.at_once();
   app.play_history();
   app.samples(now());
   if (params.has('steam')) app.steam(now());

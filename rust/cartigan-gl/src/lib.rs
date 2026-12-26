@@ -1402,6 +1402,10 @@ impl Renderer {
         unsafe {
             // On its way before the heavier work, whatever becomes of that.
             self.gl.flush();
+            if cfg!(target_arch = "wasm32") {
+                // A browser reports errors by itself, and asking makes it wait for the whole frame.
+                return;
+            }
             let code = self.gl.get_error();
             if code != glow::NO_ERROR {
                 self.problem = Some(format!("Graphics error {code:#x} after an upload"));
