@@ -164,7 +164,8 @@ void main() {
     if (corner_ < 0.0) {
         // Cut off straight.
         ring /= abs(ring.x) + abs(ring.y);
-        side = normalize(a_ring.xy);
+        // Its ends belong to the walls beside it.
+        if (min(abs(a_ring.z), abs(a_ring.w)) > 0.01) side = normalize(a_ring.xy);
     }
     vec3 at, normal;
     if (a_form.z >= FLOOR) {
