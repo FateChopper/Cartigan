@@ -424,6 +424,8 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Pull requests 30 (a vibration for every sound), 31 (current emulators) and 32 (less work and memory while nothing moves) are merged.
 - Pull requests 33 (the page about a game with a strip of pictures and videos) and 34 (a character that moves by itself, answers a touch and has more to wear) are merged. A review of the second had six findings, all changed: among others the profile picture snapped back after a poke, the party hat was cut off at the top, and a finger on the character took the touches of the other screen.
 - A Sentinel review had eleven findings, all changed. The worst: another size chosen in Settings could leave the page of folders empty until the next press, the charger chimed over a running game, and names of systems with two words were never found.
+- Tried on simulated Android: both sticks, a game found with the search, started and paused, a video that plays on while it grows, the charging animation over both screens, Japanese titles and the vibration for the charger. Android's own charging vibration goes before Cartigan's where it has one.
+- Checked: all tests, 99 browser scenes and the live page, parity, clippy for all targets, javac, cargo deny, gitleaks. Not tried: a real Thor.
 
 ## 2026-12-26, pull request: descriptions, facts and pictures look better
 
