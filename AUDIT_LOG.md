@@ -570,3 +570,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Two Sentinel reviews had eleven findings. Ten changed. Left: sending large pictures to the graphics chip in one call, whose cost only a Thor can show.
 - Preparing a frame on the processor takes up to 0.2 ms here. What the graphics chip needs is unknown until a Thor shows it.
 - Checked: all 377 tests, 126 browser scenes and the live page, clippy for all targets and Android, javac, cargo deny for licenses, bans and sources, parity with R370, gitleaks. Not tried on Android or a Thor.
+
+## 2026-12-26, loading animations with machines after the real ones (for the build after 0.30.0)
+
+- Costis asked for higher resolution, more accurate machines with high quality materials, at 120 Hz. All 59 machines are redone after photos of the real ones: stepped and slanted bodies, molded keyboards with letters, ribbed surfaces, metal, wood, rubber and glass, and printed labels. The photos were only looked at. There are no logos and no names of brands on them.
+- Speed: preparing a frame of both screens takes about 0.1 ms on the build computer. The heaviest machine went from 204,000 to 74,000 triangles, because parts with nearly sharp corners now use the coarse mesh. The graphics chip of a Thor was not measured. "Show frame rate" counts the frames of the last insert there.
+- Handhelds still feel lighter than consoles, although their models are larger now.
+- The shadow of a handheld touches its lower edge.
+- An independent review had ten findings. Changed: seven machines pressed the wrong button or none (the eject lever of the SNES, for one), the slot of the NAOMI floated in front of the cabinet, two bodies shared a surface on five machines and could flicker, the gap around low buttons was painted over them, the letters of the Game Boy Color looked too much like the real logo, and a line on the DS was never drawn. New tests hold the first two. Kept: the heft of all machines follows the new formula, and turned parts aren't tested for crossings.
+- Checked: all 380 tests, 126 browser scenes and the live page, clippy for all targets, fmt, gitleaks, and cargo deny for licenses, bans and sources. Its advisories and semgrep can't be reached from here. Not tried on Android or a Thor.
