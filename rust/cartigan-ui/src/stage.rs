@@ -1470,9 +1470,12 @@ fn game_shade(
     turn: [f32; 3],
     strength: f32,
 ) {
+    let kind = die(&app.games[index].system);
+    let [.., right, left] = Shell::of(kind).corners;
+    let round = if kind.is_disc() { 6.0 } else { right.abs().min(left.abs()) };
     let size = game_foot(app, index).1;
     let lift = turn[0].to_radians().sin().abs();
-    shade(p, u, (x, 0.0), (turn[1], lift), (size.0.max(30.0), size.1, 6.0), strength);
+    shade(p, u, (x, 0.0), (turn[1], lift), (size.0.max(30.0), size.1, round), strength);
 }
 
 fn folder_shade(p: &mut Painter, u: f32, x: f32, turn: [f32; 3], strength: f32) {
