@@ -455,7 +455,7 @@ fn any_game(
     let shell = Shell::of(kind);
     let inks = cover.as_ref().map(|image| image.inks);
     let (color, matter) = finish(app.finish_of(index), plastic(&system), inks);
-    let (wear, sealed) = if small { (0.0, false) } else { app.use_of(index) };
+    let wear = if small { 0.0 } else { app.wear_of(index) };
     let at = pose.matrix(&CART);
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
@@ -548,27 +548,6 @@ fn any_game(
         object.well = Some(Well { at: middle, size: (wide, tall), round });
         reverse(p, &mut object, rear, (wide, tall), &system, image.as_ref());
         object.well = None;
-    }
-    if sealed {
-        let deep = shell.depth + 3.0;
-        let film = Soft {
-            depth: deep,
-            radius: 0.0,
-            edge: 5.0,
-            color: Color::WHITE,
-            gloss: 1.0,
-            matter: Matter::Film,
-            wear: 0.0,
-        };
-        object.over = Some(half + pose.z + 2.0);
-        let [mut left, mut top, mut right] = [0.0, 0.0, w];
-        if let Some(([x, y, w, _], _)) = shell.part {
-            (left, top, right) = (left.min(x), top.min(y), right.max(x + w));
-        }
-        let around = at * Mat4::translate(x + left - 1.5, y + top - 1.5, deep / 2.0);
-        let corners = shell.corners.map(|radius| radius + 3.0 * radius.signum());
-        let cut = Cut { corners, ..Cut::default() };
-        p.mold(&mut object, &around, (right - left + 3.0, h - top + 3.0), film, cut);
     }
     p.finish(object);
 }
@@ -1120,11 +1099,11 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             let leaves = !still && out < 1.0 && !matches!(app.before, None | Some(Piece::Nothing));
             let came = if still { 1.0 } else { ease_out((since as f32 - 0.12).max(0.0) / 0.5) };
             if leaves {
-                goes(app, p, u, out, scene.ground);
-                scene.leaving = Some((1.0 - out, 0.0, 0.0));
+                goes(app, p, u, out, scene.ground, now);
+                scene.leaving = Some((1.0 - phase(out, 0.0, 0.55), 0.0, 0.0));
             }
             if let Piece::Record(track) = app.piece {
-                sheets::record(app, p, u, (left, top), track, came, now);
+                sheets::record(app, p, u, (left, top), track, (came, 0.0), now);
                 shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), came);
             } else {
                 let camera = camera(p, u);
@@ -1141,8 +1120,8 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     scene
 }
 
-/// The folder or game that stood here makes room for something else.
-fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32) {
+/// What stood here makes room for something else.
+fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32, now: f64) {
     let (left, top) = corner(p, u);
     let (turn, seen) = (app.spin.left, ground * (1.0 - t));
     let leave = |(x, y): (f32, f32)| {
@@ -1160,6 +1139,10 @@ fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32) {
             let pose = leave(game_at(app, index, turn));
             game_piece(app, p, u, index, pose);
             game_shade(app, p, u, index, pose.x, turn, seen);
+        }
+        Some(Piece::Record(song)) => {
+            sheets::record(app, p, u, (left, top), song, (1.0, t), now);
+            shade(p, u, left + GAME.0, (0.0, 0.0), (230.0, 20.0), 1.0 - t);
         }
         _ => {}
     }
@@ -1297,18 +1280,17 @@ pub fn slot(p: &mut Painter, u: f32, t: f32, bottom: bool) {
 }
 
 impl App {
-    /// How worn a game is, from 0 to 1, and whether it is still wrapped.
-    fn use_of(&self, index: usize) -> (f32, bool) {
+    /// How worn a game is, from 0 to 1.
+    fn wear_of(&self, index: usize) -> f32 {
         if !self.prefs.wear {
-            return (0.0, false);
+            return 0.0;
         }
         let id = &self.games[index].id;
         let own = self.prefs.play_seconds.get(id).copied().unwrap_or(0);
         // Steam also counts what was played here.
         let seconds = self.steam_seconds(&self.games[index]).unwrap_or(0).max(own);
         let hours = seconds as f32 / 3600.0;
-        let opened = hours > 0.0 || self.prefs.starts.contains_key(id);
-        ((hours / 60.0).min(1.0).sqrt(), !opened)
+        (hours / 60.0).min(1.0).sqrt()
     }
 
     /// The color of what the upper screen shows. It changes slowly, like the light in a room.

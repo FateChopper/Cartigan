@@ -422,14 +422,15 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
 const SLEEVE: f32 = 201.0;
 const RECORD: (f32, f32, f32) = (177.7, 70.9, 345.6);
 
-/// A sleeve that floats, with its record half out. `out` runs from 0 to 1 while it comes in.
+/// A sleeve that floats, with its record half out. `out` runs from 0 to 1 while it comes in. After
+/// that `gone` does, while another one takes its place.
 pub fn record(
     app: &mut App,
     p: &mut Painter,
     u: f32,
     corner: (f32, f32),
     song: usize,
-    out: f32,
+    (out, gone): (f32, f32),
     now: f64,
 ) {
     let (x, y, w) = (RECORD.0 + corner.0, RECORD.1 + corner.1, RECORD.2);
@@ -437,10 +438,11 @@ pub fn record(
     let camera = Camera { x: middle.0, y: middle.1, distance: SLEEVE * 5.2, scale: u };
     let still = app.prefs.reduced_motion;
     let sway = if still { 0.4 } else { swing(now, 28.0) };
-    let (front, label, tint) = songs::sleeve(app, p, song);
+    let (front, label, tint) = songs::sleeve(app, p, song, gone > 0.0);
     let mut object = p.object(camera);
-    object.opacity = out;
-    let at = Mat4::translate(middle.0, middle.1 + 40.0 * (1.0 - out), 0.0)
+    object.opacity = out * (1.0 - gone);
+    let lift = 40.0 * (1.0 - out) - 34.0 * gone * gone;
+    let at = Mat4::translate(middle.0, middle.1 + lift, 0.0)
         * Mat4::rotate_z(mix(-4.0, -2.0, sway).to_radians())
         * Mat4::rotate_x(mix(16.0, 11.0, sway).to_radians())
         * Mat4::rotate_y(mix(18.0, -12.0, sway).to_radians())

@@ -313,8 +313,6 @@ pub enum Matter {
     /// Shows what is inside.
     Clear,
     Glitter,
-    /// A thin wrap around something else.
-    Film,
 }
 
 /// Where the eye is, in the units of the planes.
@@ -1108,8 +1106,7 @@ impl Painter {
         let Body { rows, size: [w, h, depth, _], form, look, .. } = body;
         let [x, y, z, own] = rows[2];
         let middle = x * w / 2.0 + y * h / 2.0 - z * depth / 2.0 + own;
-        let film = look[0] == Matter::Film as u8 as f32;
-        let coat = form[2] == COAT || film;
+        let coat = form[2] == COAT;
         // What is clear comes after what is inside of it.
         let clear = look[0] == Matter::Clear as u8 as f32;
         let middle = if clear { middle + REACH } else { middle };

@@ -305,7 +305,7 @@ pub struct Drain {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
-    /// Games that were never opened are wrapped, and those played a lot show it.
+    /// Games that were played a lot show it.
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,

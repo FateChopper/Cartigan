@@ -244,8 +244,7 @@ impl App {
             Row::Wear => (
                 &data::LINE_FOLDER,
                 ORANGE,
-                "Games you never opened are still wrapped, and the ones you play a lot get worn \
-                 edges.",
+                "Games you play a lot get worn edges and fine scratches.",
             ),
             Row::Theme => (
                 &data::LINE_PALETTE,
