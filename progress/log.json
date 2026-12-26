@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T09:43:59+00:00",
+ "updated": "2026-12-26T10:47:26+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.23.0",
+   "date": "2026-12-26T10:42:00Z",
+   "tag": "Newest build",
+   "title": "The web, and other collections",
+   "summary": "Websites open on the upper screen, with a touchpad and the keyboard below. Pictures and descriptions from Pegasus, Batocera, RetroPie and Recalbox folders are read too."
+  },
+  {
    "id": "0.22.0",
    "date": "2026-12-26T09:39:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Memory cards, a TV and more consoles",
    "summary": "Games on a memory card wait for it when it is out. Cartigan fits on a TV, and a game can open on the screen you choose."
   },
@@ -228,6 +235,26 @@
   }
  ],
  "changes": [
+  [
+   "Websites on both screens",
+   "0.23.0",
+   "The page stands on the upper screen. A touchpad, the address, the sites you keep and Cartigan’s keyboard are on the lower one. Clicking, typing and videos inside a website haven’t been tried on Android yet."
+  ],
+  [
+   "Private by default",
+   "0.23.0",
+   "Nothing connects before you choose a website. Pages can’t reach your files, your location, the camera or the microphone, and what you type goes to the page and nowhere else."
+  ],
+  [
+   "Collections from other launchers",
+   "0.23.0",
+   "Cartigan reads Pegasus files, and the pictures, videos and manuals that Batocera, RetroPie and Recalbox list. They only fill what ES-DE leaves open, and nothing in them is changed."
+  ],
+  [
+   "Details stay black",
+   "0.23.0",
+   "The wallpaper no longer shines through while the pictures of a game change."
+  ],
   [
    "Games wait for their memory card",
    "0.22.0",
@@ -975,8 +1002,8 @@
   {
    "id": "task-31",
    "title": "Browser",
-   "state": "Open",
-   "text": "There is no browser inside Cartigan. The bar opens your own one."
+   "state": "Part",
+   "text": "The page on the upper screen, with a touchpad, the address, kept websites and Cartigan’s keyboard on the lower one. The sticks move the pointer and the page. With one screen, or on a TV, the bar opens your own browser. Links, text fields and videos still need a try on Android and on a real Thor."
   },
   {
    "id": "task-32",
@@ -1150,7 +1177,7 @@
    "id": "task-56",
    "title": "Other launchers",
    "state": "Part",
-   "text": "Reads ES-DE."
+   "text": "Reads ES-DE, Pegasus files, and the pictures and videos that Batocera, RetroPie and Recalbox list. Never changes any of it."
   },
   {
    "id": "task-57",

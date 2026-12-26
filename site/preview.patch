@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 3c5d1fe..d730935 100644
+index 1ed5c5e..80ebc02 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -550,6 +550,16 @@ impl App {
+@@ -552,6 +552,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -50,18 +50,18 @@ index bdbafb8..6732227 100644
  
    let audio;
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 7f60637..3245dce 100644
+index 659af6a..2bfc21d 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
-@@ -18,6 +18,7 @@ use cartigan_ui::power::Device;
- use cartigan_ui::prefs::Prefs;
+@@ -19,6 +19,7 @@ use cartigan_ui::prefs::Prefs;
  use cartigan_ui::steam;
+ use cartigan_ui::surf::Web;
  use cartigan_ui::text::Fonts;
 +use cartigan_ui::theme::ThemeName;
  use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-@@ -39,6 +40,8 @@ pub struct Preview {
+@@ -40,6 +41,8 @@ pub struct Preview {
      sides: [Side; 2],
      /// Both sides draw on the same canvas, like on a device with one screen.
      alone: bool,
@@ -70,7 +70,7 @@ index 7f60637..3245dce 100644
      log: Vec<String>,
      player: Player,
      sounds: Vec<f32>,
-@@ -46,8 +49,16 @@ pub struct Preview {
+@@ -47,8 +50,16 @@ pub struct Preview {
      later: Vec<(f64, u32, Reading)>,
      /// Pictures that are made in one frame. More would hold up what moves.
      batch: usize,
@@ -87,7 +87,7 @@ index 7f60637..3245dce 100644
  /// Gets the one context of a canvas.
  fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
      let options = WebGlContextAttributes::new();
-@@ -83,8 +94,69 @@ impl Preview {
+@@ -84,8 +95,69 @@ impl Preview {
          let own = Prefs::parse(prefs).unwrap_or_default();
          let mut app = App::new(own, fonts);
          app.art_root = "art/".into();
@@ -159,7 +159,7 @@ index 7f60637..3245dce 100644
      }
  
      /// Fills the library with made-up games.
-@@ -92,6 +164,7 @@ impl Preview {
+@@ -93,6 +165,7 @@ impl Preview {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -167,7 +167,7 @@ index 7f60637..3245dce 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -102,7 +175,7 @@ impl Preview {
+@@ -103,7 +176,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -176,7 +176,7 @@ index 7f60637..3245dce 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -207,6 +280,22 @@ impl Preview {
+@@ -208,6 +281,22 @@ impl Preview {
          self.app.set_notices(true, all, now);
      }
  
@@ -199,7 +199,7 @@ index 7f60637..3245dce 100644
      /// One more message, for its banner.
      pub fn message(&mut self, now: f64) {
          let mut all = self.app.notices().to_vec();
-@@ -304,6 +393,61 @@ impl Preview {
+@@ -305,6 +394,61 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -261,7 +261,7 @@ index 7f60637..3245dce 100644
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          if self.alone {
-@@ -341,9 +485,29 @@ impl Preview {
+@@ -342,9 +486,29 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -291,9 +291,18 @@ index 7f60637..3245dce 100644
 +                    }
 +                    self.later.push((due, *id, *reading));
                  }
-                 if matches!(effect, Effect::OpenManual(_)) {
-                     self.app.manual_opened(12, now);
-@@ -358,33 +522,9 @@ impl Preview {
+                 if let Effect::Web(web) = &effect {
+                     // No website opens here either, only what Android says about one.
+@@ -352,7 +516,7 @@ impl Preview {
+                         Web::Open { url, .. } => {
+                             self.app.web_state(
+                                 &url.0,
+-                                "A guide for every game",
++                                "Opens only on a device",
+                                 100,
+                                 (true, false),
+                                 now,
+@@ -375,33 +539,9 @@ impl Preview {
              let answer = reading.read(200, &self.made_up(reading));
              self.app.fetched(id, answer, now);
          }
@@ -330,7 +339,7 @@ index 7f60637..3245dce 100644
          }
          if self.alone {
              return self.frame_alone(now);
-@@ -399,6 +539,12 @@ impl Preview {
+@@ -416,6 +556,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -343,7 +352,7 @@ index 7f60637..3245dce 100644
              side.renderer.draw(&mut side.painter, 0, 0)?;
              side.wake = self.app.next_frame(screen, now);
              drawn += 1;
-@@ -443,14 +589,17 @@ impl Preview {
+@@ -460,14 +606,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -364,7 +373,7 @@ index 7f60637..3245dce 100644
                      )
                  })
                  .collect(),
-@@ -505,6 +654,34 @@ pub fn sample_rate() -> u32 {
+@@ -522,6 +671,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
