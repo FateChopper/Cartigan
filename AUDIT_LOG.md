@@ -520,3 +520,11 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - An independent review had five findings, all changed. The worst: every key of a home computer was its own molded piece, 85 on one of them. Blocks of many small keys are painted on now.
 - Speed without a graphics chip: a frame of the insert takes about as long as one of the shelf (247 to 306 ms against 252 to 294 ms). Not measured on a Thor.
 - Checked: all tests, 121 browser scenes and the live page, clippy for all targets, gitleaks, and cargo deny for licenses, bans and sources. Not run, because their servers can't be reached from here: the advisories of cargo deny, and semgrep. Not tried on Android or a Thor.
+
+## 2026-12-26, build 0.29.0: a machine for every system, and music of other apps
+
+- Brought in the insert animations with a machine for each of the 59 systems from their own thread (PR 47).
+- The AYN quick menu shows what another app plays, with its cover, and can pause it, skip or open it: `Players.java` and `QuickMenu.java` over a game, `guest.rs` in Cartigan. Android gives this to whoever may read the notifications. It stays in memory, is never saved, logged or sent, and doesn't show on a locked device.
+- `Remote.java`: buttons on headphones and Bluetooth speakers play, pause and skip Cartigan's own music, and see which song it is. They go to other apps while a game or another app has the speakers. When the headphones come off, the player's own songs pause.
+- Album cover lookups tell MusicBrainz the version and the public GitHub page (PR 49). Costis agreed to that.
+- Two Sentinel reviews had thirteen findings, all changed. The worst: a press on pause in the quick menu showed only after 0.7 seconds, and pressing Next again and again could have hit a Thor setting when the row left for a moment.
