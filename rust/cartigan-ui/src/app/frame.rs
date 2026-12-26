@@ -189,7 +189,11 @@ impl App {
     }
 
     pub(crate) fn sound(&mut self, sound: Sound) {
-        if self.prefs.volume > 0 {
+        let plain = matches!(sound, Sound::Select | Sound::Open);
+        let sound = self.voice.filter(|_| plain).unwrap_or(sound);
+        // A round button was heard when it went down.
+        let heard = self.voice == Some(Sound::Bubble) && matches!(sound, Sound::Bubble);
+        if !heard && self.prefs.volume > 0 {
             let loudness = f32::from(self.prefs.volume) / f32::from(VOLUMES);
             self.effects.push(Effect::Sound(sound, loudness * loudness));
         }
@@ -330,6 +334,9 @@ impl App {
     /// Advances whatever runs by itself. Call before drawing.
     pub fn tick(&mut self, now: f64) {
         self.clock = now;
+        if self.bounces.is_some_and(|(at, _)| now >= at) {
+            self.finish_bounce(now);
+        }
         self.sync_music(now);
         self.keep_erasing(now);
         self.keep_nudging(now);

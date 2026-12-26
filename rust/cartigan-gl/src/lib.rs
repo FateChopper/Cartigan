@@ -106,7 +106,8 @@ void main() {
     if (v_shape.z == 3.0) {
         cover = clamp(0.5 - abs(d + v_shape.y * 0.5) + v_shape.y * 0.5, 0.0, 1.0);
     } else if (v_shape.y > 0.0) {
-        cover = smoothstep(v_shape.y, -v_shape.y, d);
+        // GLSL leaves it open what a step from the larger edge to the smaller one is.
+        cover = 1.0 - smoothstep(-v_shape.y, v_shape.y, d);
         cover *= cover;
     } else {
         cover = clamp(0.5 - d, 0.0, 1.0);

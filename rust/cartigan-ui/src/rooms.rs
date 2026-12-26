@@ -593,6 +593,7 @@ impl App {
             Spot::GridKey => return self.ask_key(Naming::GridKey, now),
             Spot::Offer(place) => return self.use_offer(place, now),
             Spot::OwnCover => return self.use_own_cover(now),
+            Spot::Room(_) if self.bounce(layout::Action::Spot(spot), now) => return,
             Spot::Room(room) => {
                 // What opens next leads back to the games.
                 self.close_panel(now);
@@ -1059,6 +1060,7 @@ mod tests {
     fn tap(app: &mut App, button: Button, now: f64) {
         app.button(button, now);
         app.button_up(button, now);
+        app.finish_bounce(now);
     }
 
     /// Opens the passport from the menu.

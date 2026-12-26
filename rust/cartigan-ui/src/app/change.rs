@@ -21,6 +21,12 @@ pub(super) fn next_of<T: Clone + PartialEq>(options: &[T], own: T, forward: bool
 impl App {
     /// Presses a row with A, or moves its choice with left and right.
     pub(super) fn use_row(&mut self, row: &Row, button: Button, now: f64) {
+        let before = self.voice.replace(Sound::Row);
+        self.use_row_now(row, button, now);
+        self.voice = before;
+    }
+
+    fn use_row_now(&mut self, row: &Row, button: Button, now: f64) {
         let choice = matches!(
             row,
             Row::Wear

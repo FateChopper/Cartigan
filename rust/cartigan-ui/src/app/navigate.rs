@@ -249,6 +249,9 @@ impl App {
     }
 
     pub(crate) fn use_dock(&mut self, item: Dock, now: f64) {
+        if !matches!(item, Dock::Kind(_)) && self.bounce(layout::Action::Dock(item), now) {
+            return;
+        }
         match item {
             Dock::Quick => self.open_menu(Menu::Quick, now),
             Dock::Keyboard => self.open_tab(Tab::Search, now),

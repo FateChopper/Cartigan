@@ -556,9 +556,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.soft(button.offset(0.0, 2.4 * (1.0 - push) * c), round, 5.0 * c, t.accent.alpha(0.34));
     let top = t.accent.mix(Color::WHITE, 0.24 - 0.16 * push);
     p.gradient(button, round, top, t.accent.mix(Color::BLACK, 0.1 * push));
-    // The gloss of a plastic button.
-    let gloss = Rect::new(button.x + 10.0 * c, button.y + 2.2 * c, button.w - 20.0 * c, 14.0 * c);
-    p.gradient(gloss, 7.0 * c, Color::WHITE.alpha(0.3), Color::WHITE.alpha(0.02));
+    hub::gleam(p, button, 0.7);
     let px = 15.0 * c;
     let side = 19.0 * c;
     let long = p.fonts.width(px.round(), verb);

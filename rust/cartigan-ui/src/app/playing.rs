@@ -4,6 +4,7 @@ use cartigan_core::systems;
 
 use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
 use crate::audio::Sound;
+use crate::layout::Action;
 use crate::media::needs_both_screens;
 use crate::prefs::{Progress, Ritual, Session};
 use crate::tween::Tween;
@@ -63,7 +64,7 @@ impl App {
         };
         self.view = View::Ritual { start: now - f64::from(skipped) };
         self.ritual_sound = RITUAL_SOUNDS.iter().take_while(|(at, _)| *at < skipped).count();
-        self.sound(Sound::Select);
+        self.sound(Sound::Game);
         self.launch += 1;
         let player = self.player_of(&game);
         self.pending = Some(Pending {
@@ -234,6 +235,8 @@ impl App {
     /// the first page.
     pub fn home(&mut self, now: f64) {
         self.clock = now;
+        // Home wins over whatever was pressed just before.
+        self.bounces = None;
         self.away = false;
         self.drop_strip();
         // Another app may have had the speakers. It keeps them if it still plays.
@@ -416,6 +419,10 @@ impl App {
     }
 
     pub(super) fn use_play_tool(&mut self, tool: PlayTool, now: f64) {
+        let round = self.view == View::Playing && tool != PlayTool::Eject;
+        if round && self.bounce(Action::Play(tool), now) {
+            return;
+        }
         match tool {
             PlayTool::Volume => self.open_mixer(now),
             PlayTool::Beside => self.open_beside(now),

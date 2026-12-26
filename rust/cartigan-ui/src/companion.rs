@@ -789,9 +789,7 @@ fn keys(app: &App, p: &mut Painter, (t, c): (&Theme, f32), (since, lit): (f32, f
             p.soft(key.offset(0.0, 2.4 * c), round, 6.0 * c, t.accent.alpha(0.34 * shown));
             let top = t.accent.mix(Color::WHITE, 0.3 - 0.2 * push);
             p.gradient(key, round, top.alpha(shown), t.accent.alpha(shown));
-            let gloss = Rect::new(key.x + 10.0 * c, key.y + 2.2 * c, key.w - 20.0 * c, 13.0 * c);
-            let white = Color::WHITE;
-            p.gradient(gloss, 6.5 * c, white.alpha(0.34 * shown), white.alpha(0.03 * shown));
+            hub::gleam(p, key, 0.7 * shown);
             let long = p.fonts.width((14.6 * c).round(), label);
             let left = key.center().0 - (long + 25.0 * c) / 2.0;
             let sign = Rect::new(left, key.center().1 - 9.0 * c, 18.0 * c, 18.0 * c);

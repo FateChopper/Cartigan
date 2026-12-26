@@ -21,6 +21,7 @@ use cartigan_core::game::Game;
 use crate::about::About;
 use crate::alone::Alone;
 use crate::art::ArtStore;
+use crate::audio::Sound;
 use crate::avatar::Stance;
 use crate::ayn::Strip;
 use crate::cabinet::Cabinet;
@@ -219,6 +220,10 @@ pub struct App {
     /// When other games came in.
     pub(crate) swapped: f64,
     pub(crate) touched: Option<crate::hub::Touched>,
+    /// The round button that still bounces, and when it does what it's for.
+    pub(crate) bounces: Option<(f64, Action)>,
+    /// What a press sounds like right now, if it isn't only a press.
+    pub(crate) voice: Option<Sound>,
     /// The list that the last finger moved.
     list: Option<List>,
     pub(crate) settings_tab: usize,
@@ -400,6 +405,8 @@ impl App {
             focus: Tween::still(0.0),
             swapped: f64::MIN,
             touched: None,
+            bounces: None,
+            voice: None,
             list: None,
             settings_tab: 0,
             app_selected: 0,

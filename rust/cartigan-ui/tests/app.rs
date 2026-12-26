@@ -67,6 +67,7 @@ fn app(prefs: Prefs, count: usize) -> App {
 fn press(app: &mut App, button: Button, now: f64) {
     app.button(button, now);
     app.button_up(button, now);
+    app.finish_bounce(now);
 }
 
 /// Answers every check with yes and returns what was launched.
@@ -661,6 +662,7 @@ fn write(app: &mut App, text: &str, now: f64) {
 fn tap(app: &mut App, x: f32, y: f32, now: f64) {
     app.touch(Screen::Lower, Touch::Down, x, y, now);
     app.touch(Screen::Lower, Touch::Up, x, y, now);
+    app.finish_bounce(now);
 }
 
 fn levels(media: u8) -> Levels {
@@ -4748,4 +4750,39 @@ fn on_one_screen_a_folder_and_its_games_trade_places_in_front_of_the_scene() {
         assert_eq!(passes(&mut app, 5.1), [false, false], "{window:?}");
         assert_eq!(passes(&mut app, 5.15), [false, false], "{window:?}");
     }
+}
+
+#[test]
+fn a_round_button_bounces_before_its_page_opens_and_sounds_like_itself() {
+    let mut app = app(Prefs::default(), 20);
+    let sounds = |app: &mut App| -> Vec<Sound> {
+        let effects = app.take_effects().into_iter();
+        effects
+            .filter_map(|e| if let Effect::Sound(sound, _) = e { Some(sound) } else { None })
+            .collect()
+    };
+    // The music button, with a finger.
+    let (x, y) = (235.0, 987.0);
+    app.touch(Screen::Lower, Touch::Down, x, y, 1.0);
+    app.touch(Screen::Lower, Touch::Up, x, y, 1.05);
+    app.tick(1.1);
+    assert_eq!(app.panel(), Panel::Closed);
+    assert_eq!(sounds(&mut app), [Sound::Bubble]);
+    app.tick(1.2);
+    assert_eq!(app.panel(), Panel::Music);
+    assert_eq!(sounds(&mut app), []);
+    // Whoever is faster than the bounce loses nothing.
+    app.button(Button::B, 2.0);
+    app.touch(Screen::Lower, Touch::Down, x, y, 3.0);
+    app.touch(Screen::Lower, Touch::Up, x, y, 3.05);
+    app.button(Button::B, 3.06);
+    assert_eq!(app.panel(), Panel::Closed);
+    app.tick(3.5);
+    assert_eq!(app.panel(), Panel::Closed);
+    // Home means home.
+    app.touch(Screen::Lower, Touch::Down, x, y, 4.0);
+    app.touch(Screen::Lower, Touch::Up, x, y, 4.05);
+    app.home(4.06);
+    app.tick(4.5);
+    assert_eq!(app.panel(), Panel::Closed);
 }

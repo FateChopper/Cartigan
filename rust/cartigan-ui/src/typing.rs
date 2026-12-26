@@ -564,14 +564,8 @@ fn cap(
     p.gradient(rect, round, top, low);
     if gloss > 0.0 {
         let gloss = if light { gloss } else { gloss * 0.6 };
-        let shine = Rect::new(
-            rect.x + 0.35 * round,
-            rect.y + 0.05 * rect.h,
-            rect.w - 0.7 * round,
-            0.42 * rect.h,
-        );
-        let round = (0.7 * round).min(shine.h / 2.0);
-        p.gradient(shine, round, Color::WHITE.alpha(gloss), Color::WHITE.alpha(0.02));
+        // Brightest at the upper edge: a shine that begins below it leaves a dark rim.
+        p.gradient(rect, round, Color::WHITE.alpha(0.8 * gloss), Color::WHITE.alpha(0.0));
     }
 }
 

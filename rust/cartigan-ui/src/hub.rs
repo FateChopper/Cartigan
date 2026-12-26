@@ -138,6 +138,10 @@ pub(crate) struct Touched {
 /// Seconds that it takes to go down, and to come up again.
 const DOWN: f64 = 0.06;
 const RISE: f64 = 0.26;
+/// The round buttons come up like a ball: past their place, and back.
+const BOUNCE: f64 = 0.55;
+/// Seconds until a round button does what it's for, so its bounce shows before the page changes.
+const WAIT: f64 = 0.14;
 
 impl App {
     /// Whether the chosen folder has apps in it, not games.
@@ -188,11 +192,42 @@ impl App {
     pub(crate) fn touch_up(&mut self, now: f64) {
         if let Some(touched) = &mut self.touched {
             touched.until.get_or_insert(now);
-            self.animate_screen(Screen::Lower, now, RISE + 0.02);
+            self.animate_screen(Screen::Lower, now, BOUNCE + 0.02);
         }
     }
 
-    /// How far something is pressed in, from 0 to 1.
+    /// One of the round buttons bounces, and then does what it's for. Returns whether that is only
+    /// later.
+    pub(crate) fn bounce(&mut self, action: Action, now: f64) -> bool {
+        if self.voice == Some(Sound::Bubble) {
+            // This is later.
+            return false;
+        }
+        self.sound(Sound::Bubble);
+        if self.prefs.reduced_motion {
+            self.bounces = Some((now, action));
+            self.finish_bounce(now);
+            return true;
+        }
+        if !self.touched.is_some_and(|touched| touched.action == action) {
+            self.touched = Some(Touched { action, since: now, until: None });
+        }
+        self.touch_up(now);
+        self.bounces = Some((now + WAIT, action));
+        true
+    }
+
+    /// Does at once what a round button that still bounces is for.
+    pub fn finish_bounce(&mut self, now: f64) {
+        let Some((_, action)) = self.bounces.take() else { return };
+        let before = self.voice.replace(Sound::Bubble);
+        self.act(action, now);
+        self.voice = before;
+        self.revision += 1;
+    }
+
+    /// How far something is pressed in, from 0 to 1. The round buttons also go below 0, when they
+    /// jump.
     pub(crate) fn push(&self, action: Action, now: f64) -> f32 {
         let touched = self.touched.filter(|touched| touched.action == action);
         // The A button presses the large key too.
@@ -201,7 +236,12 @@ impl App {
             since: self.pressed,
             until: Some(self.pressed + DOWN),
         });
-        [touched, pressed].into_iter().flatten().map(|t| t.depth(now)).fold(0.0, f32::max)
+        [touched, pressed].into_iter().flatten().map(|t| t.depth(now)).fold(
+            0.0,
+            |most: f32, own| {
+                if own.abs() > most.abs() { own } else { most }
+            },
+        )
     }
 
     // Motion ------------------------------------------------------------------------------------
@@ -275,6 +315,12 @@ impl App {
     }
 
     pub(crate) fn use_own(&mut self, own: Own, now: f64) {
+        let before = self.voice.replace(Sound::Key);
+        self.use_own_now(own, now);
+        self.voice = before;
+    }
+
+    fn use_own_now(&mut self, own: Own, now: f64) {
         match own {
             Own::Favorite => {
                 self.close_panel(now);
@@ -302,8 +348,22 @@ impl Touched {
             Some(until) => {
                 // Even a very short tap shows.
                 let from = down(until).max(0.7);
-                let t = ((now - until) / RISE) as f32;
-                if (0.0..1.0).contains(&t) { from * (1.0 - ease_out(t)) } else { 0.0 }
+                let round = matches!(
+                    self.action,
+                    Action::Dock(_)
+                        | Action::Folder(_)
+                        | Action::Play(_)
+                        | Action::Spot(Spot::Room(_))
+                );
+                let t = ((now - until) / if round { BOUNCE } else { RISE }) as f32;
+                if !(0.0..1.0).contains(&t) {
+                    return 0.0;
+                }
+                if round {
+                    let swing = (t * 1.6 * std::f32::consts::TAU).cos();
+                    return from * swing * (-2.0 * t).exp() * (1.0 - t);
+                }
+                from * (1.0 - ease_out(t))
             }
         }
     }
@@ -318,25 +378,28 @@ pub(crate) fn bubble(
     push: f32,
 ) {
     let alpha = color.0[3];
-    let rect = rect.scaled(1.0 - 0.1 * push).offset(0.0, 1.4 * push * c);
+    // Down it gives way, and above its place it hops, away from its shadow.
+    let hop = (-push).max(0.0);
+    let rect = rect.scaled(1.0 - 0.16 * push).offset(0.0, (1.4 * push.max(0.0) - 9.0 * hop) * c);
+    let push = push.max(0.0);
     let round = rect.h / 2.0;
     let near = 1.0 - 0.6 * push;
-    p.soft(rect.offset(0.0, 1.9 * near * c), round, 4.4 * near * c, color.alpha(0.42));
+    let low = (1.9 * near + 11.0 * hop) * c;
+    let faint = color.alpha(0.42 * (1.0 - 0.6 * hop));
+    p.soft(rect.offset(0.0, low), round, (4.4 * near + 5.0 * hop) * c, faint);
     let shade = Color::BLACK.alpha(alpha);
-    let low = color.mix(shade, 0.05 + 0.1 * push);
-    p.gradient(rect, round, color.mix(Color::WHITE.alpha(alpha), 0.26 - 0.16 * push), low);
-    let gloss =
-        Rect::new(rect.x + rect.w * 0.15, rect.y + rect.h * 0.05, rect.w * 0.7, rect.h * 0.42);
-    let (top, end) = (0.46 - 0.2 * push, 0.02);
-    p.gradient(
-        gloss,
-        gloss.h / 2.0,
-        Color::WHITE.alpha(top * alpha),
-        Color::WHITE.alpha(end * alpha),
-    );
+    let end = color.mix(shade, 0.05 + 0.1 * push);
+    p.gradient(rect, round, color.mix(Color::WHITE.alpha(alpha), 0.36 - 0.12 * push), end);
+    gleam(p, rect, alpha * (1.0 - 0.4 * push));
     let ((x, y), half) = (rect.center(), side * c / 2.0 * (1.0 - 0.06 * push));
     let place = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
     p.icon(icon, place, Color::WHITE.alpha(alpha));
+}
+
+/// The light from above on glossy plastic. It is brightest at the upper edge, and has no edge of its
+/// own, because anything above one looks like a dark rim.
+pub(crate) fn gleam(p: &mut Painter, rect: Rect, alpha: f32) {
+    p.gradient(rect, rect.h / 2.0, Color::WHITE.alpha(0.3 * alpha), Color::WHITE.alpha(0.0));
 }
 
 /// How many notifications wait, at the upper right of a button.

@@ -151,9 +151,8 @@ final class Look {
         gradient(canvas, rect, round, top, low);
         if (gloss == 0) return;
         if (!bright) gloss *= 0.6f;
-        float high = 0.42f * rect.height();
-        part.set(rect.left + 0.35f * round, rect.top + 0.05f * rect.height(), rect.right - 0.35f * round, rect.top + 0.05f * rect.height() + high);
-        gradient(canvas, part, Math.min(0.7f * round, high / 2), clear(Color.WHITE, gloss), clear(Color.WHITE, 0.02f));
+        // Brightest at the upper edge: a shine that begins below it leaves a dark rim.
+        gradient(canvas, rect, round, clear(Color.WHITE, 0.8f * gloss), clear(Color.WHITE, 0));
     }
 
     void icon(Canvas canvas, String name, float x, float y, float side, int color) {

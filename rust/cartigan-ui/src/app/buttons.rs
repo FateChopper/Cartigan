@@ -56,6 +56,7 @@ impl App {
 
     pub fn button(&mut self, button: Button, now: f64) {
         self.revision += 1;
+        self.finish_bounce(now);
         if self.eject.is_some() {
             return;
         }
@@ -426,7 +427,7 @@ impl App {
                         self.open_folder(now);
                     }
                     self.effects.push(Effect::OpenApp(app.package.clone()));
-                    self.sound(Sound::Select);
+                    self.sound(Sound::Game);
                 }
             }
             Action::Row(index) => {

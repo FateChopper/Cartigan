@@ -30,10 +30,18 @@ pub enum Sound {
     Favorite,
     /// Cartigan starts.
     Welcome,
+    /// One of the round buttons.
+    Bubble,
+    /// A game or an app.
+    Game,
+    /// A row of the settings or of a menu.
+    Row,
+    /// Any other key on the screen.
+    Key,
 }
 
 impl Sound {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::Move,
         Self::Select,
         Self::Back,
@@ -50,6 +58,10 @@ impl Sound {
         Self::Type,
         Self::Favorite,
         Self::Welcome,
+        Self::Bubble,
+        Self::Game,
+        Self::Row,
+        Self::Key,
     ];
 
     /// Its number among all sounds. The set of clicks comes after the set of chimes.
@@ -173,7 +185,7 @@ pub fn render(sound: Sound, clicks: bool) -> Vec<f32> {
     // Chimes ring in a small room. Quick ones less, so many in a row stay clear.
     let air = match sound {
         _ if plain => 0.08,
-        Sound::Move | Sound::Type | Sound::Toggle | Sound::Edge => 0.12,
+        Sound::Move | Sound::Type | Sound::Toggle | Sound::Edge | Sound::Row => 0.12,
         Sound::Welcome | Sound::Favorite => 0.42,
         _ => 0.28,
     };
@@ -260,6 +272,23 @@ fn chime(s: &mut Synth, sound: Sound) -> bool {
                 s.bell(at, long, note(step), 0.17, 0.5);
             }
         }
+        Sound::Bubble => {
+            s.tone(0.0, 0.075, 300.0, 640.0, 0.24);
+            s.bell(0.05, 0.22, note(25.0), 0.24, 0.3);
+        }
+        Sound::Game => {
+            s.click(0.0, 0.02, 0.3, 0.45);
+            s.bell(0.0, 0.13, note(9.0), 0.26, 0.3);
+            s.bell(0.065, 0.32, note(21.0), 0.26, 0.4);
+        }
+        Sound::Row => {
+            s.bell(0.0, 0.07, note(16.0), 0.26, 0.15);
+            s.bell(0.04, 0.15, note(18.0), 0.22, 0.2);
+        }
+        Sound::Key => {
+            s.click(0.0, 0.012, 0.35, 0.35);
+            s.bell(0.004, 0.2, note(19.0), 0.28, 0.35);
+        }
         Sound::Insert | Sound::PowerOn | Sound::DiscSpin | Sound::Eject => return false,
     }
     true
@@ -323,6 +352,19 @@ fn click(s: &mut Synth, sound: Sound) {
             s.click(0.02, 0.012, 0.4, 0.4);
         }
         Sound::Type => s.click(0.0, 0.014, 0.35, 0.45),
+        Sound::Bubble => {
+            s.click(0.0, 0.012, 0.3, 0.4);
+            s.tone(0.0, 0.05, 250.0, 420.0, 0.26);
+        }
+        Sound::Game => {
+            s.click(0.0, 0.03, 0.25, 0.7);
+            s.click(0.045, 0.018, 0.6, 0.55);
+        }
+        Sound::Row => s.click(0.0, 0.022, 0.28, 0.6),
+        Sound::Key => {
+            s.click(0.0, 0.016, 0.5, 0.55);
+            s.click(0.022, 0.02, 0.2, 0.35);
+        }
         Sound::Favorite => {
             s.click(0.0, 0.016, 0.7, 0.5);
             s.click(0.06, 0.016, 0.8, 0.6);

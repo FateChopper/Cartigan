@@ -148,6 +148,12 @@ impl App {
     }
 
     pub(super) fn use_bar(&mut self, index: usize, now: f64) {
+        let before = self.voice.replace(Sound::Key);
+        self.use_bar_now(index, now);
+        self.voice = before;
+    }
+
+    fn use_bar_now(&mut self, index: usize, now: f64) {
         match (self.panel, index) {
             (Panel::Notes { writing: false }, 1) => {
                 self.panel = Panel::Notes { writing: true };

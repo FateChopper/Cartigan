@@ -218,6 +218,12 @@ impl App {
     }
 
     pub(super) fn use_tool(&mut self, tool: Tool, now: f64) {
+        let before = self.voice.replace(Sound::Key);
+        self.use_tool_now(tool, now);
+        self.voice = before;
+    }
+
+    fn use_tool_now(&mut self, tool: Tool, now: f64) {
         match tool {
             Tool::Play => self.play(now),
             Tool::Flip => {

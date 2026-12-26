@@ -42,6 +42,7 @@ impl App {
         }
         match touch {
             Touch::Down => {
+                self.finish_bounce(now);
                 if self.wake(now) {
                     return;
                 }
