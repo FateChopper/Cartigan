@@ -1,7 +1,7 @@
 // Moves the landscape of the section in view. The still pictures stay underneath, so a browser that
 // can't keep up simply shows those.
 import * as THREE from './three/three.module.min.js';
-import { makeWorlds, SHAPE } from './worlds.js?v=12';
+import { makeWorlds, SHAPE } from './worlds.js?v=13';
 
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 // Only for tests: a computer without a graphics chip draws the landscapes too, very slowly.

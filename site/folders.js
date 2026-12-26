@@ -3,7 +3,7 @@ import * as THREE from './three/three.module.min.js';
 import { SVGLoader } from './three/SVGLoader.js';
 import { RoomEnvironment } from './three/RoomEnvironment.js';
 
-const MARK = 'M6 3H34Q38 3 38 7V14Q38 18 34 18H6Q2 18 2 14V7Q2 3 6 3ZM7.5 7Q6 7 6 8.5V12.5Q6 14 7.5 14H32.5Q34 14 34 12.5V8.5Q34 7 32.5 7ZM6 22H34Q38 22 38 26V33Q38 37 34 37H6Q2 37 2 33V26Q2 22 6 22ZM7.5 26Q6 26 6 27.5V31.5Q6 33 7.5 33H32.5Q34 33 34 31.5V27.5Q34 26 32.5 26Z';
+const MARK = 'M9.8 1.98H30.2a5.44 5.44 0 0 1 5.44 5.44V13.2a5.44 5.44 0 0 1 -5.44 5.44H9.8a5.44 5.44 0 0 1 -5.44 -5.44V7.42a5.44 5.44 0 0 1 5.44 -5.44ZM9.8 5.04H30.2a2.38 2.38 0 0 1 2.38 2.38V13.2a2.38 2.38 0 0 1 -2.38 2.38H9.8a2.38 2.38 0 0 1 -2.38 -2.38V7.42a2.38 2.38 0 0 1 2.38 -2.38ZM9.8 21.36H30.2a5.44 5.44 0 0 1 5.44 5.44V32.58a5.44 5.44 0 0 1 -5.44 5.44H9.8a5.44 5.44 0 0 1 -5.44 -5.44V26.8a5.44 5.44 0 0 1 5.44 -5.44ZM9.8 24.42H30.2a2.38 2.38 0 0 1 2.38 2.38V32.58a2.38 2.38 0 0 1 -2.38 2.38H9.8a2.38 2.38 0 0 1 -2.38 -2.38V26.8a2.38 2.38 0 0 1 2.38 -2.38Z';
 const BACK = 'M2 6.4Q2 4.2 4.2 4.2H8.4L11 6.6H19.8Q22 6.6 22 8.8V17.8Q22 20 19.8 20H4.2Q2 20 2 17.8Z';
 const FRONT = 'M2 11.4Q2 9.4 4 9.4H20Q22 9.4 22 11.4V17.8Q22 20 19.8 20H4.2Q2 20 2 17.8Z';
 export const GLYPHS = {
@@ -16,6 +16,8 @@ export const GLYPHS = {
   switch: 'M6.5 5H4a3.5 3.5 0 0 0-3.5 3.5v7A3.5 3.5 0 0 0 4 19h2.5Zm-3 3a1.5 1.5 0 1 0 .01 0ZM8 5h8v14H8Zm1.4 2v10h5.2V7Zm8.1-2H20q3.5 0 3.5 3.5v7Q23.5 19 20 19h-2.5Zm3 8a1.5 1.5 0 1 0 .01 0Z',
 };
 // Glyph, color, then place and size on a wide and on a tall screen, then turn. Places are parts of half the screen.
+// Which games look out of each folder, by their place in games.js.
+const INSIDE = { '': [8, 0], favorite: [2, 5], recent: [6, 4], media: [7, 10], gba: [11, 5], ds: [3, 9], ps2: [4, 10], switch: [1, 7] };
 const FOLDERS = [
   ['', '#1f78e6', [-.72, .56, -1, 1.2], [-.58, .72, -1, .92], [.22, .5, .09]],
   ['favorite', '#ef3f7c', [.74, .56, 0, 1.3], [.6, .74, 0, .98], [.18, -.55, -.1]],
@@ -40,7 +42,7 @@ function rounded(w, h, r) {
   return s;
 }
 
-/** Makes folders and game cards. `cover` gives the picture for a game. */
+/** Makes folders with two games in each. `cover` gives the picture for a game. */
 export async function folderKit(cover) {
   const paint = (color, roughness = .5) => new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat: .3, clearcoatRoughness: .4 });
   const loader = new SVGLoader();
@@ -63,30 +65,34 @@ export async function folderKit(cover) {
   const { uv, position } = face.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 1.12 + .5, position.getY(i) / 1.4 + .5);
   const block = new THREE.ExtrudeGeometry(rounded(1.12, 1.4, .09), { depth: .05, bevelEnabled: false, curveSegments: 8 });
-  const prints = await Promise.all(Array.from({ length: 12 }, async (_, i) => {
-    const sheet = document.createElement('canvas'); sheet.width = 320; sheet.height = 400;
-    const pen = sheet.getContext('2d');
-    pen.fillStyle = '#fdfdfb'; pen.fillRect(0, 0, 320, 400);
-    pen.beginPath(); pen.roundRect(20, 20, 280, 280, 14); pen.clip();
-    pen.drawImage(await cover(i), 20, 20, 280, 280);
+  const prints = {};
+  await Promise.all([...new Set(Object.values(INSIDE).flat())].map(async i => {
+    const sheet = document.createElement('canvas'); sheet.width = 448; sheet.height = 560;
+    const pen = sheet.getContext('2d'), art = await cover(i);
+    pen.fillStyle = '#fdfdfb'; pen.fillRect(0, 0, 448, 560);
+    // A cover keeps its shape and stands at the top, where it looks out of the folder.
+    const size = Math.min(412 / art.width, 524 / art.height), w = art.width * size, h = art.height * size;
+    pen.imageSmoothingQuality = 'high';
+    pen.beginPath(); pen.roundRect(224 - w / 2, 18, w, h, 12); pen.clip();
+    pen.drawImage(art, 224 - w / 2, 18, w, h);
     const print = new THREE.CanvasTexture(sheet);
     print.colorSpace = THREE.SRGBColorSpace; print.anisotropy = 8;
-    return print;
+    prints[i] = print;
   }));
   function card(i, x, y, z, turn) {
     const group = new THREE.Group(), body = new THREE.Mesh(block, paint('#eef1f1'));
     body.position.z = -.052;
-    group.add(body, new THREE.Mesh(face, new THREE.MeshStandardMaterial({ map: prints[i % 12], roughness: .55 })));
+    group.add(body, new THREE.Mesh(face, new THREE.MeshStandardMaterial({ map: prints[i], roughness: .55 })));
     group.position.set(x, y, z); group.rotation.set(-.03, 0, turn);
     group.userData.y = y;
     return group;
   }
 
-  return (glyph, hex, i) => {
+  return (glyph, hex) => {
     const group = new THREE.Group(), color = new THREE.Color(hex);
     const back = solid(BACK, 3, 1, color.clone().multiplyScalar(.8), 24, .3, .42);
     back.position.set(0, .1, -.42);
-    const cards = [card(i * 5 + 1, -.42, .62, -.2, .13), card(i * 7 + 4, .45, .56, -.12, -.1)];
+    const [left, right] = INSIDE[glyph], cards = [card(left, -.42, .62, -.2, .13), card(right, .45, .56, -.12, -.1)];
     const pocket = new THREE.Group();
     pocket.position.set(0, -.02, .16); pocket.rotation.x = .1;
     const sign = solid(glyph ? GLYPHS[glyph] : MARK, glyph ? .94 : .86, glyph ? .8 : 1.2, '#ffffff', glyph ? 24 : 40, 0, .4);
@@ -109,7 +115,7 @@ export async function makeFolders(canvas, lite, cover) {
 
   const make = await folderKit(cover);
   const folders = FOLDERS.map(([glyph, hex, wide, tall, turn], i) => {
-    const group = make(glyph, hex, i);
+    const group = make(glyph, hex);
     Object.assign(group.userData, { wide, tall, turn, i, lift: 0, spin: 0, spinTo: 0 });
     scene.add(group);
     return group;
