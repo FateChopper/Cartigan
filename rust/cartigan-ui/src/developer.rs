@@ -85,21 +85,27 @@ impl App {
         }
     }
 
+    fn has_frames(&self, counts: [(u32, u32); 2]) -> bool {
+        counts[0].0 > 0 || (!self.is_alone() && counts[1].0 > 0)
+    }
+
     pub(crate) fn developer_rows(&self) -> Vec<Row> {
         let [above, below] = self.display_order();
         let screen = |screen: Screen| {
             let ((w, h), hertz) = (self.size(screen), self.hertz[screen as usize]);
             format!("{w:.0} by {h:.0}, {hertz:.0} Hz")
         };
-        let insert =
-            self.insert_rate.filter(|all| all[0].0 > 0).map_or("None yet".to_owned(), |all| {
+        let insert = self.insert_rate.filter(|all| self.has_frames(*all)).map_or(
+            "None yet".to_owned(),
+            |all| {
                 let sum = if self.is_alone() {
                     all[0]
                 } else {
                     (all[0].0 + all[1].0, all[0].1 + all[1].1)
                 };
                 format!("{} frames on time", on_time(sum))
-            });
+            },
+        );
         let (count, bytes) = self.art.weight();
         let mut rows = vec![Row::ShowRate, Row::Rehearse, Row::Fact(LAST_INSERT, insert)];
         rows.push(Row::FullSpeed);
@@ -266,7 +272,7 @@ impl App {
         self.apply_filter(game.as_deref(), now);
         self.last_input = now;
         let [upper, lower] = self.display_order().map(|side| rehearsal.counts[side as usize]);
-        if upper.0 == 0 {
+        if !self.has_frames(rehearsal.counts) {
             return;
         }
         self.insert_rate = Some(rehearsal.counts);
@@ -324,7 +330,10 @@ mod tests {
             facts(&app),
             [Row::Fact(ABOVE, "None yet".into()), Row::Fact(BELOW, "2.1 ms peak, 1/1 late".into())]
         );
+        assert!(app.has_frames([(6, 0), (0, 0)]));
+        assert!(app.has_frames([(0, 0), (4, 1)]));
         app.stand_alone(Some((1080.0, 2400.0)));
+        assert!(!app.has_frames([(0, 0), (4, 1)]));
         let mut shared = Pace::new(120.0);
         app.read_picture_stats(Screen::Upper, &mut shared);
         shared.frame(1.0, false);
