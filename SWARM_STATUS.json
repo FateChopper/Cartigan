@@ -11,20 +11,20 @@
     "mobile"
   ],
   "roles": {
-    "ui": "repair",
-    "media": "repair",
-    "compatibility": "repair",
-    "sentinel": "independent challenge"
+    "ui": "focus, keyboard, opacity and paired review",
+    "media": "profile audio and playback reporting",
+    "compatibility": "M3U and Pegasus isolation",
+    "sentinel": "independent rejection, scoped retests passed, overall hold"
   },
   "gates": {
-    "software revalidation": "pending",
+    "software revalidation": "151 groups required on one frozen export. No clean full log.",
     "153 accepted": "pending",
     "feature matrix": "pending",
     "native hardware and accounts": "pending",
-    "sentinel": "Scoped browser, archive, link and checklist checks passed. Overall approval withheld.",
-    "publication": "Development snapshot published and checked. R370 remains the signed Classic download. No R371 signed APK or new tag.",
-    "decoded line audit": "pending",
-    "launch": "Blocked. Paired insertion timeout with host software rendering on both R370 and R371. Device behavior unknown."
+    "sentinel": "Scoped independent checks on the latest Dual and isolated document only. No overall sign-off.",
+    "publication": "Browser development work only. R370 signed download unchanged.",
+    "decoded line audit": "Partial manual coverage and structural inventory. See evidence/dec27.",
+    "launch": "Time-sensitive failure remains open. On ce14d33c, stock slot_join interrupted before a successful unmodified retry. Both live-clock edge traces and ten sampled handoffs passed separately. See new arrival diagnostics."
   },
   "checklist": [
     {
@@ -1305,8 +1305,8 @@
     }
   },
   "inputs": {
-    "Cartigan-R369-Dual.html": "SHA-256 bd89e6ac7b8927ff6e3bd385d39c68cfadd02354223187b88fa870248412f493. Structural inventory in evidence/dec26. Manual review incomplete.",
-    "70352423.html": "Rechecked 2026-12-26. Not found in main, workspace or saved-file title search. Never inspected. Proceed with other work and recheck next window."
+    "Cartigan-R369-Dual.html": "SHA-256 bd89e6ac7b8927ff6e3bd385d39c68cfadd02354223187b88fa870248412f493. Structural inventory repeated. Manual line ranges recorded in evidence/dec27. Remaining ranges open.",
+    "70352423.html": "Rechecked December 27 in main, workspace and saved-file titles. Unavailable. No inspection performed. Continue other work with permission and search again next window."
   },
   "runs": [
     {
@@ -2314,6 +2314,228 @@
       "deployed_at_commit": "8c8c7a02a40ae1f3fa50099f8ce5b48ddf469e64",
       "evidence_after_publication": "development/r371/verification-0cc57cc5.json",
       "checkpointed_at": "2026-12-26T15:18:38+00:00"
+    },
+    {
+      "id": "2026-12-27-integration",
+      "revision": "R371",
+      "release": false,
+      "base": "ddbb4f7d4a227f85885e908c98f4b43cd39d9116",
+      "started": "2026-12-27T09:05:22-05:00",
+      "earlier_partial": {
+        "dual": "55b67dcc7fb9ef527334aa7d7b8f92df68ce9686b775819a649a7b7a2bd0346a",
+        "scope": "Partial diagnostics on earlier bytes only. Do not use as an acceptance log.",
+        "as_of": "2026-12-27T14:56:39+00:00",
+        "observed": 108,
+        "results": {
+          "audio_discontinuity": "pass",
+          "materials370": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 5500ms exceeded.",
+          "startup_swap370": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 5500ms exceeded.",
+          "quick_grid": "pass",
+          "compact_quick": "pass",
+          "profile_restore": "pass",
+          "audio_resume": "pass",
+          "user_systems_ui370": "pass",
+          "download370": "pass",
+          "offline_catalog_ui370": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 4500ms exceeded.",
+          "cocoon_import370": "pass",
+          "audio_races370": "pass",
+          "local_music370": "pass",
+          "music_volume370": "pass",
+          "library_views370": "pass",
+          "grid_modes370": "pass",
+          "console": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3500ms exceeded.",
+          "tour_choices": "pass",
+          "sentinel370": "playwright._impl._errors.TimeoutError: Locator.click: Timeout 4500ms exceeded.",
+          "paired_hud": "pass",
+          "routes368": "pass",
+          "score368": "pass",
+          "wallpaper369": "pass",
+          "responsive369": "pass",
+          "cartridge_mesh": "pass",
+          "cartridge_print": "pass",
+          "cartridge_turn": "playwright._impl._errors.TimeoutError: Locator.click: Timeout 6000ms exceeded.",
+          "folder_volume": "pass",
+          "cartridge_volume": "pass",
+          "surface_4k": "pass",
+          "keyboard_focus_ink": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 4500ms exceeded.",
+          "media_targets": "pass",
+          "music_foreground": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3500ms exceeded.",
+          "hero_balance": "pass",
+          "stage_ink": "pass",
+          "solo_caption": "pass",
+          "collection_caption": "AssertionError: Locator expected to be hidden",
+          "glance": "pass",
+          "folder_finish": "pass",
+          "folder_display": "pass",
+          "listening": "playwright._impl._errors.TimeoutError: Page.reload: Timeout 3200ms exceeded.",
+          "alpha_openings": "pass",
+          "boot_emulator": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 4000ms exceeded.",
+          "route_separation": "pass",
+          "installed_picker": "pass",
+          "installed_target": "pass",
+          "peanuts": "pass",
+          "playmat": "pass",
+          "title_companion": "pass",
+          "spin_checks": "pass",
+          "case_motion": "pass",
+          "pixel_shift": "pass",
+          "spotlight_layout": "pass",
+          "spotlight_fallback": "pass",
+          "keycaps": "pass",
+          "dsp_ui": "pass",
+          "vibration": "pass",
+          "console_ui": "pass",
+          "dual_controls": "pass",
+          "startup_demo": "pass",
+          "keyboard_visibility": "pass",
+          "inputqa": "pass",
+          "paired_home": "pass",
+          "hex_keys": "pass",
+          "peanut_shelf": "pass",
+          "peanut_home": "pass",
+          "peanut_navigation": "pass",
+          "peanut_repair": "pass",
+          "live_scenes": "pass",
+          "sustained": "pass",
+          "playback_test": "pass",
+          "scenery_controls": "pass",
+          "flight_watchdog": "pass",
+          "flight_targets": "pass",
+          "flight_reverse": "pass",
+          "live_search": "pass",
+          "menu_controls": "pass",
+          "editor": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3500ms exceeded.",
+          "key_gestures": "pass",
+          "dock_themes": "pass",
+          "dock_profiles": "pass",
+          "ayn_menu": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3200ms exceeded.",
+          "volume_bridge": "pass",
+          "startup_preferences": "pass",
+          "launcher_check": "pass",
+          "player_lookup": "pass",
+          "boot_choice": "pass",
+          "one_launch": "pass",
+          "tv_guide": "pass",
+          "quick_saved": "pass",
+          "quick_replay": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3000ms exceeded.",
+          "quick_folders": "pass",
+          "quick_focus": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3200ms exceeded.",
+          "lower_layout": "pass",
+          "grid_focus": "pass",
+          "gamecases": "pass",
+          "refined_controls": "pass",
+          "dock_input": "AssertionError: Locator expected to have attribute '1'",
+          "dock_refresh": "pass",
+          "pin_launch": "pass",
+          "home_confirm": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 4000ms exceeded.",
+          "cover_compare": "pass",
+          "scrape_bridge": "pass",
+          "scrape_settings": "pass",
+          "title_binding": "pass",
+          "profile_ack": "pass",
+          "return_profile": "pass",
+          "profile_report": "pass"
+        }
+      },
+      "native_host": {
+        "tested": 84,
+        "initial_failures": [
+          "home_role",
+          "peanut_import",
+          "startup_lifecycle",
+          "inbox_count",
+          "lower_launch"
+        ],
+        "individual_retests": "See native.json. No contiguous all-pass rerun."
+      },
+      "evidence": "evidence/dec27/compact",
+      "release_gate": "HOLD. Acceptance record, signed candidate and complete regression log absent. No hardware run.",
+      "checkpointed_at": "2026-12-27T14:56:39+00:00",
+      "first_frozen": {
+        "single": "716edaecee0c246b8b2a437746a553a70c6fedbb278f473db6cb0952d7a554af",
+        "dual": "df31d33032bb83de3425b90af3669ff93d7789184757bda998220b2b53c4fadf",
+        "showcase": "1edd7fd801669141fb668be60e1863c04f497deb5816cd49173e95a435db060b",
+        "classic": "df31d33032bb83de3425b90af3669ff93d7789184757bda998220b2b53c4fadf",
+        "isolated": "a876fa678058b6daf30e0a4c2485f57b8bdfbb28b99b8cfc27a7297e061e54e6",
+        "focused_only": {
+          "renders": 0,
+          "slot_trace371": 0,
+          "slot_join": 1,
+          "paired_launch": 0,
+          "paired_sentinel371": 0,
+          "seat_deadline371": 0,
+          "audio_status371": 0,
+          "quick_focus": 0,
+          "quick_smooth": 0,
+          "startup_preferences": 0
+        },
+        "host": {
+          "home_role": 0,
+          "startup_lifecycle": 0,
+          "inbox_count": 0,
+          "lower_launch": 0,
+          "gate_integrity371": 0,
+          "audio": 0,
+          "catalog": 0,
+          "frontend": 0,
+          "preview": 0,
+          "routes": 0,
+          "music_interruption": 0,
+          "music_crossfade": 0,
+          "score_resume": 0,
+          "late_autoplay": 0,
+          "local_music_status371": 0,
+          "assets": 0,
+          "release_gate371": 1
+        },
+        "independent": {
+          "browser_checks": 6,
+          "local_track_replay": "both exact artifacts",
+          "scope": "evidence/dec27/sentinel/publish/REPORT.md"
+        },
+        "unsigned_build_check": "0"
+      },
+      "frozen": {
+        "dual": "ce14d33c88d4cf813a953bd969b8f03dc8ebfea0f13b1dcfc5207f2b5cc34ca6",
+        "classic": "ce14d33c88d4cf813a953bd969b8f03dc8ebfea0f13b1dcfc5207f2b5cc34ca6",
+        "single": "b4416b56130e462f899fef3c5688c374d357a274184a27336d8c5cf379ef53d3",
+        "showcase": "39accd8788807013d866882dd76270585dc8d4d92ceb1ff7156f03880769cb16",
+        "isolated": "c58a7aba2b9b9638f17c56e9d7062e96cdb4604dd1b5a179f4d0ba4ea69d79a1",
+        "tests": {
+          "renders": 0,
+          "paired_sentinel371": 0,
+          "slot_trace371": 0,
+          "slot_join": 1,
+          "paired_launch": 0,
+          "quick_smooth": 0
+        },
+        "additional": {
+          "seat_deadline371": 0,
+          "audio_status371": 0,
+          "quick_focus": 0,
+          "startup_preferences": 0
+        },
+        "host": {
+          "release_gate": 1,
+          "unsigned": 0
+        },
+        "recheck": {
+          "slot_join": 0,
+          "seat_deadline371": 1,
+          "audio_status371": 0
+        },
+        "qualification": "Host only. First slot_join interrupted, retry passed. seat_deadline371 requires the standalone native entry, not the Dual wrapper. See additional.log for correct invocation. No clean full log.",
+        "checks": {
+          "console": 0,
+          "materials370": 0,
+          "assets": 0,
+          "progress_page": 0,
+          "sentinel": "Scoped pass only. See sentinel/REPORT.md."
+        }
+      },
+      "deployed_at_commit": "e3e942c603faccfda019f255591530687313b13b",
+      "evidence_after_publication": "development/r371/verification-ce14d33c.json",
+      "arrival": "Observed 8 attempts on ce14d33c through host Chromium. 7 reached the preview, 1 reported interruption and 0 had no result at observation end. Longest observed requestAnimationFrame callback gap was 2417 ms."
     }
   ],
   "publications": [
@@ -2378,6 +2600,34 @@
       "pages": "95 exact HTTPS responses",
       "evidence": "development/r371/verification-0cc57cc5.json",
       "publishedAt": "2026-12-26T15:09:12Z"
+    },
+    {
+      "type": "Classic development snapshot",
+      "commit": "8e0418733953ca8735324cec689804a4aa4d2073",
+      "revision": 371,
+      "release": false,
+      "source": "development/r371/Cartigan-R371-Work-df31d330.zip",
+      "sha256": "45912281c3ee64c417556965c33641570177c79f8655f48e674171cf3da95456",
+      "sitePreview": "development/r371/draft-df31d330.html",
+      "sitePreviewSha256": "a876fa678058b6daf30e0a4c2485f57b8bdfbb28b99b8cfc27a7297e061e54e6",
+      "latestSigned": 370,
+      "pages": "101 exact HTTPS responses, 11 direct or query URLs and signed APK metadata checked",
+      "evidence": "development/r371/verification-df31d330.json",
+      "publishedAt": "2026-12-27T14:38:49Z"
+    },
+    {
+      "type": "Classic development snapshot",
+      "commit": "e3e942c603faccfda019f255591530687313b13b",
+      "revision": 371,
+      "release": false,
+      "source": "development/r371/Cartigan-R371-Work-ce14d33c.zip",
+      "sha256": "c63e2f9f882cd260c2e7d756709ddde7cdcd18ea486b321941dcc35f87bf98ac",
+      "sitePreview": "development/r371/draft-ce14d33c.html",
+      "sitePreviewSha256": "c58a7aba2b9b9638f17c56e9d7062e96cdb4604dd1b5a179f4d0ba4ea69d79a1",
+      "latestSigned": 370,
+      "pages": "107 exact HTTPS responses, 11 canonical or query URLs and package signature and version checks",
+      "evidence": "development/r371/verification-ce14d33c.json",
+      "publishedAt": "2026-12-27T14:53:08Z"
     }
   ],
   "stage": "unsigned working draft",
@@ -2386,17 +2636,17 @@
     "zone": "America/New_York",
     "start": "09:00",
     "goal": "R1000 final alpha",
-    "window": "2026-12-26",
-    "next": "2026-12-27T09:00:00-05:00",
-    "phase": "Development checkpoint saved. Release held.",
-    "checkpoint": "2026-12-26T15:18:38+00:00",
-    "priorScheduleRun": "2026-12-25T14:46:05.628685Z",
-    "base": "b0e8f07acfffb5a0e3fa463700ce459991eff29d",
-    "last_completed_run": "2026-12-26T15:18:38+00:00",
-    "last_content_commit": "8c8c7a02a40ae1f3fa50099f8ce5b48ddf469e64"
+    "window": "2026-12-27",
+    "next": "2026-12-28T09:00:00-05:00",
+    "phase": "Daily progress recorded. R371 is an unsigned draft. Release held.",
+    "checkpoint": "2026-12-27T14:56:39+00:00",
+    "priorScheduleRun": "2026-12-26T15:22:01.641793Z",
+    "base": "ddbb4f7d4a227f85885e908c98f4b43cd39d9116",
+    "last_completed_run": "2026-12-27T14:56:39+00:00",
+    "last_content_commit": "e3e942c603faccfda019f255591530687313b13b"
   },
   "recovery": {
-    "relative_source": "development/r371/Cartigan-R371-Work-0cc57cc5.zip",
+    "relative_source": "development/r371/Cartigan-R371-Work-ce14d33c.zip",
     "prior_signed_code": 391,
     "draft_code": 392,
     "package": "dev.thor.cartigan",
@@ -2407,8 +2657,8 @@
       "physical Thor evidence",
       "live service acceptance"
     ],
-    "next": "Fetch main and recheck for newer Classic work. If unchanged verify the R371 work ZIP, extract it, then overlay the three newer root state files. Rebuild and compare the full Dual digest. Run tests/slot_trace371.py on both R370 and R371 with an accelerated browser. Investigate the compositor stall with the 2600 ms cancellation guard intact. Rerun slot_join, paired_launch and all 147 required groups serially. Check 70352423.html again. Do not allocate another code until the candidate actually changes.",
-    "sha256": "114d4e3d5894eb8b1588459d9bbb8486ed5f1538210657e6b02c336f21fcf82a",
-    "verification": "development/r371/verification-0cc57cc5.json"
+    "next": "Fetch main first and check for newer Classic work. Match source checksum, overlay root status and reproduce ce14d33c Dual and c58a7aba site. Trace immediate input and swapped handoffs with the original 2600 ms guard under accelerated rendering. Fix reproducible interruptions without accepting late callbacks. Run the 151 groups together on one frozen export. Reload all 153 acceptance records, search for 70352423.html again and continue the decoded audit. Keep code 392 reserved. No distribution without the original signer and release evidence.",
+    "sha256": "c63e2f9f882cd260c2e7d756709ddde7cdcd18ea486b321941dcc35f87bf98ac",
+    "verification": "development/r371/verification-ce14d33c.json"
   }
 }
