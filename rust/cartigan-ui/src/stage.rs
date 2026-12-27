@@ -665,10 +665,8 @@ fn put_game(
         };
         let room = (w - 28.0, h - 28.0 - below);
         let image = app.back_cover(index);
-        let (left, top, wide, tall) = image.as_ref().map_or_else(
-            || ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0),
-            |image| contain(image, room),
-        );
+        let blank = ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0);
+        let (left, top, wide, tall) = image.as_ref().map_or(blank, |image| contain(image, room));
         (image, [left + 14.0, top + 14.0, wide, tall])
     });
     // The front can't be seen while the back shows, so one radius is enough.
