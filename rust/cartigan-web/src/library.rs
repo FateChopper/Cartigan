@@ -360,7 +360,9 @@ pub fn badge(name: &str) -> Option<Image> {
 }
 
 /// Albums that nobody ever recorded: who made them, their name and their songs.
-const ALBUMS: [(&str, &str, &[(&str, u16)]); 5] = [
+type Album = (&'static str, &'static str, &'static [(&'static str, u16)]);
+
+const ALBUMS: [Album; 5] = [
     (
         "Halogen Fields",
         "Night Bus Home",
