@@ -58,7 +58,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | Performance and quality | Part | Draws only when something changes. One light for everything, without ray tracing, as Costis asked. Speed on the Thor is unknown |
 | Distribution | Part | Signed test build. No release |
 | Final alpha and trailer | Open | |
-| Handheld display rates | Part | Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and Settings, Developer shows the frame rate and counts the frames of every loading animation |
+| Handheld display rates | Part | Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and Settings, Developer shows the frame rate and counts the frames of every loading animation, names the one that missed the most, and tells what a frame costs |
 | Cartridge motion on the Thor | Open | Needs the device |
 | Listening session | Open | Needs the device |
 | Public release | Open | Needs your yes |

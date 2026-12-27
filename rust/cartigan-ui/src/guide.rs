@@ -1287,7 +1287,8 @@ pub(crate) fn tour(
             Spot::Back => desk.back(p, *rect),
             Spot::Page(_) => {
                 let last = app.guide + 1 == app.tour().len();
-                let ink = desk.key(p, *rect, *spot, desk.spot == *spot);
+                // Where something can be turned on, that is the main key.
+                let ink = desk.key(p, *rect, *spot, !app.asks_for_ayn());
                 p.text_fit(14.0 * c, *rect, Center, ink, if last { "Done" } else { "Next" });
             }
             Spot::TurnOn => {

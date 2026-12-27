@@ -57,6 +57,11 @@ impl Default for Choice {
 }
 
 impl Choice {
+    /// What is chosen has another number now, but is the same.
+    pub(crate) fn stay(&mut self, spot: Spot) {
+        (self.spot, self.before, self.come) = (spot, spot, Tween::still(1.0));
+    }
+
     fn at(&self, now: f64) -> (Spot, f32) {
         (self.before, self.come.at(now))
     }

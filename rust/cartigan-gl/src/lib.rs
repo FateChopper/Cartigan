@@ -881,8 +881,9 @@ impl Renderer {
         unsafe { self.gl.get_parameter_string(glow::RENDERER) }
     }
 
-    /// Seconds that the graphics chip took for frames before this one, as far as it told. Only
-    /// measures from the first call with `on` until one without.
+    /// Starts to measure what the graphics chip does until [`Renderer::end_cost`], in this context
+    /// by any renderer. Returns the seconds of frames before, as far as the chip told. Without `on`
+    /// nothing is measured.
     pub fn costs(&mut self, on: bool) -> Vec<f32> {
         // SAFETY: the context is current wherever the renderer is used.
         unsafe {
@@ -894,7 +895,17 @@ impl Renderer {
             }
             let gl = &self.gl;
             let clock = self.clock.get_or_insert_with(|| Clock::new(gl));
-            clock.as_mut().map_or(Vec::new(), |clock| clock.take(gl))
+            let Some(clock) = clock else { return Vec::new() };
+            let known = clock.take(gl);
+            clock.begin(gl);
+            known
+        }
+    }
+
+    pub fn end_cost(&mut self) {
+        if let Some(Some(clock)) = &mut self.clock {
+            // SAFETY: as above.
+            unsafe { clock.end(&self.gl) };
         }
     }
 
@@ -1436,19 +1447,6 @@ impl Renderer {
     /// Draws a finished painter into a part of the screen. `x` and `y` count from the lower left
     /// corner.
     pub fn draw(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
-        // SAFETY: the caller of `new` keeps the context current.
-        if let Some(clock) = self.clock.iter_mut().flatten().next() {
-            unsafe { clock.begin(&self.gl) };
-        }
-        let drawn = self.draw_now(painter, x, y);
-        if let Some(clock) = self.clock.iter_mut().flatten().next() {
-            // SAFETY: as above.
-            unsafe { clock.end(&self.gl) };
-        }
-        drawn
-    }
-
-    fn draw_now(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
         let passage = painter.passage.filter(|passage| {
             if passage.turns && self.passing.is_some() {
                 // What was the new page until now is the old one from here on.

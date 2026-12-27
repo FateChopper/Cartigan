@@ -93,6 +93,8 @@ impl App {
             let key = self.notices.all.get(line).map(|notice| &notice.key);
             let place = all.iter().position(|notice| Some(&notice.key) == key);
             self.spot = Spot::Notice(place.unwrap_or(line));
+            // Nobody chose another one, so nothing fades.
+            self.choice.stay(self.spot);
         }
         if self.notices.all != all {
             // A finger that is down meant what was there before.

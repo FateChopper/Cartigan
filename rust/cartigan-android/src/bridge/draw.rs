@@ -124,7 +124,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
     now: jdouble,
 ) -> jdouble {
     guard(-1.0, || {
-        let start = Instant::now();
         let Some(core) = CORE.get() else { return -1.0 };
         if index == BOTH {
             return draw_both(core, view, now);
@@ -139,9 +138,11 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             return -1.0;
         };
         // The shared state is free again before the slower work on the graphics driver.
-        let (next, playing, measured) = {
+        let (next, playing, measured, start) = {
             let time = pace.frame(now, *waited);
             let mut app = lock(&core.app);
+            // Not before, or the other screen's work would count here.
+            let start = Instant::now();
             app.rates[screen as usize] = pace.rate();
             app.costs[screen as usize] = meters.each_ref().map(Meter::cost);
             app.totals[screen as usize] = pace.total();
@@ -152,10 +153,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.tick(now);
             app.draw(screen, painter, time);
             let next = app.next_frame(screen, now);
-            (next, app.view() == View::Playing, app.prefs.show_rate)
+            (next, app.view() == View::Playing, app.prefs.show_rate, start)
         };
         let costs = renderer.costs(measured);
-        if let Err(problem) = renderer.draw(painter, 0, 0) {
+        let drawn = renderer.draw(painter, 0, 0);
+        renderer.end_cost();
+        if let Err(problem) = drawn {
             log(&problem);
             return -1.0;
         }
@@ -190,14 +193,14 @@ fn measure(meters: &mut [Meter; 2], now: f64, costs: Option<(Instant, Vec<f32>)>
 
 /// Draws both halves into one window.
 fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
-    let start = Instant::now();
     let (mut upper, mut lower) = (lock(&core.sides[0]), lock(&core.sides[1]));
     if upper.view != view || lower.view != view {
         return -1.0;
     }
     // The shared state is free again before the slower work on the graphics driver.
-    let (places, window, next, playing, measured) = {
+    let (places, window, next, playing, measured, start) = {
         let mut app = lock(&core.app);
+        let start = Instant::now();
         let waited = upper.waited;
         let time = upper.pace.frame(now, waited);
         app.rates = [upper.pace.rate(); 2];
@@ -216,19 +219,20 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
             }
         }
         let places = halves.map(|half| seen(half).then_some(half));
-        (places, window, app.next_alone(now), app.view() == View::Playing, app.prefs.show_rate)
+        (
+            places,
+            window,
+            app.next_alone(now),
+            app.view() == View::Playing,
+            app.prefs.show_rate,
+            start,
+        )
     };
     let (mut spoiled, mut unsettled) = (false, false);
-    // The chip draws both halves of a frame, so it takes their sum.
-    let mut costs: Vec<f32> = Vec::new();
+    // Both halves are one frame for the chip, so one of them measures for both.
+    let costs = upper.renderer.as_mut().map_or(Vec::new(), |renderer| renderer.costs(measured));
     for (side, half) in [&mut upper, &mut lower].into_iter().zip(places) {
         let Side { painter, renderer: Some(renderer), .. } = &mut **side else { return -1.0 };
-        for (i, seconds) in renderer.costs(measured).into_iter().enumerate() {
-            match costs.get_mut(i) {
-                Some(sum) => *sum += seconds,
-                None => costs.push(seconds),
-            }
-        }
         if let Some(half) = half {
             // OpenGL counts from the lower left corner.
             let below = window.1 - half.y - half.h;
@@ -246,6 +250,9 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         spoiled |= painter.take_spoiled();
         // A half that doesn't show sends nothing, so it must not keep the other one awake.
         unsettled |= half.is_some() && renderer.unsettled();
+    }
+    if let Some(renderer) = &mut upper.renderer {
+        renderer.end_cost();
     }
     measure(&mut upper.meters, now, measured.then_some((start, costs)));
     if spoiled {

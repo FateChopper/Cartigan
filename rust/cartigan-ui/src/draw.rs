@@ -181,7 +181,7 @@ fn rate(app: &App, p: &mut Painter, screen: Screen) {
     };
     let [processor, chip] = app.costs[screen as usize];
     let parts: Vec<String> =
-        [part("CPU", processor), part("GPU", chip)].into_iter().flatten().collect();
+        [part("Frame", processor), part("GPU", chip)].into_iter().flatten().collect();
     let mut lines = vec![text];
     if !parts.is_empty() {
         let room = 1000.0 / app.hertz[screen as usize].max(1.0);

@@ -27,10 +27,13 @@ impl Clock {
     /// # Safety
     /// The context has to be current, here and in the other two.
     pub(crate) unsafe fn begin(&mut self, gl: &glow::Context) {
+        // A frame that failed didn't get to its end.
+        // SAFETY: as above.
+        unsafe { self.end(gl) };
         if self.asked.len() >= MOST {
             return;
         }
-        // SAFETY: as above. No other query runs, because `end` follows every `begin`.
+        // SAFETY: as above. No other query runs any more.
         unsafe {
             let Some(query) = self.free.pop().or_else(|| gl.create_query().ok()) else { return };
             gl.begin_query(TIME_ELAPSED, query);
@@ -48,6 +51,8 @@ impl Clock {
 
     /// Seconds of the frames that are known by now.
     pub(crate) unsafe fn take(&mut self, gl: &glow::Context) -> Vec<f32> {
+        // SAFETY: as for `begin`.
+        unsafe { self.end(gl) };
         let mut known = Vec::new();
         // SAFETY: as for `begin`. The queries in `asked` have ended.
         unsafe {
@@ -66,7 +71,9 @@ impl Clock {
         known
     }
 
-    pub(crate) unsafe fn delete(self, gl: &glow::Context) {
+    pub(crate) unsafe fn delete(mut self, gl: &glow::Context) {
+        // SAFETY: as for `begin`.
+        unsafe { self.end(gl) };
         for query in self.asked.into_iter().chain(self.free) {
             // SAFETY: as for `begin`.
             unsafe { gl.delete_query(query) };

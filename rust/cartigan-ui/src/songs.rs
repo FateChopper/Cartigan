@@ -1395,7 +1395,7 @@ fn list(app: &mut App, p: &mut Painter, desk: &Desk, at: Place, now: f64) {
         for (index, key) in keys.into_iter().enumerate() {
             let x = rect.x + rect.w - (28.0 * (index + 1) as f32 + 3.0) * c;
             let place = Rect::new(x, rect.y + 6.0 * c, 28.0 * c, 28.0 * c);
-            line_key(app, p, desk, place, key, chosen);
+            line_key(app, p, desk, place, key, near);
         }
     }
     p.unclip(before);
@@ -1409,24 +1409,24 @@ fn list(app: &mut App, p: &mut Painter, desk: &Desk, at: Place, now: f64) {
 }
 
 /// A heart, a plus or an arrow at the end of a line.
-fn line_key(app: &App, p: &mut Painter, desk: &Desk, rect: Rect, spot: Spot, on_line: bool) {
+fn line_key(app: &App, p: &mut Painter, desk: &Desk, rect: Rect, spot: Spot, on_line: f32) {
     let (t, c) = (desk.t, desk.c);
     let Some(id) = song_of(spot).and_then(|song| app.song_id(song)) else { return };
-    if desk.spot == spot {
-        p.fill(rect, 9.0 * c, t.accent);
-    }
-    let bright = on_line || desk.spot == spot;
-    let ink = if bright { t.on_accent } else { t.muted };
+    let near = desk.near(spot);
+    p.fill(rect, 9.0 * c, t.accent.alpha(near));
+    // Its line is as bright as the key itself.
+    let bright = near.max(on_line);
+    let ink = t.muted.mix(t.on_accent, bright);
     let icon = match spot {
         Spot::Star(_) if app.prefs.music_stars.contains(&id) => {
-            return heart(p, rect.center(), c, if bright { t.on_accent } else { HEART });
+            return heart(p, rect.center(), c, HEART.mix(t.on_accent, bright));
         }
         Spot::Star(_) => &data::LINE_HEART,
         Spot::Earlier(_) => &data::LINE_UP,
         Spot::Later(_) => &data::LINE_DOWN,
         _ if app.music_shelf == LIST => &data::LINE_REMOVE,
         _ if app.prefs.music_queue.contains(&id) => {
-            let ink = if bright { ink } else { t.accent };
+            let ink = t.accent.mix(t.on_accent, bright);
             return desk.icon(p, rect, &data::LINE_CHECK, 16.0, ink);
         }
         _ => &data::LINE_PLUS,

@@ -579,3 +579,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - The shadow of a handheld touches its lower edge.
 - An independent review had ten findings. Changed: seven machines pressed the wrong button or none (the eject lever of the SNES, for one), the slot of the NAOMI floated in front of the cabinet, two bodies shared a surface on five machines and could flicker, the gap around low buttons was painted over them, the letters of the Game Boy Color looked too much like the real logo, and a line on the DS was never drawn. New tests hold the first two. Kept: the heft of all machines follows the new formula, and turned parts aren't tested for crossings.
 - Checked: all 380 tests, 126 browser scenes and the live page, clippy for all targets, fmt, gitleaks, and cargo deny for licenses, bans and sources. Its advisories and semgrep can't be reached from here. Not tried on Android or a Thor.
+
+## 2026-12-27, build 0.31.0: the rebuilt machines, frame costs, softer menus
+
+- Merged from their own thread: all 59 machines (PR 56). See the entry before this one.
+- Settings, Developer: "Show frame rate" also tells how long Cartigan takes for a frame on each screen, how long the graphics chip takes where its driver tells, and how much time there is. After all loading animations it names the system that missed the most.
+- Menus: the mark fades from one choice to the next on the pages under the menu instead of jumping, and Game art and info has the same sheet, icons and colors as the settings.
+- Switches have a vibration and a sound of their own for on and for off.
+- A Sentinel review had four findings, all changed: on one screen the costs of both halves could be added wrongly, the wait for the other screen counted as work, a new notification made the mark blink, and the keys of a song changed before their line did.
+- Checked: all 383 tests, 126 browser scenes and the live page, clippy for all targets and Android, cargo deny for licenses, bans and sources, parity with R370, gitleaks. Not tried on Android or a Thor. The times of the graphics chip were never seen, because the browser preview doesn't use them.
