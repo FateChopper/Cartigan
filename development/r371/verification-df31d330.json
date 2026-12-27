@@ -1,0 +1,658 @@
+{
+  "commit": "8e0418733953ca8735324cec689804a4aa4d2073",
+  "revision": 371,
+  "signed_revision": 370,
+  "release": false,
+  "draft": {
+    "source": "development/r371/Cartigan-R371-Work-df31d330.zip",
+    "sha256": "45912281c3ee64c417556965c33641570177c79f8655f48e674171cf3da95456",
+    "entries": 782,
+    "bytes": 3532448,
+    "checklist": 153,
+    "reproduced": "Preview, Dual, Classic, Showcase and isolated site wrapper byte-identical"
+  },
+  "http": {
+    "base": "https://fatechopper.github.io/Cartigan/",
+    "method": "TLS-verified GET and comparison against local SHA-256",
+    "matched": 101,
+    "total": 101,
+    "checked": "2026-12-27T14:42:08.137386+00:00",
+    "files": [
+      {
+        "path": "index.html",
+        "code": "200",
+        "actual": "7ea37569e9d8535870928a9a4618b665ab4ef0d3dc141e09d56c8561ccb54f57"
+      },
+      {
+        "path": "progress/index.html",
+        "code": "200",
+        "actual": "d3c5425aa40a566d52b28bcd193351a449bda180620a14a897c8a3b9120c6b73"
+      },
+      {
+        "path": "progress/r370/index.html",
+        "code": "200",
+        "actual": "93c95df5a891a0042b65afa38cff251e0768ff942b576cdf5753dcfe03755f21"
+      },
+      {
+        "path": "progress/r370/log.json",
+        "code": "200",
+        "actual": "aecf6ddecce50104584e6979e9aee649c90a08c9e47426c4823cbda92ef9f710"
+      },
+      {
+        "path": "progress/r370/progress.js",
+        "code": "200",
+        "actual": "8dd4fb2856839d6009a7167f7e084d799c25ae454b5f8a50d3e5858c85aad6a1"
+      },
+      {
+        "path": "play.html",
+        "code": "200",
+        "actual": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a"
+      },
+      {
+        "path": "downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "code": "200",
+        "actual": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c"
+      },
+      {
+        "path": "downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256",
+        "code": "200",
+        "actual": "55901eb4092d79a316568758d9941831d55120b38b4063cd795bac19293474ae"
+      },
+      {
+        "path": "downloads/Cartigan-R370-Source.zip",
+        "code": "200",
+        "actual": "bcdfe00a1b16b54e6787b4afb82ccd0896ed4fd9874ae75353ded330e7d2e7c6"
+      },
+      {
+        "path": "downloads/Cartigan-R370-Source.zip.sha256",
+        "code": "200",
+        "actual": "0128be4beff598023b13d14aec8bc682b2e55afa84635c7fb25eb2b373eabdeb"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-0cc57cc5.zip.sha256",
+        "code": "200",
+        "actual": "4e9982ddb1135cdf83279f029b6c35851abb5000469830fb7af725e55750f516"
+      },
+      {
+        "path": "development/r371/folder-0cc57cc5.webp",
+        "code": "200",
+        "actual": "29899b05090e8f9a0137d07dca539e6595d834bd0e8f516b4bfa915d728413bd"
+      },
+      {
+        "path": "development/r371/quick-0cc57cc5.webp",
+        "code": "200",
+        "actual": "e9225f4381bb3bb97c653f9ba3224c3a9d9ef8d78fb1b99ec59101b270d229d2"
+      },
+      {
+        "path": "development/r371/draft-0cc57cc5.html",
+        "code": "200",
+        "actual": "fa1e39f2b3daedbb549265e0f6c3a9629a2e5a0c5c007a8816b1fa9ad4e10a6b"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-0cc57cc5.zip",
+        "code": "200",
+        "actual": "114d4e3d5894eb8b1588459d9bbb8486ed5f1538210657e6b02c336f21fcf82a"
+      },
+      {
+        "path": "progress/r366.html",
+        "code": "200",
+        "actual": "6b5d6bc54fb1d938140f280643a170bee8d877f6a5f8435c2b3c41e1538b2742"
+      },
+      {
+        "path": "progress/r367.html",
+        "code": "200",
+        "actual": "32e9f9b9093c592696ac6a8ce59064cad18832070b4d4f9a8ac275de00dcf338"
+      },
+      {
+        "path": "progress/r368.html",
+        "code": "200",
+        "actual": "caba25deb9dc76583c10181e5324bc42c587e4df017903ce02b06f8a12c08be8"
+      },
+      {
+        "path": "progress/r369.html",
+        "code": "200",
+        "actual": "0f7257d066513fe0002b9e5f42b81ed751cf9a6d7e33b3bf4d58123d417bf550"
+      },
+      {
+        "path": "progress/r370.html",
+        "code": "200",
+        "actual": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a"
+      },
+      {
+        "path": "progress/366top.webp",
+        "code": "200",
+        "actual": "53dba3d8113bc2e8c16ec65be02788419dcf41363593a7aa75fc1d61295f3c0b"
+      },
+      {
+        "path": "progress/366lower.webp",
+        "code": "200",
+        "actual": "b465c69742cea4c8f8f91c7182ec32052a85f4c8834af736cb301570970e773e"
+      },
+      {
+        "path": "progress/367top.webp",
+        "code": "200",
+        "actual": "454e4d9058db5a7ed79c6cbbc6da18532f06320b8320aba37e3f579f4ffb5c21"
+      },
+      {
+        "path": "progress/367lower.webp",
+        "code": "200",
+        "actual": "22db81a8053e2c172cd1fe144d3118a1e7a024c360bc550c7220cb15a12ca8de"
+      },
+      {
+        "path": "progress/368top.webp",
+        "code": "200",
+        "actual": "9e35b088e01426255aa7af18642a5fab7b24ac04227617e239a6eb6872db8a2f"
+      },
+      {
+        "path": "progress/368lower.webp",
+        "code": "200",
+        "actual": "41def42bc65f84eb88ba48912719cd3975e6e568d4b4e65367a379a578882b2c"
+      },
+      {
+        "path": "progress/369top.webp",
+        "code": "200",
+        "actual": "86a36dc83e9bd0626bc8c0650f52b05e10126504677d086e1acad12733347601"
+      },
+      {
+        "path": "progress/369lower.webp",
+        "code": "200",
+        "actual": "cda5bedc19b8aab3079e0df1b3adaa371930cd709aa65736e63a3dfd73a4c17d"
+      },
+      {
+        "path": "progress/370top.webp",
+        "code": "200",
+        "actual": "ce02fc4db691c0e68f556539696d09964169125dd0d3dbc7e9e29df464654ab5"
+      },
+      {
+        "path": "progress/370lower.webp",
+        "code": "200",
+        "actual": "974f3edfc3a15b78ae77326e6f6334b041a5c8b4a9eac999f52819b97ab5513b"
+      },
+      {
+        "path": "progress/0.1.0lower.webp",
+        "code": "200",
+        "actual": "781ce8c60484c7ac258310005473418d55f8ca7b3d2cff883b0c08b321473e1c"
+      },
+      {
+        "path": "progress/0.1.0top.webp",
+        "code": "200",
+        "actual": "3b7a41a6a70d8866d29dd6b9f1c77ca4474c6bba3ecf84bfc3f69c24567a9fb1"
+      },
+      {
+        "path": "progress/0.10.0lower.webp",
+        "code": "200",
+        "actual": "3878507e863b9b711f5922d6268674d67fe647be4f068dbcd4f475e0ac9779f6"
+      },
+      {
+        "path": "progress/0.10.0top.webp",
+        "code": "200",
+        "actual": "08ecc1a7b481bdf118e6eb4abff4b1a8a95f21c3de80fbd587feaed80e85ee49"
+      },
+      {
+        "path": "progress/0.11.0lower.webp",
+        "code": "200",
+        "actual": "0fff20542995f8c638023821d98774f2d54128cce985376971b902ae5974e34a"
+      },
+      {
+        "path": "progress/0.11.0top.webp",
+        "code": "200",
+        "actual": "b9d931af74d745c25557bc1ffce46c6942f6b4845347626eb60d65bb01e18f73"
+      },
+      {
+        "path": "progress/0.12.0lower.webp",
+        "code": "200",
+        "actual": "f020781bb5a4e38a18124e408781193b47481d7f08091a8f48e5d0c57d0807e0"
+      },
+      {
+        "path": "progress/0.12.0top.webp",
+        "code": "200",
+        "actual": "2dd54515f679112885022284a4bdfc0a45dd5851d4e05d55d61f59fa694c37dd"
+      },
+      {
+        "path": "progress/0.13.0lower.webp",
+        "code": "200",
+        "actual": "7505044c889a18c71bb245ea6803386baf6ee02a2f9db00a285616cc064068d1"
+      },
+      {
+        "path": "progress/0.13.0top.webp",
+        "code": "200",
+        "actual": "9012ace6e751c7a3ff8e4abf1d20608fcd73abaabbc6d9fdb8e314ce6471a6dc"
+      },
+      {
+        "path": "progress/0.13.1lower.webp",
+        "code": "200",
+        "actual": "af34d4f35d4530ea26dd3873f8096c9f20d88b0931a2a07267950439babdc6cf"
+      },
+      {
+        "path": "progress/0.13.1top.webp",
+        "code": "200",
+        "actual": "95925178ccd81b672defbd57129cf03504136a2665fe7a96190f488fb4edbb03"
+      },
+      {
+        "path": "progress/0.13.2lower.webp",
+        "code": "200",
+        "actual": "943278fa17197d3a3f7883144a2025c2bc7e78f195e900c7874be3e435f7aef9"
+      },
+      {
+        "path": "progress/0.13.2top.webp",
+        "code": "200",
+        "actual": "2170e5bd97e4956d736bcb329d628642d228683c0822d85a868b0745d597cc36"
+      },
+      {
+        "path": "progress/0.14.0lower.webp",
+        "code": "200",
+        "actual": "226379c1ba82ff5b75be979ddcc4f2e48a7dce9433e254b86650710aceafac20"
+      },
+      {
+        "path": "progress/0.14.0top.webp",
+        "code": "200",
+        "actual": "6c8fd3896beb3145d85d47e10ce2ca9de28f24b1620d2a0efc297923d41b2552"
+      },
+      {
+        "path": "progress/0.14.1lower.webp",
+        "code": "200",
+        "actual": "3bd1c370c467eba14c12b7a453063c3d31c94c7a0f1c9f225ba27a335638cd5e"
+      },
+      {
+        "path": "progress/0.14.1top.webp",
+        "code": "200",
+        "actual": "d90266c69b564148d5ebf74963e06cf0adbd92cc7c9633b18b1bbe92c1871657"
+      },
+      {
+        "path": "progress/0.15.0lower.webp",
+        "code": "200",
+        "actual": "a6588928ea14a42ad8ec42615455f7b2e5ad2cf895127645eadcefb36689d43c"
+      },
+      {
+        "path": "progress/0.15.0top.webp",
+        "code": "200",
+        "actual": "8bf6247547cdc13b6e59e2b60ee35cc3969d097edf26e69a85ee210561134303"
+      },
+      {
+        "path": "progress/0.16.0lower.webp",
+        "code": "200",
+        "actual": "9aad7d58a0b60cb5f3bc997c340023a777387d5f843bd86778c77ecf1218c8ee"
+      },
+      {
+        "path": "progress/0.16.0top.webp",
+        "code": "200",
+        "actual": "ea9b39784f7d27d9be3a53ed02368da9eeca3b0f9760a969852fbfb9a5f6092b"
+      },
+      {
+        "path": "progress/0.17.0lower.webp",
+        "code": "200",
+        "actual": "3d94a16c5d3176e5c52276f7ebd7dd63c3a846f648f42ae365d801adb0115ace"
+      },
+      {
+        "path": "progress/0.17.0top.webp",
+        "code": "200",
+        "actual": "22e77f5ff75e00281fbe39637cae27c5eb478efb73e50c2e7a978a560c4a51a2"
+      },
+      {
+        "path": "progress/0.18.0lower.webp",
+        "code": "200",
+        "actual": "970de822ada6528029e97bb15033a3d661e81ee5f8d96dc6dc87552173e823db"
+      },
+      {
+        "path": "progress/0.18.0top.webp",
+        "code": "200",
+        "actual": "55ab37f34a374f379893399a35c5ab2ade34ce983276075505398d99f797e063"
+      },
+      {
+        "path": "progress/0.19.0lower.webp",
+        "code": "200",
+        "actual": "abbc5b32d5edb971dac9064318e3c1211ee2414199ca79e103e7a3328088f222"
+      },
+      {
+        "path": "progress/0.19.0top.webp",
+        "code": "200",
+        "actual": "a421271d378067a38386887b6238f01ff67a976e1636a91bd7bcd9f58066d27b"
+      },
+      {
+        "path": "progress/0.2.0lower.webp",
+        "code": "200",
+        "actual": "1f3e320b761347d79d6899c3188984eeb94a6b31ace43b87e744c29b656b3049"
+      },
+      {
+        "path": "progress/0.2.0top.webp",
+        "code": "200",
+        "actual": "340b54b67210b7780867d3c9fc7480028470382584d55b5758e2eb6b7d9d3ae9"
+      },
+      {
+        "path": "progress/0.2.1lower.webp",
+        "code": "200",
+        "actual": "ac4f7d52922978d6c12d07da3c5432cb8dacc28249af5885a1d5a74322cc14f8"
+      },
+      {
+        "path": "progress/0.2.1top.webp",
+        "code": "200",
+        "actual": "90a26deadcc39f6c67e9e2d5471282feea4e6c5cf0f45916bc735993dfb98dcf"
+      },
+      {
+        "path": "progress/0.20.0lower.webp",
+        "code": "200",
+        "actual": "5cfc80639b0d0d94e11fd13059f52b21c0a264e96bb450c094782b1a34d07f15"
+      },
+      {
+        "path": "progress/0.20.0top.webp",
+        "code": "200",
+        "actual": "6702c94a39a9e16f8400f5697fa21ec6d708c138ede8cc2430eb6c35216fa8cd"
+      },
+      {
+        "path": "progress/0.21.0lower.webp",
+        "code": "200",
+        "actual": "f0cde422bc0d52a101aeaf04af9b439b1cf90f96ac1ce4680522e4a22e5f77c2"
+      },
+      {
+        "path": "progress/0.21.0top.webp",
+        "code": "200",
+        "actual": "3dd404c3facdfedbd0afcc3c01762bdd0f527f1c981a4f2183d945c8a16a5119"
+      },
+      {
+        "path": "progress/0.22.0lower.webp",
+        "code": "200",
+        "actual": "2d17282754ae5cb5f1474e5e693f245dedc6e69d0fa313a9b3b1f0284f9e2717"
+      },
+      {
+        "path": "progress/0.22.0top.webp",
+        "code": "200",
+        "actual": "b08db8816f6d70588e3d695b54470eec4cae24d4305c175d0ac11f4342e1276a"
+      },
+      {
+        "path": "progress/0.23.0lower.webp",
+        "code": "200",
+        "actual": "62290f874077ee1df63ed070e5405ebceffbbd0e70b63b258972e40a1193934e"
+      },
+      {
+        "path": "progress/0.23.0top.webp",
+        "code": "200",
+        "actual": "b80c021ad98614bd29a6a6fa5a27778b0a6a4dca7e5f6aae1c4b114da0f0a7a0"
+      },
+      {
+        "path": "progress/0.24.0lower.webp",
+        "code": "200",
+        "actual": "9da180d7dcb23eef3cc3da1cefb2782f94c01193a203fb7b20e9bae602d08006"
+      },
+      {
+        "path": "progress/0.24.0top.webp",
+        "code": "200",
+        "actual": "a8c087dc9ce884c765834fb7e15c37b6b182f967fcddc986225948c57dcc2087"
+      },
+      {
+        "path": "progress/0.25.0lower.webp",
+        "code": "200",
+        "actual": "c454db0e92b364154992859103fb5822fad62223f8d92f74e44751c616f7da07"
+      },
+      {
+        "path": "progress/0.25.0top.webp",
+        "code": "200",
+        "actual": "30588a4ab5a9c44706b61cb32da1571454a15ccf829dc9444ec06e944561d4de"
+      },
+      {
+        "path": "progress/0.3.0lower.webp",
+        "code": "200",
+        "actual": "4139189764841d9103a11f87cf07b960a74a0dc2be16908bf769bf6811527de0"
+      },
+      {
+        "path": "progress/0.3.0top.webp",
+        "code": "200",
+        "actual": "dfe5cb6c9e31f2da0389119d5bcc817d3a3a27f7238776efcc79d55113d49180"
+      },
+      {
+        "path": "progress/0.4.0lower.webp",
+        "code": "200",
+        "actual": "c75b9995877b597aa392ffcb9dfab42a7c1b622428b90a9ed3404e344244a92b"
+      },
+      {
+        "path": "progress/0.4.0top.webp",
+        "code": "200",
+        "actual": "8c343982fed9f88fcc27bae427bc4985fef853b5726c49abb1e3187a436ebc27"
+      },
+      {
+        "path": "progress/0.5.0lower.webp",
+        "code": "200",
+        "actual": "e76c74e80e0d6b2b78db081ac964913908f16593c39da9332c2133b269420fe3"
+      },
+      {
+        "path": "progress/0.5.0top.webp",
+        "code": "200",
+        "actual": "99f16d46d4dc767f4887e3c182ab72f73137a04416b79df4a744fa8dc622aee7"
+      },
+      {
+        "path": "progress/0.6.0lower.webp",
+        "code": "200",
+        "actual": "f58e4c22d98ba631b878f25b99ad37f8f6a88d638fa213680ef4c48238ba0521"
+      },
+      {
+        "path": "progress/0.6.0top.webp",
+        "code": "200",
+        "actual": "46d4327c1af09197556db8b80fc1d8b02afd9ffd55b30c981efe23a8fc1bf257"
+      },
+      {
+        "path": "progress/0.7.0lower.webp",
+        "code": "200",
+        "actual": "3d90f31a0c6b1883eb4b95b94e21af60555de9403a47b07ace03935cdc3e9686"
+      },
+      {
+        "path": "progress/0.7.0top.webp",
+        "code": "200",
+        "actual": "3d020a350349a4ba4a0357cd538b2e944f79a8545e592b1c86908aee28375b61"
+      },
+      {
+        "path": "progress/0.7.1lower.webp",
+        "code": "200",
+        "actual": "03d1e43e79a73de0887515c9d551bf372abfa59aac46a37ed4c5f9037f88db6e"
+      },
+      {
+        "path": "progress/0.7.1top.webp",
+        "code": "200",
+        "actual": "7891365d1731fa747b290e4926df2dba375d6ce33671060c704d7cf50b7bd47e"
+      },
+      {
+        "path": "progress/0.8.0lower.webp",
+        "code": "200",
+        "actual": "d6f6f71bbad3a4dc47df43e67fb713e093d151dc8e15dc93d94f922592066e50"
+      },
+      {
+        "path": "progress/0.8.0top.webp",
+        "code": "200",
+        "actual": "61e6312515d1398c774e4e96e48f9964360aac551a7170dd5434af093b88815f"
+      },
+      {
+        "path": "progress/0.9.0lower.webp",
+        "code": "200",
+        "actual": "6383058b948f3c8ad011fba5153222214893d0205328ac64c2991f2df873a5e0"
+      },
+      {
+        "path": "progress/0.9.0top.webp",
+        "code": "200",
+        "actual": "2a18a31dfa17fd03e723d9e167bfe0a0238e261abea05e094cc9423458360ea3"
+      },
+      {
+        "path": "progress/brand.webp",
+        "code": "200",
+        "actual": "f6973c88e817a3d804aaf0008eabd490b1cc96882692670e63d8b7cfe7d150b8"
+      },
+      {
+        "path": "progress/classic370.webp",
+        "code": "200",
+        "actual": "cb43f5d2e5981f532ea5369e480102175a64c8803511fc990817792fc905c535"
+      },
+      {
+        "path": "progress/log.json",
+        "code": "200",
+        "actual": "d247e065ae69c96d4617985eb55c365ca0859a677ddffb263d49477834a3baf9"
+      },
+      {
+        "path": "progress/progress.js",
+        "code": "200",
+        "actual": "7b0494637815a7ae9f540791eb9c853469ff5d38a8a7bb8ea0920d782ecdb8e8"
+      },
+      {
+        "path": "progress/type.css",
+        "code": "200",
+        "actual": "275cadb35268189d7406b14fddfbda4a734469caf483d2aabc9aea91683f8ed7"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-df31d330.zip",
+        "code": "200",
+        "actual": "45912281c3ee64c417556965c33641570177c79f8655f48e674171cf3da95456"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-df31d330.zip.sha256",
+        "code": "200",
+        "actual": "1b69c105bdaae4745b28a397a3bbc413475be8a62e5d29caeb7eceafab562bda"
+      },
+      {
+        "path": "development/r371/draft-df31d330.html",
+        "code": "200",
+        "actual": "a876fa678058b6daf30e0a4c2485f57b8bdfbb28b99b8cfc27a7297e061e54e6"
+      },
+      {
+        "path": "development/r371/lower-df31d330.webp",
+        "code": "200",
+        "actual": "e377c174ea1688dcc571fe029932bb3db800a3022cfc8201509409efaff64328"
+      },
+      {
+        "path": "development/r371/upper-df31d330.webp",
+        "code": "200",
+        "actual": "f1b1d12b49b07f99f12b3eddd108a838adf53c898a9f66b50c86cbcd873c5bb2"
+      },
+      {
+        "path": "development/r371/verification-0cc57cc5.json",
+        "code": "200",
+        "actual": "2a79bbe541ea784c1e8599279628716de0baf3734ad39dfc86de69bcf5f0ca81"
+      }
+    ]
+  },
+  "links": {
+    "GET": [
+      {
+        "url": "https://fatechopper.github.io/Cartigan/",
+        "digest": "7ea37569e9d8535870928a9a4618b665ab4ef0d3dc141e09d56c8561ccb54f57",
+        "document": "index.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/",
+        "digest": "d3c5425aa40a566d52b28bcd193351a449bda180620a14a897c8a3b9120c6b73",
+        "document": "progress/index.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370/",
+        "digest": "93c95df5a891a0042b65afa38cff251e0768ff942b576cdf5753dcfe03755f21",
+        "document": "progress/r370/index.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/play.html?rev=370-883590a6",
+        "digest": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a",
+        "document": "play.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370.html?rev=883590a6",
+        "digest": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a",
+        "document": "progress/r370.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r369.html?v=isolated",
+        "digest": "0f7257d066513fe0002b9e5f42b81ed751cf9a6d7e33b3bf4d58123d417bf550",
+        "document": "progress/r369.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370/log.json?t=29973041",
+        "digest": "aecf6ddecce50104584e6979e9aee649c90a08c9e47426c4823cbda92ef9f710",
+        "document": "progress/r370/log.json"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/development/r371/draft-df31d330.html",
+        "digest": "a876fa678058b6daf30e0a4c2485f57b8bdfbb28b99b8cfc27a7297e061e54e6",
+        "document": "development/r371/draft-df31d330.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-df31d330.zip",
+        "digest": "45912281c3ee64c417556965c33641570177c79f8655f48e674171cf3da95456",
+        "document": "development/r371/Cartigan-R371-Work-df31d330.zip"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "digest": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c",
+        "document": "downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip",
+        "digest": "bcdfe00a1b16b54e6787b4afb82ccd0896ed4fd9874ae75353ded330e7d2e7c6",
+        "document": "downloads/Cartigan-R370-Source.zip"
+      }
+    ],
+    "hrefs": {
+      "index.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip"
+      ],
+      "play.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      ],
+      "progress/index.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip"
+      ],
+      "progress/r370/index.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip",
+        "https://fatechopper.github.io/Cartigan/development/r371/draft-df31d330.html",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-df31d330.zip",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-df31d330.zip.sha256"
+      ],
+      "development/r371/draft-df31d330.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      ]
+    }
+  },
+  "upgrade": {
+    "old": [
+      "dev.thor.cartigan",
+      387,
+      "0.0.8-alpha"
+    ],
+    "new": [
+      "dev.thor.cartigan",
+      391,
+      "0.0.9-alpha"
+    ],
+    "oldSha256": "a3e4da4070941b8d0268ae6fd9df5bb44f0d15a2dce7f90238c3720153e4b652",
+    "newSha256": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c",
+    "signer": "3293b5d462ff81188a72855ddb115fdd5b704fb0665dcc4c5f5ea5aeebe6d40b",
+    "oldVerification": [
+      "Verifies",
+      "Verified using v2 scheme (APK Signature Scheme v2): false",
+      "Verified using v3 scheme (APK Signature Scheme v3): true",
+      "Signer #1 certificate SHA-256 digest: 3293b5d462ff81188a72855ddb115fdd5b704fb0665dcc4c5f5ea5aeebe6d40b"
+    ],
+    "newVerification": [
+      "Verifies",
+      "Verified using v2 scheme (APK Signature Scheme v2): true",
+      "Verified using v3 scheme (APK Signature Scheme v3): true",
+      "Signer #1 certificate SHA-256 digest: 3293b5d462ff81188a72855ddb115fdd5b704fb0665dcc4c5f5ea5aeebe6d40b"
+    ],
+    "scope": "Metadata and package signatures only. No Android install, VM or physical device."
+  },
+  "browser": {
+    "environment": "Host Chromium on loopback using exact HTTPS downloads",
+    "log": [
+      "work 320 320 [44, 44, 44] [256, 1176, 702, 964, 574]",
+      "work 375 375 [44, 44, 44] [256, 1176, 702, 964, 574]",
+      "work 655 655 [44, 44, 44] [256, 1176, 702, 964, 574]",
+      "work 656 656 [44, 44, 44] [256, 1176, 702, 964, 574]",
+      "work 780 780 [44, 44, 44] [256, 1176, 702, 964, 574]",
+      "work 1260 1260 [44, 44, 44] [256, 1176, 702, 964, 574]",
+      "PASS R366 to R370 controls, signed link, paired images, previous draft, filters",
+      "PASS isolated draft document and both displays reached"
+    ]
+  },
+  "limits": "Classic browser development only. No new APK, installation, VM, physical handheld, live provider or full suite signoff.",
+  "independent": [
+    "LIVE SHA-256 matches 14 of 14",
+    "PASS paired draft, source, SHA and progress data routes",
+    "PASS 153 live IDs and displayed labels, notes and marks, plus full scope in SWARM_STATUS Counter({True: 90, False: 63})",
+    "ZIP files 782 checklist rows 153 pattern findings []"
+  ]
+}
