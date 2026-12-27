@@ -27,11 +27,12 @@ details{border-bottom:1px solid #d6e0df;padding:15px 0}summary{cursor:pointer}de
 .actions{gap:9px 12px}
 @media(max-width:410px),(min-width:656px) and (max-width:900px){.actions{gap:6px}.actions a,#apk{font-size:14px;padding:12px 11px}#apk svg{display:none}}
 @media(max-width:355px),(min-width:656px) and (max-width:730px){.actions a,#apk{font-size:13px;padding:12px 8px}}
-nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}.work{display:grid;grid-template-columns:minmax(0,1fr) 15rem;gap:clamp(1rem,6vw,5rem);padding-block:2rem;border-bottom:1px solid #c7d9d7;align-items:center}
+nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}.work{display:grid;grid-template-columns:minmax(0,1fr) clamp(15rem,27vw,21rem);gap:clamp(1rem,6vw,5rem);padding-block:2rem;border-bottom:1px solid #c7d9d7;align-items:center}
 .work h2{font-size:clamp(1.5rem,3vw,2.3rem);letter-spacing:-.04em;line-height:1.15}.work p{max-width:55ch;margin:1rem 0}
 .work p+p{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem}.work a{display:inline-flex;align-items:center;min-height:44px;color:#005f54;font-weight:800}
 .work img{display:block;width:100%;border:3px solid #102f38;border-radius:.55rem}.work img+img{width:65%;margin:.3rem auto 0}.work small{color:#405960}
 @media(max-width:655px){.work{grid-template-columns:1fr}.work figure{width:min(90%,20rem);margin:auto}}
+.work img{height:auto}.work summary{display:list-item;min-height:44px;line-height:1.5;padding:.65rem 0;font-weight:700}.work details{padding:0;margin-top:.7rem;border:none}.work details p{margin:0;padding:0}.work a:focus-visible,.work summary:focus-visible{outline:3px solid #06614d;outline-offset:3px;border-radius:4px}.work>div>p>a:first-child{color:#fff;background:#046855;border-radius:14px;padding:9px 16px;text-decoration:none}.work>div>p>a:first-child:hover{background:#004d42}.work>div>p+p{gap:.35rem 1.1rem}.entry .row{gap:.6rem;flex-wrap:wrap}
 </style></head>
 <body>
 <header><a class="brand" href="../"><img src="./brand.webp" alt="">Cartigan</a><nav><a id="latest" href="./r370.html?rev=883590a6">Play R370</a><a href="./">Newest</a><a href="https://github.com/FateChopper/Cartigan/releases">Releases</a><a href="https://github.com/FateChopper/Cartigan">GitHub ↗</a></nav></header>
@@ -46,10 +47,11 @@ nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}.wo
 </div></section>
 <section class="wrap work" aria-labelledby="work-title">
 <div><h2 id="work-title">R371 in development</h2>
-<p>Open Grid and press M. Quick controls stay on the upper display, and closing them returns you to the same folder. Try swapping the screens first.</p>
-<p><a href="../development/r371/draft-0cc57cc5.html">Try the browser draft</a><a href="../development/r371/Cartigan-R371-Work-0cc57cc5.zip" download>Draft source</a></p>
-<small>The draft keeps settings separate. The latest signed Classic APK is R370.</small></div>
-<figure><img src="../development/r371/quick-0cc57cc5.webp" alt="Quick controls on the upper display, with Wi-Fi selected"><img src="../development/r371/folder-0cc57cc5.webp" alt="Game Library folder artwork on the lower display"></figure></section>
+<p>Open All games, then Tab to a different game. Press Enter once to select it. Check the cartridge above before you launch. Press M to open Quick controls and Escape to return to the same button.</p>
+<p><a href="../development/r371/draft-df31d330.html">Try the browser draft</a><a href="../development/r371/Cartigan-R371-Work-df31d330.zip" download>Draft source</a><a href="../development/r371/Cartigan-R371-Work-df31d330.zip.sha256">SHA-256</a></p>
+<small>Each draft saves settings separately. Launch timing is still under review. R370 remains the latest signed Classic APK.</small>
+<details><summary>Previous draft · Dec 26</summary><p><a href="../development/r371/draft-0cc57cc5.html">Open earlier draft</a> · <a href="../development/r371/Cartigan-R371-Work-0cc57cc5.zip" download>Earlier source</a></p></details></div>
+<figure><img src="../development/r371/upper-df31d330.webp" width="964" height="542" alt="Upper display with the Ember Vale cartridge over mint waves"><img src="../development/r371/lower-df31d330.webp" width="574" height="500" alt="Lower display with Ember Vale selected among twelve sample games"></figure></section>
 <section class="wrap content" id="activity"><div role="group" aria-label="Development log" class="tabs"><button data-page="changes" aria-pressed="true">What changed</button><button data-page="history" aria-pressed="false">Revisions</button><button data-page="list" aria-pressed="false">Checklist</button></div>
 <div class="body"><section class="feed" id="feed" aria-label="Revision activity"></section>
 <aside><h2>Release checklist</h2><p class="number" id="count">90 <small>of 153 checked</small></p>
