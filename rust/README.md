@@ -2,7 +2,7 @@
 
 Cartigan for the AYN Thor, rewritten in Rust with the look of R370. The top screen shows a box of games or the selected cartridge above moving waves. The lower screen has the folders, the games in them, and the bar. It installs next to R370 under its own name, `dev.thor.cartigan.rust`.
 
-This is an early build. It has been tested by automated tests, in a browser, and on an Android 13 emulator with a second display and a stand-in for the game emulator. It has **not** been tested on a Thor or with a real game emulator yet. [CHECKLIST.md](CHECKLIST.md) lists what is done, and [INSPIRATIONS.md](INSPIRATIONS.md) lists where every idea comes from.
+This is an early build. Earlier versions ran on an Android 13 emulator with a second display and a stand-in game emulator. On a Thor, 0.13.1 confirmed brightness on both screens and the fix for missing letters. The performance changes below still need a Thor test. [CHECKLIST.md](CHECKLIST.md) lists what is done, and [INSPIRATIONS.md](INSPIRATIONS.md) lists where every idea comes from.
 
 ## Controls
 
@@ -29,6 +29,16 @@ The AYN button and the notification list each need a permission that only the pl
 The right stick or a finger also turns a game you took out. When a game starts, it goes into a machine of its own system. Any button skips that.
 
 Your character answers on its own page. Poke it, stroke its head or drag it around, on either screen. With the buttons, Y goes through its gestures and the right stick turns it. The profile picture at the top left answers a poke too.
+
+## Check picture uploads on Android
+
+1. In **Settings → Developer**, turn **Show frame rate** off and back on to start a fresh measurement.
+2. Browse several folders with covers, then return to **Developer**. Note **Uploads above** and **Uploads below**. On one display, both views share **Picture uploads**.
+3. Start a fresh measurement and choose **Loading animations → Play them all**. Compare the results with browsing. The animation summary names the system with the most missed refreshes if any were missed.
+
+Peak is the longest time within one frame spent sending full-size pictures to the graphics driver, including repeat writes. It measures the drawing thread. The GPU can finish later. At 120 Hz a whole frame has about 8.33 ms.
+
+For example, **2/30 late** means that 2 of 30 upload frames were followed by a missed refresh. The count excludes planned waits and long pauses. Other work can also delay a frame. The readings stay in memory and reset when the display is recreated. The browser preview does not report Android timings.
 
 ## Layout
 

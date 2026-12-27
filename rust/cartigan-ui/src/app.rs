@@ -36,7 +36,7 @@ use crate::layout::Action;
 use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
-use crate::pace::Cost;
+use crate::pace::{Cost, PictureStats};
 use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Travel};
 use crate::power::Power;
@@ -324,6 +324,9 @@ pub struct App {
     pub rates: [(u32, u32); 2],
     /// What a frame of each screen costs the processor and the graphics chip, while that is shown.
     pub costs: [[Option<Cost>; 2]; 2],
+    /// Per physical display, only while Android measures picture submissions.
+    pub(crate) picture_stats: [Option<PictureStats>; 2],
+    pub(crate) picture_run: u64,
     /// All frames and missed refreshes of each screen so far.
     pub totals: [(u32, u32); 2],
     /// Those of the last insert, and what the counts were when it began.
@@ -519,6 +522,8 @@ impl App {
             pressed: f64::MIN,
             rates: [(0, 0); 2],
             costs: [[None; 2]; 2],
+            picture_stats: [None; 2],
+            picture_run: 0,
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,

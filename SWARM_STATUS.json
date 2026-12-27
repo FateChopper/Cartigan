@@ -13,7 +13,7 @@
       "agent_id": "natalie",
       "role": "Orchestrator and builder",
       "domain": "rust/",
-      "status": "active",
+      "status": "paused",
       "last_task": "Rebuilt machines, frame costs, softer menus, build 0.31.0"
     },
     {
@@ -22,10 +22,24 @@
       "domain": "review",
       "status": "retired",
       "last_task": "Review of build 0.31.0"
+    },
+    {
+      "agent_id": "codex-performance",
+      "role": "Performance lead",
+      "domain": "rust/",
+      "status": "active",
+      "last_task": "Spread artwork retries and measure upload frames on Android in PR 59"
+    },
+    {
+      "agent_id": "sentinel-pr-59",
+      "role": "Sentinel",
+      "domain": "review",
+      "status": "retired",
+      "last_task": "Reviewed artwork retries, frame reporting and WebGL recovery in PR 59"
     }
   ],
-  "sentinel_session_id": "a40117b7986d220c3",
-  "phase": "Build 0.31.0, the rebuilt machines. Next: open items of the checklist",
+  "sentinel_session_id": null,
+  "phase": "Artwork performance in draft PR 59. The latest signed build is still 0.31.0.",
   "open_blockers": [
     "0.31.0 needs a try on the Thor: 120 Hz with the new cartridges and character (Settings, Developer, Loading animations), shader errors, the machines, music control of other apps, headphone buttons, speed and look of the new cartridges, own songs from a folder and their covers, the new sounds and tracks, getting it from Settings, the close-up of a website, links, lists, text fields and videos in a website, a memory card, a TV with a controller, a game on the lower screen, performance mode, also for single games, fan, stick lights, keyboard, videos, charging animation, vibration, the real Discord app",
     "Peanuts Native was never tried with the real app",
@@ -34,22 +48,23 @@
     "SteamGridDB was never tried with a real key",
     "Steam was never tried with a real account, nor GameNative and GameHub Lite with a real game",
     "Reddit posts can't be read from here",
-    "semgrep rules are blocked by the network settings"
+    "Strict Semgrep scan failed on 81 findings also present on the Rust base. PR 59 is unmerged.",
+    "The new upload counters and any improvement in missed refreshes still need a signed build and a Thor test."
   ],
   "verification_gates": {
     "format": "pass",
     "lint": "pass",
-    "tests": "pass",
-    "parity": "pass",
-    "browser": "pass",
+    "tests": "pass (391 passed, 2 existing opt-in tests ignored)",
+    "parity": "not applicable to PR 59, no library scanner changes",
+    "browser": "pass across runs (126 scenes, cover recovery and a focused rerun of the live theme check)",
     "android_emulator": "not run for 0.24.0 and later",
     "cargo_deny": "pass",
     "gitleaks": "pass",
-    "semgrep": "not run",
-    "sentinel": "4 findings for 0.31.0, all changed",
-    "thor": "0.7.0 tried by Costis, later ones not run"
+    "semgrep": "fail with --error (61 informational, 20 warnings). Each rule, file and flagged source line matched 089fa80.",
+    "sentinel": "PR 59 reviewed. Fixed idle recovery, physical screen labels, metric wording and the rehearsal summary. Existing unsafe constructor reviewed.",
+    "thor": "0.13.1 brightness and text confirmed. No device results for PR 59."
   },
-  "last_run": "2026-12-27T00:45:00Z",
+  "last_run": "2026-12-27T04:42:00Z",
   "next_scheduled_run": "2026-12-27T07:00:00Z",
-  "last_verified_commit": "set by the commit that adds this file"
+  "last_verified_commit": "c1cc65da5bd0fccf3e96ddf516f436d5057656ea"
 }

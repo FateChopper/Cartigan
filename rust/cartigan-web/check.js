@@ -50,6 +50,53 @@ const look = (page, id) => page.evaluate(id => {
   return { light: sum / (96 * 54 * 3), colors: colors.size };
 }, id);
 
+// A still folder must recover all three covers even if the first writes go missing.
+// Count actual WebGL submissions. The test clock can advance while the page rests.
+async function checkUploads(open) {
+  const prefs = { lookVersion: 3, face: 'Together', guided: true, waves: false, reducedMotion: true, motion: 'Still' };
+  const page = await open(`?test&games=9&scale=0.5&prefs=${encodeURIComponent(JSON.stringify(prefs))}`);
+  try {
+    await page.waitForFunction('window.cartigan');
+    const result = await page.evaluate(() => {
+      const gl = document.querySelector('#upper').getContext('webgl2');
+      const original = gl.texImage2D;
+      const slots = new Map();
+      let frame = 0;
+      gl.texImage2D = function (...args) {
+        // In this fixture the three full-size labels are the only pictures of this size.
+        if (args[1] === 0 && args[3] === 704 && args[4] === 1024 && ArrayBuffer.isView(args[8])) {
+          const texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+          if (!slots.has(texture)) {
+            slots.set(texture, []);
+            args[8] = new Uint8Array(704 * 1024 * 4);
+            if (args.length > 9) args[9] = 0;
+          }
+          slots.get(texture).push(frame);
+        }
+        return original.apply(this, args);
+      };
+      const drawn = [];
+      for (; frame < 50; frame++) drawn.push(cartigan.at(1 + frame * 0.12).drawn);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+      const recovered = Array.from(slots.keys(), texture => {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        const center = new Uint8Array(4);
+        gl.readPixels(352, 512, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, center);
+        return center[3] > 0;
+      });
+      return { writes: [...slots.values()], recovered, drawn, error: gl.getError() };
+    });
+    assert.equal(result.error, 0);
+    assert.deepEqual(result.recovered, [true, true, true], 'three covers recovered');
+    assert.equal(new Set(result.writes.map(w => w[0])).size, 1, 'all first writes together');
+    assert.ok(result.writes.every(w => w.length === 3), 'two retries per cover');
+    assert.equal(new Set(result.writes.flatMap(w => w.slice(1))).size, 6, 'one retry per frame');
+    assert.deepEqual(result.drawn.slice(-3), [0, 0, 0], 'the page rests again');
+  } finally {
+    await page.close();
+  }
+}
+
 // A opens the folder of all games.
 const scenes = {
   home: { steps: [1, 'Down', 1], state: /^Home\|/ },
@@ -231,23 +278,21 @@ const scenes = {
     }));
 
     if (part > 0) return console.log(`${count} scenes look right`);
+    await checkUploads(open);
     // The real page: keyboard, mouse and saved choices, with the clock running.
     const page = await open('');
-    const state = () => page.evaluate(() => document.title);
-    await page.waitForTimeout(800);
-    assert.equal(await state(), 'Cartigan preview');
+    // The title can be present before the first frame installs the input handlers.
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('cartigan'))?.theme === 'Light');
+    assert.equal(await page.title(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
-    // Settings among the bubbles, then the row that changes the theme.
+    // Two quick taps. The second finishes the Settings button's bounce even on
+    // software renderers where a single frame can outlast the stale-tap timeout.
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
-    // The page that comes in takes its time without a graphics chip.
-    await page.waitForTimeout(4000);
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.8);
-    const saved = await page.evaluate(async () => {
-      const read = () => JSON.parse(localStorage.getItem('cartigan'));
-      for (let i = 0; i < 100 && !read(); i++) await new Promise(done => setTimeout(done, 100));
-      return read();
-    });
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.74);
+    // The first save already populated storage. Wait for a change to that value.
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('cartigan'))?.theme !== 'Light');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cartigan')));
     assert.equal(saved.theme, 'Dark');
     assert.deepEqual(problems, []);
     console.log(`${count} scenes and the live page look right`);

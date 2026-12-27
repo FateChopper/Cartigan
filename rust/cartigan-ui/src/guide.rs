@@ -8,7 +8,8 @@ use crate::app::{
 use crate::audio::Sound;
 use crate::cabinet;
 use crate::developer::{
-    CHIP, FULL_SPEEDS, IN_MEMORY, LAST_INSERT, LOWER, SCREEN, UPPER, full_speed,
+    ABOVE, BELOW, CHIP, FULL_SPEEDS, IN_MEMORY, LAST_INSERT, LOWER, SCREEN, UPLOADS, UPPER,
+    full_speed,
 };
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
@@ -335,6 +336,12 @@ impl App {
                 &data::LINE_IMAGE,
                 PINK,
                 "Covers, icons and other pictures that are ready to be drawn.",
+            ),
+            Row::Fact(UPLOADS | ABOVE | BELOW, _) => (
+                &data::LINE_CHART,
+                GREEN,
+                "Peak time sending large pictures in one frame. Late counts how often the next \
+                 frame missed a refresh when due right away. Other work can also cause a miss.",
             ),
             Row::Fact(CHIP, _) => (&data::LINE_WRENCH, SLATE, "What draws both screens."),
             Row::Discord => (

@@ -588,3 +588,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Switches have a vibration and a sound of their own for on and for off.
 - A Sentinel review had four findings, all changed: on one screen the costs of both halves could be added wrongly, the wait for the other screen counted as work, a new notification made the mark blink, and the keys of a song changed before their line did.
 - Checked: all 383 tests, 126 browser scenes and the live page, clippy for all targets and Android, cargo deny for licenses, bans and sources, parity with R370, gitleaks. Not tried on Android or a Thor. The times of the graphics chip were never seen, because the browser preview doesn't use them.
+
+## 2026-12-27, artwork performance (PR 59, unreleased)
+
+- New pictures still arrive together. Each renderer retries at most one full-size picture per draw, oldest deadline first. Replacing or clearing a slot cancels its old retries. A still browser preview finishes recovery and goes back to idle.
+- In Settings → Developer, Show frame rate now measures peak picture submission time on the Android drawing thread and how often the following frame is late. Counts exclude planned waits and long pauses. Other work can delay the same frame.
+- Compared with 089fa80 in Chromium software WebGL at 1920 × 1080 and 1240 × 1080, using three generated 704 × 1024 covers over 20 steps of a 120 Hz test clock. The busiest retry frame went from 8.25 to 2.75 MiB. The first frame with covers stayed at 8.25 MiB and the total at 24.75 MiB. All three textures and the final upper screen matched byte for byte even when the first writes were blanked.
+- Passed formatting, Clippy (workspace, Android ARM64 and WebAssembly), 391 Rust tests with two existing opt-in tests ignored, the web build, cargo deny and Gitleaks. All 126 scenes and cover recovery passed. The live check initially lost a tap to a slow software frame. A focused rerun passed with two quick taps and a wait for the saved theme. The library scanner did not change.
+- Independent review led to fixes for idle recovery, swapped screen labels, the late-frame description and a missing rehearsal summary. Strict Semgrep failed with 81 findings, all matched on the base. The diff scan marked an existing unsafe block in the renderer constructor. Only safe initialization of the two queues changed there.
+- PR 59 stays unmerged. No APK or website changes. The Android emulator, Thor, actual frame rate and GPU timings remain untested for this change.

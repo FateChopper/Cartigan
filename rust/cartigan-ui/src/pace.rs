@@ -4,13 +4,28 @@
 //! that follows that time trembles, even if the screen misses nothing. So the frames get times that
 //! are whole refreshes apart, and those times stay close to the real one.
 
+use std::time::Duration;
+
 const KEPT: usize = 24;
 /// A longer gap is a pause, not a slow frame.
 const PAUSE: f64 = 0.1;
 /// Up to here it can still be a very slow frame, if nobody asked for the gap.
 const STALL: f64 = 3.0;
 
+/// Full-size picture submissions on one physical screen. A late interval can have
+/// many causes. Only intervals that were meant to take one refresh count here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PictureStats {
+    pub peak: Duration,
+    pub samples: u32,
+    pub late: u32,
+}
+
 pub struct Pace {
+    pictures: PictureStats,
+    run: Option<u64>,
+    /// Whether the frame that just went to the driver included a picture.
+    submitted: bool,
     /// Seconds per refresh, as far as known.
     period: f64,
     gaps: [f64; KEPT],
@@ -31,6 +46,9 @@ impl Pace {
     pub fn new(hertz: f64) -> Self {
         let hertz = if (24.0..=500.0).contains(&hertz) { hertz } else { 60.0 };
         Self {
+            pictures: PictureStats::default(),
+            run: None,
+            submitted: false,
             period: 1.0 / hertz,
             gaps: [0.0; KEPT],
             count: 0,
@@ -42,6 +60,23 @@ impl Pace {
             rate: (0, 0),
             total: (0, 0),
         }
+    }
+
+    /// Call once per physical frame, after drawing both halves of a shared window.
+    pub fn submitted_pictures(&mut self, elapsed: Duration) {
+        self.submitted = !elapsed.is_zero();
+        self.pictures.peak = self.pictures.peak.max(elapsed);
+    }
+
+    /// Counters belong to a single run of Show frame rate on this surface.
+    pub(crate) fn picture_stats(&mut self, run: Option<u64>) -> Option<PictureStats> {
+        // One screen might have slept through a quick off/on cycle.
+        if self.run != run {
+            self.run = run;
+            self.submitted = false;
+            self.pictures = PictureStats::default();
+        }
+        run.map(|_| self.pictures)
     }
 
     /// How often the screen can show a new picture in a second.
@@ -56,9 +91,17 @@ impl Pace {
         let gap = now - self.real;
         self.real = now;
         self.total.0 = self.total.0.wrapping_add(1);
+        // The gap ending now belongs to the previous draw, never the one about to start.
+        let picture = std::mem::take(&mut self.submitted);
         if !waited && (0.0..STALL).contains(&gap) {
             let late = ((gap / self.period).round() as u32).saturating_sub(1);
             self.total.1 = self.total.1.wrapping_add(late);
+            if picture {
+                self.pictures.samples = self.pictures.samples.saturating_add(1);
+                if late > 0 {
+                    self.pictures.late = self.pictures.late.saturating_add(1);
+                }
+            }
         }
         if !(0.0..PAUSE).contains(&gap) {
             self.count = 0;
@@ -149,6 +192,43 @@ impl Meter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picture_intervals_follow_the_upload_and_exclude_waits() {
+        let mut pace = Pace::new(120.0);
+        let run = Some(1);
+        pace.picture_stats(run);
+        pace.frame(0.0, false);
+        pace.frame(0.04, false); // A late frame before the first upload counts for nothing.
+        pace.submitted_pictures(Duration::from_millis(2));
+        pace.frame(0.048, false);
+        pace.submitted_pictures(Duration::from_millis(5));
+        pace.frame(0.08, false); // Several missed refreshes, one late interval.
+        pace.frame(0.12, false); // No upload in the previous frame.
+        pace.submitted_pictures(Duration::from_millis(1));
+        pace.frame(0.4, true);
+        pace.submitted_pictures(Duration::from_millis(1));
+        pace.frame(6.0, false);
+        pace.frame(6.02, false);
+        assert_eq!(
+            pace.picture_stats(run),
+            Some(PictureStats { peak: Duration::from_millis(5), samples: 2, late: 1 })
+        );
+    }
+
+    #[test]
+    fn a_new_measurement_cannot_inherit_an_old_upload() {
+        let mut pace = Pace::new(120.0);
+        pace.picture_stats(Some(1));
+        pace.frame(1.0, false);
+        pace.submitted_pictures(Duration::from_millis(10));
+        pace.frame(1.1, false);
+        assert_eq!(pace.picture_stats(Some(3)), Some(PictureStats::default()));
+        pace.submitted_pictures(Duration::from_millis(2));
+        assert_eq!(pace.picture_stats(None), None);
+        pace.frame(1.2, false);
+        assert_eq!(pace.picture_stats(Some(5)), Some(PictureStats::default()));
+    }
 
     #[test]
     fn a_meter_tells_the_typical_and_the_worst_of_a_second() {
