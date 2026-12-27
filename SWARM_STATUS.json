@@ -2450,7 +2450,7 @@
       },
       "evidence": "evidence/dec27/compact",
       "release_gate": "HOLD. Acceptance record, signed candidate and complete regression log absent. No hardware run.",
-      "checkpointed_at": "2026-12-27T14:56:39+00:00",
+      "checkpointed_at": "2026-12-27T14:59:31+00:00",
       "first_frozen": {
         "single": "716edaecee0c246b8b2a437746a553a70c6fedbb278f473db6cb0952d7a554af",
         "dual": "df31d33032bb83de3425b90af3669ff93d7789184757bda998220b2b53c4fadf",
@@ -2535,7 +2535,19 @@
       },
       "deployed_at_commit": "e3e942c603faccfda019f255591530687313b13b",
       "evidence_after_publication": "development/r371/verification-ce14d33c.json",
-      "arrival": "Observed 8 attempts on ce14d33c through host Chromium. 7 reached the preview, 1 reported interruption and 0 had no result at observation end. Longest observed requestAnimationFrame callback gap was 2417 ms."
+      "arrival": "Observed 8 attempts on ce14d33c through host Chromium. 7 reached the preview, 1 reported interruption and 0 had no result at observation end. Longest observed requestAnimationFrame callback gap was 2417 ms.",
+      "additional_controller_checks": {
+        "evidence": "development/r371/controller-check-ce14d33c.json",
+        "scope": "host only",
+        "exit": {
+          "dock_input": 1,
+          "home_confirm": 0,
+          "dock_repeat": 1,
+          "docktrace": 0,
+          "final_collection_caption": 0,
+          "final_dock_input": 1
+        }
+      }
     }
   ],
   "publications": [
@@ -2639,10 +2651,10 @@
     "window": "2026-12-27",
     "next": "2026-12-28T09:00:00-05:00",
     "phase": "Daily progress recorded. R371 is an unsigned draft. Release held.",
-    "checkpoint": "2026-12-27T14:56:39+00:00",
+    "checkpoint": "2026-12-27T14:59:31+00:00",
     "priorScheduleRun": "2026-12-26T15:22:01.641793Z",
     "base": "ddbb4f7d4a227f85885e908c98f4b43cd39d9116",
-    "last_completed_run": "2026-12-27T14:56:39+00:00",
+    "last_completed_run": "2026-12-27T14:59:31+00:00",
     "last_content_commit": "e3e942c603faccfda019f255591530687313b13b"
   },
   "recovery": {
@@ -2657,7 +2669,7 @@
       "physical Thor evidence",
       "live service acceptance"
     ],
-    "next": "Fetch main first and check for newer Classic work. Match source checksum, overlay root status and reproduce ce14d33c Dual and c58a7aba site. Trace immediate input and swapped handoffs with the original 2600 ms guard under accelerated rendering. Fix reproducible interruptions without accepting late callbacks. Run the 151 groups together on one frozen export. Reload all 153 acceptance records, search for 70352423.html again and continue the decoded audit. Keep code 392 reserved. No distribution without the original signer and release evidence.",
+    "next": "Fetch main first and check for newer Classic work. Match source checksum, overlay root status and reproduce ce14d33c Dual and c58a7aba site. Trace immediate input and swapped handoffs with the original 2600 ms guard under accelerated rendering. Fix reproducible interruptions without accepting late callbacks. Run the 151 groups together on one frozen export. Reload all 153 acceptance records, search for 70352423.html again and continue the decoded audit. Keep code 392 reserved. No distribution without the original signer and release evidence. See the last controller-check record for dock and caption retests.",
     "sha256": "c63e2f9f882cd260c2e7d756709ddde7cdcd18ea486b321941dcc35f87bf98ac",
     "verification": "development/r371/verification-ce14d33c.json"
   }
