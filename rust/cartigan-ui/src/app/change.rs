@@ -123,7 +123,11 @@ impl App {
             Row::Waves => prefs.waves = !prefs.waves,
             Row::Prints => prefs.prints = !prefs.prints,
             Row::ChargeShow => prefs.charge_show = !prefs.charge_show,
-            Row::ShowRate => prefs.show_rate = !prefs.show_rate,
+            Row::ShowRate => {
+                prefs.show_rate = !prefs.show_rate;
+                self.picture_run = self.picture_run.wrapping_add(1);
+                self.picture_stats = [None; 2];
+            }
             Row::Rehearse => return self.rehearse(now),
             Row::FullSpeed => {
                 prefs.full_speed = next_of(&FULL_SPEEDS, prefs.full_speed, forward);

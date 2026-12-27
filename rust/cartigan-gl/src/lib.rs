@@ -13,6 +13,7 @@ mod uploads;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use cartigan_ui::art::Image;
 use cartigan_ui::paint::{
@@ -1360,11 +1361,19 @@ impl Renderer {
     }
 
     /// Uploads what is new, and what is due to be sent again.
-    fn send(&mut self, uploads: &mut Vec<Upload>) {
+    fn send(&mut self, uploads: &mut Vec<Upload>, mut timing: Option<&mut Duration>) {
         // Until a character is drawn.
         self.figures.fresh = false;
         let mut pending = std::mem::take(&mut self.pending);
-        let any = pending.send(uploads, |item| self.upload(item));
+        let any = pending.send(uploads, |item| {
+            if let Some(total) = timing.as_deref_mut().filter(|_| uploads::is_picture(item)) {
+                let start = Instant::now();
+                self.upload(item);
+                *total += start.elapsed();
+            } else {
+                self.upload(item);
+            }
+        });
         self.pending = pending;
         if !any {
             return;
@@ -1397,6 +1406,18 @@ impl Renderer {
     /// Draws a finished painter into a part of the screen. `x` and `y` count from the lower left
     /// corner.
     pub fn draw(&mut self, painter: &mut Painter, x: i32, y: i32) -> Result<(), String> {
+        self.draw_timed(painter, x, y, None)
+    }
+
+    /// Optionally add the CPU time spent submitting full-size pictures, including repeats
+    /// and mipmap requests. The driver can finish later. Never wait for the GPU here.
+    pub fn draw_timed(
+        &mut self,
+        painter: &mut Painter,
+        x: i32,
+        y: i32,
+        timing: Option<&mut Duration>,
+    ) -> Result<(), String> {
         let passage = painter.passage.filter(|passage| {
             if passage.turns && self.passing.is_some() {
                 // What was the new page until now is the old one from here on.
@@ -1408,7 +1429,7 @@ impl Renderer {
             }
         });
         // Only now, because the last frame needs the pictures that were there.
-        self.send(&mut painter.uploads);
+        self.send(&mut painter.uploads, timing);
         // Both pictures of a passage are as large as the screen was when it began. If that changes on
         // the way, the new page just shows.
         let size = (painter.size.0 as i32, painter.size.1 as i32);

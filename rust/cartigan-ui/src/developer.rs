@@ -2,6 +2,7 @@
 
 use crate::app::{App, DEVELOPER, Filter, Row, Screen, Tab, View};
 use crate::audio::Sound;
+use crate::pace::{Pace, PictureStats};
 use crate::tween::{Tween, ease_in_out};
 
 /// Seconds at full speed without input. 0 is always.
@@ -13,6 +14,9 @@ pub(crate) const LOWER: &str = "Lower screen";
 pub(crate) const SCREEN: &str = "Screen";
 pub(crate) const LAST_INSERT: &str = "Last loading animation";
 pub(crate) const IN_MEMORY: &str = "Pictures in memory";
+pub(crate) const UPLOADS: &str = "Picture uploads";
+pub(crate) const ABOVE: &str = "Uploads above";
+pub(crate) const BELOW: &str = "Uploads below";
 pub(crate) const CHIP: &str = "Graphics chip";
 
 /// Seconds until a switch has moved to its other side.
@@ -47,7 +51,26 @@ fn on_time((drawn, late): (u32, u32)) -> String {
     format!("{drawn} of {}", drawn + late)
 }
 
+fn uploads(stats: PictureStats) -> String {
+    if stats.peak.is_zero() {
+        return "None yet".into();
+    }
+    let peak = stats.peak.as_secs_f64() * 1000.0;
+    if stats.samples == 0 {
+        format!("{peak:.1} ms peak")
+    } else {
+        format!("{peak:.1} ms peak, {}/{} late", stats.late, stats.samples)
+    }
+}
+
 impl App {
+    /// Android calls this once per physical display. Both halves share a single
+    /// interval when they draw into the same window.
+    pub fn read_picture_stats(&mut self, screen: Screen, pace: &mut Pace) {
+        let run = self.prefs.show_rate.then_some(self.picture_run);
+        self.picture_stats[screen as usize] = pace.picture_stats(run);
+    }
+
     /// Which group of settings is open.
     pub fn settings_tab(&self) -> usize {
         self.settings_tab
@@ -84,6 +107,14 @@ impl App {
             format!("{count} pictures, {} MB", bytes.div_ceil(1 << 20)),
         ));
         rows.extend([Row::Reload, Row::Report, Row::AndroidDeveloper]);
+        if self.prefs.show_rate {
+            let labels = if self.is_alone() { &[UPLOADS][..] } else { &[ABOVE, BELOW][..] };
+            for (&label, stats) in labels.iter().zip(self.picture_stats) {
+                if let Some(stats) = stats {
+                    rows.push(Row::Fact(label, uploads(stats)));
+                }
+            }
+        }
         rows
     }
 
@@ -242,5 +273,48 @@ impl App {
             text += &format!(" Most missed: {system}, {late}.");
         }
         self.say(text, now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    #[test]
+    fn uploads_follow_physical_displays_and_never_invent_web_timings() {
+        let mut app = App::new(Prefs { show_rate: true, ..Prefs::default() }, Fonts::new(None));
+        let facts = |app: &App| {
+            app.developer_rows()
+                .into_iter()
+                .filter(|row| matches!(row, Row::Fact(UPLOADS | ABOVE | BELOW, _)))
+                .collect::<Vec<_>>()
+        };
+        assert!(facts(&app).is_empty());
+        let mut upper = Pace::new(120.0);
+        let mut lower = Pace::new(60.0);
+        app.read_picture_stats(Screen::Upper, &mut upper);
+        app.read_picture_stats(Screen::Lower, &mut lower);
+        upper.frame(1.0, false);
+        upper.submitted_pictures(Duration::from_micros(2100));
+        upper.frame(1.02, false);
+        app.read_picture_stats(Screen::Upper, &mut upper);
+        assert_eq!(
+            facts(&app),
+            [Row::Fact(ABOVE, "2.1 ms peak, 1/1 late".into()), Row::Fact(BELOW, "None yet".into())]
+        );
+        app.stand_alone(Some((1080.0, 2400.0)));
+        let mut shared = Pace::new(120.0);
+        app.read_picture_stats(Screen::Upper, &mut shared);
+        shared.frame(1.0, false);
+        shared.submitted_pictures(Duration::from_millis(2) + Duration::from_millis(3));
+        shared.frame(1.008, false);
+        app.read_picture_stats(Screen::Upper, &mut shared);
+        assert_eq!(facts(&app), [Row::Fact(UPLOADS, "5.0 ms peak, 0/1 late".into())]);
+        app.prefs.show_rate = false;
+        assert!(facts(&app).is_empty());
     }
 }
