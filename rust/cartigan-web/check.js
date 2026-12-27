@@ -281,21 +281,18 @@ const scenes = {
     await checkUploads(open);
     // The real page: keyboard, mouse and saved choices, with the clock running.
     const page = await open('');
-    const state = () => page.evaluate(() => document.title);
-    await page.waitForTimeout(800);
-    assert.equal(await state(), 'Cartigan preview');
+    // The title can be present before the first frame installs the input handlers.
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('cartigan'))?.theme === 'Light');
+    assert.equal(await page.title(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
-    // Settings among the bubbles, then the row that changes the theme.
+    // Two quick taps. The second finishes the Settings button's bounce even on
+    // software renderers where a single frame can outlast the stale-tap timeout.
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
-    // The page that comes in takes its time without a graphics chip.
-    await page.waitForTimeout(4000);
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.8);
-    const saved = await page.evaluate(async () => {
-      const read = () => JSON.parse(localStorage.getItem('cartigan'));
-      for (let i = 0; i < 100 && !read(); i++) await new Promise(done => setTimeout(done, 100));
-      return read();
-    });
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.74);
+    // The first save already populated storage. Wait for a change to that value.
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('cartigan'))?.theme !== 'Light');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cartigan')));
     assert.equal(saved.theme, 'Dark');
     assert.deepEqual(problems, []);
     console.log(`${count} scenes and the live page look right`);
