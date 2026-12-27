@@ -6115,3 +6115,16 @@ fn the_machine_that_missed_the_most_is_named() {
     let said = app.toast().expect("a result");
     assert!(said.contains(&format!("Most missed: {},", systems[1])), "{said}");
 }
+
+#[test]
+fn the_quick_menu_draws_until_its_mark_has_moved() {
+    let mut app = home(Prefs { waves: false, ..Prefs::default() }, 20);
+    app.set_ayn(true, 1.0);
+    app.ayn(1.0);
+    pass_time(&mut app, 1.0, 9.0);
+    press(&mut app, Button::Down, 9.0);
+    app.tick(9.001);
+    let screens = [Screen::Upper, Screen::Lower];
+    assert!(screens.iter().any(|screen| app.next_frame(*screen, 9.1).is_some()));
+    pass_time(&mut app, 9.0, 11.0);
+}

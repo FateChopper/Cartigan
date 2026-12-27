@@ -93,6 +93,10 @@ pub struct Strip {
     /// Where it was, and since when it leaves.
     leaves: Option<(Screen, f64)>,
     row: usize,
+    /// The row that has the mark, the one before it, and how far the mark has come from there.
+    marked: usize,
+    before: usize,
+    come: Tween,
     key: usize,
     glide: Tween,
     /// The button of the row at the end.
@@ -110,12 +114,45 @@ impl Default for Strip {
             open: None,
             leaves: None,
             row: 0,
+            marked: 0,
+            before: 0,
+            come: Tween::still(1.0),
             key: 0,
             glide: Tween::still(0.0),
             order: PLAY,
             thrown: f64::MIN,
             grown: Tween::still(0.0),
         }
+    }
+}
+
+impl Strip {
+    /// How much a row is chosen, from 0 to 1.
+    fn near(&self, row: usize, now: f64) -> f32 {
+        let come = self.come.at(now);
+        if row == self.marked {
+            come
+        } else if row == self.before {
+            1.0 - come
+        } else {
+            0.0
+        }
+    }
+}
+
+impl App {
+    /// Lets the mark in the strip fade over to another row.
+    pub(crate) fn keep_strip(&mut self, now: f64) {
+        let Some((screen, since)) = self.strip.open else { return };
+        if self.strip.row == self.strip.marked {
+            return;
+        }
+        // It opens with the mark in place.
+        let time = if now - since < 0.05 { 0.0 } else { self.seconds(0.13) };
+        (self.strip.before, self.strip.marked) = (self.strip.marked, self.strip.row);
+        self.strip.come = Tween::still(0.0);
+        self.strip.come.go(now, 1.0, time);
+        self.animate_screen(screen, now, time + 0.02);
     }
 }
 
@@ -385,10 +422,10 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, no
     }
     let quiet = app.loudness(Fader::Media) == 0.0;
     for (row, fader) in SLIDERS.into_iter().enumerate() {
-        let chosen = f32::from(u8::from(app.strip.row == row));
-        mixer::strip_slider(app, p, (t, u), track(sheet, u, row), (fader, chosen), now);
+        let near = app.strip.near(row, now);
+        mixer::strip_slider(app, p, (t, u), track(sheet, u, row), (fader, near), now);
     }
-    let keys = app.strip.row == KEYS;
+    let keys = app.strip.near(KEYS, now);
     // One disc glides to the chosen key. The others are plain icons.
     let at = app.strip.glide.at(now);
     let (from, to) = (
@@ -398,12 +435,13 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, no
     let half = 22.0 * u;
     let disc = |cx: f32| Rect::new(cx - half, from.y + 2.0 * u, 2.0 * half, 2.0 * half);
     let here = disc(mix(from.center().0, to.center().0, at.fract()));
-    if keys {
-        p.gradient(here, half, t.accent.mix(Color::WHITE, 0.16), t.accent);
+    if keys > 0.0 {
+        let top = t.accent.mix(Color::WHITE, 0.16);
+        p.gradient(here, half, top.alpha(keys), t.accent.alpha(keys));
     }
     for (index, key) in Key::ALL.into_iter().enumerate() {
         let slot = place(sheet, u, index);
-        let near = if keys { (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0) } else { 0.0 };
+        let near = keys * (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0);
         let spot = disc(slot.center().0);
         p.fill(spot, half, t.edge.mix(t.panel, 0.66).alpha(1.0 - near));
         let side = 24.0 * u;
