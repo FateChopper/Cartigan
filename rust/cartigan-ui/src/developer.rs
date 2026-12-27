@@ -76,7 +76,17 @@ impl App {
         self.settings_tab
     }
 
+    /// Android swaps which view is on top. Facts labelled by position follow the glass.
+    fn display_order(&self) -> [Screen; 2] {
+        if self.upside_down() {
+            [Screen::Lower, Screen::Upper]
+        } else {
+            [Screen::Upper, Screen::Lower]
+        }
+    }
+
     pub(crate) fn developer_rows(&self) -> Vec<Row> {
+        let [above, below] = self.display_order();
         let screen = |screen: Screen| {
             let ((w, h), hertz) = (self.size(screen), self.hertz[screen as usize]);
             format!("{w:.0} by {h:.0}, {hertz:.0} Hz")
@@ -96,8 +106,8 @@ impl App {
         if self.is_alone() {
             rows.push(Row::Fact(SCREEN, screen(Screen::Upper)));
         } else {
-            rows.push(Row::Fact(UPPER, screen(Screen::Upper)));
-            rows.push(Row::Fact(LOWER, screen(Screen::Lower)));
+            rows.push(Row::Fact(UPPER, screen(above)));
+            rows.push(Row::Fact(LOWER, screen(below)));
         }
         if !self.chip.is_empty() {
             rows.push(Row::Fact(CHIP, self.chip.clone()));
@@ -109,8 +119,8 @@ impl App {
         rows.extend([Row::Reload, Row::Report, Row::AndroidDeveloper]);
         if self.prefs.show_rate {
             let labels = if self.is_alone() { &[UPLOADS][..] } else { &[ABOVE, BELOW][..] };
-            for (&label, stats) in labels.iter().zip(self.picture_stats) {
-                if let Some(stats) = stats {
+            for (&label, side) in labels.iter().zip([above, below]) {
+                if let Some(stats) = self.picture_stats[side as usize] {
                     rows.push(Row::Fact(label, uploads(stats)));
                 }
             }
@@ -255,7 +265,7 @@ impl App {
         self.filter = self.place_of(&filter);
         self.apply_filter(game.as_deref(), now);
         self.last_input = now;
-        let [upper, lower] = rehearsal.counts;
+        let [upper, lower] = self.display_order().map(|side| rehearsal.counts[side as usize]);
         if upper.0 == 0 {
             return;
         }
@@ -305,6 +315,14 @@ mod tests {
         assert_eq!(
             facts(&app),
             [Row::Fact(ABOVE, "2.1 ms peak, 1/1 late".into()), Row::Fact(BELOW, "None yet".into())]
+        );
+        app.prefs.swap_screens = true;
+        app.resize(Screen::Lower, 1920.0, 1080.0);
+        app.hertz = [60.0, 120.0];
+        assert!(app.developer_rows().contains(&Row::Fact(UPPER, "1920 by 1080, 120 Hz".into())));
+        assert_eq!(
+            facts(&app),
+            [Row::Fact(ABOVE, "None yet".into()), Row::Fact(BELOW, "2.1 ms peak, 1/1 late".into())]
         );
         app.stand_alone(Some((1080.0, 2400.0)));
         let mut shared = Pace::new(120.0);

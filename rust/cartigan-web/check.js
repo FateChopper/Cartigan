@@ -75,8 +75,8 @@ async function checkUploads(open) {
         }
         return original.apply(this, args);
       };
-      let drawn;
-      for (; frame < 40; frame++) drawn = cartigan.at(1 + frame).drawn;
+      const drawn = [];
+      for (; frame < 50; frame++) drawn.push(cartigan.at(1 + frame * 0.12).drawn);
       gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
       const recovered = Array.from(slots.keys(), texture => {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -91,7 +91,7 @@ async function checkUploads(open) {
     assert.equal(new Set(result.writes.map(w => w[0])).size, 1, 'all first writes together');
     assert.ok(result.writes.every(w => w.length === 3), 'two retries per cover');
     assert.equal(new Set(result.writes.flatMap(w => w.slice(1))).size, 6, 'one retry per frame');
-    assert.equal(result.drawn, 0, 'the page rests again');
+    assert.deepEqual(result.drawn.slice(-3), [0, 0, 0], 'the page rests again');
   } finally {
     await page.close();
   }

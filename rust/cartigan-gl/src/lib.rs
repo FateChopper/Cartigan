@@ -1409,7 +1409,7 @@ impl Renderer {
         self.draw_timed(painter, x, y, None)
     }
 
-    /// Optionally add the CPU time spent submitting full-size pictures, including repeats
+    /// Optionally add the elapsed time spent submitting full-size pictures, including repeats
     /// and mipmap requests. The driver can finish later. Never wait for the GPU here.
     pub fn draw_timed(
         &mut self,

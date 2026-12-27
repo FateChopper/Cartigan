@@ -340,7 +340,7 @@ impl App {
             Row::Fact(UPLOADS | ABOVE | BELOW, _) => (
                 &data::LINE_CHART,
                 GREEN,
-                "Peak CPU time sending large pictures in one frame. Late counts how often the next \
+                "Peak time sending large pictures in one frame. Late counts how often the next \
                  frame missed a refresh when due right away. Other work can also cause a miss.",
             ),
             Row::Fact(CHIP, _) => (&data::LINE_WRENCH, SLATE, "What draws both screens."),
