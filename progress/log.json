@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-26T23:38:37+00:00",
+ "updated": "2026-12-27T00:42:45+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.31.0",
+   "date": "2026-12-27T00:36:00Z",
+   "tag": "Newest build",
+   "title": "59 machines, rebuilt",
+   "summary": "Every machine that takes a game in is rebuilt after photos of the real one. Settings tell what a frame costs, and menus move more softly. Not tried on Android or a Thor yet."
+  },
+  {
    "id": "0.30.0",
    "date": "2026-12-26T23:34:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Sharper, and closer to the real ones",
    "summary": "A character with real materials, cartridges after the measures of the real ones, menus with icons, and a Developer group in the settings. Not tried on Android or a Thor yet."
   },
@@ -284,6 +291,31 @@
   }
  ],
  "changes": [
+  [
+   "All 59 machines rebuilt",
+   "0.31.0",
+   "Stepped and slanted bodies, keyboards with letters, ribbed surfaces, metal, wood, rubber and glass, after photos of the real ones."
+  ],
+  [
+   "The right button moves",
+   "0.31.0",
+   "Seven machines pressed the wrong button or none while they took a game in, such as the eject lever of the SNES."
+  ],
+  [
+   "What a frame costs",
+   "0.31.0",
+   "In Settings, Developer, see how long each screen takes for a frame, and which machine missed the most frames."
+  ],
+  [
+   "Softer menus",
+   "0.31.0",
+   "The mark fades from one choice to the next instead of jumping."
+  ],
+  [
+   "Switches you can tell apart",
+   "0.31.0",
+   "On and off each have a sound and a vibration of their own."
+  ],
   [
    "A finer character",
    "0.30.0",
@@ -1687,7 +1719,7 @@
    "id": "task-68",
    "title": "Handheld display rates",
    "state": "Part",
-   "text": "Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and Settings, Developer shows the frame rate and counts the frames of every loading animation."
+   "text": "Asks for each screen's fastest mode, at least 120 Hz, also when it is overclocked. Each screen is paced by itself, and Settings, Developer shows the frame rate and counts the frames of every loading animation, names the one that missed the most, and tells what a frame costs."
   },
   {
    "id": "task-69",
