@@ -33,6 +33,14 @@ nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}.wo
 .work img{display:block;width:100%;border:3px solid #102f38;border-radius:.55rem}.work img+img{width:65%;margin:.3rem auto 0}.work small{color:#405960}
 @media(max-width:655px){.work{grid-template-columns:1fr}.work figure{width:min(90%,20rem);margin:auto}}
 .work img{height:auto}.work summary{display:list-item;min-height:44px;line-height:1.5;padding:.65rem 0;font-weight:700}.work details{padding:0;margin-top:.7rem;border:none}.work details p{margin:0;padding:0}.work a:focus-visible,.work summary:focus-visible{outline:3px solid #06614d;outline-offset:3px;border-radius:4px}.work>div>p>a:first-child{color:#fff;background:#046855;border-radius:14px;padding:9px 16px;text-decoration:none}.work>div>p>a:first-child:hover{background:#004d42}.work>div>p+p{gap:.35rem 1.1rem}.entry .row{gap:.6rem;flex-wrap:wrap}
+#compare,.actions a,.filter button,.feed summary,nav a,.brand,footer a{min-height:44px}
+aside a{display:flex;align-items:center;min-height:44px;margin:0;overflow-wrap:anywhere}
+aside #pending{margin-bottom:.7rem}
+nav a,.brand,footer a{display:inline-flex;align-items:center}
+.feed details{padding:.4rem 0}.feed summary{padding-block:.66rem;overflow-wrap:anywhere}
+.feed summary small{display:inline-block;font-variant-numeric:tabular-nums}
+.feed :focus-visible{outline:3px solid #027366;outline-offset:3px}
+@media(max-width:375px){.filter{gap:6px}.filter button{padding-inline:10px}}
 </style></head>
 <body>
 <header><a class="brand" href="../"><img src="./brand.webp" alt="">Cartigan</a><nav><a id="latest" href="./r370.html?rev=883590a6">Play R370</a><a href="./">Newest</a><a href="https://github.com/FateChopper/Cartigan/releases">Releases</a><a href="https://github.com/FateChopper/Cartigan">GitHub ↗</a></nav></header>
@@ -47,20 +55,21 @@ nav a{white-space:nowrap}@media(max-width:375px){nav{gap:9px}header{gap:8px}}.wo
 </div></section>
 <section class="wrap work" aria-labelledby="work-title">
 <div><h2 id="work-title">R371 in development</h2>
-<p>Open All games, then Tab to a different game. Press Enter once to select it. Check the cartridge above before you launch. Press M to open Quick controls and Escape to return to the same button.</p>
-<p><a href="../development/r371/draft-ce14d33c.html">Try the browser draft</a><a href="../development/r371/Cartigan-R371-Work-ce14d33c.zip" download>Draft source</a><a href="../development/r371/Cartigan-R371-Work-ce14d33c.zip.sha256">SHA-256</a></p>
-<small>Each draft saves settings separately. Launch timing is still under review. R370 remains the latest signed Classic APK.</small>
+<p>Try a light theme with a dark wallpaper, then swap screens. To compare the two displays over eight seconds, open Console controls → Display report → Browser timing.</p>
+<p><a href="../development/r371/draft-51405d2d.html">Try the browser draft</a><a href="../development/r371/Cartigan-R371-Work-51405d2d.zip" download>Draft source</a><a href="../development/r371/Cartigan-R371-Work-51405d2d.zip.sha256">SHA-256</a></p>
+<small>Each draft has its own settings. The charts measure browser callbacks. Physical Thor timing and launch reliability remain open. R370 is the latest signed Classic APK.</small>
+<details><summary>Previous draft · Dec 27</summary><p><a href="../development/r371/draft-ce14d33c.html">Open previous draft</a> · <a href="../development/r371/Cartigan-R371-Work-ce14d33c.zip" download>Previous source</a></p></details>
 <details><summary>Earlier draft · Dec 27</summary><p><a href="../development/r371/draft-df31d330.html">Open earlier draft</a> · <a href="../development/r371/Cartigan-R371-Work-df31d330.zip" download>Earlier source</a></p></details>
-<details><summary>Previous draft · Dec 26</summary><p><a href="../development/r371/draft-0cc57cc5.html">Open earlier draft</a> · <a href="../development/r371/Cartigan-R371-Work-0cc57cc5.zip" download>Earlier source</a></p></details></div>
-<figure><img src="../development/r371/upper-ce14d33c.webp" width="964" height="542" alt="Upper display with Quick controls and Notifications"><img src="../development/r371/lower-ce14d33c.webp" width="574" height="500" alt="Lower display with the Ember Vale cartridge over mint waves"></figure></section>
+<details><summary>Earlier draft · Dec 26</summary><p><a href="../development/r371/draft-0cc57cc5.html">Open earlier draft</a> · <a href="../development/r371/Cartigan-R371-Work-0cc57cc5.zip" download>Earlier source</a></p></details></div>
+<figure><img src="../development/r371/upper-51405d2d.webp" width="964" height="542" alt="Ember Vale cartridge on the upper display"><img src="../development/r371/lower-51405d2d.webp" width="574" height="500" alt="Open game library with Ember Vale selected on the lower display"></figure></section>
 <section class="wrap content" id="activity"><div role="group" aria-label="Development log" class="tabs"><button data-page="changes" aria-pressed="true">What changed</button><button data-page="history" aria-pressed="false">Revisions</button><button data-page="list" aria-pressed="false">Checklist</button></div>
 <div class="body"><section class="feed" id="feed" aria-label="Revision activity"></section>
 <aside><h2>Release checklist</h2><p class="number" id="count">90 <small>of 153 checked</small></p>
 <div class="meter" aria-hidden="true"><i id="bar"></i><b></b></div>
 <div class="line">Earlier software checks<strong id="done">90</strong></div><div class="line open">Awaiting acceptance<strong id="open">63</strong></div>
-<hr><p id="pending"></p><p><a href="../downloads/Cartigan-R370-Source.zip" download>R370 source</a> · <a href="../downloads/Cartigan-R370-Source.zip.sha256">Source checksum</a></p><p><a href="../downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256" download>R370 checksum · SHA-256</a></p><a id="release" href="https://github.com/FateChopper/Cartigan/releases/tag/v0.0.8-alpha">Previous release notes · R366 ↗</a></aside>
+<hr><p id="pending"></p><p><a href="../downloads/Cartigan-R370-Source.zip" download>R370 source</a><a href="../downloads/Cartigan-R370-Source.zip.sha256">Source checksum</a></p><p><a href="../downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256" download>R370 checksum · SHA-256</a></p><a id="release" href="https://github.com/FateChopper/Cartigan/releases/tag/v0.0.8-alpha">Previous release notes · R366 ↗</a></aside>
 </div></section></main>
 <footer><span>Cartigan for AYN Thor</span><span>Checks for updates every minute while open</span></footer>
 <noscript>Enable JavaScript to compare revisions and browse the checklist.</noscript>
-<script src="./r370/progress.js"></script>
+<script src="./r370/progress.js?v=51405d2d"></script>
 </body></html>

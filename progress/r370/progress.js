@@ -40,7 +40,7 @@ function switchView(next,scroll=false){
    b.onclick=()=>{chosen=rev===data.revisions[0]?null:rev.number;report();window.scrollTo(0,0);get('compare').focus({preventScroll:true})};
   }
  }else{
-  const input=node(feed,'input');input.type='search';input.setAttribute('aria-label','Search all checklist items');input.placeholder='Search the checklist';input.value=search;
+  const input=node(feed,'input');input.type='search';input.setAttribute('aria-label','Search all checklist items');input.placeholder='Search by name or ID';input.value=search;
   const controls=node(feed,'div',undefined,'filter'),total=node(feed,'small'),rows=node(feed,'div');total.setAttribute('role','status');
   function list(){
    const expanded=new Set([...rows.querySelectorAll('details[open]')].map(el=>el.dataset.key));
@@ -49,11 +49,12 @@ function switchView(next,scroll=false){
    rows.replaceChildren();
    for(const i of items){
     if(filter!=='All'&&i.done!==(filter==='Checked'))continue;
-    if(!(i.title+' '+i.text).toLowerCase().includes(search.toLowerCase()))continue;
+    const term=search.toLowerCase();
+    if(/^task-\d+$/.test(term)?i.id!==term:!(i.id+' '+i.title+' '+i.text).toLowerCase().includes(term))continue;
     const row=node(rows,'details'),heading=node(row,'summary',i.title);
     row.dataset.key=i.id;row.open=expanded.has(i.id);
     if(focused===i.id)target=heading;
-    node(heading,'small',i.done?'Checked':'Open');node(row,'p',i.text)
+    node(heading,'small',i.id+' · '+(i.done?'Checked':'Open'));node(row,'p',i.text)
    }
    if(focused)(target||input).focus({preventScroll:true});
    total.textContent=rows.children.length+' results';
@@ -66,6 +67,21 @@ function switchView(next,scroll=false){
 }
 for(const t of tabs)t.onclick=()=>switchView(t.dataset.page);
 get('compare').onclick=()=>{if(data){switchView('history',true);tabs[1].focus({preventScroll:true})}};
+// Validate the full snapshot before replacing a readable log or its active search.
+function valid(update){
+ const text=s=>typeof s==='string'&&s.trim().length>0;
+ if(!update||!text(update.updated)||!Number.isFinite(Date.parse(update.updated))||
+    !text(update.pending)||!Array.isArray(update.items)||update.items.length!==153||
+    !Array.isArray(update.changes)||!update.changes.length||
+    !update.changes.every(row=>Array.isArray(row)&&row.length===3&&row.every(text)))return false;
+ const ids=new Set(update.items.map(i=>i?.id));
+ for(let i=0;i<153;i++)if(!ids.has('task-'+i))return false;
+ if(!update.items.every(i=>text(i.title)&&text(i.text)&&typeof i.done==='boolean'))return false;
+ // This view belongs to the signed R370 archive. Keep older previews isolated.
+ return Array.isArray(update.revisions)&&update.revisions.length===5&&
+  update.revisions.every((r,i)=>r&&r.number===370-i&&[r.title,r.summary,r.tag].every(text)&&
+   r.preview==='./r'+r.number+'.html'+(i?'?v=isolated':''));
+}
 async function poll(){
  if(busy||document.hidden)return;
  busy=true;
@@ -73,11 +89,12 @@ async function poll(){
   const response=await fetch('./r370/log.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'});
   if(!response.ok)throw Error('log');
   const update=await response.json();
-  if(!Array.isArray(update.revisions)||!update.revisions.length||!Array.isArray(update.items)||update.items.length!==153||!update.revisions.every(r=>Number.isInteger(r.number)&&r.number>=366&&['./r'+r.number+'.html','./r'+r.number+'.html?v=isolated'].includes(r.preview)))throw Error('incomplete');
+  if(!valid(update))throw Error('incomplete');
+  if(data&&Date.parse(update.updated)<Date.parse(data.updated))throw Error('stale');
   if(data&&data.updated===update.updated){get('updated').textContent='Log updated '+stamp(data.updated);return}
   data=update;items=data.items;report();
   if(view==='list'&&refreshList)refreshList();else switchView(view)
- }catch{get('updated').textContent=data?'Offline · Last update '+stamp(data.updated):'Couldn’t load the log. Retrying in one minute.'}
+ }catch{get('updated').textContent=data?'Refresh unavailable · Last good log '+stamp(data.updated):'Couldn’t load the log. Retrying in one minute.'}
  finally{busy=false}
 }
 poll();setInterval(poll,60000);document.addEventListener('visibilitychange',poll);
