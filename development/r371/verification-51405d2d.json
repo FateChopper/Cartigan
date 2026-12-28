@@ -1,0 +1,1220 @@
+{
+  "commit": "4d7aa293ffb6da6797f88c7134861ec4951d739b",
+  "revision": 371,
+  "signed_revision": 370,
+  "release": false,
+  "workflow": {
+    "head_sha": "4d7aa293ffb6da6797f88c7134861ec4951d739b",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/FateChopper/Cartigan/actions/runs/52320128666",
+    "updated_at": "2026-12-28T14:57:03Z"
+  },
+  "http": {
+    "base": "https://fatechopper.github.io/Cartigan/",
+    "method": "TLS-verified GET and comparison against local SHA-256",
+    "matched": 114,
+    "total": 114,
+    "start": "2026-12-28T14:59:01+00:00",
+    "checked": "2026-12-28T14:59:56+00:00",
+    "files": [
+      {
+        "path": "index.html",
+        "code": "200",
+        "actual": "7ea37569e9d8535870928a9a4618b665ab4ef0d3dc141e09d56c8561ccb54f57"
+      },
+      {
+        "path": "progress/index.html",
+        "code": "200",
+        "actual": "d3c5425aa40a566d52b28bcd193351a449bda180620a14a897c8a3b9120c6b73"
+      },
+      {
+        "path": "progress/r370/index.html",
+        "code": "200",
+        "actual": "9fcf2d7240680b1af887a5937087aa22be740fd9412bf7f53b7f4b8f14f379a6"
+      },
+      {
+        "path": "progress/r370/log.json",
+        "code": "200",
+        "actual": "94868bf57234a0c2635af55dd7e0748c416cb243dea9bea290af0de93617ffae"
+      },
+      {
+        "path": "progress/r370/progress.js",
+        "code": "200",
+        "actual": "11e321c77fe6dd6538aa6054e1daee019d8b513edc543f5f16c53e6399e040ab"
+      },
+      {
+        "path": "play.html",
+        "code": "200",
+        "actual": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a"
+      },
+      {
+        "path": "downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "code": "200",
+        "actual": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c"
+      },
+      {
+        "path": "downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256",
+        "code": "200",
+        "actual": "55901eb4092d79a316568758d9941831d55120b38b4063cd795bac19293474ae"
+      },
+      {
+        "path": "downloads/Cartigan-R370-Source.zip",
+        "code": "200",
+        "actual": "bcdfe00a1b16b54e6787b4afb82ccd0896ed4fd9874ae75353ded330e7d2e7c6"
+      },
+      {
+        "path": "downloads/Cartigan-R370-Source.zip.sha256",
+        "code": "200",
+        "actual": "0128be4beff598023b13d14aec8bc682b2e55afa84635c7fb25eb2b373eabdeb"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-0cc57cc5.zip.sha256",
+        "code": "200",
+        "actual": "4e9982ddb1135cdf83279f029b6c35851abb5000469830fb7af725e55750f516"
+      },
+      {
+        "path": "development/r371/folder-0cc57cc5.webp",
+        "code": "200",
+        "actual": "29899b05090e8f9a0137d07dca539e6595d834bd0e8f516b4bfa915d728413bd"
+      },
+      {
+        "path": "development/r371/quick-0cc57cc5.webp",
+        "code": "200",
+        "actual": "e9225f4381bb3bb97c653f9ba3224c3a9d9ef8d78fb1b99ec59101b270d229d2"
+      },
+      {
+        "path": "development/r371/draft-0cc57cc5.html",
+        "code": "200",
+        "actual": "fa1e39f2b3daedbb549265e0f6c3a9629a2e5a0c5c007a8816b1fa9ad4e10a6b"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-0cc57cc5.zip",
+        "code": "200",
+        "actual": "114d4e3d5894eb8b1588459d9bbb8486ed5f1538210657e6b02c336f21fcf82a"
+      },
+      {
+        "path": "progress/r366.html",
+        "code": "200",
+        "actual": "6b5d6bc54fb1d938140f280643a170bee8d877f6a5f8435c2b3c41e1538b2742"
+      },
+      {
+        "path": "progress/r367.html",
+        "code": "200",
+        "actual": "32e9f9b9093c592696ac6a8ce59064cad18832070b4d4f9a8ac275de00dcf338"
+      },
+      {
+        "path": "progress/r368.html",
+        "code": "200",
+        "actual": "caba25deb9dc76583c10181e5324bc42c587e4df017903ce02b06f8a12c08be8"
+      },
+      {
+        "path": "progress/r369.html",
+        "code": "200",
+        "actual": "0f7257d066513fe0002b9e5f42b81ed751cf9a6d7e33b3bf4d58123d417bf550"
+      },
+      {
+        "path": "progress/r370.html",
+        "code": "200",
+        "actual": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a"
+      },
+      {
+        "path": "progress/366top.webp",
+        "code": "200",
+        "actual": "53dba3d8113bc2e8c16ec65be02788419dcf41363593a7aa75fc1d61295f3c0b"
+      },
+      {
+        "path": "progress/366lower.webp",
+        "code": "200",
+        "actual": "b465c69742cea4c8f8f91c7182ec32052a85f4c8834af736cb301570970e773e"
+      },
+      {
+        "path": "progress/367top.webp",
+        "code": "200",
+        "actual": "454e4d9058db5a7ed79c6cbbc6da18532f06320b8320aba37e3f579f4ffb5c21"
+      },
+      {
+        "path": "progress/367lower.webp",
+        "code": "200",
+        "actual": "22db81a8053e2c172cd1fe144d3118a1e7a024c360bc550c7220cb15a12ca8de"
+      },
+      {
+        "path": "progress/368top.webp",
+        "code": "200",
+        "actual": "9e35b088e01426255aa7af18642a5fab7b24ac04227617e239a6eb6872db8a2f"
+      },
+      {
+        "path": "progress/368lower.webp",
+        "code": "200",
+        "actual": "41def42bc65f84eb88ba48912719cd3975e6e568d4b4e65367a379a578882b2c"
+      },
+      {
+        "path": "progress/369top.webp",
+        "code": "200",
+        "actual": "86a36dc83e9bd0626bc8c0650f52b05e10126504677d086e1acad12733347601"
+      },
+      {
+        "path": "progress/369lower.webp",
+        "code": "200",
+        "actual": "cda5bedc19b8aab3079e0df1b3adaa371930cd709aa65736e63a3dfd73a4c17d"
+      },
+      {
+        "path": "progress/370top.webp",
+        "code": "200",
+        "actual": "ce02fc4db691c0e68f556539696d09964169125dd0d3dbc7e9e29df464654ab5"
+      },
+      {
+        "path": "progress/370lower.webp",
+        "code": "200",
+        "actual": "974f3edfc3a15b78ae77326e6f6334b041a5c8b4a9eac999f52819b97ab5513b"
+      },
+      {
+        "path": "progress/0.1.0lower.webp",
+        "code": "200",
+        "actual": "781ce8c60484c7ac258310005473418d55f8ca7b3d2cff883b0c08b321473e1c"
+      },
+      {
+        "path": "progress/0.1.0top.webp",
+        "code": "200",
+        "actual": "3b7a41a6a70d8866d29dd6b9f1c77ca4474c6bba3ecf84bfc3f69c24567a9fb1"
+      },
+      {
+        "path": "progress/0.10.0lower.webp",
+        "code": "200",
+        "actual": "3878507e863b9b711f5922d6268674d67fe647be4f068dbcd4f475e0ac9779f6"
+      },
+      {
+        "path": "progress/0.10.0top.webp",
+        "code": "200",
+        "actual": "08ecc1a7b481bdf118e6eb4abff4b1a8a95f21c3de80fbd587feaed80e85ee49"
+      },
+      {
+        "path": "progress/0.11.0lower.webp",
+        "code": "200",
+        "actual": "0fff20542995f8c638023821d98774f2d54128cce985376971b902ae5974e34a"
+      },
+      {
+        "path": "progress/0.11.0top.webp",
+        "code": "200",
+        "actual": "b9d931af74d745c25557bc1ffce46c6942f6b4845347626eb60d65bb01e18f73"
+      },
+      {
+        "path": "progress/0.12.0lower.webp",
+        "code": "200",
+        "actual": "f020781bb5a4e38a18124e408781193b47481d7f08091a8f48e5d0c57d0807e0"
+      },
+      {
+        "path": "progress/0.12.0top.webp",
+        "code": "200",
+        "actual": "2dd54515f679112885022284a4bdfc0a45dd5851d4e05d55d61f59fa694c37dd"
+      },
+      {
+        "path": "progress/0.13.0lower.webp",
+        "code": "200",
+        "actual": "7505044c889a18c71bb245ea6803386baf6ee02a2f9db00a285616cc064068d1"
+      },
+      {
+        "path": "progress/0.13.0top.webp",
+        "code": "200",
+        "actual": "9012ace6e751c7a3ff8e4abf1d20608fcd73abaabbc6d9fdb8e314ce6471a6dc"
+      },
+      {
+        "path": "progress/0.13.1lower.webp",
+        "code": "200",
+        "actual": "af34d4f35d4530ea26dd3873f8096c9f20d88b0931a2a07267950439babdc6cf"
+      },
+      {
+        "path": "progress/0.13.1top.webp",
+        "code": "200",
+        "actual": "95925178ccd81b672defbd57129cf03504136a2665fe7a96190f488fb4edbb03"
+      },
+      {
+        "path": "progress/0.13.2lower.webp",
+        "code": "200",
+        "actual": "943278fa17197d3a3f7883144a2025c2bc7e78f195e900c7874be3e435f7aef9"
+      },
+      {
+        "path": "progress/0.13.2top.webp",
+        "code": "200",
+        "actual": "2170e5bd97e4956d736bcb329d628642d228683c0822d85a868b0745d597cc36"
+      },
+      {
+        "path": "progress/0.14.0lower.webp",
+        "code": "200",
+        "actual": "226379c1ba82ff5b75be979ddcc4f2e48a7dce9433e254b86650710aceafac20"
+      },
+      {
+        "path": "progress/0.14.0top.webp",
+        "code": "200",
+        "actual": "6c8fd3896beb3145d85d47e10ce2ca9de28f24b1620d2a0efc297923d41b2552"
+      },
+      {
+        "path": "progress/0.14.1lower.webp",
+        "code": "200",
+        "actual": "3bd1c370c467eba14c12b7a453063c3d31c94c7a0f1c9f225ba27a335638cd5e"
+      },
+      {
+        "path": "progress/0.14.1top.webp",
+        "code": "200",
+        "actual": "d90266c69b564148d5ebf74963e06cf0adbd92cc7c9633b18b1bbe92c1871657"
+      },
+      {
+        "path": "progress/0.15.0lower.webp",
+        "code": "200",
+        "actual": "a6588928ea14a42ad8ec42615455f7b2e5ad2cf895127645eadcefb36689d43c"
+      },
+      {
+        "path": "progress/0.15.0top.webp",
+        "code": "200",
+        "actual": "8bf6247547cdc13b6e59e2b60ee35cc3969d097edf26e69a85ee210561134303"
+      },
+      {
+        "path": "progress/0.16.0lower.webp",
+        "code": "200",
+        "actual": "9aad7d58a0b60cb5f3bc997c340023a777387d5f843bd86778c77ecf1218c8ee"
+      },
+      {
+        "path": "progress/0.16.0top.webp",
+        "code": "200",
+        "actual": "ea9b39784f7d27d9be3a53ed02368da9eeca3b0f9760a969852fbfb9a5f6092b"
+      },
+      {
+        "path": "progress/0.17.0lower.webp",
+        "code": "200",
+        "actual": "3d94a16c5d3176e5c52276f7ebd7dd63c3a846f648f42ae365d801adb0115ace"
+      },
+      {
+        "path": "progress/0.17.0top.webp",
+        "code": "200",
+        "actual": "22e77f5ff75e00281fbe39637cae27c5eb478efb73e50c2e7a978a560c4a51a2"
+      },
+      {
+        "path": "progress/0.18.0lower.webp",
+        "code": "200",
+        "actual": "970de822ada6528029e97bb15033a3d661e81ee5f8d96dc6dc87552173e823db"
+      },
+      {
+        "path": "progress/0.18.0top.webp",
+        "code": "200",
+        "actual": "55ab37f34a374f379893399a35c5ab2ade34ce983276075505398d99f797e063"
+      },
+      {
+        "path": "progress/0.19.0lower.webp",
+        "code": "200",
+        "actual": "abbc5b32d5edb971dac9064318e3c1211ee2414199ca79e103e7a3328088f222"
+      },
+      {
+        "path": "progress/0.19.0top.webp",
+        "code": "200",
+        "actual": "a421271d378067a38386887b6238f01ff67a976e1636a91bd7bcd9f58066d27b"
+      },
+      {
+        "path": "progress/0.2.0lower.webp",
+        "code": "200",
+        "actual": "1f3e320b761347d79d6899c3188984eeb94a6b31ace43b87e744c29b656b3049"
+      },
+      {
+        "path": "progress/0.2.0top.webp",
+        "code": "200",
+        "actual": "340b54b67210b7780867d3c9fc7480028470382584d55b5758e2eb6b7d9d3ae9"
+      },
+      {
+        "path": "progress/0.2.1lower.webp",
+        "code": "200",
+        "actual": "ac4f7d52922978d6c12d07da3c5432cb8dacc28249af5885a1d5a74322cc14f8"
+      },
+      {
+        "path": "progress/0.2.1top.webp",
+        "code": "200",
+        "actual": "90a26deadcc39f6c67e9e2d5471282feea4e6c5cf0f45916bc735993dfb98dcf"
+      },
+      {
+        "path": "progress/0.20.0lower.webp",
+        "code": "200",
+        "actual": "5cfc80639b0d0d94e11fd13059f52b21c0a264e96bb450c094782b1a34d07f15"
+      },
+      {
+        "path": "progress/0.20.0top.webp",
+        "code": "200",
+        "actual": "6702c94a39a9e16f8400f5697fa21ec6d708c138ede8cc2430eb6c35216fa8cd"
+      },
+      {
+        "path": "progress/0.21.0lower.webp",
+        "code": "200",
+        "actual": "f0cde422bc0d52a101aeaf04af9b439b1cf90f96ac1ce4680522e4a22e5f77c2"
+      },
+      {
+        "path": "progress/0.21.0top.webp",
+        "code": "200",
+        "actual": "3dd404c3facdfedbd0afcc3c01762bdd0f527f1c981a4f2183d945c8a16a5119"
+      },
+      {
+        "path": "progress/0.22.0lower.webp",
+        "code": "200",
+        "actual": "2d17282754ae5cb5f1474e5e693f245dedc6e69d0fa313a9b3b1f0284f9e2717"
+      },
+      {
+        "path": "progress/0.22.0top.webp",
+        "code": "200",
+        "actual": "b08db8816f6d70588e3d695b54470eec4cae24d4305c175d0ac11f4342e1276a"
+      },
+      {
+        "path": "progress/0.23.0lower.webp",
+        "code": "200",
+        "actual": "62290f874077ee1df63ed070e5405ebceffbbd0e70b63b258972e40a1193934e"
+      },
+      {
+        "path": "progress/0.23.0top.webp",
+        "code": "200",
+        "actual": "b80c021ad98614bd29a6a6fa5a27778b0a6a4dca7e5f6aae1c4b114da0f0a7a0"
+      },
+      {
+        "path": "progress/0.24.0lower.webp",
+        "code": "200",
+        "actual": "9da180d7dcb23eef3cc3da1cefb2782f94c01193a203fb7b20e9bae602d08006"
+      },
+      {
+        "path": "progress/0.24.0top.webp",
+        "code": "200",
+        "actual": "a8c087dc9ce884c765834fb7e15c37b6b182f967fcddc986225948c57dcc2087"
+      },
+      {
+        "path": "progress/0.25.0lower.webp",
+        "code": "200",
+        "actual": "c454db0e92b364154992859103fb5822fad62223f8d92f74e44751c616f7da07"
+      },
+      {
+        "path": "progress/0.25.0top.webp",
+        "code": "200",
+        "actual": "30588a4ab5a9c44706b61cb32da1571454a15ccf829dc9444ec06e944561d4de"
+      },
+      {
+        "path": "progress/0.3.0lower.webp",
+        "code": "200",
+        "actual": "4139189764841d9103a11f87cf07b960a74a0dc2be16908bf769bf6811527de0"
+      },
+      {
+        "path": "progress/0.3.0top.webp",
+        "code": "200",
+        "actual": "dfe5cb6c9e31f2da0389119d5bcc817d3a3a27f7238776efcc79d55113d49180"
+      },
+      {
+        "path": "progress/0.4.0lower.webp",
+        "code": "200",
+        "actual": "c75b9995877b597aa392ffcb9dfab42a7c1b622428b90a9ed3404e344244a92b"
+      },
+      {
+        "path": "progress/0.4.0top.webp",
+        "code": "200",
+        "actual": "8c343982fed9f88fcc27bae427bc4985fef853b5726c49abb1e3187a436ebc27"
+      },
+      {
+        "path": "progress/0.5.0lower.webp",
+        "code": "200",
+        "actual": "e76c74e80e0d6b2b78db081ac964913908f16593c39da9332c2133b269420fe3"
+      },
+      {
+        "path": "progress/0.5.0top.webp",
+        "code": "200",
+        "actual": "99f16d46d4dc767f4887e3c182ab72f73137a04416b79df4a744fa8dc622aee7"
+      },
+      {
+        "path": "progress/0.6.0lower.webp",
+        "code": "200",
+        "actual": "f58e4c22d98ba631b878f25b99ad37f8f6a88d638fa213680ef4c48238ba0521"
+      },
+      {
+        "path": "progress/0.6.0top.webp",
+        "code": "200",
+        "actual": "46d4327c1af09197556db8b80fc1d8b02afd9ffd55b30c981efe23a8fc1bf257"
+      },
+      {
+        "path": "progress/0.7.0lower.webp",
+        "code": "200",
+        "actual": "3d90f31a0c6b1883eb4b95b94e21af60555de9403a47b07ace03935cdc3e9686"
+      },
+      {
+        "path": "progress/0.7.0top.webp",
+        "code": "200",
+        "actual": "3d020a350349a4ba4a0357cd538b2e944f79a8545e592b1c86908aee28375b61"
+      },
+      {
+        "path": "progress/0.7.1lower.webp",
+        "code": "200",
+        "actual": "03d1e43e79a73de0887515c9d551bf372abfa59aac46a37ed4c5f9037f88db6e"
+      },
+      {
+        "path": "progress/0.7.1top.webp",
+        "code": "200",
+        "actual": "7891365d1731fa747b290e4926df2dba375d6ce33671060c704d7cf50b7bd47e"
+      },
+      {
+        "path": "progress/0.8.0lower.webp",
+        "code": "200",
+        "actual": "d6f6f71bbad3a4dc47df43e67fb713e093d151dc8e15dc93d94f922592066e50"
+      },
+      {
+        "path": "progress/0.8.0top.webp",
+        "code": "200",
+        "actual": "61e6312515d1398c774e4e96e48f9964360aac551a7170dd5434af093b88815f"
+      },
+      {
+        "path": "progress/0.9.0lower.webp",
+        "code": "200",
+        "actual": "6383058b948f3c8ad011fba5153222214893d0205328ac64c2991f2df873a5e0"
+      },
+      {
+        "path": "progress/0.9.0top.webp",
+        "code": "200",
+        "actual": "2a18a31dfa17fd03e723d9e167bfe0a0238e261abea05e094cc9423458360ea3"
+      },
+      {
+        "path": "progress/brand.webp",
+        "code": "200",
+        "actual": "f6973c88e817a3d804aaf0008eabd490b1cc96882692670e63d8b7cfe7d150b8"
+      },
+      {
+        "path": "progress/classic370.webp",
+        "code": "200",
+        "actual": "cb43f5d2e5981f532ea5369e480102175a64c8803511fc990817792fc905c535"
+      },
+      {
+        "path": "progress/log.json",
+        "code": "200",
+        "actual": "d247e065ae69c96d4617985eb55c365ca0859a677ddffb263d49477834a3baf9"
+      },
+      {
+        "path": "progress/progress.js",
+        "code": "200",
+        "actual": "7b0494637815a7ae9f540791eb9c853469ff5d38a8a7bb8ea0920d782ecdb8e8"
+      },
+      {
+        "path": "progress/type.css",
+        "code": "200",
+        "actual": "275cadb35268189d7406b14fddfbda4a734469caf483d2aabc9aea91683f8ed7"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-df31d330.zip",
+        "code": "200",
+        "actual": "45912281c3ee64c417556965c33641570177c79f8655f48e674171cf3da95456"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-df31d330.zip.sha256",
+        "code": "200",
+        "actual": "1b69c105bdaae4745b28a397a3bbc413475be8a62e5d29caeb7eceafab562bda"
+      },
+      {
+        "path": "development/r371/draft-df31d330.html",
+        "code": "200",
+        "actual": "a876fa678058b6daf30e0a4c2485f57b8bdfbb28b99b8cfc27a7297e061e54e6"
+      },
+      {
+        "path": "development/r371/lower-df31d330.webp",
+        "code": "200",
+        "actual": "e377c174ea1688dcc571fe029932bb3db800a3022cfc8201509409efaff64328"
+      },
+      {
+        "path": "development/r371/upper-df31d330.webp",
+        "code": "200",
+        "actual": "f1b1d12b49b07f99f12b3eddd108a838adf53c898a9f66b50c86cbcd873c5bb2"
+      },
+      {
+        "path": "development/r371/verification-0cc57cc5.json",
+        "code": "200",
+        "actual": "2a79bbe541ea784c1e8599279628716de0baf3734ad39dfc86de69bcf5f0ca81"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-ce14d33c.zip",
+        "code": "200",
+        "actual": "c63e2f9f882cd260c2e7d756709ddde7cdcd18ea486b321941dcc35f87bf98ac"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-ce14d33c.zip.sha256",
+        "code": "200",
+        "actual": "430c7b5af0f38b7946f028777e4724ca96c02e6546f9b01ee106cfab5c75d6cf"
+      },
+      {
+        "path": "development/r371/draft-ce14d33c.html",
+        "code": "200",
+        "actual": "c58a7aba2b9b9638f17c56e9d7062e96cdb4604dd1b5a179f4d0ba4ea69d79a1"
+      },
+      {
+        "path": "development/r371/lower-ce14d33c.webp",
+        "code": "200",
+        "actual": "b773f2dc86225f7f31cec9d791d0abe6b2d000148b24fc56eb48cc61076d1fd4"
+      },
+      {
+        "path": "development/r371/upper-ce14d33c.webp",
+        "code": "200",
+        "actual": "871fa6a7d9a236e492c546eb6d7cd92a095bff6979b51fe2e491340d9c88860d"
+      },
+      {
+        "path": "development/r371/verification-df31d330.json",
+        "code": "200",
+        "actual": "2c100fc8529a9175d74f6accce07d3d8a27adf62fda1a13ff88c62b5317adbf4"
+      },
+      {
+        "path": "development/r371/verification-ce14d33c.json",
+        "code": "200",
+        "actual": "1f52e48468bc54207bc806695bd578cb076aea454020faffc2e03215705d0e95"
+      },
+      {
+        "path": "development/r371/controller-check-ce14d33c.json",
+        "code": "200",
+        "actual": "10bd48f48f24acc9ff179a047f7f279d75e8d8fad9eb828ef9225e193dada3db"
+      },
+      {
+        "path": "development/r371/draft-51405d2d.html",
+        "code": "200",
+        "actual": "e944a0c7ada3d50cce34f8d65adea05c00b8cdffccd1c63602bdfa8fab2e015a"
+      },
+      {
+        "path": "development/r371/upper-51405d2d.webp",
+        "code": "200",
+        "actual": "15f7857fd5905f0eddd9ffbd2a3ad7f39e4950c3c109f0e2de3d26a4f1393e1e"
+      },
+      {
+        "path": "development/r371/lower-51405d2d.webp",
+        "code": "200",
+        "actual": "e066e1fbd7d5f09f9be4252ccae2e8364d5c6d5567ecb380a2b3e23a5b266b34"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-51405d2d.zip",
+        "code": "200",
+        "actual": "749a1322d2650fefa15da9d772112e0e5d3ed2a6dce1019e38ae85562b6065fe"
+      },
+      {
+        "path": "development/r371/Cartigan-R371-Work-51405d2d.zip.sha256",
+        "code": "200",
+        "actual": "9873b57a7fbdac24675f9da93a904628d7e58f7c324b345d64e8565cafbdc624"
+      }
+    ]
+  },
+  "links": {
+    "GET": [
+      {
+        "url": "https://fatechopper.github.io/Cartigan/",
+        "digest": "7ea37569e9d8535870928a9a4618b665ab4ef0d3dc141e09d56c8561ccb54f57",
+        "document": "index.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/",
+        "digest": "d3c5425aa40a566d52b28bcd193351a449bda180620a14a897c8a3b9120c6b73",
+        "document": "progress/index.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370/",
+        "digest": "9fcf2d7240680b1af887a5937087aa22be740fd9412bf7f53b7f4b8f14f379a6",
+        "document": "progress/r370/index.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/play.html?rev=370-883590a6",
+        "digest": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a",
+        "document": "play.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370.html?rev=883590a6",
+        "digest": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a",
+        "document": "progress/r370.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r366.html?v=isolated",
+        "digest": "6b5d6bc54fb1d938140f280643a170bee8d877f6a5f8435c2b3c41e1538b2742",
+        "document": "progress/r366.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r367.html?v=isolated",
+        "digest": "32e9f9b9093c592696ac6a8ce59064cad18832070b4d4f9a8ac275de00dcf338",
+        "document": "progress/r367.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r368.html?v=isolated",
+        "digest": "caba25deb9dc76583c10181e5324bc42c587e4df017903ce02b06f8a12c08be8",
+        "document": "progress/r368.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r369.html?v=isolated",
+        "digest": "0f7257d066513fe0002b9e5f42b81ed751cf9a6d7e33b3bf4d58123d417bf550",
+        "document": "progress/r369.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370/log.json?t=29974499",
+        "digest": "94868bf57234a0c2635af55dd7e0748c416cb243dea9bea290af0de93617ffae",
+        "document": "progress/r370/log.json"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/progress/r370/progress.js?v=51405d2d",
+        "digest": "11e321c77fe6dd6538aa6054e1daee019d8b513edc543f5f16c53e6399e040ab",
+        "document": "progress/r370/progress.js"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/development/r371/draft-51405d2d.html",
+        "digest": "e944a0c7ada3d50cce34f8d65adea05c00b8cdffccd1c63602bdfa8fab2e015a",
+        "document": "development/r371/draft-51405d2d.html"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-51405d2d.zip",
+        "digest": "749a1322d2650fefa15da9d772112e0e5d3ed2a6dce1019e38ae85562b6065fe",
+        "document": "development/r371/Cartigan-R371-Work-51405d2d.zip"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "digest": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c",
+        "document": "downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      },
+      {
+        "url": "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip",
+        "digest": "bcdfe00a1b16b54e6787b4afb82ccd0896ed4fd9874ae75353ded330e7d2e7c6",
+        "document": "downloads/Cartigan-R370-Source.zip"
+      }
+    ],
+    "hrefs": {
+      "index.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "https://fatechopper.github.io/Cartigan/play.html?rev=370-883590a6",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip"
+      ],
+      "play.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      ],
+      "progress/index.html": [
+        "https://fatechopper.github.io/Cartigan/progress/r370/",
+        "https://fatechopper.github.io/Cartigan/progress/r370/",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip",
+        "https://fatechopper.github.io/Cartigan/play.html?rev=370-883590a6"
+      ],
+      "progress/r370/index.html": [
+        "https://fatechopper.github.io/Cartigan/progress/r370.html?rev=883590a6",
+        "https://fatechopper.github.io/Cartigan/progress/r370.html?rev=883590a6",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk",
+        "https://fatechopper.github.io/Cartigan/development/r371/draft-51405d2d.html",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-51405d2d.zip",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-51405d2d.zip.sha256",
+        "https://fatechopper.github.io/Cartigan/development/r371/draft-ce14d33c.html",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-ce14d33c.zip",
+        "https://fatechopper.github.io/Cartigan/development/r371/draft-df31d330.html",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-df31d330.zip",
+        "https://fatechopper.github.io/Cartigan/development/r371/draft-0cc57cc5.html",
+        "https://fatechopper.github.io/Cartigan/development/r371/Cartigan-R371-Work-0cc57cc5.zip",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-R370-Source.zip.sha256",
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256"
+      ],
+      "progress/r370.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      ],
+      "development/r371/draft-51405d2d.html": [
+        "https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk"
+      ]
+    }
+  },
+  "upgrade": {
+    "checked": "2026-12-28T14:59:59+00:00",
+    "scope": "Static Android package, manifest and metadata checks only. No update installation, VM, device or Home role change.",
+    "previous": {
+      "package": "dev.thor.cartigan",
+      "versionCode": 387,
+      "version": "0.0.8-alpha",
+      "sha256": "a3e4da4070941b8d0268ae6fd9df5bb44f0d15a2dce7f90238c3720153e4b652",
+      "signerSha256": "3293b5d462ff81188a72855ddb115fdd5b704fb0665dcc4c5f5ea5aeebe6d40b",
+      "signatures": {
+        "v1": false,
+        "v2": false,
+        "v3": true,
+        "v3.1": false,
+        "v4": false
+      },
+      "minSdk": 29,
+      "targetSdk": 35,
+      "alignment": "16KiB native, 4 byte standard",
+      "archiveCRC": "pass",
+      "mainExported": true,
+      "mainIntentFilters": [
+        [
+          "MAIN",
+          "LAUNCHER"
+        ],
+        [
+          "MAIN",
+          "HOME",
+          "DEFAULT"
+        ]
+      ]
+    },
+    "current": {
+      "package": "dev.thor.cartigan",
+      "versionCode": 391,
+      "version": "0.0.9-alpha",
+      "sha256": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c",
+      "signerSha256": "3293b5d462ff81188a72855ddb115fdd5b704fb0665dcc4c5f5ea5aeebe6d40b",
+      "signatures": {
+        "v1": false,
+        "v2": true,
+        "v3": true,
+        "v3.1": false,
+        "v4": false
+      },
+      "minSdk": 26,
+      "targetSdk": 35,
+      "alignment": "16KiB native, 4 byte standard",
+      "archiveCRC": "pass",
+      "mainExported": true,
+      "mainIntentFilters": [
+        [
+          "MAIN",
+          "LAUNCHER"
+        ],
+        [
+          "MAIN",
+          "HOME",
+          "DEFAULT"
+        ]
+      ]
+    }
+  },
+  "browser": [
+    "local asset targets 16 stage ['qa/live']",
+    "overview [[320, 320, []], [360, 360, []], [375, 375, []], [412, 412, []], [655, 655, []], [656, 656, []], [700, 700, []], [780, 780, []], [1280, 1280, []]]",
+    "list [[320, 320, []], [360, 360, []], [375, 375, []], [412, 412, []], [655, 655, []], [656, 656, []], [700, 700, []], [780, 780, []], [1280, 1280, []]]",
+    "PASS checklist identity, filters, exact ID, 9 invalid/unavailable responses retained state, valid refresh kept focus and selection",
+    "PASS 5 history targets with paired images and R370 APK",
+    "PASS draft loads both frames. Console and network errors []"
+  ],
+  "scope": "Public HTTPS response digests and local Chromium playback of the downloaded bytes. The static Android comparison does not install or upgrade a device. No hardware or emulator testing.",
+  "limits": [
+    "63 pending acceptance records",
+    "No full passing 155-group browser run",
+    "No signed code 392, VM or physical tests",
+    "70352423.html missing. Full decoded manual review open.",
+    "No overall Sentinel sign-off or alpha tag."
+  ],
+  "draft": {
+    "web": {
+      "Cartigan-R371-Classic.html": "51405d2d7e2bf1944a1958b3510ca7d7e411920a189f2ad669646ff1f79b5aca",
+      "Cartigan-R371-Dual.html": "51405d2d7e2bf1944a1958b3510ca7d7e411920a189f2ad669646ff1f79b5aca",
+      "Cartigan-R371-Preview.html": "ae24230130b671101e4ca77bc87a5c92d2dc0977fa4ff2748b376f2c5a2ac3f8",
+      "Cartigan-R371-Showcase.html": "d1759a49644aa36fed17ac6912916aaa0fad13eeb4785f13e7073bfb9241359b",
+      "site.html": "e944a0c7ada3d50cce34f8d65adea05c00b8cdffccd1c63602bdfa8fab2e015a"
+    },
+    "progress": {
+      "index.html": "9fcf2d7240680b1af887a5937087aa22be740fd9412bf7f53b7f4b8f14f379a6",
+      "log.json": "94868bf57234a0c2635af55dd7e0748c416cb243dea9bea290af0de93617ffae",
+      "progress.js": "11e321c77fe6dd6538aa6054e1daee019d8b513edc543f5f16c53e6399e040ab"
+    },
+    "paired": {
+      "dual-home-lower.webp": "a856de97912319c1bcb1cebb779f3b6a0f4d908fdaf16368c7c583418342ba92",
+      "dual-home-upper.webp": "783a9f91a203b9e6d9271b0a0e5e7fabb710959c03c5b35eb00f483776c0734e",
+      "dual-open-lower.webp": "29a6b48815729750d49139fa9800f6358c5a1461c530cf6c631f3fdadab089ad",
+      "dual-open-upper.webp": "5a0350da68c3f0bef89a3aefc6d9f68c73545564db75cefb0b8de478005f00ba",
+      "dual-swap-home-lower.webp": "d5210c2307936aeb5d8136e9353ab9d106df250088e7653d504fe3ed3b86549c",
+      "dual-swap-home-upper.webp": "b5e8de555e238cac3e92d9636789e834a1e5eb4447118649fd83d54ded613991",
+      "dual-swap-open-lower.webp": "720ba6e75bf0840158a3b034d9dbd6b22f9d3e2cd6bf911cad4c9af2f64dcbab",
+      "dual-swap-open-upper.webp": "eda29c327d0bb875595ad0f3fa8f86bb07019043b06fd43dd3bb3fd71dae2e3f",
+      "site-home-lower.webp": "e636cf5a9b4c9cdbbdc1407f8655daeb0c2dac9f59675b373532155e794e7a7b",
+      "site-home-upper.webp": "60918b629a257ddab1344bc6f73639b60ac0f5d2fd98762c959449bba389247a",
+      "site-open-lower.webp": "e066e1fbd7d5f09f9be4252ccae2e8364d5c6d5567ecb380a2b3e23a5b266b34",
+      "site-open-upper.webp": "15f7857fd5905f0eddd9ffbd2a3ad7f39e4950c3c109f0e2de3d26a4f1393e1e",
+      "site-swap-home-lower.webp": "ce054f572a34f001ecc9f16362d2b50ba82a18baba8c5e287cb7050a3e8d2d45",
+      "site-swap-home-upper.webp": "10695867b2f445ee28079b5362ef38b1e1d35cf9a146c6f1e1f046221e69d375",
+      "site-swap-open-lower.webp": "6e41f6337667858ca46dba7d30625d07a387b94896fa72736152c1e0abff1f7c",
+      "site-swap-open-upper.webp": "f4b68defcce980069d1ef5a159fe141a2618683a3ba57df74e49b0860f2301e2"
+    },
+    "nativeInputList": "19c2731964c965bde478bc77bb328484d310f631f3e5e05471c52a120d634375",
+    "full": {
+      "result": "HOLD. Interrupted concurrent campaign after six failures. Preserve the first errors. No combination with separate replays.",
+      "registered": 155,
+      "passed": [
+        "audio_discontinuity",
+        "materials370",
+        "startup_swap370",
+        "compact_quick",
+        "profile_restore",
+        "quick_grid",
+        "user_systems_ui370",
+        "offline_catalog_ui370",
+        "download370",
+        "audio_races370",
+        "audio_status371",
+        "music_volume370",
+        "local_music370",
+        "grid_modes370",
+        "library_views370",
+        "tour_choices",
+        "console",
+        "routes368",
+        "responsive369",
+        "cartridge_mesh",
+        "cartridge_print",
+        "folder_volume",
+        "cartridge_turn",
+        "cartridge_volume",
+        "keyboard_focus_ink",
+        "surface_4k",
+        "media_targets",
+        "music_foreground",
+        "hero_balance",
+        "stage_ink",
+        "solo_caption",
+        "collection_caption"
+      ],
+      "failed": [
+        "audio_resume",
+        "cocoon_import370",
+        "sentinel370",
+        "paired_hud",
+        "score368",
+        "wallpaper369"
+      ],
+      "unreported": [
+        "alpha_openings",
+        "audio_recovery371",
+        "ayn_menu",
+        "boot_choice",
+        "boot_emulator",
+        "caption_motion",
+        "case_motion",
+        "compact_console",
+        "companion",
+        "console_ui",
+        "continuity",
+        "cover_compare",
+        "dock_input",
+        "dock_profiles",
+        "dock_refresh",
+        "dock_themes",
+        "dsp_ui",
+        "dual",
+        "dual_controls",
+        "eco_profile",
+        "editor",
+        "file_tab",
+        "flight_faces",
+        "flight_reverse",
+        "flight_targets",
+        "flight_watchdog",
+        "folder_display",
+        "folder_finish",
+        "folder_motion",
+        "gamecases",
+        "glance",
+        "grid_density",
+        "grid_focus",
+        "hex_keys",
+        "home_confirm",
+        "home_press",
+        "hub_pages",
+        "inputqa",
+        "installed_picker",
+        "installed_target",
+        "key_gestures",
+        "keyboard_visibility",
+        "keycaps",
+        "launch_scope371",
+        "launcher_check",
+        "library_scan",
+        "lift",
+        "listening",
+        "live_scenes",
+        "live_search",
+        "lower_layout",
+        "media_lounge",
+        "menu_controls",
+        "motion_scenes",
+        "one_launch",
+        "paired_home",
+        "paired_launch",
+        "peanut_home",
+        "peanut_navigation",
+        "peanut_repair",
+        "peanut_shelf",
+        "peanuts",
+        "pin_launch",
+        "pixel_shift",
+        "playback_test",
+        "player_lookup",
+        "player_r10",
+        "playmat",
+        "profile_ack",
+        "profile_report",
+        "quick_focus",
+        "quick_folders",
+        "quick_replay",
+        "quick_saved",
+        "quick_smooth",
+        "recent_tools",
+        "refined_controls",
+        "return_profile",
+        "revision_11",
+        "revision_12",
+        "revision_13",
+        "revision_14",
+        "revision_15",
+        "revision_16",
+        "revision_17",
+        "revision_18",
+        "revision_19",
+        "revision_20",
+        "revision_20_1",
+        "ribbon",
+        "route_separation",
+        "scenery_controls",
+        "scrape_bridge",
+        "scrape_settings",
+        "seat_deadline371",
+        "simulator_r9",
+        "slot_join",
+        "slot_trace371",
+        "spin_checks",
+        "spotlight_fallback",
+        "spotlight_layout",
+        "stage_visibility371",
+        "startup_demo",
+        "startup_preferences",
+        "sustained",
+        "swap_tour",
+        "timing370",
+        "timing_edges371",
+        "title_binding",
+        "title_companion",
+        "tv_guide",
+        "typography",
+        "upper_guard",
+        "vibration",
+        "volume_bridge",
+        "wave_cycles",
+        "webview_compat"
+      ]
+    },
+    "diagnosticExit": {
+      "gate_integrity371": 0,
+      "timing_edges371": 0,
+      "stage_visibility371": 0,
+      "seat_deadline371": 0,
+      "audio_recovery371": 0,
+      "launch_scope371": 0,
+      "paired_sentinel371": 0,
+      "slot_join": 1,
+      "slot_trace371": 0,
+      "dock_input": 1,
+      "timing370": 1,
+      "audio_resume": 0,
+      "paired_launch": 0,
+      "local_music370": 0,
+      "collection_caption": 0,
+      "release_gate371": 1
+    },
+    "serialExit": {
+      "slot_join": 1,
+      "dock_input": 0,
+      "timing370": 1,
+      "cocoon_import370": 0,
+      "sentinel370": 1,
+      "paired_hud": 0,
+      "score368": 0,
+      "wallpaper369": 0,
+      "slot_trace371": 0,
+      "audio_resume": 0,
+      "release_gate371": 1
+    }
+  },
+  "checker": {
+    "path": "development/r371/verify-pages-51405d2d.py",
+    "sha256": "84f2f5eb4de3a54f8a6e85d39c53969b6b635dad0cda4a79b0af891eee90005d",
+    "correction": "An initial link assertion resolved the progress page without its HTML base element. The first 114 file GETs matched. Corrected link resolution and repeated the HTTP verification."
+  },
+  "archiveRebuild": [
+    "Verified 969 entries, 160 updated, 6320229 bytes 749a1322d2650fefa15da9d772112e0e5d3ed2a6dce1019e38ae85562b6065fe",
+    "build/web/Cartigan-R371-Classic.html: OK",
+    "build/web/Cartigan-R371-Dual.html: OK",
+    "build/web/Cartigan-R371-Preview.html: OK",
+    "build/web/Cartigan-R371-Showcase.html: OK",
+    "build/web/site.html: OK",
+    "PASS 88 routable Android HTML, CSS and JS assets plus brand.webp, 47 inline script hashes, matching single and grid documents",
+    "PASS embedded checklist matches standalone review, including script hash",
+    "PASS both initial layouts share a launcher, local Showcase styles match",
+    "Portable assets match the source. Interactive QA was not run.",
+    "PASS negative controls for truncated, mixed, duplicate and substituted group records",
+    "local asset targets 16 stage ['repo']",
+    "overview [[320, 320, []], [360, 360, []], [375, 375, []], [412, 412, []], [655, 655, []], [656, 656, []], [700, 700, []], [780, 780, []], [1280, 1280, []]]",
+    "list [[320, 320, []], [360, 360, []], [375, 375, []], [412, 412, []], [655, 655, []], [656, 656, []], [700, 700, []], [780, 780, []], [1280, 1280, []]]",
+    "PASS checklist identity, filters, exact ID, 9 invalid/unavailable responses retained state, valid refresh kept focus and selection",
+    "PASS 5 history targets with paired images and R370 APK",
+    "PASS draft loads both frames. Console and network errors []"
+  ],
+  "postFreeze": {
+    "driver": "evidence/dec28/observe28.py",
+    "pairedEdge": [
+      "inputs slot_join 51405d2d7e2bf1944a1958b3510ca7d7e411920a189f2ad669646ff1f79b5aca",
+      "detected False [[0, 'press', '-', '-', None, None, ''], [0, 'rAF', '-', '-', None, None, ''], [50, 'state', 'travel', '-', 0, 0, ''], [85, 'rAF', 'travel', '-', 0, 0, ''], [217, 'rAF', 'travel', '-', 0, 0, ''], [374, 'rAF', 'travel', '-', 0, 0, ''], [440, 'rAF', 'travel', '-', 0, 0, ''], [580, 'rAF', 'travel', '-', 0.0126408, 0.0255161, ''], [697, 'rAF', 'travel', '-', 0.628755, 0.637496, ''], [794, 'rAF', 'travel', '-', 0.952973, 0.956627, ''], [953, 'rAF', 'travel', '-', 1, 1, '']]",
+      "missed True [[0, 'press', '-', '-', None, None, 'Folders above  ·  3D below'], [0, 'rAF', '-', '-', None, None, 'Folders above  ·  3D below'], [47, 'state', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [306, 'rAF', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [405, 'rAF', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [535, 'rAF', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [877, 'rAF', 'travel', '-', 0.762264, 0.762025, 'Folders above  ·  3D below'], [1397, 'rAF', 'travel', '-', 0.820182, 0.820298, 'Folders above  ·  3D below'], [2149, 'state', 'seated', '-', 1, None, 'Folders above  ·  3D below'], [2193, 'rAF', 'seated', '-', 1, None, 'Folders above  ·  3D below'], [2369, 'rAF', 'seated', '-', 1, None, 'Folders above  ·  3D below'], [2560, 'state', '-', '-', None, None, 'Preview only · Alpine Rush'], [2871, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush'], [3012, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush'], [3093, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush'], [3176, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush'], [3269, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush'], [3336, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush'], [3373, 'rAF', '-', '-', None, None, 'Preview only · Alpine Rush']]",
+      "Traceback (most recent call last):",
+      "  File \"[run]/qa/observe28.py\", line 39, in <module>",
+      "    exec(compile(source,str(path),'exec'))",
+      "  File \"[run]/Cartigan/tests/slot_join.py\", line 48, in <module>",
+      "    });",
+      "  File \"[python]/playwright/sync_api/_generated.py\", line 12761, in wait_for_function",
+      "    self._sync(",
+      "  File \"[python]/playwright/_impl/_sync_base.py\", line 115, in _sync",
+      "    return task.result()",
+      "           ^^^^^^^^^^^^^",
+      "  File \"[python]/playwright/_impl/_page.py\", line 1151, in wait_for_function",
+      "    return await self._main_frame.wait_for_function(**locals_to_params(locals()))",
+      "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"[python]/playwright/_impl/_frame.py\", line 940, in wait_for_function",
+      "    await self._channel.send(\"waitForFunction\", self._timeout, params)",
+      "  File \"[python]/playwright/_impl/_connection.py\", line 76, in send",
+      "    return await self._connection.wrap_api_call(",
+      "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+      "  File \"[python]/playwright/_impl/_connection.py\", line 632, in wrap_api_call",
+      "    raise rewrite_error(error, f\"{parsed_st['apiName']}: {error}\") from None",
+      "playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 6500ms exceeded."
+    ],
+    "timing": [
+      "inputs timing370 51405d2d7e2bf1944a1958b3510ca7d7e411920a189f2ad669646ff1f79b5aca",
+      "sample [{\"screen\":\"Upper\",\"count\":67,\"first\":31.2,\"last\":100.2,\"wait\":725.1,\"min\":16.6},{\"screen\":\"Lower\",\"count\":67,\"first\":31.2,\"last\":100.1,\"wait\":725.1,\"min\":16.6}]",
+      "reopen true true Stopped early · 0.4 s",
+      "PASS Cartigan-R371-Dual.html download, 12 interruptions, pagehide cleanup and restore {'mode': 'Classic', 'reason': 'complete', 'durationMs': 8000, 'rates': [8.37, 8.37], 'p95Ms': [350, 350], 'interruption': 'Screens changed', 'swapped': True, 'export': True}",
+      "sample [{\"screen\":\"Upper\",\"count\":100,\"first\":108,\"last\":24.8,\"wait\":583.7,\"min\":16.6},{\"screen\":\"Lower\",\"count\":100,\"first\":108,\"last\":24.7,\"wait\":584,\"min\":16.6}]",
+      "reopen true true Stopped early · 0.5 s",
+      "PASS Cartigan-R371-Showcase.html download, 12 interruptions, pagehide cleanup and restore {'mode': 'Showcase', 'reason': 'complete', 'durationMs': 8000, 'rates': [12.64, 12.64], 'p95Ms': [266.7, 266.7], 'interruption': 'Screens changed', 'swapped': True, 'export': True}"
+    ],
+    "status": [
+      "slot_join 1 14:54:14",
+      "timing370 0 14:54:56"
+    ],
+    "detail": "Extra observations only. The unmodified launch and timing failures still count."
+  },
+  "followup": {
+    "basedOn": "development/r371/Cartigan-R371-Work-51405d2d.zip",
+    "baseSHA256": "749a1322d2650fefa15da9d772112e0e5d3ed2a6dce1019e38ae85562b6065fe",
+    "patch": "development/r371/slot-hold-51405d2d.patch",
+    "sha256": "197ef6a4ac5b4135856789882a374c69082d95d7231c4ae6ed267bc1c4dec434",
+    "scope": "Separate unpromoted work. The live preview and its source ZIP do not contain this patch. Apply inside a fresh extraction using git apply after validating the patch digest. Browser-only behavior change. No Android acceptance.",
+    "rebuild": "Patch applied cleanly to a separate extraction. All five rebuilt documents matched the follow-up digests. Portable asset checks passed.",
+    "hashes": [
+      "318189cc153f496140765c248446550462964d530cf8ef2d21d8a4c646b613cc  build/web/Cartigan-R371-Classic.html",
+      "318189cc153f496140765c248446550462964d530cf8ef2d21d8a4c646b613cc  build/web/Cartigan-R371-Dual.html",
+      "4cc3fb772d66af98b14af6198868c944b9747f3de2beffefbebb4ccd01d4f15e  build/web/Cartigan-R371-Preview.html",
+      "f3851c34ca36c43f2c4025301d799663ecaac04adba530a1cd17bbe974944f57  build/web/Cartigan-R371-Showcase.html",
+      "77e99c7628ccdbc38627cbd91ec71da0ba1b05e267602b16c6e74517a0301c7d  build/web/site.html"
+    ],
+    "commands": {
+      "before": "negative control",
+      "after": "new lifecycle regression",
+      "join": "slot_join",
+      "guard": "seat_deadline371",
+      "trace": "slot_trace371",
+      "observed": "slot_join with in-page observation",
+      "combined": "paired_launch"
+    },
+    "exitCodes": {
+      "before": 1,
+      "after": 0,
+      "join": 0,
+      "guard": 0,
+      "trace": 0,
+      "observed": 0,
+      "combined": 0
+    },
+    "results": {
+      "before": [
+        "Traceback (most recent call last):",
+        "  File \"[run]/qa/hold/Cartigan/tests/launch_scope371.py\", line 20, in <module>",
+        "    info=grid.evaluate(\"\"\"async reason=>{",
+        "         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "  File \"[python]/playwright/sync_api/_generated.py\", line 3871, in evaluate",
+        "    self._sync(",
+        "  File \"[python]/playwright/_impl/_sync_base.py\", line 115, in _sync",
+        "    return task.result()",
+        "           ^^^^^^^^^^^^^",
+        "  File \"[python]/playwright/_impl/_frame.py\", line 345, in evaluate",
+        "    await self._channel.send(",
+        "  File \"[python]/playwright/_impl/_connection.py\", line 76, in send",
+        "    return await self._connection.wrap_api_call(",
+        "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "  File \"[python]/playwright/_impl/_connection.py\", line 632, in wrap_api_call",
+        "    raise rewrite_error(error, f\"{parsed_st['apiName']}: {error}\") from None",
+        "playwright._impl._errors.Error: Frame.evaluate: Error: premature receiver loss",
+        "    at eval (eval at evaluate (:311:30), <anonymous>:22:77)",
+        "    at async <anonymous>:337:30"
+      ],
+      "after": [
+        "False replacement {'history': False, 'success': False}",
+        "False pagehide {'history': False, 'success': False}",
+        "False covered {'history': False, 'success': False}",
+        "False clean {'history': True, 'success': True}",
+        "True replacement {'history': False, 'success': False}",
+        "True pagehide {'history': False, 'success': False}",
+        "True covered {'history': False, 'success': False}",
+        "True clean {'history': True, 'success': True}"
+      ],
+      "join": [
+        "PASS shared slot on both physical edges, geometry, stale and late signals, pause and motion opt-out"
+      ],
+      "guard": [
+        "False expired [[], 'Bravo']",
+        "False hidden [[], 'Bravo']",
+        "False pagehide [[], 'Bravo']",
+        "False ack-hide [[], 'Bravo']",
+        "False ack-error [[], 'Bravo']",
+        "False ack-pause [[], 'Bravo']",
+        "False ack-late [[], 'Bravo']",
+        "False ack-resume [[], 'Bravo']",
+        "False late-card [[], 'Bravo']",
+        "False healthy [['Bravo'], 'Bravo']",
+        "True expired [[], 'Bravo']",
+        "True hidden [[], 'Bravo']",
+        "True pagehide [[], 'Bravo']",
+        "True ack-hide [[], 'Bravo']",
+        "True ack-error [[], 'Bravo']",
+        "True ack-pause [[], 'Bravo']",
+        "True ack-late [[], 'Bravo']",
+        "True ack-resume [[], 'Bravo']",
+        "True late-card [[], 'Bravo']",
+        "True healthy [['Bravo'], 'Bravo']",
+        "PASS expired, backgrounded and stale acknowledgements rejected. A fresh launch still works in both layouts."
+      ],
+      "trace": [
+        "318189cc153f496140765c248446550462964d530cf8ef2d21d8a4c646b613cc",
+        "[false,{\"log\":[[107,\"travel\",true,true],[1898,\"seated\",true,true],[2297,\"-\",false,false]],\"frames\":[[201,0,0],[531,0,0],[746,0,0],[991,0.304201,0.304223],[1084,0.698076,0.698092],[1161,0.952897,0.952904],[1380,1,1],[1464,1,1],[1683,1,1],[1898,1,1],[2008,1,1],[2316,-1,-1],[2426,-1,-1],[2522,-1,-1],[2939,-1,-1],[3078,-1,-1],[3235,-1,-1],[3340,-1,-1],[3372,-1,-1],[3555,-1,-1],[3692,-1,-1],[4044,-1,-1],[4149,-1,-1],[4314,-1,-1]],\"preview\":true,\"interrupted\":false}]",
+        "[true,{\"log\":[[19,\"travel\",true,true],[1711,\"seated\",true,true],[2143,\"-\",false,false]],\"frames\":[[95,0,0],[258,0,0],[568,0,0],[599,0,0],[710,0,0],[806,0.211383,0.217505],[913,0.303791,0.309088],[1181,1,1],[1381,1,1],[1520,1,1],[1623,1,1],[1672,1,1],[1711,1,1],[1774,1,1],[1797,1,1],[1879,1,1],[2237,-1,-1],[2260,-1,-1],[2361,-1,-1],[2466,-1,-1],[2547,-1,-1],[2572,-1,-1],[3549,-1,-1],[3824,-1,-1],[4352,-1,-1]],\"preview\":true,\"interrupted\":false}]",
+        "PASS unmodified live animation clocks and both simulated slot edges"
+      ],
+      "observed": [
+        "inputs slot_join 318189cc153f496140765c248446550462964d530cf8ef2d21d8a4c646b613cc",
+        "detected False [[0, 'press', '-', '-', None, None, ''], [0, 'rAF', '-', '-', None, None, ''], [27, 'state', 'travel', '-', 0, 0, ''], [57, 'rAF', 'travel', '-', 0, 0, ''], [439, 'rAF', 'travel', '-', 0, 0, ''], [525, 'rAF', 'travel', '-', 0, 0, ''], [598, 'rAF', 'travel', '-', 0, 0, ''], [1080, 'rAF', 'travel', '-', 1, 1, '']]",
+        "detected True [[0, 'press', '-', '-', None, None, 'Folders above  ·  3D below'], [0, 'rAF', '-', '-', None, None, 'Folders above  ·  3D below'], [48, 'state', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [703, 'rAF', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [970, 'rAF', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [1075, 'rAF', 'travel', '-', 0, 0, 'Folders above  ·  3D below'], [1190, 'rAF', 'travel', '-', 0.114704, 0.114561, 'Folders above  ·  3D below'], [1360, 'rAF', 'travel', '-', 0.871887, 0.871817, 'Folders above  ·  3D below'], [1504, 'rAF', 'travel', '-', 1, 1, 'Folders above  ·  3D below']]",
+        "PASS shared slot on both physical edges, geometry, stale and late signals, pause and motion opt-out"
+      ],
+      "combined": [
+        "PASS paired frames False (0, 175) Preview only · Ember Vale",
+        "PASS paired frames False (350, 500) Preview only · Ember Vale",
+        "PASS paired frames False (620, 700) Preview only · Ember Vale",
+        "PASS paired frames False (780, 925) Preview only · Ember Vale",
+        "PASS paired frames False (1050, 1099) Preview only · Ember Vale",
+        "PASS paired frames True (0, 175) Preview only · Orbital Drift",
+        "PASS paired frames True (350, 500) Preview only · Orbital Drift",
+        "PASS paired frames True (620, 700) Preview only · Orbital Drift",
+        "PASS paired frames True (780, 925) Preview only · Orbital Drift",
+        "PASS paired frames True (1050, 1099) Preview only · Orbital Drift"
+      ]
+    },
+    "review": [
+      "# Independent seating-light review",
+      "",
+      "**Scoped pass for the two-file change.** Compared launcher source 86dfaaf9 and regression test cd7a4b64 with the preceding Classic source. The earlier swapped-panel trace showed that the artwork lip was lit when seating completed, after the library receiver had already disappeared.",
+      "",
+      "The changed code retains an existing receiver only for an accepted browser preview launch with a live request. It finishes the receiver's own descendant animations. The lip's final keyframe specifies full opacity. Cancellation removes the receiver immediately, and completion removes it only if that launch still owns the operation. A late duplicate acknowledgement cannot recover the old receiver. The amended regression checks visibility during the hold, immediate removal on interruption, final cleanup, and the original history assertions.",
+      "",
+      "Ran Node syntax validation, Python AST parsing, and eight host-logic cases against extracted production functions. The cases covered browser retention, Android immediate removal, practice insertion, interruption, hidden state, the exact 2600 ms deadline, a cancelled animation and absence of animation enumeration. All passed. Android keeps the immediate-removal branch and does not execute the new animation enumeration. The native handoff permission and deadline checks are unchanged.",
+      "",
+      "These checks verify ownership and cleanup. A renderer that delivers no paint in the holding interval can still miss the fully lit frame. A browser without descendant animation enumeration retains the receiver but cannot force its pose through this API. This review used no new browser session, Android runtime or physical display. It does not establish overall launch reliability or release acceptance.",
+      "",
+      "Reproduce the host check from the workspace root with `node qa/sentinel28/receiver_logic.cjs qa/hold/Cartigan/app/src/main/assets/app.js`."
+    ]
+  },
+  "verifiedAt": "2026-12-28T15:00:07+00:00",
+  "archive": "development/r371/Cartigan-R371-Work-51405d2d.zip",
+  "archiveSha256": "749a1322d2650fefa15da9d772112e0e5d3ed2a6dce1019e38ae85562b6065fe"
+}
