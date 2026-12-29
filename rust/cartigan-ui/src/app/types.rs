@@ -303,6 +303,8 @@ pub enum Dock {
     Quick,
     Keyboard,
     Profile,
+    /// The theme store.
+    Themes,
     Music,
     Browser,
     Trophies,
@@ -336,6 +338,7 @@ impl Dock {
             Self::Quick => "Controls",
             Self::Keyboard => "Search",
             Self::Profile => "Avatar",
+            Self::Themes => "Themes",
             Self::Music => "Music",
             Self::Browser => "Web",
             Self::Trophies => "Trophies",
@@ -441,6 +444,8 @@ pub enum Panel {
     Hub,
     /// Themes, colors and wallpapers that go together, and the player's own.
     Looks,
+    /// The theme store.
+    Themes,
     /// The stamp book.
     Stamps,
     /// Recent cartridges, and a few that wait for the player.
@@ -535,6 +540,8 @@ pub enum Row {
     Theme,
     /// The color of the whole theme.
     Hue,
+    /// To the theme store.
+    Themes,
     /// To the page with looks.
     Looks,
     Wallpaper,

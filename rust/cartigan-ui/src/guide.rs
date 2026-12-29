@@ -221,6 +221,7 @@ impl App {
     /// What there is to choose from in a row.
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
+            row if Self::is_themed(row) && self.outfit().is_some() => Vec::new(),
             Row::Theme => THEMES.iter().map(|theme| theme_label(*theme).into()).collect(),
             Row::Hue => std::iter::once("Original".to_owned())
                 .chain(theme::FOLDERS.iter().map(|(name, _)| (*name).to_owned()))
@@ -258,6 +259,12 @@ impl App {
 
     pub(crate) fn tells(&self, row: &Row) -> (&'static Skin, u32, &str) {
         let (icon, color, text): (&'static Skin, u32, &str) = match row {
+            row if Self::is_themed(row) && self.outfit().is_some() => (
+                &data::LINE_PALETTE,
+                BLUE,
+                "The theme that is on brings this. Your own choice waits until you take the theme \
+                 off. A opens the theme store.",
+            ),
             Row::Wear => (
                 &data::LINE_FOLDER,
                 ORANGE,
@@ -274,6 +281,12 @@ impl App {
                 self.prefs.hue.checked_sub(1).map_or(GREEN, |at| theme::FOLDERS[at].1),
                 "Turns the pages and the wallpaper into another color. Everything stays as easy to \
                  read.",
+            ),
+            Row::Themes => (
+                &data::LINE_PALETTE,
+                BLUE,
+                "Whole themes with buttons, icons, folders, sounds and letters of their own. Each \
+                 one can be tried on, and your colors and wallpaper wait until you take it off.",
             ),
             Row::Looks => (
                 &data::LINE_PALETTE,
@@ -1173,6 +1186,10 @@ impl App {
 
 /// The icon of a row on a round piece of plastic. Glass like the large one's would be too pale for it.
 pub(crate) fn chip(p: &mut Painter, rect: Rect, color: u32, icon: &Skin) {
+    if let Some(kit) = p.kit.filter(|_| p.is_paper()) {
+        p.plate(rect, rect.h / 2.0, 1.0, Color::hex(kit.tone(color)));
+        return p.icon(icon, rect.inset(rect.h * 0.19), Color::WHITE);
+    }
     let color = Color::hex(color);
     let (top, low) = (color.mix(Color::WHITE, 0.14), color.mix(Color::BLACK, 0.12));
     p.gradient(rect, rect.h / 2.0, top, low);
@@ -1234,6 +1251,16 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     let px = if narrow && long > room { (px * (room / long).max(0.58)).floor() } else { px };
     let name = p.fonts.fit(px.round(), &card.title, room);
     let y = (top + 193.0) * u + drop;
+    if p.is_paper() {
+        // Before a place full of edges, words need a sheet of their own.
+        let small = 16.0 * u;
+        let most = if narrow { 9 } else { 4 };
+        let lines = p.fonts.wrap(small, &card.text, side_room(p, u, 40.0).min(470.0 * u), most);
+        let widths = lines.iter().map(|line| p.fonts.width(small.round(), line));
+        let wide = widths.fold(p.fonts.width(px.round(), &name), f32::max);
+        let low = y + (18.0 + 21.5 * lines.len() as f32) * u;
+        hub::label(p, t, u, (middle, wide), (y - 34.0 * u, low), shown);
+    }
     draw::title(p, t, px, middle, y, Center, shown, &name);
     let px = 16.0 * u;
     let most = if narrow { 9 } else { 4 };
@@ -1280,6 +1307,9 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
                 p.fill(pill, high / 2.0, t.accent.alpha(shown));
                 t.on_accent
             } else {
+                if p.is_paper() {
+                    p.fill(pill, high / 2.0, t.row.alpha(shown));
+                }
                 t.title.alpha(0.85)
             };
             p.text_fit(px, pill, Center, ink.alpha(ink.0[3] * shown), &card.options[option]);

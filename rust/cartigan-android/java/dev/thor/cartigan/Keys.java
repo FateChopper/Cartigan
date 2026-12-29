@@ -797,7 +797,7 @@ final class Keys extends View {
         rect.inset(-3.6f * u, -3.6f * u);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f * u);
-        look.fill(canvas, rect, 16.6f * u, Look.CURSOR);
+        look.fill(canvas, rect, 16.6f * u, look.cursor);
         paint.setStyle(Paint.Style.FILL);
         return moving;
     }

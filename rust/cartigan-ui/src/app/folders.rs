@@ -291,7 +291,8 @@ impl App {
     }
 
     pub(crate) fn folder_color(&self, index: usize) -> Color {
-        Color::hex(self.closed.get(index).map_or(FOLDERS[0].1, |folder| folder.color))
+        let own = self.closed.get(index).map_or(FOLDERS[0].1, |folder| folder.color);
+        Color::hex(self.papered(own))
     }
 
     pub(crate) fn apply_filter(&mut self, keep: Option<&str>, now: f64) {

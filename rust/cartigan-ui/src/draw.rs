@@ -51,6 +51,13 @@ impl App {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
         painter.fonts.lead = self.lead(screen);
+        let (kit, unit) = (
+            self.outfit(),
+            if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) },
+        );
+        (painter.kit, painter.unit) = (kit, unit);
+        painter.fonts.set = kit.map_or(0, |kit| kit.number);
+        self.fonts.set = painter.fonts.set;
         self.follow_dress(now);
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
@@ -123,7 +130,7 @@ impl App {
         let all = theme.waves;
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
-        if self.prefs.wallpaper == Wallpaper::Picture {
+        if self.wallpaper_now() == Wallpaper::Picture {
             painter.paper = self.paper(screen, theme.name, moves, now);
             if let Some(paper) = &painter.paper {
                 // Glass and varnish take on its colors.
@@ -475,6 +482,11 @@ fn piece_caption(
     let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));
     let x = p.stage.center().0 + dx * u;
+    if p.size.1 > p.size.0 {
+        // A tall window has the hills of a wallpaper here, not its foreground.
+        let wide = p.fonts.width(px.round(), &name).max(p.fonts.width((15.4 * u).round(), line));
+        hub::label(p, t, u, (x, wide), ((top + 311.0 + dy) * u, (top + 382.0 + dy) * u), alpha);
+    }
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
     subtitle(p, t, u, x, (top + 370.0 + dy) * u, alpha, line);
 }
@@ -511,6 +523,11 @@ fn head_key(p: &mut Painter, t: &Theme, c: f32, right: f32, key: &str, text: &st
 
 /// The name of a folder or a game, and the line below it.
 fn named(app: &App, piece: Piece) -> Option<(String, String)> {
+    if matches!(piece, Piece::Folder(_))
+        && let Some(words) = app.store_words()
+    {
+        return Some(words);
+    }
     match piece {
         Piece::Folder(index) if index < app.filters.len() => {
             Some((app.filter_label(index), app.folder_line(index)))
@@ -558,6 +575,10 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
             if below { "Running below. Tap here to pause it." } else { "Running in your emulator" };
         let name = app.session_game().map_or("", |index| &app.names[index]);
         let name = p.fonts.fit((TITLE * u).round(), name, w * 0.8);
+        let wide = [(TITLE * u, &*name), (15.4 * u, words)];
+        let wide = wide.map(|(px, text)| p.fonts.width(px.round(), text));
+        let (x, y) = (w / 2.0, h * 0.5);
+        hub::label(p, &t, u, (x, wide[0].max(wide[1])), (y - 34.0 * u, y + 41.0 * u), 1.0);
         title(p, &t, TITLE * u, w / 2.0, h * 0.5, Center, 1.0, &name);
         subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, words);
         return;
@@ -712,12 +733,22 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     let x = w / 2.0;
     if !app.is_alone() {
         let name = p.fonts.fit((TITLE * u).round(), &app.names[index], w - 90.0 * u);
+        let wide = p.fonts.width((TITLE * u).round(), &name);
+        hub::label(p, t, u, (x, wide), (52.0 * u, 126.0 * u), alpha);
         title(p, t, TITLE * u, x, 88.0 * u, Center, alpha, &name);
     }
     let state = if fresh { "Still inserted" } else { "Paused" };
     let word = if app.is_wide() { guide::word_unit(p, u) } else { u };
-    subtitle(p, t, word, x, 114.0 * word, alpha, state);
     let note = waits(app);
+    if app.is_alone() {
+        let room = (w - 40.0 * word).min(440.0 * word);
+        let lines = p.fonts.wrap(13.0 * word, note, room, 4);
+        let wide = lines.iter().map(|line| p.fonts.width((13.0 * word).round(), line));
+        let (wide, count) = (wide.fold(0.0, f32::max), lines.len() as f32);
+        let low = (130.0 + 18.0 * count) * word;
+        hub::label(p, t, word, (x, wide), (92.0 * word, low), alpha);
+    }
+    subtitle(p, t, word, x, 114.0 * word, alpha, state);
     if app.is_alone() {
         // The buttons are right beside it, or below.
         let u = if app.is_wide() { guide::word_unit(p, u) } else { u };
@@ -730,7 +761,10 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
         return;
     }
     let px = 12.0 * u;
-    for (i, line) in p.fonts.wrap(px, note, 190.0 * u, 6).iter().enumerate() {
+    let lines = p.fonts.wrap(px, note, 190.0 * u, 6);
+    let tall = 16.5 * u * lines.len() as f32;
+    hub::label(p, t, u, (116.0 * u, 172.0 * u), (h - 150.0 * u, h - 137.0 * u + tall), alpha);
+    for (i, line) in lines.iter().enumerate() {
         let y = h - 128.0 * u + 16.5 * u * i as f32;
         p.text(px, 21.0 * u, y, Left, t.title.alpha(alpha), line);
     }

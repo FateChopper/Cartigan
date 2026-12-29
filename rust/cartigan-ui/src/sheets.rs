@@ -162,6 +162,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Guestbook => crate::guestbook::draw(app, p, &desk, origin, &spots),
         Panel::Music => songs::draw(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
+        Panel::Themes => crate::themes::draw(app, p, &desk, origin, &spots, now),
         Panel::Looks => looks::draw(app, p, &desk, origin, &spots),
         Panel::Stamps => stamps::draw(app, p, &desk, origin, &spots, now),
         Panel::Widgets => widgets::draw(app, p, &desk, origin, &spots),
@@ -192,7 +193,16 @@ fn sheet(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32) {
 fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots, now: f64) {
     let (t, c) = (desk.t, desk.c);
     sheet(p, t, c, Rect::new(x + 10.5 * c, y + 10.9 * c, 397.1 * c, 342.2 * c), 15.4 * c);
-    p.skin(&data::PASS, x + 19.4 * c, y + 21.1 * c, c, Color::WHITE);
+    if let Some(kit) = p.kit.filter(|_| p.is_paper()) {
+        // The same card, cut out of two sheets.
+        let page = Rect::new(x + 19.4 * c, y + 21.1 * c, 144.0 * c, 263.0 * c);
+        let tone = Color::hex(kit.tone(0x158bb6));
+        hub::strip(p, c, page, 14.0 * c, tone, 0.0);
+        let hill = Rect { y: page.y + 0.70 * page.h, h: 0.30 * page.h, ..page };
+        p.fill(hill, 14.0 * c, tone.mix(Color::BLACK, 0.2));
+    } else {
+        p.skin(&data::PASS, x + 19.4 * c, y + 21.1 * c, c, Color::WHITE);
+    }
     let middle = x + 91.4 * c;
     profile::ribbon(p, c, (middle, y + 52.8 * c), "PLAYER PASSPORT");
     let card = Rect::new(x + 26.0 * c, y + 62.0 * c, 131.0 * c, 196.0 * c);

@@ -137,7 +137,7 @@ impl App {
 
 /// A small picture of a look: its wallpaper behind, a folder, and a key below.
 fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
-    let (name, hue, _, wallpaper) = key;
+    let (name, hue, _, wallpaper, _) = key;
     let t = dressed(key);
     let round = 9.0 * c;
     let folder = app.folder_color(app.filter);

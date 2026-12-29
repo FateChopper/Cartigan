@@ -36,6 +36,7 @@ use crate::layout::Action;
 use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
+use crate::outfit::Foley;
 use crate::pace::{Cost, PictureStats};
 use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Travel};
@@ -51,6 +52,7 @@ use crate::stamps::Stamps;
 use crate::steam::Steam;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS};
+use crate::themes::Fitting;
 use crate::tones::Tones;
 use crate::tray::Tray;
 use crate::trophies::{Account, Secret, Trophies};
@@ -191,6 +193,7 @@ pub struct App {
     pub(crate) papers: Papers,
     pub(crate) dress: Dress,
     pub(crate) looks: Looks,
+    pub(crate) fitting: Fitting,
     pub(crate) stamps: Stamps,
     pub(crate) scraper: Scraper,
     pub(crate) trophies: Trophies,
@@ -261,7 +264,7 @@ pub struct App {
     pub(crate) withheld: Option<Option<Sound>>,
     /// How the last sound was played, and the manner that the platform is ready for.
     pub(crate) manner: Manner,
-    pub(crate) ready: Option<Manner>,
+    pub(crate) ready: Option<(Manner, Option<Foley>)>,
     /// The press that ejects a game is felt right now.
     pub(crate) felt_hold: bool,
     /// The list that the last finger moved.
@@ -454,6 +457,7 @@ impl App {
             papers: Papers::default(),
             dress: Dress::default(),
             looks: Looks::default(),
+            fitting: Fitting::default(),
             stamps: Stamps::default(),
             scraper: Scraper::default(),
             trophies: Trophies::default(),

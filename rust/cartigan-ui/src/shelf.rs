@@ -22,6 +22,20 @@ pub(crate) fn plank(
     glow: Option<(f32, Color, f32)>,
 ) {
     let w = p.size.0 - left;
+    if p.is_paper() {
+        // A strip that is folded once: its top, and its front edge.
+        let shade = p.shade(0.34);
+        p.soft(Rect::new(left, at + 0.6 * tall, w + 20.0 * c, tall), 0.0, 5.0 * c, shade);
+        let front = Rect::new(left - 20.0 * c, at + 3.0 * c, w + 40.0 * c, tall);
+        let top = Rect { y: at - 7.0 * c, h: 10.0 * c + 1.0, ..front };
+        p.fill(top, 0.0, t.edge.mix(t.panel, 0.55));
+        p.plate(front, 2.0 * c, 1.0, t.edge.mix(t.panel, 0.2));
+        if let Some((x, shade, much)) = glow {
+            let mark = Rect::new(x - 34.0 * c, front.y + 0.3 * tall, 68.0 * c, 0.34 * tall);
+            p.fill(mark, 1.5 * c, shade.alpha(much));
+        }
+        return;
+    }
     let light = t.name == ThemeName::Light;
     let dark = if light { Color::hex(0x0b3f58).alpha(0.2) } else { Color::BLACK.alpha(0.5) };
     p.soft(Rect::new(left, at + 0.6 * tall, w + 20.0 * c, tall), 0.0, 10.0 * c, dark);

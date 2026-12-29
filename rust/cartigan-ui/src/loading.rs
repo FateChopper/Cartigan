@@ -558,7 +558,7 @@ fn replicate(
 ) {
     // Its back is to the player first, as in build().
     let body = &if turns(machine) { *body * turned([0.0, 180.0, 0.0]) } else { *body };
-    let mirrors = app.prefs.wallpaper == Wallpaper::Waves && !app.eases.lite;
+    let mirrors = app.wallpaper_now() == Wallpaper::Waves && !app.eases.lite;
     let still = replica::rows(body);
     let blank = Replica {
         make,

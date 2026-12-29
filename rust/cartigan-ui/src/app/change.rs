@@ -107,6 +107,9 @@ impl App {
     }
 
     fn change_row(&mut self, row: &Row, forward: bool, now: f64) {
+        if Self::is_themed(row) && self.outfit().is_some() {
+            return self.open_themes(now);
+        }
         let key = self.folder_key();
         let papers = self.wallpapers();
         let prefs = &mut self.prefs;
@@ -120,6 +123,7 @@ impl App {
                 let step = if forward { 1 } else { FOLDERS.len() };
                 prefs.hue = (prefs.hue + step) % (FOLDERS.len() + 1);
             }
+            Row::Themes => return self.open_themes(now),
             Row::Looks => return self.open_looks(now),
             Row::Wallpaper => prefs.wallpaper = next_of(&papers, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,

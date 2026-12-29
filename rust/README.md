@@ -73,3 +73,5 @@ The early builds contain Discord's Social SDK, which belongs to Discord and is u
 The words that the keyboard suggests are under [CC BY-SA 4.0](cartigan-core/data/LICENSE.txt), made from [wordfreq](https://github.com/rspeer/wordfreq) and the English Hunspell dictionaries.
 
 The bundled font is M PLUS Rounded 1c, under the [SIL Open Font License](cartigan-ui/fonts/OFL.txt).
+
+`cartigan-ui/themes` holds the themes of the theme store, one folder each: `theme.json` with colors, papers and what the shapes are made of, three fonts and one with the icons. They are data that is built into the app, and nothing in them runs. A new folder also needs its line in `outfit.rs`. The letters of Papercraft are Commissioner, under the [SIL Open Font License](cartigan-ui/themes/papercraft/OFL.txt).

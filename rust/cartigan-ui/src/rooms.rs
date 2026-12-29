@@ -150,6 +150,10 @@ pub enum Spot {
     Dress(usize),
     Kept(usize),
     LookBefore,
+    // The theme store.
+    /// A theme, by its place. The first one is Cartigan's own look.
+    Wear(usize),
+    Keep,
     // Folder music.
     MainTrack,
     FolderTrack(usize),
@@ -195,6 +199,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Equalizer
             | Panel::Hub
             | Panel::Looks
+            | Panel::Themes
             | Panel::Stamps
             | Panel::Tray
             | Panel::Widgets
@@ -339,6 +344,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Trophies => all = cabinet::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
         Panel::About => all = about::spots(app, at),
+        Panel::Themes => all = crate::themes::spots(at),
         Panel::Looks => all = looks::spots(app, at),
         Panel::Stamps => all = stamps::spots(at),
         _ => {}
@@ -459,6 +465,7 @@ impl App {
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
         }
+        self.try_theme(now);
         if self.panel == Panel::About {
             self.see_spot(now);
         }
@@ -547,6 +554,7 @@ impl App {
                 return self.use_dock(room, now);
             }
             Spot::Own(own) => return self.use_own(own, now),
+            Spot::Wear(_) | Spot::Keep => return self.use_theme(spot, now),
             Spot::Cart(place) => return self.take(place, now),
             Spot::Pull => return self.pull(now),
             Spot::Recent => {

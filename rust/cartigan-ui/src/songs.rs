@@ -588,7 +588,8 @@ impl App {
     pub(crate) fn main_song(&self) -> usize {
         let night = self.theme_name() != ThemeName::Light;
         let chosen = self.prefs.track.as_ref().and_then(|song| self.song_place(song));
-        chosen.or(self.music.drift).unwrap_or(if night { 5 } else { 3 })
+        let own = || self.outfit().and_then(|outfit| outfit.song);
+        chosen.or(self.music.drift).or_else(own).unwrap_or(if night { 5 } else { 3 })
     }
 
     /// What should play, and whether it is something else than the player's list.

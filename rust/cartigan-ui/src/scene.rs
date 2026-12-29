@@ -32,6 +32,8 @@ pub enum Wallpaper {
     Planets,
     /// Where the avatar lives, in the color that the player chose for it. Nobody picks it.
     Room,
+    /// Layers of cut paper around a light, from the theme Papercraft. Nobody picks it by itself.
+    Paper,
     /// One that the player picked. See [`crate::paper`].
     Picture,
     /// Calm water under soft clouds, and northern lights at night.
@@ -70,6 +72,7 @@ impl Wallpaper {
             Self::Blossom => "Blossom",
             Self::Planets => "Planets",
             Self::Room => "Avatar",
+            Self::Paper => "Paper",
             Self::Picture => "Your picture",
             Self::Waves => "Waves",
         }
@@ -181,7 +184,7 @@ impl Scene {
 /// pictures of it. `dye` is the color of the theme if it isn't mint.
 pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>) -> [Color; 4] {
     use Wallpaper::{Balloons, Blossom, Bubbles, Candy, Dots, Hills, Picture, Planets, Ribbons};
-    use Wallpaper::{Room, Stars, Symbols, Tiles, Waves};
+    use Wallpaper::{Paper, Room, Stars, Symbols, Tiles, Waves};
     let all = match (theme, wallpaper) {
         (ThemeName::Light, Waves | Picture) => [0x86d3ec, 0xa6e4ea, 0xffffff, 0xe4f6f8],
         (ThemeName::Light, Bubbles) => [0xbfdcff, 0xc8ead2, 0xffffff, 0xffd3e0],
@@ -196,6 +199,7 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (ThemeName::Light, Blossom) => [0xb3dbff, 0xc4e6c6, 0xff9fbe, 0xffd3e0],
         (ThemeName::Light, Planets) => [0xb3adff, 0xeae4f4, 0xffcc9e, 0x9ed9ff],
         (ThemeName::Light, Room) => [0xa8d8ff, 0xc8e6ff, 0xffffff, 0x8fd0ff],
+        (ThemeName::Light, Paper) => [0xf9dfae, 0xfbeed2, 0xf2a04a, 0x63b5a5],
         (ThemeName::Dark, Waves | Picture) => [0x0c1a3c, 0x144a6c, 0x1b8396, 0x2c6ea0],
         (ThemeName::Dark, Bubbles) => [0x0f1646, 0x1d3a4a, 0x6b7bb0, 0x4a3a6c],
         (ThemeName::Dark, Tiles) => [0x12305c, 0x12294c, 0x1c7a8a, 0x50389a],
@@ -209,6 +213,7 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (ThemeName::Dark, Blossom) => [0x1c1a4c, 0x26404a, 0xa86a8c, 0xf0b0d0],
         (ThemeName::Dark, Planets) => [0x180c40, 0x34325c, 0xe0a07c, 0x70b8ea],
         (ThemeName::Dark, Room) => [0x2a4a70, 0x24405f, 0x7fb8e6, 0x1c3350],
+        (ThemeName::Dark, Paper) => [0x4a4385, 0x1d2350, 0xffe3a1, 0x6a5a9e],
         (ThemeName::Amoled, Waves | Picture) => [0x000000, 0x03181e, 0x0c5058, 0x1a2858],
         (ThemeName::Amoled, Bubbles) => [0x000000, 0x020806, 0x3c4a5c, 0x141020],
         (ThemeName::Amoled, Tiles) => [0x04181c, 0x020405, 0x0c4a50, 0x1c1030],
@@ -222,6 +227,7 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (ThemeName::Amoled, Blossom) => [0x000003, 0x040a0a, 0x502c4c, 0xbc7c9e],
         (ThemeName::Amoled, Planets) => [0x000003, 0x141420, 0xa87050, 0x406c90],
         (ThemeName::Amoled, Room) => [0x05090e, 0x04070b, 0x8fd0ff, 0x060c12],
+        (ThemeName::Amoled, Paper) => [0x0c0a14, 0x000000, 0xe0b060, 0x2a2440],
     };
     let dye = dye.filter(|_| wallpaper.dyes());
     all.map(|rgb| Color::hex(rgb).dyed(dye))

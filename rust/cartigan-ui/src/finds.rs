@@ -2641,6 +2641,8 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64)
     let y = (top + 262.0) * u;
     let px = draw::TITLE * u;
     let name = p.fonts.fit(px.round(), &head, side_room(p, u, 120.0));
+    let wide = p.fonts.width(px.round(), &name).max(p.fonts.width((16.0 * u).round(), &line));
+    crate::hub::label(p, t, u, (w / 2.0, wide), (y - 34.0 * u, y + 41.0 * u), 1.0);
     draw::title(p, t, px, w / 2.0, y, Align::Center, 1.0, &name);
     p.text(16.0 * u, w / 2.0, y + 27.0 * u, Align::Center, t.title.alpha(0.86), &line);
 }

@@ -48,7 +48,8 @@ impl App {
     fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
-                let mut rows = vec![Row::HomeApp, Row::Looks, Row::Face, Row::Theme, Row::Hue];
+                let mut rows =
+                    vec![Row::HomeApp, Row::Looks, Row::Themes, Row::Face, Row::Theme, Row::Hue];
                 rows.extend([Row::Accent, Row::Wallpaper]);
                 rows.extend(self.paper_rows());
                 rows.extend([
@@ -215,6 +216,7 @@ impl App {
                     Row::MusicRoom,
                     Row::Face,
                     Row::Looks,
+                    Row::Themes,
                     Row::Theme,
                     Row::Sounds,
                     Row::Dim,
@@ -321,12 +323,18 @@ impl App {
             names if names.is_empty() => "Choose".to_owned(),
             names => names,
         };
+        let theme = self.theme_line().filter(|_| Self::is_themed(row));
         let (label, value): (&str, String) = match row {
             Row::Wear => ("Wear on games", on(self.prefs.wear)),
-            Row::Theme => ("Theme", theme_label((self.prefs.theme, self.prefs.nightfall)).into()),
+            Row::Theme => {
+                ("Light or dark", theme_label((self.prefs.theme, self.prefs.nightfall)).into())
+            }
             Row::Hue => {
                 let own = self.prefs.hue.checked_sub(1).and_then(|at| FOLDERS.get(at));
                 ("Color of the theme", own.map_or("Original", |(name, _)| *name).into())
+            }
+            Row::Themes => {
+                ("Theme store", self.worn().map_or("Cartigan", |outfit| &outfit.name).into())
             }
             Row::Looks => ("Looks", "Choose".into()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
@@ -586,7 +594,7 @@ impl App {
                 return (label, value);
             }
         };
-        (label.to_owned(), value)
+        (label.to_owned(), theme.unwrap_or(value))
     }
 }
 

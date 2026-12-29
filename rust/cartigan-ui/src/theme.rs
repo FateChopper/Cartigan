@@ -19,6 +19,11 @@ impl Color {
     pub fn alpha(self, alpha: f32) -> Self {
         Self([self.0[0], self.0[1], self.0[2], self.0[3] * alpha])
     }
+    /// Without its alpha.
+    pub(crate) fn rgb(self) -> u32 {
+        let part = |i: usize| (self.0[i].clamp(0.0, 1.0) * 255.0).round() as u32;
+        part(0) << 16 | part(1) << 8 | part(2)
+    }
     pub fn mix(self, other: Self, t: f32) -> Self {
         Self(std::array::from_fn(|i| self.0[i] + (other.0[i] - self.0[i]) * t))
     }

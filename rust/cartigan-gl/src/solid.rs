@@ -590,6 +590,7 @@ void main() {
     if (near > 0.0) grain = textureLod(u_grain, flat_ / GRAIN, log2(max(fine * 512.0 / GRAIN, 1.0)));
     vec2 bump = grain.xy * 2.0 - 1.0;
     float coarse = matter == METAL ? 0.16 : matter == RUBBER ? 0.3 : matter == WOOD ? 0.05
+                 : matter == CARD ? 0.13
                  : matter == PLASTIC ? 0.07 : 0.0;
     if (matter == METAL) bump = v_size.x >= v_size.y ? vec2(0.0, bump.y) : vec2(bump.y, 0.0);
 #ifdef SHELL
@@ -608,6 +609,13 @@ void main() {
         // Its color and its shine are never quite even.
         base *= 0.94 + 0.12 * grain.b;
         gloss *= 0.8 + 0.4 * grain.b;
+    }
+    if (matter == CARD) {
+        // Fibers in it, and a pale core where it was cut.
+        float pulp = near > 0.0 ? mix(0.5, grain.b, near) : 0.5;
+        float cloudy = textureLod(u_grain, place * 0.0035, 1.0).b;
+        base *= 0.91 + 0.12 * pulp + 0.10 * cloudy;
+        base = mix(base, mix(base, vec3(0.9, 0.86, 0.78), 0.45), smoothstep(0.97, 0.6, abs(v_own.z)));
     }
     // How much of the window's light and of the light around it gets here.
     float sun = 1.0, air = 1.0, gold = 0.0;
@@ -731,6 +739,9 @@ void main() {
         vec2 q = abs(place) / (0.5 * v_size.xy);
         float frame = 1.0 - 0.45 * smoothstep(0.7, 1.0, max(q.x, q.y));
         c = base * light * 0.55 * frame + air * (0.02 + 1.3 * fresnel(facing)) * around(d, 0.015);
+    } else if (matter == CARD) {
+        // It throws back light from everywhere and mirrors nothing.
+        c = base * light * 1.42;
     } else if (matter == RUBBER) {
         c = base * light * 0.94 + air * 0.012 * around(d, 1.0);
     }

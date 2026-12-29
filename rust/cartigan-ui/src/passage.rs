@@ -23,6 +23,9 @@ pub enum Way {
     /// One goes, then the other comes. The bands that both pages share stand still.
     Through([f32; 2]),
     Fade,
+    /// Another theme. The same page spreads out from here in its new shapes, on a sheet of this
+    /// color that thins out once the wallpaper behind it has changed too.
+    Spread(Rect, Color),
 }
 
 /// A page on its way between a button and its place on the screen.
@@ -147,6 +150,7 @@ impl Way {
             Self::Right(_) | Self::Left(_) => 0.46,
             Self::Through(_) => 0.3,
             Self::Fade => 0.22,
+            Self::Spread(..) => 0.7,
         }
     }
 
@@ -210,6 +214,29 @@ impl Way {
                 let shown = ease_in_out(t);
                 plain(pose(1.0, 0.0, 0.0, 1.0 - shown), pose(1.0, 0.0, 0.0, shown), [0.0; 2])
             }
+            Self::Spread(source, tint) => {
+                // Neither page moves. Only the edge of the new one does, until it is out of sight.
+                let out = 0.04 * size.1;
+                let to = Rect::new(-out, -out, size.0 + 2.0 * out, size.1 + 2.0 * out);
+                let open = phase(t, 0.0, 0.86);
+                let between = |a: f32, b: f32| mix(a, b, open);
+                let rect = Rect::new(
+                    between(source.x, to.x),
+                    between(source.y, to.y),
+                    between(source.w, to.w).max(1.0),
+                    between(source.h, to.h).max(1.0),
+                );
+                let sheet = Sheet {
+                    rect,
+                    round: between(0.05, 0.02) * size.1,
+                    tint: tint.alpha(1.0 - phase(t, 0.72, 1.0)),
+                    dim: Color::BLACK.alpha(0.12 * open),
+                    shadow: 1.0,
+                    rising: true,
+                    weight: 1.0,
+                };
+                Passage { sheet: Some(sheet), ..plain(REST, REST, [0.0; 2]) }
+            }
         }
     }
 }
@@ -232,11 +259,13 @@ pub struct Place {
     /// The folder that is chosen. Alone it makes no other place, or a menu would go and come again
     /// when a row of it moves the folder.
     folder: usize,
+    /// The number of the theme.
+    outfit: usize,
 }
 
 impl PartialEq for Place {
     fn eq(&self, other: &Self) -> bool {
-        let place = |at: &Self| (at.depth, at.page, at.order, at.menu, at.size);
+        let place = |at: &Self| (at.depth, at.page, at.order, at.menu, at.size, at.outfit);
         place(self) == place(other)
     }
 }
@@ -308,8 +337,15 @@ impl App {
             Panel::Menu(menu) => Some(menu),
             _ => None,
         };
-        let at =
-            |depth, page, order| Place { depth, page, order, menu: None, size: [0; 3], folder: 0 };
+        let at = |depth, page, order| Place {
+            depth,
+            page,
+            order,
+            menu: None,
+            size: [0; 3],
+            folder: 0,
+            outfit: self.outfit().map_or(0, |outfit| outfit.number),
+        };
         if screen == Screen::Upper {
             return match self.view {
                 View::Manual { page, .. } => at(1, Page::Manual, page),
@@ -377,6 +413,14 @@ impl App {
 
     /// How to get from one place to another, if it takes a passage.
     fn way(&mut self, screen: Screen, old: Place, new: Place) -> Option<Way> {
+        if old.outfit != new.outfit {
+            let same = (old.page, old.order, old.menu) == (new.page, new.order, new.menu);
+            if same {
+                return Some(Way::Spread(self.spread_from(screen), self.theme().back));
+            } else if self.is_alone() {
+                return Some(Way::Fade);
+            }
+        }
         if old.page == new.page && old.order == new.order {
             return match (old.menu, new.menu) {
                 (None, Some(menu)) => Some(Way::In(self.card_growth(menu, true))),
@@ -426,6 +470,13 @@ impl App {
                 Some(Way::Out(self.page_growth(source)))
             }
         }
+    }
+
+    /// Where another theme comes from: its card below, and the lower edge above.
+    fn spread_from(&self, screen: Screen) -> Rect {
+        let (w, h) = self.size(screen);
+        let card = self.chosen_rect().filter(|_| screen == Screen::Lower);
+        card.unwrap_or_else(|| Rect::new(0.3 * w, h, 0.4 * w, 0.0))
     }
 
     /// Heights of the title and of the buttons, around the folders.
@@ -540,7 +591,8 @@ impl App {
         let alone = self.is_alone();
         let passes = |old: &Place| {
             let row = |place: &Place| matches!(place.page, Page::Home | Page::Folder);
-            !alone || screen == Screen::Lower && row(old) && row(&place)
+            let dressed = old.outfit != place.outfit;
+            !alone || dressed || screen == Screen::Lower && row(old) && row(&place)
         };
         let changed = before.filter(|old| *old != place);
         if changed.is_some_and(|old| !passes(&old)) {
@@ -656,6 +708,7 @@ mod tests {
     #[test]
     fn a_menu_that_closes_halfway_turns_around_without_a_jump() {
         let at = |order| Place {
+            outfit: 0,
             depth: 0,
             page: Page::Home,
             order,

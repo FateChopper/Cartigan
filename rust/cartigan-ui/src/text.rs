@@ -1,8 +1,10 @@
 //! Fonts, measuring and line breaking.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ab_glyph::{Font, FontArc, FontRef, GlyphId, ScaleFont};
+
+use crate::outfit;
 
 /// Large titles stand this much closer than usual, in ems.
 const TIGHT: f32 = 0.018;
@@ -49,6 +51,35 @@ pub struct Fonts {
     /// From here on, letters are titles. It follows the size of the screen, so the same line is
     /// as strong on a screen with 480 lines as on one with 2160.
     pub(crate) lead: f32,
+    /// The number of the theme whose letters these are, or 0 for Cartigan's own.
+    pub(crate) set: usize,
+}
+
+/// The fonts of one theme.
+struct Set {
+    number: usize,
+    faces: [FontArc; 3],
+    icons: FontArc,
+}
+
+/// Those of every theme. They stay in the file, so having them ready costs next to nothing.
+fn sets() -> &'static [Set] {
+    static SETS: OnceLock<Vec<Set>> = OnceLock::new();
+    SETS.get_or_init(|| {
+        let font = |bytes: &'static [u8]| {
+            FontArc::try_from_slice(bytes).expect("a theme with other fonts isn't offered")
+        };
+        let set = |outfit: &outfit::Outfit| Set {
+            number: outfit.number,
+            faces: outfit.faces.map(font),
+            icons: font(outfit.icons),
+        };
+        outfit::all().iter().map(set).collect()
+    })
+}
+
+fn set_of(number: usize) -> Option<&'static Set> {
+    sets().iter().find(|set| set.number == number)
 }
 
 impl Fonts {
@@ -63,6 +94,7 @@ impl Fonts {
                 .map(|face| FontArc::try_from_slice(face).expect("the bundled fonts are valid")),
             fallback: Arc::new(Mutex::new(Fallback { loader, ..Fallback::default() })),
             lead: TITLE,
+            set: 0,
         }
     }
 
@@ -73,6 +105,13 @@ impl Fonts {
 
     /// The font that has a character, and its glyph.
     pub(crate) fn find(&self, weight: Weight, c: char) -> (FontArc, GlyphId) {
+        // The letters of a theme come first, and Cartigan's own have those that it lacks.
+        if let Some(face) = set_of(self.set).map(|set| &set.faces[weight as usize]) {
+            let id = face.glyph_id(c);
+            if id.0 != 0 {
+                return (face.clone(), id);
+            }
+        }
         let main = &self.faces[weight as usize];
         let id = main.glyph_id(c);
         if id.0 != 0 {
@@ -98,6 +137,13 @@ impl Fonts {
         }
     }
 
+    /// An icon of the theme, if it has icons of its own.
+    pub(crate) fn icon(&self, c: char) -> Option<(FontArc, GlyphId)> {
+        let icons = &set_of(self.set)?.icons;
+        let id = icons.glyph_id(c);
+        (id.0 != 0).then(|| (icons.clone(), id))
+    }
+
     pub fn advance(&self, px: f32, c: char) -> f32 {
         self.advance_in(self.weight(px), px, c)
     }
@@ -110,12 +156,16 @@ impl Fonts {
 
     /// How much closer two letters stand, such as T and o.
     pub(crate) fn kern(&self, weight: Weight, px: f32, before: char, c: char) -> f32 {
-        let font = &self.faces[weight as usize];
-        let (left, right) = (font.glyph_id(before), font.glyph_id(c));
-        if left.0 == 0 || right.0 == 0 {
-            return 0.0;
+        let own = set_of(self.set).map(|set| &set.faces[weight as usize]);
+        for font in own.into_iter().chain([&self.faces[weight as usize]]) {
+            let (left, right) = (font.glyph_id(before), font.glyph_id(c));
+            match (left.0, right.0) {
+                (0, 0) => {}
+                (0, _) | (_, 0) => return 0.0,
+                _ => return font.as_scaled(font_scale(font, px)).kern(left, right),
+            }
         }
-        font.as_scaled(font_scale(font, px)).kern(left, right)
+        0.0
     }
 
     pub fn width(&self, px: f32, text: &str) -> f32 {

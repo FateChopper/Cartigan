@@ -321,6 +321,10 @@ pub struct Prefs {
     pub hue: usize,
     #[serde(deserialize_with = "lenient")]
     pub wallpaper: Wallpaper,
+    /// A theme from the theme store. It lies over the choices about colors and wallpaper, which stay
+    /// as they are for when it is taken off.
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    pub outfit: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub face: Face,
     /// Which version of the look the choices were made for.
@@ -537,6 +541,7 @@ impl Default for Prefs {
             nightfall: None,
             hue: 0,
             wallpaper: Wallpaper::default(),
+            outfit: None,
             look_version: LOOK,
             waves: true,
             show_rate: false,

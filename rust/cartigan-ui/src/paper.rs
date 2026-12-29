@@ -148,6 +148,8 @@ impl App {
         }
         self.prefs.papers[screen as usize] = Some(file.to_owned());
         self.prefs.wallpaper = Wallpaper::Picture;
+        // A theme would hide it.
+        self.prefs.outfit = None;
         self.save();
         self.animate(now, COMES);
     }
@@ -209,7 +211,7 @@ impl App {
 
     pub(crate) fn paper_rows(&self) -> Vec<Row> {
         let mut rows = vec![Row::Paper(Screen::Upper)];
-        if self.prefs.wallpaper == Wallpaper::Picture && !self.is_alone() {
+        if self.wallpaper_now() == Wallpaper::Picture && !self.is_alone() {
             rows.push(Row::Paper(Screen::Lower));
             if self.prefs.papers.iter().all(Option::is_some) {
                 rows.push(Row::OnePaper);
@@ -230,7 +232,7 @@ impl App {
             Screen::Upper => "Choose",
         };
         let name = match screen {
-            Screen::Upper if self.is_alone() || self.prefs.wallpaper != Wallpaper::Picture => {
+            Screen::Upper if self.is_alone() || self.wallpaper_now() != Wallpaper::Picture => {
                 "Your own picture"
             }
             Screen::Upper => "Picture on the upper screen",

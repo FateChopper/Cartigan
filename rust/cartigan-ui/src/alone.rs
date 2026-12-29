@@ -227,6 +227,10 @@ impl App {
         if page && open && !self.needs_setup() {
             return Front::Row;
         }
+        if self.panel == Panel::Themes {
+            // The folder beside the page is part of the preview.
+            return Front::Pair;
+        }
         let hand = self.view == View::Inspect && self.panel == Panel::Closed;
         let about = matches!(
             self.panel,

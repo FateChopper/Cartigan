@@ -20,6 +20,12 @@ rust=$!
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$out/res.zip"
 cp -r assets "$out/assets"
 cp ../cartigan-ui/fonts/Title.ttf "$out/assets/"
+# What Java draws on top of other apps follows the theme of the store too.
+for theme in ../cartigan-ui/themes/*/; do
+    own=$out/assets/themes/$(basename "$theme")
+    mkdir -p "$own"
+    cp "$theme/theme.json" "$theme/Title.ttf" "$own/"
+done
 # The word list asks for its credits wherever it goes.
 cat ../cartigan-core/data/LICENSE.txt ../cartigan-core/data/SCOWL.txt > "$out/assets/words-license.txt"
 

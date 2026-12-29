@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Dock, Screen};
+use crate::dress::Key;
 use crate::paper::is_paper;
 use crate::prefs::{Arrange, Face, SIZES, lenient, sane_bubbles};
 use crate::scene::Wallpaper;
@@ -52,8 +53,8 @@ fn is_own(key: &str) -> bool {
 
 impl Style {
     /// Theme, color and wallpaper, for a small picture of it.
-    pub(crate) fn colors(&self) -> (ThemeName, usize, usize, Wallpaper) {
-        (self.theme, self.hue, self.accent.unwrap_or(0), self.wallpaper)
+    pub(crate) fn colors(&self) -> Key {
+        (self.theme, self.hue, self.accent.unwrap_or(0), self.wallpaper, None)
     }
     /// The same layout and folders in other colors.
     pub(crate) fn in_colors(self, theme: ThemeName, hue: usize, wallpaper: Wallpaper) -> Self {
@@ -107,6 +108,8 @@ impl App {
         prefs.nightfall = style.nightfall.filter(|night| *night != ThemeName::Light);
         prefs.hue = style.hue.min(FOLDERS.len());
         prefs.wallpaper = style.wallpaper;
+        // A theme would hide all of this.
+        prefs.outfit = None;
         prefs.waves = style.waves;
         prefs.face = style.face;
         prefs.arrange = style.arrange;
