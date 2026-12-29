@@ -369,8 +369,7 @@ impl App {
             Row::Store => (
                 Dock::Store.icon(),
                 Dock::Store.color(),
-                "The app that the round button with the bag opens. It can be any app on this \
-                 device.",
+                "What the round store button opens. It can be any app on this device.",
             ),
             Row::StoreChoice(_) => (
                 Dock::Store.icon(),

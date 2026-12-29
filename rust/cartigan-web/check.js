@@ -56,7 +56,7 @@ const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Do
 // Count actual WebGL submissions. The test clock can advance while the page rests.
 async function checkUploads(open) {
   const prefs = { lookVersion: 3, face: 'Together', guided: true, waves: false, reducedMotion: true, motion: 'Still' };
-  const page = await open(`?test&games=9&scale=0.5&prefs=${encodeURIComponent(JSON.stringify(prefs))}`);
+  const page = await open({ query: 'games=9&scale=0.5', prefs, steps: [] });
   try {
     await page.waitForFunction('window.cartigan');
     const result = await page.evaluate(() => {
