@@ -657,3 +657,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - The look Blossom still uses Bubbles, a green garden. It should use the wallpaper Blossom. `looks.rs` and `scene.rs` belong to the theme store for now, so that change was handed over.
 - Cost, drawn in software, both screens, old and new in turns: Blossom 528 and 526 ms, Stars 496 and 494, Balloons 541 and 534, Waves in the dark theme 426 and 427. The others changed only in numbers.
 - Checked: tests and clippy of cartigan-gl, and all browser scenes with the live page. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, night landscapes for the website, not public
+
+- In the themes Dark and AMOLED the website only made its daytime landscapes darker. There is now a real night: a moon, stars, moonlit clouds, dark tiles and signs that glow like windows. A change of theme fades from day to night.
+- It is a patch for the site on main (d8a154b), not a commit there: `website/night-landscapes/night-landscapes.patch` in the project's files. Nothing goes public before Costis has seen the pictures.
+- Same drawing passes as by day. In software, a picture of the hills took 2.13 to 2.25 s by day and by night, one of the sea 1.12 to 1.20 s.
+- Checked: all of the site's own checks, with one more for the night pictures. No real graphics chip and no real phone.
