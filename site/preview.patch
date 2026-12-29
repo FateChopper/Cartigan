@@ -50,7 +50,7 @@ index 5683ed7..a4e5dac 100644
    if (params.has('system')) app.load_system(params.get('system'), now());
    else if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 90c0840..089d277 100644
+index 90c0840..0472bbe 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -24,6 +24,7 @@ use cartigan_ui::songs::Play;
@@ -433,7 +433,17 @@ index 90c0840..089d277 100644
              renderer.draw(&mut side.painter, 0, 0)?;
              side.lacks = self.app.art.take_missed();
              if screen == Screen::Lower && !self.app.in_guestbook() {
-@@ -725,14 +830,17 @@ impl Preview {
+@@ -673,6 +778,9 @@ impl Preview {
+             let next = self.app.next_frame(screen, now);
+             // Words that just stopped get sharp with one more frame.
+             let next = if side.painter.drifts() { Some(now) } else { next };
++            // On a device the panel beside a game keeps to a pace of its own, to leave the device to the
++            // game. In a browser no game runs, so whatever moves gets every picture of the screen.
++            let next = next.map(|next| if next - now < 0.05 { now } else { next });
+             side.wake = wake(next, now, renderer.unsettled());
+             drawn += 1;
+         }
+@@ -725,14 +833,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -454,7 +464,7 @@ index 90c0840..089d277 100644
                      )
                  })
                  .collect(),
-@@ -787,6 +895,34 @@ pub fn sample_rate() -> u32 {
+@@ -787,6 +898,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  

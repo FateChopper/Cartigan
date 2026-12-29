@@ -87,7 +87,7 @@ h1 span { display: block; }
 .lower:has(canvas:focus-visible) { outline: 5px solid var(--focus); outline-offset: 4px; } .lower canvas:focus-visible { outline: 0; }
 :root:not([data-look=Light]) .play .glass img { visibility: hidden; }
 
-/* `--p` runs from -1 to 1 while a scene passes. */
+/* `--p` runs from -1 to 1 while a scene passes. The code only sets it for browsers that can't do what comes next. */
 .scene { display: grid; grid-template-columns: 58fr 42fr; align-items: center; gap: 2vw; padding: clamp(60px, 9svh, 130px) clamp(20px, 4vw, 90px); overflow: hidden; perspective: 1900px; }
 .scene .duo { --w: min(54vw, 80svh, 1900px); justify-self: center; transform: rotateX(calc(4deg - var(--p, 0) * 5deg)) rotateY(calc(17deg - var(--p, 0) * 9deg)) rotateZ(-1.2deg); }
 .flip { grid-template-columns: 42fr 58fr; }
@@ -121,14 +121,31 @@ h1 span { display: block; }
 .looks input:checked + span { outline: 5px solid #69ffdf; outline-offset: 4px; }
 .looks input:focus-visible + span { outline: 5px dashed #fff; }
 
+/* The browser itself moves these with the scrolling, so they never lag behind it. */
+@supports (animation-timeline: --passing) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not(.lite) :is(main > section, .giant) { view-timeline: --passing block; }
+    :root:not(.lite) :is(.world img, .land, .loose, .scene .duo, .giant .tilt) { animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --passing; }
+    :root:not(.lite) :is(.world img, .land) { animation-name: pass-land; }
+    :root:not(.lite) .loose { animation-name: pass-loose; }
+    :root:not(.lite) .scene .duo { animation-name: pass-duo; } :root:not(.lite) .flip .duo { animation-name: pass-flip; }
+    :root:not(.lite) .giant .tilt { animation-name: pass-one; } :root:not(.lite) .giant.two .tilt { animation-name: pass-two; }
+  }
+}
+@keyframes pass-land { from { transform: translateY(9%); } to { transform: translateY(-9%); } }
+@keyframes pass-loose { from { transform: translateY(calc(var(--far) * -1)); } to { transform: translateY(var(--far)); } }
+@keyframes pass-duo { from { transform: rotateX(9deg) rotateY(26deg) rotateZ(-1.2deg); } to { transform: rotateX(-1deg) rotateY(8deg) rotateZ(-1.2deg); } }
+@keyframes pass-flip { from { transform: rotateX(9deg) rotateY(-26deg) rotateZ(1.2deg); } to { transform: rotateX(-1deg) rotateY(-8deg) rotateZ(1.2deg); } }
+@keyframes pass-one { from { transform: rotateX(12deg) rotateY(34deg); } to { transform: rotateX(-2deg) rotateY(6deg); } }
+@keyframes pass-two { from { transform: rotateX(12deg) rotateY(-34deg); } to { transform: rotateX(-2deg) rotateY(-6deg); } }
+
 /* The wall again, in color. */
-/* A folder is a strip of 16 pictures. `--turn` is which one shows. It is a whole number, so the folder never stops between two pictures, also when the cursor leaves halfway. */
-@property --turn { syntax: "<integer>"; inherits: false; initial-value: 0; }
 .inside { padding: clamp(80px, 11vw, 190px) clamp(14px, 3vw, 60px); overflow: hidden; }
 .inside ul { list-style: none; margin: clamp(150px, 14vw, 300px) auto 0; max-width: 2200px; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(140px, 12.5vw, 270px) clamp(14px, 2vw, 40px); }
 .inside li { position: relative; padding: 9.4vw 1.6vw 2vw; border-radius: 2.6vw; text-align: center; color: var(--ink); background: var(--panel); box-shadow: 0 1.4rem 2.6rem rgb(var(--shadow) / .32); }
-.folder { position: absolute; left: 50%; top: -10.5vw; width: 21vw; width: round(21vw, 4px); aspect-ratio: 1; margin-left: -10.5vw; background: calc(var(--turn) * 100% / 15) 0 / 1600% 100%; filter: drop-shadow(0 1vw 1vw rgb(var(--shadow) / .34)); transition: --turn .34s linear; }
-.inside li:is(:hover, .open) .folder { --turn: 15; }
+.folder { position: absolute; left: 50%; top: -10.5vw; width: 21vw; width: round(21vw, 4px); aspect-ratio: 1; margin-left: -10.5vw; background: 0 0 / contain no-repeat; filter: drop-shadow(0 1vw 1vw rgb(var(--shadow) / .34)); }
+/* The still folder shows until the 3D one is drawn over it. */
+.folder canvas { width: 100%; height: 100%; } .folder.live { background-image: none !important; }
 .inside h3 { font-size: clamp(1.3rem, 2vw, 2.6rem); font-weight: 850; line-height: 1.1; margin-bottom: .35em; }
 .inside p { font-size: clamp(1.05rem, 1.2vw, 1.6rem); line-height: 1.35; font-weight: 700; max-width: 30ch; margin: 0 auto; text-wrap: balance; }
 
@@ -184,7 +201,6 @@ dialog form { margin: 16px 0 6px; }
 .lite section + section .world, .lite section + section::after { border-radius: 50% 50% 0 0 / 4vw 4vw 0 0; }
 .lite .world img { transform: none; top: 0; height: 100%; }
 .lite .loose { transform: none; } .lite .loose img { animation: none; transform: rotate(-4deg); }
-.lite .folder { background-size: contain; transition: none; }
 .lite .duo, .lite .slab, .lite .giant .tilt { transform-style: flat; }
 .lite .slab::before { display: none; } .lite .slab::after { z-index: -1; transform: none; background: none; box-shadow: 0 calc(var(--w) * .014) 0 var(--rim2), 0 calc(var(--w) * .05) calc(var(--w) * .06) rgb(var(--shadow) / .34); }
 .lite .slab, .lite .glass { transform: none; }
@@ -196,3 +212,5 @@ dialog form { margin: 16px 0 6px; }
 @media (max-width: 459px) { nav a[href='#inside'] { display: none; } }
 @media (max-width: 720px) { .now.small { grid-template-columns: 1fr; gap: .8em; padding: 1.1em 1.25em; } }
 @media (max-width: 359px) { nav a[href='#play'] { display: none; } }
+/* Shown with ?fps in the address. */
+.meter { position: fixed; z-index: 9; left: 12px; bottom: 12px; margin: 0; padding: .4em 1em; border-radius: 99px; font-size: 1rem; color: #fff; background: #04191fe0; }
