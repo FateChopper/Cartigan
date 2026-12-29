@@ -54,6 +54,33 @@ pub enum Wallpaper {
 }
 
 impl Wallpaper {
+    /// The air behind words at the left, because of what floats there: how thick it must be, and its
+    /// color above and below. Only what floats fades into it, as it is the sky's own color. Light
+    /// words need the most in the dark theme, where things are bright and the night isn't black.
+    pub(crate) fn air(self, theme: ThemeName, dye: Option<Color>) -> (f32, [Color; 2]) {
+        let ([light, dark, black], night) = match self {
+            Self::Balloons => ([0.42, 0.88, 0.66], [0x26356e, 0x384682]),
+            Self::Dots => ([0.42, 0.84, 0.66], [0x1a3460, 0x1c3560]),
+            Self::Ribbons => ([0.42, 0.84, 0.66], [0x162e64, 0x1a406c]),
+            Self::Stars => ([0.42, 0.93, 0.66], [0x2f357c, 0x3a428c]),
+            Self::Symbols => ([0.42, 0.84, 0.66], [0x223c64, 0x142850]),
+            Self::Blossom => ([0.42, 0.7, 0.45], [0x40356a, 0x40386c]),
+            Self::Candy => ([0.42, 0.7, 0.45], [0x47336e, 0x4a3468]),
+            Self::Planets => ([0.42, 0.7, 0.45], [0x28195a, 0x3a236e]),
+            Self::Bubbles => ([0.0, 0.5, 0.0], [0x2a3069, 0x253f64]),
+            Self::Tiles => ([0.0, 0.5, 0.0], [0x143264, 0x143264]),
+            _ => return (0.0, [Color::WHITE; 2]),
+        };
+        match theme {
+            ThemeName::Light => (light, [Color::WHITE; 2]),
+            ThemeName::Dark => {
+                let dye = dye.filter(|_| self.dyes());
+                (dark, night.map(|rgb| Color::hex(rgb).dyed(dye)))
+            }
+            ThemeName::Amoled => (black, [Color::hex(0); 2]),
+        }
+    }
+
     /// All that Cartigan brings.
     pub const ALL: [Self; 12] = [
         Self::Waves,
@@ -279,6 +306,29 @@ mod tests {
                 let [_, ground, ..] = colors(wallpaper, name, None);
                 let contrast = theme(name).title.contrast(ground);
                 assert!(contrast >= 7.0, "{name:?} {wallpaper:?}: {contrast:.1}");
+            }
+        }
+    }
+
+    #[test]
+    fn words_are_readable_in_the_air_before_whatever_floats_there() {
+        let dyes = FOLDERS.into_iter().map(|(_, rgb)| Some(Color::hex(rgb)));
+        for dye in std::iter::once(None).chain(dyes) {
+            for (name, wallpaper) in
+                ThemeName::ALL.into_iter().flat_map(|name| Wallpaper::ALL.map(|own| (name, own)))
+            {
+                let (much, air) = wallpaper.air(name, dye);
+                if much == 0.0 {
+                    continue;
+                }
+                let title = theme(name).dyed(dye).title;
+                let [_, _, first, second] = colors(wallpaper, name, dye);
+                for (thing, air) in [first, second].into_iter().flat_map(|c| air.map(|a| (c, a))) {
+                    let behind = thing.mix(air, much);
+                    // The small line under the name lets a little of it through.
+                    let contrast = behind.mix(title, 0.92).contrast(behind);
+                    assert!(contrast >= 4.5, "{name:?} {wallpaper:?} {dye:?}: {contrast:.1}");
+                }
             }
         }
     }

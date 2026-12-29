@@ -188,6 +188,8 @@ impl App {
         let panel = match self.panel {
             Panel::Closed | Panel::Hub | Panel::Looks | Panel::Stamps | Panel::Activity => true,
             Panel::Menu(menu) => menu != Menu::Issue,
+            // Someone may be looking at a picture that fills the screen.
+            Panel::Gallery => !self.fills_shot(),
             _ => false,
         };
         let busy = self.entry.is_some() || self.strip_open() || self.is_erasing();

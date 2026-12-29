@@ -1,7 +1,8 @@
 //! Short interface sounds, made the first time they are heard.
 
-use crate::instruments::{Body, Chance, Frame, Note, Stroke, sine};
+use crate::instruments::{Chance, Frame, Note};
 use crate::room::{Room, soften};
+use crate::strikes;
 
 pub(crate) mod foley;
 
@@ -186,29 +187,16 @@ pub fn numbered(number: usize) -> Vec<f32> {
 
 const RATE: f32 = SAMPLE_RATE as f32;
 
-/// Pitch, milliseconds and loudness of what rings in a thing when it is knocked.
-type Modes = &'static [(f32, f32, f32)];
-/// A cartridge or a case.
-const SHELL: Modes =
-    &[(290.0, 26.0, 0.8), (640.0, 17.0, 0.6), (1190.0, 11.0, 0.45), (2150.0, 6.0, 0.25)];
-/// A small key or a switch.
-const CAP: Modes = &[(760.0, 9.0, 0.7), (1540.0, 6.0, 0.6), (2700.0, 4.0, 0.3)];
-/// A key that comes back up.
-const LIFT: Modes = &[(980.0, 7.0, 0.6), (2050.0, 5.0, 0.5), (3300.0, 3.0, 0.2)];
-/// A latch made of spring steel.
-const LATCH: Modes =
-    &[(1130.0, 13.0, 0.5), (2260.0, 10.0, 0.45), (3420.0, 7.0, 0.25), (520.0, 14.0, 0.5)];
-
-struct Synth {
+pub(crate) struct Synth {
     out: Vec<Frame>,
-    chance: Chance,
+    pub(crate) chance: Chance,
     /// Semitones for the chimes, and a hair for everything.
-    tuning: f32,
-    bend: f32,
+    pub(crate) tuning: f32,
+    pub(crate) bend: f32,
 }
 
 impl Synth {
-    fn add(&mut self, start: f32, index: usize, value: Frame) {
+    pub(crate) fn add(&mut self, start: f32, index: usize, value: Frame) {
         let at = (start * RATE) as usize + index;
         if at >= self.out.len() {
             self.out.resize(at + 1, [0.0; 2]);
@@ -217,7 +205,7 @@ impl Synth {
         self.out[at][1] += value[1];
     }
 
-    fn note(&mut self, start: f32, mut note: Note) {
+    pub(crate) fn note(&mut self, start: f32, mut note: Note) {
         let (mut block, mut at) = ([[0.0; 2]; 256], 0);
         let mut on = true;
         while on {
@@ -226,72 +214,6 @@ impl Synth {
                 self.add(start, at, frame);
                 at += 1;
             }
-        }
-    }
-
-    /// Adds the chime that Cartigan is known by: a small bar of wood with a breath of glass.
-    /// Notes are semitones from middle C.
-    fn chime(&mut self, start: f32, long: f32, note: f32, level: f32) {
-        let force = 0.5 + 0.12 * self.chance.next();
-        let place = 0.12 * self.chance.next();
-        let note = note + self.tuning + self.bend;
-        let stroke = Stroke { note, wait: 0.0, hold: long, level, force, place };
-        self.note(start, Note::ring(Body::Marimba, stroke));
-        let glass = Stroke { hold: 1.4 * long, level: 0.34 * level, place: -place, ..stroke };
-        self.note(start, Note::ring(Body::Glass, glass));
-    }
-
-    /// Adds something that is knocked: a burst of noise, and what it makes ring.
-    fn knock(&mut self, start: f32, modes: Modes, level: f32) {
-        let bend = 1.0 + 0.6 * self.bend;
-        let count = (0.09 * RATE) as usize;
-        let mut low = 0.0f32;
-        for i in 0..count {
-            let t = i as f32 / RATE;
-            low += (self.chance.next() - low) * 0.35;
-            let ring = modes.iter().map(|(hertz, long, loud)| {
-                sine((hertz * bend * t).fract()) * loud * (-t * 1000.0 / long).exp()
-            });
-            let value = ring.sum::<f32>() + 0.9 * low * (-t * 420.0).exp();
-            // Two thousandths of a second at the end keep it from cracking.
-            let edge = (t * 2500.0).min(1.0) * ((count - i) as f32 / 96.0).min(1.0);
-            self.add(start, i, [value * level * edge; 2]);
-        }
-    }
-
-    /// Adds something heavy that lands.
-    fn thump(&mut self, start: f32, long: f32, from: f32, to: f32, level: f32) {
-        let mut phase = 0.0f32;
-        let count = (long * RATE) as usize;
-        for i in 0..count {
-            let t = i as f32 / count as f32;
-            phase = (phase + (to + (from - to) * (-6.0 * t).exp()) / RATE).fract();
-            // The overtone is what a small speaker can play of it.
-            let wave = sine(phase) + 0.35 * sine((2.0 * phase).fract());
-            let shape = (i as f32 / 60.0).min(1.0) * (1.0 - t).powi(3);
-            self.add(start, i, [wave * level * shape; 2]);
-        }
-    }
-
-    /// Adds air, or something that slides. It goes from one brightness to another and from one side
-    /// to the other. With `grit` it is rough.
-    fn slide(&mut self, start: f32, long: f32, (from, to): (f32, f32), level: f32, grit: f32) {
-        let count = (long * RATE) as usize;
-        let (mut low, mut slow, mut rough) = ([0.0f32; 2], 0.0f32, 0.0f32);
-        for i in 0..count {
-            let t = i as f32 / count as f32;
-            let open = from + (to - from) * t;
-            low[0] += (self.chance.next() - low[0]) * open;
-            low[1] += (low[0] - low[1]) * open;
-            // Without the rumble below it.
-            slow += (low[1] - slow) * open * 0.25;
-            if i % 150 == 0 {
-                rough = 0.5 + 0.5 * self.chance.next();
-            }
-            let shape = (t * std::f32::consts::PI).sin().powi(2) * (1.0 - grit * rough);
-            let value = (low[1] - slow) * level * shape;
-            let place = 0.35 * (2.0 * t - 1.0);
-            self.add(start, i, [value * (1.0 - place), value * (1.0 + place)]);
         }
     }
 }
@@ -304,9 +226,9 @@ pub fn render(sound: Sound, manner: Manner) -> Vec<f32> {
     let bend = if manner.take == 0 { 0.0 } else { 0.05 * chance.next() };
     let mut s = Synth { out: Vec::new(), chance, tuning: manner.tuning as f32, bend };
     if clicks {
-        click(&mut s, sound)
+        strikes::plastic(&mut s, sound)
     } else {
-        chime(&mut s, sound)
+        strikes::tone(&mut s, sound)
     }
     // Chimes ring in a small room. Quick ones less, so many in a row stay clear.
     let (mut room, air) = match sound {
@@ -359,293 +281,10 @@ fn scale(out: &[Frame], weight: f32) -> f32 {
     (weight / loud.max(1e-6)).min(0.72 / peak.max(1e-6))
 }
 
-/// The notes are A, B, C sharp, E and F sharp, which go together in any order.
-fn chime(s: &mut Synth, sound: Sound) {
-    match sound {
-        Sound::Move => s.chime(0.0, 0.05, 16.0, 0.3),
-        Sound::Select => {
-            s.chime(0.0, 0.08, 9.0, 0.26);
-            s.chime(0.055, 0.2, 16.0, 0.3);
-        }
-        Sound::Back => {
-            s.chime(0.0, 0.08, 11.0, 0.25);
-            s.chime(0.055, 0.18, 4.0, 0.3);
-        }
-        Sound::CaseOpen => {
-            s.knock(0.0, SHELL, 0.12);
-            s.slide(0.0, 0.24, (0.08, 0.42), 0.5, 0.0);
-            for (i, note) in [-3.0, 4.0, 9.0, 13.0].into_iter().enumerate() {
-                s.chime(0.03 + 0.045 * i as f32, 0.3, note, 0.2);
-            }
-        }
-        Sound::CaseClose => {
-            s.slide(0.0, 0.18, (0.36, 0.08), 0.45, 0.0);
-            for (i, note) in [9.0, 4.0, -3.0].into_iter().enumerate() {
-                s.chime(0.045 * i as f32, 0.2, note, 0.2);
-            }
-            s.knock(0.12, SHELL, 0.26);
-        }
-        Sound::Edge => {
-            // Felt on wood: it says no without a buzz.
-            s.thump(0.0, 0.08, 230.0, 165.0, 0.34);
-            s.thump(0.075, 0.1, 190.0, 140.0, 0.3);
-        }
-        Sound::Open => {
-            s.slide(0.0, 0.18, (0.08, 0.4), 0.4, 0.0);
-            s.chime(0.02, 0.14, 4.0, 0.22);
-            s.chime(0.075, 0.26, 11.0, 0.26);
-        }
-        Sound::Slide => {
-            s.slide(0.0, 0.14, (0.14, 0.44), 0.7, 0.0);
-            s.chime(0.03, 0.12, 6.0, 0.2);
-        }
-        Sound::Toggle => {
-            s.knock(0.0, CAP, 0.08);
-            s.chime(0.004, 0.1, 13.0, 0.26);
-        }
-        Sound::On => {
-            s.knock(0.0, CAP, 0.08);
-            s.chime(0.004, 0.06, 9.0, 0.2);
-            s.chime(0.06, 0.12, 13.0, 0.27);
-        }
-        Sound::Off => {
-            s.knock(0.0, CAP, 0.08);
-            s.chime(0.004, 0.06, 9.0, 0.24);
-            s.chime(0.06, 0.12, 4.0, 0.23);
-        }
-        Sound::Type => {
-            s.knock(0.0, CAP, 0.12);
-            s.chime(0.0, 0.04, 9.0, 0.12);
-        }
-        Sound::Favorite => {
-            for (i, note) in [9.0, 13.0, 16.0, 21.0].into_iter().enumerate() {
-                s.chime(0.06 * i as f32, 0.4, note, 0.2 + 0.02 * i as f32);
-            }
-        }
-        Sound::Welcome => {
-            s.slide(0.0, 0.7, (0.04, 0.26), 0.3, 0.0);
-            let warm = Stroke {
-                note: -15.0 + s.tuning,
-                wait: 0.0,
-                hold: 1.0,
-                level: 0.16,
-                force: 0.3,
-                place: 0.0,
-            };
-            s.note(0.05, Note::low(warm));
-            for (note, place) in [(-3.0, -0.6), (4.0, 0.6), (13.0, 0.0)] {
-                let hold = Stroke { note: note + s.tuning, level: 0.05, hold: 0.9, place, ..warm };
-                let pad = Note::pad(hold, &mut s.chance);
-                s.note(0.05, pad);
-            }
-            for (at, note, long) in [
-                (0.05, -8.0, 0.9),
-                (0.05, -3.0, 0.9),
-                (0.2, 4.0, 0.8),
-                (0.35, 9.0, 0.8),
-                (0.5, 16.0, 1.2),
-                (0.5, 1.0, 1.2),
-            ] {
-                s.chime(at, long, note, 0.19);
-            }
-        }
-        Sound::Bubble => {
-            // A drop that falls into water, and the ring it leaves.
-            let mut phase = 0.0f32;
-            for i in 0..(0.075 * RATE) as usize {
-                let t = i as f32 / (0.075 * RATE);
-                phase = (phase + (310.0 + 380.0 * t * t) / RATE).fract();
-                let shape = (i as f32 / 110.0).min(1.0) * (1.0 - t).powi(2);
-                s.add(0.0, i, [sine(phase) * 0.24 * shape; 2]);
-            }
-            s.chime(0.05, 0.2, 13.0, 0.26);
-        }
-        Sound::Game => {
-            s.knock(0.0, SHELL, 0.14);
-            s.chime(0.0, 0.12, -3.0, 0.3);
-            s.chime(0.065, 0.3, 9.0, 0.28);
-        }
-        Sound::Row => {
-            s.chime(0.0, 0.06, 4.0, 0.26);
-            s.chime(0.04, 0.12, 6.0, 0.22);
-        }
-        Sound::Key => {
-            s.knock(0.0, CAP, 0.1);
-            s.chime(0.004, 0.16, 9.0, 0.28);
-        }
-        Sound::Charge => {
-            // Up a warm chord, as the battery fills.
-            s.slide(0.0, 0.9, (0.04, 0.22), 0.3, 0.0);
-            for (at, note, long) in
-                [(0.0, -8.0, 0.6), (0.13, -3.0, 0.6), (0.28, 1.0, 0.7), (0.46, 4.0, 1.0)]
-            {
-                s.chime(at, long, note, 0.18 + 0.1 * at);
-            }
-        }
-        // These are never chimes.
-        Sound::Insert
-        | Sound::PowerOn
-        | Sound::Eject
-        | Sound::Latch
-        | Sound::Shut
-        | Sound::Tray
-        | Sound::Settle
-        | Sound::Slot
-        | Sound::Snap
-        | Sound::Seat
-        | Sound::Floppy => {}
-    }
-}
-
-fn click(s: &mut Synth, sound: Sound) {
-    match sound {
-        Sound::Move | Sound::Type => s.knock(0.0, CAP, 0.4),
-        Sound::Select => {
-            s.knock(0.0, CAP, 0.55);
-            s.knock(0.034, LIFT, 0.3);
-        }
-        Sound::Back => {
-            s.knock(0.0, SHELL, 0.4);
-            s.knock(0.034, LIFT, 0.25);
-        }
-        Sound::CaseOpen => {
-            s.knock(0.0, LATCH, 0.6);
-            s.slide(0.03, 0.24, (0.1, 0.28), 0.9, 0.5);
-            s.knock(0.24, SHELL, 0.45);
-        }
-        Sound::CaseClose => {
-            s.slide(0.0, 0.12, (0.26, 0.12), 0.9, 0.4);
-            s.knock(0.09, SHELL, 0.7);
-            s.knock(0.098, LATCH, 0.4);
-            s.thump(0.09, 0.08, 230.0, 150.0, 0.3);
-        }
-        Sound::Insert => {
-            // Along the rails, against the springs of the contacts, and home.
-            s.slide(0.0, 0.12, (0.12, 0.3), 1.3, 0.6);
-            s.knock(0.074, LATCH, 0.16);
-            s.knock(0.11, SHELL, 0.8);
-            s.thump(0.11, 0.16, 210.0, 92.0, 0.75);
-            s.knock(0.124, LATCH, 0.35);
-        }
-        Sound::PowerOn => {
-            // A slide switch: up against the spring, then home.
-            s.slide(0.0, 0.05, (0.2, 0.4), 0.7, 0.5);
-            s.knock(0.0, CAP, 0.25);
-            s.knock(0.045, LATCH, 0.6);
-            s.thump(0.045, 0.06, 230.0, 150.0, 0.3);
-        }
-        Sound::Eject => {
-            s.knock(0.0, LATCH, 0.8);
-            s.thump(0.0, 0.07, 120.0, 210.0, 0.5);
-            s.slide(0.02, 0.2, (0.3, 0.12), 1.2, 0.5);
-            s.knock(0.135, SHELL, 0.16);
-        }
-        Sound::Latch => {
-            // The catch lets go, and the spring does the rest.
-            s.knock(0.0, LATCH, 0.45);
-            s.slide(0.015, 0.13, (0.12, 0.26), 0.7, 0.3);
-            s.knock(0.12, CAP, 0.2);
-        }
-        Sound::Shut => {
-            s.slide(0.0, 0.07, (0.24, 0.12), 0.6, 0.3);
-            s.knock(0.06, SHELL, 0.6);
-            s.thump(0.06, 0.09, 220.0, 130.0, 0.45);
-            s.knock(0.072, LATCH, 0.25);
-        }
-        Sound::Tray => {
-            // Plastic on its rails, without the motor, and a clean stop.
-            s.knock(0.0, CAP, 0.15);
-            s.slide(0.01, 0.31, (0.16, 0.24), 0.35, 0.2);
-            s.knock(0.32, SHELL, 0.55);
-            s.knock(0.328, LATCH, 0.4);
-        }
-        Sound::Settle => {
-            // Rubber feet on a table.
-            s.thump(0.0, 0.11, 190.0, 105.0, 0.5);
-            s.knock(0.0, SHELL, 0.12);
-            s.thump(0.06, 0.08, 165.0, 110.0, 0.22);
-        }
-        Sound::Slot => {
-            // It rubs along the rails, slower and rougher against the springs, and is home.
-            s.slide(0.0, 0.26, (0.1, 0.3), 1.1, 0.75);
-            s.knock(0.0, CAP, 0.07);
-            s.knock(0.19, LATCH, 0.14);
-            s.knock(0.24, SHELL, 0.8);
-            s.thump(0.24, 0.16, 210.0, 92.0, 0.75);
-            s.knock(0.275, LATCH, 0.35);
-        }
-        Sound::Snap => {
-            s.slide(0.0, 0.06, (0.16, 0.36), 0.8, 0.4);
-            s.knock(0.05, LATCH, 0.6);
-            s.thump(0.05, 0.05, 260.0, 170.0, 0.3);
-            s.knock(0.13, LIFT, 0.4);
-        }
-        Sound::Seat => {
-            // Onto the bed, and over the balls of the spindle.
-            s.thump(0.0, 0.07, 240.0, 170.0, 0.4);
-            s.knock(0.0, LIFT, 0.15);
-            s.knock(0.06, CAP, 0.4);
-        }
-        Sound::Floppy => {
-            s.knock(0.0, LATCH, 0.45);
-            s.knock(0.008, SHELL, 0.6);
-            for at in HEAD {
-                s.knock(at, CAP, 0.32);
-                s.thump(at, 0.03, 210.0, 170.0, 0.3);
-            }
-        }
-        Sound::Edge => {
-            s.knock(0.0, SHELL, 0.25);
-            s.thump(0.0, 0.07, 180.0, 130.0, 0.5);
-        }
-        Sound::Open | Sound::Welcome => {
-            s.knock(0.0, CAP, 0.5);
-            s.slide(0.02, 0.12, (0.14, 0.3), 0.8, 0.4);
-        }
-        Sound::Slide => {
-            s.slide(0.0, 0.1, (0.16, 0.36), 1.0, 0.4);
-            s.knock(0.07, CAP, 0.35);
-        }
-        Sound::Toggle => {
-            s.knock(0.0, LIFT, 0.5);
-            s.knock(0.024, CAP, 0.4);
-        }
-        Sound::On => {
-            s.knock(0.0, CAP, 0.35);
-            s.knock(0.045, LIFT, 0.55);
-        }
-        Sound::Off => {
-            s.knock(0.0, LIFT, 0.5);
-            s.knock(0.045, SHELL, 0.3);
-        }
-        Sound::Bubble => {
-            s.knock(0.0, CAP, 0.3);
-            s.thump(0.0, 0.07, 270.0, 430.0, 0.3);
-        }
-        Sound::Game => {
-            s.knock(0.0, SHELL, 0.6);
-            s.knock(0.045, LATCH, 0.5);
-        }
-        Sound::Row => s.knock(0.0, SHELL, 0.5),
-        Sound::Charge => {
-            s.knock(0.0, SHELL, 0.4);
-            s.knock(0.008, LATCH, 0.3);
-            s.thump(0.03, 0.42, 160.0, 330.0, 0.32);
-        }
-        Sound::Key => {
-            s.knock(0.0, CAP, 0.6);
-            s.knock(0.026, LIFT, 0.22);
-        }
-        Sound::Favorite => {
-            s.knock(0.0, LIFT, 0.4);
-            s.knock(0.06, LATCH, 0.5);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::instruments::sine;
 
     fn peak(all: &[f32]) -> f32 {
         all.iter().fold(0.0f32, |loud, v| v.abs().max(loud))

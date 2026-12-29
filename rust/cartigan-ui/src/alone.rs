@@ -10,6 +10,7 @@ use crate::app::{App, Dock, Panel, Row, Screen, Tab, Touch, View};
 use crate::geometry::Rect;
 use crate::layout;
 use crate::prefs::Face;
+use crate::stage::Piece;
 use crate::tween::{Tween, mix};
 
 /// Seconds that a card or the row takes to come in.
@@ -39,6 +40,8 @@ pub(crate) enum Front {
     Pair,
     /// The text of a report, which is there to read, so it gets all of the window.
     Whole,
+    /// A picture of the screen fills the window, and its page leaves to the side.
+    Aside,
     /// A game goes in.
     Nothing,
 }
@@ -73,7 +76,7 @@ fn is_square((w, h): (f32, f32)) -> bool {
 fn is_stacked(size: (f32, f32), front: Front) -> bool {
     match front {
         Front::Whole => false,
-        Front::Pair => is_tall(size) || is_square(size),
+        Front::Pair | Front::Aside => is_tall(size) || is_square(size),
         _ => is_tall(size),
     }
 }
@@ -90,6 +93,15 @@ fn place(size: (f32, f32), front: Front, enter: f32) -> Rect {
     match front {
         Front::Nothing => Rect::new(w, 0.0, w, h),
         Front::Whole => Rect::new(0.0, 0.0, w, h),
+        Front::Aside => {
+            // From where it stood to beyond the edge.
+            let own = place(size, Front::Pair, 1.0);
+            if is_stacked(size, front) {
+                own.offset(0.0, (enter * (h - own.y)).round())
+            } else {
+                own.offset((enter * (w - own.x)).round(), 0.0)
+            }
+        }
         _ if is_stacked(size, front) => {
             let top = top(size);
             Rect::new(0.0, top + (out * 0.5 * (h - top)).round(), w, h - top)
@@ -114,7 +126,7 @@ fn place(size: (f32, f32), front: Front, enter: f32) -> Rect {
 fn stand(size: (f32, f32), front: Front) -> (Rect, f32) {
     let (w, h) = size;
     match front {
-        Front::Nothing => (Rect::new(0.0, 0.0, w, h), 394.0),
+        Front::Nothing | Front::Aside => (Rect::new(0.0, 0.0, w, h), 394.0),
         // It comes over a card and goes again, and what is behind stays.
         Front::Whole => stand(size, Front::Card),
         // The page has the name already, so the piece gets its room.
@@ -170,7 +182,7 @@ impl App {
 
     /// Whether the open page is a card on the scene, and has to bring its own background.
     pub(crate) fn is_card(&self) -> bool {
-        self.is_alone() && matches!(self.front(), Front::Card | Front::Pair | Front::Whole)
+        self.is_alone() && !matches!(self.front(), Front::Row | Front::Nothing)
     }
 
     /// Whether the open page is below the large piece, with its lower corners beyond the edge.
@@ -222,6 +234,9 @@ impl App {
         if self.issue_covers() {
             return Front::Whole;
         }
+        if self.fills_shot() {
+            return Front::Aside;
+        }
         let page = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
         let open = matches!(self.panel, Panel::Closed | Panel::Menu(_));
         if page && open && !self.needs_setup() {
@@ -230,7 +245,12 @@ impl App {
         let hand = self.view == View::Inspect && self.panel == Panel::Closed;
         let about = matches!(
             self.panel,
-            Panel::About | Panel::Guestbook | Panel::Studio | Panel::Covers | Panel::Looks
+            Panel::About
+                | Panel::Guestbook
+                | Panel::Studio
+                | Panel::Covers
+                | Panel::Looks
+                | Panel::Gallery
         );
         if hand || about { Front::Pair } else { Front::Card }
     }
@@ -255,9 +275,19 @@ impl App {
         match alone.front {
             Front::Row => (true, shown),
             // The card has the name.
-            Front::Card | Front::Pair | Front::Whole => (true, 0.0),
+            Front::Card | Front::Pair | Front::Whole | Front::Aside => (true, 0.0),
             Front::Nothing => (false, 1.0),
         }
+    }
+
+    /// Whether the name of the large piece stands on the wallpaper of a single screen.
+    pub(crate) fn names_piece(&self) -> bool {
+        self.alone.is_some_and(|alone| {
+            // The character has a room of its own.
+            let tall = is_tall(alone.size) && self.piece != Piece::Avatar;
+            let free = !is_tall(alone.size) && alone.front == Front::Row;
+            free || tall && alone.front != Front::Nothing && !self.seated()
+        })
     }
 
     /// Whether games leave the upper screen at its top, because it is really below the other one.

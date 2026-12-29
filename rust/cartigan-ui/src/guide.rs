@@ -205,6 +205,7 @@ impl App {
         matches!(
             row,
             Row::Waves
+                | Row::Quick
                 | Row::Prints
                 | Row::Wear
                 | Row::ShowRate
@@ -413,6 +414,12 @@ impl App {
                 GREEN,
                 "How many folders show at once on the first page. Press the right stick there to \
                  step through the sizes.",
+            ),
+            Row::Quick => (
+                &data::LINE_PLAY,
+                GREEN,
+                "Your last game has a folder of its own before all others, one press away. It goes on if it is \
+                 still open, and starts from the beginning if it isn't.",
             ),
             Row::Ritual => (
                 &data::LINE_GAMEPAD,
@@ -626,30 +633,6 @@ impl App {
             ),
             Row::SignOut => (&data::LINE_REMOVE, SLATE, "Forgets your name and key right away."),
             Row::Refresh => (&data::LINE_TROPHY, GREEN, "Asks RetroAchievements for news."),
-            Row::SteamLibrary => (
-                &data::LINE_GAMEPAD,
-                BLUE,
-                "Everything you own on Steam, in a folder of its own. GameNative or GameHub Lite \
-                 runs them. Install a game there first, then put it in here.",
-            ),
-            Row::SteamSignIn => (
-                &data::LINE_USER,
-                BLUE,
-                "Your profile and a free key of your own, never your password. Both stay on this \
-                 device, and nothing connects before you enter them.",
-            ),
-            Row::SteamSignOut => (
-                &data::LINE_REMOVE,
-                SLATE,
-                "Forgets your profile, your key and the list of your games right away.",
-            ),
-            Row::SteamRefresh => (&data::LINE_SEARCH, GREEN, "Asks Steam for games and friends."),
-            Row::SteamSite => (
-                &data::LINE_GLOBE,
-                BLUE,
-                "Opens steamcommunity.com/dev/apikey. Sign in there, enter any domain such as \
-                 localhost, and copy the key.",
-            ),
             Row::WidgetAdd(_) => (
                 &data::LINE_ALL,
                 ORANGE,
@@ -693,7 +676,6 @@ impl App {
                 "Opens on the lower screen, and the game goes on above. Touch a screen to give it \
                  the buttons.",
             ),
-            Row::Friend(..) => (&data::LINE_USER, GREEN, "A friend of yours on Steam."),
             Row::FolderEarlier => (&data::LINE_PREV, BLUE, "One place toward the first folder."),
             Row::FolderLater => (&data::LINE_NEXT, BLUE, "One place toward the last folder."),
             Row::Folder(_) => (&data::LINE_FOLDER, BLUE, ""),
@@ -943,6 +925,7 @@ impl App {
             | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Tray => self.tray_games().next().is_none(),
+            Panel::Gallery => !self.shows_shots(),
             Panel::Closed => self.view == View::Tab(Tab::Settings),
             Panel::Name => self.shows_issue(),
             _ => false,
@@ -999,8 +982,8 @@ impl App {
                 let step = self.lesson();
                 Card::new(step.icon, step.color, step.title, step.text)
             }
-            Panel::Tray => {
-                let room = Dock::Tray;
+            Panel::Tray | Panel::Gallery => {
+                let room = if self.panel == Panel::Tray { Dock::Tray } else { Dock::Gallery };
                 Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
             }
             Panel::Hub => match self.spot {

@@ -18,9 +18,9 @@ use std::time::{Duration, Instant};
 
 use cartigan_ui::art::Image;
 use cartigan_ui::paint::{
-    ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GAP, GLYPH_ATLAS, Kind, LAYER_ART,
-    LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, Matter, PAGE_SLOT, PICTURES, Painter, Quad, SLAB,
-    Sprite, Upload, WELL,
+    ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GAP, GLYPH_ATLAS, Ground, Kind,
+    LAYER_ART, LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, Matter, PAGE_SLOT, PICTURES, Painter, Quad,
+    SLAB, Sprite, Upload, WELL,
 };
 use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
@@ -260,6 +260,7 @@ layout(location=10) in vec4 a_eye;
 layout(location=11) in vec4 a_well;
 layout(location=12) in vec4 a_across;
 uniform vec2 u_size;
+uniform vec2 u_flip;
 out highp vec3 v_eye;
 flat out highp vec4 v_well;
 flat out highp vec4 v_edge;
@@ -298,6 +299,11 @@ void main() {
         v_eye = a_eye.xyz - vec3(q + a_eye.xy * (1.0 - w), a_eye.z * (1.0 - w));
     } else {
         v_eye = vec3(0.0, 0.0, 1.0);
+    }
+    if (u_flip.x > 0.5) {
+        // Upside down below the ground.
+        float w = gl_Position.w, unit = 2.0 * a_eye.w / u_size.y;
+        gl_Position.y = 2.0 * w - gl_Position.y + 2.0 * unit * (a_eye.y - u_flip.y - a_eye.y * w);
     }
 }";
 
@@ -352,6 +358,7 @@ vec4 enlarged(int layer, highp vec2 uv, highp vec2 size) {
 uniform highp sampler2D u_grain;
 LIGHT
 void main() {
+    highp vec3 lean = vec3(0.0);
     int layer = int(v_info.x + 0.5);
     dx = dFdx(v_smooth);
     dy = dFdy(v_smooth);
@@ -373,6 +380,17 @@ void main() {
             grown = max(dot(dx * size, dx * size), dot(dy * size, dy * size)) < 0.8;
         }
         c = grown ? enlarged(layer, uv, size) : look(layer, uv);
+        if (v_info.y < -2.5) {
+            // Out of focus.
+            dx *= 7.0; dy *= 7.0;
+            c = 0.4 * look(layer, uv) + 0.15 * (look(layer, uv + 0.6 * dx) + look(layer, uv - 0.6 * dx) + look(layer, uv + 0.6 * dy) + look(layer, uv - 0.6 * dy));
+        } else if (v_info.y < -1.5) {
+            // Which way its round edges face.
+            highp vec2 to = vec2(1.3 * v_to.x, 0.0);
+            dx *= 1.6; dy *= 1.6;
+            highp vec2 g = vec2(look(layer, uv + to).a - look(layer, uv - to).a, look(layer, uv + to.yx).a - look(layer, uv - to.yx).a);
+            lean = -0.95 * (v_edge.xyz * g.x + cross(v_face.xyz, v_edge.xyz) * g.y);
+        }
         if (down > 0.0) outline = look(layer, uv + vec2(0.0, down)).a;
         if (down > 0.0) {
             c = vec4(c.rgb + v_tint.rgb * c.a, outline);
@@ -389,7 +407,7 @@ void main() {
         if (v_hole.x > 0.0) c *= clamp(0.5 + (length(v_local) - v_hole.x) / soft, 0.0, 1.0);
     }
     // How much of the window's light and of the light around it gets here.
-    highp float sun = 1.0, air = 1.0;
+    highp float sun = 1.0, air = v_info.y < -1.5 && v_info.y > -2.5 ? 1.3 : 1.0;
     if (v_edge.w > 0.0 && c.a > 0.004) {
         // Paper on the ground of a recess. The opening is above it, so its edge hides some of it.
         highp vec3 n = v_face.xyz, v = normalize(v_eye);
@@ -410,7 +428,7 @@ void main() {
     }
     if (v_face.w > 0.0 && c.a > 0.004) {
         // Paper or film on a solid part, in the same light.
-        highp vec3 n = v_face.xyz, v = normalize(v_eye);
+        highp vec3 n = normalize(v_face.xyz + lean), v = normalize(v_eye);
         highp vec3 even = c.rgb / c.a;
         // White paper throws back more light than plastic of any color.
         even = even * even * air * 1.36 * (ambient(n) + sun * u_studio[2] * key(n));
@@ -464,6 +482,8 @@ pub struct Renderer {
     pages: Option<Pages>,
     /// The passage in the last frame.
     passing: Option<Passage>,
+    /// The ground of the last frame, with the time of its waves, if it mirrored something.
+    mirrored: Option<(Ground, f32)>,
     /// A game wants the memory, or did until this frame.
     rests: bool,
     /// There was no memory to get ready for a screen of this size.
@@ -498,15 +518,27 @@ pub struct Renderer {
 struct LightPlaces {
     size: Option<glow::UniformLocation>,
     studio: Option<glow::UniformLocation>,
+    /// Whether it is upside down, and the height of the ground.
+    flip: Option<glow::UniformLocation>,
+    /// Whether there is a picture of the wallpaper to mirror.
+    world: Option<glow::UniformLocation>,
 }
 
 impl LightPlaces {
     fn of(gl: &glow::Context, program: glow::Program) -> Self {
         // SAFETY: the caller made the program on this context.
         let find = |name| unsafe { gl.get_uniform_location(program, name) };
-        Self { size: find("u_size"), studio: find("u_studio") }
+        Self {
+            size: find("u_size"),
+            studio: find("u_studio"),
+            flip: find("u_flip"),
+            world: find("u_world_"),
+        }
     }
 }
+
+/// The texture unit with the small picture of the wallpaper.
+const WORLD_UNIT: u32 = LAYER_FILL as u32 + 1;
 
 /// The programs that share their light.
 struct Lit {
@@ -514,6 +546,9 @@ struct Lit {
     solid: (glow::Program, LightPlaces),
     /// The same for shells, which have meshes of their own.
     shell: (glow::Program, LightPlaces),
+    /// The parts of folders. Where a chip refuses it, only those are missing.
+    fold: Option<(glow::Program, LightPlaces)>,
+    refused: Option<String>,
     /// What [`solid::grain`] makes.
     grain: glow::Texture,
 }
@@ -578,7 +613,11 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             fill(source).replacen("#version 300 es\n", "#version 300 es\n#define SHELL\n", 1)
         };
         let shell = program(gl, &own(solid::VERTEX), &own(solid::FRAGMENT))?;
-        for program in [plane, solid, shell] {
+        let varnish = include_str!("../replicas/fold.frag").replacen("LIGHT\n", solid::LIGHT, 1);
+        let fold = program(gl, include_str!("../replicas/fold.vert"), &varnish);
+        let refused = fold.as_ref().err().cloned();
+        let fold = fold.ok();
+        for program in [plane, solid, shell].into_iter().chain(fold) {
             gl.use_program(Some(program));
             for unit in 0..LAYER_FILL {
                 let name = gl.get_uniform_location(program, &format!("u_layer{unit}"));
@@ -586,6 +625,8 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             }
             let name = gl.get_uniform_location(program, "u_grain");
             gl.uniform_1_i32(name.as_ref(), LAYER_FILL as i32);
+            let name = gl.get_uniform_location(program, "u_world");
+            gl.uniform_1_i32(name.as_ref(), WORLD_UNIT as i32);
         }
         // It repeats, and has smaller copies for what is far away.
         let grain = texture(gl, None)?;
@@ -614,6 +655,8 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             plane: (plane, LightPlaces::of(gl, plane)),
             solid: (solid, LightPlaces::of(gl, solid)),
             shell: (shell, LightPlaces::of(gl, shell)),
+            refused,
+            fold: fold.map(|fold| (fold, LightPlaces::of(gl, fold))),
         })
     }
 }
@@ -797,7 +840,10 @@ impl Renderer {
                 });
             }
             let (lit, problem) = match lit(&gl) {
-                Ok(lit) => (Some(lit), None),
+                Ok(mut lit) => {
+                    let refused = lit.refused.take();
+                    (Some(lit), refused)
+                }
                 Err(problem) => (None, Some(problem)),
             };
             let sharp = if gl
@@ -821,6 +867,7 @@ impl Renderer {
                 passage_program,
                 pages: None,
                 passing: None,
+                mirrored: None,
                 rests: true,
                 lacks: (0, 0),
                 clock: None,
@@ -1046,39 +1093,63 @@ impl Renderer {
 
     /// Draws the objects: solid parts, and what is printed on them.
     fn objects(&self, painter: &Frame, x: i32, y: i32) {
+        let clip = painter.quad_clip;
+        let bottom = painter.size.1 - clip.y - clip.h;
+        // SAFETY: plain state changes.
+        unsafe {
+            let (w, h) = (clip.w as i32, clip.h as i32);
+            self.gl.scissor(x + clip.x as i32, y + bottom as i32, w, h);
+            self.solids(painter, None);
+            self.gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
+        }
+    }
+
+    /// The same without its frame, or upside down below the ground at this height.
+    ///
+    /// # Safety
+    /// The context must be current on this thread.
+    unsafe fn solids(&self, painter: &Frame, flip: Option<f32>) {
         if painter.runs.is_empty() {
             return;
         }
         let Some(lit) = &self.lit else { return };
         let gl = &self.gl;
-        let clip = painter.quad_clip;
-        let bottom = painter.size.1 - clip.y - clip.h;
         // SAFETY: the buffers hold every quad and body that the runs name.
         unsafe {
-            gl.scissor(x + clip.x as i32, y + bottom as i32, clip.w as i32, clip.h as i32);
             for (unit, layer) in self.layers.iter().enumerate() {
                 gl.active_texture(glow::TEXTURE0 + unit as u32);
                 gl.bind_texture(glow::TEXTURE_2D, Some(*layer));
             }
             gl.active_texture(glow::TEXTURE0 + LAYER_FILL as u32);
             gl.bind_texture(glow::TEXTURE_2D, Some(lit.grain));
+            let world = self.replicas.world();
+            gl.active_texture(glow::TEXTURE0 + WORLD_UNIT);
+            gl.bind_texture(glow::TEXTURE_2D, world);
             gl.enable(glow::DEPTH_TEST);
             gl.depth_func(glow::LEQUAL);
-            gl.cull_face(glow::BACK);
+            // Upside down, what was the front of a triangle runs the other way.
+            gl.cull_face(if flip.is_some() { glow::FRONT } else { glow::BACK });
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
-            let programs = [&lit.plane, &lit.solid, &lit.shell];
-            for (program, places) in programs {
+            let programs =
+                [Some(&lit.plane), Some(&lit.solid), Some(&lit.shell), lit.fold.as_ref()];
+            for (program, places) in programs.into_iter().flatten() {
                 gl.use_program(Some(*program));
                 gl.uniform_2_f32(places.size.as_ref(), painter.size.0, painter.size.1);
                 let studio = painter.studio.light.as_flattened();
                 gl.uniform_3_f32_slice(places.studio.as_ref(), studio);
+                let turned = f32::from(u8::from(flip.is_some()));
+                gl.uniform_2_f32(places.flip.as_ref(), turned, flip.unwrap_or(0.0));
+                gl.uniform_1_f32(places.world.as_ref(), f32::from(u8::from(world.is_some())));
             }
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.quads), glow::STREAM_DRAW);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.bodies), glow::STREAM_DRAW);
             for run in painter.runs {
+                if flip.is_some() && matches!(run.kind, Kind::Replicas | Kind::Floor) {
+                    continue;
+                }
                 if run.kind == Kind::Replicas {
                     let how = Draw {
                         size: painter.size,
@@ -1094,13 +1165,16 @@ impl Renderer {
                     gl.enable(glow::BLEND);
                     continue;
                 }
+                let shows = !run.blind;
+                gl.color_mask(shows, shows, shows, shows);
                 let planes = run.kind == Kind::Planes;
                 let which = match run.kind {
                     Kind::Planes => 0,
                     Kind::Shells(..) => 2,
+                    Kind::Folds(..) => 3,
                     _ => 1,
                 };
-                let (program, _) = programs[which];
+                let Some((program, _)) = programs[which] else { continue };
                 gl.use_program(Some(*program));
                 let count = (run.to - run.from) as i32;
                 if planes {
@@ -1111,8 +1185,17 @@ impl Renderer {
                     gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, count);
                     continue;
                 }
-                if let Kind::Shells(die, small) = run.kind {
-                    let Some((first, many)) = self.shells.bind(gl, die, small) else { continue };
+                // The water blurs what is finer than that.
+                let coarse = |small| small || flip.is_some();
+                let own = match run.kind {
+                    Kind::Shells(die, small) => Some(self.shells.bind(gl, die, coarse(small))),
+                    Kind::Folds(fold, small) => {
+                        Some(self.shells.bind_fold(gl, fold, coarse(small)))
+                    }
+                    _ => None,
+                };
+                if let Some(own) = own {
+                    let Some((first, many)) = own else { continue };
                     gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
                     self.point_at::<Body>(run.from, 3, 13);
                     gl.enable(glow::CULL_FACE);
@@ -1152,8 +1235,9 @@ impl Renderer {
                     count,
                 );
             }
+            gl.color_mask(true, true, true, true);
             gl.disable(glow::CULL_FACE);
-            gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
+            gl.cull_face(glow::BACK);
         }
     }
 
@@ -1307,7 +1391,11 @@ impl Renderer {
         match self.passing {
             // The pictures of the passage that this one cuts short are still there.
             Some(passage) => self.compose(self.pages.as_ref()?, &passage, (0, 0)),
-            None => self.page(&last, 0, 0).ok()?,
+            None => {
+                // What is under the page goes with it.
+                self.lay(self.mirrored, last.size);
+                self.page(&last, 0, 0).ok()?;
+            }
         }
         // SAFETY: as above.
         unsafe { self.pages.as_ref()?.keep(&self.gl, 0) };
@@ -1453,12 +1541,6 @@ impl Renderer {
     ) -> Result<(), String> {
         let (w, h) = (painter.size.0 as i32, painter.size.1 as i32);
         self.figures.shade(&self.gl, &painter.shown())?;
-        if let Some((pages, _)) = passage {
-            self.target(Some(pages.canvas), [0, 0, w, h], false);
-            self.page(&painter.shown(), 0, 0)?;
-            // SAFETY: the caller of `new` keeps the context current.
-            unsafe { pages.keep(&self.gl, 1) };
-        }
         let scenes = || {
             let older = painter.leaving.iter();
             painter.scene.iter().chain(older.flatten()).chain(&painter.room)
@@ -1478,6 +1560,21 @@ impl Renderer {
             // It still shows, but mirrors nothing.
             self.problem = Some(problem);
         }
+        let ground = painter.ground.filter(|_| painter.replicas.is_empty());
+        if let Some(ground) = ground
+            && let Err(problem) = self.surround_folder(painter, ground)
+        {
+            self.problem = Some(problem);
+        }
+        let time = painter.scene.as_ref().map_or(0.0, |scene| scene.phase);
+        self.mirrored = ground.filter(|ground| ground.mirror > 0.0).map(|ground| (ground, time));
+        if let Some((pages, _)) = passage {
+            self.target(Some(pages.canvas), [0, 0, w, h], false);
+            self.lay(self.mirrored, painter.size);
+            self.page(&painter.shown(), 0, 0)?;
+            // SAFETY: the caller of `new` keeps the context current.
+            unsafe { pages.keep(&self.gl, 1) };
+        }
         self.target(None, [x, y, w, h], painter.over_all);
         for scene in scenes() {
             // SAFETY: as above.
@@ -1494,9 +1591,17 @@ impl Renderer {
             }
         }
         if let Some(replica) = painter.replicas.first() {
-            let time = painter.scene.as_ref().map_or(0.0, |scene| scene.phase);
-            // SAFETY: as above.
-            unsafe { self.replicas.lay(&self.gl, replica, painter.size, time) };
+            let ground = Ground {
+                floor: replica.floor,
+                scale: replica.eye[3],
+                mirror: replica.mirror,
+                shade: replica.shade,
+                span: [0.0, painter.size.0 / replica.eye[3]],
+            };
+            self.lay(Some((ground, time)), painter.size);
+        }
+        if passage.is_none() {
+            self.lay(self.mirrored, painter.size);
         }
         match passage {
             Some((pages, passage)) => self.compose(pages, passage, (x, y)),
@@ -1510,12 +1615,35 @@ impl Renderer {
         Ok(())
     }
 
-    /// Gets what a machine mirrors, and its own mirror image on the ground.
-    fn surround(&mut self, painter: &Painter, replica: &Replica) -> Result<(), String> {
+    /// Puts the mirror image on the ground, if there is one.
+    fn lay(&self, ground: Option<(Ground, f32)>, size: (f32, f32)) {
+        if let Some((ground, time)) = ground {
+            // SAFETY: the caller of `new` keeps the context current.
+            unsafe { self.replicas.lay(&self.gl, ground, size, time) };
+        }
+    }
+
+    /// Gets what a folder mirrors, and its own mirror image on the ground.
+    fn surround_folder(&mut self, painter: &Painter, ground: Ground) -> Result<(), String> {
         // SAFETY: the caller of `new` keeps the context current.
         unsafe {
-            self.replicas.prepare(&self.gl)?;
-            self.replicas.gather(&self.gl, replica.make)?;
+            self.around(painter)?;
+            if ground.mirror > 0.0 && self.replicas.is_ready() {
+                self.replicas.begin_mirror(&self.gl, painter.size)?;
+                self.replicas.only(&self.gl, ground, painter.size);
+                self.solids(&painter.shown(), Some(ground.floor));
+                self.gl.disable(glow::SCISSOR_TEST);
+            }
+        }
+        Ok(())
+    }
+
+    /// Draws the wallpaper into a small picture, for what mirrors it.
+    ///
+    /// # Safety
+    /// The context must be current on this thread.
+    unsafe fn around(&mut self, painter: &Painter) -> Result<(), String> {
+        unsafe {
             let size = self.replicas.begin_world(&self.gl)?;
             match (&painter.paper, &painter.scene) {
                 (Some(paper), _) => self.paper(paper, size)?,
@@ -1525,6 +1653,17 @@ impl Renderer {
             if painter.has_wallpaper() {
                 self.replicas.end_world(&self.gl);
             }
+        }
+        Ok(())
+    }
+
+    /// Gets what a machine mirrors, and its own mirror image on the ground.
+    fn surround(&mut self, painter: &Painter, replica: &Replica) -> Result<(), String> {
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe {
+            self.replicas.prepare(&self.gl)?;
+            self.replicas.gather(&self.gl, replica.make)?;
+            self.around(painter)?;
             if replica.mirror > 0.0 {
                 let Some(lit) = &self.lit else { return Ok(()) };
                 for (unit, layer) in self.layers.iter().enumerate() {

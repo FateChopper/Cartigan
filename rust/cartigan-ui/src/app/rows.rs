@@ -66,7 +66,7 @@ impl App {
                 if self.prefs.face == Face::Tiles {
                     rows.push(Row::FolderRows);
                 }
-                rows.push(Row::Bubbles);
+                rows.extend([Row::Quick, Row::Bubbles]);
                 if self.bubbles().contains(&Dock::Store) {
                     rows.push(Row::Store);
                 }
@@ -157,7 +157,6 @@ impl App {
                 ("Round buttons".into(), "Whatever isn't here stays in Menu, on X".into())
             }
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
-            Menu::Steam => ("Steam".into(), self.steam_line()),
             Menu::WidgetAdd => ("Add a widget".into(), "What your apps offer".into()),
             Menu::WidgetEdit => ("Your widgets".into(), "Press A to remove one".into()),
             Menu::Fit => (
@@ -277,7 +276,6 @@ impl App {
                 Row::IssueWords,
                 Row::IssueSend,
             ],
-            Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
             Menu::Store => self.store_rows(),
             Menu::Fit => self.fit_rows(),
@@ -380,6 +378,7 @@ impl App {
                 if self.is_alone() { "Layout" } else { "Lower screen" },
                 self.prefs.face.label().into(),
             ),
+            Row::Quick => ("Quick resume", on(self.prefs.quick_resume)),
             Row::Ritual => (
                 "When you press Play",
                 match self.prefs.ritual {
@@ -566,12 +565,6 @@ impl App {
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.fit_text(row),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.dsp_text(row),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.widget_text(row),
-            Row::Friend(name, value) => return (name.clone(), value.clone()),
-            Row::SteamLibrary
-            | Row::SteamSignIn
-            | Row::SteamSignOut
-            | Row::SteamRefresh
-            | Row::SteamSite => return self.steam_text(row),
             Row::Player(system) => {
                 let player = self.player(system);
                 let value = player.map(|player| self.player_label(system, &player));

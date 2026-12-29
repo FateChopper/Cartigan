@@ -62,6 +62,7 @@ impl App {
         match touch {
             Touch::Down => {
                 self.finish_bounce(now);
+                self.forget_quick();
                 if self.wake(now) {
                     return;
                 }
@@ -106,7 +107,7 @@ impl App {
                     if self.accompanies() && action.is_none() {
                         self.touch_company(x, y, now);
                     }
-                } else if action.is_none() && self.turns() {
+                } else if action.is_none() && self.turns() && self.panel != Panel::Gallery {
                     self.spin.hold(now);
                 }
                 self.swipe = 0.0;
@@ -119,6 +120,7 @@ impl App {
                 if screen == Screen::Lower {
                     self.hold_songs(x, y, now);
                 }
+                self.hold_shots(screen, x, y, now);
                 let action = match action {
                     Some(Action::Key(layout::ERASE)) => {
                         self.hold_erase(now);
@@ -272,6 +274,7 @@ impl App {
                 return self.drag_rows(&layout::menu(self, menu), rows, dy, now);
             }
             (_, Panel::About) if on_lower => return self.drag_strip(dx, now),
+            (_, Panel::Gallery) => return self.drag_shots((dx, dy), now, velocity, elapsed),
             (_, Panel::Music | Panel::FolderMusic) if on_lower => {
                 return self.drag_songs(dy, now, velocity, elapsed);
             }
@@ -309,18 +312,20 @@ impl App {
             }
             return;
         }
+        let room = self.quick_room();
         let (page, count, scroll) = self.moves(list);
         let limit = page.limit(count);
+        let first = if list == List::Folders { -room } else { 0.0 };
         let mut rows = -(if page.across { dx } else { dy }) / page.pitch();
         if elapsed > 0.0 {
             *velocity = *velocity * 0.4 + 0.6 * rows / elapsed as f32;
         }
         // Beyond the end it follows the finger only a little.
         let from = scroll.at(now);
-        if from + rows < 0.0 || from + rows > limit {
+        if from + rows < first || from + rows > limit {
             rows *= 0.35;
         }
-        *scroll = Tween::still((from + rows).clamp(-0.5, limit + 0.5));
+        *scroll = Tween::still((from + rows).clamp(first - 0.5, limit + 0.5));
         if page.has_leaves() && rows != 0.0 {
             // What still flows into another grid can't follow the finger.
             self.regrid = None;
@@ -342,6 +347,9 @@ impl App {
             _ if self.needs_setup() => None,
             _ if self.railed() => {
                 let rail = layout::rail(self).area.contains(x, y);
+                if !rail && self.is_quick() {
+                    return None;
+                }
                 Some(if rail { List::Folders } else { inside })
             }
             Tab::Home => Some(List::Folders),
@@ -352,7 +360,7 @@ impl App {
     /// The page of a list, how much is in it, and where it is.
     fn moves(&mut self, list: List) -> (Page, usize, &mut Tween) {
         match list {
-            List::Folders => (layout::home(self), self.filters.len(), &mut self.rail),
+            List::Folders => (layout::home(self), self.home_count(), &mut self.rail),
             List::Games => (layout::grid(self), self.span().len(), &mut self.scroll),
             List::Apps => (layout::apps(self), self.apps_shown().len(), &mut self.app_scroll),
             List::Rows => (layout::settings(self), self.rows().len(), &mut self.page_scroll),
@@ -368,15 +376,17 @@ impl App {
 
     fn fling(&mut self, velocity: f32, now: f64) {
         self.fling_songs(velocity, now);
+        self.fling_shots(velocity, now);
         let Some(list) = self.list.filter(|list| !self.walks(*list)) else { return };
         if self.panel != Panel::Closed {
             return;
         }
         let one = list == List::Folders && self.is_carousel();
+        let room = if list == List::Folders { self.quick_room() } else { 0.0 };
         let (page, count, scroll) = self.moves(list);
         let limit = page.limit(count);
         let from = scroll.at(now);
-        let out = !(-0.001..=limit + 0.001).contains(&from);
+        let out = !(-room - 0.001..=limit + 0.001).contains(&from);
         // An ease-out cubic leaves at three times its average speed, so motion continues smoothly.
         let mut to = from + velocity * 0.8 / 3.0;
         // Pages with whole rows also stop on one.
@@ -394,11 +404,20 @@ impl App {
         } else if velocity.abs() < 0.5 && !out {
             return;
         }
-        let to = to.clamp(0.0, limit);
+        // The last game stands there as a whole or not at all.
+        let to = match to {
+            to if to >= 0.0 || page.has_leaves() => to.clamp(0.0, limit),
+            to if to < -0.5 * room => -room,
+            _ => 0.0,
+        };
         let time = if velocity.abs() < 0.5 { 0.24 } else { 0.8 };
         let time = if one || page.has_leaves() { 0.4 } else { time };
         scroll.go(now, to, time);
-        if one && to as usize != self.filter {
+        if one && to < 0.0 {
+            if !self.is_quick() {
+                self.choose_quick(now);
+            }
+        } else if one && (to as usize != self.filter || self.is_quick()) {
             self.choose_folder(to as usize, now);
         }
         self.animate(now, time + 0.02);

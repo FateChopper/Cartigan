@@ -116,6 +116,7 @@ impl App {
         if button == Button::L3 && self.show_more(now) {
             return;
         }
+        self.forget_quick();
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
         }
@@ -205,6 +206,7 @@ impl App {
                 (Select, Tab::Apps) => self.close_folder(now),
                 (Select, _) => self.open_apps(now),
                 (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
+                (_, Tab::Home) if self.quick_button(button, now) => {}
                 (_, Tab::Home) => match button {
                     A => self.open_folder(now),
                     X => self.open_hub(now),
@@ -216,13 +218,13 @@ impl App {
                         let sized = sized && self.prefs.face == Face::Tiles;
                         let least = if sized { 1 } else { 3 };
                         let page = home.columns * (home.visible as usize).max(least);
-                        let last = self.filters.len() - 1;
+                        let (place, last) = (self.home_place(), self.home_count() - 1);
                         let to = if button == R1 {
-                            (self.filter + page).min(last)
+                            (place + page).min(last)
                         } else {
-                            self.filter.saturating_sub(page)
+                            place.saturating_sub(page)
                         };
-                        self.choose_folder(to, now);
+                        self.choose_place(to, now);
                     }
                     L2 | R2 if self.railed() => self.next_kind(button == R2, now),
                     B if self.filter != 0 => self.choose_folder(0, now),
@@ -231,9 +233,9 @@ impl App {
                     Down if self.is_carousel() => self.open_folder(now),
                     _ => {
                         let page = layout::home(self);
-                        let next = Self::step_on(&page, self.filter, self.filters.len(), button);
-                        match next {
-                            Some(next) => self.choose_folder(next, now),
+                        let (place, count) = (self.home_place(), self.home_count());
+                        match Self::step_on(&page, place, count, button) {
+                            Some(next) => self.choose_place(next, now),
                             None => self.leave_list(button),
                         }
                     }
@@ -376,7 +378,7 @@ impl App {
     }
 
     /// Above the first and below the last one in a list are the bubbles.
-    fn leave_list(&mut self, button: Button) {
+    pub(crate) fn leave_list(&mut self, button: Button) {
         if matches!(button, Button::Up | Button::Down) {
             self.dock = Some(0);
             self.sound(Sound::Move);
@@ -509,7 +511,9 @@ impl App {
                     self.choose_folder(place, now);
                 }
             }
-            Action::Folder(index) if index == self.filter => self.open_folder(now),
+            Action::Folder(index) if index == self.filter && !self.is_quick() => {
+                self.open_folder(now)
+            }
             Action::Folder(index) => self.choose_folder(index, now),
             Action::Dock(item) => self.use_dock(item, now),
             Action::Glass(glass) => self.tap_glass(glass),
@@ -584,7 +588,7 @@ impl App {
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),
-            Action::BackIn => self.resume(now),
+            Action::BackIn => self.quick_tap(now),
         }
     }
 }

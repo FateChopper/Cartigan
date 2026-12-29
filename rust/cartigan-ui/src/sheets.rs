@@ -17,7 +17,8 @@ use crate::surf;
 use crate::theme::{Color, HEART, Theme, VEIL};
 use crate::tween::{Tween, mix, phase, swing};
 use crate::{
-    about, cabinet, diary, finds, looks, mixer, notices, songs, stamps, tones, tray, widgets,
+    about, cabinet, diary, finds, gallery, looks, mixer, notices, songs, stamps, tones, tray,
+    widgets,
 };
 use crate::{home, hub};
 
@@ -162,7 +163,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Guestbook => crate::guestbook::draw(app, p, &desk, origin, &spots),
         Panel::Music => songs::draw(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
-        Panel::Looks => looks::draw(app, p, &desk, origin, &spots),
+        Panel::Looks => looks::draw(app, p, &desk, origin, &spots, now),
         Panel::Stamps => stamps::draw(app, p, &desk, origin, &spots, now),
         Panel::Widgets => widgets::draw(app, p, &desk, origin, &spots),
         Panel::Surf => surf::draw(app, p, &desk, origin, &spots),
@@ -174,6 +175,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Trophies => cabinet::draw(app, p, &desk, origin, &spots, now),
         Panel::Finds | Panel::Picker => finds::draw(app, p, &desk, origin, &spots, now),
         Panel::About => about::draw(app, p, &desk, origin, &spots),
+        Panel::Gallery => gallery::draw(app, p, &desk, origin, &spots, now),
         Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
         Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots, now),
         _ => songs::draw_folder(app, p, &desk, origin, &spots, now),
@@ -386,7 +388,7 @@ fn studio(
         let index = app.filter;
         // What stands on the page behind is under this sheet, so only its folder is a body.
         p.drop_objects();
-        home::preview(app, p, t, c, index, ((x + 107.0 * c, y + 128.0 * c), 112.0 * c), now);
+        home::preview(app, p, t, c, index, ((x + 107.0 * c, y + 128.0 * c), 112.0 * c), 1.0, now);
         p.foreground();
         let name = Rect::new(x + 12.0 * c, y + 180.0 * c, 190.0 * c, 18.0 * c);
         p.text_fit(12.4 * c, name, Center, t.ink, &app.filter_label(index));
