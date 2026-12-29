@@ -626,3 +626,8 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - One vibration is left, the crisp one. The other two and the row "Feel of the buttons" are gone. With stand-ins for Android's classes it plays the same beats as before.
 - What is chosen in both menus of the AYN button, and on "Put on a shelf", has the cyan light too.
 - Checked: 485 code tests and the long one about every machine, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-29, 0.37.0: the store button on top of the new backgrounds
+
+- The scene of the Starlight look failed. Its check wanted an average brightness below 90, a line from the first build and its one flat background, and the moonlit clouds have 113. The twelve backgrounds have 71 to 112 with the dark theme and 167 to 214 with the light one, so this scene has its own line at 140 and also checks that the dark theme and the stars were put on. The other scenes keep their line. On Starlight the name of a folder has a contrast of 5.0 and the smaller line below it 3.6, above the app's own limits of 4.5 and 3.
+- Checked: 488 code tests, clippy, fmt, gitleaks, and on an Android 13 emulator the update from 0.35.0 with library, settings and avatar kept, the store button, a game that goes in, pauses and comes out, two backgrounds and the menu of the AYN button. Not tried on a Thor.
