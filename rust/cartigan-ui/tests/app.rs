@@ -2177,7 +2177,7 @@ fn every_control_below_works_by_touch_and_by_buttons() {
         // The bubbles.
         let at = |index: usize| (left + first + step * index as f32) * c;
         for (index, panel) in
-            [(0, Panel::Passport), (1, Panel::Music), (3, Panel::Menu(Menu::Trophies))]
+            [(0, Panel::Menu(Menu::Store)), (1, Panel::Music), (3, Panel::Menu(Menu::Trophies))]
         {
             let mut app = fresh();
             tap(&mut app, at(index), 985.0, 1.0);
@@ -2295,7 +2295,7 @@ fn what_the_screen_shows_is_what_opens() {
     press(&mut app, Button::Up, 1.0);
     tap(&mut app, 1050.0, 985.0, 2.0);
     assert!(launches(&mut app, 3.0).is_empty());
-    assert_eq!(app.panel(), Panel::Passport);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Store));
     // Y and Start work from the bubbles too.
     let mut app = app_with_games();
     press(&mut app, Button::Up, 1.0);
@@ -5913,19 +5913,19 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
-    for step in 0..11 {
+    for step in 0..12 {
         press(&mut app, Button::Right, 2.0 + f64::from(step));
         let own = &app.prefs.bubbles;
         assert!(
             own.is_empty() || own.iter().enumerate().all(|(at, item)| !own[..at].contains(item))
         );
-        seen.insert(own.first().map_or("Avatar", |item| item.label()));
+        seen.insert(own.first().map_or("Store", |item| item.label()));
     }
-    // Ten rooms aren't at the bottom yet, and the eleventh step comes back to the first.
-    assert_eq!((seen.len(), app.prefs.bubbles.len()), (11, 0));
+    // Eleven rooms aren't at the bottom yet, and the twelfth step comes back to the first.
+    assert_eq!((seen.len(), app.prefs.bubbles.len()), (12, 0));
     press(&mut app, Button::Right, 20.0);
     let first = app.prefs.bubbles[0];
-    assert_ne!(first, Dock::Profile);
+    assert_ne!(first, Dock::Store);
     // It survives a restart, and a file with one of them twice counts as the usual ones.
     let text = serde_json::to_string(&app.prefs).unwrap();
     assert_eq!(Prefs::parse(&text).unwrap().bubbles[0], first);
@@ -5936,6 +5936,89 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
         (Prefs::parse(strange).unwrap().bubbles.len(), Prefs::parse(strange).unwrap().accent),
         (0, 12)
     );
+}
+
+/// The first of the round buttons, below the folders.
+fn press_first_bubble(app: &mut App, now: f64) {
+    let mut painter = Painter::new(Fonts::new(None));
+    app.tick(now);
+    app.draw(Screen::Lower, &mut painter, now);
+    let (w, h) = painter.size;
+    tap(app, 0.05 * w, 0.95 * h, now);
+}
+
+fn opened_app(app: &mut App) -> Option<String> {
+    app.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::OpenApp(package) => Some(package),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_apps(["reader", "com.android.vending"].iter().map(app_entry).collect(), 0.5);
+    app.take_effects();
+    press_first_bubble(&mut app, 1.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
+    // Stores come first, but any app will do.
+    press(&mut app, Button::Down, 2.0);
+    press(&mut app, Button::A, 2.5);
+    assert_eq!((app.panel(), app.prefs.store.as_deref()), (Panel::Closed, Some("reader")));
+    let text = serde_json::to_string(&app.prefs).unwrap();
+    assert_eq!(Prefs::parse(&text).unwrap().store.as_deref(), Some("reader"));
+    app.take_effects();
+    // The button grows over the screens first. B calls it off, and anything else waits.
+    press_first_bubble(&mut app, 4.0);
+    app.tick(4.3);
+    press(&mut app, Button::B, 4.4);
+    app.tick(4.8);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    press_first_bubble(&mut app, 6.0);
+    press(&mut app, Button::X, 6.2);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    app.tick(6.7);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.tick(8.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    // Home calls it off too, and with less motion it opens at once.
+    press_first_bubble(&mut app, 8.1);
+    app.home(8.3);
+    app.tick(9.0);
+    assert_eq!(opened_app(&mut app), None);
+    app.prefs.reduced_motion = true;
+    press_first_bubble(&mut app, 9.5);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.prefs.reduced_motion = false;
+    // Another one from the settings: the first of the list is the store.
+    press(&mut app, Button::Start, 15.0);
+    (0..17).for_each(|_| press(&mut app, Button::Down, 15.1));
+    press(&mut app, Button::A, 15.5);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Store));
+    press(&mut app, Button::Up, 15.6);
+    press(&mut app, Button::A, 15.7);
+    assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
+    // Below it is the avatar.
+    press(&mut app, Button::Down, 16.0);
+    press(&mut app, Button::A, 16.5);
+    assert_eq!(app.panel(), Panel::Passport);
+    // An app that is gone makes it ask again, and it is still the choice when it comes back.
+    app.home(18.0);
+    app.set_apps(vec![app_entry(&"reader")], 19.0);
+    app.take_effects();
+    press_first_bubble(&mut app, 20.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
+    assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
+}
+
+#[test]
+fn the_store_button_takes_the_place_of_the_avatar_once() {
+    let first = |text: &str| Prefs::parse(text).unwrap().bubbles;
+    let own = r#""bubbles":["tray","profile","music","steam","quick"]"#;
+    let now = [Dock::Tray, Dock::Store, Dock::Music, Dock::Steam, Dock::Quick];
+    assert_eq!(first(&format!(r#"{{"lookVersion":5,{own}}}"#)), now);
+    // Whoever puts it back keeps it.
+    assert_eq!(first(&format!(r#"{{"lookVersion":6,{own}}}"#))[1], Dock::Profile);
 }
 
 #[test]

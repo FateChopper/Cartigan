@@ -245,6 +245,9 @@ impl App {
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.use_fit(row, now),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.use_dsp(row, now),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.use_widget(row, now),
+            Row::Store => return self.choose_store(now),
+            Row::StoreChoice(index) => return self.use_store_choice(*index, now),
+            Row::Avatar => return self.open_passport(now),
             Row::Beside(index) => return self.use_beside(*index, now),
             Row::SteamLibrary
             | Row::SteamSignIn

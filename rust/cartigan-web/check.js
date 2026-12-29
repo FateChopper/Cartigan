@@ -56,7 +56,7 @@ const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Do
 // Count actual WebGL submissions. The test clock can advance while the page rests.
 async function checkUploads(open) {
   const prefs = { lookVersion: 3, face: 'Together', guided: true, waves: false, reducedMotion: true, motion: 'Still' };
-  const page = await open(`?test&games=9&scale=0.5&prefs=${encodeURIComponent(JSON.stringify(prefs))}`);
+  const page = await open({ query: 'games=9&scale=0.5', prefs, steps: [] });
   try {
     await page.waitForFunction('window.cartigan');
     const result = await page.evaluate(() => {
@@ -118,6 +118,11 @@ const scenes = {
   cardBack: { steps: [1, 'A', 1, 'Card out', 1, 'Card in', 1], state: /^Collection\|140\|/, log: /Rescan/ },
   colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
   roundButtons: { prefs: { bubbles: ['tray', 'keyboard', 'music', 'steam', 'power'] }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  storeChosen: { prefs: { store: 'com.example.store' }, steps: [1, 'Down', 6], state: /^Home\|/ },
+  storeGrows: { prefs: { store: 'com.example.store' }, steps: [6, 'Up', 0.4, 'A', 0.4], state: /^Home\|/ },
+  storeOpens: { prefs: { store: 'com.example.store' }, steps: [6, 'Up', 0.4, 'A', 0.6, 0.4], state: /^Home\|/, log: /com.example.store/ },
+  storeRow: { prefs: { store: 'com.example.store' }, steps: [1, 'Start', 0.5, ...'1234567890123456'.split('').map(() => 'Down'), 6], state: /^Settings/ },
+  storeList: { steps: [1, 'Start', 0.5, ...'1234567890123456'.split('').map(() => 'Down'), 'A', 6], state: /^Settings/ },
   closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },
   dense: { prefs: { columns: 6 }, steps: [1, 'A', 1, 'Down', 1], state: /^Collection/ },
   still: { prefs: { reducedMotion: true }, steps: [1, 'A', 0.01, 'Right', 0.01], state: /^Collection/ },

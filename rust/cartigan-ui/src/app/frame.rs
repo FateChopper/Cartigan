@@ -372,6 +372,7 @@ impl App {
             self.cancel_ritual(now);
         }
         self.asleep = asleep;
+        self.opening = None;
         self.sync_music(now);
         self.revision += 1;
         self.last_input = now;
@@ -486,6 +487,7 @@ impl App {
             }
         }
         self.keep_entry(now);
+        self.keep_opening(now);
         self.keep_choice(now);
         self.keep_strip(now);
         self.arrange_halves(now);

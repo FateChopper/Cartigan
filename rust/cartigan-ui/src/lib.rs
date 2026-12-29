@@ -70,6 +70,7 @@ mod spin;
 mod stage;
 mod stamps;
 pub mod steam;
+mod store;
 mod style;
 pub mod surf;
 pub mod text;

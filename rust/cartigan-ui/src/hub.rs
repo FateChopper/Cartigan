@@ -17,7 +17,7 @@ use crate::tween::{Tween, ease_out};
 
 /// The bubbles below the games.
 pub(crate) const BUBBLES: [Dock; 5] =
-    [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
+    [Dock::Store, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
 pub(crate) const ROOMS: [Dock; 15] = [
     Dock::Tray,
@@ -52,6 +52,7 @@ impl Dock {
     pub(crate) fn color(self) -> u32 {
         match self {
             Self::Profile => 0xff9d3c,
+            Self::Store => 0xf58427,
             Self::Music => 0xf2618f,
             Self::Browser => 0x3f97f0,
             Self::Trophies => 0x17b3a2,
@@ -72,6 +73,7 @@ impl Dock {
     pub(crate) fn icon(self) -> &'static Skin {
         match self {
             Self::Profile => &data::LINE_USER,
+            Self::Store => &data::LINE_BAG,
             Self::Music => &data::LINE_MUSIC,
             Self::Browser => &data::LINE_GLOBE,
             Self::Trophies => &data::LINE_TROPHY,
@@ -108,6 +110,7 @@ impl Dock {
             }
             Self::Music => "Your own songs, Cartigan's, a playlist and a timer.",
             Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
+            Self::Store => "Opens an app of your choice.",
             Self::Trophies => "Your trophies from RetroAchievements.",
             Self::Steam => "Your Steam library, and which friends are playing.",
             Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",
@@ -681,11 +684,12 @@ impl App {
         if own.is_empty() { BUBBLES.to_vec() } else { own.clone() }
     }
 
-    /// What one of them can be: everything behind Menu that isn't at the bottom already.
+    /// What one of them can be: everything behind Menu that isn't at the bottom already, and the
+    /// button for an app.
     pub(crate) fn bubble_choices(&self, place: usize) -> Vec<Dock> {
         let now = self.bubbles();
         let free = |room: &Dock| now.get(place) == Some(room) || !now.contains(room);
-        ROOMS.into_iter().filter(free).collect()
+        ROOMS.into_iter().chain([Dock::Store]).filter(free).collect()
     }
 
     /// The buttons on the bubbles. Everything else leads back to the games.
