@@ -19,7 +19,7 @@ function report(){
  get('updated').textContent='Log updated '+stamp(data.updated);
  // Only the newest build and the R builds can be played in the browser.
  const preview=get('preview');preview.hidden=!(rev.preview||rev===newest);
- preview.href=rev.preview||'../#play';preview.textContent='Try '+rev.id+' ↗';
+ preview.href=rev.preview||'../#play';preview.textContent=rev===newest?'Try the newest version ↗':'Try '+rev.id+' ↗';
  get('apk').hidden=rev!==newest;get('back').hidden=rev===newest;get('back').textContent='Back to '+newest.id;
  const now=items.filter(x=>states.includes(x.state)),count=s=>now.filter(x=>x.state===s).length;
  get('count').firstChild.textContent=count('Built')+' ';get('count').lastChild.textContent='of '+now.length+' built';

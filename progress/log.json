@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27T00:42:45+00:00",
+ "updated": "2026-12-29T01:32:04+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
@@ -291,6 +291,16 @@
   }
  ],
  "changes": [
+  [
+   "The folder you pick shines",
+   "On the website",
+   "The chosen folder on Home sits on a tile in its own color, with a light along the edge that follows when you move. You can try it on the website. It isn’t in the download yet."
+  ],
+  [
+   "No more screen saver",
+   "On the website",
+   "Home stays as it is when you leave it alone, and the first touch counts right away. It isn’t in the download yet."
+  ],
   [
    "All 59 machines rebuilt",
    "0.31.0",

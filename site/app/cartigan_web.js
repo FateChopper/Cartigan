@@ -10,6 +10,13 @@ export class Preview {
         wasm.__wbg_preview_free(ptr, 0);
     }
     /**
+     * Advance timers, effects and the usual artwork batch without drawing a hidden screen.
+     * @param {number} now
+     */
+    advance(now) {
+        wasm.preview_advance(this.__wbg_ptr, now);
+    }
+    /**
      * Makes every picture at once, so that a test sees the finished page.
      */
     at_once() {
@@ -36,6 +43,13 @@ export class Preview {
         wasm.preview_blank(this.__wbg_ptr);
     }
     /**
+     * The two-screen demo finished opening the Guestbook. Before that, covers
+     * of the shelf would only make the opening longer.
+     */
+    book_presented() {
+        wasm.preview_book_presented(this.__wbg_ptr);
+    }
+    /**
      * Starts like the app does on the device, with the animation.
      */
     boot() {
@@ -52,6 +66,13 @@ export class Preview {
         const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.preview_button(this.__wbg_ptr, ptr0, len0, val2, val3);
+    }
+    /**
+     * @returns {number | undefined}
+     */
+    button_deadline() {
+        const ret = wasm.preview_button_deadline(this.__wbg_ptr);
+        return ret[0] === 0 ? undefined : ret[1];
     }
     /**
      * The memory card with every third game goes out or comes back.
@@ -93,6 +114,18 @@ export class Preview {
         wasm.preview_cover(this.__wbg_ptr, ptr0, len0, val3, val4, ptr1, len1);
     }
     /**
+     * One canvas can own both halves. Rebuild only the renderers that
+     * belonged to this context. Keep the same App, clock, input and audio.
+     * @param {boolean} lower
+     * @param {boolean} restored
+     */
+    display_context(lower, restored) {
+        const ret = wasm.preview_display_context(this.__wbg_ptr, lower, restored);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * The player picked a file with a made-up correction, for the video.
      * @param {number} now
      */
@@ -129,6 +162,13 @@ export class Preview {
      */
     home(now) {
         wasm.preview_home(this.__wbg_ptr, now);
+    }
+    /**
+     * @returns {boolean}
+     */
+    in_guestbook() {
+        const ret = wasm.preview_in_guestbook(this.__wbg_ptr);
+        return ret !== 0;
     }
     /**
      * Fills the library with made-up games.
@@ -207,6 +247,13 @@ export class Preview {
         wasm.preview_play_history(this.__wbg_ptr);
     }
     /**
+     * Only the fixed two-screen demo has this sheet over the Home folders.
+     * Keep normal invalidation during the initial presentation and on exit.
+     */
+    player_presented() {
+        wasm.preview_player_presented(this.__wbg_ptr);
+    }
+    /**
      * Headphones are plugged in, for the video.
      * @param {number} now
      */
@@ -229,6 +276,18 @@ export class Preview {
         }
     }
     /**
+     * Lay out a hidden two-screen page without submitting its geometry.
+     * Keep glyph placement and artwork requests in the same order as a real
+     * visit. The next frame consumes the painter's queued texture updates.
+     * @param {number} now
+     */
+    prepare_scene(now) {
+        const ret = wasm.preview_prepare_scene(this.__wbg_ptr, now);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * Draws both screens at the next frame, for a canvas that was cleared.
      */
     redraw() {
@@ -246,6 +305,13 @@ export class Preview {
         const ptr0 = passStringToWasm0(prefs, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.preview_reset(this.__wbg_ptr, ptr0, len0, val2, val3);
+    }
+    /**
+     * Scripted return from a stationary Guestbook. Keep the warm cells and
+     * lay out missing lower-screen tiles before their staggered uploads.
+     */
+    resume_shelf() {
+        wasm.preview_resume_shelf(this.__wbg_ptr);
     }
     /**
      * The volume buttons of the device.
@@ -285,6 +351,12 @@ export class Preview {
     serve() {
         const ret = wasm.preview_serve(this.__wbg_ptr);
         return ret !== 0;
+    }
+    /**
+     * @param {number} now
+     */
+    settle_button(now) {
+        wasm.preview_settle_button(this.__wbg_ptr, now);
     }
     /**
      * @returns {string}
@@ -839,6 +911,10 @@ function __wbg_get_imports() {
         __wbg_invalidateFramebuffer_33206c632642a1bd: function() { return handleError(function (arg0, arg1, arg2) {
             arg0.invalidateFramebuffer(arg1 >>> 0, arg2);
         }, arguments); },
+        __wbg_isContextLost_dc5d602e27060cc9: function(arg0) {
+            const ret = arg0.isContextLost();
+            return ret;
+        },
         __wbg_is_2248ff2b575d60c7: function(arg0, arg1) {
             const ret = Object.is(arg0, arg1);
             return ret;
