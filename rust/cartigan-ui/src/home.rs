@@ -621,16 +621,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     };
     for (index, item) in items.iter().enumerate() {
         let look = (Color::hex(item.color()), item.icon(), 20.0);
-        let push = app.push(Action::Dock(*item), now);
-        let own = if *item == Dock::Store { app.store_app() } else { None };
-        let icon = own.and_then(|own| app.app_icon(own));
-        match (own, icon) {
-            (Some(own), Some(icon)) => {
-                let key = format!("app:{}", app.apps[own].package);
-                hub::app_bubble(p, c, disc(app, index), (look.0, &key, &icon), push);
-            }
-            _ => bubble(p, c, disc(app, index), look, push),
-        }
+        bubble(p, c, disc(app, index), look, app.push(Action::Dock(*item), now));
     }
     if let (Some((at, shown)), false) = (ring, items.is_empty()) {
         let last = items.len() - 1;

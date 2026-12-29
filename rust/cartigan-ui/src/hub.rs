@@ -1,10 +1,7 @@
 //! The first page on the lower screen: how the systems, the games and the bubbles hang together, how
 //! they give way under a finger, and the page with everything else.
 
-use std::sync::Arc;
-
 use crate::app::{App, Button, Dock, Filter, Menu, Panel, Screen, Tab, View};
-use crate::art::Image;
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::kinds::Kind;
@@ -452,29 +449,6 @@ pub(crate) fn bubble(
     let deep = color.mix(Color::BLACK.alpha(alpha), 0.55);
     p.icon(icon, place.offset(0.0, 1.2 * c), deep.alpha(0.55 * alpha));
     p.icon(icon, place, Color::WHITE.alpha(alpha));
-}
-
-/// The same with the picture of an app behind the glass.
-pub(crate) fn app_bubble(
-    p: &mut Painter,
-    c: f32,
-    rect: Rect,
-    (color, key, image): (Color, &str, &Arc<Image>),
-    push: f32,
-) {
-    bubble(p, c, rect, (color, &data::LINE_BAG, 0.0), push);
-    let hop = (-push).max(0.0);
-    let rect = rect.scaled(1.0 - 0.16 * push).offset(0.0, (1.4 * push.max(0.0) - 9.0 * hop) * c);
-    let inner = rect.inset(0.12 * rect.w);
-    p.art(key, Some(image), inner, inner.h / 2.0, color.0[3]);
-    let upper = Rect { h: 0.5 * inner.h, ..inner }.inset(0.06 * inner.h);
-    gleam(p, upper, color.0[3]);
-    // The same two lights as on the other bubbles, which the picture would hide.
-    let ((x, y), w) = (rect.center(), rect.w);
-    let white = Color::WHITE.alpha(0.85 * color.0[3]);
-    p.dash((x - 0.27 * w, y - 0.22 * w), (x - 0.19 * w, y - 0.3 * w), 0.075 * w, [white; 2]);
-    let dot = Rect::new(x + 0.225 * w, y + 0.255 * w, 0.07 * w, 0.07 * w);
-    p.fill(dot, dot.h / 2.0, white);
 }
 
 /// The light from above on glossy plastic. It is brightest at the upper edge, and has no edge of its
