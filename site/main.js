@@ -1,6 +1,6 @@
 // Loads the page's code, which is Rust (see rust/), and hands it the live app. Change the number for new files.
-import init, { start } from './page/page.js?v=39';
-import * as app from './app/cartigan_web.js?v=39';
+import init, { start } from './page/page.js?v=40';
+import * as app from './app/cartigan_web.js?v=40';
 
-await init({ module_or_path: new URL('./page/page_bg.wasm?v=39', import.meta.url) });
+await init({ module_or_path: new URL('./page/page_bg.wasm?v=40', import.meta.url) });
 start(app, new URL('.', import.meta.url).href, '39');
