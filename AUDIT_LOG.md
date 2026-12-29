@@ -636,10 +636,15 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 
 ## 2026-12-29, the screensaver is back
 
-- Costis said of the old one that it was fine but moved too little. Now the player's own cartridges and discs jump over both screens, turn around in the air, and leave light where they land. Two of them fall from the upper screen into the lower one, and another game takes over each place after a while. One window shows it as one.
+- Costis said of the old one that it was fine but moved too little. Now the player's own cartridges and discs jump over both screens, turn around in the air, and leave light where they land. Three of them fall from the upper screen into the lower one, and another game takes over each place after a while. One window shows it as one.
 - It is off until it is chosen in Settings, Home: after 1, 2 or 5 minutes. "Look at the screensaver" shows it at once. The first press or touch only ends it.
 - It never comes over a running game, a loading animation, the web, widgets, a manual, a report or something being typed, and not with less motion.
 - It doesn't keep the screens on. If Android turns them off earlier, it never shows.
 - The page behind it isn't drawn while it is there, and the ground is black.
 - The test that an old choice of a screensaver is forgotten still holds for the old one. The new one has another name and is off for everyone.
 - Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes with five new ones. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, 0.37.0: the store button on top of the new backgrounds
+
+- The scene of the Starlight look failed. Its check wanted an average brightness below 90, a line from the first build and its one flat background, and the moonlit clouds have 113. The twelve backgrounds have 71 to 112 with the dark theme and 167 to 214 with the light one, so this scene has its own line at 140 and also checks that the dark theme and the stars were put on. The other scenes keep their line. On Starlight the name of a folder has a contrast of 5.0 and the smaller line below it 3.6, above the app's own limits of 4.5 and 3.
+- Checked: 488 code tests, clippy, fmt, gitleaks, and on an Android 13 emulator the update from 0.35.0 with library, settings and avatar kept, the store button, a game that goes in, pauses and comes out, two backgrounds and the menu of the AYN button. Not tried on a Thor.

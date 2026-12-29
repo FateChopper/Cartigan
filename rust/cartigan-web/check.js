@@ -34,6 +34,10 @@ const drive = page => page.evaluate(() => {
   return { state: cartigan.app.state(), log, t };
 });
 
+// The average of an upper screen that is dark. Moonlit backgrounds are brighter: HOME has 71 to 112
+// on the twelve of them with the dark theme, most on Stars, and 167 to 214 with the light one.
+const DARK = 90, MOONLIT = 140;
+
 /** Average brightness and number of distinct colors of a screen. */
 const look = page => page.evaluate(() => [...document.querySelectorAll('canvas')].map(screen => {
   const small = document.createElement('canvas');
@@ -173,7 +177,7 @@ const scenes = {
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   looks: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1], state: /^Settings\|/ },
-  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'Right', 'A', 0.8], state: /^Settings\|/, dark: true, log: /SavePrefs/ },
+  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'Right', 'A', 0.8], state: /^Settings\|/, dark: MOONLIT, wears: { theme: 'Dark', wallpaper: 'Stars' }, log: /SavePrefs/ },
   web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },
   webPage: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Open[^]*Web\(Show/ },
   webPad: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Select', 1], state: /^Home\|/, log: /Lens\(None/ },
@@ -314,12 +318,16 @@ const scenes = {
         const [pick] = await page.evaluate(() => JSON.parse(cartigan.app.prefs()).guestbook);
         assert.deepEqual({style: pick.style, note: pick.note}, scene.pick, name);
       }
+      if (scene.wears) {
+        const { theme, wallpaper } = await page.evaluate(() => JSON.parse(cartigan.app.prefs()));
+        assert.deepEqual({ theme, wallpaper }, scene.wears, name);
+      }
       const screens = await look(page);
       assert.equal(screens.length, scene.one ? 1 : 2, name);
       const [upper, lower = upper] = screens;
       assert.ok(upper.colors > (scene.dark ? 4 : 12), `${name}: upper screen is blank`);
       assert.ok(lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
-      assert.equal(upper.light < 90, scene.dark ?? false, `${name}: upper screen is ${upper.light}`);
+      assert.equal(upper.light < (scene.dark === MOONLIT ? MOONLIT : DARK), Boolean(scene.dark), `${name}: upper screen is ${upper.light}`);
       if (scene.restore) {
         // A shared display owns two renderers. Neither half can submit until
         // the context is back, then both must paint even if the app was idle.
