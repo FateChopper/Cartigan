@@ -1,13 +1,20 @@
 {
- "updated": "2026-12-29T04:41:00+00:00",
+ "updated": "2026-12-29T06:35:53+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.33.0",
+   "date": "2026-12-29T06:35:00Z",
+   "tag": "Newest build",
+   "title": "Tell us what went wrong",
+   "summary": "Report an issue from inside Cartigan, and read all of it before you send it. Pages are larger on handhelds with one 3:2, 4:3 or square screen. Music comes back after you eject a game. None of this has been tried on a real device yet."
+  },
+  {
    "id": "0.32.0",
    "date": "2026-12-29T04:41:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Folders full of games",
-   "summary": "Folders full of cartridges and discs, pages that turn sideways, both screens on more handhelds, and a fix for keyboards that Cartigan covered. The keyboard fix and the other handhelds haven’t been tried on a real device yet."
+   "summary": "Folders full of cartridges and discs, pages that turn sideways, both screens on more handhelds, and a fix for keyboards that Cartigan covered. The keyboard fix works on an AYN Thor and is untried on other handhelds. The other handhelds with two screens haven’t run it yet."
   },
   {
    "id": "0.31.0",
@@ -299,6 +306,21 @@
  ],
  "changes": [
   [
+   "Report an issue",
+   "0.33.0",
+   "Under Settings, System. You read all of the text first, then GitHub opens with it filled in, and you send it there. It needs a free GitHub account."
+  ],
+  [
+   "Larger pages on one screen",
+   "0.33.0",
+   "On a handheld with one 3:2, 4:3 or square screen, pages are larger. Square and nearly square screens show one large folder with a row below it, and layout and folder size can’t be chosen there any more."
+  ],
+  [
+   "Music comes back",
+   "0.33.0",
+   "Music plays again after you eject a game. With some emulators that keep their sound open, it may wait until you close the emulator."
+  ],
+  [
    "Cartridges and discs in the folders",
    "0.32.0",
    "The folders and the grid show each game as its cartridge or disc, in the shape of its system."
@@ -316,7 +338,7 @@
   [
    "Keyboards in the open",
    "0.32.0",
-   "A fix for keyboards that Cartigan covered. Not tried on a real device yet."
+   "A fix for keyboards that Cartigan covered. It works on an AYN Thor and is untried on other handhelds."
   ],
   [
    "The folder you pick shines",
@@ -1235,6 +1257,12 @@
    "title": "Other handhelds with two screens",
    "state": "Built",
    "text": "Finds the second screen by what Android says about it, and which one is the lower one. Sizes for the Retroid Pocket Duo, AYANEO Pocket DS, Anbernic RG DS and RG DDS, and ONEXSUGAR Sugar 1. Drawn and tested on a computer only. No such handheld has run it."
+  },
+  {
+   "id": "new-issue",
+   "title": "Issue reports",
+   "state": "Built",
+   "text": "Settings, System, Report an issue. A few choices and, if you like, a sentence. The upper screen shows all of the text, then GitHub opens with it filled in, and you press Submit there. It names the device, this version and where the code stopped, and never a game, a folder or a person. Not tried on a handheld yet."
   },
   {
    "id": "task-26",
