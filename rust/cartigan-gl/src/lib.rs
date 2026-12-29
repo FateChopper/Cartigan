@@ -114,12 +114,54 @@ vec4 bubble(highp vec2 p, vec4 tint, float calm) {
     float solid = max(mix(0.86, 1.0, rim), max(window, spark));
     return vec4(clamp(c, 0.0, 1.0), min(solid, 1.0) * tint.a);
 }
+// A long piece of the same glass. `d` is how far inside its edge a place is, below 0, and `round` how
+// wide the edge bends. The light stays above and below the words.
+vec4 plate(highp vec2 local, highp vec2 half_size, highp float d, highp float round, vec4 tint, float calm) {
+    highp vec2 p = local / half_size;
+    float e = clamp(1.0 + d / round, 0.0, 1.0);
+    float rim = pow(1.0 - sqrt(max(1.0 - e * e, 0.0)), 2.4);
+    vec3 pale = mix(tint.rgb, vec3(1.0), 0.62);
+    vec3 c = mix(tint.rgb, pale, calm * (0.05 - 0.09 * p.y));
+    c = mix(c, pale, 0.5 * calm * max(p.y, 0.0) * smoothstep(0.4, 1.0, e));
+    vec3 film = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + 1.5 * e + 0.35 * p.x - 0.3 * p.y));
+    c += (film - 0.4) * 0.12 * calm * smoothstep(0.6, 0.97, e);
+    c = mix(c, vec3(1.0), rim * (0.6 - 0.12 * p.y));
+    float sheen = smoothstep(0.0, 0.08, 0.86 - e) * (1.0 - smoothstep(-0.86, -0.3, p.y));
+    c = mix(c, mix(pale, vec3(1.0), 0.4), 0.3 * calm * sheen);
+    // The lamp and its echo, where the ends of the piece bend like a ball.
+    highp vec2 corner = half_size - round;
+    highp vec2 lamp = (local + corner) / round - vec2(-0.46, -0.54);
+    lamp = vec2(0.78 * lamp.x - 0.63 * lamp.y, 0.63 * lamp.x + 0.78 * lamp.y) / vec2(0.19, 0.07);
+    highp vec2 echo = ((local - corner) / round - vec2(0.52, 0.56)) / 0.065;
+    float spark = 0.9 - 0.9 * smoothstep(0.7, 1.3, length(lamp));
+    spark += 0.6 - 0.6 * smoothstep(0.5, 1.4, length(echo));
+    c = mix(c, vec3(1.0), spark * calm);
+    float solid = max(max(0.8 * rim, 0.3 * sheen * calm), spark * calm);
+    return vec4(clamp(c, 0.0, 1.0), mix(tint.a, 1.0, solid));
+}
+// How far a place is from the edge of the rounded shape, below 0 inside.
+highp float edge() {
+    highp vec2 q = abs(v_local) - v_half + v_shape.x;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - v_shape.x;
+}
+// Light times its cover. A pinch of noise hides banding in dark gradients.
+vec4 grain(vec3 c, float a) {
+    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
+    return vec4(c * a + noise / 255.0 * a, a);
+}
 void main() {
     if (v_shape.z == 8.0) {
         float cover = clamp(v_half.x - length(v_local) + 0.5, 0.0, 1.0);
         vec4 c = bubble(v_local / v_half.x, v_color, v_shape.y);
         c.a *= cover;
         color = vec4(c.rgb * c.a, c.a);
+        return;
+    }
+    if (v_shape.z == 9.0) {
+        // On its own way out, so that nothing else pays for it.
+        highp float d = edge();
+        vec4 c = plate(v_local, v_half, d, v_shape.x, v_color, v_shape.y);
+        color = grain(c.rgb, c.a * clamp(0.5 - d, 0.0, 1.0));
         return;
     }
     if (v_shape.z >= 5.0) {
@@ -141,8 +183,7 @@ void main() {
         color.rgb = v_color.rgb * color.a;
         return;
     }
-    highp vec2 q = abs(v_local) - v_half + v_shape.x;
-    highp float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - v_shape.x;
+    highp float d = edge();
     vec4 c = v_color;
     float cover;
     if (v_shape.z == 3.0) {
@@ -156,10 +197,7 @@ void main() {
     }
     if (v_shape.z == 2.0) c *= texture(u_art, v_uv, -0.5);
     if (v_shape.z == 4.0) c *= texture(u_page, v_uv);
-    float a = c.a * cover;
-    // A pinch of noise hides banding in dark gradients.
-    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
-    color = vec4(c.rgb * a + noise / 255.0 * a, a);
+    color = grain(c.rgb, c.a * cover);
 }";
 
 const PLANE_VS: &str = r"#version 300 es

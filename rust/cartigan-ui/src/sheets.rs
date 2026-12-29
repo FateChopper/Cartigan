@@ -111,12 +111,7 @@ impl Desk<'_> {
         let (t, c) = (self.t, self.c);
         let round = (rect.h / 2.0).min(24.0 * c);
         self.ring(p, rect, round, self.near(spot));
-        let face = if on { t.accent } else { t.row.mix(t.edge, 0.16) };
-        p.fill(rect.offset(0.0, 1.6 * c), round, if on { t.accent } else { t.edge });
-        p.fill(rect, round, face);
-        if !on {
-            p.stroke(rect, round, 0.9 * c, t.edge);
-        }
+        hub::glass(p, c, rect, round, if on { t.accent } else { hub::quiet_glass(t) }, 0.0);
         if on { t.on_accent } else { t.ink }
     }
 
@@ -132,8 +127,7 @@ impl Desk<'_> {
         let whole = 21.0 * c + p.fonts.width((12.4 * c).round(), "Back");
         let left = (rect.center().0 - whole / 2.0).max(rect.x + 5.0 * c);
         let badge = Rect::new(left, rect.center().1 - 9.0 * c, 18.0 * c, 18.0 * c);
-        p.fill(badge, 9.0 * c, Color::hex(0xc23a5b));
-        p.text_fit(11.0 * c, badge, Center, Color::WHITE, "B");
+        hub::letter(p, badge, (self.t.ink, self.t.panel), "B");
         let line = Rect::new(badge.x + 21.0 * c, rect.y, whole, rect.h);
         p.text_fit(12.4 * c, line, Left, ink, "Back");
     }
@@ -389,11 +383,10 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
     let front = key.as_ref().and_then(|key| app.prefs.folder_covers.get(key).cloned());
     for (rect, spot) in spots {
         let near = desk.near(*spot);
-        // A plain button with a thin outline.
+        // A plain button.
         let plain = |p: &mut Painter, text: &str| {
-            desk.ring(p, *rect, 9.5 * c, near);
-            p.fill(*rect, 9.5 * c, t.row.mix(t.accent, near));
-            p.stroke(*rect, 9.5 * c, 0.9 * c, t.edge);
+            desk.ring(p, *rect, 14.0 * c, near);
+            hub::glass(p, c, *rect, 14.0 * c, hub::quiet_glass(t).mix(t.accent, near), 0.0);
             let ink = t.ink.mix(t.on_accent, near);
             p.text_fit(11.6 * c, rect.inset(9.0 * c), Center, ink, text);
         };
@@ -429,8 +422,8 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 plain(p, if front.is_some() { "Front cover, chosen" } else { "Front cover" });
             }
             Spot::Save => {
-                desk.ring(p, *rect, 9.5 * c, near);
-                p.fill(*rect, 9.5 * c, t.accent);
+                desk.ring(p, *rect, 14.0 * c, near);
+                hub::glass(p, c, *rect, 14.0 * c, t.accent, 0.0);
                 p.text_fit(12.4 * c, *rect, Center, t.on_accent, "Save");
             }
             Spot::Automatic => plain(p, "Automatic"),

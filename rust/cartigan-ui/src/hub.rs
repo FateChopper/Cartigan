@@ -12,7 +12,7 @@ use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
-use crate::theme::{Color, Theme};
+use crate::theme::{Color, SHADOW, Theme, ThemeName};
 use crate::tween::{Tween, ease_out};
 
 /// The bubbles below the games.
@@ -299,7 +299,13 @@ impl App {
         self.follow(|app| &mut app.mark, self.filter as f32, time, now)
     }
 
-    fn follow(&mut self, tween: fn(&mut Self) -> &mut Tween, to: f32, time: f64, now: f64) -> f32 {
+    pub(crate) fn follow(
+        &mut self,
+        tween: fn(&mut Self) -> &mut Tween,
+        to: f32,
+        time: f64,
+        now: f64,
+    ) -> f32 {
         if (tween(self).target() - to).abs() > 0.001 {
             tween(self).go(now, to, time);
         }
@@ -442,6 +448,33 @@ pub(crate) fn gleam(p: &mut Painter, rect: Rect, alpha: f32) {
     p.gradient(rect, rect.h / 2.0, Color::WHITE.alpha(0.3 * alpha), Color::WHITE.alpha(0.0));
 }
 
+/// Glass that only carries words: the color of the panels, a little lighter than what is behind.
+pub(crate) fn quiet_glass(t: &Theme) -> Color {
+    let (toward, much) = if t.name == ThemeName::Light { (t.edge, 0.14) } else { (t.edge, 0.22) };
+    t.panel.mix(toward, much)
+}
+
+/// A long button or plate of the same glass as the bubbles, with its shadow. `push` is how far it is
+/// pressed in.
+pub(crate) fn glass(p: &mut Painter, c: f32, rect: Rect, round: f32, color: Color, push: f32) {
+    let push = push.clamp(0.0, 1.0);
+    let near = 1.0 - 0.6 * push;
+    let alpha = color.0[3];
+    let shade = SHADOW.mix(color.alpha(1.0 / alpha.max(0.01)), 0.4).alpha(0.3 * alpha);
+    p.soft(rect.offset(0.0, 1.7 * near * c), round, 4.0 * near * c, shade);
+    p.plate(rect, round, 1.0 - 0.5 * push, color);
+    if color.luminance() > 0.7 {
+        // White glass on a white page needs a line to stand out.
+        p.stroke(rect, round, 0.8 * c, SHADOW.alpha(0.2 * alpha));
+    }
+}
+
+/// The letter of a button in its disc. Every one in the app looks like this.
+pub(crate) fn letter(p: &mut Painter, disc: Rect, (fill, ink): (Color, Color), text: &str) {
+    p.gradient(disc, disc.h / 2.0, fill, fill.mix(ink, 0.16));
+    p.text_fit(disc.h * if text.len() > 1 { 0.56 } else { 0.62 }, disc, Align::Center, ink, text);
+}
+
 /// How many notifications wait, at the upper right of a button.
 pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count: usize) {
     if count == 0 {
@@ -451,7 +484,7 @@ pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count:
     let wide = (p.fonts.width((9.6 * c).round(), &count) + 9.0 * c).max(16.0 * c);
     let badge = Rect::new(rect.x + rect.w - wide + 4.0 * c, rect.y - 3.0 * c, wide, 16.0 * c);
     p.fill(badge.inset(-1.4 * c), 9.4 * c, t.panel);
-    p.fill(badge, 8.0 * c, Color::hex(0xe0435c));
+    p.plate(badge, 8.0 * c, 0.5, Color::hex(0xe0435c));
     p.text_fit(9.6 * c, badge, Align::Center, Color::WHITE, &count);
 }
 
@@ -555,5 +588,29 @@ impl App {
         }
         self.animate(now, 0.05);
         self.sound(Sound::Move);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{FOLDERS, theme};
+
+    #[test]
+    fn words_on_glass_are_readable_over_anything() {
+        for name in ThemeName::ALL {
+            let plain = theme(name);
+            let dyes = FOLDERS.map(|(_, color)| plain.dyed(Some(Color::hex(color))));
+            for t in dyes.into_iter().chain([plain]) {
+                for behind in [Color::BLACK, Color::WHITE] {
+                    // As much as the least solid plate lets through, and the light on it.
+                    let glass = behind.mix(quiet_glass(&t), 0.84).mix(Color::WHITE, 0.04);
+                    let contrast = glass.contrast(t.ink);
+                    assert!(contrast >= 4.5, "{name:?}: {contrast:.1}");
+                    let contrast = t.accent.mix(Color::WHITE, 0.06).contrast(t.on_accent);
+                    assert!(contrast >= 4.5, "{name:?}, main key: {contrast:.1}");
+                }
+            }
+        }
     }
 }

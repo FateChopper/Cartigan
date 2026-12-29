@@ -13,6 +13,7 @@ use crate::companion;
 use crate::geometry::Rect;
 use crate::guide;
 use crate::home;
+use crate::hub;
 use crate::layout::{self, unit};
 use crate::lively;
 use crate::machines::LONG;
@@ -28,6 +29,7 @@ use crate::shelf;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
+use crate::text::Weight;
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
@@ -210,6 +212,56 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         let long = mood.seconds().min(2.0);
         phase(age, 0.0, 0.3) * (1.0 - phase(age, long - 0.45, long))
     });
+    // Both ends of the line lie on glass, like the keys below.
+    let glass = hub::quiet_glass(t).alpha(0.84);
+    let plate = |x: f32, wide: f32| Rect::new(x, 7.0 * u, wide, 40.0 * u);
+    let gap = 15.0 * u;
+    // Some pages of a square screen have their piece between the two.
+    let tight = app.is_square() && app.is_stacked();
+    let mut pad = if tight { 11.0 } else { 16.0 } * u;
+    let level = app.status.battery;
+    let share = level.map(|level| format!("{level}%"));
+    let share = share.as_deref();
+    // Only the time is strong.
+    let (strong, quiet) = (Weight::Plain, Weight::Quiet);
+    // Beside the letters: the picture and the battery, and the room around them.
+    let picture = 46.0 * u;
+    let cell = share.map_or(0.0, |_| (15.0 + 7.0 + CELL.0 + 4.0) * u);
+    let end = |pad: f32| if share.is_some() { 12.0 * u } else { pad };
+    let room = |pad: f32| w - 40.0 * u - picture - 2.0 * pad - cell - end(pad);
+    // Some languages write a day or a time at length. Then the letters get smaller.
+    let mut size = u;
+    let widths = |p: &mut Painter, size: f32| {
+        let day = reading(p, size, None, quiet, &app.status.date);
+        let time = reading(p, size, None, strong, &app.status.clock);
+        (day, time, share.map_or(0.0, |text| reading(p, size, None, quiet, text)))
+    };
+    let (mut date, mut clock, mut charge) = widths(p, size);
+    if date + clock + charge > room(pad) {
+        pad = 11.0 * u;
+    }
+    while date + clock + charge > room(pad) && size > 0.8 * u {
+        size -= 0.04 * u;
+        (date, clock, charge) = widths(p, size);
+    }
+    // And the few that are still too long end earlier.
+    let left_over = (room(pad) - clock - charge).max(0.0);
+    let mut day = std::borrow::Cow::from(&app.status.date);
+    if date > left_over {
+        day = p.fonts.fit((READING * size).round(), &day, left_over).into();
+        date = reading(p, size, None, quiet, &day);
+    }
+    let wide = pad + clock + cell + charge + end(pad);
+    let bell = 20.0 * u;
+    let count = app.notice_count().min(99).to_string();
+    let notes = gap + bell + reading(p, size, None, quiet, &count);
+    let short = picture + date + pad;
+    // The menu shows how many there are, too, so they only stand here where there is room.
+    let apart = if tight { 110.0 } else { 10.0 } * u;
+    let fits = w > 400.0 * u && w - 30.0 * u - short - notes - wide >= apart;
+    let notes = if fits && app.notice_count() > 0 { notes } else { 0.0 };
+    let left = plate(15.0 * u, short + notes);
+    hub::glass(p, u, left, left.h / 2.0, glass, 0.0);
     let face = face.scaled(1.0 + 0.2 * much);
     app.stands(lively::Spot::Picture, Some((face, 1.0)));
     p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
@@ -217,52 +269,127 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let (edge, inner) = if frame == 0 { (0.0, 1.6) } else { (1.6, 1.8) };
     stamps::frame(p, face.inset(-edge * u), frame);
     profile::portrait(app, p, face.inset(inner * u), app.alive(app.held(now), now));
-    let base = 32.2 * u;
-    let mut x = 62.0 * u;
-    x += p.text(14.4 * u, x, base, Left, t.title, &app.status.date) + 16.0 * u;
-    // The menu shows how many there are, too.
-    if app.notice_count() > 0 && w > 400.0 * u {
+    // Capitals and figures stand in the middle of the glass.
+    let base = left.center().1 + 0.365 * READING * size;
+    let mut x = left.x + picture;
+    reading(p, size, Some(((x, base), t.ink)), quiet, &day);
+    if notes > 0.0 {
+        x += date + gap;
         let side = 16.0 * u;
-        p.icon(&data::LINE_BELL, Rect::new(x, base - 13.2 * u, side, side), t.title);
-        let count = app.notice_count().min(99).to_string();
-        p.text(14.4 * u, x + 20.0 * u, base, Left, t.title, &count);
+        p.icon(&data::LINE_BELL, Rect::new(x, left.center().1 - side / 2.0, side, side), t.ink);
+        reading(p, size, Some(((x + bell, base), t.ink)), quiet, &count);
     }
-    let mut x = w - 20.0 * u;
-    if let Some(level) = app.status.battery {
-        let place = Rect::new(x - 26.0 * u, base - 11.6 * u, 23.4 * u, 13.0 * u);
-        // It grows for a moment when the charger goes in.
-        let body = place.scaled(1.0 + app.battery_beat(now));
-        p.stroke(body, 3.9 * u, 1.2 * u, t.title);
-        let knob = Rect::new(body.x + 24.2 * u, body.y + 3.8 * u, 1.7 * u, 5.4 * u);
-        p.fill(knob, 0.8 * u, t.title);
-        let color = if level <= 15 && !app.status.charging {
-            Color::hex(0xe8503a)
-        } else {
-            Color::hex(0x16ad76)
-        };
-        let inside = body.inset(2.4 * u);
-        let share = (f32::from(level.min(100)) / 100.0).max(0.08);
-        let full = Rect::new(inside.x, inside.y, inside.w * share, inside.h);
-        p.fill(full, 1.8 * u, color);
-        if app.status.charging {
-            if app.prefs.waves && !app.prefs.reduced_motion {
-                // A shine runs through it, as long as the wallpaper moves anyway.
-                let at = full.x + full.w * (1.6 * (now / 2.6).fract() as f32 - 0.3);
-                let shine = Rect::new(at - 1.6 * u, full.y, 3.2 * u, full.h);
-                let before = p.clip(full);
-                p.soft(shine, 1.6 * u, 2.4 * u, Color::WHITE.alpha(0.75));
-                p.unclip(before);
-            }
-            // A plus inside the battery.
-            let ((cx, cy), long, thin) = (body.center(), 7.0 * u, 1.8 * u);
-            for (w, h) in [(long, thin), (thin, long)] {
-                p.fill(Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), 0.9 * u, Color::WHITE);
+    let right = plate(w - 15.0 * u - wide, wide);
+    hub::glass(p, u, right, right.h / 2.0, glass, 0.0);
+    let x = right.x + pad;
+    reading(p, size, Some(((x, base), t.ink)), strong, &app.status.clock);
+    let (Some(level), Some(text)) = (level, share) else { return };
+    reading(p, size, Some(((x + clock + 15.0 * u, base), t.ink)), quiet, text);
+    let (w, h) = (CELL.0 * u, CELL.1 * u);
+    let place = Rect::new(right.x + wide - 16.0 * u - w, right.center().1 - h / 2.0, w, h);
+    // It grows for a moment when the charger goes in.
+    battery(app, p, t, place.scaled(1.0 + app.battery_beat(now)), level, now);
+}
+
+/// Size of what the upper screen says about the day.
+const READING: f32 = 15.4;
+
+/// A date, a time or a share. What belongs to a number, such as PM or %, is smaller than it. Returns
+/// how wide it is, and only measures without a place.
+fn reading(
+    p: &mut Painter,
+    u: f32,
+    place: Option<((f32, f32), Color)>,
+    weight: Weight,
+    text: &str,
+) -> f32 {
+    let (large, small) = ((READING * u).round(), (11.2 * u).round());
+    let numbers = text.chars().any(|c| c.is_ascii_digit());
+    // Words are only signs where a time or a share stands: a date has them on their own.
+    let whole = !text.contains([':', '%']) || !numbers;
+    let mut wide = 0.0;
+    let mut part = |p: &mut Painter, weight: Weight, px: f32, up: f32, text: &str| {
+        if let Some(((x, y), color)) = place {
+            p.line(weight, px, (x + wide, y - up), color, text);
+        }
+        wide += p.fonts.width_in(weight, px, text);
+    };
+    if whole {
+        part(p, weight, large, 0.0, text);
+        return wide;
+    }
+    let mut buffer = [0; 4];
+    for c in text.chars() {
+        let sign = &*c.encode_utf8(&mut buffer);
+        match c {
+            '0'..='9' => part(p, weight, large, 0.0, sign),
+            // Between figures it stands in the middle of their height.
+            ':' => part(p, weight, large, 0.08 * large, sign),
+            // As narrow as the smaller size.
+            _ => part(p, Weight::Quiet, small, 0.0, sign),
+        }
+    }
+    wide
+}
+
+/// The battery at the top of the screen, without its nose.
+const CELL: (f32, f32) = (33.0, 19.0);
+
+/// A small toy: a thick shell, and a glossy candy in it that is as long as the battery is full. It
+/// never moves by itself.
+fn battery(app: &App, p: &mut Painter, t: &Theme, body: Rect, level: u8, now: f64) {
+    const NIGHT: Color = Color::hex(0x123038);
+    let u = body.w / CELL.0;
+    let charging = app.status.charging;
+    let [light, deep] = match level {
+        0..=15 if !charging => [0xff9c8a, 0xee4632],
+        0..=35 if !charging => [0xffdc78, 0xf59f1b],
+        _ => [0x8df5b8, 0x17b87b],
+    }
+    .map(Color::hex);
+    let (shell, well) = match t.name {
+        ThemeName::Light => (NIGHT, Color::WHITE),
+        _ => (Color::WHITE, NIGHT),
+    };
+    let round = 7.6 * u;
+    let nose = Rect::new(body.x + body.w - 2.0 * u, body.center().1 - 3.8 * u, 5.2 * u, 7.6 * u);
+    p.fill(nose, 2.4 * u, shell);
+    p.fill(body, round, shell);
+    p.fill(body.inset(2.0 * u), round - 2.0 * u, well);
+    let room = body.inset(3.3 * u);
+    let share = f32::from(level.min(100)) / 100.0;
+    // Nearly empty it is a ball, and it grows from there.
+    let candy = Rect { w: mix(0.82 * room.h, room.w, share), ..room };
+    let soft = round - 3.3 * u;
+    p.gradient(candy, soft, light, deep);
+    let before = p.clip(candy.inset(1.2 * u));
+    if charging && app.prefs.waves && !app.prefs.reduced_motion {
+        // A shine runs through it, as long as the wallpaper moves anyway.
+        let at = candy.x + candy.w * (1.6 * (now / 2.6).fract() as f32 - 0.3);
+        let shine = Rect::new(at - 1.6 * u, candy.y + 2.0 * u, 3.2 * u, candy.h - 4.0 * u);
+        p.soft(shine, 1.6 * u, 2.4 * u, Color::WHITE.alpha(0.7));
+    }
+    p.unclip(before);
+    // Its gloss: a dash, and a dot where there is room for one.
+    let (x, y) = (candy.x + 3.3 * u, candy.y + 2.8 * u);
+    let long = (candy.w - 11.0 * u).clamp(0.6 * u, 6.0 * u);
+    let gloss = [Color::WHITE.alpha(0.9); 2];
+    p.dash((x, y), (x + long, y), 1.9 * u, gloss);
+    if long > 3.0 * u {
+        p.dash((x + long + 3.2 * u, y), (x + long + 3.3 * u, y), 1.9 * u, gloss);
+    }
+    if charging {
+        // A bolt of its own, across the shell.
+        let (x, y) = body.center();
+        let at = |(dx, dy): (f32, f32)| (x + dx * u, y + dy * u);
+        let lines =
+            [((2.4, -8.2), (-3.4, 0.7)), ((-3.4, 0.7), (3.4, -0.7)), ((3.4, -0.7), (-2.4, 8.2))];
+        for (thick, color) in [(6.2, NIGHT), (3.2, Color::hex(0xffd23f))] {
+            for (from, to) in lines {
+                p.dash(at(from), at(to), thick * u, [color; 2]);
             }
         }
-        x = place.x - 7.0 * u;
-        x -= p.text(14.4 * u, x, base, Right, t.title, &format!("{level}%")) + 17.0 * u;
     }
-    p.text(17.6 * u, x, base + 0.6 * u, Right, t.title, &app.status.clock);
 }
 
 /// Size of the name of whatever stands on the upper screen.
@@ -344,9 +471,23 @@ fn subtitle(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text
 fn hint(p: &mut Painter, u: f32, x: f32, y: f32, colors: [Color; 3], key: &str, text: &str) -> f32 {
     let [disc, letter, ink] = colors;
     let circle = Rect::new(x, y - 9.0 * u, 18.0 * u, 18.0 * u);
-    p.fill(circle, 9.0 * u, disc);
-    p.text_fit(10.5 * u, circle, Center, letter, key);
+    hub::letter(p, circle, (disc, letter), key);
     x + 23.0 * u + p.text(12.0 * u, x + 23.0 * u, y + 4.2 * u, Left, ink, text) + 12.0 * u
+}
+
+/// A key at the top of a page, like the ones on Home. It ends at `right`. Returns where the next one
+/// ends.
+fn head_key(p: &mut Painter, t: &Theme, c: f32, right: f32, key: &str, text: &str) -> f32 {
+    let (side, px) = (18.0 * c, 12.8 * c);
+    let long = p.fonts.width(px.round(), text);
+    let wide = side + long + 21.0 * c;
+    let plate = Rect::new(right - wide, 8.0 * c, wide, 30.0 * c);
+    hub::glass(p, c, plate, plate.h / 2.0, hub::quiet_glass(t), 0.0);
+    let dot = Rect::new(plate.x + 7.0 * c, plate.center().1 - side / 2.0, side, side);
+    hub::letter(p, dot, (t.ink, t.panel), key);
+    let word = Rect::new(dot.x + side + 5.0 * c, plate.y, long + 2.0 * c, plate.h);
+    p.text_fit(px, word, Left, t.ink, text);
+    plate.x - 6.0 * c
 }
 
 /// The name of a folder or a game, and the line below it.
@@ -879,10 +1020,8 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let track = Rect::new(w - 6.4 * c, page.area.y + 8.0 * c, 3.0 * c, page.area.h - 18.0 * c);
     scroll_mark(p, t, c, track, &page, list.len(), scroll);
     sheet_title(p, t, c, 11.0 * c, 23.0 * c, 180.0 * c, "Settings");
-    let colors = [t.ink, t.panel, t.ink];
-    let next = w - 62.0 * c;
-    hint(p, c, next, 23.0 * c, colors, "B", "Back");
-    hint(p, c, next - 86.0 * c, 23.0 * c, colors, "R", "Groups");
+    let next = head_key(p, t, c, w - 9.0 * c, "B", "Back");
+    head_key(p, t, c, next, "R", "Groups");
     let bar = Rect::new(11.0 * c, 44.5 * c, w - 22.0 * c, 51.0 * c);
     p.fill(bar, 16.0 * c, t.edge.mix(t.panel, 0.65));
     p.fill(bar.inset(c), 15.0 * c, t.row);
@@ -975,7 +1114,7 @@ fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
     };
     let line = Rect::new(118.0 * c, 13.0 * c, w - 260.0 * c, 22.0 * c);
     p.quiet_fit(13.0 * c, line, Left, t.muted, &count);
-    hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
+    head_key(p, t, c, w - 9.0 * c, "B", "Back");
     let field = Rect::new(20.0 * u, 70.0 * u, w - 40.0 * u, 58.0 * u);
     text_field(app, p, t, u, field, &app.query, "Part of a title, or a system");
     typing::draw(app, p, t, u, "Show", true, now);
@@ -999,17 +1138,12 @@ fn button(
     primary: bool,
 ) {
     let round = 17.0 * u;
-    let (fill, ink) = if primary { (t.accent, t.on_accent) } else { (t.row, t.ink) };
+    let (fill, ink) = if primary { (t.accent, t.on_accent) } else { (hub::quiet_glass(t), t.ink) };
     if focused {
         p.fill(rect.inset(-5.0 * u), round + 5.0 * u, t.ink);
         p.fill(rect.inset(-3.4 * u), round + 3.4 * u, t.panel);
     }
-    let lip = if primary { t.accent.mix(Color::BLACK, 0.25) } else { t.edge };
-    p.fill(rect.offset(0.0, 2.6 * u), round, lip);
-    p.fill(rect, round, fill);
-    if !primary {
-        p.stroke(rect, round, 1.3 * u, t.edge.alpha(0.6));
-    }
+    hub::glass(p, u, rect, round, fill, 0.0);
     let (px, inside) = (18.0 * u, rect.inset(10.0 * u));
     let Some(icon) = icon else { return p.text_fit(px, inside, Center, ink, label) };
     let side = 24.0 * u;
@@ -1275,7 +1409,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
     let (w, _) = p.size;
     let Some(index) = app.shown.get(app.selected).copied() else { return };
     sheet_title(p, t, c, 13.0 * c, 23.0 * c, w - 115.0 * c, app.game_name());
-    hint(p, c, w - 62.0 * c, 23.0 * c, [t.ink, t.panel, t.ink], "B", "Back");
+    head_key(p, t, c, w - 9.0 * c, "B", "Back");
     let mut y = 82.0 * u;
     let facts = about::facts(app, index);
     if !facts.is_empty() {
@@ -1432,6 +1566,111 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             p.fill(badge.inset(-2.0 * u), side / 2.0 + 2.0 * u, t.panel);
             p.fill(badge, side / 2.0, t.ink);
             p.text_fit(14.0 * u, badge, Center, t.panel, letter);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_clock_is_as_wide_at_every_time() {
+        let mut p = Painter::new(crate::text::Fonts::new(None));
+        let mut wide = |text: &str| reading(&mut p, 2.35, None, Weight::Plain, text);
+        for (one, other) in [("11:11 PM", "08:58 AM"), ("21:11", "00:48"), ("11%", "80%")] {
+            let (one, other) = (wide(one), wide(other));
+            assert!((one - other).abs() < 0.12 * READING * 2.35, "{one} and {other}");
+        }
+        // A sign is smaller than its number, and a date has no signs.
+        assert!(wide("3:13 PM") < wide("3:13 3P"));
+    }
+
+    #[test]
+    fn the_day_and_the_time_never_meet() {
+        // How Android writes them in some languages. No space is that of a line.
+        let long = [
+            ("Wed, Sep 30", "12:59 PM"),
+            ("dom, 27 de sept", "12:59 p. m."),
+            ("28 A\u{11f}ustos Cum", "10:08 \u{d6}\u{d6}"),
+            ("ceturtd., 26. marts", "10:08"),
+            ("domingo, 27/12", "10:08 da manh\u{e3}"),
+            ("a very long name of a day, 27 of a very long month", "10:08 in the morning"),
+        ];
+        for size in [(720.0, 720.0), (1240.0, 1080.0), (1080.0, 2400.0), (640.0, 480.0)] {
+            let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+            app.library = LibraryState::Ready;
+            app.stand_alone(Some(size));
+            app.arrange_halves(1.0);
+            let mut p = Painter::new(crate::text::Fonts::new(None));
+            app.draw(Screen::Lower, &mut p, 2.0);
+            for ((date, clock), battery) in
+                long.into_iter().flat_map(|l| [(l, None), (l, Some(100))])
+            {
+                (app.status.date, app.status.clock) = (date.into(), clock.into());
+                app.status.battery = battery;
+                let from = p.sprites.len();
+                let (t, u) = (app.theme(), layout::upper(&app));
+                status(&app, &mut p, &t, u, 2.0);
+                let new = &p.sprites[from..];
+                let ends =
+                    |s: &crate::paint::Sprite| (s.rect[0] - s.rect[2], s.rect[0] + s.rect[2]);
+                let plates: Vec<_> = new
+                    .iter()
+                    .filter(|s| s.shape[3] == crate::paint::KIND_PLATE)
+                    .map(ends)
+                    .collect();
+                let [left, right] = plates[..] else { panic!("{} plates", plates.len()) };
+                assert!(
+                    left.1 + 8.0 * u <= right.0,
+                    "{size:?}, {date}, {clock}: {left:?} {right:?}"
+                );
+                assert!(left.0 > 0.0 && right.1 < size.0, "{size:?}, {date}, {clock}");
+                // Every letter lies on one of them.
+                for s in new.iter().filter(|s| s.shape[3] == crate::paint::KIND_GLYPH) {
+                    let (a, b) = ends(s);
+                    let on = |plate: (f32, f32)| a >= plate.0 && b <= plate.1;
+                    assert!(on(left) || on(right), "{size:?}, {date}, {clock}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_finger_finds_every_key_at_the_top_of_a_page() {
+        for (one, tab) in [
+            (None, Tab::Settings),
+            (None, Tab::Search),
+            (Some((720.0, 720.0)), Tab::Settings),
+            (Some((640.0, 480.0)), Tab::Settings),
+        ] {
+            let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+            app.library = LibraryState::Ready;
+            app.stand_alone(one);
+            app.view = View::Tab(tab);
+            [1.0, 3.0].into_iter().for_each(|now| app.arrange_halves(now));
+            let c = layout::lower(&app);
+            let mut p = Painter::new(crate::text::Fonts::new(None));
+            let t = app.theme();
+            let (wide, high) = app.size(Screen::Lower);
+            p.begin(wide, high);
+            match tab {
+                Tab::Settings => settings(&mut app, &mut p, &t, c, 3.0),
+                _ => search(&mut app, &mut p, &t, c, c, 3.0),
+            }
+            let high = |s: &&crate::paint::Sprite| s.rect[1] < 42.0 * c;
+            let plates = p.sprites.iter().filter(|s| s.shape[3] == crate::paint::KIND_PLATE);
+            let mut found = vec![];
+            for s in plates.filter(high) {
+                let [x, y, wide, _] = s.rect;
+                let ends = [x - 0.98 * wide, x, x + 0.98 * wide];
+                let hits = ends.map(|x| layout::hit(&app, Screen::Lower, x, y, 3.0));
+                assert!(hits[0].is_some() && hits.iter().all(|hit| *hit == hits[0]), "{hits:?}");
+                found.push(hits[0]);
+            }
+            let next = Some(crate::layout::Action::Group((app.settings_tab + 1) % 6));
+            let back = Some(crate::layout::Action::Back);
+            assert_eq!(found, if tab == Tab::Settings { vec![back, next] } else { vec![back] });
         }
     }
 }

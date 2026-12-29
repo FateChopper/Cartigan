@@ -218,7 +218,7 @@ impl Way {
 pub(crate) const MENU_DIM: f32 = 0.62;
 
 /// Where a screen is. Another place needs a passage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct Place {
     depth: u8,
     page: Page,
@@ -229,6 +229,16 @@ pub struct Place {
     /// How many folders or games stand side by side, if the player chose that, and how the games are
     /// arranged.
     size: [usize; 3],
+    /// The folder that is chosen. Alone it makes no other place, or a menu would go and come again
+    /// when a row of it moves the folder.
+    folder: usize,
+}
+
+impl PartialEq for Place {
+    fn eq(&self, other: &Self) -> bool {
+        let place = |at: &Self| (at.depth, at.page, at.order, at.menu, at.size);
+        place(self) == place(other)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,7 +308,8 @@ impl App {
             Panel::Menu(menu) => Some(menu),
             _ => None,
         };
-        let at = |depth, page, order| Place { depth, page, order, menu: None, size: [0; 3] };
+        let at =
+            |depth, page, order| Place { depth, page, order, menu: None, size: [0; 3], folder: 0 };
         if screen == Screen::Upper {
             return match self.view {
                 View::Manual { page, .. } => at(1, Page::Manual, page),
@@ -339,18 +350,24 @@ impl App {
             _ => at(3, Page::Playing, 0),
         };
         let size = match place.page {
+            // It only shows the folders, whatever is in them looks like.
+            Page::Home if !self.railed() => [self.prefs.folder_rows, 0, 0],
             Page::Home | Page::Folder => {
                 [self.prefs.folder_rows, self.prefs.grid, self.arrange() as usize]
             }
             _ => [0; 3],
         };
-        Place { menu, size, ..place }
+        Place { menu, size, folder: self.filter, ..place }
     }
 
     /// Between two sizes or arrangements of the same page.
     fn regrouped(&self, old: Place, new: Place) -> Option<Way> {
         if old.size == new.size || self.regridding(self.clock).is_some() {
             // Everything finds its new place by itself.
+            return None;
+        }
+        if old.folder != new.folder {
+            // Another folder, that shows its games in another way. They come in by themselves.
             return None;
         }
         // Beside the systems, which stay, one can't go before the other comes.
@@ -638,7 +655,14 @@ mod tests {
 
     #[test]
     fn a_menu_that_closes_halfway_turns_around_without_a_jump() {
-        let at = |order| Place { depth: 0, page: Page::Home, order, menu: None, size: [0; 3] };
+        let at = |order| Place {
+            depth: 0,
+            page: Page::Home,
+            order,
+            menu: None,
+            size: [0; 3],
+            folder: 0,
+        };
         let (home, menu) = (at(0), at(1));
         let (there, _) = Travel::new(Way::In(growth(true)), home, None, menu, 5.0);
         for turn in 0..50 {
