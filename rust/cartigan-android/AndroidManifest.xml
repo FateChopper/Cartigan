@@ -6,6 +6,8 @@
     <!-- Whether a large list may be read, or would cost money. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- For the few seconds that deep rest needs after the screens went off, see Rest.java. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The equalizer for all sound, see Tones.java. It can't record anything. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Brightness and the time until the screens turn off, after the player allows it on a page of

@@ -125,6 +125,8 @@ pub enum Effect {
     Knob(crate::thor::Knob, u32),
     /// Give the processor a lower top speed: 0 is its own, and 3 the lowest.
     Underclock(u8),
+    /// Turn Wi-Fi and Bluetooth off with the screens.
+    DeepRest(bool),
     /// What to do to all sound, then call [`App::toned`]. Without it, everything sounds as usual.
     Tone(Option<Shape>),
     /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
@@ -646,6 +648,8 @@ pub enum Row {
     Knob(crate::thor::Knob),
     /// A lower top speed for the processor.
     Underclock,
+    /// Wi-Fi and Bluetooth go off with the screens.
+    DeepRest,
     /// Both screens at one brightness.
     SameLight,
     Timeout,

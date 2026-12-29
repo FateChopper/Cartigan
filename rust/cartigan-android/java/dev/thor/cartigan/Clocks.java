@@ -89,11 +89,14 @@ final class Clocks {
         }
     }
 
+    /** Whether the device has such a service. */
+    static boolean there() { return service() != null; }
+
     /** For Rust, see `clocks::Clocks`. Changes nothing. Not on the main thread. */
     static JSONObject look() throws JSONException {
         List<Group> groups = groups();
         JSONObject clocks = new JSONObject();
-        if (groups.isEmpty() || service() == null) return clocks;
+        if (groups.isEmpty() || !there()) return clocks;
         Group fastest = groups.get(groups.size() - 1);
         return clocks.put("there", true).put("refused", refused)
                 .put("now", number(fastest.file) / 1000).put("full", fastest.full / 1000);
@@ -101,7 +104,7 @@ final class Clocks {
 
     /** For the device report. */
     static void describe(StringBuilder text) {
-        text.append("\nUnderclock:\n  Service: ").append(service() != null ? "there" : "none").append(", level ").append(wanted)
+        text.append("\nUnderclock:\n  Service: ").append(there() ? "there" : "none").append(", level ").append(wanted)
                 .append(refused > 0 ? ", refused" : "").append('\n');
         for (Group group : groups()) {
             text.append("  ").append(group.file.getParent().getFileName()).append(": ").append(number(group.file)).append(" of ").append(group.full).append('\n');
@@ -176,7 +179,7 @@ final class Clocks {
     }
 
     /** Whether the service took the command. It says nothing about what came of it. */
-    private static boolean run(String command) {
+    static boolean run(String command) {
         IBinder service = service();
         if (service == null || command.getBytes(StandardCharsets.UTF_8).length > MOST) return false;
         Parcel ask = Parcel.obtain(), answer = Parcel.obtain();

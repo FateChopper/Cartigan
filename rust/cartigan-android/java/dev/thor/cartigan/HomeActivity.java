@@ -513,6 +513,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Notices.watch(this, this::settled);
         AynKeys.watch(this);
         Below.follow(this);
+        Rest.start(this);
         tones.check();
         settled();
         work.execute(this::readApps);
@@ -743,6 +744,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "knob" -> Below.turn(this, effect.getString("name"), effect.getInt("value"), took -> main.post(() -> {
                 if (!closed) changed(took);
             }));
+            case "deep_rest" -> Rest.set(this, effect.getBoolean("on"));
             case "underclock" -> Clocks.set(this, effect.getInt("level"), () -> main.post(() -> {
                 if (!closed) checks.execute(this::device);
             }));

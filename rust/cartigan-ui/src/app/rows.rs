@@ -473,6 +473,7 @@ impl App {
             | Row::LowerLight
             | Row::Knob(_)
             | Row::Underclock
+            | Row::DeepRest
             | Row::SameLight
             | Row::Timeout
             | Row::SleepNow

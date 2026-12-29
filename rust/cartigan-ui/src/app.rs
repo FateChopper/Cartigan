@@ -673,6 +673,7 @@ impl App {
         self.sync_discord();
         self.sync_game_speed();
         self.sync_underclock();
+        self.sync_rest();
         self.sync_hold();
         std::mem::take(&mut self.effects)
     }

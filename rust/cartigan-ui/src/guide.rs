@@ -216,6 +216,7 @@ impl App {
                 | Row::SameLight
                 | Row::DspUse
                 | Row::Knob(Knob::Sticks)
+                | Row::DeepRest
                 | Row::Swap
         )
     }
@@ -818,6 +819,12 @@ impl App {
                 &data::LINE_STICK,
                 PURPLE,
                 "The lights around both sticks. They take a little of the battery.",
+            ),
+            Row::DeepRest => (
+                &data::LINE_SLEEP,
+                PURPLE,
+                "Turns Wi-Fi and Bluetooth off when you close the device, and on again when you \
+                 open it. Downloads wait until then. Nothing changes on a cable or while music plays.",
             ),
             Row::Underclock => (
                 &data::LINE_BOLT,

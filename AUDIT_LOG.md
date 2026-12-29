@@ -674,3 +674,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Known limit: if the device is already slowed down by heat when underclock is turned on for the first time after a restart, Off gives back that lower speed until the next change of the performance mode or restart.
 - The theme store branch is merged in.
 - Checked: all code tests with a new one, clippy for the computer and for Android, javac, `ClocksCheck`, 155 browser scenes and the live page. Not built as an app and not tried on a Thor: whether its service takes the command from Cartigan is unknown.
+
+## 2026-12-29, deep rest and the battery while closed
+
+- Costis asked that a closed Thor doesn't use its battery (idea 28). Battery and screen has a new switch, Deep rest, off at first. 15 seconds after the screens go off, Wi-Fi and Bluetooth go off too, and they come back with the screens. Not on a cable, not while music plays and not in airplane mode. Downloads wait until the device wakes, and the switch says so.
+- `Rest.java` sends Android's own commands through the same system service as underclock, so the row only shows where that is there. It reads back whether Android did it. If not, the switch goes off and says so. It turns on again only what it turned off, also if Android closed Cartigan in the meantime: then when Cartigan or its AYN button starts again.
+- On every device the page now shows what the battery lost the last time the device was closed for at least half an hour without a cable.
+- New permission: WAKE_LOCK, for at most 25 seconds after the screens go off.
+- Known limit: if Android closes both Cartigan and its AYN button during a rest, Wi-Fi stays off until one of them runs again.
+- Checked: all code tests with a new one, clippy for the computer and for Android, javac, `RestCheck`, all browser scenes and the live page. Not built as an app and not tried on a Thor. How much battery it saves is not measured.

@@ -115,6 +115,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Knob(knob, value) => {
                 json!({"do": "knob", "name": knob.name(), "value": value})
             }
+            Effect::DeepRest(on) => json!({"do": "deep_rest", "on": on}),
             Effect::Underclock(level) => json!({"do": "underclock", "level": level}),
             Effect::Tone(shape) => {
                 let (edges, gains) = shape.iter().flat_map(|shape| &shape.bands).copied().unzip::<f32, f32, Vec<_>, Vec<_>>();

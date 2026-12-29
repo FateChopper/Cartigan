@@ -21,6 +21,7 @@ use cartigan_ui::notices::Notice;
 use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
+use cartigan_ui::rest::Rest;
 use cartigan_ui::songs::Play;
 use cartigan_ui::steam;
 use cartigan_ui::surf::Web;
@@ -269,6 +270,7 @@ impl Preview {
                 tint: Some(0x00e0c6),
             },
             clocks: Clocks { there: true, refused: 0, now: 3187, full: 3187 },
+            rest: Rest { there: true, refused: false, lost: 4, minutes: 510 },
             discord: Reach::Ready,
         };
         self.app.set_device(device, now);

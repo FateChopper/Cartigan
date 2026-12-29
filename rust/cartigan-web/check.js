@@ -165,6 +165,7 @@ const scenes = {
   access: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/, log: /Allow\(Change\)/ },
   power: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Left', 'Down', 'Left', 0.5], state: /^Home\|/, log: /Light\(\d+\)/ },
   underclock: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Right', 'Right', 0.8], state: /^Home\|/, log: /Underclock\(2\)/ },
+  deepRest: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 0.8], state: /^Home\|/, log: /DeepRest\(true\)/ },
   thor: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Right', 'Down', 'Right', 0.5], state: /^Home\|/, log: /Knob\(Speed, 1\)[^]*Knob\(Fan, 5\)/ },
   discord: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'R1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/ },
   dsp: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'A', 1, 'Start', 1, 'A', 0.5], state: /^Home\|/, log: /OpenAny\(JamesDsp/ },

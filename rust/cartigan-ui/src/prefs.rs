@@ -512,6 +512,8 @@ pub struct Prefs {
     pub game_speeds: BTreeMap<String, u8>,
     /// How much slower the processor may run at most: 0 is not at all, and 3 the most.
     pub underclock: u8,
+    /// Wi-Fi and Bluetooth go off with the screens.
+    pub deep_rest: bool,
     /// What a running game changed on the Thor. It is written down, so that it also goes back after
     /// Android closed Cartigan.
     pub usual_speed: Option<UsualSpeed>,
@@ -637,6 +639,7 @@ impl Default for Prefs {
             game_seats: BTreeMap::new(),
             game_speeds: BTreeMap::new(),
             underclock: 0,
+            deep_rest: false,
             usual_speed: None,
             guided: false,
             used_keys: false,

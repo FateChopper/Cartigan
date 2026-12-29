@@ -20,6 +20,7 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{
     Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session,
 };
+use cartigan_ui::rest::Rest;
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
@@ -4486,6 +4487,29 @@ fn the_thors_own_settings_turn_and_never_run_hot_with_a_slow_fan() {
     app.button(Button::Up, 21.1);
     app.button(Button::Left, 21.2);
     assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Light(_))));
+}
+
+#[test]
+fn deep_rest_is_told_once_and_goes_off_where_the_device_refuses() {
+    let told = |app: &mut App| -> Vec<bool> {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|effect| match effect {
+            Effect::DeepRest(on) => Some(on),
+            _ => None,
+        })
+        .collect()
+    };
+    let rest =
+        |refused| Device { rest: Rest { there: true, refused, lost: 3, minutes: 500 }, ..device() };
+    let mut app = home(Prefs { deep_rest: true, ..Prefs::default() }, 20);
+    app.set_device(device(), 1.0);
+    assert!(told(&mut app).is_empty(), "there is no way to do it");
+    app.set_device(rest(false), 2.0);
+    assert_eq!(told(&mut app), [true]);
+    assert!(told(&mut app).is_empty());
+    app.set_device(rest(true), 3.0);
+    assert_eq!((told(&mut app), app.prefs.deep_rest), (vec![false], false));
+    assert!(app.toast().unwrap().contains("Deep rest is off"));
 }
 
 #[test]

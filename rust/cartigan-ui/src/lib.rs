@@ -58,6 +58,7 @@ pub mod prefs;
 pub mod profile;
 pub(crate) mod regrid;
 pub mod replica;
+pub mod rest;
 pub mod room;
 mod rooms;
 mod saver;
