@@ -66,6 +66,12 @@ pub struct Preview {
     ahead: Vec<Request>,
 }
 
+/// Like Android, finish recovery uploads on a still page, then let it sleep.
+/// An animation that wants a frame sooner keeps its own pace.
+fn wake(next: Option<f64>, now: f64, unsettled: bool) -> Option<f64> {
+    if unsettled { Some(next.unwrap_or(f64::INFINITY).min(now + 0.03)) } else { next }
+}
+
 /// Gets the one context of a canvas.
 fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
     let options = WebGlContextAttributes::new();
@@ -664,7 +670,10 @@ impl Preview {
             if screen == Screen::Lower && !self.app.in_guestbook() {
                 self.shelf = side.painter.vacant().to_vec();
             }
-            side.wake = self.app.next_frame(screen, now);
+            let next = self.app.next_frame(screen, now);
+            // Words that just stopped get sharp with one more frame.
+            let next = if side.painter.drifts() { Some(now) } else { next };
+            side.wake = wake(next, now, renderer.unsettled());
             drawn += 1;
         }
         Ok(drawn)
@@ -683,6 +692,7 @@ impl Preview {
         }
         self.sides[0].drawn = self.app.revision();
         let (wide, high) = (self.sides[0].canvas.width() as f32, self.sides[0].canvas.height());
+        let (mut unsettled, mut drifts) = (false, false);
         for ((side, half), screen) in
             self.sides.iter_mut().zip(halves).zip([Screen::Upper, Screen::Lower])
         {
@@ -693,8 +703,11 @@ impl Preview {
             self.app.draw(screen, &mut side.painter, now);
             let below = high as f32 - half.y - half.h;
             renderer.draw(&mut side.painter, half.x as i32, below as i32)?;
+            unsettled |= renderer.unsettled();
+            drifts |= side.painter.drifts();
         }
-        self.sides[0].wake = self.app.next_alone(now);
+        let next = if drifts { Some(now) } else { self.app.next_alone(now) };
+        self.sides[0].wake = wake(next, now, unsettled);
         Ok(2)
     }
 

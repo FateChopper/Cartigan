@@ -16,6 +16,9 @@ use crate::tween::Tween;
 /// How long A must be held to eject a paused game.
 pub(super) const HOLD: f64 = 0.65;
 
+/// Two presses of a direction that are closer than this come from holding it down.
+const AGAIN: f64 = 0.12;
+
 impl App {
     /// Moves within a list of `count` items in rows of `columns`. `None` means it left the list.
     pub(super) fn step(
@@ -87,6 +90,10 @@ impl App {
         }
         self.revision += 1;
         self.finish_bounce(now);
+        // A held direction comes again every 85 ms, faster than a thumb.
+        self.repeats = self.turned.0 == Some(button) && now - self.turned.1 < AGAIN;
+        let way = matches!(button, Button::Up | Button::Down | Button::Left | Button::Right);
+        self.turned = (way.then_some(button), now);
         if self.eject.is_some() {
             return;
         }
@@ -345,7 +352,7 @@ impl App {
             self.enter_grid(left, now);
         }
         let words = if grid { format!("{next} by {next}") } else { Arrange::Grid.label().into() };
-        self.toast = Some((words, now + 1.2));
+        self.say_for(1.2, words, now);
         self.sound(Sound::Slide);
         self.save();
         true

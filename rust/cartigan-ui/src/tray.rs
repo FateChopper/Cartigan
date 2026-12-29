@@ -8,6 +8,7 @@ use cartigan_core::game::Game;
 use crate::app::{App, Button, Filter, Panel, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::paint::{Align, Painter};
 use crate::prefs::Progress;
 use crate::rooms::Spot;
@@ -285,14 +286,23 @@ pub(crate) fn draw(
     };
     let dark = t.name != ThemeName::Light;
     let deep = if dark { t.back.mix(Color::BLACK, 0.45) } else { t.edge.mix(t.ink, 0.12) };
-    for row in 0..rows {
+    for row in (0..rows).filter(|_| !games.is_empty()) {
         let hole = lane(row);
         p.fill(hole, 16.0 * c, t.edge);
         p.gradient(hole.inset(1.0 * c), 15.0 * c, deep, deep.mix(t.panel, 0.55));
     }
     if games.is_empty() {
-        let line = lane(0);
-        p.text_fit(13.0 * c, line, Center, t.ink, "Play a game and its cartridge waits here.");
+        // There is nothing to stand in it yet.
+        let whole = lane(0);
+        let high = lane(rows - 1).y + lane(rows - 1).h - whole.y;
+        hub::card(p, t, c, Rect { h: high, ..whole }, 1.0);
+        let (title, text) = if pulled {
+            ("Nothing to pull yet", "Add your games, and three of them wait here.")
+        } else {
+            ("No games played yet", "Play one, and its cartridge or disc waits here.")
+        };
+        let place = (whole.center().0, whole.y + (high - 100.0 * c) / 2.0, 300.0 * c);
+        hub::empty(p, t, c, place, (&data::LINE_RECENT, title, text));
     }
     let still = app.prefs.reduced_motion;
     let part = |since: f64, long: f64| {
@@ -325,7 +335,7 @@ pub(crate) fn draw(
     p.foreground();
     p.above_figures();
     let session = app.session_game();
-    for row in 0..rows {
+    for row in (0..rows).filter(|_| !games.is_empty()) {
         let hole = lane(row);
         let front = Rect::new(hole.x, hole.y + (high - lip) * c, hole.w, lip * c);
         p.soft(front.offset(0.0, -1.5 * c), 14.0 * c, 5.0 * c, Color::BLACK.alpha(0.2));
@@ -339,12 +349,10 @@ pub(crate) fn draw(
                 let Some(game) = games.get(place).copied() else { continue };
                 let label = Rect::new(rect.x, rect.y + (high - lip) * c, rect.w, lip * c);
                 let (own, near) = (label.inset(3.0 * c), desk.near(*spot));
-                desk.ring(p, own, 11.0 * c, near);
-                p.fill(own, 11.0 * c, t.accent.alpha(near));
+                hub::lit(p, t, c, own, 11.0 * c, near);
                 let (line, marked) = app.tray_line(game, session, now);
-                let ink = t.ink.mix(t.on_accent, near);
-                let soft = if marked { t.accent.mix(t.ink, 0.35) } else { t.muted };
-                let soft = soft.mix(t.on_accent, near);
+                let ink = t.ink;
+                let soft = if marked { t.accent.mix(t.ink, 0.35) } else { t.quiet(near) };
                 let text =
                     Rect::new(label.x + 7.0 * c, label.y + 4.0 * c, label.w - 14.0 * c, 17.0 * c);
                 p.text_fit(11.6 * c, text, Center, ink, &app.names[game]);

@@ -5,6 +5,7 @@ use crate::audio::Sound;
 use crate::ayn::Grip;
 use crate::geometry::Rect;
 use crate::haptics::Feel;
+use crate::hub;
 use crate::layout::Action;
 use crate::paint::{Align, Painter};
 use crate::prefs::VOLUMES;
@@ -12,7 +13,7 @@ use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
-use crate::theme::{Color, Theme};
+use crate::theme::{Color, SHADOW, Theme};
 use crate::tween::{Tween, ease_out};
 
 /// How long the bar stays after the last press.
@@ -396,7 +397,7 @@ impl App {
             return self.sound(Sound::Edge);
         }
         self.set_loudness(fader, to, now);
-        self.haptic(Feel::notch(self.loudness(fader)));
+        self.haptic(Feel::notch(self.loudness(fader), self.prefs.touch));
     }
 
     pub(crate) fn mute(&mut self, fader: Fader, now: f64) {
@@ -456,15 +457,9 @@ fn percent(share: f32) -> String {
 /// `kick` swells the knob right after a step.
 fn slider(p: &mut Painter, t: &Theme, c: f32, line: Rect, (share, kick): (f32, f32), near: f32) {
     let round = line.h / 2.0;
-    p.fill(line, round, t.edge.mix(t.ink, 0.12));
-    p.fill(line.inset(1.0 * c), round, t.row.mix(t.edge, 0.55));
     let x = line.x + round + (line.w - line.h) * share;
-    if share > 0.0 {
-        let full = Rect::new(line.x, line.y, x - line.x + round, line.h);
-        p.fill(full, round, t.accent);
-        let shine = Rect::new(full.x + 3.0 * c, full.y + 1.8 * c, full.w - 6.0 * c, 2.6 * c);
-        p.fill(shine, 1.3 * c, Color::WHITE.alpha(0.28));
-    }
+    let full = if share > 0.0 { (x - line.x + round) / line.w } else { 0.0 };
+    hub::tube(p, t, c, line, full, t.accent);
     let side = (20.0 + 3.0 * near + 4.0 * kick) * c;
     if kick > 0.0 {
         let glow = side + 9.0 * kick * c;
@@ -479,7 +474,7 @@ fn slider(p: &mut Painter, t: &Theme, c: f32, line: Rect, (share, kick): (f32, f
 pub(crate) fn knob(p: &mut Painter, t: &Theme, c: f32, (x, y): (f32, f32), side: f32, dot: Color) {
     let knob = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
     p.soft(knob.offset(0.0, 1.8 * c), side / 2.0, 3.0 * c, Color::BLACK.alpha(0.3));
-    p.fill(knob, side / 2.0, Color::WHITE);
+    p.gradient(knob, side / 2.0, Color::WHITE, Color::WHITE.mix(SHADOW, 0.1));
     p.stroke(knob, side / 2.0, 0.9 * c, t.edge);
     p.fill(knob.inset(side * 0.32), side, dot);
 }
@@ -498,7 +493,7 @@ fn speaker(p: &mut Painter, c: f32, rect: Rect, share: f32, kick: f32, ink: Colo
 fn end_key(p: &mut Painter, t: &Theme, c: f32, rect: Rect, up: bool, push: f32) {
     let rect = rect.scaled(1.0 - 0.12 * push);
     let round = rect.h / 2.0;
-    p.fill(rect, round, t.edge.mix(t.panel, 0.66 - 0.3 * push));
+    hub::glass(p, 0.7 * c, rect, round, hub::quiet_glass(t), push);
     let icon = if up { &data::LINE_PLUS } else { &data::LINE_MINUS };
     p.icon(icon, rect.inset(6.6 * c), t.ink);
 }
@@ -526,7 +521,8 @@ pub(crate) fn strip_slider(
         // One large key instead of a slider that would do nothing.
         let key = Rect::new(line.x - 36.0 * u, line.center().1 - 14.0 * u, 0.0, 28.0 * u);
         let key = Rect { w: line.x + line.w + 82.0 * u - key.x, ..key };
-        let (fill, ink) = (t.row.mix(t.accent, near), t.ink.mix(t.on_accent, near));
+        let (fill, ink) = (t.row.mix(t.chosen(), near), t.ink);
+        hub::light(p, t, u, key, key.h / 2.0, near);
         p.fill(key, key.h / 2.0, fill);
         return p.text_fit(13.0 * u, key, Align::Center, ink, "Let Cartigan change the brightness");
     }
@@ -591,14 +587,15 @@ pub(crate) fn draw(
             Spot::Back => desk.back(p, *rect),
             Spot::ToTones => {
                 let ink = desk.key(p, *rect, *spot, app.tone().on);
-                p.text_fit(12.0 * c, rect.inset(4.0 * c), Align::Center, ink, "Y  Equalizer");
+                hub::lettered(p, t, c, *rect, (12.0 * c, ink), ("Y", "Equalizer"));
             }
             Spot::Mute(index) => {
                 let fader = Fader::ALL[index];
                 let quiet = app.loudness(fader) == 0.0;
                 let round = 13.0 * c;
                 let key = rect.inset(2.0 * c).scaled(1.0 + 0.07 * app.kick(fader, now));
-                p.fill(key, round, if quiet { t.row.mix(t.edge, 0.5) } else { t.accent });
+                let look = if quiet { hub::quiet_glass(t) } else { t.accent };
+                hub::glass(p, c, key, round, look, 0.0);
                 let ink = if quiet { t.muted } else { t.on_accent };
                 desk.icon(p, key, fader.icon(), 20.0, ink);
             }
@@ -607,27 +604,34 @@ pub(crate) fn draw(
     }
 }
 
-/// The bar that comes up with the volume buttons, over whatever is on the screen.
-pub(crate) fn bar(app: &App, p: &mut Painter, screen: Screen, t: &Theme, u: f32, now: f64) {
-    let Some((since, last)) = app.mixer.bar.filter(|(_, last)| now - last < STAYS + 0.25) else {
-        return;
-    };
-    // The upper screen is further away.
-    let u = if screen == Screen::Upper { 1.25 * u } else { u };
+/// Where the bar is while it shows, how much of it that is, and its unit.
+fn bar_place(app: &App, w: f32, screen: Screen, u: f32, now: f64) -> Option<(Rect, f32, f32)> {
+    let (since, last) = app.mixer.bar.filter(|(_, last)| now - last < STAYS + 0.25)?;
+    // The upper screen is further away. There it stays below the clock and the bell.
+    let (u, rest) = if screen == Screen::Upper { (1.25 * u, 42.0) } else { (u, 8.0) };
     let still = app.prefs.reduced_motion;
     let come = if still { 1.0 } else { ease_out((now - since) as f32 / 0.24) };
     let go = if still { 0.0 } else { ((now - last - STAYS) as f32 / 0.22).clamp(0.0, 1.0) };
     let shown = come * (1.0 - go);
     let width = if screen == Screen::Upper { 262.0 } else { 300.0 } * u;
-    let (w, high) = (p.size.0, 42.0 * u);
     let shake = 4.0 * u * app.shake(Fader::Media, now);
-    let top = 8.0 * u - (1.0 - shown) * 62.0 * u;
-    let rect = Rect::new((w - width) / 2.0 + shake, top, width, high);
+    let top = (rest - (1.0 - shown) * (rest + 54.0)) * u;
+    Some((Rect::new((w - width) / 2.0 + shake, top, width, 42.0 * u), shown, u))
+}
+
+/// Where the bar ends at the top of a screen, or 0 without one.
+pub(crate) fn bar_end(app: &App, w: f32, screen: Screen, u: f32, now: f64) -> f32 {
+    bar_place(app, w, screen, u, now).map_or(0.0, |(rect, ..)| (rect.y + rect.h).max(0.0))
+}
+
+/// The bar that comes up with the volume buttons, over whatever is on the screen.
+pub(crate) fn bar(app: &App, p: &mut Painter, screen: Screen, t: &Theme, u: f32, now: f64) {
+    let Some((rect, shown, u)) = bar_place(app, p.size.0, screen, u, now) else { return };
+    let (width, high) = (rect.w, rect.h);
     let round = high / 2.0;
     p.above_figures();
-    p.soft(rect.offset(0.0, 3.0 * u), round, 9.0 * u, Color::BLACK.alpha(0.32 * shown));
-    p.fill(rect, round, t.panel);
-    p.stroke(rect, round, 1.0 * u, t.edge.alpha(0.8));
+    p.soft(rect.offset(0.0, 3.0 * u), round, 9.0 * u, Color::BLACK.alpha(0.26 * shown));
+    hub::glass(p, u, rect, round, t.panel, 0.0);
     let share = app.mixer.shown[Fader::Media as usize].at(now).clamp(0.0, 1.0);
     let kick = app.kick(Fader::Media, now);
     let side = 21.0 * u;

@@ -799,7 +799,7 @@ fn put_cart(
         Cart::Game(index) => {
             system = app.games[index].system.clone();
             title = app.names[index].clone();
-            cover = Cover::of(p, app.game_art(index, cell), app.small_key(index), cell);
+            cover = app.cover_of(p, index, cell);
             wear = if small { 0.0 } else { app.wear_of(index) };
             dye = app.finish_of(index);
         }
@@ -1176,7 +1176,7 @@ fn disc(
     let cell = detail.is_cell();
     // Seen this small, in a folder, silver paint is as good as metal and is drawn in one go.
     let plain = make.thin < 1.0 && !make.words;
-    let cover = Cover::of(p, app.game_art(index, cell), app.small_key(index), cell);
+    let cover = app.cover_of(p, index, cell);
     let radius = CART.size.0 / 2.0;
     let foil = foil(&app.games[index].system);
     let at = at * Mat4::translate(CART.origin[0], CART.origin[1], 0.0);
@@ -1824,6 +1824,15 @@ impl App {
     fn game_art(&mut self, index: usize, small: bool) -> Option<Arc<Image>> {
         let large = if small { None } else { self.front_art(index) };
         large.or_else(|| self.small_art(index))
+    }
+
+    /// The picture on a game in the current slot. If the large one has to wait for a frame with time
+    /// to send it, the small one from the atlas stands in, not nothing.
+    fn cover_of(&mut self, p: &mut Painter, index: usize, cell: bool) -> Option<Cover> {
+        let art = self.game_art(index, cell);
+        let waits = !cell && art.as_ref().is_some_and(|image| !p.takes(p.game_slot, image));
+        let art = if waits { self.small_art(index) } else { art };
+        Cover::of(p, art, self.small_key(index), cell || waits)
     }
 
     pub(crate) fn small_key(&self, index: usize) -> String {

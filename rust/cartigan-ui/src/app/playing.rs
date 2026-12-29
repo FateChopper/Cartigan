@@ -25,7 +25,7 @@ pub(crate) const RITUAL_FULL: f32 = 1.1;
 pub(crate) const RITUAL_INSERT: f32 = 0.4;
 /// What there is to hear then, and when.
 const RITUAL_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::PowerOn)];
-const DISC_SOUNDS: [(f32, Sound); 2] = [(0.86, Sound::Insert), (1.02, Sound::DiscSpin)];
+const DISC_SOUNDS: [(f32, Sound); 1] = [(0.86, Sound::Insert)];
 /// How long the game takes to come out of the slot.
 pub(crate) const EJECT: f64 = 0.6;
 /// Seconds that a card may take to answer before the game goes back in its case.

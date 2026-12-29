@@ -28,7 +28,17 @@ The AYN button and the notification list each need a permission that only the pl
 
 The right stick or a finger also turns a game you took out. When a game starts, it goes into a machine of its own system. Any button skips that.
 
-Your character answers on its own page. Poke it, stroke its head or drag it around, on either screen. With the buttons, Y goes through its gestures and the right stick turns it. The profile picture at the top left answers a poke too.
+Your character answers on its own page. Poke it, stroke its head or drag it around, on either screen. With the buttons, Y goes through its gestures and the right stick turns it. A tap on the profile picture at the top left opens that page.
+
+## Check picture uploads on Android
+
+1. In **Settings → Developer**, turn **Show frame rate** off and back on to start a fresh measurement.
+2. Browse several folders with covers, then return to **Developer**. Note **Uploads above** and **Uploads below**. On one display, both views share **Picture uploads**.
+3. Start a fresh measurement and choose **Loading animations → Play them all**. Compare the results with browsing.
+
+Peak is the longest time within one frame spent sending full-size pictures to the graphics driver, repeats included. It measures the drawing thread, and the chip can finish later. At 120 Hz a whole frame has about 8.33 ms.
+
+**2/30 late** means that 2 of 30 such frames were followed by a missed refresh. Planned waits and long pauses don't count. Other work can also delay a frame. The browser preview does not report these.
 
 ## Layout
 

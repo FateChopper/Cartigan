@@ -22,7 +22,7 @@ use super::{CORE, guard, java, lock};
 extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
-        let (effects, mut sounds, book) = {
+        let (effects, mut sounds, book, (touch, strength)) = {
             let mut app = lock(&core.app);
             let effects = app.take_effects();
             let heard = effects.iter().filter_map(|effect| match effect {
@@ -30,7 +30,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 _ => None,
             });
             let heard = heard.collect::<Vec<_>>();
-            (effects, (heard.into_iter(), app.next_sounds()), app.book.take())
+            let feel = (app.prefs.touch.index(), app.prefs.rumble.index());
+            (effects, (heard.into_iter(), app.next_sounds()), app.book.take(), feel)
         };
         let asks = |effect: &Effect| match effect {
             Effect::Fetch { id, reading: Reading::Book, .. } => Some(*id),
@@ -52,7 +53,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 let beat = |beat: &Beat| json!([beat.at, beat.kind.index(), beat.force]);
                 json!({
                     "do": "haptic", "beats": feel.0.iter().map(beat).collect::<Vec<_>>(),
-                    "wave": feel.wave(), "bare": feel.bare(),
+                    "wave": feel.wave(), "bare": feel.bare(), "touch": touch, "strength": strength,
                 })
             }
             Effect::Launch { launch, uri, system, player, core, seat, resume } => json!({

@@ -912,7 +912,7 @@ mod tests {
     use super::*;
     use crate::app::Touch;
     use crate::art::Image;
-    use crate::paint::{Painter, Upload};
+    use crate::paint::{LAYER_ART, Painter, Upload};
     use crate::prefs::{Prefs, SIZES};
     use crate::text::Fonts;
 
@@ -1168,6 +1168,40 @@ mod tests {
             app.button(Button::R2, 2.0);
             app.button_up(Button::R2, 2.0);
             assert_eq!(draw(&mut app, 2.02), 0, "nothing is left for the turn");
+        }
+    }
+
+    #[test]
+    fn every_cover_comes_within_a_few_frames_and_none_is_left_behind() {
+        let screens = [(60.0, 640.0, 480.0), (60.0, 1240.0, 1080.0), (120.0, 2480.0, 2160.0)];
+        for (hertz, w, h) in screens {
+            let mut app = folder(5, Face::Tiles, 25);
+            app.resize(Screen::Lower, w, h);
+            let mut p = Painter::new(Fonts::new(None));
+            let (mut most, mut frames, mut rested) = (0, 0, 0);
+            for frame in 0.. {
+                let now = 1.0 + f64::from(frame) / hertz;
+                app.tick(now);
+                app.draw(Screen::Lower, &mut p, now);
+                while let Some(request) = app.art.next_request() {
+                    let image = Image::new(408, 512, vec![200; 4 * 408 * 512]).expect("a picture");
+                    app.art.put(&request, Some(image));
+                }
+                let new = p.uploads.iter().filter(|one| matches!(one, Upload::Art { .. })).count();
+                p.uploads.clear();
+                assert!(new <= 4, "a frame has no time for {new}");
+                let there = p.quads.iter().filter(|quad| quad.info[0] == LAYER_ART as f32).count();
+                if there > most {
+                    (most, frames) = (there, frame);
+                }
+                // After sending something the renderer asks for some more frames, and only then.
+                rested = if new > 0 || frame == 0 { 0 } else { rested + 1 };
+                if rested > 2 {
+                    break;
+                }
+            }
+            assert!(most >= 25, "{w}x{h}: only {most}");
+            assert!(frames <= 8, "{w}x{h}: the last one took {frames} frames");
         }
     }
 }

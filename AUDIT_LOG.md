@@ -588,3 +588,31 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Switches have a vibration and a sound of their own for on and for off.
 - A Sentinel review had four findings, all changed: on one screen the costs of both halves could be added wrongly, the wait for the other screen counted as work, a new notification made the mark blink, and the keys of a song changed before their line did.
 - Checked: all 383 tests, 126 browser scenes and the live page, clippy for all targets and Android, cargo deny for licenses, bans and sources, parity with R370, gitleaks. Not tried on Android or a Thor. The times of the graphics chip were never seen, because the browser preview doesn't use them.
+
+## 2026-12-29, pictures sent again one by one (pull request 59 by ChatGPT, for the build after 0.34.0)
+
+- Fitted to the current source. Each renderer sends at most one full-size picture again per frame, oldest first. Replacing or clearing a slot cancels what was still to be sent again.
+- Settings, Developer: while Show frame rate is on, Picture uploads tells the longest time a frame spent sending large pictures, and how often the frame after it was late.
+- Left out: its status file, and the second unpacking of skin pages in the browser, which was taken out since. Its own browser measurement is in the pull request and was made with an older source.
+- Not tried on Android or a Thor.
+
+## 2026-12-29, every page refined (for the build after 0.34.0)
+
+- One light marks whatever is chosen, on every page and on the folders. Costis chose the cyan one. It is the look's own light, so Blossom and the others turn it with their colors, and in the light theme a darker rim of the same color gives it a contrast of 3 or more. A test holds that for every theme and color.
+- Messages slide in at the top of the lower screen, where nothing is chosen, and out again. The volume bar stays clear of the clock and the bell.
+- Letters are as strong on every screen, because their weight follows their role and no longer their pixels. Words that move don't tremble, and lie on whole pixels again once they stop.
+- Cards, tabs, sliders, progress bars and empty pages are of one kind. Carousel and Folder studio have the 3D folders. The chosen picture on a game's page is sharp on the lower screen.
+- Speed: a frame sends one large picture or four small covers at most. While a direction is held, the most that a frame sends fell from 3.1 to 1.1 million pixels on the upper screen and from 3.3 to 1.4 on the lower one. The folder's name no longer fades while a direction is held.
+- Vibration: short, sharp beats at three clear strengths. Settings, Developer, "Feel of the buttons" holds three sets to compare on a Thor, and goes away once one is chosen. The motor that revved up while a disc went in is gone, as sound and as vibration.
+- A tap on the character opens its page, a drag still turns it.
+- Checked: all code tests, clippy with warnings as errors for the host, Android and the browser, fmt, the Java sources against Android 15, and 116 scenes at five screen sizes in Node. No library changed. Not run: cargo deny, gitleaks, semgrep, a real browser. Not tried on Android or a Thor.
+
+## 2026-12-29, review of the refined pages
+
+- A click that the motor's driver turns down could close the app, because clicks go out later on their own thread, past the place that catches a refusal. It is left out now. Tried with stand-ins for Android's classes: no motor, one that is only on or off, one with strengths, one with everything, and drivers that refuse.
+- The keys on a game's page, in the first setup and in the page over a running game still had the older double line. They have the light of everything else now.
+- Carousel no longer has a pale haze behind its large folder.
+- A tap on the character during the tour pokes it and no longer ends the tour, which comes by itself only once.
+- A new test shows 25 covers on three screens, at 60 and 120 frames: at most four in a frame, all there within eight frames.
+- The browser check for lost covers still expected all large covers in one frame. They come one per frame now, on the first three, and it expects that. Tried in Node, not in a browser.
+- Checked: 482 code tests, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, the Java sources against Android 15, and 176 scenes in Node. Not tried on Android or a Thor.

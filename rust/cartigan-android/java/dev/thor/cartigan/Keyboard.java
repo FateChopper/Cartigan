@@ -70,6 +70,13 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
         return 0;
     }
 
+    private Haptics haptics;
+
+    @Override public void feel(int kind, float force, int touch, int strength) {
+        if (haptics == null) haptics = new Haptics(this);
+        haptics.key(kind, force, touch, strength);
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         running = this;
@@ -267,6 +274,7 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
     @Override public void onDestroy() {
         leave();
         running = null;
+        if (haptics != null) haptics.close();
         Displays.manager(this).unregisterDisplayListener(this);
         super.onDestroy();
     }

@@ -486,22 +486,21 @@ impl Machine {
     /// What there is to hear and to feel, and when. Each sound starts as long before its knock as
     /// it takes to get there, so the knock falls together with what there is to see.
     pub fn sounds(&self, disc: bool) -> &'static [(f32, Sound)] {
-        use Sound::{DiscSpin, Floppy, Insert, Latch, Motor, PowerOn, Seat, Settle, Shut};
-        use Sound::{Slot, Snap};
+        use Sound::{Floppy, Insert, Latch, PowerOn, Seat, Settle, Shut, Slot, Snap, Tray};
         match self.way {
             Way::Top { flaps: true } => &[(0.46, Latch), (0.79, Slot), (1.45, PowerOn)],
             Way::Front { door: true, .. } => {
                 &[(0.46, Latch), (0.79, Slot), (1.28, Shut), (1.5, PowerOn)]
             }
             // Discs that are pulled in.
-            Way::Upright => &[(0.54, Settle), (0.72, Motor), (1.3, DiscSpin)],
-            Way::Front { .. } if disc => &[(0.54, Settle), (0.72, Motor), (1.3, DiscSpin)],
+            Way::Upright => &[(0.54, Settle), (0.72, Tray)],
+            Way::Front { .. } if disc => &[(0.54, Settle), (0.72, Tray)],
             // Floppies go in all the way. Other cards look out.
             Way::Front { .. } if self.out == 0.0 => &[(0.54, Settle), (1.03, Floppy)],
             Way::Front { .. } => &[(0.54, Settle), (0.98, Snap), (1.42, PowerOn)],
-            Way::Lid => &[(0.3, Latch), (1.02, Seat), (1.28, Shut), (1.45, DiscSpin)],
-            Way::Tray => &[(0.42, Motor), (1.02, Seat), (1.14, Motor), (1.5, DiscSpin)],
-            Way::Hatch => &[(0.46, Latch), (0.92, Insert), (1.22, Shut), (1.56, DiscSpin)],
+            Way::Lid => &[(0.3, Latch), (1.02, Seat), (1.28, Shut)],
+            Way::Tray => &[(0.42, Tray), (1.02, Seat), (1.14, Tray)],
+            Way::Hatch => &[(0.46, Latch), (0.92, Insert), (1.22, Shut)],
             Way::Edge { flap: true } => {
                 &[(0.54, Latch), (0.97, Snap), (1.28, Shut), (1.46, PowerOn)]
             }
@@ -553,6 +552,7 @@ pub fn sounds(system: &str) -> &'static [(f32, Sound)] {
 mod tests {
     use super::*;
     use crate::haptics::Feel;
+    use crate::prefs::Tact;
 
     #[test]
     fn every_system_has_a_machine_of_its_own() {
@@ -602,9 +602,10 @@ mod tests {
                 (Sound::Insert, 0.11),
                 (Sound::Floppy, 0.0),
             ];
-            let landed = hits(&lands);
-            let pulled = sounds.contains(&(0.72, Sound::Motor));
-            assert!(pulled || landed.len() == 1, "{system}: {landed:?}");
+            // A slot that pulls the disc in ends with it in its place.
+            let pulled = sounds.contains(&(0.72, Sound::Tray));
+            let landed = if pulled { hits(&[(Sound::Tray, 0.32)]) } else { hits(&lands) };
+            assert!(landed.len() == 1, "{system}: {landed:?}");
             assert!(landed.iter().all(|at| (at - LANDS).abs() <= 0.031), "{system}: {landed:?}");
             if !matches!(machine(system).way, Way::Hatch) {
                 let shut = hits(&[(Sound::Shut, 0.06)]);
@@ -616,15 +617,24 @@ mod tests {
     /// `Haptics.java` drops what is weaker than something that still goes on.
     #[test]
     fn no_vibration_swallows_the_next_one() {
-        let feel = |sound| Feel::new(sound, false);
-        for system in cartigan_core::systems::names() {
-            for pair in sounds(system).windows(2) {
-                let [(at, sound), (next, other)] = [pair[0], pair[1]];
-                let last = feel(sound).0.last().map_or(0.0, |beat| beat.at as f32 / 1000.0);
-                let quiet = next - (at + last + 0.02);
-                // Frames come up to three hundredths of a second late.
-                let felt = quiet > 0.03 || feel(other).peak() >= feel(sound).peak();
-                assert!(felt, "{system}: {other:?} is lost after {sound:?}");
+        for touch in Tact::ALL {
+            let feel = |sound| Feel::new(sound, false, touch);
+            // Seconds until something weaker is felt again.
+            let busy = |sound| {
+                let beats = feel(sound).0;
+                let peak = feel(sound).peak();
+                let strongest = beats.iter().find(|beat| beat.force >= peak);
+                let last = if touch == Tact::Before { beats.last() } else { strongest };
+                last.map_or(0.0, |beat| beat.at as f32 / 1000.0) + 0.02
+            };
+            for system in cartigan_core::systems::names() {
+                for pair in sounds(system).windows(2) {
+                    let [(at, sound), (next, other)] = [pair[0], pair[1]];
+                    let quiet = next - (at + busy(sound));
+                    // Frames come up to three hundredths of a second late.
+                    let felt = quiet > 0.03 || feel(other).peak() >= feel(sound).peak();
+                    assert!(felt, "{system}: {other:?} is lost after {sound:?}, {touch:?}");
+                }
             }
         }
     }

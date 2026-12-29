@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use crate::app::{App, Button, Filter, Panel, duration};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::paint::{Align, Painter};
 use crate::prefs::Prefs;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
 use crate::stage::{self, Cart};
-use crate::theme::SHADOW;
 use crate::tween::{ease_out, mix};
 
 /// Days with play time that stay in the diary. The totals stay forever.
@@ -250,9 +250,7 @@ pub(crate) fn draw(
     let (t, c) = (desk.t, desk.c);
     p.text(16.0 * c, x + 14.0 * c, y + 35.0 * c, Left, t.ink, "Activity log");
     let card = Rect::new(x + 10.0 * c, y + 55.0 * c, 398.0 * c, 141.0 * c);
-    p.soft(card.offset(0.0, 2.0 * c), 15.0 * c, 6.0 * c, SHADOW.alpha(0.12));
-    p.fill(card, 15.0 * c, t.panel);
-    p.stroke(card, 15.0 * c, 0.9 * c, t.edge);
+    hub::card(p, t, c, card, 1.0);
     // The week.
     let last = app.status.day - 7 * app.log_week;
     let days: Vec<(i64, u64, f32)> = (last - 6..=last)
@@ -308,8 +306,7 @@ pub(crate) fn draw(
     if glides && !games.is_empty() {
         let row = (at - app.log_top as f32).clamp(0.0, (LINES - 1) as f32);
         let line = Rect::new(x + 13.0 * c, y + (203.0 + 38.0 * row) * c, 392.0 * c, 34.0 * c);
-        desk.ring(p, line, 10.0 * c, 1.0);
-        p.fill(line, 10.0 * c, t.accent);
+        hub::lit(p, t, c, line, 10.0 * c, 1.0);
     }
     for (rect, spot) in spots {
         match *spot {
@@ -324,7 +321,7 @@ pub(crate) fn draw(
                 let Some((game, seconds)) = games.get(line).copied() else { continue };
                 let near = 1.0 - ((line as f32 - at).abs() * 2.0).min(1.0);
                 let near = if glides { near } else { 0.0 };
-                let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
+                let (ink, soft) = (t.ink, t.quiet(near));
                 let art = Rect::new(rect.x + 4.0 * c, rect.y + 3.0 * c, 28.0 * c, 28.0 * c);
                 stage::flat(app, p, Cart::Game(game), art.center(), art.h, 0.0, 1.0);
                 let time = duration(seconds).unwrap_or_else(|| "Under a minute".into());

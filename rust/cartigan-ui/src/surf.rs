@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Effect, Naming, Panel, Screen};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::paint::{Align, Painter};
 use crate::prefs::lenient;
 use crate::rooms::{self, Spot};
@@ -668,7 +669,7 @@ pub(crate) fn draw(
         // Android puts the close-up in here. Until it comes, this says what will.
         let (glass, round) = (place(LENS), LENS_ROUND * c);
         p.soft(glass.offset(0.0, 1.5 * c), round, 5.0 * c, SHADOW.alpha(0.3));
-        p.fill(glass.inset(-3.0 * c), round + 3.0 * c, t.accent);
+        hub::light(p, t, c, glass, round, 1.0);
         p.fill(glass, round, t.panel);
         let (title, below) = app.web_lines();
         let line = Rect::new(

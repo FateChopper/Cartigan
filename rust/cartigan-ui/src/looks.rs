@@ -4,6 +4,7 @@ use crate::app::{App, Button, Panel};
 use crate::audio::Sound;
 use crate::dress::{Key, color, dressed};
 use crate::geometry::Rect;
+use crate::hub;
 use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::scene::{self, Wallpaper};
@@ -169,13 +170,19 @@ fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
             }
         }
     }
-    let card = at(0.36, 0.2, 0.28, 0.4);
-    p.fill(card.offset(0.0, 1.2 * c), 3.4 * c, Color::BLACK.alpha(0.2));
-    p.gradient(card, 3.4 * c, folder.mix(Color::WHITE, 0.18), folder);
-    let bar = at(0.1, 0.74, 0.8, 0.19);
+    // A folder as it stands on Home: its back with the tab, a game, and the front.
+    let back = folder.mix(Color::BLACK, 0.24);
+    p.soft(at(0.34, 0.56, 0.32, 0.06), 2.0 * c, 2.4 * c, Color::BLACK.alpha(0.3));
+    p.fill(at(0.37, 0.15, 0.14, 0.14), 2.0 * c, back);
+    p.fill(at(0.36, 0.21, 0.28, 0.36), 2.6 * c, back);
+    p.fill(at(0.43, 0.16, 0.14, 0.24), 1.6 * c, Color::WHITE.mix(folder, 0.12));
+    p.gradient(at(0.335, 0.34, 0.33, 0.27), 3.2 * c, folder.mix(Color::WHITE, 0.26), folder);
+    // The light of what is chosen, and the large key.
+    let (bar, half) = (at(0.1, 0.74, 0.46, 0.17), c);
+    p.fill(bar.inset(-half), bar.h / 2.0 + half, t.cursor);
     p.fill(bar, bar.h / 2.0, t.panel);
-    let start = Rect::new(bar.x + bar.w * 0.32, bar.y, bar.w * 0.36, bar.h);
-    p.fill(start.inset(1.2 * c), start.h / 2.0, t.accent);
+    let start = at(0.64, 0.74, 0.26, 0.17);
+    p.gradient(start, start.h / 2.0, t.accent.mix(Color::WHITE, 0.24), t.accent);
 }
 
 pub(crate) fn draw(
@@ -206,7 +213,7 @@ pub(crate) fn draw(
             }
             Spot::LookBefore => {
                 let ink = desk.key(p, *rect, *spot, false);
-                p.text_fit(11.6 * c, rect.inset(6.0 * c), Center, ink, "Y  Look before");
+                hub::lettered(p, t, c, *rect, (11.6 * c, ink), ("Y", "Look before"));
                 continue;
             }
             Spot::Dress(index) => {
@@ -226,7 +233,7 @@ pub(crate) fn draw(
         let round = 12.0 * c;
         desk.ring(p, *rect, round, near);
         p.fill(rect.offset(0.0, 1.4 * c), round, t.edge);
-        p.fill(*rect, round, t.panel.mix(t.accent, near));
+        p.fill(*rect, round, t.panel.mix(t.chosen(), near));
         let inside = rect.inset(4.0 * c);
         let view = Rect { h: inside.h - 19.0 * c, ..inside };
         match key {
@@ -237,7 +244,7 @@ pub(crate) fn draw(
                 desk.icon(p, view, &data::LINE_PLUS, 20.0, t.muted);
             }
         }
-        let ink = t.ink.mix(t.on_accent, near);
+        let ink = t.ink;
         let words = Rect::new(inside.x, view.y + view.h, inside.w, inside.h - view.h);
         p.text_fit(10.8 * c, words.offset(0.0, 1.0 * c), Center, ink, &label);
         if worn {

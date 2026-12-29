@@ -12,6 +12,7 @@ use crate::avatar::{
 };
 use crate::geometry::Rect;
 use crate::haptics::{Beat, Feel, Kind};
+use crate::layout;
 use crate::prefs::Motion;
 use crate::spin::Spin;
 use crate::tween::{Tween, phase};
@@ -252,7 +253,11 @@ impl App {
         spots.iter().find_map(|spot| {
             let (area, close) = self.life.places[*spot as usize].get()?;
             let part = match spot {
-                Spot::Picture => area.contains(x, y).then_some(Part::Head),
+                // All of the glass down to the edge, because the picture alone is small for a finger.
+                Spot::Picture => {
+                    let (right, low) = (area.x + area.w, area.y + 1.25 * area.h);
+                    (x < right && y < low).then_some(Part::Head)
+                }
                 _ => avatar::part_at(&self.prefs.look, area, close, (x, y)),
             };
             part.map(|part| (*spot, part))
@@ -302,12 +307,14 @@ impl App {
             Touch::Down => {}
             Touch::Move => {
                 let far = (x - grab.from.0).hypot(y - grab.from.1);
-                if !grab.moved && far > 0.05 * unit {
+                // A thumb on the small picture slips more than it means to.
+                let slips = if grab.spot == Spot::Picture { 0.3 } else { 0.05 };
+                if !grab.moved && far > slips * unit {
                     grab.moved = true;
                     if grab.part == Part::Head {
                         let time = self.seconds(0.3);
                         self.life.stroke.go(now, 1.0, time);
-                        self.haptic(Feel(vec![Beat { at: 0, kind: Kind::Low, force: 0.35 }]));
+                        self.haptic(Feel(vec![Beat { at: 0, kind: Kind::Tick, force: 0.5 }]));
                     }
                 }
                 if grab.moved && grab.part != Part::Head {
@@ -322,11 +329,32 @@ impl App {
                 self.life.stroke.go(now, 0.0, time);
                 self.let_go_of_character(now);
                 if touch == Touch::Up && !grab.moved {
-                    self.poke(grab.part, now);
+                    if self.leads_to_passport() {
+                        self.visit_passport(now);
+                    } else {
+                        self.poke(grab.part, now);
+                    }
                 }
             }
         }
         true
+    }
+
+    /// Whether a tap on the character opens its page. There it is poked instead, and so it is where
+    /// leaving would lose what is being typed, or the tour, which comes by itself only once.
+    fn leads_to_passport(&self) -> bool {
+        let types = matches!(self.panel, Panel::Name | Panel::Notes { writing: true });
+        let stays = types || matches!(self.panel, Panel::Passport | Panel::Guide);
+        matches!(self.view, View::Tab(_)) && !stays
+    }
+
+    fn visit_passport(&mut self, now: f64) {
+        // Whatever was open puts its things away first.
+        self.close_panel(now);
+        // It grows out of the corner below the picture.
+        let side = 52.0 * layout::lower(self);
+        self.source = Rect::new(-side / 2.0, -side / 2.0, side, side);
+        self.open_passport(now);
     }
 
     /// Lets go of the character without any answer to the finger.
@@ -341,7 +369,9 @@ impl App {
     fn follow_hand(&mut self, x: f32, y: f32, now: f64) {
         let Some(grab) = self.life.grab else { return };
         let Some((area, _)) = self.life.places[grab.spot as usize].get() else { return };
-        let (cx, cy) = area.center();
+        let (_, cy) = area.center();
+        // The picture is at the left end of its glass.
+        let cx = if grab.spot == Spot::Picture { area.x + area.h / 2.0 } else { area.center().0 };
         let reach = |far: f32| (3.0 * far / area.h).clamp(-1.0, 1.0);
         self.look_toward(reach(x - cx), reach(cy - 0.2 * area.h - y), now);
         self.life.until = now + 2.0;
@@ -626,16 +656,132 @@ impl App {
 mod tests {
     use super::*;
     use crate::Effect;
+    use crate::paint::Painter;
     use crate::prefs::Prefs;
     use crate::text::Fonts;
 
     fn check_answer(app: &mut App, now: f64, mood: Mood, sound: Sound) {
         assert_eq!(app.feeling(now), Some((mood, 0.0)));
-        let shape = Feel::new(sound, app.prefs.clicks).scaled(app.prefs.rumble);
+        let shape = Feel::new(sound, app.prefs.clicks, app.prefs.touch).scaled(app.prefs.rumble);
         assert!(matches!(app.effects.as_slice(),
             [Effect::Haptic(feel), Effect::Sound(cue, _)] if *feel == shape && *cue == sound
         ));
         app.effects.clear();
+    }
+
+    /// Taps the middle of the character's place, or another part of it, on whatever screen it is.
+    fn tap(app: &mut App, p: &mut Painter, spot: Spot, share: (f32, f32), now: f64) -> bool {
+        app.tick(now);
+        app.draw(Screen::Upper, p, now);
+        app.draw(Screen::Lower, p, now);
+        let Some((area, _)) = app.life.places[spot as usize].get() else { return false };
+        let (x, y) = (area.x + share.0 * area.w, area.y + share.1 * area.h);
+        if let Some([upper, _]) = app.halves(now) {
+            app.touch_alone(Touch::Down, upper.x + x, upper.y + y, now + 0.01);
+            app.touch_alone(Touch::Up, upper.x + x, upper.y + y, now + 0.08);
+        } else {
+            app.touch(Screen::Upper, Touch::Down, x, y, now + 0.01);
+            app.touch(Screen::Upper, Touch::Up, x, y, now + 0.08);
+        }
+        true
+    }
+
+    #[test]
+    fn a_tap_on_the_character_opens_its_page_from_everywhere() {
+        let two = |w, h, wide, high| (Some(((w, h), (wide, high))), None);
+        let one = |w, h| (None, Some((w, h)));
+        let shapes = [
+            two(1920.0, 1080.0, 1240.0, 1080.0),
+            two(640.0, 480.0, 640.0, 480.0),
+            two(3840.0, 2160.0, 2480.0, 2160.0),
+            one(1920.0, 1080.0),
+            one(1280.0, 960.0),
+            one(720.0, 720.0),
+            one(1080.0, 2400.0),
+        ];
+        let rooms = [
+            Panel::Closed,
+            Panel::Hub,
+            Panel::Tray,
+            Panel::Mixer,
+            Panel::Activity,
+            Panel::Looks,
+            Panel::Stamps,
+            Panel::Guestbook,
+        ];
+        let mut p = Painter::new(Fonts::new(None));
+        for (screens, alone) in shapes {
+            let mut stages = 0;
+            for room in rooms {
+                for spot in [Spot::Picture, Spot::Stage] {
+                    let mut app = App::new(Prefs::default(), Fonts::new(None));
+                    if let Some((upper, lower)) = screens {
+                        app.resize(Screen::Upper, upper.0, upper.1);
+                        app.resize(Screen::Lower, lower.0, lower.1);
+                    }
+                    app.stand_alone(alone);
+                    if room != Panel::Closed {
+                        app.open_room(room, crate::rooms::Spot::Back, 1.0);
+                    }
+                    let what = format!("{screens:?} {alone:?} {room:?} {spot:?}");
+                    let shares: &[(f32, f32)] = match spot {
+                        // Its middle, and close to the corners of the glass.
+                        Spot::Picture => &[(0.2, 0.5), (0.02, 0.05), (0.95, 0.95)],
+                        _ => &[(0.5, 0.5)],
+                    };
+                    let own = app.view;
+                    for (step, share) in shares.iter().enumerate() {
+                        let now = 5.0 + 5.0 * step as f64;
+                        if !tap(&mut app, &mut p, spot, *share, now) {
+                            let hidden = app.is_alone() && room != Panel::Closed;
+                            assert!(spot == Spot::Stage || hidden, "{what}: no picture");
+                            continue;
+                        }
+                        stages += u32::from(spot == Spot::Stage);
+                        assert_eq!(app.panel, Panel::Passport, "{what} {share:?}");
+                        // On its own page it is poked, and B leads back.
+                        app.effects.clear();
+                        if tap(&mut app, &mut p, Spot::Stage, (0.5, 0.5), now + 1.5) {
+                            assert_eq!(app.panel, Panel::Passport, "{what}: a poke");
+                            assert!(!app.effects.is_empty(), "{what}: it answers");
+                        }
+                        app.button(Button::B, now + 3.0);
+                        assert_eq!((app.panel, app.view), (Panel::Closed, own), "{what}");
+                    }
+                }
+            }
+            assert!(stages >= 2 || alone.is_some(), "{screens:?}: the large one was there");
+        }
+    }
+
+    #[test]
+    fn a_drag_or_typing_never_leaves_the_page() {
+        let mut p = Painter::new(Fonts::new(None));
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.draw(Screen::Upper, &mut p, 1.0);
+        let (area, _) = app.life.places[Spot::Picture as usize].get().expect("the picture");
+        let (x, y) = area.center();
+        app.touch(Screen::Upper, Touch::Down, x, y, 2.0);
+        app.touch(Screen::Upper, Touch::Move, x + area.h, y, 2.1);
+        app.touch(Screen::Upper, Touch::Up, x + area.h, y, 2.2);
+        assert_eq!(app.panel, Panel::Closed);
+        // A thumb that slips a little still taps.
+        app.touch(Screen::Upper, Touch::Down, x, y, 3.0);
+        app.touch(Screen::Upper, Touch::Move, x + 0.2 * area.h, y, 3.1);
+        app.touch(Screen::Upper, Touch::Up, x + 0.2 * area.h, y, 3.2);
+        assert_eq!(app.panel, Panel::Passport);
+        // The bell and the clock are no part of it.
+        app.close_panel(4.0);
+        app.touch(Screen::Upper, Touch::Down, x + 3.0 * area.w, y, 5.0);
+        app.touch(Screen::Upper, Touch::Up, x + 3.0 * area.w, y, 5.1);
+        assert_eq!(app.panel, Panel::Closed);
+        app.ask_name(crate::app::Naming::Folder, "Half a na".into(), 6.0);
+        tap(&mut app, &mut p, Spot::Picture, (0.2, 0.5), 9.0);
+        assert_eq!(app.panel, Panel::Name, "what was typed stays");
+        app.close_panel(10.0);
+        app.open_guide(11.0);
+        tap(&mut app, &mut p, Spot::Picture, (0.2, 0.5), 14.0);
+        assert_eq!(app.panel, Panel::Guide, "the tour goes on");
     }
 
     #[test]

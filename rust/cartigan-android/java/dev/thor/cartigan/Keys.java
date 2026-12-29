@@ -45,6 +45,8 @@ final class Keys extends View {
         boolean canMove();
         /** Puts a suggested word in place of the unfinished one. */
         void take(String word);
+        /** See `Haptics.key`. */
+        void feel(int kind, float force, int touch, int strength);
     }
 
     /** One finger, or the last press of one. */
@@ -172,10 +174,18 @@ final class Keys extends View {
         clamp();
     }
 
+    /** Like Cartigan's own keyboard, with its settings. The set of before has Android's own beat. */
+    private void feel(int android) {
+        if (!look.felt) return;
+        boolean firm = android == HapticFeedbackConstants.LONG_PRESS;
+        if (look.touch == Haptics.BEFORE) performHapticFeedback(android);
+        else owner.feel(firm ? Haptics.CLICK : Haptics.TICK, firm ? 0.85f : 0.6f, look.touch, look.strength);
+    }
+
     /** Takes a suggestion, if there is one in that place. */
     void take(int index) {
         if (index < 0 || index >= words.length) return;
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        feel(HapticFeedbackConstants.KEYBOARD_TAP);
         String word = words[index];
         if (row < 0) goHome();
         framedAt = SystemClock.uptimeMillis();
@@ -268,7 +278,7 @@ final class Keys extends View {
         at = (at + 1) % struck.length;
         struck[at] = key;
         times[at] = SystemClock.uptimeMillis();
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        feel(HapticFeedbackConstants.KEYBOARD_TAP);
         int sound = key == ERASE ? AudioManager.FX_KEYPRESS_DELETE : key == DONE ? AudioManager.FX_KEYPRESS_RETURN
                 : key == ' ' ? AudioManager.FX_KEYPRESS_SPACEBAR : AudioManager.FX_KEYPRESS_STANDARD;
         getContext().getSystemService(AudioManager.class).playSoundEffect(sound);
@@ -564,7 +574,7 @@ final class Keys extends View {
             accents = line;
             lettered = press;
             accented = 0;
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            feel(HapticFeedbackConstants.LONG_PRESS);
             invalidate();
         }
     }

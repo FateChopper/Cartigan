@@ -192,6 +192,23 @@ impl Theme {
     pub fn dyed(self, dye: Option<Color>) -> Self {
         if dye.is_none() { self } else { self.blend(self, |own, _| own.dyed(dye)) }
     }
+    /// The glass of whatever is chosen: a panel in the light around it.
+    pub fn chosen(&self) -> Color {
+        self.panel.mix(self.cursor, if self.name == ThemeName::Light { 0.2 } else { 0.3 })
+    }
+
+    /// The light around what is chosen, as dark or bright as it takes to stand out from a panel.
+    pub fn rim(&self) -> Color {
+        let end = if self.name == ThemeName::Light { Color::hex(0x000000) } else { Color::WHITE };
+        let steps = (0..20).map(|step| self.cursor.mix(end, step as f32 * 0.05));
+        steps.into_iter().find(|rim| rim.contrast(self.panel) >= 3.2).unwrap_or(self.ink)
+    }
+
+    /// Letters that stand back, on something that is chosen this much.
+    pub fn quiet(&self, near: f32) -> Color {
+        self.muted.mix(self.ink, 0.45 * near)
+    }
+
     /// The same theme with another color for its keys and chosen rows. It gets lighter or darker
     /// until it stands out from the panels.
     pub fn colored(self, color: Color) -> Self {
@@ -338,6 +355,12 @@ mod tests {
                 assert!(text.contrast(surface) >= 4.5, "{name:?}: {:.2}", text.contrast(surface));
             }
             assert!(t.accent.contrast(t.panel) >= 3.0, "{name:?} focus");
+            for (_, color) in std::iter::once(("Original", 0)).chain(FOLDERS) {
+                let t = t.dyed((color > 0).then(|| Color::hex(color)));
+                assert!(t.rim().contrast(t.panel) >= 3.0, "{name:?} {color:x} light");
+                assert!(t.ink.contrast(t.chosen()) >= 7.0, "{name:?} {color:x} words");
+                assert!(t.quiet(1.0).contrast(t.chosen()) >= 4.5, "{name:?} {color:x} quiet");
+            }
         }
         assert!(NIGHT_MUTED.contrast(Color::BLACK) >= 4.5);
     }
