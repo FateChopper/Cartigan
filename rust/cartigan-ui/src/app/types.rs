@@ -123,6 +123,8 @@ pub enum Effect {
     Timeout(u32),
     /// One of the Thor's own settings.
     Knob(crate::thor::Knob, u32),
+    /// Give the processor a lower top speed: 0 is its own, and 3 the lowest.
+    Underclock(u8),
     /// What to do to all sound, then call [`App::toned`]. Without it, everything sounds as usual.
     Tone(Option<Shape>),
     /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
@@ -642,6 +644,8 @@ pub enum Row {
     LowerLight,
     /// Something that only the Thor has.
     Knob(crate::thor::Knob),
+    /// A lower top speed for the processor.
+    Underclock,
     /// Both screens at one brightness.
     SameLight,
     Timeout,

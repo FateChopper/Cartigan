@@ -15,6 +15,7 @@ mod book;
 mod cabinet;
 mod cards;
 pub mod charge;
+pub mod clocks;
 mod companion;
 pub mod details;
 mod developer;

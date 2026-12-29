@@ -246,6 +246,7 @@ impl App {
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
             Row::Knob(knob) => self.knob_options(*knob),
+            Row::Underclock => Self::underclock_options(),
             Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
@@ -817,6 +818,12 @@ impl App {
                 &data::LINE_STICK,
                 PURPLE,
                 "The lights around both sticks. They take a little of the battery.",
+            ),
+            Row::Underclock => (
+                &data::LINE_BOLT,
+                GREEN,
+                "Gives the processor a lower top speed. The device stays cooler and the battery \
+                 lasts longer, but heavy games can slow down. Off brings back the full speed.",
             ),
             Row::Below => (
                 &data::LINE_MUSIC,

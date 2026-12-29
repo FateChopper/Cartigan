@@ -63,6 +63,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Light
             | Row::LowerLight
             | Row::Knob(_)
+            | Row::Underclock
             | Row::SameLight
             | Row::Timeout
             | Row::SteamLibrary
@@ -304,6 +305,7 @@ impl App {
             | Row::Light
             | Row::LowerLight
             | Row::Knob(_)
+            | Row::Underclock
             | Row::SameLight
             | Row::Timeout
             | Row::SleepNow

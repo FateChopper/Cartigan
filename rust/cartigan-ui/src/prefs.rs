@@ -510,6 +510,8 @@ pub struct Prefs {
     pub game_seats: BTreeMap<String, Seat>,
     /// The Thor's performance mode for single games, by their id.
     pub game_speeds: BTreeMap<String, u8>,
+    /// How much slower the processor may run at most: 0 is not at all, and 3 the most.
+    pub underclock: u8,
     /// What a running game changed on the Thor. It is written down, so that it also goes back after
     /// Android closed Cartigan.
     pub usual_speed: Option<UsualSpeed>,
@@ -634,6 +636,7 @@ impl Default for Prefs {
             seats: BTreeMap::new(),
             game_seats: BTreeMap::new(),
             game_speeds: BTreeMap::new(),
+            underclock: 0,
             usual_speed: None,
             guided: false,
             used_keys: false,

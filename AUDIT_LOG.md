@@ -664,3 +664,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - It is a patch for the site on main (d8a154b), not a commit there: `website/night-landscapes/night-landscapes.patch` in the project's files. Nothing goes public before Costis has seen the pictures.
 - Same drawing passes as by day. In software, a picture of the hills took 2.13 to 2.25 s by day and by night, one of the sea 1.12 to 1.20 s.
 - Checked: all of the site's own checks, with one more for the night pictures. No real graphics chip and no real phone.
+
+## 2026-12-29, underclock
+
+- Costis asked for "cluster tune", called underclock in the settings (idea 29). Battery and screen has a row for it: Off, Light, Medium and Strong. It lowers the top speed of each group of processor cores, to 90 and 82, 80 and 70, or 70 and 58 percent for the smallest cores and the others.
+- How: AYN's and Retroid's handhelds have a system service, `PServerBinder`, that runs a command for any app. ClusterTune (MIT) uses it and describes the call in its documents. Nothing was copied. `Clocks.java` sends it one number for each group, never more than the group had, and reads back what the device took. If that is wrong, the row goes back to Off and says so.
+- It is set again after sleep and after a change of the performance mode. Off gives back the speed from before. A restart of the device clears it, and Cartigan sets it again when it starts.
+- The row only shows where the service is there. The page also shows the fastest speed now, and the device report lists the speeds.
+- Known limit: if the device is already slowed down by heat when underclock is turned on for the first time after a restart, Off gives back that lower speed until the next change of the performance mode or restart.
+- The theme store branch is merged in.
+- Checked: all code tests with a new one, clippy for the computer and for Android, javac, `ClocksCheck`, 155 browser scenes and the live page. Not built as an app and not tried on a Thor: whether its service takes the command from Cartigan is unknown.

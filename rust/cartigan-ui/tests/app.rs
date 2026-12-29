@@ -8,6 +8,7 @@ use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Manner, Sound, render};
 use cartigan_ui::avatar;
 use cartigan_ui::charge::Port;
+use cartigan_ui::clocks::Clocks;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::{Answer, Find, Reading};
 use cartigan_ui::guest::{Guest, Order};
@@ -4485,6 +4486,50 @@ fn the_thors_own_settings_turn_and_never_run_hot_with_a_slow_fan() {
     app.button(Button::Up, 21.1);
     app.button(Button::Left, 21.2);
     assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::Light(_))));
+}
+
+#[test]
+fn underclock_is_told_to_the_device_again_when_it_may_have_forgotten() {
+    let told = |app: &mut App| -> Vec<u8> {
+        let all = app.take_effects().into_iter();
+        all.filter_map(|effect| match effect {
+            Effect::Underclock(level) => Some(level),
+            _ => None,
+        })
+        .collect()
+    };
+    let clocks = |refused| Device {
+        clocks: Clocks { there: true, refused, now: 3187, full: 3187 },
+        ..device()
+    };
+    // A device without a way to do it shows nothing, and hears nothing.
+    let mut app = home(Prefs { underclock: 2, ..Prefs::default() }, 20);
+    app.set_device(device(), 1.0);
+    assert!(told(&mut app).is_empty());
+    // The choice from before counts as soon as the device can.
+    app.set_device(clocks(0), 2.0);
+    assert_eq!(told(&mut app), [2]);
+    assert!(told(&mut app).is_empty());
+    app.sleep(true, 3.0);
+    app.sleep(false, 4.0);
+    assert_eq!(told(&mut app), [2]);
+    room(&mut app, POWER, 5.0);
+    app.button(Button::Right, 6.0);
+    assert_eq!((told(&mut app), app.prefs.underclock), (vec![3], 3));
+    app.button(Button::Right, 6.1);
+    assert!(told(&mut app).is_empty(), "there is nothing after the last one");
+    app.button(Button::A, 6.2);
+    assert_eq!((told(&mut app), app.prefs.underclock), (vec![0], 0));
+    // Off is not told again.
+    app.sleep(true, 7.0);
+    app.sleep(false, 8.0);
+    assert!(told(&mut app).is_empty());
+    // What the device didn't take goes off, and is undone where it half worked.
+    app.button(Button::Right, 9.0);
+    assert_eq!(told(&mut app), [1]);
+    app.set_device(clocks(1), 10.0);
+    assert_eq!((told(&mut app), app.prefs.underclock), (vec![0], 0));
+    assert!(app.toast().unwrap().contains("Underclock is off"));
 }
 
 #[test]

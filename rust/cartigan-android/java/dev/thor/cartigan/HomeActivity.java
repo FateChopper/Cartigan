@@ -743,6 +743,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "knob" -> Below.turn(this, effect.getString("name"), effect.getInt("value"), took -> main.post(() -> {
                 if (!closed) changed(took);
             }));
+            case "underclock" -> Clocks.set(this, effect.getInt("level"), () -> main.post(() -> {
+                if (!closed) checks.execute(this::device);
+            }));
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
             case "update" -> {

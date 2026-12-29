@@ -417,6 +417,9 @@ impl App {
         }
         self.asleep = asleep;
         self.opening = None;
+        if !asleep {
+            self.forget_underclock();
+        }
         self.sync_music(now);
         self.revision += 1;
         self.last_input = now;

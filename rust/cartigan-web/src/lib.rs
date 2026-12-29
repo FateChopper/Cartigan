@@ -10,6 +10,7 @@ use cartigan_ui::app::{LibraryState, Panel, Status, Tab, View};
 use cartigan_ui::art::{Image, Request, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
 use cartigan_ui::charge::Port;
+use cartigan_ui::clocks::Clocks;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
 use cartigan_ui::guest::Guest;
@@ -267,6 +268,7 @@ impl Preview {
                 glow: Some(20),
                 tint: Some(0x00e0c6),
             },
+            clocks: Clocks { there: true, refused: 0, now: 3187, full: 3187 },
             discord: Reach::Ready,
         };
         self.app.set_device(device, now);
