@@ -626,3 +626,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - One vibration is left, the crisp one. The other two and the row "Feel of the buttons" are gone. With stand-ins for Android's classes it plays the same beats as before.
 - What is chosen in both menus of the AYN button, and on "Put on a shelf", has the cyan light too.
 - Checked: 485 code tests and the long one about every machine, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-29, loading animations on a handheld that can't keep up
+
+- Both screens share one graphics chip. Drawn in software at 1080p, a frame of an insert takes about 340 ms above and about 290 ms below, though below only the calm wallpaper moves. These are proportions, not what a Thor takes.
+- Once Cartigan has seen that a handheld is late with its frames, and has switched to the lighter machines, the lower screen draws every other frame from 0.4 seconds after the press until the insert ends. Any input or message brings it back to all of them. A handheld that keeps up shows every frame on both screens, as before.
+- What was learned about a handheld was lost whenever Android closed Cartigan, so the first insert after that was late again. It is kept for 40 inserts now, and then all the detail gets another chance.
+- Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes except one. `lookOn` wants the upper screen darker than 90 and gets 113, before this change too: the Starlight look is brighter with the new backgrounds. Not built for Android, not tried on a Thor.

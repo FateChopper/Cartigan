@@ -400,6 +400,7 @@ impl App {
     pub fn new(prefs: Prefs, fonts: Fonts) -> Self {
         let mut music = Music::default();
         music.on = prefs.music_on;
+        let eases = Eases::kept(prefs.simpler);
         Self {
             prefs,
             status: Status::default(),
@@ -565,7 +566,7 @@ impl App {
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,
-            eases: Eases::default(),
+            eases,
             rehearsal: None,
             flip: None,
             chip: String::new(),

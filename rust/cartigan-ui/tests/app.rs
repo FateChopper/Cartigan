@@ -5718,6 +5718,80 @@ fn consoles_get_simpler_only_where_pictures_are_late_again_and_again() {
     assert!(!gets_simpler(|frame| u32::from(frame < 15)), "only while it arrives");
 }
 
+/// Goes through an insert and counts the frames that each screen asks for between two moments.
+fn frames_between(app: &mut App, from: f64, to: f64) -> [u32; 2] {
+    let mut counts = [0; 2];
+    let mut due = [0.0; 2];
+    for step in 1..252 {
+        let since = f64::from(step) / 120.0;
+        let now = 10.0 + since;
+        app.tick(now);
+        for (i, screen) in [Screen::Upper, Screen::Lower].into_iter().enumerate() {
+            // A screen shows a picture at its refreshes only, a little early or late.
+            if now + 0.002 < due[i] {
+                continue;
+            }
+            due[i] = app.next_frame(screen, now).unwrap_or(f64::INFINITY);
+            counts[i] += u32::from((from..to).contains(&since));
+        }
+    }
+    counts
+}
+
+#[test]
+fn a_handheld_that_cannot_keep_up_rests_below_while_a_game_goes_in() {
+    for (simpler, below) in [(0, 60), (40, 30)] {
+        let mut app = app(Prefs { simpler, ..Prefs::default() }, 20);
+        app.hertz = [120.0; 2];
+        app.tick(9.9);
+        app.button(Button::A, 10.0);
+        let [upper, lower] = frames_between(&mut app, 1.0, 1.5);
+        assert!(upper >= 59, "all of them above: {upper}");
+        assert!(lower.abs_diff(below) <= 1, "{lower} below");
+    }
+    // Whatever is pressed is answered at once.
+    let mut app = app(Prefs { simpler: 40, ..Prefs::default() }, 20);
+    app.hertz = [120.0; 2];
+    app.tick(9.9);
+    app.button(Button::A, 10.0);
+    app.tick(11.0);
+    assert_ne!(app.next_frame(Screen::Lower, 11.0), Some(11.0));
+    app.say("A message slides in.", 11.0);
+    assert_eq!(app.next_frame(Screen::Lower, 11.0), Some(11.0));
+    app.button(Button::B, 11.5);
+    assert_eq!(app.next_frame(Screen::Lower, 11.5), Some(11.5));
+}
+
+#[test]
+fn a_handheld_that_cannot_keep_up_is_remembered_for_a_while() {
+    let mut app = app(Prefs::default(), 20);
+    app.hertz = [120.0; 2];
+    app.tick(9.9);
+    app.button(Button::A, 10.0);
+    for frame in 1..100 {
+        app.totals = [(frame, frame); 2];
+        app.tick(10.0 + f64::from(frame) / 60.0);
+    }
+    assert!(app.eases.lite);
+    // Android ended Cartigan during the game, and it starts again with what was saved.
+    let saved = serde_json::to_string(&app.prefs).unwrap();
+    let mut again = home(Prefs::parse(&saved).unwrap(), 20);
+    assert!(again.eases.lite, "from the first picture on");
+    press(&mut again, Button::A, 0.0);
+    let mut inserts = 0;
+    while again.eases.lite {
+        let now = 10.0 * f64::from(inserts + 1);
+        again.tick(now);
+        press(&mut again, Button::A, now + 1.0);
+        assert!(matches!(again.view(), View::Ritual { .. }));
+        again.tick(now + 1.5);
+        press(&mut again, Button::B, now + 2.0);
+        inserts += 1;
+        assert!(inserts < 100, "it gets another chance");
+    }
+    assert_eq!(inserts, 40);
+}
+
 #[test]
 fn a_machine_is_felt_for_as_long_as_it_is_there() {
     let strongest = |felt: &[Feel]| felt.iter().map(Feel::peak).fold(0.0, f32::max);

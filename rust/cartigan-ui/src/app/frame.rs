@@ -20,6 +20,9 @@ const DIM_READING: f64 = 120.0;
 /// A screen this quick can take every other frame while nobody touches it. Half of anything slower would show.
 const QUICK: f64 = 100.0;
 
+/// Seconds after an input until the lower screen is calm during an insert.
+const REST: f64 = 0.4;
+
 /// The next beat of a steady pace. Beats don't depend on how long the last picture took, so what
 /// is drawn less often than the screen shows still moves evenly.
 pub(crate) fn beat(now: f64, step: f64) -> f64 {
@@ -48,6 +51,14 @@ impl Eases {
     /// Seconds of an insert that don't count. The mesh and the cover arrive then, which can make a
     /// few pictures late anywhere.
     const SETTLES: f64 = 0.3;
+    /// Inserts until a handheld that couldn't keep up gets all the detail again. Something else may
+    /// have kept it busy.
+    const REMEMBERS: u8 = 40;
+
+    /// Goes on from what [`Prefs::simpler`](crate::prefs::Prefs::simpler) kept.
+    pub(crate) fn kept(simpler: u8) -> Self {
+        Self { lite: simpler > 0, ..Self::default() }
+    }
 
     fn begin(&mut self, totals: [(u32, u32); 2]) {
         (self.late, self.from, self.last) = ([0; 2], totals, totals);
@@ -71,6 +82,9 @@ impl App {
     pub fn next_frame(&self, screen: Screen, now: f64) -> Option<f64> {
         if self.asleep {
             return None;
+        }
+        if screen == Screen::Lower && self.rests_below(now) {
+            return Some(beat(now, 2.0 / self.hertz[screen as usize]));
         }
         if self.entry.is_some()
             || now < self.active_until[screen as usize]
@@ -132,6 +146,17 @@ impl App {
         wake
     }
 
+    /// Whether the lower screen takes every other frame. Everyone looks at the machine above, and only
+    /// the calm wallpaper moves below. But both screens share one graphics chip, and a frame below
+    /// costs nearly as much as one above. A handheld that keeps up shows all of them.
+    fn rests_below(&self, now: f64) -> bool {
+        let View::Ritual { start } = self.view else { return false };
+        // The page needs a moment to come to rest after the press, and so does any other input.
+        let calm = now - start >= REST && now - self.last_input >= REST && now >= self.said.end();
+        let busy = self.is_alone() || self.entry.is_some() || self.is_holding_volume();
+        self.eases.lite && calm && !busy && now - start < f64::from(self.ritual_long())
+    }
+
     /// Counts the frames of an insert, for the display of the frame rate.
     fn count_insert(&mut self, now: f64) {
         let View::Ritual { start } = self.view else {
@@ -151,7 +176,13 @@ impl App {
         if now - start < Eases::SETTLES {
             self.eases.begin(self.totals);
         } else {
+            let before = self.eases.lite;
             self.eases.count(self.totals);
+            if self.eases.lite && !before {
+                // Android often ends Cartigan while a game runs. Without this, the first insert
+                // after every game would stutter again. Starting the game saves it.
+                self.prefs.simpler = Eases::REMEMBERS;
+            }
         }
         self.insert_rate = Some(std::array::from_fn(|i| {
             let ((frames, missed), (old, gone)) = (self.totals[i], from[i]);

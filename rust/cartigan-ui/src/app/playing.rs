@@ -73,6 +73,10 @@ impl App {
             Ritual::Quick => RITUAL_INSERT,
             Ritual::Full => 0.0,
         };
+        if skipped < long && !self.ritual_quick && self.prefs.simpler > 0 {
+            self.prefs.simpler -= 1;
+            self.eases.lite = self.prefs.simpler > 0;
+        }
         self.view = View::Ritual { start: now - f64::from(skipped) };
         self.ritual_sound = self.ritual_sounds().iter().take_while(|(at, _)| *at < skipped).count();
         self.sound(Sound::Game);
