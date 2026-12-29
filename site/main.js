@@ -1,8 +1,8 @@
-import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=29';
+import init, { Preview, sample_rate, sound_samples } from './app/cartigan_web.js?v=30';
 import { ICONS } from './app/icons.js';
-import { makeFolders } from './folders.js?v=29';
-import { GAMES, STILLS, picture } from './games.js?v=29';
-import { makeLand } from './land.js?v=29';
+import { makeFolders } from './folders.js?v=30';
+import { GAMES, STILLS, picture } from './games.js?v=30';
+import { makeLand } from './land.js?v=30';
 
 const here = new URL('.', import.meta.url).href;
 const $ = id => document.getElementById(id);
@@ -15,15 +15,21 @@ root.classList.add('js');
 
 /* ---- The other folders ---- */
 const FEATURES = [
-  ['Your library, untouched', 'Cartigan reads the ROM, ES-DE and Pegasus folders you already have. It never writes to them, and it looks up missing covers. Games on a memory card wait while it is out.'],
-  ['Favorites', 'The ones you love get a folder of their own. Make more shelves for the rest, or find any game with a few letters.'],
+  ['Your library, untouched', 'Cartigan reads your ROM, ES-DE and Pegasus folders and never writes to them. It looks up missing covers, and games on a memory card wait while it’s out.'],
+  ['Favorites', 'Games you love get a folder of their own. Make shelves for the rest, or find any game with a few letters.'],
   ['The Thor’s own controls', 'Change the performance mode, the fan and the stick lights, also from a menu over any app. Each game can bring its own mode.'],
-  ['Manuals and the web', 'Read a PDF manual or write a note on the lower screen. New, and not tried on a Thor yet: websites like on a DS, with the whole page above and a close-up below.'],
-  ['Two-screen games', 'DS and 3DS games are set up to get both screens. Other games open on the screen you choose, and below them you can open a chat, a guide or a video.'],
-  ['One screen works too', 'On a phone or handheld with one screen, Cartigan puts everything on it. Connect a controller, and a TV shows it all in one picture.'],
+  ['Manuals and the web', 'Read a PDF manual, write a note, or open a website with the whole page above and a close-up below.'],
+  ['Two-screen games', 'DS and 3DS games are set up to use both screens. Other games open on the screen you choose, with a chat, a guide or a video below.'],
+  ['One screen works too', 'On a phone or handheld with one screen, everything fits on it. Connect a controller, and a TV shows it in one picture.'],
 ];
 $('tiles').innerHTML = FEATURES.map(([name, text], i) =>
-  `<li><div class="folder" style="background-image: url(${small}folder-${i}.webp)"></div><h3>${name}</h3><p>${text}</p></li>`).join('');
+  `<li><div class="folder" data-from="${small}folder-${i}.webp"></div><h3>${name}</h3><p>${text}</p></li>`).join('');
+// Their pictures are large, so they wait until the wall comes near.
+new IntersectionObserver(([entry], watch) => {
+  if (!entry.isIntersecting) return;
+  watch.disconnect();
+  for (const folder of $('tiles').querySelectorAll('.folder')) folder.style.backgroundImage = `url(${folder.dataset.from})`;
+}, { rootMargin: '150%' }).observe($('inside'));
 // Without a mouse they open as they come into view.
 if (!lite && matchMedia('(hover: none)').matches) {
   const open = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => target.classList.toggle('open', isIntersecting)), { rootMargin: '-30% 0px -30%' });
@@ -81,8 +87,9 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
     const slab = document.createElement('div'), video = document.createElement('video');
     slab.className = `slab ${side}`;
     slab.innerHTML = '<div class="glass"></div>';
-    Object.assign(video, { muted: true, playsInline: true, preload: 'none', poster: `${here}phone/${name}-${side}.webp?v=29` });
-    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=29`;
+    Object.assign(video, { muted: true, playsInline: true, preload: 'none' });
+    video.dataset.still = `${here}phone/${name}-${side}.webp?v=30`;
+    video.dataset.from = `${here}${lite ? 'phone' : 'clips'}/${name}-${side}.mp4?v=30`;
     video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
     slab.firstChild.append(video); frame.append(slab);
     return video;
@@ -113,6 +120,12 @@ const scenes = [...document.querySelectorAll('[data-clip]')].map(el => {
   for (const v of videos) v.addEventListener('loadedmetadata', () => { if (calm.matches) v.currentTime = 2.4; });
   return scene;
 });
+// The still pictures come a little before the recordings.
+const soon = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
+  if (!isIntersecting) return;
+  soon.unobserve(target);
+  for (const v of scenes.find(s => s.el === target).videos) v.poster = v.dataset.still;
+}), { rootMargin: '200%' });
 const near = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
   const scene = scenes.find(s => s.el === target);
   if (isIntersecting) scene.load(); else scene.unload();
@@ -138,7 +151,7 @@ const inView = new IntersectionObserver(list => {
   }
   choose();
 }, { threshold: [0, .3, .5, .7, .9] });
-for (const { el } of scenes) { near.observe(el); inView.observe(el); }
+for (const { el } of scenes) { soon.observe(el); near.observe(el); inView.observe(el); }
 
 /* ---- The 3D folders, first in the hero and then again at the end ---- */
 const canvas = $('folders');
@@ -370,7 +383,7 @@ async function load() {
   // The covers and the stills come together with the app. One that is missing only leaves its place empty.
   const names = [...Array.from({ length: GAMES }, (_, i) => [`cover:${i}`, i]), ...STILLS.map(name => [`cover:${name.replace('-', ':')}`, name])];
   const pictures = Promise.all(names.map(([name, file]) => picture(file).then(art => [name, art], () => null))).then(list => list.filter(Boolean));
-  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=29', import.meta.url));
+  const response = await fetch(new URL('./app/cartigan_web_bg.wasm?v=30', import.meta.url));
   if (!response.ok) throw new Error(`The app didn't load: ${response.status}`);
   const parts = [], reader = response.body.getReader();
   for (let got = 0; ;) {
@@ -379,6 +392,8 @@ async function load() {
     parts.push(value); got += value.length;
     note.textContent = `Loading the app, ${(got / 1e6).toFixed(1)} MB`;
   }
+  // A screen reader hears that the app is ready, but not every step on the way.
+  note.setAttribute('aria-live', 'polite');
   await init({ module_or_path: await new Blob(parts).arrayBuffer() });
   size();
   const made = new Preview(upper, lower, prefs());
@@ -417,6 +432,7 @@ async function load() {
 function fail(error) {
   if (error) console.warn(error);
   broken = true;
+  note.setAttribute('aria-live', 'polite');
   live.classList.remove('on');
   note.textContent = 'The live app can’t run in this browser. Scroll on to see it recorded.';
   for (const button of document.querySelectorAll('.keys button')) button.disabled = true;
@@ -429,4 +445,8 @@ $('watch').onclick = () => { film.showModal(); reel.play().catch(() => {}); };
 film.addEventListener('close', () => reel.pause());
 film.addEventListener('click', event => { if (event.target === film) film.close(); });
 
-load().catch(fail);
+// The app is large, so the top of the page comes first. With data saver on, the app waits until it is in view.
+let begun = false;
+const begin = () => { if (!begun) { begun = true; load().catch(fail); } };
+new IntersectionObserver(([entry], watch) => { if (entry.isIntersecting) { watch.disconnect(); begin(); } }).observe(live);
+if (!navigator.connection?.saveData) document.readyState === 'complete' ? begin() : addEventListener('load', begin);

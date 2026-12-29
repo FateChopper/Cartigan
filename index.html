@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cartigan</title>
-<meta name="description" content="Cartigan is a home screen for the AYN Thor. Pick a game on the lower screen and see its cartridge on the upper one. Play with the real app in your browser.">
+<title>Cartigan, the home screen for your AYN Thor</title>
+<meta name="description" content="Cartigan is a free home screen for the AYN Thor. Pick a game on the lower screen and see it on the upper one. Play with the real app in your browser.">
 <link rel="canonical" href="https://fatechopper.github.io/Cartigan/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fatechopper.github.io/Cartigan/">
 <meta property="og:title" content="Cartigan, the home screen for your AYN Thor">
 <meta property="og:description" content="Pick a game on the lower screen and see its cartridge on the upper one. Play with the real app in your browser.">
-<meta property="og:image" content="https://fatechopper.github.io/Cartigan/site/img/share.jpg?v=29">
+<meta property="og:image" content="https://fatechopper.github.io/Cartigan/site/img/share.jpg?v=30">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1673d6">
-<link rel="icon" href="site/img/icon.svg?v=29" type="image/svg+xml">
-<link rel="apple-touch-icon" href="site/img/icon.png?v=29">
+<link rel="icon" href="site/img/icon.svg?v=30" type="image/svg+xml">
+<link rel="apple-touch-icon" href="site/img/icon.png?v=30">
 <link rel="preload" href="site/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Phones and tablets get still landscapes and small recordings, so that scrolling stays smooth. -->
 <script>if (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/.test(navigator.userAgent)) document.documentElement.classList.add('lite');</script>
-<link rel="stylesheet" href="site/style.css?v=29">
+<link rel="stylesheet" href="site/style.css?v=30">
 </head>
 <body>
 <a class="skip" href="#play">Skip to the live app</a>
@@ -31,17 +31,18 @@
 
 <main id="top">
   <section class="hero" id="hero" data-world="hills">
-    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/hills.webp"><img src="site/worlds/hills.webp" alt="" width="2560" height="1741" decoding="async"></picture></div>
+    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/hills.webp"><img src="site/worlds/hills.webp" alt="" width="2560" height="1741" decoding="async" fetchpriority="high"></picture></div>
     <canvas id="folders" aria-hidden="true"></canvas>
     <h1><span>Your games,</span> <span>right at home.</span></h1>
-    <p>The home screen for your AYN Thor.</p>
+    <p>The home screen for your AYN Thor. Pick a game on the lower screen, see it on the upper one.</p>
     <p class="actions"><a class="button" href="downloads/Cartigan-0.31.0-Early-Build.apk" download>Download for Android</a><a class="button plain" href="#play">Play with it</a><button class="button plain" id="watch" type="button">Watch the trailer</button></p>
+    <p class="facts">Early build 0.31.0 for Android 10 or later. Free, 21 MB.</p>
   </section>
 
   <section class="play" id="play" data-world="sea">
-    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/sea.webp"><img src="site/worlds/sea.webp" alt="" width="2560" height="1741" decoding="async"></picture></div>
+    <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/sea.webp"><img src="site/worlds/sea.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <h2 class="big">Go on, open a folder.</h2>
-    <p class="under" id="note" role="status">Loading the app</p>
+    <p class="under" id="note" role="status" aria-live="off">Loading the app</p>
     <div class="deck">
       <div class="keys left">
         <button type="button" data-key="A"><b>A</b>Open</button>
@@ -52,14 +53,15 @@
         <button type="button" data-key="Home"><b>⌂</b>Home</button>
       </div>
       <div class="duo" id="live" role="group" aria-label="Cartigan, running live with twelve games">
-        <div class="slab upper"><div class="glass"><img src="site/img/upper-light.webp" alt="" width="960" height="540"><canvas id="upper" role="img" aria-label="Upper screen: the chosen folder or game"></canvas></div></div>
-        <div class="slab lower"><div class="glass"><img src="site/img/lower-light.webp" alt="" width="620" height="540"><canvas id="lower" tabindex="0" role="application" aria-label="Lower screen: your folders and games" aria-describedby="help"></canvas></div></div>
+        <div class="slab upper"><div class="glass"><img src="site/img/upper-light.webp?v=30" alt="" width="960" height="540"><canvas id="upper" role="img" aria-label="Upper screen: the chosen folder or game"></canvas></div></div>
+        <div class="slab lower"><div class="glass"><img src="site/img/lower-light.webp?v=30" alt="" width="620" height="540"><canvas id="lower" tabindex="0" role="application" aria-label="Lower screen: your folders and games" aria-describedby="help"></canvas></div></div>
       </div>
       <div class="keys right">
         <button type="button" id="sound" aria-pressed="false">Sound</button>
         <button type="button" id="again">Start over</button>
       </div>
     </div>
+    <p class="tips" aria-hidden="true">On a keyboard: arrows to move, Enter for A, Escape for B, X and Y as they are, H for Home.</p>
     <p class="hidden" id="help">Arrow keys move. Enter is A, Backspace or Escape is B, X and Y are themselves, H is Home, L and R press the sticks. Tab leaves the screen.</p>
     <p class="hidden" id="said" aria-live="polite"></p>
   </section>
@@ -67,13 +69,13 @@
   <section class="scene" data-clip="browse" data-world="leaf">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/leaf.webp"><img src="site/worlds/leaf.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Pick below. See it up top.</h2><p>Every system gets a 3D folder, with its own color and its games looking out.</p></div>
+    <div class="words"><h2 class="pill">Pick below. See it up top.</h2><p>Every system gets a 3D folder in its own color, with its games looking out.</p></div>
   </section>
 
   <section class="scene flip" data-clip="insert" data-world="berry">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/berry.webp"><img src="site/worlds/berry.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Press A. Watch it go in.</h2><p>Each of 59 systems takes its games its own way: into a slot, under a lid, on a tray, or into a handheld that turns around.</p></div>
+    <div class="words"><h2 class="pill">Press A. Watch it go in.</h2><p>59 systems, each with its own way in: a slot, a lid, a tray, or a handheld that turns around.</p></div>
   </section>
 
   <section class="giants" data-world="sun">
@@ -85,13 +87,13 @@
   <section class="scene flip" data-clip="grid" data-world="leaf">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/leaf.webp"><img src="site/worlds/leaf.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">One big, or many small.</h2><p>Press the right stick, and the grid steps from 1 by 1 to 5 by 5. Everything glides to its new place.</p></div>
+    <div class="words"><h2 class="pill">One big, or many small.</h2><p>Press the right stick to go from one game at a time to 25.</p></div>
   </section>
 
   <section class="scene night" data-clip="looks" data-world="neon">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/neon.webp"><img src="site/worlds/neon.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Make it yours.</h2><p>Eight ready-made looks, or your own mix of colors and pictures. It can turn dark by itself in the evening. Pick a theme and this page changes too.</p>
+    <div class="words"><h2 class="pill">Make it yours.</h2><p>Eight ready-made looks, or your own colors and pictures. Pick a theme, and this page changes too.</p>
       <fieldset class="looks"><legend class="hidden">Theme</legend>
         <label><input type="radio" name="look" value="Light" checked><span class="light">Light</span></label>
         <label><input type="radio" name="look" value="Dark"><span class="dark">Dark</span></label>
@@ -102,37 +104,37 @@
   <section class="scene flip" data-clip="story" data-world="sea">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/sea.webp"><img src="site/worlds/sea.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">A page for every game.</h2><p>Press the left stick for its story, facts, pictures and video, from your ES-DE folder or a free search online.</p></div>
+    <div class="words"><h2 class="pill">A page for every game.</h2><p>Press the left stick for its story, facts, pictures and video, from your ES-DE folder or a free search.</p></div>
   </section>
 
   <section class="scene" data-clip="pause" data-world="dusk">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/dusk.webp"><img src="site/worlds/dusk.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Home pauses your game.</h2><p>While you play, the lower screen shows your game, your time and more about it. Press Home to pause, and A to go back in.</p></div>
+    <div class="words"><h2 class="pill">Home pauses your game.</h2><p>The lower screen shows your game and your time. Press Home to pause, and A to go back in.</p></div>
   </section>
 
   <section class="scene flip" data-clip="you" data-world="sun">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/sun.webp"><img src="site/worlds/sun.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Put yourself in.</h2><p>Make a character and pick its hair, clothes and pose. It blinks and reacts when you tap it. Fill your stamp book to level up and earn frames for your picture.</p></div>
+    <div class="words"><h2 class="pill">Put yourself in.</h2><p>Pick hair, clothes and a pose for your own character. Fill your stamp book to level up.</p></div>
   </section>
 
   <section class="scene" data-clip="friends" data-world="berry">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/berry.webp"><img src="site/worlds/berry.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">See who’s playing.</h2><p>Sign in to Steam for your friends and your own library, and show your game on Discord if you like.</p></div>
+    <div class="words"><h2 class="pill">See who’s playing.</h2><p>Sign in to Steam for your friends and your library. Show your game on Discord if you like.</p></div>
   </section>
 
   <section class="scene flip" data-clip="music" data-world="leaf">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/leaf.webp"><img src="site/worlds/leaf.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Play your own songs.</h2><p>Pick your music folder, and the record turns. Six tracks come with Cartigan, and an equalizer tunes speakers and headphones. The player is new and hasn’t been tried on a Thor yet.</p></div>
+    <div class="words"><h2 class="pill">Play your own songs.</h2><p>Pick your music folder, and the record turns. Six tracks and an equalizer come with Cartigan.</p></div>
   </section>
 
   <section class="scene" data-clip="charge" data-world="dusk">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/dusk.webp"><img src="site/worlds/dusk.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Plug it in.</h2><p>Light spreads from the charging port across both screens, and the battery fills up.</p></div>
+    <div class="words"><h2 class="pill">Plug it in.</h2><p>Light spreads from the port across both screens, and the battery fills up.</p></div>
   </section>
 
   <section class="inside" id="inside" data-world="sea">
@@ -144,21 +146,32 @@
   <section class="get" id="get" data-world="hills">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/hills.webp"><img src="site/worlds/hills.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <h2 class="logo"><svg aria-hidden="true"><use href="#mark"/></svg>Cartigan</h2>
-    <p class="now">Open this page on your Thor or Android phone, tap the button, and allow your browser to install apps when Android asks.</p>
+    <ol class="now steps">
+      <li>Open this page on your Thor or Android phone, and tap <b>Download the app</b>.</li>
+      <li>Open the file. Allow your browser to install apps if Android asks.</li>
+      <li>Choose your ROMs folder, and your ES-DE folder if you have one.</li>
+      <li>To make it your home screen, open <b>Android Home app</b> in Cartigan’s settings.</li>
+    </ol>
     <p class="actions"><a class="button" href="downloads/Cartigan-0.31.0-Early-Build.apk" download>Download the app, 21 MB</a><a class="button plain" href="downloads/Cartigan-Trailer-3.mp4" download>Download the trailer, 17 MB</a></p>
-    <p class="now small">Cartigan 0.31.0 is an early build for Android 10 or later, and the app on this page is newer. Here the folder you pick shines in its own color, and there is no screen saver. The download doesn’t have those two changes yet. Earlier builds were tried on a Thor. Neither of these two has been yet, nor with a TV, a real emulator, a real Steam account or the real Discord app. Later builds can come from Settings, System, Version, which hasn’t been tried on a device yet either.</p>
+    <dl class="now small">
+      <div><dt>What to expect</dt><dd>Cartigan 0.31.0 is an early build. It has been tried in a browser, but not on a Thor yet. Earlier versions have.</dd></div>
+      <div><dt>Not tried yet</dt><dd>A TV, a real emulator, a real Steam account, Discord, and updating from inside the app.</dd></div>
+      <div><dt>Newer on this page</dt><dd>The folder you pick shines in its own color, and there is no screen saver. The download doesn’t have these yet.</dd></div>
+      <div><dt>Good to know</dt><dd>It comes without games or emulators, and needs no account. You can go back to your old home screen in Android’s settings.</dd></div>
+    </dl>
   </section>
 </main>
 
 <footer>
   <p>Open source under the MIT license. An independent project, not made by AYN. Cartigan comes without games. The names, covers and pictures of the games shown belong to their owners, who have nothing to do with this project.</p>
-  <p><a href="https://github.com/FateChopper/Cartigan">Code</a><a href="downloads/Cartigan-0.0.9-Alpha-R370.apk" download>Classic R370 APK</a><a href="play.html?rev=370-883590a6">Play Classic</a><a href="downloads/Cartigan-R370-Source.zip" download>R370 source</a><a href="progress/">Development log</a><a href="https://github.com/FateChopper/Cartigan/issues">Report a problem</a></p>
+  <p><a href="https://github.com/FateChopper/Cartigan">Code on GitHub</a><a href="progress/">Development log</a><a href="https://github.com/FateChopper/Cartigan/issues">Report a problem</a></p>
+  <p><span>Cartigan Classic, the first version:</span><a href="play.html?rev=370-883590a6">Play it here</a><a href="downloads/Cartigan-0.0.9-Alpha-R370.apk" download>Download R370</a><a href="downloads/Cartigan-R370-Source.zip" download>R370 source</a></p>
 </footer>
 
 <dialog id="film" aria-label="Cartigan trailer">
-  <video controls playsinline preload="none" poster="site/img/film.jpg?v=29" width="1920" height="1080" aria-label="The Cartigan trailer, 39 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-3.mp4" type="video/mp4"></video>
+  <video controls playsinline preload="none" poster="site/img/film.jpg?v=30" width="1920" height="1080" aria-label="The Cartigan trailer, 39 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-3.mp4" type="video/mp4"></video>
   <form method="dialog" class="actions"><a class="button" href="downloads/Cartigan-Trailer-3.mp4" download>Download the trailer</a><button class="button plain">Close</button></form>
 </dialog>
-<script type="module" src="site/main.js?v=29"></script>
+<script type="module" src="site/main.js?v=30"></script>
 </body>
 </html>
