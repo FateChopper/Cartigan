@@ -419,6 +419,7 @@ pub enum Panel {
     Menu(Menu),
     /// The avatar studio.
     Passport,
+    Guestbook,
     /// The music player.
     Music,
     /// Color and cover of the chosen folder.
@@ -471,6 +472,7 @@ pub enum Naming {
     Shelf,
     Folder,
     Nickname,
+    Visitor,
     /// A folder color, like in a drawing program.
     Color,
     /// The RetroAchievements account.
@@ -562,7 +564,6 @@ pub enum Row {
     ReducedMotion,
     /// The animation while Cartigan starts.
     Mark,
-    Saver,
     Dim,
     Swap,
     /// What a TV shows.

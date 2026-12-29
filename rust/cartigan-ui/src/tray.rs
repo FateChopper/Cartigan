@@ -45,14 +45,14 @@ pub(crate) struct Tray {
 
 impl App {
     /// The games in the tray, by their place in the library.
-    pub(crate) fn tray_games(&self) -> Vec<usize> {
-        self.tray.games.iter().filter_map(|id| self.index_of(id)).collect()
+    pub(crate) fn tray_games(&self) -> impl Iterator<Item = usize> + '_ {
+        self.tray.games.iter().filter_map(|id| self.index_of(id))
     }
 
     /// The one that the player is about to take.
     pub(crate) fn tray_game(&self) -> Option<usize> {
-        let Spot::Cart(place) = self.spot else { return self.tray_games().first().copied() };
-        self.tray_games().get(place).copied()
+        let place = if let Spot::Cart(place) = self.spot { place } else { 0 };
+        self.tray_games().nth(place)
     }
 
     /// The chosen game in the tray.
@@ -160,7 +160,8 @@ impl App {
 
     /// Takes a cartridge out and starts it. If another one is in the console, only on a second press.
     pub(crate) fn take(&mut self, place: usize, now: f64) {
-        let Some(index) = self.tray_games().get(place).copied() else {
+        let index = self.tray_games().nth(place);
+        let Some(index) = index else {
             return self.sound(Sound::Edge);
         };
         let from = std::mem::replace(&mut self.spot, Spot::Cart(place));
@@ -201,15 +202,15 @@ impl App {
     }
 
     /// The line under the title of a game in the tray.
-    fn tray_line(&self, index: usize, now: f64) -> (String, bool) {
+    fn tray_line(&self, index: usize, inserted: Option<usize>, now: f64) -> (&str, bool) {
         let game = &self.games[index];
         if self.swaps_to(&game.id, now) {
-            return ("Press again".into(), true);
+            return ("Press again", true);
         }
-        if self.session_game() == Some(index) {
-            return ("Inserted".into(), true);
+        if inserted == Some(index) {
+            return ("Inserted", true);
         }
-        (game.system.clone(), false)
+        (&game.system, false)
     }
 }
 
@@ -229,7 +230,7 @@ pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, S
     let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
     let (_, columns, high) = shape(app);
     let wide = 394.0 / columns as f32;
-    for place in 0..app.tray_games().len() {
+    for place in 0..app.tray_games().count() {
         let (column, row) = ((place % columns) as f32, (place / columns) as f32);
         let top = 54.0 + (high + 4.0) * row;
         all.push((at(12.0 + wide * column, top, wide, high), Spot::Cart(place)));
@@ -254,15 +255,24 @@ pub(crate) fn draw(
     use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
     let pulled = app.tray.pulled;
-    let games = app.tray_games();
+    // Drawing a cartridge needs mutable access to the app. Keep the small list
+    // of slots on the stack while the painter processes both passes.
+    let mut slots = [0; PLACES];
+    let mut count = 0;
+    for (slot, index) in slots.iter_mut().zip(app.tray_games()) {
+        *slot = index;
+        count += 1;
+    }
+    let games = &slots[..count];
     let (title, hint) = if pulled {
         ("Pull one for me", "From your collection, and waiting for you")
     } else {
         ("Recent games", "The latest is on the left")
     };
     let asked = games.iter().any(|index| app.swaps_to(&app.games[*index].id, now));
-    let inserted = format!("{} is still inserted", app.tray.asked);
-    let (hint, ink) = if asked { (&*inserted, t.ink) } else { (hint, t.muted) };
+    let inserted = asked.then(|| format!("{} is still inserted", app.tray.asked));
+    let hint = inserted.as_deref().unwrap_or(hint);
+    let ink = if asked { t.ink } else { t.muted };
     let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 296.0 * c, 24.0 * c);
     p.text_fit(18.0 * c, line, Left, t.ink, title);
     p.text_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, ink, hint);
@@ -314,6 +324,7 @@ pub(crate) fn draw(
     }
     p.foreground();
     p.above_figures();
+    let session = app.session_game();
     for row in 0..rows {
         let hole = lane(row);
         let front = Rect::new(hole.x, hole.y + (high - lip) * c, hole.w, lip * c);
@@ -330,14 +341,14 @@ pub(crate) fn draw(
                 let (own, near) = (label.inset(3.0 * c), desk.near(*spot));
                 desk.ring(p, own, 11.0 * c, near);
                 p.fill(own, 11.0 * c, t.accent.alpha(near));
-                let (line, marked) = app.tray_line(game, now);
+                let (line, marked) = app.tray_line(game, session, now);
                 let ink = t.ink.mix(t.on_accent, near);
                 let soft = if marked { t.accent.mix(t.ink, 0.35) } else { t.muted };
                 let soft = soft.mix(t.on_accent, near);
                 let text =
                     Rect::new(label.x + 7.0 * c, label.y + 4.0 * c, label.w - 14.0 * c, 17.0 * c);
                 p.text_fit(11.6 * c, text, Center, ink, &app.names[game]);
-                p.text_fit(9.8 * c, text.offset(0.0, 13.5 * c), Center, soft, &line);
+                p.text_fit(9.8 * c, text.offset(0.0, 13.5 * c), Center, soft, line);
             }
             Spot::Pull | Spot::Recent => {
                 let main = *spot == Spot::Pull;

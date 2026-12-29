@@ -1,6 +1,6 @@
 # Cartigan in Rust
 
-Cartigan for the AYN Thor, rewritten in Rust with the look of R370. The top screen shows a box of games or the selected cartridge above moving waves. The lower screen has the folders, the games in them, and the bar. It installs next to R370 under its own name, `dev.thor.cartigan.rust`.
+Cartigan for Android handhelds, rewritten in Rust with the look of R370. It was made on the AYN Thor and fits every handheld with two screens. The top screen shows a box of games or the selected cartridge above moving waves. The lower screen has the folders, the games in them, and the bar. It installs next to R370 under its own name, `dev.thor.cartigan.rust`.
 
 This is an early build. It has been tested by automated tests, in a browser, and on an Android 13 emulator with a second display and a stand-in for the game emulator. It has **not** been tested on a Thor or with a real game emulator yet. [CHECKLIST.md](CHECKLIST.md) lists what is done, and [INSPIRATIONS.md](INSPIRATIONS.md) lists where every idea comes from.
 

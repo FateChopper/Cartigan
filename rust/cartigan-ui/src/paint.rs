@@ -76,6 +76,24 @@ pub const LAYER_PICTURE: usize = LAYER_ART + 1;
 /// A plain color that turns into another one from left to right.
 pub const LAYER_FILL: usize = LAYER_PICTURE + PICTURES;
 
+/// What a picture gives to the thing it is printed on. It stays known when its pixels are gone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Print {
+    /// As in [`Image::inks`].
+    pub inks: [Color; 3],
+    /// Whether Cartigan printed it, with the title on it.
+    pub printed: bool,
+    /// Its width to its height.
+    pub aspect: f32,
+}
+
+impl Print {
+    pub fn of(image: &Image) -> Self {
+        let aspect = image.width as f32 / image.height as f32;
+        Self { inks: image.inks, printed: image.printed, aspect }
+    }
+}
+
 /// A plane in space, ready to draw.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[repr(C)]
@@ -135,6 +153,13 @@ pub struct Body {
 }
 
 impl Body {
+    /// The mesh for a disc, by the same measure: a rim of 64 parts leaves the circle by less than a
+    /// fifth of a pixel up to this radius. One of 128 does so up to 660 pixels.
+    fn disc_mesh(&self) -> Kind {
+        let grow = self.rows.iter().map(|row| row[0] * row[0]).sum::<f32>().sqrt() * self.eye[3];
+        if self.size[3] * grow <= 160.0 { Kind::SmallDiscs } else { Kind::Discs }
+    }
+
     /// The mesh for a slab. Nobody could tell a smoother edge from a coarse one on small parts, or
     /// where the coarse corners and rolls leave the true curve by less than a fifth of a pixel.
     fn mesh(&self) -> Kind {
@@ -161,8 +186,6 @@ pub const DISC: f32 = 1.0;
 pub const COAT: f32 = 2.0;
 /// The shadow under what stands on something.
 pub const FLOOR: f32 = 3.0;
-/// The round glass platform on the ground.
-pub const RINGS: f32 = 4.0;
 
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -180,6 +203,7 @@ pub enum Kind {
     Middle,
     Small,
     Discs,
+    SmallDiscs,
     Floor,
 }
 
@@ -526,10 +550,16 @@ pub struct Painter {
     cells: HashMap<String, usize>,
     cell_use: Vec<(u64, String)>,
     cell_uv: Vec<[f32; 4]>,
-    /// How much of what doesn't fit goes at the top.
-    cell_name: Vec<f32>,
+    /// What the picture in each cell gives to the thing it is printed on.
+    cell_print: Vec<Option<Print>>,
     /// What each cell shows, to notice when a better picture replaces it.
-    cell_art: Vec<Weak<Image>>,
+    /// None reserves a location without giving it any pixels to sample.
+    cell_art: Vec<Option<Weak<Image>>>,
+    reserve_frame: Option<u64>,
+    /// What this frame had no picture for, in the order it draws.
+    vacant: Vec<String>,
+    /// Whether a cell got its pixels from [`Painter::place_ahead`] and nothing took them over yet.
+    cell_ahead: Vec<bool>,
     /// The glyph atlas started over during this frame, so some text may show wrong.
     spoiled: bool,
     pictures: [Option<Arc<Image>>; PICTURES],
@@ -591,8 +621,11 @@ impl Painter {
             cells: HashMap::new(),
             cell_use: Vec::new(),
             cell_uv: Vec::new(),
-            cell_name: Vec::new(),
+            cell_print: Vec::new(),
             cell_art: Vec::new(),
+            reserve_frame: None,
+            vacant: Vec::new(),
+            cell_ahead: Vec::new(),
             spoiled: false,
             pictures: Default::default(),
             game_slot: GAME_SLOT,
@@ -647,6 +680,7 @@ impl Painter {
         self.over = usize::MAX;
         self.clip = Rect::new(0.0, 0.0, width, height);
         self.quad_clip = self.clip;
+        self.vacant.clear();
         self.frame += 1;
         while let Some(builder) = &mut self.builder {
             match builder.take() {
@@ -852,7 +886,8 @@ impl Painter {
         }
         // The name is what counts: at the end of a printed label, and near the top of a box.
         let trim = h * (1.0 - aspect);
-        let above = trim * self.cell_name[cell];
+        let printed = self.cell_print[cell].is_some_and(|print| print.printed);
+        let above = trim * if printed { 1.0 } else { 0.3 };
         Some([u0, v0 + above, u1, v1 - trim + above])
     }
 
@@ -868,38 +903,123 @@ impl Painter {
         Some(Paint::Raw { layer: LAYER_ART, uv, radius })
     }
 
-    fn cell(&mut self, key: &str, image: Option<&Arc<Image>>) -> Option<usize> {
-        let image = image.filter(|i| i.width <= ART_CELL.0 && i.height <= ART_CELL.1);
-        let known = self.cells.get(key).copied();
-        if let Some(cell) = known {
-            self.cell_use[cell].0 = self.frame;
-            if image.is_none_or(|new| self.cell_art[cell].as_ptr() == Arc::as_ptr(new)) {
-                return known;
+    /// On return from a hidden shelf, keep its layout order even when
+    /// the worker delivers covers in reverse. Only spend unused cells.
+    pub fn reserve_next_layout(&mut self) {
+        self.reserve_frame = Some(self.frame + 1);
+    }
+
+    /// The small pictures that the last frame had no place for yet, in the order it draws them.
+    pub fn vacant(&self) -> &[String] {
+        &self.vacant
+    }
+
+    /// Keeps the next unused cells for these pictures, in this order.
+    pub fn reserve(&mut self, keys: &[String]) {
+        let frame = self.reserve_frame.replace(self.frame);
+        for key in keys {
+            if self.cell_use.len() < (ART_COLUMNS * self.art_rows) as usize {
+                self.cell(key, None);
             }
         }
-        let image = image?;
-        let cell = if let Some(cell) = known {
-            cell
-        } else if self.cell_use.len() < (ART_COLUMNS * self.art_rows) as usize {
-            self.cell_use.push((0, String::new()));
-            self.cell_uv.push([0.0; 4]);
-            self.cell_name.push(0.5);
-            self.cell_art.push(Weak::new());
-            self.cell_use.len() - 1
-        } else {
-            // Replace the picture that has been off screen the longest.
-            let (cell, (used, _)) =
-                self.cell_use.iter().enumerate().min_by_key(|(_, (used, _))| *used)?;
-            if *used == self.frame {
-                return None;
+        self.reserve_frame = frame;
+    }
+
+    /// Gives a small picture its place before the page that shows it. Only spends unused cells.
+    /// The caller sends the returned upload and may then drop the picture.
+    pub fn place_ahead(&mut self, key: &str, image: &Arc<Image>) -> Option<Upload> {
+        let free = match self.cells.get(key) {
+            Some(&cell) => self.cell_art[cell].is_none(),
+            None => self.cell_use.len() < (ART_COLUMNS * self.art_rows) as usize,
+        };
+        if !free {
+            return None;
+        }
+        let cell = self.cell(key, Some(image))?;
+        self.cell_ahead[cell] = true;
+        self.uploads.pop()
+    }
+
+    /// Gives a small picture that shows soon a cell, and keeps it. Returns whether that took an
+    /// upload. Called after everything that shows, so it never takes the place of that.
+    pub fn place_soon(&mut self, key: &str, image: &Arc<Image>) -> bool {
+        let before = self.uploads.len();
+        self.cell(key, Some(image));
+        self.uploads.len() > before
+    }
+
+    /// How many small pictures there is room for.
+    pub fn cells(&self) -> usize {
+        (ART_COLUMNS * self.art_rows) as usize
+    }
+
+    /// Whether the cell of this picture still shows what [`Painter::place_ahead`] put there. The
+    /// same picture was made once more, so it doesn't have to be sent again.
+    pub fn adopt(&mut self, key: &str, image: &Arc<Image>) -> bool {
+        let Some(&cell) = self.cells.get(key) else { return false };
+        let ahead = std::mem::take(&mut self.cell_ahead[cell]);
+        if ahead {
+            self.cell_art[cell] = Some(Arc::downgrade(image));
+        }
+        ahead
+    }
+
+    /// What a small picture looks like that the graphics chip still has, whether or not its pixels
+    /// are in memory. Otherwise it is on [`Painter::vacant`] after this.
+    pub fn kept(&mut self, key: &str) -> Option<Print> {
+        let cell = self.cell(key, None)?;
+        self.cell_print[cell]
+    }
+
+    fn cell(&mut self, key: &str, image: Option<&Arc<Image>>) -> Option<usize> {
+        let image = image.filter(|i| i.width <= ART_CELL.0 && i.height <= ART_CELL.1);
+        let cell = if let Some(&cell) = self.cells.get(key) {
+            if let Some(current) = &self.cell_art[cell] {
+                self.cell_use[cell].0 = self.frame;
+                // Uploaded pixels outlive the CPU cache. A reservation doesn't
+                // have that fallback until its first successful upload.
+                if image.is_none_or(|new| current.as_ptr() == Arc::as_ptr(new)) {
+                    return Some(cell);
+                }
             }
             cell
+        } else {
+            if image.is_none() && self.reserve_frame != Some(self.frame) {
+                self.vacant.push(key.to_owned());
+                return None;
+            }
+            let cell = if self.cell_use.len() < (ART_COLUMNS * self.art_rows) as usize {
+                self.cell_use.push((self.frame, key.to_owned()));
+                self.cell_uv.push([0.0; 4]);
+                self.cell_print.push(None);
+                self.cell_art.push(None);
+                self.cell_ahead.push(false);
+                self.cell_use.len() - 1
+            } else {
+                // Pending art must never evict a usable picture.
+                image?;
+                // A vacant reservation has no geometry, so even one made
+                // this frame can yield to a picture that's ready now.
+                let (cell, (used, old)) = self
+                    .cell_use
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(i, (used, _))| (self.cell_art[*i].is_some(), *used))?;
+                if *used == self.frame && self.cell_art[cell].is_some() {
+                    return None;
+                }
+                self.cells.remove(old);
+                self.cell_use[cell] = (self.frame, key.to_owned());
+                cell
+            };
+            self.cells.insert(key.to_owned(), cell);
+            cell
         };
-        self.cell_art[cell] = Arc::downgrade(image);
-        self.cell_name[cell] = if image.printed { 1.0 } else { 0.3 };
-        let old = std::mem::replace(&mut self.cell_use[cell], (self.frame, key.to_owned()));
-        self.cells.remove(&old.1);
-        self.cells.insert(key.to_owned(), cell);
+        let image = image?;
+        self.cell_use[cell].0 = self.frame;
+        self.cell_art[cell] = Some(Arc::downgrade(image));
+        self.cell_ahead[cell] = false;
+        self.cell_print[cell] = Some(Print::of(image));
         let x = cell as u32 % ART_COLUMNS * ART_CELL.0;
         let y = cell as u32 / ART_COLUMNS * ART_CELL.1;
         // Half a pixel in, so filtering never picks up the neighboring picture.
@@ -1277,7 +1397,7 @@ impl Painter {
                     body.order = [middle, half, REACH, order];
                     let kind = match body.form[2] {
                         SLAB => body.mesh(),
-                        _ => Kind::Discs,
+                        _ => body.disc_mesh(),
                     };
                     self.bodies.push(body);
                     (kind, self.bodies.len() - 1)
@@ -1316,29 +1436,8 @@ impl Painter {
         });
     }
 
-    /// Puts a round platform under everything so far. `strength` is how much of it shows.
-    pub fn floor(
-        &mut self,
-        camera: Camera,
-        (x, y): (f32, f32),
-        radius: f32,
-        strength: f32,
-        color: Color,
-    ) {
-        let [r, g, b, _] = color.0;
-        self.below(Body {
-            rows: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, 0.0]],
-            eye: camera.eye(),
-            size: [radius, 0.0, 0.0, 0.0],
-            form: [0.0, 0.0, RINGS, 0.0],
-            color: [r, g, b, strength],
-            order: BEHIND,
-            ..Body::default()
-        });
-    }
-
     fn below(&mut self, body: Body) {
-        let kind = if body.form[2] >= FLOOR { Kind::Floor } else { Kind::Slabs };
+        let kind = if body.form[2] == FLOOR { Kind::Floor } else { Kind::Slabs };
         self.bodies.push(body);
         let from = self.bodies.len() - 1;
         self.runs.insert(0, Run { kind, from, to: from + 1 });
@@ -1588,6 +1687,133 @@ mod tests {
     use super::*;
 
     #[test]
+    fn delayed_shelf_art_uses_layout_order_without_sampling_empty_cells() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let image = Arc::new(Image::new(4, 4, vec![200; 64]).unwrap());
+        p.begin(200., 200.);
+        assert_eq!(p.cell("cold", None), None);
+        assert_eq!(p.cell("warm", Some(&image)), Some(0));
+        p.reserve_next_layout();
+        p.begin(200., 200.);
+        let uploads = p.uploads.len();
+        assert_eq!(p.fill_uv("first", None, 1.), None);
+        assert_eq!(p.fill_uv("first", None, 1.), None);
+        assert_eq!(p.uploads.len(), uploads);
+        assert_eq!(p.cell("second", Some(&image)), Some(2));
+        p.begin(200., 200.);
+        assert_eq!(p.cell("late", None), None);
+        assert_eq!(p.cells.len(), 3);
+        assert_eq!(p.cell("first", None), None);
+        assert_eq!(p.cell("first", Some(&image)), Some(1));
+        let uploads = p.uploads.len();
+        assert_eq!(p.cell("first", Some(&image)), Some(1));
+        assert_eq!(p.uploads.len(), uploads);
+        p.uploads.clear();
+        drop(image);
+        assert!(p.cell_art[0].as_ref().unwrap().upgrade().is_none());
+        assert_eq!(p.cell("warm", None), Some(0));
+        p.reserve_next_layout();
+        p.begin(200., 200.);
+        assert_eq!(p.cell("pending", None), None);
+        p.reset_textures();
+        assert!(p.cells.is_empty());
+        assert_eq!(p.cell("warm", None), None);
+        assert_eq!(p.cell("pending", None), None);
+    }
+
+    #[test]
+    fn a_picture_placed_ahead_shows_without_its_pixels_and_is_sent_once() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let make = || Arc::new(Image::new(4, 4, vec![200; 64]).unwrap());
+        p.begin(200., 200.);
+        let first = make();
+        assert!(matches!(p.place_ahead("a", &first), Some(Upload::Art { .. })));
+        assert!(p.place_ahead("a", &first).is_none(), "it has its place");
+        assert!(!p.uploads.iter().any(|u| matches!(u, Upload::Art { .. })));
+        drop(first);
+        p.begin(200., 200.);
+        assert_eq!((p.cell("a", None), p.cell("z", None)), (Some(0), None));
+        assert_eq!(p.vacant(), ["z"]);
+        let again = make();
+        assert!(p.adopt("a", &again));
+        assert!(!p.adopt("a", &again), "only once");
+        let uploads = p.uploads.len();
+        assert_eq!(p.cell("a", Some(&again)), Some(0));
+        assert_eq!(p.uploads.len(), uploads);
+        // Reserved places keep their order, whatever is ready first.
+        p.reserve(&["x".to_owned(), "a".to_owned(), "y".to_owned()]);
+        assert_eq!((p.cells["x"], p.cells["a"], p.cells["y"]), (1, 0, 2));
+        assert!(p.place_ahead("y", &again).is_some());
+        assert_eq!((p.cell("y", None), p.cell("x", None)), (Some(2), None));
+        // A lost display has nothing to adopt, and a full page of pictures has no room.
+        assert!(p.place_ahead("b", &again).is_some());
+        p.reset_textures();
+        assert!(!p.adopt("b", &again));
+        p.begin(200., 200.);
+        for i in 0..ART_COLUMNS {
+            assert_eq!(p.cell(&i.to_string(), Some(&again)), Some(i as usize));
+        }
+        assert!(p.place_ahead("c", &again).is_none());
+        assert_eq!(p.cell("0", None), Some(0));
+    }
+
+    #[test]
+    fn a_place_filled_ahead_is_adopted_only_while_it_still_shows_those_pixels() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let make = |tone| Arc::new(Image::new(4, 4, vec![tone; 64]).unwrap());
+        p.begin(200., 200.);
+        assert!(p.place_ahead("a", &make(1)).is_some());
+        // Another picture of the same game came to that place in the meantime.
+        let found = make(2);
+        assert_eq!(p.cell("a", Some(&found)), Some(0));
+        let printed = make(1);
+        assert!(!p.adopt("a", &printed), "the found picture is there, not the printed one");
+        p.uploads.clear();
+        assert_eq!(p.cell("a", Some(&printed)), Some(0));
+        assert_eq!(p.uploads.len(), 1, "so the printed one is sent");
+    }
+
+    #[test]
+    fn a_ready_picture_can_take_the_last_unfilled_reservation() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let image = Arc::new(Image::new(4, 4, vec![100; 64]).unwrap());
+        p.reserve_next_layout();
+        p.begin(200., 200.);
+        let last = ART_COLUMNS as usize - 1;
+        for i in 0..last {
+            assert_eq!(p.cell(&i.to_string(), Some(&image)), Some(i));
+        }
+        assert_eq!(p.cell("pending", None), None);
+        assert_eq!(p.cells.get("pending"), Some(&last));
+        assert_eq!(p.cell("ready", Some(&image)), Some(last));
+        assert!(!p.cells.contains_key("pending"));
+        assert_eq!(p.cell("pending", None), None);
+        assert_eq!(p.cell("pending", Some(&image)), None);
+        assert_eq!(p.cell("ready", None), Some(last));
+    }
+
+    #[test]
+    fn reservations_do_not_evict_art_or_overwrite_the_current_frame() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let image = Arc::new(Image::new(4, 4, vec![100; 64]).unwrap());
+        p.begin(200., 200.);
+        for i in 0..ART_COLUMNS {
+            assert_eq!(p.cell(&i.to_string(), Some(&image)), Some(i as usize));
+        }
+        p.reserve_next_layout();
+        p.begin(200., 200.);
+        assert_eq!(p.cell("late", None), None);
+        assert!(!p.cells.contains_key("late"));
+        for i in 0..ART_COLUMNS {
+            assert_eq!(p.cell(&i.to_string(), None), Some(i as usize));
+        }
+        assert_eq!(p.cell("late", Some(&image)), None);
+        p.begin(200., 200.);
+        assert_eq!(p.cell("late", Some(&image)), Some(0));
+        assert_eq!(p.cell("0", None), None);
+    }
+
+    #[test]
     fn a_small_picture_keeps_its_shape_in_any_atlas() {
         for rows in ART_ROWS {
             let mut p = Painter::with_rows(Fonts::new(None), rows);
@@ -1698,6 +1924,21 @@ mod tests {
         // Smaller ones make do with a coarser mesh.
         let kinds = p.runs.iter().map(|run| run.kind).collect::<Vec<_>>();
         assert_eq!(kinds, [Kind::Small, Kind::Middle, Kind::Slabs]);
+    }
+
+    #[test]
+    fn only_a_large_disc_needs_the_fine_mesh() {
+        let mut p = Painter::new(Fonts::new(None));
+        for (radius, scale, kind) in [
+            (100.0, 0.8, Kind::SmallDiscs),
+            (100.0, 1.59, Kind::SmallDiscs),
+            (100.0, 1.61, Kind::Discs),
+        ] {
+            let mut object = p.object(Camera { x: 0.0, y: 0.0, distance: 900.0, scale });
+            p.disc(&mut object, &Mat4::rotate_z(0.4), radius, false, Color::WHITE);
+            p.finish(object);
+            assert_eq!(p.runs.last().map(|run| run.kind), Some(kind), "{scale}");
+        }
     }
 
     #[test]

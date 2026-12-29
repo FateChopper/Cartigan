@@ -26,7 +26,7 @@ pub(crate) enum Front {
     Row,
     /// Any other page.
     Card,
-    /// A game goes in, or the screen saver runs.
+    /// A game goes in.
     Nothing,
 }
 
@@ -143,7 +143,7 @@ impl App {
 
     /// What belongs in front of the scene now.
     fn front(&self) -> Front {
-        if self.saver.is_some() || matches!(self.view, View::Ritual { .. }) {
+        if matches!(self.view, View::Ritual { .. }) {
             return Front::Nothing;
         }
         let page = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));

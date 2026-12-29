@@ -97,7 +97,7 @@ public final class Rescue extends Activity implements DisplayManager.DisplayList
         pages.clear();
         Display other = Displays.other(this);
         boolean two = other != null && openSecond(other);
-        Page own = new Page(this, two ? Displays.isLower(getWindowManager().getDefaultDisplay()) ? Page.LIST : Page.TEXT : Page.BOTH);
+        Page own = new Page(this, two ? Displays.isLower(this, getWindowManager().getDefaultDisplay()) ? Page.LIST : Page.TEXT : Page.BOTH);
         pages.add(own);
         setContentView(own);
         immersive(getWindow());
@@ -120,9 +120,9 @@ public final class Rescue extends Activity implements DisplayManager.DisplayList
     private boolean openSecond(Display display) {
         Presentation window = new Presentation(this, display);
         window.setCancelable(false);
-        Page page = new Page(window.getContext(), Displays.isLower(display) ? Page.LIST : Page.TEXT);
+        Page page = new Page(window.getContext(), Displays.isLower(this, display) ? Page.LIST : Page.TEXT);
         window.setContentView(page);
-        window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        Displays.underKeyboards(window.getWindow());
         try {
             window.show();
         } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException | SecurityException refused) {

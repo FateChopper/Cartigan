@@ -75,10 +75,20 @@ pub fn unit(size: (f32, f32), screen: Screen) -> f32 {
 /// upper screen and 418 × 364 on the lower one.
 pub fn base(size: (f32, f32), screen: Screen) -> f32 {
     match screen {
-        Screen::Upper => (size.0 / 701.0).min(size.1 / 394.0),
+        Screen::Upper => (size.0 / across(size)).min(size.1 / 394.0),
         Screen::Lower => (size.0 / 418.0).min(size.1 / 364.0),
     }
 }
+
+/// How many units an upper screen has from side to side. A wide one has those of R370. On a squarer
+/// one, like that of an old handheld, everything would be small with empty room above and below, so
+/// it has fewer and larger ones.
+fn across((w, h): (f32, f32)) -> f32 {
+    if w >= 1.6 * h { 701.0 } else { (394.0 * w / h).max(SQUARE) }
+}
+
+/// The fewest units from side to side that an upper screen of its own has.
+pub(crate) const SQUARE: f32 = 560.0;
 
 /// Pixels per unit of R370's layout on the upper half. Next to the lower half it is narrow, so what
 /// stands in the middle decides, not the empty room around it.
@@ -106,6 +116,10 @@ pub struct Page {
     pub visible: f32,
     /// It goes on to the side, so its rows stand upright.
     pub across: bool,
+    /// Lines of cells on one leaf of a page that is turned leaf by leaf, like a book. Every leaf
+    /// reads from left to right and then down, the next one is on its right, and the page scrolls
+    /// by whole leaves. Without leaves it is 0.
+    pub lines: usize,
 }
 
 impl Page {
@@ -113,34 +127,81 @@ impl Page {
         Self::padded(area, 0.0, columns, (area.w / columns as f32, height))
     }
     fn padded(area: Rect, pad: f32, columns: usize, cell: (f32, f32)) -> Self {
-        Self { area, pad, columns, cell, visible: (area.h - pad) / cell.1, across: false }
+        Self { area, pad, columns, cell, visible: (area.h - pad) / cell.1, across: false, lines: 0 }
     }
     fn sideways(area: Rect, pad: f32, columns: usize, cell: (f32, f32)) -> Self {
-        Self { area, pad, columns, cell, visible: (area.w - 2.0 * pad) / cell.0, across: true }
+        let visible = (area.w - 2.0 * pad) / cell.0;
+        Self { area, pad, columns, cell, visible, across: true, lines: 0 }
     }
-    /// How far apart its rows are.
+    /// Whether it is turned leaf by leaf.
+    pub fn has_leaves(&self) -> bool {
+        self.lines > 0
+    }
+    /// How many cells it goes on by at a time: a row of them, or a whole leaf.
+    pub fn step(&self) -> usize {
+        self.columns * self.lines.max(1)
+    }
+    /// How far apart its rows or leaves are.
     pub fn pitch(&self) -> f32 {
-        if self.across { self.cell.0 } else { self.cell.1 }
+        match (self.has_leaves(), self.across) {
+            (true, _) => self.area.w,
+            (_, true) => self.cell.0,
+            _ => self.cell.1,
+        }
+    }
+    /// How many cells show at once.
+    pub fn screenful(&self) -> usize {
+        self.step() * (self.visible as usize).max(1)
+    }
+    /// How far a line of cells is from the top, for what comes in line by line.
+    pub fn depth(&self, line: usize, scroll: f32) -> f32 {
+        if self.has_leaves() { (line % self.lines) as f32 } else { line as f32 - scroll }
+    }
+    /// How far to scroll from `from` until something shows.
+    pub fn follow(&self, index: usize, count: usize, from: f32) -> f32 {
+        let row = (index / self.step()) as f32;
+        // Not even one row fits on a very low page. Then its start is what shows.
+        let low = (row + 1.0 - self.visible).clamp(0.0, row);
+        from.clamp(low, row).min(self.limit(count))
     }
     /// How far it can go.
     pub fn limit(&self, count: usize) -> f32 {
         (self.rows(count) as f32 - self.visible).max(0.0)
     }
     pub fn rows(&self, count: usize) -> usize {
-        count.div_ceil(self.columns)
+        count.div_ceil(self.step())
     }
     pub fn rect(&self, index: usize, scroll: f32) -> Rect {
-        self.place((index / self.columns) as f32 - scroll, (index % self.columns) as f32)
+        let (line, aside) = (index / self.columns, (index % self.columns) as f32);
+        if !self.has_leaves() {
+            return self.place(line, aside, scroll);
+        }
+        let away = (line / self.lines) as f32 - scroll;
+        self.on_leaf((line % self.lines) as f32, aside).offset(away * self.pitch(), 0.0)
     }
-    /// A place that is so many rows and columns from the first one. It can be beside the page.
-    pub(crate) fn place(&self, row: f32, aside: f32) -> Rect {
-        let along = self.pad + row * self.pitch();
+    fn on_leaf(&self, line: f32, aside: f32) -> Rect {
+        let (x, y) = (self.pad + aside * self.cell.0, line * self.cell.1);
+        Rect::new(self.area.x + x, self.area.y + y, self.cell.0, self.cell.1)
+    }
+    /// A place so far along one of its lines. It can be beside the page. The lines of other leaves
+    /// are above and below the one that shows, because that is how they flow into another grid.
+    pub(crate) fn place(&self, line: usize, aside: f32, scroll: f32) -> Rect {
+        if self.has_leaves() {
+            let first = scroll.round() * self.lines as f32;
+            return self.on_leaf(line as f32 - first, aside);
+        }
+        let along = self.pad + (line as f32 - scroll) * self.pitch();
         let (x, y) =
             if self.across { (along, aside * self.cell.1) } else { (aside * self.cell.0, along) };
         Rect::new(self.area.x + x, self.area.y + y, self.cell.0, self.cell.1)
     }
     /// Items that are at least partly on screen.
     pub fn range(&self, count: usize, scroll: f32) -> std::ops::Range<usize> {
+        if self.has_leaves() {
+            let (first, last) = (scroll.floor().max(0.0), (scroll + 1.0).ceil().max(0.0));
+            let item = |leaf: f32| (leaf as usize * self.step()).min(count);
+            return item(first)..item(last);
+        }
         let pad = self.pad / self.pitch();
         let first = (scroll - pad).max(0.0) as usize * self.columns;
         // A page can keep its last row off the edge. What is there is still drawn.
@@ -236,12 +297,22 @@ fn inner(app: &App) -> Rect {
     Rect::new(tray.x + left * c, tray.y + 3.0 * c, tray.w - (left + right) * c, tray.h - 6.0 * c)
 }
 
-/// The slots inside the tray. Only whole rows show, so nothing is ever cut off at rest.
+/// The slots inside the tray, leaf by leaf from left to right. Only a whole leaf shows, so nothing is
+/// ever cut off at rest.
 fn slots(app: &App, columns: usize, high: f32) -> Page {
-    let inner = inner(app);
+    let (tray, inner) = (tray(app), inner(app));
     // A tall screen has room for more than were asked for.
     let rows = (inner.h / high + 0.35).floor().max(app.prefs.grid as f32).max(1.0);
-    Page::padded(inner, 0.0, columns, (inner.w / columns as f32, inner.h / rows))
+    Page {
+        // A leaf is as wide as the tray, so its neighbors begin right behind the edges.
+        area: Rect { x: tray.x, w: tray.w, ..inner },
+        pad: inner.x - tray.x,
+        columns,
+        cell: (inner.w / columns as f32, inner.h / rows),
+        visible: 1.0,
+        across: true,
+        lines: rows as usize,
+    }
 }
 
 /// The folders.
@@ -262,7 +333,11 @@ pub fn home(app: &App) -> Page {
             let rows = ((tray.h / side + 0.05).floor()).max(1.0);
             let high = side.min(tray.h / rows);
             let area = Rect::new(tray.x, tray.center().1 - rows * high / 2.0, tray.w, rows * high);
-            Page::sideways(area, 9.5 * c, rows as usize, (high, high))
+            // A folder that is cut off says that there are more. One that only just doesn't fit
+            // looks like a mistake, so then all of them get a little closer.
+            let shown = (tray.w - 19.0 * c) / high;
+            let wide = if shown.fract() > 0.7 { high * shown / shown.ceil() } else { high };
+            Page::sideways(area, 9.5 * c, rows as usize, (wide, high))
         }
         Face::Carousel => {
             let wide = 104.0 * c;
@@ -433,7 +508,7 @@ fn columns(app: &App) -> (usize, f32) {
     } else {
         app.prefs.columns as f32 * (inner.w / (388.0 * c)).max(1.0)
     };
-    let columns = (columns + 0.05) as usize;
+    let columns = columns.round() as usize;
     (columns, inner.w / columns as f32)
 }
 
@@ -546,7 +621,15 @@ pub fn setup(app: &App, index: usize) -> Rect {
 
 /// Units that a row of ten keys takes across.
 const KEY: f32 = 58.0;
+/// How wide a key gets on a screen with more room.
+const KEY_MOST: f32 = 68.0;
 const KEY_HIGH: f32 = 54.0;
+
+/// Width of a key in pixels.
+fn key_wide(app: &App) -> f32 {
+    let Frame { w, u, .. } = frame(app);
+    ((w / u - 40.0) / 10.0).clamp(KEY, KEY_MOST) * u
+}
 
 fn keys_top(app: &App) -> f32 {
     let Frame { h, u, .. } = frame(app);
@@ -564,15 +647,16 @@ pub fn key(app: &App, row: usize, column: usize) -> Rect {
     let whole: f32 = keys.chars().map(wide).sum();
     let before: f32 = keys.chars().take(column).map(wide).sum();
     let own = keys.chars().nth(column).map_or(1.0, wide);
-    let left = (w - whole * KEY * u) / 2.0 + before * KEY * u;
+    let wide = key_wide(app);
+    let left = (w - whole * wide) / 2.0 + before * wide;
     let y = keys_top(app) + row as f32 * KEY_HIGH * u;
-    Rect::new(left, y, own * KEY * u, KEY_HIGH * u).inset(3.0 * u)
+    Rect::new(left, y, own * wide, KEY_HIGH * u).inset(3.0 * u)
 }
 
 /// A suggested word above the keys.
 pub fn guess(app: &App, index: usize) -> Rect {
     let Frame { w, u, .. } = frame(app);
-    let width = 10.0 * KEY * u / 3.0;
+    let width = 10.0 * key_wide(app) / 3.0;
     let x = (w - 3.0 * width) / 2.0 + index as f32 * width;
     // Games that were found have a picture, too.
     let high = if app.is_searching() { 60.0 } else { 34.0 };
@@ -773,7 +857,11 @@ fn games(app: &App, x: f32, y: f32, now: f64) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Touch;
+    use crate::art::Image;
+    use crate::paint::{Painter, Upload};
     use crate::prefs::{Prefs, SIZES};
+    use crate::text::Fonts;
 
     #[test]
     fn every_size_of_the_grid_shows_that_many_both_ways() {
@@ -784,14 +872,249 @@ mod tests {
                 let mut app = App::new(prefs, crate::text::Fonts::new(None));
                 app.resize(Screen::Lower, 1240.0, 1080.0);
                 for page in [grid(&app), apps(&app)] {
-                    let shown = (page.columns, (page.visible + 0.01) as usize);
-                    assert_eq!(shown, (size, size), "{face:?}");
+                    assert_eq!((page.columns, page.lines), (size, size), "{face:?}");
+                    assert_eq!((page.visible, page.screenful()), (1.0, size * size));
                 }
                 if face == Face::Tiles {
                     let page = home(&app);
                     assert_eq!((page.columns, (page.visible + 0.01) as usize), (size, size));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_pair_of_screens_is_filled_well() {
+        // The Thor and the Sugar 1, then the Duo, the Pocket DS, the RG DDS and the RG DS.
+        let pairs = [
+            ((1920.0, 1080.0), (1240.0, 1080.0), [4, 3]),
+            ((2160.0, 1080.0), (1240.0, 1080.0), [4, 3]),
+            ((1920.0, 1080.0), (1280.0, 960.0), [5, 4]),
+            ((1920.0, 1080.0), (1024.0, 768.0), [5, 4]),
+            ((1200.0, 720.0), (960.0, 720.0), [5, 4]),
+            ((640.0, 480.0), (640.0, 480.0), [5, 4]),
+        ];
+        for (upper, (w, h), games) in pairs {
+            let across = upper.0 / base(upper, Screen::Upper);
+            let high = upper.1 / base(upper, Screen::Upper);
+            // Everything on the upper screen was made for 394 units from top to bottom.
+            assert!((393.9..430.0).contains(&high), "{upper:?} is {across} by {high}");
+            assert!(across >= SQUARE - 0.1);
+            for (face, count) in [Face::Tiles, Face::Together].into_iter().zip(games) {
+                let mut app = App::new(Prefs { face, ..Prefs::default() }, Fonts::new(None));
+                app.resize(Screen::Upper, upper.0, upper.1);
+                app.resize(Screen::Lower, w, h);
+                assert_eq!(
+                    (grid(&app).columns, grid(&app).lines),
+                    (count, 3),
+                    "{w} x {h}, {face:?}"
+                );
+                if face == Face::Tiles {
+                    // The last folder is whole, or so much of it is missing that it means more.
+                    let rest = (home(&app).visible + 0.001).fract();
+                    assert!((0.0..0.01).contains(&rest) || (0.2..0.71).contains(&rest), "{rest}");
+                }
+                for row in 0..app.keys().len() {
+                    for column in 0..app.keys()[row].chars().count() {
+                        let key = key(&app, row, column);
+                        assert!(key.x > 0.0 && key.x + key.w < w && key.y + key.h < h, "{key:?}");
+                    }
+                }
+            }
+        }
+        // Nothing moved on the Thor.
+        let mut app = App::new(Prefs { face: Face::Tiles, ..Prefs::default() }, Fonts::new(None));
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        let c = lower(&app);
+        assert_eq!(home(&app).cell, (121.0 * c, 121.0 * c));
+        assert_eq!(key_wide(&app), 58.0 * frame(&app).u);
+        assert_eq!(base((1920.0, 1080.0), Screen::Upper), 1920.0 / 701.0);
+    }
+
+    /// Cartigan with an open folder of `count` games, and the systems beside them or not.
+    fn folder(size: usize, face: Face, count: usize) -> App {
+        let prefs = Prefs { grid: size, face, ..Prefs::default() };
+        let mut app = App::new(prefs, crate::text::Fonts::new(None));
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        let game = |i: usize| cartigan_core::game::Game {
+            id: format!("id-{i:03}"),
+            title: format!("Game {i:03}"),
+            system: "SNES".into(),
+            ..Default::default()
+        };
+        app.set_games((0..count).map(game).collect(), 0.0);
+        app.open_folder(0.0);
+        app
+    }
+
+    #[test]
+    fn a_leaf_reads_from_left_to_right_and_the_next_one_is_on_its_right() {
+        for face in Face::ALL {
+            for size in 0..=SIZES {
+                let app = folder(size, face, 200);
+                let tray = tray(&app);
+                for page in [grid(&app), apps(&app)] {
+                    let (wide, leaf) = (page.columns, page.step());
+                    assert_eq!(page.range(200, 0.0), 0..leaf.min(200), "only one leaf at rest");
+                    for index in 0..leaf {
+                        let (cell, on) = (page.rect(index, 0.0), page.rect(index + leaf, 1.0));
+                        assert!((cell.x - on.x).abs() < 0.01 && cell.y == on.y);
+                        assert!(cell.x >= tray.x && cell.x + cell.w <= tray.x + tray.w + 0.01);
+                        assert!(cell.y >= tray.y && cell.y + cell.h <= tray.y + tray.h + 0.01);
+                        assert!(page.rect(index + leaf, 0.0).x >= tray.x + tray.w);
+                        if index % wide > 0 {
+                            let before = page.rect(index - 1, 0.0);
+                            assert!(before.y == cell.y && before.x < cell.x);
+                        }
+                        let (x, y) = cell.center();
+                        assert_eq!(
+                            page.hit(200, 1.0, x, y),
+                            Some(index + leaf).filter(|i| *i < 200)
+                        );
+                    }
+                    assert_eq!(page.limit(leaf + 1), 1.0);
+                    assert_eq!(page.range(200, -1.0), 0..0, "nothing before the first");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_too_low_for_a_single_row_still_follows_the_choice() {
+        let page = Page::new(Rect::new(0.0, 0.0, 400.0, 60.0), 4, 100.0);
+        assert!(page.visible < 1.0);
+        for (index, row) in [(0, 0.0), (3, 0.0), (4, 1.0), (39, 9.0)] {
+            assert_eq!(page.follow(index, 40, 5.0), row);
+        }
+    }
+
+    #[test]
+    fn the_screen_stays_awake_until_a_leaf_has_turned() {
+        for (size, button) in [(2, Button::Right), (4, Button::R2), (5, Button::R2)] {
+            let mut app = folder(size, Face::Tiles, 200);
+            app.prefs.waves = false;
+            app.selected = size - 1;
+            app.button(button, 9.0);
+            app.button_up(button, 9.0);
+            assert_eq!(app.scroll.target(), 1.0);
+            let mut now = 9.0;
+            while app.scroll.at(now) < 1.0 {
+                let next = app.next_frame(Screen::Lower, now);
+                assert!(next.is_some_and(|next| next <= now + 0.02), "{size} at {now}: {next:?}");
+                now += 1.0 / 60.0;
+            }
+            assert!(now > 9.2, "it takes its time");
+        }
+    }
+
+    #[test]
+    fn one_screen_turns_leaves_too_and_a_wide_one_keeps_its_row() {
+        for (size, leaves) in
+            [((1080.0, 1920.0), true), ((1080.0, 1240.0), true), ((1920.0, 1080.0), false)]
+        {
+            let mut app = folder(0, Face::Tiles, 200);
+            app.stand_alone(Some(size));
+            for page in [grid(&app), apps(&app)] {
+                assert!(page.across && page.has_leaves() == leaves, "{size:?}");
+                assert!(page.rect(page.step(), 0.0).x > page.rect(0, 0.0).x);
+            }
+        }
+    }
+
+    #[test]
+    fn a_finger_turns_the_leaves_sideways_and_never_up_or_down() {
+        for face in Face::ALL {
+            for size in 0..=SIZES {
+                let mut app = folder(size, face, 200);
+                let ((x, y), leaf) = (tray(&app).center(), grid(&app).step());
+                let mut now = 1.0;
+                let mut swipe = |app: &mut App, dx: f32, dy: f32| {
+                    app.touch(Screen::Lower, Touch::Down, x, y, now);
+                    for part in 1..=5 {
+                        let part = part as f32 / 5.0;
+                        now += 0.016;
+                        app.touch(Screen::Lower, Touch::Move, x + dx * part, y + dy * part, now);
+                    }
+                    app.touch(Screen::Lower, Touch::Up, x + dx, y + dy, now + 0.01);
+                    now += 1.0;
+                    let (cx, cy) = grid(app).rect(0, 0.0).center();
+                    (app.scroll.at(now), games(app, cx, cy, now))
+                };
+                assert_eq!(swipe(&mut app, 0.0, -300.0), (0.0, Some(0)), "{face:?} {size}");
+                assert_eq!(swipe(&mut app, -160.0, 20.0), (1.0, Some(leaf)), "{face:?} {size}");
+                assert_eq!(swipe(&mut app, -160.0, 0.0), (2.0, Some(2 * leaf)));
+                assert_eq!(swipe(&mut app, 160.0, 0.0), (1.0, Some(leaf)));
+                assert_eq!(swipe(&mut app, 160.0, 0.0), (0.0, Some(0)));
+                assert_eq!(swipe(&mut app, 160.0, 0.0), (0.0, Some(0)), "it ends there");
+            }
+        }
+    }
+
+    #[test]
+    fn the_leaf_with_the_chosen_game_shows() {
+        for size in 0..=SIZES {
+            let mut app = folder(size, Face::Tiles, 200);
+            let page = grid(&app);
+            let (wide, leaf) = (page.columns, page.step());
+            let mut now = 1.0;
+            let mut press = |app: &mut App, button| {
+                now += 1.0;
+                app.button(button, now);
+                app.button_up(button, now);
+                let page = grid(app);
+                let scroll = app.scroll.at(now + 0.9);
+                assert_eq!(scroll, (app.selected / page.step()) as f32, "{size} {button:?}");
+                app.selected
+            };
+            for index in 1..wide {
+                assert_eq!(press(&mut app, Button::Right), index);
+            }
+            assert_eq!(press(&mut app, Button::Right), leaf);
+            if page.lines > 1 {
+                assert_eq!(press(&mut app, Button::Down), leaf + wide);
+                assert_eq!(press(&mut app, Button::Left), 2 * wide - 1);
+                assert_eq!(press(&mut app, Button::Right), leaf + wide);
+                assert_eq!(press(&mut app, Button::Up), leaf);
+            }
+            assert_eq!(press(&mut app, Button::Left), wide - 1);
+            assert_eq!(press(&mut app, Button::R2), wide - 1 + leaf);
+            assert_eq!(press(&mut app, Button::L2), wide - 1);
+        }
+    }
+
+    #[test]
+    fn the_pictures_of_the_next_leaf_are_on_the_chip_before_it_turns() {
+        for size in [2, 3, 4, 5] {
+            let mut app = folder(size, Face::Tiles, 140);
+            let mut p = Painter::new(Fonts::new(None));
+            let mut draw = |app: &mut App, now: f64| {
+                p.begin(1240.0, 1080.0);
+                app.draw(Screen::Lower, &mut p, now);
+                while let Some(request) = app.art.next_request() {
+                    let image = Image::new(8, 8, vec![200; 256]).expect("a picture");
+                    app.art.put(&request, Some(image));
+                }
+                let new = p.uploads.iter().filter(|one| matches!(one, Upload::Art { .. })).count();
+                p.uploads.clear();
+                new
+            };
+            draw(&mut app, 1.0);
+            assert_eq!(draw(&mut app, 1.02), size * size + 1);
+            // Then one in a frame, and no frame more than it takes.
+            let mut frames = 0;
+            while app.next_frame(Screen::Lower, 1.6).is_some_and(|next| next <= 1.7) && frames < 60
+            {
+                let new = draw(&mut app, 1.6);
+                assert!(new <= 1);
+                frames += 1;
+                if new == 0 {
+                    break;
+                }
+            }
+            assert_eq!(frames, size * size);
+            app.button(Button::R2, 2.0);
+            app.button_up(Button::R2, 2.0);
+            assert_eq!(draw(&mut app, 2.02), 0, "nothing is left for the turn");
         }
     }
 }

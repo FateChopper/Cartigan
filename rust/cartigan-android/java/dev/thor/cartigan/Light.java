@@ -106,7 +106,7 @@ final class Light implements DisplayManager.DisplayListener {
     /** One of Cartigan's own windows. */
     static void window(Window window) {
         WindowManager.LayoutParams own = window.getAttributes();
-        boolean lower = Displays.isLower(window.getWindowManager().getDefaultDisplay());
+        boolean lower = Displays.isLower(window.getContext(), window.getWindowManager().getDefaultDisplay());
         float wanted = lower ? wanted(window.getContext()) : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
         if (own.screenBrightness == wanted) return;
         own.screenBrightness = wanted;
@@ -128,7 +128,7 @@ final class Light implements DisplayManager.DisplayListener {
         clear();
         if (!same(service)) return;
         for (Display display : Displays.own(service)) {
-            if (!Displays.isLower(display)) continue;
+            if (!Displays.isLower(service, display)) continue;
             Context on = service.createDisplayContext(display);
             View dot = new View(on);
             WindowManager.LayoutParams form = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

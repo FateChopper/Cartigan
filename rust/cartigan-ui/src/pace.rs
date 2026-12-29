@@ -5,7 +5,7 @@
 //! are whole refreshes apart, and those times stay close to the real one.
 
 const KEPT: usize = 24;
-/// A longer gap is a pause, not a slow frame.
+/// Reset the motion clock across a gap this long, even if it was a stall.
 const PAUSE: f64 = 0.1;
 /// Up to here it can still be a very slow frame, if nobody asked for the gap.
 const STALL: f64 = 3.0;
@@ -56,13 +56,26 @@ impl Pace {
         let gap = now - self.real;
         self.real = now;
         self.total.0 = self.total.0.wrapping_add(1);
-        if !waited && (0.0..STALL).contains(&gap) {
-            let late = ((gap / self.period).round() as u32).saturating_sub(1);
-            self.total.1 = self.total.1.wrapping_add(late);
-        }
-        if !(0.0..PAUSE).contains(&gap) {
-            self.count = 0;
+        let continuous = (0.0..PAUSE).contains(&gap);
+        if continuous || (!waited && (0.0..STALL).contains(&gap)) {
+            // Classify the gap once, before the period can be recalibrated.
+            // An unplanned stall resets motion but still belongs in the overlay.
+            self.frames += 1;
+            if !waited {
+                let late = ((gap / self.period).round() as u32).saturating_sub(1);
+                self.total.1 = self.total.1.wrapping_add(late);
+                self.missed += late;
+            }
+            if now - self.since >= 1.0 {
+                let rate = f64::from(self.frames) / (now - self.since);
+                self.rate = (rate.round() as u32, self.missed);
+                (self.frames, self.missed, self.since) = (0, 0, now);
+            }
+        } else {
             (self.frames, self.missed, self.since) = (0, 0, now);
+        }
+        if !continuous {
+            self.count = 0;
             self.shown = now;
             return now;
         }
@@ -87,15 +100,6 @@ impl Pace {
         let steps = ((ideal - self.shown) / self.period).round().max(1.0);
         let even = self.shown + steps * self.period;
         self.shown = (even + (ideal - even) * 0.06).clamp(now, now + 2.0 * self.period);
-        self.frames += 1;
-        if !waited {
-            self.missed += ((gap / self.period).round() as u32).saturating_sub(1);
-        }
-        if now - self.since >= 1.0 {
-            let rate = f64::from(self.frames) / (now - self.since);
-            self.rate = (rate.round() as u32, self.missed);
-            (self.frames, self.missed, self.since) = (0, 0, now);
-        }
         self.shown
     }
 
@@ -195,6 +199,48 @@ mod tests {
         assert_eq!(pace.total(), (3, 19));
         pace.frame(2.21, true);
         assert_eq!(pace.total(), (4, 19));
+    }
+
+    #[test]
+    fn a_stall_stays_visible_in_the_live_rate_on_each_screen() {
+        for (hz, frames, missed) in [(120, 97, 23), (60, 49, 11)] {
+            let mut pace = Pace::new(f64::from(hz));
+            for i in 0..=hz * 4 / 5 {
+                pace.frame(f64::from(i) / f64::from(hz), false);
+            }
+            // No request to wait. The final frame took 200 ms.
+            assert_eq!(pace.frame(1., false), 1.);
+            assert_eq!(pace.rate(), (frames, missed));
+            assert_eq!(pace.total(), (frames + 1, missed));
+            for i in 1..=hz {
+                pace.frame(1. + f64::from(i) / f64::from(hz), false);
+            }
+            assert_eq!(pace.rate(), (hz, 0));
+        }
+    }
+
+    #[test]
+    fn deliberate_waits_and_sleep_do_not_pollute_the_next_window() {
+        for (resume, waited) in [(0.25, true), (STALL, false)] {
+            let mut pace = Pace::new(120.);
+            pace.frame(0., false);
+            pace.frame(resume, waited);
+            for i in 1..=120 {
+                pace.frame(resume + f64::from(i) / 120., false);
+            }
+            assert_eq!(pace.rate(), (120, 0));
+            assert_eq!(pace.total().1, 0);
+        }
+    }
+
+    #[test]
+    fn a_rate_change_counts_the_boundary_gap_only_at_the_previous_period() {
+        let mut pace = Pace::new(120.);
+        for i in 0..=60 {
+            pace.frame(f64::from(i) / 60., false);
+        }
+        assert_eq!(pace.total().1, KEPT as u32);
+        assert_eq!(pace.rate(), (60, pace.total().1));
     }
 
     #[test]

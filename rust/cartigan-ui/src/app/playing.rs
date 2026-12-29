@@ -188,9 +188,10 @@ impl App {
 
     pub(super) fn start(&mut self, now: f64) {
         let Some(pending) = self.pending.take() else { return };
-        let Some(game) = self.games.iter().find(|game| game.id == pending.id).cloned() else {
+        let Some(index) = self.index_of(&pending.id) else {
             return self.cancel_ritual(now);
         };
+        let game = self.games[index].clone();
         self.prefs.recent.retain(|id| *id != game.id);
         self.prefs.recent.insert(0, game.id.clone());
         self.prefs.recent.truncate(30);
@@ -248,7 +249,7 @@ impl App {
     /// The game that is in the console.
     pub(crate) fn session_game(&self) -> Option<usize> {
         let session = self.prefs.session.as_ref()?;
-        self.games.iter().position(|game| game.id == session.id)
+        self.index_of(&session.id)
     }
 
     /// How long the game in the console has been played since it went in.

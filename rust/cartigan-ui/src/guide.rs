@@ -12,7 +12,7 @@ use crate::developer::{
 };
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
-use crate::hub::Own;
+use crate::hub::{self, Own};
 use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
@@ -246,7 +246,6 @@ impl App {
             Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
-            Row::Saver => words(&["Off", "After 1 minute", "After 3 minutes", "After 10 minutes"]),
             Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
@@ -416,11 +415,6 @@ impl App {
                 &data::LINE_PLAY,
                 GREEN,
                 "A short animation while Cartigan starts. Any button skips it, and it never shows while a game waits.",
-            ),
-            Row::Saver => (
-                &data::LINE_MOON,
-                PURPLE,
-                "Shows your games one after the other when nothing happens for a while.",
             ),
             Row::Dim => (
                 &data::LINE_CLOCK,
@@ -679,14 +673,23 @@ impl App {
             Row::Ayn if self.strip.allowed => (
                 &data::LINE_BOLT,
                 PURPLE,
-                "It is on. In every app and game, the AYN button opens volume, brightness, Wi-Fi, Bluetooth, screenshots, recent \
-                 apps and sleep over any game.",
+                self.by_maker(
+                    "It is on. In every app and game, the AYN button opens volume, brightness, Wi-Fi, Bluetooth, screenshots, recent \
+                     apps and sleep over any game.",
+                    "It is on. Both screens can have one brightness in every app and game, Cartigan's \
+                     keyboard stands on the lower screen, and Sleep now works.",
+                ),
             ),
             Row::Ayn => (
                 &data::LINE_BOLT,
                 PURPLE,
-                "Android asks you to turn on Cartigan in a list. If it says restricted, open App \
-                 info for Cartigan, then the menu, then Allow restricted settings.",
+                self.by_maker(
+                    "Android asks you to turn on Cartigan in a list. If it says restricted, open App \
+                     info for Cartigan, then the menu, then Allow restricted settings.",
+                    "For one brightness in every app, the keyboard on the lower screen, and Sleep \
+                     now. Android asks you to turn on Cartigan in a list. If it says restricted, open \
+                     App info for Cartigan, then the menu, then Allow restricted settings.",
+                ),
             ),
             Row::Guide => (&data::LINE_STAR, ORANGE, "A short tour of both screens."),
             Row::OpenApp => (&data::LINE_PLAY, GREEN, "Starts the app."),
@@ -736,8 +739,8 @@ impl App {
             Row::Timeout if self.power.device.may_change => (
                 &data::LINE_CLOCK,
                 BLUE,
-                "How long Android waits before both screens turn off and the Thor sleeps. A game \
-                 can keep them on.",
+                "How long Android waits before both screens turn off and the handheld \
+                 sleeps. A game can keep them on.",
             ),
             Row::Light | Row::Timeout | Row::MayChange => (
                 &data::LINE_SUN,
@@ -777,9 +780,14 @@ impl App {
             Row::SameLight => (
                 &data::LINE_SUN,
                 ORANGE,
-                "One brightness and one volume for both screens, also when you move Android's own. Automatic \
-                 brightness stays in charge while it is on. With \
-                 the AYN button on, this counts in every app and game.",
+                self.by_maker(
+                    "One brightness and one volume for both screens, also when you move Android's own. Automatic \
+                     brightness stays in charge while it is on. With \
+                     the AYN button on, this counts in every app and game.",
+                    "One brightness for both screens, also when you move Android's own. Automatic \
+                     brightness stays in charge while it is on. With the helper for both screens on, \
+                     this counts in every app and game.",
+                ),
             ),
             Row::LowerLight => (
                 &data::LINE_MOON,
@@ -793,7 +801,10 @@ impl App {
             Row::SleepNow => (
                 &data::LINE_SLEEP,
                 PURPLE,
-                "Android only lets Cartigan do this after you turn on its AYN button.",
+                self.by_maker(
+                    "Android only lets Cartigan do this after you turn on its AYN button.",
+                    "Android only lets Cartigan do this after you turn on its helper for both screens.",
+                ),
             ),
             Row::BatterySaver => (
                 &data::LINE_BATTERY,
@@ -809,9 +820,27 @@ impl App {
             Row::Keys => (
                 &data::LINE_KEYBOARD,
                 BLUE,
-                "Turn it on in Android's list once, then come back and choose it. With the AYN \
-                 button on, it can stand on the lower screen while you type above. What you type \
-                 only goes to that app.",
+                match self.power.device.keys {
+                    0 => {
+                        "Without this it never comes up in other apps. Press A and turn on \
+                         Cartigan keyboard. If Android shows a list, come back after that and \
+                         choose it. What you type only goes to that app."
+                    }
+                    1 => {
+                        "It is on, but Android still uses another one. Press A and choose \
+                         Cartigan keyboard. What you type only goes to that app."
+                    }
+                    _ => {
+                        self.by_maker(
+                            "It comes up when an app asks for text. Press A to choose another one, and \
+                             Cartigan leaves it like that. With the AYN button on, it stands on the \
+                             lower screen while you type above.",
+                            "It comes up when an app asks for text. Press A to choose another one, and \
+                             Cartigan leaves it like that. With the helper for both screens on, it \
+                             stands on the lower screen while you type above.",
+                        )
+                    }
+                },
             ),
             Row::MayRead => (
                 &data::LINE_BELL,
@@ -859,7 +888,7 @@ impl App {
             | Panel::Trophies
             | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
-            Panel::Tray => self.tray_games().is_empty(),
+            Panel::Tray => self.tray_games().next().is_none(),
             Panel::Closed => self.view == View::Tab(Tab::Settings),
             _ => false,
         }
@@ -1070,14 +1099,26 @@ impl App {
         }
         if self.is_alone() {
             (tour[0], tour[2]) = (&ALONE[0], &ALONE[1]);
+        }
+        if !self.shows_ayn() {
             tour.remove(AYN_STEP);
         }
         tour
     }
 
+    /// Whether the tour has the page about the AYN button.
+    fn shows_ayn(&self) -> bool {
+        !self.is_alone() && !self.power.device.no_ayn
+    }
+
+    /// What something is called on a handheld from AYN, and on another one with two screens.
+    pub(crate) fn by_maker(&self, ayn: &'static str, other: &'static str) -> &'static str {
+        if self.power.device.no_ayn { other } else { ayn }
+    }
+
     /// Whether the page about the AYN button can turn it on.
     fn asks_for_ayn(&self) -> bool {
-        self.guide == AYN_STEP && !self.is_alone() && !self.strip.allowed
+        self.guide == AYN_STEP && self.shows_ayn() && !self.strip.allowed
     }
 
     pub(crate) fn guide_button(&mut self, button: Button, now: f64) {
@@ -1110,29 +1151,13 @@ impl App {
     }
 }
 
-/// A round tile of colored plastic.
-fn tile(p: &mut Painter, rect: Rect, color: Color, alpha: f32) {
-    let (u, round) = (rect.h / 84.0, rect.h * 0.34);
-    p.soft(
-        rect.offset(0.0, 6.0 * u),
-        round,
-        14.0 * u,
-        color.mix(Color::BLACK, 0.5).alpha(0.4 * alpha),
-    );
-    let low = color.mix(Color::BLACK, 0.16);
-    p.gradient(rect, round, color.mix(Color::WHITE, 0.24).alpha(alpha), low.alpha(alpha));
-    let gloss = Rect::new(rect.x + 7.0 * u, rect.y + 5.0 * u, rect.w - 14.0 * u, 34.0 * u);
-    let shine = Color::WHITE;
-    p.gradient(gloss, 24.0 * u, shine.alpha(0.42 * alpha), shine.alpha(0.03 * alpha));
-}
-
-/// The same tile, small enough for a row.
+/// The icon of a row on a round piece of plastic. Glass like the large one's would be too pale for it.
 pub(crate) fn chip(p: &mut Painter, rect: Rect, color: u32, icon: &Skin) {
-    let (color, round) = (Color::hex(color), rect.h * 0.32);
-    p.gradient(rect, round, color.mix(Color::WHITE, 0.2), color.mix(Color::BLACK, 0.12));
-    let gloss = Rect { h: rect.h * 0.46, ..rect }.inset(rect.h * 0.05);
-    p.gradient(gloss, round * 0.85, Color::WHITE.alpha(0.3), Color::WHITE.alpha(0.03));
-    p.icon(icon, rect.inset(rect.h * 0.2), Color::WHITE);
+    let color = Color::hex(color);
+    let (top, low) = (color.mix(Color::WHITE, 0.14), color.mix(Color::BLACK, 0.12));
+    p.gradient(rect, rect.h / 2.0, top, low);
+    hub::gleam(p, rect, 0.6);
+    p.icon(icon, rect.inset(rect.h * 0.21), Color::WHITE);
 }
 
 /// The upper screen next to a list: what the chosen row is, and what it can be.
@@ -1152,12 +1177,16 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     let (_, top) = stage::corner(p, u);
     let middle = w / 2.0;
     let side = 88.0 * u;
-    // The tile settles, the words follow it by a hair.
+    // The bubble settles, the words follow it by a hair.
     let grow = 0.9 + 0.1 * shown;
     let rect = Rect::new(middle - side / 2.0, (top + 62.0) * u, side, side).scaled(grow);
     if let Some(package) = &card.package {
-        let image = app.package_icon(package);
-        p.tilted_art(&format!("app:{package}"), image.as_ref(), rect, 28.0 * u, 0.0, shown);
+        if let Some(index) = app.apps.iter().position(|entry| entry.package == *package) {
+            stage::flat(app, p, stage::Cart::App(index), rect.center(), 1.3 * rect.h, 0.0, shown);
+        } else {
+            let image = app.package_icon(package);
+            p.tilted_art(&format!("app:{package}"), image.as_ref(), rect, 28.0 * u, 0.0, shown);
+        }
     } else if let Some((badge, image)) =
         card.badge.as_ref().and_then(|badge| Some((badge, app.badge_image(badge)?)))
     {
@@ -1166,11 +1195,9 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
         p.soft(rect.offset(0.0, 7.0 * u), 18.0 * u, 16.0 * u, under);
         p.tilted_art(&format!("badge:{badge}"), Some(&image), rect, 18.0 * u, 0.0, shown);
     } else {
-        tile(p, rect, Color::hex(card.color), shown);
-        let half = 23.0 * u * grow;
-        let (x, y) = rect.center();
-        let icon = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
-        p.icon(card.icon, icon, Color::WHITE.alpha(shown));
+        let color = Color::hex(card.color).alpha(shown);
+        // As wide as one on the first page is in units, so its shadow is right.
+        hub::bubble(p, rect.h / 44.0, rect, (color, card.icon, 23.0), 0.0);
     }
     let drop = 6.0 * u * (1.0 - shown);
     let px = draw::TITLE * u;

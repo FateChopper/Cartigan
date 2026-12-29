@@ -3,13 +3,16 @@
 use super::{Any, App, Dock, Effect, Filter, Menu, Naming, Panel, Tab, View};
 use crate::audio::Sound;
 use crate::kinds::Kind;
-use crate::layout;
+use crate::layout::{self, Page};
 use crate::prefs::Arrange;
 use crate::rooms::Spot;
 use crate::spin::Spin;
 use crate::stage::{self, Piece};
 use crate::tray::Tray;
 use crate::tween::Tween;
+
+/// Seconds that a leaf of games or apps takes to turn.
+const LEAF: f64 = 0.3;
 
 impl App {
     /// Lets a sheet come in.
@@ -24,8 +27,25 @@ impl App {
         self.sheet.at(now)
     }
 
+    /// What has a light around it, and how far that has come out. It goes in behind one and comes
+    /// out behind the next, because between them it would be a plain block. The last is `chosen`.
+    pub(crate) fn lights(&self, chosen: usize, now: f64) -> [(usize, f32); 3] {
+        let left = 1.0 - self.glide.at(now);
+        // What had some of the light when the choice moved goes on from there.
+        let (old, rest) = self.glide_rest;
+        let mut all =
+            [(old, rest * left), (self.glide_from, (1.0 - rest) * left), (chosen, 1.0 - left)];
+        for place in 0..2 {
+            if all[place].0 == chosen {
+                all[2].1 += std::mem::take(&mut all[place].1);
+            }
+        }
+        all
+    }
+
     /// Lets the frame around the choice travel from where it is.
     pub(super) fn glide(&mut self, from: usize, now: f64) {
+        self.glide_rest = self.lights(from, now)[1];
         self.glide_from = from;
         self.glide = Tween::still(0.0);
         let time = self.seconds(0.2);
@@ -65,8 +85,14 @@ impl App {
             _ => self.shown.get(self.selected).copied(),
         };
         let piece = match game {
-            _ if matches!(self.panel, Panel::Passport | Panel::Stamps) => Piece::Avatar,
-            _ if self.panel == Panel::Name && self.naming == Naming::Nickname => Piece::Avatar,
+            _ if matches!(self.panel, Panel::Passport | Panel::Stamps | Panel::Guestbook) => {
+                Piece::Avatar
+            }
+            _ if self.panel == Panel::Name
+                && matches!(self.naming, Naming::Nickname | Naming::Visitor) =>
+            {
+                Piece::Avatar
+            }
             _ if self.panel == Panel::Music => Piece::Record(self.track()),
             _ if self.panel == Panel::FolderMusic => {
                 Piece::Record(self.music.trial.unwrap_or_else(|| self.track()))
@@ -110,11 +136,19 @@ impl App {
             return self.scroll.go(now, self.selected as f32, time);
         }
         let (grid, span) = (layout::grid(self), self.span());
-        let row = ((self.selected - span.start.min(self.selected)) / grid.columns) as f32;
-        let last = (grid.rows(span.len()) as f32 - grid.visible).max(0.0);
-        let scroll = self.scroll.target().clamp((row + 1.0 - grid.visible).max(0.0), row).min(last);
-        let time = if jump { 0.0 } else { self.seconds(0.2) };
-        self.scroll.go(now, scroll, time);
+        let place = self.selected - span.start.min(self.selected);
+        let scroll = grid.follow(place, span.len(), self.scroll.target());
+        let time = self.turn(&grid, scroll != self.scroll.target(), 0.2);
+        self.scroll.go(now, scroll, if jump { 0.0 } else { time });
+    }
+
+    /// How long a page of games or apps takes to go on. A whole leaf takes longer than a row, and
+    /// what still flows into another grid can't follow it.
+    fn turn(&mut self, page: &Page, goes: bool, row: f64) -> f64 {
+        if goes && page.has_leaves() {
+            self.regrid = None;
+        }
+        self.seconds(if page.has_leaves() { LEAF } else { row })
     }
 
     pub(crate) fn select(&mut self, index: usize, now: f64) {
@@ -174,7 +208,7 @@ impl App {
             }
         } else {
             let grid = layout::grid(self);
-            let page = grid.columns * (grid.visible as usize).max(1);
+            let page = grid.screenful();
             Some(if forward {
                 (self.selected + page).min(self.shown.len().saturating_sub(1))
             } else {
@@ -329,13 +363,11 @@ impl App {
 
     pub(super) fn follow_apps(&mut self, now: f64) {
         let page = layout::apps(self);
-        let row = (self.app_selected / page.columns) as f32;
-        let low = (row + 1.0 - page.visible).max(0.0);
-        let limit = page.limit(self.apps_shown().len());
-        let scroll = self.app_scroll.target().clamp(low, row.max(low)).min(limit);
-        let time = self.seconds(0.18);
+        let count = self.apps_shown().len();
+        let scroll = page.follow(self.app_selected, count, self.app_scroll.target());
+        let time = self.turn(&page, scroll != self.app_scroll.target(), 0.18);
         self.app_scroll.go(now, scroll, time);
-        self.animate(now, 0.2);
+        self.animate(now, time + 0.02);
     }
 
     pub(crate) fn search(&mut self, now: f64) {

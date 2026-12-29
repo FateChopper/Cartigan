@@ -352,7 +352,6 @@ impl App {
         let (count, last) = self.life.pokes;
         let count = if now - last < AGAIN { count + 1 } else { 1 };
         self.life.pokes = (count, now);
-        self.sound(Sound::Bubble);
         let mood = match part {
             // Whoever keeps poking it makes it laugh.
             _ if count >= 6 => {
@@ -365,14 +364,33 @@ impl App {
             Part::Hand => Mood::Show(HELLO),
             Part::Feet => Mood::Hop,
         };
-        self.feel(mood, now);
+        self.answer_player(mood, now);
     }
 
     /// The next gesture, for a player with the buttons in hand.
     pub(crate) fn gesture(&mut self, now: f64) {
         let mood = GESTURES[self.life.gesture % GESTURES.len()];
         self.life.gesture += 1;
-        self.sound(Sound::Bubble);
+        self.answer_player(mood, now);
+    }
+
+    /// The same reaction sounds and feels the same by touch and by button.
+    fn answer_player(&mut self, mood: Mood, now: f64) {
+        self.sound(match mood {
+            Mood::Show(HELLO) => Sound::Slide,
+            Mood::Hop => Sound::Select,
+            Mood::Show(LAUGHING) => Sound::Row,
+            Mood::Show(HOORAY) => Sound::On,
+            Mood::Show(SURPRISED) => Sound::Toggle,
+            Mood::Show(TADA) => Sound::Open,
+            Mood::Show(HERO) => Sound::Key,
+            Mood::Proud => Sound::Favorite,
+            Mood::Dizzy => Sound::Off,
+            _ => Sound::Bubble,
+        });
+        // In Still or Reduce motion, Y can ask for the proud pose even though
+        // an achievement won't start a celebration on its own.
+        let mood = if mood == Mood::Proud && self.is_calm() { Mood::Show(HOORAY) } else { mood };
         self.feel(mood, now);
     }
 
@@ -607,6 +625,96 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Effect;
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    fn check_answer(app: &mut App, now: f64, mood: Mood, sound: Sound) {
+        assert_eq!(app.feeling(now), Some((mood, 0.0)));
+        let shape = Feel::new(sound, app.prefs.clicks).scaled(app.prefs.rumble);
+        assert!(matches!(app.effects.as_slice(),
+            [Effect::Haptic(feel), Effect::Sound(cue, _)] if *feel == shape && *cue == sound
+        ));
+        app.effects.clear();
+    }
+
+    #[test]
+    fn y_always_gets_an_answer_even_when_achievements_are_quiet() {
+        for (motion, reduced_motion) in
+            [(Motion::Turn, false), (Motion::Still, false), (Motion::Turn, true)]
+        {
+            let prefs = Prefs { motion, reduced_motion, ..Prefs::default() };
+            let mut app = App::new(prefs, Fonts::new(None));
+            app.panel = Panel::Passport;
+            app.life.won = true;
+            app.welcome_back(0.0);
+            let calm = reduced_motion || motion == Motion::Still;
+            assert_eq!(app.feeling(0.0), (!calm).then_some((Mood::Proud, 0.0)));
+            let finale = if calm { Mood::Show(HOORAY) } else { Mood::Proud };
+            let answers = [
+                (Mood::Show(HELLO), Sound::Slide),
+                (Mood::Hop, Sound::Select),
+                (Mood::Show(LAUGHING), Sound::Row),
+                (Mood::Show(HOORAY), Sound::On),
+                (Mood::Show(SURPRISED), Sound::Toggle),
+                (Mood::Show(TADA), Sound::Open),
+                (Mood::Show(HERO), Sound::Key),
+                (finale, Sound::Favorite),
+            ];
+            for (i, (mood, sound)) in answers.into_iter().enumerate() {
+                let now = 1.0 + i as f64;
+                app.room_button(Button::Y, now);
+                check_answer(&mut app, now, mood, sound);
+            }
+            let pose = app.alive(Stance::default(), 8.4);
+            assert_eq!(pose.stance.face, STANCES[HOORAY].1.face);
+            if reduced_motion {
+                assert_eq!(pose.hop, 0.0);
+                assert_eq!(pose.stance.arms, Stance::default().arms);
+            }
+        }
+    }
+
+    #[test]
+    fn a_poke_follows_the_part_then_the_laughter_and_dizziness() {
+        for clicks in [false, true] {
+            let mut app = App::new(Prefs { clicks, ..Prefs::default() }, Fonts::new(None));
+            let mut now = 0.0;
+            for (part, mood, sound) in [
+                (Part::Head, Mood::Poked, Sound::Bubble),
+                (Part::Feet, Mood::Hop, Sound::Select),
+                (Part::Hand, Mood::Show(HELLO), Sound::Slide),
+                (Part::Belly, Mood::Show(LAUGHING), Sound::Row),
+            ] {
+                now += 2.0;
+                app.poke(part, now);
+                check_answer(&mut app, now, mood, sound);
+            }
+            now += 2.0;
+            for i in 1..=7 {
+                now += 0.25;
+                app.poke(Part::Head, now);
+                let (mood, sound) = match i {
+                    3..=5 => (Mood::Show(LAUGHING), Sound::Row),
+                    6 => (Mood::Dizzy, Sound::Off),
+                    _ => (Mood::Poked, Sound::Bubble),
+                };
+                check_answer(&mut app, now, mood, sound);
+            }
+        }
+    }
+
+    #[test]
+    fn muting_and_turning_off_vibration_are_independent() {
+        let mut app = App::new(Prefs { volume: 0, ..Prefs::default() }, Fonts::new(None));
+        app.poke(Part::Feet, 1.0);
+        assert!(matches!(app.effects.as_slice(), [Effect::Haptic(feel)] if !feel.0.is_empty()));
+        app.effects.clear();
+        app.prefs.volume = 1;
+        app.prefs.haptics = false;
+        app.gesture(2.0);
+        assert!(matches!(app.effects.as_slice(), [Effect::Sound(Sound::Slide, _)]));
+    }
 
     #[test]
     fn it_blinks_now_and_then_and_looks_ahead_most_of_the_time() {

@@ -354,8 +354,6 @@ pub struct Prefs {
     pub reduced_motion: bool,
     /// A short animation while Cartigan starts.
     pub mark: bool,
-    /// Minutes without input before the screen saver starts. 0 turns it off.
-    pub saver_minutes: u8,
     pub dim_while_playing: bool,
     /// The dimmed screen shows nothing at all, not even a clock.
     pub black_when_dim: bool,
@@ -422,6 +420,9 @@ pub struct Prefs {
     pub arrange: Arrange,
     /// Empty until the player chooses one.
     pub nickname: String,
+    /// Game recommendations passed between people on this device.
+    #[serde(deserialize_with = "crate::guestbook::read", skip_serializing_if = "Vec::is_empty")]
+    pub guestbook: Vec<crate::guestbook::Pick>,
     /// Kept websites, and who searches.
     #[serde(deserialize_with = "lenient")]
     pub sites: crate::surf::Sites,
@@ -498,6 +499,8 @@ pub struct Prefs {
     /// Cartigan's keyboard and its AYN button worked once, so it matters if they stop.
     pub used_keys: bool,
     pub used_ayn: bool,
+    /// The version of Cartigan that had its keyboard in use last, or 0.
+    pub keys_build: u32,
     /// The first scan looked for missing art by itself.
     pub searched: bool,
     /// Megabytes for videos that were found, or 0 for none.
@@ -548,7 +551,6 @@ impl Default for Prefs {
             motion: Motion::default(),
             reduced_motion: false,
             mark: true,
-            saver_minutes: 1,
             dim_while_playing: true,
             black_when_dim: false,
             swap_screens: false,
@@ -579,6 +581,7 @@ impl Default for Prefs {
             folder_views: BTreeMap::new(),
             arrange: Arrange::default(),
             nickname: String::new(),
+            guestbook: Vec::new(),
             sites: Default::default(),
             look: avatar::START,
             stance: 1,
@@ -611,6 +614,7 @@ impl Default for Prefs {
             guided: false,
             used_keys: false,
             used_ayn: false,
+            keys_build: 0,
             searched: false,
             clips: 500,
             stills: NO_LIMIT,

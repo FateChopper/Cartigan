@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use crate::app::{App, Button, Filter, Panel, duration};
-use crate::art;
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::paint::{Align, Painter};
@@ -11,6 +10,7 @@ use crate::prefs::Prefs;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
+use crate::stage::{self, Cart};
 use crate::theme::SHADOW;
 use crate::tween::{ease_out, mix};
 
@@ -326,9 +326,7 @@ pub(crate) fn draw(
                 let near = if glides { near } else { 0.0 };
                 let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
                 let art = Rect::new(rect.x + 4.0 * c, rect.y + 3.0 * c, 28.0 * c, 28.0 * c);
-                let id = app.games[game].id.clone();
-                let cover = app.cover(game, false);
-                p.tilted_art(&art::small(&id), cover.as_ref(), art, 6.0 * c, 0.0, 1.0);
+                stage::flat(app, p, Cart::Game(game), art.center(), art.h, 0.0, 1.0);
                 let time = duration(seconds).unwrap_or_else(|| "Under a minute".into());
                 let long = p.fonts.width((12.6 * c).round(), &time) + 12.0 * c;
                 let text = Rect::new(
@@ -338,7 +336,7 @@ pub(crate) fn draw(
                     17.0 * c,
                 );
                 p.text_fit(12.6 * c, text, Left, ink, &app.names[game]);
-                let when = app.prefs.last_played(&id).map_or_else(
+                let when = app.prefs.last_played(&app.games[game].id).map_or_else(
                     || app.games[game].system.clone(),
                     |day| format!("{}, last {}", app.games[game].system, ago(day, app.status.day)),
                 );

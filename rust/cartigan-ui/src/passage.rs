@@ -241,7 +241,6 @@ pub(crate) enum Page {
     Manual,
     Playing,
     Paused,
-    Saver,
     Room(std::mem::Discriminant<Panel>),
     Pieces,
     /// The pictures of a game. The place is the one that shows.
@@ -300,9 +299,6 @@ impl App {
             _ => None,
         };
         let at = |depth, page, order| Place { depth, page, order, menu: None, size: [0; 3] };
-        if self.saver.is_some() {
-            return at(0, Page::Saver, 0);
-        }
         if screen == Screen::Upper {
             return match self.view {
                 View::Manual { page, .. } => at(1, Page::Manual, page),
@@ -387,14 +383,13 @@ impl App {
             return Some(if forward { Way::Right(hold) } else { Way::Left(hold) });
         }
         if screen == Screen::Upper {
-            let still =
-                |page| matches!(page, Page::Saver | Page::Playing | Page::Manual | Page::Details);
+            let still = |page| matches!(page, Page::Playing | Page::Manual | Page::Details);
             let band = 52.0 * layout::upper(self);
             let fades = still(old.page) || still(new.page);
             return Some(if fades { Way::Fade } else { Way::Through([band, 0.0]) });
         }
         match (old.page, new.page) {
-            (Page::Saver | Page::Playing, _) | (_, Page::Saver | Page::Playing) => Some(Way::Fade),
+            (Page::Playing, _) | (_, Page::Playing) => Some(Way::Fade),
             // In front of a scene there is no page that a folder could cover.
             (Page::Home, Page::Folder) | (Page::Folder, Page::Home) if self.is_alone() => {
                 Some(Way::Through(self.frame_of_tray()))

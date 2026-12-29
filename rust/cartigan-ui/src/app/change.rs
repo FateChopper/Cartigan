@@ -48,7 +48,6 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Motion
             | Row::ReducedMotion
             | Row::Mark
-            | Row::Saver
             | Row::Dim
             | Row::Swap
             | Row::Tv
@@ -186,11 +185,6 @@ impl App {
             Row::Motion => {
                 const ORDER: [Motion; 3] = [Motion::Sway, Motion::Turn, Motion::Still];
                 prefs.motion = next_of(&ORDER, prefs.motion, forward);
-            }
-            Row::Saver => {
-                const ORDER: [u8; 4] = [0, 1, 3, 10];
-                let at = ORDER.iter().position(|m| *m == prefs.saver_minutes).unwrap_or(1);
-                prefs.saver_minutes = ORDER[(at + if forward { 1 } else { 3 }) % 4];
             }
             Row::Dim => {
                 const ORDER: [(bool, bool); 3] = [(true, false), (true, true), (false, false)];

@@ -225,7 +225,6 @@ impl App {
         let free = matches!(self.view, View::Tab(_) | View::Paused | View::Inspect)
             && matches!(self.panel, Panel::Closed)
             && self.entry.is_none()
-            && self.saver.is_none()
             && !self.absent();
         if !self.stamps.due || !free || self.games.is_empty() {
             return;

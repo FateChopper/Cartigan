@@ -16,13 +16,13 @@ use std::sync::{Arc, Weak};
 use cartigan_ui::art::Image;
 use cartigan_ui::paint::{
     ART_ATLAS, ART_CELL, Body, CELL_STEPS, COAT, FLOOR, Frame, GAP, GLYPH_ATLAS, Kind, LAYER_ART,
-    LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, Matter, PAGE_SLOT, PICTURES, Painter, Quad, RINGS,
-    SLAB, Sprite, Upload, WELL,
+    LAYER_FILL, LAYER_GLYPHS, LAYER_PICTURE, Matter, PAGE_SLOT, PICTURES, Painter, Quad, SLAB,
+    Sprite, Upload, WELL,
 };
 use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
 use cartigan_ui::scene::{Scene, Wallpaper as Live};
-use cartigan_ui::skin::{self, PAGE_WIDTH, Page};
+use cartigan_ui::skin::{self, PAGE_WIDTH};
 use cartigan_ui::theme::ThemeName;
 use cartigan_ui::wave::{self, GROUPS, Vertex};
 use glow::HasContext;
@@ -54,7 +54,7 @@ flat out vec3 v_shape;
 void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     // Room for antialiasing, or for the blur of a soft shape.
-    float grow = a_shape.w == 0.0 ? a_shape.y + 1.0 : (a_shape.w == 3.0 || a_shape.w == 8.0 ? 1.0 : 0.0);
+    float grow = a_shape.w == 0.0 ? a_shape.y + 1.0 : (a_shape.w == 3.0 || a_shape.w >= 8.0 ? 1.0 : 0.0);
     vec2 local = corner * (a_rect.zw + grow);
     float s = sin(a_shape.z), c = cos(a_shape.z);
     vec2 pixel = a_rect.xy + vec2(c * local.x - s * local.y, s * local.x + c * local.y);
@@ -511,7 +511,7 @@ pub struct Renderer {
     solid_vao: glow::VertexArray,
     body_buffer: glow::Buffer,
     /// As in [`solid::Mesh::from`].
-    solid_from: [i32; 5],
+    solid_from: [i32; 6],
     plane_vao: glow::VertexArray,
     plane_buffer: glow::Buffer,
     wave_program: glow::Program,
@@ -564,7 +564,8 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
                 "textureGrad(u_layer{i}, uv / PAGE(u_layer{i}), dx / PAGE(u_layer{i}), dy / PAGE(u_layer{i}))"
             )
         } else {
-            format!("textureGrad(u_layer{i}, uv, dx, dy)")
+            // Between two steps, the sharper one counts more, as for everything that is flat.
+            format!("textureGrad(u_layer{i}, uv, 0.7071 * dx, 0.7071 * dy)")
         }
     });
     let samplers = format!("{names}\n#define PAGE(page) vec2(textureSize(page, 0))");
@@ -595,7 +596,6 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             .replace("GAP", &format!("{GAP:.2}"))
             .replace("SLAB", &format!("{SLAB:.1}"))
             .replace("COAT", &format!("{COAT:.1}"))
-            .replace("RINGS", &format!("{RINGS:.1}"))
             .replace("FLOOR", &format!("{FLOOR:.1}"))
     };
     unsafe {
@@ -956,9 +956,25 @@ impl Renderer {
                     self.sharpen(None);
                 }
                 Upload::Skin(page) => {
-                    let Page { height, pixels } = skin::page(*page);
                     gl.bind_texture(glow::TEXTURE_2D, Some(self.layers[*page]));
-                    self.whole(PAGE_WIDTH, height, &pixels);
+                    skin::visit_strips(*page, |height, y, pixels| {
+                        if y == 0 {
+                            // Allocate once before filling consecutive full-width rows.
+                            gl.tex_image_2d(
+                                glow::TEXTURE_2D,
+                                0,
+                                glow::RGBA8 as i32,
+                                PAGE_WIDTH as i32,
+                                height as i32,
+                                0,
+                                glow::RGBA,
+                                glow::UNSIGNED_BYTE,
+                                glow::PixelUnpackData::Slice(None),
+                            );
+                        }
+                        let rows = pixels.len() as u32 / (4 * PAGE_WIDTH);
+                        part(0, 0, y, PAGE_WIDTH, rows, glow::RGBA, pixels);
+                    });
                     // Its parts are 8 pixels apart, so there is room for three steps.
                     self.sharpen(Some(3));
                 }
@@ -1144,7 +1160,7 @@ impl Renderer {
                 gl.bind_vertex_array(Some(self.solid_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
                 self.point_at::<Body>(run.from, 3, 13);
-                let [slab, disc, middle, small, floor] = self.solid_from;
+                let [slab, disc, middle, small, small_disc, floor] = self.solid_from;
                 if run.kind == Kind::Floor {
                     gl.disable(glow::CULL_FACE);
                     let count = solid::FLOOR;
@@ -1161,7 +1177,8 @@ impl Renderer {
                 let (first, many) = match run.kind {
                     Kind::Slabs => (slab, disc - slab),
                     Kind::Middle => (middle, small - middle),
-                    Kind::Small => (small, floor - small),
+                    Kind::Small => (small, small_disc - small),
+                    Kind::SmallDiscs => (small_disc, floor - small_disc),
                     _ => (disc, middle - disc),
                 };
                 gl.draw_elements_instanced(
@@ -1390,6 +1407,13 @@ impl Renderer {
         }
     }
 
+    /// Uploads one thing that no frame shows yet. It isn't kept for sending it again.
+    pub fn send_ahead(&self, upload: &Upload) {
+        self.upload(upload);
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe { self.gl.flush() };
+    }
+
     /// Uploads what is new, and what is due to be sent again.
     fn send(&mut self, uploads: &mut Vec<Upload>) {
         // Until a character is drawn.
@@ -1412,7 +1436,14 @@ impl Renderer {
         }
         for upload in uploads.drain(..) {
             match upload {
-                Upload::Skin(page) => self.skins.push((page, 0)),
+                Upload::Skin(page) => {
+                    // Keep the Thor driver workaround on native displays. WebGL
+                    // rebuilds the painter's textures on context loss, so a timed
+                    // second decode would stall an otherwise healthy display.
+                    if !cfg!(target_arch = "wasm32") {
+                        self.skins.push((page, 0));
+                    }
+                }
                 upload => self.sent.push(Sent { upload, frames: 0 }),
             }
         }

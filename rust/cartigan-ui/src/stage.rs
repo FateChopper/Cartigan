@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
-use crate::art::{self, Image};
+use crate::art::Image;
 use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::loading;
@@ -11,7 +11,7 @@ use crate::machines::{self, LONG};
 use crate::media::{Die, die, finish, foil, plastic, short_name, sign, strip};
 use crate::paint::{
     Camera, Cut, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
-    REVERSE_SLOT, Ribs, Soft, WELL, Well,
+    Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
 use crate::prefs::Motion;
 use crate::profile;
@@ -310,6 +310,47 @@ pub fn height(app: &App, index: usize, size: f32) -> f32 {
     size * 2.0 * game_foot(app, index).0 / w.max(h)
 }
 
+/// What is on a cartridge or disc, by index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cart {
+    Game(usize),
+    App(usize),
+}
+
+impl Cart {
+    pub(crate) fn die(self, app: &App) -> Die {
+        match self {
+            Self::Game(index) => die(&app.games[index].system),
+            Self::App(_) => Die::App,
+        }
+    }
+    /// Its solid outline from the front, from the middle of its shape: a rectangle and how round
+    /// its corners are.
+    fn outline(self, app: &App) -> (Rect, f32) {
+        let kind = self.die(app);
+        let radius = disc_radius();
+        if kind.is_disc() {
+            return (Rect::new(-radius, -radius, 2.0 * radius, 2.0 * radius), radius);
+        }
+        let shell = Shell::of(kind);
+        let [x, y, w, h] = shell.body;
+        let above = shell.part.map_or(0.0, |([_, top, ..], _)| (-top).max(0.0));
+        let [ox, oy] = CART.origin;
+        (Rect::new(x - ox, y - oy - above, w, h + above), shell.corners[0].abs())
+    }
+}
+
+/// How a cartridge or disc is made for its place.
+#[derive(Clone, Copy)]
+struct Make {
+    /// Its depth as a share of the real one.
+    thin: f32,
+    /// Whether what is written in the plastic is large enough to be read.
+    words: bool,
+}
+
+const REAL: Make = Make { thin: 1.0, words: true };
+
 /// A game on the lower screen that fits into a square of `size` pixels.
 #[expect(clippy::too_many_arguments, reason = "each one is part of where and how it stands")]
 pub fn game(
@@ -322,9 +363,133 @@ pub fn game(
     opacity: f32,
     detail: Detail,
 ) {
+    cart(app, p, Cart::Game(index), place, size, turn, opacity, detail);
+}
+
+/// The same for a game or an app.
+#[expect(clippy::too_many_arguments, reason = "each one is part of where and how it stands")]
+pub fn cart(
+    app: &mut App,
+    p: &mut Painter,
+    cart: Cart,
+    place: (f32, f32),
+    size: f32,
+    turn: [f32; 3],
+    opacity: f32,
+    detail: Detail,
+) {
     let (camera, at) = fitted(place, size);
-    let pose = Pose { opacity, ..Pose::at(at, turned(turn)) };
-    any_game(app, p, camera, index, pose, detail);
+    let solid = if let Cart::Game(index) = cart { app.solid(index) } else { 1.0 };
+    let pose = Pose { opacity: opacity * solid, ..Pose::at(at, turned(turn)) };
+    if pose.opacity <= 0.003 {
+        return;
+    }
+    let mut object = p.object(camera);
+    object.opacity = pose.opacity;
+    // Letters of less than 7 pixels are only noise, and there can be many.
+    let make = Make { words: 12.5 * camera.scale >= 7.0, ..REAL };
+    put_cart(app, p, &mut object, cart, (pose.matrix(&CART), 0.0), detail, make);
+    p.finish(object);
+}
+
+/// Where a cartridge or disc of that size is seen from the front, and how round its corners are.
+pub fn outline(app: &App, cart: Cart, (x, y): (f32, f32), size: f32) -> (Rect, f32) {
+    let scale = size / CART.size.1;
+    let (Rect { x: left, y: top, w, h }, round) = cart.outline(app);
+    (Rect::new(x + left * scale, y + top * scale, w * scale, h * scale), round * scale)
+}
+
+/// A cartridge or disc of that size without any depth, for the smallest places and for pages where
+/// objects can't be on top. `tilt` is in radians around its middle.
+pub fn flat(
+    app: &mut App,
+    p: &mut Painter,
+    cart: Cart,
+    (x, y): (f32, f32),
+    size: f32,
+    tilt: f32,
+    alpha: f32,
+) {
+    let scale = size / CART.size.1;
+    let (key, image, system) = match cart {
+        Cart::Game(index) => {
+            let system = app.games[index].system.clone();
+            (app.small_key(index), app.small_art(index), system)
+        }
+        Cart::App(index) => {
+            let key = format!("app:{}", app.apps[index].package);
+            (key, app.app_icon(index), String::new())
+        }
+    };
+    let print = image.as_deref().map(Print::of).or_else(|| p.kept(&key));
+    let (sin, cos) = tilt.sin_cos();
+    // `place` is measured from the middle of its shape.
+    let turned = |place: Rect| {
+        let (left, down) = (place.center().0 * scale, place.center().1 * scale);
+        let (w, h) = (place.w * scale, place.h * scale);
+        let middle = (x + left * cos - down * sin, y + left * sin + down * cos);
+        Rect::new(middle.0 - w / 2.0, middle.1 - h / 2.0, w, h)
+    };
+    let (whole, round) = cart.outline(app);
+    let depth = size / 90.0;
+    if cart.die(app).is_disc() {
+        let round_one = |share: f32| turned(whole.scaled(share));
+        let silver = Color::hex(0xd3dae0);
+        p.card(round_one(1.0), round * scale, tilt, silver.alpha(alpha), depth);
+        p.tilted_art(
+            &key,
+            image.as_ref(),
+            round_one(PRINT.1),
+            PRINT.1 * round * scale,
+            tilt,
+            alpha,
+        );
+        p.fill(round_one(0.3), 0.3 * round * scale, silver.alpha(alpha));
+        p.fill(round_one(0.13), 0.13 * round * scale, Color::hex(0x5b636c).alpha(alpha));
+        return;
+    }
+    let shell = Shell::of(cart.die(app));
+    let inks = print.map(|print| print.inks);
+    let dye = if let Cart::Game(index) = cart { app.finish_of(index) } else { 0 };
+    let (plastic, _) = finish(dye, plastic(&system), inks);
+    p.card(turned(whole), round * scale, tilt, plastic.alpha(alpha), depth);
+    let ([x, y, ..], [left, top, w, h]) = (shell.body, shell.label);
+    let label = Rect::new(x + left - CART.origin[0], y + top - CART.origin[1], w, h);
+    let mut round = shell.round;
+    let label = if let Cart::App(_) = cart {
+        round = 24.0;
+        let side = 0.94 * w.min(h);
+        let (x, y) = label.center();
+        Rect::new(x - side / 2.0, y - side / 2.0, side, side)
+    } else {
+        label
+    };
+    p.tilted_art(&key, image.as_ref(), turned(label), round * scale, tilt, alpha);
+}
+
+/// The light around what is chosen, in the shape of the thing itself. `at` is where that is seen.
+/// It lies behind it, so it may never be where nothing covers its middle. `share` is how far it has
+/// come out.
+pub fn halo(
+    p: &mut Painter,
+    c: f32,
+    (at, round): (Rect, f32),
+    color: Color,
+    alpha: f32,
+    share: f32,
+) {
+    let (c, alpha) = (c * share, alpha * share.sqrt());
+    if alpha <= 0.0 {
+        return;
+    }
+    let ring = |out: f32| (at.inset(-out * c), round + out * c);
+    let (rect, round) = ring(7.0);
+    p.soft(rect, round, 14.0 * c, color.alpha(0.55 * alpha));
+    // Lines, because a disc has a hole.
+    for (out, wide, shown) in [(5.4, 6.0, 0.35), (4.4, 5.0, 1.0)] {
+        let (rect, round) = ring(out);
+        p.stroke(rect, round, wide * c, color.alpha(shown * alpha));
+    }
 }
 
 /// The shell of a game that isn't a disc. All measures are in the units of its shape, and from the
@@ -379,6 +544,19 @@ impl Shell {
         };
         match kind {
             Die::Standard | Die::Disc => plain,
+            Die::App => Self {
+                body: body(208.0, 222.0),
+                depth: 26.0,
+                corners: [12.0, -24.0, 12.0, 12.0],
+                label: [15.0, 15.0, 178.0, 166.0],
+                round: 9.0,
+                ribs: Ribs::Pair([15.0, 192.0, 58.0, 18.0]),
+                name: None,
+                arrow: Some(201.0),
+                foot: false,
+                behind: &[],
+                ..plain
+            },
             Die::Pocket => Self {
                 body: body(204.0, 216.0),
                 depth: 27.0,
@@ -532,18 +710,6 @@ impl Shell {
                 part: Some(([4.0, -12.0, 218.0, 30.0], [14.0; 4])),
                 ..plain
             },
-            Die::Window => Self {
-                body: body(206.0, 210.0),
-                depth: 15.0,
-                corners: [70.0, 70.0, 22.0, 22.0],
-                label: [15.0, 13.0, 176.0, 176.0],
-                round: 88.0,
-                ribs: Ribs::None,
-                name: Some((103.0, 202.0, 10.0)),
-                foot: false,
-                behind: &[],
-                ..plain
-            },
         }
     }
 }
@@ -607,20 +773,45 @@ fn put_game(
     pose: Pose,
     detail: Detail,
 ) {
-    let kind = die(&app.games[index].system);
-    if kind.is_disc() {
-        return disc(app, p, object, index, pose, detail);
+    put_cart(app, p, object, Cart::Game(index), (pose.matrix(&CART), pose.z), detail, REAL);
+}
+
+/// Adds a cartridge or disc to an object. `at` takes it from the units of its shape to the screen,
+/// and `z` is how far its middle is in front.
+fn put_cart(
+    app: &mut App,
+    p: &mut Painter,
+    object: &mut Object,
+    cart: Cart,
+    (at, z): (Mat4, f32),
+    detail: Detail,
+    make: Make,
+) {
+    let kind = cart.die(app);
+    if let (Cart::Game(index), true) = (cart, kind.is_disc()) {
+        return disc(app, p, object, index, (at, z), detail, make);
     }
     let (small, cell) = (detail == Detail::Small, detail.is_cell());
-    let system = app.games[index].system.clone();
-    let title = app.names[index].clone();
-    let key = cell.then(|| app.small_key(index));
-    let cover = app.game_art(index, cell);
-    let shell = Shell::of(kind);
-    let inks = cover.as_ref().map(|image| image.inks);
-    let (color, matter) = finish(app.finish_of(index), plastic(&system), inks);
-    let wear = if small { 0.0 } else { app.wear_of(index) };
-    let at = pose.matrix(&CART);
+    let mut shell = Shell::of(kind);
+    shell.depth *= make.thin;
+    let (system, title, cover, wear, dye);
+    match cart {
+        Cart::Game(index) => {
+            system = app.games[index].system.clone();
+            title = app.names[index].clone();
+            cover = Cover::of(p, app.game_art(index, cell), app.small_key(index), cell);
+            wear = if small { 0.0 } else { app.wear_of(index) };
+            dye = app.finish_of(index);
+        }
+        Cart::App(index) => {
+            (system, wear, dye) = (String::new(), 0.0, 0);
+            title = app.apps[index].label.clone();
+            let key = format!("app:{}", app.apps[index].package);
+            cover = Cover::of(p, app.app_art(index, cell), key, cell);
+        }
+    }
+    let inks = cover.as_ref().map(|cover| cover.print.inks);
+    let (color, matter) = finish(dye, plastic(&system), inks);
     let half = shell.depth / 2.0;
     let [x, y, w, h] = shell.body;
     if matter == Matter::Clear && !small && shell.depth > 16.0 {
@@ -656,8 +847,12 @@ fn put_game(
         p.mold(object, &spot, (wide, tall), soft, cut);
     }
     // Only the piece in the middle has a back, because there is one place for its picture.
-    let shows_back = detail == Detail::Full && app.piece == Piece::Game(index) && at.0[10] < 0.0;
-    let back = shows_back.then(|| {
+    let seen = match (cart, app.piece) {
+        (Cart::Game(index), Piece::Game(piece)) => Some(index).filter(|index| *index == piece),
+        _ => None,
+    };
+    let seen = seen.filter(|_| detail == Detail::Full && at.0[10] < 0.0);
+    let back = seen.map(|index| {
         let below = match shell.ribs {
             Ribs::Contacts([_, top, ..]) => h - top,
             _ if shell.behind.is_empty() => 0.0,
@@ -665,10 +860,8 @@ fn put_game(
         };
         let room = (w - 28.0, h - 28.0 - below);
         let image = app.back_cover(index);
-        let (left, top, wide, tall) = image.as_ref().map_or_else(
-            || ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0),
-            |image| contain(image, room),
-        );
+        let blank = ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0);
+        let (left, top, wide, tall) = image.as_ref().map_or(blank, |image| contain(image, room));
         (image, [left + 14.0, top + 14.0, wide, tall])
     });
     // The front can't be seen while the back shows, so one radius is enough.
@@ -716,8 +909,8 @@ fn put_game(
         }
     }
     let [left, top, wide, tall] = shell.label;
-    object.over = Some(half + pose.z);
-    if let Some((middle, base, px)) = shell.name {
+    object.over = Some(half + z);
+    if let Some((middle, base, px)) = shell.name.filter(|_| make.words) {
         let text = short_name(&system).to_uppercase();
         // Between the ribs, however long it is.
         let room = match shell.ribs {
@@ -732,16 +925,16 @@ fn put_game(
     object.well = Some(Well { at: mouth, size: (wide, tall), round });
     let front = corner * Mat4::translate(left + GAP, top + GAP, -WELL);
     let size = (wide - 2.0 * GAP, tall - 2.0 * GAP);
-    let cover = cover.as_ref().map(|image| (image, key.as_deref()));
-    if kind == Die::Window {
-        window(p, object, front, size.0, cover);
+    if kind == Die::App {
+        sticker(p, object, front, size, cover.as_ref());
     } else {
-        label(p, object, front, size, (&system, &title), cover, shell.name.is_none());
+        let words = (shell.name.is_none(), make.words);
+        label(p, object, front, size, (&system, &title), cover.as_ref(), words);
     }
     object.well = None;
     if let Some((image, [left, top, wide, tall])) = back {
         let rear = at * Mat4::translate(x + left + wide, y + top, -half) * BEHIND;
-        object.over = Some(pose.z - half);
+        object.over = Some(z - half);
         let middle = rear * Mat4::translate(wide / 2.0, tall / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: (wide, tall), round });
         reverse(p, object, rear, (wide, tall), &system, image.as_ref());
@@ -796,22 +989,40 @@ fn crop(image: &Image, aspect: f32) -> [f32; 4] {
     [left, top + shift, right, bottom + shift]
 }
 
+/// The picture on a cartridge or disc.
+struct Cover {
+    print: Print,
+    /// Its pixels, unless only the graphics chip still has them.
+    image: Option<Arc<Image>>,
+    /// Its name among the small pictures, for a small one.
+    key: Option<String>,
+}
+
+impl Cover {
+    /// `key` is the name of the small picture. After a game it can be on the graphics chip alone,
+    /// and then that is what shows until the pixels are back.
+    fn of(p: &mut Painter, image: Option<Arc<Image>>, key: String, cell: bool) -> Option<Self> {
+        let key = (cell || image.is_none()).then_some(key);
+        let print = match (&image, &key) {
+            (Some(image), _) => Print::of(image),
+            (None, Some(key)) => p.kept(key)?,
+            (None, None) => return None,
+        };
+        Some(Self { print, image, key })
+    }
+}
+
 /// A cover that fills a space.
-fn print(
-    p: &mut Painter,
-    object: &mut Object,
-    at: Mat4,
-    (w, h): (f32, f32),
-    (image, key): (&Arc<Image>, Option<&str>),
-) {
-    let paint = match key {
+fn print(p: &mut Painter, object: &mut Object, at: Mat4, (w, h): (f32, f32), cover: &Cover) {
+    let paint = match (&cover.key, &cover.image) {
         // A small one from the atlas.
-        Some(key) => p.art_paint(key, Some(image), w / h, 0.0),
-        None => {
+        (Some(key), image) => p.art_paint(key, image.as_ref(), w / h, 0.0),
+        (None, Some(image)) => {
             p.picture(p.game_slot, Some(image));
             let layer = LAYER_PICTURE + p.game_slot;
             Some(Paint::Raw { layer, uv: crop(image, w / h), radius: 0.0 })
         }
+        (None, None) => None,
     };
     if let Some(paint) = paint {
         p.plane(object, &at, (w, h), true, paint, Color::WHITE);
@@ -827,25 +1038,26 @@ const FILLS: f32 = 0.56;
 const TRIMS: f32 = 0.84;
 
 /// The label of a cartridge, printed to its edges. `at` is its corner. With `head`, the system's
-/// name is at its top.
+/// name is at its top. Without `words`, nothing is written that is too small to be read.
 fn label(
     p: &mut Painter,
     object: &mut Object,
     at: Mat4,
     (w, h): (f32, f32),
     (system, title): (&str, &str),
-    cover: Option<(&Arc<Image>, Option<&str>)>,
-    head: bool,
+    cover: Option<&Cover>,
+    (head, words): (bool, bool),
 ) {
+    let head = head && words;
     let [wash, _, icon, ink] = strip(system);
     // The paper takes the strongest color of the cover, so the two belong together.
     let (mut paper, mut icon, mut ink) = ([wash, wash], icon, ink);
     let red = short_name(system) == "Switch";
-    if let Some((image, _)) = cover
+    if let Some(Cover { print, .. }) = cover
         && !red
     {
-        paper = [0.66, 0.4].map(|white| image.inks[0].mix(Color::WHITE, white));
-        let dark = image.inks[0].mix(Color::hex(0x10151c), 0.82);
+        paper = [0.66, 0.4].map(|white| print.inks[0].mix(Color::WHITE, white));
+        let dark = print.inks[0].mix(Color::hex(0x10151c), 0.82);
         ink = if dark.contrast(paper[0]) >= 4.5 { dark } else { ink };
         icon = ink;
     }
@@ -854,7 +1066,7 @@ fn label(
     let sheet = Paint::Fill(paper[0], paper[1], 0.0);
     p.plane(object, &raise(0.0, 0.0, 0.1), (w, h), true, sheet, paper[0]);
     let line = if head { 22.0 } else { 0.0 };
-    let words = raise(0.0, 0.0, 0.3);
+    let words_at = raise(0.0, 0.0, 0.3);
     if head {
         let px = 12.5;
         let side = px * 1.25;
@@ -864,15 +1076,15 @@ fn label(
         let top = (line - side) / 2.0 + 0.6;
         p.plane(object, &raise(left, top, 0.3), (side, side), true, mark, icon);
         let base = top + side / 2.0 + px * 0.35;
-        p.plane_text(object, &words, px, left + side + px * 0.36, base, ink, &name);
+        p.plane_text(object, &words_at, px, left + side + px * 0.36, base, ink, &name);
     }
     // Where the words go when the cover doesn't fill the label.
     let mut free = Rect::new(0.0, line, w, h - line);
     let (mut px, mut most) = (21.0, 5);
-    if let Some((image, _)) = cover {
-        let (own, room) = (image.width as f32 / image.height as f32, w / (h - line));
+    if let Some(cover) = cover {
+        let (own, room) = (cover.print.aspect, w / (h - line));
         let mut size = (w, h - line);
-        if image.printed {
+        if cover.print.printed {
             // It has the title on it already.
             free.w = 0.0;
         } else if own < FILLS * room {
@@ -884,11 +1096,11 @@ fn label(
         } else {
             free.w = 0.0;
         }
-        print(p, object, raise(0.0, line, 0.2), size, cover.expect("a cover"));
+        print(p, object, raise(0.0, line, 0.2), size, cover);
         (px, most) = (15.0, 4);
     }
     // A cartridge is never blank: its title is on it until the picture is there.
-    if free.w > 40.0 && free.h > 16.0 {
+    if words && free.w > 40.0 && free.h > 16.0 {
         // The longest word stays whole.
         let parts = title.split_whitespace();
         let long = parts.map(|word| p.fonts.width(px, word)).fold(1.0, f32::max);
@@ -899,35 +1111,30 @@ fn label(
         for (row, text) in rows.iter().enumerate() {
             let left = free.x + (free.w - p.fonts.width(px, text)) / 2.0;
             let base = first + row as f32 * 1.16 * px;
-            p.plane_text(object, &words, px, left, base, ink, text);
+            p.plane_text(object, &words_at, px, left, base, ink, text);
         }
     }
     object.gloss = 0.0;
 }
 
-/// The disc behind the window of its case, with the metal in its middle.
-fn window(
+/// The label of an app: its icon on paper in the icon's own color.
+fn sticker(
     p: &mut Painter,
     object: &mut Object,
     at: Mat4,
-    size: f32,
-    cover: Option<(&Arc<Image>, Option<&str>)>,
+    (w, h): (f32, f32),
+    cover: Option<&Cover>,
 ) {
-    object.gloss = 1.0;
-    let silver = Color::hex(0xc9d0d6);
-    let raise = |by: f32, far: f32| at * Mat4::translate(size / 2.0 - far, size / 2.0 - far, by);
-    let sheet = Paint::Fill(silver, silver.mix(Color::WHITE, 0.5), 0.0);
-    p.plane(object, &raise(0.1, size / 2.0), (size, size), true, sheet, silver);
+    let ink = cover.map_or(Color::hex(0xb9c6d0), |cover| cover.print.inks[0]);
+    let paper = [0.62, 0.34].map(|white| ink.mix(Color::WHITE, white));
+    let raise = |x: f32, y: f32, by: f32| at * Mat4::translate(x, y, by);
+    object.gloss = 0.7;
+    let sheet = Paint::Fill(paper[0], paper[1], 0.0);
+    p.plane(object, &raise(0.0, 0.0, 0.1), (w, h), true, sheet, paper[0]);
     if let Some(cover) = cover {
-        print(p, object, raise(0.2, size / 2.0), (size, size), cover);
-    }
-    for (by, far, color) in [
-        (0.3, 21.0, Color::hex(0xeef2f5)),
-        (0.4, 19.0, Color::hex(0xaab2ba)),
-        (0.5, 7.0, Color::hex(0x5b636c)),
-    ] {
-        let paint = Paint::Fill(color, color.mix(Color::WHITE, 0.4), far);
-        p.plane(object, &raise(by, far), (2.0 * far, 2.0 * far), true, paint, color);
+        let side = 0.84 * w.min(h);
+        let spot = raise((w - side) / 2.0, (h - side) / 2.0, 0.2);
+        print(p, object, spot, (side, side), cover);
     }
     object.gloss = 0.0;
 }
@@ -962,24 +1169,37 @@ fn disc(
     p: &mut Painter,
     object: &mut Object,
     index: usize,
-    pose: Pose,
+    (at, z): (Mat4, f32),
     detail: Detail,
+    make: Make,
 ) {
     let cell = detail.is_cell();
-    let key = cell.then(|| app.small_key(index));
-    let cover = app.game_art(index, cell);
+    // Seen this small, in a folder, silver paint is as good as metal and is drawn in one go.
+    let plain = make.thin < 1.0 && !make.words;
+    let cover = Cover::of(p, app.game_art(index, cell), app.small_key(index), cell);
     let radius = CART.size.0 / 2.0;
     let foil = foil(&app.games[index].system);
-    let at = pose.matrix(&CART) * Mat4::translate(CART.origin[0], CART.origin[1], 0.0);
-    p.disc(object, &(at * Mat4::translate(0.0, 0.0, 0.03 * radius)), radius, false, foil);
+    let at = at * Mat4::translate(CART.origin[0], CART.origin[1], 0.0);
+    let mut dot = |p: &mut Painter, share: f32, color: Color, z: f32| {
+        let far = share * radius;
+        let paint = Paint::Fill(color.mix(Color::WHITE, 0.4), color, far);
+        let spot = at * Mat4::translate(-far, -far, z);
+        p.plane(object, &spot, (2.0 * far, 2.0 * far), true, paint, Color::WHITE);
+    };
+    if plain {
+        dot(p, 1.0, Color::hex(0xc9d0d6), 0.0);
+        dot(p, 0.13, Color::hex(0x5b636c), 0.4);
+    } else {
+        p.disc(object, &(at * Mat4::translate(0.0, 0.0, 0.03 * radius)), radius, false, foil);
+    }
     // The light on it is drawn after its print.
     let front = |by: f32| at * Mat4::translate(0.0, 0.0, 0.03 * radius + by);
-    object.over = Some(pose.z + 3.0);
+    object.over = Some(z + 3.0);
     let (inner, outer) = (PRINT.0 * radius, PRINT.1 * radius);
     let size = (2.0 * outer, 2.0 * outer);
-    let paint = match (&cover, &key) {
-        (Some(image), Some(key)) => p.art_paint(key, Some(image), 1.0, outer),
-        (Some(image), None) => {
+    let paint = match &cover {
+        Some(Cover { key: Some(key), image, .. }) => p.art_paint(key, image.as_ref(), 1.0, outer),
+        Some(Cover { image: Some(image), .. }) => {
             p.picture(p.game_slot, Some(image));
             let layer = LAYER_PICTURE + p.game_slot;
             Some(Paint::Raw { layer, uv: fill(image, 1.0), radius: outer })
@@ -991,7 +1211,9 @@ fn disc(
         let spot = front(0.15) * Mat4::translate(-outer, -outer, 0.0);
         p.plane(object, &spot, size, true, paint, Color::WHITE);
     }
-    p.disc(object, &front(0.3), radius, true, Color::WHITE);
+    if !plain {
+        p.disc(object, &front(0.3), radius, true, Color::WHITE);
+    }
     object.over = None;
 }
 
@@ -1009,8 +1231,9 @@ struct Open {
 /// Size of the front of the folder, and how far it leans at rest, in degrees.
 const POCKET: (f32, f32) = (300.0, 116.0);
 const LEANS: f32 = 13.0;
-/// Size of a game in the folder.
+/// Room for a game in the folder, and how large it is there.
 const CARD: (f32, f32) = (116.0, 154.0);
+const INSIDE: f32 = 0.66;
 
 #[allow(clippy::too_many_arguments)]
 fn folder_piece(
@@ -1028,7 +1251,7 @@ fn folder_piece(
         return;
     }
     // One that leaves and those on the lower screen make do with small pictures, because there are few large ones.
-    let covers = app.folder_art(index, !small);
+    let covers = app.folder_carts(index);
     // The middle game is the first one, and a pair uses the middle and the right.
     let order =
         if covers.len() > 2 { [Some(1), Some(2), Some(0)] } else { [None, Some(1), Some(0)] };
@@ -1050,49 +1273,35 @@ fn folder_piece(
     // tell apart, and there are many of them.
     p.puff(&mut object, &(at * Mat4::translate(14.0, -5.0, -29.0)), (118.0, 60.0), tab);
     p.puff(&mut object, &(at * Mat4::translate(0.0, 14.0, -28.0)), (w, h - 14.0), soft);
-    // The games.
+    // The games, as the cartridges and discs that they are.
+    let slot = p.game_slot;
     for (insert, place) in order.into_iter().enumerate() {
-        let Some((key, image)) = place.and_then(|place| covers.get(place)) else { continue };
+        let Some(cart) = place.and_then(|place| covers.get(place)).copied() else { continue };
         let [x, y, turn] = open.inserts[insert];
         let (middle, down, deep, tilt) =
             [(76.0, 80.0, -15.0, -10.0), (216.5, 80.0, -4.0, 10.0), (146.3, 66.0, 7.0, 0.0)]
                 [insert];
+        // A low one stands higher, so that the front of the folder never leaves a gap below it.
+        let (shape, _) = cart.outline(app);
+        let edge = (-CARD.1 / 2.0 + INSIDE * shape.h).max(h - POCKET.1 + 18.0 - down);
+        let rise = edge - INSIDE * (shape.y + shape.h);
         let own = at
             * Mat4::translate(middle + x, down + y, deep)
             * Mat4::rotate_z((tilt + turn).to_radians())
-            * Mat4::translate(-CARD.0 / 2.0, -CARD.1 / 2.0, 0.0);
+            * Mat4::translate(0.0, rise, 0.0)
+            * Mat4::scale(INSIDE)
+            * Mat4::translate(-CART.origin[0], -CART.origin[1], 0.0);
         if insert == 2 {
             object.opacity = pose.opacity * (1.0 - open.taken);
             object.late = open.taken > 0.0;
         }
-        let soft = Soft {
-            depth: 9.0,
-            radius: 17.0,
-            edge: 4.5,
-            color: Color::hex(0xf4f7fa),
-            gloss: 0.4,
-            ..Soft::PLAIN
-        };
-        p.puff(&mut object, &own, CARD, soft);
-        let rim = 6.0;
-        let size = (CARD.0 - 2.0 * rim, CARD.1 - 2.0 * rim);
-        let paint = if small {
-            p.art_paint(key, image.as_ref(), size.0 / size.1, 12.0)
-        } else {
-            image.as_ref().map(|image| {
-                p.picture(insert, Some(image));
-                let uv = fill(image, size.0 / size.1);
-                Paint::Raw { layer: LAYER_PICTURE + insert, uv, radius: 12.0 }
-            })
-        };
-        if let Some(paint) = paint {
-            object.over = Some(deep + pose.z);
-            object.gloss = 0.6;
-            let spot = own * Mat4::translate(rim, rim, 0.3);
-            p.plane(&mut object, &spot, size, true, paint, Color::WHITE);
-            (object.over, object.gloss) = (None, 0.0);
-        }
+        // Each one has a place of its own for a large picture.
+        p.game_slot = insert;
+        let detail = if small { Detail::Small } else { Detail::Front };
+        let make = Make { thin: 0.5, words: !small };
+        put_cart(app, p, &mut object, cart, (own, deep + pose.z), detail, make);
     }
+    p.game_slot = slot;
     object.opacity = pose.opacity;
     object.late = false;
     // The front leans out from its lower edge.
@@ -1123,15 +1332,9 @@ pub fn small_folder(
     opacity: f32,
     now: f64,
 ) {
-    let scale = width / FOLIO.size.0;
-    let at = (x / scale, y / scale);
-    let camera = Camera { x: at.0, y: at.1, distance: 945.6, scale };
-    let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
-    let sway = if calm { 0.0 } else { lift * (swing(now, 4.8) - 0.5) };
-    // All look the same way at rest, a little from above.
-    let turn = turned([-7.0 - 3.0 * lift, -13.0 + 7.0 * lift + 9.0 * sway, 0.0]);
+    let (camera, pose, pocket) = small_pose(app, (x, y), width, lift, now);
     let open = Open {
-        pocket: 9.0 * lift,
+        pocket,
         inserts: [
             [-5.0 * lift, 14.0 - 30.0 * lift, -3.0 * lift],
             [5.0 * lift, 14.0 - 30.0 * lift, 3.0 * lift],
@@ -1140,8 +1343,64 @@ pub fn small_folder(
         taken: 0.0,
     };
     let tint = app.folder_color(index);
-    let pose = Pose { opacity, ..Pose::at(at, turn) };
+    let pose = Pose { opacity, ..pose };
     folder_piece(app, p, camera, index, pose, tint, open, true);
+}
+
+/// How a folder on the lower screen stands, and how far its front leans open.
+fn small_pose(
+    app: &App,
+    (x, y): (f32, f32),
+    width: f32,
+    lift: f32,
+    now: f64,
+) -> (Camera, Pose, f32) {
+    let scale = width / FOLIO.size.0;
+    let at = (x / scale, y / scale);
+    let camera = Camera { x: at.0, y: at.1, distance: 945.6, scale };
+    let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
+    let sway = if calm { 0.0 } else { lift * (swing(now, 4.8) - 0.5) };
+    // All look the same way at rest, a little from above.
+    let turn = turned([-7.0 - 3.0 * lift, -13.0 + 7.0 * lift + 9.0 * sway, 0.0]);
+    (camera, Pose::at(at, turn), 9.0 * lift)
+}
+
+/// A line around a folder on the lower screen, in its own shape and turned like it. It lies behind
+/// everything of the folder. `lines` are how far each one goes out, in pixels, and its color. The
+/// widest comes first.
+pub fn folder_line(
+    app: &App,
+    p: &mut Painter,
+    middle: (f32, f32),
+    width: f32,
+    lift: f32,
+    lines: &[(f32, Color)],
+    now: f64,
+) {
+    let (camera, pose, pocket) = small_pose(app, middle, width, lift, now);
+    let at = pose.matrix(&FOLIO) * Mat4::translate(0.0, 0.0, -48.0);
+    let (w, h) = FOLIO.size;
+    let front = at
+        * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)
+        * Mat4::rotate_x(-(LEANS + pocket).to_radians())
+        * Mat4::translate(0.0, -POCKET.1, 0.0);
+    // Its tab, its back and its front.
+    let parts = [
+        (at * Mat4::translate(14.0, -5.0, 0.0), (118.0, 60.0), 17.0),
+        (at * Mat4::translate(0.0, 14.0, 0.0), (w, h - 14.0), 30.0),
+        (front, POCKET, 34.0),
+    ];
+    for (out, color) in lines {
+        let out = out / camera.scale;
+        let mut object = p.object(camera);
+        for (at, (w, h), round) in parts {
+            let paint = Paint::Fill(*color, *color, round + out);
+            let size = (w + 2.0 * out, h + 2.0 * out);
+            let corner = at * Mat4::translate(-out, -out, 0.0);
+            p.plane(&mut object, &corner, size, false, paint, Color::WHITE);
+        }
+        p.finish(object);
+    }
 }
 
 /// How far the piece that comes and the one that leaves are from the middle.
@@ -1175,7 +1434,7 @@ pub struct Scene {
     pub caption: Shown,
     /// The same for the name of what goes away, where that doesn't just make room.
     pub leaving: Option<Shown>,
-    /// How much of the rings on the ground shows.
+    /// How much of the shadow on the ground shows.
     pub ground: f32,
     /// Progress of the insertion.
     pub insert: Option<f32>,
@@ -1189,16 +1448,10 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     let beyond = if app.is_alone() { top.max(0.0) } else { 0.0 };
     let mut scene = Scene { caption: (1.0, 0.0, 0.0), leaving: None, ground: 1.0, insert: None };
     let road = Road::new(app, p, u);
-    if let Some((index, age)) = app.saver_game(now) {
-        let turn = if app.prefs.reduced_motion { -20.0 } else { -28.0 + age * 5.0 };
-        game_piece(app, p, u, index, Pose::at(place(GAME), turned([-5.0, turn, 0.0])));
-        scene.ground = 0.0;
-        return scene;
-    }
     let since = (now - app.changed).max(0.0);
     let own = if app.other_slot { OTHER_SLOT } else { GAME_SLOT };
     p.game_slot = own;
-    if since > 0.3 {
+    if since > 0.3 && !app.in_guestbook() {
         app.fetch_ahead();
     }
     match (app.view, app.piece) {
@@ -1344,6 +1597,8 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             if let Piece::Record(track) = app.piece {
                 sheets::record(app, p, u, (left, top), track, (came, 0.0), now);
                 shade(p, u, (left + GAME.0, 0.0), (0.0, 0.0), (230.0, 20.0, 6.0), came);
+            } else if let Some(pick) = app.visible_guest() {
+                crate::guestbook::pair(app, p, pick, (left, top), u, came, now);
             } else {
                 let camera = camera(p, u);
                 profile::character(app, p, camera, (left, top), came, now);
@@ -1571,14 +1826,14 @@ impl App {
         large.or_else(|| self.small_art(index))
     }
 
-    fn small_key(&self, index: usize) -> String {
+    pub(crate) fn small_key(&self, index: usize) -> String {
         let game = &self.games[index];
         let own = self.prints_round(index)
             || (game.media_image.is_some() && self.cover_uri(index).is_none());
         format!("small:{}{}", if own { "label:" } else { "" }, game.id)
     }
 
-    fn small_art(&mut self, index: usize) -> Option<Arc<Image>> {
+    pub(crate) fn small_art(&mut self, index: usize) -> Option<Arc<Image>> {
         let game = &self.games[index];
         if self.prints_round(index) || game.media_image.is_some() {
             self.label_art(index, false)
@@ -1601,24 +1856,12 @@ impl App {
         }
     }
 
-    /// Name and picture of up to three games or apps in a folder. `None` until loaded.
-    pub(crate) fn folder_art(
-        &mut self,
-        index: usize,
-        large: bool,
-    ) -> Vec<(String, Option<Arc<Image>>)> {
+    /// Up to three games or apps in a folder.
+    pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
-        let inside = self.closed.get(index).map(|folder| folder.inside.clone()).unwrap_or_default();
-        inside
-            .into_iter()
-            .map(|item| {
-                if apps {
-                    (format!("app:{}", self.apps[item].package), self.app_icon(item))
-                } else {
-                    (art::small(&self.games[item].id), self.cover(item, large))
-                }
-            })
-            .collect()
+        let cart = if apps { Cart::App } else { Cart::Game };
+        let folder = self.closed.get(index);
+        folder.map_or(Vec::new(), |folder| folder.inside.iter().copied().map(cart).collect())
     }
 }
 

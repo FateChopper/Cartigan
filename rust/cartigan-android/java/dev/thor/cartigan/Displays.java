@@ -12,14 +12,59 @@ import android.view.Surface;
 import android.view.Window;
 import android.view.WindowManager;
 
-/** Tells the Thor's two screens apart by their size, never by which one Android calls the main one. */
+/** The device's own screens, and which of them is the lower one. See {@link Panels} for how it tells. */
 final class Displays {
     private Displays() {}
 
-    static boolean isLower(Display display) {
+    /** Whether it is the lower one of two screens, also while the other one sleeps. */
+    static boolean isLower(Context context, Display display) {
+        Panels.Panel panel = panel(display);
+        Display main = main(context), second = second(context);
+        if (main == null || second == null) return panel.isThor();
+        return Panels.lower(panel(main), panel(second)).id() == panel.id();
+    }
+
+    private static Display main(Context context) { return manager(context).getDisplay(Display.DEFAULT_DISPLAY); }
+
+    /** The other built-in screen besides Android's main one, on or not, or null. A TV or a cast never counts. */
+    private static Display second(Context context) {
+        Display main = main(context);
+        if (main == null) return null;
+        java.util.List<Panels.Panel> others = new java.util.ArrayList<>();
+        for (Display display : manager(context).getDisplays()) {
+            boolean open = display.isValid() && (display.getFlags() & Display.FLAG_PRIVATE) == 0;
+            if (open && display.getDisplayId() != Display.DEFAULT_DISPLAY) others.add(panel(display));
+        }
+        if (others.isEmpty()) return null;
+        Panels.Panel second = Panels.second(panel(main), others, () -> hasButtons() || named());
+        return second == null ? null : manager(context).getDisplay(second.id());
+    }
+
+    /** Handhelds with two screens, in case their buttons say that they are a controller of their own. */
+    private static boolean named() {
+        String name = (Build.MODEL + ' ' + Build.PRODUCT).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        for (String known : new String[] {"thor", "pocketduo", "pocketds", "rgds", "rgdds", "sugar1"}) if (name.contains(known)) return true;
+        return false;
+    }
+
+    private static Panels.Panel panel(Display display) {
         Display.Mode mode = display.getMode();
         int width = mode.getPhysicalWidth(), height = mode.getPhysicalHeight();
-        return Math.max(width, height) == 1240 && Math.min(width, height) == 1080;
+        boolean fixed = true;
+        for (Display.Mode other : display.getSupportedModes()) {
+            fixed &= other.getPhysicalWidth() == width && other.getPhysicalHeight() == height;
+        }
+        return new Panels.Panel(display.getDisplayId(), width, height, type(display),
+                (display.getFlags() & Display.FLAG_PRESENTATION) != 0, fixed);
+    }
+
+    /** Built in, external and so on. Android has it for its own tests only, so it may be out of reach. */
+    static int type(Display display) {
+        try {
+            return (int) Display.class.getMethod("getType").invoke(display);
+        } catch (ReflectiveOperationException | RuntimeException hidden) {
+            return Panels.UNKNOWN;
+        }
     }
 
     static boolean attached(Context context, Display display) {
@@ -31,31 +76,30 @@ final class Displays {
         return display.isValid() && (display.getFlags() & Display.FLAG_PRIVATE) == 0 && display.getState() != Display.STATE_OFF;
     }
 
-    /** The Thor's own screens that are on, the upper one first. A window on a TV would end its mirror. */
+    /** The device's own screens that are on, the upper one first. A window on a TV would end its mirror. */
     static java.util.List<Display> own(Context context) {
         java.util.List<Display> own = new java.util.ArrayList<>();
-        for (Display display : manager(context).getDisplays()) {
-            if (!usable(display) || display.getDisplayId() != Display.DEFAULT_DISPLAY && !isLower(display)) continue;
-            own.add(isLower(display) ? own.size() : 0, display);
+        for (Display display : new Display[] {main(context), second(context)}) {
+            if (display != null && usable(display)) own.add(isLower(context, display) ? own.size() : 0, display);
         }
         return own;
     }
 
-    /** The other built-in screen, or null. A TV or a cast never counts. */
+    /** The other built-in screen, if it is on, or null. */
     static Display other(Activity activity) {
-        Display own = activity.getWindowManager().getDefaultDisplay();
-        boolean lower = isLower(own);
-        for (Display display : manager(activity).getDisplays()) {
-            if (!usable(display) || isLower(display) == lower) continue;
-            if (!lower || display.getDisplayId() == Display.DEFAULT_DISPLAY) return display;
-        }
-        return null;
+        Display second = second(activity);
+        if (second == null) return null;
+        int own = activity.getWindowManager().getDefaultDisplay().getDisplayId();
+        Display other = own == second.getDisplayId() ? main(activity) : second;
+        return other != null && usable(other) ? other : null;
     }
 
-    /** Whether Android shows the upper screen on a TV, a monitor or a cast too. */
+    /** Whether Android shows its main screen on a TV, a monitor or a cast too. */
     static boolean onTv(Context context) {
+        Display second = second(context);
         for (Display display : manager(context).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-            if (usable(display) && display.getDisplayId() != Display.DEFAULT_DISPLAY && !isLower(display)) return true;
+            boolean own = display.getDisplayId() == Display.DEFAULT_DISPLAY || second != null && display.getDisplayId() == second.getDisplayId();
+            if (usable(display) && !own) return true;
         }
         return false;
     }
@@ -69,7 +113,7 @@ final class Displays {
         return false;
     }
 
-    /** The edge where the charger goes in. Phones have it below the screen, and turn. The Thor and other handhelds don't. */
+    /** The edge where the charger goes in. Phones have it below the screen, and turn. Handhelds don't. */
     static int port(Activity activity) {
         if (hasButtons() || other(activity) != null) return Native.PORT_BOTTOM;
         return switch (activity.getWindowManager().getDefaultDisplay().getRotation()) {
@@ -128,6 +172,15 @@ final class Displays {
             }
         }
         return reported;
+    }
+
+    /**
+     * The buttons stay with Cartigan's main window. A window that only gives up the buttons stands over
+     * every keyboard that Android shows on its screen, so this one also says that it belongs under them.
+     */
+    static void underKeyboards(Window window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     }
 
     static DisplayManager manager(Context context) { return context.getSystemService(DisplayManager.class); }

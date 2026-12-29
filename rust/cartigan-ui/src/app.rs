@@ -120,6 +120,8 @@ pub struct App {
     pub art: ArtStore,
     pub fonts: Fonts,
     pub(crate) games: Vec<Game>,
+    /// Positions in the title-sorted list, ordered by ID. Rebuilt with the list.
+    by_id: Box<[u32]>,
     pub(crate) names: Vec<String>,
     pub(crate) keys: Vec<String>,
     pub(crate) filters: Vec<Filter>,
@@ -141,6 +143,7 @@ pub struct App {
     pub(crate) discord: crate::discord::Discord,
     pub(crate) notices: Notices,
     pub(crate) guests: Guests,
+    pub(crate) book_page: crate::guestbook::Book,
     pub(crate) strip: Strip,
     /// The page of the tour.
     pub(crate) guide: usize,
@@ -208,8 +211,6 @@ pub struct App {
     away: bool,
     /// The player went to a website for a key, and the keyboard waits for it.
     errand: bool,
-    /// When the screen saver started.
-    pub(crate) saver: Option<f64>,
     /// The animation while Cartigan starts.
     pub(crate) entry: Option<Entry>,
     /// The bar at the bottom has focus instead of the page above it.
@@ -217,6 +218,8 @@ pub struct App {
     /// Where the frame around the choice comes from, and how far it has got.
     pub(crate) glide_from: usize,
     pub(crate) glide: Tween,
+    /// What else had some of the light at that moment, and how much of it.
+    pub(crate) glide_rest: (usize, f32),
     /// What stands on the upper screen, what stood there before, and since when.
     pub(crate) piece: Piece,
     pub(crate) before: Option<Piece>,
@@ -303,6 +306,8 @@ pub struct App {
     pub(crate) plug: Option<crate::charge::Plug>,
     /// When the size of what is on the page changed, and how large it still looked then.
     pub(crate) regrid: Option<Regrid>,
+    /// The folder, leaf and number of things whose neighbors were asked for their pictures.
+    pub(crate) beside_leaf: (usize, usize, usize),
     /// The page that the chosen row is on, and where the frame around it is.
     pub(crate) pointer: (Option<Place>, Tween),
     pub(crate) shade: [Tween; 3],
@@ -382,6 +387,7 @@ impl App {
             art: ArtStore::default(),
             fonts,
             games: Vec::new(),
+            by_id: Box::default(),
             names: Vec::new(),
             keys: Vec::new(),
             filters: vec![Filter::All],
@@ -400,6 +406,7 @@ impl App {
             discord: crate::discord::Discord::default(),
             notices: Notices::default(),
             guests: Guests::default(),
+            book_page: crate::guestbook::Book::default(),
             strip: Strip::default(),
             draft: String::new(),
             naming: Naming::Shelf,
@@ -442,11 +449,11 @@ impl App {
             page_overflow: 0.0,
             away: false,
             errand: false,
-            saver: None,
             entry: None,
             dock: None,
             glide_from: 0,
             glide: Tween::still(1.0),
+            glide_rest: (0, 0.0),
             piece: Piece::Nothing,
             before: None,
             changed: f64::MIN,
@@ -502,6 +509,7 @@ impl App {
             opened: f64::MIN,
             plug: None,
             regrid: None,
+            beside_leaf: (0, 0, 0),
             pointer: (None, Tween::still(0.0)),
             shade: Color::hex(FOLDERS[0].1).0[..3]
                 .try_into()
@@ -551,6 +559,20 @@ impl App {
 
     pub fn view(&self) -> View {
         self.view
+    }
+
+    /// Pick artwork for the active displays, including the visitor name editor.
+    pub fn next_picture(&mut self) -> Option<crate::art::Request> {
+        if self.in_guestbook() {
+            let banner = self
+                .notices
+                .active_banner(self.clock)
+                .filter(|_| !self.strip_open())
+                .map(|(notice, _)| notice.package.as_str());
+            self.art.next_for_guest(banner)
+        } else {
+            self.art.next_request()
+        }
     }
 
     /// There is nothing to play yet, so the home page asks for the folders.

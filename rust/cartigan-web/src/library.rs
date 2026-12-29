@@ -69,8 +69,9 @@ pub const CARD: &str = "1A2B-3C4D";
 pub fn games(count: usize) -> Vec<Game> {
     (0..count)
         .map(|i| {
-            // A small library has a few games of each system.
-            let systems = if count > 12 { SYSTEMS.len() } else { 6 };
+            // A saved pick must keep its system when the shelf grows or shrinks.
+            // The first twelve always fill the same six folders in the small demo.
+            let systems = if i < 12 { 6 } else { SYSTEMS.len() };
             let title = format!("{} {}", FIRST[i * 7 % 16], SECOND[i * 5 % 13]);
             Game {
                 id: format!("demo-{i}"),
@@ -360,7 +361,9 @@ pub fn badge(name: &str) -> Option<Image> {
 }
 
 /// Albums that nobody ever recorded: who made them, their name and their songs.
-const ALBUMS: [(&str, &str, &[(&str, u16)]); 5] = [
+type Album = (&'static str, &'static str, &'static [(&'static str, u16)]);
+
+const ALBUMS: [Album; 5] = [
     (
         "Halogen Fields",
         "Night Bus Home",

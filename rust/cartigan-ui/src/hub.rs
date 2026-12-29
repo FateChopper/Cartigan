@@ -240,6 +240,18 @@ impl App {
         true
     }
 
+    /// A host that can miss frame callbacks may wake just for this button.
+    pub fn button_deadline(&self) -> Option<f64> {
+        self.bounces.map(|bounce| bounce.lands)
+    }
+
+    /// Complete the pending press once, without advancing other animation or input.
+    pub fn settle_button(&mut self, now: f64) {
+        if self.button_deadline().is_some_and(|lands| now >= lands) {
+            self.finish_bounce(now);
+        }
+    }
+
     /// Does at once what a round button that still bounces is for.
     pub fn finish_bounce(&mut self, now: f64) {
         let Some(bounce) = self.bounces.take() else { return };
@@ -489,7 +501,9 @@ pub(crate) fn draw(
                 if room == Dock::Stamps {
                     count_badge(p, t, c, disc, app.fresh_stamps());
                 }
-                let line = Rect::new(rect.x, disc.y + side + 4.5 * c, rect.w, 17.0 * c);
+                // Letters come in whole pixels, so a name can need a little more on some screens.
+                let (x, wide) = (rect.x - 3.0 * c, rect.w + 6.0 * c);
+                let line = Rect::new(x, disc.y + side + 4.5 * c, wide, 17.0 * c);
                 let ink = t.muted.mix(t.ink, near);
                 p.text_fit(11.6 * c, line, Align::Center, ink, room.label());
             }

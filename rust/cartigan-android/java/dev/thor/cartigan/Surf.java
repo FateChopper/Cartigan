@@ -55,6 +55,8 @@ import org.json.JSONObject;
 final class Surf {
     /** Heights of the screen in a second, with a stick all the way. */
     private static final float POINTER = 1.25f, SCROLL = 2.4f;
+    /** How often to look for a field after a press, and the time between. */
+    private static final int LOOKS = 5, PAUSE = 200;
     /**
      * Finds the field that has the cursor, also inside of components and of frames from the same
      * website. A frame from another one stays closed, and the answer says so.
@@ -167,6 +169,8 @@ final class Surf {
     private String last = "";
     /** Counts the pages, so text goes only to the one that it was typed for. */
     private int pages, asked;
+    /** Counts the presses, so only the last one opens the keyboard. */
+    private int presses;
     /** The address that was last made a safe one. Some websites send that back to where it came from. */
     private String secured = "";
     /** The address that Cartigan asked for last. */
@@ -369,8 +373,7 @@ final class Surf {
                     x = event.getX();
                     y = event.getY();
                     place(true);
-                    Page own = page;
-                    own.postDelayed(() -> { if (page == own) ask(); }, 230);
+                    look(230);
                 }
 
                 @Override public void push(float atX, float atY, float down) {
@@ -595,8 +598,7 @@ final class Surf {
         touch(target, now, now, MotionEvent.ACTION_DOWN);
         target.postDelayed(() -> {
             touch(target, now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP);
-            if (target != page) return;
-            main.postDelayed(this::ask, 180);
+            if (target == page) look(180);
         }, 50);
     }
 
@@ -609,15 +611,39 @@ final class Surf {
 
     // Text --------------------------------------------------------------------------------------
 
-    /** Looks whether the player pressed on a field. Nothing of it is written down. */
-    private void ask() {
-        if (page == null) return;
-        Page own = page;
-        own.evaluateJavascript(ASK + "(" + x / room.getWidth() + "," + y / room.getHeight() + ")", answer -> {
-            if (page != own || !steers()) return;
+    /**
+     * Looks for the field of the last press. A page made for computers waits for a second tap before it
+     * takes the first one, and others open their field late, so this looks for a second.
+     */
+    private void look(long after) {
+        // The arrow can be somewhere else by the time that the field is there.
+        String find = ASK + "(" + x / room.getWidth() + "," + y / room.getHeight() + ")";
+        ask(new Press(page, find, ++presses, pages), LOOKS, after);
+    }
+
+    /** One press on a page, and the script that finds the field it chose. */
+    private record Press(Page own, String find, int number, int there) {}
+
+    /** Whether nothing came after it, neither another press nor another page. */
+    private boolean counts(Press press) {
+        return page == press.own && press.number == presses && press.there == pages;
+    }
+
+    private void ask(Press press, int left, long after) {
+        main.postDelayed(() -> {
+            if (counts(press)) ask(press, left);
+        }, after);
+    }
+
+    /** Nothing of the field is written down. */
+    private void ask(Press press, int left) {
+        Page own = press.own;
+        own.evaluateJavascript(press.find, answer -> {
+            if (!counts(press) || !steers()) return;
             try {
                 if (answer == null || answer.equals("null")) {
-                    last = "";
+                    if (left > 0) ask(press, left - 1, PAUSE);
+                    else last = "";
                     return;
                 }
                 JSONArray field = new JSONArray(answer);
@@ -625,7 +651,10 @@ final class Surf {
                 boolean again = who.equals(last) && !field.getBoolean(3);
                 last = who;
                 asked = pages;
-                if (again) return;
+                if (again) {
+                    if (left > 0) ask(press, left - 1, PAUSE);
+                    return;
+                }
                 if (kind.equals("select")) {
                     if (field.getBoolean(3)) pick(own, new JSONArray(field.getString(1)), who);
                     return;

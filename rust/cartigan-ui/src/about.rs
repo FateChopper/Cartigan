@@ -40,6 +40,9 @@ const TURNS: f64 = 0.7;
 /// How far the prints stand from the middle, and the room for one.
 const ASIDE: f32 = 222.0;
 const ROOM: (f32, f32) = (176.0, 128.0);
+/// The same on an upper screen that is squarer and has fewer units from side to side.
+const NEAR: f32 = 188.0;
+const NARROW_ROOM: (f32, f32) = (124.0, 94.0);
 const RIM: f32 = 6.0;
 /// The picture on the page's upper screen: its middle and its room.
 const FRAME: (f32, f32, f32, f32) = (449.0, 197.0, 452.0, 338.0);
@@ -403,7 +406,6 @@ impl App {
         let free = page
             && matches!(self.panel, Panel::Closed)
             && self.prefs.prints
-            && self.saver.is_none()
             && !self.absent()
             && !self.has_card()
             && self.has_side_room()
@@ -509,7 +511,7 @@ impl App {
     }
 
     fn wanted_film(&self, now: f64) -> Option<Film> {
-        if self.absent() || self.saver.is_some() || self.strip_open() || !self.has_arrived() {
+        if self.absent() || self.strip_open() || !self.has_arrived() {
             return None;
         }
         let size = self.size(Screen::Upper);
@@ -533,8 +535,9 @@ impl App {
             });
         }
         let uri = self.film_beside(now)?;
-        let (w, h) = within((16.0, 9.0), ROOM);
-        let middle = (stage::GAME.0 + ASIDE, stage::SHELF - h / 2.0 - RIM);
+        let (aside, room) = beside_room(self.stage_units().0);
+        let (w, h) = within((16.0, 9.0), room);
+        let middle = (stage::GAME.0 + aside, stage::SHELF - h / 2.0 - RIM);
         Some(Film { uri, place: place(middle, (w, h)), round: 7.0 / h })
     }
 
@@ -663,6 +666,13 @@ fn beside(app: &mut App, now: f64) -> Vec<Print> {
     ready
 }
 
+/// How far the middle of a print is from the game, and the most room it takes, on a screen with so
+/// many units from side to side.
+fn beside_room(wide: f32) -> (f32, (f32, f32)) {
+    let fits = wide >= 2.0 * (ASIDE + ROOM.0 / 2.0 + RIM);
+    if fits { (ASIDE, ROOM) } else { (NEAR, NARROW_ROOM) }
+}
+
 /// Draws one of them. `gone` is how far it left, from 0 to 1.
 fn stand(p: &mut Painter, u: f32, print: &Print, gone: f32) {
     let Print { slot, side, ref image, films, flat, flip, come } = *print;
@@ -671,8 +681,9 @@ fn stand(p: &mut Painter, u: f32, print: &Print, gone: f32) {
     let seen = come * (1.0 - gone);
     let shape =
         if films { (16.0, 9.0) } else { image.as_ref().map_or((16.0, 9.0), |i| shape_of(i)) };
-    let (w, h) = within(shape, ROOM);
-    let x = stage::GAME.0 + side * (mix(70.0, ASIDE, come) + 46.0 * gone);
+    let (aside, room) = beside_room(p.stage.w / u);
+    let (w, h) = within(shape, room);
+    let x = stage::GAME.0 + side * (mix(70.0, aside, come) + 46.0 * gone);
     let y = stage::SHELF - h / 2.0 - RIM + top;
     let lean = if films { 1.0 - flat } else { 1.0 };
     let away = -50.0 * if films { lean } else { 1.0 };

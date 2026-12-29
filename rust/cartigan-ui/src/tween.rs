@@ -30,12 +30,8 @@ impl Tween {
             return (self.to, 0.0);
         }
         let t = ((now - self.start) / self.duration).max(0.0) as f32;
-        let gap = self.from - self.to;
-        let push = self.speed + PULL * gap;
-        let fade = (-PULL * t).exp();
         let value = settle(self.from, self.speed, self.to, t);
-        let rest = (gap + push) * (-PULL).exp();
-        let speed = (push - PULL * (gap + push * t)) * fade - 3.0 * rest * t * t;
+        let (_, speed) = spring(self.from, self.speed, self.to, t);
         (value, speed / self.duration as f32)
     }
     pub fn at(&self, now: f64) -> f32 {
@@ -77,11 +73,17 @@ pub fn settle(from: f32, speed: f32, to: f32, t: f32) -> f32 {
     if t >= 1.0 {
         return to;
     }
-    let (t, gap) = (t.max(0.0), from - to);
-    let push = held(from, speed, to) + PULL * gap;
+    spring(from, held(from, speed, to), to, t.max(0.0)).0
+}
+
+/// Where a spring is and its speed, both as for [`settle`], but whatever `speed` it starts with.
+fn spring(from: f32, speed: f32, to: f32, t: f32) -> (f32, f32) {
+    let gap = from - to;
+    let (push, fade) = (speed + PULL * gap, (-PULL * t).exp());
     // A spring never quite arrives, and the last bit would be a jump.
     let rest = (gap + push) * (-PULL).exp();
-    to + (gap + push * t) * (-PULL * t).exp() - rest * t * t * t
+    let value = to + (gap + push * t) * fade - rest * t * t * t;
+    (value, (push - PULL * (gap + push * t)) * fade - 3.0 * rest * t * t)
 }
 
 pub fn ease_out(t: f32) -> f32 {

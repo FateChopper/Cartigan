@@ -9,6 +9,9 @@ use crate::prefs::Arrange;
 use crate::rooms::Spot;
 use crate::tween::Tween;
 
+/// Leaves a second that a finger needs at least to turn one.
+const FLICK: f32 = 0.5;
+
 impl App {
     /// Lets go of a message under a finger, because another one may be there now.
     pub(crate) fn forget_notice_press(&mut self) {
@@ -311,6 +314,10 @@ impl App {
             rows *= 0.35;
         }
         *scroll = Tween::still((from + rows).clamp(-0.5, limit + 0.5));
+        if page.has_leaves() && rows != 0.0 {
+            // What still flows into another grid can't follow the finger.
+            self.regrid = None;
+        }
     }
 
     /// Whether a finger goes through the games one by one, instead of moving a list.
@@ -367,14 +374,22 @@ impl App {
         let mut to = from + velocity * 0.8 / 3.0;
         // Pages with whole rows also stop on one.
         let whole = page.across || (page.visible - page.visible.round()).abs() < 0.01;
-        if whole && (to - limit).abs() > (to - to.round()).abs() {
+        if page.has_leaves() {
+            // A flick turns one leaf, however short it is.
+            to = if velocity.abs() < FLICK { from.round() } else { to.round() };
+            if velocity >= FLICK {
+                to = to.max(from.floor() + 1.0);
+            } else if velocity <= -FLICK {
+                to = to.min(from.ceil() - 1.0);
+            }
+        } else if whole && (to - limit).abs() > (to - to.round()).abs() {
             to = to.round();
         } else if velocity.abs() < 0.5 && !out {
             return;
         }
         let to = to.clamp(0.0, limit);
         let time = if velocity.abs() < 0.5 { 0.24 } else { 0.8 };
-        let time = if one { 0.4 } else { time };
+        let time = if one || page.has_leaves() { 0.4 } else { time };
         scroll.go(now, to, time);
         if one && to as usize != self.filter {
             self.choose_folder(to as usize, now);
@@ -397,10 +412,8 @@ impl App {
             return;
         }
         self.stick_character(x, y, now);
-        if self.saver.is_some() || self.turns() {
-            self.wake(now);
-        }
         if self.turns() {
+            self.wake(now);
             self.spin.push([x * 6.5, y * 3.5], self.view != View::Inspect, now);
             self.animate_upper(now, 3.0);
         }

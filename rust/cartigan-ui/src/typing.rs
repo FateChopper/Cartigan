@@ -8,7 +8,6 @@ use cartigan_core::words::{self, fragment};
 
 use crate::app::Screen;
 use crate::app::{App, Button, Naming, Panel, Tab, View};
-use crate::art;
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::layout::{self, Action, DONE, ERASE};
@@ -129,7 +128,10 @@ impl App {
     /// Whether the text has to be exact, like the name of an account.
     pub(crate) fn exact(&self) -> bool {
         self.panel == Panel::Name
-            && !matches!(self.naming, Naming::Shelf | Naming::Folder | Naming::Nickname)
+            && !matches!(
+                self.naming,
+                Naming::Shelf | Naming::Folder | Naming::Nickname | Naming::Visitor
+            )
     }
 
     /// The five rows of keys that are showing.
@@ -592,9 +594,7 @@ pub fn finds(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
         cap(p, t, u, rect, 13.0 * u, None, 0.0);
         let side = rect.h - 10.0 * u;
         let place = Rect::new(rect.x + 5.0 * u, rect.y + 5.0 * u, side, side);
-        let cover = app.cover(game, false);
-        let key = art::small(&app.games[game].id);
-        p.art(&key, cover.as_ref(), place, 9.0 * u, 1.0);
+        crate::stage::flat(app, p, crate::stage::Cart::Game(game), place.center(), side, 0.0, 1.0);
         let left = place.x + side + 7.0 * u;
         let room = rect.x + rect.w - left - 5.0 * u;
         let px = 14.0 * u;
@@ -696,6 +696,51 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_text_brings_whole_keys_that_a_finger_reaches() {
+        type Ask = fn(&mut App);
+        let asks: [Ask; 8] = [
+            |app| {
+                app.use_dock(crate::app::Dock::Keyboard, 1.0);
+                app.finish_bounce(1.0);
+            },
+            |app| app.ask_name(Naming::Folder, String::new(), 1.0),
+            |app| app.ask_name(Naming::Shelf, String::new(), 1.0),
+            |app| app.ask_name(Naming::Nickname, String::new(), 1.0),
+            |app| app.ask_name(Naming::Visitor, String::new(), 1.0),
+            |app| app.ask_name(Naming::Key, String::new(), 1.0),
+            |app| app.ask_name(Naming::Address, String::new(), 1.0),
+            |app| app.ask_name(Naming::Field, String::new(), 1.0),
+        ];
+        // The lower screen of a Thor, and both halves on one screen, wide or upright.
+        for (w, h) in [(1240.0, 1080.0), (1920.0, 1080.0), (1080.0, 2400.0)] {
+            for (place, ask) in asks.iter().enumerate() {
+                let mut app =
+                    App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+                app.resize(Screen::Lower, w, h);
+                ask(&mut app);
+                assert!(app.is_typing(), "{place}");
+                for (row, keys) in app.keys().iter().enumerate() {
+                    for (column, key) in keys.chars().enumerate() {
+                        let rect = layout::key(&app, row, column);
+                        let inside = rect.x >= 0.0
+                            && rect.y >= 0.0
+                            && rect.x + rect.w <= w
+                            && rect.y + rect.h <= h;
+                        assert!(inside && rect.w > 20.0, "{place} {key:?} on {w}x{h}: {rect:?}");
+                        let (x, y) = rect.center();
+                        let hit = layout::hit(&app, Screen::Lower, x, y, 2.0);
+                        assert_eq!(hit, Some(Action::Key(key)), "{place} {key:?} on {w}x{h}");
+                    }
+                }
+                let (x, y) = layout::key(&app, 2, 0).center();
+                app.touch(Screen::Lower, crate::app::Touch::Down, x, y, 2.0);
+                app.touch(Screen::Lower, crate::app::Touch::Up, x, y, 2.05);
+                assert_eq!(app.typed().to_lowercase(), "a", "{place} on {w}x{h}");
+            }
+        }
+    }
 
     #[test]
     fn accents_go_around_and_keep_their_size() {

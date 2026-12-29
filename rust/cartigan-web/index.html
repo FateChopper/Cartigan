@@ -101,6 +101,61 @@
   if (params.has('boot')) app.boot();
   if (!test) setInterval(status, 20000);
 
+  // Shared with the standalone demo. Only a round button in flight needs
+  // a timer. A regular frame can finish it first, even on the same turn.
+  let buttonTimer;
+  function cancelButtonTimer() {
+    clearTimeout(buttonTimer);
+  }
+  function watchButton() {
+    cancelButtonTimer();
+    const due = app.button_deadline();
+    if (due === undefined || document.hidden) return;
+    buttonTimer = setTimeout(() => {
+      if (!document.hidden && app.button_deadline() === due) app.settle_button(now());
+    }, Math.max(0, Math.ceil((due - now()) * 1000)) + 8);
+  }
+  document.addEventListener('visibilitychange', cancelButtonTimer);
+  addEventListener('pagehide', cancelButtonTimer);
+
+  // A shared canvas owns both halves. Each separate canvas owns just its side.
+  function watchDisplay(canvas, lower) {
+    let pointer = null;
+    function cancelPress() {
+      if (pointer === null) return;
+      pointer = null;
+      app.touch(lower, 3, 0, 0, now());
+    }
+    canvas.addEventListener('lostpointercapture', event => {
+      if (event.pointerId === pointer) cancelPress();
+    });
+    canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault();
+      // A blank screen cannot accept an invisible tap. Leave any gesture
+      // on the other display alone.
+      canvas.inert = true;
+      cancelPress();
+      app.display_context(lower, false);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      app.display_context(lower, true);
+      canvas.inert = false;
+    });
+    // Capture may not be confirmed until the next pointer event. Remember
+    // the press immediately and ignore its release if it was interrupted.
+    return (event, phase) => {
+      if (canvas.inert) return false;
+      if (phase === 0) {
+        if (pointer !== null) return false;
+        canvas.setPointerCapture(event.pointerId);
+        pointer = event.pointerId;
+      }
+      if (pointer !== event.pointerId) return false;
+      if (phase >= 2) pointer = null;
+      return true;
+    };
+  }
+
   const keys = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'A', Backspace: 'B', Escape: 'B',
     x: 'X', y: 'Y', q: 'L1', e: 'R1', 1: 'L2', 3: 'R2', Tab: null, ' ': 'A', l: 'L3', r: 'R3' };
   const volume = { '+': 1, '=': 1, '-': -1 };
@@ -117,14 +172,18 @@
       if (!name || event.target.id === 'home' || (event.repeat && !repeats.has(name))) return;
       event.preventDefault(); wake();
       app.button(name, down, now());
+      if (!test) watchButton();
     });
   }
   for (const [canvas, isLower] of one ? [[upper, false]] : [[upper, false], [lower, true]]) {
+    const accept = watchDisplay(canvas, isLower);
     const send = phase => event => {
+      if (!accept(event, phase)) return;
       const box = canvas.getBoundingClientRect();
-      if (phase === 0) { wake(); canvas.setPointerCapture(event.pointerId); }
+      if (phase === 0) wake();
       if (phase === 1 && !event.buttons) return;
       app.touch(isLower, phase, (event.clientX - box.x) / box.width * canvas.width, (event.clientY - box.y) / box.height * canvas.height, now());
+      if (!test && phase === 2) watchButton();
     };
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((name, phase) => canvas.addEventListener(name, send(phase)));
   }
@@ -135,7 +194,7 @@
   function pad() {
     for (const p of navigator.getGamepads?.() || []) {
       p?.buttons.forEach((button, i) => {
-        if (pads[i] && button.pressed !== !!held[i]) { held[i] = button.pressed; app.button(pads[i], button.pressed, now()); }
+        if (pads[i] && button.pressed !== !!held[i]) { held[i] = button.pressed; app.button(pads[i], button.pressed, now()); watchButton(); }
       });
     }
   }

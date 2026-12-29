@@ -54,7 +54,7 @@ impl App {
             _ => None,
         };
         let present: BTreeSet<&str> = self.games.iter().map(|game| game.system.as_str()).collect();
-        let known = |id: &String| self.games.iter().any(|game| game.id == *id);
+        let known = |id: &String| self.index_of(id).is_some();
         let mut filters = vec![Filter::All];
         if self.prefs.favorites.iter().any(known) {
             filters.push(Filter::Favorites);
@@ -132,7 +132,7 @@ impl App {
         let color = tint.unwrap_or(FOLDERS[chosen.unwrap_or(usual) % FOLDERS.len()].1);
         // The game that the player put in front comes first.
         let front = key.as_ref().and_then(|key| self.prefs.folder_covers.get(key));
-        let front = games.iter().copied().find(|game| Some(&self.games[*game].id) == front);
+        let front = front.and_then(|id| games.iter().copied().find(|i| self.games[*i].id == *id));
         let inside = match filter {
             Filter::Media => (0..self.apps.len()).filter(|i| self.apps[*i].media).take(3).collect(),
             Filter::Android => (0..self.apps.len()).take(3).collect(),
@@ -228,8 +228,7 @@ impl App {
                 all.filter(|i| self.prefs.favorites.contains(&self.games[*i].id)).collect()
             }
             Filter::Recent => {
-                let place = |id: &String| self.games.iter().position(|game| game.id == *id);
-                self.prefs.recent.iter().filter_map(place).take(RECENT).collect()
+                self.prefs.recent.iter().filter_map(|id| self.index_of(id)).take(RECENT).collect()
             }
             Filter::Progress(stage) => {
                 let on = |i: &usize| self.prefs.progress.get(&self.games[*i].id) == Some(stage);
@@ -296,9 +295,20 @@ impl App {
     }
 
     pub(crate) fn apply_filter(&mut self, keep: Option<&str>, now: f64) {
-        self.shown = self.matching(&self.filters[self.filter]);
+        let filter = &self.filters[self.filter];
+        self.shown = self.matching(filter);
         self.selected = keep
-            .and_then(|id| self.shown.iter().position(|index| self.games[*index].id == id))
+            .and_then(|id| {
+                // Find game opens All games. Its default order is already the library order.
+                if *filter == Filter::All
+                    && matches!(self.sort_of(filter), Sort::Original | Sort::Title)
+                    && self.arrange_of(filter) != Arrange::Categories
+                {
+                    self.index_of(id)
+                } else {
+                    self.shown.iter().position(|index| self.games[*index].id == id)
+                }
+            })
             .unwrap_or(0);
         self.follow_selection(now, true);
         self.show(now);

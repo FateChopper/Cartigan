@@ -99,7 +99,29 @@ pub(crate) fn display_name(game: &Game) -> String {
     game.library_title.clone().or_else(cleaned).unwrap_or_else(|| game.title.clone())
 }
 
+// One position per game, without a second copy of each ID. Keep the first
+// position for duplicate IDs, just as a forward search through the list does.
+fn positions_by_id(games: &[Game]) -> Box<[u32]> {
+    let Ok(count) = u32::try_from(games.len()) else { return Box::default() };
+    if count <= 32 {
+        return Box::default();
+    }
+    let mut positions: Vec<_> = (0..count).collect();
+    positions.sort_unstable_by_key(|&i| (&games[i as usize].id, i));
+    positions.into_boxed_slice()
+}
+
 impl App {
+    /// Resolve saved IDs against the current library. Small collections need no index.
+    pub(crate) fn index_of(&self, id: &str) -> Option<usize> {
+        if self.by_id.is_empty() {
+            return self.games.iter().position(|game| game.id == id);
+        }
+        let at = self.by_id.partition_point(|&i| self.games[i as usize].id.as_str() < id);
+        let i = *self.by_id.get(at)? as usize;
+        (self.games[i].id == id).then_some(i)
+    }
+
     pub fn set_games(&mut self, games: Vec<Game>, now: f64) {
         self.scanned = games;
         self.arrange_games(now);
@@ -144,7 +166,8 @@ impl App {
             (a, &one.system, &one.id).cmp(&(b, &other.system, &other.id))
         });
         let mut games = Vec::with_capacity(lined.len());
-        (self.names, self.keys) = (Vec::new(), Vec::new());
+        self.names = Vec::with_capacity(lined.len());
+        self.keys = Vec::with_capacity(lined.len());
         for (key, name, game) in lined {
             self.keys.push(key);
             self.names.push(name);
@@ -152,6 +175,8 @@ impl App {
         }
         self.learn_words();
         self.games = games;
+        self.by_id = positions_by_id(&self.games);
+        self.refresh_guest_game();
         self.library = LibraryState::Ready;
         self.stamps.due = true;
         self.clamp_log();
@@ -160,14 +185,14 @@ impl App {
         if first {
             self.filter = 0;
         }
-        // The saver waits until the player saw what the scan found.
+        // What the scan found is news, so the screens are lit and quick again.
         self.last_input = now;
         // Everything has a new place, so what stood there can't leave in style.
         self.piece = Piece::Nothing;
         self.show_game(current.as_deref(), now);
         self.follow_folder(now, true);
         self.before = None;
-        if self.pending.as_ref().is_some_and(|p| !self.games.iter().any(|g| g.id == p.id)) {
+        if self.pending.as_ref().is_some_and(|p| self.index_of(&p.id).is_none()) {
             self.pending = None;
             self.view = self.page();
         }
@@ -225,6 +250,7 @@ impl App {
         }
         let prefs = &mut self.prefs;
         let before = prefs.clone();
+        self.book_page.hand_on(&mut prefs.guestbook, from, to);
         if let Some(seconds) = prefs.play_seconds.remove(from) {
             *prefs.play_seconds.entry(to.to_owned()).or_default() += seconds;
         }
@@ -354,5 +380,125 @@ impl App {
         self.show_game(id.as_deref(), now);
         self.follow_folder(now, true);
         self.save();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Filter;
+    use crate::prefs::{Arrange, Sort};
+    use crate::text::Fonts;
+
+    // Deliberately give the file IDs, titles and systems different orders.
+    fn games(count: usize) -> Vec<Game> {
+        (0..count)
+            .map(|i| Game {
+                id: format!("file-{:08}", (i * 7919) % 100_003),
+                title: format!("Tide {:06}", count - i),
+                system: if i % 2 == 0 { "GBA" } else { "SNES" }.into(),
+                ..Game::default()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn lookup_matches_first_visible_copy_across_rescans() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        for count in [0, 1, 32, 33, 129, 65, 12, 0] {
+            let mut rows = games(count);
+            if count > 2 {
+                rows[0].id = "共同".into();
+                rows[count - 1].id = "共同".into();
+            }
+            app.set_games(rows, 0.);
+            assert_eq!(app.by_id.len(), if count > 32 { count } else { 0 });
+            for id in app.games.iter().map(|g| g.id.as_str()).chain(["", "file-00000001", "🟠"]) {
+                let first = app.games.iter().position(|game| game.id == id);
+                assert_eq!(app.index_of(id), first);
+            }
+        }
+    }
+
+    #[test]
+    fn tray_and_inserted_game_survive_reordering_and_a_smaller_scan() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        let mut rows = games(101);
+        let id = rows[3].id.clone();
+        let second = rows[50].id.clone();
+        app.prefs.recent = vec!["removed".into(), id.clone(), second.clone()];
+        app.set_games(rows.clone(), 0.);
+        let session =
+            Session { id: id.clone(), since: None, played: 12., player: None, disc: None, boot: 1 };
+        app.prefs.session = Some(session.clone());
+        app.open_tray(1.);
+        assert_eq!(app.tray_choice().unwrap().id, second);
+        rows[3].title = "A new first title".into();
+        rows[50].title = "Z last title".into();
+        app.set_games(rows, 2.);
+        assert_eq!(app.session_game(), Some(0));
+        assert_eq!(app.tray_games().collect::<Vec<_>>(), [0, 100]);
+        assert_eq!(app.tray_choice().unwrap().id, second);
+        app.close_panel(3.);
+        for sort in Sort::ALL {
+            app.prefs.folder_sorts.insert("all".into(), sort);
+            for view in [Arrange::Grid, Arrange::Categories] {
+                app.prefs.arrange = view;
+                app.reveal(&Filter::All, &second, 4.);
+                assert_eq!(app.game().unwrap().id, second);
+                assert_eq!(app.prefs.session.as_ref(), Some(&session));
+            }
+        }
+        app.reveal(&Filter::Recent, &second, 5.);
+        assert_eq!(app.game().unwrap().id, second);
+        app.open_tray(6.);
+        app.set_games(games(20), 7.);
+        assert!(app.by_id.is_empty());
+        assert_eq!(app.tray_choice().unwrap().id, id);
+        assert_eq!(app.prefs.session.as_ref(), Some(&session));
+    }
+
+    // Run separately, in an optimized build. These are lookup times, not device frame times.
+    #[test]
+    #[ignore = "host timing sample for 30,000 games"]
+    fn measure_tray_lookups() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.set_games(games(30_000), 0.);
+        // One ID from each eighth of the collection, plus a paused title near the end.
+        app.prefs.recent = (0..8).map(|n| app.games[n * 3750 + 1875].id.clone()).collect();
+        app.prefs.session = Some(Session {
+            id: app.games[28_500].id.clone(),
+            since: None,
+            played: 10.,
+            player: None,
+            disc: None,
+            boot: 1,
+        });
+        app.open_tray(1.);
+        let sample = |app: &App| {
+            let mut times = [0u128; 101];
+            for t in &mut times {
+                let start = Instant::now();
+                let sum = black_box(app).tray_games().sum::<usize>();
+                let inserted = black_box(app).session_game();
+                *t = start.elapsed().as_nanos();
+                assert_eq!((sum, inserted), (120_000, Some(28_500)));
+            }
+            times.sort_unstable();
+            (times[50], times[95])
+        };
+        app.by_id = Box::default();
+        let linear = sample(&app);
+        let start = Instant::now();
+        app.by_id = positions_by_id(&app.games);
+        let build = start.elapsed();
+        let indexed = sample(&app);
+        eprintln!(
+            "8 tray + 1 session, ns (median, p95): linear {linear:?}, indexed {indexed:?}, build {build:?}, {} index bytes",
+            std::mem::size_of_val(&*app.by_id)
+        );
     }
 }

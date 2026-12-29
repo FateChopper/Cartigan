@@ -45,6 +45,14 @@ pub struct Notices {
     top: usize,
 }
 
+impl Notices {
+    pub(crate) fn active_banner(&self, now: f64) -> Option<(&Notice, f32)> {
+        let (notice, since) = self.banner.as_ref()?;
+        let time = (now - since) as f32;
+        (0.0..STAYS as f32 + 0.3).contains(&time).then_some((notice, time))
+    }
+}
+
 /// Every place on the page that can be pressed.
 pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 12.0, 82.0, 34.0), Spot::Back)];
@@ -335,16 +343,15 @@ fn place(w: f32, screen: Screen, u: f32) -> (Rect, f32) {
 
 /// A new notice slides in from above and leaves again by itself.
 pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, u: f32, now: f64) {
-    let Some((_, since)) = &app.notices.banner else { return };
-    let time = (now - since) as f32;
+    let Some((notice, time)) = app.notices.active_banner(now) else { return };
     // During a game only the free panel has room for it.
     let busy = app.panel == Panel::Notices
         || screen == Screen::Lower && app.panel != Panel::Closed
         || app.strip_open();
-    if !(0.0..STAYS as f32 + 0.3).contains(&time) || busy {
+    if busy {
         return;
     }
-    let Some((notice, _)) = app.notices.banner.clone() else { return };
+    let notice = notice.clone();
     let shown = if app.prefs.reduced_motion {
         1.0
     } else {

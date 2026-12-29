@@ -12,10 +12,10 @@ const [part, parts] = (process.argv[3] ?? '0/1').split('/').map(Number);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
 /** Presses buttons and moves the clock. A number waits that many seconds. */
-const drive = (page, steps) => page.evaluate(steps => {
+const drive = page => page.evaluate(() => {
   let t = cartigan.now();
   let log = '';
-  for (const step of steps) {
+  for (const step of window.sceneSteps) {
     if (typeof step === 'number') {
       // Pictures asked for by one frame arrive before the next.
       for (let i = 1; i <= 3; i++) log += cartigan.at(t + step * i / 3).log + '\n';
@@ -31,15 +31,15 @@ const drive = (page, steps) => page.evaluate(steps => {
     else if (step === 'Plug') cartigan.app.charge(0, t);
     else { cartigan.app.button(step, true, t); cartigan.app.button(step, false, t); }
   }
-  return { state: cartigan.app.state(), log };
-}, steps);
+  return { state: cartigan.app.state(), log, t };
+});
 
 /** Average brightness and number of distinct colors of a screen. */
-const look = (page, id) => page.evaluate(id => {
+const look = page => page.evaluate(() => [...document.querySelectorAll('canvas')].map(screen => {
   const small = document.createElement('canvas');
   small.width = 96; small.height = 54;
   const context = small.getContext('2d');
-  context.drawImage(document.getElementById(id), 0, 0, 96, 54);
+  context.drawImage(screen, 0, 0, 96, 54);
   const { data } = context.getImageData(0, 0, 96, 54);
   let sum = 0;
   const colors = new Set();
@@ -48,8 +48,9 @@ const look = (page, id) => page.evaluate(id => {
     colors.add((data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4);
   }
   return { light: sum / (96 * 54 * 3), colors: colors.size };
-}, id);
+}));
 
+const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 1];
 // A opens the folder of all games.
 const scenes = {
   home: { steps: [1, 'Down', 1], state: /^Home\|/ },
@@ -63,7 +64,7 @@ const scenes = {
   details: { steps: [1, 'A', 1, 'L3', 1], state: /^Collection\|140\|/, dark: true },
   searchFromHome: { steps: [1, 'L3', 1, 'A', 1], state: /^Search\|/ },
   plugged: { steps: [1, 'Plug', 0.7], state: /^Home\|/ },
-  cardOut: { steps: [1, 'A', 1, 'Right', 'Right', 'Right', 'Card out', 1, 'A', 1], state: /^Collection\|140\|/ },
+  cardOut: { steps: [1, 'A', 1, 'Down', 'Card out', 1, 'A', 1], state: /^Collection\|140\|/ },
   cardOutShelf: { prefs: { arrange: 'Shelf' }, steps: [1, 'A', 1, 'Right', 'Right', 'Right', 'Card out', 1], state: /^Collection\|140\|/ },
   cardBack: { steps: [1, 'A', 1, 'Card out', 1, 'Card in', 1], state: /^Collection\|140\|/, log: /Rescan/ },
   colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
@@ -166,7 +167,7 @@ const scenes = {
   gridkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'A', 1], state: /^Settings|^Home/ },
   igdbkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'Up', 1], state: /^Settings|^Home/ },
   picker: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Down', 'A', 0.5, 0.5, 0.5, 0.5, 0.5, 'Right', 0.5], state: /^Inspect|^Collection/, log: /Fetch .*Named_Boxarts/ },
-  saver: { steps: [1, 'Down', 1, 65, 9], state: /^Home/, dark: true, off: true },
+  leftAlone: { steps: [1, 65, 120, 420], state: /^Home\|140\|/, next: ['A', /^Collection\|140\|/] },
   mark: { query: 'boot', steps: [0.03, 0.03, 0.9, 0.5], state: /^Home/, dark: true },
   markOver: { query: 'boot', steps: [0.03, 0.5, 'A', 0.6, 'Down', 1], state: /^Home/ },
   empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
@@ -180,48 +181,119 @@ const scenes = {
   oneFold: { one: '1080x2400', query: 'system=3DS', steps: [1, 'A', 1, 'A', 1.6], state: /^Ritual/, log: /Check/ },
   oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
+  guestPick: {
+    query: 'games=12',
+    steps: [...guestbook, 'A', 'Right', 'Down', 'Right', 'Down', 'Left', 'Down', 'A', 1],
+    state: /^Home\|12\|/, log: /SavePrefs/, pick: {style: 1, note: 4},
+  },
+  guestFind: {
+    one: '1920x1080', query: 'games=12', restore: true,
+    prefs: {guestbook: [{name: 'Max', id: 'demo-0', style: 3, note: 2}]},
+    steps: [...guestbook, 'A', 1], state: /^Collection\|12\|Lantern Harbor$/,
+  },
 };
 
 (async () => {
+  // Serve only the three built assets, from loopback. No filesystem paths
+  // or navigation destinations are supplied by individual test cases.
+  const assets = new Map(['index.html', 'pkg/cartigan_web.js', 'pkg/cartigan_web_bg.wasm']
+    .map(file => [file === 'index.html' ? '/' : '/' + file, {
+      type: types[path.extname(file)], data: fs.readFileSync(path.join(root, file)),
+    }]));
   const server = http.createServer((request, response) => {
-    const name = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html');
-    const file = path.join(root, path.normalize(name));
-    if (!fs.existsSync(file)) return response.writeHead(404).end();
-    response.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'text/plain' });
-    response.end(fs.readFileSync(file));
+    const asset = assets.get(request.url);
+    if (!asset || request.method !== 'GET') return response.writeHead(404).end();
+    response.writeHead(200, { 'content-type': asset.type });
+    response.end(asset.data);
   });
-  await new Promise(done => server.listen(0, done));
-  const base = `http://localhost:${server.address().port}/`;
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const baseURL = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const problems = [];
-  const open = async query => {
-    const page = await browser.newPage({ viewport: { width: 1100, height: 1200 } });
+  const open = async scene => {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1100, height: 1200 } });
     // The first frame waits for the shaders, which takes long without a graphics chip.
     page.setDefaultTimeout(180000);
     page.on('pageerror', error => problems.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error' && !/favicon|404/.test(message.text())) problems.push(message.text());
     });
-    await page.goto(base + query);
+    if (scene) {
+      // Pass only structured fixture data. The real module reads its normal
+      // query parameters, but navigation is always to the same local root.
+      const params = new URLSearchParams(scene.query);
+      params.set('test', '');
+      if (scene.one) params.set('one', scene.one);
+      params.set('prefs', JSON.stringify({
+        lookVersion: 3, face: 'Together', guided: !params.has('guide'), ...scene.prefs,
+      }));
+      assert.ok(scene.steps.every(step => typeof step === 'string' || Number.isFinite(step)));
+      await page.addInitScript(({ query, steps }) => {
+        history.replaceState(null, '', '?' + query);
+        window.sceneSteps = Object.freeze(steps);
+      }, { query: params.toString(), steps: scene.steps });
+    }
+    await page.goto('/');
     return page;
   };
   try {
     const check = async ([name, scene]) => {
-      const chosen = { lookVersion: 3, face: 'Together', guided: !scene.query?.includes('guide'), ...scene.prefs };
-      const prefs = '&prefs=' + encodeURIComponent(JSON.stringify(chosen));
-      const one = scene.one ? `&one=${scene.one}` : '';
-      const page = await open(`?test&${scene.query ?? ''}${one}${prefs}`);
+      const page = await open(scene);
       await page.waitForFunction('window.cartigan');
-      const { state, log } = await drive(page, scene.steps);
+      const { state, log, t } = await drive(page);
       assert.match(state, scene.state, name);
       if (scene.log) assert.match(log, scene.log, name);
-      const upper = await look(page, 'upper');
-      const lower = scene.one ? upper : await look(page, 'lower');
+      if (scene.pick) {
+        const [pick] = await page.evaluate(() => JSON.parse(cartigan.app.prefs()).guestbook);
+        assert.deepEqual({style: pick.style, note: pick.note}, scene.pick, name);
+      }
+      const screens = await look(page);
+      assert.equal(screens.length, scene.one ? 1 : 2, name);
+      const [upper, lower = upper] = screens;
       assert.ok(upper.colors > (scene.dark ? 4 : 12), `${name}: upper screen is blank`);
-      assert.ok(scene.off ? lower.light === 0 : lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
+      assert.ok(lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
       assert.equal(upper.light < 90, scene.dark ?? false, `${name}: upper screen is ${upper.light}`);
+      if (scene.restore) {
+        // A shared display owns two renderers. Neither half can submit until
+        // the context is back, then both must paint even if the app was idle.
+        const recovery = await page.evaluate(async () => {
+          const canvas = document.getElementById('upper');
+          const gl = canvas.getContext('webgl2');
+          const ext = gl.getExtension('WEBGL_lose_context');
+          if (!ext) throw Error('Missing WEBGL_lose_context');
+          const next = type => new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Error('Timed out waiting for ' + type)), 30000);
+            canvas.addEventListener(type, event => { clearTimeout(timer); resolve(event); }, {once:true});
+          });
+          const t = cartigan.now();
+          const lost = next('webglcontextlost');
+          ext.loseContext();
+          if (!(await lost).defaultPrevented) throw Error('Restoration was not requested');
+          const skipped = cartigan.at(t).drawn;
+          const restored = next('webglcontextrestored');
+          await new Promise(resolve => setTimeout(resolve, 50));
+          ext.restoreContext();
+          await restored;
+          const redrawn = cartigan.at(t).drawn;
+          return {skipped, redrawn, state: cartigan.app.state()};
+        });
+        assert.deepEqual(recovery, {skipped: 0, redrawn: 2, state});
+        const [repainted] = await look(page);
+        assert.ok(repainted.colors > 12 && repainted.light > 90, name + ' failed recovery');
+      }
+      if (scene.next) {
+        // Nobody was there for long, and the first press already counts.
+        const [button, wanted] = scene.next;
+        const after = await page.evaluate(({ button, t }) => {
+          cartigan.app.button(button, true, t);
+          cartigan.app.button(button, false, t);
+          return cartigan.app.state();
+        }, { button, t });
+        assert.match(after, wanted, name);
+      }
       if (pictures) await page.screenshot({ path: path.join(pictures, `${name}.png`) });
       await page.close();
+      console.log("Passed scene", name);
     };
     // A few at a time, because every page draws in software here.
     const waiting = Object.entries(scenes).filter((_, index) => index % parts === part);
@@ -230,11 +302,12 @@ const scenes = {
       while (waiting.length) await check(waiting.shift());
     }));
 
+    assert.deepEqual(problems, []);
     if (part > 0) return console.log(`${count} scenes look right`);
     // The real page: keyboard, mouse and saved choices, with the clock running.
-    const page = await open('');
+    const page = await open();
     const state = () => page.evaluate(() => document.title);
-    await page.waitForTimeout(800);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('cartigan'))?.theme === 'Light');
     assert.equal(await state(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
@@ -242,10 +315,14 @@ const scenes = {
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
     // The page that comes in takes its time without a graphics chip.
     await page.waitForTimeout(4000);
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.8);
+    // Theme is the fourth row. Aim at its center, away from the Hue
+    // boundary at 292/364 where pointer coordinates round on a scaled canvas.
+    const unit = Math.min(box.width / 418, box.height / 364);
+    await page.mouse.click(box.x + box.width / 2, box.y + (104 + 3.5 * 47) * unit);
     const saved = await page.evaluate(async () => {
       const read = () => JSON.parse(localStorage.getItem('cartigan'));
-      for (let i = 0; i < 100 && !read(); i++) await new Promise(done => setTimeout(done, 100));
+      // Startup already wrote Light. Wait for the requested change to reach storage.
+      for (let i = 0; i < 100 && read()?.theme !== 'Dark'; i++) await new Promise(done => setTimeout(done, 100));
       return read();
     });
     assert.equal(saved.theme, 'Dark');

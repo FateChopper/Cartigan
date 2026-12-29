@@ -34,11 +34,15 @@ final class Device {
             facts.put("timeout", Settings.System.getInt(context.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 0) / 1000);
             facts.put("brightness", Light.level(context));
             facts.put("keys", Keyboard.state(context));
+            facts.put("build", build(context));
             facts.put("below", Below.state(context));
             facts.put("thor", Below.look(context));
             facts.put("discord", Discord.state(context));
             facts.put("mayChange", Settings.System.canWrite(context));
             RoleManager roles = context.getSystemService(RoleManager.class);
+            // Some of AYN's handhelds call their maker Odin. AYANEO is another maker.
+            String name = (Build.MANUFACTURER + ' ' + Build.BRAND + ' ' + Build.MODEL).toUpperCase(Locale.ROOT);
+            facts.put("noAyn", !name.matches(".*\\b(AYN|ODIN\\d?|THOR)\\b.*"));
             facts.put("home", roles != null && roles.isRoleHeld(RoleManager.ROLE_HOME));
         } catch (JSONException | IllegalArgumentException partial) {
             // The rest still helps.
@@ -122,7 +126,10 @@ final class Device {
         if (Build.VERSION.SDK_INT >= 31) text.append("Chip: ").append(Build.SOC_MODEL).append('\n');
         Haptics.describe(activity, text);
         for (Display display : Displays.manager(activity).getDisplays()) {
-            text.append("\nScreen ").append(display.getDisplayId()).append(":\n");
+            text.append("\nScreen ").append(display.getDisplayId()).append(", type ").append(Displays.type(display))
+                    .append((display.getFlags() & Display.FLAG_PRESENTATION) != 0 ? ", takes a second window" : "")
+                    .append(Displays.own(activity).stream().anyMatch(own -> own.getDisplayId() == display.getDisplayId())
+                            ? Displays.isLower(activity, display) ? ", Cartigan's lower screen" : ", Cartigan's upper screen" : "").append(":\n");
             for (Display.Mode mode : display.getSupportedModes()) {
                 text.append(String.format(Locale.ROOT, "  %d x %d at %.2f Hz\n", mode.getPhysicalWidth(), mode.getPhysicalHeight(), mode.getRefreshRate()));
             }
@@ -208,6 +215,14 @@ final class Device {
             return String.valueOf(Settings.Secure.getInt(context.getContentResolver(), "show_ime_with_hard_keyboard", -1));
         } catch (RuntimeException hidden) {
             return "hidden";
+        }
+    }
+
+    private static long build(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode();
+        } catch (android.content.pm.PackageManager.NameNotFoundException never) {
+            return 0;
         }
     }
 

@@ -1,10 +1,23 @@
 # Inspirations
 
-Every frontend and console named for Cartigan, what to learn from it, and where it stands here. The four marked first carry the most weight. Details and sources are in the [feature scout](https://claude.ai/artifact/U2GMoNANZcgyZkXSrjPAEN).
+Every frontend and console named for Cartigan, what to learn from it, and where it stands here. The four consoles and launchers under First guide the core interaction. Koji and Kame guide the website and the feel of the player experience. Details and sources are in the [feature scout](https://claude.ai/artifact/U2GMoNANZcgyZkXSrjPAEN).
 
 Take ideas, never code or artwork. Cartigan is MIT. Tandem, slot. and Boxshelf are GPL, and Thor Wayfinder forbids reuse.
 
 **In** means it is in the Rust build and covered by tests. **Next** and **Later** are planned.
+
+## How Cartigan should feel
+
+- [Koji](https://koji.fyi/) and its [trailer](https://www.youtube.com/watch?v=Y7KuZrWpxt0) set the target for atmosphere, warm sound and expressive characters. On the website, show both displays together and let visitors try the feature they select. For the app, give different gestures their own short responses and keep sound, haptics and motion independently adjustable.
+- [Kame](https://atzski.github.io/Kame/) and its [trailer](https://www.youtube.com/watch?v=Z5kGkYO2fxo) are the other lead website reference. A shelf that responds to the visitor is more useful than a long list of features. Make it clear whose collection this is and let the visitor leave a mark on it.
+- [PocketPass](https://github.com/Hinoaaaaaf212/pocketpass-release) and Koji's Leaflet raise a question for Cartigan. What would make meeting someone change the next game you play? Our first experiment is Guestbook. A friend using the same handheld signs a game pick with an original character and a pose. Finding that game should take one action and leave the current cartridge in place. Nearby discovery and sharing are separate decisions.
+- [Mivuu](https://www.youtube.com/watch?v=AAVl8FAbMpU) is a secondary reference. It carries less weight for visual design, sound and the website.
+
+### The first visit
+
+Keep the working handheld visible. Offer three starting points on that same console. Guestbook lets a visitor leave a pick, Library opens the collection, and Player lets them greet and customize the character. Offer touch and keyboard controls. Start the website quietly with an explicit sound switch. Keep the main download page and the experimental demo separate until the demo has passed review.
+
+Test the full journey on a phone and a desktop. Choose a different game and a note, watch the guest respond above, save, then find the right game. Try the same flow muted and with reduced motion. The two screens should tell the story without narration. On a Thor, check frame pacing during a guest change and check sound timing through its own speakers before claiming parity with the reference.
 
 ## First
 

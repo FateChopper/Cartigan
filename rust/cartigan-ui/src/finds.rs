@@ -814,11 +814,6 @@ impl App {
         found.chain(self.prefs.wallpaper_files()).map(String::as_str).collect()
     }
 
-    /// The place of a game in the library.
-    pub(crate) fn index_of(&self, id: &str) -> Option<usize> {
-        self.games.iter().position(|game| game.id == id)
-    }
-
     pub(crate) fn find_of(&self, index: usize) -> Option<&Find> {
         self.finds.get(&self.games[index].id)
     }

@@ -163,8 +163,8 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
 
     private Display lower() {
         Display own = getWindow().getWindow().getWindowManager().getDefaultDisplay();
-        if (Displays.isLower(own)) return null;
-        for (Display display : Displays.own(this)) if (Displays.isLower(display)) return display;
+        if (Displays.isLower(this, own)) return null;
+        for (Display display : Displays.own(this)) if (Displays.isLower(this, display)) return display;
         return null;
     }
 

@@ -95,6 +95,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Update update;
     private final Trailer trailer = new Trailer();
     private Presentation second;
+    /** The screen where Android let no second window in, or -1. It isn't asked again until a screen comes or goes, or Cartigan comes back. */
+    private int refused = -1;
     /** An empty window on the lower screen while a TV shows everything. */
     private Presentation resting;
     /** A TV shows both halves in one picture. */
@@ -135,6 +137,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private final Runnable checkDevice = () -> {
         if (!closed) checks.execute(this::device);
     };
+
+    /** The player still has to choose Cartigan's keyboard, or just did in a window of Android. */
+    private boolean choosesKeys, choseKeys;
+    private int waitsForKeys;
+    private final Runnable askForKeys = this::askForKeys;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -284,7 +291,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         closeSecond();
         Display own = getWindowManager().getDefaultDisplay();
         Display other = yielded ? null : Displays.other(this);
-        int mine = Displays.isLower(own) != swapped ? 1 : 0;
+        int mine = Displays.isLower(this, own) != swapped ? 1 : 0;
         if (other != null) {
             whole = docked();
             Native.docked(whole, Native.now());
@@ -349,12 +356,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         ScreenView view = new ScreenView(window.getContext(), screen, this);
         view.setTag("second");
         window.setContentView(view);
-        window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        Displays.underKeyboards(window.getWindow());
         try {
             window.show();
-        } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException | SecurityException refused) {
+        } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException | SecurityException problem) {
+            refused = display.getDisplayId();
             return false;
         }
+        refused = -1;
         immersive(window.getWindow());
         Displays.pace(window.getWindow(), display);
         second = window;
@@ -370,7 +379,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     /** Whether a TV should show both halves. It mirrors the upper screen, so they go there. */
     private boolean docked() {
         int wanted = Native.tv();
-        return wanted != Native.TV_BOTH && !Displays.isLower(getWindowManager().getDefaultDisplay()) && Displays.onTv(this)
+        return wanted != Native.TV_BOTH && !Displays.isLower(this, getWindowManager().getDefaultDisplay()) && Displays.onTv(this)
                 && (wanted == Native.TV_WHOLE || Displays.hasController());
     }
 
@@ -381,7 +390,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         View black = new View(window.getContext());
         black.setBackgroundColor(Color.BLACK);
         window.setContentView(black);
-        window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        Displays.underKeyboards(window.getWindow());
         try {
             window.show();
         } catch (WindowManager.InvalidDisplayException | WindowManager.BadTokenException | SecurityException refused) {
@@ -398,8 +407,14 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
-    @Override public void onDisplayAdded(int id) { rearrange(); }
-    @Override public void onDisplayRemoved(int id) { rearrange(); }
+    @Override public void onDisplayAdded(int id) {
+        refused = -1;
+        rearrange();
+    }
+    @Override public void onDisplayRemoved(int id) {
+        refused = -1;
+        rearrange();
+    }
     @Override public void onDisplayChanged(int id) { rearrange(); }
     @Override public void onInputDeviceAdded(int id) { rearrange(); }
     @Override public void onInputDeviceRemoved(int id) { rearrange(); }
@@ -417,6 +432,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }
         if (second != null && second.isShowing() && Displays.attached(this, second.getDisplay())) return;
         Display other = Displays.other(this);
+        if (other != null && second == null && other.getDisplayId() == refused) return;
         boolean same = other == null ? second == null
                 : second != null && second.isShowing() && second.getDisplay().getDisplayId() == other.getDisplayId();
         if (!same) arrange();
@@ -460,6 +476,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         super.onResume();
         resumed = true;
         interrupted = false;
+        // It may only have been too early, while the screens woke up.
+        refused = -1;
         surf.stop(false);
         update.front(true);
         starts.resume();
@@ -499,6 +517,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onPause() {
         interrupted = true;
+        choosesKeys = choseKeys = false;
         surf.stop(true);
         update.front(false);
         main.removeCallbacks(checkStart);
@@ -518,8 +537,39 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) immersive(getWindow());
-        else pad.release();
+        if (!focused) {
+            pad.release();
+            return;
+        }
+        immersive(getWindow());
+        if (choosesKeys) chooseKeys();
+        else if (choseKeys) {
+            choseKeys = false;
+            main.postDelayed(checkDevice, 400);
+        }
+    }
+
+    /**
+     * Android's question which keyboard to use. It silently ignores that from a window without the
+     * buttons, and hears a moment later than this one who has them.
+     */
+    private void chooseKeys() {
+        waitsForKeys = 0;
+        main.removeCallbacks(askForKeys);
+        main.postDelayed(askForKeys, 300);
+    }
+
+    private void askForKeys() {
+        // A look at the device can end while the player is still in Android's list. Then coming back asks.
+        if (closed || !choosesKeys || !resumed) return;
+        // After two seconds it asks anyway. A try costs nothing, and waiting forever looks broken.
+        if (!hasWindowFocus() && ++waitsForKeys < 7) {
+            main.postDelayed(askForKeys, 300);
+            return;
+        }
+        choosesKeys = false;
+        choseKeys = true;
+        getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
     }
 
     /** Home is where Back ends. */
@@ -659,7 +709,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                         // With the AYN button on, one press does it all.
                         if (Keyboard.state(this) < 2 && Keyboard.choose(this)) main.postDelayed(checkDevice, 400);
                         else if (Keyboard.state(this) == 0) open(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS), 0);
-                        else getSystemService(android.view.inputmethod.InputMethodManager.class).showInputMethodPicker();
+                        else {
+                            choosesKeys = true;
+                            chooseKeys();
+                        }
                     }
                     case "below" -> Below.install(this, () -> main.post(checkDevice));
                     case "change" -> open(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
@@ -928,11 +981,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             views = new ScreenView[] {all[0]};
         }
         boolean low = effect.getBoolean("lower");
-        // Usually only the second window is there. The other way around the game covers this one, as it does above.
-        boolean stays = low && second != null && second.isShowing() && Displays.isLower(second.getDisplay());
-        int display = stays ? second.getDisplay().getDisplayId()
-                : low && !whole && Displays.isLower(getWindowManager().getDefaultDisplay()) ? getWindowManager().getDefaultDisplay().getDisplayId()
-                : upperDisplay();
+        // A game on the screen of the second window leaves this one free. Which screen that is depends on the
+        // device. On the other one the game covers this window.
+        int own = getWindowManager().getDefaultDisplay().getDisplayId(), display = !low || whole ? upperDisplay() : lowerDisplay();
+        // An emulator for both screens opens its second window the way Cartigan does, so it starts on Android's main one.
+        if (lent && !low && display != own && Displays.other(this) != null) display = Display.DEFAULT_DISPLAY;
+        boolean stays = second != null && second.isShowing() && second.getDisplay().getDisplayId() == display;
         String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
                 effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), display);
         if (problem == null) {
@@ -960,7 +1014,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private int upperDisplay() {
         Display own = getWindowManager().getDefaultDisplay();
         Display other = Displays.other(this);
-        return (Displays.isLower(own) && other != null ? other : own).getDisplayId();
+        return (Displays.isLower(this, own) && other != null ? other : own).getDisplayId();
+    }
+
+    /** The lower one, or the only one. */
+    private int lowerDisplay() {
+        Display own = getWindowManager().getDefaultDisplay(), other = Displays.other(this);
+        return (other != null && !Displays.isLower(this, own) ? other : own).getDisplayId();
     }
 
     private void openApp(String name) {
@@ -972,9 +1032,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     /** Puts an app on the lower screen. The game above goes on. */
     private void openBeside(String name) {
-        // Only the second window can make room. The first one is covered by the game.
-        if (second == null || !second.isShowing()) {
-            Native.say("That needs both screens of the Thor.", Native.now());
+        Display own = getWindowManager().getDefaultDisplay();
+        if (playsBelow() && Displays.isLower(this, own)) {
+            // The game has the screen of the second window, so the app simply covers this one.
+            if (!launcher.open(name, own.getDisplayId())) Native.say("That app isn't available any more.", Native.now());
+        } else if (second == null || !second.isShowing()) {
+            // Only the second window can make room. The first one is covered by the game.
+            Native.say("That needs two screens.", Native.now());
         } else if (launcher.open(name, second.getDisplay().getDisplayId())) {
             // It goes after the app was asked for, because Android only lets a visible app open others.
             makeRoom();
@@ -1026,7 +1090,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             arrange();
             other = null;
         }
-        int mine = Displays.isLower(getWindowManager().getDefaultDisplay()) != swapped ? 1 : 0;
+        int mine = Displays.isLower(this, getWindowManager().getDefaultDisplay()) != swapped ? 1 : 0;
         if (other != null && openSecond(other, 1 - mine)) {
             views = new ScreenView[] {views[0], (ScreenView) second.getWindow().getDecorView().findViewWithTag("second")};
         }

@@ -91,7 +91,6 @@ impl App {
                 Row::Haptics,
                 Row::ReducedMotion,
                 Row::Mark,
-                Row::Saver,
                 Row::Dim,
                 Row::Swap,
                 Row::Tv,
@@ -132,7 +131,7 @@ impl App {
             }),
             Menu::Runs => {
                 let (system, game) = &self.runs;
-                let game = game.as_ref().and_then(|id| self.games.iter().position(|g| g.id == *id));
+                let game = game.as_ref().and_then(|id| self.index_of(id));
                 match game {
                     Some(game) => (self.names[game].clone(), "Opens with".into()),
                     None => (format!("{system} games"), "Open with".into()),
@@ -162,7 +161,7 @@ impl App {
                 ("JamesDSP".into(), text.into())
             }
             Menu::Beside => {
-                let back = if self.strip.allowed {
+                let back = if self.strip.allowed && !self.power.device.no_ayn {
                     "AYN button, then Close app, brings you back"
                 } else {
                     "Tap the game, then press Home to come back"
@@ -381,14 +380,6 @@ impl App {
             ),
             Row::ReducedMotion => ("Reduce motion", on(self.prefs.reduced_motion)),
             Row::Mark => ("Startup animation", on(self.prefs.mark)),
-            Row::Saver => (
-                "Screen saver",
-                match self.prefs.saver_minutes {
-                    0 => "Off".into(),
-                    1 => "After 1 minute".into(),
-                    minutes => format!("After {minutes} minutes"),
-                },
-            ),
             Row::Dim => (
                 "Lower screen while playing",
                 match (self.prefs.dim_while_playing, self.prefs.black_when_dim) {
@@ -503,7 +494,10 @@ impl App {
             Row::AllSettings => ("All settings", String::new()),
             Row::Guide => ("How Cartigan works", "Take the tour".into()),
             Row::DeviceSettings => ("Android settings", "Open".into()),
-            Row::Ayn => ("AYN button", if self.strip.allowed { "On" } else { "Turn on" }.into()),
+            Row::Ayn => (
+                self.by_maker("AYN button", "Helper for both screens"),
+                if self.strip.allowed { "On" } else { "Turn on" }.into(),
+            ),
             Row::OpenApp => ("Open", String::new()),
             Row::AppInfo => ("App info", "Storage and permissions".into()),
             Row::Uninstall => ("Uninstall", "Android asks first".into()),

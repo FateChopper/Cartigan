@@ -2,7 +2,7 @@
 
 use super::buttons::HOLD;
 use super::playing::EJECT;
-use super::{App, Effect, LibraryState, Panel, Screen, View};
+use super::{App, Effect, Panel, Screen, View};
 use crate::audio::{Manner, Sound, TAKES};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
@@ -15,8 +15,6 @@ use crate::trophies::State;
 const DIM_AFTER: f64 = 45.0;
 /// The same while a page is open on it, because reading takes longer.
 const DIM_READING: f64 = 120.0;
-/// Seconds that the screen saver shows each game.
-const SAVER_EACH: f64 = 12.0;
 
 /// A screen this quick can take every other frame while nobody touches it. Half of anything slower would show.
 const QUICK: f64 = 100.0;
@@ -41,18 +39,6 @@ impl App {
             || self.is_holding_volume()
         {
             return Some(now);
-        }
-        if let Some(since) = self.saver {
-            if screen == Screen::Lower {
-                return None;
-            }
-            let next = SAVER_EACH - (now - since).max(0.0) % SAVER_EACH;
-            // Half the usual pace is plenty for a slow turn.
-            return Some(if self.prefs.reduced_motion {
-                now + next
-            } else {
-                beat(now, 1.0 / 60.0)
-            });
         }
         if self.moving(screen) {
             let hertz = self.hertz[screen as usize];
@@ -84,9 +70,6 @@ impl App {
             } else if !self.prefs.black_when_dim {
                 at(now + 60.0 - played % 60.0);
             }
-        }
-        if let Some(time) = self.saver_at() {
-            at(time);
         }
         if let Some(time) = self.prints_wake(now).filter(|_| screen == Screen::Upper) {
             if time <= now {
@@ -154,45 +137,11 @@ impl App {
         }
     }
 
-    /// When the screen saver starts if nothing happens until then.
-    fn saver_at(&self) -> Option<f64> {
-        let resting = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused)
-            && self.panel == Panel::Closed
-            && !self.away
-            && self.toast.is_none()
-            && self.hold.is_none()
-            && self.eject.is_none()
-            && self.library != LibraryState::Scanning;
-        let after = 60.0 * f64::from(self.prefs.saver_minutes);
-        (resting && after > 0.0 && !self.games.is_empty()).then_some(self.last_input + after)
-    }
-
-    /// The game that the screen saver shows, and for how many seconds it has been there.
-    pub(crate) fn saver_game(&self, now: f64) -> Option<(usize, f32)> {
-        let time = (now - self.saver?).max(0.0);
-        // A folder of apps has no games to show, so all of them take turns.
-        let all: Vec<usize>;
-        let games = if self.shown.is_empty() {
-            all = (0..self.games.len()).collect();
-            &all
-        } else {
-            &self.shown
-        };
-        let count = games.len();
-        // A stride that visits every game before it repeats one.
-        let stride = [7, 5, 3].into_iter().find(|n| count % n != 0).unwrap_or(1);
-        let place =
-            (self.selected + (time / SAVER_EACH) as usize % count.max(1) * stride) % count.max(1);
-        Some((*games.get(place)?, (time % SAVER_EACH) as f32))
-    }
-
     /// Notes that the player is here. Returns whether that only woke a dark screen.
     pub(crate) fn wake(&mut self, now: f64) -> bool {
-        let dark = self.dim(now) >= 1.0 || self.saver.is_some();
+        let dark = self.dim(now) >= 1.0;
         self.last_input = now;
-        if self.saver.take().is_some() {
-            self.show(now);
-        } else if dark {
+        if dark {
             self.animate(now, 0.05);
         }
         dark
@@ -362,7 +311,6 @@ impl App {
         self.asleep = asleep;
         self.sync_music(now);
         self.revision += 1;
-        self.saver = None;
         self.last_input = now;
         if self.view != View::Playing {
             return;
@@ -399,7 +347,7 @@ impl App {
         }
     }
 
-    /// Another app covers the upper screen, so the lower one must not go dark by itself.
+    /// Another app covers the upper screen, so nothing here moves by itself.
     pub fn behind(&mut self) {
         if self.is_rehearsing() {
             self.cancel_ritual(self.clock);
@@ -448,9 +396,7 @@ impl App {
     /// Advances whatever runs by itself. Call before drawing.
     pub fn tick(&mut self, now: f64) {
         self.clock = now;
-        if self.bounces.is_some_and(|bounce| now >= bounce.lands) {
-            self.finish_bounce(now);
-        }
+        self.settle_button(now);
         self.sync_music(now);
         self.keep_erasing(now);
         self.keep_nudging(now);
@@ -464,10 +410,6 @@ impl App {
         }
         if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.toast = None;
-            self.revision += 1;
-        }
-        if self.saver.is_none() && !self.asleep && self.saver_at().is_some_and(|at| now >= at) {
-            self.saver = Some(now);
             self.revision += 1;
         }
         self.keep_entry(now);

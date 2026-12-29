@@ -3,9 +3,11 @@
 
 mod library;
 
+use std::sync::Arc;
+
 use cartigan_gl::Renderer;
-use cartigan_ui::app::{LibraryState, Status, View};
-use cartigan_ui::art::{Image, Source, label, printed};
+use cartigan_ui::app::{LibraryState, Panel, Status, Tab, View};
+use cartigan_ui::art::{Image, Request, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
 use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
@@ -29,11 +31,14 @@ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes}
 
 struct Side {
     canvas: HtmlCanvasElement,
-    renderer: Renderer,
+    // No graphics handles survive a browser context loss.
+    renderer: Option<Renderer>,
     painter: Painter,
     drawn: u64,
     /// The last drawn frame said nothing changes before this time.
     wake: Option<f64>,
+    /// The pictures that the last drawn frame had to leave out, if it kept count.
+    lacks: Option<Vec<String>>,
 }
 
 #[wasm_bindgen]
@@ -49,6 +54,15 @@ pub struct Preview {
     later: Vec<(f64, u32, Reading)>,
     /// Pictures that are made in one frame. More would hold up what moves.
     batch: usize,
+    // The offline Player sheet covers the shelf while its remaining art loads.
+    player_presented: bool,
+    /// The Guestbook is on both displays. Its idle frames get the covers of
+    /// the shelf behind it onto the lower display's graphics chip.
+    book_presented: bool,
+    /// What the lower display had to leave out of the shelf, in the order it draws.
+    shelf: Vec<String>,
+    /// Those covers. Their pixels weren't kept, so other pages still need them.
+    ahead: Vec<Request>,
 }
 
 /// Gets the one context of a canvas.
@@ -63,12 +77,22 @@ fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue
     Ok(context.dyn_into()?)
 }
 
+fn renderer(canvas: &HtmlCanvasElement, rows: u32) -> Result<Renderer, JsValue> {
+    let context = context(canvas)?;
+    if context.is_context_lost() {
+        return Err("WebGL context is unavailable".into());
+    }
+    // SAFETY: WebGL calls target the context object itself on this browser
+    // thread. No native current-context binding or thread handoff is involved.
+    // We discard the renderer on loss and never reuse its handles on restore.
+    let gl = glow::Context::from_webgl2_context(context);
+    Ok(unsafe { Renderer::new(gl, rows) }?)
+}
+
 fn side(canvas: HtmlCanvasElement, fonts: &Fonts, rows: u32) -> Result<Side, JsValue> {
-    let context = context(&canvas)?;
-    // SAFETY: a WebGL context is always current.
-    let renderer = unsafe { Renderer::new(glow::Context::from_webgl2_context(context), rows) }?;
+    let renderer = Some(renderer(&canvas, rows)?);
     let painter = Painter::with_rows(fonts.clone(), rows);
-    Ok(Side { canvas, renderer, painter, drawn: u64::MAX, wake: None })
+    Ok(Side { canvas, renderer, painter, drawn: u64::MAX, wake: None, lacks: None })
 }
 
 #[wasm_bindgen]
@@ -86,10 +110,44 @@ impl Preview {
         let own = Prefs::parse(prefs).unwrap_or_default();
         let mut app = App::new(own, fonts);
         app.art_root = "art/".into();
-        app.chip = sides[0].renderer.chip();
+        if let Some(renderer) = &sides[0].renderer {
+            app.chip = renderer.chip();
+        }
         app.set_songs(None, Vec::new(), 0.0);
         let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
-        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })
+        Ok(Self {
+            app,
+            sides,
+            alone,
+            log,
+            player: Player::default(),
+            sounds,
+            later,
+            batch: 1,
+            player_presented: false,
+            book_presented: false,
+            shelf: Vec::new(),
+            ahead: Vec::new(),
+        })
+    }
+
+    /// One canvas can own both halves. Rebuild only the renderers that
+    /// belonged to this context. Keep the same App, clock, input and audio.
+    pub fn display_context(&mut self, lower: bool, restored: bool) -> Result<(), JsValue> {
+        for (i, side) in self.sides.iter_mut().enumerate() {
+            if !self.alone && i != usize::from(lower) {
+                continue;
+            }
+            if !restored {
+                side.renderer = None;
+                side.painter.reset_textures();
+            } else if side.renderer.is_none() {
+                side.renderer = Some(renderer(&side.canvas, side.painter.art_rows())?);
+                // A motionless page can sleep indefinitely without this wake.
+                side.wake = Some(0.);
+            }
+        }
+        Ok(())
     }
 
     /// Fills the library with made-up games.
@@ -185,8 +243,10 @@ impl Preview {
             brightness: Some(131),
             may_change: true,
             keys: 2,
+            build: 1,
             below: 2,
             home: true,
+            no_ayn: false,
             thor: Thor {
                 state: 2,
                 speed: 0,
@@ -293,6 +353,14 @@ impl Preview {
         self.app.set_cards(vec![(library::CARD.into(), inside)], now);
     }
 
+    pub fn button_deadline(&self) -> Option<f64> {
+        self.app.button_deadline()
+    }
+
+    pub fn settle_button(&mut self, now: f64) {
+        self.app.settle_button(now);
+    }
+
     pub fn button(&mut self, name: &str, down: bool, now: f64) {
         let button = match name {
             "Up" => Button::Up,
@@ -332,15 +400,44 @@ impl Preview {
     }
 
     pub fn home(&mut self, now: f64) {
+        self.player_presented = false;
         self.app.home(now);
+    }
+
+    pub fn in_guestbook(&self) -> bool {
+        self.app.in_guestbook()
+    }
+
+    /// Scripted return from a stationary Guestbook. Keep the warm cells and
+    /// lay out missing lower-screen tiles before their staggered uploads.
+    pub fn resume_shelf(&mut self) {
+        if !self.alone && self.sides[1].renderer.is_some() {
+            self.sides[1].painter.reserve_next_layout();
+        }
+    }
+
+    /// Only the fixed two-screen demo has this sheet over the Home folders.
+    /// Keep normal invalidation during the initial presentation and on exit.
+    pub fn player_presented(&mut self) {
+        self.player_presented = !self.alone && self.app.prefs.reduced_motion;
+    }
+
+    /// The two-screen demo finished opening the Guestbook. Before that, covers
+    /// of the shelf would only make the opening longer.
+    pub fn book_presented(&mut self) {
+        self.book_presented = !self.alone && self.app.in_guestbook();
+        if self.book_presented {
+            // The same places as if the covers came with the shelf.
+            self.sides[1].painter.reserve(&self.shelf);
+        }
     }
 
     pub fn game_closed(&mut self, now: f64) {
         self.app.returned(now);
     }
 
-    /// Draws what changed. Returns how many screens were drawn.
-    pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+    /// Advance timers, effects and the usual artwork batch without drawing a hidden screen.
+    pub fn advance(&mut self, now: f64) {
         if self.alone {
             let canvas = &self.sides[0].canvas;
             let size = (canvas.width() as f32, canvas.height() as f32);
@@ -423,8 +520,20 @@ impl Preview {
             let answer = reading.read(200, &self.made_up(reading));
             self.app.fetched(id, answer, now);
         }
+        if self.book_presented && !self.app.in_guestbook() {
+            self.book_presented = false;
+            self.app.art.ask_again(std::mem::take(&mut self.ahead));
+        }
+        if self.player_presented {
+            self.player_presented = self.app.panel() == Panel::Passport
+                && self.app.view() == View::Tab(Tab::Home)
+                && self.app.prefs.reduced_motion;
+        }
         for _ in 0..self.batch {
-            let Some(request) = self.app.art.next_request() else { break };
+            let Some(request) = self.app.next_picture() else {
+                self.cover_ahead();
+                break;
+            };
             let source = request.fallback.as_ref().unwrap_or(&request.source);
             let image = match (&request.source, source) {
                 (Source::Uri(uri), _) if uri.contains("paper-") => library::paper(uri),
@@ -449,13 +558,86 @@ impl Preview {
                 _ => self.stand_in(source, request.max),
             };
             self.app.art.put(&request, image);
-            self.app.touch_state();
+            // Continue one picture per tick. Only the covered shelf can wait
+            // for the next ordinary redraw. Wallpaper and banners stay live.
+            let covered = self.player_presented
+                && (matches!(source, Source::Label { .. })
+                    || matches!(source, Source::App(_)) && self.app.notices().is_empty());
+            if covered {
+                continue;
+            }
+            // A printed cover changes only the displays that miss it. Anything
+            // else can also change what the app does.
+            let counted = !self.alone && self.sides.iter().all(|side| side.lacks.is_some());
+            if !(counted && matches!(source, Source::Label { .. })) {
+                self.app.touch_state();
+                continue;
+            }
+            self.show_cover(&request.key, now);
         }
+    }
+
+    /// Wakes only the displays that had to leave this cover out.
+    fn show_cover(&mut self, key: &str, now: f64) {
+        let image = self.app.art.kept(key);
+        let [upper, lower] = &mut self.sides;
+        // The Guestbook may have sent it to the lower display already.
+        let there = image.is_some_and(|image| lower.painter.adopt(key, &image));
+        for (side, there) in [(upper, false), (lower, there)] {
+            if !there && side.lacks.iter().flatten().any(|lacked| lacked == key) {
+                side.wake = Some(now);
+            }
+        }
+    }
+
+    /// Everything that shows is there, and a still Guestbook hides the shelf.
+    /// Send one of its covers to the lower display. Keeping the pixels here as
+    /// well would make the page's memory grow while nothing happens.
+    fn cover_ahead(&mut self) {
+        if !self.book_presented {
+            return;
+        }
+        let side = &mut self.sides[1];
+        let Some(renderer) = &side.renderer else { return };
+        let Some(request) = self.app.art.next_cover_ahead() else { return };
+        if let Some(image) = printed(&self.app.fonts, &request.source, request.max)
+            && let Some(upload) = side.painter.place_ahead(&request.key, &Arc::new(image))
+        {
+            renderer.send_ahead(&upload);
+        }
+        self.ahead.push(request);
+    }
+
+    /// Lay out a hidden two-screen page without submitting its geometry.
+    /// Keep glyph placement and artwork requests in the same order as a real
+    /// visit. The next frame consumes the painter's queued texture updates.
+    pub fn prepare_scene(&mut self, now: f64) -> Result<(), JsValue> {
+        if self.alone {
+            self.frame(now)?;
+            return Ok(());
+        }
+        self.advance(now);
+        for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
+            if side.renderer.is_none() {
+                continue;
+            }
+            self.app.resize(screen, side.canvas.width() as f32, side.canvas.height() as f32);
+            self.app.draw(screen, &mut side.painter, now);
+            side.lacks = self.app.art.take_missed();
+            side.wake = Some(now);
+        }
+        Ok(())
+    }
+
+    /// Draws what changed. Returns how many screens were drawn.
+    pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+        self.advance(now);
         if self.alone {
             return self.frame_alone(now);
         }
         let mut drawn = 0;
         for (side, screen) in self.sides.iter_mut().zip([Screen::Upper, Screen::Lower]) {
+            let Some(renderer) = &mut side.renderer else { continue };
             let size = (side.canvas.width() as f32, side.canvas.height() as f32);
             self.app.resize(screen, size.0, size.1);
             let due = side.wake.is_some_and(|wake| now >= wake);
@@ -464,7 +646,11 @@ impl Preview {
             }
             side.drawn = self.app.revision();
             self.app.draw(screen, &mut side.painter, now);
-            side.renderer.draw(&mut side.painter, 0, 0)?;
+            renderer.draw(&mut side.painter, 0, 0)?;
+            side.lacks = self.app.art.take_missed();
+            if screen == Screen::Lower && !self.app.in_guestbook() {
+                self.shelf = side.painter.vacant().to_vec();
+            }
             side.wake = self.app.next_frame(screen, now);
             drawn += 1;
         }
@@ -473,6 +659,10 @@ impl Preview {
 
     /// Draws both halves into the only canvas.
     fn frame_alone(&mut self, now: f64) -> Result<u32, JsValue> {
+        // A single canvas cannot present just one renderer while recovering.
+        if self.sides.iter().any(|side| side.renderer.is_none()) {
+            return Ok(0);
+        }
         let due = self.sides[0].wake.is_some_and(|wake| now >= wake);
         let Some(halves) = self.app.halves(now) else { return Ok(0) };
         if self.sides[0].drawn == self.app.revision() && !due {
@@ -483,12 +673,13 @@ impl Preview {
         for ((side, half), screen) in
             self.sides.iter_mut().zip(halves).zip([Screen::Upper, Screen::Lower])
         {
+            let Some(renderer) = &mut side.renderer else { continue };
             if half.x >= wide || half.x + half.w <= 0.0 {
                 continue;
             }
             self.app.draw(screen, &mut side.painter, now);
             let below = high as f32 - half.y - half.h;
-            side.renderer.draw(&mut side.painter, half.x as i32, below as i32)?;
+            renderer.draw(&mut side.painter, half.x as i32, below as i32)?;
         }
         self.sides[0].wake = self.app.next_alone(now);
         Ok(2)

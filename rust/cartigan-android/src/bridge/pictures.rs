@@ -18,7 +18,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_nextPicture(
     guard(std::ptr::null_mut(), || {
         let Some(core) = CORE.get() else { return std::ptr::null_mut() };
         loop {
-            let Some(request) = lock(&core.app).art.next_request() else {
+            let Some(request) = lock(&core.app).next_picture() else {
                 return std::ptr::null_mut();
             };
             let (kind, uri, page) = match &request.source {

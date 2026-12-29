@@ -29,6 +29,11 @@ impl Rect {
         let (cx, cy) = self.center();
         Self::new(cx - self.w * by / 2.0, cy - self.h * by / 2.0, self.w * by, self.h * by)
     }
+    /// Part of the way to another one.
+    pub fn mix(&self, to: &Self, t: f32) -> Self {
+        let part = |from: f32, to: f32| from + (to - from) * t;
+        Self::new(part(self.x, to.x), part(self.y, to.y), part(self.w, to.w), part(self.h, to.h))
+    }
     pub fn intersect(&self, other: &Self) -> Self {
         let (x, y) = (self.x.max(other.x), self.y.max(other.y));
         let right = (self.x + self.w).min(other.x + other.w);

@@ -65,14 +65,12 @@ impl App {
         let t = self.theme();
         let u = if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) };
         // Below, only where the upper screen belongs to a game.
-        if self.saver.is_none() && (screen == Screen::Upper || self.view == View::Playing) {
+        if screen == Screen::Upper || self.view == View::Playing {
             notices::banner(self, painter, screen, &t, u, now);
             mixer::bar(self, painter, screen, &t, u, now);
         }
-        if self.saver.is_none() {
-            ayn::draw(self, painter, screen, &t, now);
-            charge::draw(self, painter, screen, &t, now);
-        }
+        ayn::draw(self, painter, screen, &t, now);
+        charge::draw(self, painter, screen, &t, now);
         let covered = entry::draw(self, painter, screen, now);
         let own_light = !self.prefs.same_light && !self.is_alone();
         if screen == Screen::Lower && own_light && self.prefs.lower_light < 100 {
@@ -381,17 +379,6 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         return;
     }
     p.drop_page_art();
-    if let Some((index, age)) = app.saver_game(now) {
-        p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
-        stage::build(app, p, u, now);
-        p.foreground();
-        // Dark at both ends, so nothing stays in one place for long and games don't jump.
-        let light = phase(age, 0.0, 1.2) * (1.0 - phase(age, 10.8, 12.0));
-        let name = p.fonts.fit((24.0 * u).round(), &app.names[index], w * 0.8);
-        p.text(24.0 * u, w / 2.0, h * 0.89, Center, NIGHT_INK, &name);
-        p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK.alpha(1.0 - light));
-        return;
-    }
     app.wallpaper(p, Screen::Upper, now);
     if app.view == View::Playing {
         p.drop_pictures();
@@ -425,16 +412,8 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         status(app, p, &t, u, now);
         return guide::draw(app, p, &t, u, &card, now);
     }
-    // The rings go under the pieces, but the pieces say when they are there.
     about::prints(app, p, u, now, beside);
     let scene = stage::build(app, p, u, now);
-    if scene.ground > 0.01 {
-        let (left, top) = stage::corner(p, u);
-        let color = if t.name == ThemeName::Light { Color::WHITE } else { t.waves.crest };
-        let middle = (left + 350.55, top + 281.9);
-        let size = 148.0 * scene.ground;
-        p.floor(stage::camera(p, u), middle, size, scene.ground, color);
-    }
     p.foreground();
     if let Some(t) = scene.insert {
         stage::slot(p, u, t, !app.upside_down());
@@ -452,6 +431,10 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         return piece_caption(p, &t, u, scene.caption, &name, &line);
     }
     match app.piece {
+        Piece::Avatar if app.in_guestbook() => {
+            let (title, note) = app.guest_caption();
+            piece_caption(p, &t, u, scene.caption, title, note);
+        }
         Piece::Avatar => {
             let level;
             let page = if app.panel == Panel::Stamps {
@@ -552,13 +535,9 @@ fn manual_page(app: &mut App, p: &mut Painter, page: usize, now: f64) {
 // Lower screen ------------------------------------------------------------------------------------
 
 fn lower(app: &mut App, p: &mut Painter, now: f64) {
-    let (w, h) = p.size;
     let u = unit(p.size, Screen::Lower);
     let c = layout::lower(app);
     let t = app.theme();
-    if app.saver.is_some() {
-        return p.fill(Rect::new(0.0, 0.0, w, h), 0.0, Color::BLACK);
-    }
     if app.is_typing() {
         app.follow_key(now);
     }
@@ -1117,6 +1096,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::Shelf => ("Name the new shelf", "For example Couch games", "Save"),
                 Naming::Folder => ("Rename the folder", "Leave empty for the usual name", "Save"),
                 Naming::Nickname => ("Nickname", "Player", "Save"),
+                Naming::Visitor => ("Guest nickname", "Guest", "Done"),
                 Naming::Color => ("Custom color", "Such as 359ACC", "Save"),
                 Naming::User => ("RetroAchievements name", "Your username there", "Next"),
                 Naming::GridKey => {

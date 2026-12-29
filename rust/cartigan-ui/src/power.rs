@@ -17,6 +17,8 @@ const TIMEOUTS: [u32; 7] = [15, 30, 60, 120, 300, 600, 1800];
 pub(crate) const LIGHTS: [u8; 9] = [20, 30, 40, 50, 60, 70, 80, 90, 100];
 /// How long the parts of Cartigan may take to start after an update.
 const PATIENCE: f64 = 10.0;
+/// How long the player may take in Android's list of keyboards.
+const ERRAND: f64 = 10.0 * 60.0;
 /// A game says little about the battery before it ran this long.
 const FAIR: u32 = 15 * 60;
 
@@ -40,10 +42,14 @@ pub struct Device {
     pub may_change: bool,
     /// Cartigan's keyboard: 0 while it is off, 1 while another one is chosen, 2 in use.
     pub keys: u8,
+    /// Counts the versions of Cartigan, so an update can be told from the player.
+    pub build: u32,
     /// The volume of the lower screen: 0 if there is none, 1 while its helper is missing, 2 in use.
     pub below: u8,
     /// Cartigan is the Home app.
     pub home: bool,
+    /// Another maker's handheld, so it has no AYN button.
+    pub no_ayn: bool,
     pub thor: crate::thor::Thor,
     pub discord: crate::discord::Reach,
 }
@@ -64,6 +70,8 @@ pub struct Power {
     missed: Option<f64>,
     /// The keyboard was put back, and Android hasn't confirmed it yet.
     mending: bool,
+    /// When the player went to turn the keyboard on. Android still has to be told to use it.
+    turned_keys: Option<f64>,
     /// The mode of the running game, as it was asked for last.
     pub(crate) game_speed: Option<u8>,
     /// What was just asked to go back after a game, in case that is refused.
@@ -100,7 +108,7 @@ impl App {
         if device.thor.state < 2 {
             self.power.back_refused = false;
         }
-        self.watch_setup(device.keys, now);
+        self.watch_setup(device.keys, device.build, now);
         let page = match self.panel {
             Panel::Menu(menu @ (Menu::Power | Menu::Access)) => Some(menu),
             _ => None,
@@ -125,22 +133,25 @@ impl App {
         }
     }
 
-    /// An update or a restart can turn the keyboard or the AYN button off. What worked before is put
-    /// right by itself if possible. Otherwise the page with the switch opens, once.
-    fn watch_setup(&mut self, keys: u8, now: f64) {
-        let before = (self.prefs.used_keys, self.prefs.used_ayn);
+    /// An update can turn the keyboard off, and that is put right by itself if possible. The AYN
+    /// button can go off too. Then the page with the switch opens, once. A keyboard that goes off
+    /// without an update, or another one in its place, is the player's own choice and stays.
+    fn watch_setup(&mut self, keys: u8, build: u32, now: f64) {
+        self.finish_keys(keys, now);
+        let before = (self.prefs.used_keys, self.prefs.used_ayn, self.prefs.keys_build);
         let ayn = self.strip.allowed;
         self.prefs.used_ayn |= ayn;
         if keys == 2 {
             self.prefs.used_keys = true;
+            self.prefs.keys_build = build;
             if std::mem::take(&mut self.power.mending) {
                 self.say("Your keyboard was off. It is back in every app.", now);
             }
-        } else if keys == 1 && self.power.device.keys == 2 {
-            // Another one was chosen while Cartigan was there, and that is for the player to say.
+        } else if keys == 1 || self.prefs.keys_build == build {
             self.prefs.used_keys = false;
+            self.power.mending = false;
         }
-        if before != (self.prefs.used_keys, self.prefs.used_ayn) {
+        if before != (self.prefs.used_keys, self.prefs.used_ayn, self.prefs.keys_build) {
             self.save();
         }
         let lost_keys = self.prefs.used_keys && keys < 2;
@@ -155,7 +166,8 @@ impl App {
             _ => now,
         };
         self.power.missed = Some(since);
-        if lost_keys && ayn && now - since < PATIENCE {
+        // An older version didn't write down which one had the keyboard, so then it only asks.
+        if lost_keys && ayn && self.prefs.keys_build > 0 && now - since < PATIENCE {
             self.power.mending = true;
             return self.effects.push(Effect::Mend);
         }
@@ -165,7 +177,11 @@ impl App {
         }
         let (row, text) = if lost_ayn {
             self.prefs.used_ayn = false;
-            (Row::Ayn, "The AYN button is off for Cartigan. Press A to turn it on again.")
+            let text = self.by_maker(
+                "The AYN button is off for Cartigan. Press A to turn it on again.",
+                "Helper for both screens is off. Press A to turn it on again.",
+            );
+            (Row::Ayn, text)
         } else {
             self.prefs.used_keys = false;
             (Row::Keys, "Cartigan's keyboard is off. Press A to turn it on again.")
@@ -176,6 +192,19 @@ impl App {
         let place = self.menu_rows(Menu::Access).iter().position(|other| *other == row);
         self.panel_row = place.unwrap_or(0);
         self.say(text, now);
+    }
+
+    /// The switch in Android's list only allows the keyboard. Android keeps using the one from before
+    /// until the player chooses, so that question comes right after the switch.
+    fn finish_keys(&mut self, keys: u8, now: f64) {
+        let Some(at) = self.power.turned_keys else { return };
+        if keys == 0 && (0.0..ERRAND).contains(&(now - at)) {
+            return;
+        }
+        self.power.turned_keys = None;
+        if keys == 1 && (0.0..ERRAND).contains(&(now - at)) {
+            self.effects.push(Effect::Allow(Access::Keys));
+        }
     }
 
     /// Android didn't take a change, so whatever it says next is right.
@@ -301,7 +330,6 @@ impl App {
             Row::Light,
             Row::SameLight,
             Row::Timeout,
-            Row::Saver,
             Row::Dim,
             Row::ChargeShow,
             Row::SleepNow,
@@ -375,7 +403,8 @@ impl App {
                 ("Screens turn off", ask((device.timeout > 0).then(|| after(device.timeout))))
             }
             Row::SleepNow => {
-                let text = if self.strip.allowed { "" } else { "Needs the AYN button" };
+                let needs = self.by_maker("Needs the AYN button", "Needs the helper");
+                let text = if self.strip.allowed { "" } else { needs };
                 ("Sleep now", text.into())
             }
             Row::BatterySaver => ("Battery saver", "Open".into()),
@@ -488,6 +517,7 @@ impl App {
                 return true;
             }
             Row::Keys => {
+                self.power.turned_keys = (self.power.device.keys == 0).then_some(now);
                 self.effects.push(Effect::Allow(Access::Keys));
                 return true;
             }

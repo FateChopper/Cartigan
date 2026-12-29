@@ -18,8 +18,9 @@ pub const FLOOR: i32 = 6;
 pub struct Mesh {
     pub corners: Vec<Corner>,
     pub triangles: Vec<u16>,
-    /// Where the triangles of the slab, the disc, the coarser slabs and the floor begin.
-    pub from: [usize; 5],
+    /// Where the triangles of the slab, the disc, the coarser slabs, the coarser disc and the floor
+    /// begin.
+    pub from: [usize; 6],
 }
 
 /// How round a corner is. 2 is a circle. A little more bends without a visible beginning.
@@ -35,7 +36,6 @@ fn bend(t: f32) -> ([f32; 2], [f32; 2]) {
 }
 
 pub fn mesh() -> Mesh {
-    const AROUND: usize = 256;
     let slab = |turns: usize| {
         let mut ring = Vec::new();
         for corner in 0..4 {
@@ -49,15 +49,18 @@ pub fn mesh() -> Mesh {
         }
         ring
     };
-    let disc: Vec<_> = (0..AROUND)
-        .map(|step| {
-            let (sin, cos) = (step as f32 / AROUND as f32 * std::f32::consts::TAU).sin_cos();
-            ([0.0, 0.0, cos, sin], [cos, sin])
-        })
-        .collect();
-    let mut mesh = Mesh { corners: Vec::new(), triangles: Vec::new(), from: [0; 5] };
-    let kinds =
-        [(slab(20), 10, false), (disc, 10, true), (slab(10), 5, false), (slab(5), 3, false)];
+    let disc = |around: usize| -> Vec<_> {
+        let turn = |step: usize| (step as f32 / around as f32 * std::f32::consts::TAU).sin_cos();
+        (0..around).map(turn).map(|(sin, cos)| ([0.0, 0.0, cos, sin], [cos, sin])).collect()
+    };
+    let mut mesh = Mesh { corners: Vec::new(), triangles: Vec::new(), from: [0; 6] };
+    let kinds = [
+        (slab(20), 10, false),
+        (disc(128), 5, true),
+        (slab(10), 5, false),
+        (slab(5), 3, false),
+        (disc(64), 3, true),
+    ];
     for (kind, (ring, rolls, hole)) in kinds.into_iter().enumerate() {
         mesh.from[kind] = mesh.triangles.len();
         let first = mesh.corners.len();
@@ -115,7 +118,7 @@ pub fn mesh() -> Mesh {
             }
         }
     }
-    mesh.from[4] = mesh.triangles.len();
+    mesh.from[5] = mesh.triangles.len();
     // Four corners for the floor.
     let first = mesh.corners.len() as u16;
     for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -441,19 +444,6 @@ void main() {
         color = vec4(vec3(0.0, 0.05, 0.08) * a, a);
         return;
     }
-    if (v_form.z == RINGS) {
-        float r = length(v_own.xy) / v_size.x;
-        float px = max(fwidth(r), 0.0001);
-        float inside = clamp((1.0 - r) / px + 0.5, 0.0, 1.0);
-        if (inside <= 0.0) discard;
-        // Clear glass with a bright edge and a ring in it.
-        float line = clamp(1.6 - abs(r - 0.985) / px, 0.0, 1.0);
-        float ring = clamp(1.3 - abs(r - 0.79) / px, 0.0, 1.0);
-        float sheen = mix(0.34, 0.1, smoothstep(-1.0, 1.0, v_own.y / v_size.x));
-        float a = clamp(0.7 * sheen + 0.55 * line + 0.5 * ring, 0.0, 1.0) * inside * v_color.a;
-        color = vec4(v_color.rgb * a, a);
-        return;
-    }
     bool front = v_own.z > 0.5;
     vec3 d = reflect(-v, n);
     float facing = max(dot(n, v), 0.0);
@@ -700,10 +690,12 @@ mod tests {
         let mesh = mesh();
         assert_eq!(mesh.from[0], 0);
         assert!(mesh.from.windows(2).all(|pair| pair[0] < pair[1] && pair[1] % 3 == 0));
-        assert_eq!(mesh.from[4] + FLOOR as usize, mesh.triangles.len());
+        assert_eq!(mesh.from[5] + FLOOR as usize, mesh.triangles.len());
         assert!(mesh.corners.len() < usize::from(u16::MAX));
         assert!(mesh.triangles.iter().all(|corner| usize::from(*corner) < mesh.corners.len()));
         // Parts under 40 pixels must stay cheap, because a machine has up to 80 of them.
         assert!((mesh.from[4] - mesh.from[3]) / 3 < 400);
+        // And so must the discs in a folder. There are 25 on a page, and each is drawn twice.
+        assert!((mesh.from[5] - mesh.from[4]) / 3 < 1600);
     }
 }

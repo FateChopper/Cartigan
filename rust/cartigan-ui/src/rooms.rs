@@ -38,6 +38,8 @@ pub enum Spot {
     Surprise,
     Original,
     History,
+    Guestbook,
+    Guest(crate::guestbook::Key),
     // The music player.
     Volume,
     Sleep,
@@ -184,6 +186,7 @@ pub fn is_room(panel: Panel) -> bool {
         panel,
         Panel::Passport
             | Panel::Music
+            | Panel::Guestbook
             | Panel::Studio
             | Panel::Covers
             | Panel::FolderMusic
@@ -274,8 +277,14 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
                 }
             }
             if app.maker == 0 {
-                let rows =
-                    [Spot::Nickname, Spot::Portrait, Spot::Surprise, Spot::Original, Spot::History];
+                let rows = [
+                    Spot::Nickname,
+                    Spot::Portrait,
+                    Spot::Surprise,
+                    Spot::Original,
+                    Spot::History,
+                    Spot::Guestbook,
+                ];
                 for (index, spot) in rows.into_iter().enumerate() {
                     let top = top + 6.0 + index as f32 * 35.7;
                     all.push((at(left + 4.0, top, wide - 8.0, 27.3), spot));
@@ -318,6 +327,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
             }
         }
         Panel::Activity => all = diary::spots(app, at),
+        Panel::Guestbook => all = crate::guestbook::spots(app, at),
         Panel::Mixer => all = mixer::spots(at),
         Panel::Equalizer => all = tones::spots(app, at),
         Panel::Hub => all = hub::spots(app, at),
@@ -407,6 +417,7 @@ impl App {
                 self.spot = spot;
             }
             (Panel::Passport, Y) => self.gesture(now),
+            (Panel::Guestbook, _) if self.guest_button(button, now) => {}
             (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
             (Panel::About, Down) if self.enter_strip(now) => {}
             (Panel::Looks, X | Y) => self.look_button(button, now),
@@ -596,6 +607,8 @@ impl App {
             }
             Spot::Original => self.change_look(avatar::START, now),
             Spot::History => return self.open_diary(now),
+            Spot::Guestbook => return self.open_guestbook(now),
+            Spot::Guest(key) => return self.use_guest(key, now),
             Spot::Volume
             | Spot::Sleep
             | Spot::Power
@@ -671,6 +684,9 @@ impl App {
 
     pub(crate) fn leave_room(&mut self, now: f64) {
         self.sound(Sound::Back);
+        if self.panel == Panel::Guestbook {
+            return self.back_from_guestbook(now);
+        }
         if self.panel == Panel::Trophies && self.leave_badges(now) {
             return;
         }
@@ -774,6 +790,14 @@ impl App {
             }
             Spot::Surprise => ("Surprise me", "X".to_owned()),
             Spot::Original => ("Start over", String::new()),
+            Spot::Guestbook => (
+                "Guestbook",
+                if self.prefs.guestbook.is_empty() {
+                    "Leave a pick".into()
+                } else {
+                    self.prefs.guestbook.len().to_string()
+                },
+            ),
             _ => {
                 let played = duration_text(self.prefs.play_seconds.values().sum());
                 ("Play history", played.unwrap_or_default())

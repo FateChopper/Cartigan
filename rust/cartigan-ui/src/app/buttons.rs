@@ -40,6 +40,9 @@ impl App {
     /// The same on a page of cells. Left and right stop at the edge of a page beside the systems,
     /// and a page that goes on to the side is walked column by column.
     fn step_on(page: &Page, selected: usize, count: usize, button: Button) -> Option<usize> {
+        if page.has_leaves() {
+            return Self::step_on_leaf(page, selected, count, button);
+        }
         let (place, last) = (selected % page.columns, page.columns - 1);
         let button = match (page.across, button) {
             (false, _) => button,
@@ -55,7 +58,33 @@ impl App {
         Self::step(selected, count, page.columns, button)
     }
 
+    /// Every button goes the way it points: left and right stay on their line, also on the next
+    /// leaf, and up and down stay on their leaf.
+    fn step_on_leaf(page: &Page, at: usize, count: usize, button: Button) -> Option<usize> {
+        let (wide, leaf, last) = (page.columns, page.step(), count.checked_sub(1)?);
+        let (start, line, place) = (at - at % leaf, at % leaf / wide, at % wide);
+        // The last leaf can have fewer lines, and its last line fewer cells.
+        let next = match button {
+            Button::Left if place > 0 => at - 1,
+            Button::Left => start.checked_sub(leaf)? + line * wide + wide - 1,
+            Button::Right if place + 1 < wide => at + 1,
+            Button::Right => {
+                let first = Some(start + leaf).filter(|to| *to <= last)?;
+                first + line.min((last - first) / wide) * wide
+            }
+            Button::Up if line > 0 => at - wide,
+            Button::Down if line + 1 < page.lines && at / wide < last / wide => {
+                (at + wide).min(last)
+            }
+            _ => return None,
+        };
+        Some(next).filter(|to| *to <= last)
+    }
+
     pub fn button(&mut self, button: Button, now: f64) {
+        if self.in_guestbook() {
+            self.release_guest_press(now);
+        }
         self.revision += 1;
         self.finish_bounce(now);
         if self.eject.is_some() {
@@ -550,5 +579,37 @@ impl App {
             Action::Skip => self.finish_ritual(now),
             Action::BackIn => self.resume(now),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::Rect;
+
+    #[test]
+    fn buttons_stay_on_their_line_and_on_what_is_there() {
+        // Leaves of three lines of four. The last one has a line of four and one of two.
+        let area = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let cell = (100.0, 100.0);
+        let page = Page { area, pad: 0.0, columns: 4, cell, visible: 1.0, across: true, lines: 3 };
+        let to = |at, button| App::step_on(&page, at, 18, button);
+        assert_eq!(
+            [0, 3, 7, 11].map(|at| to(at, Button::Right)),
+            [Some(1), Some(12), Some(16), Some(16)]
+        );
+        assert_eq!(
+            [12, 16, 1, 0, 8].map(|at| to(at, Button::Left)),
+            [Some(3), Some(7), Some(0), None, None]
+        );
+        assert_eq!([0, 7, 9].map(|at| to(at, Button::Down)), [Some(4), Some(11), None]);
+        assert_eq!(
+            [13, 15, 16, 17].map(|at| to(at, Button::Down)),
+            [Some(17), Some(17), None, None]
+        );
+        assert_eq!([4, 3, 17, 12].map(|at| to(at, Button::Up)), [Some(0), None, Some(13), None]);
+        assert_eq!([15, 17].map(|at| to(at, Button::Right)), [None, None]);
+        assert_eq!(App::step_on(&page, 0, 0, Button::Right), None);
+        assert_eq!(App::step_on(&page, 0, 1, Button::Down), None);
     }
 }

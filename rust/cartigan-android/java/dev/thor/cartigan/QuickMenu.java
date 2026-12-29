@@ -875,9 +875,9 @@ final class QuickMenu extends View {
     // Picture, in the measures of ayn.rs --------------------------------------------------------
 
     private float unit() {
-        // The lower screen is narrower, so there it takes the whole width.
+        // A lower screen is narrower, so there it takes the whole width, as long as all of it fits.
         boolean narrow = getWidth() < 1.4f * getHeight();
-        return narrow ? getWidth() / 418f : 1.14f * Math.min(getWidth() / 701f, getHeight() / 394f);
+        return narrow ? Math.min(getWidth() / 418f, getHeight() / 364f) : 1.14f * Math.min(getWidth() / 701f, getHeight() / 394f);
     }
 
     private RectF sheet() {
@@ -951,7 +951,7 @@ final class QuickMenu extends View {
         if (!some) {
             String[] says = lines == null
                     ? new String[] {"Cartigan may not see them yet", "Press A and turn on Cartigan in Android's list."}
-                    : new String[] {locked() ? "Unlock the Thor to see them" : "Nothing new", "What your apps send you comes here."};
+                    : new String[] {locked() ? "Unlock the screen to see them" : "Nothing new", "What your apps send you comes here."};
             look.icon(canvas, "bell", room.centerX(), room.centerY() - 40 * u, 34 * u, look.muted);
             look.text(canvas, says[0], room.centerX(), room.centerY(), 16 * u, room.width() - 40 * u, look.ink, Paint.Align.CENTER);
             look.text(canvas, says[1], room.centerX(), room.centerY() + 22 * u, 12.5f * u, room.width() - 40 * u, look.muted, Paint.Align.CENTER);

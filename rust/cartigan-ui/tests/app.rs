@@ -529,8 +529,10 @@ fn folders_open_in_place_and_home_goes_back_to_the_first_one() {
 #[test]
 fn a_rescan_keeps_the_selected_game() {
     let mut app = app(Prefs::default(), 20);
-    for step in 0..7 {
-        press(&mut app, Button::Right, f64::from(step));
+    for (step, button) in
+        [Button::Right, Button::Right, Button::Right, Button::Down].iter().enumerate()
+    {
+        press(&mut app, *button, step as f64);
     }
     assert_eq!(app.game_name(), "Game 007");
     app.set_games((3..90).map(game).collect(), 9.0);
@@ -543,6 +545,8 @@ fn changing_the_density_keeps_the_selected_game() {
     for step in 0..60 {
         press(&mut app, Button::Right, f64::from(step));
     }
+    // Four games to a line and three lines to a leaf, so this is the start of the 16th leaf.
+    assert_eq!(app.game_name(), "Game 180");
     press(&mut app, Button::Start, 61.0);
     for _ in 0..13 {
         press(&mut app, Button::Down, 62.0);
@@ -551,19 +555,13 @@ fn changing_the_density_keeps_the_selected_game() {
     press(&mut app, Button::Right, 64.0);
     assert_ne!(app.prefs.columns, columns);
     press(&mut app, Button::B, 65.0);
-    assert_eq!(app.game_name(), "Game 060");
+    assert_eq!(app.game_name(), "Game 180");
 }
 
 #[test]
 fn a_still_screen_asks_for_no_frames() {
     // With music it would wake up once, when the song is over.
-    let still = Prefs {
-        waves: false,
-        motion: Motion::Still,
-        saver_minutes: 0,
-        music_on: false,
-        ..Prefs::default()
-    };
+    let still = Prefs { waves: false, motion: Motion::Still, music_on: false, ..Prefs::default() };
     let mut app = app(still, 40);
     let mut painter = Painter::new(Fonts::new(None));
     press(&mut app, Button::Right, 1.0);
@@ -795,11 +793,11 @@ fn a_volume_with_a_floor_goes_down_to_it_and_no_further() {
 
 #[test]
 fn what_an_update_turned_off_comes_back_or_leads_to_its_switch() {
-    let without = |keys| Device { keys, ..device() };
+    let without = |keys| Device { keys, build: 32, ..device() };
     let working = || {
         let mut app = home(Prefs::default(), 20);
         app.set_ayn(true, 1.0);
-        app.set_device(without(2), 1.0);
+        app.set_device(Device { build: 31, ..without(2) }, 1.0);
         app.take_effects();
         app
     };
@@ -836,6 +834,69 @@ fn what_an_update_turned_off_comes_back_or_leads_to_its_switch() {
         assert_eq!(app.panel(), Panel::Closed);
         assert!(!app.take_effects().contains(&Effect::Mend));
     }
+}
+
+#[test]
+fn turning_the_keyboard_on_leads_straight_to_choosing_it() {
+    let with = |keys| Device { keys, ..device() };
+    let asked = |app: &mut App| app.take_effects().contains(&Effect::Allow(Access::Keys));
+    // The page opens by itself only for a keyboard that an update turned off, so that leads there.
+    let mut app = home(Prefs { used_keys: true, ..Prefs::default() }, 20);
+    app.set_device(Device { build: 32, ..with(0) }, 1.0);
+    app.set_device(Device { build: 32, ..with(0) }, 14.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Access));
+    press(&mut app, Button::A, 15.0);
+    assert!(asked(&mut app), "Android's list with the switch");
+    // Still off. Then the switch is on, but Android goes on with the keyboard from before.
+    app.set_device(with(0), 20.0);
+    assert!(!asked(&mut app));
+    app.set_device(with(1), 25.0);
+    assert!(asked(&mut app), "Android's question which one to use, without another press");
+    app.set_device(with(1), 30.0);
+    assert!(!asked(&mut app), "it asks once");
+    app.set_device(with(2), 35.0);
+    assert!(app.prefs.used_keys);
+}
+
+#[test]
+fn cartigan_never_takes_the_keyboard_back_from_the_player() {
+    let with = |keys, build| Device { keys, build, ..device() };
+    let mends = |app: &mut App| app.take_effects().contains(&Effect::Mend);
+    let start = |prefs: Prefs| {
+        let mut app = home(prefs, 20);
+        app.set_ayn(true, 1.0);
+        app
+    };
+    let in_use = || {
+        let mut app = start(Prefs::default());
+        app.set_device(with(2, 31), 1.0);
+        app.take_effects();
+        app
+    };
+    // Switched off in Android's list, or another one chosen, while Cartigan runs or while it is closed.
+    for keys in [0, 1] {
+        for closed in [false, true] {
+            let mut app = in_use();
+            if closed {
+                app = start(Prefs::parse(&app.prefs.to_json()).unwrap());
+            }
+            for at in [9.0, 13.0, 22.0, 40.0] {
+                app.set_device(with(keys, 31), at);
+                assert!(!mends(&mut app), "{keys}, closed {closed}, at {at}");
+                assert_eq!(app.panel(), Panel::Closed);
+            }
+            // The next update doesn't bring it back either.
+            let mut app = start(app.prefs.clone());
+            app.set_device(with(keys, 32), 1.0);
+            assert!(!mends(&mut app));
+        }
+    }
+    // From a version that didn't write this down it asks, and changes nothing by itself.
+    let mut app = start(Prefs { keys_build: 0, ..in_use().prefs.clone() });
+    app.set_device(with(0, 32), 1.0);
+    app.set_device(with(0, 32), 14.0);
+    assert!(!mends(&mut app));
+    assert_eq!(app.panel(), Panel::Menu(Menu::Access));
 }
 
 #[test]
@@ -1209,40 +1270,137 @@ fn a_shelf_holds_games_and_goes_away_when_it_is_empty() {
     assert_eq!(app.shown_count(), 20);
 }
 
+/// Saved choices of someone who had the old screen saver on, or off with 0. Everything that moves
+/// by itself is off, so a frame that anything asks for has another reason.
+fn saved_with_a_saver(minutes: u32) -> Prefs {
+    let text = format!(
+        r#"{{"lookVersion":5,"saverMinutes":{minutes},"waves":false,"motion":"Still",
+        "musicOn":false,"dimWhilePlaying":true,"columns":6,"favorites":["id-3"],"notes":{{"id-3":"Hello"}},
+        "guestbook":[{{"name":"Max","id":"id-2","style":3,"note":2}}],
+        "session":{{"id":"id-4","seconds":61}}}}"#
+    );
+    Prefs::parse(&text).expect("an older file opens")
+}
+
 #[test]
-fn the_screen_saver_starts_when_nobody_is_there_and_any_press_only_ends_it() {
-    let still = Prefs { waves: false, ..Prefs::default() };
-    let mut app = app(still, 40);
+fn an_old_screen_saver_choice_is_forgotten_and_every_other_choice_stays() {
+    for minutes in [0, 1, 3, 10, 999] {
+        let prefs = saved_with_a_saver(minutes);
+        assert_eq!((prefs.columns, prefs.waves, prefs.music_on), (6, false, false));
+        assert!(prefs.favorites.contains("id-3") && prefs.notes["id-3"] == "Hello");
+        assert_eq!(prefs.guestbook.len(), 1);
+        // The game that was in the console still is.
+        let mut app = home(prefs, 20);
+        assert_eq!(inserted(&app), Some("id-4"));
+        app.tick(700.0);
+        let text = serde_json::to_string(&app.prefs).unwrap();
+        assert!(!text.contains("saver"), "{text}");
+        assert_eq!(Prefs::parse(&text).unwrap(), app.prefs, "after {minutes} minutes");
+    }
+}
+
+#[test]
+fn nobody_there_changes_nothing_and_the_first_press_counts() {
+    let fresh = Prefs {
+        waves: false,
+        motion: Motion::Still,
+        music_on: false,
+        prints: false,
+        ..Prefs::default()
+    };
+    let old =
+        [0, 1, 3, 10].map(|m| Prefs { session: None, prints: false, ..saved_with_a_saver(m) });
+    // Buttons that lead to a page, what it is, and which game the next step to the right reaches.
+    let pages: [(&[Button], View); 3] = [
+        (&[Button::B], View::Tab(Tab::Home)),
+        (&[Button::Right], View::Tab(Tab::Collection)),
+        (&[Button::Right, Button::Y], View::Inspect),
+    ];
+    for prefs in [fresh].into_iter().chain(old) {
+        for (way, view) in pages {
+            let mut app = app(prefs.clone(), 40);
+            let mut painter = Painter::new(Fonts::new(None));
+            way.iter().for_each(|button| press(&mut app, *button, 1.0));
+            assert_eq!(app.view(), view);
+            let now = run(&mut app, 1.0, 12.0);
+            let mut look = |app: &mut App, now: f64| {
+                [Screen::Upper, Screen::Lower].map(|screen| {
+                    app.draw(screen, &mut painter, now);
+                    painter.sprites.clone()
+                })
+            };
+            // The first picture of a page leaves things to do for the next one.
+            look(&mut app, now);
+            let (game, before) = (app.game_name().to_owned(), look(&mut app, now));
+            app.take_effects();
+            for later in [61.0, 181.0, 601.0, 7200.0] {
+                app.tick(now + later);
+                assert!(look(&mut app, now + later) == before, "{view:?} after {later} seconds");
+                for screen in [Screen::Upper, Screen::Lower] {
+                    assert_eq!(app.next_frame(screen, now + later), None);
+                }
+                assert_eq!((app.view(), app.game_name()), (view, &*game));
+                assert_eq!(app.take_effects(), []);
+            }
+            // The same press after a moment and after two hours.
+            let mut quick = home(prefs.clone(), 40);
+            press(&mut quick, Button::A, 0.0);
+            way.iter().for_each(|button| press(&mut quick, *button, 1.0));
+            press(&mut quick, Button::Right, 2.0);
+            press(&mut app, Button::Right, 7300.0);
+            assert_eq!((app.view(), app.game_name()), (quick.view(), quick.game_name()));
+            let moved = look(&mut app, 7302.0);
+            assert!(moved != before, "{view:?}: the first step moves");
+        }
+    }
+}
+
+#[test]
+fn a_long_pause_keeps_the_game_in_the_console_and_a_folder_without_games() {
+    let mut app = playing(Prefs::default());
+    app.home(20.0);
+    assert_eq!(app.view(), View::Paused);
+    app.tick(7200.0);
+    assert_eq!((app.view(), inserted(&app)), (View::Paused, Some("id-0")));
+    launches(&mut app, 7200.0);
+    press(&mut app, Button::A, 7201.0);
+    assert_eq!(launches(&mut app, 7201.0), [("uri-0".to_owned(), true)], "one press resumes it");
+    // The folder with the apps at the end has no games. One press opens the menu from there.
+    let mut app = self::app(Prefs { waves: false, ..Prefs::default() }, 40);
     let mut painter = Painter::new(Fonts::new(None));
-    press(&mut app, Button::Right, 1.0);
-    assert!(app.next_frame(Screen::Lower, 20.0).is_some_and(|time| (time - 61.0).abs() < 0.01));
-    app.tick(61.0);
-    app.draw(Screen::Lower, &mut painter, 62.0);
-    assert!(painter.sprites.iter().all(|s| s.top[..3] == [0.0; 3]));
-    assert_eq!(app.next_frame(Screen::Lower, 62.0), None);
-    press(&mut app, Button::A, 70.0);
-    assert_eq!(app.game_name(), "Game 001");
-    assert!(launches(&mut app, 70.0).is_empty());
-    press(&mut app, Button::Right, 71.0);
-    assert_eq!(app.game_name(), "Game 002");
-    // Also on a folder that has no games, here the one with the apps at the end.
-    app.home(80.0);
-    (0..9).for_each(|_| press(&mut app, Button::R1, 81.0));
+    app.home(0.5);
+    (0..9).for_each(|_| press(&mut app, Button::R1, 1.0));
     assert_eq!(app.shown_count(), 0);
-    app.tick(141.0);
-    app.draw(Screen::Lower, &mut painter, 142.0);
-    assert!(painter.sprites.iter().all(|s| s.top[..3] == [0.0; 3]));
-    // Never over a running game.
+    app.tick(601.0);
+    app.draw(Screen::Lower, &mut painter, 602.0);
+    assert!(painter.sprites.iter().any(|s| s.top[..3] != [0.0; 3]), "never black");
+    press(&mut app, Button::X, 603.0);
+    assert_ne!(app.panel(), Panel::Closed, "one press opens the menu");
+}
+
+#[test]
+fn a_dark_panel_during_a_game_stays_dark_until_someone_wakes_it() {
     let mut app = playing(Prefs { black_when_dim: true, ..Prefs::default() });
+    let mut painter = Painter::new(Fonts::new(None));
     app.tick(500.0);
     assert_eq!(app.view(), View::Playing);
+    assert!(app.dim(500.0) >= 1.0);
+    app.draw(Screen::Lower, &mut painter, 500.0);
+    assert!(painter.sprites.iter().all(|s| s.top[..3] == [0.0; 3]));
     // A black panel has nothing to update.
     assert_eq!(app.next_frame(Screen::Lower, 500.0), None);
+    // The first touch only brings the light back.
+    tap(&mut app, 620.0, 540.0, 501.0);
+    assert_eq!((app.view(), app.panel()), (View::Playing, Panel::Closed));
+    assert!(app.dim(501.0) < 1.0);
+    app.tick(502.0);
+    app.draw(Screen::Lower, &mut painter, 502.0);
+    assert!(painter.sprites.iter().any(|s| s.top[..3] != [0.0; 3]));
 }
 
 #[test]
 fn a_quick_screen_calms_down_while_nobody_touches_it() {
-    let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
+    let mut app = app(Prefs::default(), 9);
     app.hertz = [120.0, 60.0];
     press(&mut app, Button::Right, 50.0);
     assert_eq!(app.next_frame(Screen::Upper, 109.0), Some(109.0));
@@ -1257,7 +1415,7 @@ fn a_quick_screen_calms_down_while_nobody_touches_it() {
 
 #[test]
 fn the_waves_move_only_where_someone_can_see_them() {
-    let mut app = app(Prefs { saver_minutes: 0, ..Prefs::default() }, 9);
+    let mut app = app(Prefs::default(), 9);
     press(&mut app, Button::Right, 1.0);
     assert_eq!(app.next_frame(Screen::Upper, 60.0), Some(60.0));
     assert_eq!(app.next_frame(Screen::Lower, 60.0), Some(60.0));
@@ -1266,7 +1424,7 @@ fn the_waves_move_only_where_someone_can_see_them() {
     app.returned(61.0);
     app.sleep(true, 62.0);
     assert_eq!(app.next_frame(Screen::Lower, 70.0), None);
-    let quiet = Prefs { reduced_motion: true, saver_minutes: 0, ..Prefs::default() };
+    let quiet = Prefs { reduced_motion: true, ..Prefs::default() };
     let app = home(quiet, 9);
     assert_eq!(app.next_frame(Screen::Upper, 60.0), None);
     assert_eq!(app.next_frame(Screen::Lower, 60.0), None);
@@ -1315,7 +1473,7 @@ fn play_time_counts_when_a_scan_loses_the_game() {
 }
 
 #[test]
-fn coming_back_from_another_app_does_not_start_the_screen_saver() {
+fn coming_back_from_another_app_takes_the_first_press() {
     let mut app = app(Prefs::default(), 20);
     app.behind();
     app.tick(500.0);
@@ -1336,6 +1494,16 @@ fn app_entry(name: &&str) -> AppEntry {
     }
 }
 
+/// The upper and the lower screen of handhelds with two of them: Retroid Pocket Duo, AYANEO Pocket DS,
+/// Anbernic RG DDS, Anbernic RG DS and ONEXSUGAR Sugar 1.
+const HANDHELDS: [[(f32, f32); 2]; 5] = [
+    [(1920.0, 1080.0), (1280.0, 960.0)],
+    [(1920.0, 1080.0), (1024.0, 768.0)],
+    [(1200.0, 720.0), (960.0, 720.0)],
+    [(640.0, 480.0), (640.0, 480.0)],
+    [(2160.0, 1080.0), (1240.0, 1080.0)],
+];
+
 /// Presses and touches at random for a long time. Cartigan is the Home screen, so nothing a player
 /// does may ever stop it.
 #[test]
@@ -1354,6 +1522,11 @@ fn random_input_never_breaks_anything() {
     for round in 0..60 {
         let count = [0, 1, 3, 37, 400][random(5)];
         let mut app = app(Prefs::default(), count);
+        if round % 2 == 1 {
+            let [upper, lower] = HANDHELDS[round / 2 % HANDHELDS.len()];
+            app.resize(Screen::Upper, upper.0, upper.1);
+            app.resize(Screen::Lower, lower.0, lower.1);
+        }
         app.library = [LibraryState::Missing, LibraryState::Ready][random(2)];
         let (mut now, mut last) = (1.0, 0);
         for step in 0..250 {
@@ -1944,7 +2117,7 @@ fn what_the_screen_shows_is_what_opens() {
     let many: Vec<_> = (0..40).map(|i| app_entry(&format!("app{i:02}").as_str())).collect();
     app.set_apps(many, 0.5);
     press(&mut app, Button::Select, 1.0);
-    (0..9).for_each(|_| press(&mut app, Button::Down, 1.1));
+    (0..9).for_each(|_| press(&mut app, Button::Right, 1.1));
     let sprites = |app: &mut App, now: f64| {
         let mut painter = Painter::new(Fonts::new(None));
         painter.begin(1240.0, 1080.0);
@@ -4192,7 +4365,7 @@ fn brightness_and_sleep_need_the_player_first_and_then_follow_the_buttons() {
     app.button(Button::Down, 11.0);
     app.button(Button::Right, 11.0);
     assert!(app.take_effects().contains(&Effect::Timeout(120)));
-    (0..4).for_each(|_| app.button(Button::Down, 12.0));
+    (0..3).for_each(|_| app.button(Button::Down, 12.0));
     app.button(Button::A, 12.0);
     assert!(app.take_effects().contains(&Effect::Allow(Access::Ayn)));
     app.set_ayn(true, 13.0);
@@ -4637,6 +4810,23 @@ fn nothing_on_one_screen_needs_a_second_one() {
 }
 
 #[test]
+fn only_a_handheld_from_ayn_hears_of_its_button() {
+    for no_ayn in [false, true] {
+        let mut app = app(Prefs { guided: false, ..Prefs::default() }, 3);
+        app.set_device(Device { no_ayn, ..device() }, 0.5);
+        app.home(1.0);
+        app.welcome(1.0);
+        // Where the page is there, A asks Android instead of going on.
+        let mut asked = false;
+        for page in 1..20 {
+            press(&mut app, Button::A, 1.0 + f64::from(page));
+            asked |= app.take_effects().contains(&Effect::Allow(Access::Ayn));
+        }
+        assert_eq!(asked, !no_ayn);
+    }
+}
+
+#[test]
 fn widgets_stay_within_the_lower_half() {
     for window in WINDOWS {
         let mut app = alone(window, Prefs::default());
@@ -5069,6 +5259,29 @@ fn a_round_button_bounces_before_its_page_opens_and_sounds_like_itself() {
 }
 
 #[test]
+fn a_button_can_land_between_frames_without_running_twice() {
+    for reduced_motion in [false, true] {
+        let mut app = app(Prefs { reduced_motion, ..Prefs::default() }, 20);
+        assert_eq!(app.button_deadline(), None);
+        app.touch(Screen::Lower, Touch::Down, 235., 987., 1.);
+        app.touch(Screen::Lower, Touch::Up, 235., 987., 1.05);
+        if !reduced_motion {
+            let due = app.button_deadline().unwrap();
+            app.settle_button(due - 0.001);
+            assert_eq!(app.panel(), Panel::Closed);
+            app.settle_button(due);
+        }
+        assert_eq!(app.panel(), Panel::Music);
+        assert_eq!(app.button_deadline(), None);
+        let revision = app.revision();
+        app.settle_button(1.5);
+        assert_eq!(app.revision(), revision);
+        app.tick(2.6);
+        assert_eq!(app.panel(), Panel::Music);
+    }
+}
+
+#[test]
 fn a_bounce_never_lands_on_another_page() {
     let mut app = app(Prefs::default(), 20);
     let (x, y) = (235.0, 987.0);
@@ -5094,7 +5307,7 @@ fn a_bounce_never_lands_on_another_page() {
 
 #[test]
 fn the_character_notices_what_happens_and_then_the_screen_is_still_again() {
-    let quiet = Prefs { waves: false, saver_minutes: 0, music_on: false, ..Prefs::default() };
+    let quiet = Prefs { waves: false, music_on: false, ..Prefs::default() };
     let status = |charging: bool| Status {
         clock: "3:13 PM".into(),
         battery: Some(50),
@@ -5451,7 +5664,7 @@ fn a_charger_is_silent_during_a_game_and_while_cartigan_is_away() {
 #[test]
 fn the_charger_shows_once_when_it_goes_in() {
     let status = |charging| Status { battery: Some(40), charging, ..Status::default() };
-    let still = Prefs { waves: false, motion: Motion::Still, saver_minutes: 0, ..Prefs::default() };
+    let still = Prefs { waves: false, motion: Motion::Still, ..Prefs::default() };
     let charged = |app: &mut App| {
         let charge = |effect: &Effect| matches!(effect, Effect::Sound(Sound::Charge, _));
         app.take_effects().iter().filter(|effect| charge(effect)).count()
@@ -6052,7 +6265,7 @@ fn the_machines_stop_when_nobody_sees_them() {
 
 #[test]
 fn full_speed_lasts_as_long_as_it_was_chosen() {
-    let mut app = developer(Prefs { saver_minutes: 0, ..Prefs::default() });
+    let mut app = developer(Prefs::default());
     app.hertz = [120.0, 120.0];
     let quick = |app: &App, now: f64| app.next_frame(Screen::Upper, now) == Some(now);
     assert!(quick(&app, 50.0) && !quick(&app, 70.0));

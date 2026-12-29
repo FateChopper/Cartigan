@@ -1,7 +1,6 @@
 //! Draws R370's pages with a layout of their own, and the record on the upper screen.
 
 use crate::app::{App, Panel, Screen, Tab, View};
-use crate::art;
 use crate::avatar::{self, BACKDROPS, Pose, STANCES, TABS};
 use crate::geometry::{Mat4, Rect};
 use crate::guide;
@@ -172,6 +171,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     }
     match app.panel {
         Panel::Passport => passport(app, p, &desk, origin, &spots, now),
+        Panel::Guestbook => crate::guestbook::draw(app, p, &desk, origin, &spots),
         Panel::Music => songs::draw(app, p, &desk, origin, &spots, now),
         Panel::Hub => hub::draw(app, p, &desk, origin, &spots, now),
         Panel::Looks => looks::draw(app, p, &desk, origin, &spots),
@@ -444,10 +444,8 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 let mine = front.as_ref() == Some(&id);
                 let edge = if mine { t.accent } else { t.edge };
                 p.stroke(*rect, 9.5 * c, if mine { 2.4 } else { 0.9 } * c, edge);
-                let art =
-                    Rect::new(rect.center().0 - 35.0 * c, rect.y + 4.0 * c, 70.0 * c, 70.0 * c);
-                let cover = app.cover(game, false);
-                p.art(&art::small(&id), cover.as_ref(), art, 6.0 * c, 1.0);
+                let spot = (rect.center().0, rect.y + 39.0 * c);
+                stage::flat(app, p, stage::Cart::Game(game), spot, 66.0 * c, 0.0, 1.0);
                 let line =
                     Rect::new(rect.x + 6.0 * c, rect.y + 76.0 * c, rect.w - 12.0 * c, 16.0 * c);
                 let ink = t.ink.mix(t.on_accent, near);
@@ -579,6 +577,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
     }
     let scroll = app.scroll.at(now);
     let focused = app.dock.is_none() && app.lower_page() != View::Tab(Tab::Home);
+    p.quad_clip = page.area;
     let before = p.clip(page.area);
     let row = |line: usize| page.rect(line, scroll).inset(2.6 * c);
     // The filled row travels with the choice.
@@ -592,11 +591,10 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         let rect = row(line);
         let game = app.shown[span.start + line];
         let id = app.games[game].id.clone();
-        let art = rect.inset(4.0 * c);
-        let art = Rect::new(art.x + 2.0 * c, art.y, art.h, art.h);
-        let cover = app.cover(game, false);
-        p.card(art, 7.0 * c, 0.0, Color::WHITE.alpha(shown), c);
-        p.art(&art::small(&id), cover.as_ref(), art.inset(0.9 * c), 6.2 * c, shown);
+        let art = rect.inset(3.0 * c);
+        let art = Rect::new(art.x + 3.0 * c, art.y, art.h, art.h);
+        let turn = [-5.0, -10.0, 0.0];
+        stage::game(app, p, game, art.center(), art.h, turn, shown, stage::Detail::Small);
         // The text changes color together with what is under it.
         let near = 1.0 - ((mark.y - rect.y).abs() / rect.h).min(1.0);
         let ink = t.ink.mix(t.on_accent, near).alpha(shown);
@@ -698,13 +696,6 @@ fn physical(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, sheet: 
     let before = p.clip(clip);
     let still = app.prefs.reduced_motion;
     let sway = if still { 0.3 } else { swing(now, 9.0) };
-    // The rings on the water, like on the upper screen.
-    let rings = home::ground(t);
-    let [_, _, w, h] = rings.at;
-    let wide = 0.52 * c * mix(1.0, 0.86, sway);
-    let y = sheet.y + sheet.h * 0.745;
-    let ground = Rect::new(middle - w * wide / 2.0, y - h * wide / 2.0, w * wide, h * wide);
-    p.skin_in(rings, ground, Color::WHITE.alpha(mix(1.0, 0.75, sway) * shown));
     let count = app.shown.len();
     // The next game pushes the last one off the sheet.
     for place in [at.floor() as usize, at.floor() as usize + 1] {

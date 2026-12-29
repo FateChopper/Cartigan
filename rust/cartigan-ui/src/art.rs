@@ -177,6 +177,8 @@ const MAX_IMAGES: usize = 140;
 const MAX_LARGE: usize = 12;
 /// Bytes of all large pictures together, if there are more than two.
 const LARGE_ROOM: usize = 96 << 20;
+/// How many missing pictures are remembered by name.
+const MAX_MISSED: usize = 200;
 /// Small pictures that stay while a game runs. Each takes up to 0.8 MB.
 const RESTING: usize = 12;
 /// How the keys of wallpapers start.
@@ -192,6 +194,9 @@ pub struct ArtStore {
     asked: u64,
     queue: Vec<Request>,
     clock: u64,
+    /// What was looked for and isn't there yet, since the last [`ArtStore::take_missed`]. Nobody
+    /// counts before that, or after too many.
+    missed: Option<Vec<String>>,
 }
 
 fn is_large(key: &str) -> bool {
@@ -216,16 +221,67 @@ impl ArtStore {
             self.waiting.insert(key.to_owned(), id);
             self.queue.push(Request { id, key: key.to_owned(), source, fallback, max });
         }
+        self.miss(key);
         None
     }
 
     /// The picture if it is there. Never asks for it.
-    pub(crate) fn kept(&self, key: &str) -> Option<Arc<Image>> {
-        self.images.get(key).and_then(|(_, image)| image.clone())
+    pub fn kept(&mut self, key: &str) -> Option<Arc<Image>> {
+        let image = self.images.get(key).and_then(|(_, image)| image.clone());
+        if image.is_none() {
+            self.miss(key);
+        }
+        image
+    }
+
+    fn miss(&mut self, key: &str) {
+        let Some(missed) = &mut self.missed else { return };
+        if missed.len() == MAX_MISSED {
+            self.missed = None;
+        } else if !missed.iter().any(|old| old == key) {
+            missed.push(key.to_owned());
+        }
+    }
+
+    /// The pictures that whatever drew since the last call had to leave out. Only their arrival
+    /// changes it. `None` if nobody counted.
+    pub fn take_missed(&mut self) -> Option<Vec<String>> {
+        self.missed.replace(Vec::new())
     }
 
     /// The newest request first, because it is what the player is looking at.
     pub fn next_request(&mut self) -> Option<Request> {
+        self.next_matching(|_| true)
+    }
+
+    /// Guestbook hides the shelf on both displays. Leave shelf jobs in order
+    /// for the return trip, including the IDs that prevent duplicate requests.
+    pub(crate) fn next_for_guest(&mut self, banner: Option<&str>) -> Option<Request> {
+        self.next_matching(|request| match &request.source {
+            // App icons can still be visible on a notification banner.
+            Source::App(package) => banner == Some(package.as_str()),
+            Source::Label { .. } => false,
+            // Covers read from disk have a printable fallback.
+            _ => !matches!(request.fallback, Some(Source::Label { .. })),
+        })
+    }
+
+    /// The next small printed cover behind the Guestbook, in the order the shelf shows them. Give
+    /// it back with [`ArtStore::ask_again`], because its pixels don't stay in this store.
+    pub fn next_cover_ahead(&mut self) -> Option<Request> {
+        let small = |r: &Request| matches!(r.source, Source::Label { .. }) && !is_large(&r.key);
+        let place = self.queue.iter().position(small)?;
+        Some(self.queue.remove(place))
+    }
+
+    /// Puts requests back where they were, behind all others.
+    pub fn ask_again(&mut self, requests: Vec<Request>) {
+        let current = |request: &Request| self.waiting.get(&request.key) == Some(&request.id);
+        let again: Vec<Request> = requests.into_iter().filter(current).collect();
+        self.queue.splice(0..0, again);
+    }
+
+    fn next_matching(&mut self, eligible: impl Fn(&Request) -> bool) -> Option<Request> {
         // Fast scrolling can leave a long tail of requests for games that are gone.
         while self.queue.len() > 64 {
             let old = self.queue.remove(0);
@@ -233,7 +289,22 @@ impl ArtStore {
         }
         // Only the wallpaper goes before that, because it is behind everything.
         let paper = self.queue.iter().position(|request| request.key.starts_with(PAPER));
-        paper.map(|place| self.queue.remove(place)).or_else(|| self.queue.pop())
+        if let Some(place) = paper {
+            return Some(self.queue.remove(place));
+        }
+        let place = self.queue.iter().rposition(eligible)?;
+        Some(self.queue.remove(place))
+    }
+
+    /// A chosen pick can already be waiting behind a whole shelf of covers.
+    /// Move just its pending jobs to the end, where the worker looks first.
+    pub(crate) fn prioritize_pick(&mut self, id: &str) {
+        for prefix in ["large:", "large:label:", "small:label:", "small:"] {
+            if let Some(at) = self.queue.iter().position(|r| r.key.strip_prefix(prefix) == Some(id))
+            {
+                self.queue[at..].rotate_left(1);
+            }
+        }
     }
 
     /// Stores a result. `None` records a failure, so it isn't retried on every frame.
@@ -503,6 +574,63 @@ mod tests {
     }
 
     #[test]
+    fn guestbook_keeps_shelf_order_and_allows_other_images_and_in_flight_results() {
+        let mut store = ArtStore::default();
+        let label = || Source::Label { title: "A".into(), system: "SNES".into(), on_disc: false };
+        store.get("large:a", || (label(), None, (8, 8)));
+        let active = store.next_request().unwrap();
+        store.get("small:a", || (label(), None, (8, 8)));
+        store.get("large:page:1", || (Source::Page("book".into(), 1), None, (8, 8)));
+        store.get("large:b", || (Source::Uri("b".into()), Some(label()), (8, 8)));
+        store.get("large:paper:one", || (Source::Uri("wall".into()), None, (8, 8)));
+        store.get("app:one", || (Source::App("one".into()), None, (8, 8)));
+        store.put(&active, Some(plain([1, 2, 3, 255])));
+        assert!(store.kept("large:a").is_some());
+        assert_eq!(store.next_for_guest(None).unwrap().key, "large:paper:one");
+        assert_eq!(store.next_for_guest(None).unwrap().key, "large:page:1");
+        assert!(store.next_for_guest(Some("other")).is_none());
+        assert_eq!(store.next_for_guest(Some("one")).unwrap().key, "app:one");
+        assert!(store.next_for_guest(None).is_none());
+        store.get("small:a", || panic!("already waiting"));
+        for key in ["large:b", "small:a"] {
+            let request = store.next_request().unwrap();
+            assert_eq!(request.key, key);
+            store.put(&request, Some(plain([1, 2, 3, 255])));
+            assert!(store.kept(key).is_some());
+        }
+        assert!(store.next_request().is_none());
+    }
+
+    #[test]
+    fn covers_made_ahead_come_back_in_order_and_only_misses_are_counted() {
+        let mut store = ArtStore::default();
+        let label = || Source::Label { title: "A".into(), system: "SNES".into(), on_disc: false };
+        assert!(store.take_missed().is_none(), "nobody counted yet");
+        for key in ["small:a", "large:a", "small:b"] {
+            store.get(key, || (label(), None, (8, 8)));
+        }
+        assert_eq!(store.take_missed().unwrap(), ["small:a", "large:a", "small:b"]);
+        let ahead: Vec<Request> = std::iter::from_fn(|| store.next_cover_ahead()).collect();
+        assert_eq!(
+            ahead.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
+            ["small:a", "small:b"]
+        );
+        store.get("small:b", || panic!("still waiting"));
+        store.forget("a");
+        store.ask_again(ahead);
+        let next = store.next_request().unwrap();
+        assert_eq!(next.key, "small:b", "what was forgotten stays away");
+        assert!(store.next_request().is_none());
+        store.put(&next, Some(plain([1, 2, 3, 255])));
+        assert!(store.take_missed().unwrap().contains(&"small:b".to_owned()));
+        assert!(store.kept("small:b").is_some());
+        assert!(store.kept("small:c").is_none(), "a look without asking counts too");
+        assert_eq!(store.take_missed().unwrap(), ["small:c"]);
+        (0..300).for_each(|i| assert!(store.kept(&format!("small:{i}")).is_none()));
+        assert!(store.take_missed().is_none(), "too many to name");
+    }
+
+    #[test]
     fn an_older_answer_never_takes_the_place_of_a_newer_one() {
         let mut store = ArtStore::default();
         let ask = |store: &mut ArtStore| {
@@ -528,7 +656,7 @@ mod tests {
             let request = store.next_request().expect("a request");
             store.put(&request, Image::new(1920, 1440, vec![90; 1920 * 1440 * 4]));
         }
-        let kept = |number: usize| store.kept(&format!("large:still:{number}")).is_some();
+        let mut kept = |number: usize| store.kept(&format!("large:still:{number}")).is_some();
         assert_eq!((0..12).filter(|number| kept(*number)).count(), 9);
         assert!(kept(11) && kept(3) && !kept(2));
     }

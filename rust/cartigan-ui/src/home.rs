@@ -1,42 +1,19 @@
 //! The pages of the lower screen that R370 had: the folders, an open folder and the bar.
 
-use std::sync::Arc;
-
-use crate::app::{App, Button, Dock, Filter, Tab, View};
-use crate::art::{self, Image};
-use crate::geometry::{Mat4, Rect};
+use crate::app::{App, Button, Dock, Filter, Screen, Tab, View};
+use crate::geometry::Rect;
 use crate::hub::{self, bubble};
 use crate::layout::{self, Action, Page};
 use crate::media::sign;
-use crate::paint::{Align, Camera, Cut, GAP, Painter, Soft, WELL, Well};
+use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face, Progress};
 use crate::regrid::Stand;
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
-use crate::stage;
+use crate::stage::{self, Cart, Detail};
 use crate::theme::{Color, HEART, SHADOW, Theme, ThemeName};
 use crate::tween::mix;
-
-/// R370 drew the case of a game this large.
-const CASE: f32 = 54.6406;
-/// How far a case leans to the side.
-const LEAN: Mat4 = Mat4([
-    0.984_808, 0.0, 0.173_648, 0.0, -0.042_009, 0.970_296, 0.238_247, 0.0, -0.168_49, -0.241_922,
-    0.955_555, 0.0, -1.003_6, -1.440_99, 5.691_69, 1.0,
-]);
-
-fn by_theme<'a>(t: &Theme, skins: [&'a Skin; 3]) -> &'a Skin {
-    match t.name {
-        ThemeName::Light => skins[0],
-        ThemeName::Dark => skins[1],
-        ThemeName::Amoled => skins[2],
-    }
-}
-
-pub fn ground(t: &Theme) -> &'static Skin {
-    by_theme(t, [&data::GROUND_LIGHT, &data::GROUND_DARK, &data::GROUND_BLACK])
-}
 
 /// A thin haze over the moving wallpaper, so what stands before it reads well.
 pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
@@ -97,23 +74,19 @@ fn folder(app: &mut App, p: &mut Painter, c: f32, index: usize, file: (f32, f32)
     let (x, y) = at(1.9, 1.6);
     p.skin(&data::FOLDER_BACK, x, y, s, tint);
     if fold.chosen && fold.games > 0.0 {
-        let art = app.folder_art(index, false);
+        let inside = app.folder_carts(index);
         // The first game is in the middle, in front of the others.
-        let places: &[(usize, (f32, f32, f32))] = match art.len() {
+        let places: &[(usize, (f32, f32, f32))] = match inside.len() {
             0 => &[],
             1 => &[(0, FAN[2])],
             2 => &[(0, PAIR[0]), (1, PAIR[1])],
             _ => &[(1, FAN[0]), (2, FAN[1]), (0, FAN[2])],
         };
         for (game, (x, y, tilt)) in places {
-            let (key, image) = &art[*game];
-            let (cx, cy) = at(*x, y - 11.1 * fold.out);
-            let half = 13.0 * s;
-            let card = Rect::new(cx - half, cy - half, 2.0 * half, 2.0 * half);
+            let spot = at(*x, y - 11.1 * fold.out);
             let tilt = tilt.to_radians() * mix(0.55, 1.0, fold.out.min(1.0));
             let alpha = fold.alpha * fold.games;
-            p.card(card, 3.7 * s, tilt, Color::WHITE.alpha(alpha), c);
-            p.tilted_art(key, image.as_ref(), card.inset(1.2 * s), 2.7 * s, tilt, alpha);
+            stage::flat(app, p, inside[*game], spot, 28.0 * s, tilt, alpha);
         }
     }
     let [dx, dy, w, h] = data::FOLDER_POCKET.at;
@@ -220,6 +193,35 @@ fn rail(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
 }
 
+/// The color of the line around the chosen folder. It is the folder's own, but it has to stand out
+/// from the page.
+fn band(t: &Theme, shade: Color) -> Color {
+    let bright = shade.luminance();
+    if t.name != ThemeName::Light {
+        return shade.mix(Color::WHITE, (0.3 + (0.24 - bright) * 2.2).clamp(0.3, 0.6));
+    }
+    // A pale color gets richer before it gets darker, or it would look dirty.
+    let rich = 1.0 + 6.0 * (bright - 0.36).clamp(0.0, 0.5);
+    let [r, g, b, _] = shade.0.map(|part| part.powf(rich));
+    let deep = Color([r, g, b, 1.0]);
+    deep.mix(Color::BLACK, ((deep.luminance() - 0.36) * 0.9).clamp(0.0, 0.5))
+}
+
+/// Where the name of a folder is in its cell. `k` is the size of its words.
+fn name_at(top: f32, high: f32, k: f32) -> f32 {
+    top + (0.8 * high).min(high - 21.0 * k)
+}
+
+/// The middle of a folder in its cell, and how wide it is.
+fn folder_spot(cell: &Rect, k: f32, near: f32, push: f32) -> ((f32, f32), f32) {
+    let side = cell.w.min(cell.h);
+    // In a low cell it moves up, so the name stays below it.
+    let above = name_at(0.0, cell.h, k) - 0.21 * side;
+    let high = (0.46 * cell.h).min(above) - 0.02 * near * cell.h;
+    let wide = 0.71 * side * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
+    ((cell.center().0, cell.y + high), wide)
+}
+
 /// Large folders in two rows, like on a HOME menu.
 fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::home(app);
@@ -235,35 +237,33 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let clip = layout::tray(app);
     let before = p.clip(Rect { y: clip.y - 4.0 * c, h: clip.h + 6.0 * c, ..clip });
     let light = t.name == ThemeName::Light;
-    // Only what is chosen lies on a plate. It glides from one folder to the next.
-    let at = |index: usize| app.placed(index, &page, scroll, now);
-    let (from, to) = (at(app.glide_from), at(chosen));
-    let g = app.glide.at(now);
-    let plate = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h).inset(4.0 * c);
-    let (side, k) = (to.w.min(to.h), words(&to));
-    let shown = if focused { 1.0 } else { 0.0 };
-    if shown > 0.0 {
-        let round = (0.2 * side).min(24.0 * k);
-        let shade = app.shade(now);
-        p.soft(plate.offset(0.0, 3.0 * c), round, 15.0 * c, shade.alpha(0.42));
-        let top = if light { Color::WHITE } else { t.panel.mix(shade, 0.12) };
-        p.gradient(plate, round, top, top.mix(shade, if light { 0.1 } else { 0.22 }));
-        p.stroke(plate.inset(-1.6 * c), round + 1.6 * c, 3.2 * c, t.cursor);
+    // Only what is chosen has a light, in the shape of the folder.
+    for (index, share) in app.lights(chosen, now) {
+        if !focused || share < 0.01 || index >= app.filters.len() {
+            continue;
+        }
+        let cell = app.placed(index, &page, scroll, now);
+        let near = if index == chosen { lift } else { 0.0 };
+        let push = app.push(Action::Folder(index), now);
+        let ((x, y), wide) = folder_spot(&cell, words(&cell), near, push);
+        let band = band(t, app.folder_color(index));
+        // It gets thinner with a small folder.
+        let c = c.min(wide / 86.0) * share;
+        let glow = Rect::new(x - 0.5 * wide, y - 0.3 * wide, wide, 0.62 * wide);
+        p.soft(glow.inset(-5.0 * c), 0.12 * wide, 15.0 * c, band.alpha(0.6 * share.sqrt()));
+        let inner = if light { band.mix(Color::WHITE, 0.88) } else { t.back.mix(band, 0.1) };
+        let lines = [(6.4 * c, band), (2.6 * c, inner)];
+        stage::folder_line(app, p, (x, y), wide, near, &lines, now);
     }
-    let name_at = |top: f32, high: f32, k: f32| top + (0.8 * high).min(high - 21.0 * k);
     p.quad_clip = clip;
     let mut badges = Vec::new();
     for stand in app.on_grid(&page, (app.filters.len(), chosen), scroll, now) {
         let Stand { index, cell, shows: here, .. } = stand;
-        let (side, k) = (cell.w.min(cell.h), words(&cell));
+        let k = words(&cell);
         let on = index == chosen;
-        let near = if on { lift * shown } else { 0.0 };
+        let near = if on && focused { lift } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
-        // In a low cell it moves up, so the name stays below it.
-        let above = name_at(0.0, cell.h, k) - 0.21 * side;
-        let high = (0.46 * cell.h).min(above) - 0.02 * near * cell.h;
-        let (x, y) = (cell.center().0, cell.y + high);
-        let wide = 0.71 * side * (1.0 + 0.07 * near) * (1.0 - 0.06 * push);
+        let ((x, y), wide) = folder_spot(&cell, k, near, push);
         // It stands on the ground.
         let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
         let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
@@ -355,21 +355,13 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 
 /// A game or an app of the chosen folder by itself.
 fn taste(app: &mut App, p: &mut Painter, place: usize, at: (f32, f32), side: f32, alpha: f32) {
-    let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
-    let m = Mat4::translate(at.0, at.1, 0.0)
-        * Mat4::scale(side / CASE)
-        * LEAN
-        * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
-    if app.holds_apps() {
-        let Some(entry) = app.apps_shown().get(place).copied() else { return };
-        let icon = app.app_icon(entry);
-        let key = format!("app:{}", app.apps[entry].package);
-        case(p, camera, m, alpha, &key, icon.as_ref());
-    } else if let Some(game) = app.shown.get(place).copied() {
-        let cover = app.cover(game, false);
-        let key = art::small(&app.games[game].id);
-        case(p, camera, m, alpha, &key, cover.as_ref());
-    }
+    let cart = if app.holds_apps() {
+        app.apps_shown().get(place).copied().map(Cart::App)
+    } else {
+        app.shown.get(place).copied().map(Cart::Game)
+    };
+    let Some(cart) = cart else { return };
+    stage::cart(app, p, cart, at, 1.06 * side, leaning(0.0, false, 0.0), alpha, Detail::Small);
 }
 
 /// The place of a folder on the first page, from where it opens.
@@ -377,6 +369,61 @@ pub fn folder_rect(app: &App, index: usize) -> Rect {
     let (page, scroll) = (layout::home(app), app.rail.target());
     let (cell, (x, y), s) = folder_place(app, &page, index, scroll);
     if app.is_carousel() { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
+}
+
+/// How much larger what is chosen gets.
+const CHOSEN: f32 = 0.07;
+
+/// How large a cartridge or disc is in its cell.
+fn piece_size(cell: &Rect) -> f32 {
+    0.84 * cell.w.min(cell.h)
+}
+
+/// A small picture has enough pixels for every size but the largest, and there is one place for a
+/// large one.
+fn piece_detail(size: f32, chosen: bool) -> Detail {
+    if size > 480.0 && chosen { Detail::Front } else { Detail::Small }
+}
+
+/// How a piece in a folder is turned. The chosen one looks at the player and sways.
+fn leaning(lift: f32, sways: bool, now: f64) -> [f32; 3] {
+    let wave = if sways { (now * std::f64::consts::TAU / 4.8).sin() as f32 * lift } else { 0.0 };
+    [mix(-7.0, -2.0, lift) + 3.0 * wave, mix(-13.0, 0.0, lift) + 8.0 * wave, 0.0]
+}
+
+/// How far something new is from its place: beside it on a page with leaves, or else below it.
+fn arriving(page: &Page, shift: f32) -> (f32, f32) {
+    let far = 30.0 * shift;
+    if page.has_leaves() { (far, 0.0) } else { (0.0, far) }
+}
+
+/// Sends the pictures of the next leaf to the graphics chip while the page rests, one in a frame.
+/// All of them at once would cost the first frame of the turn too much time.
+fn place_next(app: &mut App, p: &mut Painter, page: &Page, count: usize, scroll: f32, now: f64) {
+    // With the leaves before and behind, and some room for what else is on the page.
+    if !page.has_leaves() || scroll.fract() != 0.0 || 2 * page.step() + 8 > p.cells() {
+        return;
+    }
+    for index in page.range(count, scroll + 1.0) {
+        let key = app.small_key(app.shown[index]);
+        let Some(image) = app.art.kept(&key) else { continue };
+        if p.place_soon(&key, &image) {
+            return app.animate_screen(Screen::Lower, now, 0.02);
+        }
+    }
+}
+
+/// What is on the leaves next to the one that shows, once for each. Their pictures are there then
+/// before a finger or a button turns the page. Whoever asks for them does so before anything that
+/// shows, because the newest request goes first.
+fn beside_leaf(app: &mut App, page: &Page, count: usize, scroll: f32) -> Vec<usize> {
+    let leaf = (app.filter, scroll as usize, count);
+    if !page.has_leaves() || scroll.fract() != 0.0 || app.beside_leaf == leaf {
+        return Vec::new();
+    }
+    app.beside_leaf = leaf;
+    let (before, after) = (page.range(count, scroll - 1.0), page.range(count, scroll + 1.0));
+    before.chain(after).collect()
 }
 
 /// The games in an open folder.
@@ -399,54 +446,49 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let selected = app.selected;
     let lift = app.lift.at(now);
     let focused = app.dock.is_none();
-    // A case fills most of its slot.
-    let fills = |cell: &Rect| cell.w.min(cell.h) * 0.8 / CASE;
     let at = |index: usize| app.placed(index, &page, scroll, now);
-    let (from, to) = (at(app.glide_from), at(selected));
-    let g = app.glide.at(now);
-    let chosen = Rect::new(mix(from.x, to.x, g), mix(from.y, to.y, g), to.w, to.h);
     let count = app.shown_count();
     if count > 0 {
         let alpha = if focused { 1.0 } else { 0.35 };
-        let (shift, shown) = app.arrival((selected / page.columns) as f32 - scroll, now);
-        // As round as what is in it, and as high as it is wide.
-        let side = chosen.w.min(chosen.h) - 1.0 * c;
-        let (x, y) = chosen.center();
-        let frame = Rect::new(x - side / 2.0 - 1.5 * c, y - side / 2.0, side + 3.0 * c, side);
-        cursor(p, t, c, frame.offset(0.0, shift * 30.0 * c), alpha * focus * shown);
-    }
-    let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
-    let mut hearts = Vec::new();
-    for Stand { index, line, cell, shows } in app.on_grid(&page, (count, selected), scroll, now) {
-        let s = fills(&cell);
-        let game = app.shown[index];
-        let on = index == selected;
-        let (cx, cy) = (cell.center().0 - 0.8 * s, cell.center().1 - 1.6 * s);
-        let (shift, alpha) = app.arrival(line as f32 - scroll, now);
-        let alpha = alpha * app.solid(game) * shows;
-        let dy = shift * 30.0 * c;
-        let lift = if on { lift * focus } else { 0.0 };
-        let raise = 1.6 * lift;
-        let scale = (1.0 + 0.04 * lift) * (1.0 - 0.08 * app.push(Action::Game(index), now));
-        let rock = if on && focused && !app.prefs.reduced_motion && app.prefs.waves {
-            let wave = (now * std::f64::consts::TAU / 4.8).sin() as f32;
-            Mat4::rotate_y(0.10 * wave * lift) * Mat4::rotate_x(0.05 * wave * lift)
-        } else {
-            Mat4::IDENTITY
-        };
-        let at = Mat4::translate(cx, cy + dy - raise * s, 0.0)
-            * Mat4::scale(s * scale)
-            * rock
-            * LEAN
-            * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
-        let id = app.games[game].id.clone();
-        let cover = app.cover(game, false);
-        let key = art::small(&id);
-        case(p, camera, at, alpha, &key, cover.as_ref());
-        if app.is_favorite(&id) {
-            hearts.push((cx + 23.0 * s, cy + dy + (22.0 - raise) * s, s, alpha));
+        let (shift, shown) = app.arrival(page.depth(selected / page.columns, scroll), now);
+        let (dx, dy) = arriving(&page, shift * c);
+        let rise = 1.0 + CHOSEN * lift * focus;
+        for (index, share) in app.lights(selected, now) {
+            if share < 0.01 || index >= count {
+                continue;
+            }
+            let cell = at(index);
+            let size = piece_size(&cell) * if index == selected { rise } else { 1.0 };
+            let cart = Cart::Game(app.shown[index]);
+            let light = stage::outline(app, cart, cell.offset(dx, dy).center(), size);
+            stage::halo(p, c, light, t.cursor, alpha * focus * shown, share);
         }
     }
+    for index in beside_leaf(app, &page, count, scroll) {
+        app.small_art(app.shown[index]);
+    }
+    let mut hearts = Vec::new();
+    for Stand { index, line, cell, shows } in app.on_grid(&page, (count, selected), scroll, now) {
+        let game = app.shown[index];
+        let on = index == selected;
+        let (shift, alpha) = app.arrival(page.depth(line, scroll), now);
+        let alpha = alpha * shows;
+        let (dx, dy) = arriving(&page, shift * c);
+        let (x, y) = (cell.center().0 + dx, cell.center().1 + dy);
+        let lift = if on { lift * focus } else { 0.0 };
+        let push = app.push(Action::Game(index), now);
+        let size = piece_size(&cell) * (1.0 + CHOSEN * lift) * (1.0 - 0.08 * push);
+        let sways = on && focused && !app.prefs.reduced_motion && app.prefs.waves;
+        let turn = leaning(lift, sways, now);
+        let detail = piece_detail(size, on);
+        stage::cart(app, p, Cart::Game(game), (x, y), size, turn, alpha, detail);
+        if app.is_favorite(&app.games[game].id) {
+            let (seen, _) = stage::outline(app, Cart::Game(game), (x, y), size);
+            let alpha = alpha * app.solid(game);
+            hearts.push((seen.x + 0.95 * seen.w, seen.y + 0.06 * seen.h, size / 78.0, alpha));
+        }
+    }
+    place_next(app, p, &page, count, scroll, now);
     p.foreground();
     for (x, y, s, alpha) in hearts {
         let spot =
@@ -464,16 +506,6 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.text_fit(14.0 * c, layout::tray(app), Align::Center, t.ink, text);
     }
     p.unclip(before);
-}
-
-/// The frame around what is chosen.
-fn cursor(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
-    let glow = t.cursor;
-    let round = 14.0 * c;
-    p.soft(rect, round, 6.0 * c, glow.alpha(0.34 * alpha));
-    let light = if t.name == ThemeName::Light { 0.62 } else { 0.1 };
-    p.fill(rect, round, Color::WHITE.alpha(light * alpha));
-    p.stroke(rect, round, 2.6 * c, glow.alpha(alpha));
 }
 
 /// What is open, and the keys for it.
@@ -524,7 +556,8 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let letter = if key == Button::X { "X" } else { "Y" };
         p.text_fit(11.0 * c, dot, Align::Center, t.panel, letter);
         let left = dot.x + side + 5.0 * c;
-        let word = Rect::new(left, plate.y, plate.x + plate.w - left - 4.0 * c, plate.h);
+        // A pressed key is smaller for a moment, and its word stays whole.
+        let word = Rect::new(left, plate.y, spot.x + spot.w - left, plate.h);
         p.text_fit(12.8 * c, word, Align::Left, t.ink, label);
         if key == Button::X {
             let corner = plate.offset(4.0 * c, -4.0 * c);
@@ -610,9 +643,7 @@ fn back_in(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.stroke(rect, round, 1.6 * c, t.accent);
     let side = rect.h - 10.0 * c;
     let place = Rect::new(rect.x + 9.0 * c, rect.y + 5.0 * c, side, side);
-    let cover = app.cover(game, false);
-    let key = art::small(&app.games[game].id);
-    p.art(&key, cover.as_ref(), place, 8.0 * c, 1.0);
+    stage::flat(app, p, Cart::Game(game), place.center(), side, 0.0, 1.0);
     let left = place.x + side + 8.0 * c;
     let line = Rect::new(left, rect.y + 5.0 * c, rect.x + rect.w - left - 12.0 * c, 16.0 * c);
     p.text_fit(12.2 * c, line, Align::Left, t.accent, "Jump back in");
@@ -620,50 +651,7 @@ fn back_in(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     p.quiet_fit(10.4 * c, line.offset(0.0, 14.5 * c), Align::Left, t.muted, &name);
 }
 
-fn case(
-    p: &mut Painter,
-    camera: Camera,
-    at: Mat4,
-    alpha: f32,
-    key: &str,
-    art: Option<&Arc<Image>>,
-) {
-    let mut object = p.object(camera);
-    object.opacity = alpha;
-    let soft = Soft {
-        depth: 24.0,
-        radius: 30.0,
-        edge: 8.0,
-        color: Color::hex(0xf1f5f8),
-        gloss: 0.6,
-        ..Soft::PLAIN
-    };
-    // Twice as fine as the grid, so that the recess is half as deep.
-    let at = at * Mat4::scale(0.5);
-    let whole = 2.0 * CASE;
-    let inset = 6.0;
-    let mouth = whole - 2.0 * inset;
-    let round = 21.0;
-    let cut = Cut {
-        corners: [30.0; 4],
-        well: Some([inset, inset, mouth, mouth]),
-        round,
-        ..Cut::default()
-    };
-    p.mold(&mut object, &at, (whole, whole), soft, cut);
-    let side = mouth - 2.0 * GAP;
-    if let Some(paint) = p.art_paint(key, art, 1.0, 0.0) {
-        object.gloss = 0.6;
-        let middle = at * Mat4::translate(CASE, CASE, 0.0);
-        object.over = Some(0.0);
-        object.well = Some(Well { at: middle, size: (mouth, mouth), round });
-        let at = at * Mat4::translate(inset + GAP, inset + GAP, 0.2 - WELL);
-        p.plane(&mut object, &at, (side, side), false, paint, Color::WHITE);
-    }
-    p.finish(object);
-}
-
-/// The apps in an open folder. They look like the games.
+/// The apps in an open folder. They look like the games, with their icon on the label.
 pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::apps(app);
     let scroll = app.app_scroll.at(now);
@@ -673,30 +661,45 @@ pub fn apps(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let before = p.clip(clip);
     let shown = app.apps_shown();
     let focused = app.dock.is_none();
-    let camera = Camera { x: 0.0, y: 0.0, distance: 0.0, scale: 1.0 };
     let unit = app.unit_at(layout::app_unit(app, &page), now);
     let moves = app.regridding(now).is_some();
+    // Its name is below it.
+    let size = 60.0 * unit;
+    let middle = |cell: Rect| (cell.center().0, cell.y + 1.5 * c + size / 2.0);
+    if focused && !shown.is_empty() {
+        let lift = app.lift.at(now) * focus;
+        let own = app.app_selected.min(shown.len() - 1);
+        let (shift, new) = app.arrival(page.depth(own / page.columns, scroll), now);
+        let (dx, dy) = arriving(&page, shift * c);
+        for (index, share) in app.lights(own, now) {
+            if share < 0.01 || index >= shown.len() {
+                continue;
+            }
+            let cell = app.placed(index, &page, scroll, now).offset(dx, dy);
+            let size = size * if index == own { 1.0 + CHOSEN * lift } else { 1.0 };
+            let light = stage::outline(app, Cart::App(shown[index]), middle(cell), size);
+            stage::halo(p, c, light, t.cursor, focus * new, share);
+        }
+    }
     let mut names = Vec::new();
+    for index in beside_leaf(app, &page, shown.len(), scroll) {
+        app.app_icon(shown[index]);
+    }
     let all = app.on_grid(&page, (shown.len(), app.app_selected), scroll, now);
     for Stand { index, line, cell, shows } in all {
         let entry = shown[index];
         let on = index == app.app_selected;
         let lift = if on { app.lift.at(now) * focus } else { 0.0 };
-        let (shift, new) = app.arrival(line as f32 - scroll, now);
+        let (shift, new) = app.arrival(page.depth(line, scroll), now);
         let new = new * shows;
-        let cell = cell.offset(0.0, shift * 30.0 * c);
+        let (dx, dy) = arriving(&page, shift * c);
+        let cell = cell.offset(dx, dy);
         let push = app.push(Action::App(index), now);
-        let (cx, cy) = (cell.center().0, cell.y + 0.42 * cell.h);
-        if on && focused {
-            cursor(p, t, c, cell.inset(2.4 * c), focus * new * lift.max(0.4));
-        }
-        let at = Mat4::translate(cx, cy - 2.0 * lift * c, 0.0)
-            * Mat4::scale(unit * (1.0 - 0.08 * push))
-            * LEAN
-            * Mat4::translate(-CASE / 2.0, -CASE / 2.0, 0.0);
-        let icon = app.app_icon(entry);
-        let key = format!("app:{}", app.apps[entry].package);
-        case(p, camera, at, new, &key, icon.as_ref());
+        let size = size * (1.0 + CHOSEN * lift) * (1.0 - 0.08 * push);
+        let sways = on && focused && !app.prefs.reduced_motion && app.prefs.waves;
+        let turn = leaning(lift, sways, now);
+        let detail = piece_detail(size, on);
+        stage::cart(app, p, Cart::App(entry), middle(cell), size, turn, new, detail);
         let line =
             Rect::new(cell.x + 3.0 * c, cell.y + cell.h - 18.5 * c, cell.w - 6.0 * c, 14.0 * c);
         names.push((line, t.ink.alpha(new), app.apps[entry].label.clone()));
@@ -767,5 +770,130 @@ impl App {
             return format!("{}, on a card that is out", game.system);
         }
         format!("{}, {}", game.system, self.play_line(&game.id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cartigan_core::game::Game;
+
+    use super::*;
+    use crate::art::printed;
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    fn closed(prefs: Prefs) -> App {
+        let prefs = Prefs { face: Face::Tiles, folder_rows: 3, ..prefs };
+        let mut app = App::new(prefs, Fonts::new(None));
+        let games = (0..24).map(|at| Game {
+            id: at.to_string(),
+            title: format!("Game {at}"),
+            system: ["GBA", "NDS", "PSP", "PS1", "N64", "GBC"][at % 6].into(),
+            ..Game::default()
+        });
+        app.set_games(games.collect(), 0.0);
+        app
+    }
+
+    #[test]
+    fn the_light_turns_around_from_where_it_is() {
+        let mut app = closed(Prefs::default());
+        let share = |app: &App, place: usize, now: f64| -> f32 {
+            let all = app.lights(app.filter, now);
+            assert!((all.iter().map(|light| light.1).sum::<f32>() - 1.0).abs() < 0.001);
+            all.iter().filter(|light| light.0 == place).map(|light| light.1).sum()
+        };
+        let old = app.filter;
+        assert_eq!(share(&app, old, 1.0), 1.0);
+        app.button(Button::Right, 1.0);
+        app.button_up(Button::Right, 1.0);
+        let new = app.filter;
+        let there = (share(&app, old, 1.05), share(&app, new, 1.05));
+        assert!(there.0 > 0.05 && there.1 > 0.05, "it is on its way: {there:?}");
+        app.button(Button::Left, 1.05);
+        let here = (share(&app, old, 1.05), share(&app, new, 1.05));
+        assert!((here.0 - there.0).abs() < 0.001 && (here.1 - there.1).abs() < 0.001, "{here:?}");
+        assert_eq!((share(&app, old, 2.0), share(&app, new, 2.0)), (1.0, 0.0));
+    }
+
+    /// Draws the lower screen until every picture that it asks for is there.
+    fn drawn(app: &mut App, p: &mut Painter, now: f64) {
+        for _ in 0..40 {
+            app.draw(Screen::Lower, p, now);
+            for request in std::iter::from_fn(|| app.art.next_request()).collect::<Vec<_>>() {
+                app.art.put(&request, printed(&app.fonts, &request.source, request.max));
+            }
+        }
+    }
+
+    #[test]
+    fn the_light_is_never_between_two_games() {
+        let mut app = closed(Prefs::default());
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        let mut p = Painter::new(Fonts::new(None));
+        app.button(Button::A, 1.0);
+        app.button_up(Button::A, 1.0);
+        drawn(&mut app, &mut p, 3.0);
+        app.button(Button::Right, 3.0);
+        app.button_up(Button::Right, 3.0);
+        let page = layout::grid(&app);
+        let cells = [0, 1].map(|place| page.rect(place, 0.0).center().0);
+        let light = app.theme().cursor.0;
+        let mut seen = [0; 2];
+        for frame in 0..15 {
+            app.draw(Screen::Lower, &mut p, 3.0 + f64::from(frame) / 60.0);
+            for sprite in p.sprites.iter().filter(|sprite| sprite.top[..3] == light[..3]) {
+                let on = cells.iter().position(|x| (x - sprite.rect[0]).abs() < 3.0);
+                let on = on.unwrap_or_else(|| panic!("frame {frame}: {:?}", sprite.rect));
+                seen[on] += 1;
+            }
+        }
+        assert!(seen.iter().all(|many| *many > 5), "{seen:?}");
+    }
+
+    #[test]
+    fn covers_stay_after_a_game_while_they_are_on_the_graphics_chip() {
+        // Its plastic has the color of the cover, so that has to stay too.
+        let finishes = (0..24).map(|at| (at.to_string(), 8)).collect();
+        let dyes = Prefs { grid: 5, finishes, reduced_motion: true, ..Prefs::default() };
+        for opened in [false, true] {
+            let mut app = closed(dyes.clone());
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            let mut p = Painter::new(Fonts::new(None));
+            if opened {
+                app.button(Button::A, 1.0);
+                app.button_up(Button::A, 1.0);
+            }
+            drawn(&mut app, &mut p, 3.0);
+            let before = (p.quads.clone(), p.bodies.clone());
+            let prints = |quads: &[crate::paint::Quad]| {
+                quads.iter().filter(|quad| quad.info[0] == crate::paint::LAYER_ART as f32).count()
+            };
+            assert!(prints(&before.0) > 12, "more than a game leaves in memory");
+            app.art.rest();
+            app.draw(Screen::Lower, &mut p, 3.0);
+            assert_eq!(prints(&p.quads), prints(&before.0), "opened: {opened}");
+            assert!(p.quads == before.0 && p.bodies == before.1, "opened: {opened}");
+        }
+    }
+
+    #[test]
+    fn a_folder_holds_its_own_games_as_what_they_are() {
+        let app = closed(Prefs::default());
+        for index in 0..app.filters.len() {
+            let inside = app.folder_carts(index);
+            assert_eq!(inside.len(), app.closed[index].count.min(3));
+            for cart in inside {
+                let Cart::Game(game) = cart else { panic!("{cart:?}") };
+                if let Filter::System(system) = &app.filters[index] {
+                    assert_eq!(app.games[game].system, *system);
+                }
+                let round = ["PSP", "PS1"].contains(&app.games[game].system.as_str());
+                assert_eq!(cart.die(&app).is_disc(), round);
+                // The light around it has its shape.
+                let (seen, bend) = stage::outline(&app, cart, (100.0, 100.0), 80.0);
+                assert_eq!((seen.w == seen.h && bend == seen.w / 2.0), round, "{seen:?}");
+            }
+        }
     }
 }

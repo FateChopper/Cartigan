@@ -10,7 +10,7 @@ use super::library::is_prepared;
 use super::{App, Disc, Effect, Menu, Panel, Row, Tool, View};
 use crate::art::{self, Image, Source};
 use crate::audio::Sound;
-use crate::media::{Die, FINISHES, die};
+use crate::media::{FINISHES, die};
 use crate::paint::ART_CELL;
 use crate::prefs::Seat;
 use crate::stage::Piece;
@@ -399,11 +399,7 @@ impl App {
 
     /// Whether what Cartigan prints on a game has to fit a disc.
     pub(crate) fn prints_round(&self, index: usize) -> bool {
-        match die(&self.games[index].system) {
-            Die::Disc => true,
-            Die::Window => self.cover_uri(index).is_none(),
-            _ => false,
-        }
+        die(&self.games[index].system).is_disc()
     }
 
     /// The picture on the front of the cartridge or disc: its own scan, or else the cover.
@@ -436,6 +432,17 @@ impl App {
     pub(crate) fn app_icon(&mut self, index: usize) -> Option<Arc<Image>> {
         let package = self.apps[index].package.clone();
         self.package_icon(&package)
+    }
+
+    /// The icon for a cartridge that fills the screen, or the small one until that is there.
+    pub(crate) fn app_art(&mut self, index: usize, small: bool) -> Option<Arc<Image>> {
+        let icon = self.app_icon(index);
+        if small {
+            return icon;
+        }
+        let package = &self.apps[index].package;
+        let source = || (Source::App(package.clone()), None, (768, 768));
+        self.art.get(&format!("large:app:{package}"), source).or(icon)
     }
 
     pub(crate) fn package_icon(&mut self, package: &str) -> Option<Arc<Image>> {

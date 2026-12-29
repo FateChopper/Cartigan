@@ -64,7 +64,7 @@ struct Shown {
 /// Where something is in a line that it may be too far ahead or behind for, or else in its own.
 fn stood(page: &Page, index: usize, line: Option<usize>, scroll: f32) -> Rect {
     let line = line.unwrap_or(index / page.columns);
-    page.place(line as f32 - scroll, index as f32 - (line * page.columns) as f32)
+    page.place(line, index as f32 - (line * page.columns) as f32, scroll)
 }
 
 fn combine(a: Rect, b: Rect, with: impl Fn(f32, f32) -> f32) -> Rect {
@@ -249,7 +249,7 @@ mod tests {
     fn page(columns: usize) -> Page {
         let area = Rect::new(36.0, 140.0, 1168.0, 770.0);
         let cell = (area.w / columns as f32, area.h / columns as f32);
-        Page { area, pad: 0.0, columns, cell, visible: columns as f32, across: false }
+        Page { area, pad: 0.0, columns, cell, visible: columns as f32, across: false, lines: 0 }
     }
 
     fn leave(columns: usize, chosen: usize, since: f64, before: Option<Regrid>) -> Regrid {
@@ -270,13 +270,23 @@ mod tests {
 
     #[test]
     fn nothing_passes_over_anything_but_what_is_chosen() {
-        for (from, to) in [(2, 3), (3, 4), (4, 5), (5, 1), (1, 2)] {
-            let regrid = leave(from, 0, 10.0, None);
+        let sizes = [(2, 3), (3, 4), (4, 5), (5, 1), (1, 2)];
+        let ways = sizes.iter().flat_map(|sizes| [(*sizes, 0), (*sizes, 7), (*sizes, 23)]);
+        for (((from, to), chosen), leaves) in ways.flat_map(|way| [(way, false), (way, true)]) {
+            // Rows, and leaves with as many lines as cells in one.
+            let (mut regrid, mut goal, mut scroll) =
+                (leave(from, chosen, 10.0, None), page(to), 0.0);
+            if leaves {
+                (regrid.page.lines, goal.lines) = (from, to);
+                (regrid.page.visible, goal.visible) = (1.0, 1.0);
+                regrid.scroll = (chosen / regrid.page.step()) as f32;
+                scroll = (chosen / goal.step()) as f32;
+            }
             for frame in 0..=56 {
                 let now = 10.0 + f64::from(frame) / 120.0;
-                let all = regrid.stands(&page(to), 60, 0.0, now);
-                for (at, one) in all.iter().enumerate().filter(|(_, one)| one.index != 0) {
-                    for other in all[at + 1..].iter().filter(|other| other.index != 0) {
+                let all = regrid.stands(&goal, 60, scroll, now);
+                for (at, one) in all.iter().enumerate().filter(|(_, one)| one.index != chosen) {
+                    for other in all[at + 1..].iter().filter(|other| other.index != chosen) {
                         let both = one.cell.inset(1.0).intersect(&other.cell.inset(1.0));
                         assert!(
                             both.w <= 0.0 || both.h <= 0.0,

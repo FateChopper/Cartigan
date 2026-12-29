@@ -10,6 +10,8 @@ use crate::theme::Color;
 pub enum Die {
     /// A plain upright cartridge with a grip at its lower end.
     Standard,
+    /// An app, which has its icon on the label.
+    App,
     /// Nearly square, with ribs to hold it by above the label and a step at one corner.
     Pocket,
     /// Wide and low, with shoulders.
@@ -37,8 +39,6 @@ pub enum Die {
     Gear,
     /// Wide, with a round bar along its upper end.
     Bar,
-    /// A small disc in a case with a window.
-    Window,
     Disc,
 }
 
@@ -100,10 +100,9 @@ pub fn die(system: &str) -> Die {
         "2600" | "5200" | "7800" | "Coleco" | "Intv" | "Atari 800" => Die::Block,
         "Game Gear" => Die::Gear,
         "Jaguar" => Die::Bar,
-        "PSP" => Die::Window,
         "PS1" | "PS2" | "PS3" | "Xbox" | "X360" | "Dreamcast" | "NAOMI" | "Wii" | "Wii U"
         | "GameCube" | "GC" | "Saturn" | "Sega CD" | "PCE CD" | "PC-FX" | "3DO" | "CD-i"
-        | "Steam" | "PC" => Die::Disc,
+        | "Steam" | "PC" | "PSP" => Die::Disc,
         _ => Die::Standard,
     }
 }

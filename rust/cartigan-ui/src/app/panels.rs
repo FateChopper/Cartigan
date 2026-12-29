@@ -79,6 +79,9 @@ impl App {
     }
 
     pub(crate) fn close_panel(&mut self, now: f64) {
+        if self.in_guestbook() {
+            self.release_guest_press(now);
+        }
         self.music.trial = None;
         self.drop_draft();
         match std::mem::replace(&mut self.panel, Panel::Closed) {
@@ -231,6 +234,9 @@ impl App {
             Naming::Shelf => self.open_panel(Panel::Shelves, now),
             Naming::Folder => self.open_menu(Menu::Folder, now),
             Naming::Nickname => self.open_room(Panel::Passport, Spot::Nickname, now),
+            Naming::Visitor => {
+                self.open_room(Panel::Guestbook, Spot::Guest(crate::guestbook::Key::Name), now)
+            }
             Naming::Color => self.open_room(Panel::Studio, Spot::Custom, now),
             Naming::User | Naming::Key => self.open_cabinet(now),
             Naming::GridKey => self.open_room(Panel::Finds, Spot::GridKey, now),
@@ -262,6 +268,10 @@ impl App {
                 }
             }
             Naming::Nickname => self.prefs.nickname = text,
+            Naming::Visitor => {
+                self.set_guest_name(text);
+                return self.named(now);
+            }
             Naming::Address => return self.finish_address(&text, now),
             Naming::Field => return self.finish_field(now),
             Naming::Color => {
@@ -331,7 +341,7 @@ impl App {
             (Panel::Closed, _) => 40,
             (Panel::Name, Naming::Shelf) => MAX_SHELF_NAME,
             (Panel::Name, Naming::Folder) => MAX_FOLDER_NAME,
-            (Panel::Name, Naming::Nickname) => MAX_NICKNAME,
+            (Panel::Name, Naming::Nickname | Naming::Visitor) => MAX_NICKNAME,
             (Panel::Name, Naming::Color) => 7,
             (Panel::Name, Naming::Address | Naming::Field) => MAX_WEB,
             (Panel::Name, _) => MAX_KEY,
