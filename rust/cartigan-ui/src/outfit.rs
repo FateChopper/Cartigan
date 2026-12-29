@@ -224,6 +224,38 @@ impl Outfit {
     }
 }
 
+/// How round corners are, compared to the usual ones.
+pub(crate) fn bend(outfit: Outfit) -> f32 {
+    match outfit {
+        // Paper finds its corners by itself, since a pill loses more than a card.
+        Outfit::Classic | Outfit::Papercraft => 1.0,
+        Outfit::Nightdrive => 0.3,
+        Outfit::Notebook => 0.28,
+        Outfit::Pop => 0.42,
+        Outfit::Pixel | Outfit::Terminal | Outfit::Gallery => 0.0,
+    }
+}
+
+/// A key of a keyboard and the letter on it, in any outfit but the usual one. One that is off has
+/// only a breath of its color.
+pub(crate) fn key(t: &Theme, color: Option<(Color, bool)>) -> (Color, Color) {
+    let coat = Coat::of(t);
+    match color {
+        None => (t.panel, t.ink),
+        Some((color, true)) if color == t.accent => (color, t.on_accent),
+        Some((color, true)) => {
+            // A word is thinner than a sign, so it can need another color.
+            let (fill, sign) = coat.button(color);
+            (fill, if sign.contrast(fill) < 3.0 { t.ink } else { sign })
+        }
+        Some((color, false)) => {
+            // The color of the theme is one of its papers already.
+            let own = if color == t.accent { color } else { coat.tint(color) };
+            (t.panel.mix(own, 0.3), t.ink)
+        }
+    }
+}
+
 /// How the painter makes shapes.
 #[derive(Debug, Clone, Copy)]
 pub struct Coat {
@@ -249,16 +281,9 @@ impl Coat {
         self.outfit == Outfit::Classic
     }
 
-    /// How round corners are, compared to the usual ones.
+    /// See [`bend`].
     pub(crate) fn bend(&self) -> f32 {
-        match self.outfit {
-            // Paper finds its corners by itself, since a pill loses more than a card.
-            Outfit::Classic | Outfit::Papercraft => 1.0,
-            Outfit::Nightdrive => 0.3,
-            Outfit::Notebook => 0.28,
-            Outfit::Pop => 0.42,
-            Outfit::Pixel | Outfit::Terminal | Outfit::Gallery => 0.0,
-        }
+        bend(self.outfit)
     }
 
     /// How much of soft shadows and pools of light there is.

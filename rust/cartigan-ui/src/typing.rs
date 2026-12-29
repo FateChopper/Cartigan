@@ -11,6 +11,7 @@ use crate::app::{App, Button, Naming, Panel, Tab, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::layout::{self, Action, DONE, ERASE};
+use crate::outfit::{self, Outfit};
 use crate::paint::{Align, Painter};
 use crate::skin_data as data;
 use crate::theme::{Color, Theme, ThemeName};
@@ -548,16 +549,13 @@ fn cap(
     color: Option<(Color, bool)>,
     push: f32,
 ) {
-    if p.is_paper() {
-        let color = match color {
-            Some((color, on)) => {
-                // The color of the theme is one of its papers already.
-                let paper = if color == t.accent { color } else { crate::papercraft::tone(color) };
-                t.panel.mix(paper, if on { 1.0 } else { 0.34 })
-            }
-            None => t.panel.mix(t.cursor, 0.3 * push),
-        };
-        return crate::hub::strip(p, u, rect, round, color, push);
+    if !p.coat.is_classic() {
+        let (fill, _) = outfit::key(t, color);
+        let fill = if color.is_none() { fill.mix(t.cursor, 0.3 * push) } else { fill };
+        if p.is_paper() {
+            return crate::hub::strip(p, u, rect, round, fill, push);
+        }
+        return p.plate(rect, round, 1.0, fill);
     }
     let light = t.name == ThemeName::Light;
     let (plain_top, plain_low) = if light {
@@ -651,6 +649,7 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
             let full = on || key == ERASE;
             cap(p, t, u, face, round, own.map(|color| (color, full)), deep.max(0.0));
             let ink = match own {
+                _ if !p.coat.is_classic() => outfit::key(t, own.map(|color| (color, full))).1,
                 Some(color) if color == t.accent && on => t.on_accent,
                 Some(_) if full => Color::WHITE,
                 Some(color) => color.mix(t.ink, 0.72),
@@ -680,7 +679,13 @@ pub fn draw(app: &App, p: &mut Painter, t: &Theme, u: f32, done: &str, finishes:
                 key => key.to_string(),
             };
             let size = if label.chars().count() > 1 { 16.0 } else { 23.0 };
+            // Titles of the comic have no small letters.
+            let lead = p.fonts.lead;
+            if p.coat.outfit == Outfit::Pop {
+                p.fonts.lead = f32::INFINITY;
+            }
             p.text_fit(size * u, face.inset(2.0 * u), Align::Center, ink, &label);
+            p.fonts.lead = lead;
             if seen > 0.0 && !special && key != ' ' && key != DONE {
                 above.push((rect, seen, label));
             }

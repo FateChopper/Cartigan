@@ -657,7 +657,7 @@ final class Keys extends View {
             return;
         }
         // The start of a long text goes out of sight, so the cursor never does.
-        paint.setTextSize(size);
+        look.size(size);
         String first = before;
         int over = first.length() - paint.breakText(first, false, room - 4 * u, null);
         if (over > 0) first = first.substring(Character.isLowSurrogate(first.charAt(over)) ? over + 1 : over);
@@ -665,7 +665,7 @@ final class Keys extends View {
         look.text(canvas, first, from, y, size, room, look.ink, Paint.Align.LEFT);
         caret(canvas, from + wide, y, size, u);
         if (after == null || after.isEmpty()) return;
-        paint.setTextSize(size);
+        look.size(size);
         float rest = room - wide - 4 * u;
         String last = after.substring(0, paint.breakText(after, true, Math.max(0, rest), null));
         if (!last.isEmpty()) look.text(canvas, last, from + wide + 4 * u, y, size, rest, look.ink, Paint.Align.LEFT);
@@ -681,7 +681,7 @@ final class Keys extends View {
             float push = tool == i ? 1 : 0;
             place.inset(0.05f * push * place.width(), 0.05f * push * place.height());
             look.cap(canvas, place, place.height() / 2, COLORS[i], true, push, u);
-            look.icon(canvas, TOOLS[i], place.centerX(), place.centerY(), 0.54f * place.height(), Color.WHITE);
+            look.icon(canvas, TOOLS[i], place.centerX(), place.centerY(), 0.54f * place.height(), look.letter(COLORS[i], true));
         }
     }
 
@@ -699,7 +699,7 @@ final class Keys extends View {
     /** What the buttons do, spread over the width like the ones of Cartigan. */
     private void hints(Canvas canvas, float u) {
         float y = (first + 5 * high + (getHeight() / u - first - 5 * high) / 2) * u, half = 10.5f * u, size = 14.5f * u, whole = 0;
-        paint.setTextSize(size);
+        look.size(size);
         float[] wide = new float[HINTS.length];
         for (int i = 0; i < wide.length; i++) whole += wide[i] = 2 * half + (HINTS[i][0].length() > 1 ? 7 * u : 0) + 5 * u + paint.measureText(HINTS[i][1]);
         float gap = (10 * WIDE * u - 12 * u - whole) / (wide.length - 1), x = getWidth() / 2f - 5 * WIDE * u + 6 * u;
@@ -729,7 +729,7 @@ final class Keys extends View {
         top.inset(rect.width() * 0.0275f * deep, rect.height() * 0.0275f * deep);
         top.offset(0, 2.4f * deep * u);
         look.cap(canvas, top, key == DONE ? Math.min(top.height() / 2, 28 * u) : 13 * u, own, full, push, u);
-        int ink = own == 0 ? look.ink : key == DONE ? look.onAccent : full ? Color.WHITE : Look.mix(own, look.ink, 0.72f);
+        int ink = look.letter(own, full);
         String icon = switch (key) {
             case SHIFT -> shift == 2 ? "check" : "up";
             case LEFT -> "prev";
@@ -759,18 +759,14 @@ final class Keys extends View {
         float top = Math.max(2 * u, rect.top - 7 * u - h * eased);
         RectF card = new RectF(rect.centerX() - w / 2, top, rect.centerX() + w / 2, top + h);
         int alpha = Math.round(255 * seen);
-        paint.setShadowLayer(8 * u, 0, 3 * u, Color.argb(Math.round(76 * seen), 0, 0, 0));
-        look.fill(canvas, card, 14 * u, Look.clear(look.accent, seen));
-        paint.clearShadowLayer();
-        look.gradient(canvas, card, 14 * u, Look.clear(Look.mix(look.accent, Color.WHITE, 0.24f), seen), Look.clear(look.accent, seen));
+        look.floating(canvas, card, 14 * u, look.accent, seen, u);
+        if (look.plain) look.gradient(canvas, card, 14 * u, Look.clear(Look.mix(look.accent, Color.WHITE, 0.24f), seen), Look.clear(look.accent, seen));
         look.text(canvas, shown(key), card.centerX(), card.centerY(), 33 * grow * u, card.width(), look.onAccent & 0xffffff | alpha << 24, Paint.Align.CENTER);
     }
 
     private void accents(Canvas canvas, float u) {
         RectF first = accent(0), last = accent(accents.length() - 1);
-        paint.setShadowLayer(8 * u, 0, 3 * u, 0x4d000000);
-        look.fill(canvas, new RectF(first.left - 3 * u, first.top, last.right + 3 * u, first.bottom), 16 * u, look.panel);
-        paint.clearShadowLayer();
+        look.floating(canvas, new RectF(first.left - 3 * u, first.top, last.right + 3 * u, first.bottom), 16 * u, look.panel, 1, u);
         for (int i = 0; i < accents.length(); i++) {
             RectF place = accent(i);
             place.inset(3 * u, 4 * u);
@@ -797,7 +793,7 @@ final class Keys extends View {
         rect.inset(-3.6f * u, -3.6f * u);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(3.2f * u);
-        look.fill(canvas, rect, 16.6f * u, Look.CURSOR);
+        look.fill(canvas, rect, 16.6f * u, look.cursor);
         paint.setStyle(Paint.Style.FILL);
         return moving;
     }
