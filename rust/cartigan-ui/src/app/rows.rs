@@ -9,6 +9,7 @@ use crate::discord::Reach;
 use crate::layout;
 use crate::prefs::{Face, Motion, Ritual, Rumble, Seat};
 use crate::rooms::SWATCHES;
+use crate::saver::saver;
 use crate::theme::{FOLDERS, ThemeName};
 use crate::trophies::State;
 
@@ -67,7 +68,8 @@ impl App {
                 if self.bubbles().contains(&Dock::Store) {
                     rows.push(Row::Store);
                 }
-                rows.extend([Row::Avatar, Row::SaveLook, Row::OpenLook]);
+                rows.extend([Row::Avatar, Row::Saver, Row::SaverNow]);
+                rows.extend([Row::SaveLook, Row::OpenLook]);
                 if self.prefs.style_before.is_some() {
                     rows.push(Row::UndoLook);
                 }
@@ -346,6 +348,8 @@ impl App {
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
             Row::Rehearse => ("Loading animations", "Play them all".into()),
             Row::FullSpeed => ("Full speed without input", full_speed(self.prefs.full_speed)),
+            Row::Saver => ("Screensaver", saver(self.prefs.saver)),
+            Row::SaverNow => ("Look at the screensaver", "Show".into()),
             Row::Reload => ("Pictures", "Load again".into()),
             Row::AndroidDeveloper => ("Android's developer options", "Open".into()),
             Row::Discord => ("Show the game on Discord", self.discord_line()),

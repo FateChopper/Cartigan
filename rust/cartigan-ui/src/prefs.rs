@@ -331,6 +331,8 @@ pub struct Prefs {
     pub show_rate: bool,
     /// Seconds at full speed without input, or 0 for always.
     pub full_speed: u16,
+    /// Seconds without input until the screensaver, or 0 for never.
+    pub saver: u16,
     /// Inserts that still get consoles with less detail, after this handheld couldn't keep up.
     pub simpler: u8,
     /// Light from the plug when the charger goes in.
@@ -546,6 +548,7 @@ impl Default for Prefs {
             waves: true,
             show_rate: false,
             full_speed: 60,
+            saver: 0,
             simpler: 0,
             charge_show: true,
             discord: false,

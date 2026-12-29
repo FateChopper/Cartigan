@@ -522,7 +522,7 @@ impl App {
     }
 
     fn wanted_film(&self, now: f64) -> Option<Film> {
-        if self.absent() || self.strip_open() || !self.has_arrived() {
+        if self.absent() || self.strip_open() || self.is_saving() || !self.has_arrived() {
             return None;
         }
         let size = self.size(Screen::Upper);

@@ -56,6 +56,7 @@ pub(crate) mod regrid;
 pub mod replica;
 pub mod room;
 mod rooms;
+mod saver;
 pub mod scene;
 mod sheets;
 mod shelf;

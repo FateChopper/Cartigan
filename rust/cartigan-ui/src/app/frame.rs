@@ -93,7 +93,7 @@ impl App {
         {
             return Some(now);
         }
-        if self.moving(screen) {
+        if self.moving(screen) || self.is_saving() {
             let hertz = self.hertz[screen as usize];
             let calm = hertz >= QUICK && self.slows_down(now);
             return Some(if calm { beat(now, 2.0 / hertz) } else { now });
@@ -110,6 +110,10 @@ impl App {
         for (_, until) in self.toast.iter().chain(&self.swap) {
             at(*until);
             at(*until - LEAVES);
+        }
+        if let Some(time) = self.saver_due() {
+            // Whichever screen draws first then wakes the other one.
+            at(time.max(now + 0.001));
         }
         if let Some(time) = self.company_wake(now) {
             return Some(time);
@@ -220,12 +224,13 @@ impl App {
 
     /// Notes that the player is here. Returns whether that only woke a dark screen.
     pub(crate) fn wake(&mut self, now: f64) -> bool {
+        let saved = self.end_saver(now);
         let dark = self.dim(now) >= 1.0;
         self.last_input = now;
         if dark {
             self.animate(now, 0.05);
         }
-        dark
+        dark || saved
     }
 
     pub(crate) fn animate(&mut self, now: f64, seconds: f64) {
@@ -518,6 +523,7 @@ impl App {
             }
         }
         self.keep_entry(now);
+        self.keep_saver(now);
         self.keep_opening(now);
         self.keep_choice(now);
         self.keep_strip(now);

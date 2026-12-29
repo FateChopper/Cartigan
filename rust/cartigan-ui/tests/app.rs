@@ -1294,7 +1294,8 @@ fn an_old_screen_saver_choice_is_forgotten_and_every_other_choice_stays() {
         assert_eq!(inserted(&app), Some("id-4"));
         app.tick(700.0);
         let text = serde_json::to_string(&app.prefs).unwrap();
-        assert!(!text.contains("saver"), "{text}");
+        assert!(!text.contains("saverMinutes"), "{text}");
+        assert_eq!(app.prefs.saver, 0, "the new one is off until it is chosen");
         assert_eq!(Prefs::parse(&text).unwrap(), app.prefs, "after {minutes} minutes");
     }
 }
@@ -6655,6 +6656,92 @@ fn full_speed_lasts_as_long_as_it_was_chosen() {
     assert!(quick(&app, 5000.0));
     app.prefs.full_speed = 10;
     assert!(quick(&app, 9.0) && !quick(&app, 20.0));
+}
+
+/// Lets time pass until then, as if a screen drew every tenth of a second.
+fn left_alone(app: &mut App, from: f64, to: f64) {
+    for step in 0..=((to - from) * 10.0) as u32 {
+        app.tick(from + f64::from(step) / 10.0);
+    }
+}
+
+/// Whether the page is gone and only games are there, on black.
+fn is_saver(app: &mut App, now: f64) -> bool {
+    let mut p = Painter::new(Fonts::new(None));
+    app.draw(Screen::Upper, &mut p, now);
+    p.scene.is_none() && p.sprites.first().is_some_and(|s| s.top == [0.0, 0.0, 0.0, 1.0])
+}
+
+#[test]
+fn the_screensaver_comes_only_when_it_is_wanted_and_its_first_press_does_nothing_else() {
+    // Off at first.
+    let mut app = home(Prefs::default(), 20);
+    left_alone(&mut app, 1000.0, 1400.0);
+    assert!(!is_saver(&mut app, 1400.0));
+    // Android's clock is far along when Cartigan starts, and that isn't a long rest.
+    let mut app = home(Prefs { saver: 60, ..Prefs::default() }, 20);
+    app.hertz = [120.0; 2];
+    left_alone(&mut app, 1000.0, 1059.0);
+    assert!(!is_saver(&mut app, 1059.0));
+    left_alone(&mut app, 1059.0, 1062.0);
+    assert!(is_saver(&mut app, 1062.0));
+    for screen in [Screen::Upper, Screen::Lower] {
+        let next = app.next_frame(screen, 1062.0).unwrap();
+        assert!(next - 1062.0 <= 0.02, "it moves");
+    }
+    let view = app.view();
+    press(&mut app, Button::A, 1062.0);
+    assert_eq!(app.view(), view, "the first press only ends it");
+    left_alone(&mut app, 1062.1, 1063.0);
+    assert!(!is_saver(&mut app, 1063.0));
+    press(&mut app, Button::A, 1063.0);
+    assert_ne!(app.view(), view);
+    // A finger, and the stick, end it in the same way.
+    left_alone(&mut app, 1063.1, 1125.0);
+    assert!(is_saver(&mut app, 1125.0));
+    let view = app.view();
+    app.touch(Screen::Lower, Touch::Down, 500.0, 400.0, 1125.0);
+    app.touch(Screen::Lower, Touch::Up, 500.0, 400.0, 1125.05);
+    app.tick(1126.0);
+    assert!(!is_saver(&mut app, 1126.0) && app.view() == view);
+    left_alone(&mut app, 1126.0, 1188.0);
+    assert!(is_saver(&mut app, 1188.0));
+    app.stick(1.0, 0.0, 1188.0);
+    app.tick(1189.0);
+    assert!(!is_saver(&mut app, 1189.0));
+}
+
+#[test]
+fn a_still_page_wakes_up_for_the_screensaver() {
+    let prefs = Prefs { saver: 60, waves: false, motion: Motion::Still, ..Prefs::default() };
+    let mut app = home(prefs, 20);
+    let mut now = 1.0;
+    app.tick(now);
+    for _ in 0..2000 {
+        let next = app.next_frame(Screen::Lower, now).expect("something is still to come");
+        now = next.max(now + 1.0 / 120.0);
+        app.tick(now);
+        if now > 63.0 {
+            break;
+        }
+    }
+    assert!(is_saver(&mut app, now), "at {now}");
+}
+
+#[test]
+fn the_screensaver_leaves_a_running_game_and_calm_eyes_alone() {
+    let mut app = app(Prefs { saver: 60, ..Prefs::default() }, 20);
+    app.tick(1.0);
+    press(&mut app, Button::A, 1.0);
+    app.tick(2.0);
+    launches(&mut app, 2.0);
+    pass_time(&mut app, 2.0, 12.0);
+    assert_eq!(app.view(), View::Playing);
+    left_alone(&mut app, 12.0, 200.0);
+    assert!(!is_saver(&mut app, 200.0));
+    let mut app = home(Prefs { saver: 60, reduced_motion: true, ..Prefs::default() }, 20);
+    left_alone(&mut app, 0.0, 200.0);
+    assert!(!is_saver(&mut app, 200.0));
 }
 
 #[test]

@@ -289,6 +289,7 @@ pub struct App {
     sheet: Tween,
     pub(crate) spin: Spin,
     pub(crate) last_input: f64,
+    pub(crate) saver: crate::saver::Saver,
     pub(crate) toast: Option<(String, f64)>,
     /// How far the message has come in, from 0 to 1.
     pub(crate) said: Tween,
@@ -567,6 +568,7 @@ impl App {
             insert_rate: None,
             insert_from: None,
             eases,
+            saver: Default::default(),
             rehearsal: None,
             flip: None,
             chip: String::new(),

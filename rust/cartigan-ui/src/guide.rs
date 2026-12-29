@@ -19,6 +19,7 @@ use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face, Seat, Tv};
 use crate::rooms::Spot;
+use crate::saver::{SAVERS, saver};
 use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -248,6 +249,7 @@ impl App {
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
+            Row::Saver => SAVERS.into_iter().map(saver).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
             Row::IssueWhat | Row::IssuePlace | Row::IssueOften => self.issue_options(row),
@@ -311,6 +313,15 @@ impl App {
                 "Everything moves with every picture the screens can show. After this time without \
                  a button or a touch, the wallpaper takes half of them to save battery.",
             ),
+            Row::Saver => (
+                &data::LINE_CLOCK,
+                PURPLE,
+                "Your games jump over both screens when nobody plays. It shows only if Android \
+                 keeps the screens on that long. Battery and screen has that time.",
+            ),
+            Row::SaverNow => {
+                (&data::LINE_PLAY, PURPLE, "Any button or a touch comes back here.")
+            }
             Row::Reload => (
                 &data::LINE_IMAGE,
                 BLUE,

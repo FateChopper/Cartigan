@@ -633,3 +633,13 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Once Cartigan has seen that a handheld is late with its frames, and has switched to the lighter machines, the lower screen draws every other frame from 0.4 seconds after the press until the insert ends. Any input or message brings it back to all of them. A handheld that keeps up shows every frame on both screens, as before.
 - What was learned about a handheld was lost whenever Android closed Cartigan, so the first insert after that was late again. It is kept for 40 inserts now, and then all the detail gets another chance.
 - Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes except one. `lookOn` wants the upper screen darker than 90 and gets 113, before this change too: the Starlight look is brighter with the new backgrounds. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, the screensaver is back
+
+- Costis said of the old one that it was fine but moved too little. Now the player's own cartridges and discs jump over both screens, turn around in the air, and leave light where they land. Two of them fall from the upper screen into the lower one, and another game takes over each place after a while. One window shows it as one.
+- It is off until it is chosen in Settings, Home: after 1, 2 or 5 minutes. "Look at the screensaver" shows it at once. The first press or touch only ends it.
+- It never comes over a running game, a loading animation, the web, widgets, a manual, a report or something being typed, and not with less motion.
+- It doesn't keep the screens on. If Android turns them off earlier, it never shows.
+- The page behind it isn't drawn while it is there, and the ground is black.
+- The test that an old choice of a screensaver is forgotten still holds for the old one. The new one has another name and is off for everyone.
+- Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes with five new ones. Not built for Android, not tried on a Thor.

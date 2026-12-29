@@ -32,7 +32,9 @@ use crate::stage::{self, Piece};
 use crate::text::{self, Weight};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, SHADOW, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
-use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, store, tones, typing};
+use crate::{
+    about, ayn, charge, entry, finds, mixer, notices, saver, stamps, store, tones, typing,
+};
 
 use Align::{Center, Left, Right};
 
@@ -60,6 +62,12 @@ impl App {
             // One window has the whole animation, and it is on the other half.
             return painter.foreground();
         }
+        if saver::draw(self, painter, screen, now) {
+            if self.prefs.show_rate {
+                rate(self, painter, screen);
+            }
+            return;
+        }
         match screen {
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
@@ -79,6 +87,7 @@ impl App {
         if screen == Screen::Lower {
             toast(self, painter, &t, u, now);
         }
+        saver::veil(self, painter, now);
         // Below, only where the upper screen belongs to a game.
         if screen == Screen::Upper || self.view == View::Playing {
             notices::banner(self, painter, screen, &t, u, now);

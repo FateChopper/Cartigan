@@ -418,6 +418,10 @@ impl App {
         if x.hypot(y) <= 0.15 {
             return;
         }
+        if self.is_saving() {
+            self.wake(now);
+            return;
+        }
         self.stick_character(x, y, now);
         if self.turns() {
             self.wake(now);

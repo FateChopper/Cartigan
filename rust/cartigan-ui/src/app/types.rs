@@ -550,6 +550,9 @@ pub enum Row {
     Rehearse,
     /// How long everything moves at full speed without input.
     FullSpeed,
+    /// When the screensaver starts, and a look at it.
+    Saver,
+    SaverNow,
     /// Reads every picture again.
     Reload,
     AndroidDeveloper,
