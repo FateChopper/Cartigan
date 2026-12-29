@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-29T06:35:53+00:00",
+ "updated": "2026-12-29T07:49:56+00:00",
  "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
+   "id": "0.34.0",
+   "date": "2026-12-29T07:49:00Z",
+   "tag": "Newest build",
+   "title": "One glass look",
+   "summary": "Buttons, the top bar and folder names in one glass look, and a row of folders that stays in sight. Not tried on a real device yet. How smoothly the new glass runs on slower handhelds isn’t known."
+  },
+  {
    "id": "0.33.0",
    "date": "2026-12-29T06:35:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Tell us what went wrong",
    "summary": "Report an issue from inside Cartigan, and read all of it before you send it. Pages are larger on handhelds with one 3:2, 4:3 or square screen. Music comes back after you eject a game. None of this has been tried on a real device yet."
   },
@@ -305,6 +312,36 @@
   }
  ],
  "changes": [
+  [
+   "Buttons made of glass",
+   "0.34.0",
+   "Open, Edit, Menu, Back and the keys on other pages are made of the same glass as the round icons."
+  ],
+  [
+   "A clearer top bar",
+   "0.34.0",
+   "The date is on one piece of glass, the time and battery on another, with clearer lettering."
+  ],
+  [
+   "A battery with colors",
+   "0.34.0",
+   "Green, amber from 35%, red from 15%, with a bolt while it charges."
+  ],
+  [
+   "Folder names on glass",
+   "0.34.0",
+   "With the icon and the number of games where there is room. Long names get smaller before they are cut."
+  ],
+  [
+   "Folders stay in sight",
+   "0.34.0",
+   "Holding left or right on Home slides the folders. They no longer fade, and the chosen one stays in sight."
+  ],
+  [
+   "Groups in Settings",
+   "0.34.0",
+   "A tap on “Groups” goes to the next group."
+  ],
   [
    "Report an issue",
    "0.33.0",
@@ -1244,7 +1281,7 @@
    "id": "task-23",
    "title": "Status indicators",
    "state": "Built",
-   "text": "Battery level, charging and time. When the charger goes in, light spreads from the port. Nobody has seen that on a Thor yet."
+   "text": "Battery level, charging and time. The battery is green, amber from 35% and red from 15%. When the charger goes in, light spreads from the port. Nobody has seen that on a Thor yet."
   },
   {
    "id": "task-24",
