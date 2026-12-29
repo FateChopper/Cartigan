@@ -13,6 +13,7 @@ use crate::paint::{
     Camera, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
     Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
+use crate::papercraft;
 use crate::prefs::Motion;
 use crate::profile;
 use crate::sheets;
@@ -483,6 +484,13 @@ pub fn halo(
         return;
     }
     let ring = |out: f32| (at.inset(-out * c), round + out * c);
+    if p.is_paper() {
+        for (out, wide, color) in [(7.0, 5.0, color), (2.6, 2.6, papercraft::CREAM)] {
+            let (rect, round) = ring(out);
+            p.stroke(rect, round, wide * c, color.alpha(alpha));
+        }
+        return;
+    }
     let (rect, round) = ring(7.0);
     p.soft(rect, round, 14.0 * c, color.alpha(0.55 * alpha));
     // Lines, because a disc has a hole.
@@ -1169,11 +1177,29 @@ struct Open {
 }
 
 /// Size of the front of the folder, and how far it leans at rest, in degrees.
-const POCKET: (f32, f32) = (300.0, 116.0);
+pub(crate) const POCKET: (f32, f32) = (300.0, 116.0);
 const LEANS: f32 = 13.0;
 /// Room for a game in the folder, and how large it is there.
 const CARD: (f32, f32) = (116.0, 154.0);
 const INSIDE: f32 = 0.66;
+
+/// The back of a folder, with its tab.
+fn folder_back(p: &mut Painter, object: &mut Object, at: &Mat4, tint: Color) {
+    let (w, h) = FOLIO.size;
+    let soft = Soft {
+        depth: 15.0,
+        radius: 30.0,
+        edge: 7.5,
+        color: tint.mix(Color::BLACK, 0.16),
+        gloss: 0.6,
+        ..Soft::PLAIN
+    };
+    let tab = Soft { depth: 13.0, radius: 17.0, edge: 6.5, ..soft };
+    // On a small folder only the back and the front stand in the way of light. That is hard to
+    // tell apart, and there are many of them.
+    p.puff(object, &(*at * Mat4::translate(14.0, -5.0, -29.0)), (118.0, 60.0), tab);
+    p.puff(object, &(*at * Mat4::translate(0.0, 14.0, -28.0)), (w, h - 14.0), soft);
+}
 
 #[allow(clippy::too_many_arguments)]
 fn folder_piece(
@@ -1199,20 +1225,13 @@ fn folder_piece(
     let (w, h) = FOLIO.size;
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
-    // The back, with its tab.
-    let soft = Soft {
-        depth: 15.0,
-        radius: 30.0,
-        edge: 7.5,
-        color: tint.mix(Color::BLACK, 0.16),
-        gloss: 0.6,
-        ..Soft::PLAIN
-    };
-    let tab = Soft { depth: 13.0, radius: 17.0, edge: 6.5, ..soft };
-    // On a small folder only the back and the front stand in the way of light. That is hard to
-    // tell apart, and there are many of them.
-    p.puff(&mut object, &(at * Mat4::translate(14.0, -5.0, -29.0)), (118.0, 60.0), tab);
-    p.puff(&mut object, &(at * Mat4::translate(0.0, 14.0, -28.0)), (w, h - 14.0), soft);
+    let coat = p.coat;
+    let tint = coat.tint(tint);
+    if coat.is_classic() {
+        folder_back(p, &mut object, &at, tint);
+    } else {
+        crate::outfit::folder_back(p, &mut object, &at, (w, h), tint);
+    }
     // The games, as the cartridges and discs that they are.
     let slot = p.game_slot;
     for (insert, place) in order.into_iter().enumerate() {
@@ -1249,14 +1268,21 @@ fn folder_piece(
         * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)
         * Mat4::rotate_x(-(LEANS + open.pocket).to_radians())
         * Mat4::translate(0.0, -POCKET.1, 0.0);
-    let soft = Soft { depth: 18.0, radius: 34.0, edge: 9.0, gloss: 1.0, color: tint, ..soft };
-    p.puff(&mut object, &front, POCKET, soft);
+    let ink = if coat.is_classic() {
+        let soft =
+            Soft { depth: 18.0, radius: 34.0, edge: 9.0, gloss: 1.0, color: tint, ..Soft::PLAIN };
+        p.puff(&mut object, &front, POCKET, soft);
+        Color::WHITE
+    } else {
+        crate::outfit::folder_front(p, &mut object, &front, POCKET, tint)
+    };
     let sign = home::emblem(&app.filters[index]).0;
     // Like in R370, all games wear Cartigan's own mark.
     let sign = if *sign == POCKET_ALL { &BRAND } else { sign };
     let mark = 62.0;
-    let spot = front * Mat4::translate((POCKET.0 - mark) / 2.0, (POCKET.1 - mark) / 2.0, 0.3);
-    p.plane(&mut object, &spot, (mark, mark), true, Paint::Ink(sign.picture), Color::WHITE);
+    let near = if coat.is_classic() { 0.3 } else { 5.0 };
+    let spot = front * Mat4::translate((POCKET.0 - mark) / 2.0, (POCKET.1 - mark) / 2.0, near);
+    p.plane(&mut object, &spot, (mark, mark), true, Paint::Ink(sign.picture), ink);
     p.finish(object);
 }
 
@@ -1330,11 +1356,16 @@ pub fn folder_line(
         (at * Mat4::translate(0.0, 14.0, 0.0), (w, h - 14.0), 30.0),
         (front, POCKET, 34.0),
     ];
+    let paper = p.is_paper();
+    let bend = if paper { 0.34 } else { p.coat.bend() };
+    // Only these folders have a tab.
+    let parts = if paper || p.coat.is_classic() { &parts[..] } else { &parts[1..] };
     for (out, color) in lines {
         let out = out / camera.scale;
         let mut object = p.object(camera);
-        for (at, (w, h), round) in parts {
-            let paint = Paint::Fill(*color, *color, round + out);
+        for (at, (w, h), round) in parts.iter().copied() {
+            let round = round * bend;
+            let paint = Paint::Fill(*color, *color, round + out * bend.min(1.0));
             let size = (w + 2.0 * out, h + 2.0 * out);
             let corner = at * Mat4::translate(-out, -out, 0.0);
             p.plane(&mut object, &corner, size, false, paint, Color::WHITE);

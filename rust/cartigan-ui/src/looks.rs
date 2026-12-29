@@ -1,10 +1,13 @@
-//! The page with looks: some that Cartigan brings, and those that the player keeps.
+//! The theme store: everything that decides how Cartigan looks, in one place. Some themes change all
+//! of it, some only its colors, and some are the player's own. The whole interface wears the theme
+//! under the light until the page closes, and A keeps it on.
 
 use crate::app::{App, Button, Panel};
 use crate::audio::Sound;
 use crate::dress::{Key, color, dressed};
 use crate::geometry::Rect;
 use crate::hub;
+use crate::outfit::{self, Outfit};
 use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::scene::{self, Wallpaper};
@@ -13,65 +16,163 @@ use crate::skin_data as data;
 use crate::style::Style;
 use crate::theme::{Color, ThemeName};
 
-/// How many looks the player can keep.
+/// How many themes the player can keep.
 pub(crate) const KEPT: usize = 4;
-const COLUMNS: usize = 4;
 
-/// Name, theme, color and wallpaper. They leave layout, folders and round buttons as they are.
-const READY: [(&str, ThemeName, usize, Wallpaper); 8] = [
-    ("Original", ThemeName::Light, 0, Wallpaper::Waves),
-    ("Blossom", ThemeName::Light, 2, Wallpaper::Bubbles),
-    ("Meadow", ThemeName::Light, 0, Wallpaper::Hills),
-    ("Lavender", ThemeName::Light, 3, Wallpaper::Ribbons),
-    ("Sketchbook", ThemeName::Light, 1, Wallpaper::Symbols),
-    ("Starlight", ThemeName::Dark, 6, Wallpaper::Stars),
-    ("Dusk", ThemeName::Dark, 11, Wallpaper::Waves),
-    ("Arcade", ThemeName::Amoled, 9, Wallpaper::Tiles),
+/// The aisles of the store, and what is said about each.
+const AISLES: [(&str, &str); 3] = [
+    ("Big changes", "They change letters, shapes, folders and layout too"),
+    ("Colors", "Another color and wallpaper, the same Cartigan"),
+    ("Yours", "Room for four of your own"),
 ];
+
+/// What a theme of the store is made of.
+#[derive(Debug, Clone, Copy)]
+enum Goods {
+    /// Theme, color and wallpaper. Folders and round buttons stay as they are.
+    Colors(ThemeName, usize, Wallpaper),
+    Outfit(Outfit),
+}
+
+use Goods::Colors;
+
+/// Name, contents, and a line about it. The first three are the usual ones.
+const READY: [(&str, Goods, &str); 17] = [
+    ("Light", Colors(ThemeName::Light, 0, Wallpaper::Waves), "Calm water under a bright sky"),
+    ("Dark", Colors(ThemeName::Dark, 0, Wallpaper::Waves), "The same water at night"),
+    ("AMOLED", Colors(ThemeName::Amoled, 0, Wallpaper::Waves), "True black, so pixels rest"),
+    ("Blossom", Colors(ThemeName::Light, 2, Wallpaper::Blossom), "Cherry petals in pink"),
+    ("Meadow", Colors(ThemeName::Light, 0, Wallpaper::Hills), "Round hills and trees"),
+    ("Lavender", Colors(ThemeName::Light, 3, Wallpaper::Ribbons), "Bands of lilac silk"),
+    ("Sketchbook", Colors(ThemeName::Light, 1, Wallpaper::Symbols), "Small things in blue"),
+    ("Starlight", Colors(ThemeName::Dark, 6, Wallpaper::Stars), "Over the clouds at night"),
+    ("Dusk", Colors(ThemeName::Dark, 11, Wallpaper::Waves), "Water after the sun went down"),
+    ("Arcade", Colors(ThemeName::Amoled, 9, Wallpaper::Tiles), "Violet glass on black"),
+    ("Nightdrive", Goods::Outfit(Outfit::Nightdrive), "Neon tubes and a sun that never sets"),
+    ("Pixel Quest", Goods::Outfit(Outfit::Pixel), "Everything in large square pixels"),
+    ("Notebook", Goods::Outfit(Outfit::Notebook), "Ink, tape and a page from school"),
+    ("Terminal", Goods::Outfit(Outfit::Terminal), "Green letters on an old tube screen"),
+    ("Comic", Goods::Outfit(Outfit::Pop), "Thick lines, loud colors, printed dots"),
+    ("Gallery", Goods::Outfit(Outfit::Gallery), "White walls and black type"),
+    ("Papercraft", Goods::Outfit(Outfit::Papercraft), "Everything cut from paper"),
+];
+/// The first one that changes everything.
+const BIG: usize = 10;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Looks {
-    /// The look from when the page was opened.
+    /// The theme from when the page was opened.
     before: Option<Box<Style>>,
     /// The one that was just taken away, and its place.
     removed: Option<(usize, Style)>,
+    aisle: usize,
+    /// The colors of the one under the light.
+    tried: Option<Key>,
 }
 
 pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
     if app.prefs.style_before.is_some() {
-        all.push((at(200.0, 10.0, 120.0, 34.0), Spot::LookBefore));
+        all.push((at(192.0, 10.0, 128.0, 34.0), Spot::LookBefore));
     }
-    let wide = 394.0 / COLUMNS as f32;
-    let place = |index: usize, top: f32| {
-        let (column, row) = ((index % COLUMNS) as f32, (index / COLUMNS) as f32);
-        at(14.0 + column * wide, top + row * 94.0, wide - 4.0, 88.0)
+    for index in 0..AISLES.len() {
+        all.push((at(14.0 + 131.5 * index as f32, 52.0, 127.0, 28.0), Spot::Aisle(index)));
+    }
+    let (goods, columns, high): (Vec<Spot>, usize, f32) = match app.looks.aisle {
+        0 => ((BIG..READY.len()).map(Spot::Dress).collect(), 4, 122.0),
+        1 => ((0..BIG).map(Spot::Dress).collect(), 4, 82.0),
+        _ => ((0..KEPT).map(Spot::Kept).collect(), 2, 122.0),
     };
-    all.extend((0..READY.len()).map(|index| (place(index, 54.0), Spot::Dress(index))));
-    all.extend((0..KEPT).map(|index| (place(index, 268.0), Spot::Kept(index))));
+    let wide = 394.0 / columns as f32;
+    for (index, spot) in goods.into_iter().enumerate() {
+        let (column, row) = ((index % columns) as f32, (index / columns) as f32);
+        let place = at(14.0 + column * wide, 106.0 + row * (high + 5.0), wide - 6.0, high);
+        all.push((place, spot));
+    }
     all
 }
 
 impl App {
     fn ready(&self, index: usize) -> Style {
-        let (_, theme, hue, wallpaper) = READY[index];
-        self.style().in_colors(theme, hue, wallpaper)
+        match READY[index].1 {
+            Colors(theme, hue, wallpaper) => self.style().in_colors(theme, hue, wallpaper),
+            Goods::Outfit(outfit) => self.style().in_outfit(outfit),
+        }
     }
 
     fn kept_look(&self, index: usize) -> Option<&Style> {
         self.prefs.looks.get(index).and_then(Option::as_ref)
     }
 
+    /// The theme of the store that is on.
+    fn worn_ready(&self) -> Option<usize> {
+        let own = self.style().colors();
+        (0..READY.len()).find(|index| self.ready(*index).colors() == own)
+    }
+
+    /// What Settings calls the theme that is on.
+    pub(crate) fn theme_title(&self) -> String {
+        if let Some(index) = self.worn_ready() {
+            return READY[index].0.to_owned();
+        }
+        let outfit = self.prefs.outfit;
+        let base = READY.iter().find(|(_, goods, _)| match goods {
+            Colors(theme, ..) => outfit == Outfit::Classic && *theme == self.prefs.theme,
+            Goods::Outfit(own) => *own == outfit,
+        });
+        format!("{}, changed by you", base.map_or("Light", |(name, ..)| name))
+    }
+
     pub(crate) fn open_looks(&mut self, now: f64) {
-        self.looks = Looks { before: Some(Box::new(self.style())), removed: None };
-        let own = self.style();
-        let kept = (0..KEPT)
-            .find(|index| {
-                self.kept_look(*index).is_some_and(|kept| kept.clone().beside(own.clone()) == own)
-            })
-            .map(Spot::Kept);
-        let ready = (0..READY.len()).find(|index| self.ready(*index) == own).map(Spot::Dress);
-        self.open_room(Panel::Looks, kept.or(ready).unwrap_or(Spot::Dress(0)), now);
+        self.looks = Looks { before: Some(Box::new(self.style())), ..Looks::default() };
+        // Where a big one is on, it has the light. Otherwise nothing changes until the player moves.
+        let worn = self.worn_ready().filter(|index| *index >= BIG);
+        self.open_room(Panel::Looks, worn.map_or(Spot::Aisle(0), Spot::Dress), now);
+    }
+
+    /// The theme under the light, as long as the store is open.
+    pub(crate) fn tried_on(&self) -> Option<Key> {
+        self.looks.tried.filter(|_| self.panel == Panel::Looks)
+    }
+
+    /// Notices which theme is under the light. Called once for each frame.
+    pub(crate) fn try_on(&mut self) {
+        if self.panel != Panel::Looks {
+            return;
+        }
+        let own = |style: Style| {
+            // The pictures of another theme aren't in memory.
+            let same = style.colors() == self.style().colors();
+            (same || !style.has_picture()).then_some(style.colors())
+        };
+        self.looks.tried = match self.spot {
+            Spot::Dress(index) => own(self.ready(index)),
+            Spot::Kept(index) => self.kept_look(index).cloned().and_then(own),
+            _ => None,
+        };
+    }
+
+    /// What the upper screen says while the store is open: a name, and a line about it.
+    pub(crate) fn store_caption(&self) -> Option<(String, String)> {
+        if self.panel != Panel::Looks {
+            return None;
+        }
+        Some(match self.spot {
+            Spot::Dress(index) => (READY[index].0.to_owned(), READY[index].2.to_owned()),
+            Spot::Kept(index) if self.kept_look(index).is_some() => {
+                (format!("Theme {}", index + 1), "One of your own".to_owned())
+            }
+            Spot::Kept(_) => ("An empty place".to_owned(), "A keeps the theme that is on".into()),
+            _ => (self.theme_title(), "The theme that is on".to_owned()),
+        })
+    }
+
+    pub(crate) fn open_aisle(&mut self, index: usize, now: f64) {
+        if self.looks.aisle != index {
+            self.looks.aisle = index;
+            self.sound(Sound::Slide);
+            self.animate(now, 0.3);
+        }
     }
 
     fn put_on(&mut self, style: Style, now: f64) {
@@ -88,6 +189,10 @@ impl App {
 
     pub(crate) fn use_look(&mut self, spot: Spot, now: f64) {
         match spot {
+            Spot::Aisle(index) => {
+                self.spot = spot;
+                self.open_aisle(index, now);
+            }
             Spot::Dress(index) => self.put_on(self.ready(index), now),
             Spot::Kept(index) => match self.kept_look(index).cloned() {
                 Some(style) => self.put_on(style.beside(self.style()), now),
@@ -95,6 +200,8 @@ impl App {
             },
             _ => {
                 self.undo_look(now);
+                // Its key can be gone now.
+                self.spot = Spot::Aisle(self.looks.aisle);
                 self.sound(Sound::Select);
             }
         }
@@ -112,9 +219,14 @@ impl App {
         self.animate(now, 0.3);
     }
 
-    /// X takes one of the player's own away, and brings it back. Y is for the look before.
+    /// X takes one of the player's own away, and brings it back. Y is for the theme before, and L1
+    /// and R1 walk through the aisles.
     pub(crate) fn look_button(&mut self, button: Button, now: f64) {
         match (button, self.spot) {
+            (Button::L1 | Button::R1, _) => {
+                let step = if button == Button::R1 { 1 } else { AISLES.len() - 1 };
+                self.use_look(Spot::Aisle((self.looks.aisle + step) % AISLES.len()), now);
+            }
             (Button::Y, _) if self.prefs.style_before.is_some() => {
                 self.use_look(Spot::LookBefore, now);
             }
@@ -127,7 +239,7 @@ impl App {
                 self.looks.removed = self.prefs.looks[index].take().map(|style| (index, style));
                 self.save();
                 self.sound(Sound::Back);
-                self.say("That look is gone. X brings it back.", now);
+                self.say("That theme is gone. X brings it back.", now);
                 self.animate(now, 0.3);
             }
             _ => self.sound(Sound::Edge),
@@ -135,10 +247,11 @@ impl App {
     }
 }
 
-/// A small picture of a look: its wallpaper behind, a folder, and a key below.
+/// A small picture of a theme: its wallpaper behind, a folder, and a key below.
 fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
-    let (name, hue, _, wallpaper) = key;
+    let (name, hue, _, wallpaper, _) = key;
     let t = dressed(key);
+    p.wear(&t);
     let round = 9.0 * c;
     let folder = app.folder_color(app.filter);
     let [sky, ground, first, second] = scene::colors(wallpaper, name, color(hue));
@@ -191,42 +304,41 @@ pub(crate) fn draw(
 ) {
     use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
-    let own = app.style();
-    let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 176.0 * c, 24.0 * c);
-    p.text_fit(18.0 * c, line, Left, t.ink, "Looks");
-    p.text_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, t.muted, "A puts one on");
-    let line = Rect::new(x + 20.0 * c, y + 244.0 * c, 380.0 * c, 20.0 * c);
+    let own = app.style().colors();
+    let line = Rect::new(x + 20.0 * c, y + 8.0 * c, 166.0 * c, 24.0 * c);
+    p.text_fit(18.0 * c, line, Left, t.ink, "Themes");
+    p.text_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, t.muted, "Move to try, A to keep on");
+    let line = Rect::new(x + 20.0 * c, y + 83.0 * c, 380.0 * c, 18.0 * c);
     let hint = match desk.spot {
-        Spot::Kept(index) if app.kept_look(index).is_some() => "Your own. X takes it away",
-        _ => "Your own",
+        Spot::Kept(index) if app.kept_look(index).is_some() => "X takes this one away",
+        _ => AISLES[app.looks.aisle].1,
     };
-    p.text_fit(12.4 * c, line, Left, t.ink, hint);
+    p.quiet_fit(11.4 * c, line, Left, t.muted, hint);
     for (rect, spot) in spots {
         let near = desk.near(*spot);
-        let (key, label, worn) = match *spot {
+        let (key, label) = match *spot {
             Spot::Back => {
                 desk.back(p, *rect);
                 continue;
             }
             Spot::LookBefore => {
                 let ink = desk.key(p, *rect, *spot, false);
-                hub::lettered(p, t, c, *rect, (11.6 * c, ink), ("Y", "Look before"));
+                hub::lettered(p, t, c, *rect, (11.6 * c, ink), ("Y", "Theme before"));
                 continue;
             }
-            Spot::Dress(index) => {
-                let style = app.ready(index);
-                (Some(style.colors()), READY[index].0.to_owned(), style == own)
+            Spot::Aisle(index) => {
+                let ink = desk.key(p, *rect, *spot, index == app.looks.aisle);
+                p.text_fit(12.4 * c, *rect, Center, ink, AISLES[index].0);
+                continue;
             }
+            Spot::Dress(index) => (Some(app.ready(index).colors()), READY[index].0.to_owned()),
             Spot::Kept(index) => match app.kept_look(index) {
-                Some(style) => (
-                    Some(style.colors()),
-                    format!("Look {}", index + 1),
-                    style.clone().beside(own.clone()) == own,
-                ),
-                None => (None, "Keep this one".to_owned(), false),
+                Some(style) => (Some(style.colors()), format!("Theme {}", index + 1)),
+                None => (None, "Keep the one that is on".to_owned()),
             },
             _ => continue,
         };
+        let worn = key == Some(own);
         let round = 12.0 * c;
         desk.ring(p, *rect, round, near);
         p.fill(rect.offset(0.0, 1.4 * c), round, t.edge);
@@ -234,16 +346,26 @@ pub(crate) fn draw(
         let inside = rect.inset(4.0 * c);
         let view = Rect { h: inside.h - 19.0 * c, ..inside };
         match key {
-            Some(key) => picture(app, p, view, c, key),
+            Some(key) if key.4 != Outfit::Classic => {
+                // In its own shapes and letters.
+                p.wear(&dressed(key));
+                let before = p.clip(view);
+                outfit::sample(p, view, c, &dressed(key));
+                p.unclip(before);
+                p.wear(t);
+            }
+            Some(key) => {
+                picture(app, p, view, c, key);
+                p.wear(t);
+            }
             None => {
                 p.fill(view, 9.0 * c, t.row);
                 p.stroke(view, 9.0 * c, 0.9 * c, t.edge);
                 desk.icon(p, view, &data::LINE_PLUS, 20.0, t.muted);
             }
         }
-        let ink = t.ink;
         let words = Rect::new(inside.x, view.y + view.h, inside.w, inside.h - view.h);
-        p.text_fit(10.8 * c, words.offset(0.0, 1.0 * c), Center, ink, &label);
+        p.text_fit(10.8 * c, words.offset(0.0, 1.0 * c), Center, t.ink, &label);
         if worn {
             let mark = Rect::new(view.x + view.w - 17.0 * c, view.y + 3.0 * c, 14.0 * c, 14.0 * c);
             p.fill(mark, 7.0 * c, t.accent);

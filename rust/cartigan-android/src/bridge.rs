@@ -156,7 +156,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             let files = Files::new(&root, &secrets);
             // Before anything else reads or writes them.
             let kept = files.keep_before(VERSION, day);
-            let mut app = App::new(files.prefs(), fonts.clone());
+            let prefs = files.prefs();
+            files.keep_over(&prefs);
+            let mut app = App::new(prefs, fonts.clone());
             app.kept = kept;
             app.returned = files.undo().is_some();
             // Before the games, because the time of an interrupted one is written down with them.

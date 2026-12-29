@@ -5,9 +5,11 @@ use crate::geometry::Rect;
 use crate::hub::{self, bubble};
 use crate::layout::{self, Action, Page};
 use crate::media::sign;
+use crate::outfit::Outfit;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face, Progress};
 use crate::regrid::Stand;
+use crate::scene::Wallpaper;
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -18,7 +20,17 @@ use crate::tween::{Tween, mix};
 
 /// A thin haze over the moving wallpaper, so what stands before it reads well.
 pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+    if app.wallpaper_now() == Wallpaper::Paper {
+        // It leaves room for the page by itself.
+        return;
+    }
     let (w, h) = p.size;
+    if t.outfit != Outfit::Classic {
+        // Their lower screens are quiet by themselves, but any wallpaper can be behind them.
+        let own = app.wallpaper_now() == t.outfit.wallpaper().unwrap_or_default();
+        let much = if own { 0.12 } else { 0.62 };
+        return p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back.alpha(much));
+    }
     let shade = app.shade(now);
     let (top, low) = match t.name {
         ThemeName::Light => (Color::WHITE.alpha(0.42), shade.mix(Color::WHITE, 0.86).alpha(0.32)),
@@ -76,6 +88,11 @@ fn folder_light(
 ) {
     // It gets thinner with a small folder.
     let c = c.min(wide / 86.0) * share;
+    if p.is_paper() {
+        // Two sheets behind it, in place of a light.
+        let lines = [(7.0 * c, t.rim()), (2.4 * c, t.panel)];
+        return stage::folder_line(app, p, (x, y), wide, near, &lines, now);
+    }
     let glow = Rect::new(x - 0.5 * wide, y - 0.3 * wide, wide, 0.62 * wide);
     p.soft(glow.inset(-5.0 * c), 0.12 * wide, 15.0 * c, t.cursor.alpha(0.6 * share.sqrt()));
     let inner = if t.name == ThemeName::Light {

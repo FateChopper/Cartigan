@@ -3,7 +3,7 @@
 use cartigan_core::systems;
 
 use crate::app::{
-    Access, App, Button, Dock, Effect, Menu, Panel, Row, Screen, THEMES, Tab, View, theme_label,
+    Access, App, Button, Dock, Effect, Menu, NIGHTS, Panel, Row, Screen, Tab, View, night_label,
 };
 use crate::audio::Sound;
 use crate::cabinet;
@@ -24,6 +24,7 @@ use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage;
+use crate::text::Weight;
 use crate::theme::{self, Color, Theme};
 use crate::thor::Knob;
 use crate::tween::ease_out;
@@ -222,7 +223,7 @@ impl App {
     /// What there is to choose from in a row.
     fn options(&self, row: &Row) -> Vec<String> {
         match row {
-            Row::Theme => THEMES.iter().map(|theme| theme_label(*theme).into()).collect(),
+            Row::Night => NIGHTS.iter().map(|night| night_label(*night).into()).collect(),
             Row::Hue => std::iter::once("Original".to_owned())
                 .chain(theme::FOLDERS.iter().map(|(name, _)| (*name).to_owned()))
                 .collect(),
@@ -265,11 +266,10 @@ impl App {
                 ORANGE,
                 "Games you play a lot get worn edges and fine scratches.",
             ),
-            Row::Theme => (
+            Row::Night => (
                 &data::LINE_PALETTE,
                 PURPLE,
-                "The colors of both screens. It can also be light by day and dark from 7 in the \
-                 evening to 7 in the morning.",
+                "A light theme can be dark from 7 in the evening to 7 in the morning.",
             ),
             Row::Hue => (
                 &data::LINE_PALETTE,
@@ -280,7 +280,8 @@ impl App {
             Row::Looks => (
                 &data::LINE_PALETTE,
                 PINK,
-                "Colors and wallpapers that go together, and room to keep four of your own.",
+                "The theme store. Some themes change only colors, and some change everything: letters, \
+                 shapes, folders and layout.",
             ),
             Row::Wallpaper => (
                 &data::LINE_IMAGE,
@@ -515,7 +516,7 @@ impl App {
                 &data::LINE_NOTE,
                 SLATE,
                 "Writes your choices, notes and play time to a file. Accounts and keys are never \
-                 in it. Neither are wallpaper pictures: those go with your look.",
+                 in it. Neither are wallpaper pictures: those go with your theme.",
             ),
             Row::Restore => (
                 &data::LINE_NOTE,
@@ -540,12 +541,12 @@ impl App {
             Row::OpenLook => (
                 &data::LINE_PALETTE,
                 PURPLE,
-                "Takes on a look from such a file. One press brings back the one you have now.",
+                "Puts on a theme from such a file. One press brings back the one you have now.",
             ),
             Row::UndoLook => (
                 &data::LINE_PALETTE,
                 PURPLE,
-                "The look you had before this one. Another press changes it again.",
+                "The theme you had before this one. Another press changes it again.",
             ),
             Row::GoBack => (
                 &data::LINE_RECENT,
@@ -1201,6 +1202,11 @@ impl App {
 /// The icon of a row on a round piece of plastic. Glass like the large one's would be too pale for it.
 pub(crate) fn chip(p: &mut Painter, rect: Rect, color: u32, icon: &Skin) {
     let color = Color::hex(color);
+    if !p.coat.is_classic() {
+        p.ball(rect, 1.0, color);
+        let ink = p.coat.button(color).1;
+        return p.icon(icon, rect.inset(rect.h * 0.23), ink);
+    }
     let (top, low) = (color.mix(Color::WHITE, 0.14), color.mix(Color::BLACK, 0.12));
     p.gradient(rect, rect.h / 2.0, top, low);
     hub::gleam(p, rect, 0.6);
@@ -1261,10 +1267,22 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     let px = if narrow && long > room { (px * (room / long).max(0.58)).floor() } else { px };
     let name = p.fonts.fit(px.round(), &card.title, room);
     let y = (top + 193.0) * u + drop;
-    draw::title(p, t, px, middle, y, Center, shown, &name);
-    let px = 16.0 * u;
+    let words = 16.0 * u;
     let most = if narrow { 9 } else { 4 };
-    let lines = p.fonts.wrap(px, &card.text, side_room(p, u, 40.0).min(470.0 * u), most);
+    let lines = p.fonts.wrap(words, &card.text, side_room(p, u, 40.0).min(470.0 * u), most);
+    // The walls of some themes are too lively to read words on.
+    let paper = |p: &mut Painter, long: f32, from: f32, to: f32| {
+        if !p.coat.is_classic() {
+            let long = long + 36.0 * u;
+            let rect = Rect::new(middle - long / 2.0, from, long, to - from);
+            hub::glass(p, u, rect, 14.0 * u, t.panel.alpha(shown), 0.0);
+        }
+    };
+    let long = lines.iter().map(|line| p.fonts.width(words, line));
+    let long = long.fold(p.fonts.width_in(Weight::Title, px, &name), f32::max);
+    paper(p, long, y - 30.0 * u, y + (17.0 + 21.5 * lines.len() as f32) * u);
+    draw::title(p, t, px, middle, y, Center, shown, &name);
+    let px = words;
     let below = y + (27.0 + 21.5 * lines.len() as f32 + 16.0) * u;
     for (index, line) in lines.iter().enumerate() {
         let y = y + (27.0 + 21.5 * index as f32) * u;
@@ -1297,6 +1315,12 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     let fits = ((p.size.1 - first) / (high + 6.0 * u)).max(1.0) as usize;
     let own = rows.iter().position(|(_, row)| row.iter().any(|(_, option)| *option == card.own));
     let skip = own.unwrap_or(0).saturating_sub(fits / 2).min(rows.len().saturating_sub(fits));
+    let there = rows.len().saturating_sub(skip).min(fits);
+    if !card.options.is_empty() {
+        let long = rows.iter().fold(0.0, |long: f32, (width, _)| long.max(width - gap));
+        let last = first + (there as f32 - 1.0) * (high + 6.0 * u);
+        paper(p, long - 16.0 * u, first - 0.68 * high, last + 0.68 * high);
+    }
     for (index, (width, row)) in rows.into_iter().skip(skip).take(fits).enumerate() {
         let mut x = middle - (width - gap) / 2.0;
         for (long, option) in row {

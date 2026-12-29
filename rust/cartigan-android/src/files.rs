@@ -8,6 +8,7 @@ use std::{fs, thread};
 use cartigan_core::game::Game;
 use cartigan_core::user_systems::UserSystems;
 use cartigan_ui::finds::Finds;
+use cartigan_ui::over;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::steam::Kept;
 use cartigan_ui::trophies::{Account, Secret};
@@ -52,6 +53,12 @@ impl Files {
     }
     pub fn save_prefs(&self, json: &str) -> io::Result<()> {
         self.write("prefs.json", json.as_bytes())
+    }
+
+    /// Tells the keyboard and the quick menu, which run without this library, how Cartigan looks.
+    /// They have their usual colors without it.
+    pub fn keep_over(&self, prefs: &Prefs) {
+        let _ = self.write(over::FILE, over::text(prefs).as_bytes());
     }
 
     /// Keeps the choices that a backup is about to replace.

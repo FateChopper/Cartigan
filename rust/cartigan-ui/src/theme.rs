@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::outfit::Outfit;
+
 /// Linear mix-friendly RGBA, 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color(pub [f32; 4]);
@@ -128,6 +130,8 @@ pub struct Waves {
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
     pub name: ThemeName,
+    /// How things are made, besides their colors.
+    pub outfit: Outfit,
     pub back: Color,
     /// The dock, pills and sheets.
     pub panel: Color,
@@ -168,6 +172,7 @@ impl Theme {
     fn blend(self, other: Self, pair: impl Fn(Color, Color) -> Color) -> Self {
         Self {
             name: self.name,
+            outfit: self.outfit,
             back: pair(self.back, other.back),
             panel: pair(self.panel, other.panel),
             row: pair(self.row, other.row),
@@ -185,8 +190,8 @@ impl Theme {
     }
     /// A step on the way from this theme to another one.
     pub fn mix(self, other: Self, t: f32) -> Self {
-        let name = if t < 0.5 { self.name } else { other.name };
-        Self { name, ..self.blend(other, |a, b| a.mix(b, t)) }
+        let Self { name, outfit, .. } = if t < 0.5 { self } else { other };
+        Self { name, outfit, ..self.blend(other, |a, b| a.mix(b, t)) }
     }
     /// The same theme in another color. See [`Color::dyed`].
     pub fn dyed(self, dye: Option<Color>) -> Self {
@@ -234,6 +239,7 @@ pub fn theme(name: ThemeName) -> Theme {
     match name {
         ThemeName::Light => Theme {
             name,
+            outfit: Outfit::Classic,
             back: hex(0xeff9f7),
             panel: hex(0xfcffff),
             row: hex(0xf4fbfb),
@@ -257,6 +263,7 @@ pub fn theme(name: ThemeName) -> Theme {
         },
         ThemeName::Dark => Theme {
             name,
+            outfit: Outfit::Classic,
             back: hex(0x101f38),
             panel: hex(0x172c47),
             row: hex(0x1f3753),
@@ -280,6 +287,7 @@ pub fn theme(name: ThemeName) -> Theme {
         },
         ThemeName::Amoled => Theme {
             name,
+            outfit: Outfit::Classic,
             back: hex(0x000000),
             panel: hex(0x292d32),
             row: hex(0x33383e),

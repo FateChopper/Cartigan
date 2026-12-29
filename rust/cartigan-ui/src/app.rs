@@ -36,6 +36,7 @@ use crate::layout::Action;
 use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
+use crate::outfit::Outfit;
 use crate::pace::{Cost, PictureStats};
 use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Travel};
@@ -63,7 +64,7 @@ pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
 pub use rows::MAX_ROM_FOLDERS;
-pub(crate) use rows::{THEMES, theme_label};
+pub(crate) use rows::{NIGHTS, night_label};
 pub use types::*;
 
 /// One of the discs in a case.
@@ -261,7 +262,7 @@ pub struct App {
     pub(crate) withheld: Option<Option<Sound>>,
     /// How the last sound was played, and the manner that the platform is ready for.
     pub(crate) manner: Manner,
-    pub(crate) ready: Option<Manner>,
+    pub(crate) ready: Option<(Manner, Outfit)>,
     /// The press that ejects a game is felt right now.
     pub(crate) felt_hold: bool,
     /// The list that the last finger moved.

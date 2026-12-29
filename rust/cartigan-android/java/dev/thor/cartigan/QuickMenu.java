@@ -481,7 +481,7 @@ final class QuickMenu extends View {
     private void player(Canvas canvas) {
         float u = unit(), y = song().centerY();
         RectF song = song(), track = orderKey(0);
-        look.fill(canvas, song, 16 * u, look.row);
+        look.tile(canvas, song, 16 * u, look.row, u);
         if (row == PLAYER && order == 0) {
             RectF own = new RectF(track);
             own.inset(3 * u, 3 * u);
@@ -504,7 +504,7 @@ final class QuickMenu extends View {
             RectF key = orderKey(at);
             boolean on = row == PLAYER && order == at;
             if (on) look.lit(canvas, key, 17 * u, u);
-            else if (at == 2) look.fill(canvas, key, 17 * u, look.panel);
+            else if (at == 2) look.tile(canvas, key, 17 * u, look.panel, u);
             sign(canvas, at, key.centerX(), y, u, guest == null || can(at) ? look.ink : Look.clear(look.ink, 0.3f));
         }
     }
@@ -918,8 +918,9 @@ final class QuickMenu extends View {
         canvas.save();
         canvas.translate(0, (shown - 1) * (sheet.height() + 26 * u));
         paint.setShadowLayer(14 * u, 0, 5 * u, 0x57000000);
-        look.fill(canvas, sheet, 24 * u, look.panel);
+        look.base(canvas, sheet, 24 * u, look.panel, u);
         paint.clearShadowLayer();
+        look.tile(canvas, sheet, 24 * u, look.panel, u);
         if (grown > 0.02f) {
             canvas.saveLayerAlpha(sheet, (int) (255 * grown));
             notices(canvas);
@@ -941,7 +942,7 @@ final class QuickMenu extends View {
         look.text(canvas, "Notifications", sheet.left + 46 * u, sheet.top + 24 * u, 17 * u, 200 * u, look.ink, Paint.Align.LEFT);
         if (some) {
             RectF clear = new RectF(sheet.right - 106 * u, sheet.top + 9 * u, sheet.right - 12 * u, sheet.top + 39 * u);
-            look.fill(canvas, clear, 15 * u, look.row);
+            look.tile(canvas, clear, 15 * u, look.row, u);
             letter(canvas, "Y", clear.left + 16 * u, clear.centerY());
             look.text(canvas, "Clear all", clear.left + 30 * u, clear.centerY(), 13 * u, 60 * u, look.ink, Paint.Align.LEFT);
         }
@@ -962,7 +963,7 @@ final class QuickMenu extends View {
             boolean chosen = at == line;
             RectF card = new RectF(sheet.left + 10 * u, over + 3 * u, sheet.right - 10 * u, over + (LINE - 3) * u);
             if (chosen) look.lit(canvas, card, 15 * u, u);
-            else look.fill(canvas, card, 15 * u, look.row);
+            else look.tile(canvas, card, 15 * u, look.row, u);
             int ink = look.ink, soft = chosen ? look.ink : look.muted;
             float y = card.centerY(), left = card.left + 48 * u, most = card.right - 44 * u;
             picture(canvas, each.app(), new RectF(card.left + 10 * u, y - 15 * u, card.left + 40 * u, y + 15 * u));
@@ -1014,7 +1015,7 @@ final class QuickMenu extends View {
             float x = slot.centerX(), y = slot.top + 24 * u;
             RectF disc = new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u);
             if (chosen) look.lit(canvas, disc, 22 * u, u);
-            else look.fill(canvas, disc, 22 * u, look.groove);
+            else look.tile(canvas, disc, 22 * u, look.disc, u);
             String picture = back ? "close" : mute && quiet ? "loud" : ICONS[at];
             look.icon(canvas, picture, x, y, 24 * u, look.ink);
             String name = back ? "Close app" : mute && quiet ? "Sound on" : NAMES[at];
@@ -1034,7 +1035,7 @@ final class QuickMenu extends View {
             RectF key = pill(at);
             boolean chosen = row == KNOBS && knob == at;
             if (chosen) look.lit(canvas, key, 15 * u, u);
-            else look.fill(canvas, key, 15 * u, look.row);
+            else look.tile(canvas, key, 15 * u, look.row, u);
             float room = key.width() - 16 * u;
             look.text(canvas, TITLES[at], key.centerX(), key.top + 13 * u, 10.5f * u, room, chosen ? look.ink : look.muted, Paint.Align.CENTER);
             look.text(canvas, says(at), key.centerX(), key.top + 28.5f * u, 13.5f * u, room, look.ink, Paint.Align.CENTER);
@@ -1050,14 +1051,14 @@ final class QuickMenu extends View {
             // One large key instead of a slider that would do nothing. Every press opens Android's page.
             RectF key = new RectF(line.left - 36 * u, line.centerY() - 14 * u, line.right + 90 * u, line.centerY() + 14 * u);
             if (chosen) look.lit(canvas, key, 14 * u, u);
-            else look.fill(canvas, key, 14 * u, look.row);
+            else look.tile(canvas, key, 14 * u, look.row, u);
             look.text(canvas, "Let Cartigan change the brightness", key.centerX(), key.centerY(), 13 * u, key.width() - 20 * u,
                     look.ink, Paint.Align.CENTER);
             return;
         }
         for (int end = -1; end <= 1; end += 2) {
             float x = end < 0 ? line.left - 22 * u : line.right + 22 * u, half = (held == end && chosen ? 12.6f : 14) * u;
-            look.fill(canvas, new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half), half, look.groove);
+            look.tile(canvas, new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half), half, look.disc, u);
             look.icon(canvas, end < 0 ? "minus" : "plus", x, line.centerY(), 15 * u, look.ink);
         }
         if (chosen) look.lit(canvas, line, round, u);
@@ -1067,7 +1068,7 @@ final class QuickMenu extends View {
         float half = (chosen ? 11.5f : 10) * u;
         RectF knob = new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half);
         paint.setShadowLayer(3 * u, 0, 1.8f * u, 0x4d000000);
-        look.fill(canvas, knob, half, Color.WHITE);
+        look.fill(canvas, knob, half, look.plain ? Color.WHITE : look.bright ? look.panel : look.ink);
         paint.clearShadowLayer();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(0.9f * u);
