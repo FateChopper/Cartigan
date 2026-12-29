@@ -1758,6 +1758,166 @@ fn music_plays_while_browsing_and_leaves_the_speakers_to_games() {
     assert_eq!(music(&mut app), Some(false), "a game starts");
 }
 
+/// The last news about the music: whether it plays, and whether it leaves the speakers to others.
+fn tune(app: &mut App) -> Option<(bool, bool)> {
+    let effects = app.take_effects().into_iter();
+    let mut asked = effects.filter_map(|effect| match effect {
+        Effect::Music { tune, polite, .. } => Some((tune.is_some(), polite)),
+        _ => None,
+    });
+    asked.next_back()
+}
+
+/// Every way out of a game, on two screens and on one. Between the steps the game still sounds, so
+/// the music gives up. Returns the app right after the game came out.
+fn ways_out(prefs: &Prefs, step: impl Fn(&mut App, f64)) -> Vec<(String, App)> {
+    let mut all = Vec::new();
+    for one in [false, true] {
+        for way in ["hold", "home", "browse", "itself", "playing"] {
+            let mut app = playing(prefs.clone());
+            if one {
+                app.stand_alone(Some((1080.0, 2400.0)));
+                app.set_device(Device { home: true, ..device() }, 10.5);
+            }
+            app.tick(11.0);
+            app.behind();
+            app.tick(20.0);
+            assert_ne!(tune(&mut app).map(|(on, _)| on), Some(true), "{way}: a game runs");
+            match way {
+                "itself" => app.returned(30.0),
+                "playing" => {
+                    // The page next to a running game. Its last button is the way out.
+                    (0..9).for_each(|_| press(&mut app, Button::Right, 29.0));
+                    press(&mut app, Button::A, 29.5);
+                    assert_eq!(app.view(), View::Paused);
+                    app.returned(29.6);
+                    app.tick(29.7);
+                }
+                _ => {
+                    app.home(24.0);
+                    app.tick(24.1);
+                    assert_eq!(app.view(), View::Paused);
+                    step(&mut app, 27.0);
+                    if way == "browse" {
+                        press(&mut app, Button::B, 27.5);
+                        app.home(28.0);
+                    }
+                    app.button(Button::A, 29.0);
+                }
+            }
+            run(&mut app, 29.7, 1.3);
+            app.button_up(Button::A, 31.0);
+            assert_eq!((inserted(&app), app.view()), (None, View::Tab(Tab::Collection)), "{way}");
+            all.push((format!("{way}, one screen: {one}"), app));
+        }
+    }
+    all
+}
+
+#[test]
+fn music_comes_back_after_every_way_out_of_a_game() {
+    let held = |app: &mut App, now: f64| {
+        app.music_held(false, now);
+        assert_eq!(tune(app), Some((false, true)), "the game still sounds");
+        app.tick(now + 0.1);
+        assert_eq!(tune(app), None);
+    };
+    for (way, mut app) in ways_out(&Prefs::default(), held) {
+        assert_eq!(tune(&mut app), Some((true, true)), "{way}");
+        // The emulator still holds the speakers. The music waits, and asks nobody meanwhile.
+        app.music_held(false, 34.0);
+        assert_eq!(tune(&mut app), Some((false, true)), "{way}");
+        run(&mut app, 34.0, 3.0);
+        assert_eq!(tune(&mut app), None, "{way}");
+        app.music_free(90.0);
+        assert_eq!(tune(&mut app), Some((true, true)), "{way}");
+    }
+}
+
+#[test]
+fn music_takes_the_speakers_from_an_ejected_game_if_nobody_else_plays() {
+    for (way, mut app) in ways_out(&Prefs::default(), |_, _| {}) {
+        app.take_effects();
+        app.music_held(true, 34.0);
+        assert_eq!(tune(&mut app), Some((true, false)), "{way}");
+        // A video that starts later still gets them.
+        app.music_lost(40.0);
+        assert_eq!(tune(&mut app).map(|(on, _)| on), Some(false), "{way}");
+        app.music_free(50.0);
+        app.tick(51.0);
+        assert_eq!(tune(&mut app), None, "{way}");
+    }
+}
+
+#[test]
+fn an_eject_brings_no_music_that_was_off_or_belongs_to_others() {
+    let off = Prefs { music_on: false, ..Prefs::default() };
+    for (way, mut app) in ways_out(&off, |app, now| app.music_held(false, now)) {
+        app.music_free(35.0);
+        app.tick(36.0);
+        assert_eq!(tune(&mut app), None, "{way}: the player switched it off");
+    }
+    // Another app took the speakers before the game, or while it waited.
+    let mut before = app(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
+    before.tick(1.0);
+    before.music_held(true, 4.0);
+    before.music_free(5.0);
+    assert_eq!(tune(&mut before), Some((false, true)), "no game was in the way");
+    press(&mut before, Button::A, 10.0);
+    launches(&mut before, 10.0);
+    before.behind();
+    before.returned(40.0);
+    before.tick(41.0);
+    assert_eq!(inserted(&before), None);
+    assert_eq!(tune(&mut before), None);
+
+    // After the eject the player opens another app, and it may be a player.
+    let mut left = playing(Prefs::default());
+    left.behind();
+    left.returned(40.0);
+    left.tick(40.0);
+    left.music_held(false, 43.0);
+    left.behind();
+    left.returned(60.0);
+    left.music_free(61.0);
+    left.tick(62.0);
+    assert_eq!(tune(&mut left).map(|(on, _)| on), Some(false));
+}
+
+#[test]
+fn news_about_the_speakers_never_starts_music_over_a_game() {
+    let mut app = playing(Prefs::default());
+    app.behind();
+    app.home(24.0);
+    app.tick(24.1);
+    app.music_held(false, 27.0);
+    assert_eq!(tune(&mut app), Some((false, true)));
+    press(&mut app, Button::A, 28.0);
+    assert_eq!(app.view(), View::Playing);
+    // All of it was on its way when the game went on.
+    app.music_free(28.1);
+    app.music_held(true, 28.2);
+    app.tick(28.3);
+    assert_eq!(tune(&mut app), None);
+    app.behind();
+    app.music_free(29.0);
+    app.tick(29.1);
+    assert_eq!(tune(&mut app), None);
+    app.home(60.0);
+    app.tick(60.1);
+    assert_eq!(tune(&mut app), Some((true, true)));
+}
+
+#[test]
+fn a_game_that_takes_the_speakers_early_gives_them_back() {
+    let mut app = playing(Prefs::default());
+    app.music_lost(10.1);
+    app.behind();
+    app.returned(40.0);
+    app.tick(40.1);
+    assert_eq!(tune(&mut app), Some((true, true)));
+}
+
 #[test]
 fn the_character_and_the_name_are_kept() {
     let mut app = home(Prefs::default(), 20);
@@ -4703,13 +4863,16 @@ fn a_paused_game_has_a_button_for_every_way_out() {
 }
 
 /// Windows of devices with one screen: phones held both ways, handhelds and a foldable.
-const WINDOWS: [(f32, f32); 6] = [
+const WINDOWS: [(f32, f32); 9] = [
     (2400.0, 1080.0),
     (1080.0, 2400.0),
     (1920.0, 1080.0),
     (640.0, 480.0),
     (720.0, 720.0),
     (1812.0, 2176.0),
+    (1240.0, 1080.0),
+    (1280.0, 960.0),
+    (960.0, 640.0),
 ];
 
 /// Cartigan with the folder of all games open, on a device with one screen.
@@ -4733,7 +4896,7 @@ fn on_one_screen_a_game_starts_with_a_finger_and_comes_back() {
         let mut now = run(&mut app, 1.0, 1.0);
         let lower = app.halves(now).expect("halves")[1];
         // The large button in the corner. In a wide window it opens the folder first.
-        let wide = w >= 1.15 * h;
+        let wide = w >= 0.95 * h;
         let high = if wide { 0.07 * h } else { 0.08 * w };
         let start = (0.88 * w, h - high);
         if matches!(app.view(), View::Tab(Tab::Home)) {
@@ -4874,7 +5037,7 @@ fn a_second_screen_can_come_and_go_at_any_time() {
                     let touch = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][random(4)];
                     app.touch_alone(touch, x, y, now);
                 }
-                19 => app.stand_alone(Some(WINDOWS[random(6)])),
+                19 => app.stand_alone(Some(WINDOWS[random(WINDOWS.len())])),
                 20 => app.stand_alone(None),
                 21 => app.home(now),
                 22 => app.returned(now),
@@ -5028,7 +5191,7 @@ fn a_video_on_one_screen_never_covers_what_is_in_front_of_the_scene() {
         };
         watch(&mut app, 1.1, 5.0);
         let told = films(&mut app);
-        if window.0 > 1.15 * window.1 {
+        if window.0 > 0.95 * window.1 {
             assert!(told.is_empty(), "the row has no room for it: {window:?} {told:?}");
         }
         told.iter().flatten().for_each(|film| inside(&app, film, 6.1));
@@ -6340,4 +6503,299 @@ fn the_quick_menu_draws_until_its_mark_has_moved() {
     let screens = [Screen::Upper, Screen::Lower];
     assert!(screens.iter().any(|screen| app.next_frame(*screen, 9.1).is_some()));
     pass_time(&mut app, 9.0, 11.0);
+}
+
+/// Opens the page for a report of an issue from the settings.
+fn issue(app: &mut App, now: f64) {
+    press(app, Button::Start, now);
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+    for _ in 0..2 {
+        press(app, Button::L1, now);
+    }
+    for _ in 0..12 {
+        press(app, Button::Down, now);
+    }
+    press(app, Button::A, now);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Issue));
+}
+
+/// Draws both halves, so whatever is on them can be read.
+fn seen(app: &mut App, now: f64) {
+    let mut painter = Painter::new(Fonts::new(None));
+    for screen in [Screen::Upper, Screen::Lower] {
+        app.draw(screen, &mut painter, now);
+    }
+}
+
+fn reports(app: &mut App) -> Vec<(String, String)> {
+    let effects = app.take_effects().into_iter();
+    effects
+        .filter_map(|effect| match effect {
+            Effect::Issue { title, body } => Some((title, body)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn issue_facts() -> cartigan_ui::issue::Facts {
+    cartigan_ui::issue::Facts {
+        device: "Anbernic RG DS".into(),
+        android: "14".into(),
+        firmware: "RGDS-1.0".into(),
+        screens: "0 type 1 640 by 480 lower".into(),
+        problem: "/home/someone/cartigan/rust/cartigan-ui/src/stage.rs:120".into(),
+        crash: "IllegalStateException, Surf$Page.load(Surf.java:300)".into(),
+        ended: "crash 2 times".into(),
+    }
+}
+
+#[test]
+fn a_report_takes_a_few_presses_and_is_never_sent_unread() {
+    use Button::{A, Down, Left, Right, Up};
+    let mut app = home(Prefs::default(), 5);
+    issue(&mut app, 1.0);
+    assert!(app.take_effects().contains(&Effect::IssueFacts));
+    app.set_issue_facts(issue_facts(), 1.1);
+    // Without what is wrong it goes back up to that row.
+    for _ in 0..4 {
+        press(&mut app, Down, 2.0);
+    }
+    press(&mut app, A, 2.0);
+    assert!(reports(&mut app).is_empty());
+    for _ in 0..3 {
+        press(&mut app, Right, 3.0);
+    }
+    press(&mut app, Down, 3.0);
+    press(&mut app, Left, 3.0);
+    for _ in 0..3 {
+        press(&mut app, Down, 4.0);
+    }
+    seen(&mut app, 4.0);
+    press(&mut app, A, 4.0);
+    let all = reports(&mut app);
+    let [(title, body)] = &all[..] else { panic!("{all:?}") };
+    assert_eq!(title, "Report: The keyboard, everywhere");
+    for line in [
+        "- **Wrong:** The keyboard",
+        "- **How often:** Not said",
+        "- **Device:** Anbernic RG DS",
+        "- **Screens:** 1920 by 1080 at 60 Hz and 1240 by 1080 at 60 Hz",
+        "- **Code stopped:** cartigan-ui/src/stage.rs:120",
+        "- **Crashed at:** IllegalStateException, Surf.Page.load(Surf.java:300)",
+        "- **Ended itself:** crash 2 times",
+    ] {
+        assert!(body.contains(line), "{line}\n{body}");
+    }
+    assert!(!body.contains("someone") && !body.contains("Words"), "{body}");
+    // Any other answer has to be on the screen before it can go.
+    press(&mut app, Up, 5.0);
+    assert!(reports(&mut app).is_empty());
+}
+
+#[test]
+fn a_finger_reads_the_report_before_github_opens() {
+    let mut app = home(Prefs::default(), 5);
+    issue(&mut app, 1.0);
+    app.take_effects();
+    press(&mut app, Button::A, 1.0);
+    // The last row, by touch: the first tap shows the text, the second one opens GitHub.
+    let mut painter = Painter::new(Fonts::new(None));
+    app.draw(Screen::Lower, &mut painter, 2.0);
+    let found = (0..1080).step_by(8).rev().find(|y| {
+        tap(&mut app, 620.0, *y as f32, 3.0);
+        app.toast().is_some_and(|text| text.starts_with("Read it first"))
+    });
+    let y = found.expect("the last row can be tapped") as f32;
+    tap(&mut app, 620.0, y, 3.1);
+    assert!(reports(&mut app).is_empty(), "nothing was drawn yet");
+    seen(&mut app, 3.2);
+    tap(&mut app, 620.0, y, 4.0);
+    assert_eq!(reports(&mut app).len(), 1);
+}
+
+#[test]
+fn on_a_small_screen_the_report_takes_the_room_of_the_menu() {
+    for (w, h) in [(640.0, 480.0), (1280.0, 960.0), (1240.0, 1080.0), (720.0, 720.0)] {
+        let mut app = home(Prefs::default(), 5);
+        app.stand_alone(Some((w, h)));
+        issue(&mut app, 1.0);
+        app.take_effects();
+        press(&mut app, Button::A, 1.0);
+        let now = run(&mut app, 1.0, 1.0);
+        let half = app.halves(now).expect("halves")[1];
+        // Where the text is once the last row is chosen, there is no row to press. The row is below.
+        let [text, row] = [0.6, 0.9].map(|down| (half.center().0, half.y + down * half.h));
+        (0..4).for_each(|_| press(&mut app, Button::Down, now));
+        let now = run(&mut app, now, 1.0);
+        seen(&mut app, now);
+        tap_alone(&mut app, text, now);
+        assert!(reports(&mut app).is_empty());
+        tap_alone(&mut app, row, now + 0.2);
+        assert_eq!(reports(&mut app).len(), 1, "{w} x {h}");
+        // The row before it brings the menu back, with its other rows where the text was.
+        press(&mut app, Button::Up, now + 0.4);
+        let now = run(&mut app, now + 0.4, 1.0);
+        tap_alone(&mut app, text, now);
+        assert_eq!(app.panel(), Panel::Menu(Menu::Issue));
+        press(&mut app, Button::B, now);
+        assert_eq!(app.panel(), Panel::Closed);
+    }
+}
+
+#[test]
+fn a_report_names_no_game_and_fits_into_an_address() {
+    let mut prefs = Prefs { recent: vec!["id-1".into()], ..Prefs::default() };
+    prefs.nickname = "Nobody".into();
+    let mut app = home(prefs, 5);
+    let long = "\u{ffff}é".repeat(300);
+    let facts = cartigan_ui::issue::Facts {
+        device: long.clone(),
+        android: long.clone(),
+        firmware: long.clone(),
+        screens: long.clone(),
+        problem: long.clone(),
+        crash: long.clone(),
+        ended: long,
+    };
+    app.chip = "é".repeat(300);
+    app.set_issue_facts(facts, 0.5);
+    issue(&mut app, 1.0);
+    app.take_effects();
+    for _ in 0..5 {
+        press(&mut app, Button::Right, 1.0);
+    }
+    for _ in 0..3 {
+        press(&mut app, Button::Down, 1.0);
+    }
+    press(&mut app, Button::A, 1.0);
+    assert_eq!(app.panel(), Panel::Name);
+    for _ in 0..400 {
+        app.type_char('語', 2.0);
+    }
+    press(&mut app, Button::Start, 3.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Issue));
+    press(&mut app, Button::Down, 4.0);
+    seen(&mut app, 4.0);
+    press(&mut app, Button::A, 4.0);
+    let all = reports(&mut app);
+    let [(title, body)] = &all[..] else { panic!("{all:?}") };
+    assert_eq!(title, "Report: Starting a game");
+    assert!(body.contains("- **Last game:** PS1, opens with"), "{body}");
+    assert!(!body.contains("Game 001") && !body.contains("id-1") && !body.contains("Nobody"));
+    // GitHub takes addresses up to about 8,000 letters.
+    let encoded = |text: &str| -> usize {
+        text.bytes().map(|b| if b.is_ascii_alphanumeric() { 1 } else { 3 }).sum()
+    };
+    let length = encoded(title) + encoded(body);
+    assert!(length < 7_500, "{length}");
+}
+
+#[test]
+fn a_report_that_changed_since_it_was_read_shows_again_first() {
+    let mut app = home(Prefs::default(), 5);
+    issue(&mut app, 1.0);
+    press(&mut app, Button::Right, 1.0);
+    (0..4).for_each(|_| press(&mut app, Button::Down, 1.0));
+    app.take_effects();
+    // Android's part comes when the text is on the screen already.
+    seen(&mut app, 1.9);
+    app.set_issue_facts(issue_facts(), 2.0);
+    press(&mut app, Button::A, 2.1);
+    assert!(reports(&mut app).is_empty());
+    seen(&mut app, 2.2);
+    press(&mut app, Button::A, 3.0);
+    let all = reports(&mut app);
+    assert!(all[0].1.contains("Anbernic RG DS"), "{all:?}");
+    // One that was read some time ago is read again after the page opened once more.
+    press(&mut app, Button::B, 4.0);
+    press(&mut app, Button::A, 5.0);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Issue));
+    press(&mut app, Button::Right, 5.0);
+    let mut painter = Painter::new(Fonts::new(None));
+    app.draw(Screen::Lower, &mut painter, 6.0);
+    app.take_effects();
+    let last = (0..1080).step_by(8).rev().find(|y| {
+        tap(&mut app, 620.0, *y as f32, 6.0);
+        app.toast().is_some_and(|text| text.starts_with("Read it first"))
+            || !reports(&mut app).is_empty()
+    });
+    assert!(last.is_some() && reports(&mut app).is_empty());
+}
+
+/// Two screens with a report that has an answer. Returns where the last row is.
+fn report_by_touch(app: &mut App) -> f32 {
+    issue(app, 1.0);
+    press(app, Button::Right, 1.0);
+    seen(app, 1.5);
+    let found = (0..1080).step_by(8).rev().find(|y| {
+        tap(app, 620.0, *y as f32, 2.0);
+        app.toast().is_some_and(|text| text.starts_with("Read it first"))
+    });
+    found.expect("the last row can be tapped") as f32
+}
+
+#[test]
+fn a_report_behind_another_app_shows_where_the_buttons_are() {
+    let mut app = home(Prefs::default(), 5);
+    let y = report_by_touch(&mut app);
+    seen(&mut app, 2.1);
+    // Another app covers the upper screen now, also if it is GitHub after a first report.
+    app.behind();
+    app.take_effects();
+    let mut painter = Painter::new(Fonts::new(None));
+    app.draw(Screen::Upper, &mut painter, 3.0);
+    tap(&mut app, 620.0, 1000.0, 3.1);
+    assert!(reports(&mut app).is_empty(), "nobody can read what is behind it");
+    assert!(app.toast().is_some_and(|text| text.starts_with("Read it first")), "the same row");
+    // The lower screen has the text, and a finger on that does nothing.
+    app.draw(Screen::Lower, &mut painter, 3.2);
+    tap(&mut app, 620.0, 300.0, 3.3);
+    assert!(reports(&mut app).is_empty() && app.panel() == Panel::Menu(Menu::Issue));
+    tap(&mut app, 620.0, 1000.0, 3.4);
+    assert_eq!(reports(&mut app).len(), 1);
+    // With the upper screen back, the menu is whole again.
+    app.returned(5.0);
+    seen(&mut app, 5.1);
+    tap(&mut app, 620.0, y, 5.2);
+    assert_eq!(reports(&mut app).len(), 1);
+}
+
+#[test]
+fn a_report_comes_to_the_buttons_if_the_upper_screen_never_shows_it() {
+    // Another app can stand there without a word to Cartigan. Then only the lower one is drawn.
+    let mut app = home(Prefs::default(), 5);
+    let y = report_by_touch(&mut app);
+    let mut painter = Painter::new(Fonts::new(None));
+    app.draw(Screen::Lower, &mut painter, 3.0);
+    tap(&mut app, 620.0, y, 3.5);
+    assert!(reports(&mut app).is_empty());
+    app.draw(Screen::Lower, &mut painter, 3.6);
+    tap(&mut app, 620.0, 1000.0, 4.0);
+    assert_eq!(reports(&mut app).len(), 1);
+}
+
+#[test]
+fn all_answers_are_back_after_the_report_had_the_screen() {
+    for (w, h) in [(1920.0, 1080.0), (1280.0, 960.0), (640.0, 480.0), (1080.0, 2400.0)] {
+        let mut app = home(Prefs::default(), 5);
+        app.stand_alone(Some((w, h)));
+        issue(&mut app, 1.0);
+        press(&mut app, Button::Right, 1.0);
+        let now = run(&mut app, 1.0, 1.0);
+        let half = app.halves(now).expect("halves")[1];
+        let menu = |app: &mut App, now: f64| {
+            let mut painter = Painter::new(Fonts::new(None));
+            app.draw(Screen::Lower, &mut painter, now);
+            painter.quads.clone()
+        };
+        (0..3).for_each(|_| press(&mut app, Button::Down, now));
+        let now = run(&mut app, now, 1.0);
+        let before = menu(&mut app, now);
+        press(&mut app, Button::Down, now);
+        let now = run(&mut app, now, 1.0);
+        press(&mut app, Button::Up, now);
+        let now = run(&mut app, now, 1.0);
+        assert_eq!(app.halves(now).expect("halves")[1], half);
+        assert!(menu(&mut app, now) == before, "{w} x {h}");
+    }
 }

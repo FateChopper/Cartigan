@@ -164,6 +164,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::RemoveWidget(at) => json!({"do": "remove_widget", "at": at}),
             Effect::PickFit => json!({"do": "fit"}),
             Effect::Report => json!({"do": "report"}),
+            Effect::IssueFacts => json!({"do": "issue_facts"}),
+            Effect::Issue { title, body } => json!({"do": "issue", "title": title, "body": body}),
             Effect::System(system) => {
                 let what = match system {
                     System::Wifi => "wifi",

@@ -2,7 +2,9 @@
 //!
 //! The upper half fills the window with the wallpaper and the large piece. The lower half goes over
 //! it without a wallpaper of its own. Folders and games stand in a row in front of the scene, and
-//! any other page is a card on it. In a tall window both keep the lower part to themselves.
+//! any other page is a card on it. In a window that is about square, the card is as large as the
+//! window lets it, and the words about a choice go above it. In a tall one both keep the lower part to
+//! themselves.
 
 use crate::app::{App, Dock, Panel, Row, Screen, Tab, Touch, View};
 use crate::geometry::Rect;
@@ -16,8 +18,15 @@ const COMES: f64 = 0.34;
 const HOLD: f64 = 3.0;
 /// Width of a card for its height, as on the Thor.
 const LOWER: f32 = 1240.0 / 1080.0;
+/// How much of the height a card takes, and how far down it begins.
+const HIGH: f32 = 0.84;
+pub(crate) const DOWN: f32 = 0.135;
+/// What a card leaves free at the edge of the window, as a share of its height.
+const EDGE: f32 = 0.025;
+/// The least room for the large piece next to a card, or for words about a choice, for the height.
+const ASIDE: f32 = 0.33;
 /// The part of a wide window without the row, where a finger can reach the large piece.
-const ABOVE: f32 = 0.5;
+const ABOVE: f32 = 0.49;
 
 /// What stands in front of the scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +35,10 @@ pub(crate) enum Front {
     Row,
     /// Any other page.
     Card,
+    /// A page about the large piece, which has to be seen well next to it.
+    Pair,
+    /// The text of a report, which is there to read, so it gets all of the window.
+    Whole,
     /// A game goes in.
     Nothing,
 }
@@ -47,12 +60,27 @@ pub(crate) struct Alone {
 
 /// Whether the lower half is below the large piece, and not in front of the whole scene.
 fn is_tall((w, h): (f32, f32)) -> bool {
-    w < 1.15 * h
+    w < 0.95 * h
 }
 
-/// How much of a tall window belongs to the large piece.
+/// Whether a wide window has no room for anything next to a card, like that of a handheld with a
+/// square screen.
+fn is_square((w, h): (f32, f32)) -> bool {
+    !is_tall((w, h)) && w < 1.29 * h
+}
+
+/// Whether the page is below the large piece.
+fn is_stacked(size: (f32, f32), front: Front) -> bool {
+    match front {
+        Front::Whole => false,
+        Front::Pair => is_tall(size) || is_square(size),
+        _ => is_tall(size),
+    }
+}
+
+/// How much of a window belongs to the large piece above a page.
 fn top((w, h): (f32, f32)) -> f32 {
-    (0.6 * w).min(0.36 * h).round()
+    (0.6 * w).min(if is_tall((w, h)) { 0.36 } else { 0.32 } * h).round()
 }
 
 /// Where the lower half is. `enter` is how far it came in.
@@ -61,16 +89,23 @@ fn place(size: (f32, f32), front: Front, enter: f32) -> Rect {
     let out = 1.0 - enter;
     match front {
         Front::Nothing => Rect::new(w, 0.0, w, h),
-        _ if is_tall(size) => {
+        Front::Whole => Rect::new(0.0, 0.0, w, h),
+        _ if is_stacked(size, front) => {
             let top = top(size);
             Rect::new(0.0, top + (out * 0.5 * (h - top)).round(), w, h - top)
         }
         Front::Row => Rect::new(0.0, (out * 0.42 * h).round(), w, h),
-        Front::Card => {
-            let high = (0.84 * h).round();
-            let wide = (high * LOWER).min(0.56 * w).round();
-            let x = (w - wide - 0.025 * h).round();
-            Rect::new(x + (out * (w - x)).round(), (0.135 * h).round(), wide, high)
+        Front::Card if is_square(size) => {
+            let (wide, high) = ((w - 2.0 * EDGE * h).round(), (HIGH * h).round());
+            let x = ((w - wide) / 2.0).round();
+            Rect::new(x + (out * (w - x)).round(), (DOWN * h).round(), wide, high)
+        }
+        Front::Card | Front::Pair => {
+            let high = (HIGH * h).round();
+            let most = if front == Front::Card { w - (EDGE + ASIDE) * h } else { 0.64 * w };
+            let wide = (high * LOWER).min(most).round();
+            let x = (w - wide - EDGE * h).round();
+            Rect::new(x + (out * (w - x)).round(), (DOWN * h).round(), wide, high)
         }
     }
 }
@@ -80,6 +115,13 @@ fn stand(size: (f32, f32), front: Front) -> (Rect, f32) {
     let (w, h) = size;
     match front {
         Front::Nothing => (Rect::new(0.0, 0.0, w, h), 394.0),
+        // It comes over a card and goes again, and what is behind stays.
+        Front::Whole => stand(size, Front::Card),
+        // The page has the name already, so the piece gets its room.
+        Front::Pair if is_square(size) => {
+            let down = (0.03 * h).round();
+            (Rect::new(0.0, down, w, top(size) - down), 300.0)
+        }
         _ if is_tall(size) => {
             let high = top(size);
             // Without room at its sides, a game must not reach the line at the top.
@@ -87,8 +129,12 @@ fn stand(size: (f32, f32), front: Front) -> (Rect, f32) {
             (Rect::new(0.0, 0.0, w, high), units)
         }
         // The name is beside it. The tallest cartridge stays below the clock.
+        // A card that covers it leaves it where it was.
+        Front::Card if is_square(size) => stand(size, Front::Row),
         Front::Row => (Rect::new(0.52 * w, 0.085 * h, 0.44 * w, 0.56 * h), 350.0),
-        Front::Card => (Rect::new(0.0, 0.07 * h, place(size, front, 1.0).x, 0.93 * h), 394.0),
+        Front::Card | Front::Pair => {
+            (Rect::new(0.0, 0.07 * h, place(size, front, 1.0).x, 0.93 * h), 394.0)
+        }
     }
 }
 
@@ -112,9 +158,36 @@ impl App {
         self.alone.is_some_and(|alone| !is_tall(alone.size))
     }
 
+    /// Whether a wide window is one of those that are hardly wider than high.
+    pub(crate) fn is_slim(&self) -> bool {
+        self.alone.is_some_and(|Alone { size, .. }| !is_tall(size) && size.0 < 1.55 * size.1)
+    }
+
+    /// Whether that row has no room for its keys beside the bubbles below it.
+    pub(crate) fn is_narrow_row(&self) -> bool {
+        self.is_row() && self.is_slim()
+    }
+
     /// Whether the open page is a card on the scene, and has to bring its own background.
     pub(crate) fn is_card(&self) -> bool {
-        self.is_alone() && self.front() == Front::Card
+        self.is_alone() && matches!(self.front(), Front::Card | Front::Pair | Front::Whole)
+    }
+
+    /// Whether the open page is below the large piece, with its lower corners beyond the edge.
+    pub(crate) fn is_stacked(&self) -> bool {
+        self.alone.is_some_and(|alone| is_stacked(alone.size, self.front()))
+    }
+
+    /// Whether a card, or the menu, covers the large piece and leaves only a strip above it.
+    pub(crate) fn is_covered(&self) -> bool {
+        let front = self.front();
+        let menu = front == Front::Row && matches!(self.panel, Panel::Menu(_));
+        (menu || front == Front::Card) && self.is_square()
+    }
+
+    /// Whether the only window is about square.
+    pub(crate) fn is_square(&self) -> bool {
+        self.alone.is_some_and(|alone| is_square(alone.size))
     }
 
     /// Whether the other half is as large as the window, with the scene behind it.
@@ -146,9 +219,20 @@ impl App {
         if matches!(self.view, View::Ritual { .. }) {
             return Front::Nothing;
         }
+        if self.issue_covers() {
+            return Front::Whole;
+        }
         let page = matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps));
         let open = matches!(self.panel, Panel::Closed | Panel::Menu(_));
-        if page && open && !self.needs_setup() { Front::Row } else { Front::Card }
+        if page && open && !self.needs_setup() {
+            return Front::Row;
+        }
+        let hand = self.view == View::Inspect && self.panel == Panel::Closed;
+        let about = matches!(
+            self.panel,
+            Panel::About | Panel::Guestbook | Panel::Studio | Panel::Covers | Panel::Looks
+        );
+        if hand || about { Front::Pair } else { Front::Card }
     }
 
     /// Where the large piece stands on the upper half, and how many of its units fit in there from
@@ -171,7 +255,7 @@ impl App {
         match alone.front {
             Front::Row => (true, shown),
             // The card has the name.
-            Front::Card => (true, 0.0),
+            Front::Card | Front::Pair | Front::Whole => (true, 0.0),
             Front::Nothing => (false, 1.0),
         }
     }
@@ -346,7 +430,10 @@ impl App {
         alone.held = playing.then(|| alone.held.unwrap_or(now + HOLD));
         let stays = alone.held.is_some_and(|until| away || now < until);
         let changes = !stays && alone.front != front;
-        if changes {
+        if changes && (alone.front == Front::Whole || front == Front::Whole) {
+            // The text of a report is there at once, and so is the menu after it.
+            (alone.front, alone.before, alone.enter) = (front, before, Tween::still(1.0));
+        } else if changes {
             (alone.front, alone.before) = (front, before);
             alone.enter = Tween::still(0.0);
             alone.enter.go(now, 1.0, time);
@@ -389,13 +476,16 @@ impl App {
 mod tests {
     use super::*;
 
-    /// A phone, a television, a handheld with 4:3, a square one, a foldable and a tablet.
-    const WINDOWS: [(f32, f32); 7] = [
+    /// A phone, a television, handhelds with 3:2, 4:3, 31:27 and a square, a foldable and a phone
+    /// that stands.
+    const WINDOWS: [(f32, f32); 9] = [
         (2400.0, 1080.0),
         (1920.0, 1080.0),
         (1280.0, 960.0),
         (640.0, 480.0),
         (720.0, 720.0),
+        (960.0, 640.0),
+        (1240.0, 1080.0),
         (1812.0, 2176.0),
         (1080.0, 2400.0),
     ];
@@ -403,14 +493,14 @@ mod tests {
     #[test]
     fn everything_in_front_of_the_scene_stays_in_the_window() {
         for (w, h) in WINDOWS {
-            for front in [Front::Row, Front::Card] {
+            for front in [Front::Row, Front::Card, Front::Pair, Front::Whole] {
                 let half = place((w, h), front, 1.0);
                 assert!(half.x >= 0.0 && half.y >= 0.0, "{w} x {h}: {half:?}");
                 assert!(half.x + half.w <= w && half.y + half.h <= h, "{w} x {h}: {half:?}");
                 assert!(half.w > 0.4 * w && half.h > 0.6 * h, "{w} x {h}: {half:?}");
                 let (piece, _) = stand((w, h), front);
                 assert!(piece.x + piece.w <= w && piece.y + piece.h <= h, "{w} x {h}: {piece:?}");
-                if front == Front::Card {
+                if front == Front::Pair || front == Front::Card && !is_square((w, h)) {
                     let beside = piece.x + piece.w <= half.x || piece.y + piece.h <= half.y;
                     assert!(beside, "{w} x {h}: {piece:?} and {half:?}");
                 }
@@ -427,7 +517,11 @@ mod tests {
         // Where the clock ends, in shares of the window.
         const LINE: f32 = 33.0 / 460.0;
         for (w, h) in WINDOWS.into_iter().filter(|size| !is_tall(*size)) {
-            for front in [Front::Row, Front::Card] {
+            for front in [Front::Row, Front::Card, Front::Pair] {
+                if is_stacked((w, h), front) {
+                    // It stands between the date and the clock there.
+                    continue;
+                }
                 let (piece, high) = stand((w, h), front);
                 let unit = (piece.w / layout::NARROW).min(piece.h / high);
                 let top = piece.center().1 + (SHELF - TALL - HEIGHT / 2.0) * unit;
@@ -448,6 +542,24 @@ mod tests {
             let last = layout::dock(&app, items - 1);
             let key = layout::action(&app, keys - 1);
             assert!(last.x + last.w <= key.x + 0.5, "{w} x {h}: {last:?} {key:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_on_one_screen_is_nearly_as_large_as_on_a_lower_screen_of_that_size() {
+        for (w, h) in WINDOWS.into_iter().filter(|size| !is_tall(*size)) {
+            let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+            app.library = crate::app::LibraryState::Ready;
+            app.stand_alone(Some((w, h)));
+            app.view = View::Tab(Tab::Settings);
+            app.arrange_halves(1.0);
+            app.arrange_halves(3.0);
+            assert!(app.is_card() && app.has_arrived());
+            let share = layout::lower(&app) / layout::base((w, h), Screen::Lower);
+            assert!(share > 0.83, "{w} x {h}: {share}");
+            // The words about a row have their place, too.
+            let (piece, _) = app.stand().expect("a stage");
+            assert!(app.is_covered() || piece.w > 0.3 * h, "{w} x {h}: {piece:?}");
         }
     }
 

@@ -9,6 +9,7 @@ import android.media.AudioPlaybackConfiguration;
 import android.media.AudioTrack;
 import android.os.Handler;
 import android.os.Looper;
+import java.util.List;
 
 /**
  * Plays what Rust composes, and the player's own files with Tape.java. There is a thread and an open
@@ -28,16 +29,30 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
     private String uri;
     private double at, since;
     private float volume;
-    private final Runnable lost, news;
+    private final Runnable lost, held, free, news;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable again = () -> start(true, true, false);
     private int tries;
+    /** Android tells when anything starts or stops to sound, so nobody has to keep looking. */
+    private final AudioManager.AudioPlaybackCallback others = new AudioManager.AudioPlaybackCallback() {
+        @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> all) {
+            if (!gaveUp || play(all)) return;
+            watch(false);
+            free.run();
+        }
+    };
+    private boolean watches, gaveUp;
     private boolean focused;
     private Thread thread;
 
-    /** `lost` runs when the speakers belong to another app from now on. */
-    Music(Context context, Runnable lost, Runnable news) {
+    /**
+     * `lost` runs when the speakers belong to another app from now on, `held` when something still
+     * sounds after a few tries, and `free` when that ended.
+     */
+    Music(Context context, Runnable lost, Runnable held, Runnable free, Runnable news) {
         this.lost = lost;
+        this.held = held;
+        this.free = free;
         this.news = news;
         tape = new Tape(context, KIND, news);
         manager = context.getSystemService(AudioManager.class);
@@ -62,6 +77,8 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
 
     private void start(boolean on, boolean polite, boolean seek) {
         main.removeCallbacks(again);
+        // Nothing may be left that listens after that.
+        if (closed) return;
         composed = on && uri == null;
         if (uri == null) tape.stop();
         if (!on || !polite) tries = 0;
@@ -69,16 +86,27 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
             // Gone while it fades, so a game never waits for the speakers.
             if (focused) manager.abandonAudioFocusRequest(focus);
             focused = false;
+            // After giving up it still waits for the end of what sounds.
+            if (!gaveUp) watch(false);
             return;
         }
+        gaveUp = false;
         if (!focused) {
             // Our own music may still be fading out.
             if (polite && thread == null && !tape.sounds() && othersPlay()) {
                 // A game that just went to the back needs a moment to fall silent.
-                if (tries++ < 3) main.postDelayed(again, 1000);
-                else lost.run();
+                watch(true);
+                if (tries++ < 3) {
+                    main.postDelayed(again, 1000);
+                } else {
+                    gaveUp = true;
+                    // The next time it is as patient again.
+                    tries = 0;
+                    held.run();
+                }
                 return;
             }
+            watch(false);
             focused = manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             duck = focused ? 1 : 0;
             tape.duck(duck);
@@ -103,11 +131,21 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
     }
 
     /** Another app plays music or a video. Our own short sounds count as a game's. */
-    private boolean othersPlay() {
-        for (AudioPlaybackConfiguration player : manager.getActivePlaybackConfigurations()) {
+    private boolean othersPlay() { return play(manager.getActivePlaybackConfigurations()); }
+
+    private static boolean play(List<AudioPlaybackConfiguration> all) {
+        for (AudioPlaybackConfiguration player : all) {
             if (player.getAudioAttributes().getUsage() == AudioAttributes.USAGE_MEDIA) return true;
         }
         return false;
+    }
+
+    private void watch(boolean on) {
+        if (!on) gaveUp = false;
+        if (watches == on) return;
+        watches = on;
+        if (on) manager.registerAudioPlaybackCallback(others, main);
+        else manager.unregisterAudioPlaybackCallback(others);
     }
 
     /** Whether the speakers are ours. */
@@ -115,6 +153,7 @@ final class Music implements AudioManager.OnAudioFocusChangeListener {
 
     void close() {
         play(false, true);
+        watch(false);
         closed = true;
         tape.close();
     }

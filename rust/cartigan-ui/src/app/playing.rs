@@ -427,6 +427,8 @@ impl App {
         self.last_input = now;
         self.eject = None;
         self.view = self.page();
+        self.after_game();
+        self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
             self.save();
             self.rebuild_filters();

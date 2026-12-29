@@ -32,6 +32,8 @@ const SLEEPS: [u8; 7] = [0, 5, 15, 30, 45, 60, 90];
 const FADE: f64 = 15.0;
 /// Seconds after which a file must have ended, if nobody said so.
 const LATE: f64 = 2.5;
+/// Seconds after an eject in which whatever still sounds counts as the game.
+const AFTER_GAME: f64 = 10.0;
 /// Later than this, the button for the song before starts this one again.
 const AGAIN: f64 = 3.0;
 /// So many files in a row that can't be played stop the music.
@@ -183,6 +185,10 @@ pub struct Music {
     pub on: bool,
     /// The player asked for it, so it may take the speakers from another app.
     pub asked: bool,
+    /// It is only off because a game still sounded.
+    pub(crate) blocked: bool,
+    /// When the last game came out of the console.
+    pub(crate) ejected: f64,
     song: usize,
     /// Seconds into the song at `since`.
     at: f64,
@@ -227,6 +233,8 @@ impl Default for Music {
         Self {
             on: false,
             asked: false,
+            blocked: false,
+            ejected: f64::NEG_INFINITY,
             song: 0,
             at: 0.0,
             since: 0.0,
@@ -475,6 +483,7 @@ impl App {
     pub(crate) fn start_music(&mut self, on: bool) {
         self.music.on = on;
         self.music.asked = on;
+        self.music.blocked = false;
         self.prefs.music_on = on;
         self.music.broken = 0;
         if on && self.prefs.music_volume == 0 {
@@ -520,9 +529,41 @@ impl App {
 
     /// Another app took the speakers for good, so the music stays off until it is asked for.
     pub fn music_lost(&mut self, now: f64) {
+        // Unless it is the game that was just started.
+        self.music.blocked = self.music.on && self.view == View::Playing;
         (self.music.on, self.music.asked) = (false, false);
         self.sync_music(now);
         self.animate(now, 0.05);
+    }
+
+    /// Something still sounds, so the music gives up for now. `alone` if Android says that no app
+    /// plays music or a video. Then it is only the game, which some emulators keep open.
+    pub fn music_held(&mut self, alone: bool, now: f64) {
+        let game = self.prefs.session.is_some() || now - self.music.ejected < AFTER_GAME;
+        // Whoever switched it off a moment ago, or the timer, has the last word.
+        self.music.blocked |= game && self.music.on;
+        self.music.asked = self.music.blocked && alone;
+        self.music.on &= self.music.asked;
+        if self.music.asked {
+            // The same again, and this time it takes the speakers.
+            self.music.told = None;
+        }
+        self.sync_music(now);
+        self.animate(now, 0.05);
+    }
+
+    /// Whatever sounded is silent now.
+    pub fn music_free(&mut self, now: f64) {
+        self.after_game();
+        self.sync_music(now);
+        self.animate(now, 0.05);
+    }
+
+    /// The music may try again if a game was in its way, and nothing else.
+    pub(crate) fn after_game(&mut self) {
+        if std::mem::take(&mut self.music.blocked) {
+            self.music.on = self.prefs.music_on;
+        }
     }
 
     fn shelf_songs(&self, shelf: usize) -> Vec<usize> {
@@ -727,7 +768,7 @@ impl App {
         let most = self.playing_list().len().min(BROKEN);
         if self.music.apart || self.prefs.repeat_one || self.music.broken >= most {
             // Only for now. The next start of Cartigan tries again.
-            (self.music.on, self.music.asked) = (false, false);
+            (self.music.on, self.music.asked, self.music.blocked) = (false, false, false);
         } else {
             let next = self.song_beside(true, now);
             self.play_song(next, false, now);
@@ -739,10 +780,11 @@ impl App {
     /// Lets the platform follow whatever changed what should be heard.
     pub(crate) fn sync_music(&mut self, now: f64) {
         if self.music.until.is_some_and(|until| now >= until) {
-            self.music.on = false;
+            (self.music.on, self.music.blocked) = (false, false);
             self.touch_state();
         }
-        if !self.music.on {
+        // The timer runs on while a game is in the way.
+        if !self.music.on && !self.music.blocked {
             (self.music.until, self.music.sleep) = (None, 0);
         }
         if self.music.running && self.song_end().is_some_and(|end| now >= end) {
@@ -1736,6 +1778,29 @@ mod tests {
         match play {
             Some(Play::File { uri, .. }) => uri,
             other => format!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_sleep_timer_goes_on_while_a_game_is_in_the_way() {
+        // Five minutes from here. The game comes out before that, or after it.
+        for (out, plays) in [(200.0, true), (400.0, false)] {
+            let mut app = player(Prefs::default());
+            app.use_spot(Spot::Sleep, 2.0);
+            app.tick(3.0);
+            app.prefs.session = Some(crate::prefs::Session::default());
+            app.music_held(false, 100.0);
+            assert_eq!((heard(&mut app), app.sleep_left(100.0)), (None, Some(4)));
+            app.tick(out - 1.0);
+            assert_eq!(app.music.until.is_some(), plays, "nothing wakes for a timer that is over");
+            app.after_game();
+            app.tick(out);
+            assert_eq!(heard(&mut app).is_some(), plays, "out at {out}");
+            app.tick(420.0);
+            // Android's word for it can come after that.
+            app.music_held(true, 420.1);
+            app.music_free(430.0);
+            assert_eq!((heard(&mut app), app.music.on), (None, false), "the time is over");
         }
     }
 

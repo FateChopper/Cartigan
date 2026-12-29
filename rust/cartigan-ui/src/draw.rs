@@ -145,7 +145,7 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         if app.is_card() {
             // In a tall window its lower corners are below the edge.
             let ((w, h), c) = (p.size, layout::lower(app));
-            let below = if app.is_wide() { 0.0 } else { 30.0 * c };
+            let below = if app.is_stacked() { 30.0 * c } else { 0.0 };
             p.fill(Rect::new(0.0, 0.0, w, h + below), 18.0 * c, t.panel.alpha(0.94));
         }
         return;
@@ -318,7 +318,12 @@ fn piece_caption(
             title(p, t, size, x, first + at as f32 * 1.12 * size, Left, alpha, text);
         }
         let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
-        title(p, t, 0.042 * p.size.1, x, below, Left, 0.78 * alpha, line);
+        // On a square screen a long one would reach the piece.
+        let small = 0.042 * p.size.1;
+        let wide = p.fonts.width(small.round(), line);
+        let px = if wide > room { (small * (room / wide).max(0.7)).floor() } else { small };
+        let line = p.fonts.fit(px.round(), line, room);
+        title(p, t, px, x, below, Left, 0.78 * alpha, &line);
         return;
     }
     let px = TITLE * u;
@@ -397,6 +402,13 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, words);
         return;
     }
+    if app.is_alone() && app.issue_covers() {
+        // The other half lies over all of it.
+        return p.foreground();
+    }
+    if app.is_covered() {
+        return covered(app, p, &t, u, now);
+    }
     if app.shows_finds() {
         p.foreground();
         status(app, p, &t, u, now);
@@ -407,9 +419,20 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         status(app, p, &t, u, now);
         return tones::upper(app, p, &t, u, now);
     }
+    if app.shows_issue() && !app.is_slim() {
+        p.foreground();
+        status(app, p, &t, u, now);
+        let size = crate::issue::draw(app, p, &t, u, None);
+        app.drew_issue(Screen::Upper, size.is_some());
+        return;
+    }
     if let Some(card) = app.card() {
         p.foreground();
         status(app, p, &t, u, now);
+        if app.is_row() {
+            // The menu brings its own words.
+            return;
+        }
         return guide::draw(app, p, &t, u, &card, now);
     }
     about::prints(app, p, u, now, beside);
@@ -454,12 +477,70 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
                 ("Cartigan", if app.is_alone() { alone } else { usual })
             };
             let (w, h) = (p.stage.w, p.stage.h);
+            let u = if app.is_card() && !app.is_stacked() { guide::word_unit(p, u) } else { u };
             let side = 92.0 * u;
             let mark = Rect::new((w - side) / 2.0, h * 0.24, side, side);
             p.icon(&data::BRAND, mark, t.title);
             title(p, &t, TITLE * u, w / 2.0, h * 0.61, Center, 1.0, name);
-            p.text(15.0 * u, w / 2.0, h * 0.61 + 26.0 * u, Center, t.title, text);
+            let px = 15.0 * u;
+            for (at, line) in p.fonts.wrap(px, text, side_room(p, u, 90.0), 3).iter().enumerate() {
+                let y = h * 0.61 + (26.0 + 20.0 * at as f32) * u;
+                p.text(px, w / 2.0, y, Center, t.title, line);
+            }
         }
+    }
+}
+
+/// The upper half where a card leaves only a strip of it: what the chosen thing does, or the time.
+fn covered(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
+    if !app.has_arrived() {
+        // The large piece is still there until the card is.
+        stage::build(app, p, u, now);
+    }
+    p.foreground();
+    match app.card() {
+        // The menu brings its own words.
+        _ if app.is_row() => {}
+        // The list has the name of the chosen row.
+        Some(card) if matches!(app.panel, Panel::Closed | Panel::Menu(_)) => {
+            strip(p, t, None, &card.text);
+        }
+        Some(card) => strip(p, t, Some(&card.title), &card.text),
+        None if app.seated() => strip(p, t, None, waits(app)),
+        None => status(app, p, t, u, now),
+    }
+}
+
+/// Words in the strip above a card.
+fn strip(p: &mut Painter, t: &Theme, name: Option<&str>, text: &str) {
+    let (w, h) = p.size;
+    let (x, room) = (0.05 * h, w - 0.1 * h);
+    let end = crate::alone::DOWN * h;
+    let head = if name.is_some() { 0.04 * h } else { 0.0 };
+    let tall =
+        |px: f32, p: &Painter| head + 1.28 * px * p.fonts.wrap(px, text, room, 9).len() as f32;
+    // As large as it can be and still be there in full.
+    let sizes = [0.032, 0.029, 0.026, 0.0235, 0.021].map(|size| (size * h).round());
+    let px = sizes.into_iter().find(|px| tall(*px, p) <= 0.8 * end).unwrap_or(sizes[4]);
+    let mut y = (end - tall(px, p)) / 2.0;
+    if let Some(name) = name {
+        let size = (0.036 * h).round();
+        let name = p.fonts.fit(size, name, room);
+        title(p, t, size, x, y + 0.031 * h, Left, 1.0, &name);
+        y += head;
+    }
+    for line in p.fonts.wrap(px, text, room, 9) {
+        p.text(px, x, y + 0.98 * px, Left, t.title.alpha(0.9), &line);
+        y += 1.28 * px;
+    }
+}
+
+/// What to know about a game that waits in the slot.
+fn waits(app: &App) -> &'static str {
+    if app.fresh() {
+        "Your device restarted, so the game starts from its title screen. Load your save there."
+    } else {
+        "Android can close a paused game when memory runs low. Save in your emulator to keep your progress."
     }
 }
 
@@ -474,14 +555,12 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
         title(p, t, TITLE * u, x, 88.0 * u, Center, alpha, &name);
     }
     let state = if fresh { "Still inserted" } else { "Paused" };
-    subtitle(p, t, u, x, 114.0 * u, alpha, state);
-    let note = if fresh {
-        "Your device restarted, so the game starts from its title screen. Load your save there."
-    } else {
-        "Android can close a paused game when memory runs low. Save in your emulator to keep your progress."
-    };
+    let word = if app.is_wide() { guide::word_unit(p, u) } else { u };
+    subtitle(p, t, word, x, 114.0 * word, alpha, state);
+    let note = waits(app);
     if app.is_alone() {
         // The buttons are right beside it, or below.
+        let u = if app.is_wide() { guide::word_unit(p, u) } else { u };
         let px = 13.0 * u;
         for (i, line) in p.fonts.wrap(px, note, (w - 40.0 * u).min(440.0 * u), 4).iter().enumerate()
         {
@@ -840,16 +919,20 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
     p.soft(card.offset(0.0, 4.0 * c), 20.0 * c, 14.0 * c, Color::BLACK.alpha(0.3));
     p.fill(card.inset(-c), 21.0 * c, t.edge);
     p.fill(card, 20.0 * c, t.panel);
-    let (name, text) = app.menu_title(menu);
-    sheet_title(p, t, c, card.x + 13.0 * c, card.y + 23.0 * c, card.w - 60.0 * c, &name);
-    let line = Rect::new(card.x + 13.0 * c, card.y + 42.0 * c, card.w - 26.0 * c, 20.0 * c);
-    p.quiet_fit(12.4 * c, line, Left, t.muted, &text);
+    let covers = app.issue_covers();
+    if !covers {
+        let (name, text) = app.menu_title(menu);
+        sheet_title(p, t, c, card.x + 13.0 * c, card.y + 23.0 * c, card.w - 60.0 * c, &name);
+        let line = Rect::new(card.x + 13.0 * c, card.y + 42.0 * c, card.w - 26.0 * c, 20.0 * c);
+        p.quiet_fit(12.4 * c, line, Left, t.muted, &text);
+    }
     let page = layout::menu(app, menu);
-    let scroll = app.page_scroll.at(now);
+    let scroll = app.menu_scroll(now);
     let list = app.menu_rows(menu);
     // The rows can be cut by the card, but never its round corners.
-    let inside = Rect::new(card.x, card.y + 67.0 * c, card.w, card.h - 73.0 * c);
-    let before = p.clip(inside);
+    let top = page.area.y - 5.0 * c;
+    let inside = Rect::new(card.x, top, card.w, card.y + card.h - 6.0 * c - top);
+    let before = p.clip(if covers { card } else { inside });
     rows(app, p, t, c, &page, scroll, (&list, app.panel_row), now);
     p.unclip(before);
     let track = Rect::new(
@@ -858,7 +941,23 @@ fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now:
         3.0 * c,
         page.area.h - 12.0 * c,
     );
-    scroll_mark(p, t, c, track, &page, list.len(), scroll);
+    if !covers {
+        scroll_mark(p, t, c, track, &page, list.len(), scroll);
+    } else {
+        let size = crate::issue::draw(app, p, t, c, Some(layout::report(app)));
+        app.drew_issue(Screen::Lower, size.is_some());
+    }
+    if let (true, Some((stage, _)), Some(card)) = (app.is_row(), app.stand(), app.card()) {
+        // On one screen the veil lies over the upper half too, so the words go on top of it.
+        let u = layout::upper(app);
+        let night = Theme { title: Color::WHITE, title_shadow: Color::BLACK.alpha(0.0), ..*t };
+        if app.is_square() {
+            return strip(p, &night, None, &card.text);
+        }
+        let before = std::mem::replace(&mut p.stage, stage);
+        guide::draw(app, p, &night, u, &card, now);
+        p.stage = before;
+    }
 }
 
 fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
@@ -1117,6 +1216,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::Address => ("Search the web", "Words, or an address", "Go"),
                 Naming::Field if app.is_secret() => ("Password", "For the website above", "Done"),
                 Naming::Field => ("Type into the page", "", "Done"),
+                Naming::Issue => ("What happened?", "For example what you pressed", "Done"),
                 Naming::Key => ("Web API key", "From your settings on the website", "Sign in"),
             };
             title(p, heading);
@@ -1128,6 +1228,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                     "It stays on this device. Leave it empty to remove it."
                 }
                 Naming::Field => "Goes to the website above, and nowhere else.",
+                Naming::Issue => "Everyone can read a report. Leave out names and passwords.",
                 Naming::SteamUser => "Only Steam is asked. Cartigan never wants your password.",
                 Naming::Key | Naming::SteamKey | Naming::IgdbSecret => {
                     "It stays on this device and is never part of a backup."
@@ -1253,12 +1354,12 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let Some(index) = app.session_game() else { return };
     // The game itself stands on a shelf, and turns a little while it waits.
     let stand = 316.0 * u;
+    // On the only screen it is large beside this already, if there is room for that.
+    let solo = app.is_wide() && !app.is_slim();
     let tall = 15.0 * u;
-    if !app.is_wide() {
+    if !solo {
         shelf::plank(p, (t, u), 0.0, (stand, tall), None);
     }
-    // On the only screen it is large beside this already.
-    let solo = app.is_wide();
     let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
     let middle = art.center().0;
     let shade = Color::BLACK.alpha(0.34);

@@ -173,6 +173,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         music = new Music(this, () -> {
             Native.musicLost(Native.now());
             settled();
+        }, () -> {
+            Native.musicHeld(Players.quiet(), Native.now());
+            settled();
+        }, () -> {
+            Native.musicFree(Native.now());
+            settled();
         }, this::settled);
         remote = new Remote(this, this::settled);
         songs = new Songs(this, folders, this::settled);
@@ -494,8 +500,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             if (playsBelow) pauseBelow();
             yielded = lent = beside = fromWidget = false;
             arrange();
-        } else if (lent) {
+        } else {
             lent = false;
+            // Also asks again for a second window that Android refused.
             rearrange();
         }
         for (ScreenView view : views) view.onResume();
@@ -755,6 +762,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                     .setType("*/*"), OPEN_FIT);
             case "report" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "Cartigan device report.txt"), SAVE_REPORT);
+            case "issue_facts" -> checks.execute(() -> {
+                Native.issueFacts(Reports.facts(this), Native.now());
+                settled();
+            });
+            case "issue" -> visit(Reports.page(effect.getString("title"), effect.getString("body")));
             case "system" -> system(effect.getString("what"));
             case "about" -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(effect)), 0);
             case "uninstall" -> open(new Intent(Intent.ACTION_DELETE, packageUri(effect)), 0);
@@ -1128,6 +1140,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "saver" -> new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
             default -> new Intent(Settings.ACTION_SETTINGS);
         };
+        visit(intent);
+    }
+
+    private void visit(Intent intent) {
         try {
             // In a task of its own, so Home doesn't close it.
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

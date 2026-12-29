@@ -13,6 +13,7 @@ use cartigan_ui::charge::Port;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
 use cartigan_ui::guest::Guest;
+use cartigan_ui::issue::Facts;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::music::Player;
 use cartigan_ui::notices::Notice;
@@ -484,6 +485,18 @@ impl Preview {
                 if let Effect::Fetch { id, reading, .. } = &effect {
                     // Nothing goes online here. The answers are made up and take their time.
                     self.later.push((now + 0.18 + f64::from(id % 5) * 0.05, *id, *reading));
+                }
+                if effect == Effect::IssueFacts {
+                    let facts = Facts {
+                        device: "Made-up Handheld".into(),
+                        android: "13".into(),
+                        firmware: "TEST.1.0.42".into(),
+                        screens: "0 type 1 1920 by 1080 upper, 4 type 1 1240 by 1080 lower".into(),
+                        problem: "cartigan-ui/src/example.rs:120".into(),
+                        crash: "IllegalStateException, Example.show(Example.java:88)".into(),
+                        ended: "crash 2 times".into(),
+                    };
+                    self.app.set_issue_facts(facts, now);
                 }
                 if let Effect::Update { get } = effect {
                     match get {

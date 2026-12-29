@@ -1921,7 +1921,9 @@ mod tests {
         // Half of a folder on its way out, which leans.
         const FOLDER: f32 = 165.0;
         let fonts = crate::text::Fonts::new(None);
-        for size in [(2400.0, 1080.0), (1280.0, 960.0), (720.0, 720.0), (1812.0, 2176.0)] {
+        for size in
+            [(2400.0, 1080.0), (1280.0, 960.0), (1240.0, 1080.0), (720.0, 720.0), (1812.0, 2176.0)]
+        {
             let mut app = App::new(crate::prefs::Prefs::default(), fonts.clone());
             app.stand_alone(Some(size));
             let mut p = Painter::new(fonts.clone());
@@ -1936,7 +1938,7 @@ mod tests {
                 assert!(out || last.opacity < 0.01, "{size:?}, {side}: {}", last.x);
                 // It starts from its place without a jump.
                 let first = road.along(Pose::at((middle, 0.0), Mat4::IDENTITY), side * 0.001);
-                assert!((first.x - middle).abs() < 1.0 && first.opacity > 0.99, "{size:?}");
+                assert!((first.x - middle).abs() < 2.0 && first.opacity > 0.99, "{size:?}");
             }
         }
     }

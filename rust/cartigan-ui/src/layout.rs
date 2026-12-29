@@ -239,12 +239,21 @@ fn page_area(app: &App, top: f32) -> Rect {
 /// Pixels per unit of R370's layout on the lower screen.
 pub fn lower(app: &App) -> f32 {
     let size = app.size(Screen::Lower);
-    let small = if app.is_wide() && !app.is_card() { 0.8 } else { 1.0 };
-    small * base(size, Screen::Lower)
+    let base = base(size, Screen::Lower);
+    if !app.is_wide() || app.is_card() {
+        return base;
+    }
+    // Small screens are often the ones that are hardly wider than high, so there it is larger.
+    if app.is_narrow_row() { (size.0 / ACROSS).min(0.9 * base) } else { 0.8 * base }
 }
+
+/// Units that a row of folders with all its keys needs at least from side to side.
+const ACROSS: f32 = 522.0;
 
 /// Where the row of folders or games is, as shares of the height of a scene with everything on it.
 const ROW: (f32, f32) = (0.575, 0.265);
+/// Where the title above that row is.
+const TITLE: f32 = 0.515;
 
 /// The room at both ends of that row.
 fn margin(app: &App) -> f32 {
@@ -369,7 +378,7 @@ pub fn window(app: &App) -> Rect {
 pub fn title(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
     if app.is_wide() {
-        return Rect::new(margin(app) + 6.0 * c, 0.515 * pane.h, 0.42 * pane.w, 32.0 * c);
+        return Rect::new(margin(app) + 6.0 * c, TITLE * pane.h, 0.42 * pane.w, 32.0 * c);
     }
     let left = if app.railed() { 28.0 } else { 16.0 };
     let right = action(app, app.actions().len().saturating_sub(1)).x;
@@ -379,9 +388,14 @@ pub fn title(app: &App) -> Rect {
 /// The keys next to the title, from the right.
 pub fn action(app: &App, index: usize) -> Rect {
     let (pane, c) = (pane(app), lower(app));
-    let solo = app.is_wide();
-    let mut right = if solo { primary(app).x - 6.0 * c } else { pane.x + pane.w - 8.0 * c };
-    let top = if solo { primary(app).y } else { 5.0 * c };
+    let (mut right, top) = if app.is_narrow_row() {
+        // There is no room beside the bubbles, but there is next to the title.
+        (pane.w - margin(app) + 4.0 * c, TITLE * pane.h - 8.0 * c)
+    } else if app.is_wide() {
+        (primary(app).x - 6.0 * c, primary(app).y)
+    } else {
+        (pane.x + pane.w - 8.0 * c, 5.0 * c)
+    };
     let mut wide = 0.0;
     for (at, (_, label)) in app.actions().iter().enumerate().take(index + 1) {
         right -= wide;
@@ -403,9 +417,9 @@ pub fn kind(app: &App, index: usize) -> Rect {
     let (tray, c) = (tray(app), lower(app));
     if app.is_wide() {
         // On the line above the row, where the large piece leaves room.
-        let step = 40.0 * c;
+        let step = if app.is_narrow_row() { 33.0 } else { 40.0 } * c;
         return Rect::new(
-            margin(app) + (138.0 + 40.0 * index as f32) * c,
+            margin(app) + 138.0 * c + step * index as f32,
             tray.y - KINDS * c,
             step,
             KINDS * c,
@@ -434,7 +448,8 @@ pub fn back_in(app: &App) -> Option<Rect> {
         return None;
     }
     let (last, c) = (dock(app, items - 1), lower(app));
-    let (left, right) = (last.x + last.w + 14.0 * c, action(app, keys - 1).x - 10.0 * c);
+    let end = if app.is_narrow_row() { primary(app).x } else { action(app, keys - 1).x };
+    let (left, right) = (last.x + last.w + 14.0 * c, end - 10.0 * c);
     let wide = (right - left).min(170.0 * c);
     let key = primary(app);
     (wide >= 104.0 * c).then(|| Rect::new((left + right - wide) / 2.0, key.y, wide, key.h))
@@ -447,7 +462,11 @@ pub fn dock(app: &App, index: usize) -> Rect {
         let left = margin(app) + 4.0 * c;
         // The keys on the other side come first when the window is hardly wider than high.
         let keys = app.actions().len();
-        let end = if keys == 0 { pane.w } else { action(app, keys - 1).x };
+        let end = match keys {
+            0 => pane.w,
+            _ if app.is_narrow_row() => primary(app).x,
+            _ => action(app, keys - 1).x,
+        };
         let step = (44.0 * c).min((end - left) / app.dock_items().len().max(1) as f32);
         return Rect::new(left + step * index as f32, pane.h - 59.0 * c, step, 54.0 * c);
     }
@@ -531,7 +550,7 @@ pub fn apps(app: &App) -> Page {
 /// How large the picture of an app is on a page.
 pub(crate) fn app_unit(app: &App, page: &Page) -> f32 {
     let c = lower(app);
-    let most = if page.cell.0 < 120.0 * c { 62.0 * c } else { 0.8 * page.cell.0 };
+    let most = if page.cell.0 < 120.0 * c && !app.is_wide() { 62.0 * c } else { 0.8 * page.cell.0 };
     (page.cell.1 - 21.0 * c).min(most) / 62.0
 }
 
@@ -546,15 +565,34 @@ pub fn card(app: &App, menu: Menu) -> Rect {
     let rows = app.menu_rows(menu).len() as f32;
     let height = (76.0 * c + rows * LINE * c + 10.0 * c).min(h - 24.0 * c);
     let width = 383.0 * c;
+    if app.issue_covers() {
+        // The report needs the room, and only its last row is needed.
+        let height = (LINE + 14.0) * c;
+        return Rect::new((w - width) / 2.0, h - height - 10.0 * c, width, height);
+    }
+    if app.is_square() && !app.is_card() {
+        // Below what the row says about itself, as a card is.
+        let top = crate::alone::DOWN * h;
+        let height = height.min(h - top - 12.0 * c);
+        return Rect::new((w - width) / 2.0, top + (h - top - height) / 2.0, width, height);
+    }
     // In front of a wide scene it leaves room for what the row says about itself.
     let beside = app.is_wide() && !app.is_card();
     let x = if beside { w - width - margin(app) } else { (w - width) / 2.0 };
     Rect::new(x, (h - height) / 2.0, width, height)
 }
 
+/// The text of a report above the last row of its menu, when it has the only screen for itself.
+pub(crate) fn report(app: &App) -> Rect {
+    let gap = 8.0 * lower(app);
+    let wide = app.size(Screen::Lower).0;
+    Rect::new(gap, gap, wide - 2.0 * gap, card(app, Menu::Issue).y - 2.0 * gap)
+}
+
 pub fn menu(app: &App, menu: Menu) -> Page {
     let (card, c) = (card(app, menu), lower(app));
-    let area = Rect::new(card.x + 6.0 * c, card.y + 72.0 * c, card.w - 17.0 * c, card.h - 80.0 * c);
+    let (top, all) = if app.issue_covers() { (7.0, 14.0) } else { (72.0, 80.0) };
+    let area = Rect::new(card.x + 6.0 * c, card.y + top * c, card.w - 17.0 * c, card.h - all * c);
     Page::new(area, 1, LINE * c)
 }
 
@@ -706,11 +744,16 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
             }
             Panel::Notes { writing: true } | Panel::Name => pressed(),
             Panel::Menu(open) => {
-                if !card(app, open).contains(x, y) {
+                let card = card(app, open);
+                if app.issue_covers() && y < card.y {
+                    // A finger on the text of the report only follows the lines.
+                    return None;
+                }
+                if !card.contains(x, y) {
                     return Some(Action::Back);
                 }
                 let count = app.menu_rows(open).len();
-                menu(app, open).hit(count, app.page_scroll.at(now), x, y).map(Action::Menu)
+                menu(app, open).hit(count, app.menu_scroll(now), x, y).map(Action::Menu)
             }
             Panel::Music => {
                 crate::songs::grab(app, x, y).or_else(|| rooms::hit(app, x, y).map(Action::Spot))
@@ -1010,7 +1053,7 @@ mod tests {
     #[test]
     fn one_screen_turns_leaves_too_and_a_wide_one_keeps_its_row() {
         for (size, leaves) in
-            [((1080.0, 1920.0), true), ((1080.0, 1240.0), true), ((1920.0, 1080.0), false)]
+            [((1080.0, 1920.0), true), ((1080.0, 1240.0), true), ((1080.0, 1080.0), false)]
         {
             let mut app = folder(0, Face::Tiles, 200);
             app.stand_alone(Some(size));
