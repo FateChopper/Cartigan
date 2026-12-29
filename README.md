@@ -1,43 +1,80 @@
-# Cartigan for AYN Thor
+# Cartigan
 
-[Download the R370 APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk) · [Play in your browser](https://fatechopper.github.io/Cartigan/play.html?rev=370-883590a6) · [Compare revisions](https://fatechopper.github.io/Cartigan/progress/) · [Get the source](downloads/Cartigan-R370-Source.zip)
+**The home screen for your AYN Thor.** Pick a game on the lower screen and see it on the upper one. Cartigan puts your whole collection in folders and opens each game in the emulator you already use.
 
-![Classic launcher with the game library above the folder grid](progress/classic370.webp)
+**[Try it in your browser](https://fatechopper.github.io/Cartigan/)** · **[Download for Android](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.31.0-Early-Build.apk)** (0.31.0, 21 MB) · [Development log](https://fatechopper.github.io/Cartigan/progress/)
 
-Cartigan is a dual-screen Android home launcher. Browse games and media on one display while the other shows the selected cartridge or cover. Classic is the default. Try the keyboard, touch controls or a gamepad in the web preview.
+![Cartigan on two screens: the chosen folder large on the upper one, all folders on the lower one](site/img/readme.webp)
 
-## Android download
+## What it does
 
-**R370 · 0.0.9 Alpha · version code 391** is a signed development update. It uses the same package and signing certificate as R366. Keep your existing home app available during setup. The app targets Android 8 and later and requires a functioning WebView to show the full interface. The Android 10 emulator rendered separate panels with a 1240 × 1080 secondary display. Physical Thor validation is pending. [Verify the APK checksum](downloads/Cartigan-0.0.9-Alpha-R370.apk.sha256).
+- **A folder for every system.** Each has its own color, with your games looking out. Press the right stick to go from one large game to a grid of 25.
+- **Games that go in.** Press A, and the cartridge or disc goes into its own machine. There are 59 of them.
+- **A page for every game.** Its story, facts, pictures and video, from your ES-DE folder or a free search.
+- **Home pauses your game.** The lower screen shows your game and your time, and A takes you back in.
+- **The Thor's own controls.** Performance mode, fan and stick lights, also from a menu over any app.
+- **Your files stay as they are.** Cartigan reads ROM, ES-DE and Pegasus folders and never writes to them.
 
-The [previous tagged release](https://github.com/FateChopper/Cartigan/releases/tag/v0.0.8-alpha) remains available. A direct development download does not constitute a new tagged release.
+There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): looks, music, your own character, Steam friends, manuals and TVs.
 
-## What's in R370
+![Three features, each on both screens: a game about to go in, the page of a game, and the music player](site/img/readme-features.webp)
 
-- Browse Grid, Vertical, Horizontal, XMB and Physical views. Change the case finish or the paired wallpaper and glass controls.
-- Use a local soundtrack, preview selected Cocoon theme settings or import [custom system definitions](SYSTEM_DEFINITIONS.md).
-- Read local ES-DE metadata, M3U playlists and optional RomM and S3 catalog exports.
+## Install
 
-## Build the offline preview
+You need a 64-bit device with Android 10 or later. Cartigan comes without games and without emulators.
 
-Extract [Cartigan-R370-Source.zip](downloads/Cartigan-R370-Source.zip). In the Cartigan folder use Python 3.10 or newer, Node.js and npm.
+1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.31.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.31.0-Early-Build.apk.sha256).
+2. Open it. Android may ask you to allow installs from your browser first.
+3. Choose your ROMs folder, and your ES-DE folder if you have one.
+4. To make it your home screen, open **Android Home app** in Cartigan's settings and choose Cartigan. You can go back in Android's settings at any time.
+
+## Where it stands
+
+This is an early build.
+
+| | Which versions and parts |
+| --- | --- |
+| Tried on a Thor | Earlier versions, such as 0.13.1. Not 0.31.0 yet |
+| Tried in a browser | 0.31.0. The newer version on the website has only had automated tests so far |
+| Not tried yet | A TV, a real emulator, a real Steam account, Discord, and updating from inside the app |
+| Only on the website so far | A new light on the folder you pick, and no screen saver. The download and the source here don't have these yet |
+
+The [checklist](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/CHECKLIST.md) says it for every single feature.
+
+## Build it
+
+Cartigan is written in Rust and draws both screens with OpenGL ES 3, or WebGL 2 in a browser. Its source is on the branch [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf/rust), in the folder `rust`.
 
 ```sh
-npm ci --prefix tools
-export NODE_PATH="$PWD/tools/node_modules"
-python3 tools/export.py build/web
+git clone --branch claude/project-thread-6ovkhf --single-branch https://github.com/FateChopper/Cartigan.git
+cd Cartigan/rust
+cargo test --workspace
+cartigan-web/build.sh        # makes target/web, serve it with any web server
+cartigan-android/build.sh    # makes target/apk, its needs are at the top of the script
 ```
 
-Open `build/web/Cartigan-R370-Dual.html` in Chromium. Use the arrow keys and Enter to select, Escape to go back and W to swap the panels.
+The browser version also needs the `wasm32-unknown-unknown` target and `wasm-bindgen`. [The guide in that folder](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/README.md) has the controls, the parts of the code and every check.
 
-For browser checks, install Playwright in a Python virtual environment, then run the following commands.
+## What is where
 
-```sh
-python3 -m pip install playwright
-python3 -m playwright install chromium
-python3 tools/check-preview.py --preview-dir build/web
-```
+| Place | What it holds |
+| --- | --- |
+| [`index.html`](index.html), [`site/`](site) | The website |
+| [`progress/`](progress) | The development log |
+| [`downloads/`](downloads) | Every early build with its checksum, and the trailer |
+| Branch [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf/rust) | The source of the app |
+| [`development/`](development), [`tests/`](tests) and the other files here | Cartigan Classic |
 
-For Android builds use a JDK, Android SDK platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` to the SDK directory. Run `python3 tools/build-preview.py --check-only` to compile and inspect the Android bundle. The source archive excludes signing material.
+### Cartigan Classic
 
-[Changelog](REVISION.md) · [Testing](VERIFICATION.md) · [Acceptance](ACCEPTANCE.md) · [Checklist](https://fatechopper.github.io/Cartigan/checklist.html) · [Requirements](REQUIREMENTS.md)
+Classic is the first Cartigan, made with web pages inside an Android app. Its last signed version is R370. It has a name of its own on your device, so both can be installed.
+
+[Play it](https://fatechopper.github.io/Cartigan/play.html?rev=370-883590a6) · [Download R370](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.0.9-Alpha-R370.apk) · [Source](downloads/Cartigan-R370-Source.zip) · [Changes](REVISION.md) · [Tests](VERIFICATION.md) · [Requirements](REQUIREMENTS.md) · [Your own systems](SYSTEM_DEFINITIONS.md)
+
+## Something doesn't work?
+
+[Open an issue](https://github.com/FateChopper/Cartigan/issues) and say which version and which device you have.
+
+## License
+
+[MIT](LICENSE). The font is Nunito, under the [SIL Open Font License](FONT-LICENSE.txt). Cartigan is an independent project and not made by AYN. The names, covers and pictures of games belong to their owners.
