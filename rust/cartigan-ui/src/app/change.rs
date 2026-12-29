@@ -9,6 +9,7 @@ use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
 use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
+use crate::saver::SAVERS;
 use crate::theme::FOLDERS;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -32,6 +33,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Prints
             | Row::ShowRate
             | Row::FullSpeed
+            | Row::Saver
             | Row::Discord
             | Row::Columns
             | Row::Grid
@@ -131,6 +133,11 @@ impl App {
             Row::FullSpeed => {
                 prefs.full_speed = next_of(&FULL_SPEEDS, prefs.full_speed, forward);
             }
+            Row::Saver => prefs.saver = next_of(&SAVERS, prefs.saver, forward),
+            Row::SaverNow if prefs.reduced_motion => {
+                return self.say("It needs motion. Turn off Reduce motion first.", now);
+            }
+            Row::SaverNow => return self.start_saver(now),
             Row::Reload => return self.load_again(now),
             Row::AndroidDeveloper => {
                 return self.effects.push(Effect::OpenAny(Any::Developer));
@@ -242,6 +249,9 @@ impl App {
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.use_fit(row, now),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.use_dsp(row, now),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.use_widget(row, now),
+            Row::Store => return self.choose_store(now),
+            Row::StoreChoice(index) => return self.use_store_choice(*index, now),
+            Row::Avatar => return self.open_passport(now),
             Row::Beside(index) => return self.use_beside(*index, now),
             Row::SteamLibrary
             | Row::SteamSignIn

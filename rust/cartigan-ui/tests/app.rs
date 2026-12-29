@@ -1295,7 +1295,8 @@ fn an_old_screen_saver_choice_is_forgotten_and_every_other_choice_stays() {
         assert_eq!(inserted(&app), Some("id-4"));
         app.tick(700.0);
         let text = serde_json::to_string(&app.prefs).unwrap();
-        assert!(!text.contains("saver"), "{text}");
+        assert!(!text.contains("saverMinutes"), "{text}");
+        assert_eq!(app.prefs.saver, 0, "the new one is off until it is chosen");
         assert_eq!(Prefs::parse(&text).unwrap(), app.prefs, "after {minutes} minutes");
     }
 }
@@ -2178,7 +2179,7 @@ fn every_control_below_works_by_touch_and_by_buttons() {
         // The bubbles.
         let at = |index: usize| (left + first + step * index as f32) * c;
         for (index, panel) in
-            [(0, Panel::Passport), (1, Panel::Music), (3, Panel::Menu(Menu::Trophies))]
+            [(0, Panel::Menu(Menu::Store)), (1, Panel::Music), (3, Panel::Menu(Menu::Trophies))]
         {
             let mut app = fresh();
             tap(&mut app, at(index), 985.0, 1.0);
@@ -2296,7 +2297,7 @@ fn what_the_screen_shows_is_what_opens() {
     press(&mut app, Button::Up, 1.0);
     tap(&mut app, 1050.0, 985.0, 2.0);
     assert!(launches(&mut app, 3.0).is_empty());
-    assert_eq!(app.panel(), Panel::Passport);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Store));
     // Y and Start work from the bubbles too.
     let mut app = app_with_games();
     press(&mut app, Button::Up, 1.0);
@@ -5719,6 +5720,80 @@ fn consoles_get_simpler_only_where_pictures_are_late_again_and_again() {
     assert!(!gets_simpler(|frame| u32::from(frame < 15)), "only while it arrives");
 }
 
+/// Goes through an insert and counts the frames that each screen asks for between two moments.
+fn frames_between(app: &mut App, from: f64, to: f64) -> [u32; 2] {
+    let mut counts = [0; 2];
+    let mut due = [0.0; 2];
+    for step in 1..252 {
+        let since = f64::from(step) / 120.0;
+        let now = 10.0 + since;
+        app.tick(now);
+        for (i, screen) in [Screen::Upper, Screen::Lower].into_iter().enumerate() {
+            // A screen shows a picture at its refreshes only, a little early or late.
+            if now + 0.002 < due[i] {
+                continue;
+            }
+            due[i] = app.next_frame(screen, now).unwrap_or(f64::INFINITY);
+            counts[i] += u32::from((from..to).contains(&since));
+        }
+    }
+    counts
+}
+
+#[test]
+fn a_handheld_that_cannot_keep_up_rests_below_while_a_game_goes_in() {
+    for (simpler, below) in [(0, 60), (40, 30)] {
+        let mut app = app(Prefs { simpler, ..Prefs::default() }, 20);
+        app.hertz = [120.0; 2];
+        app.tick(9.9);
+        app.button(Button::A, 10.0);
+        let [upper, lower] = frames_between(&mut app, 1.0, 1.5);
+        assert!(upper >= 59, "all of them above: {upper}");
+        assert!(lower.abs_diff(below) <= 1, "{lower} below");
+    }
+    // Whatever is pressed is answered at once.
+    let mut app = app(Prefs { simpler: 40, ..Prefs::default() }, 20);
+    app.hertz = [120.0; 2];
+    app.tick(9.9);
+    app.button(Button::A, 10.0);
+    app.tick(11.0);
+    assert_ne!(app.next_frame(Screen::Lower, 11.0), Some(11.0));
+    app.say("A message slides in.", 11.0);
+    assert_eq!(app.next_frame(Screen::Lower, 11.0), Some(11.0));
+    app.button(Button::B, 11.5);
+    assert_eq!(app.next_frame(Screen::Lower, 11.5), Some(11.5));
+}
+
+#[test]
+fn a_handheld_that_cannot_keep_up_is_remembered_for_a_while() {
+    let mut app = app(Prefs::default(), 20);
+    app.hertz = [120.0; 2];
+    app.tick(9.9);
+    app.button(Button::A, 10.0);
+    for frame in 1..100 {
+        app.totals = [(frame, frame); 2];
+        app.tick(10.0 + f64::from(frame) / 60.0);
+    }
+    assert!(app.eases.lite);
+    // Android ended Cartigan during the game, and it starts again with what was saved.
+    let saved = serde_json::to_string(&app.prefs).unwrap();
+    let mut again = home(Prefs::parse(&saved).unwrap(), 20);
+    assert!(again.eases.lite, "from the first picture on");
+    press(&mut again, Button::A, 0.0);
+    let mut inserts = 0;
+    while again.eases.lite {
+        let now = 10.0 * f64::from(inserts + 1);
+        again.tick(now);
+        press(&mut again, Button::A, now + 1.0);
+        assert!(matches!(again.view(), View::Ritual { .. }));
+        again.tick(now + 1.5);
+        press(&mut again, Button::B, now + 2.0);
+        inserts += 1;
+        assert!(inserts < 100, "it gets another chance");
+    }
+    assert_eq!(inserts, 40);
+}
+
 #[test]
 fn a_machine_is_felt_for_as_long_as_it_is_there() {
     let strongest = |felt: &[Feel]| felt.iter().map(Feel::peak).fold(0.0, f32::max);
@@ -5914,19 +5989,19 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
-    for step in 0..11 {
+    for step in 0..12 {
         press(&mut app, Button::Right, 2.0 + f64::from(step));
         let own = &app.prefs.bubbles;
         assert!(
             own.is_empty() || own.iter().enumerate().all(|(at, item)| !own[..at].contains(item))
         );
-        seen.insert(own.first().map_or("Avatar", |item| item.label()));
+        seen.insert(own.first().map_or("Store", |item| item.label()));
     }
-    // Ten rooms aren't at the bottom yet, and the eleventh step comes back to the first.
-    assert_eq!((seen.len(), app.prefs.bubbles.len()), (11, 0));
+    // Eleven rooms aren't at the bottom yet, and the twelfth step comes back to the first.
+    assert_eq!((seen.len(), app.prefs.bubbles.len()), (12, 0));
     press(&mut app, Button::Right, 20.0);
     let first = app.prefs.bubbles[0];
-    assert_ne!(first, Dock::Profile);
+    assert_ne!(first, Dock::Store);
     // It survives a restart, and a file with one of them twice counts as the usual ones.
     let text = serde_json::to_string(&app.prefs).unwrap();
     assert_eq!(Prefs::parse(&text).unwrap().bubbles[0], first);
@@ -5937,6 +6012,89 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
         (Prefs::parse(strange).unwrap().bubbles.len(), Prefs::parse(strange).unwrap().accent),
         (0, 12)
     );
+}
+
+/// The first of the round buttons, below the folders.
+fn press_first_bubble(app: &mut App, now: f64) {
+    let mut painter = Painter::new(Fonts::new(None));
+    app.tick(now);
+    app.draw(Screen::Lower, &mut painter, now);
+    let (w, h) = painter.size;
+    tap(app, 0.05 * w, 0.95 * h, now);
+}
+
+fn opened_app(app: &mut App) -> Option<String> {
+    app.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::OpenApp(package) => Some(package),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_apps(["reader", "com.android.vending"].iter().map(app_entry).collect(), 0.5);
+    app.take_effects();
+    press_first_bubble(&mut app, 1.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
+    // Stores come first, but any app will do.
+    press(&mut app, Button::Down, 2.0);
+    press(&mut app, Button::A, 2.5);
+    assert_eq!((app.panel(), app.prefs.store.as_deref()), (Panel::Closed, Some("reader")));
+    let text = serde_json::to_string(&app.prefs).unwrap();
+    assert_eq!(Prefs::parse(&text).unwrap().store.as_deref(), Some("reader"));
+    app.take_effects();
+    // The button grows over the screens first. B calls it off, and anything else waits.
+    press_first_bubble(&mut app, 4.0);
+    app.tick(4.3);
+    press(&mut app, Button::B, 4.4);
+    app.tick(4.8);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    press_first_bubble(&mut app, 6.0);
+    press(&mut app, Button::X, 6.2);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    app.tick(6.7);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.tick(8.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    // Home calls it off too, and with less motion it opens at once.
+    press_first_bubble(&mut app, 8.1);
+    app.home(8.3);
+    app.tick(9.0);
+    assert_eq!(opened_app(&mut app), None);
+    app.prefs.reduced_motion = true;
+    press_first_bubble(&mut app, 9.5);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.prefs.reduced_motion = false;
+    // Another one from the settings: the first of the list is the store.
+    press(&mut app, Button::Start, 15.0);
+    (0..17).for_each(|_| press(&mut app, Button::Down, 15.1));
+    press(&mut app, Button::A, 15.5);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Store));
+    press(&mut app, Button::Up, 15.6);
+    press(&mut app, Button::A, 15.7);
+    assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
+    // Below it is the avatar.
+    press(&mut app, Button::Down, 16.0);
+    press(&mut app, Button::A, 16.5);
+    assert_eq!(app.panel(), Panel::Passport);
+    // An app that is gone makes it ask again, and it is still the choice when it comes back.
+    app.home(18.0);
+    app.set_apps(vec![app_entry(&"reader")], 19.0);
+    app.take_effects();
+    press_first_bubble(&mut app, 20.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
+    assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
+}
+
+#[test]
+fn the_store_button_takes_the_place_of_the_avatar_once() {
+    let first = |text: &str| Prefs::parse(text).unwrap().bubbles;
+    let own = r#""bubbles":["tray","profile","music","steam","quick"]"#;
+    let now = [Dock::Tray, Dock::Store, Dock::Music, Dock::Steam, Dock::Quick];
+    assert_eq!(first(&format!(r#"{{"lookVersion":5,{own}}}"#)), now);
+    // Whoever puts it back keeps it.
+    assert_eq!(first(&format!(r#"{{"lookVersion":6,{own}}}"#))[1], Dock::Profile);
 }
 
 #[test]
@@ -6598,6 +6756,92 @@ fn full_speed_lasts_as_long_as_it_was_chosen() {
     assert!(quick(&app, 5000.0));
     app.prefs.full_speed = 10;
     assert!(quick(&app, 9.0) && !quick(&app, 20.0));
+}
+
+/// Lets time pass until then, as if a screen drew every tenth of a second.
+fn left_alone(app: &mut App, from: f64, to: f64) {
+    for step in 0..=((to - from) * 10.0) as u32 {
+        app.tick(from + f64::from(step) / 10.0);
+    }
+}
+
+/// Whether the page is gone and only games are there, on black.
+fn is_saver(app: &mut App, now: f64) -> bool {
+    let mut p = Painter::new(Fonts::new(None));
+    app.draw(Screen::Upper, &mut p, now);
+    p.scene.is_none() && p.sprites.first().is_some_and(|s| s.top == [0.0, 0.0, 0.0, 1.0])
+}
+
+#[test]
+fn the_screensaver_comes_only_when_it_is_wanted_and_its_first_press_does_nothing_else() {
+    // Off at first.
+    let mut app = home(Prefs::default(), 20);
+    left_alone(&mut app, 1000.0, 1400.0);
+    assert!(!is_saver(&mut app, 1400.0));
+    // Android's clock is far along when Cartigan starts, and that isn't a long rest.
+    let mut app = home(Prefs { saver: 60, ..Prefs::default() }, 20);
+    app.hertz = [120.0; 2];
+    left_alone(&mut app, 1000.0, 1059.0);
+    assert!(!is_saver(&mut app, 1059.0));
+    left_alone(&mut app, 1059.0, 1062.0);
+    assert!(is_saver(&mut app, 1062.0));
+    for screen in [Screen::Upper, Screen::Lower] {
+        let next = app.next_frame(screen, 1062.0).unwrap();
+        assert!(next - 1062.0 <= 0.02, "it moves");
+    }
+    let view = app.view();
+    press(&mut app, Button::A, 1062.0);
+    assert_eq!(app.view(), view, "the first press only ends it");
+    left_alone(&mut app, 1062.1, 1063.0);
+    assert!(!is_saver(&mut app, 1063.0));
+    press(&mut app, Button::A, 1063.0);
+    assert_ne!(app.view(), view);
+    // A finger, and the stick, end it in the same way.
+    left_alone(&mut app, 1063.1, 1125.0);
+    assert!(is_saver(&mut app, 1125.0));
+    let view = app.view();
+    app.touch(Screen::Lower, Touch::Down, 500.0, 400.0, 1125.0);
+    app.touch(Screen::Lower, Touch::Up, 500.0, 400.0, 1125.05);
+    app.tick(1126.0);
+    assert!(!is_saver(&mut app, 1126.0) && app.view() == view);
+    left_alone(&mut app, 1126.0, 1188.0);
+    assert!(is_saver(&mut app, 1188.0));
+    app.stick(1.0, 0.0, 1188.0);
+    app.tick(1189.0);
+    assert!(!is_saver(&mut app, 1189.0));
+}
+
+#[test]
+fn a_still_page_wakes_up_for_the_screensaver() {
+    let prefs = Prefs { saver: 60, waves: false, motion: Motion::Still, ..Prefs::default() };
+    let mut app = home(prefs, 20);
+    let mut now = 1.0;
+    app.tick(now);
+    for _ in 0..2000 {
+        let next = app.next_frame(Screen::Lower, now).expect("something is still to come");
+        now = next.max(now + 1.0 / 120.0);
+        app.tick(now);
+        if now > 63.0 {
+            break;
+        }
+    }
+    assert!(is_saver(&mut app, now), "at {now}");
+}
+
+#[test]
+fn the_screensaver_leaves_a_running_game_and_calm_eyes_alone() {
+    let mut app = app(Prefs { saver: 60, ..Prefs::default() }, 20);
+    app.tick(1.0);
+    press(&mut app, Button::A, 1.0);
+    app.tick(2.0);
+    launches(&mut app, 2.0);
+    pass_time(&mut app, 2.0, 12.0);
+    assert_eq!(app.view(), View::Playing);
+    left_alone(&mut app, 12.0, 200.0);
+    assert!(!is_saver(&mut app, 200.0));
+    let mut app = home(Prefs { saver: 60, reduced_motion: true, ..Prefs::default() }, 20);
+    left_alone(&mut app, 0.0, 200.0);
+    assert!(!is_saver(&mut app, 200.0));
 }
 
 #[test]

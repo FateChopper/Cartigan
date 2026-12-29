@@ -626,3 +626,34 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - One vibration is left, the crisp one. The other two and the row "Feel of the buttons" are gone. With stand-ins for Android's classes it plays the same beats as before.
 - What is chosen in both menus of the AYN button, and on "Put on a shelf", has the cyan light too.
 - Checked: 485 code tests and the long one about every machine, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-29, loading animations on a handheld that can't keep up
+
+- Both screens share one graphics chip. Drawn in software at 1080p, a frame of an insert takes about 340 ms above and about 290 ms below, though below only the calm wallpaper moves. These are proportions, not what a Thor takes.
+- Once Cartigan has seen that a handheld is late with its frames, and has switched to the lighter machines, the lower screen draws every other frame from 0.4 seconds after the press until the insert ends. Any input or message brings it back to all of them. A handheld that keeps up shows every frame on both screens, as before.
+- What was learned about a handheld was lost whenever Android closed Cartigan, so the first insert after that was late again. It is kept for 40 inserts now, and then all the detail gets another chance.
+- Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes except one. `lookOn` wants the upper screen darker than 90 and gets 113, before this change too: the Starlight look is brighter with the new backgrounds. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, the screensaver is back
+
+- Costis said of the old one that it was fine but moved too little. Now the player's own cartridges and discs jump over both screens, turn around in the air, and leave light where they land. Three of them fall from the upper screen into the lower one, and another game takes over each place after a while. One window shows it as one.
+- It is off until it is chosen in Settings, Home: after 1, 2 or 5 minutes. "Look at the screensaver" shows it at once. The first press or touch only ends it.
+- It never comes over a running game, a loading animation, the web, widgets, a manual, a report or something being typed, and not with less motion.
+- It doesn't keep the screens on. If Android turns them off earlier, it never shows.
+- The page behind it isn't drawn while it is there, and the ground is black.
+- The test that an old choice of a screensaver is forgotten still holds for the old one. The new one has another name and is off for everyone.
+- Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes with five new ones. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, 0.37.0: the store button on top of the new backgrounds
+
+- The scene of the Starlight look failed. Its check wanted an average brightness below 90, a line from the first build and its one flat background, and the moonlit clouds have 113. The twelve backgrounds have 71 to 112 with the dark theme and 167 to 214 with the light one, so this scene has its own line at 140 and also checks that the dark theme and the stars were put on. The other scenes keep their line. On Starlight the name of a folder has a contrast of 5.0 and the smaller line below it 3.6, above the app's own limits of 4.5 and 3.
+- Checked: 488 code tests, clippy, fmt, gitleaks, and on an Android 13 emulator the update from 0.35.0 with library, settings and avatar kept, the store button, a game that goes in, pauses and comes out, two backgrounds and the menu of the AYN button. Not tried on a Thor.
+
+## 2026-12-29, every background against its theme
+
+- Costis asked that all backgrounds fit their theme. All twelve were looked at in the light, dark and black theme on both screens, and with the eight looks: 44 pairs of pictures.
+- Changed: Blossom has fallen petals on the lawn and a pink lower screen, no longer a mint one. The clouds of Stars and Balloons are white by day, with lilac or blue shade, no longer grey. In the black theme the ground of Stars, Balloons, Candy and Planets gives much less light. The light that walks over Tiles is bright in the black theme. Waves have evening light over the water in the dark theme.
+- Left as they were: Bubbles, Hills, Ribbons, Symbols and Dot grid.
+- The look Blossom still uses Bubbles, a green garden. It should use the wallpaper Blossom. `looks.rs` and `scene.rs` belong to the theme store for now, so that change was handed over.
+- Cost, drawn in software, both screens, old and new in turns: Blossom 528 and 526 ms, Stars 496 and 494, Balloons 541 and 534, Waves in the dark theme 426 and 427. The others changed only in numbers.
+- Checked: tests and clippy of cartigan-gl, and all browser scenes with the live page. Not built for Android, not tried on a Thor.

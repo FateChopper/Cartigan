@@ -41,7 +41,7 @@ const READY: [(&str, Goods, &str); 17] = [
     ("Light", Colors(ThemeName::Light, 0, Wallpaper::Waves), "Calm water under a bright sky"),
     ("Dark", Colors(ThemeName::Dark, 0, Wallpaper::Waves), "The same water at night"),
     ("AMOLED", Colors(ThemeName::Amoled, 0, Wallpaper::Waves), "True black, so pixels rest"),
-    ("Blossom", Colors(ThemeName::Light, 2, Wallpaper::Bubbles), "Soap bubbles in pink"),
+    ("Blossom", Colors(ThemeName::Light, 2, Wallpaper::Blossom), "Cherry petals in pink"),
     ("Meadow", Colors(ThemeName::Light, 0, Wallpaper::Hills), "Round hills and trees"),
     ("Lavender", Colors(ThemeName::Light, 3, Wallpaper::Ribbons), "Bands of lilac silk"),
     ("Sketchbook", Colors(ThemeName::Light, 1, Wallpaper::Symbols), "Small things in blue"),

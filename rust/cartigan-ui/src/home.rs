@@ -501,6 +501,10 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // The words of another folder are there at once. Only a single press also moves them.
     let shift = if app.rushes { 0.0 } else { app.arrival(0.0, now).0 };
     let name = match (own, app.app_kind) {
+        (Some(Dock::Store), _) => match app.store_app() {
+            Some(index) => app.apps[index].label.clone(),
+            None => Dock::Store.label().to_owned(),
+        },
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
         _ if closed && (app.is_wide() || app.is_carousel()) => String::new(),

@@ -34,6 +34,10 @@ const drive = page => page.evaluate(() => {
   return { state: cartigan.app.state(), log, t };
 });
 
+// The average of an upper screen that is dark. Moonlit backgrounds are brighter: HOME has 71 to 112
+// on the twelve of them with the dark theme, most on Stars, and 167 to 214 with the light one.
+const DARK = 90, MOONLIT = 140;
+
 /** Average brightness and number of distinct colors of a screen. */
 const look = page => page.evaluate(() => [...document.querySelectorAll('canvas')].map(screen => {
   const small = document.createElement('canvas');
@@ -118,6 +122,11 @@ const scenes = {
   cardBack: { steps: [1, 'A', 1, 'Card out', 1, 'Card in', 1], state: /^Collection\|140\|/, log: /Rescan/ },
   colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
   roundButtons: { prefs: { bubbles: ['tray', 'keyboard', 'music', 'steam', 'power'] }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  storeChosen: { prefs: { store: 'com.example.store' }, steps: [1, 'Down', 6], state: /^Home\|/ },
+  storeGrows: { prefs: { store: 'com.example.store' }, steps: [6, 'Up', 0.4, 'A', 0.4], state: /^Home\|/ },
+  storeOpens: { prefs: { store: 'com.example.store' }, steps: [6, 'Up', 0.4, 'A', 0.6, 0.4], state: /^Home\|/, log: /com.example.store/ },
+  storeRow: { prefs: { store: 'com.example.store' }, steps: [1, 'Start', 0.5, ...'1234567890123456'.split('').map(() => 'Down'), 6], state: /^Settings/ },
+  storeList: { steps: [1, 'Start', 0.5, ...'1234567890123456'.split('').map(() => 'Down'), 'A', 6], state: /^Settings/ },
   closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },
   dense: { prefs: { columns: 6 }, steps: [1, 'A', 1, 'Down', 1], state: /^Collection/ },
   still: { prefs: { reducedMotion: true }, steps: [1, 'A', 0.01, 'Right', 0.01], state: /^Collection/ },
@@ -168,7 +177,7 @@ const scenes = {
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   looks: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1], state: /^Settings\|/ },
-  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'A', 0.8], state: /^Settings\|/, dark: true, log: /SavePrefs/ },
+  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'A', 0.8], state: /^Settings\|/, dark: true, wears: { theme: 'Light', wallpaper: 'Sunset' }, log: /SavePrefs/ },
   // The themes that change everything, each with its own layout.
   nightdrive: { prefs: { outfit: 'Nightdrive', wallpaper: 'Sunset', face: 'Carousel' }, steps: [1, 'Right', 1], state: /^Home\|/, dark: true },
   pixelQuest: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels', face: 'Tiles' }, steps: [1, 'Right', 1], state: /^Home\|/ },
@@ -233,6 +242,11 @@ const scenes = {
   igdbkey: { steps: [1, 'Start', 0.5, 'R1', 'Down', 'Down', 'Down', 'A', 0.5, 'Up', 'Up', 1], state: /^Settings|^Home/ },
   picker: { steps: [1, 'A', 1, 'Y', 'Down', 'Down', 'Down', 'A', 0.5, 0.5, 0.5, 0.5, 0.5, 'Right', 0.5], state: /^Inspect|^Collection/, log: /Fetch .*Named_Boxarts/ },
   leftAlone: { steps: [1, 65, 120, 420], state: /^Home\|140\|/, next: ['A', /^Collection\|140\|/] },
+  saver: { prefs: { saver: 60 }, steps: [1, 62, 1.6, 1.1], state: /^Home\|/, dark: true, next: ['A', /^Home\|/] },
+  saverRow: { steps: [1, 'Start', 0.5, ...'123456789012345678'.split('').map(() => 'Down'), 'Right', 'Right', 1], state: /^Settings/, log: /SavePrefs/ },
+  saverNow: { steps: [1, 'Start', 0.5, ...'1234567890123456789'.split('').map(() => 'Down'), 'A', 4.5], state: /^Settings/, dark: true, next: ['B', /^Settings/] },
+  saverLate: { prefs: { saver: 60 }, steps: [1, 62, 40, 2], state: /^Home\|/, dark: true, next: ['A', /^Home\|/] },
+  saverOne: { one: '1080x2400', prefs: { saver: 60 }, steps: [1, 62, 4, 3], state: /^Home\|/, dark: true },
   mark: { query: 'boot', steps: [0.03, 0.03, 0.9, 0.5], state: /^Home/, dark: true },
   markOver: { query: 'boot', steps: [0.03, 0.5, 'A', 0.6, 'Down', 1], state: /^Home/ },
   empty: { query: 'empty', steps: [1], state: /^Home\|0\|/ },
@@ -313,12 +327,16 @@ const scenes = {
         const [pick] = await page.evaluate(() => JSON.parse(cartigan.app.prefs()).guestbook);
         assert.deepEqual({style: pick.style, note: pick.note}, scene.pick, name);
       }
+      if (scene.wears) {
+        const { theme, wallpaper } = await page.evaluate(() => JSON.parse(cartigan.app.prefs()));
+        assert.deepEqual({ theme, wallpaper }, scene.wears, name);
+      }
       const screens = await look(page);
       assert.equal(screens.length, scene.one ? 1 : 2, name);
       const [upper, lower = upper] = screens;
       assert.ok(upper.colors > (scene.dark ? 4 : 12), `${name}: upper screen is blank`);
       assert.ok(lower.colors > 3, `${name}: lower screen is ${JSON.stringify(lower)}`);
-      assert.equal(upper.light < 90, scene.dark ?? false, `${name}: upper screen is ${upper.light}`);
+      assert.equal(upper.light < (scene.dark === MOONLIT ? MOONLIT : DARK), Boolean(scene.dark), `${name}: upper screen is ${upper.light}`);
       if (scene.restore) {
         // A shared display owns two renderers. Neither half can submit until
         // the context is back, then both must paint even if the app was idle.

@@ -181,7 +181,7 @@ pub const VOLUMES: u8 = 3;
 pub(crate) const SIZES: usize = 5;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
-const LOOK: u8 = 5;
+const LOOK: u8 = 6;
 
 /// What [`Prefs::stills`] says when pictures may take all the space they need.
 pub const NO_LIMIT: u16 = u16::MAX;
@@ -338,6 +338,10 @@ pub struct Prefs {
     pub show_rate: bool,
     /// Seconds at full speed without input, or 0 for always.
     pub full_speed: u16,
+    /// Seconds without input until the screensaver, or 0 for never.
+    pub saver: u16,
+    /// Inserts that still get consoles with less detail, after this handheld couldn't keep up.
+    pub simpler: u8,
     /// Light from the plug when the charger goes in.
     pub charge_show: bool,
     /// Friends on Discord see the game that runs.
@@ -353,6 +357,9 @@ pub struct Prefs {
     /// The round buttons at the bottom, or none for the usual ones.
     #[serde(deserialize_with = "lenient")]
     pub bubbles: Vec<Dock>,
+    /// The package of the app that [`Dock::Store`] opens, once one is chosen.
+    #[serde(deserialize_with = "lenient")]
+    pub store: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
@@ -550,6 +557,8 @@ impl Default for Prefs {
             waves: true,
             show_rate: false,
             full_speed: 60,
+            saver: 0,
+            simpler: 0,
             charge_show: true,
             discord: false,
             columns: 4,
@@ -557,6 +566,7 @@ impl Default for Prefs {
             folder_rows: 0,
             accent: 0,
             bubbles: Vec::new(),
+            store: None,
             face: Face::default(),
             ritual: Ritual::default(),
             volume: 2,
@@ -659,6 +669,12 @@ impl Prefs {
         // 0.15.0 came with a limit for pictures that nobody had asked for.
         if prefs.look_version < 5 && prefs.stills == 1000 {
             prefs.stills = NO_LIMIT;
+        }
+        // The button for an app took the place of the avatar, also among buttons of one's own.
+        if prefs.look_version < 6 && !prefs.bubbles.contains(&Dock::Store) {
+            prefs.bubbles.iter_mut().filter(|own| **own == Dock::Profile).for_each(|own| {
+                *own = Dock::Store;
+            });
         }
         prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);

@@ -290,6 +290,7 @@ pub struct App {
     sheet: Tween,
     pub(crate) spin: Spin,
     pub(crate) last_input: f64,
+    pub(crate) saver: crate::saver::Saver,
     pub(crate) toast: Option<(String, f64)>,
     /// How far the message has come in, from 0 to 1.
     pub(crate) said: Tween,
@@ -321,6 +322,8 @@ pub struct App {
     /// When a folder was opened last.
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
+    /// The app behind the store button comes in.
+    pub(crate) opening: Option<crate::store::Opening>,
     /// When the size of what is on the page changed, and how large it still looked then.
     pub(crate) regrid: Option<Regrid>,
     /// The folder, leaf and number of things whose neighbors were asked for their pictures.
@@ -399,6 +402,7 @@ impl App {
     pub fn new(prefs: Prefs, fonts: Fonts) -> Self {
         let mut music = Music::default();
         music.on = prefs.music_on;
+        let eases = Eases::kept(prefs.simpler);
         Self {
             prefs,
             status: Status::default(),
@@ -539,6 +543,7 @@ impl App {
             shelf_mark: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
+            opening: None,
             regrid: None,
             beside_leaf: (0, 0, 0),
             pointer: (None, Tween::still(0.0)),
@@ -563,7 +568,8 @@ impl App {
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,
-            eases: Eases::default(),
+            eases,
+            saver: Default::default(),
             rehearsal: None,
             flip: None,
             chip: String::new(),

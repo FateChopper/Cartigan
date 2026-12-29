@@ -47,6 +47,10 @@ impl App {
             self.forget_finger(now);
             return;
         }
+        if self.hold_opening(false, now) {
+            self.forget_finger(now);
+            return;
+        }
         if self.hold_character(screen, touch, x, y, now) {
             return;
         }
@@ -412,6 +416,10 @@ impl App {
     /// going until the next call.
     pub fn stick(&mut self, x: f32, y: f32, now: f64) {
         if x.hypot(y) <= 0.15 {
+            return;
+        }
+        if self.is_saving() {
+            self.wake(now);
             return;
         }
         self.stick_character(x, y, now);

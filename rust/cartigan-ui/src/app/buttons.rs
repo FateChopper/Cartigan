@@ -97,7 +97,7 @@ impl App {
         if self.eject.is_some() {
             return;
         }
-        if self.skip_entry(now) {
+        if self.skip_entry(now) || self.hold_opening(button == Button::B, now) {
             return;
         }
         self.press_from(button);
