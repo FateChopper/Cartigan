@@ -2,7 +2,7 @@
 
 **The home screen for your Android handheld.** Pick a game below and see it up top, on one screen or two. Cartigan puts your whole collection in folders and opens each game in the emulator you already use.
 
-**[Try it in your browser](https://fatechopper.github.io/Cartigan/)** · **[Download for Android](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.31.0-Early-Build.apk)** (0.31.0, 21 MB) · [Development log](https://fatechopper.github.io/Cartigan/progress/)
+**[Try it in your browser](https://fatechopper.github.io/Cartigan/)** · **[Download for Android](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.32.0-Early-Build.apk)** (0.32.0, 21 MB) · [Development log](https://fatechopper.github.io/Cartigan/progress/)
 
 ![Cartigan on two screens: the chosen folder large on the upper one, all folders on the lower one](site/img/readme.webp)
 
@@ -21,9 +21,9 @@ There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): 
 
 ## Install
 
-You need a 64-bit device with Android 10 or later. Two screens work together only on the AYN Thor so far. On any other handheld, Cartigan uses the main screen. Cartigan comes without games and without emulators.
+You need a 64-bit device with Android 10 or later. Two screens: tested on the AYN Thor with earlier versions, made to fit the Retroid Pocket Duo, AYANEO Pocket DS, Anbernic RG DS and RG DDS, and ONEXSUGAR Sugar 1. On a handheld with one screen, Cartigan uses that one. Cartigan comes without games and without emulators.
 
-1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.31.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.31.0-Early-Build.apk.sha256).
+1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.32.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.32.0-Early-Build.apk.sha256).
 2. Open it. Android may ask you to allow installs from your browser first.
 3. Choose your ROMs folder, and your ES-DE folder if you have one.
 4. To make it your home screen, open **Android Home app** in Cartigan's settings and choose Cartigan. You can go back in Android's settings at any time.
@@ -34,10 +34,9 @@ This is an early build.
 
 | | Which versions and parts |
 | --- | --- |
-| Tried on an AYN Thor | Earlier versions, such as 0.13.1. Not 0.31.0 yet |
-| Tried in a browser | 0.31.0. The newer version on the website has only had automated tests so far |
-| Not tried yet | A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, and updating from inside the app |
-| Only on the website so far | A new light on the folder you pick, and no screen saver. The download and the source here don't have these yet |
+| Tried on an AYN Thor | Earlier versions, such as 0.13.1. Not 0.32.0 yet |
+| Tried in a browser | 0.32.0 |
+| Not tried yet | A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, updating from inside the app, the keyboard fix, and two screens on any handheld besides the AYN Thor |
 
 The [checklist](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/CHECKLIST.md) says it for every single feature.
 

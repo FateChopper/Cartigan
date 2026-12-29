@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index f15c0f6..a9a53be 100644
+index 03a4419..255cd12 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -588,6 +588,16 @@ impl App {
+@@ -610,6 +610,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,7 +20,7 @@ index f15c0f6..a9a53be 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index dcc0310..4683e2d 100644
+index 5683ed7..a4e5dac 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -43,6 +43,25 @@
@@ -50,10 +50,10 @@ index dcc0310..4683e2d 100644
    if (params.has('system')) app.load_system(params.get('system'), now());
    else if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 6b21afb..798b496 100644
+index 25af1e5..e8792b0 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
-@@ -21,6 +21,7 @@ use cartigan_ui::songs::Play;
+@@ -23,6 +23,7 @@ use cartigan_ui::songs::Play;
  use cartigan_ui::steam;
  use cartigan_ui::surf::Web;
  use cartigan_ui::text::Fonts;
@@ -61,7 +61,7 @@ index 6b21afb..798b496 100644
  use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-@@ -42,6 +43,8 @@ pub struct Preview {
+@@ -47,6 +48,8 @@ pub struct Preview {
      sides: [Side; 2],
      /// Both sides draw on the same canvas, like on a device with one screen.
      alone: bool,
@@ -70,10 +70,10 @@ index 6b21afb..798b496 100644
      log: Vec<String>,
      player: Player,
      sounds: Vec<f32>,
-@@ -49,8 +52,16 @@ pub struct Preview {
-     later: Vec<(f64, u32, Reading)>,
-     /// Pictures that are made in one frame. More would hold up what moves.
-     batch: usize,
+@@ -63,8 +66,16 @@ pub struct Preview {
+     shelf: Vec<String>,
+     /// Those covers. Their pixels weren't kept, so other pages still need them.
+     ahead: Vec<Request>,
 +    covers: std::collections::BTreeMap<String, Image>,
 +    blank: bool,
 +    /// The sample game and the kind of picture behind every file.
@@ -87,15 +87,23 @@ index 6b21afb..798b496 100644
  /// Gets the one context of a canvas.
  fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
      let options = WebGlContextAttributes::new();
-@@ -88,8 +99,70 @@ impl Preview {
-         app.art_root = "art/".into();
-         app.chip = sides[0].renderer.chip();
-         app.set_songs(None, Vec::new(), 0.0);
--        let (log, sounds, later) = (Vec::new(), Vec::new(), Vec::new());
--        Ok(Self { app, sides, alone, log, player: Player::default(), sounds, later, batch: 1 })
-+        Ok(Self { app, sides, alone, skip: false, bare: false, log: Vec::new(), player: Player::default(), sounds: Vec::new(), covers: Default::default(), later: Vec::new(), blank: false, behind: Default::default(), paced: 0.0, batch: 1 })
-+    }
-+
+@@ -128,6 +139,12 @@ impl Preview {
+             book_presented: false,
+             shelf: Vec::new(),
+             ahead: Vec::new(),
++            skip: false,
++            bare: false,
++            covers: Default::default(),
++            blank: false,
++            behind: Default::default(),
++            paced: 0.0,
+         })
+     }
+ 
+@@ -150,11 +167,75 @@ impl Preview {
+         Ok(())
+     }
+ 
 +    /// Moves on without drawing, to get to a later part of a recording quickly.
 +    pub fn skip(&mut self, on: bool) {
 +        self.skip = on;
@@ -157,10 +165,10 @@ index 6b21afb..798b496 100644
 +        if let Some(image) = Image::new(width, height, pixels) {
 +            self.covers.insert(uri, image);
 +        }
-     }
- 
++    }
++
      /// Fills the library with made-up games.
-@@ -97,6 +170,7 @@ impl Preview {
+     pub fn load(&mut self, count: usize, now: f64) {
          self.app.set_apps(
              library::APPS
                  .iter()
@@ -168,7 +176,7 @@ index 6b21afb..798b496 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -107,7 +181,7 @@ impl Preview {
+@@ -165,7 +246,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -177,7 +185,7 @@ index 6b21afb..798b496 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -223,6 +297,22 @@ impl Preview {
+@@ -283,6 +364,22 @@ impl Preview {
          self.app.set_notices(true, all, now);
      }
  
@@ -200,7 +208,7 @@ index 6b21afb..798b496 100644
      /// One more message, for its banner.
      pub fn message(&mut self, now: f64) {
          let mut all = self.app.notices().to_vec();
-@@ -339,6 +429,61 @@ impl Preview {
+@@ -436,6 +533,61 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -259,10 +267,10 @@ index 6b21afb..798b496 100644
 +        any
 +    }
 +
-     /// Draws what changed. Returns how many screens were drawn.
-     pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+     /// Advance timers, effects and the usual artwork batch without drawing a hidden screen.
+     pub fn advance(&mut self, now: f64) {
          if self.alone {
-@@ -384,14 +529,34 @@ impl Preview {
+@@ -481,14 +633,34 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -300,7 +308,7 @@ index 6b21afb..798b496 100644
                      }
                  }
                  if let Effect::Web(web) = &effect {
-@@ -400,7 +565,7 @@ impl Preview {
+@@ -497,7 +669,7 @@ impl Preview {
                          Web::Open { url, .. } => {
                              self.app.web_state(
                                  &url.0,
@@ -309,12 +317,15 @@ index 6b21afb..798b496 100644
                                  100,
                                  (true, false),
                                  now,
-@@ -423,33 +588,9 @@ impl Preview {
-             let answer = reading.read(200, &self.made_up(reading));
-             self.app.fetched(id, answer, now);
+@@ -529,83 +701,7 @@ impl Preview {
+                 && self.app.view() == View::Tab(Tab::Home)
+                 && self.app.prefs.reduced_motion;
          }
 -        for _ in 0..self.batch {
--            let Some(request) = self.app.art.next_request() else { break };
+-            let Some(request) = self.app.next_picture() else {
+-                self.cover_ahead();
+-                break;
+-            };
 -            let source = request.fallback.as_ref().unwrap_or(&request.source);
 -            let image = match (&request.source, source) {
 -                (Source::Uri(uri), _) if uri.contains("paper-") => library::paper(uri),
@@ -339,14 +350,69 @@ index 6b21afb..798b496 100644
 -                _ => self.stand_in(source, request.max),
 -            };
 -            self.app.art.put(&request, image);
--            self.app.touch_state();
+-            // Continue one picture per tick. Only the covered shelf can wait
+-            // for the next ordinary redraw. Wallpaper and banners stay live.
+-            let covered = self.player_presented
+-                && (matches!(source, Source::Label { .. })
+-                    || matches!(source, Source::App(_)) && self.app.notices().is_empty());
+-            if covered {
+-                continue;
+-            }
+-            // A printed cover changes only the displays that miss it. Anything
+-            // else can also change what the app does.
+-            let counted = !self.alone && self.sides.iter().all(|side| side.lacks.is_some());
+-            if !(counted && matches!(source, Source::Label { .. })) {
+-                self.app.touch_state();
+-                continue;
+-            }
+-            self.show_cover(&request.key, now);
+-        }
+-    }
+-
+-    /// Wakes only the displays that had to leave this cover out.
+-    fn show_cover(&mut self, key: &str, now: f64) {
+-        let image = self.app.art.kept(key);
+-        let [upper, lower] = &mut self.sides;
+-        // The Guestbook may have sent it to the lower display already.
+-        let there = image.is_some_and(|image| lower.painter.adopt(key, &image));
+-        for (side, there) in [(upper, false), (lower, there)] {
+-            if !there && side.lacks.iter().flatten().any(|lacked| lacked == key) {
+-                side.wake = Some(now);
+-            }
+-        }
+-    }
+-
+-    /// Everything that shows is there, and a still Guestbook hides the shelf.
+-    /// Send one of its covers to the lower display. Keeping the pixels here as
+-    /// well would make the page's memory grow while nothing happens.
+-    fn cover_ahead(&mut self) {
+-        if !self.book_presented {
+-            return;
+-        }
+-        let side = &mut self.sides[1];
+-        let Some(renderer) = &side.renderer else { return };
+-        let Some(request) = self.app.art.next_cover_ahead() else { return };
+-        if let Some(image) = printed(&self.app.fonts, &request.source, request.max)
+-            && let Some(upload) = side.painter.place_ahead(&request.key, &Arc::new(image))
+-        {
+-            renderer.send_ahead(&upload);
+-        }
+-        self.ahead.push(request);
 +        self.serve();
+     }
+ 
+     /// Lay out a hidden two-screen page without submitting its geometry.
+@@ -632,6 +728,9 @@ impl Preview {
+     /// Draws what changed. Returns how many screens were drawn.
+     pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
+         self.advance(now);
 +        if self.skip {
 +            return Ok(0);
-         }
++        }
          if self.alone {
              return self.frame_alone(now);
-@@ -464,6 +605,12 @@ impl Preview {
+         }
+@@ -646,6 +745,12 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -356,10 +422,10 @@ index 6b21afb..798b496 100644
 +                side.painter.scene = scene;
 +                side.painter.waves = waves;
 +            }
-             side.renderer.draw(&mut side.painter, 0, 0)?;
-             side.wake = self.app.next_frame(screen, now);
-             drawn += 1;
-@@ -508,14 +655,17 @@ impl Preview {
+             renderer.draw(&mut side.painter, 0, 0)?;
+             side.lacks = self.app.art.take_missed();
+             if screen == Screen::Lower && !self.app.in_guestbook() {
+@@ -699,14 +804,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -380,7 +446,7 @@ index 6b21afb..798b496 100644
                      )
                  })
                  .collect(),
-@@ -570,6 +720,34 @@ pub fn sample_rate() -> u32 {
+@@ -761,6 +869,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
@@ -416,7 +482,7 @@ index 6b21afb..798b496 100644
  fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
      let mut image =
 diff --git a/rust/cartigan-web/src/library.rs b/rust/cartigan-web/src/library.rs
-index e55011a..659613e 100644
+index 424fb0d..a6504c1 100644
 --- a/rust/cartigan-web/src/library.rs
 +++ b/rust/cartigan-web/src/library.rs
 @@ -8,11 +8,11 @@ use cartigan_ui::songs::Tape;
@@ -436,7 +502,7 @@ index e55011a..659613e 100644
      ("com.example.browser", "Browser"),
      ("com.example.camera", "Camera"),
      ("com.example.files", "Files"),
-@@ -66,12 +66,18 @@ const GENRES: [&str; 5] = ["Role-playing", "Platformer", "Racing", "Puzzle", "St
+@@ -66,13 +66,19 @@ const GENRES: [&str; 5] = ["Role-playing", "Platformer", "Racing", "Puzzle", "St
  /// The name of the made-up memory card. Every third game is on it.
  pub const CARD: &str = "1A2B-3C4D";
  
@@ -444,8 +510,9 @@ index e55011a..659613e 100644
 +pub fn games(count: usize, blank: bool) -> Vec<Game> {
      (0..count)
          .map(|i| {
-             // A small library has a few games of each system.
-             let systems = if count > 12 { SYSTEMS.len() } else { 6 };
+             // A saved pick must keep its system when the shelf grows or shrinks.
+             // The first twelve always fill the same six folders in the small demo.
+             let systems = if i < 12 { 6 } else { SYSTEMS.len() };
 -            let title = format!("{} {}", FIRST[i * 7 % 16], SECOND[i * 5 % 13]);
 +            let mut title = format!("{} {}", FIRST[i * 7 % 16], SECOND[i * 5 % 13]);
 +            let mut story = None;
@@ -457,7 +524,7 @@ index e55011a..659613e 100644
              Game {
                  id: format!("demo-{i}"),
                  uri: format!("demo:{i}"),
-@@ -79,25 +85,24 @@ pub fn games(count: usize) -> Vec<Game> {
+@@ -80,25 +86,24 @@ pub fn games(count: usize) -> Vec<Game> {
                      .then(|| format!("demo:/tree/{CARD}%3AROMs/document/{CARD}%3AROMs%2F{i}.rom")),
                  path: format!("{title}.rom"),
                  title,
@@ -497,7 +564,7 @@ index e55011a..659613e 100644
                  manual: (i % 2 == 0).then(|| format!("demo:manual:{i}")),
                  ..Game::default()
              }
-@@ -108,16 +113,16 @@ pub fn games(count: usize) -> Vec<Game> {
+@@ -109,16 +114,16 @@ pub fn games(count: usize) -> Vec<Game> {
  /// A few games of one system.
  pub fn games_of(system: &str) -> Vec<Game> {
      let own = |game| Game { system: system.into(), ..game };
@@ -521,7 +588,7 @@ index e55011a..659613e 100644
  ];
  
  /// A made-up player who signed in to Steam before.
-@@ -135,8 +140,8 @@ pub fn steam_kept() -> String {
+@@ -136,8 +141,8 @@ pub fn steam_kept() -> String {
  /// What Steam could say about a made-up player and their friends.
  pub fn steam_answer(part: usize) -> String {
      let people = [
@@ -532,7 +599,7 @@ index e55011a..659613e 100644
          ("Tess", 1, ""),
          ("Okan", 3, ""),
          ("Lin", 0, ""),
-@@ -168,64 +173,103 @@ pub fn steam_answer(part: usize) -> String {
+@@ -169,64 +174,103 @@ pub fn steam_answer(part: usize) -> String {
  
  /// What RetroAchievements could say about a made-up player called "a".
  /// Games with badges: name, system, how many are unlocked, in hardcore, and how many there are.
@@ -672,7 +739,7 @@ index e55011a..659613e 100644
                  });
                  if at < got {
                      badge["DateEarned"] =
-@@ -234,10 +278,10 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
+@@ -235,10 +279,10 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
                  if at < hard {
                      badge["DateEarnedHardcore"] = badge["DateEarned"].clone();
                  }
@@ -685,7 +752,7 @@ index e55011a..659613e 100644
                  "Achievements": badges.collect::<serde_json::Map<_, _>>(),
              })
          }
-@@ -420,3 +464,33 @@ pub fn songs() -> Vec<Tape> {
+@@ -423,3 +467,33 @@ pub fn songs() -> Vec<Tape> {
      });
      all
  }
