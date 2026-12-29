@@ -52,6 +52,7 @@ impl App {
         painter.begin(w, h);
         painter.fonts.lead = self.lead(screen);
         self.follow_dress(now);
+        painter.wear(&self.theme());
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
         }
@@ -74,6 +75,7 @@ impl App {
             self.wallpaper(painter, screen, now);
         }
         let t = self.theme();
+        painter.wear(&t);
         let u = if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) };
         // After the passage from one page to another, so it stays where it is meanwhile.
         if screen == Screen::Lower {
@@ -123,7 +125,7 @@ impl App {
         let all = theme.waves;
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
-        if self.prefs.wallpaper == Wallpaper::Picture {
+        if self.wallpaper_now() == Wallpaper::Picture {
             painter.paper = self.paper(screen, theme.name, moves, now);
             if let Some(paper) = &painter.paper {
                 // Glass and varnish take on its colors.
@@ -604,6 +606,9 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
     status(app, p, &t, u, now);
     if app.seated() {
         return paused(app, p, &t, u, scene.caption.0);
+    }
+    if let Some((name, line)) = app.store_caption() {
+        return piece_caption(p, &t, u, scene.caption, &name, &line);
     }
     if let Some((name, line)) = app.before.and_then(|piece| named(app, piece))
         && let Some(leaving) = scene.leaving

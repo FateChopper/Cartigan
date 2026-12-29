@@ -32,6 +32,18 @@ pub enum Wallpaper {
     Planets,
     /// Where the avatar lives, in the color that the player chose for it. Nobody picks it.
     Room,
+    /// A sun over a street of light. This one and the next five belong to an outfit.
+    Sunset,
+    /// Hills and clouds of large pixels.
+    Pixels,
+    /// A page of a notebook, with doodles.
+    Page,
+    /// Signs that rain down a tube screen.
+    Tube,
+    /// Rays and dots of a printed comic.
+    Halftone,
+    /// Large paper shapes on a white wall.
+    Shapes,
     /// One that the player picked. See [`crate::paper`].
     Picture,
     /// Calm water under soft clouds, and northern lights at night.
@@ -56,6 +68,10 @@ impl Wallpaper {
         Self::Planets,
     ];
 
+    /// Those that belong to an outfit. They have colors of their own in every theme.
+    pub const WORN: [Self; 6] =
+        [Self::Sunset, Self::Pixels, Self::Page, Self::Tube, Self::Halftone, Self::Shapes];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Bubbles => "Bubbles",
@@ -69,6 +85,12 @@ impl Wallpaper {
             Self::Balloons => "Balloons",
             Self::Blossom => "Blossom",
             Self::Planets => "Planets",
+            Self::Sunset => "Sunset drive",
+            Self::Pixels => "Pixel hills",
+            Self::Page => "Notebook page",
+            Self::Tube => "Tube screen",
+            Self::Halftone => "Comic rays",
+            Self::Shapes => "Paper shapes",
             Self::Room => "Avatar",
             Self::Picture => "Your picture",
             Self::Waves => "Waves",
@@ -183,6 +205,13 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
     use Wallpaper::{Balloons, Blossom, Bubbles, Candy, Dots, Hills, Picture, Planets, Ribbons};
     use Wallpaper::{Room, Stars, Symbols, Tiles, Waves};
     let all = match (theme, wallpaper) {
+        // These have one light only.
+        (_, Wallpaper::Sunset) => [0x2a0a52, 0x0d0420, 0xff4fc3, 0xffc45c],
+        (_, Wallpaper::Pixels) => [0x9fe0ff, 0x93dd6c, 0xffffff, 0x3aa655],
+        (_, Wallpaper::Page) => [0xfbf6e6, 0xfbf6e6, 0xe4574f, 0x8fb0dd],
+        (_, Wallpaper::Tube) => [0x010803, 0x010803, 0x1c9c45, 0x0a3a1a],
+        (_, Wallpaper::Halftone) => [0xffd91f, 0xffe768, 0xff8a1f, 0xff4f7b],
+        (_, Wallpaper::Shapes) => [0xf3f1ec, 0xf3f1ec, 0xe5391f, 0x1f49c9],
         (ThemeName::Light, Waves | Picture) => [0x86d3ec, 0xa6e4ea, 0xffffff, 0xe4f6f8],
         (ThemeName::Light, Bubbles) => [0xbfdcff, 0xc8ead2, 0xffffff, 0xffd3e0],
         (ThemeName::Light, Tiles) => [0xc4e6ee, 0xe6f8fb, 0xbdebe8, 0xd9d3f5],

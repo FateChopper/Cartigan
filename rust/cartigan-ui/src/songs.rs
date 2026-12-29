@@ -20,7 +20,7 @@ use crate::rooms::{self, Spot, origin};
 use crate::sheets::{Desk, PASS_LOW, PASS_TOP};
 use crate::skin_data as data;
 use crate::stage::Piece;
-use crate::theme::{Color, HEART, SHADOW, ThemeName};
+use crate::theme::{Color, HEART, SHADOW};
 use crate::tween::{Tween, ease_in_out, phase};
 
 use Align::{Center, Left, Right};
@@ -586,7 +586,7 @@ impl App {
 
     /// The song outside of folders with music of their own.
     pub(crate) fn main_song(&self) -> usize {
-        let night = self.theme_name() != ThemeName::Light;
+        let night = self.is_night();
         let chosen = self.prefs.track.as_ref().and_then(|song| self.song_place(song));
         chosen.or(self.music.drift).unwrap_or(if night { 5 } else { 3 })
     }

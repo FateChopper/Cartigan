@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Dock, Screen};
+use crate::dress::Key;
+use crate::outfit::Outfit;
 use crate::paper::is_paper;
 use crate::prefs::{Arrange, Face, SIZES, lenient, sane_bubbles};
 use crate::scene::Wallpaper;
@@ -16,6 +18,11 @@ use crate::theme::{FOLDERS, ThemeName};
 pub struct Style {
     #[serde(deserialize_with = "lenient")]
     theme: ThemeName,
+    #[serde(deserialize_with = "lenient")]
+    outfit: Outfit,
+    /// As in the choices.
+    #[serde(deserialize_with = "lenient")]
+    plain_layout: Option<(Face, Arrange)>,
     #[serde(deserialize_with = "lenient")]
     nightfall: Option<ThemeName>,
     hue: usize,
@@ -51,13 +58,49 @@ fn is_own(key: &str) -> bool {
 }
 
 impl Style {
-    /// Theme, color and wallpaper, for a small picture of it.
-    pub(crate) fn colors(&self) -> (ThemeName, usize, usize, Wallpaper) {
-        (self.theme, self.hue, self.accent.unwrap_or(0), self.wallpaper)
+    /// All that decides about its colors, for a small picture of it.
+    pub(crate) fn colors(&self) -> Key {
+        let name = self.outfit.base().unwrap_or(self.theme);
+        (name, self.hue, self.accent.unwrap_or(0), self.wallpaper, self.outfit)
+    }
+    /// Whether the wallpaper is a picture of the player's own.
+    pub(crate) fn has_picture(&self) -> bool {
+        self.wallpaper == Wallpaper::Picture
     }
     /// The same layout and folders in other colors.
     pub(crate) fn in_colors(self, theme: ThemeName, hue: usize, wallpaper: Wallpaper) -> Self {
-        Self { theme, nightfall: None, hue, accent: Some(0), wallpaper, waves: true, ..self }
+        let own = self.plain_layout.unwrap_or((self.face, self.arrange));
+        Self {
+            theme,
+            // Only a light one can turn dark at night.
+            nightfall: self.nightfall.filter(|_| theme == ThemeName::Light),
+            outfit: Outfit::Classic,
+            plain_layout: None,
+            hue,
+            accent: Some(0),
+            wallpaper,
+            waves: true,
+            face: own.0,
+            arrange: own.1,
+            ..self
+        }
+    }
+    /// The same folders in an outfit, with the layout that it brings. The one from before waits.
+    pub(crate) fn in_outfit(self, outfit: Outfit) -> Self {
+        let (Some(wallpaper), Some((face, arrange))) = (outfit.wallpaper(), outfit.layout()) else {
+            return self;
+        };
+        let plain_layout = self.plain_layout.or(Some((self.face, self.arrange)));
+        Self {
+            outfit,
+            plain_layout,
+            wallpaper,
+            face,
+            arrange,
+            accent: Some(0),
+            waves: true,
+            ..self
+        }
     }
 }
 
@@ -83,6 +126,8 @@ impl App {
         let prefs = &self.prefs;
         Style {
             theme: prefs.theme,
+            outfit: prefs.outfit,
+            plain_layout: prefs.plain_layout,
             nightfall: prefs.nightfall,
             hue: prefs.hue,
             wallpaper: prefs.wallpaper,
@@ -104,6 +149,8 @@ impl App {
         let row = self.rows().get(self.row_selected).cloned();
         let prefs = &mut self.prefs;
         prefs.theme = style.theme;
+        prefs.outfit = style.outfit;
+        prefs.plain_layout = style.plain_layout;
         prefs.nightfall = style.nightfall.filter(|night| *night != ThemeName::Light);
         prefs.hue = style.hue.min(FOLDERS.len());
         prefs.wallpaper = style.wallpaper;
@@ -154,7 +201,7 @@ impl App {
             serde_json::from_value::<Style>(file.get_mut("look")?.take()).ok()
         };
         let Some(mut style) = read() else {
-            self.say("That file isn't a Cartigan look, so nothing changed.", now);
+            self.say("That file isn't a Cartigan theme, so nothing changed.", now);
             return false;
         };
         let before = self.style();
@@ -171,10 +218,10 @@ impl App {
             .take(MAX_FOLDERS)
             .collect();
         style.papers = papers.map(|file| file.filter(|file| is_paper(file)));
-        let mut text = "Your new look is on. Settings can bring back the one before it.";
+        let mut text = "Your new theme is on. Settings can bring back the one before it.";
         if style.wallpaper == Wallpaper::Picture && style.papers.iter().all(Option::is_none) {
             style.wallpaper = Wallpaper::default();
-            text = "Your new look is on, but its picture can't be read.";
+            text = "Your new theme is on, but its picture can't be read.";
         }
         let style = style.beside(before.clone());
         self.prefs.style_before = Some(Box::new(before));

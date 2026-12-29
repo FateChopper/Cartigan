@@ -254,7 +254,8 @@ impl App {
     /// The wallpapers to choose from. The player's picture is one of them once there is one.
     pub(crate) fn wallpapers(&self) -> Vec<Wallpaper> {
         let own = self.prefs.papers.iter().any(Option::is_some).then_some(Wallpaper::Picture);
-        Wallpaper::ALL.into_iter().chain(own).collect()
+        let worn = self.prefs.outfit.wallpaper();
+        worn.into_iter().chain(Wallpaper::ALL).chain(own).collect()
     }
 }
 

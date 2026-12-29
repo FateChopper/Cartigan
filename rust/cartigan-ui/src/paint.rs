@@ -12,14 +12,16 @@ use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::dress::Leaving;
 use crate::geometry::{Mat4, Rect};
 use crate::media::Die;
+use crate::outfit::{self, Coat, Outfit};
 use crate::paper::Paper;
 use crate::passage::Passage;
 use crate::replica::Replica;
 use crate::scene::Scene;
 use crate::skin::{Picture, Skin};
 use crate::skin_data::PAGES;
-use crate::text::{Fonts, Weight, font_scale};
+use crate::text::{Fonts, Weight};
 use crate::theme::Color;
+use crate::theme::Theme;
 
 /// Width and height. Even a page of Japanese fills less than a third of it.
 pub const GLYPH_ATLAS: (u32, u32) = (4096, 1024);
@@ -566,8 +568,10 @@ pub struct Painter {
     models: HashMap<(Look, bool), (u64, Arc<Model>)>,
     /// Makes them between frames. Without it, a frame waits for each new one.
     builder: Option<Builder>,
+    /// How shapes are made.
+    pub coat: Coat,
     clip: Rect,
-    glyphs: HashMap<(Weight, u32, char), Glyph>,
+    glyphs: HashMap<(Outfit, Weight, u32, char), Glyph>,
     shelf: Shelf,
     art_rows: u32,
     /// Atlas cell by picture. A cell remembers the frame that last used it.
@@ -654,6 +658,7 @@ impl Painter {
             figures: Vec::new(),
             models: HashMap::new(),
             builder: None,
+            coat: Coat::default(),
             clip: Rect::default(),
             glyphs: HashMap::new(),
             shelf: Shelf { x: 0, y: 0, height: 0 },
@@ -682,6 +687,12 @@ impl Painter {
     pub fn build_ahead(mut self) -> Self {
         self.builder = Builder::new();
         self
+    }
+
+    /// Makes everything from here on like this theme does.
+    pub(crate) fn wear(&mut self, t: &Theme) {
+        self.coat = Coat::of(t);
+        self.fonts.outfit = t.outfit;
     }
 
     /// Starts a frame. Keeps every buffer, so steady browsing doesn't allocate.
@@ -843,25 +854,44 @@ impl Painter {
     }
 
     pub fn gradient(&mut self, rect: Rect, radius: f32, top: Color, bottom: Color) {
+        let radius = radius * self.coat.bend();
+        let flat = !matches!(self.coat.outfit, Outfit::Classic | Outfit::Nightdrive);
+        // What has corners is a thing, and those are flat in most outfits. A veil is not.
+        let bottom = if flat && radius > 0.0 { top.mix(bottom, 0.5) } else { bottom };
         self.push(rect, [0.0; 4], [top, bottom], [radius, 0.0, 0.0, KIND_FILL]);
+    }
+
+    /// A round spot, whatever the coat does to corners.
+    pub(crate) fn ellipse(&mut self, rect: Rect, color: Color) {
+        let round = rect.w.min(rect.h) / 2.0;
+        self.push(rect, [0.0; 4], [color; 2], [round, 0.0, 0.0, KIND_FILL]);
     }
 
     /// A blurred shape for shadows and pools of light.
     pub fn soft(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
+        let (radius, color) = (radius * self.coat.bend(), color.alpha(self.coat.haze()));
         self.push(rect, [0.0; 4], [color; 2], [radius, blur, 0.0, KIND_FILL]);
     }
 
     pub fn stroke(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
+        let radius = radius * self.coat.bend();
         self.push(rect, [0.0; 4], [color; 2], [radius, width, 0.0, KIND_STROKE]);
     }
 
     /// A glossy ball of colored glass as wide as `rect`. `lights` is how bright it shines, up to 1.
     pub(crate) fn ball(&mut self, rect: Rect, lights: f32, color: Color) {
+        if !self.coat.is_classic() {
+            let (fill, _) = self.coat.button(color);
+            return outfit::plate(self, rect, rect.h / 2.0, fill, Some(color));
+        }
         self.push(rect, [0.0; 4], [color; 2], [rect.h / 2.0, lights, 0.0, KIND_BUBBLE]);
     }
 
     /// The same glass as a long piece, for words. `lights` is as for [`Self::ball`].
     pub(crate) fn plate(&mut self, rect: Rect, radius: f32, lights: f32, color: Color) {
+        if !self.coat.is_classic() {
+            return outfit::plate(self, rect, radius, color, None);
+        }
         self.push(rect, [0.0; 4], [color; 2], [radius, lights, 0.0, KIND_PLATE]);
     }
 
@@ -1609,11 +1639,11 @@ impl Painter {
     }
 
     fn glyph(&mut self, weight: Weight, px: u32, c: char) -> Option<Glyph> {
-        if let Some(glyph) = self.glyphs.get(&(weight, px, c)) {
+        if let Some(glyph) = self.glyphs.get(&(self.fonts.outfit, weight, px, c)) {
             return Some(*glyph);
         }
-        let (font, id) = self.fonts.find(weight, c);
-        let scale = PxScale::from(font_scale(&font, px as f32));
+        let (font, id, own) = self.fonts.find(weight, c);
+        let scale = PxScale::from(self.fonts.scale(&font, own, weight, px as f32));
         let advance = self.fonts.advance_in(weight, px as f32, c);
         let mut glyph = Glyph { uv: [0.0; 4], bounds: Rect::default(), advance };
         if let Some(outline) =
@@ -1652,7 +1682,7 @@ impl Painter {
             glyph.bounds =
                 Rect::new(bounds.min.x - 1.0, bounds.min.y - 1.0, w as f32 + 2.0, h as f32 + 2.0);
         }
-        self.glyphs.insert((weight, px, c), glyph);
+        self.glyphs.insert((self.fonts.outfit, weight, px, c), glyph);
         Some(glyph)
     }
 

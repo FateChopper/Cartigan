@@ -14,6 +14,7 @@ use cartigan_ui::guest::{Guest, Order};
 use cartigan_ui::haptics::Feel;
 use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
+use cartigan_ui::outfit::Outfit;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{
     Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session,
@@ -21,7 +22,7 @@ use cartigan_ui::prefs::{
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
-use cartigan_ui::theme::ThemeName;
+use cartigan_ui::theme::{Theme, ThemeName};
 use cartigan_ui::thor::{Knob, Thor};
 use cartigan_ui::tones::Shape;
 use cartigan_ui::trophies::{Account, Secret};
@@ -5065,14 +5066,14 @@ fn a_tap_counts_while_a_card_slides_in() {
     press(&mut app, Button::Start, now);
     app.tick(now + 0.02);
     let card = app.halves(now + 0.12).expect("halves")[1];
-    // The row with the theme.
+    // The row with the theme at night.
     let spot = (card.x + 0.3 * card.w, card.y + 0.66 * card.h);
     app.touch_alone(Touch::Down, spot.0, spot.1, now + 0.12);
     app.touch_alone(Touch::Move, spot.0, spot.1, now + 0.2);
     let later = app.halves(now + 0.2).expect("halves")[1];
     assert!(later.x < card.x - 20.0, "{card:?} {later:?}");
     app.touch_alone(Touch::Up, spot.0, spot.1, now + 0.22);
-    assert_eq!(app.prefs.theme, cartigan_ui::theme::ThemeName::Dark);
+    assert_eq!(app.prefs.nightfall, Some(ThemeName::Dark));
 }
 
 #[test]
@@ -6251,28 +6252,123 @@ fn a_newer_build_comes_only_when_the_player_asks() {
     assert_eq!(updates(&mut app), [false, false]);
 }
 
-#[test]
-fn looks_go_on_and_off_and_the_player_keeps_four() {
-    let mut app = home(Prefs { guided: true, columns: 5, ..Prefs::default() }, 20);
-    let first = app.prefs.clone();
-    press(&mut app, Button::X, 1.0);
-    for button in [Button::Down, Button::Down, Button::Right, Button::Right, Button::Right] {
-        press(&mut app, button, 1.1);
-    }
-    press(&mut app, Button::A, 2.0);
+/// The theme store, opened from Settings at 2.2 s. The light is on its first aisle.
+fn store(prefs: Prefs) -> App {
+    let mut app = home(prefs, 20);
+    press(&mut app, Button::Start, 1.0);
     assert_eq!(app.view(), View::Tab(Tab::Settings));
     press(&mut app, Button::Down, 2.1);
     press(&mut app, Button::A, 2.2);
+    app
+}
+
+/// What everything on screen is drawn with after a frame.
+fn worn(app: &mut App, now: f64) -> (Theme, Wallpaper) {
+    let mut painter = Painter::new(Fonts::new(None));
+    app.draw(Screen::Lower, &mut painter, now);
+    app.draw(Screen::Upper, &mut painter, now + 2.0);
+    (app.theme(), painter.scene.expect("wallpaper").wallpaper)
+}
+
+#[test]
+fn a_theme_is_tried_on_and_only_a_keeps_it() {
+    let mut app = store(Prefs { guided: true, face: Face::Together, ..Prefs::default() });
+    let first = app.prefs.clone();
+    assert_eq!(worn(&mut app, 3.0).0.outfit, Outfit::Classic);
+    // Nightdrive, and beside it Pixel Quest.
+    press(&mut app, Button::Down, 6.0);
+    assert_eq!(app.prefs, first, "looking around changes nothing");
+    let seen = worn(&mut app, 6.1);
+    assert_eq!((seen.0.outfit, seen.1), (Outfit::Nightdrive, Wallpaper::Sunset));
+    press(&mut app, Button::Right, 9.0);
+    assert_eq!(worn(&mut app, 9.1).0.outfit, Outfit::Pixel);
+    press(&mut app, Button::B, 12.0);
+    assert_eq!(app.prefs, first);
+    let seen = worn(&mut app, 12.1);
+    assert_eq!((seen.0.outfit, seen.1), (Outfit::Classic, Wallpaper::Waves));
+}
+
+#[test]
+fn an_outfit_brings_its_layout_and_gives_the_old_one_back() {
+    let own = Prefs {
+        guided: true,
+        face: Face::Together,
+        arrange: Arrange::Grid,
+        nightfall: Some(ThemeName::Dark),
+        ..Prefs::default()
+    };
+    let mut app = store(own.clone());
+    press(&mut app, Button::Down, 3.0);
+    press(&mut app, Button::A, 3.1);
+    assert_eq!((app.prefs.outfit, app.prefs.face), (Outfit::Nightdrive, Face::Carousel));
+    assert_eq!((app.prefs.wallpaper, app.prefs.arrange), (Wallpaper::Sunset, Arrange::Shelf));
+    let again = Prefs::parse(&app.prefs.to_json()).unwrap();
+    assert_eq!(again, app.prefs);
+    // From one outfit to the next, the layout that waits is still the player's own.
+    press(&mut app, Button::Right, 4.0);
+    press(&mut app, Button::A, 4.1);
+    assert_eq!((app.prefs.outfit, app.prefs.face), (Outfit::Pixel, Face::Tiles));
+    // Someone else gets all of it from the file.
+    let file = app.look_file();
+    let mut other = home(Prefs::default(), 3);
+    assert!(other.open_look(&file, [None, None], 1.0));
+    assert_eq!((other.prefs.outfit, other.prefs.face), (Outfit::Pixel, Face::Tiles));
+    // Light is the first in the aisle of colors.
+    press(&mut app, Button::R1, 5.0);
+    press(&mut app, Button::Down, 5.1);
+    press(&mut app, Button::Left, 5.2);
+    press(&mut app, Button::Left, 5.3);
+    press(&mut app, Button::A, 5.4);
+    let now = (app.prefs.face, app.prefs.arrange, app.prefs.nightfall, app.prefs.wallpaper);
+    assert_eq!(now, (own.face, own.arrange, own.nightfall, own.wallpaper));
+    assert_eq!(app.prefs.plain_layout, None);
+}
+
+#[test]
+fn a_save_from_before_the_store_looks_the_same() {
+    let old = r#"{ "lookVersion": 3, "guided": true, "theme": "Amoled", "hue": 9, "accent": 4,
+        "wallpaper": "Tiles", "face": "Carousel", "arrange": "Shelf", "nightfall": null,
+        "looks": [{ "theme": "Dark", "hue": 6, "wallpaper": "Stars", "face": "Tiles" }] }"#;
+    let prefs = Prefs::parse(old).unwrap();
+    assert_eq!((prefs.outfit, prefs.plain_layout), (Outfit::Classic, None));
+    assert_eq!((prefs.theme, prefs.hue, prefs.accent), (ThemeName::Amoled, 9, 4));
+    assert_eq!((prefs.face, prefs.arrange), (Face::Carousel, Arrange::Shelf));
+    assert!(prefs.looks[0].is_some());
+    let mut app = store(prefs.clone());
+    let seen = worn(&mut app, 3.0);
+    assert_eq!((seen.0.name, seen.0.outfit, seen.1), {
+        (ThemeName::Amoled, Outfit::Classic, Wallpaper::Tiles)
+    });
+    // Its own one is still there, in the last aisle.
+    press(&mut app, Button::L1, 6.0);
+    press(&mut app, Button::Down, 6.1);
+    press(&mut app, Button::Left, 6.2);
+    press(&mut app, Button::A, 6.3);
+    assert_eq!((app.prefs.theme, app.prefs.wallpaper), (ThemeName::Dark, Wallpaper::Stars));
+    press(&mut app, Button::Y, 6.4);
+    assert_eq!((app.prefs.theme, app.prefs.face), (prefs.theme, prefs.face));
+}
+
+#[test]
+fn themes_go_on_and_off_and_the_player_keeps_four() {
+    let mut app = store(Prefs { guided: true, columns: 5, ..Prefs::default() });
+    let first = app.prefs.clone();
+    // The second row of the colors begins with Meadow.
+    press(&mut app, Button::R1, 2.8);
+    press(&mut app, Button::Down, 3.0);
+    press(&mut app, Button::Left, 3.1);
+    press(&mut app, Button::Left, 3.2);
+    press(&mut app, Button::Right, 3.3);
+    press(&mut app, Button::A, 3.4);
+    assert_eq!((app.prefs.theme, app.prefs.columns), (ThemeName::Dark, 5));
     // Two after each other, and still one press back to the start.
-    for (time, theme) in [(3.0, ThemeName::Light), (4.0, ThemeName::Light)] {
-        press(&mut app, Button::Right, time);
-        press(&mut app, Button::A, time + 0.1);
-        assert_eq!((app.prefs.theme, app.prefs.columns), (theme, 5));
-    }
+    press(&mut app, Button::Left, 4.0);
+    press(&mut app, Button::Down, 4.1);
+    press(&mut app, Button::A, 4.2);
     let meadow = (app.prefs.hue, app.prefs.wallpaper);
-    assert_eq!(meadow.1, Wallpaper::Hills);
+    assert_eq!((app.prefs.theme, meadow.1), (ThemeName::Light, Wallpaper::Hills));
     // Kept, taken away and brought back.
-    press(&mut app, Button::Down, 5.0);
+    press(&mut app, Button::R1, 5.0);
     press(&mut app, Button::Down, 5.1);
     press(&mut app, Button::A, 5.2);
     let kept = app.prefs.looks.clone();
@@ -6283,17 +6379,21 @@ fn looks_go_on_and_off_and_the_player_keeps_four() {
     assert_eq!(app.prefs.looks, kept);
     press(&mut app, Button::Y, 6.0);
     assert_eq!((app.prefs.hue, app.prefs.wallpaper), (first.hue, first.wallpaper));
-    press(&mut app, Button::A, 6.1);
+    press(&mut app, Button::Down, 6.1);
+    press(&mut app, Button::A, 6.2);
     assert_eq!((app.prefs.hue, app.prefs.wallpaper), meadow);
-    // After going back and trying yet another one, the way back is still the first look.
-    press(&mut app, Button::Y, 6.2);
-    press(&mut app, Button::Up, 6.3);
-    press(&mut app, Button::A, 6.4);
-    assert_ne!(app.prefs.hue, first.hue);
-    press(&mut app, Button::Y, 6.5);
+    // After going back and trying yet another one, the way back is still the first theme.
+    press(&mut app, Button::Y, 6.3);
+    press(&mut app, Button::L1, 6.4);
+    press(&mut app, Button::Down, 6.5);
+    press(&mut app, Button::Down, 6.6);
+    press(&mut app, Button::A, 6.7);
+    assert_ne!(app.prefs.wallpaper, first.wallpaper);
+    press(&mut app, Button::Y, 6.8);
     assert_eq!((app.prefs.hue, app.prefs.wallpaper), (first.hue, first.wallpaper));
     let again = Prefs::parse(&app.prefs.to_json()).unwrap();
     assert_eq!(again, app.prefs);
+    press(&mut app, Button::R1, 6.9);
 
     // Pictures and groups from after it was kept stay.
     app.set_paper(Screen::Upper, "paper-7.webp", 7.0);
@@ -6306,7 +6406,7 @@ fn looks_go_on_and_off_and_the_player_keeps_four() {
 
     // One that can't be read doesn't take the others with it.
     let mut file: serde_json::Value = serde_json::from_str(&app.prefs.to_json()).unwrap();
-    let good = file["looks"][2].clone();
+    let good = file["looks"].as_array().unwrap().iter().find(|look| !look.is_null()).cloned();
     file["looks"] = serde_json::json!([{ "hue": "red" }, good]);
     let looks = Prefs::parse(&file.to_string()).unwrap().looks;
     assert!(looks[0].is_none() && looks[1].is_some());

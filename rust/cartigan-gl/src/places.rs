@@ -158,6 +158,12 @@ fn place(wallpaper: Wallpaper) -> Place {
         Wallpaper::Planets => {
             (include_str!("../places/planets.glsl"), EXTRA, Some(MOON), false, &[Motes(51)])
         }
+        Wallpaper::Sunset => (include_str!("../places/sunset.glsl"), "", None, false, &[]),
+        Wallpaper::Pixels => (include_str!("../places/pixels.glsl"), "", None, false, &[]),
+        Wallpaper::Page => (include_str!("../places/page.glsl"), "", None, false, &[]),
+        Wallpaper::Tube => (include_str!("../places/tube.glsl"), "", None, false, &[]),
+        Wallpaper::Halftone => (include_str!("../places/halftone.glsl"), "", None, false, &[]),
+        Wallpaper::Shapes => (include_str!("../places/shapes.glsl"), "", None, false, &[]),
         Wallpaper::Room => (
             include_str!("../places/avatar.glsl"),
             PEARL,
@@ -938,7 +944,10 @@ mod tests {
     use super::*;
 
     fn all() -> impl Iterator<Item = Wallpaper> {
-        Wallpaper::ALL.into_iter().chain([Wallpaper::Room, Wallpaper::Picture])
+        Wallpaper::ALL
+            .into_iter()
+            .chain(Wallpaper::WORN)
+            .chain([Wallpaper::Room, Wallpaper::Picture])
     }
 
     #[test]

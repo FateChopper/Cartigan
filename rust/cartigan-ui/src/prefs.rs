@@ -8,6 +8,7 @@ use crate::avatar::{self, Look};
 use crate::diary::Diary;
 use crate::fit::Fit;
 use crate::hub::BUBBLES;
+use crate::outfit::Outfit;
 use crate::paper::is_paper;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
@@ -314,6 +315,12 @@ pub struct Prefs {
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
+    /// How things are made. Any but the usual one brings colors of its own, and `theme` waits.
+    #[serde(deserialize_with = "lenient")]
+    pub outfit: Outfit,
+    /// The first page and the way folders open from before an outfit brought its own.
+    #[serde(deserialize_with = "lenient")]
+    pub plain_layout: Option<(Face, Arrange)>,
     /// The theme from the evening to the morning, if another one.
     #[serde(deserialize_with = "lenient")]
     pub nightfall: Option<ThemeName>,
@@ -534,6 +541,8 @@ impl Default for Prefs {
         Self {
             wear: true,
             theme: ThemeName::default(),
+            outfit: Outfit::default(),
+            plain_layout: None,
             nightfall: None,
             hue: 0,
             wallpaper: Wallpaper::default(),

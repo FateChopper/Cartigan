@@ -150,6 +150,8 @@ pub enum Spot {
     Dress(usize),
     Kept(usize),
     LookBefore,
+    /// A part of the theme store.
+    Aisle(usize),
     // Folder music.
     MainTrack,
     FolderTrack(usize),
@@ -420,7 +422,7 @@ impl App {
             (Panel::Guestbook, _) if self.guest_button(button, now) => {}
             (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
             (Panel::About, Down) if self.enter_strip(now) => {}
-            (Panel::Looks, X | Y) => self.look_button(button, now),
+            (Panel::Looks, X | Y | L1 | R1) => self.look_button(button, now),
             (Panel::Tray, X | Y) => self.tray_button(button, now),
             (Panel::Hub, X) => self.use_spot(Spot::Back, now),
             (Panel::Mixer, _) => self.mixer_button(button, now),
@@ -456,6 +458,9 @@ impl App {
             (Panel::FolderMusic, Spot::MainTrack) => Some(self.main_song()),
             _ => None,
         };
+        if let Spot::Aisle(index) = self.spot {
+            self.open_aisle(index, now);
+        }
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
         }
@@ -629,7 +634,9 @@ impl App {
                 self.use_song_spot(spot, now);
             }
             Spot::Stamp(_) | Spot::Frame(_) => return self.use_stamp(spot, now),
-            Spot::Dress(_) | Spot::Kept(_) | Spot::LookBefore => return self.use_look(spot, now),
+            Spot::Dress(_) | Spot::Kept(_) | Spot::LookBefore | Spot::Aisle(_) => {
+                return self.use_look(spot, now);
+            }
             Spot::Swatch(index) => {
                 self.tint_folder((index > 0).then_some(SWATCHES[index].1));
             }

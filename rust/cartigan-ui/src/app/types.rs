@@ -532,7 +532,7 @@ pub(crate) struct Folder {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     Wear,
-    Theme,
+    Night,
     /// The color of the whole theme.
     Hue,
     /// To the page with looks.

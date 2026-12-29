@@ -6,6 +6,7 @@ use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::kinds::Kind;
 use crate::layout::Action;
+use crate::outfit::Outfit;
 use crate::paint::{Align, Painter};
 use crate::prefs::Face;
 use crate::rooms::Spot;
@@ -440,12 +441,15 @@ pub(crate) fn bubble(
     let faint = color.alpha(0.42 * (1.0 - 0.6 * hop));
     p.soft(rect.offset(0.0, low), round, (4.4 * near + 5.0 * hop) * c, faint);
     p.ball(rect, 1.0 - 0.4 * push, color);
+    let ink = p.coat.button(color).1;
     let ((x, y), half) = (rect.center(), side * c / 2.0 * (1.0 - 0.06 * push));
     let place = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
-    // White on white glass needs something to stand out from.
-    let deep = color.mix(Color::BLACK.alpha(alpha), 0.55);
-    p.icon(icon, place.offset(0.0, 1.2 * c), deep.alpha(0.55 * alpha));
-    p.icon(icon, place, Color::WHITE.alpha(alpha));
+    if p.coat.is_classic() {
+        // White on white glass needs something to stand out from.
+        let deep = color.mix(Color::BLACK.alpha(alpha), 0.55);
+        p.icon(icon, place.offset(0.0, 1.2 * c), deep.alpha(0.55 * alpha));
+    }
+    p.icon(icon, place, ink);
 }
 
 /// The light from above on glossy plastic. It is brightest at the upper edge, and has no edge of its
@@ -456,6 +460,10 @@ pub(crate) fn gleam(p: &mut Painter, rect: Rect, alpha: f32) {
 
 /// Glass that only carries words: the color of the panels, a little lighter than what is behind.
 pub(crate) fn quiet_glass(t: &Theme) -> Color {
+    if t.outfit != Outfit::Classic && t.name == ThemeName::Light {
+        // A line around it sets it apart, and paper stays white.
+        return t.panel;
+    }
     let (toward, much) = if t.name == ThemeName::Light { (t.edge, 0.14) } else { (t.edge, 0.22) };
     t.panel.mix(toward, much)
 }
@@ -464,6 +472,9 @@ pub(crate) fn quiet_glass(t: &Theme) -> Color {
 /// pressed in.
 pub(crate) fn glass(p: &mut Painter, c: f32, rect: Rect, round: f32, color: Color, push: f32) {
     let push = push.clamp(0.0, 1.0);
+    if !p.coat.is_classic() {
+        return p.plate(rect, round, 1.0, color);
+    }
     let near = 1.0 - 0.6 * push;
     let alpha = color.0[3];
     let shade = SHADOW.mix(color.alpha(1.0 / alpha.max(0.01)), 0.4).alpha(0.3 * alpha);

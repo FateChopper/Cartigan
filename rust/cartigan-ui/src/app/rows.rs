@@ -7,6 +7,7 @@ use crate::developer::full_speed;
 use crate::diary::date_text;
 use crate::discord::Reach;
 use crate::layout;
+use crate::outfit::Outfit;
 use crate::prefs::{Face, Motion, Ritual, Rumble, Seat};
 use crate::rooms::SWATCHES;
 use crate::theme::{FOLDERS, ThemeName};
@@ -15,21 +16,12 @@ use crate::trophies::State;
 /// ROMs folders that Cartigan reads.
 pub const MAX_ROM_FOLDERS: usize = 4;
 
-/// A theme, and the one at night if there is another.
-pub(crate) const THEMES: [(ThemeName, Option<ThemeName>); 5] = [
-    (ThemeName::Light, None),
-    (ThemeName::Dark, None),
-    (ThemeName::Amoled, None),
-    (ThemeName::Light, Some(ThemeName::Dark)),
-    (ThemeName::Light, Some(ThemeName::Amoled)),
-];
+/// What a light theme can turn into from the evening to the morning.
+pub(crate) const NIGHTS: [Option<ThemeName>; 3] =
+    [None, Some(ThemeName::Dark), Some(ThemeName::Amoled)];
 
-pub(crate) fn theme_label((theme, night): (ThemeName, Option<ThemeName>)) -> &'static str {
-    match night {
-        None => theme.label(),
-        Some(ThemeName::Amoled) => "Light, AMOLED at night",
-        Some(_) => "Light, dark at night",
-    }
+pub(crate) fn night_label(night: Option<ThemeName>) -> &'static str {
+    night.map_or("The same", ThemeName::label)
 }
 
 impl App {
@@ -45,11 +37,21 @@ impl App {
         }
     }
 
+    /// What the theme that is on leaves to choose. An outfit has colors of its own.
+    fn theme_rows(&self) -> Vec<Row> {
+        match (self.prefs.outfit, self.prefs.theme) {
+            (Outfit::Classic, ThemeName::Light) => vec![Row::Night, Row::Hue],
+            (Outfit::Classic, _) => vec![Row::Hue],
+            _ => Vec::new(),
+        }
+    }
+
     fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
-                let mut rows = vec![Row::HomeApp, Row::Looks, Row::Face, Row::Theme, Row::Hue];
-                rows.extend([Row::Accent, Row::Wallpaper]);
+                let mut rows = vec![Row::HomeApp, Row::Looks];
+                rows.extend(self.theme_rows());
+                rows.extend([Row::Accent, Row::Wallpaper, Row::Face]);
                 rows.extend(self.paper_rows());
                 rows.extend([
                     Row::Waves,
@@ -215,7 +217,6 @@ impl App {
                     Row::MusicRoom,
                     Row::Face,
                     Row::Looks,
-                    Row::Theme,
                     Row::Sounds,
                     Row::Dim,
                     Row::Swap,
@@ -323,12 +324,12 @@ impl App {
         };
         let (label, value): (&str, String) = match row {
             Row::Wear => ("Wear on games", on(self.prefs.wear)),
-            Row::Theme => ("Theme", theme_label((self.prefs.theme, self.prefs.nightfall)).into()),
+            Row::Night => ("Theme at night", night_label(self.prefs.nightfall).into()),
             Row::Hue => {
                 let own = self.prefs.hue.checked_sub(1).and_then(|at| FOLDERS.get(at));
                 ("Color of the theme", own.map_or("Original", |(name, _)| *name).into())
             }
-            Row::Looks => ("Looks", "Choose".into()),
+            Row::Looks => ("Theme", self.theme_title()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
             Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),
@@ -472,9 +473,9 @@ impl App {
             Row::Update => ("Version", self.update.value()),
             Row::Restore => ("Bring back a backup", "Open".into()),
             Row::Paper(_) | Row::OnePaper => self.paper_text(row),
-            Row::SaveLook => ("Save your look as a file", "Save".into()),
-            Row::OpenLook => ("Open a look", "Open".into()),
-            Row::UndoLook => ("Back to the look before", "Undo".into()),
+            Row::SaveLook => ("Save your theme as a file", "Save".into()),
+            Row::OpenLook => ("Open a theme file", "Open".into()),
+            Row::UndoLook => ("Back to the theme before", "Undo".into()),
             Row::GoBack if self.returned => ("Undo going back", "Undo".into()),
             Row::GoBack => {
                 ("Go back to before the update", self.kept.map(date_text).unwrap_or_default())

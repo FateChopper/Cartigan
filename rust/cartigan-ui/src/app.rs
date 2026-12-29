@@ -63,7 +63,7 @@ pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
 pub use rows::MAX_ROM_FOLDERS;
-pub(crate) use rows::{THEMES, theme_label};
+pub(crate) use rows::{NIGHTS, night_label};
 pub use types::*;
 
 /// One of the discs in a case.

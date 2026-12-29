@@ -56,7 +56,7 @@ const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Do
 // Count actual WebGL submissions. The test clock can advance while the page rests.
 async function checkUploads(open) {
   const prefs = { lookVersion: 3, face: 'Together', guided: true, waves: false, reducedMotion: true, motion: 'Still' };
-  const page = await open(`?test&games=9&scale=0.5&prefs=${encodeURIComponent(JSON.stringify(prefs))}`);
+  const page = await open({ query: 'games=9&scale=0.5', prefs, steps: [] });
   try {
     await page.waitForFunction('window.cartigan');
     const result = await page.evaluate(() => {
@@ -168,7 +168,15 @@ const scenes = {
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   looks: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1], state: /^Settings\|/ },
-  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'Right', 'A', 0.8], state: /^Settings\|/, dark: true, log: /SavePrefs/ },
+  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'A', 0.8], state: /^Settings\|/, dark: true, log: /SavePrefs/ },
+  // The themes that change everything, each with its own layout.
+  nightdrive: { prefs: { outfit: 'Nightdrive', wallpaper: 'Sunset', face: 'Carousel' }, steps: [1, 'Right', 1], state: /^Home\|/, dark: true },
+  pixelQuest: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels', face: 'Tiles' }, steps: [1, 'Right', 1], state: /^Home\|/ },
+  notebook: { prefs: { outfit: 'Notebook', wallpaper: 'Page', face: 'Tiles' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
+  terminal: { prefs: { outfit: 'Terminal', wallpaper: 'Tube', arrange: 'List' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/, dark: true },
+  comic: { prefs: { outfit: 'Pop', wallpaper: 'Halftone', face: 'Tiles', arrange: 'Shelf' }, steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
+  gallery: { prefs: { outfit: 'Gallery', wallpaper: 'Shapes', face: 'Carousel', arrange: 'Physical' }, steps: [1, 'A', 1, 'Y', 1], state: /^Inspect/ },
+  pixelInsert: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels' }, steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
   web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },
   webPage: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Open[^]*Web\(Show/ },
   webPad: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Select', 1], state: /^Home\|/, log: /Lens\(None/ },
@@ -374,17 +382,17 @@ const scenes = {
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
     // The page that comes in takes its time without a graphics chip.
     await page.waitForTimeout(4000);
-    // Theme is the fourth row. Aim at its center, away from the Hue
+    // The theme at night is the third row. Aim at its center, away from the Hue
     // boundary at 292/364 where pointer coordinates round on a scaled canvas.
     const unit = Math.min(box.width / 418, box.height / 364);
-    await page.mouse.click(box.x + box.width / 2, box.y + (104 + 3.5 * 47) * unit);
+    await page.mouse.click(box.x + box.width / 2, box.y + (104 + 2.5 * 47) * unit);
     const saved = await page.evaluate(async () => {
       const read = () => JSON.parse(localStorage.getItem('cartigan'));
       // Startup already wrote Light. Wait for the requested change to reach storage.
-      for (let i = 0; i < 100 && read()?.theme !== 'Dark'; i++) await new Promise(done => setTimeout(done, 100));
+      for (let i = 0; i < 100 && read()?.nightfall !== 'Dark'; i++) await new Promise(done => setTimeout(done, 100));
       return read();
     });
-    assert.equal(saved.theme, 'Dark');
+    assert.equal(saved.nightfall, 'Dark');
     assert.deepEqual(problems, []);
     console.log(`${count} scenes and the live page look right`);
   } finally {

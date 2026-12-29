@@ -406,6 +406,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     let night =
         if app.theme_name() == ThemeName::Amoled { ThemeName::Amoled } else { ThemeName::Dark };
     let t = app.dyed(night);
+    p.wear(&t);
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let time = if calm { 0.0 } else { now - app.companion.since };
     let since = if app.prefs.reduced_motion { 60.0 } else { (now - app.companion.since) as f32 };
