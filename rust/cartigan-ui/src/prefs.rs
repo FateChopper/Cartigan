@@ -348,6 +348,8 @@ pub struct Prefs {
     pub bubbles: Vec<Dock>,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
+    /// The last game stands in front of the folders.
+    pub quick_resume: bool,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
     pub volume: u8,
     /// Buttons and games can be felt.
@@ -550,6 +552,7 @@ impl Default for Prefs {
             bubbles: Vec::new(),
             face: Face::default(),
             ritual: Ritual::default(),
+            quick_resume: true,
             volume: 2,
             haptics: true,
             rumble: Rumble::default(),

@@ -105,6 +105,9 @@ impl App {
                 self.logged_game().map_or(Piece::Nothing, Piece::Game)
             }
             Some(game) if !folder => Piece::Game(game),
+            _ if self.view != View::Tab(Tab::Apps) && self.holds_quick() => {
+                self.quick_game().map_or(Piece::Nothing, Piece::Game)
+            }
             _ if self.needs_setup() => Piece::Nothing,
             _ => Piece::Folder(self.filter),
         };

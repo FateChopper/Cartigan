@@ -447,6 +447,10 @@ pub fn back_in(app: &App) -> Option<Rect> {
     if !app.is_wide() || app.session_game().is_none() || items == 0 || keys == 0 {
         return None;
     }
+    if app.lower_page() == View::Tab(Tab::Home) && app.quick_game().is_some() {
+        // It has a card of its own there.
+        return None;
+    }
     let (last, c) = (dock(app, items - 1), lower(app));
     let end = if app.is_narrow_row() { primary(app).x } else { action(app, keys - 1).x };
     let (left, right) = (last.x + last.w + 14.0 * c, end - 10.0 * c);
@@ -853,18 +857,22 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
         return Some(Action::Dock(kinds[index]));
     }
     let closed = app.view() == View::Tab(Tab::Home);
+    let quick = crate::quick::place(app, now);
+    if quick.is_some_and(|rect| rect.contains(x, y)) {
+        return Some(Action::BackIn);
+    }
     if closed || app.railed() {
         let count = app.filters.len();
         if let Some(index) = home(app).hit(count, app.rail.at(now), x, y) {
             return Some(Action::Folder(index));
         }
     }
-    if closed && app.is_carousel() {
+    if closed && app.is_carousel() && !app.is_quick() {
         let count = app.tasted();
         let place = find(count, &|i| taste(app, i, count));
         return place.map(if app.holds_apps() { Action::App } else { Action::Game });
     }
-    if closed && !app.railed() {
+    if closed && (!app.railed() || app.is_quick()) {
         return None;
     }
     if app.holds_apps() {

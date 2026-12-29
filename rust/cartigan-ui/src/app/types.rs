@@ -563,6 +563,7 @@ pub enum Row {
     /// How the first page looks.
     Face,
     Ritual,
+    Quick,
     /// The media volume. A opens the page with all of them.
     Mixer,
     /// The order of the letters on the keyboard.

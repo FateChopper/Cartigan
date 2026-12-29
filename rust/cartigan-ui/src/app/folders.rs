@@ -357,12 +357,15 @@ impl App {
     }
 
     /// Chooses a folder on the home page without opening it.
-    pub(super) fn choose_folder(&mut self, index: usize, now: f64) {
-        if index == self.filter || index >= self.filters.len() {
+    pub(crate) fn choose_folder(&mut self, index: usize, now: f64) {
+        let quick = self.is_quick();
+        if index == self.filter && !quick || index >= self.filters.len() {
             return self.sound(Sound::Edge);
         }
-        self.glide(self.filter, now);
-        self.forward = index > self.filter;
+        // Its light goes in behind the last game, and not behind the folder that was chosen before.
+        self.glide(if quick { index } else { self.filter }, now);
+        self.quick.chosen = false;
+        self.forward = quick || index > self.filter;
         self.filter = index;
         self.app_selected = 0;
         self.app_scroll = Tween::still(0.0);
@@ -392,6 +395,7 @@ impl App {
 
     /// Goes to a game in a folder, from wherever the player is.
     pub(crate) fn reveal(&mut self, filter: &Filter, id: &str, now: f64) {
+        self.quick.chosen = false;
         self.filter = self.place_of(filter);
         self.inside = true;
         self.dock = None;
@@ -402,6 +406,7 @@ impl App {
 
     pub(crate) fn open_folder(&mut self, now: f64) {
         self.inside = true;
+        self.quick.chosen = false;
         self.dock = None;
         if !self.railed() {
             self.opened = now;
@@ -436,8 +441,15 @@ impl App {
         // faster. Else the chosen folder would be over the edge all the way.
         let runs = !jump && now < self.rail.end();
         let near = if runs { near.max(((home.visible - 1.0) / 2.0).clamp(0.0, 1.0)) } else { near };
-        let low = (row + 1.0 + near - home.visible).max(0.0);
-        let scroll = self.rail.target().clamp(low, (row - near).max(low));
+        // The last game stands before the first folder.
+        let room = self.quick_room();
+        let low = (row + 1.0 + near - home.visible).max(-room);
+        let scroll = match self.rail.target().clamp(low, (row - near).max(low)) {
+            _ if self.holds_quick() => -room,
+            // It stays in sight next to the first folders if both have room.
+            _ if row == 0.0 => low.min(0.0),
+            scroll => scroll,
+        };
         let scroll = scroll.min(home.limit(self.filters.len()));
         let time = match runs {
             _ if jump => 0.0,

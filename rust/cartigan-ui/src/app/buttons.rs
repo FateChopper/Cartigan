@@ -116,6 +116,7 @@ impl App {
         if button == Button::L3 && self.show_more(now) {
             return;
         }
+        self.forget_quick();
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
         }
@@ -205,6 +206,7 @@ impl App {
                 (Select, Tab::Apps) => self.close_folder(now),
                 (Select, _) => self.open_apps(now),
                 (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
+                (_, Tab::Home) if self.quick_button(button, now) => {}
                 (_, Tab::Home) => match button {
                     A => self.open_folder(now),
                     X => self.open_hub(now),
@@ -376,7 +378,7 @@ impl App {
     }
 
     /// Above the first and below the last one in a list are the bubbles.
-    fn leave_list(&mut self, button: Button) {
+    pub(crate) fn leave_list(&mut self, button: Button) {
         if matches!(button, Button::Up | Button::Down) {
             self.dock = Some(0);
             self.sound(Sound::Move);
@@ -584,7 +586,7 @@ impl App {
             Action::Page(forward) => self.turn_page(forward, now),
             Action::Back => self.button(Button::B, now),
             Action::Skip => self.finish_ritual(now),
-            Action::BackIn => self.resume(now),
+            Action::BackIn => self.quick_tap(now),
         }
     }
 }

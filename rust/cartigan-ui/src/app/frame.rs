@@ -444,6 +444,10 @@ impl App {
             }
             self.sound(Sound::Eject);
             self.put_away(now);
+            // It is one press away, in case that was too early.
+            self.quick.chosen = true;
+            self.follow_folder(now, true);
+            self.show(now);
         }
     }
 
@@ -465,6 +469,7 @@ impl App {
         self.settle_button(now);
         self.sync_music(now);
         self.keep_erasing(now);
+        self.keep_quick(now);
         self.keep_nudging(now);
         self.keep_alive(now);
         self.watch_device(now);

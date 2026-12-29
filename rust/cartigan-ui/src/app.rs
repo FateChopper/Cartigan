@@ -378,6 +378,7 @@ pub struct App {
     launch: u32,
     /// That attempt resumes the game in the console.
     resuming: bool,
+    pub(crate) quick: crate::quick::Quick,
     /// The platform handed that attempt to the emulator.
     pub(crate) begun: bool,
     /// The game that the latest one replaced. It goes back in if the new one doesn't start.
@@ -577,6 +578,7 @@ impl App {
             pending: None,
             launch: 0,
             resuming: false,
+            quick: Default::default(),
             begun: false,
             replaced: None,
             swap: None,

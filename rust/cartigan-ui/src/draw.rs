@@ -517,7 +517,11 @@ fn named(app: &App, piece: Piece) -> Option<(String, String)> {
         }
         Piece::Game(index) if index < app.games.len() => {
             let facts = app.panel == Panel::Activity;
-            let line = if facts { app.play_facts(index) } else { app.game_line(index) };
+            let line = match facts {
+                true => app.play_facts(index),
+                _ if app.shows_quick(index) => app.quick_line(index),
+                _ => app.game_line(index),
+            };
             Some((app.names[index].clone(), line))
         }
         Piece::Record(song) => {

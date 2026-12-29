@@ -87,13 +87,18 @@ impl Regrid {
     }
 
     fn at(&self, index: usize, line: Option<usize>, goal: Rect, now: f64) -> Rect {
+        self.glides(goal, &|page, scroll| stood(page, index, line, scroll), now)
+    }
+
+    /// The same for anything that has a place on every page. `on` finds it.
+    fn glides(&self, goal: Rect, on: &dyn Fn(&Page, f32) -> Rect, now: f64) -> Rect {
         let Some(t) = self.time(now) else { return goal };
-        let stood = stood(&self.page, index, line, self.scroll);
+        let stood = on(&self.page, self.scroll);
         let (from, speed) = match &self.before {
             None => (stood, Rect::default()),
             Some(before) => {
-                let at = before.at(index, line, stood, self.since);
-                let ago = before.at(index, line, stood, self.since - MOMENT);
+                let at = before.glides(stood, on, self.since);
+                let ago = before.glides(stood, on, self.since - MOMENT);
                 (at, combine(at, ago, |a, b| (a - b) * (TIME / MOMENT) as f32))
             }
         };
@@ -236,6 +241,11 @@ impl App {
             let line = (index != regrid.chosen).then_some(index / page.columns);
             regrid.at(index, line, goal, now)
         })
+    }
+
+    /// Where something is that isn't one of the things on the grid, but goes along with them.
+    pub(crate) fn glided(&self, goal: Rect, on: impl Fn(&Page, f32) -> Rect, now: f64) -> Rect {
+        self.flows(now).map_or(goal, |regrid| regrid.glides(goal, &on, now))
     }
 
     /// The size of an app's picture on the way to `goal`.

@@ -176,7 +176,7 @@ impl App {
     /// The kinds of apps to choose from, if the page shows them.
     pub(crate) fn kinds_shown(&self) -> Vec<Dock> {
         let open = self.inside || self.railed();
-        if !open || self.filters.get(self.filter) != Some(&Filter::Android) {
+        if !open || self.is_quick() || self.filters.get(self.filter) != Some(&Filter::Android) {
             return Vec::new();
         }
         let kinds = Kind::ALL.into_iter().filter(|kind| self.kinds.contains(kind));
@@ -192,6 +192,7 @@ impl App {
     /// The keys next to the title, from the right.
     pub(crate) fn actions(&self) -> Vec<(Button, &'static str)> {
         let own = match self.lower_page() {
+            View::Tab(Tab::Home) if self.is_quick() => Some("Details"),
             View::Tab(Tab::Home) => Some("Edit"),
             View::Tab(Tab::Collection) if self.something_chosen() => Some("Details"),
             View::Tab(Tab::Apps) if self.something_chosen() => Some("Options"),
@@ -299,7 +300,8 @@ impl App {
     /// Where the mark on the systems is, in systems.
     pub(crate) fn rail_mark(&mut self, now: f64) -> f32 {
         let time = self.seconds(0.22);
-        self.follow(|app| &mut app.mark, self.filter as f32, time, now)
+        let to = if self.is_quick() { -1.0 } else { self.filter as f32 };
+        self.follow(|app| &mut app.mark, to, time, now)
     }
 
     pub(crate) fn follow(

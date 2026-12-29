@@ -305,13 +305,18 @@ impl App {
         self.view = View::Tab(Tab::Home);
         self.filter = 0;
         self.app_selected = 0;
-        self.rail = Tween::still(0.0);
         self.app_scroll = Tween::still(0.0);
+        // The last game comes before the folders.
+        self.quick.chosen = true;
+        self.forget_quick();
         self.apply_filter(None, now);
+        self.follow_folder(now, true);
     }
 
     pub(super) fn pause(&mut self, now: f64) {
         self.close_panel(now);
+        // Whoever goes on to the folders from here wants something else.
+        self.quick.chosen = false;
         self.last_input = now;
         self.stop_clock(now);
         self.view = View::Paused;
@@ -421,12 +426,13 @@ impl App {
     }
 
     /// Takes the game out of the console and goes back to the collection.
-    pub(super) fn put_away(&mut self, now: f64) {
+    pub(crate) fn put_away(&mut self, now: f64) {
         self.stop_clock(now);
         self.close_panel(now);
         self.last_input = now;
         self.eject = None;
         self.view = self.page();
+        self.quick.chosen = false;
         self.after_game();
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
@@ -434,6 +440,7 @@ impl App {
             self.rebuild_filters();
             self.apply_filter(Some(&session.id), now);
         }
+        self.follow_folder(now, true);
         self.show(now);
         self.welcome_back(now);
         self.read_cards();

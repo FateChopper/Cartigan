@@ -48,7 +48,7 @@ const TRAVEL: f32 = 362.0;
 /// How far a paused game is still in the slot.
 const SEATED: f32 = 168.0;
 /// Seconds for the pieces to change places.
-const TO_GAME: f64 = 0.39;
+pub(crate) const TO_GAME: f64 = 0.39;
 const TO_BOX: f64 = 0.335;
 
 /// How a value travels from one stop to the next.

@@ -509,8 +509,8 @@ fn folders_open_in_place_and_home_goes_back_to_the_first_one() {
     };
     let mut app = home(prefs, 20);
     assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), 20));
-    // All games, favorites, recent, and then the systems.
-    for (step, count) in [3, 2, 3].into_iter().enumerate() {
+    // The last game, all games, favorites, recent, and then the systems.
+    for (step, count) in [20, 3, 2, 3].into_iter().enumerate() {
         press(&mut app, Button::Down, 1.0 + step as f64);
         assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), count));
     }
@@ -5909,7 +5909,7 @@ fn the_charger_shows_once_when_it_goes_in() {
 fn the_round_buttons_are_five_different_ones_of_your_choice() {
     let mut app = home(Prefs::default(), 20);
     press(&mut app, Button::Start, 1.0);
-    (0..16).for_each(|_| press(&mut app, Button::Down, 1.1));
+    (0..17).for_each(|_| press(&mut app, Button::Down, 1.1));
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();

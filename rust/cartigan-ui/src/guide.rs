@@ -203,6 +203,7 @@ impl App {
         matches!(
             row,
             Row::Waves
+                | Row::Quick
                 | Row::Prints
                 | Row::Wear
                 | Row::ShowRate
@@ -384,6 +385,12 @@ impl App {
                 GREEN,
                 "How many folders show at once on the first page. Press the right stick there to \
                  step through the sizes.",
+            ),
+            Row::Quick => (
+                &data::LINE_PLAY,
+                GREEN,
+                "Your last game stands in front of your folders, one press away. It goes on if it is \
+                 still open, and starts from the beginning if it isn't.",
             ),
             Row::Ritual => (
                 &data::LINE_GAMEPAD,

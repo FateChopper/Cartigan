@@ -63,7 +63,7 @@ impl App {
                 if self.prefs.face == Face::Tiles {
                     rows.push(Row::FolderRows);
                 }
-                rows.extend([Row::Bubbles, Row::SaveLook, Row::OpenLook]);
+                rows.extend([Row::Quick, Row::Bubbles, Row::SaveLook, Row::OpenLook]);
                 if self.prefs.style_before.is_some() {
                     rows.push(Row::UndoLook);
                 }
@@ -360,6 +360,7 @@ impl App {
                 if self.is_alone() { "Layout" } else { "Lower screen" },
                 self.prefs.face.label().into(),
             ),
+            Row::Quick => ("Quick resume", on(self.prefs.quick_resume)),
             Row::Ritual => (
                 "When you press Play",
                 match self.prefs.ritual {

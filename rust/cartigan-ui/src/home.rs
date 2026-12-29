@@ -7,6 +7,7 @@ use crate::layout::{self, Action, Page};
 use crate::media::sign;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face, Progress};
+use crate::quick;
 use crate::regrid::Stand;
 use crate::sheets;
 use crate::skin::Skin;
@@ -110,10 +111,11 @@ pub fn preview(
     standing(app, p, t, c, index, (at, wide), (1.0, 1.0), now);
 }
 
-/// The middle of a folder in the carousel, and how wide it is.
-fn turned_to(app: &App, page: &Page, index: usize, scroll: f32) -> ((f32, f32), f32) {
+/// The middle of a folder in the carousel, and how wide it is. The last game stands before the first
+/// one, at -1.
+pub(crate) fn turned_to(app: &App, page: &Page, place: f32, scroll: f32) -> ((f32, f32), f32) {
     let c = layout::lower(app);
-    let away = index as f32 - scroll;
+    let away = place - scroll;
     let far = away.abs().min(3.0);
     let x = page.area.center().0 + away.signum() * far * (116.0 - 12.0 * far) * c;
     ((x, page.area.y + 68.0 * c), 128.0 * (1.0 - 0.25 * far) * c)
@@ -143,6 +145,9 @@ pub fn page(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 }
 
 fn content(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+    if app.railed() && app.is_quick() {
+        return quick::beside(app, p, t, c, now);
+    }
     if app.holds_apps() { apps(app, p, t, c, now) } else { games(app, p, t, c, now) }
 }
 
@@ -171,6 +176,14 @@ fn rail(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let (icon, size) = emblem(&app.filters[index]);
         let look = (app.folder_color(index), icon, size * mix(25.0, 30.0, near));
         bubble(p, c, disc, look, app.push(Action::Folder(index), now));
+    }
+    if let Some(game) = app.quick_game().filter(|_| scroll < 0.0) {
+        // The last game itself, so nobody takes it for a system.
+        let (x, y) = (page.area.w / 2.0, middle(-1.0));
+        let near = 1.0 - (at + 1.0).abs().min(1.0);
+        let half = mix(20.0, 24.0, near) * c;
+        stage::flat(app, p, Cart::Game(game), (x, y), 1.62 * half, 0.0, 1.0);
+        quick::badge(p, t, 0.8 * c, (x + 0.72 * half, y + 0.72 * half), 1.0 - near);
     }
     if ring > 0.0 {
         let half = 24.0 * c + 3.6 * c;
@@ -204,18 +217,22 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let words = |cell: &Rect| (cell.w.min(cell.h) / 121.0).clamp(0.76 * c, 1.8 * c);
     let goal = page.rect(0, 0.0);
     let own = words(&goal);
+    // While the last game has the light, no folder has any.
+    let quick = app.quick_mark(now);
     let moves = app.regridding(now).is_some();
     let focused = app.dock.is_none();
     let lift = if focused { app.lift.at(now) } else { 0.24 };
     let clip = layout::tray(app);
     let before = p.clip(Rect { y: clip.y - 4.0 * c, h: clip.h + 6.0 * c, ..clip });
+    let card = quick::behind(app, p, t, c, (&page, scroll), now);
     // Only what is chosen has a light, in the shape of the folder.
     for (index, share) in app.lights(chosen, now) {
+        let share = share * (1.0 - quick);
         if !focused || share < 0.01 || index >= app.filters.len() {
             continue;
         }
         let cell = app.placed(index, &page, scroll, now);
-        let near = if index == chosen { lift } else { 0.0 };
+        let near = if index == chosen { lift.min(1.0 - quick) } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
         let place = folder_spot(&cell, words(&cell), near, push);
         folder_light(app, p, t, c, place, (near, share), now);
@@ -225,8 +242,8 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     for stand in app.on_grid(&page, (app.filters.len(), chosen), scroll, now) {
         let Stand { index, cell, shows: here, .. } = stand;
         let k = words(&cell);
-        let on = index == chosen;
-        let near = if on && focused { lift } else { 0.0 };
+        let on = index == chosen && !app.is_quick();
+        let near = if index == chosen && focused { lift.min(1.0 - quick) } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
         standing(app, p, t, c, index, folder_spot(&cell, k, near, push), (near, here), now);
         let name = app.filter_label(index);
@@ -241,6 +258,9 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         badges.push((index, cell, here));
     }
     p.foreground();
+    if let Some(card) = card {
+        card.front(app, p, t);
+    }
     for (index, cell, here) in badges {
         let (side, k) = (cell.w.min(cell.h), words(&cell));
         let count = app.closed[index].count.to_string();
@@ -275,14 +295,14 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     });
     let mut counts = Vec::new();
     for index in order {
-        let ((x, y), wide) = turned_to(app, &page, index, scroll);
+        let ((x, y), wide) = turned_to(app, &page, index as f32, scroll);
         let far = (index as f32 - scroll).abs();
         let near = 1.0 - far.min(1.0);
         let push = app.push(Action::Folder(index), now);
         let place = ((x, y), wide * (1.0 - 0.05 * push));
         // Solid until it leaves at the side, or its games would shine through its front.
         let shown = ((2.9 - far) / 0.6).min(1.0);
-        if focused && index == chosen {
+        if focused && index == chosen && !app.is_quick() {
             folder_light(app, p, t, c, place, (near, near), now);
         }
         standing(app, p, t, c, index, place, (near, shown), now);
@@ -293,18 +313,31 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             shown,
         ));
     }
+    let last = turned_game(app, p, t, c, (&page, scroll), now);
     p.foreground();
+    if let Some((at, near)) = last {
+        let k = mix(0.9, 1.2, near) * c;
+        quick::badge(p, t, k, at, 1.0 - near);
+    }
     for (at, k, index, shown) in counts {
         folder_count(p, t, k, at, &app.closed[index].count.to_string(), shown);
     }
     let tray = layout::tray(app);
-    let name = app.filter_label(chosen);
+    let name = match app.quick_game().filter(|_| app.is_quick()) {
+        Some(game) => app.names[game].clone(),
+        None => app.filter_label(chosen),
+    };
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
     p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);
         let under = Rect::new(line.center().0 - long / 2.0, line.y + 28.0 * c, long, 3.4 * c);
         p.fill(under, 1.7 * c, t.cursor);
+    }
+    if app.is_quick() {
+        let shown = app.arrival(0.0, now).1;
+        let at = (tray.center().0, line.y + 42.0 * c);
+        return quick::below(app, p, t, c, at, shown);
     }
     let count = app.tasted();
     for place in 0..count {
@@ -316,6 +349,29 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let side = 54.0 * c * (1.0 - 0.08 * app.push(push, now));
         taste(app, p, place, spot, side, shown);
     }
+}
+
+/// The last game, before the first folder. Returns the place of its sign and how near it is.
+fn turned_game(
+    app: &mut App,
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    (page, scroll): (&Page, f32),
+    now: f64,
+) -> Option<((f32, f32), f32)> {
+    let game = app.quick_game()?;
+    let far = (scroll + 1.0).abs();
+    if far >= 2.9 {
+        return None;
+    }
+    let ((x, y), wide) = turned_to(app, page, -1.0, scroll);
+    let (near, size) = (1.0 - far.min(1.0), 0.84 * wide);
+    let light = app.quick_mark(now) * near;
+    let shape = stage::outline(app, Cart::Game(game), (x, y), size);
+    stage::halo(p, c, shape, t.cursor, 1.0, light);
+    quick::piece(app, p, game, ((x, y), size), (near, ((2.9 - far) / 0.6).min(1.0)), now);
+    Some(((shape.0.x + 0.96 * shape.0.w, shape.0.y + 0.04 * shape.0.h), near))
 }
 
 /// A game or an app of the chosen folder by itself.
@@ -335,7 +391,7 @@ pub fn folder_rect(app: &App, index: usize) -> Rect {
     if !app.is_carousel() {
         return page.rect(index, scroll);
     }
-    let ((x, y), wide) = turned_to(app, &page, index, scroll);
+    let ((x, y), wide) = turned_to(app, &page, index as f32, scroll);
     Rect::new(x - 0.5 * wide, y - 0.42 * wide, wide, 0.84 * wide)
 }
 
@@ -349,12 +405,12 @@ fn piece_size(cell: &Rect) -> f32 {
 
 /// A small picture has enough pixels for every size but the largest, and there is one place for a
 /// large one.
-fn piece_detail(size: f32, chosen: bool) -> Detail {
+pub(crate) fn piece_detail(size: f32, chosen: bool) -> Detail {
     if size > 480.0 && chosen { Detail::Front } else { Detail::Small }
 }
 
 /// How a piece in a folder is turned. The chosen one looks at the player and sways.
-fn leaning(lift: f32, sways: bool, now: f64) -> [f32; 3] {
+pub(crate) fn leaning(lift: f32, sways: bool, now: f64) -> [f32; 3] {
     let wave = if sways { (now * std::f64::consts::TAU / 4.8).sin() as f32 * lift } else { 0.0 };
     [mix(-7.0, -2.0, lift) + 3.0 * wave, mix(-13.0, 0.0, lift) + 8.0 * wave, 0.0]
 }
@@ -483,10 +539,12 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let closed = app.lower_page() == View::Tab(Tab::Home);
     // The words of another folder are there at once. Only a single press also moves them.
     let shift = if app.rushes { 0.0 } else { app.arrival(0.0, now).0 };
+    let last = own.is_none() && app.is_quick();
     let name = match (own, app.app_kind) {
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
         _ if closed && (app.is_wide() || app.is_carousel()) => String::new(),
+        _ if last => "Last game".into(),
         (_, Some(kind)) if !app.kinds_shown().is_empty() => kind.label().to_owned(),
         _ => app.filter_label(app.filter),
     };
@@ -501,13 +559,15 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             Some(item) => Some((Color::hex(item.color()), item.icon(), 14.0)),
             // The rail has it already.
             None if app.railed() => None,
+            None if last => Some((t.accent, &data::LINE_PLAY, 12.0)),
             None => {
                 let (icon, size) = emblem(&app.filters[app.filter]);
                 Some((app.folder_color(app.filter), icon, 15.0 * size))
             }
         };
         let left = if look.is_some() { 32.5 } else { 13.0 } * c;
-        let count = if own.is_none() { app.folder_size().to_string() } else { String::new() };
+        let counts = own.is_none() && !last;
+        let count = if counts { app.folder_size().to_string() } else { String::new() };
         let counted = p.fonts.width_in(Weight::Quiet, small.round(), &count);
         let after = if count.is_empty() { 0.0 } else { gap + counted };
         let whole = line.w - left - 13.0 * c;
@@ -748,6 +808,7 @@ impl App {
         let own = self.session_game();
         match self.lower_page() {
             _ if !self.something_chosen() => None,
+            View::Tab(Tab::Home) if self.is_quick() => Some(self.quick_verb()),
             View::Tab(Tab::Collection) => {
                 let resumes = own.is_some() && own == self.shown.get(self.selected).copied();
                 Some(if resumes { "Resume" } else { "Start" })

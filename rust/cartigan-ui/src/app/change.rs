@@ -41,6 +41,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::ChargeShow
             | Row::Face
             | Row::Ritual
+            | Row::Quick
             | Row::MusicOn
             | Row::Clicks
             | Row::Sounds
@@ -161,6 +162,7 @@ impl App {
                 *own = next_of(&choices, *own, forward);
                 self.prefs.bubbles = if all == BUBBLES { Vec::new() } else { all };
             }
+            Row::Quick => prefs.quick_resume = !prefs.quick_resume,
             Row::Ritual => {
                 const ORDER: [Ritual; 3] = [Ritual::Full, Ritual::Quick, Ritual::Off];
                 prefs.ritual = next_of(&ORDER, prefs.ritual, forward);
