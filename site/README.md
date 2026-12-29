@@ -2,9 +2,9 @@
 
 A plain page with no build step. The page is `index.html` at the top of the repository, and this folder holds everything it loads. Serve the repository with any web server. GitHub Pages serves it from `main`.
 
-The screens under "Go on, open a folder." run the real app, compiled to WebAssembly, with twelve real games. Since 29 December 2026 that is a version after 0.31.0, with a new look for the chosen folder and without the screen saver. Its source isn’t on GitHub yet and there is no APK of it. `preview.patch` fits the source of 0.31.0 (branch `claude/project-thread-6ovkhf`, commit a847195) and holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
+The screens under "Go on, open a folder." run the real app, compiled to WebAssembly, with twelve real games. It is version 0.32.0 (branch `claude/release-38`, commit e939bbe). `preview.patch` fits that source and holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
 
-To build the app of 0.31.0 again:
+To build the app again:
 
 ```sh
 git apply site/preview.patch
