@@ -2,7 +2,7 @@
 
 use std::ffi::{c_char, c_void};
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cartigan_gl::Renderer;
 use cartigan_ui::Screen;
@@ -145,6 +145,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             let start = Instant::now();
             app.rates[screen as usize] = pace.rate();
             app.costs[screen as usize] = meters.each_ref().map(Meter::cost);
+            app.read_picture_stats(screen, pace);
             app.totals[screen as usize] = pace.total();
             app.hertz[screen as usize] = pace.hertz();
             if app.chip.is_empty() {
@@ -156,13 +157,15 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             (next, app.view() == View::Playing, app.prefs.show_rate, start)
         };
         let costs = renderer.costs(measured);
-        let drawn = renderer.draw(painter, 0, 0);
+        let mut pictures = Duration::ZERO;
+        let drawn = renderer.draw_timed(painter, 0, 0, measured.then_some(&mut pictures));
         renderer.end_cost();
         if let Err(problem) = drawn {
             log(&problem);
             return -1.0;
         }
         measure(meters, now, measured.then_some((start, costs)));
+        pace.submitted_pictures(pictures);
         DRAWN.store(true, Ordering::Relaxed);
         if let Some(problem) = renderer.take_problem() {
             log(&problem);
@@ -171,8 +174,10 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             renderer.rest();
         }
         if painter.take_spoiled() {
+            *waited = false;
             return 0.0;
         }
+        let next = if painter.drifts() { Some(now) } else { next };
         let next = next.map_or(-1.0, |time| (time - now).max(0.0));
         *waited = next != 0.0;
         // Enough frames follow for what is sent again.
@@ -205,6 +210,7 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         let time = upper.pace.frame(now, waited);
         app.rates = [upper.pace.rate(); 2];
         app.costs = [upper.meters.each_ref().map(Meter::cost); 2];
+        app.read_picture_stats(Screen::Upper, &mut upper.pace);
         app.totals = [upper.pace.total(); 2];
         app.hertz = [upper.pace.hertz(); 2];
         app.tick(now);
@@ -228,7 +234,8 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
             start,
         )
     };
-    let (mut spoiled, mut unsettled) = (false, false);
+    let (mut spoiled, mut unsettled, mut drifts) = (false, false, false);
+    let mut pictures = Duration::ZERO;
     // Both halves are one frame for the chip, so one of them measures for both.
     let costs = upper.renderer.as_mut().map_or(Vec::new(), |renderer| renderer.costs(measured));
     for (side, half) in [&mut upper, &mut lower].into_iter().zip(places) {
@@ -236,7 +243,9 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         if let Some(half) = half {
             // OpenGL counts from the lower left corner.
             let below = window.1 - half.y - half.h;
-            if let Err(problem) = renderer.draw(painter, half.x as i32, below as i32) {
+            let timing = measured.then_some(&mut pictures);
+            if let Err(problem) = renderer.draw_timed(painter, half.x as i32, below as i32, timing)
+            {
                 log(&problem);
                 return -1.0;
             }
@@ -248,6 +257,7 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
             renderer.rest();
         }
         spoiled |= painter.take_spoiled();
+        drifts |= half.is_some() && painter.drifts();
         // A half that doesn't show sends nothing, so it must not keep the other one awake.
         unsettled |= half.is_some() && renderer.unsettled();
     }
@@ -255,10 +265,13 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         renderer.end_cost();
     }
     measure(&mut upper.meters, now, measured.then_some((start, costs)));
+    upper.pace.submitted_pictures(pictures);
     if spoiled {
+        upper.waited = false;
         return 0.0;
     }
     DRAWN.store(true, Ordering::Relaxed);
+    let next = if drifts { Some(now) } else { next };
     let next = next.map_or(-1.0, |time| (time - now).max(0.0));
     upper.waited = next != 0.0;
     if unsettled && !(0.0..0.03).contains(&next) { 0.03 } else { next }

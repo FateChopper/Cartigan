@@ -12,7 +12,7 @@ use crate::draw::side_room;
 use crate::geometry::{Mat4, Rect};
 use crate::hub;
 use crate::layout;
-use crate::paint::{ART_CELL, Align, Matter, Paint, Painter, Soft};
+use crate::paint::{ART_CELL, Align, Matter, PAGE_SLOT, Paint, Painter, Soft};
 use crate::prefs::Motion;
 use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
@@ -969,10 +969,8 @@ fn all_of(p: &Painter) -> Rect {
 fn story(app: &mut App, p: &mut Painter, desk: &Desk, index: usize, rect: Rect) {
     use Align::{Left, Right};
     let (t, c) = (desk.t, desk.c);
-    let round = 14.0 * c;
-    desk.ring(p, rect, round, desk.near(Spot::Text));
-    p.fill(rect, round, t.panel);
-    p.stroke(rect, round, 0.9 * c, t.edge);
+    desk.ring(p, rect, hub::CARD * c, desk.near(Spot::Text));
+    hub::card(p, t, c, rect, 1.0);
     let story = app.story(index);
     let count = story.pages.len().max(1);
     app.about.part %= count;
@@ -1016,8 +1014,20 @@ fn picture(
     if let Some(uri) = uri {
         let key = format!("still:{uri}");
         let image = app.art.get(&key, || (Source::Uri(uri), None, ART_CELL));
-        let shown = if app.about.still == place { 1.0 } else { 0.8 };
-        p.art(&key, image.as_ref(), rect.inset(1.4 * c), round - 1.4 * c, shown);
+        let own = app.about.still == place;
+        let shown = if own { 1.0 } else { 0.8 };
+        let (inside, bend) = (rect.inset(1.4 * c), round - 1.4 * c);
+        // The upper screen has the chosen one large already. The small one stands in until then.
+        let large = match item {
+            Item::Still(uri) if own => app.still_art(uri, LARGE, "still"),
+            _ => None,
+        };
+        match large.filter(|image| p.takes(PAGE_SLOT, image)) {
+            Some(image) => {
+                p.page_cut(&image, inside, cut(&image, inside.w / inside.h), (bend, 1.0))
+            }
+            None => _ = p.art(&key, image.as_ref(), inside, bend, shown),
+        }
     }
     if matches!(item, Item::Film(_)) {
         let ((x, y), half) = (rect.center(), 15.0 * c);

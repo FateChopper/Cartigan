@@ -36,7 +36,7 @@ use crate::layout::Action;
 use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
-use crate::pace::Cost;
+use crate::pace::{Cost, PictureStats};
 use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Travel};
 use crate::power::Power;
@@ -240,6 +240,13 @@ pub struct App {
     pub(crate) label: Tween,
     /// When other games came in.
     pub(crate) swapped: f64,
+    /// Whether that was while the ones before were still coming in, as with a held direction.
+    pub(crate) rushes: bool,
+    /// The last direction, when it came, and whether that was because it is still held.
+    turned: (Option<Button>, f64),
+    repeats: bool,
+    /// Whether the last sound was the end of a list.
+    stuck: bool,
     pub(crate) touched: Option<crate::hub::Touched>,
     /// The round button that still bounces.
     pub(crate) bounces: Option<crate::hub::Bounce>,
@@ -280,6 +287,8 @@ pub struct App {
     pub(crate) spin: Spin,
     pub(crate) last_input: f64,
     pub(crate) toast: Option<(String, f64)>,
+    /// How far the message has come in, from 0 to 1.
+    pub(crate) said: Tween,
     /// When the light last changed, and its color.
     pub(crate) mood: (f64, Color),
     /// What Peanuts Native prepared for a Switch game, by the game's id.
@@ -304,6 +313,7 @@ pub struct App {
     pub(crate) last_card: (Rect, Rect),
     /// Where the mark on the groups of settings is.
     pub(crate) group_mark: Tween,
+    pub(crate) shelf_mark: Tween,
     /// When a folder was opened last.
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
@@ -332,6 +342,9 @@ pub struct App {
     pub rates: [(u32, u32); 2],
     /// What a frame of each screen costs the processor and the graphics chip, while that is shown.
     pub costs: [[Option<Cost>; 2]; 2],
+    /// Per physical display, only while Android measures picture submissions.
+    pub(crate) picture_stats: [Option<PictureStats>; 2],
+    pub(crate) picture_run: u64,
     /// All frames and missed refreshes of each screen so far.
     pub totals: [(u32, u32); 2],
     /// Those of the last insert, and what the counts were when it began.
@@ -469,6 +482,10 @@ impl App {
             focus: Tween::still(0.0),
             label: Tween::still(0.0),
             swapped: f64::MIN,
+            rushes: false,
+            turned: (None, f64::MIN),
+            repeats: false,
+            stuck: false,
             touched: None,
             bounces: None,
             voice: None,
@@ -497,6 +514,7 @@ impl App {
             spin: Spin::new(0.0, [0.0; 3]),
             last_input: 0.0,
             toast: None,
+            said: Tween::still(0.0),
             mood: (0.0, Color::WHITE),
             prepared: BTreeMap::new(),
             runs: Default::default(),
@@ -511,6 +529,7 @@ impl App {
             origins: Vec::new(),
             last_card: Default::default(),
             group_mark: Tween::still(0.0),
+            shelf_mark: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
             regrid: None,
@@ -532,6 +551,8 @@ impl App {
             pressed: f64::MIN,
             rates: [(0, 0); 2],
             costs: [[None; 2]; 2],
+            picture_stats: [None; 2],
+            picture_run: 0,
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,

@@ -4,7 +4,7 @@
 //! within a few thousandths of a second. So the feel comes from rhythm, force and length.
 
 use crate::audio::{HEAD, Sound};
-use crate::prefs::Rumble;
+use crate::prefs::{Rumble, Tact};
 
 /// How one beat feels. Java has a primitive of Android for each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,8 +15,10 @@ pub enum Kind {
     Low,
     /// A key that goes down.
     Click,
-    /// Something heavy lands.
+    /// Something heavy lands. Android's own takes 300 ms, so only [`Tact::Before`] has it.
     Thud,
+    /// The hardest click there is, for a game that lands.
+    Hit,
 }
 
 impl Kind {
@@ -32,6 +34,7 @@ impl Kind {
             Self::Low => &[(16, 0.6), (8, 0.25)],
             Self::Click => &[(14, 1.0), (8, 0.35)],
             Self::Thud => &[(26, 1.0), (14, 0.5), (14, 0.2)],
+            Self::Hit => &[(18, 1.0)],
         }
     }
 }
@@ -54,6 +57,12 @@ pub type Wave = Vec<(u32, u8)>;
 
 /// Nothing weaker than this can be felt on a motor this small.
 const FAINT: f32 = 0.18;
+/// A step along a list, a press, and something that lands. Android asks for three levels at most,
+/// and for steps between them that can be told apart.
+const STEP: (Kind, f32) = (Kind::Tick, 0.6);
+const PRESS: (Kind, f32) = (Kind::Click, 0.85);
+const HIT: (Kind, f32) = (Kind::Hit, 1.0);
+
 /// Milliseconds of rest before the next beat, or two of them feel like one.
 const REST: u32 = 6;
 
@@ -78,7 +87,72 @@ impl Feel {
     }
 
     /// The one that goes with a sound. The set of `clicks` has a rhythm of its own.
-    pub fn new(sound: Sound, clicks: bool) -> Self {
+    pub fn new(sound: Sound, clicks: bool, touch: Tact) -> Self {
+        if touch == Tact::Before { Self::before(sound, clicks) } else { Self::sharp(sound, clicks) }
+    }
+
+    /// One clean click for whatever is pressed or lands, and at most a light one before or after it.
+    /// Android asks for 50 ms between two, because closer ones only buzz.
+    fn sharp(sound: Sound, clicks: bool) -> Self {
+        let all = |beats: &[(u32, (Kind, f32))]| {
+            Self(beats.iter().map(|&(at, (kind, force))| Beat { at, kind, force }).collect())
+        };
+        let light = (Kind::Click, 0.6);
+        match (sound, clicks) {
+            (Sound::Move | Sound::Type | Sound::Slide, _) => all(&[(0, STEP)]),
+            // Onto something firm, and back into something soft.
+            (Sound::On, _) => all(&[(0, STEP), (50, HIT)]),
+            (Sound::Off, _) => all(&[(0, PRESS), (50, (Kind::Tick, 0.5))]),
+            (Sound::Edge | Sound::Latch, _) => all(&[(0, light)]),
+            (Sound::Game | Sound::Charge, _) => all(&[(0, HIT)]),
+            (Sound::Favorite, _) => all(&[(0, STEP), (60, HIT)]),
+            (Sound::CaseOpen, false) => all(&[(30, PRESS)]),
+            (Sound::CaseOpen, true) => all(&[(0, PRESS), (240, STEP)]),
+            (Sound::CaseClose, false) => all(&[(0, STEP), (120, PRESS)]),
+            (Sound::CaseClose, true) => all(&[(90, PRESS)]),
+            (Sound::Welcome, false) => all(&[(50, STEP), (200, STEP), (500, PRESS)]),
+            // Along the rails, and home.
+            (Sound::Insert, _) => all(&[(40, STEP), (110, HIT)]),
+            (Sound::Slot, _) => all(&[(92, STEP), (168, STEP), (240, HIT)]),
+            (Sound::Snap, _) => all(&[(50, HIT), (130, STEP)]),
+            (Sound::Seat, _) => all(&[(0, STEP), (60, HIT)]),
+            (Sound::Floppy, _) => {
+                // Every other step of the head, or it would buzz.
+                let head = [HEAD[0], HEAD[2], HEAD[3], HEAD[5], HEAD[7]];
+                let steps = head.map(|at| ((at * 1000.0).round() as u32, STEP));
+                all(&[&[(0, HIT)], steps.as_slice()].concat())
+            }
+            (Sound::Settle, _) => all(&[(0, STEP)]),
+            (Sound::PowerOn, _) => all(&[(45, PRESS)]),
+            (Sound::Shut, _) => all(&[(60, PRESS)]),
+            (Sound::Tray, _) => all(&[(320, HIT)]),
+            (Sound::Eject, _) => all(&[(0, HIT), (130, STEP)]),
+            (
+                Sound::Toggle
+                | Sound::Key
+                | Sound::Row
+                | Sound::Bubble
+                | Sound::Select
+                | Sound::Back
+                | Sound::Open
+                | Sound::Welcome,
+                _,
+            ) => all(&[(0, PRESS)]),
+        }
+    }
+
+    /// A step, a press, a switch and a game that goes in, to compare one set with another.
+    pub fn sample(touch: Tact) -> Self {
+        let parts = [(0, Sound::Move), (500, Sound::Key), (1000, Sound::On), (1600, Sound::Insert)];
+        let beats = parts.into_iter().flat_map(|(from, sound)| {
+            let feel = Self::new(sound, false, touch);
+            feel.0.into_iter().map(move |beat| Beat { at: from + beat.at, ..beat })
+        });
+        Self(beats.collect())
+    }
+
+    /// As it was until 0.34.
+    fn before(sound: Sound, clicks: bool) -> Self {
         use Kind::{Click, Low, Thud, Tick};
         match (sound, clicks) {
             (Sound::Move, _) => Self::of(&[(0, Tick, 0.4)]),
@@ -131,19 +205,7 @@ impl Feel {
             (Sound::PowerOn, _) => Self::of(&[(0, Tick, 0.5), (45, Click, 0.9)]),
             (Sound::Latch, _) => Self::of(&[(0, Click, 0.55), (120, Tick, 0.4)]),
             (Sound::Shut, _) => Self::of(&[(0, Low, 0.35), (60, Thud, 0.7)]),
-            (Sound::Motor, _) => {
-                let mut feel = Self::of(&[(0, Tick, 0.35)]);
-                feel.roll((30, 300), (42.0, 42.0), |_| 0.25);
-                feel.0.push(Beat { at: 320, kind: Click, force: 0.45 });
-                feel
-            }
-            (Sound::DiscSpin, _) => {
-                let mut feel = Self::of(&[(0, Click, 0.8)]);
-                feel.roll((60, 1100), (90.0, 32.0), |t| {
-                    0.5 * (0.4 + t).min(1.0) * ((1.0 - t) / 0.35).min(1.0)
-                });
-                feel
-            }
+            (Sound::Tray, _) => Self::of(&[(320, Click, 0.45)]),
             (Sound::Settle, _) => Self::of(&[(0, Low, 0.4), (60, Low, 0.2)]),
             // Every ridge of the rails, closer and stronger, then the weight of it, then a spring.
             (Sound::Slot, _) => Self::of(&[
@@ -182,12 +244,26 @@ impl Feel {
     }
 
     /// One notch of a slider. The further up, the stronger.
-    pub fn notch(share: f32) -> Self {
-        Self::of(&[(0, Kind::Tick, 0.35 + 0.45 * share.clamp(0.0, 1.0))])
+    pub fn notch(share: f32, touch: Tact) -> Self {
+        let from = if touch == Tact::Before { 0.35 } else { 0.5 };
+        Self::of(&[(0, Kind::Tick, from + 0.45 * share.clamp(0.0, 1.0))])
+    }
+
+    /// The same when a held direction brings it again, twelve times a second.
+    pub fn again(mut self) -> Self {
+        self.0.truncate(1);
+        self.0.iter_mut().for_each(|beat| beat.force *= 0.6);
+        self
     }
 
     /// A button that has to stay down until something gives way after `seconds`.
-    pub fn hold(seconds: f64) -> Self {
+    pub fn hold(seconds: f64, touch: Tact) -> Self {
+        if touch != Tact::Before {
+            // Three clear steps, and then whatever gives way.
+            let long = seconds * 1000.0;
+            let steps = [(0.0, 0.5), (0.35, 0.7), (0.7, 0.95)];
+            return Self::of(&steps.map(|(at, force)| ((at * long) as u32, Kind::Tick, force)));
+        }
         let mut feel = Self::of(&[(0, Kind::Tick, 0.45)]);
         feel.roll((150, (seconds * 1000.0) as u32), (80.0, 34.0), |t| 0.15 + 0.6 * t);
         feel
@@ -272,10 +348,16 @@ mod tests {
     use crate::audio::{Manner, SAMPLE_RATE, render};
 
     fn all() -> Vec<(String, Feel)> {
-        let mut all = vec![("hold".into(), Feel::hold(0.65)), ("notch".into(), Feel::notch(1.0))];
-        for sound in Sound::ALL {
-            for clicks in [false, true] {
-                all.push((format!("{sound:?} {clicks}"), Feel::new(sound, clicks)));
+        let mut all = Vec::new();
+        for touch in Tact::ALL {
+            all.push((format!("hold {touch:?}"), Feel::hold(0.65, touch)));
+            all.push((format!("notch {touch:?}"), Feel::notch(1.0, touch)));
+            all.push((format!("sample {touch:?}"), Feel::sample(touch)));
+            for (sound, clicks) in Sound::ALL.into_iter().flat_map(|s| [(s, false), (s, true)]) {
+                all.push((
+                    format!("{sound:?} {clicks} {touch:?}"),
+                    Feel::new(sound, clicks, touch),
+                ));
             }
         }
         all
@@ -303,7 +385,8 @@ mod tests {
                     let part = &samples[from.min(samples.len())..to.min(samples.len())];
                     part.iter().fold(0.0f32, |loud, v| v.abs().max(loud))
                 };
-                for beat in Feel::new(sound, clicks).0 {
+                let beats = Tact::ALL.map(|touch| Feel::new(sound, clicks, touch).0);
+                for beat in beats.concat() {
                     let from = 2 * (beat.at * SAMPLE_RATE / 1000) as usize;
                     let heard = loud(from, from + 2 * SAMPLE_RATE as usize * 30 / 1000);
                     assert!(heard > 0.005, "{sound:?} {clicks} is silent at {beat:?}: {heard}");
@@ -319,8 +402,34 @@ mod tests {
         for clicks in [false, true] {
             for (index, one) in kinds.iter().enumerate() {
                 for other in &kinds[index + 1..] {
-                    assert_ne!(Feel::new(*one, clicks), Feel::new(*other, clicks), "{one:?}");
+                    let felt = |sound| Feel::new(sound, clicks, Tact::Before);
+                    assert_ne!(felt(*one), felt(*other), "{one:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn sharp_beats_never_run_into_each_other() {
+        for (name, feel) in all() {
+            if name.contains("Before") {
+                continue;
+            }
+            for beat in &feel.0 {
+                assert!(!matches!(beat.kind, Kind::Low | Kind::Thud), "{name} is dull: {beat:?}");
+                assert!(beat.force >= 0.5, "{name} is faint: {beat:?}");
+            }
+            assert!(feel.0.windows(2).all(|pair| pair[1].at >= pair[0].at + 50), "{name} buzzes");
+            let long = if name.contains("sample") { 9 } else { 6 };
+            assert!(feel.0.len() <= long, "{name} has {} beats", feel.0.len());
+        }
+        // Three levels that can be told apart, and more of each than before.
+        let peak = |sound, touch| Feel::new(sound, false, touch).peak();
+        for touch in [Tact::Crisp, Tact::Clicks] {
+            let levels = [Sound::Move, Sound::Key, Sound::Insert].map(|sound| peak(sound, touch));
+            assert!(levels[0] * 1.4 < levels[1] && levels[1] < levels[2], "{levels:?}");
+            for sound in [Sound::Move, Sound::Key, Sound::Row, Sound::Select, Sound::Back] {
+                assert!(peak(sound, touch) > peak(sound, Tact::Before), "{sound:?}");
             }
         }
     }
@@ -348,7 +457,7 @@ mod tests {
 
     #[test]
     fn the_choice_of_strength_makes_a_difference() {
-        let peak = |rumble| Feel::new(Sound::Insert, false).scaled(rumble).peak();
+        let peak = |rumble| Feel::new(Sound::Insert, false, Tact::Crisp).scaled(rumble).peak();
         assert!(peak(Rumble::Light) < peak(Rumble::Medium));
         assert!(peak(Rumble::Medium) < peak(Rumble::Strong));
         assert_eq!(peak(Rumble::Strong), 1.0);

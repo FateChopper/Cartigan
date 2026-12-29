@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::app::{Access, App, Button, Effect, Panel, Screen, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::lively::Mood;
 use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
@@ -292,9 +293,8 @@ pub(crate) fn draw(
         let Spot::Notice(line) = *spot else { continue };
         let Some(notice) = app.notices.all.get(line).cloned() else { continue };
         let (round, near) = (12.0 * c, desk.near(*spot));
-        desk.ring(p, *rect, round, near);
-        p.fill(*rect, round, t.accent.alpha(near));
-        let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
+        hub::lit(p, t, c, *rect, round, near);
+        let (ink, soft) = (t.ink, t.quiet(near));
         let art = Rect::new(rect.x + 7.0 * c, rect.y + 7.0 * c, 33.0 * c, 33.0 * c);
         icon(app, p, &notice, art, 8.0 * c);
         let (title, text) = lines(&notice);
@@ -315,16 +315,19 @@ pub(crate) fn draw(
             Spot::Back => desk.back(p, *rect),
             Spot::Allow | Spot::Banners | Spot::ClearAll => {
                 let ink = desk.key(p, *rect, *spot, *spot == Spot::Allow);
+                if *spot == Spot::ClearAll {
+                    hub::lettered(p, t, c, *rect, (12.6 * c, ink), ("Y", "Clear all"));
+                    continue;
+                }
                 let label = match spot {
                     Spot::Allow => "Allow notifications",
-                    Spot::ClearAll => "Clear all (Y)",
                     _ if app.prefs.banners => "Banners: On",
                     _ => "Banners: Off",
                 };
                 p.text_fit(12.6 * c, *rect, Center, ink, label);
             }
             Spot::Dismiss(line) => {
-                let ink = t.muted.mix(t.on_accent, desk.near(Spot::Notice(line)));
+                let ink = t.quiet(desk.near(Spot::Notice(line)));
                 desk.icon(p, *rect, &data::LINE_REMOVE, 16.0, ink);
             }
             _ => {}
@@ -341,30 +344,40 @@ fn place(w: f32, screen: Screen, u: f32) -> (Rect, f32) {
     (Rect::new((w - wide * u) / 2.0, top * u, wide * u, 54.0 * u), u)
 }
 
-/// A new notice slides in from above and leaves again by itself.
-pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, u: f32, now: f64) {
-    let Some((notice, time)) = app.notices.active_banner(now) else { return };
+/// The notice that shows on a screen now, how much of it that is, where, and its unit.
+fn shows(app: &App, w: f32, screen: Screen, u: f32, now: f64) -> Option<(Notice, f32, Rect, f32)> {
+    let (notice, time) = app.notices.active_banner(now)?;
     // During a game only the free panel has room for it.
     let busy = app.panel == Panel::Notices
         || screen == Screen::Lower && app.panel != Panel::Closed
         || app.strip_open();
     if busy {
-        return;
+        return None;
     }
-    let notice = notice.clone();
     let shown = if app.prefs.reduced_motion {
         1.0
     } else {
         ease_out(time / 0.34) * (1.0 - ((time - STAYS as f32) / 0.28).clamp(0.0, 1.0))
     };
-    let (rect, u) = place(p.size.0, screen, u);
+    let (rect, u) = place(w, screen, u);
     // Off the screen until it comes, however far down it stays.
     let rect = rect.offset(0.0, (shown - 1.0) * (rect.y + rect.h + 14.0 * u));
+    Some((notice.clone(), shown, rect, u))
+}
+
+/// Where the banner ends at the top of the lower screen, or 0 without one.
+pub(crate) fn end(app: &App, w: f32, u: f32, now: f64) -> f32 {
+    let place = shows(app, w, Screen::Lower, u, now);
+    place.map_or(0.0, |(_, _, rect, _)| (rect.y + rect.h).max(0.0))
+}
+
+/// A new notice slides in from above and leaves again by itself.
+pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, u: f32, now: f64) {
+    let Some((notice, shown, rect, u)) = shows(app, p.size.0, screen, u, now) else { return };
     let round = 17.0 * u;
     p.above_figures();
     p.soft(rect.offset(0.0, 3.4 * u), round, 10.0 * u, Color::BLACK.alpha(0.34 * shown));
-    p.fill(rect, round, t.panel);
-    p.stroke(rect, round, 1.0 * u, t.edge.alpha(0.8));
+    hub::glass(p, u, rect, round, t.panel, 0.0);
     let art = Rect::new(rect.x + 9.0 * u, rect.y + 9.0 * u, 36.0 * u, 36.0 * u);
     icon(app, p, &notice, art, 9.0 * u);
     let (title, text) = lines(&notice);

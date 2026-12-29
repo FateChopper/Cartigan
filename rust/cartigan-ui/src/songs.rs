@@ -11,6 +11,7 @@ use crate::app::{App, Button, Effect, Panel, View};
 use crate::art::{self, Source};
 use crate::audio::Sound;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::layout::Action;
 use crate::music::{TRACKS, Tune, bpm, duration};
 use crate::paint::{Align, Paint, Painter};
@@ -1378,9 +1379,7 @@ fn bars(p: &mut Painter, (x, y): (f32, f32), c: f32, ink: Color, now: f64) {
 
 fn panel(p: &mut Painter, desk: &Desk, rect: Rect) {
     let (t, c) = (desk.t, desk.c);
-    p.soft(rect.offset(0.0, 2.0 * c), 15.7 * c, 6.0 * c, SHADOW.alpha(0.12));
-    p.fill(rect, 15.7 * c, t.panel);
-    p.stroke(rect, 15.7 * c, 0.9 * c, t.edge);
+    hub::card(p, t, c, rect, 1.0);
 }
 
 /// The list of the open page, with a mark at its side that says where it is.
@@ -1404,9 +1403,8 @@ fn list(app: &mut App, p: &mut Painter, desk: &Desk, at: Place, now: f64) {
             p.fill(rect, round, t.row.mix(t.accent, 0.16));
         }
         let near = desk.near(spot);
-        p.fill(rect, round, t.accent.alpha(near));
-        let ink = t.ink.mix(t.on_accent, near);
-        let quiet = t.muted.mix(t.on_accent.alpha(0.82), near);
+        hub::lit(p, t, c, rect, round, near);
+        let (ink, quiet) = (t.ink, t.quiet(near));
         let side = 32.0 * c;
         let art = Rect::new(rect.x + 4.0 * c, rect.y + 4.0 * c, side, side);
         cover(app, p, song, art, 6.0 * c, (128, 1.0));
@@ -1455,20 +1453,20 @@ fn line_key(app: &App, p: &mut Painter, desk: &Desk, rect: Rect, spot: Spot, on_
     let (t, c) = (desk.t, desk.c);
     let Some(id) = song_of(spot).and_then(|song| app.song_id(song)) else { return };
     let near = desk.near(spot);
-    p.fill(rect, 9.0 * c, t.accent.alpha(near));
+    hub::lit(p, t, c, rect, 9.0 * c, near);
     // Its line is as bright as the key itself.
     let bright = near.max(on_line);
-    let ink = t.muted.mix(t.on_accent, bright);
+    let ink = t.quiet(bright);
     let icon = match spot {
         Spot::Star(_) if app.prefs.music_stars.contains(&id) => {
-            return heart(p, rect.center(), c, HEART.mix(t.on_accent, bright));
+            return heart(p, rect.center(), c, HEART);
         }
         Spot::Star(_) => &data::LINE_HEART,
         Spot::Earlier(_) => &data::LINE_UP,
         Spot::Later(_) => &data::LINE_DOWN,
         _ if app.music_shelf == LIST => &data::LINE_REMOVE,
         _ if app.prefs.music_queue.contains(&id) => {
-            let ink = t.accent.mix(t.on_accent, bright);
+            let ink = t.accent;
             return desk.icon(p, rect, &data::LINE_CHECK, 16.0, ink);
         }
         _ => &data::LINE_PLUS,
@@ -1521,6 +1519,17 @@ pub(crate) fn draw(
     }
     progress(app, p, desk, now);
     list(app, p, desk, &at, now);
+    // The mark glides to the open list.
+    let open = app.music_shelf as f32;
+    if app.shelf_mark.target().to_bits() != open.to_bits() {
+        let time = app.seconds(0.3);
+        app.shelf_mark.go(now, open, time);
+    }
+    if let Some((first, _)) = spots.iter().find(|(_, spot)| *spot == Spot::Shelf(0)) {
+        let tab = first.offset(first.w * app.shelf_mark.at(now), 0.0).inset(1.6 * c);
+        hub::light(p, t, c, tab, 9.0 * c, desk.near(Spot::Shelf(app.music_shelf)));
+        hub::glass(p, c, tab, 9.0 * c, t.accent, 0.0);
+    }
     for (rect, spot) in spots {
         key(app, p, desk, *rect, *spot, on, now);
     }
@@ -1584,14 +1593,8 @@ fn key(app: &App, p: &mut Painter, desk: &Desk, rect: Rect, spot: Spot, on: bool
         }
         Spot::Shelf(shelf) => {
             let inside = rect.inset(1.6 * c);
-            let open = shelf == app.music_shelf;
-            if desk.spot == spot {
-                p.stroke(inside.inset(-1.4 * c), 10.0 * c, 1.8 * c, t.ink);
-            }
-            if open {
-                p.fill(inside, 9.0 * c, t.accent);
-            }
-            let ink = if open { t.on_accent } else { t.ink.alpha(0.8) };
+            let away = (app.shelf_mark.at(now) - shelf as f32).abs().min(1.0);
+            let ink = t.on_accent.mix(t.ink.alpha(0.85), away);
             p.text_fit(10.4 * c, inside.inset(1.0 * c), Center, ink, SHELVES[shelf]);
         }
         Spot::Songs if app.music.tapes.is_empty() => {
@@ -1623,12 +1626,12 @@ fn progress(app: &App, p: &mut Painter, desk: &Desk, now: f64) {
     let held = app.seeks();
     let place = held.map_or_else(|| app.music_place(now), |share| f64::from(share) * long);
     let share = if long > 0.0 { (place / long) as f32 } else { 0.0 };
-    let round = bar.h / 2.0;
-    p.fill(bar, round, t.row.mix(t.edge, 0.55));
     let half = if held.is_some() { 7.5 } else { 5.5 } * c;
     let reach = bar.x + half + (bar.w - 2.0 * half) * share.clamp(0.0, 1.0);
-    p.fill(Rect::new(bar.x, bar.y, reach - bar.x, bar.h), round, t.accent);
-    p.fill(Rect::new(reach - half, bar.center().1 - half, 2.0 * half, 2.0 * half), half, t.accent);
+    hub::tube(p, t, c, bar, (reach - bar.x) / bar.w, t.accent);
+    let knob = Rect::new(reach - half, bar.center().1 - half, 2.0 * half, 2.0 * half);
+    p.soft(knob.offset(0.0, c), half, 2.4 * c, SHADOW.alpha(0.3));
+    p.gradient(knob, half, t.accent.mix(Color::WHITE, 0.24), t.accent);
     let line = Rect::new(bar.x, bar.y + 8.0 * c, bar.w, 13.0 * c);
     p.quiet_fit(9.6 * c, line, Left, t.muted, &clock(place));
     if long > 0.0 {
@@ -1661,13 +1664,8 @@ fn shelf_text(app: &App, p: &mut Painter, desk: &Desk, at: Place) {
         }
         _ => (&data::LINE_HEART, "No favorites yet", "Press X on a song, or tap its heart."),
     };
-    p.fill(at(268.0, 124.0, 48.0, 48.0), 24.0 * c, t.row.mix(t.accent, 0.2));
-    desk.icon(p, at(268.0, 124.0, 48.0, 48.0), icon, 24.0, t.accent);
-    p.text_fit(14.0 * c, at(186.0, 182.0, 212.0, 20.0), Center, t.ink, title);
-    for (line, text) in p.fonts.wrap(10.8 * c, text, 196.0 * c, 3).iter().enumerate() {
-        let place = at(186.0, 204.0 + 15.0 * line as f32, 212.0, 15.0);
-        p.quiet_fit(10.8 * c, place, Center, t.muted, text);
-    }
+    let place = at(186.0, 124.0, 212.0, 0.0);
+    hub::empty(p, t, c, (place.center().0, place.y, place.w), (icon, title, text));
 }
 
 /// The music of one folder.

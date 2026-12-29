@@ -7,7 +7,7 @@ use ab_glyph::{Font, FontArc, FontRef, GlyphId, ScaleFont};
 /// Large titles stand this much closer than usual, in ems.
 const TIGHT: f32 = 0.018;
 /// From this size on, in pixels, text is a title.
-const TITLE: f32 = 42.0;
+pub(crate) const TITLE: f32 = 42.0;
 
 /// How strong the strokes are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -19,9 +19,14 @@ pub enum Weight {
 }
 
 impl Weight {
+    /// Sizes from `lead` on are titles.
+    pub fn from(px: f32, lead: f32) -> Self {
+        if px >= lead { Self::Title } else { Self::Plain }
+    }
+
     /// What a size gets if nobody says otherwise.
     pub fn of(px: f32) -> Self {
-        if px >= TITLE { Self::Title } else { Self::Plain }
+        Self::from(px, TITLE)
     }
 }
 
@@ -41,6 +46,9 @@ pub struct Fonts {
     /// In the order of [`Weight`].
     faces: [FontArc; 3],
     fallback: Arc<Mutex<Fallback>>,
+    /// From here on, letters are titles. It follows the size of the screen, so the same line is
+    /// as strong on a screen with 480 lines as on one with 2160.
+    pub(crate) lead: f32,
 }
 
 impl Fonts {
@@ -54,7 +62,13 @@ impl Fonts {
             faces: faces
                 .map(|face| FontArc::try_from_slice(face).expect("the bundled fonts are valid")),
             fallback: Arc::new(Mutex::new(Fallback { loader, ..Fallback::default() })),
+            lead: TITLE,
         }
+    }
+
+    /// What a size gets if nobody says otherwise.
+    pub(crate) fn weight(&self, px: f32) -> Weight {
+        Weight::from(px, self.lead)
     }
 
     /// The font that has a character, and its glyph.
@@ -85,7 +99,7 @@ impl Fonts {
     }
 
     pub fn advance(&self, px: f32, c: char) -> f32 {
-        self.advance_in(Weight::of(px), px, c)
+        self.advance_in(self.weight(px), px, c)
     }
 
     pub(crate) fn advance_in(&self, weight: Weight, px: f32, c: char) -> f32 {
@@ -105,7 +119,7 @@ impl Fonts {
     }
 
     pub fn width(&self, px: f32, text: &str) -> f32 {
-        self.width_in(Weight::of(px), px, text)
+        self.width_in(self.weight(px), px, text)
     }
 
     pub(crate) fn width_in(&self, weight: Weight, px: f32, text: &str) -> f32 {

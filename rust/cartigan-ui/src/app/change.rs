@@ -8,7 +8,7 @@ use crate::developer::FULL_SPEEDS;
 use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
+use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tact, Tv, VOLUMES};
 use crate::theme::FOLDERS;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -32,6 +32,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Prints
             | Row::ShowRate
             | Row::FullSpeed
+            | Row::Touch
             | Row::Discord
             | Row::Columns
             | Row::Grid
@@ -125,7 +126,11 @@ impl App {
             Row::Waves => prefs.waves = !prefs.waves,
             Row::Prints => prefs.prints = !prefs.prints,
             Row::ChargeShow => prefs.charge_show = !prefs.charge_show,
-            Row::ShowRate => prefs.show_rate = !prefs.show_rate,
+            Row::ShowRate => {
+                prefs.show_rate = !prefs.show_rate;
+                self.picture_run = self.picture_run.wrapping_add(1);
+                self.picture_stats = [None; 2];
+            }
             Row::Rehearse => return self.rehearse(now),
             Row::FullSpeed => {
                 prefs.full_speed = next_of(&FULL_SPEEDS, prefs.full_speed, forward);
@@ -182,7 +187,12 @@ impl App {
                 prefs.haptics = next.is_some();
                 prefs.rumble = next.unwrap_or_default();
                 // A sample of how strong it is now.
-                self.haptic(Feel::new(Sound::Insert, false));
+                self.haptic(Feel::new(Sound::Insert, false, self.prefs.touch));
+            }
+            Row::Touch => {
+                prefs.touch = next_of(&Tact::ALL, prefs.touch, forward);
+                // A step, a press, a switch and a game, one after the other.
+                self.haptic(Feel::sample(self.prefs.touch));
             }
             Row::ReducedMotion => prefs.reduced_motion = !prefs.reduced_motion,
             Row::Mark => prefs.mark = !prefs.mark,

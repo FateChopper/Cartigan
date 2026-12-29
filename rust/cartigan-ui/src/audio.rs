@@ -14,8 +14,6 @@ pub enum Sound {
     CaseClose,
     Insert,
     PowerOn,
-    /// A disc drive spinning up.
-    DiscSpin,
     Eject,
     /// The end of a list, or an action that isn't available.
     Edge,
@@ -44,8 +42,8 @@ pub enum Sound {
     /// A door or a lid of a machine springs open, and closes.
     Latch,
     Shut,
-    /// A small motor pulls something in or pushes it out.
-    Motor,
+    /// A tray or a slot moves a disc, and stops.
+    Tray,
     /// A machine comes to stand.
     Settle,
     /// A cartridge goes down its rails, all the way into its contacts.
@@ -65,7 +63,7 @@ pub enum Sound {
 pub const HEAD: [f32; 8] = [0.12, 0.16, 0.2, 0.32, 0.36, 0.4, 0.44, 0.56];
 
 impl Sound {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 30] = [
         Self::Move,
         Self::Select,
         Self::Back,
@@ -73,7 +71,6 @@ impl Sound {
         Self::CaseClose,
         Self::Insert,
         Self::PowerOn,
-        Self::DiscSpin,
         Self::Eject,
         Self::Edge,
         Self::Open,
@@ -89,7 +86,7 @@ impl Sound {
         Self::Charge,
         Self::Latch,
         Self::Shut,
-        Self::Motor,
+        Self::Tray,
         Self::Settle,
         Self::Slot,
         Self::Snap,
@@ -115,11 +112,10 @@ impl Sound {
             self,
             Self::Insert
                 | Self::PowerOn
-                | Self::DiscSpin
                 | Self::Eject
                 | Self::Latch
                 | Self::Shut
-                | Self::Motor
+                | Self::Tray
                 | Self::Settle
                 | Self::Slot
                 | Self::Snap
@@ -134,7 +130,7 @@ impl Sound {
             Self::Type => 0.03,
             Self::Move => 0.045,
             Self::Settle => 0.04,
-            Self::Motor => 0.06,
+            Self::Tray => 0.06,
             Self::Slide => 0.055,
             Self::Seat => 0.065,
             Self::Toggle | Self::Row | Self::On | Self::Off => 0.07,
@@ -142,7 +138,7 @@ impl Sound {
             Self::Key | Self::Back | Self::Open => 0.085,
             Self::Select | Self::Bubble | Self::Latch => 0.095,
             Self::CaseOpen | Self::CaseClose | Self::Favorite | Self::Game | Self::Shut => 0.11,
-            Self::PowerOn | Self::Charge | Self::DiscSpin | Self::Floppy => 0.12,
+            Self::PowerOn | Self::Charge | Self::Floppy => 0.12,
             Self::Snap => 0.14,
             Self::Welcome => 0.13,
             Self::Eject => 0.15,
@@ -291,49 +287,6 @@ impl Synth {
             let value = (low[1] - slow) * level * shape;
             let place = 0.35 * (2.0 * t - 1.0);
             self.add(start, i, [value * (1.0 - place), value * (1.0 + place)]);
-        }
-    }
-
-    /// Adds a small motor with a belt, which starts and stops softly.
-    fn hum(&mut self, start: f32, long: f32) {
-        let (mut phase, mut low) = (0.0f32, 0.0f32);
-        let count = (long * RATE) as usize;
-        for i in 0..count {
-            let t = i as f32 / count as f32;
-            let shape = (t * 6.0).min(1.0) * ((1.0 - t) * 5.0).min(1.0);
-            phase = (phase + (110.0 + 70.0 * shape) / RATE).fract();
-            low += (self.chance.next() - low) * 0.09;
-            let hum = sine(phase)
-                + 0.6 * sine((2.0 * phase).fract())
-                + 0.35 * sine((3.0 * phase).fract())
-                + 0.12 * sine((6.0 * phase).fract());
-            self.add(start, i, [(0.12 * hum + 0.5 * low) * shape; 2]);
-        }
-    }
-
-    /// Adds a motor that speeds up and settles, with a disc that rushes round.
-    fn whir(&mut self, start: f32, long: f32) {
-        let (mut phase, mut turn, mut low, mut slow) = (0.0f32, 0.0f32, [0.0f32; 2], 0.0f32);
-        let count = (long * RATE) as usize;
-        for i in 0..count {
-            let t = i as f32 / count as f32;
-            let speed = 1.0 - (1.0 - t).powi(3);
-            phase = (phase + (60.0 + 250.0 * speed) / RATE).fract();
-            turn = (turn + (4.0 + 22.0 * speed) / RATE).fract();
-            let hum = sine(phase)
-                + 0.5 * sine((2.0 * phase).fract())
-                + 0.22 * sine((3.0 * phase).fract())
-                + 0.1 * sine((5.0 * phase).fract());
-            let open = 0.05 + 0.13 * speed;
-            low[0] += (self.chance.next() - low[0]) * open;
-            low[1] += (low[0] - low[1]) * open;
-            slow += (low[1] - slow) * 0.02;
-            // Once a turn it rushes a little louder.
-            let air = (low[1] - slow) * (1.0 + 0.35 * sine(turn));
-            let shape = (t * 7.0).min(1.0) * ((1.0 - t) / 0.4).min(1.0).powi(2);
-            let sway = 0.2 * sine((turn * 0.5).fract());
-            let value = (0.05 * hum + 0.9 * air) * shape;
-            self.add(start, i, [value * (1.0 - sway), value * (1.0 + sway)]);
         }
     }
 }
@@ -527,11 +480,10 @@ fn chime(s: &mut Synth, sound: Sound) {
         // These are never chimes.
         Sound::Insert
         | Sound::PowerOn
-        | Sound::DiscSpin
         | Sound::Eject
         | Sound::Latch
         | Sound::Shut
-        | Sound::Motor
+        | Sound::Tray
         | Sound::Settle
         | Sound::Slot
         | Sound::Snap
@@ -577,14 +529,6 @@ fn click(s: &mut Synth, sound: Sound) {
             s.knock(0.045, LATCH, 0.6);
             s.thump(0.045, 0.06, 230.0, 150.0, 0.3);
         }
-        Sound::DiscSpin => {
-            s.knock(0.0, LATCH, 0.4);
-            s.knock(0.006, SHELL, 0.3);
-            s.whir(0.05, 1.25);
-            // The laser finds its place.
-            s.knock(0.62, CAP, 0.05);
-            s.knock(0.71, CAP, 0.035);
-        }
         Sound::Eject => {
             s.knock(0.0, LATCH, 0.8);
             s.thump(0.0, 0.07, 120.0, 210.0, 0.5);
@@ -603,10 +547,12 @@ fn click(s: &mut Synth, sound: Sound) {
             s.thump(0.06, 0.09, 220.0, 130.0, 0.45);
             s.knock(0.072, LATCH, 0.25);
         }
-        Sound::Motor => {
+        Sound::Tray => {
+            // Plastic on its rails, without the motor, and a clean stop.
             s.knock(0.0, CAP, 0.15);
-            s.hum(0.01, 0.32);
-            s.knock(0.32, SHELL, 0.3);
+            s.slide(0.01, 0.31, (0.16, 0.24), 0.35, 0.2);
+            s.knock(0.32, SHELL, 0.55);
+            s.knock(0.328, LATCH, 0.4);
         }
         Sound::Settle => {
             // Rubber feet on a table.
@@ -638,7 +584,6 @@ fn click(s: &mut Synth, sound: Sound) {
         Sound::Floppy => {
             s.knock(0.0, LATCH, 0.45);
             s.knock(0.008, SHELL, 0.6);
-            s.hum(0.04, 0.62);
             for at in HEAD {
                 s.knock(at, CAP, 0.32);
                 s.thump(at, 0.03, 210.0, 170.0, 0.3);
@@ -748,5 +693,55 @@ mod tests {
         assert_eq!(Sound::Eject.number(low), Sound::Eject.number(Manner { tuning: 1, ..low }));
         assert!(numbered(SOUNDS - 1).is_empty());
         assert!(numbered(usize::MAX).is_empty());
+    }
+
+    /// What goes in clicks. It never sounds like an engine that starts.
+    #[test]
+    fn no_motor_revs_up_while_a_game_goes_in() {
+        const WINDOW: usize = 2400;
+        // The strongest low tone of a part, and how loud it is.
+        let tone = |part: &[f32]| {
+            let loud = |hertz: f32| {
+                let turn = std::f32::consts::TAU * hertz / RATE;
+                let (mut x, mut y) = (0.0, 0.0);
+                for (i, v) in part.iter().enumerate() {
+                    let fade = (std::f32::consts::PI * i as f32 / WINDOW as f32).sin();
+                    x += v * fade * (turn * i as f32).cos();
+                    y += v * fade * (turn * i as f32).sin();
+                }
+                2.0 * x.hypot(y) / WINDOW as f32
+            };
+            let steps = (0..45).map(|step| 60.0 * 1.05f32.powi(step));
+            steps
+                .map(|hertz| (hertz, loud(hertz)))
+                .fold((0.0, 0.0), |a, b| if b.1 > a.1 { b } else { a })
+        };
+        let climbs = |samples: &[f32]| {
+            let one: Vec<f32> = samples.iter().step_by(2).copied().collect();
+            let most = peak(&one);
+            let tones: Vec<_> = one.chunks_exact(WINDOW).map(tone).collect();
+            // Three parts in a row, each higher than the one before, that can be heard.
+            tones.windows(3).any(|t| {
+                t.iter().all(|(_, loud)| *loud > 0.04 * most)
+                    && t.windows(2).all(|pair| pair[1].0 > 1.04 * pair[0].0)
+            })
+        };
+        // It finds the old one.
+        let mut phase = 0.0f32;
+        let old = (0..RATE as usize).flat_map(|i| {
+            let speed = 1.0 - (1.0 - i as f32 / RATE).powi(3);
+            phase = (phase + (60.0 + 250.0 * speed) / RATE).fract();
+            [0.1 * sine(phase); 2]
+        });
+        assert!(climbs(&old.collect::<Vec<_>>()));
+        let machines = cartigan_core::systems::names().map(crate::machines::sounds);
+        let heard: std::collections::HashSet<Sound> = machines.flatten().map(|(_, s)| *s).collect();
+        assert!(heard.len() > 8);
+        for sound in heard {
+            for take in 0..TAKES {
+                let samples = render(sound, Manner { take, ..Manner::default() });
+                assert!(!climbs(&samples), "{sound:?} revs up");
+            }
+        }
     }
 }

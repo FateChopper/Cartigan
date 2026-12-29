@@ -87,7 +87,9 @@ pub(crate) fn tag(
     let x = (at.0 - wide / 2.0).clamp(room.x + 6.0 * c, room.x + room.w - wide - 6.0 * c);
     let plate = Rect::new(x, at.1 - high / 2.0, wide, high);
     p.soft(plate.offset(0.0, 1.5 * c), high / 2.0, 4.0 * c, Color::BLACK.alpha(0.24 * shown));
-    p.fill(plate, high / 2.0, t.accent.alpha(shown));
+    p.fill(plate.inset(-1.5 * c), high / 2.0 + 1.5 * c, t.rim().alpha(shown));
+    p.fill(plate.inset(-c), high / 2.0 + c, t.cursor.alpha(shown));
+    p.fill(plate, high / 2.0, t.chosen().alpha(shown));
     let line = Rect::new(x + 9.0 * c, plate.y, long + c, high);
-    p.text_fit(px, line, Align::Center, t.on_accent.alpha(shown), name);
+    p.text_fit(px, line, Align::Center, t.ink.alpha(shown), name);
 }

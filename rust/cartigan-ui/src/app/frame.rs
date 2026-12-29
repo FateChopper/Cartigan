@@ -8,8 +8,9 @@ use crate::geometry::Rect;
 use crate::haptics::Feel;
 use crate::machines::machine;
 use crate::music::TRACKS;
-use crate::prefs::{Motion, VOLUMES};
+use crate::prefs::{Motion, Tact, VOLUMES};
 use crate::trophies::State;
+use crate::tween::Tween;
 
 /// Seconds without input before the Now Playing panel dims.
 const DIM_AFTER: f64 = 45.0;
@@ -25,6 +26,9 @@ pub(crate) fn beat(now: f64, step: f64) -> f64 {
     let next = ((now / step).floor() + 1.0) * step;
     if next - now < 0.2 * step { next + step } else { next }
 }
+
+/// Seconds that a message needs to go away again.
+const LEAVES: f64 = 0.22;
 
 impl App {
     /// When a screen must be drawn again if nothing else happens. `now` or earlier means the next
@@ -56,6 +60,7 @@ impl App {
         }
         for (_, until) in self.toast.iter().chain(&self.swap) {
             at(*until);
+            at(*until - LEAVES);
         }
         if let Some(time) = self.company_wake(now) {
             return Some(time);
@@ -183,14 +188,21 @@ impl App {
         let sound = self.voice.filter(|_| plain).unwrap_or(sound);
         // A round button was heard when it went down.
         let heard = self.voice == Some(Sound::Bubble) && matches!(sound, Sound::Bubble);
-        if heard {
+        // Held at the end of a list, it was heard and felt once.
+        let stuck = self.repeats && self.stuck && sound == Sound::Edge;
+        self.stuck = sound == Sound::Edge;
+        if heard || stuck {
             return;
         }
         if let (Some(withheld), Sound::Row | Sound::Toggle) = (&mut self.withheld, sound) {
             *withheld = Some(sound);
             return;
         }
-        let feel = Feel::new(sound, self.prefs.clicks).hefted(heft).within(seconds);
+        let touch = self.prefs.touch;
+        let mut feel = Feel::new(sound, self.prefs.clicks, touch).hefted(heft).within(seconds);
+        if self.repeats && touch != Tact::Before && matches!(sound, Sound::Move | Sound::Slide) {
+            feel = feel.again();
+        }
         // An empty one would stop what is felt now.
         if !feel.0.is_empty() {
             self.haptic(feel);
@@ -253,7 +265,7 @@ impl App {
         }
         self.felt_hold = held;
         if held {
-            self.haptic(Feel::hold(HOLD));
+            self.haptic(Feel::hold(HOLD, self.prefs.touch));
         } else {
             self.stop_haptic();
         }
@@ -272,8 +284,15 @@ impl App {
     }
 
     pub fn say(&mut self, text: impl Into<String>, now: f64) {
-        self.toast = Some((text.into(), now + 4.0));
-        self.revision += 1;
+        self.say_for(4.0, text, now);
+    }
+
+    /// A message for a few seconds. It slides in, unless it takes the place of another one.
+    pub(crate) fn say_for(&mut self, seconds: f64, text: impl Into<String>, now: f64) {
+        self.toast = Some((text.into(), now + seconds));
+        let time = self.seconds(0.3);
+        self.said.go(now, 1.0, time);
+        self.animate(now, time + 0.02);
     }
 
     pub fn resize(&mut self, screen: Screen, width: f32, height: f32) {
@@ -415,9 +434,16 @@ impl App {
             // It waited while a game ran.
             self.pump(now);
         }
-        if self.toast.as_ref().is_some_and(|(_, until)| now >= *until) {
-            self.toast = None;
-            self.revision += 1;
+        if let Some((_, until)) = self.toast {
+            if now >= until {
+                self.toast = None;
+                self.said = Tween::still(0.0);
+                self.revision += 1;
+            } else if now >= until - LEAVES && self.said.target() > 0.0 {
+                let time = self.seconds(LEAVES);
+                self.said.go(now, 0.0, time);
+                self.animate_screen(Screen::Lower, now, time + 0.02);
+            }
         }
         self.keep_entry(now);
         self.keep_choice(now);

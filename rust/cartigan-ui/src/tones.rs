@@ -8,6 +8,7 @@ use crate::audio::Sound;
 use crate::draw::side_room;
 use crate::fit::Fit;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::mixer;
 use crate::paint::{Align, Painter};
 use crate::rooms::{self, Spot};
@@ -360,8 +361,7 @@ pub(crate) fn draw(
     let hint = format!("{}. X preset, Y on or off", app.ear_name());
     p.quiet_fit(11.0 * c, line.offset(0.0, 21.0 * c), Left, t.muted, &hint);
     let card = Rect::new(x + 12.0 * c, y + 54.0 * c, 394.0 * c, 200.0 * c);
-    p.fill(card.offset(0.0, 1.8 * c), 16.0 * c, t.edge);
-    p.fill(card, 16.0 * c, t.panel);
+    hub::card(p, t, c, card, 1.0);
     let live = if tone.on { 1.0 } else { 0.4 };
     for (rect, spot) in spots {
         let ring = desk.spot == *spot;
@@ -382,11 +382,10 @@ pub(crate) fn draw(
                     p.fill(zero, 0.0, t.edge);
                 }
                 if ring {
-                    p.fill(rect.inset(2.0 * c), 11.0 * c, t.row.mix(t.accent, 0.14));
-                    p.stroke(rect.inset(2.0 * c), 11.0 * c, 1.6 * c, t.accent);
+                    hub::lit(p, t, c, rect.inset(2.0 * c), 11.0 * c, 1.0);
                 }
                 let gain = app.tones.shown[index].at(now);
-                p.fill(line, line.w / 2.0, t.panel.mix(t.edge, 0.55));
+                hub::tube(p, t, c, line, 0.0, t.accent);
                 let (middle, half) = (line.center().1, line.h / 2.0);
                 let to = middle - half * gain / f32::from(MOST);
                 let bar = Rect::new(line.x, to.min(middle), line.w, (to - middle).abs());

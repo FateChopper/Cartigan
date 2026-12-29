@@ -21,6 +21,7 @@ use crate::details::{BOOK, Kind, More};
 use crate::draw::{self, side_room};
 use crate::geometry::Rect;
 use crate::guide::{self, BLUE, GREEN, ORANGE, PINK, PURPLE};
+use crate::hub;
 use crate::paint::{ART_CELL, Align, Painter};
 use crate::prefs::NO_LIMIT;
 use crate::rooms::Spot;
@@ -30,7 +31,7 @@ use crate::skin_data as data;
 use crate::sources::{self, Site, TURNS, Turn};
 use crate::stage;
 use crate::steam;
-use crate::theme::{Color, Theme};
+use crate::theme::Theme;
 use crate::trophies::{Account, Secret};
 use crate::tween::{Tween, ease_out};
 
@@ -2392,8 +2393,7 @@ pub(crate) fn draw(
     };
     for (index, (number, label)) in numbers.iter().enumerate() {
         let card = at(11.0 + 202.0 * index as f32, 53.0, 194.0, 56.0);
-        p.fill(card, 14.0 * c, t.panel);
-        p.stroke(card, 14.0 * c, 0.9 * c, t.edge);
+        hub::card(p, t, c, card, 1.0);
         let (middle, _) = card.center();
         p.text(26.0 * c, middle, card.y + 29.0 * c, Center, t.ink, number);
         let line = Rect::new(card.x + 8.0 * c, card.y + 34.0 * c, card.w - 16.0 * c, 18.0 * c);
@@ -2408,8 +2408,7 @@ pub(crate) fn draw(
         spots.iter().filter(|(_, spot)| listed(spot)).map(|(rect, _)| *rect).collect();
     let end = own.iter().map(|rect| rect.y + rect.h).fold(row.y + row.h, f32::max);
     let sheet = Rect { h: end - row.y, ..row };
-    p.soft(sheet.offset(0.0, 1.5 * c), 13.0 * c, 6.0 * c, Color::BLACK.alpha(0.12));
-    p.fill(sheet, 13.0 * c, t.panel);
+    hub::card(p, t, c, sheet, 1.0);
     for rect in own {
         let line = Rect::new(rect.x + 37.0 * c, rect.y - 2.0 * c, rect.w - 49.0 * c, 0.8 * c);
         p.fill(line, 0.0, t.edge.alpha(0.5));
@@ -2462,9 +2461,8 @@ pub(crate) fn draw(
             Spot::Back => desk.back(p, *rect),
             Spot::Stills | Spot::Clips | Spot::Medals | Spot::IgdbKey | Spot::GridKey => {
                 let near = desk.near(*spot);
-                desk.ring(p, *rect, 12.0 * c, near);
-                p.fill(*rect, 12.0 * c, t.accent.alpha(near));
-                let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
+                hub::lit(p, t, c, *rect, 12.0 * c, near);
+                let (ink, soft) = (t.ink, t.quiet(near));
                 let (color, icon) = match *spot {
                     Spot::Stills => (PINK, &data::LINE_IMAGE),
                     Spot::Clips => (PURPLE, &data::LINE_MEDIA),
@@ -2555,7 +2553,7 @@ fn picker(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 let Some(offer) = offers.get(place) else { continue };
                 let (round, near) = (11.0 * c, desk.near(*spot));
                 desk.ring(p, *rect, round, near);
-                p.fill(*rect, round, t.panel.mix(t.accent, near));
+                p.fill(*rect, round, t.panel.mix(t.chosen(), near));
                 let art =
                     Rect::new(rect.x + 15.0 * c, rect.y + 6.0 * c, rect.w - 30.0 * c, 88.0 * c);
                 let busy = app.scraper.picker.taking == Some(place);
@@ -2564,7 +2562,7 @@ fn picker(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 let image = app.art.get(&key, || (Source::Uri(uri), None, ART_CELL));
                 let art = image.as_ref().map_or(art, |image| standing(art, image));
                 p.art(&key, image.as_ref(), art, 7.0 * c, if busy { 0.4 } else { 1.0 });
-                let ink = t.muted.mix(t.on_accent, near);
+                let ink = t.quiet(near);
                 let line =
                     Rect::new(rect.x + 3.0 * c, rect.y + 96.0 * c, rect.w - 6.0 * c, 17.0 * c);
                 p.text_fit(9.8 * c, line, Center, ink, if busy { "Loading" } else { offer.from });

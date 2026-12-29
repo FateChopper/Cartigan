@@ -159,6 +159,9 @@ const BOUNCE: f64 = 0.55;
 /// Seconds until a round button does what it's for, so its bounce shows before the page changes.
 const WAIT: f64 = 0.14;
 
+/// Seconds until the games of another folder are in their places.
+const ARRIVES: f64 = 0.3;
+
 impl App {
     /// Whether the chosen folder has apps in it, not games.
     pub(crate) fn holds_apps(&self) -> bool {
@@ -318,18 +321,21 @@ impl App {
 
     /// The games of another folder come in from the side where the folder is.
     pub(crate) fn swap(&mut self, now: f64) {
+        self.rushes = now - self.swapped < ARRIVES;
         self.swapped = if self.prefs.reduced_motion { f64::MIN } else { now };
         self.animate(now, 0.5);
     }
 
-    /// How far a row of new games still has to go, and how much of it shows.
+    /// How far a row of new games still has to go, and how much of it shows. While a direction is
+    /// held they are there at once, because a new start every 85 ms would only flicker.
     pub(crate) fn arrival(&self, row: f32, now: f64) -> (f32, f32) {
-        let t = ((now - self.swapped - 0.025 * f64::from(row.clamp(0.0, 4.0))) / 0.3) as f32;
+        let t = ((now - self.swapped - 0.025 * f64::from(row.clamp(0.0, 4.0))) / ARRIVES) as f32;
         if t >= 1.0 {
             return (0.0, 1.0);
         }
         let left = 1.0 - ease_out(t.max(0.0));
-        (if self.forward { left } else { -left }, 1.0 - left * left)
+        let way = if self.forward { left } else { -left };
+        if self.rushes { (0.3 * way, 1.0) } else { (way, 1.0 - left * left) }
     }
 
     // The page behind Menu ----------------------------------------------------------------------
@@ -469,10 +475,121 @@ pub(crate) fn glass(p: &mut Painter, c: f32, rect: Rect, round: f32, color: Colo
     }
 }
 
+/// The light around whatever is chosen, on every page. `near` is how far it has come out. It lies
+/// behind its thing and fills it, so the thing itself may be see-through.
+pub(crate) fn light(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32, near: f32) {
+    if near <= 0.0 {
+        return;
+    }
+    let far = c * near;
+    let around = |out: f32| (rect.inset(-out * far), round + out * far);
+    let (wide, bend) = around(3.0);
+    p.soft(wide, bend, 9.0 * far, t.cursor.alpha(0.5 * near));
+    let (edge, bend) = around(3.0);
+    p.fill(edge, bend, t.rim().alpha(near));
+    let (band, bend) = around(2.3);
+    p.fill(band, bend, t.cursor.alpha(near));
+    p.fill(rect, round, t.panel.alpha(near));
+}
+
+/// A chosen row: glass in that light.
+pub(crate) fn lit(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32, near: f32) {
+    if near > 0.0 {
+        light(p, t, c, rect, round, near);
+        p.plate(rect, round, 0.6, t.chosen().alpha(near));
+    }
+}
+
 /// The letter of a button in its disc. Every one in the app looks like this.
 pub(crate) fn letter(p: &mut Painter, disc: Rect, (fill, ink): (Color, Color), text: &str) {
     p.gradient(disc, disc.h / 2.0, fill, fill.mix(ink, 0.16));
     p.text_fit(disc.h * if text.len() > 1 { 0.56 } else { 0.62 }, disc, Align::Center, ink, text);
+}
+
+/// A letter in its disc and what the button does, in the middle of a key.
+pub(crate) fn lettered(
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    rect: Rect,
+    (px, ink): (f32, Color),
+    (key, text): (&str, &str),
+) {
+    let side = 17.0 * c;
+    let long = p.fonts.width(px.round(), text).min(rect.w - side - 13.0 * c);
+    // A word is lighter than a disc, so the disc keeps a little less room.
+    let left = rect.center().0 - (side + 5.0 * c + long + c) / 2.0;
+    let disc = Rect::new(left, rect.center().1 - side / 2.0, side, side);
+    letter(p, disc, (t.ink, t.panel), key);
+    let word = Rect::new(left + side + 5.0 * c, rect.y, long + 2.0 * c, rect.h);
+    p.text_fit(px, word, Align::Left, ink, text);
+}
+
+/// A white card that lies on the page. Every one has the same corners, line and shadow.
+pub(crate) fn card(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
+    let round = CARD * c;
+    p.soft(rect.offset(0.0, 1.8 * c), round, 5.0 * c, SHADOW.alpha(0.13 * alpha));
+    p.fill(rect, round, t.panel.alpha(alpha));
+    p.stroke(rect, round, 0.9 * c, t.edge.alpha(alpha));
+}
+
+/// The corners of a [`card`].
+pub(crate) const CARD: f32 = 14.0;
+
+/// The groove that a row of tabs lies in.
+pub(crate) fn groove(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32) {
+    p.fill(rect, round, t.edge.mix(t.panel, 0.65));
+    p.fill(rect.inset(c), round - c, t.row);
+}
+
+/// A bar in a glass tube, filled from its left end or, if it stands, from below.
+pub(crate) fn tube(p: &mut Painter, t: &Theme, c: f32, rect: Rect, share: f32, color: Color) {
+    let alpha = color.0[3];
+    let (thin, stands) = (rect.w.min(rect.h), rect.h > rect.w);
+    let empty = t.edge.mix(t.panel, 0.4);
+    p.gradient(rect, thin / 2.0, empty.mix(t.ink, 0.13).alpha(alpha), empty.alpha(alpha));
+    if share <= 0.0 {
+        return;
+    }
+    let long = (rect.w.max(rect.h) * share.min(1.0)).max(thin);
+    let full = if stands {
+        Rect { y: rect.y + rect.h - long, h: long, ..rect }
+    } else {
+        Rect { w: long, ..rect }
+    };
+    p.gradient(full, thin / 2.0, color.mix(Color::WHITE.alpha(alpha), 0.2), color);
+    // The light runs along it, but only where it is thick enough to show.
+    if thin > 5.0 * c {
+        let in_from = 0.42 * thin;
+        let line = if stands {
+            Rect::new(full.x + 0.2 * thin, full.y + in_from, 0.2 * thin, full.h - 2.0 * in_from)
+        } else {
+            Rect::new(full.x + in_from, full.y + 0.18 * thin, full.w - 2.0 * in_from, 0.2 * thin)
+        };
+        if line.w > 0.0 && line.h > 0.0 {
+            p.fill(line, 0.1 * thin, Color::WHITE.alpha(0.3 * alpha));
+        }
+    }
+}
+
+/// What an empty page is for: a picture, a title and how it fills.
+pub(crate) fn empty(
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    (middle, top, wide): (f32, f32, f32),
+    (icon, title, text): (&Skin, &str, &str),
+) {
+    let side = 48.0 * c;
+    let disc = Rect::new(middle - side / 2.0, top, side, side);
+    glass(p, c, disc, side / 2.0, t.chosen(), 0.0);
+    p.icon(icon, disc.inset(12.0 * c), t.accent);
+    let line = Rect::new(middle - wide / 2.0, top + 56.0 * c, wide, 20.0 * c);
+    p.text_fit(14.0 * c, line, Align::Center, t.ink, title);
+    for (row, text) in p.fonts.wrap(10.8 * c, text, wide - 16.0 * c, 3).iter().enumerate() {
+        let line = line.offset(0.0, (22.0 + 15.0 * row as f32) * c);
+        p.quiet_fit(10.8 * c, Rect { h: 15.0 * c, ..line }, Align::Center, t.muted, text);
+    }
 }
 
 /// How many notifications wait, at the upper right of a button.

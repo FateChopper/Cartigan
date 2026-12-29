@@ -33,6 +33,9 @@ final class Look {
     /** QWERTY and the like, as in typing.rs. */
     final String letters;
     final boolean still, bright;
+    /** Whether keys can be felt, which set of `Haptics` that is, and how strong, from 0 to 2. */
+    final boolean felt;
+    final int touch, strength;
     /** From the top of a page to its end, as on HOME. */
     final int sky, ground;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -52,6 +55,9 @@ final class Look {
         String theme = word(text, "theme", "Light");
         letters = word(text, "letters", "Qwerty");
         still = text.contains("\"reducedMotion\":true");
+        felt = !text.contains("\"haptics\":false");
+        touch = switch (word(text, "touch", "Crisp")) { case "Clicks" -> 1; case "Before" -> 2; default -> 0; };
+        strength = switch (word(text, "rumble", "Medium")) { case "Light" -> 0; case "Strong" -> 2; default -> 1; };
         bright = theme.equals("Light");
         boolean black = theme.equals("Amoled");
         panel = bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47;

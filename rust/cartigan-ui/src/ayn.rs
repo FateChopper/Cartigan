@@ -5,6 +5,7 @@ use crate::app::{App, Button, Effect, Screen, System, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::guest::{self, Order};
+use crate::hub;
 use crate::layout;
 use crate::mixer::{self, Fader};
 use crate::paint::{Align, Painter};
@@ -436,8 +437,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, no
     let disc = |cx: f32| Rect::new(cx - half, from.y + 2.0 * u, 2.0 * half, 2.0 * half);
     let here = disc(mix(from.center().0, to.center().0, at.fract()));
     if keys > 0.0 {
-        let top = t.accent.mix(Color::WHITE, 0.16);
-        p.gradient(here, half, top.alpha(keys), t.accent.alpha(keys));
+        hub::lit(p, t, u, here, half, keys);
     }
     for (index, key) in Key::ALL.into_iter().enumerate() {
         let slot = place(sheet, u, index);
@@ -447,7 +447,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, no
         let side = 24.0 * u;
         let icon =
             Rect::new(spot.center().0 - side / 2.0, spot.center().1 - side / 2.0, side, side);
-        p.icon(key.icon(quiet), icon, t.ink.mix(t.on_accent, near));
+        p.icon(key.icon(quiet), icon, t.ink);
         let line =
             Rect::new(slot.x - 2.0 * u, spot.y + spot.h + 3.0 * u, slot.w + 4.0 * u, 17.0 * u);
         p.quiet_fit(10.6 * u, line, Align::Center, t.muted.mix(t.ink, near), key.label(quiet));

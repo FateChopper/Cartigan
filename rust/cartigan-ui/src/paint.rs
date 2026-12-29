@@ -1,6 +1,7 @@
 //! Collects what one screen shows: the wallpaper, flat sprites, and objects made of planes.
 
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Weak};
 
 use ab_glyph::{Font, PxScale, point};
@@ -564,7 +565,15 @@ pub struct Painter {
     cell_ahead: Vec<bool>,
     /// The glyph atlas started over during this frame, so some text may show wrong.
     spoiled: bool,
+    /// Whether a line lies between two pixels, because it moves.
+    drifts: bool,
     pictures: [Option<Arc<Image>>; PICTURES],
+    /// How often each line was written in this frame.
+    counts: HashMap<u64, u32>,
+    /// Where the lines of this frame and of the last one are, before rounding.
+    lines: [HashMap<(u64, u32), (f32, f32)>; 2],
+    /// Pixels of the pictures that this frame sends.
+    sent: u32,
     /// The slot that the next large game uses for its print.
     pub game_slot: usize,
     skins: [bool; PAGES.len()],
@@ -578,6 +587,12 @@ pub enum Align {
     Center,
     Right,
 }
+
+/// Pixels of new pictures that a frame has time to send: a large one with a few small ones, or six
+/// small ones. At 120 Hz both screens share 8 ms, and four large ones alone can take longer.
+const SENDS: u32 = 1_400_000;
+/// The same for small covers: four of them.
+const COVERS: u32 = 4 * ART_CELL.0 * ART_CELL.1;
 
 /// One clear pixel, in place of a picture that isn't needed any more.
 fn nothing() -> Option<Arc<Image>> {
@@ -629,6 +644,10 @@ impl Painter {
             vacant: Vec::new(),
             cell_ahead: Vec::new(),
             spoiled: false,
+            drifts: false,
+            sent: 0,
+            counts: HashMap::new(),
+            lines: Default::default(),
             pictures: Default::default(),
             game_slot: GAME_SLOT,
             skins: [false; PAGES.len()],
@@ -684,6 +703,11 @@ impl Painter {
         self.quad_clip = self.clip;
         self.vacant.clear();
         self.frame += 1;
+        self.sent = 0;
+        self.drifts = false;
+        self.counts.clear();
+        self.lines.swap(0, 1);
+        self.lines[0].clear();
         while let Some(builder) = &mut self.builder {
             match builder.take() {
                 Ok(Some((key, model))) => _ = self.models.insert(key, (self.frame, model)),
@@ -743,6 +767,15 @@ impl Painter {
     /// Everything after this call is drawn in front of the objects.
     pub fn foreground(&mut self) {
         self.split = self.sprites.len();
+    }
+
+    /// Takes away the objects so far, because a sheet covers them.
+    pub fn drop_objects(&mut self) {
+        self.quads.clear();
+        self.bodies.clear();
+        self.runs.clear();
+        self.objects = 0;
+        self.quad_clip = Rect::new(0.0, 0.0, self.size.0, self.size.1);
     }
 
     /// Everything after this call is drawn in front of the figures.
@@ -957,7 +990,11 @@ impl Painter {
         if !free {
             return None;
         }
-        let cell = self.cell(key, Some(image))?;
+        // It doesn't go with a frame.
+        let sent = std::mem::take(&mut self.sent);
+        let cell = self.cell(key, Some(image));
+        self.sent = sent;
+        let cell = cell?;
         self.cell_ahead[cell] = true;
         self.uploads.pop()
     }
@@ -965,6 +1002,9 @@ impl Painter {
     /// Gives a small picture that shows soon a cell, and keeps it. Returns whether that took an
     /// upload. Called after everything that shows, so it never takes the place of that.
     pub fn place_soon(&mut self, key: &str, image: &Arc<Image>) -> bool {
+        if !self.has_time(image) {
+            return true;
+        }
         let before = self.uploads.len();
         self.cell(key, Some(image));
         self.uploads.len() > before
@@ -1018,8 +1058,10 @@ impl Painter {
                 self.cell_ahead.push(false);
                 self.cell_use.len() - 1
             } else {
-                // Pending art must never evict a usable picture.
-                image?;
+                // Pending art must never evict a usable picture, nor one that has to wait.
+                if !self.has_time(image?) {
+                    return None;
+                }
                 // A vacant reservation has no geometry, so even one made
                 // this frame can yield to a picture that's ready now.
                 let (cell, (used, old)) = self
@@ -1039,6 +1081,11 @@ impl Painter {
         };
         let image = image?;
         self.cell_use[cell].0 = self.frame;
+        if !self.has_time(image) {
+            // An older picture of the same thing still shows.
+            return self.cell_art[cell].is_some().then_some(cell);
+        }
+        self.sent += image.width * image.height;
         self.cell_art[cell] = Some(Arc::downgrade(image));
         self.cell_ahead[cell] = false;
         self.cell_print[cell] = Some(Print::of(image));
@@ -1057,9 +1104,30 @@ impl Painter {
         Some(cell)
     }
 
+    /// Whether this frame has time for another new picture. The first one always goes. What has to
+    /// wait comes with one of the next frames: they follow at once, because the renderer isn't
+    /// settled right after sending something.
+    fn has_time(&self, image: &Image) -> bool {
+        let size = image.width * image.height;
+        // Small covers come many at once, and one that is a few frames late isn't seen.
+        let most = if size <= ART_CELL.0 * ART_CELL.1 { COVERS } else { SENDS };
+        self.sent == 0 || self.sent + size <= most
+    }
+
+    /// Whether a large picture can show in a slot now, because it is there or there is time for it.
+    pub(crate) fn takes(&self, slot: usize, image: &Arc<Image>) -> bool {
+        let there = self.pictures[slot].as_ref().is_some_and(|old| Arc::ptr_eq(old, image));
+        there || self.has_time(image)
+    }
+
     /// Tells whether the last frame must be drawn again, and forgets it.
     pub fn take_spoiled(&mut self) -> bool {
         std::mem::take(&mut self.spoiled)
+    }
+
+    /// Whether another frame must follow this one, so that words that just stopped get sharp.
+    pub fn drifts(&self) -> bool {
+        self.drifts
     }
 
     /// Puts a large picture in a slot.
@@ -1068,6 +1136,7 @@ impl Painter {
         let current = &mut self.pictures[slot];
         if !current.as_ref().is_some_and(|old| Arc::ptr_eq(old, image)) {
             *current = Some(image.clone());
+            self.sent += image.width * image.height;
             self.uploads.push(Upload::Picture { slot, image: image.clone() });
         }
         Some(slot)
@@ -1091,8 +1160,20 @@ impl Painter {
 
     /// Draws a manual page.
     pub fn page(&mut self, image: &Arc<Image>, rect: Rect) {
+        self.page_cut(image, rect, [0.0, 0.0, 1.0, 1.0], (0.0, 1.0));
+    }
+
+    /// Draws a part of a large picture where a page would be, with round corners.
+    pub fn page_cut(
+        &mut self,
+        image: &Arc<Image>,
+        rect: Rect,
+        uv: [f32; 4],
+        (radius, fade): (f32, f32),
+    ) {
         self.picture(PAGE_SLOT, Some(image));
-        self.push(rect, [0.0, 0.0, 1.0, 1.0], [Color::WHITE; 2], [0.0, 0.0, 0.0, KIND_PAGE]);
+        let color = Color::WHITE.alpha(fade);
+        self.push(rect, uv, [color; 2], [radius, 0.0, 0.0, KIND_PAGE]);
     }
 
     /// Shows a character. `large` is for one that fills much of the screen.
@@ -1515,7 +1596,7 @@ impl Painter {
 
     /// Draws one line of text with its baseline at `y`, and returns its width.
     pub fn text(&mut self, px: f32, x: f32, y: f32, align: Align, color: Color, text: &str) -> f32 {
-        self.write(Weight::of(px), px, (x, y), align, color, text)
+        self.write(self.fonts.weight(px), px, (x, y), align, color, text)
     }
 
     /// Like [`Painter::text`], for what stands back.
@@ -1531,6 +1612,27 @@ impl Painter {
         self.write(Weight::Quiet, px, (x, y), align, color, text)
     }
 
+    /// How far a line is from whole pixels. At rest it lies on them, so it is sharp. While it moves
+    /// it doesn't jump from one to the next, or it would tremble beside whatever it is printed on.
+    fn drift(&mut self, (weight, px): (Weight, u32), at: (f32, f32), text: &str) -> (f32, f32) {
+        let mut hasher = std::hash::DefaultHasher::new();
+        (text, weight as u8, px).hash(&mut hasher);
+        let line = hasher.finish();
+        // The same words can be there more than once.
+        let count = self.counts.entry(line).or_default();
+        *count += 1;
+        let key = (line, *count);
+        let before = self.lines[1].get(&key).copied();
+        self.lines[0].insert(key, at);
+        let Some(before) = before else { return (0.0, 0.0) };
+        // The slower it gets, the closer it comes to its pixels.
+        let speed = (at.0 - before.0).hypot(at.1 - before.1);
+        let much = (speed / 0.6).min(1.0);
+        let off = (much * (at.0 - at.0.round()), much * (at.1 - at.1.round()));
+        self.drifts |= off.0.abs().max(off.1.abs()) > 0.02;
+        off
+    }
+
     fn write(
         &mut self,
         weight: Weight,
@@ -1542,13 +1644,14 @@ impl Painter {
     ) -> f32 {
         let size = px.round().clamp(6.0, 600.0) as u32;
         let width = self.fonts.width_in(weight, size as f32, text);
-        let mut pen = match align {
+        let from = match align {
             Align::Left => x,
             Align::Center => x - width / 2.0,
             Align::Right => x - width,
-        }
-        .round();
-        let y = y.round();
+        };
+        let (dx, dy) = self.drift((weight, size), (from, y), text);
+        let mut pen = from.round();
+        let y = y.round() + dy;
         let mut before = None;
         for c in text.chars() {
             if let Some(before) = before.replace(c) {
@@ -1556,7 +1659,7 @@ impl Painter {
             }
             let Some(glyph) = self.glyph(weight, size, c) else { continue };
             if glyph.bounds.w > 0.0 {
-                let rect = glyph.bounds.offset(pen.round(), y);
+                let rect = glyph.bounds.offset(pen.round() + dx, y);
                 self.push(rect, glyph.uv, [color; 2], [0.0, 0.0, 0.0, KIND_GLYPH]);
             }
             pen += glyph.advance;
@@ -1578,13 +1681,13 @@ impl Painter {
 
     /// Like [`Painter::text`], but shortened to the width and in the middle of the height.
     pub fn text_fit(&mut self, px: f32, rect: Rect, align: Align, color: Color, text: &str) {
-        self.write_fit(Weight::of(px), px, rect, align, color, text);
+        self.write_fit(self.fonts.weight(px), px, rect, align, color, text);
     }
 
     /// Like [`Painter::text_fit`], for text that grows or shrinks to `goal`: its size and its room
     /// there. It is cut like it will be there, and doesn't jump from pixel to pixel.
     pub fn text_glide(&mut self, px: f32, goal: (f32, f32), rect: Rect, color: Color, text: &str) {
-        let (weight, size) = (Weight::of(goal.0), goal.0.round().clamp(6.0, 600.0));
+        let (weight, size) = (self.fonts.weight(goal.0), goal.0.round().clamp(6.0, 600.0));
         let (fitted, scale) = (self.fonts.fit(size, text, goal.1), px / size);
         let wide = self.fonts.width_in(weight, size, &fitted) * scale;
         let mut pen = rect.x + (rect.w - wide) / 2.0;
@@ -1753,6 +1856,80 @@ mod tests {
         assert!(p.cells.is_empty());
         assert_eq!(p.cell("warm", None), None);
         assert_eq!(p.cell("pending", None), None);
+    }
+
+    #[test]
+    fn words_glide_with_what_they_are_printed_on_and_rest_on_whole_pixels() {
+        let mut p = Painter::new(Fonts::new(None));
+        // From a frame to the next, where the first letter of a word is.
+        let mut write = |x: f32| {
+            p.begin(400., 400.);
+            p.text(20.0, x, 50.0, Align::Left, Color::WHITE, "Hi");
+            p.sprites.last().expect("letters").rect[0]
+        };
+        let rest = write(100.4);
+        assert_eq!(rest, write(100.4));
+        assert_eq!(rest, write(100.4), "it stays");
+        let steps: Vec<f32> = (1..=10).map(|step| write(100.4 + 1.3 * step as f32)).collect();
+        for pair in steps.windows(2) {
+            assert!((pair[1] - pair[0] - 1.3).abs() < 0.01, "it trembles: {steps:?}");
+        }
+        // Slower and slower, and then sharp again.
+        let last = write(113.71);
+        assert!((last - steps[9]).abs() < 0.6);
+        assert_eq!(write(113.71) - rest, 14.0);
+    }
+
+    #[test]
+    fn a_line_is_as_strong_on_every_screen() {
+        use crate::app::{App, Screen};
+        let app = |w: f32, h: f32| {
+            let mut app = App::new(crate::prefs::Prefs::default(), Fonts::new(None));
+            app.resize(Screen::Lower, w, h);
+            app
+        };
+        let mut p = Painter::new(Fonts::new(None));
+        let mut strong = |w: f32, h: f32| {
+            let mut app = app(w, h);
+            app.draw(Screen::Lower, &mut p, 1.0);
+            let c = crate::layout::lower(&app);
+            [10.0, 12.8, 14.0, 14.5, 19.0, 27.0].map(|size| p.fonts.weight(size * c))
+        };
+        use Weight::{Plain, Title};
+        let thor = strong(1240.0, 1080.0);
+        assert_eq!(thor, [Plain, Plain, Plain, Title, Title, Title]);
+        for (w, h) in [(640.0, 480.0), (960.0, 720.0), (1280.0, 960.0), (2480.0, 2160.0)] {
+            assert_eq!(strong(w, h), thor, "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn a_frame_sends_only_what_it_has_time_for() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let make =
+            |w: u32, h: u32| Arc::new(Image::new(w, h, vec![9; (4 * w * h) as usize]).unwrap());
+        let (large, other) = (make(704, 1024), make(704, 1024));
+        let small: Vec<_> = (0..5).map(|_| make(408, 512)).collect();
+        let keys = ["a", "b", "c", "d", "e"];
+        p.begin(200., 200.);
+        assert!(p.takes(1, &large));
+        p.picture(1, Some(&large));
+        assert!(p.takes(1, &large), "it is there already");
+        assert!(!p.takes(2, &other), "a second large one waits");
+        let shown = |p: &mut Painter| {
+            let all = keys.iter().zip(&small);
+            all.filter(|(key, image)| p.cell(key, Some(*image)).is_some()).count()
+        };
+        assert_eq!(shown(&mut p), 0, "beside a large one");
+        p.begin(200., 200.);
+        assert_eq!(shown(&mut p), 4);
+        assert!(!p.takes(2, &other));
+        p.begin(200., 200.);
+        assert_eq!(shown(&mut p), 5, "the last one");
+        assert!(p.takes(2, &other));
+        // However large, the first one goes.
+        p.begin(200., 200.);
+        assert!(p.takes(2, &make(2000, 2000)));
     }
 
     #[test]

@@ -29,8 +29,8 @@ use crate::shelf;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Piece};
-use crate::text::Weight;
-use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, Theme, ThemeName, VEIL};
+use crate::text::{self, Weight};
+use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, SHADOW, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::wave::Waves;
 use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, tones, typing};
@@ -38,10 +38,20 @@ use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, tones, typ
 use Align::{Center, Left, Right};
 
 impl App {
+    /// The size from which letters are titles. On a Thor it is 42 pixels on both screens.
+    fn lead(&self, screen: Screen) -> f32 {
+        let (own, thor) = match screen {
+            Screen::Upper => (layout::upper(self), layout::base((1920.0, 1080.0), screen)),
+            Screen::Lower => (layout::lower(self), layout::base((1240.0, 1080.0), screen)),
+        };
+        text::TITLE * own / thor
+    }
+
     /// Draws one screen into its painter. The painter then holds everything the GPU needs.
     pub fn draw(&mut self, screen: Screen, painter: &mut Painter, now: f64) {
         let (w, h) = self.size(screen);
         painter.begin(w, h);
+        painter.fonts.lead = self.lead(screen);
         self.follow_dress(now);
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
@@ -66,6 +76,10 @@ impl App {
         }
         let t = self.theme();
         let u = if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) };
+        // After the passage from one page to another, so it stays where it is meanwhile.
+        if screen == Screen::Lower {
+            toast(self, painter, &t, u, now);
+        }
         // Below, only where the upper screen belongs to a game.
         if screen == Screen::Upper || self.view == View::Playing {
             notices::banner(self, painter, screen, &t, u, now);
@@ -263,7 +277,9 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let left = plate(15.0 * u, short + notes);
     hub::glass(p, u, left, left.h / 2.0, glass, 0.0);
     let face = face.scaled(1.0 + 0.2 * much);
-    app.stands(lively::Spot::Picture, Some((face, 1.0)));
+    // The picture and the day beside it. Behind them is the bell.
+    let own = Rect { w: short.min(left.w), ..left };
+    app.stands(lively::Spot::Picture, Some((own, 1.0)));
     p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
     let frame = app.picture_frame();
     let (edge, inner) = if frame == 0 { (0.0, 1.6) } else { (1.6, 1.8) };
@@ -761,7 +777,8 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     if app.is_typing() {
         app.follow_key(now);
     }
-    if !matches!(app.panel, Panel::Manual { .. }) {
+    // The page about a game has its chosen picture there.
+    if !matches!(app.panel, Panel::Manual { .. } | Panel::About) {
         p.drop_page_art();
     }
     let menu = match app.panel {
@@ -780,7 +797,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         }
         p.foreground();
         sheets::draw(app, p, &t, now);
-        return toast(app, p, &t, c);
+        return;
     }
     match app.lower_page() {
         View::Playing if app.panel == Panel::Closed || app.dim(now) >= 1.0 => {
@@ -830,27 +847,38 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
             stage::slot(p, c, t, app.upside_down());
         }
     }
-    toast(app, p, &t, c);
 }
 
-/// A short message near the bottom.
-fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32) {
-    let (w, h) = p.size;
-    if let Some(text) = app.toast().map(str::to_owned) {
-        p.above_figures();
-        let px = 12.4 * c;
-        let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
-        let long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
-        let height = (11.0 + 15.5 * lines.len() as f32) * c;
-        let width = long + 30.0 * c;
-        let rect = Rect::new((w - width) / 2.0, h - 66.0 * c - height, width, height);
-        let round = (height / 2.0).min(14.0 * c);
-        p.soft(rect.offset(0.0, 2.0 * c), round, 8.0 * c, Color::BLACK.alpha(0.3));
-        p.fill(rect, round, t.ink);
-        for (i, line) in lines.iter().enumerate() {
-            let y = rect.y + (17.3 + 15.5 * i as f32) * c;
-            p.text(px, w / 2.0, y, Center, t.panel, line);
-        }
+/// A short message, on glass that slides in from above. Down there it would lie on whatever was just
+/// chosen, and on the keys. Up here there is only a title.
+fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+    let Some(text) = app.toast().map(str::to_owned) else { return };
+    let shown = app.said.at(now);
+    if shown <= 0.0 {
+        return;
+    }
+    let (w, _) = p.size;
+    p.above_figures();
+    let px = 12.6 * c;
+    let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
+    let long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let (width, height) = (long + 34.0 * c, (15.0 + 15.8 * lines.len() as f32) * c);
+    // The volume and a new notice come from there, too, and stay on top.
+    let above =
+        |app: &App| mixer::bar_end(app, w, Screen::Lower, c, now).max(notices::end(app, w, c, now));
+    let top = if app.view == View::Playing { above(app) } else { 0.0 } + 9.0 * c;
+    let rect = Rect::new((w - width) / 2.0, top - (1.0 - shown) * (top + height), width, height);
+    let round = (height / 2.0).min(17.0 * c);
+    p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, Color::BLACK.alpha(0.26 * shown));
+    // Darker or brighter than the keys that it lies on.
+    let (plate, ink) = match t.name {
+        ThemeName::Light => (t.ink, t.panel),
+        _ => (t.panel.mix(Color::WHITE, 0.2), t.ink),
+    };
+    hub::glass(p, c, rect, round, plate, 0.0);
+    for (i, line) in lines.iter().enumerate() {
+        let y = rect.y + (19.6 + 15.8 * i as f32) * c;
+        p.text(px, w / 2.0, y, Center, ink, line);
     }
 }
 
@@ -892,13 +920,10 @@ fn rows(
         let (from, to) = (page.rect(at as usize, scroll), page.rect(at.ceil() as usize, scroll));
         let cell = Rect { y: mix(from.y, to.y, at.fract()), ..from };
         let rect = row_box(c, cell);
-        p.soft(rect.offset(0.0, 2.0 * c), 13.0 * c, 7.0 * c, Color::BLACK.alpha(0.18));
-        p.fill(rect.inset(-2.6 * c), 15.0 * c, t.ink);
-        p.fill(rect.inset(-1.4 * c), 14.0 * c, t.panel);
-        p.gradient(rect, 12.8 * c, t.accent.mix(Color::WHITE, 0.1), t.accent);
+        hub::lit(p, t, c, rect, 12.8 * c, 1.0);
     }
     for index in shown {
-        // The ink changes when half of the row is covered, so it is never lost on the other color.
+        // What belongs to the chosen one comes when half of the row is covered.
         let near = phase(near(index), 0.35, 0.65);
         row(app, p, (t, c), row_box(c, page.rect(index, scroll)), &list[index], near, now);
     }
@@ -936,7 +961,7 @@ fn row(
     now: f64,
 ) {
     let (label, value) = app.row_text(own);
-    let (ink, soft) = (t.ink.mix(t.on_accent, near), t.muted.mix(t.on_accent, near));
+    let (ink, soft) = (t.ink, t.quiet(near));
     let (icon, color, _) = app.tells(own);
     let side = 27.0 * c;
     let tile = Rect::new(rect.x + 8.0 * c, rect.center().1 - side / 2.0, side, side);
@@ -955,14 +980,14 @@ fn row(
     let arrow = |x: f32| Rect::new(x, rect.center().1 - small / 2.0, small, small);
     if opens {
         let badge = Rect::new(right - 20.0 * c, rect.center().1 - 10.0 * c, 20.0 * c, 20.0 * c);
-        p.fill(badge.scaled(near.max(0.01)), 10.0 * c * near, t.on_accent.alpha(near));
-        p.text_fit(11.6 * c, badge, Center, t.accent.alpha(near), "A");
+        p.fill(badge.scaled(near.max(0.01)), 10.0 * c * near, t.ink.alpha(near));
+        p.text_fit(11.6 * c, badge, Center, t.panel.alpha(near), "A");
         p.icon(&data::LINE_NEXT, arrow(right - small), t.muted.alpha(0.7 * (1.0 - near)));
         right -= mix(17.0, 27.0, near) * c;
     }
     if changes {
         // Left and right change it, so it stands between two arrows.
-        p.icon(&data::LINE_NEXT, arrow(right - small), t.on_accent.alpha(near));
+        p.icon(&data::LINE_NEXT, arrow(right - small), t.ink.alpha(near));
         right -= 16.0 * c * near;
     }
     let before = 16.0 * c * near * f32::from(u8::from(changes));
@@ -973,7 +998,7 @@ fn row(
     p.text_fit(11.6 * c, rest, Right, soft, &value);
     if changes {
         let wide = p.fonts.width((11.6 * c).round(), &value).min(rest.w);
-        p.icon(&data::LINE_PREV, arrow(right - wide - before), t.on_accent.alpha(near));
+        p.icon(&data::LINE_PREV, arrow(right - wide - before), t.ink.alpha(near));
     }
 }
 
@@ -982,13 +1007,14 @@ fn toggle(p: &mut Painter, t: &Theme, c: f32, track: Rect, knob: f32, near: f32)
     let round = track.h / 2.0;
     let off = t.edge.mix(t.muted, 0.35);
     let on = Color::hex(0x35b869);
-    p.fill(track.inset(-1.4 * c), round + 1.4 * c, t.on_accent.alpha(near));
-    p.fill(track, round, off.mix(on, knob));
+    p.fill(track.inset(-1.4 * c), round + 1.4 * c, t.panel.alpha(near));
+    let color = off.mix(on, knob);
+    p.gradient(track, round, color.mix(Color::BLACK, 0.12), color.mix(Color::WHITE, 0.1));
     let size = track.h - 4.0 * c;
     let x = mix(track.x + 2.0 * c, track.x + track.w - 2.0 * c - size, knob);
     let disc = Rect::new(x, track.y + 2.0 * c, size, size);
     p.soft(disc.offset(0.0, 1.0 * c), size / 2.0, 2.5 * c, Color::BLACK.alpha(0.3));
-    p.fill(disc, size / 2.0, Color::WHITE);
+    p.gradient(disc, size / 2.0, Color::WHITE, Color::WHITE.mix(SHADOW, 0.1));
 }
 
 /// Whether A does more with a row than left and right do.
@@ -1023,8 +1049,7 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let next = head_key(p, t, c, w - 9.0 * c, "B", "Back");
     head_key(p, t, c, next, "R", "Groups");
     let bar = Rect::new(11.0 * c, 44.5 * c, w - 22.0 * c, 51.0 * c);
-    p.fill(bar, 16.0 * c, t.edge.mix(t.panel, 0.65));
-    p.fill(bar.inset(c), 15.0 * c, t.row);
+    hub::groove(p, t, c, bar, 16.0 * c);
     // The mark glides to the open group.
     let open = app.settings_tab as f32;
     if app.group_mark.target().to_bits() != open.to_bits() {
@@ -1034,7 +1059,7 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let mark = app.group_mark.at(now);
     let first = layout::group(app, 0);
     let under = first.offset(first.w * mark, 0.0);
-    p.fill(under, 13.0 * c, t.ink);
+    hub::glass(p, c, under, 13.0 * c, t.accent, 0.0);
     for (index, (name, icon)) in SETTINGS.iter().enumerate() {
         let tab = layout::group(app, index);
         let side = 19.0 * c;
@@ -1044,8 +1069,8 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.icon(icon, picture, t.ink);
         p.text_fit(10.8 * c, line, Center, t.ink, name);
         let before = p.clip(under);
-        p.icon(icon, picture, t.panel);
-        p.text_fit(10.8 * c, line, Center, t.panel, name);
+        p.icon(icon, picture, t.on_accent);
+        p.text_fit(10.8 * c, line, Center, t.on_accent, name);
         p.unclip(before);
     }
 }
@@ -1140,8 +1165,8 @@ fn button(
     let round = 17.0 * u;
     let (fill, ink) = if primary { (t.accent, t.on_accent) } else { (hub::quiet_glass(t), t.ink) };
     if focused {
-        p.fill(rect.inset(-5.0 * u), round + 5.0 * u, t.ink);
-        p.fill(rect.inset(-3.4 * u), round + 3.4 * u, t.panel);
+        // These pages count 620 units across, those of R370 have 418.
+        hub::light(p, t, u * 620.0 / 418.0, rect, round, 1.0);
     }
     hub::glass(p, u, rect, round, fill, 0.0);
     let (px, inside) = (18.0 * u, rect.inset(10.0 * u));
@@ -1573,6 +1598,57 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_slides_in_and_out_and_then_the_screen_rests() {
+        for reduced_motion in [false, true] {
+            let prefs = crate::prefs::Prefs { reduced_motion, waves: false, ..Default::default() };
+            let mut app = App::new(prefs, crate::text::Fonts::new(None));
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            app.tick(1.0);
+            app.say("Saved", 10.0);
+            let mut p = Painter::new(crate::text::Fonts::new(None));
+            // How far the glass has come, on every frame that is drawn.
+            let mut seen = Vec::new();
+            for frame in 0..(4.5 * 120.0) as u32 {
+                let now = 10.0 + f64::from(frame) / 120.0;
+                app.tick(now);
+                app.draw(Screen::Lower, &mut p, now);
+                let share = app.toast().map_or(0.0, |_| app.said.at(now));
+                seen.push(share);
+                assert!((0.0..=1.0).contains(&share));
+            }
+            let steps = seen.windows(2).map(|pair| (pair[1] - pair[0]).abs());
+            let most = steps.fold(0.0, f32::max);
+            if reduced_motion {
+                assert_eq!(seen[0], 1.0, "at once");
+            } else {
+                assert!(most < 0.13, "it jumps: {most}");
+            }
+            assert_eq!((seen[120], seen[seen.len() - 1]), (1.0, 0.0));
+            assert_eq!(app.toast(), None);
+        }
+        // Another message takes its place without coming in again.
+        let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+        app.say("One", 1.0);
+        app.say("Two", 2.0);
+        assert_eq!((app.toast(), app.said.at(2.0)), (Some("Two"), 1.0));
+    }
+
+    #[test]
+    fn a_chosen_button_has_the_same_light_as_everything_else() {
+        for name in [ThemeName::Light, ThemeName::Dark, ThemeName::Amoled] {
+            let t = crate::theme::theme(name);
+            for (focused, primary) in [(true, false), (true, true), (false, false)] {
+                let mut p = Painter::new(crate::text::Fonts::new(None));
+                p.begin(1240.0, 1080.0);
+                let rect = Rect::new(20.0, 20.0, 280.0, 50.0);
+                button(&mut p, &t, 1.5, rect, None, "Play", focused, primary);
+                let lit = p.sprites.iter().any(|sprite| sprite.top == t.rim().0);
+                assert_eq!(lit, focused, "{name:?}");
+            }
+        }
+    }
 
     #[test]
     fn the_clock_is_as_wide_at_every_time() {

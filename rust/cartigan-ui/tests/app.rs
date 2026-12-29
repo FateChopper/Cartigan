@@ -16,7 +16,7 @@ use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{
-    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session,
+    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session, Tact,
 };
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::surf::Web;
@@ -5600,7 +5600,7 @@ fn a_press_is_felt_once_like_its_sound_even_without_sound() {
         let mut app = app(Prefs { volume, ..Prefs::default() }, 20);
         feels(&mut app);
         app.button(Button::Right, 1.0);
-        let own = Feel::new(Sound::Move, false).scaled(Rumble::Medium);
+        let own = Feel::new(Sound::Move, false, Tact::default()).scaled(Rumble::Medium);
         assert_eq!(feels(&mut app), [own], "{volume}");
     }
     let mut app = app(Prefs { haptics: false, ..Prefs::default() }, 20);
@@ -5609,8 +5609,46 @@ fn a_press_is_felt_once_like_its_sound_even_without_sound() {
 }
 
 #[test]
+fn a_held_direction_ticks_lightly_and_meets_the_end_once() {
+    let mut app = home(Prefs::default(), 20);
+    // Into a folder, where the end of the list is an end.
+    press(&mut app, Button::A, 1.0);
+    app.tick(3.0);
+    feels(&mut app);
+    let mut felt = Vec::new();
+    let mut now = 4.0;
+    for step in 0..60 {
+        now += if step == 1 { 0.32 } else { 0.085 };
+        app.button(Button::Right, now);
+        felt.push(feels(&mut app));
+    }
+    let edge = Feel::new(Sound::Edge, false, Tact::default()).scaled(Rumble::Medium);
+    assert!(felt.iter().filter(|now| now.contains(&edge)).count() == 1, "{felt:?}");
+    let step = Feel::new(Sound::Move, false, Tact::default()).scaled(Rumble::Medium);
+    assert_eq!(felt[..2], [[step.clone()], [step.clone()]], "one by one");
+    assert!((felt[2][0].peak() - 0.6 * step.peak()).abs() < 0.001, "held");
+    assert!(felt[40..].iter().all(Vec::is_empty), "{felt:?}");
+}
+
+#[test]
+fn the_sets_of_vibration_can_be_felt_one_after_the_other() {
+    let mut app = developer(Prefs::default());
+    for step in 0..4 {
+        press(&mut app, Button::Down, 1.4 + f64::from(step) * 0.2);
+    }
+    let mut now = 3.0;
+    for own in [Tact::Clicks, Tact::Before, Tact::Crisp] {
+        feels(&mut app);
+        press(&mut app, Button::A, now);
+        now += 3.0;
+        assert_eq!(app.prefs.touch, own);
+        assert_eq!(feels(&mut app), [Feel::sample(own).scaled(Rumble::Medium)]);
+    }
+}
+
+#[test]
 fn holding_a_to_eject_is_felt_until_it_ends() {
-    let hold = Feel::hold(0.65).scaled(Rumble::Medium);
+    let hold = Feel::hold(0.65, Tact::default()).scaled(Rumble::Medium);
     let mut app = playing(Prefs::default());
     app.home(20.0);
     feels(&mut app);
@@ -5625,7 +5663,7 @@ fn holding_a_to_eject_is_felt_until_it_ends() {
     app.button(Button::A, 31.0);
     assert_eq!(feels(&mut app), [hold]);
     app.tick(31.7);
-    let eject = Feel::new(Sound::Eject, false).scaled(Rumble::Medium);
+    let eject = Feel::new(Sound::Eject, false, Tact::default()).scaled(Rumble::Medium);
     assert_eq!(feels(&mut app), [Feel::default(), eject]);
 }
 
@@ -5671,22 +5709,22 @@ fn a_machine_is_felt_for_as_long_as_it_is_there() {
     let (_, console) = insert_feels("SNES", 2.0);
     let (_, handheld) = insert_feels("Switch", 2.0);
     let (_, disc) = insert_feels("PS1", 2.0);
-    assert_eq!((console.len(), handheld.len(), disc.len()), (3, 4, 4));
+    assert_eq!((console.len(), handheld.len(), disc.len()), (3, 4, 3));
     assert!(strongest(&console) > strongest(&handheld) + 0.1);
-    // The disc has slowed down when the game takes over.
-    let last = disc[3].0.last().expect("it spins").at;
-    assert!(1450 + last < 2100, "{last}");
+    // The last thing is the lid.
+    let shut = &disc[2].0;
+    assert_eq!((shut.len(), shut[0].at), (1, 60));
     // Skipped: it stops at once. So does it when B takes the game out again.
     for button in [Button::A, Button::B] {
         let (mut app, _) = insert_feels("PS1", 1.6);
         app.button(button, 11.6);
         assert_eq!(feels(&mut app)[0], Feel::default(), "{button:?}");
         // Even if the platform hasn't taken the last vibration yet.
-        let (mut app, _) = insert_feels("PS1", 1.4);
-        app.tick(11.47);
-        app.button(button, 11.47);
-        let back =
-            (button == Button::B).then(|| Feel::new(Sound::Back, false).scaled(Rumble::Medium));
+        let (mut app, _) = insert_feels("PS1", 1.27);
+        app.tick(11.3);
+        app.button(button, 11.3);
+        let back = (button == Button::B)
+            .then(|| Feel::new(Sound::Back, false, Tact::default()).scaled(Rumble::Medium));
         let left: Vec<Feel> = std::iter::once(Feel::default()).chain(back).collect();
         assert_eq!(feels(&mut app), left, "{button:?}");
     }
@@ -6455,7 +6493,10 @@ fn a_switch_feels_and_sounds_different_for_on_and_off() {
         let felt = effects.iter().filter(|e| matches!(e, Effect::Haptic(_))).count();
         assert_eq!(felt, 1);
     }
-    assert_ne!(Feel::new(Sound::On, false), Feel::new(Sound::Off, false));
+    assert_ne!(
+        Feel::new(Sound::On, false, Tact::default()),
+        Feel::new(Sound::Off, false, Tact::default())
+    );
     // Something that is no switch sounds as before.
     for step in 0..3 {
         press(&mut app, Button::Down, 3.0 + f64::from(step) * 0.2);
@@ -6797,5 +6838,31 @@ fn all_answers_are_back_after_the_report_had_the_screen() {
         let now = run(&mut app, now, 1.0);
         assert_eq!(app.halves(now).expect("halves")[1], half);
         assert!(menu(&mut app, now) == before, "{w} x {h}");
+    }
+}
+
+#[test]
+fn words_on_a_quiet_page_rest_on_their_pixels_and_ask_for_no_frame() {
+    let rooms =
+        [&[][..], &[Button::A], &[Button::A, Button::Y], &[Button::X], &[Button::X, Button::A]];
+    for face in Face::ALL {
+        for steps in rooms {
+            let mut app = home(Prefs { face, ..Prefs::default() }, 30);
+            app.resize(Screen::Upper, 1920.0, 1080.0);
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            let mut now = run(&mut app, 0.0, 2.0);
+            for button in steps {
+                press(&mut app, *button, now);
+                now = run(&mut app, now, 6.0);
+            }
+            for screen in [Screen::Upper, Screen::Lower] {
+                let mut p = Painter::new(Fonts::new(None));
+                // Everything that comes with the page has come by then.
+                for frame in 0..180 {
+                    app.draw(screen, &mut p, now + f64::from(frame) / 60.0);
+                    assert!(frame < 168 || !p.drifts(), "{face:?} {steps:?} {screen:?}");
+                }
+            }
+        }
     }
 }

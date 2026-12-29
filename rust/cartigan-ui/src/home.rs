@@ -43,94 +43,80 @@ pub fn emblem(filter: &Filter) -> (&'static Skin, f32) {
     }
 }
 
-/// How a folder deviates from how it rests.
-#[derive(Clone, Copy)]
-struct Fold {
-    /// The chosen folder shows what is in it.
-    chosen: bool,
-    /// How far its games stick out.
-    out: f32,
-    games: f32,
-    alpha: f32,
-    scale: f32,
-    down: f32,
-    /// How far the pocket leans forward, from 0 to 1.
-    flap: f32,
+/// A folder standing on the page, with its shadow on the ground. `near` is how much it is the
+/// chosen one, and `shown` how much of it is there.
+#[allow(clippy::too_many_arguments)]
+fn standing(
+    app: &mut App,
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    index: usize,
+    (at, wide): ((f32, f32), f32),
+    (near, shown): (f32, f32),
+    now: f64,
+) {
+    let (x, y) = at;
+    let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
+    let light = t.name == ThemeName::Light;
+    let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
+    p.soft(foot, foot.h / 2.0, 7.0 * c, dark.alpha(dark.0[3] * shown));
+    stage::small_folder(app, p, index, at, wide, near, shown, now);
 }
 
-const REST: Fold =
-    Fold { chosen: false, out: 0.0, games: 1.0, alpha: 1.0, scale: 1.0, down: 0.0, flap: 0.0 };
-
-/// Middle and tilt in degrees of the games that stick out of a folder.
-const PAIR: [(f32, f32, f32); 2] = [(26.6, 14.1, -9.0), (39.8, 11.7, 8.0)];
-const FAN: [(f32, f32, f32); 3] = [(21.1, 14.9, -11.0), (45.9, 14.9, 11.0), (33.5, 10.1, -3.0)];
-
-fn folder(app: &mut App, p: &mut Painter, c: f32, index: usize, file: (f32, f32), fold: Fold) {
-    let s = c * fold.scale;
-    let at = |x: f32, y: f32| {
-        (file.0 + 32.2 * c + (x - 32.2) * s, file.1 + 28.0 * c + (y - 28.0) * s + fold.down * c)
+/// The light around the chosen folder, in its shape. `share` is how far it has come out.
+fn folder_light(
+    app: &App,
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    ((x, y), wide): ((f32, f32), f32),
+    (near, share): (f32, f32),
+    now: f64,
+) {
+    // It gets thinner with a small folder.
+    let c = c.min(wide / 86.0) * share;
+    let glow = Rect::new(x - 0.5 * wide, y - 0.3 * wide, wide, 0.62 * wide);
+    p.soft(glow.inset(-5.0 * c), 0.12 * wide, 15.0 * c, t.cursor.alpha(0.6 * share.sqrt()));
+    let inner = if t.name == ThemeName::Light {
+        t.cursor.mix(Color::WHITE, 0.88)
+    } else {
+        t.back.mix(t.cursor, 0.1)
     };
-    let solid = Color::WHITE.alpha(fold.alpha);
-    let tint = app.folder_color(index).alpha(fold.alpha);
-    let (x, y) = at(1.9, 1.6);
-    p.skin(&data::FOLDER_BACK, x, y, s, tint);
-    if fold.chosen && fold.games > 0.0 {
-        let inside = app.folder_carts(index);
-        // The first game is in the middle, in front of the others.
-        let places: &[(usize, (f32, f32, f32))] = match inside.len() {
-            0 => &[],
-            1 => &[(0, FAN[2])],
-            2 => &[(0, PAIR[0]), (1, PAIR[1])],
-            _ => &[(1, FAN[0]), (2, FAN[1]), (0, FAN[2])],
-        };
-        for (game, (x, y, tilt)) in places {
-            let spot = at(*x, y - 11.1 * fold.out);
-            let tilt = tilt.to_radians() * mix(0.55, 1.0, fold.out.min(1.0));
-            let alpha = fold.alpha * fold.games;
-            stage::flat(app, p, inside[*game], spot, 28.0 * s, tilt, alpha);
-        }
-    }
-    let [dx, dy, w, h] = data::FOLDER_POCKET.at;
-    let (x, bottom) = at(1.9 + dx, 8.4 + dy + h);
-    // A pocket that leans forward gets shorter and wider.
-    let (wide, high) = (w * s * (1.0 + 0.05 * fold.flap), h * s * (1.0 - 0.17 * fold.flap));
-    let pocket = Rect::new(x - (wide - w * s) / 2.0, bottom - high, wide, high);
-    p.skin_in(&data::FOLDER_POCKET, pocket, tint);
-    let (icon, size) = emblem(&app.filters[index]);
-    let size = 30.6 * size * s;
-    let (x, y) = at(32.2, 31.1);
-    let y = y + 3.6 * s * fold.flap;
-    p.icon(icon, Rect::new(x - size / 2.0, y - size / 2.0, size, size), solid);
-    let count = app.closed[index].count.to_string();
-    let px = 9.35 * s;
-    let (left, top) = at(47.0, 4.4);
-    let width = (p.fonts.width(px, &count) + 7.0 * s).max(15.4 * s);
-    let badge = Rect::new(left.min(left + 20.4 * s - width), top, width, 15.4 * s);
-    let shadow = Color([0.0, 0.106, 0.208, 0.29 * fold.alpha]);
-    p.soft(badge.offset(0.0, 1.0 * s), 7.7 * s, 1.6 * s, shadow);
-    p.fill(badge, 7.7 * s, solid);
-    p.fill(badge.inset(s), 6.7 * s, Color::hex(0x113649).alpha(fold.alpha));
-    p.text_fit(px, badge, Align::Center, solid, &count);
+    let lines = [(6.6 * c, t.rim()), (6.0 * c, t.cursor), (2.6 * c, inner)];
+    stage::folder_line(app, p, (x, y), wide, near, &lines, now);
 }
 
-/// A closed folder by itself, with its games sticking out.
-pub fn preview(app: &mut App, p: &mut Painter, c: f32, index: usize, at: (f32, f32)) {
-    folder(app, p, c, index, at, Fold { chosen: true, out: 0.9, ..REST });
+/// How many games are in a folder, at its upper right.
+fn folder_count(p: &mut Painter, t: &Theme, k: f32, at: (f32, f32), count: &str, shown: f32) {
+    let px = 10.6 * k;
+    let wide = (p.fonts.width(px.round(), count) + 9.0 * k).max(18.0 * k);
+    let badge = Rect::new(at.0 - wide, at.1, wide, 18.0 * k);
+    p.soft(badge.offset(0.0, 1.2 * k), 9.0 * k, 2.0 * k, Color::BLACK.alpha(0.24 * shown));
+    p.fill(badge, 9.0 * k, t.panel.alpha(t.panel.0[3] * shown));
+    p.text_fit(px, badge, Align::Center, t.ink.alpha(shown), count);
 }
 
-/// Where a closed folder is: its cell, its upper left corner and its unit.
-fn folder_place(app: &App, page: &Page, index: usize, scroll: f32) -> (Rect, (f32, f32), f32) {
-    let (cell, c) = (page.rect(index, scroll), layout::lower(app));
-    if app.is_carousel() {
-        let away = index as f32 - scroll;
-        let far = away.abs().min(3.0);
-        let s = 1.95 * (1.0 - 0.25 * far) * c;
-        let x = page.area.center().0 + away.signum() * far * (116.0 - 12.0 * far) * c;
-        let y = page.area.y + 68.0 * c;
-        return (cell, (x - 32.2 * s, y - 28.0 * s), s);
-    }
-    let s = 1.28 * cell.w.min(cell.h) / 121.0;
-    (cell, (cell.center().0 - 32.2 * s, cell.y + 18.5 * cell.h / 121.0), s)
+/// A closed folder by itself, with its games sticking out. Its middle is `at`.
+pub fn preview(
+    app: &mut App,
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    index: usize,
+    (at, wide): ((f32, f32), f32),
+    now: f64,
+) {
+    standing(app, p, t, c, index, (at, wide), (1.0, 1.0), now);
+}
+
+/// The middle of a folder in the carousel, and how wide it is.
+fn turned_to(app: &App, page: &Page, index: usize, scroll: f32) -> ((f32, f32), f32) {
+    let c = layout::lower(app);
+    let away = index as f32 - scroll;
+    let far = away.abs().min(3.0);
+    let x = page.area.center().0 + away.signum() * far * (116.0 - 12.0 * far) * c;
+    ((x, page.area.y + 68.0 * c), 128.0 * (1.0 - 0.25 * far) * c)
 }
 
 /// Everything on the lower screen that belongs to the folders and what is in them.
@@ -194,20 +180,6 @@ fn rail(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
 }
 
-/// The color of the line around the chosen folder. It is the folder's own, but it has to stand out
-/// from the page.
-fn band(t: &Theme, shade: Color) -> Color {
-    let bright = shade.luminance();
-    if t.name != ThemeName::Light {
-        return shade.mix(Color::WHITE, (0.3 + (0.24 - bright) * 2.2).clamp(0.3, 0.6));
-    }
-    // A pale color gets richer before it gets darker, or it would look dirty.
-    let rich = 1.0 + 6.0 * (bright - 0.36).clamp(0.0, 0.5);
-    let [r, g, b, _] = shade.0.map(|part| part.powf(rich));
-    let deep = Color([r, g, b, 1.0]);
-    deep.mix(Color::BLACK, ((deep.luminance() - 0.36) * 0.9).clamp(0.0, 0.5))
-}
-
 /// Where the name of a folder is in its cell. `k` is the size of its words.
 fn name_at(top: f32, high: f32, k: f32) -> f32 {
     top + (0.8 * high).min(high - 21.0 * k)
@@ -237,7 +209,6 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let lift = if focused { app.lift.at(now) } else { 0.24 };
     let clip = layout::tray(app);
     let before = p.clip(Rect { y: clip.y - 4.0 * c, h: clip.h + 6.0 * c, ..clip });
-    let light = t.name == ThemeName::Light;
     // Only what is chosen has a light, in the shape of the folder.
     for (index, share) in app.lights(chosen, now) {
         if !focused || share < 0.01 || index >= app.filters.len() {
@@ -246,15 +217,8 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let cell = app.placed(index, &page, scroll, now);
         let near = if index == chosen { lift } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
-        let ((x, y), wide) = folder_spot(&cell, words(&cell), near, push);
-        let band = band(t, app.folder_color(index));
-        // It gets thinner with a small folder.
-        let c = c.min(wide / 86.0) * share;
-        let glow = Rect::new(x - 0.5 * wide, y - 0.3 * wide, wide, 0.62 * wide);
-        p.soft(glow.inset(-5.0 * c), 0.12 * wide, 15.0 * c, band.alpha(0.6 * share.sqrt()));
-        let inner = if light { band.mix(Color::WHITE, 0.88) } else { t.back.mix(band, 0.1) };
-        let lines = [(6.4 * c, band), (2.6 * c, inner)];
-        stage::folder_line(app, p, (x, y), wide, near, &lines, now);
+        let place = folder_spot(&cell, words(&cell), near, push);
+        folder_light(app, p, t, c, place, (near, share), now);
     }
     p.quad_clip = clip;
     let mut badges = Vec::new();
@@ -264,12 +228,7 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let on = index == chosen;
         let near = if on && focused { lift } else { 0.0 };
         let push = app.push(Action::Folder(index), now);
-        let ((x, y), wide) = folder_spot(&cell, k, near, push);
-        // It stands on the ground.
-        let foot = Rect::new(x - 0.42 * wide, y + 0.27 * wide, 0.84 * wide, 0.1 * wide);
-        let dark = if light { SHADOW.alpha(0.3) } else { Color::BLACK.alpha(0.5) };
-        p.soft(foot, foot.h / 2.0, 7.0 * c, dark.alpha(dark.0[3] * here));
-        stage::small_folder(app, p, index, (x, y), wide, near, here, now);
+        standing(app, p, t, c, index, folder_spot(&cell, k, near, push), (near, here), now);
         let name = app.filter_label(index);
         let line =
             Rect::new(cell.x + 9.0 * c, name_at(cell.y, cell.h, k), cell.w - 18.0 * c, 16.0 * k);
@@ -307,11 +266,6 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let scroll = app.rail.at(now);
     let chosen = app.filter;
     let focused = app.dock.is_none();
-    let alpha = 1.0;
-    let middle = page.area.center().0;
-    let glow = Rect::new(middle - 80.0 * c, page.area.y - 8.0 * c, 160.0 * c, 150.0 * c);
-    let light = if t.name == ThemeName::Light { 0.7 } else { 0.08 };
-    p.soft(glow, 74.0 * c, 26.0 * c, Color::WHITE.alpha(light * alpha));
     // The nearest one comes last, over its neighbors.
     let mut order: Vec<usize> =
         (0..app.filters.len()).filter(|index| (*index as f32 - scroll).abs() < 2.9).collect();
@@ -319,28 +273,38 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let far = |index: &usize| (*index as f32 - scroll).abs();
         far(b).total_cmp(&far(a))
     });
+    let mut counts = Vec::new();
     for index in order {
-        let (_, file, s) = folder_place(app, &page, index, scroll);
+        let ((x, y), wide) = turned_to(app, &page, index, scroll);
         let far = (index as f32 - scroll).abs();
         let near = 1.0 - far.min(1.0);
         let push = app.push(Action::Folder(index), now);
-        let fold = Fold {
-            chosen: index == chosen,
-            out: 0.9 * near,
-            alpha: alpha * (1.0 - 0.16 * far) * (2.9 - far).min(1.0),
-            scale: 1.0 - 0.05 * push,
-            ..REST
-        };
-        folder(app, p, s, index, file, fold);
+        let place = ((x, y), wide * (1.0 - 0.05 * push));
+        // Solid until it leaves at the side, or its games would shine through its front.
+        let shown = ((2.9 - far) / 0.6).min(1.0);
+        if focused && index == chosen {
+            folder_light(app, p, t, c, place, (near, near), now);
+        }
+        standing(app, p, t, c, index, place, (near, shown), now);
+        counts.push((
+            (x + mix(0.36, 0.5, near) * wide, y - 0.4 * wide),
+            wide / 100.0,
+            index,
+            shown,
+        ));
+    }
+    p.foreground();
+    for (at, k, index, shown) in counts {
+        folder_count(p, t, k, at, &app.closed[index].count.to_string(), shown);
     }
     let tray = layout::tray(app);
     let name = app.filter_label(chosen);
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
-    p.text_fit(20.0 * c, line, Align::Center, t.ink.alpha(alpha), &name);
+    p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);
         let under = Rect::new(line.center().0 - long / 2.0, line.y + 28.0 * c, long, 3.4 * c);
-        p.fill(under, 1.7 * c, t.cursor.alpha(alpha));
+        p.fill(under, 1.7 * c, t.cursor);
     }
     let count = app.tasted();
     for place in 0..count {
@@ -350,7 +314,7 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let spot = (x + shift * 26.0 * c, y);
         let push = if app.holds_apps() { Action::App(place) } else { Action::Game(place) };
         let side = 54.0 * c * (1.0 - 0.08 * app.push(push, now));
-        taste(app, p, place, spot, side, shown * alpha);
+        taste(app, p, place, spot, side, shown);
     }
 }
 
@@ -368,8 +332,11 @@ fn taste(app: &mut App, p: &mut Painter, place: usize, at: (f32, f32), side: f32
 /// The place of a folder on the first page, from where it opens.
 pub fn folder_rect(app: &App, index: usize) -> Rect {
     let (page, scroll) = (layout::home(app), app.rail.target());
-    let (cell, (x, y), s) = folder_place(app, &page, index, scroll);
-    if app.is_carousel() { Rect::new(x, y, 64.4 * s, 56.1 * s) } else { cell }
+    if !app.is_carousel() {
+        return page.rect(index, scroll);
+    }
+    let ((x, y), wide) = turned_to(app, &page, index, scroll);
+    Rect::new(x - 0.5 * wide, y - 0.42 * wide, wide, 0.84 * wide)
 }
 
 /// How much larger what is chosen gets.
@@ -514,7 +481,8 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let line = layout::title(app);
     let own = app.dock.and_then(|place| app.dock_items().get(place).copied());
     let closed = app.lower_page() == View::Tab(Tab::Home);
-    let (shift, shown) = app.arrival(0.0, now);
+    // The words of another folder are there at once. Only a single press also moves them.
+    let shift = if app.rushes { 0.0 } else { app.arrival(0.0, now).0 };
     let name = match (own, app.app_kind) {
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
@@ -527,7 +495,7 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         app.label = Tween::still(0.0);
     } else {
         // One more piece of the glass beside it: whose it is, its name, and how much is in it.
-        let (shift, shown) = if own.is_some() { (0.0, 1.0) } else { (shift, shown) };
+        let shift = if own.is_some() { 0.0 } else { shift };
         let (small, gap) = (12.8 * c, 7.0 * c);
         let look = match own {
             Some(item) => Some((Color::hex(item.color()), item.icon(), 14.0)),
@@ -579,10 +547,9 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let before = p.clip(plate);
         // Both words stand on one line, with their capitals in the middle of the glass.
         let (x, base) = (plate.x + left, plate.center().1 + 0.365 * px + 7.0 * shift * c);
-        p.line(Weight::Plain, px, (x, base), t.ink.alpha(shown), &name);
+        p.line(Weight::Plain, px, (x, base), t.ink, &name);
         if after > 0.0 {
-            let ink = t.muted.alpha(shown);
-            p.line(Weight::Quiet, small, (x + long + gap, base), ink, &count);
+            p.line(Weight::Quiet, small, (x + long + gap, base), t.muted, &count);
         }
         p.unclip(before);
     }
@@ -936,6 +903,8 @@ mod tests {
                     let seen = cell.intersect(&area);
                     let share = seen.w * seen.h / (cell.w * cell.h);
                     steps += u32::from(app.filter != last);
+                    let faint = (0..5).any(|line| app.arrival(line as f32, now).1 < 1.0);
+                    assert!(steps < 2 || !faint, "{what}, step {steps}: the games fade in again");
                     // The first ones start from a page that stands still, like single presses. Where
                     // only one folder fits, it has come in for the most part before the next.
                     let one = page.visible < 2.0;

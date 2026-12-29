@@ -432,8 +432,8 @@ pub(crate) fn draw(
                 },
             );
             desk.ring(p, rect, 14. * c, near);
-            p.fill(rect, 14. * c, t.panel.mix(t.accent, 0.12 * near));
-            p.stroke(rect, 14. * c, c, t.edge.mix(t.accent, near));
+            p.fill(rect, 14. * c, t.panel.mix(t.chosen(), near));
+            p.stroke(rect, 14. * c, c, t.edge.mix(t.cursor, near));
             let line = |a: f32, w: f32| Rect::new(x + c * a, rect.y, w * c, rect.h);
             p.quiet_fit(12. * c, line(31., 53.), Left, t.muted, label);
             if field.is_some() {

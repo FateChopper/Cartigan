@@ -51,6 +51,55 @@ const look = page => page.evaluate(() => [...document.querySelectorAll('canvas')
 }));
 
 const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 1];
+
+// A still folder must recover all three covers even if the first writes go missing.
+// Count actual WebGL submissions. The test clock can advance while the page rests.
+async function checkUploads(open) {
+  const prefs = { lookVersion: 3, face: 'Together', guided: true, waves: false, reducedMotion: true, motion: 'Still' };
+  const page = await open(`?test&games=9&scale=0.5&prefs=${encodeURIComponent(JSON.stringify(prefs))}`);
+  try {
+    await page.waitForFunction('window.cartigan');
+    const result = await page.evaluate(() => {
+      const gl = document.querySelector('#upper').getContext('webgl2');
+      const original = gl.texImage2D;
+      const slots = new Map();
+      let frame = 0;
+      gl.texImage2D = function (...args) {
+        // In this fixture the three full-size labels are the only pictures of this size.
+        if (args[1] === 0 && args[3] === 704 && args[4] === 1024 && ArrayBuffer.isView(args[8])) {
+          const texture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+          if (!slots.has(texture)) {
+            slots.set(texture, []);
+            args[8] = new Uint8Array(704 * 1024 * 4);
+            if (args.length > 9) args[9] = 0;
+          }
+          slots.get(texture).push(frame);
+        }
+        return original.apply(this, args);
+      };
+      const drawn = [];
+      for (; frame < 50; frame++) drawn.push(cartigan.at(1 + frame * 0.12).drawn);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+      const recovered = Array.from(slots.keys(), texture => {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        const center = new Uint8Array(4);
+        gl.readPixels(352, 512, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, center);
+        return center[3] > 0;
+      });
+      return { writes: [...slots.values()], recovered, drawn, error: gl.getError() };
+    });
+    assert.equal(result.error, 0);
+    assert.deepEqual(result.recovered, [true, true, true], 'three covers recovered');
+    // A frame has time for one large cover. The small ones stand in until then.
+    assert.equal(new Set(result.writes.map(w => w[0])).size, 3, 'one new cover per frame');
+    assert.ok(result.writes.every(w => w.length === 3), 'two retries per cover');
+    assert.equal(new Set(result.writes.flatMap(w => w.slice(1))).size, 6, 'one retry per frame');
+    assert.deepEqual(result.drawn.slice(-3), [0, 0, 0], 'the page rests again');
+  } finally {
+    await page.close();
+  }
+}
+
 // A opens the folder of all games.
 const scenes = {
   home: { steps: [1, 'Down', 1], state: /^Home\|/ },
@@ -311,6 +360,7 @@ const scenes = {
 
     assert.deepEqual(problems, []);
     if (part > 0) return console.log(`${count} scenes look right`);
+    await checkUploads(open);
     // The real page: keyboard, mouse and saved choices, with the clock running.
     const page = await open();
     const state = () => page.evaluate(() => document.title);
@@ -318,7 +368,8 @@ const scenes = {
     assert.equal(await state(), 'Cartigan preview');
     await page.keyboard.press('ArrowRight');
     const box = await page.locator('#lower').boundingBox();
-    // Settings among the bubbles, then the row that changes the theme.
+    // Two quick taps. The second finishes the Settings button's bounce even on
+    // software renderers where a single frame can outlast the stale-tap timeout.
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
     // The page that comes in takes its time without a graphics chip.
     await page.waitForTimeout(4000);

@@ -8,6 +8,7 @@ use crate::app::{App, Panel, View};
 use crate::audio::Sound;
 use crate::diary::weekday;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::lively::Mood;
 use crate::paint::{Align, Painter};
 use crate::prefs::Progress;
@@ -273,6 +274,7 @@ impl App {
         self.stamps.lands = (fresh, now);
         // The page itself says it better.
         self.toast = None;
+        self.said = Tween::still(0.0);
         self.maker = 0;
         self.closeup = Tween::still(0.0);
         self.open_room(Panel::Stamps, Spot::Stamp(first), now);
@@ -417,10 +419,7 @@ pub(crate) fn draw(
         FRAMES.iter().rev().find(|(_, needs)| *needs <= level).map_or(1, |(_, level)| *level);
     let part = next.map_or(1.0, |(_, needs)| (level - from) as f32 / (needs - from) as f32);
     let track = at(20.0, 34.0, 292.0, 6.0);
-    p.fill(track, 3.0 * c, t.edge.alpha(0.6));
-    if part > 0.0 {
-        p.fill(Rect { w: (track.w * part).max(track.h), ..track }, 3.0 * c, t.accent);
-    }
+    hub::tube(p, t, c, track, part, t.accent);
     let counts = app.stamp_counts();
     // About the chosen one.
     let hint = match desk.spot {
@@ -455,10 +454,8 @@ pub(crate) fn draw(
             Spot::Back => desk.back(p, *rect),
             Spot::Stamp(index) => {
                 let (own, tier) = (&STAMPS[index], app.stamp(index));
-                let round = 14.0 * c;
-                desk.ring(p, *rect, round, near);
-                p.fill(rect.offset(0.0, 1.2 * c), round, t.edge.alpha(0.8));
-                p.fill(*rect, round, t.panel);
+                desk.ring(p, *rect, hub::CARD * c, near);
+                hub::card(p, t, c, *rect, 1.0);
                 let side = 43.0 * c;
                 let middle = rect.center().0;
                 let disc = Rect::new(middle - side / 2.0, rect.y + 5.0 * c, side, side);
@@ -479,12 +476,7 @@ pub(crate) fn draw(
                     let part = (count - before) as f32 / (goal - before) as f32;
                     let track =
                         Rect::new(rect.x + 6.0 * c, disc.y + 6.0 * c, 3.0 * c, side - 12.0 * c);
-                    p.fill(track, 1.5 * c, t.edge.alpha(0.6));
-                    let high = track.h * part;
-                    let done = Rect { y: track.y + track.h - high, h: high, ..track };
-                    if high >= track.w {
-                        p.fill(done, 1.5 * c, t.accent);
-                    }
+                    hub::tube(p, t, c, track, part, t.accent);
                 }
             }
             Spot::Frame(index) => {

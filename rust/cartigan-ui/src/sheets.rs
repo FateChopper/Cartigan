@@ -85,14 +85,9 @@ impl App {
 }
 
 impl Desk<'_> {
-    /// The two lines around whatever is chosen. They grow with `near`.
+    /// The light around whatever is chosen. It comes out with `near`.
     pub fn ring(&self, p: &mut Painter, rect: Rect, round: f32, near: f32) {
-        if near <= 0.0 {
-            return;
-        }
-        let far = self.c * near;
-        p.fill(rect.inset(-3.0 * far), round + 3.0 * far, self.t.ink.alpha(near));
-        p.fill(rect.inset(-1.9 * far), round + 1.9 * far, self.t.panel.alpha(near));
+        hub::light(p, self.t, self.c, rect, round, near);
     }
 
     /// How much something is chosen. It comes from 0, and the one before it goes back there.
@@ -136,14 +131,13 @@ impl Desk<'_> {
     fn line(&self, p: &mut Painter, rect: Rect, spot: Spot, label: &str, value: &str) {
         let (t, c) = (self.t, self.c);
         let near = self.near(spot);
-        self.ring(p, rect, 9.5 * c, near);
-        p.fill(rect, 9.5 * c, t.accent.alpha(near));
-        let ink = t.ink.mix(t.on_accent, near);
+        hub::lit(p, t, c, rect, 9.5 * c, near);
+        let ink = t.ink;
         let inside = Rect::new(rect.x + 9.5 * c, rect.y, rect.w - 19.0 * c, rect.h);
         let long = p.fonts.width((11.6 * c).round(), label) + 8.0 * c;
         p.text_fit(11.6 * c, inside, Left, ink, label);
         let rest = Rect::new(inside.x + long, inside.y, (inside.w - long).max(1.0), inside.h);
-        p.text_fit(10.4 * c, rest, Right, t.muted.mix(t.on_accent, near), value);
+        p.text_fit(10.4 * c, rest, Right, t.quiet(near), value);
     }
 }
 
@@ -181,7 +175,7 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         Panel::Finds | Panel::Picker => finds::draw(app, p, &desk, origin, &spots, now),
         Panel::About => about::draw(app, p, &desk, origin, &spots),
         Panel::Activity => diary::draw(app, p, &desk, origin, &spots, now),
-        Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots),
+        Panel::Studio | Panel::Covers => studio(app, p, &desk, origin, &spots, now),
         _ => songs::draw_folder(app, p, &desk, origin, &spots, now),
     }
 }
@@ -215,13 +209,13 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
     p.figure(&look, true, card, pose);
     let name = Rect::new(x + 27.0 * c, y + 263.0 * c, 129.0 * c, 20.0 * c);
     p.text_fit(13.2 * c, name, Center, Color::WHITE, app.nickname());
-    let hint = Rect::new(x + 14.0 * c, y + 304.0 * c, 155.0 * c, 13.0 * c);
-    p.quiet_fit(8.8 * c, hint, Center, t.muted, "L1 and R1 change pages.");
+    let hint = Rect::new(x + 14.0 * c, y + 302.0 * c, 155.0 * c, 13.0 * c);
+    p.quiet_fit(9.8 * c, hint, Center, t.muted, "L1 and R1 change pages.");
     let play = "Touch it, or press Y.";
-    p.quiet_fit(8.8 * c, hint.offset(0.0, 11.5 * c), Center, t.muted, play);
+    p.quiet_fit(9.8 * c, hint.offset(0.0, 12.5 * c), Center, t.muted, play);
     p.quiet_fit(
-        8.8 * c,
-        hint.offset(0.0, 23.0 * c),
+        9.8 * c,
+        hint.offset(0.0, 25.0 * c),
         Center,
         t.muted,
         "Changes save by themselves.",
@@ -235,7 +229,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                 let open = index == app.maker;
                 desk.ring(p, rect.inset(1.0 * c), 8.0 * c, desk.near(*spot));
                 if open {
-                    p.fill(rect.inset(1.0 * c), 8.0 * c, t.accent);
+                    hub::glass(p, 0.8 * c, rect.inset(c), 8.0 * c, t.accent, 0.0);
                 }
                 let ink = if open { t.on_accent } else { t.ink.alpha(0.75) };
                 if index == HEADWEAR {
@@ -284,7 +278,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
             Spot::Backdrop(index) => {
                 let round = rect.w / 2.0;
                 desk.ring(p, *rect, round, desk.near(*spot));
-                p.fill(*rect, round, Color::hex(BACKDROPS[index]));
+                hub::glass(p, 0.8 * c, *rect, round, Color::hex(BACKDROPS[index]), 0.0);
                 p.stroke(*rect, round, 0.9 * c, t.edge);
                 if index == app.prefs.backdrop {
                     let ink = if index == 6 { Color::hex(0x1d2a33) } else { Color::WHITE };
@@ -295,7 +289,7 @@ fn passport(app: &App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: 
                 let Some((part, colors)) = tab.tints.get(row).copied() else { continue };
                 let round = rect.w / 2.0;
                 desk.ring(p, *rect, round, desk.near(*spot));
-                p.fill(*rect, round, Color::hex(colors[usize::from(color)]));
+                hub::glass(p, 0.8 * c, *rect, round, Color::hex(colors[usize::from(color)]), 0.0);
                 p.stroke(*rect, round, 0.9 * c, t.edge);
                 if look[part] == color {
                     let paint = Color::hex(colors[usize::from(color)]);
@@ -365,7 +359,14 @@ const MAKER_ICONS: [&Skin; TABS.len()] = [
     &data::LINE_IMAGE,
 ];
 
-fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots: &Spots) {
+fn studio(
+    app: &mut App,
+    p: &mut Painter,
+    desk: &Desk,
+    (x, y): (f32, f32),
+    spots: &Spots,
+    now: f64,
+) {
     let (t, c) = (desk.t, desk.c);
     let covers = app.panel == Panel::Covers;
     let body = Rect::new(x + 2.0 * c, y + 27.0 * c, 414.0 * c, 309.0 * c);
@@ -374,7 +375,10 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
     p.text(15.5 * c, x + 10.8 * c, y + 60.0 * c, Left, t.ink, title);
     if !covers {
         let index = app.filter;
-        home::preview(app, p, 1.5 * c, index, (x + 58.0 * c, y + 89.0 * c));
+        // What stands on the page behind is under this sheet, so only its folder is a body.
+        p.drop_objects();
+        home::preview(app, p, t, c, index, ((x + 107.0 * c, y + 128.0 * c), 112.0 * c), now);
+        p.foreground();
         let name = Rect::new(x + 12.0 * c, y + 180.0 * c, 190.0 * c, 18.0 * c);
         p.text_fit(12.4 * c, name, Center, t.ink, &app.filter_label(index));
     }
@@ -386,8 +390,8 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
         // A plain button.
         let plain = |p: &mut Painter, text: &str| {
             desk.ring(p, *rect, 14.0 * c, near);
-            hub::glass(p, c, *rect, 14.0 * c, hub::quiet_glass(t).mix(t.accent, near), 0.0);
-            let ink = t.ink.mix(t.on_accent, near);
+            hub::glass(p, c, *rect, 14.0 * c, hub::quiet_glass(t).mix(t.chosen(), near), 0.0);
+            let ink = t.ink;
             p.text_fit(11.6 * c, rect.inset(9.0 * c), Center, ink, text);
         };
         match *spot {
@@ -398,7 +402,9 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                     _ => Color::hex(SWATCHES[index].1),
                 };
                 desk.ring(p, *rect, rect.w / 2.0, near);
-                p.gradient(*rect, rect.w / 2.0, color.mix(Color::WHITE, 0.16), color);
+                // The color itself, with only a little light on it.
+                hub::glass(p, c, *rect, rect.w / 2.0, color, 0.0);
+                hub::gleam(p, rect.inset(2.0 * c), 0.6);
                 let chosen = match tint {
                     None => index == 0,
                     Some(tint) => index > 0 && SWATCHES[index].1 == tint,
@@ -433,7 +439,7 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 let Some(game) = app.shown.get(place).copied() else { continue };
                 desk.ring(p, *rect, 9.5 * c, near);
                 let id = app.games[game].id.clone();
-                p.fill(*rect, 9.5 * c, t.row.mix(t.accent, near));
+                p.fill(*rect, 9.5 * c, t.row.mix(t.chosen(), near));
                 let mine = front.as_ref() == Some(&id);
                 let edge = if mine { t.accent } else { t.edge };
                 p.stroke(*rect, 9.5 * c, if mine { 2.4 } else { 0.9 } * c, edge);
@@ -441,7 +447,7 @@ fn studio(app: &mut App, p: &mut Painter, desk: &Desk, (x, y): (f32, f32), spots
                 stage::flat(app, p, stage::Cart::Game(game), spot, 66.0 * c, 0.0, 1.0);
                 let line =
                     Rect::new(rect.x + 6.0 * c, rect.y + 76.0 * c, rect.w - 12.0 * c, 16.0 * c);
-                let ink = t.ink.mix(t.on_accent, near);
+                let ink = t.ink;
                 p.text_fit(10.4 * c, line, Center, ink, &app.names[game]);
             }
             _ => {}
@@ -562,8 +568,9 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
                 continue;
             };
             let rect = layout::category(app, place).inset(2.0 * c);
-            let (fill, ink) = if place == 1 { (t.ink, t.panel) } else { (t.row, t.ink) };
-            p.fill(rect, rect.h / 2.0, fill.alpha(shown));
+            let (fill, ink) =
+                if place == 1 { (t.accent, t.on_accent) } else { (hub::quiet_glass(t), t.ink) };
+            hub::glass(p, c, rect, rect.h / 2.0, fill.alpha(shown), 0.0);
             let text = format!("{}  {}", all[at].0, all[at].1.len());
             p.text_fit(11.0 * c, rect.inset(6.0 * c), Center, ink.alpha(shown), &text);
         }
@@ -578,8 +585,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
     let to = row(own);
     let from = if span.contains(&app.glide_from) { row(app.glide_from - span.start) } else { to };
     let mark = Rect::new(to.x, mix(from.y, to.y, app.glide.at(now)), to.w, to.h);
-    let fill = if focused { t.accent } else { t.accent.mix(t.panel, 0.35) };
-    p.fill(mark, 14.0 * c, fill.alpha(shown));
+    hub::lit(p, t, c, mark, 14.0 * c, shown * if focused { 1.0 } else { 0.4 });
     for line in page.range(span.len(), scroll) {
         let rect = row(line);
         let game = app.shown[span.start + line];
@@ -590,7 +596,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         stage::game(app, p, game, art.center(), art.h, turn, shown, stage::Detail::Small);
         // The text changes color together with what is under it.
         let near = 1.0 - ((mark.y - rect.y).abs() / rect.h).min(1.0);
-        let ink = t.ink.mix(t.on_accent, near).alpha(shown);
+        let ink = t.ink.alpha(shown);
         let left = art.x + art.w + 9.0 * c;
         let place = format!("{} / {}", line + 1, span.len());
         let end = Rect::new(rect.x + rect.w - 62.0 * c, rect.y, 52.0 * c, rect.h);
@@ -600,7 +606,7 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         let name = Rect::new(left, middle - 16.0 * c, room, 18.0 * c);
         p.text_fit(12.8 * c, name, Left, ink, &app.names[game]);
         let system = Rect::new(left, middle + 1.0 * c, room, 14.0 * c);
-        let soft = t.muted.mix(t.on_accent, near).alpha(shown);
+        let soft = t.quiet(near).alpha(shown);
         p.text_fit(10.2 * c, system, Left, soft, &app.games[game].system);
         if app.is_favorite(&id) {
             let half = 6.5 * c;

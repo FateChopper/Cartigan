@@ -10,6 +10,7 @@ use crate::audio::Sound;
 use crate::diary;
 use crate::finds::{Answer, Reading};
 use crate::geometry::Rect;
+use crate::hub;
 use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
@@ -460,13 +461,8 @@ pub(crate) fn picture(
 
 /// How much of a game is done. A finished one is gold.
 fn bar(p: &mut Painter, desk: &Desk, rect: Rect, share: f32, grown: f32) {
-    let t = desk.t;
-    p.fill(rect, rect.h / 2.0, t.edge.mix(t.muted, 0.12));
-    if share > 0.0 {
-        let color = if share >= 1.0 { GOLD } else { t.accent };
-        let wide = (rect.w * share * grown).max(rect.h);
-        p.gradient(Rect { w: wide, ..rect }, rect.h / 2.0, color.mix(Color::WHITE, 0.22), color);
-    }
+    let color = if share >= 1.0 { GOLD } else { desk.t.accent };
+    hub::tube(p, desk.t, desk.c, rect, share * grown, color);
 }
 
 pub(crate) fn draw(
@@ -508,8 +504,7 @@ fn overview(
         let px = 12.0 * c;
         let wide = p.fonts.width(px.round(), &text) + 37.0 * c;
         let pill = Rect::new(x + 14.0 * c + end + 12.0 * c, y + 17.0 * c, wide, 25.0 * c);
-        p.fill(pill, pill.h / 2.0, t.panel);
-        p.stroke(pill, pill.h / 2.0, 0.9 * c, t.edge);
+        hub::glass(p, c, pill, pill.h / 2.0, hub::quiet_glass(t), 0.0);
         let sign = Rect::new(pill.x + 6.0 * c, pill.y, 18.0 * c, pill.h);
         desk.icon(p, sign, &data::LINE_TROPHY, 15.0, GOLD.mix(Color::BLACK, 0.1));
         let line = Rect::new(pill.x + 27.0 * c, pill.y, wide - 30.0 * c, pill.h);
@@ -519,8 +514,11 @@ fn overview(
     let stand = y + STAND * c;
     let chosen =
         spots.iter().find(|(_, spot)| *spot == app.spot && matches!(spot, Spot::Unlock(_)));
-    let glow = chosen.map(|(rect, _)| (rect.center().0, t.accent, moved));
-    shelf::plank(p, (t, c), 0.0, (stand, 13.0 * c), glow);
+    let glow = chosen.map(|(rect, _)| (rect.center().0, t.cursor, moved));
+    let bare = app.trophies.latest.is_empty() && app.trophies.games.is_empty();
+    if !bare {
+        shelf::plank(p, (t, c), 0.0, (stand, 13.0 * c), glow);
+    }
     let mut name = None;
     for (rect, spot) in spots {
         let Spot::Unlock(index) = *spot else { continue };
@@ -538,7 +536,7 @@ fn overview(
             high,
         );
         if own {
-            p.soft(place.inset(-2.0 * c), 10.0 * c, 9.0 * c, t.accent.alpha(0.55 * up));
+            p.soft(place.inset(-2.0 * c), 10.0 * c, 9.0 * c, t.cursor.alpha(0.7 * up));
         }
         badge(app, p, desk, one.picture.as_deref(), place, shown);
         if one.hard {
@@ -552,7 +550,15 @@ fn overview(
         let room = Rect::new(0.0, 0.0, p.size.0, 0.0);
         shelf::tag(p, t, c, (middle, stand + 9.5 * c), room, &name, moved);
     }
-    if app.trophies.latest.is_empty() {
+    if bare {
+        let (title, text) = match &app.trophies.state {
+            State::Asking => ("Asking RetroAchievements", "Your badges come in a moment."),
+            State::Failed(why) => ("RetroAchievements didn't answer", &**why),
+            _ => ("No badges yet", "What you unlock from now on stands here."),
+        };
+        let place = (x + 209.0 * c, y + 132.0 * c, 300.0 * c);
+        hub::empty(p, t, c, place, (&data::LINE_TROPHY, title, text));
+    } else if app.trophies.latest.is_empty() {
         let text = match &app.trophies.state {
             State::Asking => "Asking RetroAchievements",
             State::Failed(why) => why,
@@ -588,7 +594,11 @@ fn overview(
                 let ink = desk.key(p, *rect, *spot, false);
                 let label = match spot {
                     Spot::Again if app.trophies.state == State::Asking => "Asking",
-                    Spot::Again => "Look again (X)",
+                    Spot::Again => {
+                        let key = ("X", "Look again");
+                        hub::lettered(p, t, c, *rect, (12.4 * c, ink), key);
+                        continue;
+                    }
                     Spot::Keeper => "Account",
                     _ => "Website",
                 };
@@ -598,7 +608,7 @@ fn overview(
         }
     }
     let games = app.trophies.games.len();
-    if games > LINES {
+    if games > LINES && !bare {
         // How far down the list is.
         let track = Rect::new(x + 410.0 * c, y + 148.0 * c, 3.0 * c, 158.0 * c);
         p.fill(track, 1.5 * c, t.edge);
@@ -618,16 +628,13 @@ fn progress_line(
 ) {
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
-    let round = 13.0 * c;
+    let round = hub::CARD * c;
     desk.ring(p, rect, round, if own { up } else { 0.0 });
-    p.fill(rect, round, t.panel.alpha(0.92 * come));
-    p.fill(rect, round, t.accent.alpha(up * come));
-    if !own {
-        p.stroke(rect, round, 0.9 * c, t.edge.alpha(come));
-    }
+    hub::card(p, t, c, rect, come * (1.0 - up));
+    p.plate(rect, round, 0.6 * up, t.chosen().alpha(up * come));
     let art = Rect::new(rect.x + 6.0 * c, rect.y + 5.0 * c, 40.0 * c, 40.0 * c);
     badge(app, p, desk, game.icon.as_deref(), art, come);
-    let (ink, soft) = (t.ink.mix(t.on_accent, up), t.muted.mix(t.on_accent, up));
+    let (ink, soft) = (t.ink, t.quiet(up));
     let left = art.x + 50.0 * c;
     let room = rect.x + rect.w - 12.0 * c - left;
     let count = format!("{} of {}", game.got, game.of);
@@ -661,13 +668,7 @@ fn progress_line(
         p.quiet_fit(10.6 * c, tag, Right, soft.alpha(come), &word);
     }
     let line = Rect::new(foot.x, foot.y + 5.4 * c, foot.w - 142.0 * c, 6.4 * c);
-    if up > 0.5 {
-        // The accent is behind it, so the bar is light.
-        p.fill(line, line.h / 2.0, t.on_accent.alpha(0.28 * come));
-        let color = if share >= 1.0 { GOLD } else { t.on_accent };
-        let wide = (line.w * share).max(line.h);
-        p.fill(Rect { w: wide, ..line }, line.h / 2.0, color.alpha(come));
-    } else if come > 0.05 {
+    if come > 0.05 {
         bar(p, desk, line, share, come);
     }
 }
@@ -719,8 +720,7 @@ fn page(
     }
     let Some(one) = app.chosen_badge().cloned() else { return };
     let foot = Rect::new(x + 11.0 * c, y + 299.0 * c, 396.0 * c, 53.0 * c);
-    p.fill(foot, 14.0 * c, t.panel.alpha(0.95 * come));
-    p.stroke(foot, 14.0 * c, 0.9 * c, t.edge.alpha(come));
+    hub::card(p, t, c, foot, come);
     let inside = Rect::new(foot.x + 13.0 * c, foot.y + 6.0 * c, foot.w - 26.0 * c, 20.0 * c);
     let points = if one.points == 1 { "1 point".into() } else { format!("{} points", one.points) };
     let long = p.fonts.width((12.0 * c).round(), &points) + 8.0 * c;
@@ -750,7 +750,7 @@ fn one_badge(
         Color::BLACK.alpha(0.3 * shown),
     );
     if up > 0.0 {
-        p.fill(place.inset(-2.6 * c * up), round + 2.6 * c * up, t.accent);
+        hub::light(p, t, c, place, round, up);
     }
     let much = if one.day.is_some() { shown } else { 0.82 * shown };
     badge(app, p, desk, one.picture.as_deref(), place, much);

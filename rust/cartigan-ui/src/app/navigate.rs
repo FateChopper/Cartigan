@@ -291,6 +291,13 @@ impl App {
         self.choose_kind(kinds[(own + step) % kinds.len()], now);
     }
 
+    /// The page of the player's character.
+    pub(crate) fn open_passport(&mut self, now: f64) {
+        self.maker = 0;
+        self.closeup = Tween::still(0.0);
+        self.open_room(Panel::Passport, Spot::Nickname, now);
+    }
+
     pub(crate) fn use_dock(&mut self, item: Dock, now: f64) {
         if !matches!(item, Dock::Kind(_)) && self.bounce(layout::Action::Dock(item), now) {
             return;
@@ -298,11 +305,7 @@ impl App {
         match item {
             Dock::Quick => self.open_menu(Menu::Quick, now),
             Dock::Keyboard => self.open_tab(Tab::Search, now),
-            Dock::Profile => {
-                self.maker = 0;
-                self.closeup = Tween::still(0.0);
-                self.open_room(Panel::Passport, Spot::Nickname, now);
-            }
+            Dock::Profile => self.open_passport(now),
             Dock::Music => self.open_music(now),
             Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),

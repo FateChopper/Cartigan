@@ -2,6 +2,7 @@
 
 use crate::app::{App, DEVELOPER, Filter, Row, Screen, Tab, View};
 use crate::audio::Sound;
+use crate::pace::{Pace, PictureStats};
 use crate::tween::{Tween, ease_in_out};
 
 /// Seconds at full speed without input. 0 is always.
@@ -13,6 +14,9 @@ pub(crate) const LOWER: &str = "Lower screen";
 pub(crate) const SCREEN: &str = "Screen";
 pub(crate) const LAST_INSERT: &str = "Last loading animation";
 pub(crate) const IN_MEMORY: &str = "Pictures in memory";
+pub(crate) const UPLOADS: &str = "Picture uploads";
+pub(crate) const ABOVE: &str = "Uploads above";
+pub(crate) const BELOW: &str = "Uploads below";
 pub(crate) const CHIP: &str = "Graphics chip";
 
 /// Seconds until a switch has moved to its other side.
@@ -47,34 +51,69 @@ fn on_time((drawn, late): (u32, u32)) -> String {
     format!("{drawn} of {}", drawn + late)
 }
 
+fn uploads(stats: PictureStats) -> String {
+    if stats.peak.is_zero() {
+        return "None yet".into();
+    }
+    let peak = stats.peak.as_secs_f64() * 1000.0;
+    if stats.samples == 0 {
+        format!("{peak:.1} ms peak")
+    } else {
+        format!("{peak:.1} ms peak, {}/{} late", stats.late, stats.samples)
+    }
+}
+
 impl App {
+    /// Android calls this once per physical display. Both halves share a single
+    /// interval when they draw into the same window.
+    pub fn read_picture_stats(&mut self, screen: Screen, pace: &mut Pace) {
+        let run = self.prefs.show_rate.then_some(self.picture_run);
+        self.picture_stats[screen as usize] = pace.picture_stats(run);
+    }
+
     /// Which group of settings is open.
     pub fn settings_tab(&self) -> usize {
         self.settings_tab
     }
 
+    /// Android swaps which view is on top. Facts labelled by position follow the glass.
+    fn display_order(&self) -> [Screen; 2] {
+        if self.upside_down() {
+            [Screen::Lower, Screen::Upper]
+        } else {
+            [Screen::Upper, Screen::Lower]
+        }
+    }
+
+    fn has_frames(&self, counts: [(u32, u32); 2]) -> bool {
+        counts[0].0 > 0 || (!self.is_alone() && counts[1].0 > 0)
+    }
+
     pub(crate) fn developer_rows(&self) -> Vec<Row> {
+        let [above, below] = self.display_order();
         let screen = |screen: Screen| {
             let ((w, h), hertz) = (self.size(screen), self.hertz[screen as usize]);
             format!("{w:.0} by {h:.0}, {hertz:.0} Hz")
         };
-        let insert =
-            self.insert_rate.filter(|all| all[0].0 > 0).map_or("None yet".to_owned(), |all| {
+        let insert = self.insert_rate.filter(|all| self.has_frames(*all)).map_or(
+            "None yet".to_owned(),
+            |all| {
                 let sum = if self.is_alone() {
                     all[0]
                 } else {
                     (all[0].0 + all[1].0, all[0].1 + all[1].1)
                 };
                 format!("{} frames on time", on_time(sum))
-            });
+            },
+        );
         let (count, bytes) = self.art.weight();
         let mut rows = vec![Row::ShowRate, Row::Rehearse, Row::Fact(LAST_INSERT, insert)];
-        rows.push(Row::FullSpeed);
+        rows.extend([Row::FullSpeed, Row::Touch]);
         if self.is_alone() {
             rows.push(Row::Fact(SCREEN, screen(Screen::Upper)));
         } else {
-            rows.push(Row::Fact(UPPER, screen(Screen::Upper)));
-            rows.push(Row::Fact(LOWER, screen(Screen::Lower)));
+            rows.push(Row::Fact(UPPER, screen(above)));
+            rows.push(Row::Fact(LOWER, screen(below)));
         }
         if !self.chip.is_empty() {
             rows.push(Row::Fact(CHIP, self.chip.clone()));
@@ -84,6 +123,14 @@ impl App {
             format!("{count} pictures, {} MB", bytes.div_ceil(1 << 20)),
         ));
         rows.extend([Row::Reload, Row::Report, Row::AndroidDeveloper]);
+        if self.prefs.show_rate {
+            let labels = if self.is_alone() { &[UPLOADS][..] } else { &[ABOVE, BELOW][..] };
+            for (&label, side) in labels.iter().zip([above, below]) {
+                if let Some(stats) = self.picture_stats[side as usize] {
+                    rows.push(Row::Fact(label, uploads(stats)));
+                }
+            }
+        }
         rows
     }
 
@@ -224,8 +271,8 @@ impl App {
         self.filter = self.place_of(&filter);
         self.apply_filter(game.as_deref(), now);
         self.last_input = now;
-        let [upper, lower] = rehearsal.counts;
-        if upper.0 == 0 {
+        let [upper, lower] = self.display_order().map(|side| rehearsal.counts[side as usize]);
+        if !self.has_frames(rehearsal.counts) {
             return;
         }
         self.insert_rate = Some(rehearsal.counts);
@@ -242,5 +289,59 @@ impl App {
             text += &format!(" Most missed: {system}, {late}.");
         }
         self.say(text, now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    #[test]
+    fn uploads_follow_physical_displays_and_never_invent_web_timings() {
+        let mut app = App::new(Prefs { show_rate: true, ..Prefs::default() }, Fonts::new(None));
+        let facts = |app: &App| {
+            app.developer_rows()
+                .into_iter()
+                .filter(|row| matches!(row, Row::Fact(UPLOADS | ABOVE | BELOW, _)))
+                .collect::<Vec<_>>()
+        };
+        assert!(facts(&app).is_empty());
+        let mut upper = Pace::new(120.0);
+        let mut lower = Pace::new(60.0);
+        app.read_picture_stats(Screen::Upper, &mut upper);
+        app.read_picture_stats(Screen::Lower, &mut lower);
+        upper.frame(1.0, false);
+        upper.submitted_pictures(Duration::from_micros(2100));
+        upper.frame(1.02, false);
+        app.read_picture_stats(Screen::Upper, &mut upper);
+        assert_eq!(
+            facts(&app),
+            [Row::Fact(ABOVE, "2.1 ms peak, 1/1 late".into()), Row::Fact(BELOW, "None yet".into())]
+        );
+        app.prefs.swap_screens = true;
+        app.resize(Screen::Lower, 1920.0, 1080.0);
+        app.hertz = [60.0, 120.0];
+        assert!(app.developer_rows().contains(&Row::Fact(UPPER, "1920 by 1080, 120 Hz".into())));
+        assert_eq!(
+            facts(&app),
+            [Row::Fact(ABOVE, "None yet".into()), Row::Fact(BELOW, "2.1 ms peak, 1/1 late".into())]
+        );
+        assert!(app.has_frames([(6, 0), (0, 0)]));
+        assert!(app.has_frames([(0, 0), (4, 1)]));
+        app.stand_alone(Some((1080.0, 2400.0)));
+        assert!(!app.has_frames([(0, 0), (4, 1)]));
+        let mut shared = Pace::new(120.0);
+        app.read_picture_stats(Screen::Upper, &mut shared);
+        shared.frame(1.0, false);
+        shared.submitted_pictures(Duration::from_millis(2) + Duration::from_millis(3));
+        shared.frame(1.008, false);
+        app.read_picture_stats(Screen::Upper, &mut shared);
+        assert_eq!(facts(&app), [Row::Fact(UPLOADS, "5.0 ms peak, 0/1 late".into())]);
+        app.prefs.show_rate = false;
+        assert!(facts(&app).is_empty());
     }
 }
