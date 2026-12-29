@@ -2,9 +2,10 @@
 
 use crate::app::App;
 use crate::paper::over_picture;
-use crate::scene::{self, Scene, Wallpaper};
+use crate::scene::{Air, Scene, Wallpaper};
+use crate::stage::Piece;
 use crate::theme::{Color, FOLDERS, Theme, ThemeName, theme};
-use crate::tween::{ease_in_out, mix};
+use crate::tween::ease_in_out;
 
 /// Seconds from one to the next.
 const TURNS: f64 = 0.5;
@@ -26,24 +27,26 @@ pub(crate) struct Dress {
     worn: Option<Theme>,
     /// The wallpaper of the last frame.
     last: Option<Last>,
-    /// The one that faded away in the last frame, and how much of it was left.
-    left: Option<(Wallpaper, f32)>,
+    /// What still lay over it in that frame, and how much of it was left.
+    left: Leaving<Last>,
 }
 
 #[derive(Debug, Clone)]
 struct Before {
     theme: Theme,
     scene: Last,
-    /// The waves could be seen.
-    waves: bool,
-    /// How much of the new wallpaper was there already.
-    already: f32,
+    /// What lay over that one.
+    left: Leaving<Last>,
 }
+
+/// The wallpapers that fade away, from the last one to the one before it. An even older one is
+/// hardly there any more.
+pub type Leaving<T> = [Option<T>; 2];
 
 #[derive(Debug, Clone, Copy)]
 struct Last {
     wallpaper: Wallpaper,
-    colors: [Color; 6],
+    air: Air,
     shown: f32,
 }
 
@@ -107,9 +110,7 @@ impl App {
                     Some(before) => before.theme.mix(theme, self.dress.part),
                     None => theme,
                 };
-                let waves = scene.wallpaper == Wallpaper::Waves || scene.shown < 1.0;
-                let already = self.dress.left.filter(|(left, _)| *left == key.3);
-                Before { theme, scene, waves, already: already.map_or(0.0, |(_, shown)| shown) }
+                Before { theme, scene, left: self.dress.left }
             });
             self.dress.worn = Some(dressed(key));
             self.dress.key = Some(key);
@@ -125,46 +126,63 @@ impl App {
         self.dress.part = ease_in_out(part as f32);
     }
 
-    /// The live wallpaper, and the one before it for as long as it can be seen. Only for the
+    /// The live wallpaper, and those before it for as long as they can be seen over it. Only for the
     /// player's own theme. A game in the dark has colors of its own.
-    pub(crate) fn scenes(&mut self, lower: bool, time: f64, now: f64) -> [Option<Scene>; 2] {
+    pub(crate) fn scenes(&mut self, lower: bool, time: f64, now: f64) -> (Scene, Leaving<Scene>) {
         let wallpaper = self.prefs.wallpaper;
         let shade = self.shade(now);
-        // The waves have theirs in the theme.
-        let mut own = [shade; 6];
-        if is_scene(wallpaper) {
-            own = scene::colors(wallpaper, self.theme_name(), color(self.prefs.hue), shade);
-        }
-        let mut leaving = None;
-        let mut own_shown = 1.0;
+        let mut air = Air::new(wallpaper, self.theme_name(), color(self.prefs.hue), shade);
+        let part = self.dress.part;
+        let mut left = [None; 2];
         if let Some(before) = &self.dress.before {
-            if before.waves {
-                // It comes in over them.
-                own_shown = mix(before.already, 1.0, self.dress.part);
-            }
-            let Last { wallpaper: old, colors, shown } = before.scene;
-            if old == wallpaper {
-                own = std::array::from_fn(|i| colors[i].mix(own[i], self.dress.part));
-                own_shown = mix(shown, 1.0, self.dress.part);
-            } else if is_scene(old) {
-                let shown = shown * (1.0 - self.dress.part);
-                leaving = Some(Scene { shown, ..Scene::at(old, colors, lower, time) });
+            // What fades already goes on from how it was.
+            let fades = |last: Last| Last { shown: last.shown * (1.0 - part), ..last };
+            let gone = |last: &Last| last.wallpaper == Wallpaper::Picture;
+            let old = Some(before.scene).filter(|old| !gone(old));
+            if before.scene.wallpaper == wallpaper {
+                air = before.scene.air.mix(air, part);
+                left = before.left.map(|last| last.map(fades));
+            } else {
+                left = [old, before.left[0]].map(|last| last.map(fades));
             }
         }
-        self.dress.last = Some(Last { wallpaper, colors: own, shown: own_shown });
-        self.dress.left = leaving.map(|scene: Scene| (scene.wallpaper, scene.shown));
-        let scene = || Scene { shown: own_shown, ..Scene::at(wallpaper, own, lower, time) };
-        [is_scene(wallpaper).then(scene), leaving]
+        self.dress.last = Some(Last { wallpaper, air, shown: 1.0 });
+        self.dress.left = left;
+        let scene = |last: Last| Scene {
+            shown: last.shown,
+            ..Scene::at(last.wallpaper, last.air, lower, time)
+        };
+        (Scene::at(behind(wallpaper), air, lower, time), left.map(|last| last.map(scene)))
     }
 
-    pub(crate) fn night_scene(&mut self, name: ThemeName, time: f64, now: f64) -> Option<Scene> {
+    pub(crate) fn night_scene(&mut self, name: ThemeName, time: f64, now: f64) -> Scene {
         let (wallpaper, shade) = (self.prefs.wallpaper, self.shade(now));
-        let colors = scene::colors(wallpaper, name, color(self.prefs.hue), shade);
-        is_scene(wallpaper).then(|| Scene::at(wallpaper, colors, true, time))
+        let air = Air::new(wallpaper, name, color(self.prefs.hue), shade);
+        Scene::at(behind(wallpaper), air, true, time)
+    }
+
+    /// The place of the avatar, while it stands on the upper screen. The player's own picture stays
+    /// behind it.
+    pub(crate) fn room(&mut self, time: f64, now: f64) -> Option<Scene> {
+        /// Seconds until it is there.
+        const COMES: f64 = 0.45;
+        let stands = self.piece == Piece::Avatar
+            && self.visible_guest().is_none()
+            && self.prefs.wallpaper != Wallpaper::Picture;
+        let to = f32::from(u8::from(stands));
+        if self.enters.target() != to {
+            let time = self.seconds(COMES);
+            self.enters.go(now, to, time);
+            self.animate(now, time);
+        }
+        let shown = self.enters.at(now);
+        let (name, shade) = (self.theme_name(), crate::profile::backdrop(self));
+        let air = Air::new(Wallpaper::Room, name, None, shade);
+        (shown > 0.0).then(|| Scene { shown, ..Scene::at(Wallpaper::Room, air, false, time) })
     }
 }
 
-/// Whether a wallpaper is a [`Scene`]. Waves and pictures are drawn in ways of their own.
-fn is_scene(wallpaper: Wallpaper) -> bool {
-    !matches!(wallpaper, Wallpaper::Waves | Wallpaper::Picture)
+/// What is there until a picture is, and wherever it lets something through.
+fn behind(wallpaper: Wallpaper) -> Wallpaper {
+    if wallpaper == Wallpaper::Picture { Wallpaper::Waves } else { wallpaper }
 }

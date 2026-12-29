@@ -32,8 +32,7 @@ use crate::stage::{self, Piece};
 use crate::text::{self, Weight};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, SHADOW, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
-use crate::wave::Waves;
-use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, tones, typing};
+use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, store, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -85,6 +84,7 @@ impl App {
             notices::banner(self, painter, screen, &t, u, now);
             mixer::bar(self, painter, screen, &t, u, now);
         }
+        store::draw(self, painter, screen, now);
         ayn::draw(self, painter, screen, &t, now);
         charge::draw(self, painter, screen, &t, now);
         let covered = entry::draw(self, painter, screen, now);
@@ -102,7 +102,7 @@ impl App {
         }
     }
 
-    /// The wallpaper. Both screens show the same moment, so the waves line up.
+    /// The wallpaper. Both screens show the same moment, so they line up.
     fn wallpaper(&mut self, painter: &mut Painter, screen: Screen, now: f64) {
         let theme = self.theme();
         self.wallpaper_in(painter, screen, &theme, false, now);
@@ -139,14 +139,18 @@ impl App {
             self.put_papers_away();
         }
         // Behind a picture too, until it is there.
-        [painter.scene, painter.leaving] = if night {
-            [self.night_scene(theme.name, time, now), None]
+        let (scene, leaving) = if night {
+            (self.night_scene(theme.name, time, now), [None; 2])
         } else {
             self.scenes(lower, time, now)
         };
-        if painter.scene.is_none_or(|scene| scene.shown < 1.0) {
-            // Slow enough to forget.
-            painter.waves = Some(Waves::at(theme, lower, 0.45 * time));
+        (painter.scene, painter.leaving) = (Some(scene), leaving);
+        if !lower && let Some(room) = self.room(time, now) {
+            if room.shown < 1.0 {
+                painter.room = Some(room);
+            } else {
+                (painter.scene, painter.leaving) = (Some(room), [None; 2]);
+            }
         }
     }
 }
@@ -157,7 +161,7 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         // The scene is there already, but its light falls on the small pieces too. Only a page of
         // its own needs a card.
         app.wallpaper(p, Screen::Lower, now);
-        (p.waves, p.scene, p.leaving, p.paper) = (None, None, None, None);
+        (p.scene, p.leaving, p.paper) = (None, [None; 2], None);
         if app.is_card() {
             // In a tall window its lower corners are below the edge.
             let ((w, h), c) = (p.size, layout::lower(app));
@@ -1150,6 +1154,11 @@ fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
     }
 }
 
+/// The unit of [`hub`] for pages that count 620 units across. Those of R370 have 418.
+fn base(u: f32) -> f32 {
+    u * 620.0 / 418.0
+}
+
 #[allow(clippy::too_many_arguments)]
 /// A button on a sheet. The main one has the accent color.
 fn button(
@@ -1165,8 +1174,7 @@ fn button(
     let round = 17.0 * u;
     let (fill, ink) = if primary { (t.accent, t.on_accent) } else { (hub::quiet_glass(t), t.ink) };
     if focused {
-        // These pages count 620 units across, those of R370 have 418.
-        hub::light(p, t, u * 620.0 / 418.0, rect, round, 1.0);
+        hub::light(p, t, base(u), rect, round, 1.0);
     }
     hub::glass(p, u, rect, round, fill, 0.0);
     let (px, inside) = (18.0 * u, rect.inset(10.0 * u));
@@ -1319,9 +1327,10 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
             let before = p.clip(page.area.inset(-6.0 * u));
             for index in page.range(app.shelf_rows(), scroll) {
                 let rect = page.rect(index, scroll).inset(3.0 * u);
-                p.fill(rect, 12.0 * u, t.row);
                 if index == app.panel_row {
-                    p.stroke(rect.inset(-u), 11.0 * u, 3.5 * u, t.accent);
+                    hub::lit(p, t, base(u), rect, 12.0 * u, 1.0);
+                } else {
+                    p.fill(rect, 12.0 * u, t.row);
                 }
                 let inside = rect.inset(14.0 * u);
                 let stage = Progress::ALL.get(index).copied();

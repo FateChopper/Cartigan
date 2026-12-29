@@ -58,6 +58,7 @@ use crate::tween::Tween;
 use crate::typing::Typing;
 use crate::widgets::Widgets;
 
+pub use frame::Eases;
 pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL};
@@ -162,6 +163,8 @@ pub struct App {
     /// The open page of the avatar maker, and how close the upper screen is to the face.
     pub(crate) maker: usize,
     pub(crate) closeup: Tween,
+    /// How much of the avatar's room is there.
+    pub(crate) enters: Tween,
     pub(crate) look_changed: f64,
     pub(crate) life: crate::lively::Life,
     /// How far a finger went sideways since it last chose a game.
@@ -317,6 +320,8 @@ pub struct App {
     /// When a folder was opened last.
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
+    /// The app behind the store button comes in.
+    pub(crate) opening: Option<crate::store::Opening>,
     /// When the size of what is on the page changed, and how large it still looked then.
     pub(crate) regrid: Option<Regrid>,
     /// The folder, leaf and number of things whose neighbors were asked for their pictures.
@@ -350,6 +355,8 @@ pub struct App {
     /// Those of the last insert, and what the counts were when it began.
     pub(crate) insert_rate: Option<[(u32, u32); 2]>,
     pub(crate) insert_from: Option<[(u32, u32); 2]>,
+    /// Whether consoles are drawn with less detail, so that they move smoothly here.
+    pub eases: Eases,
     pub(crate) rehearsal: Option<crate::developer::Rehearsal>,
     /// The switch that was used last, and when.
     pub(crate) flip: Option<(Row, f64)>,
@@ -433,6 +440,7 @@ impl App {
             draft_folder: Draft::default(),
             maker: 0,
             closeup: Tween::still(0.0),
+            enters: Tween::still(0.0),
             look_changed: f64::NEG_INFINITY,
             life: crate::lively::Life::default(),
             swipe: 0.0,
@@ -532,6 +540,7 @@ impl App {
             shelf_mark: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
+            opening: None,
             regrid: None,
             beside_leaf: (0, 0, 0),
             pointer: (None, Tween::still(0.0)),
@@ -556,6 +565,7 @@ impl App {
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,
+            eases: Eases::default(),
             rehearsal: None,
             flip: None,
             chip: String::new(),

@@ -1,5 +1,6 @@
-//! The live wallpapers. Every pixel is computed for the screen it is on, so they are as sharp on a
-//! 4K screen as on the Thor, and they move at whatever rate the screen has.
+//! The live wallpapers. Each one is a place of its own: far things come from Blender, near things
+//! are drawn for the screen they are on, so they are as sharp on a 4K screen as on the Thor. They
+//! move at whatever rate the screen has.
 
 use serde::{Deserialize, Serialize};
 
@@ -7,32 +8,40 @@ use crate::theme::{Color, ThemeName};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 pub enum Wallpaper {
-    /// Clear bubbles that rise at different depths.
+    /// Bubbles of soap in a garden that is out of focus.
     Bubbles,
-    /// Rounded tiles with light running over them.
+    /// A wall of thick glass tiles, and a light that walks over them.
     Tiles,
-    /// Clouds over rolling hills.
+    /// A meadow with round hills and trees.
     Hills,
-    /// Silky bands.
+    /// Bands of silk.
     Ribbons,
-    /// Twinkling stars and now and then a falling one.
+    /// Over the clouds, among golden stars.
     Stars,
-    /// Wide soft stripes with a grid of dots.
+    /// A land of cream, jelly and sweets.
     Candy,
-    /// A fine grid of dots, like on the paper of a sketchbook.
+    /// Pearls on a floor, that rise and sink in long waves.
     Dots,
-    /// Small things from a game room, that float over the same grid.
+    /// Small things from a game room, before a sunny wall.
     Symbols,
+    /// Hot-air balloons over the clouds.
+    Balloons,
+    /// Cherry trees that lose their petals.
+    Blossom,
+    /// The ground of a small moon, with planets in its sky.
+    Planets,
+    /// Where the avatar lives, in the color that the player chose for it. Nobody picks it.
+    Room,
     /// One that the player picked. See [`crate::paper`].
     Picture,
-    /// The waves of R370.
+    /// Calm water under soft clouds, and northern lights at night.
     #[default]
     Waves,
 }
 
 impl Wallpaper {
     /// All that Cartigan brings.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Waves,
         Self::Bubbles,
         Self::Tiles,
@@ -42,6 +51,9 @@ impl Wallpaper {
         Self::Candy,
         Self::Symbols,
         Self::Dots,
+        Self::Balloons,
+        Self::Blossom,
+        Self::Planets,
     ];
 
     pub fn label(self) -> &'static str {
@@ -54,14 +66,97 @@ impl Wallpaper {
             Self::Candy => "Candy",
             Self::Dots => "Dot grid",
             Self::Symbols => "Symbols",
+            Self::Balloons => "Balloons",
+            Self::Blossom => "Blossom",
+            Self::Planets => "Planets",
+            Self::Room => "Avatar",
             Self::Picture => "Your picture",
             Self::Waves => "Waves",
         }
+    }
+
+    /// Whether it takes on the color of the theme. Grass stays green, and sweets stay pink.
+    fn dyes(self) -> bool {
+        matches!(self, Self::Waves | Self::Tiles | Self::Ribbons | Self::Dots | Self::Symbols)
     }
 }
 
 /// Seconds after which every wallpaper is back where it began.
 pub const LOOP: f64 = 3000.0;
+
+/// What gives a wallpaper its colors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Air {
+    /// How much it is light, dark and black. More than one of them on the way between two themes.
+    pub mood: [f32; 3],
+    /// The color of the chosen folder, or of the avatar's room.
+    pub shade: [f32; 3],
+    /// Turns the colors for a theme that isn't mint, column by column.
+    pub dye: [f32; 9],
+}
+
+impl Air {
+    pub fn new(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>, shade: Color) -> Self {
+        let mood = match theme {
+            ThemeName::Light => [1.0, 0.0, 0.0],
+            ThemeName::Dark => [0.0, 1.0, 0.0],
+            ThemeName::Amoled => [0.0, 0.0, 1.0],
+        };
+        let [r, g, b, _] = shade.0;
+        let dye = turned(dye.filter(|_| wallpaper.dyes()));
+        Self { mood, shade: [r, g, b], dye }
+    }
+
+    pub(crate) fn mix(self, to: Self, t: f32) -> Self {
+        fn all<const N: usize>(a: [f32; N], b: [f32; N], t: f32) -> [f32; N] {
+            std::array::from_fn(|i| crate::tween::mix(a[i], b[i], t))
+        }
+        Self {
+            mood: all(self.mood, to.mood, t),
+            shade: all(self.shade, to.shade, t),
+            dye: all(self.dye, to.dye, t),
+        }
+    }
+}
+
+/// Turns mint to the hue of `dye` and leaves every color as light as it was. Hues beside mint come
+/// closer to it, as in [`Color::dyed`].
+fn turned(dye: Option<Color>) -> [f32; 9] {
+    /// How bright red, green and blue are.
+    const LIGHT: [f32; 3] = [0.2126, 0.7152, 0.0722];
+    let same = std::array::from_fn(|i| if i % 4 == 0 { 1.0 } else { 0.0 });
+    let Some(dye) = dye.filter(|dye| dye.hue().1 > 0.0) else { return same };
+    // A hue as a color without any light of its own.
+    let bare = |hue: f32| {
+        let [r, g, b, _] = Color::of_hue(hue, 1.0, 0.5).0;
+        let light = r * LIGHT[0] + g * LIGHT[1] + b * LIGHT[2];
+        [r - light, g - light, b - light]
+    };
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (mint, wanted) = (bare(178.0), bare(dye.hue().0));
+    // Two directions that hold every color without light: along mint, and across it.
+    let across = |along: [f32; 3]| {
+        [
+            along[1] * LIGHT[2] - along[2] * LIGHT[1],
+            along[2] * LIGHT[0] - along[0] * LIGHT[2],
+            along[0] * LIGHT[1] - along[1] * LIGHT[0],
+        ]
+    };
+    let (mint_side, wanted_side) = (across(mint), across(wanted));
+    let near = 0.4
+        * (dot(mint_side, mint_side) / dot(wanted_side, wanted_side)).sqrt()
+        * (dot(wanted, wanted) / dot(mint, mint)).sqrt();
+    std::array::from_fn(|i| {
+        // What becomes of one of red, green and blue, and one part of it.
+        let (from, to) = (i / 3, i % 3);
+        let light = LIGHT[from];
+        let own: [f32; 3] = std::array::from_fn(|k| f32::from(u8::from(k == from)) - light);
+        let along = dot(own, mint) / dot(mint, mint);
+        let rest: [f32; 3] = std::array::from_fn(|k| own[k] - along * mint[k]);
+        let side = dot(rest, mint_side) / dot(mint_side, mint_side);
+        light + 0.8 * along * wanted[to] + near * side * wanted_side[to]
+    })
+}
 
 /// One frame of a wallpaper.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,96 +167,101 @@ pub struct Scene {
     pub shown: f32,
     /// Part of [`LOOP`], from 0 to 1.
     pub phase: f32,
-    /// Top, bottom, first and second shape, light and the color of the chosen folder.
-    pub colors: [f32; 18],
+    pub air: Air,
 }
 
 impl Scene {
-    pub fn at(wallpaper: Wallpaper, colors: [Color; 6], lower: bool, time: f64) -> Self {
-        Self {
-            wallpaper,
-            lower,
-            shown: 1.0,
-            phase: (time / LOOP).rem_euclid(1.0) as f32,
-            colors: crate::wave::flat(colors),
-        }
+    pub fn at(wallpaper: Wallpaper, air: Air, lower: bool, time: f64) -> Self {
+        let phase = (time / LOOP).rem_euclid(1.0) as f32;
+        Self { wallpaper, lower, shown: 1.0, phase, air }
     }
 }
 
-/// Top, bottom, first and second shape, light and the color of the chosen folder. `dye` is the
-/// color of the theme if it isn't mint.
-pub(crate) fn colors(
-    wallpaper: Wallpaper,
-    theme: ThemeName,
-    dye: Option<Color>,
-    shade: Color,
-) -> [Color; 6] {
-    use Wallpaper::{Bubbles, Candy, Dots, Hills, Picture, Ribbons, Stars, Symbols, Tiles, Waves};
-    let [top, low, first, second, light] = match (theme, wallpaper) {
-        (ThemeName::Light, Bubbles | Picture | Waves) => {
-            [0xf3fbff, 0xbfe9f2, 0xffffff, 0x8fdde8, 0xffffff]
-        }
-        (ThemeName::Light, Tiles) => [0xf4f8fb, 0xd3e6f0, 0xffffff, 0xaed9ea, 0xffffff],
-        (ThemeName::Light, Hills) => [0x9fdcff, 0xe9faff, 0xa6e3a0, 0x7fd0a4, 0xffffff],
-        (ThemeName::Light, Ribbons) => [0xeef6ff, 0xc9ecf0, 0x8fe0dc, 0xa9ccff, 0xffffff],
-        (ThemeName::Light, Stars) => [0xe4ecff, 0xd3f1f4, 0xffffff, 0xffe9a8, 0xffffff],
-        (ThemeName::Light, Candy) => [0xf0fbfb, 0xcdeff0, 0xffffff, 0xb2e4ec, 0xffffff],
-        (ThemeName::Light, Dots | Symbols) => [0xfbfcfd, 0xe3f0f4, 0xffffff, 0xaed3de, 0xffffff],
-        (ThemeName::Dark, Bubbles | Picture | Waves) => {
-            [0x0b1838, 0x12385e, 0x2f79a8, 0x33c3c4, 0x9df3ff]
-        }
-        (ThemeName::Dark, Tiles) => [0x0d1a33, 0x143252, 0x23486e, 0x2c8f9f, 0x8df4eb],
-        (ThemeName::Dark, Hills) => [0x0a1433, 0x26407a, 0x1d5a5c, 0x123d4d, 0xcfe4ff],
-        (ThemeName::Dark, Ribbons) => [0x0a1530, 0x102a4c, 0x1c8f9c, 0x4858b8, 0x9df3ff],
-        (ThemeName::Dark, Stars) => [0x070d26, 0x1a2a5e, 0xffffff, 0xffdf94, 0xcfe4ff],
-        (ThemeName::Dark, Candy) => [0x0f2140, 0x153556, 0x1b3f63, 0x226a80, 0x8df4eb],
-        (ThemeName::Dark, Dots | Symbols) => [0x0c1a36, 0x133152, 0x4b86b4, 0x2a5a80, 0x9df3ff],
-        (ThemeName::Amoled, Bubbles | Picture | Waves) => {
-            [0x000000, 0x000000, 0x0c4a5c, 0x0b7a7a, 0x69ffdf]
-        }
-        (ThemeName::Amoled, Tiles) => [0x000000, 0x000000, 0x0c1c26, 0x0b5a62, 0x69ffdf],
-        (ThemeName::Amoled, Hills) => [0x000000, 0x030a18, 0x062a28, 0x031618, 0xaad4ff],
-        (ThemeName::Amoled, Ribbons) => [0x000000, 0x000000, 0x075a60, 0x1a2f78, 0x69ffdf],
-        (ThemeName::Amoled, Stars) => [0x000000, 0x000000, 0xffffff, 0xffdf94, 0xaad4ff],
-        (ThemeName::Amoled, Candy) => [0x000000, 0x000000, 0x08161c, 0x0a3a44, 0x69ffdf],
-        (ThemeName::Amoled, Dots | Symbols) => [0x000000, 0x000000, 0x1b6d78, 0x123840, 0x69ffdf],
-    }
-    .map(|rgb| Color::hex(rgb).dyed(dye));
-    // Some stars stay golden.
-    let second = match (wallpaper, theme) {
-        (Stars, ThemeName::Light) => Color::hex(0xffe9a8),
-        (Stars, _) => Color::hex(0xffdf94),
-        _ => second,
+/// The sky, the ground where the name of a folder stands, and two things of a place, for the small
+/// pictures of it. `dye` is the color of the theme if it isn't mint.
+pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>) -> [Color; 4] {
+    use Wallpaper::{Balloons, Blossom, Bubbles, Candy, Dots, Hills, Picture, Planets, Ribbons};
+    use Wallpaper::{Room, Stars, Symbols, Tiles, Waves};
+    let all = match (theme, wallpaper) {
+        (ThemeName::Light, Waves | Picture) => [0x86d3ec, 0xa6e4ea, 0xffffff, 0xe4f6f8],
+        (ThemeName::Light, Bubbles) => [0xbfdcff, 0xc8ead2, 0xffffff, 0xffd3e0],
+        (ThemeName::Light, Tiles) => [0xc4e6ee, 0xe6f8fb, 0xbdebe8, 0xd9d3f5],
+        (ThemeName::Light, Hills) => [0x6bbff7, 0xa6dc98, 0xffffff, 0x5fb96a],
+        (ThemeName::Light, Ribbons) => [0xc2ddfc, 0xf7fbff, 0x6be0e6, 0xa9c6ff],
+        (ThemeName::Light, Stars) => [0x9eadfa, 0xe6ebfa, 0xffdb75, 0xffe6e6],
+        (ThemeName::Light, Candy) => [0xffc2db, 0xffe9ea, 0xff7fa3, 0x8fc9ff],
+        (ThemeName::Light, Dots) => [0xd6f0f6, 0xf6fcfe, 0x5cd1e0, 0xffffff],
+        (ThemeName::Light, Symbols) => [0xd4eef4, 0xe2f4f7, 0xff8ca6, 0xffd16b],
+        (ThemeName::Light, Balloons) => [0x54adfa, 0xe6eefa, 0xff8578, 0xffcc5c],
+        (ThemeName::Light, Blossom) => [0xb3dbff, 0xc4e6c6, 0xff9fbe, 0xffd3e0],
+        (ThemeName::Light, Planets) => [0xb3adff, 0xeae4f4, 0xffcc9e, 0x9ed9ff],
+        (ThemeName::Light, Room) => [0xa8d8ff, 0xc8e6ff, 0xffffff, 0x8fd0ff],
+        (ThemeName::Dark, Waves | Picture) => [0x0c1a3c, 0x144a6c, 0x1b8396, 0x2c6ea0],
+        (ThemeName::Dark, Bubbles) => [0x0f1646, 0x1d3a4a, 0x6b7bb0, 0x4a3a6c],
+        (ThemeName::Dark, Tiles) => [0x12305c, 0x12294c, 0x1c7a8a, 0x50389a],
+        (ThemeName::Dark, Hills) => [0x141f52, 0x1c3c40, 0xffec8c, 0x2a5058],
+        (ThemeName::Dark, Ribbons) => [0x0d1a44, 0x152c5c, 0x1f9ebc, 0x4a6cea],
+        (ThemeName::Dark, Stars) => [0x161c52, 0x30386a, 0xffd978, 0x5a68b0],
+        (ThemeName::Dark, Candy) => [0x24164c, 0x382a5c, 0xb04a78, 0x4a62b0],
+        (ThemeName::Dark, Dots) => [0x122650, 0x142c54, 0x38ccea, 0x34587e],
+        (ThemeName::Dark, Symbols) => [0x142c50, 0x122444, 0xf08aa0, 0xeec070],
+        (ThemeName::Dark, Balloons) => [0x142052, 0x303c68, 0xc86a62, 0xc8a04a],
+        (ThemeName::Dark, Blossom) => [0x1c1a4c, 0x26404a, 0xa86a8c, 0xf0b0d0],
+        (ThemeName::Dark, Planets) => [0x180c40, 0x34325c, 0xe0a07c, 0x70b8ea],
+        (ThemeName::Dark, Room) => [0x2a4a70, 0x24405f, 0x7fb8e6, 0x1c3350],
+        (ThemeName::Amoled, Waves | Picture) => [0x000000, 0x03181e, 0x0c5058, 0x1a2858],
+        (ThemeName::Amoled, Bubbles) => [0x000000, 0x020806, 0x3c4a5c, 0x141020],
+        (ThemeName::Amoled, Tiles) => [0x04181c, 0x020405, 0x0c4a50, 0x1c1030],
+        (ThemeName::Amoled, Hills) => [0x000003, 0x040c0c, 0xccc266, 0x0a1430],
+        (ThemeName::Amoled, Ribbons) => [0x000000, 0x000306, 0x0a4e54, 0x1c2c70],
+        (ThemeName::Amoled, Stars) => [0x000003, 0x0a0c1c, 0xe0b85c, 0x181c48],
+        (ThemeName::Amoled, Candy) => [0x04000a, 0x12081c, 0x5c1838, 0x141c50],
+        (ThemeName::Amoled, Dots) => [0x000304, 0x000608, 0x14949a, 0x0c2026],
+        (ThemeName::Amoled, Symbols) => [0x000406, 0x000304, 0x9c5060, 0xa07c40],
+        (ThemeName::Amoled, Balloons) => [0x000003, 0x0a0c1c, 0x94504a, 0x907030],
+        (ThemeName::Amoled, Blossom) => [0x000003, 0x040a0a, 0x502c4c, 0xbc7c9e],
+        (ThemeName::Amoled, Planets) => [0x000003, 0x141420, 0xa87050, 0x406c90],
+        (ThemeName::Amoled, Room) => [0x05090e, 0x04070b, 0x8fd0ff, 0x060c12],
     };
-    let shade = match theme {
-        ThemeName::Light => shade.mix(Color::WHITE, 0.3),
-        ThemeName::Dark => shade.mix(Color::hex(0x0b1838), 0.25),
-        ThemeName::Amoled => shade.mix(Color::BLACK, 0.45),
-    };
-    [top, low, first, second, light, shade]
+    let dye = dye.filter(|_| wallpaper.dyes());
+    all.map(|rgb| Color::hex(rgb).dyed(dye))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::theme;
+    use crate::theme::{FOLDERS, theme};
 
     #[test]
     fn text_is_readable_on_every_wallpaper() {
         for name in ThemeName::ALL {
             for wallpaper in Wallpaper::ALL {
-                let [top, low, ..] = colors(wallpaper, name, None, Color::hex(0x2998f6));
-                for back in [top, low] {
-                    let contrast = theme(name).title.contrast(back);
-                    assert!(contrast >= 7.0, "{name:?} {wallpaper:?}: {contrast:.1}");
-                }
+                let [_, ground, ..] = colors(wallpaper, name, None);
+                let contrast = theme(name).title.contrast(ground);
+                assert!(contrast >= 7.0, "{name:?} {wallpaper:?}: {contrast:.1}");
             }
         }
     }
 
     #[test]
     fn a_wallpaper_starts_over_without_a_jump() {
-        let at = |time| Scene::at(Wallpaper::Tiles, [Color::WHITE; 6], true, time);
+        let air = Air::new(Wallpaper::Tiles, ThemeName::Light, None, Color::WHITE);
+        let at = |time| Scene::at(Wallpaper::Tiles, air, true, time);
         assert_eq!(at(3.0), at(3.0 + LOOP * 4.0));
+    }
+
+    #[test]
+    fn a_dye_leaves_the_light_alone() {
+        let light = |[r, g, b]: [f32; 3]| 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        for (_, rgb) in FOLDERS {
+            let m = turned(Some(Color::hex(rgb)));
+            for color in [[1.0; 3], [0.2, 0.8, 0.7], [0.1, 0.3, 0.9], [0.4, 0.4, 0.4]] {
+                let new = std::array::from_fn(|to| (0..3).map(|k| color[k] * m[3 * k + to]).sum());
+                assert!((light(color) - light(new)).abs() < 0.001, "{color:?} {new:?}");
+            }
+            // White stays white, and grey stays grey.
+            let grey: f32 = m[0] + m[3] + m[6];
+            assert!((grey - 1.0).abs() < 0.001);
+        }
     }
 }

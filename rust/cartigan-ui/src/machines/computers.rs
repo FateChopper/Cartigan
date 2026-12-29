@@ -39,6 +39,7 @@ pub(super) const C64: Machine = Machine {
     ],
     lamp: (Top, [122.0, -34.0, 7.0, 5.0], 0xff4a3d),
     scale: 0.44,
+    real: Some(Make::C64),
     ..LYING
 };
 pub(super) const MSX: Machine = Machine {
@@ -71,6 +72,7 @@ pub(super) const MSX: Machine = Machine {
     ],
     lamp: (Top, [112.0, -21.0, 10.0, 4.0], 0x7dff6a),
     scale: 0.44,
+    real: Some(Make::Msx),
     ..LYING
 };
 pub(super) const SPECTRUM: Machine = Machine {
@@ -110,6 +112,7 @@ pub(super) const SPECTRUM: Machine = Machine {
     ],
     lamp: (Top, [104.0, -56.0, 10.0, 4.0], 0xff4a3d),
     scale: 0.4,
+    real: Some(Make::Spectrum),
     ..LYING
 };
 pub(super) const ATARI_800: Machine = Machine {
@@ -140,6 +143,7 @@ pub(super) const ATARI_800: Machine = Machine {
     ],
     lamp: (Top, [112.0, 4.0, 10.0, 5.0], 0xff4a3d),
     scale: 0.46,
+    real: Some(Make::Atari800),
     ..LYING
 };
 
@@ -188,6 +192,7 @@ pub(super) const AMIGA: Machine = Machine {
     ],
     lamp: (Top, [116.0, -34.0, 14.0, 3.4], 0xff9a3d),
     scale: 0.36,
+    real: Some(Make::Amiga),
     ..DRIVE
 };
 pub(super) const ATARI_ST: Machine = Machine {
@@ -234,6 +239,7 @@ pub(super) const ATARI_ST: Machine = Machine {
     ],
     lamp: (Top, [-126.0, 80.0, 9.0, 3.4], 0x7dff6a),
     scale: 0.36,
+    real: Some(Make::St),
     ..DRIVE
 };
 pub(super) const CPC: Machine = Machine {
@@ -281,6 +287,7 @@ pub(super) const CPC: Machine = Machine {
     ],
     lamp: (Front, [54.0, 12.0, 9.0, 4.0], 0xff4a3d),
     scale: 0.35,
+    real: Some(Make::Cpc),
     ..DRIVE
 };
 /// Two towers with a gap between them.
@@ -317,6 +324,7 @@ pub(super) const X68000: Machine = Machine {
     lamp: (Front, [24.0, -26.0, 9.0, 3.4], 0x7dff6a),
     scale: 0.24,
     yaw: -20.0,
+    real: Some(Make::X68000),
     ..DRIVE
 };
 pub(super) const PC88: Machine = Machine {
@@ -348,6 +356,7 @@ pub(super) const PC88: Machine = Machine {
         many(flat(Top, [0.0, -50.0, 210.0, 36.0], 0.5, 0xc0baa8), 1, 6),
     ],
     lamp: (Front, [-58.0, 26.0, 8.0, 4.0], 0xff4a3d),
+    real: Some(Make::Pc88),
     ..DRIVE
 };
 pub(super) const DOS: Machine = Machine {
@@ -376,6 +385,7 @@ pub(super) const DOS: Machine = Machine {
         dot(Front, [-120.0, 28.0], 8.0, 1.6, 0xb9bcc2).of(Matter::Metal),
     ],
     lamp: (Front, [66.0, 31.0, 8.0, 3.6], 0x7dff6a),
+    real: Some(Make::Dos),
     ..DRIVE
 };
 /// The adventure machine: a small tower for many floppies.
@@ -405,6 +415,7 @@ pub(super) const SCUMM: Machine = Machine {
     lamp: (Front, [-22.0, 18.0, 12.0, 5.0], 0x7dff6a),
     scale: 0.38,
     yaw: -18.0,
+    real: Some(Make::Scumm),
     ..DRIVE
 };
 pub(super) const DOOM: Machine = Machine {
@@ -436,6 +447,7 @@ pub(super) const DOOM: Machine = Machine {
     lamp: (Front, [0.0, -84.0, 30.0, 6.0], 0xff5a1f),
     scale: 0.38,
     yaw: -18.0,
+    real: Some(Make::Doom),
     ..DRIVE
 };
 pub(super) const PC: Machine = Machine {
@@ -466,6 +478,7 @@ pub(super) const PC: Machine = Machine {
     lamp: (Front, [66.0, 28.0, 3.0, 128.0], 0x49e6d2),
     scale: 0.5,
     yaw: -20.0,
+    real: Some(Make::Pc),
     ..STANDING
 };
 /// A small dark cube with a strip of light.
@@ -490,5 +503,6 @@ pub(super) const STEAM: Machine = Machine {
     lamp: (Front, [0.0, 52.0, 122.0, 2.6], 0x5fb8ff),
     scale: 0.52,
     yaw: -22.0,
+    real: Some(Make::Steam),
     ..STANDING
 };

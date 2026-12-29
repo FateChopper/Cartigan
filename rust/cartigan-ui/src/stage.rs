@@ -10,7 +10,7 @@ use crate::loading;
 use crate::machines::{self, LONG};
 use crate::media::{Die, die, finish, foil, plastic, short_name, sign, strip};
 use crate::paint::{
-    Camera, Cut, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
+    Camera, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
     Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
 use crate::prefs::Motion;
@@ -498,7 +498,7 @@ struct Shell {
     /// Left, top, width and height of the body.
     body: [f32; 4],
     depth: f32,
-    /// As in [`Cut::corners`].
+    /// From the upper left one clockwise. Those below zero are cut off.
     corners: [f32; 4],
     /// The recess for the label, and how round it is.
     label: [f32; 4],
@@ -509,16 +509,9 @@ struct Shell {
     name: Option<(f32, f32, f32)>,
     /// Another part, a little further back, with its own corners.
     part: Option<([f32; 4], [f32; 4])>,
-    /// A plate that carries the label, with its corners, and how far it stands out. The rest of the
-    /// front lies that much further back.
-    plate: Option<([f32; 4], [f32; 4], f32)>,
-    /// As in [`Cut::inlay`], [`Cut::arrow`] and [`Cut::foot`].
+    /// The recess for the name.
     inlay: Option<[f32; 4]>,
-    arrow: Option<f32>,
-    foot: bool,
-    /// Middles of the screws in the front.
-    screws: &'static [[f32; 2]],
-    /// The same for the lower end of its back, as shares of its width.
+    /// Middles of the screws in the lower end of its back, as shares of its width.
     behind: &'static [f32],
 }
 
@@ -535,11 +528,7 @@ impl Shell {
             ribs: Ribs::Pair([14.0, 178.0, 44.0, 38.0]),
             name: Some((98.0, 203.0, 14.0)),
             part: None,
-            plate: None,
             inlay: None,
-            arrow: None,
-            foot: true,
-            screws: &[],
             behind: &[0.08, 0.92],
         };
         match kind {
@@ -552,8 +541,6 @@ impl Shell {
                 round: 9.0,
                 ribs: Ribs::Pair([15.0, 192.0, 58.0, 18.0]),
                 name: None,
-                arrow: Some(201.0),
-                foot: false,
                 behind: &[],
                 ..plain
             },
@@ -567,9 +554,7 @@ impl Shell {
                 name: Some((102.0, 26.0, 12.5)),
                 part: Some(([0.0, -14.0, 190.0, 40.0], [8.0; 4])),
                 inlay: Some([66.0, 10.0, 72.0, 23.0]),
-                arrow: Some(200.0),
                 behind: &[0.5],
-                ..plain
             },
             Die::Advance => Self {
                 body: body(218.0, 144.0),
@@ -581,9 +566,7 @@ impl Shell {
                 name: Some((109.0, 18.2, 11.5)),
                 part: Some(([-10.0, 5.0, 238.0, 84.0], [15.0, 15.0, 10.0, 10.0])),
                 inlay: Some([74.0, 6.0, 70.0, 16.0]),
-                arrow: Some(136.0),
                 behind: &[0.5],
-                ..plain
             },
             Die::Ds | Die::Tab => Self {
                 body: body(206.0, 218.0),
@@ -594,8 +577,6 @@ impl Shell {
                 ribs: Ribs::Contacts([22.0, 172.0, 162.0, 34.0]),
                 name: None,
                 part: (kind == Die::Tab).then_some(([190.0, 16.0, 25.0, 34.0], [5.0; 4])),
-                arrow: Some(202.0),
-                foot: false,
                 behind: &[],
                 ..plain
             },
@@ -607,8 +588,6 @@ impl Shell {
                 round: 7.0,
                 ribs: Ribs::Contacts([20.0, 186.0, 120.0, 36.0]),
                 name: None,
-                arrow: Some(219.0),
-                foot: false,
                 behind: &[],
                 ..plain
             },
@@ -620,7 +599,6 @@ impl Shell {
                 round: 4.0,
                 ribs: Ribs::Front([11.0, 11.0, 32.0, 164.0]),
                 name: Some((103.0, 212.0, 13.0)),
-                arrow: Some(187.0),
                 ..plain
             },
             Die::Super => Self {
@@ -631,8 +609,6 @@ impl Shell {
                 round: 6.0,
                 ribs: Ribs::Pair([10.0, 22.0, 24.0, 99.0]),
                 name: Some((120.0, 143.0, 13.0)),
-                plate: Some(([36.0, 0.0, 168.0, 156.0], [12.0, 12.0, 7.0, 7.0], 4.0)),
-                screws: &[[22.0, 139.0], [218.0, 139.0]],
                 behind: &[],
                 ..plain
             },
@@ -665,8 +641,6 @@ impl Shell {
                 round: 5.0,
                 ribs: Ribs::Contacts([11.0, 192.0, 126.0, 32.0]),
                 name: Some((74.0, 212.0, 13.0)),
-                arrow: Some(188.0),
-                foot: false,
                 behind: &[],
                 ..plain
             },
@@ -677,8 +651,6 @@ impl Shell {
                 label: [13.0, 32.0, 180.0, 144.0],
                 ribs: Ribs::Contacts([16.0, 176.0, 174.0, 32.0]),
                 name: Some((103.0, 201.0, 13.0)),
-                plate: Some(([0.0, 24.0, 206.0, 192.0], [8.0; 4], 2.4)),
-                foot: false,
                 behind: &[],
                 ..plain
             },
@@ -744,6 +716,20 @@ pub(crate) fn game_into(
     put_game(app, p, object, index, pose, detail);
 }
 
+/// The game's picture for screens of these shapes: where it is, the parts of it that fill them, and
+/// two colors for a game without one.
+pub(crate) fn screens(
+    app: &mut App,
+    p: &mut Painter,
+    index: usize,
+    aspects: [f32; 2],
+) -> (Option<usize>, [[f32; 4]; 2], [Color; 2]) {
+    let [from, _, _, to] = strip(&app.games[index].system);
+    let Some(image) = app.game_art(index, false) else { return (None, [[0.0; 4]; 2], [from, to]) };
+    p.picture(p.game_slot, Some(&image));
+    (Some(p.game_slot), aspects.map(|aspect| crop(&image, aspect)), [from, to])
+}
+
 /// The cover of the game on a screen, as bright as `lit`. `at` is its corner.
 pub(crate) fn cover_on(
     app: &mut App,
@@ -793,6 +779,7 @@ fn put_cart(
     }
     let (small, cell) = (detail == Detail::Small, detail.is_cell());
     let mut shell = Shell::of(kind);
+    let deep = shell.depth;
     shell.depth *= make.thin;
     let (system, title, cover, wear, dye);
     match cart {
@@ -839,13 +826,7 @@ fn put_cart(
     }
     let soft = Soft { depth: shell.depth, radius: 0.0, edge: 3.6, color, gloss: 0.8, matter, wear };
     let corner = at * Mat4::translate(x, y, half);
-    if let Some(([left, top, wide, tall], corners)) = shell.part {
-        let lower = 1.2;
-        let spot = corner * Mat4::translate(left, top, -lower);
-        let soft = Soft { depth: shell.depth - 2.0 * lower, ..soft };
-        let cut = Cut { corners, seam: true, ..Cut::default() };
-        p.mold(object, &spot, (wide, tall), soft, cut);
-    }
+    p.shell(object, &corner, kind, [w, h, deep], soft);
     // Only the piece in the middle has a back, because there is one place for its picture.
     let seen = match (cart, app.piece) {
         (Cart::Game(index), Piece::Game(piece)) => Some(index).filter(|index| *index == piece),
@@ -853,61 +834,14 @@ fn put_cart(
     };
     let seen = seen.filter(|_| detail == Detail::Full && at.0[10] < 0.0);
     let back = seen.map(|index| {
-        let below = match shell.ribs {
-            Ribs::Contacts([_, top, ..]) => h - top,
-            _ if shell.behind.is_empty() => 0.0,
-            _ => 14.0,
-        };
+        let below = back_edge(&shell);
         let room = (w - 28.0, h - 28.0 - below);
         let image = app.back_cover(index);
         let blank = ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0);
         let (left, top, wide, tall) = image.as_ref().map_or(blank, |image| contain(image, room));
         (image, [left + 14.0, top + 14.0, wide, tall])
     });
-    // The front can't be seen while the back shows, so one radius is enough.
     let round = if back.is_some() { BACK_ROUND } else { shell.round };
-    let cut = Cut {
-        corners: shell.corners,
-        well: Some(shell.label),
-        rear: back.as_ref().map(|(_, place)| *place),
-        round,
-        ribs: shell.ribs,
-        seam: true,
-        inlay: shell.inlay,
-        arrow: shell.arrow,
-        foot: shell.foot && !small,
-        ..Cut::default()
-    };
-    if let Some(([left, top, wide, tall], corners, low)) = shell.plate {
-        // The body keeps what lies beside the plate, and its back.
-        let below = Soft { depth: shell.depth - low, ..soft };
-        let rest = Cut { well: None, inlay: None, arrow: None, ..cut };
-        p.mold(object, &(corner * Mat4::translate(0.0, 0.0, -low)), (w, h), below, rest);
-        let own = |[x, y, w, h]: [f32; 4]| [x - left, y - top, w, h];
-        let plate = Cut {
-            corners,
-            well: cut.well.map(own),
-            round: shell.round,
-            inlay: cut.inlay.map(own),
-            arrow: cut.arrow.map(|down| down - top),
-            ..Cut::default()
-        };
-        let soft = Soft { depth: low + 4.0, edge: 2.4, ..soft };
-        p.mold(object, &(corner * Mat4::translate(left, top, 0.0)), (wide, tall), soft, plate);
-    } else {
-        p.mold(object, &corner, (w, h), soft, cut);
-    }
-    if back.is_some() {
-        let at = at * Mat4::translate(x, y, -half) * BEHIND;
-        for share in shell.behind {
-            screw(p, object, &(at * Mat4::translate(-w * share, h - 14.0, 0.0)));
-        }
-    } else if !small {
-        let low = shell.plate.map_or(0.0, |(_, _, low)| low);
-        for [x, y] in shell.screws {
-            screw(p, object, &(corner * Mat4::translate(*x, *y, -low)));
-        }
-    }
     let [left, top, wide, tall] = shell.label;
     object.over = Some(half + z);
     if let Some((middle, base, px)) = shell.name.filter(|_| make.words) {
@@ -935,6 +869,16 @@ fn put_cart(
     if let Some((image, [left, top, wide, tall])) = back {
         let rear = at * Mat4::translate(x + left + wide, y + top, -half) * BEHIND;
         object.over = Some(z - half);
+        // The recess is there for prints of any shape, so paper fills the rest of it.
+        let below = back_edge(&shell);
+        let whole = (w - 28.0, h - 28.0 - below);
+        let sheet = at * Mat4::translate(x + w - 14.0, y + 14.0, -half) * BEHIND;
+        let middle = sheet * Mat4::translate(whole.0 / 2.0, whole.1 / 2.0, 0.0);
+        object.well = Some(Well { at: middle, size: whole, round });
+        let paper = Color::hex(0xe9e7e1);
+        let ground = sheet * Mat4::translate(GAP, GAP, 0.1 - WELL);
+        let size = (whole.0 - 2.0 * GAP, whole.1 - 2.0 * GAP);
+        p.plane(object, &ground, size, true, Paint::Fill(paper, paper, 0.0), paper);
         let middle = rear * Mat4::translate(wide / 2.0, tall / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: (wide, tall), round });
         reverse(p, object, rear, (wide, tall), &system, image.as_ref());
@@ -943,25 +887,21 @@ fn put_cart(
     object.over = None;
 }
 
+/// How much of the back of a shell is under the place for its print.
+fn back_edge(shell: &Shell) -> f32 {
+    match shell.ribs {
+        Ribs::Contacts([_, top, ..]) => shell.body[3] - top,
+        _ if shell.behind.is_empty() => 0.0,
+        _ => 14.0,
+    }
+}
+
 /// Turns what looks out of the front around, so that it looks out of the back.
 const BEHIND: Mat4 = {
     let mut turn = Mat4::IDENTITY;
     (turn.0[0], turn.0[10]) = (-1.0, -1.0);
     turn
 };
-
-/// A screw that sits in its hole. `at` is its middle.
-fn screw(p: &mut Painter, object: &mut Object, at: &Mat4) {
-    for (radius, high, color, matter) in [
-        (6.0, 0.3, Color::hex(0x24262b), Matter::Plastic),
-        (4.6, 0.8, Color::hex(0xb9bcc2), Matter::Metal),
-        (2.4, 1.2, Color::hex(0x8d9097), Matter::Metal),
-    ] {
-        let spot = *at * Mat4::translate(-radius, -radius, high);
-        let soft = Soft { depth: 2.0, radius, edge: 0.6, color, matter, ..Soft::PLAIN };
-        p.puff(object, &spot, (2.0 * radius, 2.0 * radius), soft);
-    }
-}
 
 /// Letters that the mold left in the plastic: their lower edges catch the light.
 fn engrave(
@@ -1897,20 +1837,9 @@ mod tests {
             let shell = Shell::of(kind);
             assert_eq!(shell.body[1] + shell.body[3], 235.0, "{kind:?} stands on the same line");
             assert!(inside(shell.label, shell.body), "{kind:?}");
-            if let Some((plate, ..)) = shell.plate {
-                assert!(inside(plate, shell.body), "{kind:?}");
-                let [x, y, w, h] = shell.label;
-                assert!(inside([x - plate[0], y - plate[1], w, h], plate), "{kind:?}");
-                assert!(shell.screws.iter().all(|[x, y]| apart([*x, *y, 0.0, 0.0], plate)));
-            }
             if let Some(inlay) = shell.inlay {
                 assert!(inside(inlay, shell.body), "{kind:?}");
                 assert!(apart(inlay, shell.label), "{kind:?}");
-            }
-            if let Some(arrow) = shell.arrow {
-                let place = [shell.body[2] / 2.0 - 6.0, arrow - 5.0, 12.0, 10.0];
-                assert!(inside(place, shell.body), "{kind:?}");
-                assert!(apart(place, shell.label), "{kind:?}");
             }
             let [_, _, wide, tall] = shell.label;
             assert!(2.0 * shell.round <= wide.min(tall), "{kind:?} has a label of that shape");

@@ -59,9 +59,14 @@ pub fn at_home(app: &App, now: f64) -> Pose {
     pose
 }
 
+/// The color behind the avatar.
+pub(crate) fn backdrop(app: &App) -> Color {
+    Color::hex(BACKDROPS.get(app.prefs.backdrop).copied().unwrap_or(BACKDROPS[0]))
+}
+
 /// The round profile picture: the character from the chest up.
 pub fn portrait(app: &App, p: &mut Painter, area: Rect, pose: Pose) {
-    let back = Color::hex(BACKDROPS.get(app.prefs.backdrop).copied().unwrap_or(BACKDROPS[0]));
+    let back = backdrop(app);
     let top = back.mix(Color::WHITE, 0.42);
     p.gradient(area, area.h / 2.0, top, back);
     let pose = Pose { close: 0.92, round: true, ..pose };

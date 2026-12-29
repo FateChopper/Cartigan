@@ -72,9 +72,9 @@ public final class Keyboard extends InputMethodService implements Keys.Owner, Di
 
     private Haptics haptics;
 
-    @Override public void feel(int kind, float force, int touch, int strength) {
+    @Override public void feel(int kind, float force, int strength) {
         if (haptics == null) haptics = new Haptics(this);
-        haptics.key(kind, force, touch, strength);
+        haptics.key(kind, force, strength);
     }
 
     @Override public void onCreate() {

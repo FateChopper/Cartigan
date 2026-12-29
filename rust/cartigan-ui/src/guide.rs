@@ -17,7 +17,7 @@ use crate::hub::{self, Own};
 use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
-use crate::prefs::{Arrange, Face, Seat, Tact, Tv};
+use crate::prefs::{Arrange, Face, Seat, Tv};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin::Skin;
@@ -171,7 +171,7 @@ static TOUR: [Step; 6] = [
         color: PINK,
         title: "Everything else is behind Menu",
         text: "Your avatar, music, activity log, notifications, search and settings. The ones \
-               you need most are also below your games.",
+               you need most are also below your games, with a button for any app you like.",
         keys: &[("X", "Menu"), ("≡", "Start opens the settings"), ("−", "Select opens your apps")],
     },
     Step {
@@ -247,7 +247,6 @@ impl App {
             Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
-            Row::Touch => Tact::ALL.map(|touch| touch.label().to_owned()).to_vec(),
             Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
@@ -312,12 +311,6 @@ impl App {
                 "Everything moves with every picture the screens can show. After this time without \
                  a button or a touch, the wallpaper takes half of them to save battery.",
             ),
-            Row::Touch => (
-                &data::LINE_BOLT,
-                PINK,
-                "Three kinds of vibration to compare. Each change plays a step, a press, a switch and \
-                 a game that goes in, half a second apart.",
-            ),
             Row::Reload => (
                 &data::LINE_IMAGE,
                 BLUE,
@@ -372,6 +365,22 @@ impl App {
                 &data::LINE_ALL,
                 BLUE,
                 "Which five round buttons are at the bottom. Everything else stays in Menu, on X.",
+            ),
+            Row::Store => (
+                Dock::Store.icon(),
+                Dock::Store.color(),
+                "What the round store button opens. It can be any app on this device.",
+            ),
+            Row::StoreChoice(_) => (
+                Dock::Store.icon(),
+                Dock::Store.color(),
+                "The round button opens this app from now on. You can change it in Settings, \
+                 under Home.",
+            ),
+            Row::Avatar => (
+                Dock::Profile.icon(),
+                Dock::Profile.color(),
+                "Build your avatar and pick a pose for your picture. It is in Menu too, on X.",
             ),
             Row::Bubble(place) => {
                 let room = self.bubbles().get(*place).copied().unwrap_or(Dock::Settings);
@@ -1062,7 +1071,7 @@ impl App {
                 let rows = self.menu_rows(menu);
                 let mut card = self.about(rows.get(self.panel_row.min(rows.len() - 1))?);
                 card.package = match rows.get(self.panel_row.min(rows.len() - 1)) {
-                    Some(Row::Beside(index)) => {
+                    Some(Row::Beside(index) | Row::StoreChoice(index)) => {
                         self.apps.get(*index).map(|app| app.package.clone())
                     }
                     Some(Row::WidgetAdd(index)) => {

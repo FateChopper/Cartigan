@@ -483,12 +483,9 @@ final class QuickMenu extends View {
         RectF song = song(), track = orderKey(0);
         look.fill(canvas, song, 16 * u, look.row);
         if (row == PLAYER && order == 0) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2.4f * u);
-            RectF edge = new RectF(track);
-            edge.inset(1.2f * u, 1.2f * u);
-            look.fill(canvas, edge, 15 * u, look.accent);
-            paint.setStyle(Paint.Style.FILL);
+            RectF own = new RectF(track);
+            own.inset(3 * u, 3 * u);
+            look.lit(canvas, own, 13 * u, u);
         }
         RectF art = new RectF(song.left + 6 * u, song.top + 6 * u, song.left + 40 * u, song.bottom - 6 * u);
         cover(canvas, art, 8 * u);
@@ -506,9 +503,9 @@ final class QuickMenu extends View {
         for (int at = 1; at < ORDERS.length; at++) {
             RectF key = orderKey(at);
             boolean on = row == PLAYER && order == at;
-            if (on || at == 2) look.fill(canvas, key, 17 * u, on ? look.accent : look.panel);
-            int ink = on ? look.onAccent : look.ink;
-            sign(canvas, at, key.centerX(), y, u, guest == null || can(at) ? ink : Look.clear(ink, 0.3f));
+            if (on) look.lit(canvas, key, 17 * u, u);
+            else if (at == 2) look.fill(canvas, key, 17 * u, look.panel);
+            sign(canvas, at, key.centerX(), y, u, guest == null || can(at) ? look.ink : Look.clear(look.ink, 0.3f));
         }
     }
 
@@ -963,9 +960,10 @@ final class QuickMenu extends View {
             if (over > room.bottom || over + LINE * u < room.top) continue;
             Notices.Line each = lines.get(at);
             boolean chosen = at == line;
-            RectF card = new RectF(sheet.left + 10 * u, over + 2 * u, sheet.right - 10 * u, over + (LINE - 2) * u);
-            look.fill(canvas, card, 15 * u, chosen ? look.accent : look.row);
-            int ink = chosen ? look.onAccent : look.ink, soft = chosen ? look.onAccent : look.muted;
+            RectF card = new RectF(sheet.left + 10 * u, over + 3 * u, sheet.right - 10 * u, over + (LINE - 3) * u);
+            if (chosen) look.lit(canvas, card, 15 * u, u);
+            else look.fill(canvas, card, 15 * u, look.row);
+            int ink = look.ink, soft = chosen ? look.ink : look.muted;
             float y = card.centerY(), left = card.left + 48 * u, most = card.right - 44 * u;
             picture(canvas, each.app(), new RectF(card.left + 10 * u, y - 15 * u, card.left + 40 * u, y + 15 * u));
             String title = each.title().isEmpty() ? each.label() : each.title();
@@ -1014,9 +1012,11 @@ final class QuickMenu extends View {
             RectF slot = place(at);
             boolean chosen = row == KEYS && key == at, back = at == 0 && covers(), mute = ICONS[at].equals("quiet");
             float x = slot.centerX(), y = slot.top + 24 * u;
-            look.fill(canvas, new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u), 22 * u, chosen ? look.accent : look.groove);
+            RectF disc = new RectF(x - 22 * u, y - 22 * u, x + 22 * u, y + 22 * u);
+            if (chosen) look.lit(canvas, disc, 22 * u, u);
+            else look.fill(canvas, disc, 22 * u, look.groove);
             String picture = back ? "close" : mute && quiet ? "loud" : ICONS[at];
-            look.icon(canvas, picture, x, y, 24 * u, chosen ? look.onAccent : look.ink);
+            look.icon(canvas, picture, x, y, 24 * u, look.ink);
             String name = back ? "Close app" : mute && quiet ? "Sound on" : NAMES[at];
             look.text(canvas, name, x, y + 33 * u, 11.2f * u, slot.width() - 2 * u, chosen ? look.ink : look.muted, Paint.Align.CENTER);
             int count = lines == null || !ICONS[at].equals("bell") ? 0 : lines.size();
@@ -1033,10 +1033,11 @@ final class QuickMenu extends View {
         for (int at = 0; at < TURNS.length; at++) {
             RectF key = pill(at);
             boolean chosen = row == KNOBS && knob == at;
-            look.fill(canvas, key, 15 * u, chosen ? look.accent : look.row);
+            if (chosen) look.lit(canvas, key, 15 * u, u);
+            else look.fill(canvas, key, 15 * u, look.row);
             float room = key.width() - 16 * u;
-            look.text(canvas, TITLES[at], key.centerX(), key.top + 13 * u, 10.5f * u, room, chosen ? look.onAccent : look.muted, Paint.Align.CENTER);
-            look.text(canvas, says(at), key.centerX(), key.top + 28.5f * u, 13.5f * u, room, chosen ? look.onAccent : look.ink, Paint.Align.CENTER);
+            look.text(canvas, TITLES[at], key.centerX(), key.top + 13 * u, 10.5f * u, room, chosen ? look.ink : look.muted, Paint.Align.CENTER);
+            look.text(canvas, says(at), key.centerX(), key.top + 28.5f * u, 13.5f * u, room, look.ink, Paint.Align.CENTER);
         }
     }
 
@@ -1048,9 +1049,10 @@ final class QuickMenu extends View {
         if (at == 1 && !android.provider.Settings.System.canWrite(service)) {
             // One large key instead of a slider that would do nothing. Every press opens Android's page.
             RectF key = new RectF(line.left - 36 * u, line.centerY() - 14 * u, line.right + 90 * u, line.centerY() + 14 * u);
-            look.fill(canvas, key, 14 * u, chosen ? look.accent : look.row);
+            if (chosen) look.lit(canvas, key, 14 * u, u);
+            else look.fill(canvas, key, 14 * u, look.row);
             look.text(canvas, "Let Cartigan change the brightness", key.centerX(), key.centerY(), 13 * u, key.width() - 20 * u,
-                    chosen ? look.onAccent : look.ink, Paint.Align.CENTER);
+                    look.ink, Paint.Align.CENTER);
             return;
         }
         for (int end = -1; end <= 1; end += 2) {
@@ -1058,6 +1060,7 @@ final class QuickMenu extends View {
             look.fill(canvas, new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half), half, look.groove);
             look.icon(canvas, end < 0 ? "minus" : "plus", x, line.centerY(), 15 * u, look.ink);
         }
+        if (chosen) look.lit(canvas, line, round, u);
         look.fill(canvas, line, round, look.groove);
         float x = line.left + round + (line.width() - 2 * round) * share;
         if (share > 0) look.fill(canvas, new RectF(line.left, line.top, x + round, line.bottom), round, look.accent);

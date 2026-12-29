@@ -42,6 +42,7 @@ pub(super) const ARCADE: Machine = Machine {
     screen: Some([0.0, -26.0, 118.0, 80.0]),
     scale: 0.42,
     yaw: -16.0,
+    real: Some(Make::Arcade),
     ..POCKET
 };
 pub(super) const NAOMI: Machine = Machine {
@@ -74,6 +75,7 @@ pub(super) const NAOMI: Machine = Machine {
     screen: Some([0.0, -48.0, 142.0, 94.0]),
     scale: 0.42,
     yaw: -16.0,
+    real: Some(Make::Naomi),
     ..STANDING
 };
 pub(super) const VECTREX: Machine = Machine {
@@ -113,6 +115,7 @@ pub(super) const VECTREX: Machine = Machine {
     scale: 0.4,
     out: 0.25,
     yaw: -26.0,
+    real: Some(Make::Vectrex),
     ..POCKET
 };
 
@@ -157,6 +160,7 @@ pub(super) const GAME_BOY: Machine = Machine {
     lamp: (Front, [-50.0, -56.0, 4.6, 4.6], 0xff4a3d),
     screen: Some([2.0, -48.0, 74.0, 67.0]),
     scale: 0.5,
+    real: Some(Make::Gb),
     ..POCKET
 };
 pub(super) const GAME_BOY_COLOR: Machine = Machine {
@@ -190,6 +194,7 @@ pub(super) const GAME_BOY_COLOR: Machine = Machine {
     lamp: (Front, [-48.0, -58.0, 4.6, 4.6], 0xff4a3d),
     screen: Some([3.0, -53.0, 80.0, 74.0]),
     scale: 0.5,
+    real: Some(Make::Gbc),
     ..GAME_BOY
 };
 pub(super) const ADVANCE: Machine = Machine {
@@ -224,6 +229,7 @@ pub(super) const ADVANCE: Machine = Machine {
     lamp: (Front, [84.0, -38.0, 5.0, 5.0], 0x7dff6a),
     screen: Some([0.0, -9.0, 118.0, 79.0]),
     scale: 0.5,
+    real: Some(Make::Gba),
     ..POCKET
 };
 pub(super) const GAME_GEAR: Machine = Machine {
@@ -262,6 +268,7 @@ pub(super) const GAME_GEAR: Machine = Machine {
     lamp: (Front, [-68.0, -34.0, 5.0, 5.0], 0xff4a3d),
     screen: Some([0.0, -10.0, 100.0, 80.0]),
     scale: 0.46,
+    real: Some(Make::GameGear),
     ..POCKET
 };
 pub(super) const LYNX: Machine = Machine {
@@ -297,6 +304,7 @@ pub(super) const LYNX: Machine = Machine {
     lamp: (Front, [-84.0, -44.0, 7.0, 4.0], 0xff4a3d),
     screen: Some([0.0, 5.0, 108.0, 70.0]),
     scale: 0.42,
+    real: Some(Make::Lynx),
     ..POCKET
 };
 pub(super) const SWAN: Machine = Machine {
@@ -333,6 +341,7 @@ pub(super) const SWAN: Machine = Machine {
     ],
     lamp: (Front, [90.0, -46.0, 5.0, 5.0], 0xff4a3d),
     screen: Some([6.0, -8.0, 106.0, 70.0]),
+    real: Some(Make::WonderSwan),
     ..POCKET
 };
 pub(super) const NEO_POCKET: Machine = Machine {
@@ -366,6 +375,7 @@ pub(super) const NEO_POCKET: Machine = Machine {
     ],
     lamp: (Front, [-62.0, -53.0, 5.0, 5.0], 0x7dff6a),
     screen: Some([0.0, -5.0, 80.0, 76.0]),
+    real: Some(Make::Ngp),
     ..POCKET
 };
 pub(super) const MINI: Machine = Machine {
@@ -396,6 +406,7 @@ pub(super) const MINI: Machine = Machine {
     lamp: (Front, [0.0, 7.0, 6.0, 3.0], 0xff4a3d),
     screen: Some([0.0, -30.0, 78.0, 54.0]),
     scale: 0.38,
+    real: Some(Make::PokeMini),
     ..POCKET
 };
 /// A visor on two legs.
@@ -427,6 +438,7 @@ pub(super) const VIRTUAL: Machine = Machine {
     screen: Some([0.0, 2.0, 88.0, 50.0]),
     scale: 0.42,
     yaw: -12.0,
+    real: Some(Make::Virtual),
     ..POCKET
 };
 pub(super) const WATCH: Machine = Machine {
@@ -461,6 +473,7 @@ pub(super) const WATCH: Machine = Machine {
     screen: Some([0.0, -4.0, 118.0, 78.0]),
     scale: 0.4,
     yaw: -10.0,
+    real: Some(Make::Watch),
     ..POCKET
 };
 pub(super) const SWITCH: Machine = Machine {
@@ -506,6 +519,7 @@ pub(super) const SWITCH: Machine = Machine {
     screen: Some([0.0, 0.0, 170.0, 96.0]),
     scale: 0.3,
     yaw: -10.0,
+    real: Some(Make::Switch),
     ..POCKET
 };
 pub(super) const PEANUTS: Machine = Machine {
@@ -531,6 +545,7 @@ pub(super) const PEANUTS: Machine = Machine {
     ],
     lamp: (Front, [0.0, 47.0, 24.0, 2.4], 0xffe08a),
     screen: Some([0.0, -2.0, 168.0, 90.0]),
+    real: Some(Make::Peanuts),
     ..SWITCH
 };
 pub(super) const VITA: Machine = Machine {
@@ -538,7 +553,7 @@ pub(super) const VITA: Machine = Machine {
     corners: [60.0; 4],
     color: 0x15171c,
     trim: 0x0c0d10,
-    slot: [-58.0, 0.0],
+    slot: [-42.0, 0.0],
     blocks: &[
         block(Front, [0.0, 0.0, -3.0], [282.0, 124.0, 18.0], [60.0; 4], 0x121317).edge(5.0),
         // A silver frame around a black front.
@@ -568,6 +583,7 @@ pub(super) const VITA: Machine = Machine {
     lamp: (Front, [-94.0, 40.0, 9.0, 5.0], 0x5fb8ff),
     screen: Some([0.0, 0.0, 164.0, 94.0]),
     scale: 0.28,
+    real: Some(Make::Vita),
     ..SWITCH
 };
 pub(super) const PSP: Machine = Machine {
@@ -602,70 +618,32 @@ pub(super) const PSP: Machine = Machine {
     lamp: (Front, [92.0, 25.0, 4.0, 4.0], 0x7dff6a),
     screen: Some([0.0, -3.0, 164.0, 93.0]),
     scale: 0.42,
+    real: Some(Make::Psp),
     ..POCKET
 };
 /// Both screens of what folds open are as large as its halves let them be.
 pub(super) const DS: Machine = Machine {
     way: Way::Fold,
-    size: [212.0, 26.0, 118.0],
-    corners: [9.0; 4],
+    size: [252.0, 30.7, 140.0],
+    corners: [13.0; 4],
     lies: true,
     color: 0xd4d7db,
     trim: 0xdadde1,
-    parts: &[
-        knob(Top, [0.0, 0.0, 134.0, 102.0], 0.6, 3.0, 0x17181b).of(Matter::Gloss),
-        Part { on: Top, high: 3.0, ..cross([-86.0, -6.0, 26.0, 26.0], 0x6d7179) },
-        dot(Top, [86.0, -17.0], 9.0, 2.6, 0x6d7179),
-        dot(Top, [86.0, 5.0], 9.0, 2.6, 0x6d7179),
-        dot(Top, [75.0, -6.0], 9.0, 2.6, 0x6d7179),
-        dot(Top, [97.0, -6.0], 9.0, 2.6, 0x6d7179),
-        text(Top, [86.0, -16.1], 3.2, 0xe8e9eb, "X"),
-        text(Top, [86.0, 5.9], 3.2, 0xe8e9eb, "B"),
-        text(Top, [75.0, -5.1], 3.2, 0xe8e9eb, "Y"),
-        text(Top, [97.0, -5.1], 3.2, 0xe8e9eb, "A"),
-        knob(Top, [80.0, -36.0, 10.0, 4.0], 1.6, 2.0, 0x6d7179),
-        knob(Top, [94.0, -36.0, 10.0, 4.0], 1.6, 2.0, 0x6d7179),
-        text(Top, [80.0, -43.0], 2.8, 0x8d929a, "SELECT"),
-        text(Top, [95.0, -43.0], 2.8, 0x8d929a, "START"),
-        knob(Top, [-86.0, -36.0, 14.0, 5.0], 1.6, 2.0, 0x6d7179),
-        text(Top, [-86.0, -44.0], 3.0, 0x8d929a, "POWER"),
-        dot(Top, [0.0, 54.5], 3.0, 0.4, 0x55585e),
-    ],
-    lamp: (Top, [96.0, 44.0, 8.0, 4.0], 0x7dff6a),
-    screen: Some([0.0, 0.0, 122.0, 90.0]),
-    scale: 0.34,
-    out: 0.0,
-    yaw: 0.0,
+    parts: &[],
+    slot: [0.0, 0.0],
+    lamp: (Front, [-78.0, 0.5, 15.0, 2.0], 0x7dff6a),
+    scale: 0.3,
+    yaw: -7.0,
+    real: Some(Make::Ds),
     ..LYING
 };
 pub(super) const THREE_DS: Machine = Machine {
-    size: [216.0, 28.0, 122.0],
-    corners: [9.0; 4],
-    color: 0x1798ad,
-    trim: 0x1b9fb4,
-    parts: &[
-        knob(Top, [0.0, -4.0, 132.0, 102.0], 0.6, 3.0, 0x0e0f12).of(Matter::Gloss),
-        // The slide pad in its ring.
-        dot(Top, [-88.0, -24.0], 30.0, 0.8, 0x13798a),
-        dot(Top, [-88.0, -24.0], 23.0, 2.6, 0xc4c8d6),
-        Part { on: Top, high: 2.6, ..cross([-88.0, 16.0, 24.0, 24.0], 0x178ea1) },
-        dot(Top, [88.0, -25.0], 10.0, 2.6, 0x178ea1),
-        dot(Top, [88.0, -1.0], 10.0, 2.6, 0x178ea1),
-        dot(Top, [76.0, -13.0], 10.0, 2.6, 0x178ea1),
-        dot(Top, [100.0, -13.0], 10.0, 2.6, 0x178ea1),
-        text(Top, [88.0, -24.1], 3.8, 0xd6f0f4, "X"),
-        text(Top, [88.0, -0.1], 3.8, 0xd6f0f4, "B"),
-        text(Top, [76.0, -12.1], 3.8, 0xd6f0f4, "Y"),
-        text(Top, [100.0, -12.1], 3.8, 0xd6f0f4, "A"),
-        many(knob(Top, [0.0, 53.0, 118.0, 6.0], 0.8, 1.0, 0x178ea1), 3, 1),
-        text(Top, [-40.0, 53.0], 3.2, 0xd6f0f4, "SELECT"),
-        text(Top, [0.0, 53.0], 3.2, 0xd6f0f4, "HOME"),
-        text(Top, [40.0, 53.0], 3.2, 0xd6f0f4, "START"),
-        dot(Top, [92.0, 38.0], 9.0, 1.6, 0x178ea1),
-        text(Top, [92.0, 48.0], 3.2, 0xd6f0f4, "POWER"),
-    ],
-    cover: &[],
-    lamp: (Top, [92.0, 38.0, 3.0, 3.0], 0x5fb8ff),
-    screen: Some([0.0, -4.0, 120.0, 90.0]),
+    size: [272.0, 30.7, 140.0],
+    corners: [30.0; 4],
+    color: 0xe8503a,
+    trim: 0xe8503a,
+    scale: 0.28,
+    lamp: (Front, [-84.0, 0.5, 15.0, 2.0], 0x7fe6ff),
+    real: Some(Make::ThreeDs),
     ..DS
 };

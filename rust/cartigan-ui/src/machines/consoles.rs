@@ -33,6 +33,7 @@ pub(super) const NES: Machine = Machine {
         flat(Front, [0.0, 9.0, 126.0, 0.9], 0.0, 0xb23a36),
         flat(Front, [0.0, 11.4, 126.0, 0.9], 0.0, 0xb23a36),
     ],
+    real: Some(Make::Nes),
     ..STANDING
 };
 pub(super) const SNES: Machine = Machine {
@@ -65,6 +66,7 @@ pub(super) const SNES: Machine = Machine {
     ],
     lamp: (Top, [-30.0, 62.0, 9.0, 4.0], 0xff4a3d),
     scale: 0.56,
+    real: Some(Make::Snes),
     ..LYING
 };
 pub(super) const N64: Machine = Machine {
@@ -104,6 +106,7 @@ pub(super) const N64: Machine = Machine {
     ],
     lamp: (Front, [0.0, 10.0, 12.0, 4.0], 0xff4a3d),
     scale: 0.52,
+    real: Some(Make::N64),
     ..LYING
 };
 pub(super) const GENESIS: Machine = Machine {
@@ -141,6 +144,7 @@ pub(super) const GENESIS: Machine = Machine {
     ],
     lamp: (Top, [30.0, 45.0, 9.0, 3.6], 0xff4a3d),
     scale: 0.48,
+    real: Some(Make::Genesis),
     ..LYING
 };
 /// A second machine sits in the slot of the first one.
@@ -176,6 +180,7 @@ pub(super) const THIRTY_TWO: Machine = Machine {
     ],
     lamp: (Top, [0.0, 54.0, 14.0, 4.0], 0xff4a3d),
     scale: 0.48,
+    real: Some(Make::ThirtyTwo),
     ..LYING
 };
 pub(super) const MASTER: Machine = Machine {
@@ -214,6 +219,7 @@ pub(super) const MASTER: Machine = Machine {
     ],
     lamp: (Front, [-78.0, 13.0, 7.0, 4.0], 0xff4a3d),
     scale: 0.44,
+    real: Some(Make::Master),
     ..LYING
 };
 pub(super) const SG: Machine = Machine {
@@ -243,6 +249,7 @@ pub(super) const SG: Machine = Machine {
     ],
     lamp: (Top, [-104.0, 52.0, 9.0, 4.0], 0xff4a3d),
     scale: 0.44,
+    real: Some(Make::Sg),
     ..LYING
 };
 pub(super) const VCS: Machine = Machine {
@@ -280,6 +287,7 @@ pub(super) const VCS: Machine = Machine {
     ],
     lamp: (Top, [-117.0, -44.0, 4.0, 4.0], 0xff8a2b),
     scale: 0.42,
+    real: Some(Make::Vcs),
     ..LYING
 };
 pub(super) const SUPER_SYSTEM: Machine = Machine {
@@ -311,6 +319,7 @@ pub(super) const SUPER_SYSTEM: Machine = Machine {
     ],
     lamp: (Top, [121.0, 79.0, 12.0, 4.0], 0xff5a3d),
     scale: 0.46,
+    real: Some(Make::SuperSystem),
     ..LYING
 };
 pub(super) const PRO_SYSTEM: Machine = Machine {
@@ -347,6 +356,7 @@ pub(super) const PRO_SYSTEM: Machine = Machine {
     ],
     lamp: (Top, [-118.0, 72.0, 6.0, 4.0], 0xff4a3d),
     scale: 0.42,
+    real: Some(Make::ProSystem),
     ..LYING
 };
 pub(super) const JAGUAR: Machine = Machine {
@@ -380,6 +390,7 @@ pub(super) const JAGUAR: Machine = Machine {
     ],
     lamp: (Top, [0.0, 60.0, 8.0, 3.0], 0xff4a3d),
     scale: 0.5,
+    real: Some(Make::Jaguar),
     ..LYING
 };
 /// One of the controllers that lie in the console.
@@ -425,6 +436,7 @@ pub(super) const COLECO: Machine = Machine {
     ],
     lamp: (Top, [120.0, 35.0, 10.0, 4.0], 0xff4a3d),
     scale: 0.42,
+    real: Some(Make::Coleco),
     ..LYING
 };
 pub(super) const INTV: Machine = Machine {
@@ -458,6 +470,7 @@ pub(super) const INTV: Machine = Machine {
     ],
     lamp: (Top, [60.0, 70.0, 7.0, 4.0], 0xff4a3d),
     scale: 0.42,
+    real: Some(Make::Intv),
     ..LYING
 };
 pub(super) const ODYSSEY: Machine = Machine {
@@ -500,6 +513,7 @@ pub(super) const ODYSSEY: Machine = Machine {
     ],
     lamp: (Top, [101.0, -73.0, 9.0, 3.6], 0xff5a2b),
     scale: 0.42,
+    real: Some(Make::Odyssey),
     ..LYING
 };
 
@@ -534,6 +548,7 @@ pub(super) const PC_ENGINE: Machine = Machine {
     lamp: (Top, [-42.0, 64.0, 5.0, 5.0], 0xff4a3d),
     scale: 0.5,
     out: 0.3,
+    real: Some(Make::PcEngine),
     ..STANDING
 };
 pub(super) const SUPERGRAFX: Machine = Machine {
@@ -564,6 +579,7 @@ pub(super) const SUPERGRAFX: Machine = Machine {
         flat(Front, [0.0, 27.0, 130.0, 1.4], 0.0, 0x7dbf6a),
     ],
     lamp: (Front, [78.0, 14.0, 7.0, 5.0], 0x7dff6a),
+    real: Some(Make::SuperGrafx),
     ..PC_ENGINE
 };
 
@@ -607,6 +623,7 @@ pub(super) const PS1: Machine = Machine {
     lamp: (Top, [-103.0, 38.0, 6.0, 3.0], 0x7dff6a),
     scale: 0.56,
     out: 0.0,
+    real: Some(Make::Ps1),
     ..LYING
 };
 pub(super) const SATURN: Machine = Machine {
@@ -641,6 +658,7 @@ pub(super) const SATURN: Machine = Machine {
         flat(Top, [0.0, 40.0, 120.0, 1.2], 0.0, 0x111214),
     ],
     lamp: (Top, [-66.0, 64.0, 7.0, 5.0], 0x7dff6a),
+    real: Some(Make::Saturn),
     ..PS1
 };
 pub(super) const DREAMCAST: Machine = Machine {
@@ -674,6 +692,7 @@ pub(super) const DREAMCAST: Machine = Machine {
         knob(Top, [0.0, 54.0, 30.0, 16.0], 1.8, 2.0, 0xc9ccd1).cut([-9.0, -9.0, 2.0, 2.0]),
     ],
     lamp: (Top, [0.0, 73.0, 20.0, 7.0], 0xff8a2b),
+    real: Some(Make::Dreamcast),
     ..PS1
 };
 pub(super) const CUBE: Machine = Machine {
@@ -712,6 +731,7 @@ pub(super) const CUBE: Machine = Machine {
     lamp: (Top, [0.0, 72.0, 8.0, 4.0], 0xffa03a),
     scale: 0.46,
     yaw: -22.0,
+    real: Some(Make::GameCube),
     ..PS1
 };
 /// The drive and the console sit side by side in a case with a handle.
@@ -748,6 +768,7 @@ pub(super) const CD_ROM2: Machine = Machine {
     ],
     lamp: (Top, [114.0, 66.0, 9.0, 4.0], 0xff4a3d),
     scale: 0.5,
+    real: Some(Make::PcEngineCd),
     ..PS1
 };
 /// It stands like a computer, with the lid on its top.
@@ -783,6 +804,7 @@ pub(super) const PC_FX: Machine = Machine {
     lamp: (Front, [0.0, -22.0, 8.0, 4.0], 0x7dff6a),
     scale: 0.46,
     yaw: -20.0,
+    real: Some(Make::PcFx),
     ..PS1
 };
 
@@ -809,6 +831,7 @@ pub(super) const PS2: Machine = Machine {
         text(Front, [104.0, -8.0], 3.4, 0x6f737c, "USB"),
     ],
     lamp: (Front, [121.0, -11.0, 6.0, 6.0], 0x4aa3ff),
+    real: Some(Make::Ps2),
     ..STANDING
 };
 pub(super) const PS3: Machine = Machine {
@@ -837,6 +860,7 @@ pub(super) const PS3: Machine = Machine {
     ],
     lamp: (Front, [80.0, 26.0, 7.0, 4.0], 0x4aa3ff),
     scale: 0.58,
+    real: Some(Make::Ps3),
     ..STANDING
 };
 pub(super) const XBOX: Machine = Machine {
@@ -861,6 +885,7 @@ pub(super) const XBOX: Machine = Machine {
         flat(Front, [0.0, 34.0, 246.0, 1.4], 0.0, 0x08090a),
     ],
     lamp: (Front, [0.0, 12.0, 5.0, 2.4], 0x9dff4a),
+    real: Some(Make::Xbox),
     ..STANDING
 };
 pub(super) const X360: Machine = Machine {
@@ -886,6 +911,7 @@ pub(super) const X360: Machine = Machine {
         flat(Top, [66.0, 0.0, 1.2, 160.0], 0.0, 0xc4c5c2),
     ],
     lamp: (Front, [94.0, -16.0, 9.0, 3.0], 0x8dff4a),
+    real: Some(Make::X360),
     ..STANDING
 };
 pub(super) const SEGA_CD: Machine = Machine {
@@ -918,6 +944,7 @@ pub(super) const SEGA_CD: Machine = Machine {
         text(Front, [98.0, 15.0], 4.0, 0x9a9da4, "READY"),
     ],
     lamp: (Front, [98.0, 25.0, 12.0, 4.0], 0xff4a3d),
+    real: Some(Make::SegaCd),
     ..STANDING
 };
 pub(super) const THREE_DO: Machine = Machine {
@@ -950,6 +977,7 @@ pub(super) const THREE_DO: Machine = Machine {
         text(Front, [54.0, 25.0], 4.0, 0x8b8e95, "OPEN"),
     ],
     lamp: (Front, [-34.0, 25.0, 6.0, 4.0], 0xff4a3d),
+    real: Some(Make::ThreeDo),
     ..STANDING
 };
 pub(super) const CDI: Machine = Machine {
@@ -981,6 +1009,7 @@ pub(super) const CDI: Machine = Machine {
         many(flat(Top, [104.0, 10.0, 34.0, 90.0], 1.0, 0x1c1d1f), 7, 14),
     ],
     lamp: (Front, [58.0, -14.0, 44.0, 8.0], 0x6affd8),
+    real: Some(Make::Cdi),
     ..STANDING
 };
 pub(super) const WII: Machine = Machine {
@@ -1011,6 +1040,7 @@ pub(super) const WII: Machine = Machine {
     lamp: (Front, [8.0, -22.0, 6.0, 128.0], 0x6fd2ff),
     scale: 0.54,
     yaw: -34.0,
+    real: Some(Make::Wii),
     ..STANDING
 };
 pub(super) const WII_U: Machine = Machine {
@@ -1036,5 +1066,6 @@ pub(super) const WII_U: Machine = Machine {
     lamp: (Front, [-60.0, -14.0, 4.0, 4.0], 0x5fb8ff),
     scale: 0.54,
     yaw: -16.0,
+    real: Some(Make::WiiU),
     ..STANDING
 };

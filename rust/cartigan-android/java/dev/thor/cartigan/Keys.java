@@ -9,7 +9,6 @@ import android.media.AudioManager;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.util.SparseArray;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -46,7 +45,7 @@ final class Keys extends View {
         /** Puts a suggested word in place of the unfinished one. */
         void take(String word);
         /** See `Haptics.key`. */
-        void feel(int kind, float force, int touch, int strength);
+        void feel(int kind, float force, int strength);
     }
 
     /** One finger, or the last press of one. */
@@ -174,18 +173,15 @@ final class Keys extends View {
         clamp();
     }
 
-    /** Like Cartigan's own keyboard, with its settings. The set of before has Android's own beat. */
-    private void feel(int android) {
-        if (!look.felt) return;
-        boolean firm = android == HapticFeedbackConstants.LONG_PRESS;
-        if (look.touch == Haptics.BEFORE) performHapticFeedback(android);
-        else owner.feel(firm ? Haptics.CLICK : Haptics.TICK, firm ? 0.85f : 0.6f, look.touch, look.strength);
+    /** Like Cartigan's own keyboard, with its settings. `firm` is for a key that is held. */
+    private void feel(boolean firm) {
+        if (look.felt) owner.feel(firm ? Haptics.CLICK : Haptics.TICK, firm ? 0.85f : 0.6f, look.strength);
     }
 
     /** Takes a suggestion, if there is one in that place. */
     void take(int index) {
         if (index < 0 || index >= words.length) return;
-        feel(HapticFeedbackConstants.KEYBOARD_TAP);
+        feel(false);
         String word = words[index];
         if (row < 0) goHome();
         framedAt = SystemClock.uptimeMillis();
@@ -278,7 +274,7 @@ final class Keys extends View {
         at = (at + 1) % struck.length;
         struck[at] = key;
         times[at] = SystemClock.uptimeMillis();
-        feel(HapticFeedbackConstants.KEYBOARD_TAP);
+        feel(false);
         int sound = key == ERASE ? AudioManager.FX_KEYPRESS_DELETE : key == DONE ? AudioManager.FX_KEYPRESS_RETURN
                 : key == ' ' ? AudioManager.FX_KEYPRESS_SPACEBAR : AudioManager.FX_KEYPRESS_STANDARD;
         getContext().getSystemService(AudioManager.class).playSoundEffect(sound);
@@ -574,7 +570,7 @@ final class Keys extends View {
             accents = line;
             lettered = press;
             accented = 0;
-            feel(HapticFeedbackConstants.LONG_PRESS);
+            feel(true);
             invalidate();
         }
     }

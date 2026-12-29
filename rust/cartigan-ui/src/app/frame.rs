@@ -8,7 +8,7 @@ use crate::geometry::Rect;
 use crate::haptics::Feel;
 use crate::machines::machine;
 use crate::music::TRACKS;
-use crate::prefs::{Motion, Tact, VOLUMES};
+use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
 use crate::tween::Tween;
 
@@ -29,6 +29,41 @@ pub(crate) fn beat(now: f64, step: f64) -> f64 {
 
 /// Seconds that a message needs to go away again.
 const LEAVES: f64 = 0.22;
+
+/// Decides when consoles need less detail. It counts how often a new picture came too late, and not
+/// by how much, because one long wait has other causes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Eases {
+    pub lite: bool,
+    late: [u32; 2],
+    /// The counts when it began, and those of the last frame.
+    from: [(u32, u32); 2],
+    last: [(u32, u32); 2],
+}
+
+impl Eases {
+    /// So many late pictures in an insert are no coincidence, if they are also one in [`OFTEN`].
+    const LATE: u32 = 6;
+    const OFTEN: u32 = 7;
+    /// Seconds of an insert that don't count. The mesh and the cover arrive then, which can make a
+    /// few pictures late anywhere.
+    const SETTLES: f64 = 0.3;
+
+    fn begin(&mut self, totals: [(u32, u32); 2]) {
+        (self.late, self.from, self.last) = ([0; 2], totals, totals);
+    }
+
+    fn count(&mut self, totals: [(u32, u32); 2]) {
+        for (i, (frames, missed)) in totals.into_iter().enumerate() {
+            let before = std::mem::replace(&mut self.last[i], (frames, missed));
+            let drawn = frames.wrapping_sub(before.0);
+            // A screen counts several pictures at once if the other one is drawn more often.
+            self.late[i] += missed.wrapping_sub(before.1).min(drawn);
+            let all = frames.wrapping_sub(self.from[i].0);
+            self.lite |= self.late[i] >= Self::LATE && self.late[i] * Self::OFTEN >= all;
+        }
+    }
+}
 
 impl App {
     /// When a screen must be drawn again if nothing else happens. `now` or earlier means the next
@@ -110,8 +145,14 @@ impl App {
         let Some(from) = self.insert_from else {
             self.insert_from = Some(self.totals);
             self.insert_rate = None;
+            self.eases.begin(self.totals);
             return;
         };
+        if now - start < Eases::SETTLES {
+            self.eases.begin(self.totals);
+        } else {
+            self.eases.count(self.totals);
+        }
         self.insert_rate = Some(std::array::from_fn(|i| {
             let ((frames, missed), (old, gone)) = (self.totals[i], from[i]);
             (frames.wrapping_sub(old), missed.wrapping_sub(gone))
@@ -198,9 +239,8 @@ impl App {
             *withheld = Some(sound);
             return;
         }
-        let touch = self.prefs.touch;
-        let mut feel = Feel::new(sound, self.prefs.clicks, touch).hefted(heft).within(seconds);
-        if self.repeats && touch != Tact::Before && matches!(sound, Sound::Move | Sound::Slide) {
+        let mut feel = Feel::new(sound, self.prefs.clicks).hefted(heft).within(seconds);
+        if self.repeats && matches!(sound, Sound::Move | Sound::Slide) {
             feel = feel.again();
         }
         // An empty one would stop what is felt now.
@@ -265,7 +305,7 @@ impl App {
         }
         self.felt_hold = held;
         if held {
-            self.haptic(Feel::hold(HOLD, self.prefs.touch));
+            self.haptic(Feel::hold(HOLD));
         } else {
             self.stop_haptic();
         }
@@ -332,6 +372,7 @@ impl App {
             self.cancel_ritual(now);
         }
         self.asleep = asleep;
+        self.opening = None;
         self.sync_music(now);
         self.revision += 1;
         self.last_input = now;
@@ -446,6 +487,7 @@ impl App {
             }
         }
         self.keep_entry(now);
+        self.keep_opening(now);
         self.keep_choice(now);
         self.keep_strip(now);
         self.arrange_halves(now);

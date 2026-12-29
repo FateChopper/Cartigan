@@ -2,7 +2,7 @@
 
 use cartigan_core::systems;
 
-use super::{App, DEVELOPER, Filter, LibraryState, Menu, Panel, Row, duration};
+use super::{App, DEVELOPER, Dock, Filter, LibraryState, Menu, Panel, Row, duration};
 use crate::developer::full_speed;
 use crate::diary::date_text;
 use crate::discord::Reach;
@@ -63,7 +63,11 @@ impl App {
                 if self.prefs.face == Face::Tiles {
                     rows.push(Row::FolderRows);
                 }
-                rows.extend([Row::Bubbles, Row::SaveLook, Row::OpenLook]);
+                rows.push(Row::Bubbles);
+                if self.bubbles().contains(&Dock::Store) {
+                    rows.push(Row::Store);
+                }
+                rows.extend([Row::Avatar, Row::SaveLook, Row::OpenLook]);
                 if self.prefs.style_before.is_some() {
                     rows.push(Row::UndoLook);
                 }
@@ -164,6 +168,7 @@ impl App {
                 };
                 ("JamesDSP".into(), text.into())
             }
+            Menu::Store => ("Store button".into(), "Which app does it open?".into()),
             Menu::Beside => {
                 let back = if self.strip.allowed && !self.power.device.no_ayn {
                     "AYN button, then Close app, brings you back"
@@ -257,7 +262,11 @@ impl App {
                 }
                 rows
             }
-            Menu::Bubbles => (0..self.bubbles().len()).map(Row::Bubble).collect(),
+            Menu::Bubbles => {
+                let own = self.bubbles();
+                let store = own.contains(&Dock::Store).then_some(Row::Store);
+                (0..own.len()).map(Row::Bubble).chain(store).collect()
+            }
             Menu::Issue => vec![
                 Row::IssueWhat,
                 Row::IssuePlace,
@@ -267,6 +276,7 @@ impl App {
             ],
             Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
+            Menu::Store => self.store_rows(),
             Menu::Fit => self.fit_rows(),
             Menu::Dsp => self.dsp_rows(),
             Menu::WidgetAdd | Menu::WidgetEdit => self.widget_rows(menu),
@@ -355,6 +365,11 @@ impl App {
                 let own = self.bubbles().get(*place).map_or("", |room| room.label());
                 (PLACES.get(*place).unwrap_or(&""), own.into())
             }
+            Row::Store => {
+                let own = self.store_app().map(|index| self.apps[index].label.clone());
+                ("Store button", own.unwrap_or_else(|| "Choose an app".into()))
+            }
+            Row::Avatar => ("Avatar", self.prefs.nickname.clone()),
             Row::FolderRows => ("Size of the folders", grid(self.prefs.folder_rows)),
             Row::Face => (
                 if self.is_alone() { "Layout" } else { "Lower screen" },
@@ -393,7 +408,6 @@ impl App {
                     Rumble::Strong => "Strong".into(),
                 },
             ),
-            Row::Touch => ("Feel of the buttons", self.prefs.touch.label().into()),
             Row::Motion => (
                 if self.is_alone() { "Large game" } else { "Game on the upper screen" },
                 match self.prefs.motion {
@@ -536,6 +550,12 @@ impl App {
             Row::Beside(index) => {
                 let name = self.apps.get(*index).map_or_else(String::new, |app| app.label.clone());
                 return (name, self.kinds.get(*index).map_or("", |kind| kind.label()).into());
+            }
+            Row::StoreChoice(index) => {
+                let name = self.apps.get(*index).map_or_else(String::new, |app| app.label.clone());
+                let kind = self.kinds.get(*index).map_or("", |kind| kind.label());
+                let value = if self.store_app() == Some(*index) { "Chosen" } else { kind };
+                return (name, value.into());
             }
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.fit_text(row),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.dsp_text(row),

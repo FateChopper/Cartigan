@@ -303,6 +303,8 @@ pub enum Dock {
     Quick,
     Keyboard,
     Profile,
+    /// An app of the player's choice.
+    Store,
     Music,
     Browser,
     Trophies,
@@ -336,6 +338,7 @@ impl Dock {
             Self::Quick => "Controls",
             Self::Keyboard => "Search",
             Self::Profile => "Avatar",
+            Self::Store => "Store",
             Self::Music => "Music",
             Self::Browser => "Web",
             Self::Trophies => "Trophies",
@@ -381,6 +384,8 @@ pub enum Menu {
     Access,
     /// The five round buttons at the bottom.
     Bubbles,
+    /// Apps for the round button that opens one.
+    Store,
     /// What goes into the report of an issue.
     Issue,
 }
@@ -545,7 +550,6 @@ pub enum Row {
     Rehearse,
     /// How long everything moves at full speed without input.
     FullSpeed,
-    Touch,
     /// Reads every picture again.
     Reload,
     AndroidDeveloper,
@@ -662,6 +666,10 @@ pub enum Row {
     DspSite,
     /// An app for the lower screen, by its place among all of them.
     Beside(usize),
+    /// What the round button for an app opens, and one of the apps for it.
+    Store,
+    StoreChoice(usize),
+    Avatar,
     /// The Steam library, and what is on that page.
     SteamLibrary,
     SteamSignIn,

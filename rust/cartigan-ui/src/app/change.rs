@@ -8,7 +8,7 @@ use crate::developer::FULL_SPEEDS;
 use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
-use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tact, Tv, VOLUMES};
+use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
 use crate::theme::FOLDERS;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -32,7 +32,6 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Prints
             | Row::ShowRate
             | Row::FullSpeed
-            | Row::Touch
             | Row::Discord
             | Row::Columns
             | Row::Grid
@@ -187,12 +186,7 @@ impl App {
                 prefs.haptics = next.is_some();
                 prefs.rumble = next.unwrap_or_default();
                 // A sample of how strong it is now.
-                self.haptic(Feel::new(Sound::Insert, false, self.prefs.touch));
-            }
-            Row::Touch => {
-                prefs.touch = next_of(&Tact::ALL, prefs.touch, forward);
-                // A step, a press, a switch and a game, one after the other.
-                self.haptic(Feel::sample(self.prefs.touch));
+                self.haptic(Feel::new(Sound::Insert, false));
             }
             Row::ReducedMotion => prefs.reduced_motion = !prefs.reduced_motion,
             Row::Mark => prefs.mark = !prefs.mark,
@@ -251,6 +245,9 @@ impl App {
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.use_fit(row, now),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.use_dsp(row, now),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.use_widget(row, now),
+            Row::Store => return self.choose_store(now),
+            Row::StoreChoice(index) => return self.use_store_choice(*index, now),
+            Row::Avatar => return self.open_passport(now),
             Row::Beside(index) => return self.use_beside(*index, now),
             Row::SteamLibrary
             | Row::SteamSignIn

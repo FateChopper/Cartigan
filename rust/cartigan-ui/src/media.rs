@@ -43,6 +43,27 @@ pub enum Die {
 }
 
 impl Die {
+    /// In the order of their numbers.
+    pub const ALL: [Self; 17] = [
+        Self::Standard,
+        Self::App,
+        Self::Pocket,
+        Self::Advance,
+        Self::Ds,
+        Self::Tab,
+        Self::Switch,
+        Self::Tower,
+        Self::Super,
+        Self::Arch,
+        Self::Mega,
+        Self::Card,
+        Self::Lip,
+        Self::Block,
+        Self::Gear,
+        Self::Bar,
+        Self::Disc,
+    ];
+
     pub fn is_disc(self) -> bool {
         self == Self::Disc
     }

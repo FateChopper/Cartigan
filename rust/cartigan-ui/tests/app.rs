@@ -16,7 +16,7 @@ use cartigan_ui::mixer::Levels;
 use cartigan_ui::notices::Notice;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::{
-    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session, Tact,
+    Arrange, Face, Motion, NO_LIMIT, Prefs, Progress, Ritual, Rumble, Seat, Session,
 };
 use cartigan_ui::scene::Wallpaper;
 use cartigan_ui::surf::Web;
@@ -2177,7 +2177,7 @@ fn every_control_below_works_by_touch_and_by_buttons() {
         // The bubbles.
         let at = |index: usize| (left + first + step * index as f32) * c;
         for (index, panel) in
-            [(0, Panel::Passport), (1, Panel::Music), (3, Panel::Menu(Menu::Trophies))]
+            [(0, Panel::Menu(Menu::Store)), (1, Panel::Music), (3, Panel::Menu(Menu::Trophies))]
         {
             let mut app = fresh();
             tap(&mut app, at(index), 985.0, 1.0);
@@ -2295,7 +2295,7 @@ fn what_the_screen_shows_is_what_opens() {
     press(&mut app, Button::Up, 1.0);
     tap(&mut app, 1050.0, 985.0, 2.0);
     assert!(launches(&mut app, 3.0).is_empty());
-    assert_eq!(app.panel(), Panel::Passport);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Store));
     // Y and Start work from the bubbles too.
     let mut app = app_with_games();
     press(&mut app, Button::Up, 1.0);
@@ -5600,7 +5600,7 @@ fn a_press_is_felt_once_like_its_sound_even_without_sound() {
         let mut app = app(Prefs { volume, ..Prefs::default() }, 20);
         feels(&mut app);
         app.button(Button::Right, 1.0);
-        let own = Feel::new(Sound::Move, false, Tact::default()).scaled(Rumble::Medium);
+        let own = Feel::new(Sound::Move, false).scaled(Rumble::Medium);
         assert_eq!(feels(&mut app), [own], "{volume}");
     }
     let mut app = app(Prefs { haptics: false, ..Prefs::default() }, 20);
@@ -5622,33 +5622,17 @@ fn a_held_direction_ticks_lightly_and_meets_the_end_once() {
         app.button(Button::Right, now);
         felt.push(feels(&mut app));
     }
-    let edge = Feel::new(Sound::Edge, false, Tact::default()).scaled(Rumble::Medium);
+    let edge = Feel::new(Sound::Edge, false).scaled(Rumble::Medium);
     assert!(felt.iter().filter(|now| now.contains(&edge)).count() == 1, "{felt:?}");
-    let step = Feel::new(Sound::Move, false, Tact::default()).scaled(Rumble::Medium);
+    let step = Feel::new(Sound::Move, false).scaled(Rumble::Medium);
     assert_eq!(felt[..2], [[step.clone()], [step.clone()]], "one by one");
     assert!((felt[2][0].peak() - 0.6 * step.peak()).abs() < 0.001, "held");
     assert!(felt[40..].iter().all(Vec::is_empty), "{felt:?}");
 }
 
 #[test]
-fn the_sets_of_vibration_can_be_felt_one_after_the_other() {
-    let mut app = developer(Prefs::default());
-    for step in 0..4 {
-        press(&mut app, Button::Down, 1.4 + f64::from(step) * 0.2);
-    }
-    let mut now = 3.0;
-    for own in [Tact::Clicks, Tact::Before, Tact::Crisp] {
-        feels(&mut app);
-        press(&mut app, Button::A, now);
-        now += 3.0;
-        assert_eq!(app.prefs.touch, own);
-        assert_eq!(feels(&mut app), [Feel::sample(own).scaled(Rumble::Medium)]);
-    }
-}
-
-#[test]
 fn holding_a_to_eject_is_felt_until_it_ends() {
-    let hold = Feel::hold(0.65, Tact::default()).scaled(Rumble::Medium);
+    let hold = Feel::hold(0.65).scaled(Rumble::Medium);
     let mut app = playing(Prefs::default());
     app.home(20.0);
     feels(&mut app);
@@ -5663,7 +5647,7 @@ fn holding_a_to_eject_is_felt_until_it_ends() {
     app.button(Button::A, 31.0);
     assert_eq!(feels(&mut app), [hold]);
     app.tick(31.7);
-    let eject = Feel::new(Sound::Eject, false, Tact::default()).scaled(Rumble::Medium);
+    let eject = Feel::new(Sound::Eject, false).scaled(Rumble::Medium);
     assert_eq!(feels(&mut app), [Feel::default(), eject]);
 }
 
@@ -5703,6 +5687,37 @@ fn an_insert_asks_for_every_frame_on_both_screens_and_counts_them() {
     }
 }
 
+/// Whether consoles got simpler during an insert. `missed` says how many refreshes in a row went by
+/// without a new picture before each one.
+fn gets_simpler(missed: fn(u32) -> u32) -> bool {
+    let mut app = app(Prefs::default(), 20);
+    app.hertz = [120.0; 2];
+    app.tick(9.9);
+    app.button(Button::A, 10.0);
+    let (mut late, mut frames) = (0, 0);
+    let mut painter = Painter::new(Fonts::new(None));
+    while frames + late < 200 {
+        (frames, late) = (frames + 1, late + missed(frames));
+        app.totals = [(frames, 0), (frames, late)];
+        app.tick(10.0 + f64::from(frames + late) / 120.0);
+    }
+    painter.begin(1240.0, 1080.0);
+    app.draw(Screen::Upper, &mut painter, 11.0);
+    let [replica] = painter.replicas[..] else { panic!("no console") };
+    assert_eq!((replica.lite, replica.mirror == 0.0), (app.eases.lite, app.eases.lite));
+    app.eases.lite
+}
+
+#[test]
+fn consoles_get_simpler_only_where_pictures_are_late_again_and_again() {
+    assert!(!gets_simpler(|_| 0), "all on time");
+    assert!(gets_simpler(|_| 1), "every other refresh");
+    assert!(gets_simpler(|frame| u32::from(frame % 5 == 0)), "one in five");
+    assert!(!gets_simpler(|frame| u32::from(frame % 12 == 0)), "one in twelve");
+    assert!(!gets_simpler(|frame| if frame == 30 { 40 } else { 0 }), "one long wait");
+    assert!(!gets_simpler(|frame| u32::from(frame < 15)), "only while it arrives");
+}
+
 #[test]
 fn a_machine_is_felt_for_as_long_as_it_is_there() {
     let strongest = |felt: &[Feel]| felt.iter().map(Feel::peak).fold(0.0, f32::max);
@@ -5723,8 +5738,8 @@ fn a_machine_is_felt_for_as_long_as_it_is_there() {
         let (mut app, _) = insert_feels("PS1", 1.27);
         app.tick(11.3);
         app.button(button, 11.3);
-        let back = (button == Button::B)
-            .then(|| Feel::new(Sound::Back, false, Tact::default()).scaled(Rumble::Medium));
+        let back =
+            (button == Button::B).then(|| Feel::new(Sound::Back, false).scaled(Rumble::Medium));
         let left: Vec<Feel> = std::iter::once(Feel::default()).chain(back).collect();
         assert_eq!(feels(&mut app), left, "{button:?}");
     }
@@ -5898,19 +5913,19 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
-    for step in 0..11 {
+    for step in 0..12 {
         press(&mut app, Button::Right, 2.0 + f64::from(step));
         let own = &app.prefs.bubbles;
         assert!(
             own.is_empty() || own.iter().enumerate().all(|(at, item)| !own[..at].contains(item))
         );
-        seen.insert(own.first().map_or("Avatar", |item| item.label()));
+        seen.insert(own.first().map_or("Store", |item| item.label()));
     }
-    // Ten rooms aren't at the bottom yet, and the eleventh step comes back to the first.
-    assert_eq!((seen.len(), app.prefs.bubbles.len()), (11, 0));
+    // Eleven rooms aren't at the bottom yet, and the twelfth step comes back to the first.
+    assert_eq!((seen.len(), app.prefs.bubbles.len()), (12, 0));
     press(&mut app, Button::Right, 20.0);
     let first = app.prefs.bubbles[0];
-    assert_ne!(first, Dock::Profile);
+    assert_ne!(first, Dock::Store);
     // It survives a restart, and a file with one of them twice counts as the usual ones.
     let text = serde_json::to_string(&app.prefs).unwrap();
     assert_eq!(Prefs::parse(&text).unwrap().bubbles[0], first);
@@ -5921,6 +5936,89 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
         (Prefs::parse(strange).unwrap().bubbles.len(), Prefs::parse(strange).unwrap().accent),
         (0, 12)
     );
+}
+
+/// The first of the round buttons, below the folders.
+fn press_first_bubble(app: &mut App, now: f64) {
+    let mut painter = Painter::new(Fonts::new(None));
+    app.tick(now);
+    app.draw(Screen::Lower, &mut painter, now);
+    let (w, h) = painter.size;
+    tap(app, 0.05 * w, 0.95 * h, now);
+}
+
+fn opened_app(app: &mut App) -> Option<String> {
+    app.take_effects().into_iter().find_map(|effect| match effect {
+        Effect::OpenApp(package) => Some(package),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_apps(["reader", "com.android.vending"].iter().map(app_entry).collect(), 0.5);
+    app.take_effects();
+    press_first_bubble(&mut app, 1.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
+    // Stores come first, but any app will do.
+    press(&mut app, Button::Down, 2.0);
+    press(&mut app, Button::A, 2.5);
+    assert_eq!((app.panel(), app.prefs.store.as_deref()), (Panel::Closed, Some("reader")));
+    let text = serde_json::to_string(&app.prefs).unwrap();
+    assert_eq!(Prefs::parse(&text).unwrap().store.as_deref(), Some("reader"));
+    app.take_effects();
+    // The button grows over the screens first. B calls it off, and anything else waits.
+    press_first_bubble(&mut app, 4.0);
+    app.tick(4.3);
+    press(&mut app, Button::B, 4.4);
+    app.tick(4.8);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    press_first_bubble(&mut app, 6.0);
+    press(&mut app, Button::X, 6.2);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    app.tick(6.7);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.tick(8.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    // Home calls it off too, and with less motion it opens at once.
+    press_first_bubble(&mut app, 8.1);
+    app.home(8.3);
+    app.tick(9.0);
+    assert_eq!(opened_app(&mut app), None);
+    app.prefs.reduced_motion = true;
+    press_first_bubble(&mut app, 9.5);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.prefs.reduced_motion = false;
+    // Another one from the settings: the first of the list is the store.
+    press(&mut app, Button::Start, 15.0);
+    (0..17).for_each(|_| press(&mut app, Button::Down, 15.1));
+    press(&mut app, Button::A, 15.5);
+    assert_eq!(app.panel(), Panel::Menu(Menu::Store));
+    press(&mut app, Button::Up, 15.6);
+    press(&mut app, Button::A, 15.7);
+    assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
+    // Below it is the avatar.
+    press(&mut app, Button::Down, 16.0);
+    press(&mut app, Button::A, 16.5);
+    assert_eq!(app.panel(), Panel::Passport);
+    // An app that is gone makes it ask again, and it is still the choice when it comes back.
+    app.home(18.0);
+    app.set_apps(vec![app_entry(&"reader")], 19.0);
+    app.take_effects();
+    press_first_bubble(&mut app, 20.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
+    assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
+}
+
+#[test]
+fn the_store_button_takes_the_place_of_the_avatar_once() {
+    let first = |text: &str| Prefs::parse(text).unwrap().bubbles;
+    let own = r#""bubbles":["tray","profile","music","steam","quick"]"#;
+    let now = [Dock::Tray, Dock::Store, Dock::Music, Dock::Steam, Dock::Quick];
+    assert_eq!(first(&format!(r#"{{"lookVersion":5,{own}}}"#)), now);
+    // Whoever puts it back keeps it.
+    assert_eq!(first(&format!(r#"{{"lookVersion":6,{own}}}"#))[1], Dock::Profile);
 }
 
 #[test]
@@ -6301,25 +6399,34 @@ fn looks_go_on_and_off_and_the_player_keeps_four() {
 fn a_wallpaper_that_is_interrupted_goes_on_from_where_it_was() {
     let mut app = home(Prefs::default(), 3);
     let mut painter = Painter::new(Fonts::new(None));
+    // How much of each can be seen: one lies over the other.
     let mut shown = |app: &mut App, wallpaper: Wallpaper, now: f64| {
         app.prefs.wallpaper = wallpaper;
         app.draw(Screen::Upper, &mut painter, now);
         let of = |kind| {
-            let all = painter.scene.iter().chain(&painter.leaving);
-            all.filter(|scene| scene.wallpaper == kind).map(|scene| scene.shown).sum::<f32>()
+            let mut seen = 0.0;
+            for scene in painter.scene.iter().chain(painter.leaving.iter().flatten()) {
+                let own = if scene.wallpaper == kind { scene.shown } else { 0.0 };
+                seen = seen * (1.0 - scene.shown) + own;
+            }
+            seen
         };
         (of(Wallpaper::Stars), of(Wallpaper::Tiles))
+    };
+    let near = |(a, b): (f32, f32), (c, d): (f32, f32)| {
+        assert!((a - c).abs() < 0.001 && (b - d).abs() < 0.001, "{a} {b} {c} {d}");
     };
     shown(&mut app, Wallpaper::Waves, 1.0);
     shown(&mut app, Wallpaper::Stars, 2.0);
     let (part, _) = shown(&mut app, Wallpaper::Stars, 2.2);
     assert!(part > 0.2 && part < 0.6);
-    assert_eq!(shown(&mut app, Wallpaper::Tiles, 2.2), (part, 0.0));
-    assert_eq!(shown(&mut app, Wallpaper::Tiles, 3.0), (0.0, 1.0));
+    // Another one is chosen halfway, and nothing jumps.
+    near(shown(&mut app, Wallpaper::Tiles, 2.2), (part, 0.0));
+    near(shown(&mut app, Wallpaper::Tiles, 3.0), (0.0, 1.0));
     shown(&mut app, Wallpaper::Waves, 4.0);
     let (_, left) = shown(&mut app, Wallpaper::Waves, 4.2);
-    assert_eq!(shown(&mut app, Wallpaper::Tiles, 4.2), (0.0, left));
-    assert_eq!(shown(&mut app, Wallpaper::Tiles, 5.0), (0.0, 1.0));
+    near(shown(&mut app, Wallpaper::Tiles, 4.2), (0.0, left));
+    near(shown(&mut app, Wallpaper::Tiles, 5.0), (0.0, 1.0));
 }
 
 #[test]
@@ -6493,10 +6600,7 @@ fn a_switch_feels_and_sounds_different_for_on_and_off() {
         let felt = effects.iter().filter(|e| matches!(e, Effect::Haptic(_))).count();
         assert_eq!(felt, 1);
     }
-    assert_ne!(
-        Feel::new(Sound::On, false, Tact::default()),
-        Feel::new(Sound::Off, false, Tact::default())
-    );
+    assert_ne!(Feel::new(Sound::On, false), Feel::new(Sound::Off, false));
     // Something that is no switch sounds as before.
     for step in 0..3 {
         press(&mut app, Button::Down, 3.0 + f64::from(step) * 0.2);

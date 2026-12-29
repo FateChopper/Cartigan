@@ -176,9 +176,17 @@ pub fn grain() -> Vec<u8> {
 
 pub const VERTEX: &str = r"#version 300 es
 precision highp float;
+#ifdef SHELL
+layout(location=0) in vec3 a_at;
+layout(location=1) in vec2 a_way;
+layout(location=2) in vec2 a_kind; // what it is made of, and how open it lies
+flat out int v_kind;
+out float v_open;
+#else
 layout(location=0) in vec4 a_ring;
 layout(location=1) in vec4 a_turn;
 layout(location=2) in vec4 a_roll;
+#endif
 layout(location=3) in vec4 a_row0;
 layout(location=4) in vec4 a_row1;
 layout(location=5) in vec4 a_row2;
@@ -208,6 +216,21 @@ flat out vec4 v_ribs;
 flat out vec4 v_rear;
 void main() {
     vec2 half_ = a_size.xy * 0.5;
+#ifdef SHELL
+    // The mesh has its middle at zero, and its front to the player.
+    vec3 own = a_at * 160.0, normal = vec3(a_way, 1.0 - abs(a_way.x) - abs(a_way.y));
+    if (normal.z < 0.0) normal.xy = (1.0 - abs(normal.yx)) * vec2(normal.x >= 0.0 ? 1.0 : -1.0, normal.y >= 0.0 ? 1.0 : -1.0);
+    normal = normalize(normal);
+    v_kind = int(a_kind.x + 0.5);
+    v_open = a_kind.y / 255.0;
+    // A thinner one, as in a folder, keeps the relief of its front.
+    float deep = 0.5 * a_form.x - own.z;
+    if (deep > 4.0) deep = 4.0 + (deep - 4.0) * (a_size.z - 4.0) / (a_form.x - 4.0);
+    vec3 at = vec3(own.xy + half_, -deep);
+    v_own = vec4(own.xy, normal.z, -at.z);
+    // Not quite flat, so that reflections have a shape.
+    normal.xy += 0.1 * normal.z * normal.z * own.xy / half_;
+#else
     float corner_ = a_ring.y < 0.0 ? (a_ring.x < 0.0 ? a_corners.x : a_corners.y)
                                    : (a_ring.x > 0.0 ? a_corners.z : a_corners.w);
     float radius = abs(corner_);
@@ -247,6 +270,7 @@ void main() {
             normal.y -= max(a_roll.y, 0.0) * a_size.w / a_size.y;
         }
     }
+#endif
     vec3 p = vec3(dot(a_row0, vec4(at, 1.0)), dot(a_row1, vec4(at, 1.0)), dot(a_row2, vec4(at, 1.0)));
     v_x = normalize(vec3(a_row0.x, a_row1.x, a_row2.x));
     v_y = normalize(vec3(a_row0.y, a_row1.y, a_row2.y));
@@ -351,6 +375,10 @@ flat in vec4 v_look;
 flat in vec4 v_well;
 flat in vec4 v_ribs;
 flat in vec4 v_rear;
+#ifdef SHELL
+flat in int v_kind;
+in float v_open;
+#endif
 out vec4 color;
 uniform highp sampler2D u_grain;
 LIGHT
@@ -447,6 +475,7 @@ void main() {
     bool front = v_own.z > 0.5;
     vec3 d = reflect(-v, n);
     float facing = max(dot(n, v), 0.0);
+#ifndef SHELL
     if (v_form.z != SLAB) {
         float r = length(v_own.xy) / v_size.w;
         if (v_form.z == COAT) {
@@ -489,13 +518,15 @@ void main() {
         float clear = max(hub, rim * 0.7);
         solid_ = mix(1.0, 0.36 + 0.5 * (1.0 - facing), clear);
         c = mix(c, 0.55 * light + 0.5 * seen, clear);
-        float ring = exp(-pow((r - 0.283) / 0.007, 2.0)) + exp(-pow((r - 0.142) / 0.008, 2.0));
+        vec2 off = (r - vec2(0.283, 0.142)) / vec2(0.007, 0.008);
+        float ring = exp(-off.x * off.x) + exp(-off.y * off.y);
         c += 0.35 * ring * light;
         solid_ = min(solid_ + 0.3 * ring * hub, 1.0);
         float a = solid_ * v_color.a;
         color = vec4(film(c) * a, a);
         return;
     }
+#endif
     vec2 place = v_own.xy;
     if (v_own.z > 0.98 && v_well.z > 0.0 && v_look.x != CLEAR
         && box(place - v_well.xy, v_well.zw, v_look.z) < -14.0) {
@@ -504,12 +535,37 @@ void main() {
         color = vec4(c * v_color.a, v_color.a);
         return;
     }
+#ifdef SHELL
+    if (v_kind == 1 && v_own.z > 0.98 && v_look.x != CLEAR) {
+        // The same here. Between ribs a little of it shows.
+        vec3 c = film(0.62 * v_color.rgb * v_color.rgb * daylight(n) * v_open);
+        color = vec4(c * v_color.a, v_color.a);
+        return;
+    }
+#endif
     float px = max(fwidth(place.x), 0.001);
     float matter = v_look.x;
     vec3 base = v_color.rgb * v_color.rgb;
+#ifdef SHELL
+    // Deep in it, gold, the board, steel, black, and paper.
+    if (v_kind == 1) base *= 0.62;
+    else if (v_kind == 2) base = vec3(0.86, 0.55, 0.16);
+    else if (v_kind == 3) base = vec3(0.012, 0.10, 0.055);
+    else if (v_kind == 4) base = vec3(0.56, 0.58, 0.61);
+    else if (v_kind == 5) base = vec3(0.006);
+    else if (v_kind == 6) base *= 0.86;
+    else if (v_kind == 7) base = vec3(0.8);
+    // A panel or a frame that is polished, where the rest has a grain.
+    bool polished = v_kind == 6 && matter == PLASTIC;
+    if (v_kind == 4) matter = METAL;
+    else if (v_kind > 1 && v_kind != 6) matter = PLASTIC;
+#endif
     // Handling takes the color off the edges first, and leaves fine scratches in the gloss.
     float wear = v_look.y;
     float gloss = v_form.y;
+#ifdef SHELL
+    if (v_kind == 1) gloss *= 0.15;
+#endif
     if (wear > 0.0) {
         float edge = 1.0 - smoothstep(0.35, 0.93, v_own.z);
         float rubbed = smoothstep(1.0 - 0.62 * wear, 1.08 - 0.5 * wear,
@@ -536,6 +592,9 @@ void main() {
     float coarse = matter == METAL ? 0.16 : matter == RUBBER ? 0.3 : matter == WOOD ? 0.05
                  : matter == PLASTIC ? 0.07 : 0.0;
     if (matter == METAL) bump = v_size.x >= v_size.y ? vec2(0.0, bump.y) : vec2(bump.y, 0.0);
+#ifdef SHELL
+    if (polished) coarse = 0.0;
+#endif
     if (near > 0.0) n = normalize(n + (v_x * bump.x + v_y * bump.y) * coarse * near);
     if (matter == WOOD) {
         // Rings of a tree cut along its trunk, with fine dark pores.
@@ -552,6 +611,11 @@ void main() {
     }
     // How much of the window's light and of the light around it gets here.
     float sun = 1.0, air = 1.0, gold = 0.0;
+#ifdef SHELL
+    sun = smoothstep(0.08, 0.5, v_open);
+    air = v_open;
+    gold = v_kind == 2 ? 1.0 : 0.0;
+#else
     if (v_own.z > 0.98) {
         if (v_well.z > 0.0) sink(v_well, WELL, v, n, sun, air);
         if (v_rear.w < 0.0) sink(v_rear * vec4(1.0, 1.0, 1.0, -1.0), 1.1, v, n, sun, air);
@@ -614,6 +678,7 @@ void main() {
         sun *= 1.0 - 0.6 * line;
         air *= 1.0 - 0.6 * line;
     }
+#endif
     facing = max(dot(n, v), 0.0);
     d = reflect(-v, n);
     vec3 light = air * ambient(n) + sun * u_studio[2] * key(n);
@@ -639,8 +704,21 @@ void main() {
     float f = fresnel(facing) * gloss;
     // Molded plastic isn't polished, so it shows the window softly.
     float rough = matter == PLASTIC ? 0.22 + 0.3 * wear : matter == RUBBER ? 0.9 : matter == WOOD ? 0.12 : 0.05;
+#ifdef SHELL
+    if (polished) {
+        rough = 0.05 + 0.2 * wear;
+        // Where it is seen from its side it is narrower than a pixel, and would only sparkle.
+        f = min(1.6 * f + 0.03 * gloss, 1.0) * smoothstep(0.02, 0.2, facing);
+    }
+#endif
     c = c * (1.0 - f) + air * (f * around(d, rough) + gloss * 0.02 * around(d, 0.8));
     c += gold * base * 0.7 * around(d, 0.15);
+#ifdef SHELL
+    // Its rounded edges catch both lamps.
+    float lamp = max(dot(d, LAMP), 0.0), side_ = max(dot(d, SIDE), 0.0);
+    float tight = polished ? 90.0 : 22.0;
+    c += sun * gloss * (polished ? 0.9 : 0.30) * (pow(lamp, tight) + 0.5 * pow(side_, tight));
+#endif
     if (matter == METAL) {
         // Metal has no color but that of its reflections.
         float edge = pow(1.0 - facing, 5.0);

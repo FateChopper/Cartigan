@@ -306,6 +306,7 @@ impl App {
             Dock::Quick => self.open_menu(Menu::Quick, now),
             Dock::Keyboard => self.open_tab(Tab::Search, now),
             Dock::Profile => self.open_passport(now),
+            Dock::Store => self.open_store(now),
             Dock::Music => self.open_music(now),
             Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),

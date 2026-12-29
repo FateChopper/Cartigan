@@ -52,35 +52,6 @@ impl Rumble {
     }
 }
 
-/// How buttons and games feel. They are compared on a Thor, and then one of them stays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Tact {
-    /// Short clicks and ticks that the maker of the device tuned, as strong as each should be.
-    #[default]
-    Crisp,
-    /// Android's own ready-made click, one for each press.
-    Clicks,
-    /// As until 0.34.
-    Before,
-}
-
-impl Tact {
-    pub(crate) const ALL: [Self; 3] = [Self::Crisp, Self::Clicks, Self::Before];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Crisp => "1, crisp",
-            Self::Clicks => "2, Android's clicks",
-            Self::Before => "3, as before",
-        }
-    }
-
-    /// The number that `Haptics.java` knows it by.
-    pub fn index(self) -> usize {
-        self as usize
-    }
-}
-
 /// How Cartigan shows while a TV or monitor is connected. Android shows the upper screen there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Tv {
@@ -209,7 +180,7 @@ pub const VOLUMES: u8 = 3;
 pub(crate) const SIZES: usize = 5;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
-const LOOK: u8 = 5;
+const LOOK: u8 = 6;
 
 /// What [`Prefs::stills`] says when pictures may take all the space they need.
 pub const NO_LIMIT: u16 = u16::MAX;
@@ -375,6 +346,9 @@ pub struct Prefs {
     /// The round buttons at the bottom, or none for the usual ones.
     #[serde(deserialize_with = "lenient")]
     pub bubbles: Vec<Dock>,
+    /// The package of the app that [`Dock::Store`] opens, once one is chosen.
+    #[serde(deserialize_with = "lenient")]
+    pub store: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
@@ -383,8 +357,6 @@ pub struct Prefs {
     pub haptics: bool,
     #[serde(deserialize_with = "lenient")]
     pub rumble: Rumble,
-    #[serde(deserialize_with = "lenient")]
-    pub touch: Tact,
     #[serde(deserialize_with = "lenient")]
     pub motion: Motion,
     pub reduced_motion: bool,
@@ -579,12 +551,12 @@ impl Default for Prefs {
             folder_rows: 0,
             accent: 0,
             bubbles: Vec::new(),
+            store: None,
             face: Face::default(),
             ritual: Ritual::default(),
             volume: 2,
             haptics: true,
             rumble: Rumble::default(),
-            touch: Tact::default(),
             motion: Motion::default(),
             reduced_motion: false,
             mark: true,
@@ -682,6 +654,12 @@ impl Prefs {
         // 0.15.0 came with a limit for pictures that nobody had asked for.
         if prefs.look_version < 5 && prefs.stills == 1000 {
             prefs.stills = NO_LIMIT;
+        }
+        // The button for an app took the place of the avatar, also among buttons of one's own.
+        if prefs.look_version < 6 && !prefs.bubbles.contains(&Dock::Store) {
+            prefs.bubbles.iter_mut().filter(|own| **own == Dock::Profile).for_each(|own| {
+                *own = Dock::Store;
+            });
         }
         prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);
