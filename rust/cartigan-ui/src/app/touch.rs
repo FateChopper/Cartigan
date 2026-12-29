@@ -47,6 +47,10 @@ impl App {
             self.forget_finger(now);
             return;
         }
+        if self.hold_opening(false, now) {
+            self.forget_finger(now);
+            return;
+        }
         if self.hold_character(screen, touch, x, y, now) {
             return;
         }

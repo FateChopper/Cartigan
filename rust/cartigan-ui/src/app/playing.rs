@@ -281,6 +281,7 @@ impl App {
         self.clock = now;
         // Home wins over whatever was pressed just before.
         self.bounces = None;
+        self.opening = None;
         self.away = false;
         self.drop_strip();
         // Another app may have had the speakers. It keeps them if it still plays.

@@ -119,6 +119,8 @@ const scenes = {
   colored: { prefs: { theme: 'Dark', accent: 9 }, steps: [1, 'A', 1], state: /^Collection\|140\|/, dark: true },
   roundButtons: { prefs: { bubbles: ['tray', 'keyboard', 'music', 'steam', 'power'] }, steps: [1, 'Down', 1], state: /^Home\|/ },
   storeChosen: { prefs: { store: 'com.example.store' }, steps: [1, 'Down', 6], state: /^Home\|/ },
+  storeGrows: { prefs: { store: 'com.example.store' }, steps: [6, 'Up', 0.4, 'A', 0.4], state: /^Home\|/ },
+  storeOpens: { prefs: { store: 'com.example.store' }, steps: [6, 'Up', 0.4, 'A', 0.6, 0.4], state: /^Home\|/, log: /com.example.store/ },
   storeRow: { prefs: { store: 'com.example.store' }, steps: [1, 'Start', 0.5, ...'1234567890123456'.split('').map(() => 'Down'), 6], state: /^Settings/ },
   storeList: { steps: [1, 'Start', 0.5, ...'1234567890123456'.split('').map(() => 'Down'), 'A', 6], state: /^Settings/ },
   closing: { steps: [1, 'A', 1, 'B', 0.15], state: /^Home\|/ },

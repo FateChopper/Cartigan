@@ -5968,25 +5968,45 @@ fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
     let text = serde_json::to_string(&app.prefs).unwrap();
     assert_eq!(Prefs::parse(&text).unwrap().store.as_deref(), Some("reader"));
     app.take_effects();
+    // The button grows over the screens first. B calls it off, and anything else waits.
     press_first_bubble(&mut app, 4.0);
-    assert_eq!((app.panel(), opened_app(&mut app).as_deref()), (Panel::Closed, Some("reader")));
+    app.tick(4.3);
+    press(&mut app, Button::B, 4.4);
+    app.tick(4.8);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    press_first_bubble(&mut app, 6.0);
+    press(&mut app, Button::X, 6.2);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    app.tick(6.7);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.tick(8.0);
+    assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Closed, None));
+    // Home calls it off too, and with less motion it opens at once.
+    press_first_bubble(&mut app, 8.1);
+    app.home(8.3);
+    app.tick(9.0);
+    assert_eq!(opened_app(&mut app), None);
+    app.prefs.reduced_motion = true;
+    press_first_bubble(&mut app, 9.5);
+    assert_eq!(opened_app(&mut app).as_deref(), Some("reader"));
+    app.prefs.reduced_motion = false;
     // Another one from the settings: the first of the list is the store.
-    press(&mut app, Button::Start, 5.0);
-    (0..17).for_each(|_| press(&mut app, Button::Down, 5.1));
-    press(&mut app, Button::A, 5.5);
+    press(&mut app, Button::Start, 15.0);
+    (0..17).for_each(|_| press(&mut app, Button::Down, 15.1));
+    press(&mut app, Button::A, 15.5);
     assert_eq!(app.panel(), Panel::Menu(Menu::Store));
-    press(&mut app, Button::Up, 5.6);
-    press(&mut app, Button::A, 5.7);
+    press(&mut app, Button::Up, 15.6);
+    press(&mut app, Button::A, 15.7);
     assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
     // Below it is the avatar.
-    press(&mut app, Button::Down, 6.0);
-    press(&mut app, Button::A, 6.5);
+    press(&mut app, Button::Down, 16.0);
+    press(&mut app, Button::A, 16.5);
     assert_eq!(app.panel(), Panel::Passport);
     // An app that is gone makes it ask again, and it is still the choice when it comes back.
-    app.home(8.0);
-    app.set_apps(vec![app_entry(&"reader")], 9.0);
+    app.home(18.0);
+    app.set_apps(vec![app_entry(&"reader")], 19.0);
     app.take_effects();
-    press_first_bubble(&mut app, 10.0);
+    press_first_bubble(&mut app, 20.0);
     assert_eq!((app.panel(), opened_app(&mut app)), (Panel::Menu(Menu::Store), None));
     assert_eq!(app.prefs.store.as_deref(), Some("com.android.vending"));
 }

@@ -32,7 +32,7 @@ use crate::stage::{self, Piece};
 use crate::text::{self, Weight};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, SHADOW, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
-use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, tones, typing};
+use crate::{about, ayn, charge, entry, finds, mixer, notices, stamps, store, tones, typing};
 
 use Align::{Center, Left, Right};
 
@@ -84,6 +84,7 @@ impl App {
             notices::banner(self, painter, screen, &t, u, now);
             mixer::bar(self, painter, screen, &t, u, now);
         }
+        store::draw(self, painter, screen, now);
         ayn::draw(self, painter, screen, &t, now);
         charge::draw(self, painter, screen, &t, now);
         let covered = entry::draw(self, painter, screen, now);

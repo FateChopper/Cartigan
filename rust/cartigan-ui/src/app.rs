@@ -320,6 +320,8 @@ pub struct App {
     /// When a folder was opened last.
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
+    /// The app behind the store button comes in.
+    pub(crate) opening: Option<crate::store::Opening>,
     /// When the size of what is on the page changed, and how large it still looked then.
     pub(crate) regrid: Option<Regrid>,
     /// The folder, leaf and number of things whose neighbors were asked for their pictures.
@@ -538,6 +540,7 @@ impl App {
             shelf_mark: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
+            opening: None,
             regrid: None,
             beside_leaf: (0, 0, 0),
             pointer: (None, Tween::still(0.0)),
