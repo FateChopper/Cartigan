@@ -147,6 +147,43 @@ const server = http.createServer((request, response) => {
       await page.focus('#lower'); await page.keyboard.press('Enter');
       await page.until(() => cartigan.state().app.startsWith('Collection'));
     }],
+    ['other folders: a folder that closes halfway stays in one piece', {}, async page => {
+      await page.ready();
+      const card = page.locator('#tiles li').nth(1);
+      await card.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.until(() => document.querySelectorAll('.folder.live canvas').length === 6);
+      const at = await card.boundingBox(), open = () => page.evaluate(() => cartigan.state().wall[1]);
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.until(() => cartigan.state().wall[1] > 0);
+      await page.mouse.move(2, 2);
+      // The picture is drawn anew each time, so its edges stay empty. A cut folder would touch them.
+      for (let i = 0; i < 6; i++) {
+        const edge = await page.evaluate(() => {
+          const c = document.querySelectorAll('.folder canvas')[1], p = c.getContext('2d'), sum = d => d.reduce((n, x, i) => n + (i % 4 === 3 ? x : 0), 0);
+          return sum(p.getImageData(0, 0, 1, c.height).data) + sum(p.getImageData(c.width - 1, 0, 1, c.height).data);
+        });
+        assert.equal(edge, 0);
+        await page.waitForTimeout(40);
+      }
+      await page.until(() => cartigan.state().wall[1] === 0);
+      assert.equal(await open(), 0);
+    }],
+    ['backgrounds move with the page', {}, async page => {
+      await page.ready();
+      const where = await page.evaluate(async () => {
+        const el = document.querySelector('[data-clip=insert]'), out = [];
+        for (const by of [-400, 0, 400]) {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' }); scrollBy({ top: by, behavior: 'instant' });
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const image = el.querySelector('.world img'), area = el.getBoundingClientRect(), half = area.height / 2;
+          const p = Math.max(-1, Math.min(1, (innerHeight / 2 - area.top - half) / (innerHeight / 2 + half)));
+          out.push([new DOMMatrix(getComputedStyle(image).transform).m42, -.09 * p * image.offsetHeight]);
+        }
+        return out;
+      });
+      for (const [is, should] of where) assert.ok(Math.abs(is - should) < 1.5, JSON.stringify(where));
+      assert.ok(where[0][0] > where[2][0]);
+    }],
     ['no WebGL', {}, async page => {
       await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : get.call(this, type, ...rest); }; });
       await page.goto(`http://localhost:${server.address().port}/`);
@@ -167,6 +204,16 @@ const server = http.createServer((request, response) => {
       await page.waitForTimeout(1200);
       assert.equal(await page.locator('.land').count(), 0);
     });
-  await browser.close(); server.close();
+  // A browser that doesn't wait for a screen shows whether anything on the page still does.
+  const free = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
+  try {
+    const page = await free.newPage({ viewport: { width: 800, height: 500 } });
+    await page.goto(`http://localhost:${server.address().port}/?fps`); await page.waitForFunction(() => window.cartigan, null, { timeout: 45000 });
+    await page.locator('[data-clip=browse]').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.waitForFunction(() => cartigan.state().rate > 150, null, { timeout: 15000 });
+    assert.match(await page.locator('.meter').textContent(), /frames a second/);
+    console.log('ok   no frame limit:', Math.round(await page.evaluate(() => cartigan.state().rate)), 'frames a second');
+  } catch (error) { failed++; console.log('FAIL no frame limit', error.message); }
+  await free.close(); await browser.close(); server.close();
   process.exit(failed ? 1 : 0);
 })();
