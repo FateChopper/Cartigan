@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cartigan, the home screen for your AYN Thor</title>
-<meta name="description" content="Cartigan is a free home screen for the AYN Thor. Pick a game on the lower screen and see it on the upper one. Play with the real app in your browser.">
+<title>Cartigan, the home screen for your Android handheld</title>
+<meta name="description" content="Cartigan is a free home screen for Android handhelds. Pick a game below and see it up top, on one screen or two. Play with the real app in your browser.">
 <link rel="canonical" href="https://fatechopper.github.io/Cartigan/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fatechopper.github.io/Cartigan/">
-<meta property="og:title" content="Cartigan, the home screen for your AYN Thor">
-<meta property="og:description" content="Pick a game on the lower screen and see its cartridge on the upper one. Play with the real app in your browser.">
-<meta property="og:image" content="https://fatechopper.github.io/Cartigan/site/img/share.jpg?v=30">
+<meta property="og:title" content="Cartigan, the home screen for your Android handheld">
+<meta property="og:description" content="Pick a game below and see its cartridge up top, on one screen or two. Play with the real app in your browser.">
+<meta property="og:image" content="https://fatechopper.github.io/Cartigan/site/img/share.jpg?v=31">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1673d6">
-<link rel="icon" href="site/img/icon.svg?v=30" type="image/svg+xml">
-<link rel="apple-touch-icon" href="site/img/icon.png?v=30">
+<link rel="icon" href="site/img/icon.svg?v=31" type="image/svg+xml">
+<link rel="apple-touch-icon" href="site/img/icon.png?v=31">
 <link rel="preload" href="site/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Phones and tablets get still landscapes and small recordings, so that scrolling stays smooth. -->
 <script>if (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/.test(navigator.userAgent)) document.documentElement.classList.add('lite');</script>
-<link rel="stylesheet" href="site/style.css?v=30">
+<link rel="stylesheet" href="site/style.css?v=31">
 </head>
 <body>
 <a class="skip" href="#play">Skip to the live app</a>
@@ -34,7 +34,7 @@
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/hills.webp"><img src="site/worlds/hills.webp" alt="" width="2560" height="1741" decoding="async" fetchpriority="high"></picture></div>
     <canvas id="folders" aria-hidden="true"></canvas>
     <h1><span>Your games,</span> <span>right at home.</span></h1>
-    <p>The home screen for your AYN Thor. Pick a game on the lower screen, see it on the upper one.</p>
+    <p>The home screen for your Android handheld. Pick a game below and see it up top, on one screen or two.</p>
     <p class="actions"><a class="button" href="downloads/Cartigan-0.31.0-Early-Build.apk" download>Download for Android</a><a class="button plain" href="#play">Play with it</a><button class="button plain" id="watch" type="button">Watch the trailer</button></p>
     <p class="facts">Early build 0.31.0 for Android 10 or later. Free, 21 MB.</p>
   </section>
@@ -53,8 +53,8 @@
         <button type="button" data-key="Home"><b>⌂</b>Home</button>
       </div>
       <div class="duo" id="live" role="group" aria-label="Cartigan, running live with twelve games">
-        <div class="slab upper"><div class="glass"><img src="site/img/upper-light.webp?v=30" alt="" width="960" height="540"><canvas id="upper" role="img" aria-label="Upper screen: the chosen folder or game"></canvas></div></div>
-        <div class="slab lower"><div class="glass"><img src="site/img/lower-light.webp?v=30" alt="" width="620" height="540"><canvas id="lower" tabindex="0" role="application" aria-label="Lower screen: your folders and games" aria-describedby="help"></canvas></div></div>
+        <div class="slab upper"><div class="glass"><img src="site/img/upper-light.webp?v=31" alt="" width="960" height="540"><canvas id="upper" role="img" aria-label="Upper screen: the chosen folder or game"></canvas></div></div>
+        <div class="slab lower"><div class="glass"><img src="site/img/lower-light.webp?v=31" alt="" width="620" height="540"><canvas id="lower" tabindex="0" role="application" aria-label="Lower screen: your folders and games" aria-describedby="help"></canvas></div></div>
       </div>
       <div class="keys right">
         <button type="button" id="sound" aria-pressed="false">Sound</button>
@@ -110,7 +110,7 @@
   <section class="scene" data-clip="pause" data-world="dusk">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/dusk.webp"><img src="site/worlds/dusk.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Home pauses your game.</h2><p>The lower screen shows your game and your time. Press Home to pause, and A to go back in.</p></div>
+    <div class="words"><h2 class="pill">Home pauses your game.</h2><p>Press Home to pause, and A to go back in. With two screens, the lower one shows your game and your time.</p></div>
   </section>
 
   <section class="scene flip" data-clip="you" data-world="sun">
@@ -134,7 +134,7 @@
   <section class="scene" data-clip="charge" data-world="dusk">
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/dusk.webp"><img src="site/worlds/dusk.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <div class="duo tilt"></div>
-    <div class="words"><h2 class="pill">Plug it in.</h2><p>Light spreads from the port across both screens, and the battery fills up.</p></div>
+    <div class="words"><h2 class="pill">Plug it in.</h2><p>Light spreads out from the port, and the battery fills up.</p></div>
   </section>
 
   <section class="inside" id="inside" data-world="sea">
@@ -147,15 +147,16 @@
     <div class="world" aria-hidden="true"><picture><source media="(max-width: 860px) and (orientation: portrait)" srcset="site/phone/hills.webp"><img src="site/worlds/hills.webp" alt="" width="2560" height="1741" loading="lazy" decoding="async"></picture></div>
     <h2 class="logo"><svg aria-hidden="true"><use href="#mark"/></svg>Cartigan</h2>
     <ol class="now steps">
-      <li>Open this page on your Thor or Android phone, and tap <b>Download the app</b>.</li>
+      <li>Open this page on your handheld or Android phone, and tap <b>Download the app</b>.</li>
       <li>Open the file. Allow your browser to install apps if Android asks.</li>
       <li>Choose your ROMs folder, and your ES-DE folder if you have one.</li>
       <li>To make it your home screen, open <b>Android Home app</b> in Cartigan’s settings.</li>
     </ol>
     <p class="actions"><a class="button" href="downloads/Cartigan-0.31.0-Early-Build.apk" download>Download the app, 21 MB</a><a class="button plain" href="downloads/Cartigan-Trailer-3.mp4" download>Download the trailer, 17 MB</a></p>
     <dl class="now small">
-      <div><dt>What to expect</dt><dd>Cartigan 0.31.0 is an early build. It has been tried in a browser, but not on a Thor yet. Earlier versions have.</dd></div>
-      <div><dt>Not tried yet</dt><dd>A TV, a real emulator, a real Steam account, Discord, and updating from inside the app.</dd></div>
+      <div class="wide"><dt>Which handhelds</dt><dd>Those with 64-bit Android 10 or later. Two screens work together only on the AYN Thor so far. On any other handheld, Cartigan uses the main screen.</dd></div>
+      <div><dt>What to expect</dt><dd>Cartigan 0.31.0 is an early build. It has been tried in a browser, but not on a handheld yet. Earlier versions ran on an AYN Thor.</dd></div>
+      <div><dt>Not tried yet</dt><dd>A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, and updating from inside the app.</dd></div>
       <div><dt>Newer on this page</dt><dd>The folder you pick shines in its own color, and there is no screen saver. The download doesn’t have these yet.</dd></div>
       <div><dt>Good to know</dt><dd>It comes without games or emulators, and needs no account. You can go back to your old home screen in Android’s settings.</dd></div>
     </dl>
@@ -163,15 +164,15 @@
 </main>
 
 <footer>
-  <p>Open source under the MIT license. An independent project, not made by AYN. Cartigan comes without games. The names, covers and pictures of the games shown belong to their owners, who have nothing to do with this project.</p>
+  <p>Open source under the MIT license. An independent project, not made by AYN or any other handheld maker. Cartigan comes without games. The names, covers and pictures of the games shown belong to their owners, who have nothing to do with this project.</p>
   <p><a href="https://github.com/FateChopper/Cartigan">Code on GitHub</a><a href="progress/">Development log</a><a href="https://github.com/FateChopper/Cartigan/issues">Report a problem</a></p>
   <p><span>Cartigan Classic, the first version:</span><a href="play.html?rev=370-883590a6">Play it here</a><a href="downloads/Cartigan-0.0.9-Alpha-R370.apk" download>Download R370</a><a href="downloads/Cartigan-R370-Source.zip" download>R370 source</a></p>
 </footer>
 
 <dialog id="film" aria-label="Cartigan trailer">
-  <video controls playsinline preload="none" poster="site/img/film.jpg?v=30" width="1920" height="1080" aria-label="The Cartigan trailer, 39 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-3.mp4" type="video/mp4"></video>
+  <video controls playsinline preload="none" poster="site/img/film.jpg?v=31" width="1920" height="1080" aria-label="The Cartigan trailer, 39 seconds, music and short captions on screen"><source src="downloads/Cartigan-Trailer-3.mp4" type="video/mp4"></video>
   <form method="dialog" class="actions"><a class="button" href="downloads/Cartigan-Trailer-3.mp4" download>Download the trailer</a><button class="button plain">Close</button></form>
 </dialog>
-<script type="module" src="site/main.js?v=30"></script>
+<script type="module" src="site/main.js?v=31"></script>
 </body>
 </html>

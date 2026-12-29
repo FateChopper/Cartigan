@@ -138,6 +138,7 @@ h1 span { display: block; }
 .steps { margin: 0; list-style: none; counter-reset: step; display: grid; gap: .55em; padding: .9em 1.3em; text-align: left; line-height: 1.4; }
 .steps li { counter-increment: step; position: relative; padding-left: 2.3em; }
 .steps li::before { content: counter(step); position: absolute; left: 0; top: -.08em; width: 1.65em; height: 1.65em; line-height: 1.65em; border-radius: 50%; text-align: center; font-weight: 900; color: #fff; background: #1a6bd0; }
+.now.small .wide { grid-column: 1 / -1; }
 .now.small { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.1em 2em; max-width: 60rem; padding: 1.3em 1.6em; font-size: 1.0625rem; line-height: 1.45; text-align: left; }
 .small dt { font-weight: 900; } .small dd { margin: 0; }
 .tips { margin-top: 1.8rem; padding: .35em 1.1em; border-radius: 1.3em; color: var(--ink); background: var(--panel); font-size: 1.0625rem; font-weight: 700; text-align: center; }

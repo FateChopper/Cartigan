@@ -1,6 +1,6 @@
 # Cartigan
 
-**The home screen for your AYN Thor.** Pick a game on the lower screen and see it on the upper one. Cartigan puts your whole collection in folders and opens each game in the emulator you already use.
+**The home screen for your Android handheld.** Pick a game below and see it up top, on one screen or two. Cartigan puts your whole collection in folders and opens each game in the emulator you already use.
 
 **[Try it in your browser](https://fatechopper.github.io/Cartigan/)** · **[Download for Android](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.31.0-Early-Build.apk)** (0.31.0, 21 MB) · [Development log](https://fatechopper.github.io/Cartigan/progress/)
 
@@ -11,8 +11,8 @@
 - **A folder for every system.** Each has its own color, with your games looking out. Press the right stick to go from one large game to a grid of 25.
 - **Games that go in.** Press A, and the cartridge or disc goes into its own machine. There are 59 of them.
 - **A page for every game.** Its story, facts, pictures and video, from your ES-DE folder or a free search.
-- **Home pauses your game.** The lower screen shows your game and your time, and A takes you back in.
-- **The Thor's own controls.** Performance mode, fan and stick lights, also from a menu over any app.
+- **Home pauses your game.** A takes you back in. With two screens, the lower one shows your game and your time.
+- **Power and lights.** On an AYN Thor: performance mode, fan and stick lights, also from a menu over any app.
 - **Your files stay as they are.** Cartigan reads ROM, ES-DE and Pegasus folders and never writes to them.
 
 There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): looks, music, your own character, Steam friends, manuals and TVs.
@@ -21,7 +21,7 @@ There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): 
 
 ## Install
 
-You need a 64-bit device with Android 10 or later. Cartigan comes without games and without emulators.
+You need a 64-bit device with Android 10 or later. Two screens work together only on the AYN Thor so far. On any other handheld, Cartigan uses the main screen. Cartigan comes without games and without emulators.
 
 1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.31.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.31.0-Early-Build.apk.sha256).
 2. Open it. Android may ask you to allow installs from your browser first.
@@ -34,9 +34,9 @@ This is an early build.
 
 | | Which versions and parts |
 | --- | --- |
-| Tried on a Thor | Earlier versions, such as 0.13.1. Not 0.31.0 yet |
+| Tried on an AYN Thor | Earlier versions, such as 0.13.1. Not 0.31.0 yet |
 | Tried in a browser | 0.31.0. The newer version on the website has only had automated tests so far |
-| Not tried yet | A TV, a real emulator, a real Steam account, Discord, and updating from inside the app |
+| Not tried yet | A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, and updating from inside the app |
 | Only on the website so far | A new light on the folder you pick, and no screen saver. The download and the source here don't have these yet |
 
 The [checklist](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/CHECKLIST.md) says it for every single feature.
@@ -77,4 +77,4 @@ Classic is the first Cartigan, made with web pages inside an Android app. Its la
 
 ## License
 
-[MIT](LICENSE). The font is Nunito, under the [SIL Open Font License](FONT-LICENSE.txt). Cartigan is an independent project and not made by AYN. The names, covers and pictures of games belong to their owners.
+[MIT](LICENSE). The font is Nunito, under the [SIL Open Font License](FONT-LICENSE.txt). Cartigan is an independent project and not made by AYN or any other handheld maker. The names, covers and pictures of games belong to their owners.
