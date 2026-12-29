@@ -15,6 +15,7 @@ use crate::paint::{
 };
 use crate::prefs::Motion;
 use crate::profile;
+use crate::quick;
 use crate::sheets;
 use crate::skin::{CART, FOLIO, Shape};
 use crate::skin_data::{BRAND, POCKET_ALL};
@@ -1186,8 +1187,9 @@ fn folder_piece(
     open: Open,
     small: bool,
 ) {
+    let last = index == quick::LAST;
     // A folder that leaves can be gone from the list already.
-    if pose.opacity <= 0.003 || index >= app.filters.len() {
+    if pose.opacity <= 0.003 || index >= app.filters.len() && !last {
         return;
     }
     // One that leaves and those on the lower screen make do with small pictures, because there are few large ones.
@@ -1223,13 +1225,20 @@ fn folder_piece(
                 [insert];
         // A low one stands higher, so that the front of the folder never leaves a gap below it.
         let (shape, _) = cart.outline(app);
-        let edge = (-CARD.1 / 2.0 + INSIDE * shape.h).max(h - POCKET.1 + 18.0 - down);
-        let rise = edge - INSIDE * (shape.y + shape.h);
+        // The last game is alone in its folder, so it is larger and looks out further. A high one
+        // still ends behind the front.
+        let (inside, out) = match last {
+            true if shape.h > 1.2 * shape.w => (1.32 * INSIDE, 26.0),
+            true => (1.5 * INSIDE, 26.0),
+            false => (INSIDE, 0.0),
+        };
+        let edge = (-CARD.1 / 2.0 + inside * shape.h - out).max(h - POCKET.1 + 18.0 - down);
+        let rise = edge - inside * (shape.y + shape.h);
         let own = at
             * Mat4::translate(middle + x, down + y, deep)
             * Mat4::rotate_z((tilt + turn).to_radians())
             * Mat4::translate(0.0, rise, 0.0)
-            * Mat4::scale(INSIDE)
+            * Mat4::scale(inside)
             * Mat4::translate(-CART.origin[0], -CART.origin[1], 0.0);
         if insert == 2 {
             object.opacity = pose.opacity * (1.0 - open.taken);
@@ -1251,7 +1260,7 @@ fn folder_piece(
         * Mat4::translate(0.0, -POCKET.1, 0.0);
     let soft = Soft { depth: 18.0, radius: 34.0, edge: 9.0, gloss: 1.0, color: tint, ..soft };
     p.puff(&mut object, &front, POCKET, soft);
-    let sign = home::emblem(&app.filters[index]).0;
+    let sign = if last { quick::sign() } else { home::emblem(&app.filters[index]).0 };
     // Like in R370, all games wear Cartigan's own mark.
     let sign = if *sign == POCKET_ALL { &BRAND } else { sign };
     let mark = 62.0;
@@ -1807,6 +1816,9 @@ impl App {
 
     /// Up to three games or apps in a folder.
     pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
+        if index == quick::LAST {
+            return self.quick_game().map(Cart::Game).into_iter().collect();
+        }
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
         let cart = if apps { Cart::App } else { Cart::Game };
         let folder = self.closed.get(index);

@@ -354,7 +354,7 @@ impl App {
     /// The page of a list, how much is in it, and where it is.
     fn moves(&mut self, list: List) -> (Page, usize, &mut Tween) {
         match list {
-            List::Folders => (layout::home(self), self.filters.len(), &mut self.rail),
+            List::Folders => (layout::home(self), self.home_count(), &mut self.rail),
             List::Games => (layout::grid(self), self.span().len(), &mut self.scroll),
             List::Apps => (layout::apps(self), self.apps_shown().len(), &mut self.app_scroll),
             List::Rows => (layout::settings(self), self.rows().len(), &mut self.page_scroll),

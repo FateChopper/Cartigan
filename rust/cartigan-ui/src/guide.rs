@@ -389,7 +389,7 @@ impl App {
             Row::Quick => (
                 &data::LINE_PLAY,
                 GREEN,
-                "Your last game stands in front of your folders, one press away. It goes on if it is \
+                "Your last game has a folder of its own before all others, one press away. It goes on if it is \
                  still open, and starts from the beginning if it isn't.",
             ),
             Row::Ritual => (

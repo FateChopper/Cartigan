@@ -448,7 +448,7 @@ pub fn back_in(app: &App) -> Option<Rect> {
         return None;
     }
     if app.lower_page() == View::Tab(Tab::Home) && app.quick_game().is_some() {
-        // It has a card of its own there.
+        // It has a folder of its own there.
         return None;
     }
     let (last, c) = (dock(app, items - 1), lower(app));
@@ -862,9 +862,9 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
         return Some(Action::BackIn);
     }
     if closed || app.railed() {
-        let count = app.filters.len();
-        if let Some(index) = home(app).hit(count, app.rail.at(now), x, y) {
-            return Some(Action::Folder(index));
+        let count = app.home_count();
+        if let Some(place) = home(app).hit(count, app.rail.at(now), x, y) {
+            return Some(app.home_folder(place).map_or(Action::BackIn, Action::Folder));
         }
     }
     if closed && app.is_carousel() && !app.is_quick() {

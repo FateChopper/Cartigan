@@ -139,7 +139,7 @@ const scenes = {
   quick: { prefs: { face: 'Tiles', recent: ['demo-7'] }, steps: [1, 1], state: /^Home\|/, next: ['A', /^Ritual/] },
   quickRail: { prefs: { recent: ['demo-7'] }, steps: [1, 1], state: /^Home\|/, next: ['A', /^Ritual/] },
   quickTurned: { prefs: { face: 'Carousel', recent: ['demo-7'], theme: 'Dark' }, steps: [1, 1], state: /^Home\|/, next: ['A', /^Ritual/], dark: true },
-  quickResumed: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'B', 1, 'B', 1, 'Left', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
+  quickResumed: { prefs: { face: 'Tiles' }, steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1, 'B', 1, 'B', 1, 'Up', 1, 'A', 1], state: /^Playing/, log: /Launch .*resume: true/ },
   closed: { steps: [1, 'A', 1, 'A', 3.6, 30, 'Closed', 1, 'Home', 1], state: /^Home\|/ },
   passport: { query: 'games=12', steps: [1, 'X', 'Right', 'Right', 'A', 1, 'R1', 'R1', 'R1', 'Down', 'Down', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   music: { query: 'games=12', steps: [1, 'X', 'Right', 'Right', 'Right', 'A', 1, 'R1', 5], state: /^Home\|/, log: /Music .*track: 4/ },

@@ -1,4 +1,4 @@
-//! Quick resume: the last game stands in front of the folders, one press away.
+//! Quick resume: the last game has a folder of its own before all others, one press away.
 //!
 //! A game that is still in the console goes on. Any other one starts from its beginning, and every
 //! word here says which of the two it will be.
@@ -7,31 +7,24 @@ use crate::app::{App, Button, Filter, Panel, Tab, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::home;
-use crate::hub;
-use crate::layout::{self, Action, Page};
+use crate::layout::{self, Action};
 use crate::paint::{Align, Painter};
+use crate::skin::Skin;
 use crate::skin_data as data;
-use crate::stage::{self, Cart};
+use crate::stage;
 use crate::theme::{Color, Theme};
-use crate::tween::Tween;
 
 /// Seconds that the large game gets to come out of its folder before it goes in.
 const COMES: f64 = stage::TO_GAME;
 /// How long a press waits for Android's list of apps right after the start.
 const WAITS: f64 = 3.0;
-/// The least width of the card, in units of the lower screen.
-const LEAST: f32 = 96.0;
-/// Cells that it is wide where everything stands in one row.
-const WIDE: usize = 2;
-/// Room for the longest word of what a press does, in units of the card.
-const LONG: f32 = 86.0;
+/// The folder of the last game, wherever the number of a folder is asked for.
+pub(crate) const LAST: usize = usize::MAX;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Quick {
-    /// The buttons are on it and not on a folder. Only counts while there is a last game.
+    /// The buttons are on it and not on another folder. Only counts while there is a last game.
     pub chosen: bool,
-    /// How much of its light has come out.
-    mark: Tween,
     /// It was pressed, and the game goes in at the first of these times. If Cartigan doesn't know the
     /// emulators yet, it waits for them until the second one.
     due: Option<(f64, f64)>,
@@ -39,59 +32,38 @@ pub(crate) struct Quick {
 
 impl Default for Quick {
     fn default() -> Self {
-        Self { chosen: true, mark: Tween::still(1.0), due: None }
+        Self { chosen: true, due: None }
     }
 }
 
-/// How many lines of cells the card takes in front of the first folder. Without a card it is 0, and
-/// then nothing on the page is any different.
-pub(crate) fn lines(app: &App) -> usize {
-    if app.quick_game().is_some() { lines_on(app, &layout::home(app)) } else { 0 }
+/// What is on the front of its folder.
+pub(crate) fn sign() -> &'static Skin {
+    &data::LINE_PLAY
 }
 
-fn lines_on(app: &App, page: &Page) -> usize {
-    match () {
-        _ if app.is_wide() => WIDE,
-        // One of the systems on the left, or one of the folders that turn past.
-        _ if app.railed() || app.is_carousel() => 1,
-        // As many whole columns as its words need.
-        _ => (LEAST * layout::lower(app) / page.pitch()).ceil().max(1.0) as usize,
-    }
-}
-
-/// Where it is on a page of folders.
-fn on_page(app: &App, page: &Page, scroll: f32) -> Rect {
-    let c = layout::lower(app);
-    let lines = lines_on(app, page) as f32;
-    let left = page.area.x + page.pad - (lines + scroll) * page.pitch();
-    let whole = Rect::new(left, page.area.y, lines * page.pitch(), page.area.h);
-    let (aside, above) = if app.is_wide() { (7.0, 2.0) } else { (6.0, 5.0) };
-    let rect = Rect::new(
-        whole.x + aside * c,
-        whole.y + above * c,
-        whole.w - 2.0 * aside * c,
-        whole.h - 2.0 * above * c,
-    );
-    // On a tall page it doesn't get longer than its words need.
-    let high = rect.h.min(3.0 * rect.w);
-    Rect { y: rect.center().1 - high / 2.0, h: high, ..rect }
-}
-
-/// Where a finger finds it, if it shows.
+/// Where a finger finds it, if it shows and isn't one of the folders on a grid.
 pub(crate) fn place(app: &App, now: f64) -> Option<Rect> {
     app.quick_game()?;
-    if app.lower_page() != View::Tab(Tab::Home) {
+    // The systems stay beside an open folder, and its bubble with them.
+    let open = app.railed() && app.inside;
+    if app.lower_page() != View::Tab(Tab::Home) && !open {
         return None;
     }
     let (page, scroll) = (layout::home(app), app.rail.at(now));
     if app.railed() {
-        return app.is_quick().then(|| pane(app));
+        if app.is_quick() {
+            return Some(pane(app));
+        }
+        let above = page.area.y + page.pad - (1.0 + scroll) * page.cell.1;
+        let bubble = Rect::new(page.area.x, above, page.area.w, page.cell.1);
+        return Some(bubble.intersect(&page.area)).filter(|rect| rect.h > 0.0);
     }
-    if app.is_carousel() {
+    // Folders further away than that aren't drawn.
+    if app.is_carousel() && (scroll + 1.0).abs() < 2.9 {
         let ((x, y), wide) = home::turned_to(app, &page, -1.0, scroll);
         return Some(Rect::new(x - 0.46 * wide, y - 0.46 * wide, 0.92 * wide, 0.92 * wide));
     }
-    Some(on_page(app, &page, scroll).intersect(&page.area)).filter(|rect| rect.w > 0.0)
+    None
 }
 
 /// Beside the systems it has the room of the games.
@@ -100,153 +72,61 @@ fn pane(app: &App) -> Rect {
     Rect::new(tray.x + 18.0 * c, tray.y + 8.0 * c, tray.w - 30.0 * c, tray.h - 18.0 * c)
 }
 
-/// The parts of the card: how large its words are, where the game stands and how large it is, and
-/// the room for the words, with those in the middle or not.
-struct Parts {
-    k: f32,
-    game: ((f32, f32), f32),
-    words: Rect,
-    centered: bool,
-}
-
-/// `share` is how much of the width of its square the game takes, because a disc is wider than a
-/// cartridge.
-fn parts(rect: Rect, c: f32, share: f32) -> Parts {
-    if rect.w > 1.15 * rect.h {
-        let k = (rect.h / 92.0).clamp(0.72 * c, 1.5 * c);
-        // The words need so much, whatever the game looks like.
-        let room = rect.w - (13.0 + LONG + 8.0) * k;
-        let size = (0.8 * rect.h).min(0.9 * room / share);
-        let wide = share * size;
-        let edge = (0.5 * (rect.h - size) + 5.0 * k).min(room - wide);
-        let left = rect.x + edge + wide + 13.0 * k;
-        let words = Rect::new(left, rect.y, rect.x + rect.w - left - 8.0 * k, rect.h);
-        let game = ((rect.x + edge + wide / 2.0, rect.center().1), size);
-        return Parts { k, game, words, centered: false };
-    }
-    let k = (rect.w / 109.0).clamp(0.72 * c, 1.8 * c);
-    // Two lines for the name and one for what a press does.
-    let (gap, low) = (9.0 * k, 48.0 * k);
-    let size = (0.9 * rect.w).min(rect.h - gap - low - 14.0 * k);
-    // What is left over goes above and below, a little more of it below.
-    let top = rect.y + 0.46 * (rect.h - size - gap - low);
-    let words = Rect::new(rect.x + 7.0 * k, top + size + gap, rect.w - 14.0 * k, low);
-    Parts { k, game: ((rect.center().0, top + size / 2.0), size), words, centered: true }
-}
-
-fn share(app: &App, game: usize) -> f32 {
-    stage::outline(app, Cart::Game(game), (0.0, 0.0), 1.0).0.w
-}
-
-/// The game itself.
-pub(crate) fn piece(
-    app: &mut App,
-    p: &mut Painter,
-    game: usize,
-    (at, size): ((f32, f32), f32),
-    (near, alpha): (f32, f32),
-    now: f64,
-) {
-    let sways = near > 0.0 && !app.prefs.reduced_motion && app.prefs.waves;
-    let push = app.push(Action::BackIn, now);
-    let size = size * (1.0 - 0.06 * push);
-    let detail = home::piece_detail(size, app.is_quick());
-    stage::cart(app, p, Cart::Game(game), at, size, home::leaning(near, sways, now), alpha, detail);
-}
-
-/// Its name, and what a press does.
-fn words(app: &App, p: &mut Painter, t: &Theme, game: usize, parts: &Parts, alpha: f32) {
-    let Parts { k, words: room, centered, .. } = *parts;
-    let (px, line) = (12.6 * k, 15.4 * k);
-    let names = p.fonts.wrap(px.round(), &app.names[game], room.w, 2);
-    let low = 17.0 * k;
-    let high = names.len() as f32 * line + low;
-    let top = room.y + if centered { 0.0 } else { (room.h - high) / 2.0 };
-    let align = if centered { Align::Center } else { Align::Left };
-    for (at, name) in names.iter().enumerate() {
-        let row = Rect::new(room.x, top + at as f32 * line, room.w, line);
-        p.text_fit(px, row, align, t.ink.alpha(alpha), name);
-    }
-    let row = Rect::new(room.x, top + high - low + 3.0 * k, room.w, low);
-    verb(app, p, t, k, row, centered, alpha);
+/// The middle of its folder in that room and how wide it is, and the size of the words below it.
+fn stands(rect: Rect, c: f32) -> (((f32, f32), f32), f32) {
+    let k = (rect.h / 210.0).clamp(0.72 * c, 1.5 * c);
+    // Its game looks out above, and its name and what a press does are below.
+    let wide = (0.62 * rect.w).min((rect.h - 58.0 * k) / 0.84);
+    let top = rect.y + (rect.h - 0.84 * wide - 58.0 * k) / 2.0;
+    (((rect.center().0, top + 0.52 * wide), wide), k)
 }
 
 /// The sign and the word of what a press does.
-fn verb(app: &App, p: &mut Painter, t: &Theme, k: f32, row: Rect, centered: bool, alpha: f32) {
+fn verb(app: &App, p: &mut Painter, t: &Theme, k: f32, row: Rect, alpha: f32) {
     let (px, side) = (11.4 * k, 11.0 * k);
-    let word = if app.quick_resumes() { "Resume" } else { "Start again" };
+    let word = app.quick_word();
     let long = p.fonts.width(px.round(), word);
-    let whole = side + 4.0 * k + long;
-    let left = if centered { row.center().0 - whole / 2.0 } else { row.x };
+    let left = row.center().0 - (side + 4.0 * k + long) / 2.0;
     let ink = t.accent.alpha(alpha);
-    p.icon(&data::LINE_PLAY, Rect::new(left, row.center().1 - side / 2.0, side, side), ink);
+    p.icon(sign(), Rect::new(left, row.center().1 - side / 2.0, side, side), ink);
     let room = Rect::new(left + side + 4.0 * k, row.y, long + 2.0 * k, row.h);
     p.text_fit(px, room, Align::Left, ink, word);
 }
 
-/// The card in front of the folders, in two parts, because its words go over the game.
-pub(crate) struct Card {
-    game: usize,
-    parts: Parts,
-}
-
-/// Draws the plate and the game, if the card shows.
-pub(crate) fn behind(
-    app: &mut App,
-    p: &mut Painter,
-    t: &Theme,
-    c: f32,
-    (page, scroll): (&Page, f32),
-    now: f64,
-) -> Option<Card> {
-    let game = app.quick_game()?;
-    let goal = on_page(app, page, scroll);
-    let rect = app.glided(goal, |page, scroll| on_page(app, page, scroll), now);
-    if rect.x + rect.w + 16.0 * c < page.area.x {
-        return None;
-    }
-    let near = app.quick_mark(now);
-    let rect = rect.scaled(1.0 - 0.03 * app.push(Action::BackIn, now));
-    let parts = parts(rect, c, share(app, game));
-    // Quiet glass, like the names above it, and in the light of what is chosen like every row.
-    hub::glass(p, c, rect, hub::CARD * c, hub::quiet_glass(t).alpha(0.84), 0.0);
-    hub::lit(p, t, c, rect, hub::CARD * c, near);
-    piece(app, p, game, parts.game, (near, 1.0), now);
-    Some(Card { game, parts })
-}
-
-impl Card {
-    pub(crate) fn front(&self, app: &App, p: &mut Painter, t: &Theme) {
-        words(app, p, t, self.game, &self.parts, 1.0);
-    }
-}
-
-/// The page of the card beside the systems.
+/// The page of its folder beside the systems.
 pub(crate) fn beside(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let Some(game) = app.quick_game() else { return };
     let (shift, alpha) = app.arrival(0.0, now);
-    let rect = pane(app).offset(0.0, 26.0 * shift * c);
+    let ((at, wide), k) = stands(pane(app).offset(0.0, 26.0 * shift * c), c);
     let push = app.push(Action::BackIn, now);
-    let rect = rect.scaled(1.0 - 0.03 * push);
-    let parts = parts(rect, c, share(app, game));
-    hub::card(p, t, c, rect, alpha);
-    piece(app, p, game, parts.game, (alpha, alpha), now);
+    home::standing(app, p, t, c, LAST, (at, wide * (1.0 - 0.05 * push)), (alpha, alpha), now);
     p.foreground();
-    words(app, p, t, game, &parts, alpha);
+    let room = pane(app);
+    let line = Rect::new(room.x, at.1 + 0.36 * wide, room.w, 24.0 * k);
+    let name = app.names[game].clone();
+    p.text_fit(17.0 * k, line, Align::Center, t.ink.alpha(alpha), &name);
+    verb(app, p, t, 1.15 * k, line.offset(0.0, 25.0 * k), alpha);
 }
 
-/// The words below a game that turns past with the folders.
+/// The words below its folder while that is the large one.
 pub(crate) fn below(app: &App, p: &mut Painter, t: &Theme, c: f32, at: (f32, f32), alpha: f32) {
     let row = Rect::new(at.0 - 90.0 * c, at.1, 180.0 * c, 20.0 * c);
-    verb(app, p, t, 1.25 * c, row, true, alpha);
+    verb(app, p, t, 1.25 * c, row, alpha);
 }
 
-/// The sign on a small one, so nobody takes it for a folder.
-pub(crate) fn badge(p: &mut Painter, t: &Theme, k: f32, (x, y): (f32, f32), alpha: f32) {
-    let disc = Rect::new(x - 9.0 * k, y - 9.0 * k, 18.0 * k, 18.0 * k);
-    p.soft(disc.offset(0.0, 1.2 * k), 9.0 * k, 2.0 * k, Color::BLACK.alpha(0.24 * alpha));
-    p.fill(disc, 9.0 * k, t.panel.alpha(t.panel.0[3] * alpha));
-    p.icon(&data::LINE_PLAY, disc.inset(4.2 * k), t.accent.alpha(alpha));
+/// Where other folders tell how many games they have, this one tells that its game is only paused.
+/// `at` is the upper right corner.
+pub(crate) fn badge(app: &App, p: &mut Painter, t: &Theme, k: f32, at: (f32, f32), alpha: f32) {
+    if !app.quick_resumes() {
+        return;
+    }
+    let disc = Rect::new(at.0 - 20.0 * k, at.1 - k, 20.0 * k, 20.0 * k);
+    p.soft(disc.offset(0.0, 1.2 * k), 10.0 * k, 2.0 * k, Color::BLACK.alpha(0.24 * alpha));
+    p.fill(disc, 10.0 * k, t.accent.alpha(alpha));
+    for x in [6.4, 11.2] {
+        let bar = Rect::new(disc.x + x * k, disc.y + 6.0 * k, 2.4 * k, 8.0 * k);
+        p.fill(bar, 1.2 * k, t.on_accent.alpha(alpha));
+    }
 }
 
 impl App {
@@ -271,13 +151,61 @@ impl App {
 
     /// Whether a press goes on where the player was. Nobody can promise that for a game that isn't in
     /// the console any more, or that was there before the device restarted.
-    fn quick_resumes(&self) -> bool {
+    pub(crate) fn quick_resumes(&self) -> bool {
         self.session_game().is_some() && !self.fresh()
     }
 
     /// What a press does, for the large key.
     pub(crate) fn quick_verb(&self) -> &'static str {
         if self.quick_resumes() { "Resume" } else { "Start" }
+    }
+
+    /// The same beside its name, where there is room for more.
+    pub(crate) fn quick_word(&self) -> &'static str {
+        if self.quick_resumes() { "Resume" } else { "Start again" }
+    }
+
+    /// Its system among the folders, if that has one. Its folder has the same color.
+    pub(crate) fn quick_system(&self) -> usize {
+        let system = self.quick_game().map(|game| &self.games[game].system);
+        let own = |filter: &Filter| matches!(filter, Filter::System(name) if Some(name) == system);
+        self.filters.iter().position(own).unwrap_or(LAST)
+    }
+
+    /// How many places on the grid of folders come before the first of them.
+    fn quick_places(&self) -> usize {
+        usize::from(!self.railed() && !self.is_carousel() && self.quick_game().is_some())
+    }
+
+    /// How many folders the first page has, with that of the last game if it is on the same grid.
+    pub(crate) fn home_count(&self) -> usize {
+        self.filters.len() + self.quick_places()
+    }
+
+    /// The place of a folder among them.
+    pub(crate) fn place_on_home(&self, folder: usize) -> usize {
+        folder + self.quick_places()
+    }
+
+    /// The place of the chosen one.
+    pub(crate) fn home_place(&self) -> usize {
+        match self.quick_places() {
+            0 => self.filter,
+            _ if self.holds_quick() => 0,
+            before => self.filter + before,
+        }
+    }
+
+    /// The folder at a place, or nothing for that of the last game.
+    pub(crate) fn home_folder(&self, place: usize) -> Option<usize> {
+        place.checked_sub(self.quick_places())
+    }
+
+    pub(crate) fn choose_place(&mut self, place: usize, now: f64) {
+        match self.home_folder(place) {
+            Some(folder) => self.choose_folder(folder, now),
+            None => self.choose_quick(now),
+        }
     }
 
     /// The line below its name on the upper screen.
@@ -298,22 +226,12 @@ impl App {
             && self.quick_game() == Some(index)
     }
 
-    /// How much of the light around it has come out.
-    pub(crate) fn quick_mark(&mut self, now: f64) -> f32 {
-        if self.quick_game().is_none() {
-            self.quick.mark = Tween::still(0.0);
-            return 0.0;
-        }
-        let to = f32::from(u8::from(self.is_quick() && self.dock.is_none()));
-        let time = self.seconds(0.22);
-        self.follow(|app| &mut app.quick.mark, to, time, now)
-    }
-
     /// The buttons go to it.
     pub(crate) fn choose_quick(&mut self, now: f64) {
         if self.is_quick() || self.quick_game().is_none() {
             return self.sound(Sound::Edge);
         }
+        self.glide(self.home_place(), now);
         self.quick.chosen = true;
         self.forward = false;
         self.show(now);
@@ -322,27 +240,16 @@ impl App {
         self.sound(Sound::Move);
     }
 
-    /// The buttons go from it to a folder.
-    fn leave_quick(&mut self, button: Button, now: f64) {
-        // Back to the folder that they came from, if that is next to it.
-        let near = layout::home(self).columns;
-        let to = if self.filter < near && button != Button::R1 { self.filter } else { 0 };
-        self.choose_folder(to, now);
-    }
-
     /// Buttons on the first page that are about the last game. Returns whether this was one.
     pub(crate) fn quick_button(&mut self, button: Button, now: f64) -> bool {
         use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Up, Y};
-        // Beside the systems it is above them, and everywhere else to the left of the folders.
+        // Beside the systems it is above them. A page that turns past has it on the left, and on a
+        // grid the buttons go the way they point, as with every folder.
         let (back, on) = if self.railed() { (Up, Down) } else { (Left, Right) };
+        let grid = self.quick_places() > 0;
         if !self.is_quick() {
-            let first = match button {
-                B | L1 => self.filter == 0,
-                _ if button == back && self.railed() => self.filter == 0,
-                _ if button == back => self.filter < layout::home(self).columns,
-                _ => false,
-            };
-            if first && self.quick_game().is_some() {
+            let back = matches!(button, B | L1) || button == back && !grid;
+            if back && self.filter == 0 && self.quick_game().is_some() {
                 self.choose_quick(now);
                 return true;
             }
@@ -351,8 +258,9 @@ impl App {
         match button {
             A => self.quick_play(now),
             Y => self.quick_details(now),
-            R1 => self.leave_quick(button, now),
-            _ if button == on => self.leave_quick(button, now),
+            Up | Down | Left | Right | R1 if grid => return false,
+            R1 => self.choose_folder(0, now),
+            _ if button == on => self.choose_folder(0, now),
             Up | Down => self.leave_list(button),
             Left | Right | B | L1 | L2 | R2 => self.sound(Sound::Edge),
             _ => return false,
@@ -360,8 +268,13 @@ impl App {
         true
     }
 
-    /// A finger on the card. The large game comes out of its folder first if it wasn't chosen yet.
+    /// A finger on its folder. The large game comes out of its folder first if it wasn't chosen yet.
     pub(crate) fn quick_tap(&mut self, now: f64) {
+        if self.railed() && self.inside {
+            // As with every other bubble, the open folder closes and this one has the light.
+            self.close_folder(now);
+            return self.choose_quick(now);
+        }
         let here = self.lower_page() == View::Tab(Tab::Home);
         if here && !self.is_quick() && !self.quick_resumes() && self.quick_game().is_some() {
             self.choose_quick(now);
@@ -421,9 +334,9 @@ impl App {
         }
     }
 
-    /// How far a finger can pull the folders to the right.
+    /// How far a finger can pull the folders back to it where it isn't on their grid.
     pub(crate) fn quick_room(&self) -> f32 {
-        lines(self) as f32
+        f32::from(u8::from(self.quick_game().is_some() && self.quick_places() == 0))
     }
 }
 
@@ -470,6 +383,14 @@ mod tests {
         });
         app.set_games(games.collect(), 0.0);
         app
+    }
+
+    /// Where its folder shows, on whichever kind of page.
+    fn seen(app: &App, now: f64) -> Option<Rect> {
+        place(app, now).or_else(|| {
+            let page = layout::home(app);
+            Some(page.rect(0, app.rail.at(now)).intersect(&page.area)).filter(|rect| rect.w > 0.0)
+        })
     }
 
     /// What was started, and whether it was to go on.
@@ -541,9 +462,9 @@ mod tests {
                     assert!(!app.is_quick());
                     run(&mut app, 1.0, 1.0);
                 }
-                let Some(rect) = place(&app, 2.0).filter(|rect| rect.w > 40.0) else {
-                    // Beside the systems it has no page of its own then, and a large folder covers it.
-                    assert!(elsewhere && (app.railed() || folder_rows == 1), "{own}");
+                let Some(rect) = seen(&app, 2.0).filter(|rect| rect.w > 40.0) else {
+                    // One folder at a time leaves no room for another.
+                    assert!(elsewhere && folder_rows == 1, "{own}");
                     continue;
                 };
                 let (x, y) = rect.center();
@@ -560,16 +481,17 @@ mod tests {
     #[test]
     fn every_button_finds_the_way_to_it_and_back() {
         for (face, folder_rows, screen) in ways() {
+            let own = format!("{face:?} {folder_rows} {screen:?}");
             let mut app = cartigan(Prefs { face, folder_rows, ..Prefs::default() }, screen);
             let (back, on) = if app.railed() {
                 (Button::Up, Button::Down)
             } else {
                 (Button::Left, Button::Right)
             };
-            press(&mut app, on, 1.0);
-            assert!(!app.is_quick() && app.filter == 0);
+            app.choose_folder(0, 1.0);
+            assert!(!app.is_quick() && app.filter == 0, "{own}");
             press(&mut app, on, 2.0);
-            assert!(app.filter > 0);
+            assert!(app.filter > 0, "{own}");
             press(&mut app, Button::B, 3.0);
             assert!(app.filter == 0 && !app.is_quick());
             press(&mut app, Button::B, 4.0);
@@ -579,16 +501,83 @@ mod tests {
             // Above the systems are the bubbles, as they always were.
             assert_eq!(app.dock.take().is_some(), app.railed());
             press(&mut app, on, 6.0);
+            assert!(!app.is_quick(), "{own}");
             press(&mut app, back, 7.0);
-            assert!(app.is_quick());
+            assert!(app.is_quick(), "{own}");
             // A folder still opens with A, and closing it leads back to that folder.
             press(&mut app, on, 8.0);
-            assert!(!app.is_quick(), "{face:?} {folder_rows} {screen:?}");
+            let folder = app.filter;
             press(&mut app, Button::A, 9.0);
             assert_eq!(app.view, View::Tab(Tab::Collection));
             press(&mut app, Button::B, 10.0);
-            assert!(app.view == View::Tab(Tab::Home) && !app.is_quick());
+            assert!(app.view == View::Tab(Tab::Home) && !app.is_quick() && app.filter == folder);
         }
+    }
+
+    #[test]
+    fn a_page_further_counts_from_its_folder_and_back_to_it() {
+        let mut app = cartigan(Prefs { face: Face::Tiles, ..Prefs::default() }, SCREENS[0]);
+        let home = layout::home(&app);
+        let page = (home.columns * (home.visible as usize).max(3)).min(app.home_count() - 1);
+        press(&mut app, Button::R1, 1.0);
+        assert_eq!(app.home_place(), page);
+        press(&mut app, Button::L1, 2.0);
+        assert!(app.is_quick());
+    }
+
+    #[test]
+    fn a_tap_on_the_first_folder_chooses_it_before_it_opens() {
+        let mut app = cartigan(Prefs { face: Face::Tiles, ..Prefs::default() }, SCREENS[0]);
+        assert!(app.is_quick() && app.filter == 0);
+        app.act(Action::Folder(0), 1.0);
+        assert!(!app.is_quick() && !app.inside && app.filter == 0);
+        app.act(Action::Folder(0), 2.0);
+        assert!(app.inside);
+    }
+
+    #[test]
+    fn its_bubble_closes_an_open_folder() {
+        let mut app = cartigan(Prefs { face: Face::Together, ..Prefs::default() }, SCREENS[0]);
+        app.choose_folder(0, 1.0);
+        press(&mut app, Button::A, 2.0);
+        run(&mut app, 2.0, 1.0);
+        assert!(app.inside);
+        let (x, y) = place(&app, 3.0).expect("a bubble").center();
+        app.touch(Screen::Lower, Touch::Down, x, y, 3.0);
+        app.touch(Screen::Lower, Touch::Up, x, y, 3.05);
+        run(&mut app, 3.05, 2.0);
+        assert!(app.is_quick() && !app.inside && started(&mut app, 5.1).is_empty());
+    }
+
+    #[test]
+    fn no_finger_finds_it_where_a_page_that_turns_does_not_draw_it() {
+        let mut app = cartigan(Prefs { face: Face::Carousel, ..Prefs::default() }, SCREENS[0]);
+        app.choose_folder(0, 1.0);
+        assert!(place(&app, 3.0).is_some());
+        app.choose_folder(2, 3.0);
+        assert!(place(&app, 5.0).is_none());
+    }
+
+    #[test]
+    fn on_a_grid_the_buttons_go_the_way_they_point() {
+        let mut app = cartigan(Prefs { face: Face::Tiles, ..Prefs::default() }, SCREENS[0]);
+        assert_eq!((layout::home(&app).columns, app.home_place()), (2, 0));
+        for (step, (button, place)) in
+            [(Button::Down, 1), (Button::Right, 3), (Button::Up, 2), (Button::Left, 0)]
+                .into_iter()
+                .enumerate()
+        {
+            press(&mut app, button, 1.0 + step as f64);
+            assert_eq!(app.home_place(), place, "{button:?}");
+            assert_eq!(app.is_quick(), place == 0);
+        }
+        // Every folder has a place, and the last one can be seen.
+        let last = app.filters.len() - 1;
+        app.choose_folder(last, 9.0);
+        let (page, place) = (layout::home(&app), app.home_place());
+        assert_eq!((place, app.home_folder(place)), (app.home_count() - 1, Some(last)));
+        let cell = page.rect(place, app.rail.target());
+        assert!(cell.x + cell.w <= page.area.x + page.area.w + 1.0);
     }
 
     #[test]
@@ -596,14 +585,14 @@ mod tests {
         for (face, folder_rows, screen) in ways() {
             let look = Prefs { face, folder_rows, ..Prefs::default() };
             let mut off = cartigan(Prefs { quick_resume: false, ..look.clone() }, screen);
-            assert_eq!((lines(&off), off.rail.at(0.0), off.is_quick()), (0, 0.0, false));
+            assert_eq!((off.home_count(), off.home_place()), (off.filters.len(), 0));
+            assert_eq!((off.quick_room(), off.rail.at(0.0), off.is_quick()), (0.0, 0.0, false));
             assert_eq!(off.piece, stage::Piece::Folder(0));
             press(&mut off, Button::A, 1.0);
             assert_eq!(off.view, View::Tab(Tab::Collection));
             let mut new = cartigan(look, screen);
             new.prefs.recent.clear();
-            assert_eq!((lines(&new), new.quick_game()), (0, None));
-            assert_eq!(new.quick_mark(1.0), 0.0, "its folder has the light at once");
+            assert_eq!((new.home_count(), new.quick_game()), (new.filters.len(), None));
         }
     }
 
@@ -663,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn a_game_taken_back_leads_to_the_card_again() {
+    fn a_game_taken_back_leads_to_its_folder_again() {
         let mut app = cartigan(Prefs::default(), SCREENS[0]);
         app.prefs.ritual = Ritual::Full;
         press(&mut app, Button::A, 1.0);
@@ -674,31 +663,40 @@ mod tests {
     }
 
     #[test]
-    fn its_words_stay_on_the_card() {
+    fn its_folder_and_words_have_their_room_on_every_screen() {
         for (face, folder_rows, screen) in ways() {
             let app = cartigan(Prefs { face, folder_rows, ..Prefs::default() }, screen);
-            if app.is_carousel() {
-                continue;
-            }
-            let (page, c) = (layout::home(&app), layout::lower(&app));
-            let rect =
-                if app.railed() { pane(&app) } else { on_page(&app, &page, app.rail.at(9.0)) };
+            let own = format!("{face:?} {folder_rows} {screen:?}");
             let (w, h) = app.size(Screen::Lower);
-            let own = format!("{face:?} {folder_rows} {screen:?} {rect:?}");
-            assert!(rect.x >= 0.0 && rect.x + rect.w <= w && rect.y + rect.h <= h, "{own}");
-            for share in [0.7, 1.0, 1.1] {
-                let Parts { k, game, words, centered } = parts(rect, c, share);
-                let long = app.fonts.width((11.4 * k).round(), "Start again") + 15.0 * k;
-                assert!(long <= words.w + 1.0, "{own}: {long} in {}", words.w);
-                assert!(
-                    words.x + words.w <= rect.x + rect.w
-                        && words.y + words.h <= rect.y + rect.h + 0.5
-                );
-                let ((x, y), size) = game;
-                assert!(size > 0.3 * rect.w.min(rect.h), "{own}: {size}");
-                assert!(y - size / 2.0 >= rect.y && y + size / 2.0 <= rect.y + rect.h, "{own}");
-                assert!(centered || x + share * size / 2.0 < words.x, "{own}");
+            let rect = seen(&app, 9.0).expect("a place");
+            assert!(rect.x >= 0.0 && rect.x + rect.w <= w + 0.5, "{own}: {rect:?}");
+            assert!(rect.y >= 0.0 && rect.y + rect.h <= h + 0.5, "{own}: {rect:?}");
+            if app.railed() {
+                let c = layout::lower(&app);
+                let (((_, y), wide), k) = stands(rect, c);
+                // The game above it, the folder, its name and what a press does.
+                assert!(y - 0.52 * wide >= rect.y - 0.5, "{own}");
+                assert!(y + 0.36 * wide + 49.0 * k <= rect.y + rect.h + 0.5, "{own}");
+                assert!(wide > 0.4 * rect.w.min(rect.h), "{own}: {wide}");
+            } else if !app.is_carousel() {
+                let whole = layout::home(&app).rect(0, app.rail.at(9.0));
+                assert!((whole.w - rect.w).abs() < 0.5, "{own}: it shows as a whole");
             }
         }
+    }
+
+    #[test]
+    fn its_folder_has_the_color_of_its_system() {
+        let mut app = cartigan(Prefs::default(), SCREENS[0]);
+        let game = app.quick_game().unwrap();
+        let system = Filter::System(app.games[game].system.clone());
+        let place = app.place_of(&system);
+        assert!(app.filters[place] == system);
+        assert_eq!(app.folder_color(LAST), app.folder_color(place));
+        assert_eq!(app.folder_carts(LAST), [stage::Cart::Game(game)]);
+        // A system without a folder still has a color.
+        app.filters.retain(|filter| *filter != system);
+        assert_eq!(app.quick_system(), LAST);
+        app.folder_color(LAST);
     }
 }

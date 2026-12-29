@@ -626,3 +626,14 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - One vibration is left, the crisp one. The other two and the row "Feel of the buttons" are gone. With stand-ins for Android's classes it plays the same beats as before.
 - What is chosen in both menus of the AYN button, and on "Put on a shelf", has the cyan light too.
 - Checked: 485 code tests and the long one about every machine, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-29, quick resume as a folder (for the update after 0.37.0)
+
+- Costis found that the card for the last game looked like a sticker. Of three options they chose a folder of its own: in the first place on Home, in the color of the game's system, with a play sign on its front, only the last game in it, and the game's name below. The other folders move along by one.
+- What a press does is as before. A game that may still be open has a small pause sign where other folders have their number, and the large key says Resume. Else it says Start. Together and Carousel also have the words below the folder.
+- On tiles the places on Home are now one more than the folders (`home_place`, `home_folder`). On Together and Carousel the last game stays before the first folder.
+- R1 and L1 count their page from the last game too, so L1 from the first page leads back to it.
+- A separate Claude reviewer had four findings, all changed: its bubble in Together did nothing while a folder was open, a tap on All games opened it at once when the last game had the light, a wide Carousel had a spot that started the game without showing it, and R1 went on by one folder only. Each has a test. The author retested them, with no second review.
+- Checked: 500 code tests, clippy with warnings as errors for the host, fmt, 139 browser scenes and the live page, cargo deny for licenses, bans and sources, gitleaks on the change.
+- Failed before this change too, and left as they are: the browser scene `lookOn` (its upper screen is brighter than the check allows) and `checkUploads` in `check.js`, which hands `open` a text where it now wants a scene.
+- Not run: clippy for Android and the browser, the advisories of cargo deny, semgrep. Not tried on Android or a Thor.

@@ -516,7 +516,7 @@ impl App {
             }
             Panel::Closed => match (self.dock, self.lower_page()) {
                 (Some(place), _) => Some(layout::dock(self, place)),
-                (_, View::Tab(Tab::Home)) => Some(home::folder_rect(self, self.filter)),
+                (_, View::Tab(Tab::Home)) => Some(home::chosen_rect(self)),
                 (_, View::Tab(Tab::Collection)) => {
                     Some(layout::grid(self).rect(self.selected, self.scroll.target()))
                 }

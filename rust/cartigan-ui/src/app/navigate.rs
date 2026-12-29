@@ -44,7 +44,7 @@ impl App {
     }
 
     /// Lets the frame around the choice travel from where it is.
-    pub(super) fn glide(&mut self, from: usize, now: f64) {
+    pub(crate) fn glide(&mut self, from: usize, now: f64) {
         self.glide_rest = self.lights(from, now)[1];
         self.glide_from = from;
         self.glide = Tween::still(0.0);

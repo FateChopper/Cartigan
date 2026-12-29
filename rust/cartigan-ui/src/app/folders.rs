@@ -9,6 +9,7 @@ use super::{App, AppEntry, Filter, Folder, Panel, Tab, View};
 use crate::audio::Sound;
 use crate::layout;
 use crate::prefs::{Arrange, Progress, Sort};
+use crate::quick;
 use crate::stage::Piece;
 use crate::theme::{Color, FOLDERS};
 use crate::tween::Tween;
@@ -291,6 +292,8 @@ impl App {
     }
 
     pub(crate) fn folder_color(&self, index: usize) -> Color {
+        // The folder of the last game is like the one of its system.
+        let index = if index == quick::LAST { self.quick_system() } else { index };
         Color::hex(self.closed.get(index).map_or(FOLDERS[0].1, |folder| folder.color))
     }
 
@@ -362,8 +365,7 @@ impl App {
         if index == self.filter && !quick || index >= self.filters.len() {
             return self.sound(Sound::Edge);
         }
-        // Its light goes in behind the last game, and not behind the folder that was chosen before.
-        self.glide(if quick { index } else { self.filter }, now);
+        self.glide(self.home_place(), now);
         self.quick.chosen = false;
         self.forward = quick || index > self.filter;
         self.filter = index;
@@ -417,7 +419,7 @@ impl App {
         self.sound(Sound::CaseOpen);
     }
 
-    pub(super) fn close_folder(&mut self, now: f64) {
+    pub(crate) fn close_folder(&mut self, now: f64) {
         self.inside = false;
         self.dock = None;
         self.view = View::Tab(Tab::Home);
@@ -434,23 +436,23 @@ impl App {
     /// Keeps the chosen folder on screen.
     pub(crate) fn follow_folder(&mut self, now: f64, jump: bool) {
         let home = layout::home(self);
-        let row = (self.filter / home.columns) as f32;
+        let row = (self.home_place() / home.columns) as f32;
         // The one before and the one behind stay in sight.
         let near: f32 = if home.visible > 3.0 && !home.across { 0.6 } else { 0.0 };
         // While a direction is held the page runs behind, so it goes on by one more and a little
         // faster. Else the chosen folder would be over the edge all the way.
         let runs = !jump && now < self.rail.end();
         let near = if runs { near.max(((home.visible - 1.0) / 2.0).clamp(0.0, 1.0)) } else { near };
-        // The last game stands before the first folder.
+        // The last game can stand before the first folder.
         let room = self.quick_room();
         let low = (row + 1.0 + near - home.visible).max(-room);
         let scroll = match self.rail.target().clamp(low, (row - near).max(low)) {
-            _ if self.holds_quick() => -room,
+            _ if room > 0.0 && self.holds_quick() => -room,
             // It stays in sight next to the first folders if both have room.
-            _ if row == 0.0 => low.min(0.0),
+            _ if room > 0.0 && row == 0.0 => low.min(0.0),
             scroll => scroll,
         };
-        let scroll = scroll.min(home.limit(self.filters.len()));
+        let scroll = scroll.min(home.limit(self.home_count()));
         let time = match runs {
             _ if jump => 0.0,
             true if home.visible < 2.0 => 0.12,
