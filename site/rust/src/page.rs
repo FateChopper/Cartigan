@@ -86,6 +86,20 @@ impl Page {
         if let Ok(Some(store)) = dom::window().local_storage() {
             let _ = store.set_item("cartigan-look", name);
         }
+        if let Some(land) = &*self.land.borrow() {
+            land.borrow_mut().theme(self.theme(), self.paused.get());
+        }
+        self.settle.set(true);
+        stills(name);
+    }
+
+    /// The theme as a number, as the landscapes count them.
+    fn theme(&self) -> usize {
+        match self.look.borrow().as_str() {
+            "Dark" => 1,
+            "AMOLED" => 2,
+            _ => 0,
+        }
     }
 
     pub fn pause(&self, on: bool) {
@@ -236,6 +250,39 @@ impl Page {
 fn asks(what: &str) -> bool {
     let search = dom::window().location().search().unwrap_or_default();
     web_sys::UrlSearchParams::new_with_str(&search).is_ok_and(|p| p.has(what))
+}
+
+/// Gives every section the still picture of its landscape by day or by night. The one before stays until the new one
+/// is there. `data-air` says which one shows, so that style.css doesn't make a night picture darker once more.
+fn stills(look: &str) {
+    let end = match look {
+        "Dark" => "-dark",
+        "AMOLED" => "-black",
+        _ => "",
+    };
+    for world in dom::all::<HtmlElement>("[data-world]:not([data-world=neon]) > .world") {
+        for (el, name) in dom::within::<Element>(&world, "source").iter().map(|e| (e, "srcset")).chain(dom::within::<Element>(&world, "img").iter().map(|e| (e, "src"))) {
+            let Some(old) = el.get_attribute(name) else { continue };
+            let new = format!("{}{end}.webp", old.trim_end_matches(".webp").trim_end_matches("-dark").trim_end_matches("-black"));
+            if new != old {
+                dom::attr(el, name, &new);
+            }
+        }
+    }
+}
+
+/// Notes which still picture a section shows.
+fn note_stills() {
+    for world in dom::all::<HtmlElement>("[data-world] > .world") {
+        for img in dom::within::<web_sys::HtmlImageElement>(&world, "img") {
+            let (world, own) = (world.clone(), img.clone());
+            on(&img, "load", move |_: Event| {
+                let from = own.current_src();
+                let air = ["dark", "black"].into_iter().find(|air| from.contains(&format!("-{air}.webp")));
+                dom::attr(&world, "data-air", air.unwrap_or("day"));
+            });
+        }
+    }
 }
 
 fn features(lite: bool) -> Vec<HtmlElement> {
@@ -451,7 +498,7 @@ fn landscapes(page: &Rc<Page>, sections: Vec<HtmlElement>) {
         return;
     }
     dom::after(600, move || {
-        let land = Land::new(&sections, "play", page.forced());
+        let land = Land::new(&sections, "play", page.forced(), page.theme());
         *page.land.borrow_mut() = land.clone();
         if let Some(land) = land {
             prepare(land);
@@ -538,6 +585,7 @@ pub fn start(app: Module, folder: &str, version: &str) {
         meter,
     });
     let saved = dom::window().local_storage().ok().flatten().and_then(|s| s.get_item("cartigan-look").ok().flatten());
+    note_stills();
     page.set_look(&saved.unwrap_or_default());
     let own = page.clone();
     dom::on_passive(&dom::window(), "scroll", move || own.scrolled.set(dom::now()));

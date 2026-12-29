@@ -46,6 +46,97 @@ const LOOKS: [Look; 7] = [
 const GLOW: [&str; 3] = ["#22f0c8", "#3b8dff", "#a45cff"];
 const LAMPS: [V3; 3] = [[-10., -3., 5.5], [9., 2., 5.5], [1., 8., 5.5]];
 const SKY: [&str; 3] = ["#1673d6", "#39a9ee", "#bdf0f3"];
+/// Where the moon stands over the hills: its place in the picture from 0 to 1, and the way its light comes from.
+const MOON: [f32; 2] = [0.5, 0.785];
+const MOONLIGHT: V3 = [-3., 17., -21.];
+/// Seconds that dusk and dawn take when the theme changes.
+const DUSK: f32 = 0.9;
+
+/// The light in a landscape. The three themes only differ in these numbers, so night costs no more to draw than day.
+#[derive(Clone, Copy)]
+struct Air {
+    /// Goes over the color of every tile.
+    tiles: V3,
+    from: V3,
+    sun: V3,
+    room: f32,
+    fog: V3,
+    signs: V3,
+    /// What the signs that are lit at night send out, and what the others do.
+    lit: V3,
+    unlit: V3,
+    puffs: V3,
+    haze: V3,
+    sky: [V3; 3],
+    stars: f32,
+}
+
+impl Air {
+    /// The light of a theme: 0 is Light, 1 is Dark and 2 is AMOLED.
+    fn new(look: &Look, theme: usize) -> Self {
+        let day = Self {
+            tiles: [1.; 3],
+            from: SUN,
+            sun: [if look.ground { 2.1 } else if look.lamps { 1. } else { 1.55 }; 3],
+            room: if look.lamps { 0.3 } else { 0.6 },
+            fog: raw(look.fog),
+            signs: [1.; 3],
+            lit: [0.; 3],
+            unlit: [0.; 3],
+            puffs: [1.; 3],
+            haze: gl::dim("#bfe6f5", 0.28),
+            sky: SKY.map(raw),
+            stars: 0.,
+        };
+        // The neon tiles are a night of their own.
+        let Some((_, glow, fogs)) = NIGHTS.iter().find(|n| n.0 == look.name).filter(|_| theme > 0) else { return day };
+        let black = theme > 1;
+        let by = if black { 0.4 } else { 1. };
+        Self {
+            tiles: scale(if look.ground { [0.3, 0.42, 0.8] } else { [0.42, 0.42, 0.55] }, if black { 0.3 } else { 1. }),
+            from: if look.ground { MOONLIGHT } else { SUN },
+            sun: scale([0.62, 0.78, 1.], if look.ground { 1.7 } else { 0.85 } * if black { 0.7 } else { 1. }),
+            room: if black { 0.05 } else { 0.11 },
+            fog: raw(fogs[theme - 1]),
+            signs: scale([0.55, 0.62, 0.8], by),
+            lit: gl::dim(glow, if black { 0.8 } else { 1. }),
+            unlit: gl::dim(glow, if black { 0.02 } else { 0.05 }),
+            puffs: scale([0.13, 0.22, 0.6], by),
+            haze: gl::dim("#33508f", if black { 0.07 } else { 0.28 }),
+            sky: if black { ["#000000", "#02040c", "#0a1630"] } else { ["#070f33", "#132a68", "#3a5fa8"] }.map(raw),
+            stars: 1.,
+        }
+    }
+
+    fn mix(&self, to: &Self, by: f32) -> Self {
+        let one = |a: f32, b: f32| a + (b - a) * by;
+        let three = |a: V3, b: V3| [0, 1, 2].map(|i| one(a[i], b[i]));
+        Self {
+            tiles: three(self.tiles, to.tiles),
+            from: three(self.from, to.from),
+            sun: three(self.sun, to.sun),
+            room: one(self.room, to.room),
+            fog: three(self.fog, to.fog),
+            signs: three(self.signs, to.signs),
+            lit: three(self.lit, to.lit),
+            unlit: three(self.unlit, to.unlit),
+            puffs: three(self.puffs, to.puffs),
+            haze: three(self.haze, to.haze),
+            sky: [0, 1, 2].map(|i| three(self.sky[i], to.sky[i])),
+            stars: one(self.stars, to.stars),
+        }
+    }
+}
+
+/// How signs shine at night, and the dark behind the tiles in the themes Dark and AMOLED.
+const NIGHTS: [(&str, &str, [&str; 2]); 6] = [
+    ("hills", "#ffc766", ["#27457f", "#060d1e"]),
+    ("sea", "#74dcff", ["#04132f", "#000000"]),
+    ("berry", "#ff8cc4", ["#260620", "#000000"]),
+    ("leaf", "#8dffc4", ["#02211f", "#000000"]),
+    ("sun", "#ffb35c", ["#300d0c", "#000000"]),
+    ("dusk", "#c5a6ff", ["#0f0a34", "#000000"]),
+];
 
 struct World {
     look: &'static Look,
@@ -191,8 +282,23 @@ struct Programs {
 }
 
 const SKY_VERTEX: &str = "out vec2 at; void main() { at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(at * 2. - 1., 1, 1); }";
-const SKY_FRAGMENT: &str = "precision highp float; in vec2 at; uniform vec3 top, middle, bottom; out vec4 result;
-void main() { float h = clamp((1. - at.y) * 1.28, 0., 1.) * 2.; result = vec4(h < 1. ? mix(top, middle, h) : mix(middle, bottom, h - 1.), 1); }";
+const SKY_FRAGMENT: &str = "precision highp float; in vec2 at; uniform vec3 top, middle, bottom; uniform float stars; uniform vec2 moon; out vec4 result;
+float noise(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
+void main() {
+  float h = clamp((1. - at.y) * 1.28, 0., 1.) * 2.;
+  vec3 c = h < 1. ? mix(top, middle, h) : mix(middle, bottom, h - 1.);
+  if (stars > 0.) {
+    vec2 p = vec2(at.x, at.y * .68), g = p * 62., cell = floor(g);
+    float kind = noise(cell), size = .05 + .11 * pow(noise(cell + 7.), 5.);
+    vec2 spot = .25 + .5 * vec2(noise(cell + 3.), noise(cell + 5.));
+    c += step(.56, kind) * (.35 + .65 * noise(cell + 11.)) * smoothstep(size, size * .35, distance(g - cell, spot)) * stars * smoothstep(1.75, .7, h) * vec3(.85, .93, 1);
+    float far = distance(p, moon * vec2(1, .68));
+    c += stars * (vec3(.32, .45, .75) * exp(-far * 13.) + vec3(.1, .16, .34) * exp(-far * 4.));
+    c = mix(c, vec3(1, .97, .86) - .16 * smoothstep(.012, .0, distance(p, moon * vec2(1, .68) + vec2(.012, .008))) - .1 * smoothstep(.009, .0, distance(p, moon * vec2(1, .68) - vec2(.013, .006))), stars * smoothstep(.0365, .035, far));
+    c += (noise(gl_FragCoord.xy) - .5) / 255.;
+  }
+  result = vec4(c, 1);
+}";
 const DEPTH_FRAGMENT: &str = "precision mediump float; void main() {}";
 
 /// One canvas with everything it needs to draw any landscape.
@@ -256,13 +362,15 @@ impl Stage {
 
     /// Draws a landscape. `frame` is where the whole picture lies on the canvas in pixels, which may
     /// reach over its edges, and `strip` is the part of the canvas that is in view, from bottom to top.
-    fn draw(&mut self, name: &str, motion: &Motion, frame: [i32; 4], strip: [i32; 2]) {
+    fn draw(&mut self, name: &str, motion: &Motion, frame: [i32; 4], strip: [i32; 2], (was, now, change): (usize, usize, f32)) {
         if self.world(name).is_none() {
             return;
         }
         let (gl, world, programs) = (&self.gl, &self.worlds[name], &self.programs);
         let look = world.look;
-        let sun = undo(&self::look(SUN, [0.; 3]));
+        let air = Air::new(look, now);
+        let air = if change < 1. { Air::new(look, was).mix(&air, smooth(change)) } else { air };
+        let sun = undo(&self::look(air.from, [0.; 3]));
         let light = mul(&flat(34., 0.5, 90.), &sun);
         let move_with = |program: &Program| {
             program.begin();
@@ -290,13 +398,12 @@ impl Stage {
         gl.enable(Gl::SCISSOR_TEST);
         gl.scissor(0, strip[0], self.canvas.width() as i32, strip[1] - strip[0]);
         gl.viewport(frame[0], frame[1], frame[2], frame[3]);
-        let fog = raw(look.fog);
+        let fog = air.fog;
         gl.clear_color(fog[0], fog[1], fog[2], 1.);
         gl.clear(Gl::COLOR_BUFFER_BIT | Gl::DEPTH_BUFFER_BIT);
-        let (strength, room) = if look.ground { (2.1, 0.6) } else if look.lamps { (1., 0.3) } else { (1.55, 0.6) };
         let program = if look.lamps { &programs.lamps } else { &programs.tiles };
         move_with(program);
-        program.light(SUN, strength, room, &world.camera);
+        program.light(air.from, air.sun, air.room, &world.camera);
         program.sixteen("toView", &mul(&world.view, &world.land));
         program.sixteen("toScreen", &world.lens);
         // From a tile to its place in the shadow picture, from 0 to 1.
@@ -311,27 +418,30 @@ impl Stage {
             program.three("lampAt", &at);
             program.three("lampColor", &colors);
         }
-        program.paint(&Paint::new([1.; 3], 0.3, 0.7, 0.22));
+        program.paint(&Paint::new(air.tiles, 0.3, 0.7, 0.22));
         for tiles in &world.tiles {
             tiles.draw();
         }
-        for (sign, paint) in &world.signs {
-            program.paint(paint);
+        for (i, (sign, paint)) in world.signs.iter().enumerate() {
+            let glow = if i % 3 == 0 { air.lit } else { air.unlit };
+            program.paint(&if look.lamps { *paint } else { Paint { color: air.signs, glow, ..*paint } });
             sign.draw();
         }
         if let Some(clouds) = &world.clouds {
             let program = &programs.puffs;
             program.begin();
-            program.light(SUN, strength, room, &world.camera);
+            program.light(air.from, air.sun, air.room, &world.camera);
             program.sixteen("toView", &world.view);
             program.sixteen("toScreen", &world.lens);
-            program.paint(&Paint { glow: gl::dim("#bfe6f5", 0.28), ..Paint::new([1.; 3], 1., 0., 0.) });
+            program.paint(&Paint { glow: air.haze, ..Paint::new(air.puffs, 1., 0., 0.) });
             clouds.draw();
             // The sky fills what is still empty.
             programs.sky.begin();
-            for (name, hex) in ["top", "middle", "bottom"].into_iter().zip(SKY) {
-                programs.sky.three(name, &raw(hex));
+            for (name, color) in ["top", "middle", "bottom"].into_iter().zip(air.sky) {
+                programs.sky.three(name, &color);
             }
+            programs.sky.one("stars", air.stars);
+            programs.sky.two("moon", MOON);
             gl.depth_func(Gl::LEQUAL);
             gl.draw_arrays(Gl::TRIANGLES, 0, 3);
             gl.depth_func(Gl::LESS);
@@ -365,11 +475,13 @@ pub struct Land {
     /// Sections in view, as their number and how much of them or of the view that is.
     seen: Vec<(usize, f64)>,
     drew: usize,
+    /// The theme before, the theme now, and how far the change is.
+    air: (usize, usize, f32),
 }
 
 impl Land {
     /// `still` names the section that keeps its picture. With `forced` it also draws without a graphics chip.
-    pub fn new(sections: &[HtmlElement], still: &str, forced: bool) -> Option<Rc<RefCell<Self>>> {
+    pub fn new(sections: &[HtmlElement], still: &str, forced: bool, theme: usize) -> Option<Rc<RefCell<Self>>> {
         let first = match Stage::new(!forced) {
             Ok(stage) => stage,
             // The pictures stay.
@@ -382,7 +494,7 @@ impl Land {
             })
         }).collect();
         let land = Rc::new(RefCell::new(Self {
-            places, stages: vec![first], quick_only: !forced, gone: false, ending: false, time: 0., scroll: 0., seen: Vec::new(), drew: 0,
+            places, stages: vec![first], quick_only: !forced, gone: false, ending: false, time: 0., scroll: 0., seen: Vec::new(), drew: 0, air: (theme, theme, 1.),
         }));
         for i in 0..land.borrow().places.len() {
             let el = land.borrow().places[i].el.clone();
@@ -411,6 +523,16 @@ impl Land {
             });
         }
         Some(land)
+    }
+
+    /// Lets it become day or night. With `now` it does not take its time.
+    pub fn theme(&mut self, theme: usize, now: bool) {
+        if theme != self.air.1 {
+            self.air = (self.air.1, theme, 0.);
+        }
+        if now {
+            self.air.2 = 1.;
+        }
     }
 
     fn find(&self, i: usize, at: [f64; 2]) -> Option<[f32; 2]> {
@@ -489,6 +611,7 @@ impl Land {
         let spare = 48. + (top - self.scroll).abs() * 2.;
         self.scroll = top;
         self.time += passed;
+        self.air.2 = (self.air.2 + passed / DUSK).min(1.);
         let ratio = dom::window().device_pixel_ratio().min(2.) * detail;
         for (i, _) in self.seen.clone() {
             let Some(stage) = self.places[i].stage else { continue };
@@ -536,7 +659,7 @@ impl Land {
             let row = |y: f64| ((area.bottom() - y) * ratio).round().clamp(0., height) as i32;
             let strip = if whole { [0, height as i32] } else { [row(view + spare), row(-spare)] };
             if strip[1] > strip[0] {
-                stage.draw(&place.world, &motion, frame, strip);
+                stage.draw(&place.world, &motion, frame, strip, self.air);
                 self.drew += 1;
             }
         }
@@ -597,7 +720,7 @@ impl Land {
 }
 
 /// Draws the still picture of a landscape, for the files in worlds/.
-pub fn still(name: &str, width: u32) -> Result<HtmlCanvasElement, String> {
+pub fn still(name: &str, width: u32, theme: usize) -> Result<HtmlCanvasElement, String> {
     let mut stage = Stage::new(false)?;
     if let Some(fault) = [&stage.programs.tiles, &stage.programs.lamps, &stage.programs.puffs].iter().find_map(|p| p.fault()) {
         return Err(fault);
@@ -606,7 +729,7 @@ pub fn still(name: &str, width: u32) -> Result<HtmlCanvasElement, String> {
     stage.canvas.set_width(width);
     stage.canvas.set_height(height);
     let motion = Motion { rings: [-1.; 24], ..Motion::default() };
-    stage.draw(name, &motion, [0, 0, width as i32, height as i32], [0, height as i32]);
+    stage.draw(name, &motion, [0, 0, width as i32, height as i32], [0, height as i32], (theme, theme, 1.));
     Ok(stage.canvas)
 }
 

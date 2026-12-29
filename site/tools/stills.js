@@ -22,7 +22,9 @@ server.listen(0, async () => {
     }, [kind, number, name, size]);
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', '-', '-c:v', 'libwebp', '-quality', '82', '-compression_level', '6', path.join(out, `${file}.webp`)], { input: Buffer.from(url.split(',')[1], 'base64') });
   };
-  for (const name of ['hills', 'sea', 'berry', 'leaf', 'sun', 'neon', 'dusk']) await save(name, 'world', 0, name, 2560);
+  // By day, and for the themes Dark and AMOLED. The neon tiles look the same in all three.
+  for (const name of ['hills', 'sea', 'berry', 'leaf', 'sun', 'neon', 'dusk'])
+    for (const [theme, end] of ['', '-dark', '-black'].entries()) if (!theme || name !== 'neon') await save(name + end, 'world', theme, name, 2560);
   for (let i = 0; i < 6; i++) await save(`folder-${i}`, 'folder', i, '', 640);
   for (let i = 0; i < 7; i++) await save(`loose-${i}`, 'block', i, '', 560);
   await browser.close(); server.close();

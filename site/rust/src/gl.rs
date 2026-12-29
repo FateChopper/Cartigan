@@ -126,9 +126,9 @@ impl Program {
     }
 
     /// The sun, the room and the camera.
-    pub fn light(&self, sun: V3, strength: f32, room: f32, camera: &M4) {
+    pub fn light(&self, sun: V3, color: V3, room: f32, camera: &M4) {
         self.three("sunFrom", &unit(turn(&undo(camera), sun)));
-        self.three("sunColor", &[strength; 3]);
+        self.three("sunColor", &color);
         self.one("room", room);
         self.nine("toWorld", &part(camera));
         self.slot("roomLight", 0);

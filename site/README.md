@@ -22,7 +22,7 @@ Don't run `wasm-opt --all-features` on the result: browsers refuse the file it m
   - `solid.vert` and `solid.frag` use the formulas of three.js (MIT, see `rust/THREE-LICENSE`).
 - `main.js` only loads that code, because a browser can't start WebAssembly without a little JavaScript.
 - `games/` holds the covers and stills of those games, and `games.rs` loads them. They come from the libretro thumbnails and belong to the games' owners. `SAMPLES` and `FACTS` in the patch have the titles, dates, makers and descriptions in the same order.
-- `worlds/` holds stills of the landscapes, folders and blocks. `node tools/stills.js` draws them again with the same Rust code.
+- `worlds/` holds stills of the landscapes, folders and blocks. `node tools/stills.js` draws them again with the same Rust code. The ones that end in `-dark` and `-black` are the landscapes at night, for the themes Dark and AMOLED. The page only loads them in those themes. `NIGHTS` and `Air` in `land.rs` hold their light.
 - `phone/` holds what phones and tablets load instead: still landscapes, small recordings and small pictures. The `lite` class on the page turns this on.
 - `clips/` holds recordings of the app, 60 frames a second.
 - `check.js` tries every control and screen size in Chromium. It needs Playwright.

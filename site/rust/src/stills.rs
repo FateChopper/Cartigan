@@ -8,7 +8,7 @@ use web_sys::HtmlCanvasElement;
 pub async fn still(kind: String, number: usize, name: String, size: u32, folder: String, version: String) -> Result<HtmlCanvasElement, String> {
     games::settle(&folder, &version);
     match kind.as_str() {
-        "world" => land::still(&name, size),
+        "world" => land::still(&name, size, number),
         "folder" => folders::still_folder(number, size).await,
         _ => folders::still_block(number),
     }

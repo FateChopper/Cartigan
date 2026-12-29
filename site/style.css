@@ -2,11 +2,11 @@
 @font-face { font-family: Nunito; src: url(fonts/nunito-latin-wght-normal.woff2) format("woff2"); font-weight: 200 1000; font-display: swap; }
 :root {
   color-scheme: light;
-  --ink: #0a3844; --panel: #fff; --rim: #f7fafb; --rim2: #b9ced4; --shadow: 6 24 60; --line: #0b3f8f; --bright: 1;
+  --ink: #0a3844; --panel: #fff; --rim: #f7fafb; --rim2: #b9ced4; --shadow: 6 24 60; --line: #0b3f8f; --bright: 1; --arc: #ffffffc0;
   --go: linear-gradient(105deg, #066a62, #1b57bd); --focus: #fff;
 }
-:root[data-look=Dark] { color-scheme: dark; --ink: #f2fbff; --panel: #17314f; --rim: #3c5166; --rim2: #1c2b3b; --shadow: 0 0 0; --line: #061a38; --bright: .5; }
-:root[data-look=AMOLED] { color-scheme: dark; --ink: #f2fbff; --panel: #0d1b1e; --rim: #333f44; --rim2: #14191c; --shadow: 0 0 0; --line: #000; --bright: .34; }
+:root[data-look=Dark] { color-scheme: dark; --ink: #f2fbff; --panel: #17314f; --rim: #3c5166; --rim2: #1c2b3b; --shadow: 0 0 0; --line: #061a38; --bright: .5; --arc: #7fa0d070; }
+:root[data-look=AMOLED] { color-scheme: dark; --ink: #f2fbff; --panel: #0d1b1e; --rim: #333f44; --rim2: #14191c; --shadow: 0 0 0; --line: #000; --bright: .34; --arc: #6d8bb84d; }
 * { box-sizing: border-box; min-width: 0; }
 html { font-size: max(16px, min(.9vw, 1.7vh)); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body { margin: 0; color: var(--ink); background: #0d49ae; font: 650 1.125rem/1.5 Nunito, ui-rounded, system-ui, sans-serif; overflow-x: clip; }
@@ -38,12 +38,14 @@ h1, .big, .logo { font-weight: 900; letter-spacing: -.02em; line-height: 1.02; t
 
 section { position: relative; isolation: isolate; overflow: hidden; }
 section + section { margin-top: -4vw; border-radius: 50% 50% 0 0 / 4vw 4vw 0 0; box-shadow: 0 -1.2vw 3vw rgb(var(--shadow) / .3); }
-section + section::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; border-top: .5vw solid #ffffffc0; pointer-events: none; }
+section + section::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; border-top: .5vw solid var(--arc); pointer-events: none; }
 .world { position: absolute; z-index: -1; inset: 0; overflow: hidden; background: var(--w, #1f7fe0); filter: brightness(var(--bright)) saturate(1.12); }
 [data-world=leaf] { --w: #22b59a; } [data-world=berry] { --w: #d94bc0; } [data-world=sun] { --w: #f2703a; } [data-world=neon] { --w: #101c22; } [data-world=dusk] { --w: #7a50e0; }
 .world img, .land { position: absolute; left: 0; top: -14%; width: 100%; height: 128%; object-fit: cover; transform: translateY(calc(var(--p, 0) * -9%)); }
 .land { opacity: 0; } .land.shown { opacity: 1; transition: opacity .25s; }
 [data-world=neon] .world { filter: brightness(max(.72, var(--bright))); }
+/* These pictures are dark by themselves. Until they are there, the ones of the day are only made darker. */
+.world:is([data-air=dark], [data-air=black]) { filter: saturate(1.12); }
 .loose { position: absolute; z-index: -1; width: var(--s); aspect-ratio: 1; pointer-events: none; transform: translateY(calc(var(--p, 0) * var(--far))); }
 .loose img { width: 100%; height: 100%; filter: brightness(max(.5, var(--bright))) drop-shadow(0 1.4vw 1.4vw rgb(var(--shadow) / .42)); animation: bob var(--t) ease-in-out infinite alternate; }
 @keyframes bob { from { transform: translateY(-7%) rotate(-5deg); } to { transform: translateY(7%) rotate(6deg); } }
