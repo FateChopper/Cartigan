@@ -21,7 +21,7 @@ There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): 
 
 ## Install
 
-You need a 64-bit device with Android 10 or later. Two screens: tested on the AYN Thor with earlier versions, made to fit the Retroid Pocket Duo, AYANEO Pocket DS, Anbernic RG DS and RG DDS, and ONEXSUGAR Sugar 1. On a handheld with one screen, Cartigan uses that one. Cartigan comes without games and without emulators.
+You need a 64-bit device with Android 10 or later. Two screens: tested on the AYN Thor, made to fit the Retroid Pocket Duo, AYANEO Pocket DS, Anbernic RG DS and RG DDS, and ONEXSUGAR Sugar 1. On a handheld with one screen, Cartigan uses that one. Cartigan comes without games and without emulators.
 
 1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.34.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.34.0-Early-Build.apk.sha256).
 2. Open it. Android may ask you to allow installs from your browser first.
@@ -34,9 +34,9 @@ This is an early build.
 
 | | Which versions and parts |
 | --- | --- |
-| Tried on an AYN Thor | Earlier versions, such as 0.13.1. Not 0.34.0 yet |
+| Tried on an AYN Thor | 0.34.0 runs smoothly there. The keyboard fix works, and the music comes back after you eject a game. Not every part has been tried yet |
 | Tried in a browser | 0.34.0 |
-| Not tried yet | A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, updating from inside the app, and two screens or the keyboard fix on any handheld besides the AYN Thor. The keyboard fix works on an AYN Thor |
+| Not tried yet | A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, updating from inside the app, and two screens or the keyboard fix on any handheld besides the AYN Thor |
 
 The [checklist](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/CHECKLIST.md) says it for every single feature.
 
@@ -72,7 +72,7 @@ Classic is the first Cartigan, made with web pages inside an Android app. Its la
 
 ## Something doesn't work?
 
-[Open an issue](https://github.com/FateChopper/Cartigan/issues) and say which version and which device you have.
+In Cartigan, open **Settings**, then **System**, then **Report an issue**. You can read all of it before you send it. Or [open an issue](https://github.com/FateChopper/Cartigan/issues) here and say which version and which device you have.
 
 ## License
 

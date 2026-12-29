@@ -3,7 +3,7 @@
 import * as THREE from './three/three.module.min.js';
 import { SVGLoader } from './three/SVGLoader.js';
 import { RoomEnvironment } from './three/RoomEnvironment.js';
-import { GLYPHS } from './folders.js?v=34';
+import { GLYPHS } from './folders.js?v=35';
 
 export const SHAPE = .68;
 export function block(size, depth, r, bevel, fine = 3) {
@@ -35,6 +35,7 @@ const WORLDS = {
 };
 
 
+const SPRING = 10;
 export function makeWorlds(renderer) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const room = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
@@ -90,20 +91,24 @@ export function makeWorlds(renderer) {
       }
     } else { land.rotation.set(...k.turn); land.position.z = -2; camera.position.set(0, 0, 22); }
     scene.updateMatrixWorld(); camera.updateMatrixWorld();
-    const back = land.matrixWorld.clone().invert(), lift = new Float32Array(rest.length);
+    const back = land.matrixWorld.clone().invert(), lift = new Float32Array(rest.length), rise = new Float32Array(rest.length), speed = new Float32Array(rest.length);
 
-    /** Moves the tiles. With `amount` 0 they are exactly where the picture has them. */
-    function move(time, amount, spot, press, rings) {
-      const slow = k.ground ? .7 : 1;
+    /** Moves the tiles. With `amount` 0 they are exactly where the picture has them. `spot` is the place under the cursor, or null. */
+    function move(passed, time, amount, spot, rings) {
+      // Each tile rises towards the cursor and sinks again like on a soft spring. So nothing jumps, however fast the cursor goes.
+      const slow = k.ground ? .7 : 1, soft = Math.exp(-SPRING * passed);
       for (let i = 0; i < rest.length; i++) {
         const a = i % wide - wide / 2, b = Math.floor(i / wide) - low;
         let up = Math.sin(a * .34 + b * .2 - time * 1.25 * slow) * .3 + Math.sin(b * .41 - a * .13 - time * .9 * slow) * .26;
-        if (press > .01) { const d = (a - spot.x) ** 2 + (b - spot.y) ** 2; if (d < 60) up += Math.exp(-d / 7) * 1.7 * press; }
+        const near = spot ? (a - spot.x) ** 2 + (b - spot.y) ** 2 : 60, goal = near < 60 ? Math.exp(-near / 7) * 1.7 : 0;
+        const off = rise[i] - goal, step = (speed[i] + SPRING * off) * passed;
+        speed[i] = (speed[i] - SPRING * step) * soft; rise[i] = goal + (off + step) * soft;
+        let waves = 0;
         for (const ring of rings) {
           const age = time - ring.time, d = Math.hypot(a - ring.x, b - ring.y) - age * 15;
-          if (d < 5 && d > -5) up += Math.exp(-d * d / 3) * 1.8 * Math.exp(-age * 1.5);
+          if (d < 5 && d > -5) waves += Math.exp(-d * d / 3) * 1.8 * Math.exp(-age * 1.5) * Math.min(1, age * 5);
         }
-        lift[i] = rest[i] + up * amount;
+        lift[i] = rest[i] + (up + rise[i] + 1.8 * Math.tanh(waves / 1.8)) * amount;
       }
       sheets.forEach((sheet, s) => { const v = sheet.instanceMatrix.array; for (let j = 0, i = s ? split : 0; j < sheet.count; j++, i++) v[j * 16 + 14] = lift[i]; sheet.instanceMatrix.needsUpdate = true; });
       badges.forEach((mesh, s) => { const v = mesh.instanceMatrix.array; signs[s].forEach((n, j) => { v[j * 16 + 14] = lift[n]; }); mesh.instanceMatrix.needsUpdate = true; });
@@ -113,11 +118,26 @@ export function makeWorlds(renderer) {
       ray.setFromCamera({ x, y }, camera);
       const from = ray.ray.origin.clone().applyMatrix4(back), to = ray.ray.direction.clone().transformDirection(back);
       if (to.z > -.02) return null;
-      let spot = null;
-      for (let i = 0, height = 0; i < 4; i++) { const n = (height - from.z) / to.z; spot = { x: from.x + to.x * n, y: from.y + to.y * n }; height = wave(spot.x, spot.y); }
-      return spot;
+      // Goes along the line of sight to the first tile in its way, also far off, where hills hide what is behind them.
+      const top = k.high + 1 + (k.ground ? 4 : 0), high = n => { const y = from.y + to.y * n; return wave(from.x + to.x * n, y) + (k.ground && y > 26 ? (y - 26) * .07 : 0); };
+      const under = n => from.z + to.z * n < high(n), last = (-k.high - from.z) / to.z;
+      let a = Math.max(0, (top - from.z) / to.z), b = a;
+      const step = (last - a) / 48;
+      while (b < last && !under(b)) { a = b; b += step; }
+      for (let i = 0; i < 8; i++) { const n = (a + b) / 2; if (under(n)) b = n; else a = n; }
+      return { x: from.x + to.x * b, y: from.y + to.y * b };
     }
-    return { scene, camera, move, find };
+    return { scene, camera, sun, move, find, still() { rise.fill(0); speed.fill(0); } };
   }
-  return { get: name => built[name] ??= build(name) };
+  let last;
+  return {
+    /** Builds a landscape ahead of time, so that it doesn't hold up the page when it comes into view. */
+    ready: name => built[name] ??= build(name),
+    /** The landscape to draw now. They share one large shadow map. */
+    get(name) {
+      const world = this.ready(name);
+      if (last && last !== world) { world.sun.shadow.map = last.sun.shadow.map; last.sun.shadow.map = null; }
+      return last = world;
+    },
+  };
 }

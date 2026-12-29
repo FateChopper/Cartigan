@@ -122,11 +122,13 @@ h1 span { display: block; }
 .looks input:focus-visible + span { outline: 5px dashed #fff; }
 
 /* The wall again, in color. */
+/* A folder is a strip of 16 pictures. `--turn` is which one shows. It is a whole number, so the folder never stops between two pictures, also when the cursor leaves halfway. */
+@property --turn { syntax: "<integer>"; inherits: false; initial-value: 0; }
 .inside { padding: clamp(80px, 11vw, 190px) clamp(14px, 3vw, 60px); overflow: hidden; }
 .inside ul { list-style: none; margin: clamp(150px, 14vw, 300px) auto 0; max-width: 2200px; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(140px, 12.5vw, 270px) clamp(14px, 2vw, 40px); }
 .inside li { position: relative; padding: 9.4vw 1.6vw 2vw; border-radius: 2.6vw; text-align: center; color: var(--ink); background: var(--panel); box-shadow: 0 1.4rem 2.6rem rgb(var(--shadow) / .32); }
-.folder { position: absolute; left: 50%; top: -10.5vw; width: 21vw; aspect-ratio: 1; margin-left: -10.5vw; background: 0 0 / 1600% 100%; filter: drop-shadow(0 1vw 1vw rgb(var(--shadow) / .34)); transition: background-position .34s steps(15); }
-.inside li:is(:hover, .open) .folder { background-position: 100% 0; }
+.folder { position: absolute; left: 50%; top: -10.5vw; width: 21vw; width: round(21vw, 4px); aspect-ratio: 1; margin-left: -10.5vw; background: calc(var(--turn) * 100% / 15) 0 / 1600% 100%; filter: drop-shadow(0 1vw 1vw rgb(var(--shadow) / .34)); transition: --turn .34s linear; }
+.inside li:is(:hover, .open) .folder { --turn: 15; }
 .inside h3 { font-size: clamp(1.3rem, 2vw, 2.6rem); font-weight: 850; line-height: 1.1; margin-bottom: .35em; }
 .inside p { font-size: clamp(1.05rem, 1.2vw, 1.6rem); line-height: 1.35; font-weight: 700; max-width: 30ch; margin: 0 auto; text-wrap: balance; }
 
@@ -169,7 +171,7 @@ dialog form { margin: 16px 0 6px; }
   .giant.two .pill { left: auto; right: 14vw; }
   .inside ul { grid-template-columns: 1fr 1fr; margin-top: 26vw; gap: 25vw 3vw; }
   .inside li { padding: 17vw 3vw 4vw; border-radius: 5vw; }
-  .folder { width: 38vw; top: -19vw; margin-left: -19vw; }
+  .folder { width: 38vw; width: round(38vw, 4px); top: -19vw; margin-left: -19vw; }
 }
 @media (max-width: 560px) {
   header { padding: 14px 16px; } .brand { font-size: 1.25rem; } nav { gap: 14px; } nav a { font-size: 1rem; }  header .brand { padding: .45rem 1rem .45rem .8rem; }

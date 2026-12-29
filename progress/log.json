@@ -1,20 +1,20 @@
 {
- "updated": "2026-12-29T07:49:56+00:00",
- "pending": "On a Thor, 0.13.1 showed one brightness on both screens and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-29T09:31:52+00:00",
+ "pending": "On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
   {
    "id": "0.34.0",
    "date": "2026-12-29T07:49:00Z",
    "tag": "Newest build",
    "title": "One glass look",
-   "summary": "Buttons, the top bar and folder names in one glass look, and a row of folders that stays in sight. Not tried on a real device yet. How smoothly the new glass runs on slower handhelds isn’t known."
+   "summary": "Buttons, the top bar and folder names in one glass look, and a row of folders that stays in sight. Runs smoothly on an AYN Thor. Other handhelds haven’t been tried yet."
   },
   {
    "id": "0.33.0",
    "date": "2026-12-29T06:35:00Z",
    "tag": "Early build",
    "title": "Tell us what went wrong",
-   "summary": "Report an issue from inside Cartigan, and read all of it before you send it. Pages are larger on handhelds with one 3:2, 4:3 or square screen. Music comes back after you eject a game. None of this has been tried on a real device yet."
+   "summary": "Report an issue from inside Cartigan, and read all of it before you send it. Pages are larger on handhelds with one 3:2, 4:3 or square screen. Music comes back after you eject a game, also on an AYN Thor. The rest hasn’t been tried on a real device yet."
   },
   {
    "id": "0.32.0",
