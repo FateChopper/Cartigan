@@ -201,6 +201,7 @@ layout(location=13) in vec4 a_well;
 layout(location=14) in vec4 a_ribs;
 layout(location=15) in vec4 a_rear;
 uniform vec2 u_size;
+uniform vec2 u_flip;
 out vec3 v_normal;
 out vec3 v_eye;
 // Place on the front, from its middle, how much it faces the front, and how far behind it is.
@@ -285,8 +286,10 @@ void main() {
     vec2 s = 2.0 * a_eye.w / u_size;
     if (a_eye.z > 0.0) {
         float w = max((a_eye.z - p.z) / a_eye.z, 0.05);
+        // Upside down below the ground.
+        float down = u_flip.x > 0.5 ? 2.0 * u_flip.y - p.y : p.y;
         gl_Position = vec4((p.x - a_eye.x + a_eye.x * w) * s.x - w,
-                           w - (p.y - a_eye.y + a_eye.y * w) * s.y, 0.0, w);
+                           w - (down - a_eye.y + a_eye.y * w) * s.y, 0.0, w);
         v_eye = a_eye.xyz - p;
     } else {
         gl_Position = vec4(p.x * s.x - 1.0, 1.0 - p.y * s.y, 0.0, 1.0);

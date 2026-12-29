@@ -509,8 +509,8 @@ fn folders_open_in_place_and_home_goes_back_to_the_first_one() {
     };
     let mut app = home(prefs, 20);
     assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), 20));
-    // All games, favorites, recent, and then the systems.
-    for (step, count) in [3, 2, 3].into_iter().enumerate() {
+    // The last game, all games, favorites, recent, and then the systems.
+    for (step, count) in [20, 3, 2, 3].into_iter().enumerate() {
         press(&mut app, Button::Down, 1.0 + step as f64);
         assert_eq!((app.view(), app.shown_count()), (View::Tab(Tab::Home), count));
     }
@@ -1696,14 +1696,13 @@ const SEARCH: usize = 1;
 const AVATAR: usize = 2;
 const MUSIC: usize = 3;
 const TROPHIES: usize = 5;
-const STEAM: usize = 6;
-const DIARY: usize = 7;
-const NOTICES: usize = 8;
-const PULL: usize = 9;
-const WIDGETS: usize = 10;
-const QUICK: usize = 11;
-const POWER: usize = 12;
-const SETTINGS: usize = 13;
+const DIARY: usize = 6;
+const NOTICES: usize = 7;
+const PULL: usize = 8;
+const WIDGETS: usize = 9;
+const QUICK: usize = 10;
+const POWER: usize = 11;
+const SETTINGS: usize = 12;
 
 /// Whether music plays after everything that the interface asked for, or `None` without news.
 fn music(app: &mut App) -> Option<bool> {
@@ -3480,18 +3479,16 @@ fn every_key_has_a_link_to_its_website() {
     assert_eq!(app.panel(), Panel::Finds);
     assert_eq!(app.igdb, Some(Account { user: "id".into(), key: "secret".into() }));
 
-    for (place, key) in [(TROPHIES, Any::TrophyKey), (STEAM, Any::SteamKey)] {
-        let mut app = home(Prefs::default(), 3);
-        app.resize(Screen::Lower, 1240.0, 1080.0);
-        room(&mut app, place, 1.0);
-        press(&mut app, Button::A, 3.0);
-        app.paste("moss", 3.1);
-        press(&mut app, Button::Start, 3.2);
-        app.take_effects();
-        tap(&mut app, 0.5, 4.0);
-        let all: Vec<Any> = opened(&mut app);
-        assert_eq!(all, [key]);
-    }
+    let mut app = home(Prefs::default(), 3);
+    app.resize(Screen::Lower, 1240.0, 1080.0);
+    room(&mut app, TROPHIES, 1.0);
+    press(&mut app, Button::A, 3.0);
+    app.paste("moss", 3.1);
+    press(&mut app, Button::Start, 3.2);
+    app.take_effects();
+    tap(&mut app, 0.5, 4.0);
+    let all: Vec<Any> = opened(&mut app);
+    assert_eq!(all, [Any::TrophyKey]);
 }
 
 #[test]
@@ -4573,120 +4570,6 @@ fn the_bands_follow_whatever_the_sound_comes_out_of() {
     assert!(app.next_frame(Screen::Lower, 4.1).is_some_and(|next| next <= 4.1), "they glide over");
 }
 
-const MIRA: &str = "76561190000000002";
-
-/// Steam as it is for one made-up player.
-fn steam(url: &str) -> (u16, String) {
-    let body = if url.contains("ResolveVanityURL") {
-        r#"{"response": {"success": 1, "steamid": "76561190000000001"}}"#.to_owned()
-    } else if url.contains("GetOwnedGames") {
-        assert!(url.contains("steamid=76561190000000001&"));
-        r#"{"response": {"game_count": 2, "games": [
-            {"appid": 620, "name": "Amber Road", "playtime_forever": 600},
-            {"appid": 70, "name": "Kiln: Remastered (2019)", "playtime_forever": 0}]}}"#
-            .to_owned()
-    } else if url.contains("GetFriendList") {
-        format!(
-            r#"{{"friendslist": {{"friends": [{{"steamid": "{MIRA}"}}, {{"steamid": "x"}}]}}}}"#
-        )
-    } else if url.contains("GetPlayerSummaries") {
-        assert!(url.ends_with("steamids=76561190000000001,76561190000000002"));
-        format!(
-            r#"{{"response": {{"players": [
-                {{"steamid": "{MIRA}", "personaname": "Mira", "personastate": 1,
-                  "gameextrainfo": "Amber Road"}},
-                {{"steamid": "76561190000000001", "personaname": "Moss", "personastate": 0}}]}}}}"#
-        )
-    } else {
-        return (404, String::new());
-    };
-    (200, body)
-}
-
-fn answer_steam(app: &mut App, now: f64) -> Vec<String> {
-    let mut urls = Vec::new();
-    loop {
-        let all = asked(app);
-        if all.is_empty() {
-            return urls;
-        }
-        for (round, part, url) in all {
-            let (status, body) = steam(&url);
-            app.answered(round, part, status, &body, now);
-            urls.push(url);
-        }
-    }
-}
-
-fn sign_in_to_steam(app: &mut App) -> Vec<String> {
-    room(app, STEAM, 1.0);
-    run(app, 1.0, 1.0);
-    assert!(asked(app).is_empty(), "nothing connects before there is an account");
-    press(app, Button::A, 3.0);
-    app.paste("https://steamcommunity.com/id/moss/", 3.1);
-    press(app, Button::Start, 3.2);
-    assert!(asked(app).is_empty(), "a profile alone is no account");
-    app.paste("0123KEY", 3.3);
-    press(app, Button::Start, 3.4);
-    answer_steam(app, 4.0)
-}
-
-#[test]
-fn a_steam_library_stands_among_the_other_games() {
-    let mut app = home(Prefs::default(), 20);
-    let urls = sign_in_to_steam(&mut app);
-    assert_eq!(urls.len(), 4);
-    assert!(urls.iter().all(|url| url.starts_with("https://api.steampowered.com/")));
-    assert!(urls[0].contains("vanityurl=moss"));
-    assert_eq!(app.games().len(), 22);
-    assert!(app.games().iter().any(|game| game.system == "Steam"
-        && game.uri == "gamenative://run?appid=70&gamesource=STEAM"
-        && game.library_title.as_deref() == Some("Kiln: Remastered (2019)")));
-    let kept = app.steam_kept().unwrap();
-    assert_eq!((&*kept.name, kept.games.len()), ("Moss", 2));
-    assert!(!app.backup().contains("0123KEY") && !app.backup().contains("moss"));
-
-    // A new scan of the folders keeps them, and a game with a file of its own is there once.
-    let own = Game {
-        id: "file".into(),
-        title: "Amber Road".into(),
-        system: "Steam".into(),
-        uri: "gamenative://run?appid=620&gamesource=STEAM".into(),
-        ..Game::default()
-    };
-    app.set_games((0..5).map(game).chain([own]).collect(), 5.0);
-    assert_eq!(app.games().len(), 7);
-    assert_eq!(app.scanned().len(), 6);
-
-    // Below the friend, a press hides the library, and a second one brings it back.
-    (0..2).for_each(|_| press(&mut app, Button::Down, 5.5));
-    press(&mut app, Button::A, 6.0);
-    assert_eq!(app.games().len(), 6);
-    press(&mut app, Button::A, 6.1);
-    assert_eq!(app.games().len(), 7);
-
-    // The last one forgets everything.
-    (0..20).for_each(|_| press(&mut app, Button::Down, 7.0));
-    press(&mut app, Button::A, 7.1);
-    assert!(app.steam_kept().is_none());
-    assert_eq!(app.games().len(), 6);
-}
-
-#[test]
-fn a_private_steam_profile_keeps_what_is_there() {
-    let mut app = home(Prefs::default(), 20);
-    sign_in_to_steam(&mut app);
-    press(&mut app, Button::B, 5.0);
-    app.home(5.5);
-    room(&mut app, STEAM, 6.0);
-    let all = asked(&mut app);
-    // The number of the profile is known by now.
-    assert!(all.len() == 1 && all[0].2.contains("GetOwnedGames"), "{all:?}");
-    app.answered(all[0].0, all[0].1, 200, r#"{"response": {}}"#, 6.1);
-    assert!(asked(&mut app).is_empty());
-    assert_eq!(app.games().len(), 22);
-}
-
 #[test]
 fn steam_games_get_covers_from_the_store() {
     let store = r#"{"response": {"store_items": [
@@ -4710,14 +4593,18 @@ fn steam_games_get_covers_from_the_store() {
     };
     for key in [None, Some(Secret("mine".into()))] {
         let mut app = home(Prefs { guided: true, ..Prefs::default() }, 1);
-        sign_in_to_steam(&mut app);
-        press(&mut app, Button::B, 5.0);
-        app.home(5.0);
+        let games = [(620, "Amber Road"), (70, "Kiln")].map(|(number, title)| Game {
+            id: format!("steam:{number}"),
+            title: title.into(),
+            system: "Steam".into(),
+            uri: format!("gamenative://run?appid={number}&gamesource=STEAM"),
+            ..Game::default()
+        });
+        app.set_games(games.into(), 5.0);
         app.grid_key.clone_from(&key);
         open_search(&mut app);
         press(&mut app, Button::A, 5.5);
-        let urls = answer_all(&mut app, reply);
-        assert!(!urls.iter().any(|url| url.contains("0123KEY")));
+        answer_all(&mut app, reply);
         let find = &app.finds["steam:620"];
         assert!(find.cover.is_some());
         assert_eq!(find.developer.as_deref(), Some("Tidewater"));
@@ -4807,31 +4694,13 @@ fn widgets_stand_only_on_their_open_page() {
 }
 
 #[test]
-fn a_steam_game_stays_in_the_console_whatever_happens_to_the_library() {
-    let mut app = home(Prefs { ritual: Ritual::Off, ..Prefs::default() }, 20);
-    sign_in_to_steam(&mut app);
-    let owned = |app: &App| app.games().iter().filter(|game| game.system == "Steam").count();
-    press(&mut app, Button::B, 5.0);
-    app.prefs.favorites.insert("steam:620".into());
-    app.prefs.play_seconds.insert("steam:620".into(), 60);
-    app.prefs.session = Some(Session { id: "steam:620".into(), ..Session::default() });
-    // Hidden, only the one in the console is left.
-    let row = |app: &mut App, up: usize, now: f64| {
-        room(app, STEAM, now);
-        (0..20).for_each(|_| press(app, Button::Down, now + 0.1));
-        (0..up).for_each(|_| press(app, Button::Up, now + 0.2));
-        press(app, Button::A, now + 0.3);
-        press(app, Button::B, now + 0.5);
-    };
-    row(&mut app, 2, 10.0);
-    assert!(!app.prefs.steam_library);
-    assert_eq!((owned(&app), inserted(&app)), (1, Some("steam:620")));
-    // The account can't go below it.
-    row(&mut app, 0, 20.0);
-    assert!(app.steam_kept().is_some());
-    assert_eq!(inserted(&app), Some("steam:620"));
-
-    // A file with the same game takes over what is known, and gives it back.
+fn what_the_old_steam_library_knew_goes_to_a_file_of_the_same_game() {
+    let old = r#"{"favorites":["steam:620"],"playSeconds":{"steam:620":60},"steamLibrary":true,
+        "session":{"id":"steam:70"}}"#;
+    let prefs = Prefs::parse(old).expect("the choices of 0.37");
+    let mut app = home(prefs, 3);
+    assert_eq!(app.games().len(), 3);
+    assert!(inserted(&app).is_none(), "a game that is gone doesn't stay in the console");
     let file = Game {
         id: "file".into(),
         title: "Amber Road".into(),
@@ -4839,14 +4708,9 @@ fn a_steam_game_stays_in_the_console_whatever_happens_to_the_library() {
         uri: "gamenative://run?appid=620&gamesource=STEAM".into(),
         ..Game::default()
     };
-    app.set_games(vec![file], 30.0);
-    assert_eq!(inserted(&app), Some("file"));
+    app.set_games(vec![game(1), file], 30.0);
     assert!(app.prefs.favorites.contains("file"));
     assert_eq!(app.prefs.play_seconds.get("file"), Some(&60));
-    assert!(!app.prefs.steam_library);
-    app.set_games(vec![game(1)], 40.0);
-    assert_eq!(inserted(&app), Some("steam:620"));
-    assert!(app.prefs.favorites.contains("steam:620"));
 }
 
 #[test]
@@ -5984,7 +5848,7 @@ fn the_charger_shows_once_when_it_goes_in() {
 fn the_round_buttons_are_five_different_ones_of_your_choice() {
     let mut app = home(Prefs::default(), 20);
     press(&mut app, Button::Start, 1.0);
-    (0..16).for_each(|_| press(&mut app, Button::Down, 1.1));
+    (0..17).for_each(|_| press(&mut app, Button::Down, 1.1));
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
@@ -6004,8 +5868,15 @@ fn the_round_buttons_are_five_different_ones_of_your_choice() {
     // It survives a restart, and a file with one of them twice counts as the usual ones.
     let text = serde_json::to_string(&app.prefs).unwrap();
     assert_eq!(Prefs::parse(&text).unwrap().bubbles[0], first);
-    let twice = r#"{"bubbles":["music","music","steam","tray","quick"]}"#;
+    let twice = r#"{"bubbles":["music","music","power","tray","quick"]}"#;
     assert!(Prefs::parse(twice).unwrap().bubbles.is_empty());
+    // Steam had a room up to 0.37. The other four stay where they are, and the button for an app has
+    // its place.
+    let gone = r#"{"bubbles":["tray","profile","music","steam","power"]}"#;
+    assert_eq!(
+        Prefs::parse(gone).unwrap().bubbles,
+        [Dock::Tray, Dock::Profile, Dock::Music, Dock::Store, Dock::Power]
+    );
     let strange = r#"{"bubbles":["music","nothing"],"accent":99}"#;
     assert_eq!(
         (Prefs::parse(strange).unwrap().bubbles.len(), Prefs::parse(strange).unwrap().accent),
@@ -6067,7 +5938,7 @@ fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
     app.prefs.reduced_motion = false;
     // Another one from the settings: the first of the list is the store.
     press(&mut app, Button::Start, 15.0);
-    (0..17).for_each(|_| press(&mut app, Button::Down, 15.1));
+    (0..18).for_each(|_| press(&mut app, Button::Down, 15.1));
     press(&mut app, Button::A, 15.5);
     assert_eq!(app.panel(), Panel::Menu(Menu::Store));
     press(&mut app, Button::Up, 15.6);
@@ -6089,8 +5960,8 @@ fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
 #[test]
 fn the_store_button_takes_the_place_of_the_avatar_once() {
     let first = |text: &str| Prefs::parse(text).unwrap().bubbles;
-    let own = r#""bubbles":["tray","profile","music","steam","quick"]"#;
-    let now = [Dock::Tray, Dock::Store, Dock::Music, Dock::Steam, Dock::Quick];
+    let own = r#""bubbles":["tray","profile","music","power","quick"]"#;
+    let now = [Dock::Tray, Dock::Store, Dock::Music, Dock::Power, Dock::Quick];
     assert_eq!(first(&format!(r#"{{"lookVersion":5,{own}}}"#)), now);
     // Whoever puts it back keeps it.
     assert_eq!(first(&format!(r#"{{"lookVersion":6,{own}}}"#))[1], Dock::Profile);
@@ -6413,11 +6284,7 @@ fn a_newer_build_comes_only_when_the_player_asks() {
 fn looks_go_on_and_off_and_the_player_keeps_four() {
     let mut app = home(Prefs { guided: true, columns: 5, ..Prefs::default() }, 20);
     let first = app.prefs.clone();
-    press(&mut app, Button::X, 1.0);
-    for button in [Button::Down, Button::Down, Button::Right, Button::Right, Button::Right] {
-        press(&mut app, button, 1.1);
-    }
-    press(&mut app, Button::A, 2.0);
+    room(&mut app, SETTINGS, 1.0);
     assert_eq!(app.view(), View::Tab(Tab::Settings));
     press(&mut app, Button::Down, 2.1);
     press(&mut app, Button::A, 2.2);

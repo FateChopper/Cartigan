@@ -4,7 +4,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use cartigan_ui::paint::LAYER_PICTURE;
+use cartigan_ui::paint::{Ground, LAYER_PICTURE};
 use cartigan_ui::replica::{Make, PARTS, Replica};
 use cartigan_ui::theme::Color;
 use glow::HasContext;
@@ -210,7 +210,7 @@ struct Tools {
     /// The full one, and the one for a handheld that can't keep up with it.
     shaders: [Shader; 2],
     mirror: glow::Program,
-    mirror_places: [Option<glow::UniformLocation>; 3],
+    mirror_places: [Option<glow::UniformLocation>; 4],
     empty: glow::VertexArray,
 }
 
@@ -227,6 +227,13 @@ pub(crate) struct Replicas {
     pub around: bool,
     /// It was in the last frame.
     used: bool,
+    /// A machine was needed since the last frame. Folders take the rest without one.
+    gathered: bool,
+}
+
+/// Where the mirrored part of the ground begins and ends, as a share of the width.
+fn spanned(ground: &Ground, wide: f32) -> [f32; 2] {
+    ground.span.map(|at| (at * ground.scale / wide).clamp(0.0, 1.0))
 }
 
 /// How a machine is drawn.
@@ -269,7 +276,7 @@ impl Replicas {
     /// Gets the mesh of a machine. The app doesn't wait for it, because reading it takes longer than
     /// a frame.
     pub unsafe fn gather(&mut self, gl: &glow::Context, make: Make) -> Result<(), String> {
-        self.used = true;
+        self.gathered = true;
         if self.mesh.as_ref().is_some_and(|mesh| mesh.make == make) {
             return Ok(());
         }
@@ -302,21 +309,24 @@ impl Replicas {
 
     /// Lets go of what the last frame didn't need. The shaders stay.
     pub unsafe fn after(&mut self, gl: &glow::Context) {
-        if std::mem::take(&mut self.used) {
+        if std::mem::take(&mut self.gathered) {
             // An insert draws every frame anyway.
             if let Some(mesh) = &mut self.mesh {
                 unsafe { Echo::again(&mut mesh.echo, gl) };
             }
+        } else {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.comes = None;
+            }
+            if let Some(mesh) = self.mesh.take() {
+                unsafe { mesh.delete(gl) };
+            }
+        }
+        if std::mem::take(&mut self.used) {
             return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.comes = None;
-        }
         unsafe {
-            if let Some(mesh) = self.mesh.take() {
-                mesh.delete(gl);
-            }
             for canvas in [self.world.take(), self.mirror.take()].into_iter().flatten() {
                 canvas.delete(gl);
             }
@@ -325,6 +335,7 @@ impl Replicas {
 
     /// Prepares the small picture of the surroundings for drawing, and returns its size.
     pub unsafe fn begin_world(&mut self, gl: &glow::Context) -> Result<(f32, f32), String> {
+        self.used = true;
         unsafe {
             if self.world.is_none() {
                 self.world = Some(Canvas::new(gl, WORLD, true)?);
@@ -334,6 +345,16 @@ impl Replicas {
             }
         }
         Ok((WORLD.0 as f32, WORLD.1 as f32))
+    }
+
+    /// The surroundings of this frame.
+    pub fn world(&self) -> Option<glow::Texture> {
+        self.world.as_ref().filter(|_| self.around).map(|world| world.texture)
+    }
+
+    /// Whether the shaders are there already.
+    pub fn is_ready(&self) -> bool {
+        matches!(self.tools, Some(Some(_)))
     }
 
     /// Makes the smaller copies, for rough surfaces.
@@ -355,17 +376,8 @@ impl Replicas {
         replica: &Replica,
         how: Draw<'_>,
     ) -> Result<(), String> {
-        let part = if how.size.1 < 800.0 { 2 } else { MIRRORED };
-        let size = (how.size.0 as i32 / part, how.size.1 as i32 / part);
         unsafe {
-            if self.mirror.as_ref().is_none_or(|mirror| mirror.size != size) {
-                if let Some(old) = self.mirror.take() {
-                    old.delete(gl);
-                }
-                self.mirror = Some(Canvas::new(gl, size, false)?);
-            }
-            let Some(mirror) = &self.mirror else { return Ok(()) };
-            mirror.begin(gl);
+            self.begin_mirror(gl, how.size)?;
             gl.disable(glow::BLEND);
             gl.enable(glow::DEPTH_TEST);
             gl.depth_func(glow::LEQUAL);
@@ -375,21 +387,59 @@ impl Replicas {
         Ok(())
     }
 
+    /// Prepares the picture of the mirror images for drawing.
+    pub unsafe fn begin_mirror(
+        &mut self,
+        gl: &glow::Context,
+        (w, h): (f32, f32),
+    ) -> Result<(), String> {
+        let part = if h < 800.0 { 2 } else { MIRRORED };
+        let size = (w as i32 / part, h as i32 / part);
+        unsafe {
+            if self.mirror.as_ref().is_none_or(|mirror| mirror.size != size) {
+                if let Some(old) = self.mirror.take() {
+                    old.delete(gl);
+                }
+                self.mirror = Some(Canvas::new(gl, size, false)?);
+            }
+            if let Some(mirror) = &self.mirror {
+                mirror.begin(gl);
+            }
+        }
+        Ok(())
+    }
+
+    /// Leaves out what [`Self::lay`] won't show: the ground beside the folder, and everything above
+    /// the ground.
+    pub unsafe fn only(&self, gl: &glow::Context, ground: Ground, size: (f32, f32)) {
+        let Some(mirror) = &self.mirror else { return };
+        let (w, h) = (mirror.size.0 as f32, mirror.size.1 as f32);
+        let [from, to] = spanned(&ground, size.0).map(|at| at * w);
+        // The waves also reach a little higher than its edge.
+        let top = (1.0 - (ground.floor - 12.0) * ground.scale / size.1).clamp(0.0, 1.0) * h;
+        unsafe {
+            gl.enable(glow::SCISSOR_TEST);
+            gl.scissor(from.floor() as i32, 0, (to - from).ceil() as i32 + 1, top.ceil() as i32);
+        }
+    }
+
     /// Puts the mirror image on the ground.
-    pub unsafe fn lay(&self, gl: &glow::Context, replica: &Replica, (w, h): (f32, f32), time: f32) {
+    pub unsafe fn lay(&self, gl: &glow::Context, ground: Ground, (w, h): (f32, f32), time: f32) {
         let Some(Some(tools)) = &self.tools else { return };
-        let scale = replica.eye[3];
-        let floor = 1.0 - replica.floor * scale / h;
+        let scale = ground.scale;
+        let floor = 1.0 - ground.floor * scale / h;
         unsafe {
             gl.disable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.use_program(Some(tools.mirror));
-            let [place, look, picture] = &tools.mirror_places;
+            let [place, look, picture, span] = &tools.mirror_places;
+            let [from, to] = spanned(&ground, w);
+            gl.uniform_2_f32(span.as_ref(), from, to);
             gl.uniform_4_f32(place.as_ref(), floor, w / h, scale / h, time);
-            let [shade, middle, half] = replica.shade;
-            gl.uniform_4_f32(look.as_ref(), replica.mirror, shade, middle, half);
+            let [shade, middle, half] = ground.shade;
+            gl.uniform_4_f32(look.as_ref(), ground.mirror, shade, middle, half);
             gl.uniform_1_i32(picture.as_ref(), 0);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, self.mirror.as_ref().map(|mirror| mirror.texture));
@@ -485,8 +535,8 @@ impl Tools {
         unsafe {
             let shaders = [Shader::new(gl, false)?, Shader::new(gl, true)?];
             let mirror = program(gl, MIRROR[0], MIRROR[1])?;
-            let mirror_places =
-                ["u_place", "u_much", "u_image"].map(|name| gl.get_uniform_location(mirror, name));
+            let mirror_places = ["u_place", "u_much", "u_image", "u_span"]
+                .map(|name| gl.get_uniform_location(mirror, name));
             let empty = gl.create_vertex_array()?;
             Ok(Self { shaders, mirror, mirror_places, empty })
         }

@@ -166,7 +166,8 @@ impl App {
     fn sized(&self, now: f64) -> Shown {
         match self.view {
             View::Tab(Tab::Home) if !self.railed() => {
-                Shown { page: layout::home(self), scroll: self.rail.at(now), chosen: self.filter }
+                let chosen = self.home_place();
+                Shown { page: layout::home(self), scroll: self.rail.at(now), chosen }
             }
             _ if self.holds_apps() => Shown {
                 page: layout::apps(self),

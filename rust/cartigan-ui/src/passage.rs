@@ -253,6 +253,8 @@ pub(crate) enum Page {
     Paused,
     Room(std::mem::Discriminant<Panel>),
     Pieces,
+    /// A picture of the screen.
+    Shots,
     /// The pictures of a game. The place is the one that shows.
     Details,
     /// What a list on the lower screen is about.
@@ -316,6 +318,7 @@ impl App {
                 View::Playing => at(0, Page::Playing, 0),
                 View::Paused => at(0, Page::Paused, 0),
                 _ if self.shows_about() => at(0, Page::Details, self.about.still),
+                _ if self.shows_shots() => at(0, Page::Shots, self.shot_turns()),
                 _ if self.has_card() => at(0, Page::Card, 0),
                 _ => at(0, Page::Pieces, 0),
             };
@@ -385,7 +388,7 @@ impl App {
                 (None, None) => self.regrouped(old, new),
             };
         }
-        if (old.page, new.page) == (Page::Details, Page::Details) {
+        if old.page == new.page && matches!(new.page, Page::Details | Page::Shots) {
             return Some(Way::Fade);
         }
         if old.page == new.page {
@@ -400,7 +403,8 @@ impl App {
             return Some(if forward { Way::Right(hold) } else { Way::Left(hold) });
         }
         if screen == Screen::Upper {
-            let still = |page| matches!(page, Page::Playing | Page::Manual | Page::Details);
+            let still =
+                |page| matches!(page, Page::Playing | Page::Manual | Page::Details | Page::Shots);
             let band = 52.0 * layout::upper(self);
             let fades = still(old.page) || still(new.page);
             return Some(if fades { Way::Fade } else { Way::Through([band, 0.0]) });
@@ -516,7 +520,7 @@ impl App {
             }
             Panel::Closed => match (self.dock, self.lower_page()) {
                 (Some(place), _) => Some(layout::dock(self, place)),
-                (_, View::Tab(Tab::Home)) => Some(home::folder_rect(self, self.filter)),
+                (_, View::Tab(Tab::Home)) => Some(home::chosen_rect(self)),
                 (_, View::Tab(Tab::Collection)) => {
                     Some(layout::grid(self).rect(self.selected, self.scroll.target()))
                 }

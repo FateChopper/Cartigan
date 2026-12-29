@@ -14,8 +14,6 @@ import javax.net.ssl.HttpsURLConnection;
 final class Web {
     /** Achievements of the player's own account. The address has the key, so it leads nowhere else. */
     private static final String TROPHIES = "https://retroachievements.org/API/";
-    /** The player's own Steam account, by the same rule. */
-    private static final String STEAM = "https://api.steampowered.com/";
     /** Searches with the player's own key, which goes into a header. */
     private static final String GRIDS = "https://www.steamgriddb.com/api/v2/";
     /** Hands out a pass for IGDB. The key is the player's ID and secret, and goes into the body. */
@@ -187,7 +185,7 @@ final class Web {
         boolean igdb = address.startsWith(IGDB) && pair.length == 2;
         boolean open = OPEN.matcher(address).matches();
         boolean keyed = !key.isEmpty() && address.startsWith(GRIDS);
-        if (!open && !keyed && !pass && !igdb && !address.startsWith(TROPHIES) && !address.startsWith(STEAM)) return new Answer(REFUSED, NOTHING);
+        if (!open && !keyed && !pass && !igdb && !address.startsWith(TROPHIES)) return new Answer(REFUSED, NOTHING);
         long start = System.nanoTime();
         try {
             String body = null;

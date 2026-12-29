@@ -48,8 +48,11 @@ pub enum Body {
     Marimba,
     Kalimba,
     Harp,
-    Vibes,
     Glass,
+    /// A vibraphone with soft mallets.
+    Bars,
+    /// Small steel plates under felt hammers.
+    Celesta,
 }
 
 struct Timbre {
@@ -112,13 +115,28 @@ impl Body {
                 0.002,
                 (0.0, 0.0),
             ),
-            Self::Vibes => {
-                (&[(1.0, 1.0, 1.0), (4.0, 0.2, 0.28), (10.1, 0.035, 0.08)], 3.2, 0.002, (0.2, 5.2))
-            }
             Self::Glass => (
                 &[(1.0, 1.0, 1.0), (2.003, 0.22, 0.7), (2.76, 0.13, 0.4), (5.4, 0.07, 0.2)],
                 3.0,
                 0.003,
+                (0.0, 0.0),
+            ),
+            Self::Bars => (
+                &[
+                    (1.0, 1.0, 1.0),
+                    (2.0, 0.07, 0.6),
+                    (4.0, 0.28, 0.34),
+                    (9.96, 0.1, 0.07),
+                    (5.4, 0.05, 0.05),
+                ],
+                3.4,
+                0.0012,
+                (0.24, 5.4),
+            ),
+            Self::Celesta => (
+                &[(1.0, 1.0, 1.0), (2.0, 0.1, 0.5), (3.99, 0.3, 0.3), (6.7, 0.1, 0.1)],
+                2.1,
+                0.001,
                 (0.0, 0.0),
             ),
         };
@@ -170,6 +188,14 @@ impl Ring {
         }
         own.sway = (timbre.sway.0, timbre.sway.1 / RATE, phase);
         own
+    }
+
+    /// Forgets the parts that nobody hears any more. The high ones are gone long before the note.
+    fn rest(&mut self) {
+        let quiet = |turn: &[f32; 4]| turn.iter().all(|v| v.abs() < 1e-4);
+        while self.count > 0 && quiet(&self.turn[self.count - 1]) {
+            self.count -= 1;
+        }
     }
 
     fn next(&mut self) -> Frame {
@@ -283,6 +309,10 @@ struct Flute {
     sway: f32,
     age: f32,
     breath: Chance,
+    /// The second, third and fifth part of its sound.
+    parts: [f32; 3],
+    /// How bright the breath is, and what is left of it so far.
+    open: f32,
     air: [f32; 2],
 }
 
@@ -295,13 +325,103 @@ impl Flute {
         // It starts a little flat, as a real one does.
         let bend = 1.0 + 0.0036 * sway - 0.012 * (-self.age * 38.0).exp();
         self.phase = (self.phase + self.step * bend).fract();
-        let wave = sine(self.phase)
-            + 0.2 * sine((2.0 * self.phase).fract())
-            + 0.09 * sine((3.0 * self.phase).fract());
-        self.air[0] += (self.breath.next() - self.air[0]) * 0.22;
+        let [two, three, five] = self.parts;
+        let mut wave = sine(self.phase)
+            + two * sine((2.0 * self.phase).fract())
+            + three * sine((3.0 * self.phase).fract());
+        if five > 0.0 {
+            wave += five * sine((5.0 * self.phase).fract());
+        }
+        self.air[0] += (self.breath.next() - self.air[0]) * self.open;
         self.air[1] += (self.air[0] - self.air[1]) * 0.09;
         let breath = (self.air[0] - self.air[1]) * (0.045 + 0.15 * (-self.age * 22.0).exp());
         [(wave * (1.0 + 0.12 * sway) + breath) * 0.8; 2]
+    }
+}
+
+/// A string that is pulled and let go. What it does travels around a loop and loses a little of its
+/// brightness each time, as on a real one.
+struct Pluck {
+    held: Vec<f32>,
+    at: usize,
+    /// What makes up for the part of a sample that the loop can't be long.
+    bend: f32,
+    past: Frame,
+    /// How dull the string is, and what is left after each round.
+    dull: f32,
+    last: f32,
+    keep: f32,
+    /// The wood around it: turn, loss, share and the last two moments of each of its tones.
+    wood: [[f32; 5]; 2],
+}
+
+impl Pluck {
+    /// `thick` is 0 for nylon and 1 for the string of an upright bass.
+    fn new(note: f32, force: f32, thick: f32, chance: &mut Chance) -> Self {
+        let pitch = hertz(note);
+        let dull = 0.16 + 0.2 * thick;
+        // The filter takes `dull` of a sample.
+        let round = RATE / pitch - dull;
+        let long = (round - 0.4).floor().max(8.0);
+        let rest = round - long;
+        let seconds = (2.6 - 0.9 * thick) * (196.0 / pitch).powf(0.4).min(1.5);
+        // The finger: a short push, brighter when it is harder, a seventh along the string.
+        let count = long as usize;
+        let open = (0.05 + 0.11 * force) * (1.0 - 0.55 * thick);
+        let (mut low, mut held) = ([0.0f32; 2], Vec::with_capacity(count));
+        for _ in 0..count {
+            low[0] += (chance.next() - low[0]) * open;
+            low[1] += (low[0] - low[1]) * (open + 0.4);
+            held.push(low[1]);
+        }
+        let place = ((0.13 + 0.1 * thick) * long) as usize;
+        let mut held: Vec<f32> =
+            (0..count).map(|i| held[i] - 0.9 * held[(i + count - place) % count]).collect();
+        // The bulge of a string that is drawn aside, so every note has a body.
+        let round = (0..count).map(|i| {
+            let part = |n: f32| sine((n * i as f32 / long).fract());
+            0.5 * part(1.0) + 0.2 * part(2.0) + 0.09 * part(3.0)
+        });
+        let size = (held.iter().map(|v| v * v).sum::<f32>() / long).sqrt().max(1e-6);
+        held.iter_mut().zip(round).for_each(|(v, bulge)| *v = 0.25 * *v / size + bulge);
+        let mean = held.iter().sum::<f32>() / long;
+        held.iter_mut().for_each(|v| *v -= mean);
+        let wood = [(108.0, 0.9958), (217.0, 0.9945)].map(|(pitch, left): (f32, f32)| {
+            let (sin, cos) = (pitch / RATE * TAU).sin_cos();
+            // As loud as the string itself where it rings most, times a share.
+            let share = 0.5 * (1.0 - 0.6 * thick);
+            [2.0 * left * cos, -left * left, share * 2.0 * (1.0 - left) * sin, 0.0, 0.0]
+        });
+        Self {
+            held,
+            at: 0,
+            bend: (1.0 - rest) / (1.0 + rest),
+            past: [0.0; 2],
+            dull,
+            last: 0.0,
+            keep: 0.001f32.powf(1.0 / (pitch * seconds)),
+            wood,
+        }
+    }
+
+    fn next(&mut self) -> Frame {
+        let out = self.held[self.at];
+        let soft = out + (self.last - out) * self.dull;
+        self.last = out;
+        let bent = self.bend * (soft - self.past[1]) + self.past[0];
+        self.past = [soft, bent];
+        self.held[self.at] = bent * self.keep;
+        self.at += 1;
+        if self.at == self.held.len() {
+            self.at = 0;
+        }
+        let mut whole = out;
+        for [one, two, share, last, before] in &mut self.wood {
+            let now = *one * *last + *two * *before + *share * out;
+            (*before, *last) = (*last, now);
+            whole += now;
+        }
+        [0.5 * whole; 2]
     }
 }
 
@@ -310,6 +430,7 @@ enum Source {
     Pad(Pad),
     Low(Low),
     Flute(Flute),
+    Pluck(Pluck),
 }
 
 /// One note of one instrument.
@@ -329,8 +450,6 @@ pub struct Note {
     gain: Frame,
     /// How much goes into the room, and into the echo.
     pub send: [f32; 2],
-    /// Makes way for the drum.
-    pub ducks: bool,
 }
 
 /// When, how long and how loud.
@@ -362,7 +481,6 @@ impl Note {
             level: 0.0,
             gain: [left * stroke.level, right * stroke.level],
             send: [0.0; 2],
-            ducks: false,
         }
     }
 
@@ -386,7 +504,7 @@ impl Note {
             open: 0.05 + 0.09 * stroke.force,
             drift: (chance.next() * 0.5 + 0.5).fract(),
         };
-        Self { ducks: true, ..Self::new(Source::Pad(source), stroke, 0.55, 1.5) }
+        Self::new(Source::Pad(source), stroke, 0.55, 1.5)
     }
 
     pub fn low(stroke: Stroke) -> Self {
@@ -403,9 +521,39 @@ impl Note {
             sway: 0.0,
             age: 0.0,
             breath: Chance::new((chance.next() * 1e6) as i32 as u32),
+            parts: [0.2, 0.09, 0.0],
+            open: 0.22,
             air: [0.0; 2],
         };
         Self::new(Source::Flute(source), stroke, 0.045, 0.22)
+    }
+
+    /// A flute of today: quicker, with more air around the note.
+    pub fn airy(stroke: Stroke, chance: &mut Chance) -> Self {
+        let mut note = Self::flute(stroke, chance);
+        if let Source::Flute(flute) = &mut note.source {
+            flute.open = 0.62;
+        }
+        note.rise = 1.0 / (0.028 * RATE);
+        note.fall = 0.001f32.powf(1.0 / (0.15 * RATE));
+        note
+    }
+
+    /// A soft clarinet, which has mostly every other part of a sound.
+    pub fn reed(stroke: Stroke, chance: &mut Chance) -> Self {
+        let mut note = Self::airy(stroke, chance);
+        if let Source::Flute(flute) = &mut note.source {
+            flute.parts = [0.04, 0.22, 0.07];
+            flute.open = 0.3;
+        }
+        note.rise = 1.0 / (0.04 * RATE);
+        note
+    }
+
+    /// A string that is pulled with a finger. `thick` is 0 for a guitar and 1 for a bass.
+    pub fn string(stroke: Stroke, thick: f32, chance: &mut Chance) -> Self {
+        let source = Pluck::new(stroke.note, stroke.force, thick, chance);
+        Self::new(Source::Pluck(source), stroke, 0.0015, 0.16)
     }
 
     /// Writes the next samples over `out`. Returns whether anything still comes after them.
@@ -415,10 +563,14 @@ impl Note {
         out[..quiet].fill([0.0; 2]);
         let out = &mut out[quiet..];
         match &mut self.source {
-            Source::Ring(ring) => out.fill_with(|| ring.next()),
+            Source::Ring(ring) => {
+                ring.rest();
+                out.fill_with(|| ring.next());
+            }
             Source::Pad(pad) => out.fill_with(|| pad.next()),
             Source::Low(low) => out.fill_with(|| low.next()),
             Source::Flute(flute) => out.fill_with(|| flute.next()),
+            Source::Pluck(pluck) => out.fill_with(|| pluck.next()),
         }
         for frame in out {
             self.level = if self.age >= self.hold {
@@ -431,36 +583,147 @@ impl Note {
             self.age += 1;
             *frame = [frame[0] * self.gain[0] * self.level, frame[1] * self.gain[1] * self.level];
         }
-        self.age <= self.hold || self.level > 0.001
+        let rings = !matches!(&self.source, Source::Ring(ring) if ring.count == 0);
+        rings && (self.age <= self.hold || self.level > 0.001)
     }
 }
+
+/// Pitch, seconds until a third is left, and loudness of each tone of a drum.
+type Rings = &'static [(f32, f32, f32)];
+/// The noise of a stroke: how bright, how long and how loud.
+type Stir = (f32, f32, f32);
 
 /// The drums, which are only a few short sounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Drum {
-    Kick,
-    Brush,
-    Rim,
     Snap,
     Shaker,
     /// A cymbal that swells and fades, for the start of a part.
     Wash,
+    /// Beads around a drum of wood, a little rougher than the shaker.
+    Cabasa,
+    /// A stick that lies on the drum and knocks on its rim.
+    Stick,
+    /// A bass drum that is touched rather than hit.
+    Heart,
+    /// Two hand drums, and a flat hand on the smaller one.
+    CongaLow,
+    CongaHigh,
+    Slap,
+    Triangle,
+    /// A drop that falls into water.
+    Drop,
+    Brush,
 }
 
 impl Drum {
-    pub const ALL: [Self; 6] =
-        [Self::Kick, Self::Brush, Self::Rim, Self::Snap, Self::Shaker, Self::Wash];
+    pub const ALL: [Self; 12] = [
+        Self::Snap,
+        Self::Shaker,
+        Self::Wash,
+        Self::Cabasa,
+        Self::Stick,
+        Self::Heart,
+        Self::CongaLow,
+        Self::CongaHigh,
+        Self::Slap,
+        Self::Triangle,
+        Self::Drop,
+        Self::Brush,
+    ];
+
+    /// What rings in the newer ones, and the noise of the stroke.
+    fn rings(self) -> Option<(Rings, Stir)> {
+        Some(match self {
+            Self::Stick => (
+                &[
+                    (468.0, 0.018, 0.4),
+                    (1_120.0, 0.014, 0.6),
+                    (1_730.0, 0.011, 0.6),
+                    (2_640.0, 0.007, 0.35),
+                    (3_900.0, 0.004, 0.08),
+                ],
+                (0.45, 0.0022, 0.5),
+            ),
+            Self::Heart => {
+                (&[(62.0, 0.11, 1.0), (118.0, 0.05, 0.42), (236.0, 0.022, 0.2)], (0.16, 0.006, 0.5))
+            }
+            Self::CongaLow => (
+                &[(196.0, 0.12, 1.0), (312.0, 0.05, 0.4), (421.0, 0.04, 0.3), (628.0, 0.022, 0.18)],
+                (0.4, 0.004, 0.7),
+            ),
+            Self::CongaHigh => (
+                &[
+                    (262.0, 0.1, 1.0),
+                    (417.0, 0.045, 0.45),
+                    (563.0, 0.034, 0.32),
+                    (840.0, 0.018, 0.2),
+                ],
+                (0.45, 0.004, 0.8),
+            ),
+            Self::Slap => (
+                &[
+                    (275.0, 0.018, 0.4),
+                    (840.0, 0.014, 0.6),
+                    (1_310.0, 0.011, 0.6),
+                    (2_120.0, 0.007, 0.4),
+                ],
+                (0.75, 0.007, 1.1),
+            ),
+            Self::Triangle => (
+                &[
+                    (2_810.0, 0.5, 0.35),
+                    (4_330.0, 0.62, 0.8),
+                    (5_720.0, 0.45, 0.6),
+                    (7_390.0, 0.3, 0.5),
+                    (9_260.0, 0.18, 0.3),
+                ],
+                (0.95, 0.002, 0.3),
+            ),
+            _ => return None,
+        })
+    }
+
+    /// The newer ones, which ring as real things do.
+    fn rung(rings: Rings, (open, short, loud): Stir) -> Vec<f32> {
+        let longest = rings.iter().fold(0.0f32, |most, ring| most.max(ring.1));
+        let count = ((5.0 * longest).min(1.6) * RATE) as usize;
+        let mut noise = Chance::new(count as u32);
+        let mut low = [0.0f32; 2];
+        let mut phases = vec![0.0f32; rings.len()];
+        (0..count)
+            .map(|index| {
+                let t = index as f32 / RATE;
+                // The skin is tighter while the hand is on it.
+                let tight = 1.0 + 0.05 * (-t * 90.0).exp();
+                let tones = rings.iter().zip(&mut phases).map(|((pitch, long, loud), phase)| {
+                    *phase = (*phase + pitch * tight / RATE).fract();
+                    sine(*phase) * loud * (-t / long).exp()
+                });
+                let tones: f32 = tones.sum();
+                low[0] += (noise.next() - low[0]) * open;
+                low[1] += (low[0] - low[1]) * open;
+                let start = (t / 0.0007).min(1.0);
+                let end = ((count - index) as f32 / (0.02 * RATE)).min(1.0);
+                (tones + low[1] * loud * (-t / short).exp()) * start * end
+            })
+            .collect()
+    }
 
     pub fn samples(self) -> Vec<f32> {
+        if let Some((rings, noise)) = self.rings() {
+            return Self::rung(rings, noise);
+        }
         let long = match self {
-            Self::Kick => 0.3,
             Self::Brush => 0.26,
-            Self::Rim => 0.09,
             Self::Snap => 0.2,
             Self::Shaker => 0.09,
-            Self::Wash => 2.4,
+            Self::Cabasa => 0.12,
+            Self::Drop => 0.07,
+            // Those that ring are above.
+            _ => 2.4,
         };
-        let (mut noise, mut phase) = (Chance::new(self as u32 + 7), 0.0f32);
+        let (mut noise, mut phase) = (Chance::new(self as u32 + 10), 0.0f32);
         let (mut low, mut high) = ([0.0f32; 2], [0.0f32; 2]);
         // Noise between two brightnesses.
         let mut band = |top: f32, bottom: f32| {
@@ -480,18 +743,10 @@ impl Drum {
                 };
                 let start = (t / 0.0012).min(1.0);
                 let value = match self {
-                    Self::Kick => {
-                        1.1 * tone(150.0, 52.0, 34.0) * (-t * 13.0).exp()
-                            + 0.8 * band(0.3, 0.05) * (-t * 210.0).exp()
-                    }
                     Self::Brush => {
                         let sweep = (t / 0.012).min(1.0) * (-t * 19.0).exp();
                         1.5 * band(0.42, 0.12) * sweep
                             + 0.25 * tone(230.0, 185.0, 40.0) * (-t * 32.0).exp()
-                    }
-                    Self::Rim => {
-                        0.6 * tone(880.0, 800.0, 90.0) * (-t * 95.0).exp()
-                            + 0.8 * band(0.5, 0.15) * (-t * 260.0).exp()
                     }
                     Self::Snap => {
                         // Two or three fingers never land together.
@@ -504,7 +759,14 @@ impl Drum {
                     Self::Shaker => {
                         1.6 * band(0.75, 0.42) * (t / 0.016).min(1.0) * (-t * 48.0).exp()
                     }
-                    Self::Wash => {
+                    Self::Drop => tone(560.0, 1_050.0, 26.0) * (-t * 48.0).exp(),
+                    Self::Cabasa => {
+                        // The beads roll, and then stop all at once.
+                        let roll =
+                            (t / 0.034).min(1.0).powi(2) * (-(t - 0.034).max(0.0) * 75.0).exp();
+                        1.7 * band(0.7, 0.42) * roll
+                    }
+                    _ => {
                         let swell = (t / 0.5).min(1.0).powi(2) * (-(t - 0.5).max(0.0) * 2.3).exp();
                         0.9 * band(0.62, 0.36) * swell
                     }
@@ -530,6 +792,29 @@ mod tests {
     }
 
     #[test]
+    fn a_string_is_in_tune() {
+        for (note, thick) in [(-24.0, 1.0), (-12.0, 1.0), (-15.0, 0.0), (0.0, 0.0), (12.0, 0.0)] {
+            let stroke = Stroke { note, wait: 0.0, hold: 1.0, level: 0.5, force: 0.6, place: 0.0 };
+            let mut out = vec![[0.0; 2]; 24_000];
+            Note::string(stroke, thick, &mut Chance::new(5)).fill(&mut out);
+            let pitch = hertz(note);
+            // The loudest tone within half a semitone of where it should be.
+            let loud = |cents: f32| {
+                let turn = TAU * pitch * 2f32.powf(cents / 1200.0) / RATE;
+                let (mut x, mut y) = (0.0, 0.0);
+                for (i, frame) in out[2_400..].iter().enumerate() {
+                    let fade = (std::f32::consts::PI * i as f32 / 21_600.0).sin();
+                    x += frame[0] * fade * (turn * i as f32).cos();
+                    y += frame[0] * fade * (turn * i as f32).sin();
+                }
+                x.hypot(y)
+            };
+            let best = (-50..=50i32).max_by(|a, b| loud(*a as f32).total_cmp(&loud(*b as f32)));
+            assert!(best.is_some_and(|cents| cents.abs() <= 4), "{note}: {best:?} cents off");
+        }
+    }
+
+    #[test]
     fn every_note_starts_softly_and_ends() {
         let stroke =
             Stroke { note: 7.0, wait: 0.01, hold: 0.5, level: 0.5, force: 0.6, place: 0.3 };
@@ -540,13 +825,18 @@ mod tests {
             Body::Marimba,
             Body::Kalimba,
             Body::Harp,
-            Body::Vibes,
             Body::Glass,
+            Body::Bars,
+            Body::Celesta,
         ];
         let mut notes: Vec<_> = rings.into_iter().map(|body| Note::ring(body, stroke)).collect();
         notes.push(Note::pad(stroke, &mut chance));
         notes.push(Note::low(stroke));
         notes.push(Note::flute(stroke, &mut chance));
+        notes.push(Note::airy(stroke, &mut chance));
+        notes.push(Note::reed(stroke, &mut chance));
+        notes.push(Note::string(stroke, 0.0, &mut chance));
+        notes.push(Note::string(stroke, 1.0, &mut chance));
         for (index, mut note) in notes.into_iter().enumerate() {
             let (mut block, mut all) = ([[0.0; 2]; 256], Vec::new());
             while note.fill(&mut block) {

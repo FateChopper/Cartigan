@@ -1,12 +1,12 @@
 //! Writes every sound and track as a WAV file, to listen to them and measure them.
 //!
-//! `cargo run --release -p cartigan-ui --example listen -- FOLDER`
+//! `cargo run --release -p cartigan-ui --example listen -- FOLDER [sounds | NUMBER OF A TRACK]`
 
 use std::io::Write;
 use std::path::Path;
 
 use cartigan_ui::audio::{Manner, SAMPLE_RATE, Sound, render};
-use cartigan_ui::music::{Player, TRACKS, Tune, duration};
+use cartigan_ui::music::{PLACES, Player, TRACKS, Tune, duration};
 
 fn wav(path: &Path, samples: &[f32]) -> std::io::Result<()> {
     let size = 4 * samples.len() as u32;
@@ -28,6 +28,7 @@ fn wav(path: &Path, samples: &[f32]) -> std::io::Result<()> {
 fn main() -> std::io::Result<()> {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "target/listen".into());
     let folder = Path::new(&folder);
+    let only = std::env::args().nth(2);
     std::fs::create_dir_all(folder)?;
     let start = std::time::Instant::now();
     for sound in Sound::ALL {
@@ -37,7 +38,10 @@ fn main() -> std::io::Result<()> {
         }
     }
     println!("{} sounds in {:?}", 2 * Sound::ALL.len(), start.elapsed());
-    for (track, name) in TRACKS.iter().enumerate() {
+    for (track, name) in TRACKS.iter().chain(&PLACES).enumerate() {
+        if only.as_ref().is_some_and(|only| *only != track.to_string()) {
+            continue;
+        }
         let seconds = duration(track);
         let mut player = Player::default();
         player.set(Some(Tune { track, at: 0.0, volume: 1.0 }), false);
