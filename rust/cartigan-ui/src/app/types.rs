@@ -545,7 +545,6 @@ pub enum Row {
     Rehearse,
     /// How long everything moves at full speed without input.
     FullSpeed,
-    Touch,
     /// Reads every picture again.
     Reload,
     AndroidDeveloper,

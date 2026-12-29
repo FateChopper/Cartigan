@@ -53,6 +53,7 @@ pub mod power;
 pub mod prefs;
 pub mod profile;
 pub(crate) mod regrid;
+pub mod replica;
 pub mod room;
 mod rooms;
 pub mod scene;
@@ -80,7 +81,6 @@ pub mod trophies;
 pub mod tween;
 pub mod typing;
 mod update;
-pub mod wave;
 pub mod widgets;
 
 pub use app::{App, AppEntry, Button, Effect, Screen, Touch};

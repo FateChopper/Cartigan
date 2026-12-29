@@ -141,12 +141,9 @@ fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
     let t = dressed(key);
     let round = 9.0 * c;
     let folder = app.folder_color(app.filter);
-    let [mut top, mut low, mut first, mut second, ..] =
-        scene::colors(wallpaper, name, color(hue), folder);
-    if matches!(wallpaper, Wallpaper::Waves | Wallpaper::Picture) {
-        (top, low, first, second) = (t.waves.sky, t.waves.base, t.waves.crest, t.waves.deep);
-    }
-    p.gradient(rect, round, top, low);
+    let [sky, ground, first, second] = scene::colors(wallpaper, name, color(hue));
+    let place = !matches!(wallpaper, Wallpaper::Tiles | Wallpaper::Ribbons | Wallpaper::Symbols);
+    p.gradient(rect, round, sky, sky.mix(ground, 0.8));
     let at = |x: f32, y: f32, w: f32, h: f32| {
         Rect::new(rect.x + x * rect.w, rect.y + y * rect.h, w * rect.w, h * rect.h)
     };
@@ -157,18 +154,18 @@ fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
         let round = if wallpaper == Wallpaper::Tiles { 2.0 * c } else { half };
         p.fill(Rect::new(x - half, y - half, 2.0 * half, 2.0 * half), round, color);
     };
-    match wallpaper {
-        Wallpaper::Waves | Wallpaper::Hills | Wallpaper::Ribbons | Wallpaper::Candy => {
-            p.fill(at(0.0, 0.44, 1.0, 0.56), round, second.alpha(0.55));
-            p.fill(at(0.0, 0.62, 1.0, 0.38), round, first.alpha(0.65));
-        }
-        _ => {
-            let places = [(0.1, 0.2, 5.0), (0.24, 0.62, 8.0), (0.86, 0.24, 9.0), (0.74, 0.7, 5.0)];
-            for (index, (x, y, side)) in places.into_iter().enumerate() {
-                let side = if wallpaper == Wallpaper::Stars { side * 0.4 } else { side };
-                small(p, x, y, side, if index % 2 == 0 { first } else { second });
-            }
-        }
+    if wallpaper == Wallpaper::Ribbons {
+        p.fill(at(0.0, 0.2, 1.0, 0.16), 3.0 * c, first);
+        p.fill(at(0.0, 0.42, 1.0, 0.12), 3.0 * c, second);
+    }
+    // Far behind, and closer the lower half that everything stands on.
+    if place {
+        p.fill(at(0.0, 0.5, 1.0, 0.5), round, ground);
+    }
+    let places = [(0.1, 0.2, 5.0), (0.24, 0.42, 8.0), (0.86, 0.24, 9.0), (0.74, 0.44, 5.0)];
+    for (index, (x, y, side)) in places.into_iter().enumerate() {
+        let side = if wallpaper == Wallpaper::Stars { side * 0.5 } else { side };
+        small(p, x, y, side, if index % 2 == 0 { first } else { second });
     }
     // A folder as it stands on Home: its back with the tab, a game, and the front.
     let back = folder.mix(Color::BLACK, 0.24);

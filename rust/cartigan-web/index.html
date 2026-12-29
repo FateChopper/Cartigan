@@ -99,6 +99,7 @@
   if (params.has('trophies')) app.trophies();
   if (params.has('guide')) app.welcome(now());
   if (params.has('boot')) app.boot();
+  if (params.has('lite')) app.lite();
   if (!test) setInterval(status, 20000);
 
   // Shared with the standalone demo. Only a round button in flight needs

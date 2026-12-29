@@ -12,6 +12,7 @@ use handhelds::*;
 use crate::audio::Sound;
 use crate::media::{Die, die, short_name};
 use crate::paint::Matter;
+use crate::replica::Make;
 
 /// How a game gets into a machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,6 +279,8 @@ pub struct Machine {
     pub out: f32,
     /// Degrees that it is turned to the side.
     pub yaw: f32,
+    /// Its own mesh, for one that was modeled in every detail. Its body and parts don't count then.
+    pub real: Option<Make>,
 }
 
 impl Machine {
@@ -344,7 +347,10 @@ const LYING: Machine = Machine {
     lid: [150.0, 150.0, 75.0],
     out: 0.62,
     yaw: -10.0,
+    real: None,
 };
+/// For games of systems that have none of their own.
+const OTHER: Machine = Machine { real: Some(Make::Other), ..LYING };
 const STANDING: Machine = Machine {
     way: Way::Tray,
     parts: &[
@@ -458,7 +464,7 @@ pub fn machine(system: &str) -> &'static Machine {
         "PC" => &PC,
         _ => match die(system) {
             Die::Disc => &STANDING,
-            _ => &LYING,
+            _ => &OTHER,
         },
     }
 }
@@ -487,6 +493,9 @@ impl Machine {
     /// it takes to get there, so the knock falls together with what there is to see.
     pub fn sounds(&self, disc: bool) -> &'static [(f32, Sound)] {
         use Sound::{Floppy, Insert, Latch, PowerOn, Seat, Settle, Shut, Slot, Snap, Tray};
+        if self.real.is_some() && self.way == Way::Fold {
+            return &[(0.58, Settle), (0.97, Snap), (1.17, Latch), (1.34, PowerOn)];
+        }
         match self.way {
             Way::Top { flaps: true } => &[(0.46, Latch), (0.79, Slot), (1.45, PowerOn)],
             Way::Front { door: true, .. } => {
@@ -552,12 +561,11 @@ pub fn sounds(system: &str) -> &'static [(f32, Sound)] {
 mod tests {
     use super::*;
     use crate::haptics::Feel;
-    use crate::prefs::Tact;
 
     #[test]
     fn every_system_has_a_machine_of_its_own() {
         let look = |machine: &Machine| format!("{machine:?}");
-        let mut seen = vec![("others", look(&LYING)), ("other discs", look(&STANDING))];
+        let mut seen = vec![("others", look(&OTHER)), ("other discs", look(&STANDING))];
         for system in cartigan_core::systems::names() {
             let own = look(machine(system));
             for (other, theirs) in &seen {
@@ -565,7 +573,7 @@ mod tests {
             }
             seen.push((system, own));
         }
-        assert_eq!(look(machine("Fairchild Channel F")), look(&LYING));
+        assert_eq!(look(machine("Fairchild Channel F")), look(&OTHER));
     }
 
     #[test]
@@ -617,24 +625,20 @@ mod tests {
     /// `Haptics.java` drops what is weaker than something that still goes on.
     #[test]
     fn no_vibration_swallows_the_next_one() {
-        for touch in Tact::ALL {
-            let feel = |sound| Feel::new(sound, false, touch);
-            // Seconds until something weaker is felt again.
-            let busy = |sound| {
-                let beats = feel(sound).0;
-                let peak = feel(sound).peak();
-                let strongest = beats.iter().find(|beat| beat.force >= peak);
-                let last = if touch == Tact::Before { beats.last() } else { strongest };
-                last.map_or(0.0, |beat| beat.at as f32 / 1000.0) + 0.02
-            };
-            for system in cartigan_core::systems::names() {
-                for pair in sounds(system).windows(2) {
-                    let [(at, sound), (next, other)] = [pair[0], pair[1]];
-                    let quiet = next - (at + busy(sound));
-                    // Frames come up to three hundredths of a second late.
-                    let felt = quiet > 0.03 || feel(other).peak() >= feel(sound).peak();
-                    assert!(felt, "{system}: {other:?} is lost after {sound:?}, {touch:?}");
-                }
+        let feel = |sound| Feel::new(sound, false);
+        // Seconds until something weaker is felt again.
+        let busy = |sound| {
+            let peak = feel(sound).peak();
+            let strongest = feel(sound).0.into_iter().find(|beat| beat.force >= peak);
+            strongest.map_or(0.0, |beat| beat.at as f32 / 1000.0) + 0.02
+        };
+        for system in cartigan_core::systems::names() {
+            for pair in sounds(system).windows(2) {
+                let [(at, sound), (next, other)] = [pair[0], pair[1]];
+                let quiet = next - (at + busy(sound));
+                // Frames come up to three hundredths of a second late.
+                let felt = quiet > 0.03 || feel(other).peak() >= feel(sound).peak();
+                assert!(felt, "{system}: {other:?} is lost after {sound:?}");
             }
         }
     }

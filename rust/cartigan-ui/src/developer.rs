@@ -103,12 +103,13 @@ impl App {
                 } else {
                     (all[0].0 + all[1].0, all[0].1 + all[1].1)
                 };
-                format!("{} frames on time", on_time(sum))
+                let lite = if self.eases.lite { ", simpler consoles" } else { "" };
+                format!("{} frames on time{lite}", on_time(sum))
             },
         );
         let (count, bytes) = self.art.weight();
         let mut rows = vec![Row::ShowRate, Row::Rehearse, Row::Fact(LAST_INSERT, insert)];
-        rows.extend([Row::FullSpeed, Row::Touch]);
+        rows.push(Row::FullSpeed);
         if self.is_alone() {
             rows.push(Row::Fact(SCREEN, screen(Screen::Upper)));
         } else {

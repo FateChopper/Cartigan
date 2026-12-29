@@ -234,6 +234,7 @@ const scenes = {
   oneSwap: { one: '1920x1080', steps: [1, 'Right', 1, 'Right', 0.06], state: /^Home\|/ },
   oneOpen: { one: '1920x1080', steps: [1, 'A', 0.2], state: /^Collection\|140\|/ },
   oneInsert: { one: '1920x1080', steps: [1, 'A', 1, 'A', 0.9], state: /^Ritual/, log: /Check/ },
+  liteFold: { query: 'system=3DS&lite', steps: [1, 'A', 1, 'A', 1.6], state: /^Ritual/, log: /Check/ },
   oneFold: { one: '1080x2400', query: 'system=3DS', steps: [1, 'A', 1, 'A', 1.6], state: /^Ritual/, log: /Check/ },
   oneFilm: { one: '1920x1080', steps: [1, 'A', 1, 'Y', 1, 'Down', 'Down', 'Down', 'Down', 'A', 1, 1], state: /^Inspect/, log: /Film\(Some/ },
   onePaused: { one: '1080x2400', steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },

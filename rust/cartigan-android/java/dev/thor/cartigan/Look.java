@@ -30,12 +30,14 @@ final class Look {
     static final int CURSOR = 0xff00c6da;
 
     final int panel, row, ink, muted, accent, onAccent, edge, groove;
+    /** What is chosen, and the line around its light, as `chosen` and `rim` in theme.rs. */
+    final int chosen, rim;
     /** QWERTY and the like, as in typing.rs. */
     final String letters;
     final boolean still, bright;
-    /** Whether keys can be felt, which set of `Haptics` that is, and how strong, from 0 to 2. */
+    /** Whether keys can be felt, and how strong, from 0 to 2. */
     final boolean felt;
-    final int touch, strength;
+    final int strength;
     /** From the top of a page to its end, as on HOME. */
     final int sky, ground;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -56,7 +58,6 @@ final class Look {
         letters = word(text, "letters", "Qwerty");
         still = text.contains("\"reducedMotion\":true");
         felt = !text.contains("\"haptics\":false");
-        touch = switch (word(text, "touch", "Crisp")) { case "Clicks" -> 1; case "Before" -> 2; default -> 0; };
         strength = switch (word(text, "rumble", "Medium")) { case "Light" -> 0; case "Strong" -> 2; default -> 1; };
         bright = theme.equals("Light");
         boolean black = theme.equals("Amoled");
@@ -66,6 +67,8 @@ final class Look {
         muted = bright ? 0xff50736e : black ? 0xffbec7cb : 0xffbcd4ef;
         accent = bright ? 0xff006c62 : black ? 0xffa9e6de : 0xff62f6dc;
         onAccent = bright ? Color.WHITE : Color.BLACK;
+        chosen = mix(panel, CURSOR, bright ? 0.2f : 0.3f);
+        rim = bright ? 0xff0094a3 : CURSOR;
         edge = bright ? 0xff8bc5bf : black ? 0xff63807f : 0xff39878a;
         groove = bright ? 0xffcfe6e2 : black ? 0xff454c53 : 0xff2b4c66;
         sky = bright ? 0xfffbfdfe : black ? Color.BLACK : 0xff17273f;
@@ -95,6 +98,18 @@ final class Look {
     void fill(Canvas canvas, RectF rect, float round, int color) {
         paint.setColor(color);
         canvas.drawRoundRect(rect, round, round, paint);
+    }
+
+    /** Something chosen: tinted glass in the light that marks it on every page, as `lit` in hub.rs. */
+    void lit(Canvas canvas, RectF rect, float round, float u) {
+        around(canvas, rect, round, 3 * u, rim);
+        around(canvas, rect, round, 2.3f * u, CURSOR);
+        fill(canvas, rect, round, chosen);
+    }
+
+    private void around(Canvas canvas, RectF rect, float round, float out, int color) {
+        paint.setColor(color);
+        canvas.drawRoundRect(rect.left - out, rect.top - out, rect.right + out, rect.bottom + out, round + out, round + out, paint);
     }
 
     static int clear(int color, float alpha) {

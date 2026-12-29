@@ -5,13 +5,14 @@
 
 mod cost;
 mod figure;
+mod paper;
 mod passage;
-mod scene;
+mod places;
+mod replicas;
+mod shells;
 mod solid;
 mod uploads;
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -23,15 +24,16 @@ use cartigan_ui::paint::{
 };
 use cartigan_ui::paper::Paper;
 use cartigan_ui::passage::Passage;
-use cartigan_ui::scene::{Scene, Wallpaper as Live};
+use cartigan_ui::replica::Replica;
 use cartigan_ui::skin::{self, PAGE_WIDTH};
-use cartigan_ui::theme::ThemeName;
-use cartigan_ui::wave::{self, GROUPS, Vertex};
 use glow::HasContext;
 
 use crate::cost::Clock;
 use crate::figure::Figures;
 use crate::passage::Pages;
+use crate::places::Places;
+use crate::replicas::{Draw, Replicas};
+use crate::shells::Shells;
 use crate::uploads::{AGAIN, Pending};
 
 /// `TEXTURE_MAX_ANISOTROPY_EXT` and the most that a chip offers.
@@ -390,77 +392,6 @@ void main() {
     color = c;
 }";
 
-const WAVE_VS: &str = r"#version 300 es
-precision highp float;
-layout(location=0) in vec2 a_at;
-layout(location=1) in vec2 a_place;
-layout(location=2) in vec3 a_kind;
-uniform vec3 u_groups[GROUPS];
-uniform vec2 u_size;
-out vec2 v_place;
-flat out vec2 v_kind;
-void main() {
-    vec3 group = u_groups[int(a_kind.z + 0.5)];
-    v_place = a_place;
-    v_kind = vec2(a_kind.x, a_kind.y * group.z);
-    gl_Position = vec4((a_at + group.xy) / u_size * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
-}";
-
-const WAVE_FS: &str = r"#version 300 es
-precision highp float;
-in vec2 v_place;
-flat in vec2 v_kind;
-// Sky, base, deep, crest, glint, accent.
-uniform vec3 u_colors[6];
-out vec4 color;
-vec3 ramp(vec3 a, vec3 b, float from, float to, float t) {
-    return mix(a, b, clamp((t - from) / (to - from), 0.0, 1.0));
-}
-void main() {
-    float t = v_place.x, a = v_kind.y;
-    vec3 c;
-    if (v_kind.x < 0.5) {
-        c = mix(u_colors[0], u_colors[1], clamp(t, 0.0, 1.0));
-    } else if (v_kind.x < 1.5) {
-        c = t < 0.34 ? ramp(u_colors[3], u_colors[2], 0.0, 0.34, t)
-                     : ramp(u_colors[2], u_colors[1], 0.34, 0.9, t);
-        a *= mix(1.0, 0.1, clamp((t - 0.34) / 0.56, 0.0, 1.0));
-    } else if (v_kind.x < 2.5) {
-        c = t < 0.35 ? ramp(u_colors[5], u_colors[4], 0.0, 0.35, t)
-          : t < 0.65 ? ramp(u_colors[4], u_colors[3], 0.35, 0.65, t)
-                     : ramp(u_colors[3], u_colors[4], 0.65, 0.92, t);
-        a *= clamp((1.0 - abs(v_place.y)) / max(fwidth(v_place.y), 0.0001) + 0.5, 0.0, 1.0);
-    } else {
-        float d = length(v_place);
-        float edge = max(fwidth(d), 0.0001);
-        float inside = clamp((1.0 - d) / edge + 0.5, 0.0, 1.0);
-        if (v_kind.x < 3.5) {
-            c = mix(u_colors[4], u_colors[3], min(d, 1.0));
-            a *= 0.55 * (1.0 - min(d, 1.0));
-        } else if (v_kind.x < 4.5) {
-            float s = length(v_place * 0.5 + 0.5 - vec2(0.3, 0.24)) / 0.86;
-            vec4 body = s < 0.5 ? vec4(1.0, 1.0, 1.0, mix(1.0, 0.1, s * 2.0))
-                                : vec4(mix(vec3(1.0), u_colors[3], min(s, 1.0) * 2.0 - 1.0),
-                                       mix(0.1, 0.56, min(s, 1.0) * 2.0 - 1.0));
-            float rim = clamp((d - 0.88) / edge + 0.5, 0.0, 1.0);
-            c = mix(body.rgb, u_colors[4], rim);
-            a *= mix(body.a, 1.0, rim) * inside;
-        } else {
-            c = u_colors[4];
-            a *= inside;
-        }
-    }
-    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
-    color = vec4(c * a + noise / 255.0 * a, a);
-}";
-
-struct Wallpaper {
-    of: (ThemeName, bool),
-    vao: glow::VertexArray,
-    buffer: glow::Buffer,
-    count: i32,
-}
-
 /// The player's own picture behind everything.
 struct Backdrop {
     program: glow::Program,
@@ -475,18 +406,14 @@ struct Backdrop {
     frames: u32,
 }
 
-/// The shader of a live wallpaper.
-struct SceneShader {
-    program: glow::Program,
-    view: Option<glow::UniformLocation>,
-    colors: Option<glow::UniformLocation>,
-}
-
 pub struct Renderer {
     gl: glow::Context,
-    /// Made when a wallpaper first shows.
-    /// `None` for one that this graphics chip doesn't take, so it isn't tried on every frame.
-    scenes: HashMap<Live, Option<SceneShader>>,
+    /// The live wallpapers.
+    places: Places,
+    /// The machines with a mesh of their own.
+    replicas: Replicas,
+    /// The cartridges and cards.
+    shells: Shells,
     /// Made when a picture first shows. `Some(None)` where that didn't work.
     backdrop: Option<Option<Backdrop>>,
     /// A picture was drawn that is still due to be sent again.
@@ -523,11 +450,6 @@ pub struct Renderer {
     solid_from: [i32; 6],
     plane_vao: glow::VertexArray,
     plane_buffer: glow::Buffer,
-    wave_program: glow::Program,
-    wave_groups: Option<glow::UniformLocation>,
-    wave_size: Option<glow::UniformLocation>,
-    wave_colors: Option<glow::UniformLocation>,
-    wallpaper: Option<Wallpaper>,
     figures: Figures,
     /// Skin pages, glyphs, small pictures and large pictures, in the order of the layers.
     layers: Vec<glow::Texture>,
@@ -547,10 +469,12 @@ impl LightPlaces {
     }
 }
 
-/// The two programs that share their light.
+/// The programs that share their light.
 struct Lit {
     plane: (glow::Program, LightPlaces),
     solid: (glow::Program, LightPlaces),
+    /// The same for shells, which have meshes of their own.
+    shell: (glow::Program, LightPlaces),
     /// What [`solid::grain`] makes.
     grain: glow::Texture,
 }
@@ -610,7 +534,11 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
     unsafe {
         let plane = program(gl, PLANE_VS, &fill(PLANE_FS))?;
         let solid = program(gl, &fill(solid::VERTEX), &fill(solid::FRAGMENT))?;
-        for program in [plane, solid] {
+        let own = |source: &str| {
+            fill(source).replacen("#version 300 es\n", "#version 300 es\n#define SHELL\n", 1)
+        };
+        let shell = program(gl, &own(solid::VERTEX), &own(solid::FRAGMENT))?;
+        for program in [plane, solid, shell] {
             gl.use_program(Some(program));
             for unit in 0..LAYER_FILL {
                 let name = gl.get_uniform_location(program, &format!("u_layer{unit}"));
@@ -645,6 +573,7 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             grain,
             plane: (plane, LightPlaces::of(gl, plane)),
             solid: (solid, LightPlaces::of(gl, solid)),
+            shell: (shell, LightPlaces::of(gl, shell)),
         })
     }
 }
@@ -769,8 +698,6 @@ impl Renderer {
     pub unsafe fn new(gl: glow::Context, art_rows: u32) -> Result<Self, String> {
         unsafe {
             let sprite_program = program(&gl, SPRITE_VS, SPRITE_FS)?;
-            let wave_program =
-                program(&gl, &WAVE_VS.replace("GROUPS", &GROUPS.to_string()), WAVE_FS)?;
             let passage_program = program(&gl, passage::VERTEX, passage::FRAGMENT)?;
             gl.use_program(Some(passage_program));
             for (unit, name) in ["u_from", "u_to"].iter().enumerate() {
@@ -833,7 +760,6 @@ impl Renderer {
                 Ok(lit) => (Some(lit), None),
                 Err(problem) => (None, Some(problem)),
             };
-            let wave = |name: &str| gl.get_uniform_location(wave_program, name);
             let sharp = if gl
                 .supported_extensions()
                 .iter()
@@ -844,7 +770,9 @@ impl Renderer {
                 1.0
             };
             Ok(Self {
-                scenes: HashMap::new(),
+                places: Places::default(),
+                replicas: Replicas::default(),
+                shells: Shells::default(),
                 backdrop: None,
                 settling: false,
                 passage_corner: gl.get_uniform_location(passage_program, "u_corner"),
@@ -871,11 +799,6 @@ impl Renderer {
                 solid_from: mesh.from.map(|from| from as i32),
                 plane_vao,
                 plane_buffer,
-                wave_groups: wave("u_groups"),
-                wave_size: wave("u_size"),
-                wave_colors: wave("u_colors"),
-                wave_program,
-                wallpaper: None,
                 figures: Figures::new(&gl, sharp)?,
                 layers,
                 gl,
@@ -1063,43 +986,6 @@ impl Renderer {
         }
     }
 
-    fn waves(&mut self, waves: &wave::Waves) -> Result<(), String> {
-        let gl = &self.gl;
-        let of = (waves.theme, waves.lower);
-        // SAFETY: the attributes match the fields of `Vertex`, and the count its length.
-        unsafe {
-            if self.wallpaper.as_ref().is_none_or(|old| old.of != of) {
-                let vertices = wave::build(waves.theme, waves.lower);
-                if let Some(old) = self.wallpaper.take() {
-                    gl.delete_vertex_array(old.vao);
-                    gl.delete_buffer(old.buffer);
-                }
-                let (vao, buffer) = (gl.create_vertex_array()?, gl.create_buffer()?);
-                gl.bind_vertex_array(Some(vao));
-                gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
-                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&vertices), glow::STATIC_DRAW);
-                for (index, (size, offset)) in [(2, 0), (2, 8), (3, 16)].into_iter().enumerate() {
-                    let (index, stride) = (index as u32, size_of::<Vertex>() as i32);
-                    gl.enable_vertex_attrib_array(index);
-                    gl.vertex_attrib_pointer_f32(index, size, glow::FLOAT, false, stride, offset);
-                }
-                self.wallpaper = Some(Wallpaper { of, vao, buffer, count: vertices.len() as i32 });
-            }
-            let Some(wallpaper) = &self.wallpaper else { return Ok(()) };
-            gl.disable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.enable(glow::BLEND);
-            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
-            gl.use_program(Some(self.wave_program));
-            gl.uniform_3_f32_slice(self.wave_groups.as_ref(), waves.groups.as_flattened());
-            gl.uniform_3_f32_slice(self.wave_colors.as_ref(), &waves.colors);
-            gl.uniform_2_f32(self.wave_size.as_ref(), wave::WIDTH, wave::height(waves.lower));
-            gl.bind_vertex_array(Some(wallpaper.vao));
-            gl.draw_arrays(glow::TRIANGLES, 0, wallpaper.count);
-        }
-        Ok(())
-    }
-
     /// Points the attributes of the bound buffer at one of its elements, because GLES 3.0 has no
     /// base instance.
     ///
@@ -1141,7 +1027,7 @@ impl Renderer {
             gl.cull_face(glow::BACK);
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
-            let programs = [&lit.plane, &lit.solid];
+            let programs = [&lit.plane, &lit.solid, &lit.shell];
             for (program, places) in programs {
                 gl.use_program(Some(*program));
                 gl.uniform_2_f32(places.size.as_ref(), painter.size.0, painter.size.1);
@@ -1153,8 +1039,28 @@ impl Renderer {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(painter.bodies), glow::STREAM_DRAW);
             for run in painter.runs {
+                if run.kind == Kind::Replicas {
+                    let how = Draw {
+                        size: painter.size,
+                        studio: &painter.studio.light,
+                        unit: LAYER_FILL as u32 + 1,
+                        upside_down: false,
+                    };
+                    gl.enable(glow::CULL_FACE);
+                    gl.disable(glow::BLEND);
+                    for replica in &painter.replicas[run.from..run.to] {
+                        self.replicas.draw(gl, replica, how);
+                    }
+                    gl.enable(glow::BLEND);
+                    continue;
+                }
                 let planes = run.kind == Kind::Planes;
-                let (program, _) = programs[usize::from(!planes)];
+                let which = match run.kind {
+                    Kind::Planes => 0,
+                    Kind::Shells(..) => 2,
+                    _ => 1,
+                };
+                let (program, _) = programs[which];
                 gl.use_program(Some(*program));
                 let count = (run.to - run.from) as i32;
                 if planes {
@@ -1163,6 +1069,15 @@ impl Renderer {
                     gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.plane_buffer));
                     self.point_at::<Quad>(run.from, 0, 13);
                     gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, count);
+                    continue;
+                }
+                if let Kind::Shells(die, small) = run.kind {
+                    let Some((first, many)) = self.shells.bind(gl, die, small) else { continue };
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.body_buffer));
+                    self.point_at::<Body>(run.from, 3, 13);
+                    gl.enable(glow::CULL_FACE);
+                    let kind = glow::UNSIGNED_SHORT;
+                    gl.draw_elements_instanced(glow::TRIANGLES, many, kind, 2 * first, count);
                     continue;
                 }
                 gl.bind_vertex_array(Some(self.solid_vao));
@@ -1200,50 +1115,6 @@ impl Renderer {
             gl.disable(glow::CULL_FACE);
             gl.scissor(x, y, painter.size.0 as i32, painter.size.1 as i32);
         }
-    }
-
-    /// Draws a live wallpaper over the whole viewport.
-    fn scene(&mut self, scene: &Scene, (w, h): (f32, f32)) -> Result<(), String> {
-        let gl = &self.gl;
-        // SAFETY: the shader draws four corners without any buffer.
-        unsafe {
-            let shader = match self.scenes.entry(scene.wallpaper) {
-                Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(place) => {
-                    let source = scene::fragment(scene.wallpaper);
-                    let program = match program(gl, scene::VERTEX, &source) {
-                        Ok(program) => program,
-                        Err(problem) => {
-                            place.insert(None);
-                            return Err(problem);
-                        }
-                    };
-                    place.insert(Some(SceneShader {
-                        program,
-                        view: gl.get_uniform_location(program, "u_view"),
-                        colors: gl.get_uniform_location(program, "u_colors"),
-                    }))
-                }
-            };
-            let Some(shader) = shader else { return Ok(()) };
-            gl.disable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            if scene.shown < 1.0 {
-                // On its way in or out, over the wallpaper before or after it.
-                gl.enable(glow::BLEND);
-                gl.blend_color(0.0, 0.0, 0.0, scene.shown);
-                gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
-            } else {
-                gl.disable(glow::BLEND);
-            }
-            gl.use_program(Some(shader.program));
-            let lower = f32::from(u8::from(scene.lower));
-            gl.uniform_4_f32(shader.view.as_ref(), w / h, lower, scene.phase, 1.0 / h);
-            gl.uniform_3_f32_slice(shader.colors.as_ref(), &scene.colors);
-            gl.bind_vertex_array(Some(self.empty_vao));
-            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
-        }
-        Ok(())
     }
 
     /// Draws the player's picture over the whole viewport.
@@ -1299,7 +1170,7 @@ impl Renderer {
         let gl = &self.gl;
         // SAFETY: the caller of `new` keeps the context current.
         unsafe {
-            let program = program(gl, scene::PAPER_VERTEX, scene::PAPER)?;
+            let program = program(gl, paper::VERTEX, paper::FRAGMENT)?;
             Ok(Backdrop {
                 program,
                 place: gl.get_uniform_location(program, "u_place"),
@@ -1457,7 +1328,7 @@ impl Renderer {
 
     /// Whether something waits to be sent again, so the next frame shouldn't take long.
     pub fn unsettled(&self) -> bool {
-        !self.pending.is_empty() || self.figures.fresh || self.settling
+        !self.pending.is_empty() || self.figures.fresh || self.settling || self.places.settling
     }
 
     /// What went wrong since the last call.
@@ -1503,14 +1374,16 @@ impl Renderer {
         }
         self.passing = passage;
         if !std::mem::take(&mut self.rests) && self.pages.is_none() && self.lacks != size {
-            self.prepare(size);
+            // The lower screen never has a machine.
+            let machines = painter.scene.is_none_or(|scene| !scene.lower);
+            self.prepare(size, machines);
         }
         drawn
     }
 
     /// Gets everything for a passage while nothing moves, because making it takes longer than a
     /// frame. Drivers finish a shader only when it draws for the first time.
-    fn prepare(&mut self, size: (i32, i32)) {
+    fn prepare(&mut self, size: (i32, i32), machines: bool) {
         // SAFETY: the caller of `new` keeps the context current.
         let Ok(pages) = (unsafe { Pages::new(&self.gl, size) }) else {
             self.lacks = size;
@@ -1522,6 +1395,11 @@ impl Renderer {
         unsafe {
             pages.keep(&self.gl, 0);
             pages.keep(&self.gl, 1);
+        }
+        // Their shaders take longer than a frame too. Without them a machine doesn't show.
+        // SAFETY: as above.
+        if machines && let Err(problem) = unsafe { self.replicas.prepare(&self.gl) } {
+            self.problem = Some(problem);
         }
         self.pages = Some(pages);
     }
@@ -1541,27 +1419,88 @@ impl Renderer {
             // SAFETY: the caller of `new` keeps the context current.
             unsafe { pages.keep(&self.gl, 1) };
         }
-        self.target(None, [x, y, w, h], painter.over_all);
-        if let Some(waves) = &painter.waves {
+        let scenes = || {
+            let older = painter.leaving.iter();
+            painter.scene.iter().chain(older.flatten()).chain(&painter.room)
+        };
+        self.places.settling = false;
+        for scene in scenes() {
             // A page without its wallpaper is better than none.
-            if let Err(problem) = self.waves(waves) {
+            // SAFETY: the caller of `new` keeps the context current.
+            if let Err(problem) = unsafe { self.places.before(&self.gl, scene, painter.size) } {
                 self.problem = Some(problem);
             }
         }
-        for scene in painter.scene.iter().chain(&painter.leaving) {
-            if let Err(problem) = self.scene(scene, painter.size) {
+        self.replicas.around = false;
+        if let Some(replica) = painter.replicas.first()
+            && let Err(problem) = self.surround(painter, replica)
+        {
+            // It still shows, but mirrors nothing.
+            self.problem = Some(problem);
+        }
+        self.target(None, [x, y, w, h], painter.over_all);
+        for scene in scenes() {
+            // SAFETY: as above.
+            if let Err(problem) = unsafe { self.places.draw(&self.gl, scene, painter.size) } {
                 self.problem = Some(problem);
             }
         }
+        // SAFETY: as above.
+        unsafe { self.places.after(&self.gl) };
         self.settling = false;
         if let Some(paper) = &painter.paper {
             if let Err(problem) = self.paper(paper, painter.size) {
                 self.problem = Some(problem);
             }
         }
+        if let Some(replica) = painter.replicas.first() {
+            let time = painter.scene.as_ref().map_or(0.0, |scene| scene.phase);
+            // SAFETY: as above.
+            unsafe { self.replicas.lay(&self.gl, replica, painter.size, time) };
+        }
         match passage {
             Some((pages, passage)) => self.compose(pages, passage, (x, y)),
             None => self.page(&painter.shown(), x, y)?,
+        }
+        // SAFETY: as above.
+        unsafe {
+            self.replicas.after(&self.gl);
+            self.settling |= self.shells.after(&self.gl);
+        }
+        Ok(())
+    }
+
+    /// Gets what a machine mirrors, and its own mirror image on the ground.
+    fn surround(&mut self, painter: &Painter, replica: &Replica) -> Result<(), String> {
+        // SAFETY: the caller of `new` keeps the context current.
+        unsafe {
+            self.replicas.prepare(&self.gl)?;
+            self.replicas.gather(&self.gl, replica.make)?;
+            let size = self.replicas.begin_world(&self.gl)?;
+            match (&painter.paper, &painter.scene) {
+                (Some(paper), _) => self.paper(paper, size)?,
+                (None, Some(scene)) => self.places.glimpse(&self.gl, scene, size)?,
+                (None, None) => {}
+            }
+            if painter.has_wallpaper() {
+                self.replicas.end_world(&self.gl);
+            }
+            if replica.mirror > 0.0 {
+                let Some(lit) = &self.lit else { return Ok(()) };
+                for (unit, layer) in self.layers.iter().enumerate() {
+                    self.gl.active_texture(glow::TEXTURE0 + unit as u32);
+                    self.gl.bind_texture(glow::TEXTURE_2D, Some(*layer));
+                }
+                self.gl.active_texture(glow::TEXTURE0 + LAYER_FILL as u32);
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(lit.grain));
+                let how = Draw {
+                    size: painter.size,
+                    studio: &painter.studio.light,
+                    unit: LAYER_FILL as u32 + 1,
+                    upside_down: true,
+                };
+                self.replicas.reflect(&self.gl, replica, how)?;
+            }
         }
         Ok(())
     }

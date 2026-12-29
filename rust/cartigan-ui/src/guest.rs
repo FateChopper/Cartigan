@@ -8,6 +8,7 @@ use crate::art::{Image, Source};
 use crate::audio::Sound;
 use crate::ayn::Grip;
 use crate::geometry::Rect;
+use crate::hub;
 use crate::layout::Action;
 use crate::paint::{Align, Painter};
 use crate::skin_data as data;
@@ -181,7 +182,7 @@ pub(crate) fn draw(
     p.fill(row, 17.0 * u, t.row.alpha(shown));
     let [track, keys @ ..] = places(row, u);
     if chosen == Some(0) {
-        p.stroke(track.inset(1.0 * u), 16.0 * u, 2.4 * u, t.accent.alpha(shown));
+        hub::lit(p, t, u, track.inset(3.0 * u), 13.0 * u, shown);
     }
     let art = Rect::new(row.x + 7.0 * u, row.y + 7.0 * u, 38.0 * u, 38.0 * u);
     if !p.art(&key, image.as_ref(), art, 9.0 * u, shown) {
@@ -212,12 +213,11 @@ pub(crate) fn draw(
         let on = chosen == Some(at + 1);
         // The one in the middle always stands out a little.
         if on {
-            p.gradient(rect, rect.h / 2.0, t.accent.mix(Color::WHITE, 0.16), t.accent);
+            hub::lit(p, t, u, rect, rect.h / 2.0, shown);
         } else if order == Order::Toggle {
             p.fill(rect, rect.h / 2.0, t.panel.alpha(shown));
         }
-        let ink = if on { t.on_accent } else { t.ink };
-        let ink = ink.alpha(if app.guest_can(order) || app.guest().is_none() {
+        let ink = t.ink.alpha(if app.guest_can(order) || app.guest().is_none() {
             shown
         } else {
             0.3 * shown

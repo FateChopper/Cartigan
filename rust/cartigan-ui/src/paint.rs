@@ -9,15 +9,17 @@ use ab_glyph::{Font, PxScale, point};
 use crate::art::Image;
 use crate::avatar::builder::Builder;
 use crate::avatar::{self, Figure, Look, Model, Pose};
+use crate::dress::Leaving;
 use crate::geometry::{Mat4, Rect};
+use crate::media::Die;
 use crate::paper::Paper;
 use crate::passage::Passage;
+use crate::replica::Replica;
 use crate::scene::Scene;
 use crate::skin::{Picture, Skin};
 use crate::skin_data::PAGES;
 use crate::text::{Fonts, Weight, font_scale};
 use crate::theme::Color;
-use crate::wave::Waves;
 
 /// Width and height. Even a page of Japanese fills less than a third of it.
 pub const GLYPH_ATLAS: (u32, u32) = (4096, 1024);
@@ -172,6 +174,9 @@ impl Body {
         let long = (0..3).fold(0.0, |long: f32, axis| long.max(grows[axis] * self.size[axis]));
         let grow = grows.into_iter().fold(0.0, f32::max);
         let corner = self.corners.iter().fold(0.0, |all: f32, corner| all.max(corner.abs()));
+        if self.form[2] == SHELL {
+            return Kind::Shells(Die::ALL[self.size[3] as usize], long < SHELL_SMALL);
+        }
         let sharp = corner * grow < 12.0 && self.form[0] * grow < 5.0;
         match long {
             pixels if sharp || pixels < 40.0 => Kind::Small,
@@ -181,6 +186,9 @@ impl Body {
     }
 }
 
+/// Shells that are smaller than this many pixels show less of their relief.
+const SHELL_SMALL: f32 = 320.0;
+
 /// Soft plastic with round corners.
 pub const SLAB: f32 = 0.0;
 /// Clear plastic with a silver layer, and a hole.
@@ -189,6 +197,9 @@ pub const DISC: f32 = 1.0;
 pub const COAT: f32 = 2.0;
 /// The shadow under what stands on something.
 pub const FLOOR: f32 = 3.0;
+/// The shell of a cartridge or card, which has a mesh of its own. The number of its [`Die`] is in
+/// the last place of its size.
+pub const SHELL: f32 = 4.0;
 
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -208,12 +219,18 @@ pub enum Kind {
     Discs,
     SmallDiscs,
     Floor,
+    /// Shells of this kind, and whether they are far away or small.
+    Shells(Die, bool),
+    /// Machines with a mesh of their own.
+    Replicas,
 }
 
 #[derive(Clone, Copy)]
 enum Item {
     Plane(Quad),
     Body(Body),
+    /// Its number among the replicas.
+    Replica(usize),
 }
 
 /// The surroundings that shine on the objects and are reflected in them, as linear light.
@@ -483,6 +500,7 @@ pub struct Frame<'a> {
     pub over: usize,
     pub quads: &'a [Quad],
     pub bodies: &'a [Body],
+    pub replicas: &'a [Replica],
     pub runs: &'a [Run],
     pub studio: Studio,
     pub quad_clip: Rect,
@@ -498,6 +516,7 @@ struct Last {
     over: usize,
     quads: Vec<Quad>,
     bodies: Vec<Body>,
+    replicas: Vec<Replica>,
     runs: Vec<Run>,
     studio: Studio,
     quad_clip: Rect,
@@ -516,11 +535,12 @@ pub struct Painter {
     pub over_all: bool,
     pub sprites: Vec<Sprite>,
     /// The wallpaper, behind everything else.
-    pub waves: Option<Waves>,
     pub scene: Option<Scene>,
-    /// The wallpaper before that one, while it fades away on top of it.
-    pub leaving: Option<Scene>,
-    /// In front of those two.
+    /// The wallpapers before that one, while they fade away on top of it.
+    pub leaving: Leaving<Scene>,
+    /// The avatar's place while it comes or goes, over all of those.
+    pub room: Option<Scene>,
+    /// In front of those.
     pub paper: Option<Paper>,
     /// Another page is coming in.
     pub passage: Option<Passage>,
@@ -532,6 +552,7 @@ pub struct Painter {
     /// Every object's planes, from far to near.
     pub quads: Vec<Quad>,
     pub bodies: Vec<Body>,
+    pub replicas: Vec<Replica>,
     /// The order in which planes and bodies are drawn.
     pub runs: Vec<Run>,
     pub studio: Studio,
@@ -615,9 +636,9 @@ impl Painter {
             over_all: false,
             caption: (false, 1.0),
             sprites: Vec::new(),
-            waves: None,
             scene: None,
-            leaving: None,
+            leaving: [None; 2],
+            room: None,
             paper: None,
             passage: None,
             last: Last::default(),
@@ -625,6 +646,7 @@ impl Painter {
             over: 0,
             quads: Vec::new(),
             bodies: Vec::new(),
+            replicas: Vec::new(),
             runs: Vec::new(),
             studio: Studio::default(),
             quad_clip: Rect::default(),
@@ -672,8 +694,10 @@ impl Painter {
         (last.size, last.split, last.over) = (self.size, self.split, self.over);
         (last.quad_clip, last.studio) = (self.quad_clip, self.studio);
         std::mem::swap(&mut last.bodies, &mut self.bodies);
+        std::mem::swap(&mut last.replicas, &mut self.replicas);
         std::mem::swap(&mut last.runs, &mut self.runs);
         self.bodies.clear();
+        self.replicas.clear();
         self.runs.clear();
         std::mem::swap(&mut last.sprites, &mut self.sprites);
         std::mem::swap(&mut last.quads, &mut self.quads);
@@ -686,9 +710,9 @@ impl Painter {
         self.quads.clear();
         self.figures.clear();
         self.objects = 0;
-        self.waves = None;
         self.scene = None;
-        self.leaving = None;
+        self.leaving = [None; 2];
+        self.room = None;
         self.paper = None;
         self.passage = None;
         // A large one is only worth its memory while it shows.
@@ -725,6 +749,7 @@ impl Painter {
             over: self.over,
             quads: &self.quads,
             bodies: &self.bodies,
+            replicas: &self.replicas,
             runs: &self.runs,
             studio: self.studio,
             quad_clip: self.quad_clip,
@@ -742,6 +767,7 @@ impl Painter {
             over: last.over,
             quads: &last.quads,
             bodies: &last.bodies,
+            replicas: &last.replicas,
             runs: &last.runs,
             studio: last.studio,
             quad_clip: last.quad_clip,
@@ -761,7 +787,7 @@ impl Painter {
 
     /// Whether something is behind the page.
     pub fn has_wallpaper(&self) -> bool {
-        self.waves.is_some() || self.scene.is_some() || self.paper.is_some()
+        self.scene.is_some() || self.paper.is_some()
     }
 
     /// Everything after this call is drawn in front of the objects.
@@ -773,6 +799,7 @@ impl Painter {
     pub fn drop_objects(&mut self) {
         self.quads.clear();
         self.bodies.clear();
+        self.replicas.clear();
         self.runs.clear();
         self.objects = 0;
         self.quad_clip = Rect::new(0.0, 0.0, self.size.0, self.size.1);
@@ -1379,6 +1406,29 @@ impl Painter {
         self.body(object, body);
     }
 
+    /// Adds the shell of a cartridge or card. `at` is its upper left corner, on its front.
+    pub fn shell(
+        &mut self,
+        object: &mut Object,
+        at: &Mat4,
+        die: Die,
+        [w, h, deep]: [f32; 3],
+        soft: Soft,
+    ) {
+        let Soft { depth, color, gloss, matter, wear, .. } = soft;
+        let body = Body {
+            look: [matter as u8 as f32, wear, 0.0, 0.0],
+            ..self.blank(
+                object,
+                at,
+                [w, h, depth, die as u8 as f32],
+                [deep, gloss, SHELL, 0.0],
+                color,
+            )
+        };
+        self.body(object, body);
+    }
+
     /// Adds a disc of this radius around the middle of `at`, or only the light on one. `foil` is the
     /// color of the side that is read.
     pub fn disc(&mut self, object: &mut Object, at: &Mat4, radius: f32, coat: bool, foil: Color) {
@@ -1425,6 +1475,13 @@ impl Painter {
         object.planes.push((turn, depth, Item::Body(body)));
     }
 
+    /// Adds a machine with a mesh of its own. `z` is how close its middle is.
+    pub fn replica(&mut self, object: &mut Object, z: f32, replica: Replica) {
+        let eye = Replica::seen(object.camera);
+        self.replicas.push(Replica { eye, ..replica });
+        object.planes.push((0, z, Item::Replica(self.replicas.len() - 1)));
+    }
+
     /// Writes text on an object, starting at `x` on the baseline `y` of the plane `at`. `px` is
     /// the size in units.
     pub fn plane_text(
@@ -1465,10 +1522,11 @@ impl Painter {
             // every part of the others that it hides.
             let opaque = |item: &Item| match item {
                 Item::Body(body) => {
-                    body.form[2] == SLAB
+                    (body.form[2] == SLAB || body.form[2] == SHELL)
                         && body.color[3] >= 1.0
                         && body.look[0] != f32::from(Matter::Clear as u8)
                 }
+                Item::Replica(_) => true,
                 Item::Plane(_) => false,
             };
             let count = object
@@ -1496,10 +1554,14 @@ impl Painter {
                     self.quads.push(quad);
                     (Kind::Planes, self.quads.len() - 1)
                 }
+                Item::Replica(number) => {
+                    self.replicas[number].order = [middle, half, REACH, order];
+                    (Kind::Replicas, number)
+                }
                 Item::Body(mut body) => {
                     body.order = [middle, half, REACH, order];
                     let kind = match body.form[2] {
-                        SLAB => body.mesh(),
+                        SLAB | SHELL => body.mesh(),
                         _ => body.disc_mesh(),
                     };
                     self.bodies.push(body);

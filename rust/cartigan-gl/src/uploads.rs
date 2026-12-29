@@ -1,6 +1,7 @@
 //! Keep the two recovery writes without repeating a whole folder on a single frame.
 
 use cartigan_ui::paint::{LAYER_ART, LAYER_GLYPHS, LAYER_PICTURE, PICTURES, Upload};
+use glow::HasContext;
 
 /// Frames after which everything that was sent is sent again. A graphics driver can lose what
 /// comes with a heavy frame, and without this a letter or a cover would be missing until the app
@@ -43,6 +44,67 @@ pub(super) fn is_picture(item: &Upload) -> bool {
 /// Whether sending it takes long enough that a frame should have only one of these again.
 fn is_heavy(item: &Upload) -> bool {
     is_picture(item) || matches!(item, Upload::Art { .. })
+}
+
+/// A mesh that goes out again later, like every picture.
+pub(super) struct Echo {
+    pub vao: glow::VertexArray,
+    /// For the corners and for the triangles, and what is in them.
+    pub buffers: [glow::Buffer; 2],
+    pub corners: Vec<u8>,
+    pub triangles: Vec<u8>,
+    /// Frames since it was sent first.
+    pub frames: u32,
+}
+
+impl Echo {
+    /// Makes the buffers of a mesh and sends it.
+    ///
+    /// # Safety
+    /// The context must be current. It leaves the new array of vertices bound, with the corners.
+    pub unsafe fn new(
+        gl: &glow::Context,
+        corners: Vec<u8>,
+        triangles: Vec<u8>,
+    ) -> Result<Self, String> {
+        unsafe {
+            let vao = gl.create_vertex_array()?;
+            let buffers = [gl.create_buffer()?, gl.create_buffer()?];
+            let echo = Self { vao, buffers, corners, triangles, frames: 0 };
+            echo.send(gl);
+            Ok(echo)
+        }
+    }
+
+    unsafe fn send(&self, gl: &glow::Context) {
+        unsafe {
+            gl.bind_vertex_array(Some(self.vao));
+            gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(self.buffers[1]));
+            gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &self.triangles, glow::STATIC_DRAW);
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffers[0]));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &self.corners, glow::STATIC_DRAW);
+        }
+    }
+
+    /// Called after each frame. Forgets the mesh once it went out often enough, and returns whether
+    /// there is still something to do.
+    ///
+    /// # Safety
+    /// The context must be current.
+    pub unsafe fn again(echo: &mut Option<Self>, gl: &glow::Context) -> bool {
+        let Some(own) = echo else { return false };
+        own.frames += 1;
+        if AGAIN.contains(&own.frames) {
+            unsafe {
+                own.send(gl);
+                gl.bind_vertex_array(None);
+            }
+        }
+        if own.frames >= AGAIN[1] {
+            *echo = None;
+        }
+        true
+    }
 }
 
 #[derive(Default)]

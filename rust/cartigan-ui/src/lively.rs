@@ -662,7 +662,7 @@ mod tests {
 
     fn check_answer(app: &mut App, now: f64, mood: Mood, sound: Sound) {
         assert_eq!(app.feeling(now), Some((mood, 0.0)));
-        let shape = Feel::new(sound, app.prefs.clicks, app.prefs.touch).scaled(app.prefs.rumble);
+        let shape = Feel::new(sound, app.prefs.clicks).scaled(app.prefs.rumble);
         assert!(matches!(app.effects.as_slice(),
             [Effect::Haptic(feel), Effect::Sound(cue, _)] if *feel == shape && *cue == sound
         ));

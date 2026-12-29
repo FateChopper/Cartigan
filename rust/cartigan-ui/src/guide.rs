@@ -17,7 +17,7 @@ use crate::hub::{self, Own};
 use crate::layout;
 use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
-use crate::prefs::{Arrange, Face, Seat, Tact, Tv};
+use crate::prefs::{Arrange, Face, Seat, Tv};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin::Skin;
@@ -247,7 +247,6 @@ impl App {
             Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
-            Row::Touch => Tact::ALL.map(|touch| touch.label().to_owned()).to_vec(),
             Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
@@ -311,12 +310,6 @@ impl App {
                 ORANGE,
                 "Everything moves with every picture the screens can show. After this time without \
                  a button or a touch, the wallpaper takes half of them to save battery.",
-            ),
-            Row::Touch => (
-                &data::LINE_BOLT,
-                PINK,
-                "Three kinds of vibration to compare. Each change plays a step, a press, a switch and \
-                 a game that goes in, half a second apart.",
             ),
             Row::Reload => (
                 &data::LINE_IMAGE,

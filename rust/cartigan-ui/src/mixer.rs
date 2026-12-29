@@ -397,7 +397,7 @@ impl App {
             return self.sound(Sound::Edge);
         }
         self.set_loudness(fader, to, now);
-        self.haptic(Feel::notch(self.loudness(fader), self.prefs.touch));
+        self.haptic(Feel::notch(self.loudness(fader)));
     }
 
     pub(crate) fn mute(&mut self, fader: Fader, now: f64) {
@@ -526,6 +526,7 @@ pub(crate) fn strip_slider(
         p.fill(key, key.h / 2.0, fill);
         return p.text_fit(13.0 * u, key, Align::Center, ink, "Let Cartigan change the brightness");
     }
+    hub::light(p, t, u, line, line.h / 2.0, near);
     slider(p, t, u, line, (share, kick), near);
     for (up, rect) in [false, true].into_iter().zip(ends(line, u)) {
         let push = app.push(Action::Strip(Grip::Step(fader, up)), now);

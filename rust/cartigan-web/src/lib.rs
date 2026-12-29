@@ -203,6 +203,11 @@ impl Preview {
         self.batch = usize::MAX;
     }
 
+    /// Draws consoles as on a handheld that can't keep up with all their detail.
+    pub fn lite(&mut self) {
+        self.app.eases.lite = true;
+    }
+
     /// Starts like the app does on the device, with the animation.
     pub fn boot(&mut self) {
         self.app.booted(1);

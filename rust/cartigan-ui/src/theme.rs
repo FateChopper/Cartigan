@@ -30,7 +30,7 @@ impl Color {
         0.2126 * Self::channel(r) + 0.7152 * Self::channel(g) + 0.0722 * Self::channel(b)
     }
     /// Hue in degrees, and how full the color is, from 0 to 1.
-    fn hue(self) -> (f32, f32) {
+    pub(crate) fn hue(self) -> (f32, f32) {
         let [r, g, b, _] = self.0;
         let (high, low) = (r.max(g).max(b), r.min(g).min(b));
         let wide = high - low;
@@ -46,7 +46,7 @@ impl Color {
         };
         (part * 60.0, wide / (1.0 - (high + low - 1.0).abs()).max(0.001))
     }
-    fn of_hue(hue: f32, full: f32, light: f32) -> Self {
+    pub(crate) fn of_hue(hue: f32, full: f32, light: f32) -> Self {
         let wide = full * light.min(1.0 - light);
         let at = |place: f32| {
             let k = (place + hue / 30.0).rem_euclid(12.0);

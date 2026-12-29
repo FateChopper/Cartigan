@@ -15,26 +15,18 @@ import org.json.JSONObject;
 
 /**
  * Plays the vibrations that Rust composes, see `haptics.rs`. The beats that the maker of the device
- * tuned for its motor come first, then Android's ready-made clicks. The set of before goes on to a
- * waveform, then to plain on and off. On a thread of its own, so a slow motor never holds up a
- * picture.
+ * tuned for its motor come first, as strong as each should be, and otherwise Android's ready-made
+ * clicks. Never a waveform. On a thread of its own, so a slow motor never holds up a picture.
  */
 final class Haptics {
-    /** Rust's kinds of beats: tick, low, click, thud, and the hardest click. */
-    static final int TICK = 0, LOW = 1, CLICK = 2, THUD = 3, HIT = 4;
-    /** The sets that can be compared, see `Tact` in `prefs.rs`. */
-    static final int CRISP = 0, BEFORE = 2;
-    private static final int[] PREDEFINED = {
-        VibrationEffect.EFFECT_TICK, VibrationEffect.EFFECT_TICK, VibrationEffect.EFFECT_CLICK, VibrationEffect.EFFECT_HEAVY_CLICK
-    };
+    /** Rust's kinds of beats: tick, click, and the hardest click. */
+    static final int TICK = 0, CLICK = 1, HIT = 2;
     /** Android's ready-made clicks, from light to hard. */
     private static final int[] READY = {VibrationEffect.EFFECT_TICK, VibrationEffect.EFFECT_CLICK, VibrationEffect.EFFECT_HEAVY_CLICK};
     /** Milliseconds after the strongest beat in which nothing weaker is felt. Closer beats only buzz. */
     private static final int APART = 45;
     /** Marks the beats that still wait for their time. */
     private static final Object NEXT = new Object();
-    /** Milliseconds in which the last beat still counts as going on. */
-    private static final int TAIL = 20;
     /** Counts as a game, like the sounds, so Cartigan's own setting decides and not the one for touches. */
     private static final AudioAttributes GAME = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
@@ -44,7 +36,6 @@ final class Haptics {
     /** Android's primitive for each kind and how long it takes, or null without them. */
     private int[] primitives;
     private int[] lengths;
-    private boolean graded;
     /** Whether a tick is really short here. Otherwise it is left out, because none is better than a buzz. */
     private boolean fine;
     private long until;
@@ -57,12 +48,11 @@ final class Haptics {
         thread = new Handler(worker.getLooper());
         thread.post(() -> {
             if (motor == null) return;
-            graded = motor.hasAmplitudeControl();
             primitives = primitives(motor);
-            fine = graded || Build.VERSION.SDK_INT >= 30
+            fine = motor.hasAmplitudeControl() || Build.VERSION.SDK_INT >= 30
                     && motor.areEffectsSupported(VibrationEffect.EFFECT_TICK)[0] == Vibrator.VIBRATION_EFFECT_SUPPORT_YES;
             if (primitives == null) return;
-            lengths = Build.VERSION.SDK_INT >= 31 ? motor.getPrimitiveDurations(primitives) : new int[] {10, 15, 15, 40, 15};
+            lengths = Build.VERSION.SDK_INT >= 31 ? motor.getPrimitiveDurations(primitives) : new int[] {10, 15, 15};
         });
     }
 
@@ -82,10 +72,10 @@ final class Haptics {
     }
 
     /** One beat of a key that types into another app. `strength` is 0 for light, 1 for medium and 2 for strong. */
-    void key(int kind, float force, int touch, int strength) {
+    void key(int kind, float force, int strength) {
         try {
             JSONArray beat = new JSONArray().put(0).put(kind).put(force * new float[] {0.5f, 0.7f, 1}[strength]);
-            play(new JSONObject().put("beats", new JSONArray().put(beat)).put("touch", touch).put("strength", strength));
+            play(new JSONObject().put("beats", new JSONArray().put(beat)).put("strength", strength));
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -106,29 +96,7 @@ final class Haptics {
             motor.cancel();
             return;
         }
-        int touch = effect.optInt("touch", CRISP);
-        if (touch != BEFORE) {
-            sharp(beats, touch == CRISP, effect.optInt("strength", 1));
-            return;
-        }
-        thread.removeCallbacksAndMessages(NEXT);
-        double peak = 0;
-        for (int i = 0; i < beats.length(); i++) peak = Math.max(peak, beats.getJSONArray(i).getDouble(2));
-        long now = SystemClock.uptimeMillis();
-        // A tick never cuts off something stronger.
-        if (now < until && peak < strongest) return;
-        strongest = peak;
-        until = now + beats.getJSONArray(beats.length() - 1).getInt(0) + TAIL;
-        VibrationEffect feel;
-        if (primitives != null && Build.VERSION.SDK_INT >= 30) feel = composed(beats);
-        else if (graded) feel = wave(effect.getJSONArray("wave"));
-        else if (beats.length() == 1) feel = VibrationEffect.createPredefined(PREDEFINED[beats.getJSONArray(0).getInt(1)]);
-        else feel = wave(effect.getJSONArray("bare"));
-        motor.vibrate(feel, GAME);
-    }
-
-    /** Clean clicks: the maker's, as strong as each should be, or else Android's ready-made ones. Never a waveform. */
-    private void sharp(JSONArray beats, boolean crisp, int strength) throws JSONException {
+        int strength = effect.optInt("strength", 1);
         double peak = 0;
         int at = 0;
         for (int i = 0; i < beats.length(); i++) {
@@ -142,7 +110,7 @@ final class Haptics {
         strongest = peak;
         until = now + at + APART;
         thread.removeCallbacksAndMessages(NEXT);
-        if (crisp && primitives != null && Build.VERSION.SDK_INT >= 30) {
+        if (primitives != null && Build.VERSION.SDK_INT >= 30) {
             try {
                 motor.vibrate(composed(beats), GAME);
                 return;
@@ -183,26 +151,10 @@ final class Haptics {
         return all.compose();
     }
 
-    private static VibrationEffect wave(JSONArray parts) throws JSONException {
-        long[] times = new long[parts.length()];
-        int[] forces = new int[parts.length()];
-        for (int i = 0; i < times.length; i++) {
-            times[i] = parts.getJSONArray(i).getLong(0);
-            forces[i] = parts.getJSONArray(i).getInt(1);
-        }
-        return VibrationEffect.createWaveform(times, forces, -1);
-    }
-
     private static int[] primitives(Vibrator motor) {
         if (Build.VERSION.SDK_INT < 30) return null;
         int tick = VibrationEffect.Composition.PRIMITIVE_TICK, click = VibrationEffect.Composition.PRIMITIVE_CLICK;
-        if (!motor.areAllPrimitivesSupported(tick, click)) return null;
-        int[] all = {tick, tick, click, click, click};
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) all[LOW] = VibrationEffect.Composition.PRIMITIVE_LOW_TICK;
-            if (motor.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) all[THUD] = VibrationEffect.Composition.PRIMITIVE_THUD;
-        }
-        return all;
+        return motor.areAllPrimitivesSupported(tick, click) ? new int[] {tick, click, click} : null;
     }
 
     /** For the device report: what the motor says it can do. */

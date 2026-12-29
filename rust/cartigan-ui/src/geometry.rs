@@ -55,6 +55,17 @@ impl Mat4 {
         m.0[12..15].copy_from_slice(&[x, y, z]);
         m
     }
+    /// Where it takes a point.
+    pub fn point(&self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+        let m = &self.0;
+        [0, 1, 2].map(|row| m[row] * x + m[row + 4] * y + m[row + 8] * z + m[row + 12])
+    }
+    /// Where a point was before this took it there. Only for one that neither grows nor bends.
+    pub fn before(&self, point: [f32; 3]) -> [f32; 3] {
+        let m = &self.0;
+        let by = [0, 1, 2].map(|row| point[row] - m[row + 12]);
+        [0, 4, 8].map(|column| (0..3).map(|row| m[column + row] * by[row]).sum())
+    }
     pub fn scale(by: f32) -> Self {
         let mut m = Self::IDENTITY;
         (m.0[0], m.0[5], m.0[10]) = (by, by, by);

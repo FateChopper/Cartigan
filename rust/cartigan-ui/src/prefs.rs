@@ -52,35 +52,6 @@ impl Rumble {
     }
 }
 
-/// How buttons and games feel. They are compared on a Thor, and then one of them stays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Tact {
-    /// Short clicks and ticks that the maker of the device tuned, as strong as each should be.
-    #[default]
-    Crisp,
-    /// Android's own ready-made click, one for each press.
-    Clicks,
-    /// As until 0.34.
-    Before,
-}
-
-impl Tact {
-    pub(crate) const ALL: [Self; 3] = [Self::Crisp, Self::Clicks, Self::Before];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Crisp => "1, crisp",
-            Self::Clicks => "2, Android's clicks",
-            Self::Before => "3, as before",
-        }
-    }
-
-    /// The number that `Haptics.java` knows it by.
-    pub fn index(self) -> usize {
-        self as usize
-    }
-}
-
 /// How Cartigan shows while a TV or monitor is connected. Android shows the upper screen there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Tv {
@@ -384,8 +355,6 @@ pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub rumble: Rumble,
     #[serde(deserialize_with = "lenient")]
-    pub touch: Tact,
-    #[serde(deserialize_with = "lenient")]
     pub motion: Motion,
     pub reduced_motion: bool,
     /// A short animation while Cartigan starts.
@@ -584,7 +553,6 @@ impl Default for Prefs {
             volume: 2,
             haptics: true,
             rumble: Rumble::default(),
-            touch: Tact::default(),
             motion: Motion::default(),
             reduced_motion: false,
             mark: true,

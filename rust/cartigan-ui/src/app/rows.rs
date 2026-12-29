@@ -393,7 +393,6 @@ impl App {
                     Rumble::Strong => "Strong".into(),
                 },
             ),
-            Row::Touch => ("Feel of the buttons", self.prefs.touch.label().into()),
             Row::Motion => (
                 if self.is_alone() { "Large game" } else { "Game on the upper screen" },
                 match self.prefs.motion {

@@ -5,8 +5,10 @@ use crate::app::App;
 use crate::audio::{HEAD, Sound};
 use crate::geometry::Mat4;
 use crate::machines::{Block, CLOSED, Face, Kind, LANDS, LONG, Machine, Part, Way};
-use crate::media::die;
+use crate::media::{die, plastic};
 use crate::paint::{Cut, HOLE, Matter, Object, Paint, Painter, Ribs, Soft, WELL, Well};
+use crate::replica::{self, Make, Pane, Replica};
+use crate::scene::Wallpaper;
 use crate::stage::{self, Detail, Pose, turned};
 use crate::theme::Color;
 use crate::tween::{ease_back, mix, phase};
@@ -55,6 +57,52 @@ fn fade(since: f32) -> f32 {
 /// A knock that dies away.
 fn knock(since: f32) -> f32 {
     if since <= 0.0 { 0.0 } else { (-15.0 * since).exp() * (30.0 * since).sin() }
+}
+
+/// Something on a spring: slow at first, then a little too far, and back. The more it turns for how
+/// stiff it is, the further it goes.
+fn swing(since: f32, stiff: f32, turns: f32) -> f32 {
+    if since <= 0.0 {
+        return 0.0;
+    }
+    let (sin, cos) = (turns * since).sin_cos();
+    1.0 - (-stiff * since).exp() * (cos + stiff / turns * sin)
+}
+
+/// How a modeled handheld is held: its middle, how much closer it is, and degrees to lean and turn.
+fn held(beat: &Beat, t: f32) -> ((f32, f32), f32, [f32; 2]) {
+    let open = beat.turn;
+    let middle = stage::GAME.0;
+    let near = 34.0 * open;
+    let settles = phase(t, 0.1, 0.95);
+    let yaw = mix(mix(-27.0, -14.0, settles), -8.0, open.min(1.0));
+    ((middle, mix(210.0, 243.0, open)), near, [mix(-39.0, -26.0, open), yaw])
+}
+
+/// How much higher than others a modeled console stands, and how much closer to the player.
+fn room(machine: &Machine) -> (f32, f32) {
+    match machine.way {
+        // What waits before it needs room there.
+        Way::Front { .. } => (20.0, 34.0),
+        // Its tray comes even closer.
+        Way::Tray => (20.0, 46.0),
+        // Its open lid nearly reaches the edge of the screen.
+        Way::Lid if machine.size[1] > 150.0 => (0.0, 54.0),
+        // The highest one, with a game above it.
+        Way::Edge { .. } if machine.size[1] > 180.0 => (4.0, 8.0),
+        _ => (10.0, 66.0),
+    }
+}
+
+/// The same for a modeled console, which is set down before the player.
+fn set(machine: &Machine, beat: &Beat, t: f32) -> ((f32, f32), f32, [f32; 2]) {
+    let ((x, y), leans) = stand(machine);
+    // It turns to the player while it comes, and once it is on, it comes a little closer.
+    let settles = swing(t - 0.13, 7.5, 5.5);
+    let (up, close) = room(machine);
+    let near = close + 24.0 * phase(t, 1.36, 1.86);
+    let yaw = machine.yaw + 15.0 * (settles - 1.0) + 3.0 * phase(t, 1.0, 1.9);
+    ((x, y - up), near, [leans - 7.0 * (1.0 - settles) - 1.5 * beat.lit, yaw])
 }
 
 impl Beat {
@@ -118,6 +166,63 @@ impl Beat {
             beat.turn = phase(t, 1.28, 1.66);
             beat.lit = phase(t, 1.58, 1.72);
         }
+        if machine.real.is_some()
+            && matches!(
+                way,
+                Way::Top { .. }
+                    | Way::Front { .. }
+                    | Way::Lid
+                    | Way::Tray
+                    | Way::Back
+                    | Way::Hatch
+                    | Way::Edge { .. }
+                    | Way::Side
+                    | Way::Upright
+            )
+        {
+            beat.rise = swing(t - 0.13, 11.0, 7.0);
+            // It is heavy: it gives way further, and rocks longer.
+            beat.jolt += 1.4 * knock(t - LANDS);
+            beat.rock += 0.9 * knock(t - LANDS - 0.02);
+            let leave = ((t - 1.78) / (LONG - 1.78)).clamp(0.0, 1.0);
+            beat.leave = leave * leave;
+        }
+        if machine.real.is_some() && matches!(way, Way::Front { door: true, .. }) {
+            // Its door swings up a little too far, falls shut, and springs off once.
+            beat.open = swing(t - 0.44, 16.0, 11.0);
+            let falls = ((t - 1.12) / (CLOSED - 1.12)).clamp(0.0, 1.0);
+            beat.shut = falls * falls - 0.05 * knock(t - CLOSED).max(0.0);
+        }
+        if machine.real.is_some() && matches!(way, Way::Edge { flap: true }) {
+            beat.open = swing(t - 0.44, 16.0, 11.0);
+            let falls = ((t - 1.14) / (CLOSED - 1.14)).clamp(0.0, 1.0);
+            beat.shut = falls * falls - 0.05 * knock(t - CLOSED).max(0.0);
+        }
+        if machine.real.is_some() && way == Way::Hatch {
+            beat.open = swing(t - 0.24, 13.0, 9.0);
+            let falls = ((t - 1.07) / (1.28 - 1.07)).clamp(0.0, 1.0);
+            beat.shut = falls * falls;
+        }
+        if machine.real.is_some() && way == Way::Tray {
+            // It runs out fast, and slower to its end.
+            beat.open = swing(t - 0.36, 9.0, 9.0).min(1.0);
+        }
+        if machine.real.is_some() && way == Way::Lid {
+            // A spring throws it open. It falls shut and gives a little when the catch takes it.
+            beat.open = swing(t - 0.26, 12.0, 9.0);
+            let falls = ((t - 1.06) / (CLOSED - 1.06)).clamp(0.0, 1.0);
+            beat.shut = falls * falls - 0.03 * knock(t - CLOSED).max(0.0);
+        }
+        if machine.real.is_some() && way == Way::Fold {
+            // The lid is thrown open, goes a little too far, and comes back.
+            beat.turn = swing(t - 1.07, 10.5, 11.5);
+            // What the knock of the lid does to the rest.
+            beat.jolt += 1.6 * knock(t - 1.34);
+            beat.rise = swing(t - 0.13, 11.5, 8.0);
+            beat.lit = machine.power(disc).map_or(0.0, |at| phase(t, at, at + 0.26));
+            let leave = ((t - 1.8) / (LONG - 1.8)).clamp(0.0, 1.0);
+            beat.leave = leave * leave;
+        }
         beat.lamp = beat.lit;
         if let Some((at, _)) =
             machine.sounds(disc).iter().find(|(_, sound)| *sound == Sound::Floppy)
@@ -179,16 +284,18 @@ fn spots(machine: &Machine, foot: f32, [_, tall, deep]: [f32; 3]) -> (Spot, Spot
             // The highest part around the slot counts.
             let top = -h / 2.0 - machine.raised();
             let y = top - foot + tall * (1.0 - machine.out);
-            (spot([sx, y - tall * 0.62 - 24.0, sy], [0.0; 3]), spot([sx, y, sy], [0.0; 3]))
+            (spot([sx, y - tall * 0.62 - 22.0, sy], [0.0; 3]), spot([sx, y, sy], [0.0; 3]))
         }
-        Way::Front { spin, .. } => {
+        Way::Front { spin, door } => {
             let turn = [90.0, 0.0, if spin { 180.0 } else { 0.0 }];
             let half = tall / 2.0;
             // How far the middle of its shape is from the middle of the game.
             let off = if spin { half - foot } else { foot - half };
             let z = d / 2.0 - off;
             let inside = z - half - 6.0 + tall * machine.out;
-            (spot([sx, sy, z + half + 26.0], turn), spot([sx, sy, inside], turn))
+            // Clear of what a door swings through.
+            let before = if door { 34.0 } else { 26.0 };
+            (spot([sx, sy, z + half + before], turn), spot([sx, sy, inside], turn))
         }
         Way::Upright => {
             let turn = [0.0, 90.0, 0.0];
@@ -197,9 +304,11 @@ fn spots(machine: &Machine, foot: f32, [_, tall, deep]: [f32; 3]) -> (Spot, Spot
             (spot([sx, sy, z + half + 22.0], turn), spot([sx, sy, z - half - 6.0], turn))
         }
         Way::Lid => {
-            let y = -h / 2.0 - deep / 2.0 - 0.6;
+            // In the bowl of a modeled one, and on top of others.
+            let sinks = if machine.real.is_some() { 6.8 } else { 0.0 };
+            let y = -h / 2.0 - deep / 2.0 - 0.6 + sinks;
             (
-                spot([sx, y - 88.0, sy + 58.0], [66.0, 0.0, -40.0]),
+                spot([sx, y - 88.0 - sinks, sy + 58.0], [66.0, 0.0, -40.0]),
                 spot([sx, y, sy], [90.0, 0.0, 0.0]),
             )
         }
@@ -218,13 +327,16 @@ fn spots(machine: &Machine, foot: f32, [_, tall, deep]: [f32; 3]) -> (Spot, Spot
         }
         Way::Hatch => {
             let y = tall / 2.0 - foot;
-            let z = d / 2.0 - deep / 2.0 + 1.0;
+            // In the bowl of a modeled one.
+            let out = if machine.real.is_some() { -1.2 } else { 1.0 };
+            let z = d / 2.0 - deep / 2.0 + out;
             (spot([sx, y - 14.0, z + 122.0], [-14.0, 0.0, 0.0]), spot([sx, y, z], [0.0; 3]))
         }
         Way::Edge { .. } => {
             let y = -h / 2.0 + tall - foot + 4.0;
             // Above what its cover swings through.
-            (spot([sx, y - tall - 23.0, 0.0], [0.0; 3]), spot([sx, y, 0.0], [0.0; 3]))
+            let above = if machine.size[1] > 180.0 { 15.0 } else { 25.0 };
+            (spot([sx, y - tall - above, 0.0], [0.0; 3]), spot([sx, y, 0.0], [0.0; 3]))
         }
         Way::Side => {
             // The contacts point to the machine.
@@ -280,14 +392,24 @@ fn moment(
 ) -> Moment {
     let disc = die(&app.games[index].system).is_disc();
     let beat = Beat::at(t, machine, disc);
+    let real = machine.real.is_some();
     let ((mx, my), leans) = stand(machine);
-    let down = way * beat.leave;
+    let (((mx, my), close), [leans, yaw]) = if real {
+        let (middle, close, turn) =
+            if machine.way == Way::Fold { held(&beat, t) } else { set(machine, &beat, t) };
+        ((middle, close), turn)
+    } else {
+        (((mx, my), 0.0), [leans, machine.yaw])
+    };
+    // A tall one goes further, so that nothing of it is left.
+    let down = way * beat.leave * if real { 1.16 } else { 1.0 };
     let (mx, my) = (mx + left, my + top);
     let from_hinge = way * (1.0 - beat.rise);
     // It folds open and leans back, so both screens face the player.
-    let leans = if machine.way == Way::Fold { mix(leans, -30.0, beat.turn) } else { leans };
+    let folds = machine.way == Way::Fold && !real;
+    let leans = if folds { mix(leans, -30.0, beat.turn) } else { leans };
     let leans = leans + beat.rock;
-    let frame = Mat4::translate(mx, my + down + beat.jolt, 0.0) * turned([leans, machine.yaw, 0.0]);
+    let frame = Mat4::translate(mx, my + down + beat.jolt, close) * turned([leans, yaw, 0.0]);
     let around = turns(machine);
     let spun = if around { turned([0.0, 180.0 * beat.turn, 0.0]) } else { Mat4::IDENTITY };
     let body = Mat4::translate(0.0, from_hinge, 0.0) * frame * spun;
@@ -321,7 +443,7 @@ fn moment(
     }
     // The short way round from how it stood.
     let own = between(turn, lies, beat.near);
-    let tilt = turned([leans * beat.near, machine.yaw * beat.near, 0.0]);
+    let tilt = turned([leans * beat.near, yaw * beat.near, 0.0]);
     let place = frame * spun * Mat4::translate(at[0], at[1], at[2]);
     let near = beat.near;
     let game = Pose {
@@ -361,9 +483,18 @@ pub(crate) fn draw(
 ) {
     let camera = stage::camera(p, u);
     let corner = stage::corner(p, u);
-    let Moment { beat, body, game, hidden } = moment(app, index, machine, corner, rest, way, t);
+    let now = moment(app, index, machine, corner, rest, way, t);
     let mut object = p.object(camera);
-    build(app, p, &mut object, index, &body, machine, beat);
+    let ground = corner.1 + ground(machine);
+    let strength =
+        (now.beat.rise.clamp(0.0, 1.0)).powi(4) * (1.0 - phase(now.beat.leave, 0.0, 0.3));
+    if let Some(make) = machine.real {
+        let ground = (corner.0 + stage::GAME.0, ground, strength);
+        replicate(app, p, &mut object, index, &now, (machine, make), ground);
+    } else {
+        build(app, p, &mut object, index, &now.body, machine, now.beat);
+    }
+    let Moment { beat, game, hidden, .. } = now;
     let around = turns(machine);
     if !hidden {
         // One object, so the machine covers what is in it.
@@ -374,6 +505,10 @@ pub(crate) fn draw(
     p.finish(object);
 
     let [w, h, d] = machine.size;
+    if machine.real.is_some() {
+        // Its shade comes with it.
+        return;
+    }
     let ((mx, my), leans) = stand(machine);
     let (mx, my) = (mx + corner.0, my + corner.1);
     // Some stand on legs or feet.
@@ -393,6 +528,251 @@ pub(crate) fn draw(
         0.8 * strength,
     );
 }
+
+/// Where the ground is under a machine that floats above it.
+const GROUND: f32 = 304.0;
+
+/// The same for this machine: a little below its lowest edge.
+fn ground(machine: &Machine) -> f32 {
+    if machine.way == Way::Fold {
+        return GROUND;
+    }
+    let ([_, h, d], ((_, y), leans)) = (machine.size, stand(machine));
+    let (sin, cos) = leans.to_radians().sin_cos();
+    // A stand reaches further down.
+    let stands = machine.parts.iter().filter(|part| part.high < 0.0);
+    let low = stands.map(|part| part.at[1] + part.at[3] / 2.0).fold(h / 2.0, f32::max);
+    y - room(machine).0 + low * cos - d / 2.0 * sin + 9.0
+}
+
+/// Adds a machine that has a mesh of its own. `ground` is where that is, and how much of the machine
+/// it shows.
+fn replicate(
+    app: &mut App,
+    p: &mut Painter,
+    object: &mut Object,
+    index: usize,
+    Moment { beat, body, game, hidden }: &Moment,
+    (machine, make): (&Machine, Make),
+    (middle, floor, strength): (f32, f32, f32),
+) {
+    // Its back is to the player first, as in build().
+    let body = &if turns(machine) { *body * turned([0.0, 180.0, 0.0]) } else { *body };
+    let mirrors = app.prefs.wallpaper == Wallpaper::Waves && !app.eases.lite;
+    let still = replica::rows(body);
+    let blank = Replica {
+        make,
+        parts: [still; replica::PARTS],
+        folds: false,
+        fills: turns(machine)
+            || matches!(machine.way, Way::Edge { .. })
+                && machine.parts.iter().all(|part| part.matter != Matter::Glass),
+        lite: app.eases.lite,
+        eye: [0.0; 4],
+        order: [0.0; 4],
+        lid: replica::NOWHERE,
+        hides: Color::BLACK,
+        panes: [Pane::NONE; 2],
+        picture: None,
+        plain: [Color::BLACK; 2],
+        lamp: [0.0; 4],
+        glow: Color::hex(machine.lamp.2),
+        floor,
+        mirror: if mirrors { 0.72 * strength } else { 0.0 },
+        shade: [strength, middle, 0.56 * machine.size[0]],
+    };
+    let replica = if machine.way == Way::Fold {
+        folded(app, p, index, body, machine, *beat, blank)
+    } else {
+        let (foot, (wide, deep)) = stage::game_foot(app, index);
+        let tall = stage::game_height(app, index);
+        let wide = stage::game_width(app, index).max(wide);
+        let own = [wide, tall, deep].map(|side| side * machine.scale);
+        // Where the game is, as a plate.
+        let at = Mat4::translate(game.x, game.y, game.z)
+            * game.turn
+            * Mat4::scale(game.scale)
+            * Mat4::translate(0.0, foot - tall / 2.0, 0.0);
+        let mut replica = blank;
+        // On a tray that goes in, it lies too close to shade anything, and standing it is too thin.
+        if !hidden && beat.tray <= 0.0 && machine.way != Way::Upright {
+            // A square within a disc, because its corners would show.
+            let round = if die(&app.games[index].system).is_disc() { 0.8 } else { 1.0 };
+            replica.lid = replica::plate(&at, ((wide - 8.0) * round, (tall - 4.0) * round));
+            replica.hides = plastic(&app.games[index].system).mix(Color::BLACK, 0.3);
+        }
+        let dips = (at.point([0.0, tall / 2.0, 0.0]), own);
+        parted(machine, body, *beat, dips, &mut replica);
+        if let Some([x, y, wide, tall]) = machine.screen {
+            let (picture, uv, plain) = stage::screens(app, p, index, [wide / tall; 2]);
+            let on = Face::Front;
+            let (out, _) = machine.ground(on, [x, y, 0.0, 0.0], machine.parts.len());
+            let spot = *body * face(machine, on) * Mat4::translate(x, y, out + 0.5);
+            replica.panes[1] = Pane::new(&spot, (wide, tall), uv[1], beat.lit);
+            (replica.picture, replica.plain) = (picture, plain);
+        }
+        replica
+    };
+    p.replica(object, body.0[14], replica);
+}
+
+/// Where the parts of a modeled console are that move, in the order of its mesh: its power button,
+/// and the flaps in its slot. `low` is the lower end of the game, and its size there.
+fn parted(
+    machine: &Machine,
+    body: &Mat4,
+    beat: Beat,
+    (low, [wide, _, deep]): ([f32; 3], [f32; 3]),
+    replica: &mut Replica,
+) {
+    let [_, h, _] = machine.size;
+    let mut next = 1;
+    if let Some(number) = machine.button() {
+        let button = &machine.parts[number];
+        let down = -0.62 * button.high * beat.push;
+        let way = face(machine, button.on);
+        let by = [way.0[8], way.0[9], way.0[10]].map(|v| v * down);
+        replica.parts[next] = replica::rows(&(*body * Mat4::translate(by[0], by[1], by[2])));
+        next += 1;
+    }
+    let (on, [x, y, ..], _) = machine.lamp;
+    let (out, _) = machine.ground(on, [x, y, 0.0, 0.0], machine.parts.len());
+    let at = (*body * face(machine, on)).point([x, y, out + 1.6]);
+    replica.lamp = [at[0], at[1], at[2], beat.lamp];
+    if matches!(machine.way, Way::Front { door: true, .. }) {
+        // It hangs from its upper edge.
+        let [sx, sy] = machine.slot;
+        let tall = deep + 20.0;
+        let hinge =
+            *body * face(machine, Face::Front) * Mat4::translate(sx, sy - tall / 2.0, RIM + 3.6);
+        let ajar = turned([DOOR_OPENS * beat.open * (1.0 - beat.shut), 0.0, 0.0]);
+        let d = machine.size[2];
+        let back = Mat4::translate(-sx, tall / 2.0 - sy, -d / 2.0 - RIM - 3.6);
+        replica.parts[next] = replica::rows(&(hinge * ajar * back));
+    }
+    if machine.way == (Way::Edge { flap: true }) {
+        // It hangs from its far edge.
+        let hinge = [machine.slot[0], -h / 2.0 - machine.raised() - 1.6, -deep / 2.0 - 3.5];
+        let ajar = FLAP_OPENS * beat.open * (1.0 - beat.shut);
+        let at = *body
+            * Mat4::translate(hinge[0], hinge[1], hinge[2])
+            * turned([ajar, 0.0, 0.0])
+            * Mat4::translate(-hinge[0], -hinge[1], -hinge[2]);
+        replica.parts[next] = replica::rows(&at);
+    }
+    if machine.way == Way::Hatch {
+        // It hangs from its upper edge, over the disc.
+        let d = machine.size[2];
+        let hinge = Mat4::translate(0.0, -52.5, 1.4);
+        let ajar = turned([HATCH_OPENS * beat.open * (1.0 - beat.shut), 0.0, 0.0]);
+        let to = turned([0.0, 180.0, 0.0]) * Mat4::translate(0.0, 0.0, d / 2.0);
+        let back = Mat4::translate(0.0, 52.5, -1.4) * to;
+        replica.parts[next] =
+            replica::rows(&(*body * face(machine, Face::Back) * hinge * ajar * back));
+    }
+    if machine.way == Way::Tray {
+        // It runs out as far as the disc is wide.
+        let reach = 2.0 * stage::disc_radius() * machine.scale + 14.0;
+        let out = reach * beat.open * (1.0 - beat.tray);
+        replica.parts[next] = replica::rows(&(*body * Mat4::translate(0.0, 0.0, out)));
+    }
+    if machine.way == Way::Lid {
+        // It hangs from its back edge.
+        let [sx, sy] = machine.slot;
+        let [wide, long, round] = machine.lid;
+        let hinge = [sx, -h / 2.0 - 1.6, sy - long / 2.0];
+        let ajar = beat.open * (1.0 - beat.shut);
+        let at = *body
+            * Mat4::translate(hinge[0], hinge[1], hinge[2])
+            * turned([LID_LIFTS * ajar, 0.0, 0.0])
+            * Mat4::translate(-hinge[0], -hinge[1], -hinge[2]);
+        replica.parts[next] = replica::rows(&at);
+        if beat.shut > 0.3 {
+            // Now it is what keeps light off the bowl.
+            let middle = at * Mat4::translate(sx, -h / 2.0 - 1.0, sy) * turned([90.0, 0.0, 0.0]);
+            // Within its round corners.
+            let [wide, long] = [wide, long].map(|side| side - 0.6 * round - 8.0);
+            replica.lid = replica::plate(&middle, (wide, long));
+            replica.hides = Color::hex(machine.trim).mix(Color::BLACK, 0.3);
+        }
+    }
+    if machine.way == (Way::Top { flaps: true }) {
+        // Each hangs from a long edge of the slot, and the game pushes it down.
+        let [sx, sy] = machine.slot;
+        let top = -h / 2.0 - machine.raised() - 0.3;
+        let half = (deep + 9.0) / 2.0;
+        let own = body.before(low);
+        let over = (own[0] - sx).abs() < wide && (own[2] - sy).abs() < half;
+        let push = if over { (own[1] - top).max(0.0) } else { 0.0 };
+        let gap = 4.5;
+        let long = half - 0.35;
+        // It lies against the edge of the game, and later against its side.
+        let angle = (push / gap).atan().min((gap / long).acos()).to_degrees();
+        for side in [-1.0, 1.0] {
+            let hinge = [sx, top, sy + side * half];
+            let turn = turned([side * angle, 0.0, 0.0]);
+            let at = *body
+                * Mat4::translate(hinge[0], hinge[1], hinge[2])
+                * turn
+                * Mat4::translate(-hinge[0], -hinge[1], -hinge[2]);
+            replica.parts[next] = replica::rows(&at);
+            next += 1;
+        }
+    }
+}
+
+/// A handheld that folds open.
+fn folded(
+    app: &mut App,
+    p: &mut Painter,
+    index: usize,
+    body: &Mat4,
+    machine: &Machine,
+    beat: Beat,
+    blank: Replica,
+) -> Replica {
+    let [_, h, _] = machine.size;
+    // Its mesh stands on the middle of its lower side.
+    let low = *body * Mat4::translate(0.0, h / 2.0, 0.0);
+    let hinge = Mat4::translate(0.0, -32.0, -74.6);
+    let lid =
+        low * hinge * turned([LID_OPENS * beat.turn, 0.0, 0.0]) * Mat4::translate(0.0, 32.0, 74.6);
+    // The places of both screens, as the mesh has them.
+    let above = lid * Mat4::translate(0.0, -33.3, 7.0) * turned([-90.0, 0.0, 0.0]);
+    let below = low * Mat4::translate(0.0, -28.2, -3.0) * turned([90.0, 0.0, 0.0]);
+    let plate = lid * Mat4::translate(0.0, -32.6, 5.0) * turned([90.0, 0.0, 0.0]);
+    let (wide, tall) = match machine.real {
+        Some(Make::ThreeDs) => ((176.0, 105.6), (112.0, 84.0)),
+        _ => ((124.0, 93.0), (124.0, 93.0)),
+    };
+    let (picture, uv, plain) = stage::screens(app, p, index, [wide.0 / wide.1, tall.0 / tall.1]);
+    // The upper one is there first.
+    let lit = [beat.lit, phase(beat.lit, 0.35, 1.0)];
+    let lamp = low.point([machine.lamp.1[0], -21.4, 71.5]);
+    let [low, lid] = [&low, &lid].map(replica::rows);
+    Replica {
+        parts: [low, lid, low, low],
+        folds: true,
+        lid: replica::plate(&plate, (machine.size[0] - 2.0, 138.0)),
+        hides: Color::hex(0x8e8a85),
+        panes: [Pane::new(&above, wide, uv[0], lit[0]), Pane::new(&below, tall, uv[1], lit[1])],
+        picture,
+        plain,
+        lamp: [lamp[0], lamp[1], lamp[2], beat.lamp],
+        ..blank
+    }
+}
+
+/// How far the flap over the slot of a handheld opens, in degrees.
+const FLAP_OPENS: f32 = 112.0;
+/// How far the door on the back of a handheld goes up, in degrees.
+const HATCH_OPENS: f32 = 132.0;
+/// How far a lid goes up, in degrees.
+const LID_LIFTS: f32 = 80.0;
+/// Degrees that a door over a slot opens.
+const DOOR_OPENS: f32 = 104.0;
+/// Degrees that the lid of a modeled handheld opens.
+const LID_OPENS: f32 = 121.0;
 
 fn soft(depth: f32, color: Color) -> Soft {
     Soft { depth, edge: 2.4, color, gloss: 0.62, ..Soft::PLAIN }
@@ -870,7 +1250,7 @@ fn build(
                 let (wide, tall) = (wide + 26.0, deep + 20.0);
                 let hinge = mouth * Mat4::translate(0.0, -tall / 2.0, RIM + 3.6);
                 let leaf = hinge
-                    * turned([104.0 * ajar, 0.0, 0.0])
+                    * turned([DOOR_OPENS * ajar, 0.0, 0.0])
                     * Mat4::translate(0.0, tall / 2.0, 0.0);
                 plate(p, object, &leaf, (wide, tall), 3.0, [2.0; 4], trim);
                 on_cover(p, object, &leaf, machine.cover);
@@ -905,7 +1285,15 @@ fn build(
             paint(p, object, &lens, (7.0, 7.0), 3.5, Color::hex(0x7f9cff));
             let hub = 1.7 * HOLE * stage::disc_radius() * machine.scale;
             let metal = Color::hex(0xb8bcc4);
-            plate(p, object, &(bay * lift(3.4)), (hub, hub), 4.0, [hub / 2.0; 4], metal);
+            plate(
+                p,
+                object,
+                &(bay * lift(if machine.real.is_some() { -6.4 } else { 3.4 })),
+                (hub, hub),
+                4.0,
+                [hub / 2.0; 4],
+                metal,
+            );
             // It closes above the disc, and then it is pressed down.
             let above = if ajar > 0.0 || beat.shut <= 0.0 { LID + deep + 1.6 } else { LID };
             let above = if beat.shut >= 1.0 { LID + (deep + 1.6) * beat.press } else { above };
@@ -1140,7 +1528,7 @@ fn battery(p: &mut Painter, object: &mut Object, at: &Mat4, (w, h): (f32, f32), 
 /// The round door on the back of a handheld. `at` is its middle, with its back to the player.
 fn hatch(p: &mut Painter, object: &mut Object, at: &Mat4, machine: &Machine, beat: Beat) {
     let [_, h, d] = machine.size;
-    let (wide, tall) = (112.0, h - 8.0);
+    let (wide, tall) = if machine.real.is_some() { (105.0, 105.0) } else { (112.0, h - 8.0) };
     let ajar = beat.open * (1.0 - beat.shut);
     let hinge = *at * Mat4::translate(0.0, -tall / 2.0, d / 2.0 + 7.0);
     let leaf = hinge * turned([140.0 * ajar, 0.0, 0.0]) * Mat4::translate(0.0, tall / 2.0, 0.0);
