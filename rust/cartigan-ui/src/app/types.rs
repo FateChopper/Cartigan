@@ -179,9 +179,7 @@ pub enum Effect {
     LookForSongs,
     /// Keep [`App::account`] in a file of its own, or remove the file.
     SaveAccount,
-    /// Keep [`App::steam_kept`] in a file of its own, or remove the file.
-    SaveSteam,
-    /// Ask retroachievements.org or Steam, then call [`App::answered`] with the same numbers.
+    /// Ask retroachievements.org, then call [`App::answered`] with the same numbers.
     Ask {
         round: u32,
         part: usize,
@@ -247,9 +245,7 @@ pub enum Any {
     AutoEq,
     /// Where JamesDSP comes from.
     JamesDsp,
-    /// Where Steam gives the player a key of their own.
-    SteamKey,
-    /// The same at RetroAchievements and at SteamGridDB.
+    /// Where RetroAchievements and SteamGridDB give the player a key of their own.
     TrophyKey,
     GridKey,
     /// Where Twitch gives out keys for IGDB.
@@ -306,8 +302,6 @@ pub enum Dock {
     Music,
     Browser,
     Trophies,
-    /// The player's Steam library and friends.
-    Steam,
     Settings,
     /// What was played, and when.
     Activity,
@@ -339,7 +333,6 @@ impl Dock {
             Self::Music => "Music",
             Self::Browser => "Web",
             Self::Trophies => "Trophies",
-            Self::Steam => "Steam",
             Self::Settings => "Settings",
             Self::Activity => "Activity log",
             Self::Stamps => "Stamp book",
@@ -361,7 +354,6 @@ pub enum Menu {
     Folders,
     Profile,
     Trophies,
-    Steam,
     /// The widgets that apps offer, and those on the page.
     WidgetAdd,
     WidgetEdit,
@@ -492,9 +484,6 @@ pub enum Naming {
     /// The ID and the secret for IGDB.
     IgdbId,
     IgdbSecret,
-    /// The Steam account.
-    SteamUser,
-    SteamKey,
     /// Where the web goes, and a field of the page there.
     Address,
     Field,
@@ -661,14 +650,6 @@ pub enum Row {
     DspSite,
     /// An app for the lower screen, by its place among all of them.
     Beside(usize),
-    /// The Steam library, and what is on that page.
-    SteamLibrary,
-    SteamSignIn,
-    SteamSignOut,
-    SteamRefresh,
-    SteamSite,
-    /// Someone on Steam, and what they are doing.
-    Friend(String, String),
     /// Something to read, with nothing to change.
     Fact(&'static str, String),
     /// This version, and a newer one.

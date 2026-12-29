@@ -48,7 +48,6 @@ use crate::songs::Music;
 use crate::spin::Spin;
 use crate::stage::Piece;
 use crate::stamps::Stamps;
-use crate::steam::Steam;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS};
 use crate::tones::Tones;
@@ -199,12 +198,11 @@ pub struct App {
     pub(crate) surf: crate::surf::Surf,
     pub(crate) update: crate::update::Update,
     pub(crate) issue: crate::issue::Issue,
-    pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
     pub(crate) about: About,
     /// What [`App::counts`] counted, and when.
     pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
-    /// What the scan of the folders found. The library has the player's Steam games too.
+    /// What the scan of the folders found.
     scanned: Vec<Game>,
     /// Answers to older questions are late.
     round: u32,
@@ -462,7 +460,6 @@ impl App {
             surf: Default::default(),
             update: Default::default(),
             issue: Default::default(),
-            steam: Steam::default(),
             widgets: Widgets::default(),
             about: About::default(),
             counted: Cell::new(None),

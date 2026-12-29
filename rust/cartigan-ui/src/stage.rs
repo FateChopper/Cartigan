@@ -1729,9 +1729,7 @@ impl App {
         }
         let id = &self.games[index].id;
         let own = self.prefs.play_seconds.get(id).copied().unwrap_or(0);
-        // Steam also counts what was played here.
-        let seconds = self.steam_seconds(&self.games[index]).unwrap_or(0).max(own);
-        let hours = seconds as f32 / 3600.0;
+        let hours = own as f32 / 3600.0;
         (hours / 60.0).min(1.0).sqrt()
     }
 

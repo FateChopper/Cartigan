@@ -72,7 +72,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                     Any::Achievements => "achievements",
                     Any::AutoEq => "autoeq",
                     Any::JamesDsp => "jamesdsp",
-                    Any::SteamKey => "steam",
                     Any::TrophyKey => "trophykey",
                     Any::GridKey => "gridkey",
                     Any::IgdbKey => "igdbkey",
@@ -206,7 +205,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::PickSongs => json!({"do": "songs", "pick": true}),
             Effect::LookForSongs => json!({"do": "songs", "pick": false}),
             Effect::SaveAccount => json!({"do": "account"}),
-            Effect::SaveSteam => json!({"do": "steam"}),
             Effect::Ask { round, part, url } => {
                 json!({"do": "ask", "round": round, "part": part, "url": url.0})
             }

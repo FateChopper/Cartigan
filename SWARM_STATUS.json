@@ -32,7 +32,7 @@
     "The AYN button was only tried with a simulated key",
     "RetroAchievements was never tried with a real account",
     "SteamGridDB was never tried with a real key",
-    "Steam was never tried with a real account, nor GameNative and GameHub Lite with a real game",
+    "GameNative and GameHub Lite were never tried with a real game",
     "Reddit posts can't be read from here",
     "semgrep rules are blocked by the network settings"
   ],

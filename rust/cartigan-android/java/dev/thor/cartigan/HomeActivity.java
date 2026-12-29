@@ -267,7 +267,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         work.execute(Native::saveFinds);
         work.execute(Native::saveKeys);
         work.execute(Native::saveAccount);
-        work.execute(Native::saveSteam);
         work.shutdown();
         checks.shutdown();
         pictures.close();
@@ -791,11 +790,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 Native.say("The account couldn't be saved. Free up some storage.", Native.now());
                 settled();
             });
-            case "steam" -> work.execute(() -> {
-                if (Native.saveSteam()) return;
-                Native.say("Your Steam account couldn't be saved. Free up some storage.", Native.now());
-                settled();
-            });
             case "ask" -> web.execute(() -> {
                 Web.Answer answer = Web.get(effect.optString("url"), "");
                 Native.answered(effect.optInt("round"), effect.optInt("part"), answer.status(), answer.text(), Native.now());
@@ -1131,7 +1125,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
             case "autoeq" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app/"));
             case "jamesdsp" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/me.timschneeberger.rootlessjamesdsp/"));
-            case "steam" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"));
             case "gridkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"));
             case "igdbkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps"));
             case "trophykey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/settings"));

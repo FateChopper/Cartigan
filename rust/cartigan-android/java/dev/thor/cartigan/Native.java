@@ -123,7 +123,6 @@ final class Native {
     /** What plays or rests, as JSON, or null while a game has the speakers. */
     static native String heard(double now);
     static native boolean saveAccount();
-    static native boolean saveSteam();
     static native void widgetsGone();
     /** A newer build and its size in megabytes. Without a version there is none. */
     static native void updateFound(String version, int size, double now);

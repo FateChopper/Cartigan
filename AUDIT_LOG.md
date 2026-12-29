@@ -626,3 +626,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - One vibration is left, the crisp one. The other two and the row "Feel of the buttons" are gone. With stand-ins for Android's classes it plays the same beats as before.
 - What is chosen in both menus of the AYN button, and on "Put on a shelf", has the cyan light too.
 - Checked: 485 code tests and the long one about every machine, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-29, the Steam account is gone (for the build after 0.37.0)
+
+- Costis asked to remove the Steam integration. Gone are the Steam page behind Menu, the sign-in with profile and key, the owned games among the others, the friends, and the hours that Steam counted.
+- The first start removes the account file that older versions kept, with the key in it. `Web.java` no longer lets anything but the open store question through to `api.steampowered.com`.
+- Left as it was: `.steam` files open in GameNative and GameHub Lite, and covers, facts and trailers come from Steam's public store without an account. SteamGridDB is another service and stays.
+- Favorites and play time of a game from the old library go to a `.steam` file of the same game, if there is one. If Steam was one of the round buttons, a usual one takes its place and the others stay.
+- `lookOn` in `cartigan-web/check.js` expects a dark upper screen and measures 113. The source before this change measures exactly the same, so it is left for a change of its own.
+- Not tried on Android or a Thor.

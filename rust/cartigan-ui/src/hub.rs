@@ -19,14 +19,13 @@ use crate::tween::{Tween, ease_out};
 pub(crate) const BUBBLES: [Dock; 5] =
     [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
-pub(crate) const ROOMS: [Dock; 15] = [
+pub(crate) const ROOMS: [Dock; 14] = [
     Dock::Tray,
     Dock::Keyboard,
     Dock::Profile,
     Dock::Music,
     Dock::Browser,
     Dock::Trophies,
-    Dock::Steam,
     Dock::Activity,
     Dock::Notices,
     Dock::Pull,
@@ -55,7 +54,6 @@ impl Dock {
             Self::Music => 0xf2618f,
             Self::Browser => 0x3f97f0,
             Self::Trophies => 0x17b3a2,
-            Self::Steam => 0x2a5d9c,
             Self::Activity => 0x7cb342,
             Self::Stamps => 0xd9a11e,
             Self::Notices => 0xe0535f,
@@ -75,7 +73,6 @@ impl Dock {
             Self::Music => &data::LINE_MUSIC,
             Self::Browser => &data::LINE_GLOBE,
             Self::Trophies => &data::LINE_TROPHY,
-            Self::Steam => &data::LINE_GAMEPAD,
             Self::Quick => &data::LINE_QUICK,
             Self::Keyboard => &data::LINE_SEARCH,
             Self::Settings => &data::LINE_SETTINGS,
@@ -109,7 +106,6 @@ impl Dock {
             Self::Music => "Your own songs, Cartigan's, a playlist and a timer.",
             Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
             Self::Trophies => "Your trophies from RetroAchievements.",
-            Self::Steam => "Your Steam library, and which friends are playing.",
             Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",
             Self::Keyboard => "Finds a game by a part of its title.",
             Self::Settings => "Everything you can change. Start opens them too.",

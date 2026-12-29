@@ -1023,7 +1023,7 @@ fn toggle(p: &mut Painter, t: &Theme, c: f32, track: Rect, knob: f32, near: f32)
 /// Whether A does more with a row than left and right do.
 fn opens(row: &Row) -> bool {
     match row {
-        Row::Fact(..) | Row::Friend(..) => false,
+        Row::Fact(..) => false,
         Row::Mixer | Row::Player(_) => true,
         _ => !is_choice(row),
     }
@@ -1374,12 +1374,6 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::IgdbSecret => {
                     ("IGDB client secret", "From the same page, New Secret", "Save")
                 }
-                Naming::SteamUser => {
-                    ("Steam profile", "The name in its address, or the whole address", "Next")
-                }
-                Naming::SteamKey => {
-                    ("Steam web API key", "From steamcommunity.com/dev/apikey", "Sign in")
-                }
                 Naming::Address => ("Search the web", "Words, or an address", "Go"),
                 Naming::Field if app.is_secret() => ("Password", "For the website above", "Done"),
                 Naming::Field => ("Type into the page", "", "Done"),
@@ -1396,8 +1390,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 }
                 Naming::Field => "Goes to the website above, and nowhere else.",
                 Naming::Issue => "Everyone can read a report. Leave out names and passwords.",
-                Naming::SteamUser => "Only Steam is asked. Cartigan never wants your password.",
-                Naming::Key | Naming::SteamKey | Naming::IgdbSecret => {
+                Naming::Key | Naming::IgdbSecret => {
                     "It stays on this device and is never part of a backup."
                 }
                 _ => "",

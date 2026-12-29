@@ -396,7 +396,6 @@ impl App {
         self.forget_film();
         self.forget_light();
         self.forget_discord();
-        self.forget_steam_question();
         self.forget_badge_questions();
         if self.trophies.state == State::Asking {
             // The answer went to the old window.

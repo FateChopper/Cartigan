@@ -111,6 +111,22 @@ fn positions_by_id(games: &[Game]) -> Box<[u32]> {
     positions.into_boxed_slice()
 }
 
+/// Up to 0.37, Cartigan listed the player's Steam library, under IDs of its own. What was written
+/// down about such a game goes to a file of the same game.
+fn once_owned(files: &[Game]) -> Vec<(String, String)> {
+    let files = files.iter().filter(|game| game.system == systems::STEAM);
+    let mut same: Vec<(String, String)> = files
+        .filter_map(|game| {
+            let number = systems::steam_number(&game.uri)?;
+            Some((format!("steam:{number}"), game.id.clone()))
+        })
+        .collect();
+    // Only the first of two files with the same number gets it.
+    same.sort();
+    same.dedup_by(|b, a| a.0 == b.0);
+    same
+}
+
 impl App {
     /// Resolve saved IDs against the current library. Small collections need no index.
     pub(crate) fn index_of(&self, id: &str) -> Option<usize> {
@@ -134,9 +150,7 @@ impl App {
 
     pub(crate) fn arrange_games(&mut self, now: f64) {
         let mut games = self.scanned.clone();
-        let owned = self.steam_games(&games);
-        let same = self.same_on_steam(&games, &owned);
-        games.extend(owned);
+        let same = once_owned(&games);
         let (prepared, left) = pair_prepared(&mut games);
         self.prepared = prepared;
         let (discs, others) = stack_discs(&mut games);
@@ -364,7 +378,6 @@ impl App {
         self.close_panel(now);
         prefs.session = self.prefs.session.take();
         prefs.usual_speed = self.prefs.usual_speed.take();
-        let shelf = prefs.steam_library != self.prefs.steam_library;
         if let Some(Session { id, disc: Some(disc), .. }) = &prefs.session {
             prefs.discs.insert(id.clone(), disc.clone());
         }
@@ -372,9 +385,6 @@ impl App {
         self.stamps = Stamps { due: true, ..Stamps::default() };
         // They can be from before the discs of a game shared a case.
         self.join();
-        if shelf {
-            self.gather(now);
-        }
         let id = self.game().map(|game| game.id.clone());
         self.rebuild_filters();
         self.show_game(id.as_deref(), now);

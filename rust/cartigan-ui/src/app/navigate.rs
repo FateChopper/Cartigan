@@ -310,7 +310,6 @@ impl App {
             Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),
             Dock::Trophies => self.open_cabinet(now),
-            Dock::Steam => self.open_steam(now),
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
             Dock::Stamps => self.open_stamps(now),

@@ -268,6 +268,13 @@ pub(crate) fn sane_bubbles(own: Vec<Dock>) -> Vec<Dock> {
     if own.len() == BUBBLES.len() && unlike { own } else { Vec::new() }
 }
 
+/// A room that is gone, like Steam after 0.37, gives its place to one of the usual ones.
+fn own_bubbles<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Dock>, D::Error> {
+    let own: Vec<Option<Dock>> = each(from)?;
+    let mut free = BUBBLES.into_iter().filter(|room| !own.contains(&Some(*room)));
+    Ok(own.iter().filter_map(|room| room.or_else(|| free.next())).collect())
+}
+
 /// A choice from a newer version counts as the default instead of spoiling the whole file.
 pub(crate) fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
     from: D,
@@ -344,7 +351,7 @@ pub struct Prefs {
     /// A color of [`crate::theme::FOLDERS`] for the keys, counted from 1, or 0 for the theme's own.
     pub accent: usize,
     /// The round buttons at the bottom, or none for the usual ones.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "own_bubbles")]
     pub bubbles: Vec<Dock>,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
@@ -463,8 +470,6 @@ pub struct Prefs {
     pub fit: Option<Fit>,
     /// Apps that stood below a running game, the latest last.
     pub beside: Vec<String>,
-    /// The games that the player owns on Steam stand among the others.
-    pub steam_library: bool,
     /// What each game took from the battery.
     #[serde(deserialize_with = "lenient")]
     pub drain: BTreeMap<String, Drain>,
@@ -601,7 +606,6 @@ impl Default for Prefs {
             same_light: true,
             fit: None,
             beside: Vec::new(),
-            steam_library: true,
             drain: BTreeMap::new(),
             banners: true,
             music_volume: 65,

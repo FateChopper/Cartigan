@@ -21,7 +21,6 @@ use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::songs::Play;
-use cartigan_ui::steam;
 use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::thor::Thor;
@@ -190,12 +189,6 @@ impl Preview {
     /// Signs a made-up player in to RetroAchievements.
     pub fn trophies(&mut self) {
         self.app.account = Some(Account { user: "a".into(), key: "made-up".into() });
-    }
-
-    /// Signs a made-up player in to Steam.
-    pub fn steam(&mut self, now: f64) {
-        self.app.set_steam(steam::Kept::parse(&library::steam_kept()));
-        self.app.gather(now);
     }
 
     /// Makes every picture at once, so that a test sees the finished page.
@@ -487,10 +480,7 @@ impl Preview {
                 }
                 if let Effect::Ask { round, part, url } = &effect {
                     let (round, part) = (*round, *part);
-                    let answer = match part.checked_sub(steam::FIRST) {
-                        Some(part) => library::steam_answer(part),
-                        None => library::trophy_answer(part, &url.0),
-                    };
+                    let answer = library::trophy_answer(part, &url.0);
                     self.app.answered(round, part, 200, &answer, now);
                 }
                 if let Effect::Fetch { id, reading, .. } = &effect {

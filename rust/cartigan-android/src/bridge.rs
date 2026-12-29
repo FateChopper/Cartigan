@@ -166,7 +166,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
             app.account = files.account();
             app.grid_key = files.grid_key();
             app.igdb = files.igdb();
-            app.set_steam(files.steam());
+            files.forget_steam();
             let there = files.all_art();
             app.set_finds(files.finds(), |file| there.contains(file));
             app.art_root = files.art_root();
@@ -180,8 +180,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                 app.settled();
                 app.set_games(games, now);
                 app.welcome(now);
-            } else {
-                app.gather(now);
             }
             let side = |rows| {
                 Mutex::new(Side {

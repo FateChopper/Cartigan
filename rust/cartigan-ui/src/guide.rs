@@ -597,30 +597,6 @@ impl App {
             ),
             Row::SignOut => (&data::LINE_REMOVE, SLATE, "Forgets your name and key right away."),
             Row::Refresh => (&data::LINE_TROPHY, GREEN, "Asks RetroAchievements for news."),
-            Row::SteamLibrary => (
-                &data::LINE_GAMEPAD,
-                BLUE,
-                "Everything you own on Steam, in a folder of its own. GameNative or GameHub Lite \
-                 runs them. Install a game there first, then put it in here.",
-            ),
-            Row::SteamSignIn => (
-                &data::LINE_USER,
-                BLUE,
-                "Your profile and a free key of your own, never your password. Both stay on this \
-                 device, and nothing connects before you enter them.",
-            ),
-            Row::SteamSignOut => (
-                &data::LINE_REMOVE,
-                SLATE,
-                "Forgets your profile, your key and the list of your games right away.",
-            ),
-            Row::SteamRefresh => (&data::LINE_SEARCH, GREEN, "Asks Steam for games and friends."),
-            Row::SteamSite => (
-                &data::LINE_GLOBE,
-                BLUE,
-                "Opens steamcommunity.com/dev/apikey. Sign in there, enter any domain such as \
-                 localhost, and copy the key.",
-            ),
             Row::WidgetAdd(_) => (
                 &data::LINE_ALL,
                 ORANGE,
@@ -664,7 +640,6 @@ impl App {
                 "Opens on the lower screen, and the game goes on above. Touch a screen to give it \
                  the buttons.",
             ),
-            Row::Friend(..) => (&data::LINE_USER, GREEN, "A friend of yours on Steam."),
             Row::FolderEarlier => (&data::LINE_PREV, BLUE, "One place toward the first folder."),
             Row::FolderLater => (&data::LINE_NEXT, BLUE, "One place toward the last folder."),
             Row::Folder(_) => (&data::LINE_FOLDER, BLUE, ""),
