@@ -175,6 +175,7 @@ const scenes = {
   notebook: { prefs: { outfit: 'Notebook', wallpaper: 'Page', face: 'Tiles' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
   terminal: { prefs: { outfit: 'Terminal', wallpaper: 'Tube', arrange: 'List' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/, dark: true },
   comic: { prefs: { outfit: 'Pop', wallpaper: 'Halftone', face: 'Tiles', arrange: 'Shelf' }, steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
+  papercraft: { prefs: { outfit: 'Papercraft', wallpaper: 'Paper', face: 'Together', arrange: 'Grid' }, steps: [1, 'A', 1, 'Y', 1], state: /^Inspect/ },
   gallery: { prefs: { outfit: 'Gallery', wallpaper: 'Shapes', face: 'Carousel', arrange: 'Physical' }, steps: [1, 'A', 1, 'Y', 1], state: /^Inspect/ },
   pixelInsert: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels' }, steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
   web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },

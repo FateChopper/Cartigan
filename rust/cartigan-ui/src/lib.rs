@@ -49,6 +49,7 @@ pub mod outfit;
 pub mod pace;
 pub mod paint;
 pub mod paper;
+mod papercraft;
 pub mod passage;
 pub mod power;
 pub mod prefs;

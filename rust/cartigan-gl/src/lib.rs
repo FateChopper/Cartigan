@@ -84,6 +84,7 @@ in highp vec2 v_uv;
 in vec4 v_color;
 flat in highp vec2 v_half;
 flat in highp vec3 v_shape;
+uniform highp vec2 u_size;
 uniform sampler2D u_glyphs;
 uniform sampler2D u_art;
 uniform sampler2D u_page;
@@ -144,6 +145,39 @@ vec4 plate(highp vec2 local, highp vec2 half_size, highp float d, highp float ro
     float solid = max(max(0.8 * rim, 0.3 * sheen * calm), spark * calm);
     return vec4(clamp(c, 0.0, 1.0), mix(tint.a, 1.0, solid));
 }
+highp float dots(highp vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+highp float cloth(highp vec2 p) {
+    highp vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dots(i), dots(i + vec2(1.0, 0.0)), f.x), mix(dots(i + vec2(0.0, 1.0)), dots(i + vec2(1.0)), f.x), f.y);
+}
+// A sheet of colored paper that scissors cut. A sticker has a pale edge all around.
+vec4 sheet(vec4 tint, highp float thick, bool seal) {
+    // Corners are a few straight cuts, and no cut is quite straight.
+    highp vec2 q = abs(v_local) - v_half + v_shape.x, m = max(q, 0.0);
+    highp float around = max(max(m.x, m.y), max(0.9239 * m.x + 0.3827 * m.y, 0.3827 * m.x + 0.9239 * m.y));
+    highp float d = around + min(max(q.x, q.y), 0.0) - v_shape.x;
+    highp vec2 at = v_local + v_half;
+    highp float unit = max(u_size.y / 1080.0, 0.5);
+    d += (cloth(at / (58.0 * unit)) - 0.5) * 0.9 * thick;
+    highp vec2 up = vec2(dFdx(d), dFdy(d));
+    vec3 c = tint.rgb;
+    float light = dot(c, vec3(0.3, 0.6, 0.1));
+    if (seal) {
+        highp float rim = 0.085 * v_half.x * 2.0;
+        float pale = clamp(d + rim + 0.5, 0.0, 1.0);
+        // The colored paper lies on the pale one, so its edge has a shadow.
+        float fall = pale * exp(-max(d + rim, 0.0) / (0.45 * rim)) * clamp(v_local.y / v_half.y + 0.6, 0.0, 1.0);
+        c = mix(c, vec3(1.0, 0.975, 0.93) * (1.0 - 0.34 * fall), pale);
+        c += 0.10 * (1.0 - pale) * exp(-abs(d + rim + thick) / thick) * clamp(-v_local.y / v_half.y, 0.0, 1.0);
+    }
+    // Fibers, and the light on the upper edge of the sheet.
+    float fiber = cloth(at / vec2(1.4, 4.6) / unit + 7.0) + cloth(at.yx / vec2(1.7, 5.3) / unit) - 1.0;
+    float pulp = cloth(at / (64.0 * unit)) - 0.5;
+    c *= 1.0 + (0.014 + 0.026 * (1.0 - light)) * fiber + 0.030 * pulp;
+    float edge = clamp(1.0 + d / (1.6 * thick), 0.0, 1.0) * dot(normalize(up + 1e-5), vec2(-0.45, 0.89));
+    c += edge * (edge > 0.0 ? 0.22 : 0.10) * mix(1.0, 0.5, light);
+    return vec4(clamp(c, 0.0, 1.0), tint.a * clamp(0.5 - d, 0.0, 1.0));
+}
 // How far a place is from the edge of the rounded shape, below 0 inside.
 highp float edge() {
     highp vec2 q = abs(v_local) - v_half + v_shape.x;
@@ -167,6 +201,11 @@ void main() {
         highp float d = edge();
         vec4 c = plate(v_local, v_half, d, v_shape.x, v_color, v_shape.y);
         color = grain(c.rgb, c.a * clamp(0.5 - d, 0.0, 1.0));
+        return;
+    }
+    if (v_shape.z >= 10.0) {
+        vec4 c = sheet(v_color, v_shape.y, v_shape.z > 10.5);
+        color = grain(c.rgb, c.a);
         return;
     }
     if (v_shape.z >= 5.0) {
@@ -525,6 +564,7 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             .replace("METAL", &matter(Matter::Metal))
             .replace("RUBBER", &matter(Matter::Rubber))
             .replace("WOOD", &matter(Matter::Wood))
+            .replace("CARD", &matter(Matter::Paper))
             .replace("WELL", &format!("{WELL:.2}"))
             .replace("GAP", &format!("{GAP:.2}"))
             .replace("SLAB", &format!("{SLAB:.1}"))

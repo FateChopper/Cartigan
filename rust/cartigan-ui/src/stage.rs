@@ -13,6 +13,7 @@ use crate::paint::{
     Camera, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
     Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
+use crate::papercraft;
 use crate::prefs::Motion;
 use crate::profile;
 use crate::sheets;
@@ -483,6 +484,13 @@ pub fn halo(
         return;
     }
     let ring = |out: f32| (at.inset(-out * c), round + out * c);
+    if p.is_paper() {
+        for (out, wide, color) in [(7.0, 5.0, color), (2.6, 2.6, papercraft::CREAM)] {
+            let (rect, round) = ring(out);
+            p.stroke(rect, round, wide * c, color.alpha(alpha));
+        }
+        return;
+    }
     let (rect, round) = ring(7.0);
     p.soft(rect, round, 14.0 * c, color.alpha(0.55 * alpha));
     // Lines, because a disc has a hole.
@@ -1169,7 +1177,7 @@ struct Open {
 }
 
 /// Size of the front of the folder, and how far it leans at rest, in degrees.
-const POCKET: (f32, f32) = (300.0, 116.0);
+pub(crate) const POCKET: (f32, f32) = (300.0, 116.0);
 const LEANS: f32 = 13.0;
 /// Room for a game in the folder, and how large it is there.
 const CARD: (f32, f32) = (116.0, 154.0);
@@ -1348,9 +1356,10 @@ pub fn folder_line(
         (at * Mat4::translate(0.0, 14.0, 0.0), (w, h - 14.0), 30.0),
         (front, POCKET, 34.0),
     ];
-    let bend = p.coat.bend();
-    // Only the usual folders have a tab.
-    let parts = if p.coat.is_classic() { &parts[..] } else { &parts[1..] };
+    let paper = p.is_paper();
+    let bend = if paper { 0.34 } else { p.coat.bend() };
+    // Only these folders have a tab.
+    let parts = if paper || p.coat.is_classic() { &parts[..] } else { &parts[1..] };
     for (out, color) in lines {
         let out = out / camera.scale;
         let mut object = p.object(camera);

@@ -548,6 +548,17 @@ fn cap(
     color: Option<(Color, bool)>,
     push: f32,
 ) {
+    if p.is_paper() {
+        let color = match color {
+            Some((color, on)) => {
+                // The color of the theme is one of its papers already.
+                let paper = if color == t.accent { color } else { crate::papercraft::tone(color) };
+                t.panel.mix(paper, if on { 1.0 } else { 0.34 })
+            }
+            None => t.panel.mix(t.cursor, 0.3 * push),
+        };
+        return crate::hub::strip(p, u, rect, round, color, push);
+    }
     let light = t.name == ThemeName::Light;
     let (plain_top, plain_low) = if light {
         (Color::WHITE, Color::hex(0xe6f1f9))

@@ -8,6 +8,7 @@ use crate::kinds::Kind;
 use crate::layout::Action;
 use crate::outfit::Outfit;
 use crate::paint::{Align, Painter};
+use crate::papercraft;
 use crate::prefs::Face;
 use crate::rooms::Spot;
 use crate::sheets::Desk;
@@ -430,6 +431,9 @@ pub(crate) fn bubble(
     (color, icon, side): (Color, &Skin, f32),
     push: f32,
 ) {
+    if p.is_paper() {
+        return seal(p, c, rect, (color, icon, side), push);
+    }
     let alpha = color.0[3];
     // Down it gives way, and above its place it hops, away from its shadow.
     let hop = (-push).max(0.0);
@@ -452,9 +456,35 @@ pub(crate) fn bubble(
     p.icon(icon, place, ink);
 }
 
+/// The same button as a sticker of thick paper, for themes that are made of it.
+fn seal(p: &mut Painter, c: f32, rect: Rect, (color, icon, side): (Color, &Skin, f32), push: f32) {
+    let alpha = color.0[3];
+    let tone = papercraft::tone(color);
+    let hop = (-push).max(0.0);
+    let push = push.max(0.0);
+    let rect = rect.scaled(1.0 - 0.08 * push).offset(0.0, (1.6 * push - 9.0 * hop) * c);
+    let far = 1.0 - 0.75 * push;
+    let shade = p.shade(alpha * (0.42 - 0.2 * hop));
+    p.soft(
+        rect.offset(0.8 * far * c, (2.4 * far + 9.0 * hop) * c),
+        rect.h / 2.0,
+        (3.0 + 8.0 * hop) * c,
+        shade,
+    );
+    p.ball(rect, 1.0, tone);
+    let ((x, y), half) = (rect.center(), 0.5 * side * c * (1.0 - 0.04 * push));
+    let place = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
+    // The sign is cut from paper as well, and lies on the sticker.
+    p.icon(icon, place.offset(0.4 * c, 1.0 * c), tone.mix(Color::BLACK.alpha(alpha), 0.42));
+    p.icon(icon, place, Color::hex(0xfffaf0).alpha(alpha));
+}
+
 /// The light from above on glossy plastic. It is brightest at the upper edge, and has no edge of its
 /// own, because anything above one looks like a dark rim.
 pub(crate) fn gleam(p: &mut Painter, rect: Rect, alpha: f32) {
+    if p.is_paper() {
+        return;
+    }
     p.gradient(rect, rect.h / 2.0, Color::WHITE.alpha(0.3 * alpha), Color::WHITE.alpha(0.0));
 }
 
@@ -472,6 +502,9 @@ pub(crate) fn quiet_glass(t: &Theme) -> Color {
 /// pressed in.
 pub(crate) fn glass(p: &mut Painter, c: f32, rect: Rect, round: f32, color: Color, push: f32) {
     let push = push.clamp(0.0, 1.0);
+    if p.is_paper() {
+        return strip(p, c, rect, round, color, push);
+    }
     if !p.coat.is_classic() {
         return p.plate(rect, round, 1.0, color);
     }
@@ -486,6 +519,36 @@ pub(crate) fn glass(p: &mut Painter, c: f32, rect: Rect, round: f32, color: Colo
     }
 }
 
+/// The same as a strip of paper that lies on another one.
+pub(crate) fn strip(p: &mut Painter, c: f32, rect: Rect, round: f32, color: Color, push: f32) {
+    let solid = color.alpha(1.0 / color.0[3].max(0.01));
+    // Glass can be see-through. Paper only is while it comes or goes.
+    let alpha = if color.0[3] >= 0.8 { 1.0 } else { color.0[3] };
+    let far = 1.0 - 0.8 * push;
+    let shade = p.shade(0.34 * alpha);
+    p.soft(rect.offset(0.5 * far * c, 2.6 * far * c), round, 2.8 * c, shade);
+    let under = solid.mix(p.shade(1.0).alpha(1.0), 0.26).alpha(alpha);
+    p.plate(rect.offset(0.0, 1.5 * far * c), round, 1.0, under);
+    p.plate(rect.offset(0.0, 0.9 * push * c), round, 1.0, solid.alpha(alpha));
+}
+
+/// A sheet under words that stand in front of a wallpaper full of edges. Other themes need none.
+/// `wide` is how wide the words are.
+pub(crate) fn label(
+    p: &mut Painter,
+    t: &Theme,
+    u: f32,
+    (middle, wide): (f32, f32),
+    (top, low): (f32, f32),
+    alpha: f32,
+) {
+    if p.is_paper() && alpha > 0.0 {
+        let wide = (wide + 40.0 * u).min(p.stage.w - 12.0 * u);
+        let rect = Rect::new(middle - wide / 2.0, top, wide, low - top);
+        strip(p, u, rect, 16.0 * u, t.panel.alpha(alpha), 0.0);
+    }
+}
+
 /// The light around whatever is chosen, on every page. `near` is how far it has come out. It lies
 /// behind its thing and fills it, so the thing itself may be see-through.
 pub(crate) fn light(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32, near: f32) {
@@ -494,6 +557,15 @@ pub(crate) fn light(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32, 
     }
     let far = c * near;
     let around = |out: f32| (rect.inset(-out * far), round + out * far);
+    if p.is_paper() {
+        // A band of colored paper behind it, with a gap of the lightest one.
+        let ((wide, bend), (gap, inner)) = (around(3.6), around(1.2));
+        let shade = p.shade(0.4 * near);
+        p.soft(wide.offset(0.0, 2.2 * far), bend, 3.4 * far, shade);
+        p.fill(wide, bend, t.rim().alpha(near));
+        p.fill(gap, inner, t.panel.alpha(near));
+        return;
+    }
     let (wide, bend) = around(3.0);
     p.soft(wide, bend, 9.0 * far, t.cursor.alpha(0.5 * near));
     let (edge, bend) = around(3.0);
@@ -513,7 +585,8 @@ pub(crate) fn lit(p: &mut Painter, t: &Theme, c: f32, rect: Rect, round: f32, ne
 
 /// The letter of a button in its disc. Every one in the app looks like this.
 pub(crate) fn letter(p: &mut Painter, disc: Rect, (fill, ink): (Color, Color), text: &str) {
-    p.gradient(disc, disc.h / 2.0, fill, fill.mix(ink, 0.16));
+    let low = if p.is_paper() { 0.0 } else { 0.16 };
+    p.gradient(disc, disc.h / 2.0, fill, fill.mix(ink, low));
     p.text_fit(disc.h * if text.len() > 1 { 0.56 } else { 0.62 }, disc, Align::Center, ink, text);
 }
 
@@ -539,6 +612,9 @@ pub(crate) fn lettered(
 /// A white card that lies on the page. Every one has the same corners, line and shadow.
 pub(crate) fn card(p: &mut Painter, t: &Theme, c: f32, rect: Rect, alpha: f32) {
     let round = CARD * c;
+    if p.is_paper() {
+        return strip(p, c, rect, round, t.panel.alpha(alpha), 0.0);
+    }
     p.soft(rect.offset(0.0, 1.8 * c), round, 5.0 * c, SHADOW.alpha(0.13 * alpha));
     p.fill(rect, round, t.panel.alpha(alpha));
     p.stroke(rect, round, 0.9 * c, t.edge.alpha(alpha));
@@ -559,6 +635,7 @@ pub(crate) fn tube(p: &mut Painter, t: &Theme, c: f32, rect: Rect, share: f32, c
     let (thin, stands) = (rect.w.min(rect.h), rect.h > rect.w);
     let empty = t.edge.mix(t.panel, 0.4);
     p.gradient(rect, thin / 2.0, empty.mix(t.ink, 0.13).alpha(alpha), empty.alpha(alpha));
+    let paper = p.is_paper();
     if share <= 0.0 {
         return;
     }
@@ -568,9 +645,10 @@ pub(crate) fn tube(p: &mut Painter, t: &Theme, c: f32, rect: Rect, share: f32, c
     } else {
         Rect { w: long, ..rect }
     };
-    p.gradient(full, thin / 2.0, color.mix(Color::WHITE.alpha(alpha), 0.2), color);
+    let light = if paper { 0.0 } else { 0.2 };
+    p.gradient(full, thin / 2.0, color.mix(Color::WHITE.alpha(alpha), light), color);
     // The light runs along it, but only where it is thick enough to show.
-    if thin > 5.0 * c {
+    if thin > 5.0 * c && !paper {
         let in_from = 0.42 * thin;
         let line = if stands {
             Rect::new(full.x + 0.2 * thin, full.y + in_from, 0.2 * thin, full.h - 2.0 * in_from)
@@ -653,7 +731,11 @@ pub(crate) fn draw(
                 let near = desk.near(*spot);
                 if near > 0.0 {
                     let far = 4.6 * c * near;
-                    p.stroke(disc.inset(-far), side / 2.0 + far, 3.0 * c, t.cursor.alpha(near));
+                    if p.is_paper() {
+                        light(p, t, c, disc, side / 2.0, near);
+                    } else {
+                        p.stroke(disc.inset(-far), side / 2.0 + far, 3.0 * c, t.cursor.alpha(near));
+                    }
                 }
                 bubble(p, c, disc, (Color::hex(room.color()), room.icon(), 27.0), push);
                 if room == Dock::Notices {

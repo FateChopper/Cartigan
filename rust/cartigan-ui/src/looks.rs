@@ -37,7 +37,7 @@ enum Goods {
 use Goods::Colors;
 
 /// Name, contents, and a line about it. The first three are the usual ones.
-const READY: [(&str, Goods, &str); 16] = [
+const READY: [(&str, Goods, &str); 17] = [
     ("Light", Colors(ThemeName::Light, 0, Wallpaper::Waves), "Calm water under a bright sky"),
     ("Dark", Colors(ThemeName::Dark, 0, Wallpaper::Waves), "The same water at night"),
     ("AMOLED", Colors(ThemeName::Amoled, 0, Wallpaper::Waves), "True black, so pixels rest"),
@@ -54,6 +54,7 @@ const READY: [(&str, Goods, &str); 16] = [
     ("Terminal", Goods::Outfit(Outfit::Terminal), "Green letters on an old tube screen"),
     ("Comic", Goods::Outfit(Outfit::Pop), "Thick lines, loud colors, printed dots"),
     ("Gallery", Goods::Outfit(Outfit::Gallery), "White walls and black type"),
+    ("Papercraft", Goods::Outfit(Outfit::Papercraft), "Everything cut from paper"),
 ];
 /// The first one that changes everything.
 const BIG: usize = 10;
@@ -78,7 +79,7 @@ pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(
         all.push((at(14.0 + 131.5 * index as f32, 52.0, 127.0, 28.0), Spot::Aisle(index)));
     }
     let (goods, columns, high): (Vec<Spot>, usize, f32) = match app.looks.aisle {
-        0 => ((BIG..READY.len()).map(Spot::Dress).collect(), 3, 122.0),
+        0 => ((BIG..READY.len()).map(Spot::Dress).collect(), 4, 122.0),
         1 => ((0..BIG).map(Spot::Dress).collect(), 4, 82.0),
         _ => ((0..KEPT).map(Spot::Kept).collect(), 2, 122.0),
     };

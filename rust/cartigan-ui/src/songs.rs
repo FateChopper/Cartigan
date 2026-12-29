@@ -14,6 +14,7 @@ use crate::geometry::Rect;
 use crate::hub;
 use crate::layout::Action;
 use crate::music::{TRACKS, Tune, bpm, duration};
+use crate::outfit::Outfit;
 use crate::paint::{Align, Paint, Painter};
 use crate::prefs::MUSIC_VOLUMES;
 use crate::rooms::{self, Spot, origin};
@@ -588,7 +589,11 @@ impl App {
     pub(crate) fn main_song(&self) -> usize {
         let night = self.is_night();
         let chosen = self.prefs.track.as_ref().and_then(|song| self.song_place(song));
-        chosen.or(self.music.drift).unwrap_or(if night { 5 } else { 3 })
+        let own = || {
+            let paper = self.prefs.outfit == Outfit::Papercraft;
+            crate::music::TRACKS.iter().position(|song| paper && *song == "Paper Kite")
+        };
+        chosen.or(self.music.drift).or_else(own).unwrap_or(if night { 5 } else { 3 })
     }
 
     /// What should play, and whether it is something else than the player's list.

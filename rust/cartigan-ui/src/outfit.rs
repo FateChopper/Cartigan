@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Mat4, Rect};
 use crate::paint::{Align, Object, Paint, Painter};
+use crate::papercraft;
 use crate::prefs::{Arrange, Face};
 use crate::scene::Wallpaper;
 use crate::text::Weight;
@@ -30,10 +31,12 @@ pub enum Outfit {
     Pop,
     /// White walls, black type and few colors.
     Gallery,
+    /// A small stage of cut and folded paper.
+    Papercraft,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Classic,
         Self::Nightdrive,
         Self::Pixel,
@@ -41,6 +44,7 @@ impl Outfit {
         Self::Terminal,
         Self::Pop,
         Self::Gallery,
+        Self::Papercraft,
     ];
 
     /// Whether it is light or dark, for whatever only knows that.
@@ -48,7 +52,9 @@ impl Outfit {
         match self {
             Self::Classic => None,
             Self::Nightdrive | Self::Terminal => Some(ThemeName::Amoled),
-            Self::Pixel | Self::Notebook | Self::Pop | Self::Gallery => Some(ThemeName::Light),
+            Self::Pixel | Self::Notebook | Self::Pop | Self::Gallery | Self::Papercraft => {
+                Some(ThemeName::Light)
+            }
         }
     }
 
@@ -62,6 +68,7 @@ impl Outfit {
             Self::Terminal => Wallpaper::Tube,
             Self::Pop => Wallpaper::Halftone,
             Self::Gallery => Wallpaper::Shapes,
+            Self::Papercraft => Wallpaper::Paper,
         })
     }
 
@@ -74,6 +81,7 @@ impl Outfit {
             Self::Terminal => (Face::Together, Arrange::List),
             Self::Pop => (Face::Tiles, Arrange::Shelf),
             Self::Gallery => (Face::Carousel, Arrange::Physical),
+            Self::Papercraft => (Face::Together, Arrange::Grid),
         })
     }
 
@@ -178,6 +186,23 @@ impl Outfit {
                 waves: waves(0xffd91f, 0xffe768, 0xff8a1f, 0xff4f7b, 0xffffff, 0x19b5fe),
                 ..own
             },
+            Self::Papercraft => Theme {
+                outfit: self,
+                back: hex(0xf3e7d3),
+                panel: hex(0xfffaf0),
+                row: hex(0xf8efdf),
+                ink: hex(0x2b2a33),
+                muted: hex(0x655b50),
+                accent: hex(0xc23a24),
+                on_accent: hex(0xffffff),
+                edge: hex(0xd9c6a4),
+                cursor: hex(0x2f62e0),
+                reading: hex(0x2b2a33),
+                title: hex(0x2b2a33),
+                title_shadow: hex(0xfffaf0).alpha(0.6),
+                waves: waves(0xfbeed2, 0xf9dfae, 0x1d5a6e, 0x63b5a5, 0xfffaf0, 0xf0a04a),
+                ..own
+            },
             Self::Gallery => Theme {
                 outfit: self,
                 back: hex(0xf3f1ec),
@@ -227,7 +252,8 @@ impl Coat {
     /// How round corners are, compared to the usual ones.
     pub(crate) fn bend(&self) -> f32 {
         match self.outfit {
-            Outfit::Classic => 1.0,
+            // Paper finds its corners by itself, since a pill loses more than a card.
+            Outfit::Classic | Outfit::Papercraft => 1.0,
             Outfit::Nightdrive => 0.3,
             Outfit::Notebook => 0.28,
             Outfit::Pop => 0.42,
@@ -238,7 +264,7 @@ impl Coat {
     /// How much of soft shadows and pools of light there is.
     pub(crate) fn haze(&self) -> f32 {
         match self.outfit {
-            Outfit::Classic | Outfit::Nightdrive => 1.0,
+            Outfit::Classic | Outfit::Nightdrive | Outfit::Papercraft => 1.0,
             Outfit::Terminal => 0.35,
             Outfit::Gallery => 0.5,
             Outfit::Pixel | Outfit::Notebook | Outfit::Pop => 0.0,
@@ -250,6 +276,7 @@ impl Coat {
         let own = match self.outfit {
             Outfit::Terminal => self.accent,
             Outfit::Gallery => self.ink,
+            Outfit::Papercraft => return papercraft::tone(color),
             _ => return color,
         };
         own.alpha(color.0[3])
@@ -265,6 +292,7 @@ impl Coat {
             Outfit::Terminal => (self.panel, self.accent),
             Outfit::Pop => (color.mix(Color::WHITE, 0.2), self.ink),
             Outfit::Gallery => (self.panel, self.ink),
+            Outfit::Papercraft => (papercraft::tone(color), papercraft::CREAM),
         };
         (Color([fill.0[0], fill.0[1], fill.0[2], alpha]), ink.alpha(alpha / ink.0[3]))
     }
@@ -279,7 +307,8 @@ pub(crate) fn plate(p: &mut Painter, rect: Rect, round: f32, color: Color, line:
     let solid = Color([color.0[0], color.0[1], color.0[2], (alpha / 0.7).min(1.0)]);
     let ink = coat.ink.alpha(alpha);
     match coat.outfit {
-        Outfit::Classic => {}
+        // These have a shader for it.
+        Outfit::Classic | Outfit::Papercraft => p.plate(rect, round, 1.0, color),
         Outfit::Nightdrive => {
             let light = line.unwrap_or(color.mix(coat.accent, 0.6)).alpha(alpha);
             p.soft(rect.inset(-unit), round, 7.0 * unit, light.alpha(0.5));
@@ -357,6 +386,7 @@ pub(crate) fn folder_back(
     let whole = [0.0, 14.0, -28.0, w, h - 14.0];
     match coat.outfit {
         Outfit::Classic => {}
+        Outfit::Papercraft => papercraft::paper_back(p, object, at, tint),
         Outfit::Nightdrive => {
             let dark = coat.panel.mix(tint, 0.1);
             framed(p, object, at, (whole, 10.0), (4.5, tint, dark));
@@ -411,6 +441,7 @@ pub(crate) fn folder_front(
     let whole = [0.0, 0.0, 1.0, w, h];
     match coat.outfit {
         Outfit::Classic => Color::WHITE,
+        Outfit::Papercraft => papercraft::paper_front(p, object, at, tint),
         Outfit::Nightdrive => {
             let light = tint.mix(Color::WHITE, 0.3);
             let fill = coat.panel.mix(tint, 0.2);
@@ -486,6 +517,14 @@ pub(crate) fn sample(p: &mut Painter, rect: Rect, c: f32, t: &Theme) {
     p.fill(rect, 0.0, sky);
     match t.outfit {
         Outfit::Classic => {}
+        Outfit::Papercraft => {
+            let side = 0.42 * rect.h;
+            p.ellipse(Rect::new(rect.x + 0.56 * rect.w, rect.y + 0.14 * rect.h, side, side), first);
+            p.fill(at(0.0, 0.5, 0.62, 0.5), 0.0, second);
+            p.fill(at(0.0, 0.0, 0.045, 1.0), 0.0, Color::hex(0x2a7f86));
+            p.fill(at(0.955, 0.0, 0.045, 1.0), 0.0, Color::hex(0x2a7f86));
+            p.fill(at(0.0, 0.62, 1.0, 0.38), 0.0, t.panel);
+        }
         Outfit::Nightdrive => {
             p.gradient(at(0.0, 0.0, 1.0, 0.6), 0.0, ground, sky.mix(first, 0.5));
             let side = 0.62 * rect.h;

@@ -44,6 +44,8 @@ pub enum Wallpaper {
     Halftone,
     /// Large paper shapes on a white wall.
     Shapes,
+    /// Layers of cut paper around a light.
+    Paper,
     /// One that the player picked. See [`crate::paper`].
     Picture,
     /// Calm water under soft clouds, and northern lights at night.
@@ -69,8 +71,15 @@ impl Wallpaper {
     ];
 
     /// Those that belong to an outfit. They have colors of their own in every theme.
-    pub const WORN: [Self; 6] =
-        [Self::Sunset, Self::Pixels, Self::Page, Self::Tube, Self::Halftone, Self::Shapes];
+    pub const WORN: [Self; 7] = [
+        Self::Sunset,
+        Self::Pixels,
+        Self::Page,
+        Self::Tube,
+        Self::Halftone,
+        Self::Shapes,
+        Self::Paper,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -90,7 +99,8 @@ impl Wallpaper {
             Self::Page => "Notebook page",
             Self::Tube => "Tube screen",
             Self::Halftone => "Comic rays",
-            Self::Shapes => "Paper shapes",
+            Self::Shapes => "Wall shapes",
+            Self::Paper => "Paper stage",
             Self::Room => "Avatar",
             Self::Picture => "Your picture",
             Self::Waves => "Waves",
@@ -211,6 +221,7 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (_, Wallpaper::Page) => [0xfbf6e6, 0xfbf6e6, 0xe4574f, 0x8fb0dd],
         (_, Wallpaper::Tube) => [0x010803, 0x010803, 0x1c9c45, 0x0a3a1a],
         (_, Wallpaper::Halftone) => [0xffd91f, 0xffe768, 0xff8a1f, 0xff4f7b],
+        (_, Wallpaper::Paper) => [0xf9dfae, 0xfbeed2, 0xf2a04a, 0x63b5a5],
         (_, Wallpaper::Shapes) => [0xf3f1ec, 0xf3f1ec, 0xe5391f, 0x1f49c9],
         (ThemeName::Light, Waves | Picture) => [0x86d3ec, 0xa6e4ea, 0xffffff, 0xe4f6f8],
         (ThemeName::Light, Bubbles) => [0xbfdcff, 0xc8ead2, 0xffffff, 0xffd3e0],

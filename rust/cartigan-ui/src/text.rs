@@ -48,7 +48,9 @@ pub struct Fonts {
     /// In the order of [`Weight`].
     faces: [FontArc; 3],
     /// The letters of the other outfits, in the order of [`Outfit::ALL`].
-    others: Arc<[[FontArc; 3]; 6]>,
+    others: Arc<[[FontArc; 3]; 7]>,
+    /// The icons of Papercraft, each as a letter.
+    icons: FontArc,
     /// Whose letters are used. What they don't have comes from the usual ones.
     pub(crate) outfit: Outfit,
     fallback: Arc<Mutex<Fallback>>,
@@ -71,6 +73,10 @@ const COMIC: &[u8] = letters!("ComicNeue-Bold");
 const BANGERS: &[u8] = letters!("Bangers-Regular");
 const POPPINS: &[u8] = letters!("Poppins-Regular");
 const POPPINS_MEDIUM: &[u8] = letters!("Poppins-Medium");
+const PAPER_QUIET: &[u8] = letters!("Papercraft-Quiet");
+const PAPER_PLAIN: &[u8] = letters!("Papercraft-Plain");
+const PAPER_TITLE: &[u8] = letters!("Papercraft-Title");
+const PAPER_ICONS: &[u8] = letters!("Papercraft-Icons");
 const SERIF: &[u8] = letters!("DMSerifDisplay-Regular");
 
 /// How much larger these letters have to be to look as large as the usual ones.
@@ -104,7 +110,9 @@ impl Fonts {
                 [VT; 3].map(read),
                 [read(COMIC), read(COMIC), read(BANGERS)],
                 [read(POPPINS), read(POPPINS_MEDIUM), read(SERIF)],
+                [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
             ]),
+            icons: read(PAPER_ICONS),
             outfit: Outfit::Classic,
             faces,
             fallback: Arc::new(Mutex::new(Fallback { loader, ..Fallback::default() })),
@@ -166,6 +174,12 @@ impl Fonts {
                 fallback.loaded.push(FontArc::new(font));
             }
         }
+    }
+
+    /// An icon of Papercraft.
+    pub(crate) fn icon(&self, c: char) -> Option<(FontArc, GlyphId)> {
+        let id = self.icons.glyph_id(c);
+        (id.0 != 0).then(|| (self.icons.clone(), id))
     }
 
     pub fn advance(&self, px: f32, c: char) -> f32 {
