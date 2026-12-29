@@ -171,7 +171,7 @@ static TOUR: [Step; 6] = [
         color: PINK,
         title: "Everything else is behind Menu",
         text: "Your avatar, music, activity log, notifications, search and settings. The ones \
-               you need most are also below your games.",
+               you need most are also below your games, with a button for any app you like.",
         keys: &[("X", "Menu"), ("≡", "Start opens the settings"), ("−", "Select opens your apps")],
     },
     Step {
@@ -365,6 +365,23 @@ impl App {
                 &data::LINE_ALL,
                 BLUE,
                 "Which five round buttons are at the bottom. Everything else stays in Menu, on X.",
+            ),
+            Row::Store => (
+                Dock::Store.icon(),
+                Dock::Store.color(),
+                "The app that the round button with the bag opens. It can be any app on this \
+                 device.",
+            ),
+            Row::StoreChoice(_) => (
+                Dock::Store.icon(),
+                Dock::Store.color(),
+                "The round button opens this app from now on. You can change it in Settings, \
+                 under Home.",
+            ),
+            Row::Avatar => (
+                Dock::Profile.icon(),
+                Dock::Profile.color(),
+                "Build your avatar and pick a pose for your picture. It is in Menu too, on X.",
             ),
             Row::Bubble(place) => {
                 let room = self.bubbles().get(*place).copied().unwrap_or(Dock::Settings);
@@ -1055,7 +1072,7 @@ impl App {
                 let rows = self.menu_rows(menu);
                 let mut card = self.about(rows.get(self.panel_row.min(rows.len() - 1))?);
                 card.package = match rows.get(self.panel_row.min(rows.len() - 1)) {
-                    Some(Row::Beside(index)) => {
+                    Some(Row::Beside(index) | Row::StoreChoice(index)) => {
                         self.apps.get(*index).map(|app| app.package.clone())
                     }
                     Some(Row::WidgetAdd(index)) => {

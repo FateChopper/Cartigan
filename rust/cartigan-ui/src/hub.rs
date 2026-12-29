@@ -1,7 +1,10 @@
 //! The first page on the lower screen: how the systems, the games and the bubbles hang together, how
 //! they give way under a finger, and the page with everything else.
 
+use std::sync::Arc;
+
 use crate::app::{App, Button, Dock, Filter, Menu, Panel, Screen, Tab, View};
+use crate::art::Image;
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::kinds::Kind;
@@ -17,7 +20,7 @@ use crate::tween::{Tween, ease_out};
 
 /// The bubbles below the games.
 pub(crate) const BUBBLES: [Dock; 5] =
-    [Dock::Profile, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
+    [Dock::Store, Dock::Music, Dock::Browser, Dock::Trophies, Dock::Settings];
 /// Everything on the page behind Menu.
 pub(crate) const ROOMS: [Dock; 15] = [
     Dock::Tray,
@@ -52,6 +55,7 @@ impl Dock {
     pub(crate) fn color(self) -> u32 {
         match self {
             Self::Profile => 0xff9d3c,
+            Self::Store => 0xf58427,
             Self::Music => 0xf2618f,
             Self::Browser => 0x3f97f0,
             Self::Trophies => 0x17b3a2,
@@ -72,6 +76,7 @@ impl Dock {
     pub(crate) fn icon(self) -> &'static Skin {
         match self {
             Self::Profile => &data::LINE_USER,
+            Self::Store => &data::LINE_BAG,
             Self::Music => &data::LINE_MUSIC,
             Self::Browser => &data::LINE_GLOBE,
             Self::Trophies => &data::LINE_TROPHY,
@@ -108,6 +113,7 @@ impl Dock {
             }
             Self::Music => "Your own songs, Cartigan's, a playlist and a timer.",
             Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
+            Self::Store => "Opens an app of your choice.",
             Self::Trophies => "Your trophies from RetroAchievements.",
             Self::Steam => "Your Steam library, and which friends are playing.",
             Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",
@@ -448,6 +454,29 @@ pub(crate) fn bubble(
     p.icon(icon, place, Color::WHITE.alpha(alpha));
 }
 
+/// The same with the picture of an app behind the glass.
+pub(crate) fn app_bubble(
+    p: &mut Painter,
+    c: f32,
+    rect: Rect,
+    (color, key, image): (Color, &str, &Arc<Image>),
+    push: f32,
+) {
+    bubble(p, c, rect, (color, &data::LINE_BAG, 0.0), push);
+    let hop = (-push).max(0.0);
+    let rect = rect.scaled(1.0 - 0.16 * push).offset(0.0, (1.4 * push.max(0.0) - 9.0 * hop) * c);
+    let inner = rect.inset(0.12 * rect.w);
+    p.art(key, Some(image), inner, inner.h / 2.0, color.0[3]);
+    let upper = Rect { h: 0.5 * inner.h, ..inner }.inset(0.06 * inner.h);
+    gleam(p, upper, color.0[3]);
+    // The same two lights as on the other bubbles, which the picture would hide.
+    let ((x, y), w) = (rect.center(), rect.w);
+    let white = Color::WHITE.alpha(0.85 * color.0[3]);
+    p.dash((x - 0.27 * w, y - 0.22 * w), (x - 0.19 * w, y - 0.3 * w), 0.075 * w, [white; 2]);
+    let dot = Rect::new(x + 0.225 * w, y + 0.255 * w, 0.07 * w, 0.07 * w);
+    p.fill(dot, dot.h / 2.0, white);
+}
+
 /// The light from above on glossy plastic. It is brightest at the upper edge, and has no edge of its
 /// own, because anything above one looks like a dark rim.
 pub(crate) fn gleam(p: &mut Painter, rect: Rect, alpha: f32) {
@@ -681,11 +710,12 @@ impl App {
         if own.is_empty() { BUBBLES.to_vec() } else { own.clone() }
     }
 
-    /// What one of them can be: everything behind Menu that isn't at the bottom already.
+    /// What one of them can be: everything behind Menu that isn't at the bottom already, and the
+    /// button for an app.
     pub(crate) fn bubble_choices(&self, place: usize) -> Vec<Dock> {
         let now = self.bubbles();
         let free = |room: &Dock| now.get(place) == Some(room) || !now.contains(room);
-        ROOMS.into_iter().filter(free).collect()
+        ROOMS.into_iter().chain([Dock::Store]).filter(free).collect()
     }
 
     /// The buttons on the bubbles. Everything else leads back to the games.

@@ -484,6 +484,10 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // The words of another folder are there at once. Only a single press also moves them.
     let shift = if app.rushes { 0.0 } else { app.arrival(0.0, now).0 };
     let name = match (own, app.app_kind) {
+        (Some(Dock::Store), _) => match app.store_app() {
+            Some(index) => app.apps[index].label.clone(),
+            None => Dock::Store.label().to_owned(),
+        },
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
         _ if closed && (app.is_wide() || app.is_carousel()) => String::new(),
@@ -617,7 +621,16 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     };
     for (index, item) in items.iter().enumerate() {
         let look = (Color::hex(item.color()), item.icon(), 20.0);
-        bubble(p, c, disc(app, index), look, app.push(Action::Dock(*item), now));
+        let push = app.push(Action::Dock(*item), now);
+        let own = if *item == Dock::Store { app.store_app() } else { None };
+        let icon = own.and_then(|own| app.app_icon(own));
+        match (own, icon) {
+            (Some(own), Some(icon)) => {
+                let key = format!("app:{}", app.apps[own].package);
+                hub::app_bubble(p, c, disc(app, index), (look.0, &key, &icon), push);
+            }
+            _ => bubble(p, c, disc(app, index), look, push),
+        }
     }
     if let (Some((at, shown)), false) = (ring, items.is_empty()) {
         let last = items.len() - 1;
