@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 31d7f82..66f8eb0 100644
+index 77d042f..1e39826 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -636,6 +636,16 @@ impl App {
+@@ -646,6 +646,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,7 +20,7 @@ index 31d7f82..66f8eb0 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index 5683ed7..a4e5dac 100644
+index 190d191..81bfcce 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -43,6 +43,25 @@
@@ -50,7 +50,7 @@ index 5683ed7..a4e5dac 100644
    if (params.has('system')) app.load_system(params.get('system'), now());
    else if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 90c0840..0472bbe 100644
+index 1849b25..3ac653d 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
 @@ -24,6 +24,7 @@ use cartigan_ui::songs::Play;
@@ -190,7 +190,7 @@ index 90c0840..0472bbe 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -290,6 +371,22 @@ impl Preview {
+@@ -295,6 +376,22 @@ impl Preview {
          self.app.set_notices(true, all, now);
      }
  
@@ -213,7 +213,7 @@ index 90c0840..0472bbe 100644
      /// One more message, for its banner.
      pub fn message(&mut self, now: f64) {
          let mut all = self.app.notices().to_vec();
-@@ -443,6 +540,61 @@ impl Preview {
+@@ -448,6 +545,61 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -275,7 +275,7 @@ index 90c0840..0472bbe 100644
      /// Advance timers, effects and the usual artwork batch without drawing a hidden screen.
      pub fn advance(&mut self, now: f64) {
          if self.alone {
-@@ -488,9 +640,29 @@ impl Preview {
+@@ -493,9 +645,29 @@ impl Preview {
                      };
                      self.app.answered(round, part, 200, &answer, now);
                  }
@@ -307,7 +307,7 @@ index 90c0840..0472bbe 100644
                  }
                  if effect == Effect::IssueFacts {
                      let facts = Facts {
-@@ -507,7 +679,7 @@ impl Preview {
+@@ -512,7 +684,7 @@ impl Preview {
                  if let Effect::Update { get } = effect {
                      match get {
                          true => self.app.update_loads(42, now),
@@ -316,7 +316,7 @@ index 90c0840..0472bbe 100644
                      }
                  }
                  if let Effect::Web(web) = &effect {
-@@ -516,7 +688,7 @@ impl Preview {
+@@ -521,7 +693,7 @@ impl Preview {
                          Web::Open { url, .. } => {
                              self.app.web_state(
                                  &url.0,
@@ -325,7 +325,7 @@ index 90c0840..0472bbe 100644
                                  100,
                                  (true, false),
                                  now,
-@@ -548,83 +720,7 @@ impl Preview {
+@@ -553,83 +725,7 @@ impl Preview {
                  && self.app.view() == View::Tab(Tab::Home)
                  && self.app.prefs.reduced_motion;
          }
@@ -410,7 +410,7 @@ index 90c0840..0472bbe 100644
      }
  
      /// Lay out a hidden two-screen page without submitting its geometry.
-@@ -651,6 +747,9 @@ impl Preview {
+@@ -656,6 +752,9 @@ impl Preview {
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          self.advance(now);
@@ -420,20 +420,19 @@ index 90c0840..0472bbe 100644
          if self.alone {
              return self.frame_alone(now);
          }
-@@ -665,6 +764,12 @@ impl Preview {
+@@ -670,6 +769,11 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
 +            if self.bare {
-+                let (scene, waves) = (side.painter.scene.take(), side.painter.waves.take());
++                let scene = side.painter.scene.take();
 +                side.painter.begin(size.0, size.1);
 +                side.painter.scene = scene;
-+                side.painter.waves = waves;
 +            }
              renderer.draw(&mut side.painter, 0, 0)?;
              side.lacks = self.app.art.take_missed();
              if screen == Screen::Lower && !self.app.in_guestbook() {
-@@ -673,6 +778,9 @@ impl Preview {
+@@ -678,6 +782,9 @@ impl Preview {
              let next = self.app.next_frame(screen, now);
              // Words that just stopped get sharp with one more frame.
              let next = if side.painter.drifts() { Some(now) } else { next };
@@ -443,7 +442,7 @@ index 90c0840..0472bbe 100644
              side.wake = wake(next, now, renderer.unsettled());
              drawn += 1;
          }
-@@ -725,14 +833,17 @@ impl Preview {
+@@ -730,14 +837,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -464,7 +463,7 @@ index 90c0840..0472bbe 100644
                      )
                  })
                  .collect(),
-@@ -787,6 +898,34 @@ pub fn sample_rate() -> u32 {
+@@ -792,6 +902,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  

@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-29T10:52:46+00:00",
- "pending": "0.35.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-29T20:06:52+00:00",
+ "pending": "0.37.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.37.0",
+   "date": "2026-12-29T20:06:00Z",
+   "tag": "Newest build",
+   "title": "New backgrounds, new consoles",
+   "summary": "Twelve backgrounds with depth and real light, all 65 consoles and their cartridges rebuilt in 3D, a store button that opens the app you pick, and one crisp vibration. The app is about 7 MB larger. Not tried on a real device yet."
+  },
   {
    "id": "0.35.0",
    "date": "2026-12-29T10:52:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Every page refined",
    "summary": "Every page is refined: one cyan light for what you chose, crisper vibration with three versions to compare, matching pages, 3D folders and steadier scrolling. Tap your avatar to open its page. Not tried on a real device yet."
   },
@@ -319,6 +326,36 @@
   }
  ],
  "changes": [
+  [
+   "Twelve backgrounds",
+   "0.37.0",
+   "Nine are redrawn with depth and light, and three are new: Balloons, Blossom and Planets. Each comes in light, dark and black."
+  ],
+  [
+   "65 consoles, rebuilt",
+   "0.37.0",
+   "Every console that takes a game in is modeled again in 3D. If the picture stutters while a game goes in, a console is drawn in a simpler way."
+  ],
+  [
+   "Better cartridges",
+   "0.37.0",
+   "They have grips, ridges and molded edges."
+  ],
+  [
+   "A store button",
+   "0.37.0",
+   "It opens the app that you pick."
+  ],
+  [
+   "A room for your character",
+   "0.37.0",
+   "Your character stands in a room of its own."
+  ],
+  [
+   "One crisp vibration",
+   "0.37.0",
+   "The three versions to compare in Settings are gone. The crisp one stays."
+  ],
   [
    "One light for what you chose",
    "0.35.0",
