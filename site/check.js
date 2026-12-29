@@ -79,6 +79,9 @@ const server = http.createServer((request, response) => {
       }
       await page.reload(); await page.until(() => window.cartigan);
       assert.equal(await page.evaluate(() => cartigan.app.shown_theme()), 'AMOLED');
+      // The landscapes in view become night pictures and stay so.
+      await page.until(() => document.querySelector('#hero .world').dataset.air === 'black');
+      assert(await page.evaluate(() => [...document.querySelectorAll('[data-world]:not([data-world=neon]) > .world img')].every(i => i.getAttribute('src').endsWith('-black.webp'))));
     }],
     ['scrolling: nothing sticks, and recordings play only in view', {}, async page => {
       await page.ready();

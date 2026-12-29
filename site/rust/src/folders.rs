@@ -148,7 +148,7 @@ impl Kit {
         self.gl.clear(Gl::COLOR_BUFFER_BIT | Gl::DEPTH_BUFFER_BIT);
         for program in [&self.plain, &self.printed] {
             program.begin();
-            program.light(SUN, 1.75, 0.62, camera);
+            program.light(SUN, [1.75; 3], 0.62, camera);
             program.sixteen("toScreen", lens);
         }
         self.printed.slot("print", 2);
@@ -464,7 +464,7 @@ pub fn still_block(i: usize) -> Result<HtmlCanvasElement, String> {
         let camera = place([0., 0., 5.6], [0.; 3], 1.);
         gl.viewport(0, 0, 560, 560);
         program.begin();
-        program.light(add([-3., 5., 6.], [0.; 3]), 2.1, 0.65, &camera);
+        program.light(add([-3., 5., 6.], [0.; 3]), [2.1; 3], 0.65, &camera);
         program.sixteen("toScreen", &lens(24., 1., 0.5, 50.));
         program.sixteen("toView", &mul(&undo(&camera), &place([0.; 3], LOOSE[i].1, 1.)));
         program.paint(&Paint::new(color(LOOSE[i].0), 0.26, 0.8, 0.2));
