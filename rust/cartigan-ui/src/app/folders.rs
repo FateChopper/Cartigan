@@ -431,12 +431,21 @@ impl App {
         let home = layout::home(self);
         let row = (self.filter / home.columns) as f32;
         // The one before and the one behind stay in sight.
-        let near = if home.visible > 3.0 && !home.across { 0.6 } else { 0.0 };
+        let near: f32 = if home.visible > 3.0 && !home.across { 0.6 } else { 0.0 };
+        // While a direction is held the page runs behind, so it goes on by one more and a little
+        // faster. Else the chosen folder would be over the edge all the way.
+        let runs = !jump && now < self.rail.end();
+        let near = if runs { near.max(((home.visible - 1.0) / 2.0).clamp(0.0, 1.0)) } else { near };
         let low = (row + 1.0 + near - home.visible).max(0.0);
         let scroll = self.rail.target().clamp(low, (row - near).max(low));
         let scroll = scroll.min(home.limit(self.filters.len()));
-        let time = if jump { 0.0 } else { self.seconds(0.28) };
-        self.rail.go(now, scroll, time);
+        let time = match runs {
+            _ if jump => 0.0,
+            true if home.visible < 2.0 => 0.12,
+            true => 0.2,
+            false => 0.28,
+        };
+        self.rail.go(now, scroll, self.seconds(time));
     }
 
     /// Shows the same game after the folder got another order or layout.

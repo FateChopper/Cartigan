@@ -12,8 +12,9 @@ use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
 use crate::stage::{self, Cart, Detail};
+use crate::text::Weight;
 use crate::theme::{Color, HEART, SHADOW, Theme, ThemeName};
-use crate::tween::mix;
+use crate::tween::{Tween, mix};
 
 /// A thin haze over the moving wallpaper, so what stands before it reads well.
 pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
@@ -521,25 +522,77 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         (_, Some(kind)) if !app.kinds_shown().is_empty() => kind.label().to_owned(),
         _ => app.filter_label(app.filter),
     };
-    if !name.is_empty() {
+    if name.is_empty() {
+        // The next one doesn't grow out of an old one.
+        app.label = Tween::still(0.0);
+    } else {
+        // One more piece of the glass beside it: whose it is, its name, and how much is in it.
         let (shift, shown) = if own.is_some() { (0.0, 1.0) } else { (shift, shown) };
-        let px = 20.0 * c;
-        let line = line.offset(0.0, 7.0 * shift * c);
+        let (small, gap) = (12.8 * c, 7.0 * c);
+        let look = match own {
+            Some(item) => Some((Color::hex(item.color()), item.icon(), 14.0)),
+            // The rail has it already.
+            None if app.railed() => None,
+            None => {
+                let (icon, size) = emblem(&app.filters[app.filter]);
+                Some((app.folder_color(app.filter), icon, 15.0 * size))
+            }
+        };
+        let left = if look.is_some() { 32.5 } else { 13.0 } * c;
         let count = if own.is_none() { app.folder_size().to_string() } else { String::new() };
-        let small = 13.0 * c;
-        let room = line.w - p.fonts.width(small.round(), &count) - 10.0 * c;
-        p.text_fit(px, Rect { w: room, ..line }, Align::Left, t.ink.alpha(shown), &name);
-        let long = p.fonts.width(px.round(), &name).min(room);
-        let rest =
-            Rect::new(line.x + long + 8.0 * c, line.y + 2.4 * c, line.w - long - 8.0 * c, line.h);
-        p.quiet_fit(small, rest, Align::Left, t.muted.alpha(shown), &count);
+        let counted = p.fonts.width_in(Weight::Quiet, small.round(), &count);
+        let after = if count.is_empty() { 0.0 } else { gap + counted };
+        let whole = line.w - left - 13.0 * c;
+        // A long name gets as small as the words beside it, then it stands without the count, which
+        // the folder shows too. Only then it is cut.
+        let fits = |px: f32, after: f32| {
+            p.fonts.width_in(Weight::Plain, px.round(), &name) <= whole - after
+        };
+        let sizes = [15.6, 14.2, 12.8].map(|size| size * c);
+        let (px, after) = match sizes.into_iter().find(|px| fits(*px, after)) {
+            Some(px) => (px, after),
+            None => (small, 0.0),
+        };
+        // Strong letters are a little wider than `fit` thinks.
+        let name =
+            if fits(px, after) { name } else { p.fonts.fit(px.round(), &name, 0.98 * whole) };
+        let long = p.fonts.width_in(Weight::Plain, px.round(), &name);
+        let time = app.seconds(0.25);
+        let wide = left + long + after + 13.0 * c;
+        if app.label.at(now) < wide {
+            // The words are there at once, so their glass is too. Around fewer it closes slowly.
+            app.label = Tween::still(wide);
+        }
+        let wide = app.follow(|app| &mut app.label, wide, time, now);
+        // The row of a wide screen begins right below. With keys on the same line it stands like them.
+        let up = match (app.is_wide(), app.is_narrow_row()) {
+            (true, true) => 19.0,
+            (true, false) => 22.0,
+            _ => 15.0,
+        } * c;
+        let plate = Rect::new(line.x, line.center().1 - up, wide, 30.0 * c);
+        hub::glass(p, c, plate, plate.h / 2.0, hub::quiet_glass(t).alpha(0.84), 0.0);
+        if let Some((color, icon, side)) = look {
+            let disc = Rect::new(plate.x + 3.0 * c, plate.y + 3.0 * c, 24.0 * c, 24.0 * c);
+            bubble(p, c, disc, (color, icon, side), 0.0);
+        }
+        let before = p.clip(plate);
+        // Both words stand on one line, with their capitals in the middle of the glass.
+        let (x, base) = (plate.x + left, plate.center().1 + 0.365 * px + 7.0 * shift * c);
+        p.line(Weight::Plain, px, (x, base), t.ink.alpha(shown), &name);
+        if after > 0.0 {
+            let ink = t.muted.alpha(shown);
+            p.line(Weight::Quiet, small, (x + long + gap, base), ink, &count);
+        }
+        p.unclip(before);
     }
     for (index, (key, label)) in app.actions().into_iter().enumerate() {
         if label.is_empty() {
             let (x, y) = layout::action(app, index).center();
-            let half = 14.0 * c;
+            // As high as the keys beside it.
+            let half = 15.0 * c;
             let disc = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
-            let look = (Color::hex(Dock::Keyboard.color()), Dock::Keyboard.icon(), 15.0);
+            let look = (Color::hex(Dock::Keyboard.color()), Dock::Keyboard.icon(), 16.0);
             bubble(p, c, disc, look, app.push(Action::Dock(Dock::Keyboard), now));
             continue;
         }
@@ -548,17 +601,16 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let plate =
             Rect::new(spot.x + 2.0 * c, spot.center().1 - 15.0 * c, spot.w - 4.0 * c, 30.0 * c);
         let plate = plate.scaled(1.0 - 0.06 * push);
-        let pale = if t.name == ThemeName::Light { 0.72 } else { 0.6 };
-        p.fill(plate, plate.h / 2.0, t.panel.mix(t.edge, 0.4 * push).alpha(pale));
-        let side = 18.0 * c;
-        let dot = Rect::new(plate.x + 6.0 * c, plate.center().1 - side / 2.0, side, side);
-        p.fill(dot, side / 2.0, t.ink);
-        let letter = if key == Button::X { "X" } else { "Y" };
-        p.text_fit(11.0 * c, dot, Align::Center, t.panel, letter);
-        let left = dot.x + side + 5.0 * c;
+        hub::glass(p, c, plate, plate.h / 2.0, hub::quiet_glass(t).alpha(0.84), push);
+        let (side, px) = (18.0 * c, 12.8 * c);
+        let long = p.fonts.width(px.round(), label);
+        // A word is lighter than a disc, so the disc keeps a little less room.
+        let left = plate.center().0 - (side + 5.0 * c + long + 1.0 * c) / 2.0;
+        let dot = Rect::new(left, plate.center().1 - side / 2.0, side, side);
+        hub::letter(p, dot, (t.ink, t.panel), if key == Button::X { "X" } else { "Y" });
         // A pressed key is smaller for a moment, and its word stays whole.
-        let word = Rect::new(left, plate.y, spot.x + spot.w - left, plate.h);
-        p.text_fit(12.8 * c, word, Align::Left, t.ink, label);
+        let word = Rect::new(left + side + 5.0 * c, plate.y, long + 2.0 * c, plate.h);
+        p.text_fit(px, word, Align::Left, t.ink, label);
         if key == Button::X {
             let corner = plate.offset(4.0 * c, -4.0 * c);
             hub::count_badge(p, t, 0.88 * c, corner, app.notice_count());
@@ -570,11 +622,8 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let (x, y) = (spot.center().0, spot.y + 17.0 * c);
         let disc = Rect::new(x - half, y - half, 2.0 * half, 2.0 * half);
         let on = item == Dock::Kind(app.app_kind);
-        if on {
-            p.gradient(disc, half, t.accent.mix(Color::WHITE, 0.2), t.accent);
-        } else {
-            p.fill(disc, half, t.panel.alpha(0.66));
-        }
+        let look = if on { t.accent } else { hub::quiet_glass(t).alpha(0.84) };
+        hub::glass(p, c, disc, disc.h / 2.0, look, 0.0);
         p.icon(item.icon(), disc.inset(0.38 * half), if on { t.on_accent } else { t.ink });
     }
 }
@@ -592,8 +641,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             last.x + last.w - first.x + 8.0 * c,
             46.0 * c,
         );
-        p.soft(plate.offset(0.0, 2.0 * c), 23.0 * c, 7.0 * c, SHADOW.alpha(0.18));
-        p.fill(plate, 23.0 * c, t.panel.alpha(0.78));
+        hub::glass(p, c, plate, 23.0 * c, hub::quiet_glass(t).alpha(0.78), 0.0);
     }
     let disc = |app: &App, index: usize| {
         let (x, _) = layout::dock(app, index).center();
@@ -617,18 +665,13 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // It gives way under the thumb and springs back.
     let push = app.push(Action::Primary, now);
     let button = layout::primary(app).scaled(1.0 - 0.05 * push).offset(0.0, 1.6 * push * c);
-    let round = button.h / 2.0;
-    p.soft(button.offset(0.0, 2.4 * (1.0 - push) * c), round, 5.0 * c, t.accent.alpha(0.34));
-    let top = t.accent.mix(Color::WHITE, 0.24 - 0.16 * push);
-    p.gradient(button, round, top, t.accent.mix(Color::BLACK, 0.1 * push));
-    hub::gleam(p, button, 0.7);
+    hub::glass(p, c, button, button.h / 2.0, t.accent, push);
     let px = 15.0 * c;
     let side = 19.0 * c;
     let long = p.fonts.width(px.round(), verb);
     let left = button.center().0 - (long + side + 7.0 * c) / 2.0;
     let dot = Rect::new(left, button.center().1 - side / 2.0, side, side);
-    p.fill(dot, side / 2.0, t.on_accent);
-    p.text_fit(12.0 * c, dot, Align::Center, t.accent, "A");
+    hub::letter(p, dot, (t.on_accent, t.accent), "A");
     let line = Rect::new(left + side + 7.0 * c, button.y, long + 2.0 * c, button.h);
     p.text_fit(px, line, Align::Left, t.on_accent, verb);
 }
@@ -636,10 +679,10 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 /// The game that waits. A finger brings it back.
 fn back_in(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let (Some(rect), Some(game)) = (layout::back_in(app), app.session_game()) else { return };
-    let rect = rect.scaled(1.0 - 0.05 * app.push(Action::BackIn, now));
+    let push = app.push(Action::BackIn, now);
+    let rect = rect.scaled(1.0 - 0.05 * push);
     let round = rect.h / 2.0;
-    p.soft(rect.offset(0.0, 2.0 * c), round, 7.0 * c, SHADOW.alpha(0.18));
-    p.fill(rect, round, t.panel.alpha(0.9));
+    hub::glass(p, c, rect, round, hub::quiet_glass(t).alpha(0.9), push);
     p.stroke(rect, round, 1.6 * c, t.accent);
     let side = rect.h - 10.0 * c;
     let place = Rect::new(rect.x + 9.0 * c, rect.y + 5.0 * c, side, side);
@@ -822,6 +865,203 @@ mod tests {
             app.draw(Screen::Lower, p, now);
             for request in std::iter::from_fn(|| app.art.next_request()).collect::<Vec<_>>() {
                 app.art.put(&request, printed(&app.fonts, &request.source, request.max));
+            }
+        }
+    }
+
+    /// With a folder for each of twenty systems.
+    fn twenty(prefs: Prefs) -> App {
+        let mut app = App::new(prefs, Fonts::new(None));
+        let games = (0..80).map(|at| Game {
+            id: at.to_string(),
+            title: format!("Game {at}"),
+            system: format!("System {:02}", at % 20),
+            ..Game::default()
+        });
+        app.set_games(games.collect(), 0.0);
+        app
+    }
+
+    #[test]
+    fn a_held_direction_slides_the_row_and_never_fades_it() {
+        use crate::prefs::Arrange;
+        /// As the controller repeats a held direction.
+        const STEPS: (f64, f64) = (0.32, 0.085);
+        let screens = [
+            (None, (1240.0, 1080.0)),
+            (None, (640.0, 480.0)),
+            (Some((1920.0, 1080.0)), (0.0, 0.0)),
+            (Some((720.0, 720.0)), (0.0, 0.0)),
+        ];
+        let faces = [Face::Tiles, Face::Carousel, Face::Together];
+        let ways = faces.into_iter().flat_map(|face| [(face, 0), (face, 1), (face, 3)]);
+        for ((face, folder_rows), (alone, size)) in
+            ways.flat_map(|way| screens.map(|screen| (way, screen)))
+        {
+            let mut app = twenty(Prefs { face, folder_rows, ..Prefs::default() });
+            // Some folders show their games in a way of their own, which is nothing that Home shows.
+            for index in (0..app.filters.len()).step_by(3) {
+                app.filter = index;
+                let key = app.folder_key().expect("a name");
+                app.prefs.folder_views.insert(key, Arrange::Shelf);
+            }
+            app.filter = 0;
+            match alone {
+                Some(_) => app.stand_alone(alone),
+                None => app.resize(Screen::Lower, size.0, size.1),
+            }
+            let mut p = Painter::new(Fonts::new(None));
+            app.draw(Screen::Lower, &mut p, 1.0);
+            let (on, back) = match face {
+                Face::Together if alone.is_none() => (Button::Down, Button::Up),
+                _ => (Button::Right, Button::Left),
+            };
+            let mut now = 3.0;
+            for way in [on, back] {
+                app.button(way, now);
+                let mut next = now + STEPS.0;
+                let (mut still, mut steps, mut last) = (0, 0, app.filter);
+                while still < 12 {
+                    now += 1.0 / 60.0;
+                    if now >= next {
+                        app.button(way, now);
+                        next += STEPS.1;
+                        still = if app.filter == last { still + 1 } else { 0 };
+                    }
+                    app.draw(Screen::Lower, &mut p, now);
+                    let what = format!("{face:?} {folder_rows} {alone:?} {size:?} {way:?} {last}");
+                    assert!(p.passage.is_none(), "{what}: the row fades");
+                    let (page, scroll) = (layout::home(&app), app.rail.at(now));
+                    let (cell, area) = (page.rect(app.filter, scroll), page.area);
+                    let seen = cell.intersect(&area);
+                    let share = seen.w * seen.h / (cell.w * cell.h);
+                    steps += u32::from(app.filter != last);
+                    // The first ones start from a page that stands still, like single presses. Where
+                    // only one folder fits, it has come in for the most part before the next.
+                    let one = page.visible < 2.0;
+                    if steps >= 5 && (!one || now + 1.0 / 60.0 >= next) {
+                        let least = if one { 0.6 } else { 0.9 };
+                        assert!(share > least, "{what}, step {steps}: {share:.2} of it shows");
+                    }
+                    last = app.filter;
+                }
+                app.button_up(way, now);
+                now += 1.0;
+            }
+        }
+    }
+
+    #[test]
+    fn single_presses_and_less_motion_stay_as_they_are() {
+        for reduced_motion in [false, true] {
+            let mut app = twenty(Prefs { reduced_motion, ..Prefs::default() });
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            let mut p = Painter::new(Fonts::new(None));
+            app.draw(Screen::Lower, &mut p, 1.0);
+            for step in 0..8 {
+                // Held with less motion, one by one without.
+                let now = 3.0 + f64::from(step) * if reduced_motion { 0.085 } else { 0.6 };
+                let (from, to) = (app.rail.at(now), app.rail.target());
+                assert!((from - to).abs() < 1e-4, "it came to rest");
+                app.button(Button::Right, now);
+                let page = layout::home(&app);
+                let row = (app.filter / page.columns) as f32;
+                let to = to.clamp((row + 1.0 - page.visible).max(0.0), row);
+                let to = to.min(page.limit(app.filters.len()));
+                assert!((app.rail.target() - to).abs() < 1e-4, "{step}");
+                let time = if reduced_motion { 0.0 } else { 0.28 };
+                assert!((app.rail.end() - now - time).abs() < 1e-6, "{step}");
+                app.draw(Screen::Lower, &mut p, now);
+                assert!(p.passage.is_none(), "{step}");
+                if reduced_motion {
+                    assert!((app.rail.at(now) - to).abs() < 1e-4, "it is there at once");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_folder_never_leaves_its_glass() {
+        use crate::paint::{KIND_GLYPH, KIND_PLATE};
+        let mut app = twenty(Prefs::default());
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        let names =
+            ["GB", "PC Engine", "Game Boy Advance", "Wii", "A name that is far too long for it"];
+        for index in 0..app.filters.len() {
+            app.filter = index;
+            let key = app.folder_key().expect("a name");
+            app.prefs.folder_names.insert(key, names[index % names.len()].into());
+        }
+        app.filter = 0;
+        let mut p = Painter::new(Fonts::new(None));
+        app.draw(Screen::Lower, &mut p, 1.0);
+        let mut seen = 0;
+        for frame in 0..180 {
+            let now = 3.0 + f64::from(frame) / 60.0;
+            if frame % 5 == 0 {
+                app.button(Button::Right, now);
+            }
+            app.draw(Screen::Lower, &mut p, now);
+            let c = layout::lower(&app);
+            let ends = |s: &crate::paint::Sprite| (s.rect[0] - s.rect[2], s.rect[0] + s.rect[2]);
+            let mut top = p.sprites.iter().filter(|s| s.rect[1] < 42.0 * c);
+            let glass = top.find(|s| s.shape[3] == KIND_PLATE).map(ends).expect("a plate");
+            let words =
+                p.sprites.iter().filter(|s| s.shape[3] == KIND_GLYPH && s.rect[1] < 42.0 * c);
+            let words: Vec<_> = words.map(ends).filter(|word| word.0 < glass.1).collect();
+            seen += words.len();
+            let last = words.iter().fold(0.0, |last: f32, word| last.max(word.1));
+            assert!(last <= glass.1 - 8.0 * c, "{frame}: {last} in {glass:?}");
+        }
+        assert!(seen > 500, "{seen}");
+    }
+
+    #[test]
+    fn a_menu_stays_while_it_moves_the_folder() {
+        use crate::app::{Menu, Row};
+        let mut app = twenty(Prefs::default());
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        app.filter = 3;
+        let mut p = Painter::new(Fonts::new(None));
+        app.draw(Screen::Lower, &mut p, 1.0);
+        app.open_menu(Menu::Folder, 1.0);
+        let rows = app.menu_rows(Menu::Folder);
+        app.panel_row = rows.iter().position(|row| *row == Row::FolderLater).expect("it");
+        for now in [1.0, 2.0] {
+            app.draw(Screen::Lower, &mut p, now);
+        }
+        assert!(p.passage.is_none(), "it is open");
+        for step in 0..5 {
+            let (now, before) = (3.0 + f64::from(step), app.filter);
+            app.button(Button::A, now);
+            app.button_up(Button::A, now);
+            app.draw(Screen::Lower, &mut p, now + 0.02);
+            assert_eq!(app.filter, before + 1);
+            assert!(p.passage.is_none(), "{step}: the menu fades");
+        }
+    }
+
+    #[test]
+    fn a_held_direction_never_fades_what_is_in_a_folder() {
+        use crate::prefs::Arrange;
+        for arrange in Arrange::ALL {
+            let mut app = closed(Prefs { arrange, ..Prefs::default() });
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            let mut p = Painter::new(Fonts::new(None));
+            app.draw(Screen::Lower, &mut p, 1.0);
+            app.button(Button::A, 1.0);
+            app.button_up(Button::A, 1.0);
+            app.draw(Screen::Lower, &mut p, 1.1);
+            for way in [Button::Right, Button::Left] {
+                for step in 0..60 {
+                    let now = 3.0 + f64::from(step) * 0.085;
+                    app.button(way, now);
+                    for frame in 0..5 {
+                        app.draw(Screen::Lower, &mut p, now + 0.017 * f64::from(frame));
+                        assert!(p.passage.is_none(), "{arrange:?} {way:?} {step}");
+                    }
+                }
+                app.button_up(way, 9.0);
             }
         }
     }

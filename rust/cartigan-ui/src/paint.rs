@@ -68,6 +68,8 @@ pub const KIND_TINTED: f32 = 6.0;
 pub const KIND_INK: f32 = 7.0;
 /// A glossy ball of colored glass. The second number of its shape is how bright its lights are.
 pub const KIND_BUBBLE: f32 = 8.0;
+/// A long piece of that glass. See [`Painter::plate`].
+pub const KIND_PLATE: f32 = 9.0;
 
 /// Textures that a plane can show. The skin pages come first.
 pub const LAYER_GLYPHS: usize = PAGES.len();
@@ -796,6 +798,26 @@ impl Painter {
     /// A glossy ball of colored glass as wide as `rect`. `lights` is how bright it shines, up to 1.
     pub(crate) fn ball(&mut self, rect: Rect, lights: f32, color: Color) {
         self.push(rect, [0.0; 4], [color; 2], [rect.h / 2.0, lights, 0.0, KIND_BUBBLE]);
+    }
+
+    /// The same glass as a long piece, for words. `lights` is as for [`Self::ball`].
+    pub(crate) fn plate(&mut self, rect: Rect, radius: f32, lights: f32, color: Color) {
+        self.push(rect, [0.0; 4], [color; 2], [radius, lights, 0.0, KIND_PLATE]);
+    }
+
+    /// A stroke with round ends.
+    pub(crate) fn dash(
+        &mut self,
+        from: (f32, f32),
+        to: (f32, f32),
+        thick: f32,
+        colors: [Color; 2],
+    ) {
+        let (x, y) = (to.0 - from.0, to.1 - from.1);
+        let (w, h) = (x.hypot(y) + thick, thick);
+        let middle = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+        let rect = Rect::new(middle.0 - w / 2.0, middle.1 - h / 2.0, w, h);
+        self.push(rect, [0.0; 4], colors, [h / 2.0, 0.0, y.atan2(x), KIND_FILL]);
     }
 
     /// The first skin page, or all of them for objects.
@@ -1540,6 +1562,18 @@ impl Painter {
             pen += glyph.advance;
         }
         width
+    }
+
+    /// One line on a baseline, as strong as `weight` at every size. Returns how wide it is.
+    pub(crate) fn line(
+        &mut self,
+        weight: Weight,
+        px: f32,
+        at: (f32, f32),
+        color: Color,
+        text: &str,
+    ) -> f32 {
+        self.write(weight, px, at, Align::Left, color, text)
     }
 
     /// Like [`Painter::text`], but shortened to the width and in the middle of the height.

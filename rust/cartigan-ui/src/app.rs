@@ -236,6 +236,8 @@ pub struct App {
     pub(crate) rail: Tween,
     pub(crate) mark: Tween,
     pub(crate) focus: Tween,
+    /// How wide the glass with the name of the folder is.
+    pub(crate) label: Tween,
     /// When other games came in.
     pub(crate) swapped: f64,
     pub(crate) touched: Option<crate::hub::Touched>,
@@ -465,6 +467,7 @@ impl App {
             rail: Tween::still(0.0),
             mark: Tween::still(0.0),
             focus: Tween::still(0.0),
+            label: Tween::still(0.0),
             swapped: f64::MIN,
             touched: None,
             bounces: None,

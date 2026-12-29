@@ -148,9 +148,14 @@ impl Regrid {
 impl App {
     fn sort(&self) -> Sort {
         let view = self.lower_page();
-        // On the first page the folder is only what is chosen.
-        let filter = if view == View::Tab(Tab::Home) && !self.railed() { 0 } else { self.filter };
-        Sort { view, filter, kind: self.app_kind, arrange: self.arrange() }
+        // On the first page the folder is only what is chosen, and how it shows its games is nothing
+        // to see there.
+        let (filter, arrange) = if view == View::Tab(Tab::Home) && !self.railed() {
+            (0, Arrange::Grid)
+        } else {
+            (self.filter, self.arrange())
+        };
+        Sort { view, filter, kind: self.app_kind, arrange }
     }
 
     /// The change that is under way, if it is still about what shows.

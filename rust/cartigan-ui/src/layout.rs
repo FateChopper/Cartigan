@@ -402,8 +402,8 @@ pub fn action(app: &App, index: usize) -> Rect {
         wide = match label.len() {
             // Only a sign.
             0 => 38.0,
-            1..=5 => 71.0,
-            _ => 87.0,
+            1..=5 => 75.0,
+            _ => 91.0,
         } * c;
         if at == index {
             break;
@@ -711,7 +711,14 @@ pub fn manual_tool(app: &App, index: usize) -> Rect {
 /// The way out of a page without a bar.
 fn leave(app: &App) -> Rect {
     let c = lower(app);
-    Rect::new(app.size(Screen::Lower).0 - 74.0 * c, 0.0, 74.0 * c, 42.0 * c)
+    Rect::new(app.size(Screen::Lower).0 - 83.0 * c, 0.0, 83.0 * c, 42.0 * c)
+}
+
+/// The key beside it in the settings, which goes to the next group like R.
+fn next_group(app: &App) -> Rect {
+    let c = lower(app);
+    let back = leave(app);
+    Rect::new(back.x - 92.0 * c, back.y, 92.0 * c, back.h)
 }
 
 pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action> {
@@ -804,6 +811,9 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                     find(2, &|i| setup(app, i)).map(Action::Setup)
                 }
                 Tab::Settings => {
+                    if next_group(app).contains(x, y) {
+                        return Some(Action::Group((app.settings_tab + 1) % SETTINGS.len()));
+                    }
                     if let Some(index) = find(SETTINGS.len(), &|i| group(app, i)) {
                         return Some(Action::Group(index));
                     }
