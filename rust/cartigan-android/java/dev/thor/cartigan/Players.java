@@ -112,6 +112,17 @@ final class Players {
     /** What the screen shows, or null. */
     static Now now() { return now; }
 
+    /** Whether Android shows Cartigan what others play, and none of them plays anything. */
+    static boolean quiet() {
+        if (host == null) return false;
+        try {
+            for (MediaController each : all) if (plays(each.getPlaybackState())) return false;
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+        return true;
+    }
+
     /** The picture of what plays, or null. */
     static Bitmap picture() { return cover; }
 

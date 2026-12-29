@@ -48,6 +48,8 @@ const RIM: f32 = 6.0;
 const FRAME: (f32, f32, f32, f32) = (449.0, 197.0, 452.0, 338.0);
 /// The same on a stage that has no room for anything beside it.
 const ABOVE: (f32, f32, f32, f32) = (350.5, 163.0, 440.0, 250.0);
+/// The same above the page on a square screen, where the page has all the words.
+const ONLY: (f32, f32, f32, f32) = (350.5, 181.0, 520.0, 296.0);
 /// The logo and the facts beside the picture: where they start, and their width.
 const COLUMN: (f32, f32) = (28.0, 172.0);
 /// Units from side to side that both of them need.
@@ -428,11 +430,20 @@ impl App {
         (w / u, h / u)
     }
 
+    /// Whether that part is too small for words that the page below it has, too.
+    fn is_only_picture(&self) -> bool {
+        self.is_square() && self.is_stacked()
+    }
+
     /// Middle and size of a picture of this shape on the page's upper screen, in units. `whole` is
     /// how much of the screen it takes.
     fn frame(&self, shape: (f32, f32), whole: f32) -> [f32; 4] {
         let stage = self.stage_units();
-        let (x, y, w, h) = if stage.0 >= BOTH { FRAME } else { ABOVE };
+        let (x, y, w, h) = match stage.0 {
+            _ if self.is_only_picture() => ONLY,
+            wide if wide >= BOTH => FRAME,
+            _ => ABOVE,
+        };
         let (w, h) = within(shape, (w.min(stage.0 - 2.0 * BORDER), h));
         let full = within(shape, stage);
         let middle = (stage::WIDTH / 2.0, stage::HEIGHT / 2.0);
@@ -1095,7 +1106,9 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, u: f32, now: f64) -> bool {
     let light = if films { Color::WHITE.mix(Color::BLACK, 0.8 * whole) } else { Color::WHITE };
     p.plane(&mut object, &corner, (fw, fh), true, paint, light);
     p.finish(object);
-    if whole < 1.0 {
+    if app.is_only_picture() {
+        p.foreground();
+    } else if whole < 1.0 {
         if both {
             column(app, p, u, index, 1.0 - whole);
         } else {

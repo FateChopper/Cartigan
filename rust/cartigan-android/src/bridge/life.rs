@@ -186,6 +186,22 @@ extern "system" fn Java_dev_thor_cartigan_Native_device(
     })
 }
 
+/// What a report of an issue needs to know, see `Reports.java`.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_issueFacts(
+    mut env: JNIEnv,
+    _: JClass,
+    facts: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let facts = text(&mut env, &facts);
+        if let (Some(core), Ok(facts)) = (CORE.get(), serde_json::from_str(&facts)) {
+            lock(&core.app).set_issue_facts(facts, now);
+        }
+    })
+}
+
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_refused(_: JNIEnv, _: JClass, now: jdouble) {
     guard((), || {

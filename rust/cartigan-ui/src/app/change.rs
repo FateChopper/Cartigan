@@ -15,7 +15,7 @@ use crate::tween::Tween;
 use crate::typing::Letters;
 
 /// The choice after or before one, around the end.
-pub(super) fn next_of<T: Clone + PartialEq>(options: &[T], own: T, forward: bool) -> T {
+pub(crate) fn next_of<T: Clone + PartialEq>(options: &[T], own: T, forward: bool) -> T {
     let at = options.iter().position(|option| *option == own).unwrap_or(0);
     options[(at + if forward { 1 } else { options.len() - 1 }) % options.len()].clone()
 }
@@ -64,6 +64,9 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::SameLight
             | Row::Timeout
             | Row::SteamLibrary
+            | Row::IssueWhat
+            | Row::IssuePlace
+            | Row::IssueOften
     )
 }
 
@@ -164,6 +167,7 @@ impl App {
                     prefs.music_volume = 65;
                 }
                 (self.music.on, self.music.asked) = (prefs.music_on, prefs.music_on);
+                self.music.blocked = false;
             }
             Row::Clicks => prefs.clicks = !prefs.clicks,
             Row::Sounds => {
@@ -325,6 +329,12 @@ impl App {
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
             Row::Backup => return self.effects.push(Effect::Backup),
             Row::Update => return self.use_update(),
+            Row::Issue
+            | Row::IssueWhat
+            | Row::IssuePlace
+            | Row::IssueOften
+            | Row::IssueWords
+            | Row::IssueSend => return self.use_issue(row, forward, now),
             Row::Restore => return self.effects.push(Effect::Restore),
             Row::Paper(_) | Row::OnePaper => return self.use_paper(row, now),
             Row::SaveLook => return self.effects.push(Effect::SaveLook),

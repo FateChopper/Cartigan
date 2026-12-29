@@ -126,6 +126,10 @@ impl App {
         match screen {
             // Its page is a still picture, and a video on it isn't ours to draw.
             Screen::Upper if self.shows_about() => false,
+            // A card lies over the large piece, so only the waves around it move.
+            Screen::Upper if self.issue_covers() || self.is_covered() && self.has_arrived() => {
+                pages && self.prefs.waves
+            }
             Screen::Upper => pages && (self.prefs.waves || self.prefs.motion != Motion::Still),
             Screen::Lower => {
                 // A manual stays still, and a running game has a pace of its own.
@@ -353,10 +357,13 @@ impl App {
             self.cancel_ritual(self.clock);
         }
         self.away = true;
+        self.unread_issue();
         self.scraper.book.hold();
         self.keep_finds(self.clock);
         self.drop_strip();
         self.music.asked = false;
+        // What plays when the player comes back may be music.
+        self.music.blocked &= self.prefs.session.is_some();
         self.sync_music(self.clock);
     }
 

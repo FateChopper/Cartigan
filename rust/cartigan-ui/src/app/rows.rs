@@ -110,6 +110,7 @@ impl App {
             _ => {
                 let mut rows =
                     vec![Row::Update, Row::Guide, Row::Access, Row::Backup, Row::Restore];
+                rows.push(Row::Issue);
                 if self.kept.is_some() || self.returned {
                     rows.push(Row::GoBack);
                 }
@@ -140,6 +141,9 @@ impl App {
             Menu::Power => ("Battery and screen".into(), self.power_line()),
             Menu::Access => {
                 ("What Cartigan may do".into(), "Android asks you for each of them".into())
+            }
+            Menu::Issue => {
+                ("Report an issue".into(), "You read all of it before it goes anywhere".into())
             }
             Menu::Bubbles => {
                 ("Round buttons".into(), "Whatever isn't here stays in Menu, on X".into())
@@ -254,6 +258,13 @@ impl App {
                 rows
             }
             Menu::Bubbles => (0..self.bubbles().len()).map(Row::Bubble).collect(),
+            Menu::Issue => vec![
+                Row::IssueWhat,
+                Row::IssuePlace,
+                Row::IssueOften,
+                Row::IssueWords,
+                Row::IssueSend,
+            ],
             Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
             Menu::Fit => self.fit_rows(),
@@ -279,14 +290,26 @@ impl App {
         }
     }
 
-    pub(super) fn follow_menu(&mut self, now: f64) {
+    /// How many rows of the open menu are above its place.
+    pub(crate) fn menu_scroll(&self, now: f64) -> f32 {
+        // Under the text of a report, only the chosen row shows.
+        if self.issue_covers() { self.panel_row as f32 } else { self.page_scroll.at(now) }
+    }
+
+    pub(crate) fn follow_menu(&mut self, now: f64) {
         let Panel::Menu(menu) = self.panel else { return };
+        self.animate(now, 0.2);
+        if self.issue_covers() {
+            // The list stays where it is, because the only row there is needs no way to it.
+            return;
+        }
         let page = layout::menu(self, menu);
         let row = self.panel_row as f32;
         let scroll = self.page_scroll.target().clamp((row + 1.0 - page.visible).max(0.0), row);
+        // The page can have more room than a moment ago, and then it doesn't stay at its end.
+        let scroll = scroll.min(page.limit(self.menu_rows(menu).len()));
         let time = self.seconds(0.18);
         self.page_scroll.go(now, scroll, time);
-        self.animate(now, 0.2);
         if menu == Menu::Folders {
             self.show(now);
         }
@@ -439,6 +462,12 @@ impl App {
             | Row::MayRead
             | Row::Keys
             | Row::Report => self.power_text(row),
+            Row::Issue
+            | Row::IssueWhat
+            | Row::IssuePlace
+            | Row::IssueOften
+            | Row::IssueWords
+            | Row::IssueSend => return self.issue_text(row),
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Update => ("Version", self.update.value()),
             Row::Restore => ("Bring back a backup", "Open".into()),

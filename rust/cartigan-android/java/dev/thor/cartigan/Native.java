@@ -49,6 +49,8 @@ final class Native {
     /** The volume buttons: 1, -1, 0 to mute, or 2 when one came up again. */
     /** What Device.facts says. */
     static native void device(String facts, double now);
+    /** What Reports.facts says. */
+    static native void issueFacts(String facts, double now);
     /** Brightness or the time until the screens turn off didn't change. */
     static native void refused(double now);
     static native void toned(boolean worked, double now);
@@ -112,6 +114,10 @@ final class Native {
     static native String albumCovers(String answer, String artist, String album);
     /** Another app has the speakers for good. */
     static native void musicLost(double now);
+    /** Something else still sounds, so the music gives up. `alone` if surely no app plays music or a video. */
+    static native void musicHeld(boolean alone, double now);
+    /** That is silent now. */
+    static native void musicFree(double now);
     /** A button on the headphones, by its number in Remote.java. */
     static native void musicKey(int key, double now);
     /** What plays or rests, as JSON, or null while a game has the speakers. */

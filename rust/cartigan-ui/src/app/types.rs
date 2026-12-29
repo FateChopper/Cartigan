@@ -147,6 +147,13 @@ pub enum Effect {
     PickFit,
     /// Write what the device calls its fan, modes and lights to a file that the player picks.
     Report,
+    /// Tell [`App::set_issue_facts`] what a report of an issue needs to know.
+    IssueFacts,
+    /// Open GitHub's page for a new issue with this filled in. The player sends it there.
+    Issue {
+        title: String,
+        body: String,
+    },
     /// Something that Android itself does.
     System(System),
     /// Android's page about an app, or the question whether to remove it.
@@ -374,6 +381,8 @@ pub enum Menu {
     Access,
     /// The five round buttons at the bottom.
     Bubbles,
+    /// What goes into the report of an issue.
+    Issue,
 }
 
 /// Groups of settings.
@@ -489,6 +498,8 @@ pub enum Naming {
     /// Where the web goes, and a field of the page there.
     Address,
     Field,
+    /// The player's own words in the report of an issue.
+    Issue,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -662,6 +673,13 @@ pub enum Row {
     Fact(&'static str, String),
     /// This version, and a newer one.
     Update,
+    /// Tell that something is wrong, and what is on that page.
+    Issue,
+    IssueWhat,
+    IssuePlace,
+    IssueOften,
+    IssueWords,
+    IssueSend,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

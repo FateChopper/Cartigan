@@ -237,6 +237,9 @@ impl App {
 
     /// Moves the rows of a panel with the finger.
     fn drag_rows(&mut self, page: &layout::Page, rows: usize, dy: f32, now: f64) {
+        if self.issue_covers() {
+            return;
+        }
         let limit = (rows as f32 - page.visible).max(0.0);
         let to = (self.page_scroll.at(now) - dy / page.cell.1).clamp(0.0, limit);
         self.page_scroll = Tween::still(to);

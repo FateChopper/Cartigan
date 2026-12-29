@@ -8,6 +8,7 @@ The [progress page](https://fatechopper.github.io/Cartigan/progress/) has 153 it
 | --- | --- | --- |
 | Full library | Built | Reads the picked folders into one library and keeps the old one if a scan fails or finds nothing |
 | Native recovery | Built | Redraws after losing its graphics context, and the inserted game survives Cartigan being killed. Choices and notes can be saved to a file and brought back. After three failed starts a separate page offers another try, older or fresh choices, a new list of games, a report, and another Home app. Tried on simulated Android only |
+| Issue reports | Built | Settings, System, Report an issue. A few choices and, if you like, a sentence. The upper screen shows all of the text, then GitHub opens with it filled in, and the player presses Submit there. It names the device, this version and where the code stopped, and never a game, a folder or a person (not tried on a handheld yet) |
 | Welcome tour | Built | Two-step setup that looks for missing covers by itself, then a tour of six pages on both screens. It can be opened again from the settings |
 | Every menu | Built | Every menu works with buttons and touch, checked with random input |
 | One logo | Built | Costis picked the two screens as icon. Their halves click together while Cartigan starts, which any button skips and a setting turns off |

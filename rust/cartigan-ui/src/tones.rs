@@ -428,6 +428,7 @@ pub(crate) fn draw(
 pub(crate) fn upper(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     const BARS: usize = 72;
     let w = p.stage.w;
+    let u = if app.is_card() && !app.is_stacked() { crate::guide::word_unit(p, u) } else { u };
     let (_, top) = stage::corner(p, u);
     let tone = app.tone();
     let wide = side_room(p, u, 140.0).min(820.0 * u) - if app.is_alone() { 50.0 * u } else { 0.0 };

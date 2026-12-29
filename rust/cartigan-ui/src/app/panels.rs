@@ -245,6 +245,7 @@ impl App {
             }
             Naming::SteamUser | Naming::SteamKey => self.open_menu(Menu::Steam, now),
             Naming::Address | Naming::Field => self.open_surf(now),
+            Naming::Issue => self.issue_named(now),
         }
     }
 
@@ -270,6 +271,10 @@ impl App {
             Naming::Nickname => self.prefs.nickname = text,
             Naming::Visitor => {
                 self.set_guest_name(text);
+                return self.named(now);
+            }
+            Naming::Issue => {
+                self.set_issue_words(&text);
                 return self.named(now);
             }
             Naming::Address => return self.finish_address(&text, now),
@@ -344,6 +349,7 @@ impl App {
             (Panel::Name, Naming::Nickname | Naming::Visitor) => MAX_NICKNAME,
             (Panel::Name, Naming::Color) => 7,
             (Panel::Name, Naming::Address | Naming::Field) => MAX_WEB,
+            (Panel::Name, Naming::Issue) => crate::issue::LONGEST,
             (Panel::Name, _) => MAX_KEY,
             _ => MAX_NOTE,
         }
@@ -355,7 +361,7 @@ impl App {
             return;
         }
         let room = self.typing_limit().min(MAX_WEB).saturating_sub(self.draft.chars().count());
-        let words = matches!(self.naming, Naming::Address | Naming::Field);
+        let words = matches!(self.naming, Naming::Address | Naming::Field | Naming::Issue);
         let fits = |c: &char| !c.is_control() && (words || !c.is_whitespace());
         let text = text.trim().chars().filter(fits);
         self.draft.extend(text.take(room));

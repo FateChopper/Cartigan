@@ -130,7 +130,7 @@ impl App {
         self.panel == Panel::Name
             && !matches!(
                 self.naming,
-                Naming::Shelf | Naming::Folder | Naming::Nickname | Naming::Visitor
+                Naming::Shelf | Naming::Folder | Naming::Nickname | Naming::Visitor | Naming::Issue
             )
     }
 
@@ -188,7 +188,8 @@ impl App {
         let sentence = text.is_empty()
             || text.ends_with('\n')
             || start.len() < text.len() && start.ends_with(['.', '!', '?']);
-        sentence || self.panel == Panel::Name && text.ends_with(' ')
+        let name = self.panel == Panel::Name && self.naming != Naming::Issue;
+        sentence || name && text.ends_with(' ')
     }
 
     /// Whether the open page is the search for games.

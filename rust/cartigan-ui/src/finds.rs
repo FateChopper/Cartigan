@@ -2599,6 +2599,7 @@ impl App {
 /// The upper screen during a search: the covers that came in, newest on the right.
 pub(crate) fn upper(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let w = p.stage.w;
+    let u = if app.is_card() && !app.is_stacked() { crate::guide::word_unit(p, u) } else { u };
     let (_, top) = stage::corner(p, u);
     let still = app.prefs.reduced_motion;
     let latest = app.scraper.latest.clone();

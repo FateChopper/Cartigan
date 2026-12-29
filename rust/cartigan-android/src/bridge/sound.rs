@@ -53,6 +53,29 @@ extern "system" fn Java_dev_thor_cartigan_Native_musicLost(_: JNIEnv, _: JClass,
     })
 }
 
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_musicHeld(
+    _: JNIEnv,
+    _: JClass,
+    alone: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).music_held(alone != 0, now);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_musicFree(_: JNIEnv, _: JClass, now: jdouble) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).music_free(now);
+        }
+    })
+}
+
 /// A button on the headphones: 0 plays, 1 pauses, 2 is the next song and 3 the one before.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_musicKey(

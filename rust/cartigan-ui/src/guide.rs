@@ -46,8 +46,8 @@ pub(crate) struct Card {
     package: Option<String>,
     /// A badge that goes there instead.
     badge: Option<String>,
-    title: String,
-    text: String,
+    pub(crate) title: String,
+    pub(crate) text: String,
     /// Everything there is to choose from, and which one it is now.
     options: Vec<String>,
     own: usize,
@@ -249,6 +249,7 @@ impl App {
             Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
+            Row::IssueWhat | Row::IssuePlace | Row::IssueOften => self.issue_options(row),
             row if Self::is_switch(row) => words(&["Off", "On"]),
             _ => Vec::new(),
         }
@@ -716,6 +717,17 @@ impl App {
                 (&data::LINE_FAN, BLUE, "Up to about 45 °C is usual while you play and charge.")
             }
             Row::Update => (&data::LINE_FLIP, SLATE, self.update.about()),
+            Row::Issue => (
+                &data::LINE_CHAT,
+                ORANGE,
+                "Tell us with a few presses what is wrong. GitHub opens with it filled in, you \
+                 read it, and you send it there. It needs a free GitHub account.",
+            ),
+            Row::IssueWhat => (&data::LINE_CHAT, ORANGE, ""),
+            Row::IssuePlace => (&data::LINE_WINDOWS, BLUE, "Where you were when it happened."),
+            Row::IssueOften => (&data::LINE_CLOCK, GREEN, "Whether it happens again by itself."),
+            Row::IssueWords => (&data::LINE_EDIT, PURPLE, "A sentence helps, but you can skip it."),
+            Row::IssueSend => (&data::LINE_GLOBE, SLATE, "Opens GitHub with it filled in. Nothing is sent before you press Submit there."),
             Row::Fact("Free storage", _) => (&data::LINE_FOLDER, SLATE, "Without the memory card."),
             Row::Fact(..) => (&data::LINE_CHART, GREEN, ""),
             Row::Equalizer => (
@@ -890,6 +902,7 @@ impl App {
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Tray => self.tray_games().next().is_none(),
             Panel::Closed => self.view == View::Tab(Tab::Settings),
+            Panel::Name => self.shows_issue(),
             _ => false,
         }
     }
@@ -1160,6 +1173,11 @@ pub(crate) fn chip(p: &mut Painter, rect: Rect, color: u32, icon: &Skin) {
     p.icon(icon, rect.inset(rect.h * 0.21), Color::WHITE);
 }
 
+/// The unit for words in the room next to a card.
+pub(crate) fn word_unit(p: &Painter, u: f32) -> f32 {
+    u.max((p.stage.w / 236.0).min(0.0016 * p.size.1))
+}
+
 /// The upper screen next to a list: what the chosen row is, and what it can be.
 pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Card, now: f64) {
     if app.explained.0 != card.title {
@@ -1173,6 +1191,8 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     let since = ((now - app.explained.1) / 0.26) as f32;
     let shown = if app.prefs.reduced_motion { 1.0 } else { ease_out(since.clamp(0.0, 1.0)) };
     let w = p.stage.w;
+    // Words need less width than a large game, so next to a wide card they don't get as small.
+    let u = if app.is_card() && !app.is_stacked() { word_unit(p, u) } else { u };
     let narrow = w < 600.0 * u;
     let (_, top) = stage::corner(p, u);
     let middle = w / 2.0;
@@ -1201,7 +1221,11 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     }
     let drop = 6.0 * u * (1.0 - shown);
     let px = draw::TITLE * u;
-    let name = p.fonts.fit(px.round(), &card.title, side_room(p, u, 120.0));
+    let room = side_room(p, u, 120.0);
+    // In a narrow place a long name gets smaller before it is cut.
+    let long = p.fonts.width(px.round(), &card.title).max(1.0);
+    let px = if narrow && long > room { (px * (room / long).max(0.58)).floor() } else { px };
+    let name = p.fonts.fit(px.round(), &card.title, room);
     let y = (top + 193.0) * u + drop;
     draw::title(p, t, px, middle, y, Center, shown, &name);
     let px = 16.0 * u;
@@ -1235,7 +1259,11 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     if narrow {
         first = first.max(below);
     }
-    for (index, (width, row)) in rows.into_iter().enumerate() {
+    // On a small screen only those around the chosen one fit.
+    let fits = ((p.size.1 - first) / (high + 6.0 * u)).max(1.0) as usize;
+    let own = rows.iter().position(|(_, row)| row.iter().any(|(_, option)| *option == card.own));
+    let skip = own.unwrap_or(0).saturating_sub(fits / 2).min(rows.len().saturating_sub(fits));
+    for (index, (width, row)) in rows.into_iter().skip(skip).take(fits).enumerate() {
         let mut x = middle - (width - gap) / 2.0;
         for (long, option) in row {
             let pill =
