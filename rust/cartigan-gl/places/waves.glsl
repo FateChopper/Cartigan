@@ -27,7 +27,10 @@ vec3 dome(vec2 at) {
             c += mix(bright() * 1.15, mix(light(), vec3(0.541, 0.424, 0.941), 0.75), rise(0.02, 0.24, over)) * glow * night * (1.0 - 0.35 * n);
         }
     }
-    float sun = max(dot(ray, SUN), 0.0); return c + light() * lamp() * (0.10 * pow(sun, 40.0) + 0.06 * pow(sun, 6.0));
+    float sun = max(dot(ray, SUN), 0.0);
+    // The last light of the day stays over the water, most of it where the sun went down.
+    if (night > 0.0) { float last = exp(-up * 9.0); c += mix(bright(), light(), 0.55 * last * last) * last * (0.30 + 0.70 * sun * sun * sun * sun) * by(0.0, 0.50, 0.17); }
+    return c + light() * lamp() * (0.10 * pow(sun, 40.0) + 0.06 * pow(sun, 6.0));
 }
 //# PLACE
 vec4 quiet() { return vec4(by(vec3(0.80, 0.96, 0.97), vec3(0.04, 0.10, 0.25), vec3(0.0)), by(0.20, 0.18, 0.0)); }

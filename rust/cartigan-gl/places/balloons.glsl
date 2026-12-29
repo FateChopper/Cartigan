@@ -6,12 +6,14 @@ vec3 place(vec2 p) {
     vec2 at = on_plate(vec2(-p.x, p.y)); vec2 sway = 0.7 * (texture(u_sea, at * 0.8 + vec2(go(14.0), go(11.0)), 3.0).xy - 0.5);
     if (u_view.y > 0.5) {
         vec3 g = plate(vec2(0.5 + 0.30 * p.x, 0.93 - 0.25 * p.y) + 0.05 * sway, 5.0).rgb;
-        return dim(mix(g, by(vec3(0.90, 0.965, 1.0), vec3(0.07, 0.14, 0.31), vec3(0.0, 0.015, 0.035)), by(0.62, 0.65, 0.65)));
+        return dim(mix(g, by(vec3(0.90, 0.965, 1.0), vec3(0.07, 0.14, 0.31), vec3(0.0, 0.015, 0.035)), by(0.84, 0.65, 0.65)));
     }
     vec4 land = plate(at + 0.010 * sway, -0.5);
     vec3 c = heaven(p, by(vec3(0.33, 0.68, 0.98), vec3(0.03, 0.07, 0.25), vec3(0.0, 0.0, 0.03)), by(vec3(0.88, 0.96, 1.0), vec3(0.27, 0.38, 0.68), vec3(0.05, 0.08, 0.18)));
     vec4 cl = clouds(p, 6.0, 0.0); c = mix(c, by(vec3(1.0), vec3(0.42, 0.50, 0.78), vec3(0.06, 0.08, 0.16)), rise(0.05, 0.75, cl.g) * cl.a * by(0.70, 0.35, 0.3));
-    return dim(mix(c, land.rgb, land.a));
+    // By day the clouds are white, with blue where they lie in their own shade. A black theme gets only a hint of them.
+    vec3 day = mix(vec3(0.52, 0.72, 0.93), vec3(1.0), rise(0.26, 1.0, land.g));
+    return dim(mix(c, day * u_mood.x + land.rgb * by(0.0, 1.0, 0.74), land.a));
 }
 //# THINGS
 Thing thing(int i) {

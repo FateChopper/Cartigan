@@ -12,7 +12,7 @@ vec3 place(vec2 p) {
     // Far mist, rose and blue.
     float a = cloth(p * 0.42 + vec2(go(5.0), 0.1), 2.0), b = cloth(p.yx * 0.55 + vec2(0.4, go(7.0)), 2.0);
     c = mix(c, by(vec3(1.0, 0.86, 0.93), vec3(0.42, 0.16, 0.50), vec3(0.14, 0.04, 0.16)), rise(0.42, 0.85, a) * 0.55); c = mix(c, by(vec3(0.80, 0.90, 1.0), vec3(0.10, 0.26, 0.56), vec3(0.02, 0.07, 0.16)), rise(0.45, 0.85, b) * 0.55);
-    return dim(mix(c, land.rgb, land.a));
+    return dim(mix(c, land.rgb * by(1.0, 1.0, 0.72), land.a));
 }
 //# MOTES
 Mote mote(int i) {

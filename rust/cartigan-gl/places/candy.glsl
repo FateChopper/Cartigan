@@ -13,7 +13,7 @@ vec3 place(vec2 p) {
     vec4 cl = clouds(p, 4.0, 1.0); c = mix(c, by(vec3(1.0, 0.95, 0.97), vec3(0.55, 0.36, 0.68), vec3(0.13, 0.06, 0.18)), rise(0.05, 0.8, cl.g) * cl.a * by(0.85, 0.45, 0.4));
     // A long light glides over the jelly.
     float t = max(LINE + 0.02 - p.y, 0.02); vec2 on = vec2(p.x / t, 1.0 / t); float glide = fract(on.x * 0.16 + on.y * 0.05 - go(150.0)) - 0.5;
-    vec3 g = land.rgb * (1.0 + 0.16 * exp(-glide * glide * 46.0) * exp(-on.y * 0.12));
+    vec3 g = land.rgb * by(1.0, 1.0, 0.82) * (1.0 + 0.16 * exp(-glide * glide * 46.0) * exp(-on.y * 0.12));
     return dim(mix(c, g, land.a));
 }
 //# THINGS

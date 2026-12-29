@@ -648,3 +648,12 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 
 - The scene of the Starlight look failed. Its check wanted an average brightness below 90, a line from the first build and its one flat background, and the moonlit clouds have 113. The twelve backgrounds have 71 to 112 with the dark theme and 167 to 214 with the light one, so this scene has its own line at 140 and also checks that the dark theme and the stars were put on. The other scenes keep their line. On Starlight the name of a folder has a contrast of 5.0 and the smaller line below it 3.6, above the app's own limits of 4.5 and 3.
 - Checked: 488 code tests, clippy, fmt, gitleaks, and on an Android 13 emulator the update from 0.35.0 with library, settings and avatar kept, the store button, a game that goes in, pauses and comes out, two backgrounds and the menu of the AYN button. Not tried on a Thor.
+
+## 2026-12-29, every background against its theme
+
+- Costis asked that all backgrounds fit their theme. All twelve were looked at in the light, dark and black theme on both screens, and with the eight looks: 44 pairs of pictures.
+- Changed: Blossom has fallen petals on the lawn and a pink lower screen, no longer a mint one. The clouds of Stars and Balloons are white by day, with lilac or blue shade, no longer grey. In the black theme the ground of Stars, Balloons, Candy and Planets gives much less light. The light that walks over Tiles is bright in the black theme. Waves have evening light over the water in the dark theme.
+- Left as they were: Bubbles, Hills, Ribbons, Symbols and Dot grid.
+- The look Blossom still uses Bubbles, a green garden. It should use the wallpaper Blossom. `looks.rs` and `scene.rs` belong to the theme store for now, so that change was handed over.
+- Cost, drawn in software, both screens, old and new in turns: Blossom 528 and 526 ms, Stars 496 and 494, Balloons 541 and 534, Waves in the dark theme 426 and 427. The others changed only in numbers.
+- Checked: tests and clippy of cartigan-gl, and all browser scenes with the live page. Not built for Android, not tried on a Thor.
