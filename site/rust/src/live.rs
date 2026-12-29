@@ -538,7 +538,7 @@ async fn try_load(page: &Rc<Page>, module: Module) -> Result<(), JsValue> {
     app.frame(0.)?;
     let live: HtmlElement = dom::get("live");
     let own = page.clone();
-    dom::on_resize(&live, move || size(&own, own.pace.borrow().detail[crate::pace::APP]));
+    dom::on_resize(&live, move || own.app_size.set(true));
     let own = page.clone();
     let watcher = dom::watch("0px", &[0.], move |_, seen, _| own.seen.set(seen));
     watcher.observe(&live);

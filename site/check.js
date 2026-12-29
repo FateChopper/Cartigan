@@ -168,6 +168,36 @@ const server = http.createServer((request, response) => {
       await page.until(() => cartigan.state().wall[1] === 0);
       assert.equal(await open(), 0);
     }],
+    ['nothing goes blank for a moment', {}, async page => {
+      // Remembers every canvas that got a new size, which empties it, until something is drawn on it.
+      await page.addInitScript(() => {
+        const empty = new Set(); window.blanks = []; window.sizes = 0;
+        for (const side of ['width', 'height']) {
+          const old = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, side);
+          Object.defineProperty(HTMLCanvasElement.prototype, side, { ...old, set(x) { old.set.call(this, x); if (this.isConnected) { empty.add(this); window.sizes++; } } });
+        }
+        const flat = [CanvasRenderingContext2D, 'drawImage'], solid = [WebGL2RenderingContext, 'drawElements', 'drawElementsInstanced', 'drawArrays', 'drawArraysInstanced'];
+        for (const [kind, ...names] of [flat, solid]) for (const name of names) {
+          const old = kind.prototype[name];
+          kind.prototype[name] = function (...a) { empty.delete(this.canvas); return old.apply(this, a); };
+        }
+        const after = new MessageChannel();
+        after.port1.onmessage = () => { for (const c of empty) window.blanks.push(c.id || c.className || c.parentNode?.className); empty.clear(); };
+        const look = () => { requestAnimationFrame(look); after.port2.postMessage(0); };
+        requestAnimationFrame(look);
+      });
+      await page.ready();
+      await page.evaluate(() => { window.blanks = []; });
+      for (const place of ['#hero', '#play', '#inside', '#get']) {
+        await page.locator(place).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await page.waitForTimeout(3000);
+      }
+      const { width, height } = page.viewportSize();
+      await page.locator('#play').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.setViewportSize({ width: width - 90, height }); await page.waitForTimeout(1500);
+      const [blanks, sizes] = await page.evaluate(() => [window.blanks, window.sizes]);
+      assert.ok(sizes > 4); assert.deepEqual(blanks, []);
+    }],
     ['backgrounds move with the page', {}, async page => {
       await page.ready();
       const where = await page.evaluate(async () => {

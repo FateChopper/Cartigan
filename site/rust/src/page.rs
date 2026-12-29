@@ -63,6 +63,10 @@ pub struct Page {
     land: RefCell<Option<Rc<RefCell<Land>>>>,
     /// Draws the landscapes once in full after a pause, so that scrolling shows no edge.
     settle: Cell<bool>,
+    /// What the last frame drew.
+    active: Cell<[bool; 3]>,
+    /// The app gets a new size before it is drawn again.
+    pub app_size: Cell<bool>,
     scrolled: Cell<f64>,
     last: Cell<f64>,
     /// Frames in the last second, and when that second began.
@@ -98,7 +102,6 @@ impl Page {
         if let Ok(Some(world)) = self.homes[home].query_selector(".world") {
             let _ = world.after_with_node_1(&self.canvas);
         }
-        self.fit();
     }
 
     fn fit(&self) {
@@ -121,12 +124,17 @@ impl Page {
             }
             return;
         }
+        if self.pace.borrow_mut().frame(whole, self.active.get()) {
+            self.app_size.set(true);
+        }
         let calm = dom::calm();
         let mut active = [false; 3];
         if self.showing.get() && let Some(folders) = &mut *self.folders.borrow_mut() {
             let area = self.canvas.get_bounding_client_rect();
             self.age.set(self.age.get() + passed);
             let leave = if self.home.get() == 0 { (-area.top() / area.height()).clamp(0., 1.) } else { 0. };
+            // Another size empties a canvas. So it only gets one right before it is drawn, or the screen would show nothing for a moment.
+            folders.resize(self.pace.borrow().detail[FOLDERS]);
             folders.draw(self.age.get(), passed, leave as f32, calm);
             active[FOLDERS] = true;
         }
@@ -141,13 +149,12 @@ impl Page {
         // On phones the app waits while a finger moves the page, so that the page gets the whole graphics chip.
         let waits = self.lite && now - self.scrolled.get() < 150.;
         if self.live.borrow().is_some() && !self.broken.get() && self.seen.get() && !waits {
+            if self.app_size.replace(false) {
+                live::size(self, self.pace.borrow().detail[APP]);
+            }
             active[APP] = live::frame(self, passed.into());
         }
-        let changed = self.pace.borrow_mut().frame(whole, active);
-        if changed {
-            self.fit();
-            live::size(self, self.pace.borrow().detail[APP]);
-        }
+        self.active.set(active);
         let pace = self.pace.borrow();
         // A chip that needs this long even for few pixels should not draw landscapes at all.
         if active[LAND] && !self.forced() && (pace.middle > 60. || pace.middle > 40. && pace.detail[LAND] < 0.55)
@@ -522,6 +529,8 @@ pub fn start(app: Module, folder: &str, version: &str) {
         wall: RefCell::default(),
         land: RefCell::default(),
         settle: Cell::new(false),
+        active: Cell::new([false; 3]),
+        app_size: Cell::new(false),
         scrolled: Cell::new(-1000.),
         last: Cell::new(dom::now()),
         count: Cell::new((0, dom::now())),
