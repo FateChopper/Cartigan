@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-29T09:31:52+00:00",
- "pending": "On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-29T10:52:46+00:00",
+ "pending": "0.35.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.35.0",
+   "date": "2026-12-29T10:52:00Z",
+   "tag": "Newest build",
+   "title": "Every page refined",
+   "summary": "Every page is refined: one cyan light for what you chose, crisper vibration with three versions to compare, matching pages, 3D folders and steadier scrolling. Tap your avatar to open its page. Not tried on a real device yet."
+  },
   {
    "id": "0.34.0",
    "date": "2026-12-29T07:49:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "One glass look",
    "summary": "Buttons, the top bar and folder names in one glass look, and a row of folders that stays in sight. Runs smoothly on an AYN Thor. Other handhelds haven’t been tried yet."
   },
@@ -312,6 +319,41 @@
   }
  ],
  "changes": [
+  [
+   "One light for what you chose",
+   "0.35.0",
+   "The chosen folder, game, button or row has the same cyan light on nearly every page. Other looks turn it with their colors."
+  ],
+  [
+   "Matching pages",
+   "0.35.0",
+   "Cards, tabs, sliders, progress bars and empty pages look alike."
+  ],
+  [
+   "Crisper vibration",
+   "0.35.0",
+   "Short clicks at three strengths. Under Settings, Developer, “Feel of the buttons” has three versions to compare."
+  ],
+  [
+   "Your avatar opens its page",
+   "0.35.0",
+   "Tap the picture at the top left. On its page, a drag still turns your character."
+  ],
+  [
+   "3D folders in two more places",
+   "0.35.0",
+   "Carousel and Folder studio show the 3D folders too."
+  ],
+  [
+   "Steadier scrolling",
+   "0.35.0",
+   "Large covers load one at a time, and names and games no longer fade again at every step."
+  ],
+  [
+   "Discs click in",
+   "0.35.0",
+   "The motor sound while a disc goes in is gone. It goes in with a click."
+  ],
   [
    "Buttons made of glass",
    "0.34.0",
