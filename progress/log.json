@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-30T01:51:40+00:00",
- "pending": "0.38.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-30T06:04:00+00:00",
+ "pending": "0.40.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.40.0",
+   "date": "2026-12-30T06:04:00Z",
+   "tag": "Newest build",
+   "title": "Themes that change everything",
+   "summary": "A theme store with seven themes that change letters, buttons, folders and layout. Clearer small speakers, a lower top speed against the heat, and Wi-Fi and Bluetooth off while your handheld is closed. Those three start switched off. Not tried on a real device yet."
+  },
   {
    "id": "0.38.0",
    "date": "2026-12-30T01:51:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Folders you can open",
    "summary": "Folders with real fronts that swing open, your last game one press away, a page for your screenshots, new sounds and songs, and a screensaver with your own games. The Steam account is gone. Not tried on a real device yet."
   },
@@ -333,6 +340,36 @@
   }
  ],
  "changes": [
+  [
+   "A theme store",
+   "0.40.0",
+   "Nightdrive, Pixel Quest, Notebook, Terminal, Comic, Gallery and Papercraft change letters, buttons, folders, background and layout. Move over one and both screens wear it. A keeps it, B leaves everything as it was. The keyboard and the quick menu follow. Colors and your own themes are in the same place: Settings, Home, Theme."
+  ],
+  [
+   "Speaker fix",
+   "0.40.0",
+   "Small speakers sound clearer or fuller, and loud sounds are held back before they crack. Headphones stay as they are. It is off until you choose Clearer or Fuller."
+  ],
+  [
+   "Underclock",
+   "0.40.0",
+   "A lower top speed for the processor in three steps, so the device can stay cooler. It is off until you choose it in Menu, Battery. It needs a service that only some handhelds have, and has never run on a real device."
+  ],
+  [
+   "Deep rest",
+   "0.40.0",
+   "Wi-Fi and Bluetooth go off while the device is closed and come back when you open it. It is off until you choose it. It needs the same service as Underclock, and has never run on a real device."
+  ],
+  [
+   "Take a game back",
+   "0.40.0",
+   "Press B while a game goes in, and it comes out the way it went in."
+  ],
+  [
+   "The Screenshots button keeps working",
+   "0.40.0",
+   "If you said no twice, Android stops asking. The button now opens Android’s own page for Cartigan, where you can still allow it."
+  ],
   [
    "Folders with real fronts",
    "0.38.0",
@@ -1468,7 +1505,7 @@
    "id": "task-32",
    "title": "Theme changes",
    "state": "Built",
-   "text": "Light, dark, black, or light by day and dark by night, each in 12 other colors. Eight ready-made looks and four of your own. Your own pictures as wallpaper, one for each screen, softened only as far as names need it. A whole look with its pictures goes into one file, and one from someone else can be opened and undone."
+   "text": "Light, dark, black, or light by day and dark by night, each in 12 other colors. A theme store with seven big themes, which also change letters, folders and layout, ten sets of colors and four themes of your own. Your own pictures as wallpaper, one for each screen, softened only as far as names need it. A whole look with its pictures goes into one file, and one from someone else can be opened and undone."
   },
   {
    "id": "task-33",
@@ -1558,13 +1595,13 @@
    "id": "task-46",
    "title": "DSP",
    "state": "Part",
-   "text": "An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. JamesDSP can take over as its own app, for reverb and more, with a little delay and a one-time setup. Apps that go around Android's mixer are not changed."
+   "text": "An equalizer with ten bands, presets and up to 9 dB more for all sound, one for the speakers and one for headphones. Reads AutoEQ and Equalizer APO files for headphones. A speaker fix makes small speakers clearer or fuller. It starts switched off and was not heard on a real device yet. JamesDSP can take over as its own app, for reverb and more, with a little delay and a one-time setup. Apps that go around Android's mixer are not changed."
   },
   {
    "id": "task-47",
    "title": "Sleep and lighting",
    "state": "Part",
-   "text": "One brightness for both screens in every app, seen working on a Thor, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. The performance mode, fan and stick lights can be changed too, also in the quick menu over any app. Those were tried on a simulated Android, not on a Thor."
+   "text": "One brightness for both screens in every app, seen working on a Thor, or a darker lower screen, the time until the screens turn off, sleep, time left, and what each game takes from the battery. The performance mode, fan and stick lights can be changed too, also in the quick menu over any app. Those were tried on a simulated Android, not on a Thor. Underclock and Deep rest start switched off, need a service that only some handhelds have, and have never run on a real device."
   },
   {
    "id": "task-48",
