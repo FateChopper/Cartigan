@@ -244,7 +244,7 @@ pub fn theme(name: ThemeName) -> Theme {
             panel: hex(0xfcffff),
             row: hex(0xf4fbfb),
             ink: hex(0x1c413e),
-            muted: hex(0x50736e),
+            muted: hex(0x466561),
             accent: hex(0x006c62),
             on_accent: hex(0xffffff),
             edge: hex(0x8bc5bf),

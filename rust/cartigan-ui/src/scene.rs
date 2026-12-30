@@ -134,6 +134,12 @@ impl Wallpaper {
         }
     }
 
+    /// Whether it goes on from the upper screen to the lower one and answers to fingers. Those of the
+    /// big themes have ways of their own.
+    pub(crate) fn is_sheet(self) -> bool {
+        Self::ALL.contains(&self)
+    }
+
     /// Whether it takes on the color of the theme. Grass stays green, and sweets stay pink.
     fn dyes(self) -> bool {
         matches!(self, Self::Waves | Self::Tiles | Self::Ribbons | Self::Dots | Self::Symbols)
@@ -227,12 +233,24 @@ pub struct Scene {
     /// Part of [`LOOP`], from 0 to 1.
     pub phase: f32,
     pub air: Air,
+    /// How far what is on both screens was carried to the side by going through the folders, and how
+    /// fast that goes.
+    pub walk: [f32; 2],
+    /// The waves that fingers started: where on the sheet, how many seconds ago, and how strong.
+    pub rings: [[f32; 4]; RINGS],
+    /// Whether the name stands beside the folder, on a wide handheld with one screen. Things that
+    /// float there make room for it.
+    pub beside: bool,
 }
+
+/// So many waves can be there at once.
+pub const RINGS: usize = 6;
 
 impl Scene {
     pub fn at(wallpaper: Wallpaper, air: Air, lower: bool, time: f64) -> Self {
         let phase = (time / LOOP).rem_euclid(1.0) as f32;
-        Self { wallpaper, lower, shown: 1.0, phase, air }
+        let (walk, rings) = ([0.0; 2], [[0.0; 4]; RINGS]);
+        Self { wallpaper, lower, shown: 1.0, phase, air, walk, rings, beside: false }
     }
 }
 

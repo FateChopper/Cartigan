@@ -21,6 +21,9 @@ void main() {
     // Light that went a little way through it keeps its color strong in the shade.
     c += base * base * 0.16 * (1.0 - cap.r) * by(1.0, 0.5, 0.2);
     c += cap.g * v_look.y * by(1.15, 0.90, 0.70) * open;
+    // The sky lights its edges, and a lacquer catches a small sharp lamp.
+    float rim = 1.0 - clamp(n.z, 0.0, 1.0); rim *= rim * rim; c += (0.5 * base + 0.5 * sky * sky) * rim * by(0.34, 0.60, 0.40) * open;
+    c += v_look.y * by(0.75, 0.55, 0.40) * rise(0.965, 0.990, dot(n, normalize(vec3(-0.40, 0.62, 0.68)))) * open;
     c = sqrt(clamp(c, 0.0, 1.0));
     c = mix(c, sky, v_look.x);
     color = vec4(clamp(u_dye * c, 0.0, 1.0), 1.0) * v_look.z * u_shown;

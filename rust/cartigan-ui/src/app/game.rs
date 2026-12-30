@@ -19,12 +19,21 @@ use crate::tween::Tween;
 /// The largest a cover gets: enough for a cartridge that fills the upper screen.
 const LARGE: (u32, u32) = (1024, 1024);
 
+/// Seconds. Whoever is back this soon may have seen nothing of the game.
+const DOUBT: f64 = 60.0;
+
+/// The name of a core as RetroArch shows it.
+fn core_label<'a>(system: &str, core: &'a str) -> &'a str {
+    let known = systems::cores(system).iter().find(|(file, _)| *file == core);
+    known.map_or(core, |(_, name)| name)
+}
+
 impl App {
     /// The emulator for a system: the player's choice if it is still installed, or the best match.
     /// See [`systems::split`].
     pub fn player(&self, system: &str) -> Option<String> {
         let chosen = self.prefs.players.get(system).filter(|choice| self.can_use(choice));
-        chosen.cloned().or_else(|| systems::choices(system, &self.installed).into_iter().next())
+        chosen.cloned().or_else(|| systems::usual(system, &self.installed, &self.cores))
     }
 
     fn can_use(&self, choice: &str) -> bool {
@@ -112,8 +121,7 @@ impl App {
             name => name,
         };
         let Some(core) = core else { return name };
-        let known = systems::cores(system).iter().find(|(file, _)| *file == core);
-        let core = known.map_or(core, |(_, name)| name);
+        let core = core_label(system, core);
         // Two installed versions of RetroArch would look the same.
         let twin = match package {
             "com.retroarch.aarch64" if self.installed.contains("com.retroarch") => " (64-bit)",
@@ -121,6 +129,35 @@ impl App {
             _ => "",
         };
         format!("RetroArch{twin}, {core}")
+    }
+
+    /// What a RetroArch has, or nothing if it didn't say. See [`systems::Cores`].
+    pub fn set_cores(&mut self, package: &str, files: Option<&[String]>) {
+        self.cores.set(package, files);
+        self.touch_state();
+    }
+
+    /// Why RetroArch would only show a black screen, if it says that it lacks the core.
+    pub(super) fn core_missing(&self, system: &str, choice: &str) -> Option<String> {
+        let core = systems::split(choice).1.filter(|_| self.cores.has(choice) == Some(false))?;
+        let core = core_label(system, core);
+        Some(format!("RetroArch needs the core {core}. Get it there: Load Core, Download a Core."))
+    }
+
+    /// After a game that was over at once: which core may be missing, if RetroArch can't say. Once
+    /// for each core, and never for a game that already ran for a while.
+    pub(super) fn stayed_black(&mut self, now: f64) -> Option<String> {
+        let session = self.prefs.session.as_ref().filter(|_| self.begun && !self.resuming)?;
+        let short = session.since.is_some_and(|since| (0.0..DOUBT).contains(&(now - since)));
+        let ran =
+            self.prefs.play_seconds.get(&session.id).is_some_and(|all| *all >= 2 * DOUBT as u64);
+        let choice = session.player.clone().filter(|_| short && !ran)?;
+        let core = systems::split(&choice).1.filter(|_| self.cores.has(&choice).is_none())?;
+        let system = &self.games[self.index_of(&session.id)?].system;
+        let core = core_label(system, core).to_owned();
+        self.doubted.insert(choice).then(|| {
+            format!("Stayed black? RetroArch may need the core {core}: Load Core, Download a Core.")
+        })
     }
 
     pub(crate) fn tools(&self) -> Vec<Tool> {

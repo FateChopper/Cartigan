@@ -103,7 +103,7 @@ final class Look {
         panel = color(own, "panel", bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47);
         row = color(own, "row", bright ? 0xfff4fbfb : black ? 0xff33383e : 0xff1f3753);
         ink = color(own, "ink", bright ? 0xff1c413e : black ? 0xfff6f9fb : 0xfff6ffff);
-        muted = color(own, "muted", bright ? 0xff50736e : black ? 0xffbec7cb : 0xffbcd4ef);
+        muted = color(own, "muted", bright ? 0xff466561 : black ? 0xffbec7cb : 0xffbcd4ef);
         accent = color(own, "accent", bright ? 0xff006c62 : black ? 0xffa9e6de : 0xff62f6dc);
         onAccent = color(own, "onAccent", bright ? Color.WHITE : Color.BLACK);
         chosen = color(own, "chosen", mix(panel, cursor, bright ? 0.2f : 0.3f));

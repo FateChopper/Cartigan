@@ -387,6 +387,9 @@ pub struct Prefs {
     pub black_when_dim: bool,
     /// The lower screen shows the map of a running game, if Cartigan knows the game.
     pub follow: bool,
+    /// At how many starts of a game the advice for it came first.
+    #[serde(deserialize_with = "lenient")]
+    pub follow_tips: u8,
     pub swap_screens: bool,
     #[serde(deserialize_with = "lenient")]
     pub tv: Tv,
@@ -606,6 +609,7 @@ impl Default for Prefs {
             dim_while_playing: true,
             black_when_dim: false,
             follow: true,
+            follow_tips: 0,
             swap_screens: false,
             tv: Tv::default(),
             favorites: BTreeSet::new(),

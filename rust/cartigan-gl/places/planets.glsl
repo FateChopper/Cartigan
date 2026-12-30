@@ -1,18 +1,22 @@
 //# AIR
 vec3 air(float y) { return by(vec3(0.95, 0.93, 1.0), vec3(0.20, 0.18, 0.48), vec3(0.03, 0.03, 0.09)); }
 //# PLACE
-vec4 quiet() { return vec4(by(vec3(0.97, 0.96, 1.0), vec3(0.07, 0.06, 0.23), vec3(0.01, 0.01, 0.03)), by(0.50, 0.72, 0.60)); }
+vec4 quiet() { return vec4(by(vec3(0.97, 0.96, 1.0), vec3(0.07, 0.06, 0.23), vec3(0.01, 0.01, 0.03)), by(0.45, 0.80, 0.60)); }
 vec3 place(vec2 p) {
-    if (u_view.y > 0.5) {
-        vec3 g = plate(vec2(0.5 + 0.30 * p.x, 0.93 - 0.25 * p.y), 5.5).rgb; float w = cloth(p * 0.3 + vec2(go(15.0), go(8.0)), 3.0);
-        return dim(mix(g, by(vec3(0.94, 0.93, 1.0), vec3(0.09, 0.09, 0.28), vec3(0.01, 0.01, 0.03)), by(0.65, 0.65, 0.65))) * (0.96 + 0.08 * w);
+    vec2 at = sheet(p); float t = max(LINE + 0.02 - at.y, 0.02); vec2 on = vec2(at.x * LONG, LONG) / t;
+    vec4 dust = land(at, u_view.y > 0.5 ? 0.0 : -0.5); vec3 c = air(0.0);
+    if (u_view.y < 0.5) {
+        c = heaven(p, by(vec3(0.70, 0.68, 1.0), vec3(0.03, 0.02, 0.14), vec3(0.0, 0.0, 0.02)), by(vec3(1.0, 0.93, 0.96), vec3(0.24, 0.17, 0.52), vec3(0.06, 0.04, 0.14)));
+        // Far mist, rose and blue.
+        float a = cloth(p * 0.42 + vec2(go(5.0) + 0.02 * u_walk.x, 0.1), 3.0), b = cloth(p.yx * 0.55 + vec2(0.4, go(7.0)), 3.0);
+        c = mix(c, by(vec3(1.0, 0.86, 0.93), vec3(0.42, 0.16, 0.50), vec3(0.14, 0.04, 0.16)), rise(0.42, 0.85, a) * 0.55); c = mix(c, by(vec3(0.80, 0.90, 1.0), vec3(0.10, 0.26, 0.56), vec3(0.02, 0.07, 0.16)), rise(0.45, 0.85, b) * 0.55);
     }
-    vec4 land = plate(on_plate(p), -0.5);
-    vec3 c = heaven(p, by(vec3(0.70, 0.68, 1.0), vec3(0.03, 0.02, 0.14), vec3(0.0, 0.0, 0.02)), by(vec3(1.0, 0.93, 0.96), vec3(0.24, 0.17, 0.52), vec3(0.06, 0.04, 0.14)));
-    // Far mist, rose and blue.
-    float a = cloth(p * 0.42 + vec2(go(5.0), 0.1), 2.0), b = cloth(p.yx * 0.55 + vec2(0.4, go(7.0)), 2.0);
-    c = mix(c, by(vec3(1.0, 0.86, 0.93), vec3(0.42, 0.16, 0.50), vec3(0.14, 0.04, 0.16)), rise(0.42, 0.85, a) * 0.55); c = mix(c, by(vec3(0.80, 0.90, 1.0), vec3(0.10, 0.26, 0.56), vec3(0.02, 0.07, 0.16)), rise(0.45, 0.85, b) * 0.55);
-    return dim(mix(c, land.rgb * by(1.0, 1.0, 0.72), land.a));
+    // Light from the planets wanders over the dust.
+    float glow = cloth(vec2(on.x + u_walk.x, on.y) * 0.022 + vec2(go(15.0), go(8.0)), 3.0) - 0.5; vec3 g = dust.rgb * by(vec3(1.0), vec3(0.88, 0.76, 1.22) * (1.0 - 0.40 * rise(0.42, 0.80, t)), vec3(0.72)) * (1.0 + 0.16 * glow);
+    g = mix(g, by(vec3(0.95, 0.94, 1.0), vec3(0.09, 0.09, 0.28), vec3(0.01, 0.01, 0.03)), rise(0.42, 0.80, t) * by(0.30, 0.35, 0.55));
+    g += by(vec3(-0.12, -0.11, -0.03), vec3(0.15, 0.13, 0.22), vec3(0.06, 0.06, 0.11)) * roll(on);
+    g *= shape(dust, on_plate(at), by(1.0, 1.0, 0.8));
+    return dim(mix(c, g, dust.a));
 }
 //# MOTES
 Mote mote(int i) {
@@ -22,10 +26,10 @@ Mote mote(int i) {
         m.color = vec4(1.0, 1.0, 1.0, (0.62 + 0.38 * sw(400.0 + 30.0 * float(i % 13), s)) * by(0.85, 0.85, 0.7) * (0.4 + 0.6 * k));
     } else {
         int k = i - 48; vec4 a = k == 0 ? vec4(0.605, 0.665, 0.145, 0.0) : k == 1 ? vec4(-0.62, 0.755, 0.066, 0.3) : vec4(-0.80, 0.545, 0.034, 0.6);
-        m.at = vec2(a.x * u_view.x * 0.5625, a.y + 0.010 * sw(110.0 + 40.0 * float(k), a.w)); m.size = vec2(a.z * 1.9 * slim()); m.roll = k == 0 ? -0.34 : 0.0; m.look = vec4(9.0, float(k), 0.0, 0.0);
+        a = aside(a); m.at = vec2(a.x * u_view.x * 0.5625, a.y + 0.010 * sw(110.0 + 40.0 * float(k), a.w)); m.size = vec2(a.z * 1.9 * slim()); m.roll = k == 0 ? -0.34 : 0.0; m.look = vec4(9.0, float(k), 0.0, 0.0);
         m.color = vec4(k == 0 ? by(vec3(1.0, 0.80, 0.62), vec3(1.0, 0.72, 0.56), vec3(0.72, 0.46, 0.34)) : k == 1 ? by(vec3(0.62, 0.85, 1.0), vec3(0.45, 0.76, 1.0), vec3(0.26, 0.48, 0.66)) : by(vec3(1.0, 0.72, 0.84), vec3(0.95, 0.60, 0.78), vec3(0.62, 0.34, 0.46)), 1.0);
     }
-    if (u_view.y > 0.5) m.color.a = 0.0;
+    m.at.x -= (i < 48 ? 0.012 : 0.030) * clamp(u_walk.y, -1.5, 1.5); if (i >= 48) m.at += 0.02 * push(m.at);
     return m;
 }
 //# EXTRA

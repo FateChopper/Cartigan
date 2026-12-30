@@ -818,3 +818,37 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Found in the review and fixed: a volume button that is held while the screens go off no longer runs on to the end. A game that Cartigan can't follow is looked up once and not after every picture. A page with nothing on it no longer takes the usual card away.
 - The descriptions of 22 games had named libretro's cheat lists, whose license asks for more than credit. 19 of them name other openly published work now, and each place in memory was looked up there. The Revenge of Shinobi, Vectorman 2 and Final Fantasy VII International have no other source and are out, and so are the Japanese Final Fantasy VII, the later American Spyro: Year of the Dragon, the French, German and Italian Metal Gear Solid, and the sub tanks of Mega Man X2. The English Metal Gear Solid of Europe was looked for in the wrong place and is right now.
 - From `BUGS-45.md`: Stargazing shows its face in the profile picture, the names of poses are whole, and Down from the name no longer leads to Start over. The three loose words on a paused game were already right in f5114cb.
+
+## 2026-12-30, twelve refined wallpapers, and five things from the last test
+
+- All twelve wallpapers are one place on both screens now, and the lower one shows the part that is nearer. A finger starts a wave, and each place answers in its own way. Going through folders carries everything along. New pictures from Blender for Hills, Blossom, Candy, Planets, Stars and Balloons, Cartigan's own. The big themes keep theirs.
+- Found in the review and fixed: each screen unpacks and keeps only its part of a picture, which saves the upper one about 6 MB, and gets the other part when the screens change places. The middle of a bubble could have been a dark dot on some graphics chips.
+- From `BUGS-48.md`: a map that Cartigan draws itself keeps the way through sleep, Home and a new window, until the game starts over. "See your game live here" comes first at three starts, of all games together, and after that takes its turn once for each start and says where to turn it off. Sound that was turned all the way down comes back at a fifth. "Triforce" fits. The boxes behind words are wide enough on one screen.
+- When Android refused a window for the slider above an app, its own slider came up and went one step down. Now it only comes up.
+- Checked: see the note of the review. Not tried on Android or a handheld.
+
+## 2026-12-30, a name that was there twice, and small things from the last test
+
+- The app could not be built for Android: the live lower screen and the theme store both had a native function called `look`. The one of the live lower screen is `followOnce` now, the same name as in 0.41.0. Neither clippy nor the tests see such a thing, so a new test compares every native name of Java and Rust, and the review builds the library for 64-bit ARM from now on.
+- From `BUGS-49.md`: the grey words of the light look are darker, at 4.7 or better on all twelve wallpapers. The mirror image in the water comes back after the screens change places. In Symbols, nothing floats behind the names of folders on one screen.
+- On one screen in the big themes, the name below a row of games and below the last game has its box.
+
+## 2026-12-30, the letters of Terminal, and a word in Nightdrive
+
+- From `BUGS-49.md`: Terminal had no wallpaper since the waves of a finger came, only black. `common.glsl` and `tube.glsl` both had a function `roll`, and a graphics chip refuses that. The one of Terminal is `dust` now.
+- A new test puts every shader of every wallpaper and room together and looks for a function, a struct or a constant that is there twice. It fails without the change above. The review also compiles and draws every wallpaper and every big theme before a handover from now on.
+- "Start again" below the large folder has its box in the big themes on one screen.
+
+## 2026-12-30, RetroArch games that stay black
+
+- RetroArch never says why it can't start a game, it only stays black. Two causes fit what Costis sees: the version from the Play Store may not open files by their path, and Cartigan always gave it one. Or the core that Cartigan asks for isn't in that RetroArch.
+- `RetroArch.java`: a RetroArch that can't read paths gets a `saf://` link and may read the games folder, only read it and only until its page closes. RetroArch from the spring of 2026 on answers which cores it has. If the usual one is missing, another core or the other RetroArch takes over, or Cartigan says what is missing. Older versions aren't asked. After a game that was over within a minute, Cartigan names the core once.
+- RetroArch 1.22 quits when it still has another game open. If Cartigan is back within two and a half seconds, it hands the game over once more, and never a third time.
+- NeoStation was read for how it asks. It is GPL, so no code was taken.
+- Found in the review and fixed:
+  - A RetroArch without "All files access" that still reads files the old way got a link too, which older versions don't know. It keeps its path.
+  - On Android 13 and newer, "Open it once by itself and allow it" could have stood before every game for good, because newer apps can't get that permission there.
+  - The answer about the cores doesn't say which RetroArch it is from. A late one could have passed for the one of the other RetroArch. Now nobody is asked for five seconds after a silence, and a version that was silent twice isn't asked again until Cartigan starts anew, so it can't hold up every game.
+  - The second start is only for 1.22, and if it fails, the page and the music come back.
+  - Only the three real names of RetroArch get the right to read the folder.
+- Not run: Android, any RetroArch.

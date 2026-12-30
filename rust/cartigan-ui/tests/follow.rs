@@ -149,6 +149,106 @@ fn listening_ends_with_the_game_and_with_sleep() {
     assert_eq!(app.revision(), before);
 }
 
+/// Starts Phantasy Star, whose map Cartigan draws from where the player walks.
+fn star(prefs: Prefs) -> (App, f64) {
+    let (app, now, asked) =
+        play(prefs, "Master System", "ms/Phantasy Star (USA, Europe).sms", RETROARCH);
+    assert!(matches!(asked[..], [Some(_)]), "{asked:?}");
+    (app, now)
+}
+
+/// Lets time go by, with this answer twice a second.
+fn hear(app: &mut App, now: &mut f64, heard: &Heard, seconds: usize) {
+    for _ in 0..seconds * 2 {
+        app.followed(heard.clone(), *now);
+        for _ in 0..5 {
+            *now += 0.1;
+            app.tick(*now);
+            wishes(app, *now);
+        }
+    }
+}
+
+/// The three pauses of a game: sleep, Home, and Android making Cartigan's window anew.
+fn pause(app: &mut App, now: &mut f64, way: usize) {
+    match way {
+        0 => app.sleep(true, *now),
+        1 => app.home(*now),
+        _ => app.rebuilt(*now),
+    }
+    for _ in 0..30 {
+        *now += 0.1;
+        app.tick(*now);
+        wishes(app, *now);
+    }
+    match way {
+        0 => app.sleep(false, *now),
+        _ => {
+            app.button(Button::A, *now);
+            app.button_up(Button::A, *now);
+        }
+    }
+    for _ in 0..30 {
+        *now += 0.1;
+        app.tick(*now);
+        wishes(app, *now);
+    }
+    assert_eq!(app.view(), View::Playing, "{way}");
+}
+
+#[test]
+fn a_drawn_map_keeps_the_way_until_the_game_starts_over() {
+    let at = |x: f32| {
+        let chart = Chart { key: 3, size: (16, 16), at: (x, 4.5), ..Chart::default() };
+        Heard::Page(Box::new(Page { chart: Some(chart), ..Page::default() }))
+    };
+    let mut painter = Painter::new(Fonts::new(None));
+    for way in 0..3 {
+        let (mut app, mut now) = star(Prefs::default());
+        hear(&mut app, &mut now, &at(2.5), 3);
+        let one = shapes(&mut app, &mut painter, now);
+        for x in 3..9 {
+            hear(&mut app, &mut now, &at(x as f32 + 0.5), 1);
+        }
+        hear(&mut app, &mut now, &at(8.5), 3);
+        let seven = shapes(&mut app, &mut painter, now);
+        assert!(seven > one, "{seven} {one}");
+        pause(&mut app, &mut now, way);
+        hear(&mut app, &mut now, &at(8.5), 4);
+        assert_eq!(shapes(&mut app, &mut painter, now), seven, "{way}");
+        // Out with it, and once more from the title page.
+        let (w, h) = app.size(Screen::Lower);
+        app.touch(Screen::Lower, Touch::Down, 0.86 * w, 0.89 * h, now);
+        app.touch(Screen::Lower, Touch::Up, 0.86 * w, 0.89 * h, now + 0.05);
+        for step in 0..400 {
+            now += 0.05;
+            app.tick(now);
+            wishes(&mut app, now);
+            if step % 60 == 59 && app.view() != View::Playing {
+                app.button(Button::A, now);
+                app.button_up(Button::A, now);
+            }
+        }
+        assert_eq!(app.view(), View::Playing);
+        hear(&mut app, &mut now, &at(8.5), 4);
+        assert!(shapes(&mut app, &mut painter, now) < seven, "{way}");
+    }
+}
+
+#[test]
+fn the_advice_comes_first_at_three_starts_only() {
+    let mut prefs = Prefs::default();
+    for start in 1..6 {
+        let (mut app, mut now) = star(prefs);
+        for way in 0..3 {
+            hear(&mut app, &mut now, &Heard::Nobody, 20);
+            assert_eq!(app.prefs.follow_tips, start.min(3), "once for each start");
+            pause(&mut app, &mut now, way);
+        }
+        prefs = Prefs { session: None, ..app.prefs.clone() };
+    }
+}
+
 #[test]
 fn a_still_map_costs_nothing() {
     let (mut app, mut now) = metroid();

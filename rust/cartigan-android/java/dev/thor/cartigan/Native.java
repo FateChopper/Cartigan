@@ -75,6 +75,7 @@ final class Native {
     /** What another app plays, or an empty text. */
     static native void guest(String row, double now);
     static native void setApps(String[] rows, double now);
+    static native void setCores(String app, String[] files);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();
     /** What the player wants on a TV. */

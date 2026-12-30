@@ -293,6 +293,7 @@ final class QuickMenu extends View {
 
     private void setLoud(int level) {
         int most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        Rocker.forget();
         try {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(most, level)), 0);
         } catch (SecurityException quiet) {

@@ -137,6 +137,7 @@ final class Device {
             }
         }
         for (String table : new String[] {"system", "global", "secure"}) table(activity, table, text);
+        RetroArch.describe(activity, text);
         Clocks.describe(text);
         lights(activity, text);
         return text.toString();

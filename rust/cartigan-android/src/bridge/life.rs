@@ -249,6 +249,23 @@ extern "system" fn Java_dev_thor_cartigan_Native_setApps(
     })
 }
 
+/// What a RetroArch answered about its cores, or null.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_setCores(
+    mut env: JNIEnv,
+    _: JClass,
+    package: JString,
+    files: JObjectArray,
+) {
+    guard((), || {
+        let package = text(&mut env, &package);
+        let files = (!files.is_null()).then(|| strings(&mut env, &files).ok()).flatten();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_cores(&package, files.as_deref());
+        }
+    })
+}
+
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_manualOpened(
     _: JNIEnv,

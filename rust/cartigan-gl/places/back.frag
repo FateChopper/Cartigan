@@ -3,14 +3,23 @@ precision highp float;
 in vec2 v_at;
 out vec4 color;
 COMMON
-const float LINE = 0.485, LONG = 1.8;
-// The picture from Blender. It is twice as wide as high. A wider screen sees less of its height.
-vec2 on_plate(vec2 p) { float k = max(1.0, 0.505 * u_view.x); return vec2(0.5 + 0.5 * p.x / k, 1.0 - 0.33 - (p.y - 0.33) / k); }
+// The picture from Blender reaches down through the lower screen. A wider screen sees less of its height.
+vec2 on_plate(vec2 at) { float k = max(1.0, 0.505 * u_view.x); at = vec2(at.x, at.y - 0.33) / k + vec2(0.0, 0.33); at = vec2(0.5 + 0.5 * at.x, (1.0 - at.y) / 1.9);
+    // Each screen only has its own part of the picture.
+    return u_view.y > 0.5 ? (at - vec2(0.08, 0.50)) / vec2(0.84, 0.50) : at / vec2(1.0, 0.56);
+}
 vec4 plate(vec2 at, float blur) {
     vec4 c = vec4(0.0);
     if (u_mood.x > 0.0) c += u_mood.x * texture(u_day, at, blur);
     if (u_mood.x < 1.0) c += (1.0 - u_mood.x) * texture(u_night, at, blur);
     return c;
+}
+// The land in it, with the sky cut out. It leans a little as long as the folders go by, and a wave bends it.
+vec4 land(vec2 at, float blur) { return plate(on_plate(at + vec2(0.030 * clamp(u_walk.y, -1.0, 1.0), 0.0) - 0.012 * push(at)), blur); }
+// How much lighter or darker the ground is here than around here. Near you everything is close to one
+// color so that words can be read, and this gives it back its shape.
+float shape(vec4 ground, vec2 at, float much) {
+    vec3 w = vec3(0.3, 0.5, 0.2); return u_view.y < 0.5 ? 1.0 : clamp(1.0 + much * (dot(ground.rgb, w) / max(dot(plate(at, 5.5).rgb, w), 0.05) - 1.0), 0.6, 1.5);
 }
 // Black is the night with nearly all of its light taken away, so that the screen can rest.
 vec3 dim(vec3 c) { return mix(c, c * c * 0.85, u_mood.z); }

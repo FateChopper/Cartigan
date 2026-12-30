@@ -319,6 +319,13 @@ fn heart(p: &mut Painter, (x, y): (f32, f32), half: f32, (empty, full): (Color, 
     }
 }
 
+/// The name of a number. A long one gets smaller before it is cut.
+fn called(p: &mut Painter, px: f32, place: Rect, color: Color, name: &str) {
+    let wide = p.fonts.width(px.round(), name);
+    let px = if wide > place.w { (px * (place.w / wide).max(0.74)).floor() } else { px };
+    p.quiet_fit(px, place, Align::Left, color, name);
+}
+
 /// One number on glass of its own.
 fn tile(
     p: &mut Painter,
@@ -346,7 +353,7 @@ fn tile(
         let wide = p.text(px, end, middle + 0.36 * px, Align::Right, ink.alpha(shown), &text);
         let left = key.x + side + 2.0 * c;
         let name = Rect::new(left, middle - 8.0 * c, end - wide - 6.0 * c - left, 16.0 * c);
-        p.quiet_fit(11.8 * c, name, Align::Left, t.muted.alpha(shown), gauge.name);
+        called(p, 11.8 * c, name, t.muted.alpha(shown), gauge.name);
         if bars {
             let line =
                 Rect::new(left, key.y + key.h - 10.0 * c, key.w - 2.0 * side - 4.0 * c, 4.5 * c);
@@ -355,7 +362,7 @@ fn tile(
         return;
     }
     let line = Rect::new(key.x + side, key.y + 4.0 * c, key.w - 2.0 * side, 15.0 * c);
-    p.quiet_fit(11.4 * c, line, Align::Left, t.muted.alpha(shown), gauge.name);
+    called(p, 11.4 * c, line, t.muted.alpha(shown), gauge.name);
     // On a large tile the limit stands behind the number, on a small one below it.
     let behind = most && key.h > 80.0 * c;
     let foot = if bars {

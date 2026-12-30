@@ -18,6 +18,8 @@ use crate::tween::{Tween, ease_out};
 
 /// How long the bar stays after the last press.
 const STAYS: f64 = 1.7;
+/// Sound that comes back after it was turned all the way down starts here. Rocker.java has the same.
+const QUIET: f32 = 0.2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fader {
@@ -94,7 +96,7 @@ pub struct Levels {
 #[derive(Debug, Clone)]
 pub struct Mixer {
     pub(crate) levels: Levels,
-    /// How loud each was before it was muted.
+    /// How loud each was before it was muted, until it moves by itself or by hand.
     before: [f32; 6],
     /// Where each slider is on its way to.
     shown: [Tween; 6],
@@ -203,6 +205,12 @@ impl App {
         for at in 0..levels.now.len() {
             if now - self.mixer.own[at] < ECHO {
                 levels.now[at] = self.mixer.levels.now[at];
+            }
+            if levels.now[at] != self.mixer.levels.now[at] {
+                // Another app or Android's own slider did it.
+                for fader in Fader::ALL.into_iter().filter(|fader| fader.stream() == Some(at)) {
+                    self.mixer.before[fader as usize] = 0.0;
+                }
             }
         }
         let known = self.mixer.levels.max[0] > 0;
@@ -359,6 +367,7 @@ impl App {
     pub(crate) fn set_loudness(&mut self, fader: Fader, share: f32, now: f64) {
         let share = share.clamp(0.0, 1.0);
         let before = self.loudness(fader);
+        self.mixer.before[fader as usize] = 0.0;
         match (fader.stream(), fader) {
             (Some(at), _) => {
                 let level = self.mixer.levels.min[at] + (share * self.steps(at)).round() as u8;
@@ -418,17 +427,17 @@ impl App {
         if fader == Fader::Light {
             // Never in the dark.
             let dim = loud > 0.15;
+            let bright = if back > 0.15 { back } else { 0.7 };
+            self.set_loudness(fader, if dim { 0.1 } else { bright }, now);
             if dim {
                 self.mixer.before[fader as usize] = loud;
             }
-            let bright = if back > 0.15 { back } else { 0.7 };
-            return self.set_loudness(fader, if dim { 0.1 } else { bright }, now);
-        }
-        if loud > 0.0 {
-            self.mixer.before[fader as usize] = loud;
+        } else if loud > 0.0 {
             self.set_loudness(fader, 0.0, now);
+            self.mixer.before[fader as usize] = loud;
         } else {
-            self.set_loudness(fader, if back > 0.0 { back } else { 0.5 }, now);
+            // Whoever turned it all the way down didn't ask for what it was once.
+            self.set_loudness(fader, if back > 0.0 { back } else { QUIET }, now);
         }
     }
 

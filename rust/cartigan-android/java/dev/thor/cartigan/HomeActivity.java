@@ -121,6 +121,11 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private int lower;
     private long begun;
     private static final long OPENS = 3_000;
+    /** The game that RetroArch got just now on this screen, and when. */
+    private JSONObject again;
+    private long sent;
+    /** Milliseconds. Nobody has seen a game this soon. */
+    private static final long BOUNCES = 2_500;
     private boolean resumed, onTop;
     private android.database.ContentObserver lightWatch;
     /** A widget opened that app, not the player from the keys of a game. */
@@ -501,7 +506,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         // After sleep the game is still there. Android says below when this window gets the buttons.
-        boolean plays = playsBelow && !homePressed;
+        boolean plays = bounced() || playsBelow && !homePressed;
         if (!plays && (yielded || beside)) {
             if (playsBelow) pauseBelow();
             yielded = lent = beside = fromWidget = false;
@@ -1013,6 +1018,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             problem = computer ? "This is a computer game. Install GameNative to play it here." : "No emulator for " + system + " is installed. Pick one in Settings.";
         } else if (!computer && !folders.exists(effect.optString("uri"))) {
             problem = "This game's file is missing. Check the card, or scan again in Settings.";
+        } else if (RetroArch.is(player)) {
+            problem = RetroArch.problem(this, player);
+            // If a core is missing, Rust takes another one or says so.
+            for (String app : RetroArch.APPS) if (problem == null && launcher.installed(app)) Native.setCores(app, RetroArch.cores(this, app));
         }
         Native.checked(effect.optInt("launch"), problem, Native.now());
         settled();
@@ -1044,6 +1053,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
                 effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), display);
         if (problem == null) {
+            again = RetroArch.quits(this, player(effect)) && !effect.getBoolean("resume") && display == own ? effect : null;
+            sent = android.os.SystemClock.uptimeMillis();
             Rocker.opened(player(effect));
             Native.started(launch, low && !stays);
             if (!stays) return;
@@ -1063,6 +1074,32 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         else rearrange();
         Native.launchFailed(launch, problem, Native.now());
         settled();
+    }
+
+    /**
+     * RetroArch 1.22 quits when it gets another game than the one that it still has open, and Android
+     * shows Cartigan again. The second time it starts as it should. Newer ones start over by themselves,
+     * and then this window is gone again before it is asked twice.
+     */
+    private boolean bounced() {
+        JSONObject effect = again;
+        again = null;
+        if (effect == null || homePressed || android.os.SystemClock.uptimeMillis() - sent > BOUNCES) return false;
+        main.postDelayed(() -> {
+            int launch = effect.optInt("launch");
+            if (closed || !resumed || !Native.wanted(launch)) return;
+            String problem = launcher.play(effect.optString("uri"), effect.optString("system"), player(effect),
+                    effect.isNull("core") ? null : effect.optString("core"), false, getWindowManager().getDefaultDisplay().getDisplayId());
+            if (problem == null) {
+                Rocker.opened(player(effect));
+            } else {
+                // What onResume left out for this try.
+                Native.front(false, false, Native.now());
+                Native.say(problem, Native.now());
+            }
+            settled();
+        }, 800);
+        return true;
     }
 
     /** Games open on the large screen, wherever Home itself is. */

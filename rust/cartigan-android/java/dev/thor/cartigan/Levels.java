@@ -80,6 +80,7 @@ final class Levels {
     }
 
     void set(int stream, int level) {
+        if (stream == 0) Rocker.forget();
         try {
             audio.setStreamVolume(STREAMS[stream], level, 0);
         } catch (SecurityException quiet) {

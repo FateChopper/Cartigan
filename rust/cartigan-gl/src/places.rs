@@ -19,7 +19,6 @@ const COMMON: &str = include_str!("../places/common.glsl");
 const FULL: &str = include_str!("../places/back.vert");
 const BACK: &str = include_str!("../places/back.frag");
 const LAST: &str = include_str!("../places/last.frag");
-const DOME: &str = include_str!("../places/dome.frag");
 const THING: [&str; 2] =
     [include_str!("../places/thing.vert"), include_str!("../places/thing.frag")];
 const MOTE: [&str; 2] = [include_str!("../places/mote.vert"), include_str!("../places/mote.frag")];
@@ -94,13 +93,13 @@ fn place(wallpaper: Wallpaper) -> Place {
     const PEARL: &str = "#define PEARL\n";
     let (code, kinds, plate, soft, draws): (_, _, _, _, &'static [Draw]) = match wallpaper {
         Wallpaper::Waves | Wallpaper::Picture => {
-            (include_str!("../places/waves.glsl"), EXTRA, None, true, &[Motes(6)])
+            (include_str!("../places/waves.glsl"), "", None, true, &[])
         }
         Wallpaper::Bubbles => {
-            (include_str!("../places/bubbles.glsl"), EXTRA, Some(BLOSSOM), true, &[Motes(12)])
+            (include_str!("../places/bubbles.glsl"), EXTRA, Some(BLOSSOM), true, &[Motes(20)])
         }
         Wallpaper::Tiles => {
-            (include_str!("../places/tiles.glsl"), "#define TILE\n", None, false, &[Motes(77)])
+            (include_str!("../places/tiles.glsl"), "#define TILE\n", None, false, &[Motes(88)])
         }
         Wallpaper::Hills => {
             (include_str!("../places/hills.glsl"), "", Some(HILLS), false, &[Motes(16)])
@@ -113,7 +112,7 @@ fn place(wallpaper: Wallpaper) -> Place {
             EXTRA,
             Some(CLOUDS),
             false,
-            &[Motes(76), Things(shape!("star"), 5)],
+            &[Motes(79), Things(shape!("star"), 5)],
         ),
         Wallpaper::Candy => (
             include_str!("../places/candy.glsl"),
@@ -153,7 +152,7 @@ fn place(wallpaper: Wallpaper) -> Place {
             "",
             Some(BLOSSOM),
             false,
-            &[Things(shape!("petal"), 18)],
+            &[Things(shape!("petal"), 24)],
         ),
         Wallpaper::Planets => {
             (include_str!("../places/planets.glsl"), EXTRA, Some(MOON), false, &[Motes(51)])
@@ -186,8 +185,6 @@ fn place(wallpaper: Wallpaper) -> Place {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Pass {
-    /// The sky of the water, small, because it shows up in the water too.
-    Dome,
     Back,
     /// A back that was drawn small, over the whole screen.
     Last,
@@ -209,7 +206,6 @@ fn parts(code: &str, names: &[&str]) -> String {
 fn sources(place: &Place, pass: Pass) -> [String; 2] {
     let own = |names: &[&str]| parts(place.code, names);
     let [vertex, fragment] = match pass {
-        Pass::Dome => [FULL.to_owned(), DOME.replacen("DOME\n", &own(&["AIR", "SKY", "DOME"]), 1)],
         Pass::Back => {
             let names = ["AIR", "SKY", "FIELD", "GARDEN", "PLACE"];
             [FULL.to_owned(), BACK.replacen("PLACE\n", &own(&names), 1)]
@@ -241,8 +237,15 @@ struct Pixels {
     rgba: Vec<u8>,
 }
 
-/// A JPEG, with the brightness of another one of the same size as how much of it can be seen.
-fn unpack(file: &[u8], sky: Option<&[u8]>) -> Option<Pixels> {
+/// What a screen needs of a plate: from the left, from above, how wide and how high, in shares of the
+/// whole. The upper screen ends where the lower one begins, or a little below that. `back.frag` has
+/// the same.
+const PARTS: [[f32; 4]; 2] = [[0.0, 0.0, 1.0, 0.56], [0.08, 0.5, 0.84, 0.5]];
+/// A room isn't on both screens.
+const ALL: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
+
+/// A part of a JPEG, with the brightness of another one of the same shape as how much of it can be seen.
+fn read(file: &[u8], sky: Option<&[u8]>, part: [f32; 4]) -> Option<Pixels> {
     let read = |file: &[u8]| {
         let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(file.to_vec()));
         let pixels = decoder.decode().ok()?;
@@ -255,40 +258,20 @@ fn unpack(file: &[u8], sky: Option<&[u8]>) -> Option<Pixels> {
         Some(file) => Some(read(file)?),
         None => None,
     };
-    let mut rgba = Vec::with_capacity(size.0 * size.1 * 4);
-    for (at, pixel) in pixels.chunks_exact(many).enumerate() {
-        let (x, y) = (at % size.0, at / size.0);
-        // The night is a smaller picture than the day, but both have the same sky.
-        let alpha = mask.as_ref().map_or(255, |(from, many, mask)| {
-            mask[(y * from.1 / size.1 * from.0 + x * from.0 / size.0) * many]
-        });
-        rgba.extend([pixel[0], pixel[many / 2], pixel[many - 1], alpha]);
-    }
-    Some(Pixels { size, rgba })
-}
-
-/// As large as the file, or small.
-fn read(file: &[u8], sky: Option<&[u8]>, small: bool) -> Option<Pixels> {
-    let pixels = unpack(file, sky)?;
-    Some(if small { shrink(&pixels) } else { pixels })
-}
-
-/// Each block of this many pixels becomes one. The lower screen only shows a plate out of focus, and
-/// needs no memory for more.
-const BLOCK: usize = 8;
-
-fn shrink(pixels: &Pixels) -> Pixels {
-    let size = (pixels.size.0 / BLOCK, pixels.size.1 / BLOCK);
-    let mut sums = vec![0_u32; size.0 * size.1 * 4];
-    for (at, pixel) in pixels.rgba.chunks_exact(4).enumerate() {
-        let (x, y) = (at % pixels.size.0 / BLOCK, at / pixels.size.0 / BLOCK);
-        if x < size.0 && y < size.1 {
-            let sum = &mut sums[(y * size.0 + x) * 4..][..4];
-            sum.iter_mut().zip(pixel).for_each(|(sum, part)| *sum += u32::from(*part));
+    let [left, wide] = [part[0], part[2]].map(|share| (share * size.0 as f32).round() as usize);
+    let [top, high] = [part[1], part[3]].map(|share| (share * size.1 as f32).round() as usize);
+    let mut rgba = Vec::with_capacity(wide * high * 4);
+    for y in top..top + high {
+        for x in left..left + wide {
+            // The night is a smaller picture than the day, but both have the same sky.
+            let alpha = mask.as_ref().map_or(255, |(from, many, mask)| {
+                mask[(y * from.1 / size.1 * from.0 + x * from.0 / size.0) * many]
+            });
+            let pixel = &pixels[(y * size.0 + x) * many..][..many];
+            rgba.extend([pixel[0], pixel[many / 2], pixel[many - 1], alpha]);
         }
     }
-    let many = (BLOCK * BLOCK) as u32;
-    Pixels { size, rgba: sums.into_iter().map(|sum| ((sum + many / 2) / many) as u8).collect() }
+    Some(Pixels { size: (wide, high), rgba })
 }
 
 /// The bytes of a grey or colored PNG.
@@ -302,11 +285,13 @@ fn png(file: &[u8]) -> Option<(png::OutputInfo, Vec<u8>)> {
 
 /// What [`read`] needs. A page reads it when it is due, because it has no other threads.
 #[cfg(target_arch = "wasm32")]
-type Unread = (&'static [u8], Option<&'static [u8]>, bool);
+type Unread = (&'static [u8], Option<&'static [u8]>, [f32; 4]);
 
 /// A picture on its way to the graphics chip, and there.
 struct Picture {
     texture: glow::Texture,
+    /// Which part of the file it is.
+    part: [f32; 4],
     #[cfg(not(target_arch = "wasm32"))]
     comes: Option<Receiver<Option<Pixels>>>,
     #[cfg(target_arch = "wasm32")]
@@ -333,6 +318,9 @@ struct Shader {
     dye: Option<glow::UniformLocation>,
     phase: Option<glow::UniformLocation>,
     shown: Option<glow::UniformLocation>,
+    walk: Option<glow::UniformLocation>,
+    beside: Option<glow::UniformLocation>,
+    rings: Option<glow::UniformLocation>,
 }
 
 /// A small picture that is drawn anew for every frame.
@@ -347,7 +335,6 @@ struct Canvas {
 struct Set {
     day: Option<Picture>,
     night: Option<Picture>,
-    dome: Option<Canvas>,
     small: Option<Canvas>,
     shapes: HashMap<usize, Shape>,
     /// It was in the last frame.
@@ -394,21 +381,10 @@ impl Places {
             }
             let place = place(scene.wallpaper);
             self.gather(gl, scene, &place)?;
-            let water = matches!(scene.wallpaper, Wallpaper::Waves | Wallpaper::Picture);
             gl.disable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
             gl.disable(glow::SCISSOR_TEST);
-            if water {
-                // The clouds of the day need more of it than the lights of the night.
-                let wanted = if scene.air.mood[0] > 0.0 { (1024, 320) } else { (512, 160) };
-                let set = self.sets.entry(scene.wallpaper).or_default();
-                Canvas::fit(&mut set.dome, gl, wanted)?;
-                if let Some(dome) = &set.dome {
-                    dome.begin(gl);
-                }
-                self.fill(gl, scene, &place, Pass::Dome, (wanted.0 as f32, wanted.1 as f32))?;
-            }
             // Below, everything but the dots is out of focus, to be calm behind the games.
             // Paper is nothing but edges, so it is always as sharp as the screen.
             let cut = scene.wallpaper == Wallpaper::Paper;
@@ -572,8 +548,14 @@ impl Places {
                         }
                         continue;
                     };
-                    if picture.is_none() {
-                        *picture = Some(Picture::new(gl, file, plate.sky, scene.lower)?);
+                    let part =
+                        if plate.sky.is_some() { PARTS[usize::from(scene.lower)] } else { ALL };
+                    // The screens can change places.
+                    if picture.as_ref().is_none_or(|picture| picture.part != part) {
+                        if let Some(old) = picture.take() {
+                            gl.delete_texture(old.texture);
+                        }
+                        *picture = Some(Picture::new(gl, file, plate.sky, part)?);
                     }
                     if let Some(picture) = picture {
                         self.settling |= picture.arrive(gl);
@@ -584,7 +566,7 @@ impl Places {
                 && let Some(shared) = &mut self.shared
                 && shared.leaves.is_none()
             {
-                let leaves = unpack(LEAVES, None).ok_or("The leaves can't be read.")?;
+                let leaves = read(LEAVES, None, ALL).ok_or("The leaves can't be read.")?;
                 let texture = still(gl, &leaves, [false; 2])?;
                 shared.leaves = Some(texture);
                 shared.pixels.push((texture, leaves));
@@ -644,17 +626,18 @@ impl Places {
             gl.uniform_3_f32_slice(shader.shade.as_ref(), &scene.air.shade);
             gl.uniform_matrix_3_f32_slice(shader.dye.as_ref(), false, &scene.air.dye);
             gl.uniform_1_f32(shader.phase.as_ref(), scene.phase);
+            gl.uniform_2_f32_slice(shader.walk.as_ref(), &scene.walk);
+            gl.uniform_1_f32(shader.beside.as_ref(), f32::from(u8::from(scene.beside)));
+            if let Some(rings) = &shader.rings {
+                gl.uniform_4_f32_slice(Some(rings), scene.rings.as_flattened());
+            }
             // What is drawn small is whole. It fades on its way to the screen.
-            let whole = pass == Pass::Dome
-                || pass == Pass::Back
-                    && self.sets.get(&key.0).is_some_and(|set| set.small.is_some());
+            let whole =
+                pass == Pass::Back && self.sets.get(&key.0).is_some_and(|set| set.small.is_some());
             gl.uniform_1_f32(shader.shown.as_ref(), if whole { 1.0 } else { scene.shown });
             let set = self.sets.get(&scene.wallpaper);
             let sky = shared.leaves.filter(|_| scene.wallpaper == Wallpaper::Symbols);
-            let day = set.and_then(|set| {
-                let dome = set.dome.as_ref().filter(|_| pass != Pass::Dome);
-                dome.map(|dome| dome.texture).or(set.day.as_ref().map(|day| day.texture))
-            });
+            let day = set.and_then(|set| set.day.as_ref()).map(|day| day.texture);
             let night = set.and_then(|set| set.night.as_ref()).map(|night| night.texture);
             let small = set.and_then(|set| set.small.as_ref()).filter(|_| pass == Pass::Last);
             let textures = [
@@ -692,6 +675,9 @@ impl Shader {
                 dye: at("u_dye"),
                 phase: at("u_phase"),
                 shown: at("u_shown"),
+                walk: at("u_walk"),
+                beside: at("u_beside"),
+                rings: at("u_rings"),
             })
         }
     }
@@ -791,7 +777,7 @@ impl Picture {
         gl: &glow::Context,
         file: &'static [u8],
         sky: Option<&'static [u8]>,
-        small: bool,
+        part: [f32; 4],
     ) -> Result<Self, String> {
         // Halfway between dark and bright, for a picture that has no sky to show instead.
         let nothing = [128, 128, 128, if sky.is_some() { 0 } else { 255 }];
@@ -801,14 +787,14 @@ impl Picture {
         let comes = {
             // Reading it takes longer than a frame.
             let (to, comes) = channel();
-            let read = move || _ = to.send(read(file, sky, small));
+            let read = move || _ = to.send(read(file, sky, part));
             let thread = std::thread::Builder::new().name("wallpaper".into()).spawn(read);
             thread.map_err(|error| error.to_string())?;
             comes
         };
         #[cfg(target_arch = "wasm32")]
-        let comes = (file, sky, small);
-        Ok(Self { texture, comes: Some(comes), pixels: None, frames: 0 })
+        let comes = (file, sky, part);
+        Ok(Self { texture, part, comes: Some(comes), pixels: None, frames: 0 })
     }
 
     /// Sends the pixels once they are read. Returns whether there is still something to do.
@@ -937,7 +923,7 @@ impl Set {
             for picture in self.day.into_iter().chain(self.night) {
                 gl.delete_texture(picture.texture);
             }
-            for canvas in self.dome.into_iter().chain(self.small) {
+            if let Some(canvas) = self.small {
                 canvas.delete(gl);
             }
             for (_, shape) in self.shapes {
@@ -982,16 +968,87 @@ mod tests {
         }
     }
 
+    /// The names that a shader makes for all of its code: functions with what they take, structs and
+    /// constants.
+    fn names(code: &str) -> Vec<String> {
+        let line = |line: &str| line.split("//").next().unwrap_or_default().trim().to_owned();
+        let lines = code.lines().map(line).filter(|line| !line.starts_with('#'));
+        let (mut all, mut depth, mut head) = (Vec::new(), 0, String::new());
+        for sign in lines.collect::<Vec<_>>().join(" ").chars() {
+            match sign {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ if depth == 0 => head.push(sign),
+                _ => continue,
+            }
+            if depth > 1 || (depth == 0 && !matches!(sign, ';' | '}')) || sign == '}' && depth > 0 {
+                continue;
+            }
+            let own = std::mem::take(&mut head);
+            let own = own.trim_matches([' ', ';']);
+            let last = |text: &str| text.split_whitespace().last().unwrap_or_default().to_owned();
+            if sign == '{'
+                && let Some((name, takes)) = own.split_once('(')
+            {
+                let kind = |one: &str| {
+                    let mut words = one.trim_matches([' ', ')']).split(' ');
+                    words.find(|word| !matches!(*word, "in" | "out" | "inout")).map(str::to_owned)
+                };
+                let takes: Vec<_> = takes.split(',').filter_map(kind).collect();
+                all.push(format!("{}({})", last(name), takes.join(", ")));
+            } else if own.starts_with("struct") {
+                all.push(last(own));
+            } else if own.starts_with("const") {
+                let mut inside = 0;
+                let ends = |sign: char| {
+                    inside += i32::from(sign == '(') - i32::from(sign == ')');
+                    sign == ',' && inside == 0
+                };
+                all.extend(own.split(ends).map(|one| last(one.split('=').next().unwrap())));
+            }
+        }
+        all
+    }
+
+    /// A graphics chip refuses a name that is there twice, and then the page has no wallpaper. Nothing
+    /// here compiles shaders, so only this notices.
+    #[test]
+    fn no_shader_has_a_name_twice() {
+        assert_eq!(
+            names(
+                "const float A = by(1.0, 2.0), B = 1.0;\nfloat f(in vec2 at, float k) { if (k > 0.0) { return k; } return A; } // { \nstruct Mote { vec2 at; };"
+            ),
+            ["A", "B", "f(vec2, float)", "Mote"]
+        );
+        let mut functions = 0;
+        for wallpaper in all() {
+            let place = place(wallpaper);
+            for pass in [Pass::Back, Pass::Last, Pass::Motes, Pass::Things, Pass::Silk] {
+                for code in sources(&place, pass) {
+                    let mut names = names(&code);
+                    functions += names.len();
+                    names.sort();
+                    let twice = names.windows(2).find(|pair| pair[0] == pair[1]);
+                    assert_eq!(twice, None, "{wallpaper:?} {pass:?}");
+                }
+            }
+        }
+        assert!(functions > 1000, "{functions}");
+    }
+
     #[test]
     fn every_picture_and_shape_can_be_read() {
         for wallpaper in all() {
             let place = place(wallpaper);
             if let Some(plate) = place.plate {
                 for file in [Some(plate.day), plate.night].into_iter().flatten() {
-                    let pixels = unpack(file, plate.sky).unwrap();
+                    let pixels = read(file, plate.sky, ALL).unwrap();
                     assert_eq!(pixels.rgba.len(), pixels.size.0 * pixels.size.1 * 4);
-                    // Twice as wide as high, for the widest screens.
-                    assert_eq!(pixels.size.0, pixels.size.1 * 2);
+                    // Twice as wide as high for the widest screens, or nearly as high as
+                    // wide when the picture goes on through the lower screen.
+                    let high = if Wallpaper::ALL.contains(&wallpaper) { 1.9 } else { 1.0 };
+                    let ratio = pixels.size.0 as f32 / pixels.size.1 as f32;
+                    assert!((ratio - 2.0 / high).abs() < 0.01, "{wallpaper:?}: {ratio}");
                     let sky = pixels.rgba[3];
                     assert_eq!(sky < 8, plate.sky.is_some(), "{wallpaper:?}: {sky}");
                 }
@@ -1007,15 +1064,21 @@ mod tests {
     }
 
     #[test]
-    fn a_small_plate_looks_the_same_from_far_away() {
-        let whole = unpack(HILLS.day, HILLS.sky).unwrap();
-        let small = shrink(&whole);
-        assert_eq!(small.size, (whole.size.0 / 8, whole.size.1 / 8));
-        let mean = |pixels: &Pixels| {
-            let all = pixels.rgba.iter().map(|part| f64::from(*part));
-            all.sum::<f64>() / pixels.rgba.len() as f64
-        };
-        assert!((mean(&whole) - mean(&small)).abs() < 0.2);
+    fn each_screen_gets_its_part_of_a_plate() {
+        let whole = read(HILLS.day, HILLS.sky, ALL).unwrap();
+        let upper = read(HILLS.day, HILLS.sky, PARTS[0]).unwrap();
+        assert_eq!(upper.rgba, whole.rgba[..upper.rgba.len()]);
+        // `back.frag` shows this much of it at most, and a wave can push it a little further.
+        const { assert!(PARTS[0][3] > 1.0 / 1.9 + 0.03) };
+        let part = read(HILLS.day, HILLS.sky, PARTS[1]).unwrap();
+        // It begins right where the upper screen ends, or a little above that.
+        let (w, h) = whole.size;
+        assert_eq!(part.size, ((0.84 * w as f32).round() as usize, h - h / 2));
+        assert_eq!(part.rgba.len(), part.size.0 * part.size.1 * 4);
+        let at = (h / 2 * w + (0.08 * w as f32).round() as usize) * 4;
+        assert_eq!(part.rgba[..4], whole.rgba[at..at + 4]);
+        // There is no sky in it.
+        assert!(part.rgba.iter().skip(3).step_by(4).all(|open| *open > 250));
     }
 
     /// See [`cartigan_ui::scene::LOOP`]: a part of a turn would jump when the loop starts over.
