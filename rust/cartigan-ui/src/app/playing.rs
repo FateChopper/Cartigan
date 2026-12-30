@@ -262,6 +262,18 @@ impl App {
         if let Some(problem) = problem {
             return self.launch_failed(launch, problem, now);
         }
+        let (id, player) = (pending.id.clone(), pending.player.clone());
+        // RetroArch may only just have said which cores it has.
+        if player.is_some_and(|player| self.cores.has(&player) == Some(false)) {
+            let game = self.index_of(&id).map(|index| self.games[index].clone());
+            let player = game.as_ref().and_then(|game| self.player_of(game));
+            let system = game.map_or_else(String::new, |game| game.system);
+            if let Some(problem) = player.as_ref().and_then(|own| self.core_missing(&system, own)) {
+                return self.launch_failed(launch, &problem, now);
+            }
+            self.pending.as_mut().expect("it was there above").player = player;
+        }
+        let Some(pending) = &mut self.pending else { return };
         pending.checked = true;
         if pending.due {
             self.start(now);
@@ -405,6 +417,7 @@ impl App {
         // Whoever goes on to the folders from here wants something else.
         self.quick.chosen = false;
         self.last_input = now;
+        let doubt = self.stayed_black(now);
         self.stop_clock(now);
         self.view = View::Paused;
         self.dock = None;
@@ -415,6 +428,9 @@ impl App {
         self.rise(now);
         self.welcome_back(now);
         self.read_cards();
+        if let Some(doubt) = doubt {
+            self.say_for(8.0, doubt, now);
+        }
     }
 
     /// The game comes up from the slot instead of from where the last one stood.

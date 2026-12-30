@@ -266,10 +266,19 @@ final class Launcher {
         } catch (PackageManager.NameNotFoundException missing) {
             throw new ActivityNotFoundException(p);
         }
-        // Only newer builds read links. A plain path works in all of them.
-        String path = path(game);
+        // Only newer builds read links. A plain path works in all of them, but for the one from the Play Store.
+        String path = path(game), link = RetroArch.is(p) && (path == null || !RetroArch.takesPaths(activity, p)) ? RetroArch.link(game) : null;
+        if (link != null) {
+            // It may read this folder until it closes, because a disc has more files than the one it gets.
+            i.addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION).getClipData().addItem(new ClipData.Item(
+                    DocumentsContract.buildTreeDocumentUri(game.getAuthority(), DocumentsContract.getTreeDocumentId(game))));
+        } else if (path != null) {
+            // Nothing but the three words below, as other launchers do it. It sends itself the same intent
+            // again when it changes the game, and a link in it that nobody reads could only be in the way.
+            i = new Intent();
+        }
         return i.setClassName(p, RETROARCH)
-                .putExtra("ROM", path == null ? game.toString() : path)
+                .putExtra("ROM", link != null ? link : path == null ? game.toString() : path)
                 .putExtra("LIBRETRO", data + "/cores/" + core)
                 .putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/" + p + "/files/retroarch.cfg");
     }

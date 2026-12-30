@@ -344,6 +344,48 @@ pub fn choices(system: &str, installed: &HashSet<String>) -> Vec<String> {
     all
 }
 
+/// The cores that each installed RetroArch says it has. Its folder is closed to other apps, but builds
+/// since the spring of 2026 answer when they are asked. Others never say anything.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Cores(HashMap<String, HashSet<String>>);
+
+impl Cores {
+    /// What a RetroArch answered: the names of its files, or nothing if it didn't.
+    pub fn set(&mut self, package: &str, files: Option<&[String]>) {
+        match files {
+            Some(files) => self.0.insert(package.to_owned(), files.iter().cloned().collect()),
+            None => self.0.remove(package),
+        };
+    }
+
+    /// Whether the core of a choice is there. Nothing if nobody knows.
+    pub fn has(&self, choice: &str) -> Option<bool> {
+        let (package, core) = split(choice);
+        let (core, files) = (core?, self.0.get(package)?);
+        if files.contains(&format!("{core}_libretro_android.so")) {
+            return Some(true);
+        }
+        // A file by this name isn't the one that Cartigan asks for, so it proves neither.
+        (!files.contains(&format!("{core}_libretro.so"))).then_some(false)
+    }
+}
+
+/// What opens a system's games when nobody chose: the first of [`choices`]. If that is a RetroArch
+/// that says it lacks the core, another core or another RetroArch takes over, but never another app.
+pub fn usual(system: &str, installed: &HashSet<String>, cores: &Cores) -> Option<String> {
+    let mut all = choices(system, installed);
+    let better = match all.first() {
+        Some(first) if cores.has(first) == Some(false) => {
+            let known = all.iter().position(|choice| cores.has(choice) == Some(true));
+            known.or_else(|| {
+                all.iter().position(|choice| choice.contains('#') && cores.has(choice).is_none())
+            })
+        }
+        _ => None,
+    };
+    (!all.is_empty()).then(|| all.swap_remove(better.unwrap_or(0)))
+}
+
 /// Whether an app is Peanuts Native, which runs its own prepared games.
 pub fn is_peanuts(package: &str) -> bool {
     package.starts_with("dev.nxnative.android")
@@ -378,6 +420,37 @@ mod tests {
                 assert_eq!(core_file(platform.name, file), Some(expected));
             }
         }
+    }
+
+    #[test]
+    fn a_missing_core_makes_room_for_one_that_is_there() {
+        let installed = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        let files = |names: &[&str]| {
+            names.iter().map(|name| format!("{name}_libretro_android.so")).collect::<Vec<_>>()
+        };
+        let (new, old) = ("com.retroarch.aarch64", "com.retroarch");
+        let both: HashSet<String> = installed(&[new, old, "com.explusalpha.Snes9xPlus"]);
+        let one: HashSet<String> = installed(&[new, "com.explusalpha.Snes9xPlus"]);
+        let mut cores = Cores::default();
+        let pick = |all, cores: &Cores| usual("SNES", all, cores).expect("there is one");
+        // Nobody said anything, as before.
+        assert_eq!(pick(&both, &cores), "com.retroarch.aarch64#snes9x");
+        cores.set(new, Some(&files(&["bsnes", "mgba"])));
+        assert_eq!(pick(&both, &cores), "com.retroarch.aarch64#bsnes");
+        assert_eq!(cores.has("com.retroarch.aarch64#snes9x"), Some(false));
+        assert_eq!(cores.has("com.retroarch#snes9x"), None);
+        assert_eq!(cores.has("com.explusalpha.Snes9xPlus"), None);
+        // An empty RetroArch beside one that can't say.
+        cores.set(new, Some(&[]));
+        assert_eq!(pick(&both, &cores), "com.retroarch#snes9x");
+        // Nothing is better, and another app doesn't take over by itself.
+        assert_eq!(pick(&one, &cores), "com.retroarch.aarch64#snes9x");
+        cores.set(new, None);
+        assert_eq!(pick(&both, &cores), "com.retroarch.aarch64#snes9x");
+        // The file has another name than the one that would be asked for.
+        cores.set(new, Some(&["azahar_libretro.so".to_owned()]));
+        assert_eq!(cores.has("com.retroarch.aarch64#azahar"), None);
+        assert_eq!(usual("Doom", &HashSet::new(), &cores), None);
     }
 
     #[test]

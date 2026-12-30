@@ -608,7 +608,7 @@ impl App {
                         let usual = if game.is_some() {
                             self.usual_player(system, self.runs_prepared())
                         } else {
-                            systems::choices(system, &self.installed).into_iter().next()
+                            systems::usual(system, &self.installed, &self.cores)
                         };
                         usual.map_or_else(String::new, |usual| self.player_label(system, &usual))
                     }

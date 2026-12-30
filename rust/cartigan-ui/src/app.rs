@@ -116,6 +116,10 @@ pub struct App {
     pub apps: Vec<AppEntry>,
     /// Installed packages, to offer emulators that exist.
     pub installed: std::collections::HashSet<String>,
+    /// What each RetroArch says about its cores.
+    cores: cartigan_core::systems::Cores,
+    /// The cores that were named after a game that was over at once.
+    doubted: std::collections::HashSet<String>,
     /// Names of the chosen ROMs folders and ES-DE folder.
     pub folders: [Vec<String>; 2],
     pub art: ArtStore,
@@ -424,6 +428,8 @@ impl App {
             library: LibraryState::Missing,
             apps: Vec::new(),
             installed: Default::default(),
+            cores: Default::default(),
+            doubted: Default::default(),
             folders: Default::default(),
             art: ArtStore::default(),
             fonts,

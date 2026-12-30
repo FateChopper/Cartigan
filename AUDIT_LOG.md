@@ -838,3 +838,17 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - From `BUGS-49.md`: Terminal had no wallpaper since the waves of a finger came, only black. `common.glsl` and `tube.glsl` both had a function `roll`, and a graphics chip refuses that. The one of Terminal is `dust` now.
 - A new test puts every shader of every wallpaper and room together and looks for a function, a struct or a constant that is there twice. It fails without the change above. The review also compiles and draws every wallpaper and every big theme before a handover from now on.
 - "Start again" below the large folder has its box in the big themes on one screen.
+
+## 2026-12-30, RetroArch games that stay black
+
+- RetroArch never says why it can't start a game, it only stays black. Two causes fit what Costis sees: the version from the Play Store may not open files by their path, and Cartigan always gave it one. Or the core that Cartigan asks for isn't in that RetroArch.
+- `RetroArch.java`: a RetroArch that can't read paths gets a `saf://` link and may read the games folder, only read it and only until its page closes. RetroArch from the spring of 2026 on answers which cores it has. If the usual one is missing, another core or the other RetroArch takes over, or Cartigan says what is missing. Older versions aren't asked. After a game that was over within a minute, Cartigan names the core once.
+- RetroArch 1.22 quits when it still has another game open. If Cartigan is back within two and a half seconds, it hands the game over once more, and never a third time.
+- NeoStation was read for how it asks. It is GPL, so no code was taken.
+- Found in the review and fixed:
+  - A RetroArch without "All files access" that still reads files the old way got a link too, which older versions don't know. It keeps its path.
+  - On Android 13 and newer, "Open it once by itself and allow it" could have stood before every game for good, because newer apps can't get that permission there.
+  - The answer about the cores doesn't say which RetroArch it is from. A late one could have passed for the one of the other RetroArch. Now nobody is asked for five seconds after a silence, and a version that was silent twice isn't asked again until Cartigan starts anew, so it can't hold up every game.
+  - The second start is only for 1.22, and if it fails, the page and the music come back.
+  - Only the three real names of RetroArch get the right to read the folder.
+- Not run: Android, any RetroArch.
