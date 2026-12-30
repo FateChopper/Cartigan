@@ -18,7 +18,7 @@ use web_sys::{Element, Event, HtmlCanvasElement, HtmlDialogElement, HtmlElement,
 const FEATURES: [(&str, &str); 6] = [
     ("Your library, untouched", "Cartigan reads your ROM, ES\u{2011}DE and Pegasus folders and never writes to them. It looks up missing covers, and games on a memory card wait while it’s out."),
     ("Favorites", "Games you love get a folder of their own. Make shelves for the rest, or find any game with a few letters."),
-    ("Power and lights", "On an AYN Thor, change the performance mode, the fan and the stick lights, also from a menu over any app. Each game can bring its own mode."),
+    ("Power and lights", "On an AYN Thor, change the performance mode, the fan and the stick lights, also from a menu over any app. Each game can bring its own mode. Some handhelds can also run cooler with Underclock. Nobody has tried that on a real one yet."),
     ("Manuals and the web", "Read a PDF manual, write a note, or open a website. With two screens, the whole page is above and a close-up below."),
     ("Two-screen games", "With two screens, DS and 3DS games are set up to use both. Other games open on the screen you choose, with a chat, a guide or a video below."),
     ("One screen works too", "On a phone or handheld with one screen, everything fits on it. Connect a controller, and a TV shows it in one picture."),
@@ -597,7 +597,8 @@ pub fn start(app: Module, folder: &str, version: &str) {
     on(&dom::get::<HtmlElement>("motion"), "click", move |_: Event| own.pause(!own.paused.get()));
     for input in dom::all::<HtmlInputElement>("[name=look]") {
         let (own, el) = (page.clone(), input.clone());
-        on(&input, "change", move |_: Event| {
+        // A click also counts on the one that is on: it takes a big theme off the app again.
+        on(&input, "click", move |_: Event| {
             own.set_look(&el.value());
             if let Some(live) = &*own.live.borrow() {
                 live.app.theme(&el.value());
