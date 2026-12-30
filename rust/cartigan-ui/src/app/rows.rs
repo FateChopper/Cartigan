@@ -9,6 +9,7 @@ use crate::discord::Reach;
 use crate::layout;
 use crate::prefs::{Face, Motion, Ritual, Rumble, Seat};
 use crate::rooms::SWATCHES;
+use crate::saver::saver;
 use crate::theme::{FOLDERS, ThemeName};
 use crate::trophies::State;
 
@@ -63,11 +64,12 @@ impl App {
                 if self.prefs.face == Face::Tiles {
                     rows.push(Row::FolderRows);
                 }
-                rows.push(Row::Bubbles);
+                rows.extend([Row::Quick, Row::Bubbles]);
                 if self.bubbles().contains(&Dock::Store) {
                     rows.push(Row::Store);
                 }
-                rows.extend([Row::Avatar, Row::SaveLook, Row::OpenLook]);
+                rows.extend([Row::Avatar, Row::Saver, Row::SaverNow]);
+                rows.extend([Row::SaveLook, Row::OpenLook]);
                 if self.prefs.style_before.is_some() {
                     rows.push(Row::UndoLook);
                 }
@@ -153,7 +155,6 @@ impl App {
                 ("Round buttons".into(), "Whatever isn't here stays in Menu, on X".into())
             }
             Menu::Profile => ("Your play time".into(), "Counted by Cartigan on this device".into()),
-            Menu::Steam => ("Steam".into(), self.steam_line()),
             Menu::WidgetAdd => ("Add a widget".into(), "What your apps offer".into()),
             Menu::WidgetEdit => ("Your widgets".into(), "Press A to remove one".into()),
             Menu::Fit => (
@@ -274,7 +275,6 @@ impl App {
                 Row::IssueWords,
                 Row::IssueSend,
             ],
-            Menu::Steam => self.steam_rows(),
             Menu::Beside => self.beside_rows(),
             Menu::Store => self.store_rows(),
             Menu::Fit => self.fit_rows(),
@@ -346,6 +346,8 @@ impl App {
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),
             Row::Rehearse => ("Loading animations", "Play them all".into()),
             Row::FullSpeed => ("Full speed without input", full_speed(self.prefs.full_speed)),
+            Row::Saver => ("Screensaver", saver(self.prefs.saver)),
+            Row::SaverNow => ("Look at the screensaver", "Show".into()),
             Row::Reload => ("Pictures", "Load again".into()),
             Row::AndroidDeveloper => ("Android's developer options", "Open".into()),
             Row::Discord => ("Show the game on Discord", self.discord_line()),
@@ -375,6 +377,7 @@ impl App {
                 if self.is_alone() { "Layout" } else { "Lower screen" },
                 self.prefs.face.label().into(),
             ),
+            Row::Quick => ("Quick resume", on(self.prefs.quick_resume)),
             Row::Ritual => (
                 "When you press Play",
                 match self.prefs.ritual {
@@ -560,12 +563,6 @@ impl App {
             Row::FitOpen | Row::FitSite | Row::FitRemove => return self.fit_text(row),
             Row::DspUse | Row::DspOpen | Row::DspSite => return self.dsp_text(row),
             Row::WidgetAdd(_) | Row::WidgetRemove(_) => return self.widget_text(row),
-            Row::Friend(name, value) => return (name.clone(), value.clone()),
-            Row::SteamLibrary
-            | Row::SteamSignIn
-            | Row::SteamSignOut
-            | Row::SteamRefresh
-            | Row::SteamSite => return self.steam_text(row),
             Row::Player(system) => {
                 let player = self.player(system);
                 let value = player.map(|player| self.player_label(system, &player));

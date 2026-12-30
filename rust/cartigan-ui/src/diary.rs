@@ -17,7 +17,7 @@ use crate::tween::{ease_out, mix};
 /// Days with play time that stay in the diary. The totals stay forever.
 const KEPT: usize = 800;
 /// January 1, 2024. A clock that says less was never set.
-const CLOCK_SET: i64 = 19_723;
+pub(crate) const CLOCK_SET: i64 = 19_723;
 /// Games on the page at once.
 pub const LINES: usize = 4;
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -119,9 +119,6 @@ impl App {
         if let Some(day) = self.prefs.first_played(id) {
             parts.push(format!("first {}", ago(day, self.status.day)));
         }
-        if let Some(time) = self.steam_seconds(&self.games[game]).and_then(duration) {
-            parts.push(format!("{time} on Steam"));
-        }
         if parts.is_empty() { self.games[game].system.clone() } else { parts.join(", ") }
     }
 
@@ -135,10 +132,7 @@ impl App {
             (Some(time), Some(day)) => format!("{time}, last {}", ago(day, self.status.day)),
             (Some(time), None) => format!("{time} played"),
             (None, Some(day)) => format!("played {}", ago(day, self.status.day)),
-            (None, None) => match self.steam_time(id) {
-                Some(time) => format!("{time} on Steam"),
-                None => "not played yet".into(),
-            },
+            (None, None) => "not played yet".into(),
         }
     }
 

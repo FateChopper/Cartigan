@@ -26,7 +26,6 @@ pub(crate) const ROOMS: [Dock; 15] = [
     Dock::Music,
     Dock::Browser,
     Dock::Trophies,
-    Dock::Steam,
     Dock::Activity,
     Dock::Notices,
     Dock::Pull,
@@ -35,7 +34,12 @@ pub(crate) const ROOMS: [Dock; 15] = [
     Dock::Power,
     Dock::Settings,
     Dock::Stamps,
+    Dock::Gallery,
 ];
+/// How many of them stand side by side, so that three rows have room for all.
+const ACROSS: usize = ROOMS.len().div_ceil(3);
+/// From one of them to the next, and how long a name can be.
+const APART: f32 = 392.5 / ACROSS as f32;
 
 /// What there is to do with what was chosen when the page behind Menu opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +60,6 @@ impl Dock {
             Self::Music => 0xf2618f,
             Self::Browser => 0x3f97f0,
             Self::Trophies => 0x17b3a2,
-            Self::Steam => 0x2a5d9c,
             Self::Activity => 0x7cb342,
             Self::Stamps => 0xd9a11e,
             Self::Notices => 0xe0535f,
@@ -66,6 +69,7 @@ impl Dock {
             Self::Pull => 0xf0803c,
             Self::Power => 0x3fae6b,
             Self::Widgets => 0xe0953a,
+            Self::Gallery => 0xb35fd0,
             Self::Settings | Self::Kind(_) => 0x5f7488,
         }
     }
@@ -77,7 +81,6 @@ impl Dock {
             Self::Music => &data::LINE_MUSIC,
             Self::Browser => &data::LINE_GLOBE,
             Self::Trophies => &data::LINE_TROPHY,
-            Self::Steam => &data::LINE_GAMEPAD,
             Self::Quick => &data::LINE_QUICK,
             Self::Keyboard => &data::LINE_SEARCH,
             Self::Settings => &data::LINE_SETTINGS,
@@ -88,6 +91,7 @@ impl Dock {
             Self::Pull => &data::LINE_SHUFFLE,
             Self::Power => &data::LINE_BATTERY,
             Self::Widgets => &data::LINE_ALL,
+            Self::Gallery => &data::LINE_IMAGE,
             Self::Kind(kind) => match kind {
                 None => &data::LINE_ANDROID,
                 Some(Kind::Emulators) => &data::LINE_STICK,
@@ -112,7 +116,6 @@ impl Dock {
             Self::Browser => "Websites on this screen, with a touchpad and a keyboard below.",
             Self::Store => "Opens an app of your choice.",
             Self::Trophies => "Your trophies from RetroAchievements.",
-            Self::Steam => "Your Steam library, and which friends are playing.",
             Self::Quick => "Volume, theme, sounds and what the lower screen does during a game.",
             Self::Keyboard => "Finds a game by a part of its title.",
             Self::Settings => "Everything you can change. Start opens them too.",
@@ -131,6 +134,7 @@ impl Dock {
             Self::Power => {
                 "Time left, brightness, sleep, and on a Thor its speed, fan and stick lights."
             }
+            Self::Gallery => "Every screenshot from your games. They stay on this device.",
             Self::Kind(_) => "",
         }
     }
@@ -179,7 +183,7 @@ impl App {
     /// The kinds of apps to choose from, if the page shows them.
     pub(crate) fn kinds_shown(&self) -> Vec<Dock> {
         let open = self.inside || self.railed();
-        if !open || self.filters.get(self.filter) != Some(&Filter::Android) {
+        if !open || self.is_quick() || self.filters.get(self.filter) != Some(&Filter::Android) {
             return Vec::new();
         }
         let kinds = Kind::ALL.into_iter().filter(|kind| self.kinds.contains(kind));
@@ -195,6 +199,7 @@ impl App {
     /// The keys next to the title, from the right.
     pub(crate) fn actions(&self) -> Vec<(Button, &'static str)> {
         let own = match self.lower_page() {
+            View::Tab(Tab::Home) if self.is_quick() => Some("Details"),
             View::Tab(Tab::Home) => Some("Edit"),
             View::Tab(Tab::Collection) if self.something_chosen() => Some("Details"),
             View::Tab(Tab::Apps) if self.something_chosen() => Some("Options"),
@@ -302,7 +307,8 @@ impl App {
     /// Where the mark on the systems is, in systems.
     pub(crate) fn rail_mark(&mut self, now: f64) -> f32 {
         let time = self.seconds(0.22);
-        self.follow(|app| &mut app.mark, self.filter as f32, time, now)
+        let to = if self.is_quick() { -1.0 } else { self.filter as f32 };
+        self.follow(|app| &mut app.mark, to, time, now)
     }
 
     pub(crate) fn follow(
@@ -612,8 +618,11 @@ pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count:
 pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, Spot)> {
     let mut all = vec![(at(326.0, 10.0, 82.0, 34.0), Spot::Back)];
     for (index, room) in ROOMS.into_iter().enumerate() {
-        let (column, row) = ((index % 5) as f32, (index / 5) as f32);
-        all.push((at(13.0 + 78.5 * column, 50.0 + 81.0 * row, 77.5, 79.0), Spot::Room(room)));
+        let (column, row) = ((index % ACROSS) as f32, (index / ACROSS) as f32);
+        all.push((
+            at(13.0 + APART * column, 50.0 + 81.0 * row, APART - 0.5, 79.0),
+            Spot::Room(room),
+        ));
     }
     let own = app.owns();
     let wide = 390.0 / own.len() as f32;
@@ -635,6 +644,13 @@ pub(crate) fn draw(
     let title = Rect::new(x + 22.0 * c, y + 10.0 * c, 260.0 * c, 34.0 * c);
     p.text_fit(20.0 * c, title, Align::Left, t.ink, "Menu");
     let own = app.owns();
+    // Every name has the size at which the longest one fits. Letters come in whole pixels.
+    let long = |px: f32| {
+        ROOMS.iter().map(|room| p.fonts.width(px, room.label())).fold(0.0, f32::max) <= APART * c
+    };
+    let most = (11.6 * c).round();
+    let px = (0..).map(|less| most - less as f32).find(|px| *px < 8.0 || long(*px));
+    let px = px.unwrap_or(most);
     for (rect, spot) in spots {
         let push = app.push(Action::Spot(*spot), now);
         match *spot {
@@ -654,11 +670,10 @@ pub(crate) fn draw(
                 if room == Dock::Stamps {
                     count_badge(p, t, c, disc, app.fresh_stamps());
                 }
-                // Letters come in whole pixels, so a name can need a little more on some screens.
-                let (x, wide) = (rect.x - 3.0 * c, rect.w + 6.0 * c);
+                let (x, wide) = (rect.x - 1.0 * c, rect.w + 2.0 * c);
                 let line = Rect::new(x, disc.y + side + 4.5 * c, wide, 17.0 * c);
                 let ink = t.muted.mix(t.ink, near);
-                p.text_fit(11.6 * c, line, Align::Center, ink, room.label());
+                p.text_fit(px, line, Align::Center, ink, room.label());
             }
             Spot::Own(which) => {
                 let Some((_, label, icon)) = own.iter().find(|(own, ..)| *own == which) else {

@@ -66,6 +66,7 @@ impl App {
         let known = self.status.battery.is_some();
         let plugged = known && status.charging && !self.status.charging;
         self.meter_status(status);
+        self.status_at = Some(now);
         if plugged && self.prefs.charge_show {
             self.plug_in(port, now);
         }

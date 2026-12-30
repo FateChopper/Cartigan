@@ -17,9 +17,9 @@ Mote mote(int i) {
     float high = clamp(0.15 + 0.55 * slow + 0.45 * w, 0.0, 1.0);
     // From mint over blue to rose, very pale by day and deep by night.
     float hue = clamp(0.5 + 0.55 * at.x + 0.16 * (at.y - 0.6) + 0.18 * sw(25.0, 0.0) + 0.16 * (own - 0.5), 0.0, 1.0);
-    vec3 mint = by(vec3(0.62, 0.93, 0.90), vec3(0.08, 0.48, 0.54), vec3(0.03, 0.26, 0.27)), blue = by(vec3(0.66, 0.84, 0.99), vec3(0.13, 0.34, 0.68), vec3(0.03, 0.14, 0.30)), rose = by(vec3(0.92, 0.80, 0.97), vec3(0.38, 0.24, 0.62), vec3(0.17, 0.08, 0.27));
-    vec3 c = hue < 0.5 ? mix(mint, blue, hue * 2.0) : mix(blue, rose, hue * 2.0 - 1.0); c = mix(c, by(vec3(0.97, 0.995, 1.0), vec3(0.09, 0.20, 0.38), vec3(0.012, 0.035, 0.05)), by(0.60, 0.45, 0.55) * (1.0 - 0.75 * w));
-    c = mix(c, by(vec3(1.0), vec3(0.40, 0.76, 0.92), vec3(0.10, 0.42, 0.48)), by(0.35, 0.45, 0.50) * w);
+    vec3 mint = by(vec3(0.62, 0.93, 0.90), vec3(0.08, 0.48, 0.54), vec3(0.02, 0.36, 0.38)), blue = by(vec3(0.66, 0.84, 0.99), vec3(0.13, 0.34, 0.68), vec3(0.03, 0.19, 0.46)), rose = by(vec3(0.92, 0.80, 0.97), vec3(0.38, 0.24, 0.62), vec3(0.30, 0.09, 0.44));
+    vec3 c = hue < 0.5 ? mix(mint, blue, hue * 2.0) : mix(blue, rose, hue * 2.0 - 1.0); c = mix(c, by(vec3(0.97, 0.995, 1.0), vec3(0.09, 0.20, 0.38), vec3(0.012, 0.035, 0.05)), by(0.60, 0.45, 0.40) * (1.0 - 0.75 * w));
+    c = mix(c, by(vec3(1.0), vec3(0.40, 0.76, 0.92), vec3(0.12, 0.72, 0.80)), by(0.35, 0.45, 0.70) * w);
     m.size = vec2(STEP * 0.5 * (0.90 + 0.10 * high) * 1.30); m.roll = 0.0; vec2 lean = vec2(0.50, 0.38) * -0.40 * dw + 0.05 * vec2(sw(200.0, own), sw(170.0, own + 0.3)); float a = 1.0;
     if (below) { at.y = 0.815 - at.y; lean.y = -lean.y; a = by(0.34, 0.40, 0.42) * (row == 0 ? 1.0 : 0.30); high = 0.0; }
     if (under) { a = below ? 0.0 : by(0.34, 0.34, 0.36); lean *= 0.8; }

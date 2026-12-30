@@ -7,7 +7,6 @@ use crate::layout;
 use crate::prefs::Progress;
 use crate::profile::MAX_NICKNAME;
 use crate::rooms::{self, Spot};
-use crate::steam::{self};
 use crate::trophies::{Account, PARTS, State, Trophies};
 use crate::tween::Tween;
 
@@ -131,8 +130,6 @@ impl App {
                 | Naming::GridKey
                 | Naming::IgdbId
                 | Naming::IgdbSecret
-                | Naming::SteamUser
-                | Naming::SteamKey
                 | Naming::Address
                 | Naming::Field => {
                     if self.key_page().is_some() {
@@ -154,7 +151,6 @@ impl App {
             Naming::Key => Some(Any::TrophyKey),
             Naming::GridKey => Some(Any::GridKey),
             Naming::IgdbId | Naming::IgdbSecret => Some(Any::IgdbKey),
-            Naming::SteamKey => Some(Any::SteamKey),
             _ => None,
         }
     }
@@ -243,7 +239,6 @@ impl App {
             Naming::IgdbId | Naming::IgdbSecret => {
                 self.open_room(Panel::Finds, Spot::IgdbKey, now);
             }
-            Naming::SteamUser | Naming::SteamKey => self.open_menu(Menu::Steam, now),
             Naming::Address | Naming::Field => self.open_surf(now),
             Naming::Issue => self.issue_named(now),
         }
@@ -300,26 +295,12 @@ impl App {
                 }
                 return self.named(now);
             }
-            Naming::User
-            | Naming::Key
-            | Naming::IgdbSecret
-            | Naming::SteamUser
-            | Naming::SteamKey
-                if text.is_empty() =>
-            {
+            Naming::User | Naming::Key | Naming::IgdbSecret if text.is_empty() => {
                 return self.sound(Sound::Edge);
             }
             Naming::IgdbSecret => {
                 self.set_igdb_secret(&text);
                 return self.named(now);
-            }
-            Naming::SteamUser | Naming::SteamKey => {
-                if let Some(next) = self.steam_named(self.naming, &text) {
-                    self.sound(Sound::Select);
-                    return self.ask_name(next, String::new(), now);
-                }
-                self.named(now);
-                return self.ask_steam(now);
             }
             Naming::User => {
                 // The key follows, and only both together are an account.
@@ -396,9 +377,6 @@ impl App {
     /// Takes an answer from RetroAchievements. `status` is the HTTP status, or 0 if there was no
     /// connection.
     pub fn answered(&mut self, round: u32, part: usize, status: u16, body: &str, now: f64) {
-        if part >= steam::FIRST {
-            return self.steam_answered(round, part, status, body, now);
-        }
         if part == cabinet::PAGE {
             return self.badges_answered(round, status, body, now);
         }

@@ -41,6 +41,13 @@ impl Spin {
         }
     }
 
+    /// Goes on from where it was when it left, at `then`. `left` is how the one before it stands.
+    pub fn resumed(self, then: f64, now: f64, left: [f32; 3]) -> Self {
+        let gone = now - then;
+        let since = self.held.map_or(self.since, |held| self.since + then - held) + gone;
+        Self { since, held: None, from: self.from + gone, left, ..self }
+    }
+
     /// For how long it has been turning by itself. It waits while a finger is on it.
     pub fn age(&self, now: f64) -> f64 {
         (self.held.unwrap_or(now) - self.since).max(0.0)

@@ -268,6 +268,13 @@ pub(crate) fn sane_bubbles(own: Vec<Dock>) -> Vec<Dock> {
     if own.len() == BUBBLES.len() && unlike { own } else { Vec::new() }
 }
 
+/// A room that is gone, like Steam after 0.37, gives its place to one of the usual ones.
+fn own_bubbles<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<Dock>, D::Error> {
+    let own: Vec<Option<Dock>> = each(from)?;
+    let mut free = BUBBLES.into_iter().filter(|room| !own.contains(&Some(*room)));
+    Ok(own.iter().filter_map(|room| room.or_else(|| free.next())).collect())
+}
+
 /// A choice from a newer version counts as the default instead of spoiling the whole file.
 pub(crate) fn lenient<'de, D: Deserializer<'de>, T: Default + DeserializeOwned>(
     from: D,
@@ -331,6 +338,10 @@ pub struct Prefs {
     pub show_rate: bool,
     /// Seconds at full speed without input, or 0 for always.
     pub full_speed: u16,
+    /// Seconds without input until the screensaver, or 0 for never.
+    pub saver: u16,
+    /// Inserts that still get consoles with less detail, after this handheld couldn't keep up.
+    pub simpler: u8,
     /// Light from the plug when the charger goes in.
     pub charge_show: bool,
     /// Friends on Discord see the game that runs.
@@ -344,13 +355,15 @@ pub struct Prefs {
     /// A color of [`crate::theme::FOLDERS`] for the keys, counted from 1, or 0 for the theme's own.
     pub accent: usize,
     /// The round buttons at the bottom, or none for the usual ones.
-    #[serde(deserialize_with = "lenient")]
+    #[serde(deserialize_with = "own_bubbles")]
     pub bubbles: Vec<Dock>,
     /// The package of the app that [`Dock::Store`] opens, once one is chosen.
     #[serde(deserialize_with = "lenient")]
     pub store: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub ritual: Ritual,
+    /// The last game stands in front of the folders.
+    pub quick_resume: bool,
     /// Loudness of the interface, from 0 for off to [`VOLUMES`].
     pub volume: u8,
     /// Buttons and games can be felt.
@@ -375,6 +388,9 @@ pub struct Prefs {
     /// What was played on which day.
     #[serde(deserialize_with = "lenient")]
     pub diary: Diary,
+    /// Which game ran when, for the pictures of the screen from that time.
+    #[serde(deserialize_with = "lenient")]
+    pub stretches: Vec<crate::gallery::Stretch>,
     /// How often each game was started.
     #[serde(deserialize_with = "lenient")]
     pub starts: BTreeMap<String, u32>,
@@ -466,8 +482,6 @@ pub struct Prefs {
     pub fit: Option<Fit>,
     /// Apps that stood below a running game, the latest last.
     pub beside: Vec<String>,
-    /// The games that the player owns on Steam stand among the others.
-    pub steam_library: bool,
     /// What each game took from the battery.
     #[serde(deserialize_with = "lenient")]
     pub drain: BTreeMap<String, Drain>,
@@ -544,6 +558,8 @@ impl Default for Prefs {
             waves: true,
             show_rate: false,
             full_speed: 60,
+            saver: 0,
+            simpler: 0,
             charge_show: true,
             discord: false,
             columns: 4,
@@ -554,6 +570,7 @@ impl Default for Prefs {
             store: None,
             face: Face::default(),
             ritual: Ritual::default(),
+            quick_resume: true,
             volume: 2,
             haptics: true,
             rumble: Rumble::default(),
@@ -568,6 +585,7 @@ impl Default for Prefs {
             recent: Vec::new(),
             play_seconds: BTreeMap::new(),
             diary: BTreeMap::new(),
+            stretches: Vec::new(),
             starts: BTreeMap::new(),
             finishes: BTreeMap::new(),
             notes: BTreeMap::new(),
@@ -605,7 +623,6 @@ impl Default for Prefs {
             same_light: true,
             fit: None,
             beside: Vec::new(),
-            steam_library: true,
             drain: BTreeMap::new(),
             banners: true,
             music_volume: 65,

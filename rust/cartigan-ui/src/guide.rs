@@ -19,6 +19,7 @@ use crate::mixer::Fader;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face, Seat, Tv};
 use crate::rooms::Spot;
+use crate::saver::{SAVERS, saver};
 use crate::sheets::Desk;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -203,6 +204,7 @@ impl App {
         matches!(
             row,
             Row::Waves
+                | Row::Quick
                 | Row::Prints
                 | Row::Wear
                 | Row::ShowRate
@@ -248,6 +250,7 @@ impl App {
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
             Row::Motion => words(&["Swings slowly", "Turns all the way", "Stands still"]),
             Row::FullSpeed => FULL_SPEEDS.into_iter().map(full_speed).collect(),
+            Row::Saver => SAVERS.into_iter().map(saver).collect(),
             Row::Tv => Tv::ALL.iter().map(|tv| tv.label().into()).collect(),
             Row::Dim => words(&["Settles into the dark", "Turns black", "Stays on"]),
             Row::IssueWhat | Row::IssuePlace | Row::IssueOften => self.issue_options(row),
@@ -311,6 +314,15 @@ impl App {
                 "Everything moves with every picture the screens can show. After this time without \
                  a button or a touch, the wallpaper takes half of them to save battery.",
             ),
+            Row::Saver => (
+                &data::LINE_CLOCK,
+                PURPLE,
+                "Your games jump over both screens when nobody plays. It shows only if Android \
+                 keeps the screens on that long. Battery and screen has that time.",
+            ),
+            Row::SaverNow => {
+                (&data::LINE_PLAY, PURPLE, "Any button or a touch comes back here.")
+            }
             Row::Reload => (
                 &data::LINE_IMAGE,
                 BLUE,
@@ -400,6 +412,12 @@ impl App {
                 GREEN,
                 "How many folders show at once on the first page. Press the right stick there to \
                  step through the sizes.",
+            ),
+            Row::Quick => (
+                &data::LINE_PLAY,
+                GREEN,
+                "Your last game has a folder of its own before all others, one press away. It goes on if it is \
+                 still open, and starts from the beginning if it isn't.",
             ),
             Row::Ritual => (
                 &data::LINE_GAMEPAD,
@@ -613,30 +631,6 @@ impl App {
             ),
             Row::SignOut => (&data::LINE_REMOVE, SLATE, "Forgets your name and key right away."),
             Row::Refresh => (&data::LINE_TROPHY, GREEN, "Asks RetroAchievements for news."),
-            Row::SteamLibrary => (
-                &data::LINE_GAMEPAD,
-                BLUE,
-                "Everything you own on Steam, in a folder of its own. GameNative or GameHub Lite \
-                 runs them. Install a game there first, then put it in here.",
-            ),
-            Row::SteamSignIn => (
-                &data::LINE_USER,
-                BLUE,
-                "Your profile and a free key of your own, never your password. Both stay on this \
-                 device, and nothing connects before you enter them.",
-            ),
-            Row::SteamSignOut => (
-                &data::LINE_REMOVE,
-                SLATE,
-                "Forgets your profile, your key and the list of your games right away.",
-            ),
-            Row::SteamRefresh => (&data::LINE_SEARCH, GREEN, "Asks Steam for games and friends."),
-            Row::SteamSite => (
-                &data::LINE_GLOBE,
-                BLUE,
-                "Opens steamcommunity.com/dev/apikey. Sign in there, enter any domain such as \
-                 localhost, and copy the key.",
-            ),
             Row::WidgetAdd(_) => (
                 &data::LINE_ALL,
                 ORANGE,
@@ -680,7 +674,6 @@ impl App {
                 "Opens on the lower screen, and the game goes on above. Touch a screen to give it \
                  the buttons.",
             ),
-            Row::Friend(..) => (&data::LINE_USER, GREEN, "A friend of yours on Steam."),
             Row::FolderEarlier => (&data::LINE_PREV, BLUE, "One place toward the first folder."),
             Row::FolderLater => (&data::LINE_NEXT, BLUE, "One place toward the last folder."),
             Row::Folder(_) => (&data::LINE_FOLDER, BLUE, ""),
@@ -924,6 +917,7 @@ impl App {
             | Panel::Finds => true,
             Panel::Notices => self.chosen_notice().is_some() || !self.notices.allowed,
             Panel::Tray => self.tray_games().next().is_none(),
+            Panel::Gallery => !self.shows_shots(),
             Panel::Closed => self.view == View::Tab(Tab::Settings),
             Panel::Name => self.shows_issue(),
             _ => false,
@@ -980,8 +974,8 @@ impl App {
                 let step = self.lesson();
                 Card::new(step.icon, step.color, step.title, step.text)
             }
-            Panel::Tray => {
-                let room = Dock::Tray;
+            Panel::Tray | Panel::Gallery => {
+                let room = if self.panel == Panel::Tray { Dock::Tray } else { Dock::Gallery };
                 Card::new(room.icon(), room.color(), room.label(), self.dock_text(room))
             }
             Panel::Hub => match self.spot {

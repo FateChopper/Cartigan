@@ -9,6 +9,7 @@ use crate::haptics::Feel;
 use crate::hub::BUBBLES;
 use crate::mixer::Fader;
 use crate::prefs::{Arrange, Face, Motion, Ritual, Rumble, SIZES, Sort, Tv, VOLUMES};
+use crate::saver::SAVERS;
 use crate::theme::FOLDERS;
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -32,6 +33,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Prints
             | Row::ShowRate
             | Row::FullSpeed
+            | Row::Saver
             | Row::Discord
             | Row::Columns
             | Row::Grid
@@ -41,6 +43,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::ChargeShow
             | Row::Face
             | Row::Ritual
+            | Row::Quick
             | Row::MusicOn
             | Row::Clicks
             | Row::Sounds
@@ -63,7 +66,6 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Knob(_)
             | Row::SameLight
             | Row::Timeout
-            | Row::SteamLibrary
             | Row::IssueWhat
             | Row::IssuePlace
             | Row::IssueOften
@@ -134,6 +136,11 @@ impl App {
             Row::FullSpeed => {
                 prefs.full_speed = next_of(&FULL_SPEEDS, prefs.full_speed, forward);
             }
+            Row::Saver => prefs.saver = next_of(&SAVERS, prefs.saver, forward),
+            Row::SaverNow if prefs.reduced_motion => {
+                return self.say("It needs motion. Turn off Reduce motion first.", now);
+            }
+            Row::SaverNow => return self.start_saver(now),
             Row::Reload => return self.load_again(now),
             Row::AndroidDeveloper => {
                 return self.effects.push(Effect::OpenAny(Any::Developer));
@@ -161,6 +168,7 @@ impl App {
                 *own = next_of(&choices, *own, forward);
                 self.prefs.bubbles = if all == BUBBLES { Vec::new() } else { all };
             }
+            Row::Quick => prefs.quick_resume = !prefs.quick_resume,
             Row::Ritual => {
                 const ORDER: [Ritual; 3] = [Ritual::Full, Ritual::Quick, Ritual::Off];
                 prefs.ritual = next_of(&ORDER, prefs.ritual, forward);
@@ -249,11 +257,6 @@ impl App {
             Row::StoreChoice(index) => return self.use_store_choice(*index, now),
             Row::Avatar => return self.open_passport(now),
             Row::Beside(index) => return self.use_beside(*index, now),
-            Row::SteamLibrary
-            | Row::SteamSignIn
-            | Row::SteamSignOut
-            | Row::SteamRefresh
-            | Row::SteamSite => return self.use_steam(row, now),
             Row::SignIn => return self.ask_name(Naming::User, String::new(), now),
             Row::SignOut => self.sign_out(now),
             Row::Refresh => {
@@ -294,7 +297,6 @@ impl App {
             }
             // They went to [`App::use_power`].
             Row::Fact(..)
-            | Row::Friend(..)
             | Row::Equalizer
             | Row::Power
             | Row::Light

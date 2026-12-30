@@ -48,7 +48,6 @@ use crate::songs::Music;
 use crate::spin::Spin;
 use crate::stage::Piece;
 use crate::stamps::Stamps;
-use crate::steam::Steam;
 use crate::text::Fonts;
 use crate::theme::{Color, FOLDERS};
 use crate::tones::Tones;
@@ -199,12 +198,14 @@ pub struct App {
     pub(crate) surf: crate::surf::Surf,
     pub(crate) update: crate::update::Update,
     pub(crate) issue: crate::issue::Issue,
-    pub(crate) steam: Steam,
     pub(crate) widgets: Widgets,
     pub(crate) about: About,
+    pub(crate) gallery: crate::gallery::Gallery,
+    /// When [`Status`] last came, on the clock of [`App::tick`].
+    pub(crate) status_at: Option<f64>,
     /// What [`App::counts`] counted, and when.
     pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
-    /// What the scan of the folders found. The library has the player's Steam games too.
+    /// What the scan of the folders found.
     scanned: Vec<Game>,
     /// Answers to older questions are late.
     round: u32,
@@ -230,6 +231,9 @@ pub struct App {
     pub(crate) changed: f64,
     /// Folders and games follow each other on a belt. This is how far it has come, in pieces.
     pub(crate) belt: Tween,
+    /// How far the folder on the upper screen stands open because its apps show, and the same for
+    /// the folder before it.
+    pub(crate) lids: [Tween; 2],
     /// Swaps with every game, so the one that leaves keeps its picture.
     pub(crate) other_slot: bool,
     /// Which way the newest piece came from.
@@ -288,7 +292,12 @@ pub struct App {
     /// How far a sheet still has to come in, from 1 to 0.
     sheet: Tween,
     pub(crate) spin: Spin,
+    /// The same of the piece before it, and when it left.
+    stood: Option<(Spin, f64)>,
+    /// When the large folder came to rest before it handed over a game. Its front can still swing.
+    pub(crate) rested: f64,
     pub(crate) last_input: f64,
+    pub(crate) saver: crate::saver::Saver,
     pub(crate) toast: Option<(String, f64)>,
     /// How far the message has come in, from 0 to 1.
     pub(crate) said: Tween,
@@ -317,6 +326,8 @@ pub struct App {
     /// Where the mark on the groups of settings is.
     pub(crate) group_mark: Tween,
     pub(crate) shelf_mark: Tween,
+    /// How thick the air is behind the name on a single screen.
+    pub(crate) haze: Tween,
     /// When a folder was opened last.
     opened: f64,
     pub(crate) plug: Option<crate::charge::Plug>,
@@ -380,6 +391,7 @@ pub struct App {
     launch: u32,
     /// That attempt resumes the game in the console.
     resuming: bool,
+    pub(crate) quick: crate::quick::Quick,
     /// The platform handed that attempt to the emulator.
     pub(crate) begun: bool,
     /// The game that the latest one replaced. It goes back in if the new one doesn't start.
@@ -400,6 +412,7 @@ impl App {
     pub fn new(prefs: Prefs, fonts: Fonts) -> Self {
         let mut music = Music::default();
         music.on = prefs.music_on;
+        let eases = Eases::kept(prefs.simpler);
         Self {
             prefs,
             status: Status::default(),
@@ -464,9 +477,10 @@ impl App {
             surf: Default::default(),
             update: Default::default(),
             issue: Default::default(),
-            steam: Steam::default(),
             widgets: Widgets::default(),
             about: About::default(),
+            gallery: crate::gallery::Gallery::default(),
+            status_at: None,
             counted: Cell::new(None),
             scanned: Vec::new(),
             round: 0,
@@ -483,6 +497,7 @@ impl App {
             before: None,
             changed: f64::MIN,
             belt: Tween::still(0.0),
+            lids: [Tween::still(0.0); 2],
             other_slot: false,
             forward: true,
             rail: Tween::still(0.0),
@@ -520,6 +535,8 @@ impl App {
             lift: Tween::still(1.0),
             sheet: Tween::still(0.0),
             spin: Spin::new(0.0, [0.0; 3]),
+            stood: None,
+            rested: f64::MIN,
             last_input: 0.0,
             toast: None,
             said: Tween::still(0.0),
@@ -538,6 +555,7 @@ impl App {
             last_card: Default::default(),
             group_mark: Tween::still(0.0),
             shelf_mark: Tween::still(0.0),
+            haze: Tween::still(0.0),
             opened: f64::MIN,
             plug: None,
             opening: None,
@@ -565,7 +583,8 @@ impl App {
             totals: [(0, 0); 2],
             insert_rate: None,
             insert_from: None,
-            eases: Eases::default(),
+            eases,
+            saver: Default::default(),
             rehearsal: None,
             flip: None,
             chip: String::new(),
@@ -580,6 +599,7 @@ impl App {
             pending: None,
             launch: 0,
             resuming: false,
+            quick: Default::default(),
             begun: false,
             replaced: None,
             swap: None,

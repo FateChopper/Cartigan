@@ -627,7 +627,99 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - What is chosen in both menus of the AYN button, and on "Put on a shelf", has the cyan light too.
 - Checked: 485 code tests and the long one about every machine, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
 
+## 2026-12-29, loading animations on a handheld that can't keep up
+
+- Both screens share one graphics chip. Drawn in software at 1080p, a frame of an insert takes about 340 ms above and about 290 ms below, though below only the calm wallpaper moves. These are proportions, not what a Thor takes.
+- Once Cartigan has seen that a handheld is late with its frames, and has switched to the lighter machines, the lower screen draws every other frame from 0.4 seconds after the press until the insert ends. Any input or message brings it back to all of them. A handheld that keeps up shows every frame on both screens, as before.
+- What was learned about a handheld was lost whenever Android closed Cartigan, so the first insert after that was late again. It is kept for 40 inserts now, and then all the detail gets another chance.
+- Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes except one. `lookOn` wants the upper screen darker than 90 and gets 113, before this change too: the Starlight look is brighter with the new backgrounds. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, the screensaver is back
+
+- Costis said of the old one that it was fine but moved too little. Now the player's own cartridges and discs jump over both screens, turn around in the air, and leave light where they land. Three of them fall from the upper screen into the lower one, and another game takes over each place after a while. One window shows it as one.
+- It is off until it is chosen in Settings, Home: after 1, 2 or 5 minutes. "Look at the screensaver" shows it at once. The first press or touch only ends it.
+- It never comes over a running game, a loading animation, the web, widgets, a manual, a report or something being typed, and not with less motion.
+- It doesn't keep the screens on. If Android turns them off earlier, it never shows.
+- The page behind it isn't drawn while it is there, and the ground is black.
+- The test that an old choice of a screensaver is forgotten still holds for the old one. The new one has another name and is off for everyone.
+- Checked: all code tests, clippy with warnings as errors for the host, fmt, and the browser scenes with five new ones. Not built for Android, not tried on a Thor.
+
 ## 2026-12-29, 0.37.0: the store button on top of the new backgrounds
 
 - The scene of the Starlight look failed. Its check wanted an average brightness below 90, a line from the first build and its one flat background, and the moonlit clouds have 113. The twelve backgrounds have 71 to 112 with the dark theme and 167 to 214 with the light one, so this scene has its own line at 140 and also checks that the dark theme and the stars were put on. The other scenes keep their line. On Starlight the name of a folder has a contrast of 5.0 and the smaller line below it 3.6, above the app's own limits of 4.5 and 3.
 - Checked: 488 code tests, clippy, fmt, gitleaks, and on an Android 13 emulator the update from 0.35.0 with library, settings and avatar kept, the store button, a game that goes in, pauses and comes out, two backgrounds and the menu of the AYN button. Not tried on a Thor.
+
+## 2026-12-29, every background against its theme
+
+- Costis asked that all backgrounds fit their theme. All twelve were looked at in the light, dark and black theme on both screens, and with the eight looks: 44 pairs of pictures.
+- Changed: Blossom has fallen petals on the lawn and a pink lower screen, no longer a mint one. The clouds of Stars and Balloons are white by day, with lilac or blue shade, no longer grey. In the black theme the ground of Stars, Balloons, Candy and Planets gives much less light. The light that walks over Tiles is bright in the black theme. Waves have evening light over the water in the dark theme.
+- Left as they were: Bubbles, Hills, Ribbons, Symbols and Dot grid.
+- The look Blossom still uses Bubbles, a green garden. It should use the wallpaper Blossom. `looks.rs` and `scene.rs` belong to the theme store for now, so that change was handed over.
+- Cost, drawn in software, both screens, old and new in turns: Blossom 528 and 526 ms, Stars 496 and 494, Balloons 541 and 534, Waves in the dark theme 426 and 427. The others changed only in numbers.
+- Checked: tests and clippy of cartigan-gl, and all browser scenes with the live page. Not built for Android, not tried on a Thor.
+
+## 2026-12-29, night landscapes for the website, not public
+
+- In the themes Dark and AMOLED the website only made its daytime landscapes darker. There is now a real night: a moon, stars, moonlit clouds, dark tiles and signs that glow like windows. A change of theme fades from day to night.
+- It is a patch for the site on main (d8a154b), not a commit there: `website/night-landscapes/night-landscapes.patch` in the project's files. Nothing goes public before Costis has seen the pictures.
+- Same drawing passes as by day. In software, a picture of the hills took 2.13 to 2.25 s by day and by night, one of the sea 1.12 to 1.20 s.
+- Checked: all of the site's own checks, with one more for the night pictures. No real graphics chip and no real phone.
+
+## 2026-12-29, words over the new backgrounds on one screen (for the build after number 42)
+
+- On one screen, things of the wallpaper float behind the name of the large piece. The air there is thicker now, in the sky's own color, so only what floats fades into it. It comes and goes gently, and there is none before Waves, Hills or the player's own picture.
+- The small line under the name is a little stronger on one screen.
+- Its weakest letter had a contrast of 1.1 before. On all twelve backgrounds, in light, dark and black, and on four shapes of one screen it is 4.8 or more now, measured in pictures drawn on a computer.
+- Two screens draw exactly the same as before.
+- Checked: all code tests, two of them new, and clippy for the host, Android and the browser. Not tried on Android or a Thor.
+
+## 2026-12-29, a gallery for screenshots
+
+- The Menu has a new page, Screenshots. It shows the pictures that this device took of its screen, newest first, all of them or one game at a time. The upper screen shows the chosen one large. A picture that holds both screens, one above the other, goes back to the two screens it came from. One screen has the same page beside the picture.
+- A picture belongs to a game by its file name, as RetroArch writes it, or by the time that Cartigan started that game and came back. The last 300 of those times are kept with the settings, on the device.
+- Access: photos, asked for when the player presses "Show my screenshots" on the page and never before. "Only some photos" works too. What is allowed is looked up each time. Sharing opens Android's own sheet. Deleting goes through Android's own question and its bin, and through a question of Cartigan's on Android 10.
+- Not seen: pictures that an emulator keeps in its own private folder, and art folders of other launchers, which are named "screenshots" too and are left out on purpose.
+- The Menu has sixteen rooms now, six in a row, and names of one size.
+- Speed: a frame sends one large picture at most, and none while something moves. The next one gets ready while nothing moves. Only what shows is drawn.
+- Checked: 498 code tests, clippy for the host, Android and the browser, fmt, the Java sources against Android 15, 142 scenes in Node, and every movement frame by frame. No library changed. Not run: cargo deny, gitleaks, semgrep, a real browser. Not tried on Android or a Thor.
+
+## 2026-12-29, folders and sounds, and the review of them, the gallery and the words on one screen
+
+- Folders have a case with walls, a front on a hinge and a lining. Those that aren't a system have a front of their own. Media and Android open on the upper screen. On Waves the water mirrors the large folder.
+- All sounds and the six songs are made anew, and still computed. Three more songs wait for places that are to come. They aren't in the player's list.
+- The mirror image of a folder was gone at once when a page like Menu opened, and there at once, before its folder, on the way back. It goes and comes with the folder now.
+- The shader of the folders hands over 14 values, where some chips have room for 15. It had up to 17. Where a chip refuses it, only the folders are missing, and no longer everything in 3D.
+- The mesh of the last console stayed in memory for as long as a folder showed. It goes after the insert again.
+- A new test goes through 5,200 screenshots: a frame draws no more than with 30, and at most 64 pictures wait to be read.
+- Checked: all code tests, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-29, the Steam account is gone (for the build after 0.37.0)
+
+- Costis asked to remove the Steam integration. Gone are the Steam page behind Menu, the sign-in with profile and key, the owned games among the others, the friends, and the hours that Steam counted.
+- The first start removes the account file that older versions kept, with the key in it. `Web.java` no longer lets anything but the open store question through to `api.steampowered.com`.
+- Left as it was: `.steam` files open in GameNative and GameHub Lite, and covers, facts and trailers come from Steam's public store without an account. SteamGridDB is another service and stays.
+- Favorites and play time of a game from the old library go to a `.steam` file of the same game, if there is one. If Steam was one of the round buttons, a usual one takes its place and the others stay.
+- Not tried on Android or a Thor.
+
+## 2026-12-29, quick resume as a folder (for the update after 0.37.0)
+
+- Costis found that the card for the last game looked like a sticker. Of three options they chose a folder of its own: in the first place on Home, in the color of the game's system, with a play sign on its front, only the last game in it, and the game's name below. The other folders move along by one.
+- What a press does is as before. A game that may still be open has a small pause sign where other folders have their number, and the large key says Resume. Else it says Start. Together and Carousel also have the words below the folder.
+- On tiles the places on Home are now one more than the folders (`home_place`, `home_folder`). On Together and Carousel the last game stays before the first folder.
+- R1 and L1 count their page from the last game too, so L1 from the first page leads back to it.
+- A separate Claude reviewer had four findings, all changed: its bubble in Together did nothing while a folder was open, a tap on All games opened it at once when the last game had the light, a wide Carousel had a spot that started the game without showing it, and R1 went on by one folder only. Each has a test. The author retested them, with no second review.
+- Checked: 500 code tests, clippy with warnings as errors for the host, fmt, 139 browser scenes and the live page, cargo deny for licenses, bans and sources, gitleaks on the change.
+- Failed before this change too, and left as they are: the browser scene `lookOn` (its upper screen is brighter than the check allows) and `checkUploads` in `check.js`, which hands `open` a text where it now wants a scene.
+- Not run: clippy for Android and the browser, the advisories of cargo deny, semgrep. Not tried on Android or a Thor.
+
+## 2026-12-29, the update after 0.37.0 as one, and its review
+
+- Folders, gallery, sounds, words on one screen, quick resume and the end of the Steam account sit together on 0.37.0 with the new screensaver.
+- The Menu has fifteen rooms, five in a row again, with larger names than with six. How many stand in a row follows from how many there are.
+- Quick resume is one of the new folders: the same case, front and light as the others, in the color of its system.
+- Whoever opens a folder of games and turns back halfway sees it turn back. Before, it was shut at once. The front also goes on swinging when a folder opens again right after it shut. With a test.
+- In the gallery the light is on "Choose which ones" when the player allowed only some pictures and none is a screenshot. It was on "Back".
+- The mirror image of a folder has the coarser shapes that the lower screen uses, and only the ground under the folder is drawn for it. It looks the same, with about a quarter fewer triangles on the upper screen.
+- The light under the game on the lower screen is gone, while a game runs. Nothing stands on a dish, ring or stage.
+- Three browser scenes for the trophies pressed the wrong room, and two scenes had the same name, so one never ran.
+- Checked: all code tests, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
