@@ -1,6 +1,6 @@
 'use strict';
 const get=id=>document.getElementById(id),tabs=[...document.querySelectorAll('[data-page]')];
-let data,items,refreshList,chosen=null,view='changes',filter='Open',search='',busy=false;
+let data,items,refreshList,chosen=null,view='changes',filter='Open',search='',pendingPoll=null;
 function node(parent,tag,text,cls){
  const el=document.createElement(tag);if(cls)el.className=cls;
  if(text!==undefined)el.textContent=text;parent.append(el);return el;
@@ -12,7 +12,6 @@ function report(){
  get('intro').textContent=rev.title;get('summary').textContent=rev.summary;
  get('caption').textContent='Classic · R'+rev.number;
  for(const name of ['top','lower'])get(name).src=rev.number+name+'.webp';
- get('updated').textContent='Log updated '+stamp(data.updated);
  const latest=data.revisions[0];
  const linkFor=entry=>entry.preview+(entry.number===370?'?rev=883590a6':'');
  const preview=get('preview');preview.href=linkFor(rev);preview.textContent='Try R'+rev.number+' ↗';
@@ -26,6 +25,11 @@ function switchView(next,scroll=false){
  view=next;refreshList=null;
  for(const t of tabs)t.setAttribute('aria-pressed',String(t.dataset.page===view));
  const feed=get('feed');feed.replaceChildren();
+ if(!data){
+  node(feed,'p',get('updated').textContent).setAttribute('role','status');
+  if(scroll)get('activity').scrollIntoView();
+  return;
+ }
  if(view==='changes'){
   for(const [title,stage,description] of data.changes){
    const entry=node(feed,'article',undefined,'entry'),line=node(entry,'div',undefined,'row');
@@ -36,6 +40,7 @@ function switchView(next,scroll=false){
   const wall=node(feed,'div',undefined,'history');
   for(const rev of data.revisions){
    const b=node(wall,'button'),image=node(b,'img');image.alt='';image.loading='lazy';image.src=rev.number+'top.webp';
+   b.dataset.revision=rev.number;
    node(b,'b','R'+rev.number);node(b,'small',rev.title);
    b.onclick=()=>{chosen=rev===data.revisions[0]?null:rev.number;report();window.scrollTo(0,0);get('compare').focus({preventScroll:true})};
   }
@@ -57,7 +62,7 @@ function switchView(next,scroll=false){
     node(heading,'small',i.id+' · '+(i.done?'Checked':'Open'));node(row,'p',i.text)
    }
    if(focused)(target||input).focus({preventScroll:true});
-   total.textContent=rows.children.length+' results';
+   total.textContent=rows.children.length+(rows.children.length===1?' result':' results');
    for(const b of controls.children)b.setAttribute('aria-pressed',String(b.textContent===filter))
   }
   for(const f of ['Open','Checked','All'])node(controls,'button',f).onclick=()=>{filter=f;list()};
@@ -66,7 +71,7 @@ function switchView(next,scroll=false){
  if(scroll)get('activity').scrollIntoView()
 }
 for(const t of tabs)t.onclick=()=>switchView(t.dataset.page);
-get('compare').onclick=()=>{if(data){switchView('history',true);tabs[1].focus({preventScroll:true})}};
+get('compare').onclick=()=>{switchView('history',true);tabs[1].focus({preventScroll:true})};
 // Validate the full snapshot before replacing a readable log or its active search.
 function valid(update){
  const text=s=>typeof s==='string'&&s.trim().length>0;
@@ -82,19 +87,48 @@ function valid(update){
   update.revisions.every((r,i)=>r&&r.number===370-i&&[r.title,r.summary,r.tag].every(text)&&
    r.preview==='./r'+r.number+'.html'+(i?'?v=isolated':''));
 }
+function offline(){
+ get('updated').textContent=data?'Refresh unavailable · Last good log '+stamp(data.updated):'Couldn’t load the log. Retrying in one minute.';
+ if(!data&&get('feed')?.firstChild)get('feed').firstChild.textContent=get('updated').textContent;
+ if(get('retry'))get('retry').hidden=false;
+}
+function cancelPoll(){
+ if(!pendingPoll)return;
+ const request=pendingPoll;
+ pendingPoll=null;
+ clearTimeout(request.timer);
+ request.controller?.abort();
+}
 async function poll(){
- if(busy||document.hidden)return;
- busy=true;
+ if(pendingPoll||document.hidden)return;
+ const request=pendingPoll={controller:typeof AbortController==='function'?new AbortController():null};
+ // Also bound a stalled body read and browsers without abortable fetch.
+ request.timer=setTimeout(()=>{
+  if(request!==pendingPoll)return;
+  cancelPoll();offline();
+ },15000);
  try{
-  const response=await fetch('./r370/log.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'});
+  const response=await fetch('./r370/log.json?t='+Math.floor(Date.now()/60000),{cache:'no-store',signal:request.controller?.signal});
+  if(request!==pendingPoll)return;
   if(!response.ok)throw Error('log');
   const update=await response.json();
+  if(request!==pendingPoll)return;
   if(!valid(update))throw Error('incomplete');
   if(data&&Date.parse(update.updated)<Date.parse(data.updated))throw Error('stale');
-  if(data&&data.updated===update.updated){get('updated').textContent='Log updated '+stamp(data.updated);return}
+  if(document.activeElement===get('retry'))get('updated').focus({preventScroll:true});
+  if(get('retry'))get('retry').hidden=true;
+  get('updated').textContent='Log updated '+stamp(update.updated);
+  if(data&&data.updated===update.updated)return;
+  const activeRevision=document.activeElement?.dataset?.revision;
   data=update;items=data.items;report();
-  if(view==='list'&&refreshList)refreshList();else switchView(view)
- }catch{get('updated').textContent=data?'Refresh unavailable · Last good log '+stamp(data.updated):'Couldn’t load the log. Retrying in one minute.'}
- finally{busy=false}
+  if(view==='list'&&refreshList)refreshList();else switchView(view);
+  if(view==='history'&&activeRevision)
+   [...get('feed').querySelectorAll('[data-revision]')].find(b=>b.dataset.revision===activeRevision)?.focus({preventScroll:true});
+ }catch{if(request===pendingPoll)offline()}
+ finally{
+  clearTimeout(request.timer);
+  if(request===pendingPoll)pendingPoll=null;
+ }
 }
-poll();setInterval(poll,60000);document.addEventListener('visibilitychange',poll);
+if(get('retry'))get('retry').onclick=poll;
+poll();setInterval(poll,60000);document.addEventListener('visibilitychange',()=>document.hidden?cancelPoll():poll());
