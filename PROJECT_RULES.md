@@ -8,6 +8,7 @@ Cartigan in Rust for one person's AYN Thor. It also runs on devices with one scr
 
 - R370's 3DS-style interface: the same folders, box, cartridges and colors. This replaced a darker design on December 24, 2026. A day later Costis asked for a better lower screen and new 3DS wallpapers, so those two are new.
 - On top of that look come smoother animations and transitions. New ideas must fit the look, not replace it.
+- Looks and themes are one thing, picked in a theme store. On December 29, 2026 Costis asked for themes there that change everything. They are the exception to the rule above, and the usual design stays the default.
 - `rust/skin/run.js` photographs R370's own parts. Compare every screen side by side with R370 before a build goes out.
 - Playing runs the full insert ritual. Any button skips it.
 - Home keeps the game inserted. A resumes it and holding A ejects it.

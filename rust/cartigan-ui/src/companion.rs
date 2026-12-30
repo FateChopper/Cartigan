@@ -406,10 +406,15 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     let night =
         if app.theme_name() == ThemeName::Amoled { ThemeName::Amoled } else { ThemeName::Dark };
     let t = app.dyed(night);
+    p.wear(&t);
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let time = if calm { 0.0 } else { now - app.companion.since };
     let since = if app.prefs.reduced_motion { 60.0 } else { (now - app.companion.since) as f32 };
-    let ink = inks(app, index);
+    let mut ink = inks(app, index);
+    if !p.is_paper() {
+        // A theme of one color stays that way.
+        ink = ink.map(|color| p.coat.tint(color));
+    }
     let glow = bright(ink[0]);
     let lit = 1.0 - settled;
 
@@ -420,7 +425,11 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     let cool = |color: &Color| color.0[2] - 0.5 * (color.0[0] + color.0[1]);
     let other = ink.into_iter().map(bright).max_by(|a, b| cool(a).total_cmp(&cool(b)));
     let other = other.filter(|color| cool(color) > 0.1).unwrap_or(Color::hex(0x4c62ff));
-    p.fill(whole, 0.0, other.mix(Color::BLACK, 0.78).alpha(0.7));
+    // A big theme keeps its own place, and more of its own color.
+    let classic = p.coat.is_classic();
+    let (veil, light) = if classic { (0.7, 0.36) } else { (0.3, 0.2) };
+    let dark = if classic { other.mix(Color::BLACK, 0.78) } else { t.back };
+    p.fill(whole, 0.0, dark.alpha(veil));
     let far = if calm { 0.3 } else { swing(now, 23.0) };
     for (color, x, y, reach) in [
         (other, 0.1 + 0.25 * far, 0.22, 0.66),
@@ -430,7 +439,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     ] {
         let half = reach * w;
         let cloud = Rect::new(x * w - half, y * h - half, 2.0 * half, 2.0 * half);
-        p.soft(cloud.inset(0.55 * half), 0.45 * half, half, color.alpha(0.36));
+        p.soft(cloud.inset(0.55 * half), 0.45 * half, half, color.alpha(light));
     }
     // It breathes.
     let breath = if calm { 0.5 } else { swing(now, 7.0) };
@@ -704,9 +713,15 @@ fn about(
         return;
     }
     let glass = tint.mix(Color::hex(0x0b1220), 0.76);
-    p.soft(place.offset(0.0, 3.0 * c), 18.0 * c, 10.0 * c, Color::BLACK.alpha(0.3 * shown));
-    p.gradient(place, 18.0 * c, glass.alpha(0.74 * shown), glass.alpha(0.86 * shown));
-    p.stroke(place.inset(0.6 * c), 17.4 * c, 1.1 * c, Color::WHITE.alpha(0.16 * shown));
+    if p.is_paper() {
+        hub::strip(p, c, place, 18.0 * c, t.panel.mix(tint, 0.08).alpha(shown), push);
+    } else if !p.coat.is_classic() {
+        hub::glass(p, c, place, 18.0 * c, t.panel.alpha(shown), push);
+    } else {
+        p.soft(place.offset(0.0, 3.0 * c), 18.0 * c, 10.0 * c, Color::BLACK.alpha(0.3 * shown));
+        p.gradient(place, 18.0 * c, glass.alpha(0.74 * shown), glass.alpha(0.86 * shown));
+        p.stroke(place.inset(0.6 * c), 17.4 * c, 1.1 * c, Color::WHITE.alpha(0.16 * shown));
+    }
     let number = app.companion.card % cards.len();
     let way = ((now - app.companion.turned) as f32 / TURNS).clamp(0.0, 1.0);
     let way = if app.companion.card == 0 || app.prefs.reduced_motion { 1.0 } else { way };

@@ -208,6 +208,9 @@ impl App {
         self.power.device.thor.turn(knob, value);
         self.power.touched(now);
         self.effects.push(Effect::Knob(knob, value));
+        if knob == Knob::Speed {
+            self.forget_underclock();
+        }
     }
 
     // One game ----------------------------------------------------------------------------------

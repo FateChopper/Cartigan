@@ -36,6 +36,7 @@ use crate::layout::Action;
 use crate::looks::Looks;
 use crate::mixer::Mixer;
 use crate::notices::Notices;
+use crate::outfit::Outfit;
 use crate::pace::{Cost, PictureStats};
 use crate::paper::Papers;
 use crate::passage::{Page as PageKind, Place, Travel};
@@ -60,9 +61,9 @@ use crate::widgets::Widgets;
 pub use frame::Eases;
 pub(crate) use frame::beat;
 pub(crate) use library::display_name;
-pub(crate) use playing::{EJECT, RITUAL_FULL};
+pub(crate) use playing::{EJECT, RITUAL_FULL, Rewind};
 pub use rows::MAX_ROM_FOLDERS;
-pub(crate) use rows::{THEMES, theme_label};
+pub(crate) use rows::{NIGHTS, night_label};
 pub use types::*;
 
 /// One of the discs in a case.
@@ -229,6 +230,8 @@ pub struct App {
     pub(crate) piece: Piece,
     pub(crate) before: Option<Piece>,
     pub(crate) changed: f64,
+    /// A game that the player took back while it went in.
+    pub(crate) rewind: Option<Rewind>,
     /// Folders and games follow each other on a belt. This is how far it has come, in pieces.
     pub(crate) belt: Tween,
     /// How far the folder on the upper screen stands open because its apps show, and the same for
@@ -265,7 +268,7 @@ pub struct App {
     pub(crate) withheld: Option<Option<Sound>>,
     /// How the last sound was played, and the manner that the platform is ready for.
     pub(crate) manner: Manner,
-    pub(crate) ready: Option<Manner>,
+    pub(crate) ready: Option<(Manner, Outfit)>,
     /// The press that ejects a game is felt right now.
     pub(crate) felt_hold: bool,
     /// The list that the last finger moved.
@@ -496,6 +499,7 @@ impl App {
             piece: Piece::Nothing,
             before: None,
             changed: f64::MIN,
+            rewind: None,
             belt: Tween::still(0.0),
             lids: [Tween::still(0.0); 2],
             other_slot: false,
@@ -688,6 +692,8 @@ impl App {
         self.sync_light();
         self.sync_discord();
         self.sync_game_speed();
+        self.sync_underclock();
+        self.sync_rest();
         self.sync_hold();
         std::mem::take(&mut self.effects)
     }

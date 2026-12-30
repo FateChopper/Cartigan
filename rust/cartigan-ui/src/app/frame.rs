@@ -3,11 +3,12 @@
 use super::buttons::HOLD;
 use super::playing::EJECT;
 use super::{App, Effect, Panel, Screen, View};
-use crate::audio::{Manner, Sound, TAKES};
+use crate::audio::{Manner, Sound, TAKES, foley};
 use crate::geometry::Rect;
 use crate::haptics::Feel;
 use crate::machines::machine;
 use crate::music::TRACKS;
+use crate::outfit::Outfit;
 use crate::prefs::{Motion, VOLUMES};
 use crate::trophies::State;
 use crate::tween::Tween;
@@ -306,21 +307,28 @@ impl App {
     pub fn number(&mut self, sound: Sound) -> usize {
         let take = (self.manner.take + 1) % TAKES;
         self.manner = Manner { take, ..self.plain_manner() };
-        sound.number(self.manner)
+        foley::number(sound, self.manner, self.foley())
+    }
+
+    /// Whose sounds the buttons make. With clicks instead of chimes, they stay clicks.
+    fn foley(&self) -> Outfit {
+        if self.prefs.clicks { Outfit::Classic } else { self.prefs.outfit }
     }
 
     /// Numbers of the sounds that are heard most, whenever they changed. A platform that makes them
     /// now answers the next button at once.
     pub fn next_sounds(&mut self) -> Vec<usize> {
         let manner = self.plain_manner();
-        if self.ready == Some(manner) || self.prefs.volume == 0 {
+        let foley = self.foley();
+        if self.ready == Some((manner, foley)) || self.prefs.volume == 0 {
             return Vec::new();
         }
-        self.ready = Some(manner);
+        self.ready = Some((manner, foley));
         use Sound::{Back, Key, Move, Open, Row, Select, Slide, Toggle};
         let often = [Move, Row, Key, Back, Select, Open, Slide, Toggle];
-        let takes =
-            |sound: Sound| (0..TAKES).map(move |take| sound.number(Manner { take, ..manner }));
+        let takes = |sound: Sound| {
+            (0..TAKES).map(move |take| foley::number(sound, Manner { take, ..manner }, foley))
+        };
         often.into_iter().flat_map(takes).collect()
     }
 
@@ -415,6 +423,9 @@ impl App {
         }
         self.asleep = asleep;
         self.opening = None;
+        if !asleep {
+            self.forget_underclock();
+        }
         self.sync_music(now);
         self.revision += 1;
         self.last_input = now;

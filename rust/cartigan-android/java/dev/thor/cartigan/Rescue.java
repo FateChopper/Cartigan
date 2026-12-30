@@ -232,6 +232,8 @@ public final class Rescue extends Activity implements DisplayManager.DisplayList
             String place = first ? "prefs.before-going-back.json" : "prefs.replaced.json";
             if (now.exists()) Files.move(now.toPath(), file(place).toPath(), StandardCopyOption.REPLACE_EXISTING);
             Files.move(next.toPath(), now.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            // It belongs to the choices before. Cartigan writes a new one when it starts.
+            Files.deleteIfExists(file("over.json").toPath());
         } catch (IOException | RuntimeException full) {
             say("That didn't work. The storage may be full.");
             return;

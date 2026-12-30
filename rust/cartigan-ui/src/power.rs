@@ -51,6 +51,8 @@ pub struct Device {
     /// Another maker's handheld, so it has no AYN button.
     pub no_ayn: bool,
     pub thor: crate::thor::Thor,
+    pub clocks: crate::clocks::Clocks,
+    pub rest: crate::rest::Rest,
     pub discord: crate::discord::Reach,
 }
 
@@ -72,6 +74,10 @@ pub struct Power {
     mending: bool,
     /// When the player went to turn the keyboard on. Android still has to be told to use it.
     turned_keys: Option<f64>,
+    /// What the device heard about [`crate::prefs::Prefs::underclock`].
+    pub(crate) clocked: Option<u8>,
+    /// The same about [`crate::prefs::Prefs::deep_rest`].
+    pub(crate) rests: Option<bool>,
     /// The mode of the running game, as it was asked for last.
     pub(crate) game_speed: Option<u8>,
     /// What was just asked to go back after a game, in case that is refused.
@@ -131,6 +137,8 @@ impl App {
             }
             self.revision += 1;
         }
+        self.check_underclock(now);
+        self.check_rest(now);
     }
 
     /// An update can turn the keyboard off, and that is put right by itself if possible. The AYN
@@ -338,11 +346,17 @@ impl App {
         if !self.prefs.same_light {
             rows.insert(2, Row::LowerLight);
         }
+        if let Some(rest) = self.rest_row() {
+            let at = rows.iter().position(|row| *row == Row::SleepNow).unwrap_or(0);
+            rows.insert(at, rest);
+        }
         let knobs = self.knob_rows();
         // The two that matter during a game come first, and the lights after the screens.
         let (first, rest) = knobs.split_at(knobs.len().min(2));
-        rows.splice(0..0, first.iter().cloned());
+        rows.splice(0..0, first.iter().cloned().chain(self.underclock_row()));
         rows.extend(rest.iter().cloned());
+        rows.extend(self.rest_fact());
+        rows.extend(self.clock_fact());
         if let Some(watts) = device.watts {
             let label = if self.status.charging { "Charges with" } else { "Uses now" };
             rows.push(Row::Fact(label, format!("{watts:.1} W")));
@@ -391,6 +405,9 @@ impl App {
         let given = |on: bool| if on { "Allowed" } else { "Turn on" }.to_owned();
         match row {
             Row::Knob(knob) => self.knob_text(*knob),
+            Row::Underclock => ("Underclock", self.underclock_text()),
+            Row::SpeakerFix => ("Speaker fix", self.speaker_text()),
+            Row::DeepRest => ("Deep rest", if self.prefs.deep_rest { "On" } else { "Off" }.into()),
             Row::Light => {
                 let text = device.light().map(|light| format!("{:.0}%", light * 100.0));
                 ("Brightness", ask(text))
@@ -454,6 +471,18 @@ impl App {
             }
             Row::Knob(knob) => {
                 self.turn_knob(*knob, forward, pressed, now);
+                return true;
+            }
+            Row::SpeakerFix => {
+                self.turn_speaker(forward, pressed, now);
+                return true;
+            }
+            Row::DeepRest => {
+                self.turn_rest(now);
+                return true;
+            }
+            Row::Underclock => {
+                self.turn_underclock(forward, pressed, now);
                 return true;
             }
             Row::Light => {

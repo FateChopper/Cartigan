@@ -525,7 +525,7 @@ pub(crate) fn print_line(
     let height = pixels.len() / 4 / width as usize;
     let mut pen = at.0;
     for c in text.chars() {
-        let (font, id) = fonts.find(Weight::Title, c);
+        let (font, id, _) = fonts.find(Weight::Title, c);
         let scale = PxScale::from(font_scale(&font, px));
         if let Some(glyph) = font.outline_glyph(id.with_scale_and_position(scale, point(pen, at.1)))
         {

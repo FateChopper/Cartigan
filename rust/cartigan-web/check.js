@@ -168,11 +168,14 @@ const scenes = {
   update: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 1], state: /^Settings\|/ },
   access: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/, log: /Allow\(Change\)/ },
   power: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'Left', 'Down', 'Left', 0.5], state: /^Home\|/, log: /Light\(\d+\)/ },
+  underclock: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'Right', 'Right', 0.8], state: /^Home\|/, log: /Underclock\(2\)/ },
+  deepRest: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 0.8], state: /^Home\|/, log: /DeepRest\(true\)/ },
   thor: { steps: [1, 'X', 'Down', 'Down', 'Right', 'A', 1, 'Right', 'Down', 'Right', 0.5], state: /^Home\|/, log: /Knob\(Speed, 1\)[^]*Knob\(Fan, 5\)/ },
   discord: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'R1', 0.5, 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 0.5], state: /^Settings\|/ },
   dsp: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'Down', 'A', 1, 'Start', 1, 'A', 0.5], state: /^Home\|/, log: /OpenAny\(JamesDsp/ },
   equalizer: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'Down', 'A', 1, 'Right', 'Up', 'Up', 'Right', 'X', 'X', 0.6], state: /^Home\|/, log: /Tone\(Some/ },
   quick: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'A', 1], state: /^Home\|/ },
+  speakerFix: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Right', 'Right', 0.8], state: /^Home\|/, log: /Tone\(Some[^]*Press/ },
   activity: { steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
   volume: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'Down', 'Down', 'Left', 1], state: /^Home\|/, log: /SavePrefs/ },
   brightness: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'Down', 'Left', 'Left', 0.6], state: /^Home\|/, log: /Light\(/ },
@@ -180,7 +183,20 @@ const scenes = {
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   looks: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'A', 1], state: /^Settings\|/ },
-  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'Right', 'A', 0.8], state: /^Settings\|/, dark: MOONLIT, wears: { theme: 'Dark', wallpaper: 'Stars' }, log: /SavePrefs/ },
+  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'A', 0.8], state: /^Settings\|/, dark: true, wears: { theme: 'Light', wallpaper: 'Sunset' }, log: /SavePrefs/ },
+  // The themes that change everything, each with its own layout.
+  nightdrive: { prefs: { outfit: 'Nightdrive', wallpaper: 'Sunset', face: 'Carousel' }, steps: [1, 'Right', 1], state: /^Home\|/, dark: true },
+  pixelQuest: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels', face: 'Tiles' }, steps: [1, 'Right', 1], state: /^Home\|/ },
+  notebook: { prefs: { outfit: 'Notebook', wallpaper: 'Page', face: 'Tiles' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/ },
+  terminal: { prefs: { outfit: 'Terminal', wallpaper: 'Tube', arrange: 'List' }, steps: [1, 'A', 1, 'Right', 1], state: /^Collection\|140\|/, dark: true },
+  comic: { prefs: { outfit: 'Pop', wallpaper: 'Halftone', face: 'Tiles', arrange: 'Shelf' }, steps: [1, 'Start', 0.5, 'Down', 'Down', 1], state: /^Settings/ },
+  papercraft: { prefs: { outfit: 'Papercraft', wallpaper: 'Paper', face: 'Together', arrange: 'Grid' }, steps: [1, 'A', 1, 'Y', 1], state: /^Inspect/ },
+  galleryWalls: { prefs: { outfit: 'Gallery', wallpaper: 'Shapes', face: 'Carousel', arrange: 'Physical' }, steps: [1, 'A', 1, 'Y', 1], state: /^Inspect/ },
+  // One screen, where their words lie on the drawings.
+  galleryPaused: { one: '640x480', prefs: { outfit: 'Gallery', wallpaper: 'Shapes', face: 'Carousel' }, steps: [1, 'A', 1, 'A', 3.6, 30, 'Home', 1], state: /^Paused/ },
+  pixelAlone: { one: '640x480', prefs: { outfit: 'Pixel', wallpaper: 'Pixels', face: 'Tiles' }, steps: [1, 'Down', 1], state: /^Home\|/ },
+  paperSongs: { query: 'games=12', prefs: { outfit: 'Papercraft', wallpaper: 'Paper', musicStars: [2] }, steps: [1, 'X', 'Right', 'Right', 'Right', 'A', 1, 'Up', 'Right', 'A', 'Down', 1], state: /^Home\|/ },
+  pixelInsert: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels' }, steps: [1, 'A', 1, 'A', 0.6], state: /^Ritual/, log: /Check/ },
   web: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1], state: /^Home\|/ },
   webPage: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1], state: /^Home\|/, log: /Web\(Open[^]*Web\(Show/ },
   webPad: { steps: [1, 'X', 'Right', 'Right', 'Right', 'Right', 'A', 1, 'A', 1, 'Select', 1], state: /^Home\|/, log: /Lens\(None/ },
@@ -396,17 +412,17 @@ const scenes = {
     await page.mouse.click(box.x + box.width * 0.53, box.y + box.height * 0.912);
     // The page that comes in takes its time without a graphics chip.
     await page.waitForTimeout(4000);
-    // Theme is the fourth row. Aim at its center, away from the Hue
+    // The theme at night is the third row. Aim at its center, away from the Hue
     // boundary at 292/364 where pointer coordinates round on a scaled canvas.
     const unit = Math.min(box.width / 418, box.height / 364);
-    await page.mouse.click(box.x + box.width / 2, box.y + (104 + 3.5 * 47) * unit);
+    await page.mouse.click(box.x + box.width / 2, box.y + (104 + 2.5 * 47) * unit);
     const saved = await page.evaluate(async () => {
       const read = () => JSON.parse(localStorage.getItem('cartigan'));
       // Startup already wrote Light. Wait for the requested change to reach storage.
-      for (let i = 0; i < 100 && read()?.theme !== 'Dark'; i++) await new Promise(done => setTimeout(done, 100));
+      for (let i = 0; i < 100 && read()?.nightfall !== 'Dark'; i++) await new Promise(done => setTimeout(done, 100));
       return read();
     });
-    assert.equal(saved.theme, 'Dark');
+    assert.equal(saved.nightfall, 'Dark');
     assert.deepEqual(problems, []);
     console.log(`${count} scenes and the live page look right`);
   } finally {

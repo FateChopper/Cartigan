@@ -85,6 +85,7 @@ public final class AynKeys extends AccessibilityService {
         light = new Light(this);
         volume = Below.watch(this);
         registerReceiver(asleep, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
+        Rest.start(this);
         if (home != null) home.aynAllowed(true);
     }
 

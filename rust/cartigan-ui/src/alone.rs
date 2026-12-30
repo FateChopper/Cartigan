@@ -329,7 +329,7 @@ impl App {
     pub(crate) fn alone_text(&self, row: &Row) -> Option<&'static str> {
         self.alone?;
         Some(match row {
-            Row::Theme => "The colors of everything in Cartigan.",
+            Row::Night => "A light theme can be dark in the evening and at night.",
             Row::Motion => "How the large game or folder moves while you look at it.",
             Row::Power => {
                 "Time left, brightness, when the screen turns off, and what each game takes from \

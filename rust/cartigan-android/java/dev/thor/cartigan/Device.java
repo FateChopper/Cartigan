@@ -37,6 +37,8 @@ final class Device {
             facts.put("build", build(context));
             facts.put("below", Below.state(context));
             facts.put("thor", Below.look(context));
+            facts.put("clocks", Clocks.look());
+            facts.put("rest", Rest.look(context));
             facts.put("discord", Discord.state(context));
             facts.put("mayChange", Settings.System.canWrite(context));
             RoleManager roles = context.getSystemService(RoleManager.class);
@@ -135,6 +137,7 @@ final class Device {
             }
         }
         for (String table : new String[] {"system", "global", "secure"}) table(activity, table, text);
+        Clocks.describe(text);
         lights(activity, text);
         return text.toString();
     }

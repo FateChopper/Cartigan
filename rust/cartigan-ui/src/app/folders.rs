@@ -320,6 +320,8 @@ impl App {
     /// Keeps a game selected after the library changed. A game in the player's hand stays there,
     /// if need be by going to the page of all games.
     pub(super) fn show_game(&mut self, id: Option<&str>, now: f64) {
+        // Another game can have its place in the list now.
+        self.rewind = None;
         self.apply_filter(id, now);
         let in_hand = matches!(self.view, View::Inspect | View::Manual { .. });
         let shows = |app: &Self| app.game().map(|game| game.id.as_str()) == id;

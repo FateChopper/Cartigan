@@ -20,6 +20,10 @@ rust=$!
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$out/res.zip"
 cp -r assets "$out/assets"
 cp ../cartigan-ui/fonts/Title.ttf "$out/assets/"
+# For what Java draws in the big themes, as named in over.rs.
+for font in ChakraPetch-Bold Jersey10-Regular PatrickHand-Regular VT323-Regular ComicNeue-Bold Poppins-Medium Papercraft-Title; do
+    cp "../cartigan-ui/fonts/themes/$font.ttf" "$out/assets/"
+done
 # The word list asks for its credits wherever it goes.
 cat ../cartigan-core/data/LICENSE.txt ../cartigan-core/data/SCOWL.txt > "$out/assets/words-license.txt"
 

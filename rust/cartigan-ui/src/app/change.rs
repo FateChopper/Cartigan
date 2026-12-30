@@ -2,7 +2,7 @@
 
 use cartigan_core::systems;
 
-use super::{Access, Any, App, Button, Effect, Menu, Naming, Row, THEMES, Tab};
+use super::{Access, Any, App, Button, Effect, Menu, NIGHTS, Naming, Row, Tab};
 use crate::audio::Sound;
 use crate::developer::FULL_SPEEDS;
 use crate::haptics::Feel;
@@ -26,7 +26,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
     matches!(
         row,
         Row::Wear
-            | Row::Theme
+            | Row::Night
             | Row::Hue
             | Row::Wallpaper
             | Row::Waves
@@ -64,6 +64,9 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Light
             | Row::LowerLight
             | Row::Knob(_)
+            | Row::Underclock
+            | Row::DeepRest
+            | Row::SpeakerFix
             | Row::SameLight
             | Row::Timeout
             | Row::IssueWhat
@@ -114,10 +117,7 @@ impl App {
         let prefs = &mut self.prefs;
         match row {
             Row::Wear => prefs.wear = !prefs.wear,
-            Row::Theme => {
-                let own = (prefs.theme, prefs.nightfall);
-                (prefs.theme, prefs.nightfall) = next_of(&THEMES, own, forward);
-            }
+            Row::Night => prefs.nightfall = next_of(&NIGHTS, prefs.nightfall, forward),
             Row::Hue => {
                 let step = if forward { 1 } else { FOLDERS.len() };
                 prefs.hue = (prefs.hue + step) % (FOLDERS.len() + 1);
@@ -302,6 +302,9 @@ impl App {
             | Row::Light
             | Row::LowerLight
             | Row::Knob(_)
+            | Row::Underclock
+            | Row::DeepRest
+            | Row::SpeakerFix
             | Row::SameLight
             | Row::Timeout
             | Row::SleepNow

@@ -515,6 +515,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Notices.watch(this, this::settled);
         AynKeys.watch(this);
         Below.follow(this);
+        Rest.start(this);
         tones.check();
         settled();
         work.execute(this::readApps);
@@ -701,7 +702,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "paper" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("image/*"), effect.getInt("screen") == 0 ? PAPER_ABOVE : PAPER_BELOW);
             case "save_look" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Cartigan look.json"), SAVE_LOOK);
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Cartigan theme.json"), SAVE_LOOK);
             case "open_look" -> open(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), OPEN_LOOK);
             case "go_back" -> work.execute(() -> {
@@ -744,6 +745,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "timeout" -> changed(Device.timeout(this, effect.getInt("seconds")));
             case "knob" -> Below.turn(this, effect.getString("name"), effect.getInt("value"), took -> main.post(() -> {
                 if (!closed) changed(took);
+            }));
+            case "deep_rest" -> Rest.set(this, effect.getBoolean("on"));
+            case "underclock" -> Clocks.set(this, effect.getInt("level"), () -> main.post(() -> {
+                if (!closed) checks.execute(this::device);
             }));
             case "tone" -> tones.set(effect);
             case "widgets" -> widgets.show(half(1), effect.optJSONArray("place"));
@@ -1264,7 +1269,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             look.remove("papers");
             save(file, look.put("pictures", pictures).toString(), "look");
         } catch (IOException | JSONException | RuntimeException | OutOfMemoryError problem) {
-            Native.say("The look couldn't be saved.", Native.now());
+            Native.say("The theme couldn't be saved.", Native.now());
             settled();
         }
     }
@@ -1285,7 +1290,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             look.remove("pictures");
             Native.openLook(look.toString(), names[0], names[1], Native.now());
         } catch (IOException | JSONException | RuntimeException | OutOfMemoryError | StackOverflowError problem) {
-            Native.say("That file isn't a Cartigan look, so nothing changed.", Native.now());
+            Native.say("That file isn't a Cartigan theme, so nothing changed.", Native.now());
         }
         settled();
     }

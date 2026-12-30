@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Weak};
 
-use ab_glyph::{Font, PxScale, point};
+use ab_glyph::{Font, FontArc, GlyphId, PxScale, point};
 
 use crate::art::Image;
 use crate::avatar::builder::Builder;
@@ -12,7 +12,9 @@ use crate::avatar::{self, Figure, Look, Model, Pose};
 use crate::dress::Leaving;
 use crate::geometry::{Mat4, Rect};
 use crate::media::Die;
+use crate::outfit::{self, Coat, Outfit};
 use crate::paper::Paper;
+use crate::papercraft;
 use crate::passage::Passage;
 use crate::replica::Replica;
 use crate::scene::Scene;
@@ -20,6 +22,8 @@ use crate::skin::{Picture, Skin};
 use crate::skin_data::PAGES;
 use crate::text::{Fonts, Weight, font_scale};
 use crate::theme::Color;
+use crate::theme::Theme;
+use crate::tween::mix;
 
 /// Width and height. Even a page of Japanese fills less than a third of it.
 pub const GLYPH_ATLAS: (u32, u32) = (4096, 1024);
@@ -73,6 +77,13 @@ pub const KIND_INK: f32 = 7.0;
 pub const KIND_BUBBLE: f32 = 8.0;
 /// A long piece of that glass. See [`Painter::plate`].
 pub const KIND_PLATE: f32 = 9.0;
+/// A sheet of cut paper. The second number of its shape is how thick it looks at its edge, in pixels.
+pub const KIND_SHEET: f32 = 10.0;
+/// A sticker of colored paper with a pale edge.
+pub const KIND_SEAL: f32 = 11.0;
+
+/// Smaller than this, in units, a fill is a dot or a line and not a sheet.
+const SCRAP: f32 = 11.0;
 
 /// Textures that a plane can show. The skin pages come first.
 pub const LAYER_GLYPHS: usize = PAGES.len();
@@ -471,6 +482,8 @@ pub enum Matter {
     Rubber,
     /// With its grain along the longer side. The color is the light part of it.
     Wood,
+    /// Thick colored paper without any gloss, paler where it was cut.
+    Paper,
 }
 
 /// Where the eye is, in the units of the planes.
@@ -637,8 +650,12 @@ pub struct Painter {
     models: HashMap<(Look, bool), (u64, Arc<Model>)>,
     /// Makes them between frames. Without it, a frame waits for each new one.
     builder: Option<Builder>,
+    /// How shapes are made.
+    pub coat: Coat,
+    /// Pixels per unit, for the thickness of paper.
+    pub(crate) unit: f32,
     clip: Rect,
-    glyphs: HashMap<(Weight, u32, char), Glyph>,
+    glyphs: HashMap<(Outfit, Weight, u32, char), Glyph>,
     shelf: Shelf,
     art_rows: u32,
     /// Atlas cell by picture. A cell remembers the frame that last used it.
@@ -726,6 +743,8 @@ impl Painter {
             figures: Vec::new(),
             models: HashMap::new(),
             builder: None,
+            coat: Coat::default(),
+            unit: 1.0,
             clip: Rect::default(),
             glyphs: HashMap::new(),
             shelf: Shelf { x: 0, y: 0, height: 0 },
@@ -754,6 +773,12 @@ impl Painter {
     pub fn build_ahead(mut self) -> Self {
         self.builder = Builder::new();
         self
+    }
+
+    /// Makes everything from here on like this theme does.
+    pub(crate) fn wear(&mut self, t: &Theme) {
+        self.coat = Coat::of(t);
+        self.fonts.outfit = t.outfit;
     }
 
     /// Starts a frame. Keeps every buffer, so steady browsing doesn't allocate.
@@ -905,7 +930,56 @@ impl Painter {
         self.clip = previous;
     }
 
+    /// Whether everything is cut from paper.
+    pub(crate) fn is_paper(&self) -> bool {
+        self.coat.outfit == Outfit::Papercraft
+    }
+
+    /// The color of a shadow on paper.
+    pub(crate) fn shade(&self, alpha: f32) -> Color {
+        const DUSK: Color = Color::hex(0x2a1c33);
+        DUSK.alpha(alpha)
+    }
+
+    /// What the theme makes of a shape: other corners, and paper in place of glass.
+    fn fitted(&self, rect: Rect, colors: &[Color; 2], shape: [f32; 4]) -> [f32; 4] {
+        let [radius, soft, tilt, kind] = shape;
+        if !self.is_paper() || kind == KIND_TINTED {
+            return shape;
+        }
+        let half = rect.w.min(rect.h) / 2.0;
+        if half < 4.0 * self.unit || tilt != 0.0 {
+            return shape;
+        }
+        // The rounder something is, the more it is cut down, so a pill becomes a strip.
+        let round = ((radius / half - 0.5) / 0.4).clamp(0.0, 1.0);
+        let radius = radius * mix(0.5, 0.3, round);
+        let thick = 1.1 * self.unit;
+        let solid = colors.iter().all(|color| color.0[3] >= 0.97);
+        match kind {
+            KIND_BUBBLE => [radius, thick, tilt, KIND_SEAL],
+            KIND_PLATE => [radius, thick, tilt, KIND_SHEET],
+            KIND_FILL if soft == 0.0 && solid && half >= SCRAP / 2.0 * self.unit => {
+                [radius, 0.6 * thick, tilt, KIND_SHEET]
+            }
+            // Paper casts a short, crisp shadow. The one on the ground under a thing is no sheet's.
+            KIND_FILL if soft >= 0.35 * half => shape,
+            KIND_FILL if soft > 0.0 && colors[0].luminance() < 0.1 => {
+                [radius, (0.55 * soft).max(0.7), tilt, kind]
+            }
+            _ => [radius, soft, tilt, kind],
+        }
+    }
+
     fn push(&mut self, rect: Rect, uv: [f32; 4], colors: [Color; 2], shape: [f32; 4]) {
+        let shape = self.fitted(rect, &colors, shape);
+        // A sheet has one color all over.
+        let flat = shape[3] == KIND_SHEET;
+        let colors = if flat { [colors[0].mix(colors[1], 0.5); 2] } else { colors };
+        self.place(rect, uv, colors, shape);
+    }
+
+    fn place(&mut self, rect: Rect, uv: [f32; 4], colors: [Color; 2], shape: [f32; 4]) {
         let grow = if shape[3] == KIND_FILL { shape[1] } else { 0.0 };
         let bounds = rect.scaled(if shape[2] == 0.0 { 1.0 } else { 1.5 }).inset(-grow);
         let visible = bounds.intersect(&self.clip);
@@ -928,11 +1002,22 @@ impl Painter {
     }
 
     pub fn gradient(&mut self, rect: Rect, radius: f32, top: Color, bottom: Color) {
+        let radius = radius * self.coat.bend();
+        let flat = !matches!(self.coat.outfit, Outfit::Classic | Outfit::Nightdrive);
+        // What has corners is a thing, and those are flat in most outfits. A veil is not.
+        let bottom = if flat && radius > 0.0 { top.mix(bottom, 0.5) } else { bottom };
         self.push(rect, [0.0; 4], [top, bottom], [radius, 0.0, 0.0, KIND_FILL]);
+    }
+
+    /// A round spot, whatever the coat does to corners.
+    pub(crate) fn ellipse(&mut self, rect: Rect, color: Color) {
+        let round = rect.w.min(rect.h) / 2.0;
+        self.place(rect, [0.0; 4], [color; 2], [round, 0.0, 0.0, KIND_FILL]);
     }
 
     /// A blurred shape for shadows and pools of light.
     pub fn soft(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
+        let (radius, color) = (radius * self.coat.bend(), color.alpha(self.coat.haze()));
         self.push(rect, [0.0; 4], [color; 2], [radius, blur, 0.0, KIND_FILL]);
     }
 
@@ -942,16 +1027,24 @@ impl Painter {
     }
 
     pub fn stroke(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
+        let radius = radius * self.coat.bend();
         self.push(rect, [0.0; 4], [color; 2], [radius, width, 0.0, KIND_STROKE]);
     }
 
     /// A glossy ball of colored glass as wide as `rect`. `lights` is how bright it shines, up to 1.
     pub(crate) fn ball(&mut self, rect: Rect, lights: f32, color: Color) {
+        if !self.coat.is_classic() && !self.is_paper() {
+            let (fill, _) = self.coat.button(color);
+            return outfit::plate(self, rect, rect.h / 2.0, fill, Some(color));
+        }
         self.push(rect, [0.0; 4], [color; 2], [rect.h / 2.0, lights, 0.0, KIND_BUBBLE]);
     }
 
     /// The same glass as a long piece, for words. `lights` is as for [`Self::ball`].
     pub(crate) fn plate(&mut self, rect: Rect, radius: f32, lights: f32, color: Color) {
+        if !self.coat.is_classic() && !self.is_paper() {
+            return outfit::plate(self, rect, radius, color, None);
+        }
         self.push(rect, [0.0; 4], [color; 2], [radius, lights, 0.0, KIND_PLATE]);
     }
 
@@ -1014,6 +1107,14 @@ impl Painter {
 
     /// Fills the outline of a part with a color.
     pub fn icon(&mut self, skin: &Skin, rect: Rect, color: Color) {
+        let side = rect.w.min(rect.h);
+        if let Some((glyph, scale)) = self.icon_glyph(&skin.picture, side) {
+            // It stands on the lower edge of its square.
+            let (left, low) = (rect.center().0 - side / 2.0, rect.center().1 + side / 2.0);
+            let Rect { x, y, w, h } = glyph.bounds;
+            let place = Rect::new(left + x * scale, low + y * scale, w * scale, h * scale);
+            return self.push(place, glyph.uv, [color; 2], [0.0, 0.0, 0.0, KIND_GLYPH]);
+        }
         self.piece(skin.picture, rect, 0.0, color, KIND_INK);
     }
 
@@ -1422,6 +1523,30 @@ impl Painter {
         let shade = Color([r, g, b, 1.0]);
         let alpha = object.opacity * color.0[3];
         let mut hole = 0.0;
+        let paint = match paint {
+            Paint::Ink(picture) => {
+                let side = w.min(h);
+                if let Some((glyph, scale)) = self.icon_glyph(&picture, side * object.camera.scale)
+                {
+                    let unit = scale / object.camera.scale;
+                    let b = glyph.bounds;
+                    let (left, low) =
+                        ((w - side) / 2.0 + b.x * unit, (h + side) / 2.0 + b.y * unit);
+                    let place = *at * Mat4::translate(left, low, 0.0);
+                    let paint = Paint::Raw { layer: LAYER_GLYPHS, uv: glyph.uv, radius: 0.0 };
+                    return self.plane(
+                        object,
+                        &place,
+                        (b.w * unit, b.h * unit),
+                        cull,
+                        paint,
+                        color,
+                    );
+                }
+                paint
+            }
+            _ => paint,
+        };
         let raised = matches!(paint, Paint::Raised(..));
         let (layer, uv, tint, to, mask, radius) = match paint {
             Paint::Skin(picture) => {
@@ -1823,12 +1948,52 @@ impl Painter {
     }
 
     fn glyph(&mut self, weight: Weight, px: u32, c: char) -> Option<Glyph> {
-        if let Some(glyph) = self.glyphs.get(&(weight, px, c)) {
+        let key = (self.fonts.outfit, weight, px, c);
+        if let Some(glyph) = self.glyphs.get(&key) {
             return Some(*glyph);
         }
-        let (font, id) = self.fonts.find(weight, c);
-        let scale = PxScale::from(font_scale(&font, px as f32));
+        let (font, id, own) = self.fonts.find(weight, c);
+        let scale = PxScale::from(self.fonts.scale(&font, own, weight, px as f32));
         let advance = self.fonts.advance_in(weight, px as f32, c);
+        self.cut(key, (font, id), scale, advance)
+    }
+
+    /// An icon of Papercraft for a square with this side, and how much larger or smaller than its
+    /// pixels it is shown. A key that gives way has another size in every frame, so only some sizes
+    /// are made.
+    fn icon_glyph(&mut self, picture: &Picture, side: f32) -> Option<(Glyph, f32)> {
+        if !self.is_paper() {
+            return None;
+        }
+        let c = papercraft::letter(picture)?;
+        let step = match side {
+            side if side < 32.0 => 2.0,
+            side if side < 96.0 => 4.0,
+            _ => 16.0,
+        };
+        // Never larger than its pixels.
+        let px = ((side / step - 0.02).ceil() * step).clamp(6.0, 512.0);
+        // No text has these letters.
+        let key = (Outfit::Papercraft, Weight::Plain, px as u32, c);
+        let glyph = match self.glyphs.get(&key) {
+            Some(glyph) => *glyph,
+            None => {
+                let (font, id) = self.fonts.icon(c)?;
+                let scale = PxScale::from(font_scale(&font, px));
+                self.cut(key, (font, id), scale, px)?
+            }
+        };
+        Some((glyph, side / px))
+    }
+
+    /// Cuts a letter out of its font, and finds a place for it.
+    fn cut(
+        &mut self,
+        key: (Outfit, Weight, u32, char),
+        (font, id): (FontArc, GlyphId),
+        scale: PxScale,
+        advance: f32,
+    ) -> Option<Glyph> {
         let mut glyph = Glyph { uv: [0.0; 4], bounds: Rect::default(), advance };
         if let Some(outline) =
             font.outline_glyph(id.with_scale_and_position(scale, point(0.0, 0.0)))
@@ -1866,7 +2031,7 @@ impl Painter {
             glyph.bounds =
                 Rect::new(bounds.min.x - 1.0, bounds.min.y - 1.0, w as f32 + 2.0, h as f32 + 2.0);
         }
-        self.glyphs.insert((weight, px, c), glyph);
+        self.glyphs.insert(key, glyph);
         Some(glyph)
     }
 

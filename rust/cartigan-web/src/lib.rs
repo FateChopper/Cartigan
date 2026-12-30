@@ -11,6 +11,7 @@ use cartigan_ui::app::{LibraryState, Panel, Status, Tab, View};
 use cartigan_ui::art::{Image, Request, Source, label, printed};
 use cartigan_ui::audio::{SAMPLE_RATE, numbered};
 use cartigan_ui::charge::Port;
+use cartigan_ui::clocks::Clocks;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
 use cartigan_ui::gallery::{self, Order};
@@ -22,6 +23,7 @@ use cartigan_ui::notices::Notice;
 use cartigan_ui::paint::ART_ROWS;
 use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
+use cartigan_ui::rest::Rest;
 use cartigan_ui::songs::Play;
 use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
@@ -285,6 +287,8 @@ impl Preview {
                 glow: Some(20),
                 tint: Some(0x00e0c6),
             },
+            clocks: Clocks { there: true, refused: 0, now: 3187, full: 3187 },
+            rest: Rest { there: true, refused: false, lost: 4, minutes: 510 },
             discord: Reach::Ready,
         };
         self.app.set_device(device, now);

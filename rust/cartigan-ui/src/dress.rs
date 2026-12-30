@@ -1,6 +1,7 @@
 //! The colors of both screens, and how they change from one to the other.
 
 use crate::app::App;
+use crate::outfit::Outfit;
 use crate::paper::over_picture;
 use crate::scene::{Air, Scene, Wallpaper};
 use crate::stage::Piece;
@@ -13,7 +14,7 @@ const TURNS: f64 = 0.5;
 const DAY: std::ops::Range<u32> = 7 * 60..19 * 60;
 
 /// What decides about the colors.
-pub(crate) type Key = (ThemeName, usize, usize, Wallpaper);
+pub(crate) type Key = (ThemeName, usize, usize, Wallpaper, Outfit);
 
 /// The change that is going on.
 #[derive(Debug, Clone, Default)]
@@ -54,8 +55,8 @@ pub(crate) fn color(choice: usize) -> Option<Color> {
     choice.checked_sub(1).and_then(|at| FOLDERS.get(at)).map(|(_, rgb)| Color::hex(*rgb))
 }
 
-pub(crate) fn dressed((name, hue, accent, wallpaper): Key) -> Theme {
-    let mut theme = theme(name).dyed(color(hue));
+pub(crate) fn dressed((name, hue, accent, wallpaper, outfit): Key) -> Theme {
+    let mut theme = outfit.theme().unwrap_or_else(|| theme(name).dyed(color(hue)));
     if let Some(color) = color(accent) {
         theme = theme.colored(color);
     }
@@ -68,6 +69,15 @@ pub(crate) fn dressed((name, hue, accent, wallpaper): Key) -> Theme {
 impl App {
     /// The theme of this hour.
     pub(crate) fn theme_name(&self) -> ThemeName {
+        self.dress_key().0
+    }
+
+    /// Whether the theme that is on is a dark one, whatever is tried on in the store.
+    pub(crate) fn is_night(&self) -> bool {
+        self.prefs.outfit.base().unwrap_or_else(|| self.own_name()) != ThemeName::Light
+    }
+
+    fn own_name(&self) -> ThemeName {
         let known = self.status.day != 0;
         let night = known && !DAY.contains(&self.status.minute);
         self.prefs.nightfall.filter(|_| night).unwrap_or(self.prefs.theme)
@@ -75,13 +85,18 @@ impl App {
 
     /// A theme in the color that the player chose for all of them.
     pub(crate) fn dyed(&self, name: ThemeName) -> Theme {
-        theme(name).dyed(color(self.prefs.hue))
+        // A light one has colors for the dark too.
+        self.prefs.outfit.night().unwrap_or_else(|| theme(name).dyed(color(self.prefs.hue)))
     }
 
     /// What decides about the colors, once the hour is known if they depend on it.
     fn dress_key(&self) -> Key {
+        if let Some(tried) = self.tried_on() {
+            return tried;
+        }
         let prefs = &self.prefs;
-        (self.theme_name(), prefs.hue, prefs.accent, prefs.wallpaper)
+        let name = prefs.outfit.base().unwrap_or_else(|| self.own_name());
+        (name, prefs.hue, prefs.accent, prefs.wallpaper, prefs.outfit)
     }
 
     pub fn theme(&self) -> Theme {
@@ -94,8 +109,14 @@ impl App {
         }
     }
 
+    /// The wallpaper that shows, while a theme is tried on too.
+    pub(crate) fn wallpaper_now(&self) -> Wallpaper {
+        self.dress_key().3
+    }
+
     /// Notices other colors, and lets them come in slowly.
     pub(crate) fn follow_dress(&mut self, now: f64) {
+        self.try_on();
         // At the start the hour can be unknown for a moment.
         let known = self.prefs.nightfall.is_none() || self.status.day != 0;
         let key = self.dress_key();
@@ -129,9 +150,9 @@ impl App {
     /// The live wallpaper, and those before it for as long as they can be seen over it. Only for the
     /// player's own theme. A game in the dark has colors of its own.
     pub(crate) fn scenes(&mut self, lower: bool, time: f64, now: f64) -> (Scene, Leaving<Scene>) {
-        let wallpaper = self.prefs.wallpaper;
+        let (name, hue, _, wallpaper, _) = self.dress_key();
         let shade = self.shade(now);
-        let mut air = Air::new(wallpaper, self.theme_name(), color(self.prefs.hue), shade);
+        let mut air = Air::new(wallpaper, name, color(hue), shade);
         let part = self.dress.part;
         let mut left = [None; 2];
         if let Some(before) = &self.dress.before {
@@ -156,19 +177,21 @@ impl App {
     }
 
     pub(crate) fn night_scene(&mut self, name: ThemeName, time: f64, now: f64) -> Scene {
-        let (wallpaper, shade) = (self.prefs.wallpaper, self.shade(now));
+        let wallpaper = self.prefs.wallpaper;
+        let shade = self.shade(now);
         let air = Air::new(wallpaper, name, color(self.prefs.hue), shade);
         Scene::at(behind(wallpaper), air, true, time)
     }
 
     /// The place of the avatar, while it stands on the upper screen. The player's own picture stays
-    /// behind it.
+    /// behind it, and so does the place of a big theme until the player picks a color for the room.
     pub(crate) fn room(&mut self, time: f64, now: f64) -> Option<Scene> {
         /// Seconds until it is there.
         const COMES: f64 = 0.45;
         let stands = self.piece == Piece::Avatar
             && self.visible_guest().is_none()
-            && self.prefs.wallpaper != Wallpaper::Picture;
+            && self.wallpaper_now() != Wallpaper::Picture
+            && (self.dress_key().4 == Outfit::Classic || self.prefs.backdrop != 0);
         let to = f32::from(u8::from(stands));
         if self.enters.target() != to {
             let time = self.seconds(COMES);

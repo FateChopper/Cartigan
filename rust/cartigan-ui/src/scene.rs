@@ -32,6 +32,20 @@ pub enum Wallpaper {
     Planets,
     /// Where the avatar lives, in the color that the player chose for it. Nobody picks it.
     Room,
+    /// A sun over a street of light. This one and the next five belong to an outfit.
+    Sunset,
+    /// Hills and clouds of large pixels.
+    Pixels,
+    /// A page of a notebook, with doodles.
+    Page,
+    /// Signs that rain down a tube screen.
+    Tube,
+    /// Rays and dots of a printed comic.
+    Halftone,
+    /// Large paper shapes on a white wall.
+    Shapes,
+    /// Layers of cut paper around a light.
+    Paper,
     /// One that the player picked. See [`crate::paper`].
     Picture,
     /// Calm water under soft clouds, and northern lights at night.
@@ -83,6 +97,17 @@ impl Wallpaper {
         Self::Planets,
     ];
 
+    /// Those that belong to an outfit. They have colors of their own in every theme.
+    pub const WORN: [Self; 7] = [
+        Self::Sunset,
+        Self::Pixels,
+        Self::Page,
+        Self::Tube,
+        Self::Halftone,
+        Self::Shapes,
+        Self::Paper,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Bubbles => "Bubbles",
@@ -96,6 +121,13 @@ impl Wallpaper {
             Self::Balloons => "Balloons",
             Self::Blossom => "Blossom",
             Self::Planets => "Planets",
+            Self::Sunset => "Sunset drive",
+            Self::Pixels => "Pixel hills",
+            Self::Page => "Notebook page",
+            Self::Tube => "Tube screen",
+            Self::Halftone => "Comic rays",
+            Self::Shapes => "Wall shapes",
+            Self::Paper => "Paper stage",
             Self::Room => "Avatar",
             Self::Picture => "Your picture",
             Self::Waves => "Waves",
@@ -210,6 +242,14 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
     use Wallpaper::{Balloons, Blossom, Bubbles, Candy, Dots, Hills, Picture, Planets, Ribbons};
     use Wallpaper::{Room, Stars, Symbols, Tiles, Waves};
     let all = match (theme, wallpaper) {
+        // These have one light only.
+        (_, Wallpaper::Sunset) => [0x2a0a52, 0x0d0420, 0xff4fc3, 0xffc45c],
+        (_, Wallpaper::Pixels) => [0x9fe0ff, 0x93dd6c, 0xffffff, 0x3aa655],
+        (_, Wallpaper::Page) => [0xfbf6e6, 0xfbf6e6, 0xe4574f, 0x8fb0dd],
+        (_, Wallpaper::Tube) => [0x010803, 0x010803, 0x1c9c45, 0x0a3a1a],
+        (_, Wallpaper::Halftone) => [0xffd91f, 0xffe768, 0xff8a1f, 0xff4f7b],
+        (_, Wallpaper::Paper) => [0xf9dfae, 0xfbeed2, 0xf2a04a, 0x63b5a5],
+        (_, Wallpaper::Shapes) => [0xf3f1ec, 0xf3f1ec, 0xe5391f, 0x1f49c9],
         (ThemeName::Light, Waves | Picture) => [0x86d3ec, 0xa6e4ea, 0xffffff, 0xe4f6f8],
         (ThemeName::Light, Bubbles) => [0xbfdcff, 0xc8ead2, 0xffffff, 0xffd3e0],
         (ThemeName::Light, Tiles) => [0xc4e6ee, 0xe6f8fb, 0xbdebe8, 0xd9d3f5],
@@ -220,7 +260,7 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (ThemeName::Light, Dots) => [0xd6f0f6, 0xf6fcfe, 0x5cd1e0, 0xffffff],
         (ThemeName::Light, Symbols) => [0xd4eef4, 0xe2f4f7, 0xff8ca6, 0xffd16b],
         (ThemeName::Light, Balloons) => [0x54adfa, 0xe6eefa, 0xff8578, 0xffcc5c],
-        (ThemeName::Light, Blossom) => [0xb3dbff, 0xc4e6c6, 0xff9fbe, 0xffd3e0],
+        (ThemeName::Light, Blossom) => [0xb3dbff, 0xffd9e4, 0xff9fbe, 0xffd3e0],
         (ThemeName::Light, Planets) => [0xb3adff, 0xeae4f4, 0xffcc9e, 0x9ed9ff],
         (ThemeName::Light, Room) => [0xa8d8ff, 0xc8e6ff, 0xffffff, 0x8fd0ff],
         (ThemeName::Dark, Waves | Picture) => [0x0c1a3c, 0x144a6c, 0x1b8396, 0x2c6ea0],
@@ -233,7 +273,7 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (ThemeName::Dark, Dots) => [0x122650, 0x142c54, 0x38ccea, 0x34587e],
         (ThemeName::Dark, Symbols) => [0x142c50, 0x122444, 0xf08aa0, 0xeec070],
         (ThemeName::Dark, Balloons) => [0x142052, 0x303c68, 0xc86a62, 0xc8a04a],
-        (ThemeName::Dark, Blossom) => [0x1c1a4c, 0x26404a, 0xa86a8c, 0xf0b0d0],
+        (ThemeName::Dark, Blossom) => [0x1c1a4c, 0x3c2c58, 0xa86a8c, 0xf0b0d0],
         (ThemeName::Dark, Planets) => [0x180c40, 0x34325c, 0xe0a07c, 0x70b8ea],
         (ThemeName::Dark, Room) => [0x2a4a70, 0x24405f, 0x7fb8e6, 0x1c3350],
         (ThemeName::Amoled, Waves | Picture) => [0x000000, 0x03181e, 0x0c5058, 0x1a2858],

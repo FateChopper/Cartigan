@@ -4,6 +4,8 @@ use crate::instruments::{Chance, Frame, Note};
 use crate::room::{Room, soften};
 use crate::strikes;
 
+pub(crate) mod foley;
+
 pub const SAMPLE_RATE: u32 = 48_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -170,6 +172,9 @@ pub struct Manner {
 
 /// Samples of the sound with a number from [`Sound::number`], or none.
 pub fn numbered(number: usize) -> Vec<f32> {
+    if let Some(samples) = foley::numbered(number) {
+        return samples;
+    }
     let (own, rest) = (number % SOUNDS, number / SOUNDS);
     let (tuning, take) = ((rest % TUNINGS) as i32 - MIDDLE, rest / TUNINGS);
     let clicks = own >= Sound::ALL.len();

@@ -9,7 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The equalizer for everything the device plays. Android runs it on its main output, session 0, so
+ * The equalizer and the speaker fix for everything the device plays. Android runs it on its main output, session 0, so
  * apps with an output of their own go around it.
  */
 final class Tones {
@@ -23,6 +23,8 @@ final class Tones {
     private final Consumer<Boolean> answer;
     private volatile JSONObject wanted;
     private DynamicsProcessing effect;
+    /** The parts of the speaker fix that `effect` was made with. Android can't add them later. */
+    private int parts;
 
     Tones(Consumer<Boolean> answer) { this.answer = answer; }
 
@@ -69,22 +71,34 @@ final class Tones {
             for (int i = 0; i < count; i++) {
                 tones.setBand(i, new DynamicsProcessing.EqBand(true, (float) edges.getDouble(i), (float) gains.getDouble(i)));
             }
+            JSONArray presses = shape.getJSONArray("presses");
+            int parts = presses.length();
+            DynamicsProcessing.Mbc fix = new DynamicsProcessing.Mbc(parts > 0, parts > 0, parts);
+            for (int i = 0; i < parts; i++) {
+                JSONArray part = presses.getJSONArray(i);
+                // Bass is slower than the rest, or its own waves would be bent.
+                fix.setBand(i, new DynamicsProcessing.MbcBand(true, (float) part.getDouble(0), i == 0 ? 15 : 6, i == 0 ? 180 : 120,
+                        (float) part.getDouble(2), (float) part.getDouble(1), 8, -90, 1, 0, (float) part.getDouble(3)));
+            }
             float gain = (float) shape.optDouble("gain", 0);
-            if (effect != null && alive()) {
+            if (effect != null && parts == this.parts && alive()) {
                 // The one that plays only changes, so nothing stutters.
                 effect.setInputGainAllChannelsTo(gain);
                 effect.setPreEqAllChannelsTo(tones);
+                if (parts > 0) effect.setMbcAllChannelsTo(fix);
                 return true;
             }
             release();
             DynamicsProcessing.Config config = new DynamicsProcessing.Config.Builder(
-                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, count, false, 0, false, 0, true)
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, count, parts > 0, parts, false, 0, true)
                     .setPreferredFrameDuration(BLOCK).build();
             config.setPreEqAllChannelsTo(tones);
+            if (parts > 0) config.setMbcAllChannelsTo(fix);
             config.setInputGainAllChannelsTo(gain);
             // Fast, linked and just below the top, so louder never cracks.
             config.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(true, true, 0, 1, 60, 10, -1, 0));
             effect = new DynamicsProcessing(1, ALL, config);
+            this.parts = parts;
             if (effect.setEnabled(true) == DynamicsProcessing.SUCCESS) return true;
         } catch (RuntimeException | JSONException refused) {
             // Below.

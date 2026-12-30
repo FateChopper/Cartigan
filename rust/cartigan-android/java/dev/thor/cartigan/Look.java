@@ -19,17 +19,28 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.LocalTime;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
-/** The colors, letters and icons of Cartigan for what Java draws on top of other apps. See theme.rs. */
+/**
+ * The colors, letters, shapes and icons of Cartigan for what Java draws on top of other apps. Cartigan
+ * writes them into a file, see over.rs. Without it, these are the ones of theme.rs.
+ */
 final class Look {
-    private static Typeface face;
+    private static final Map<String, Typeface> faces = new HashMap<>();
     private static final Map<String, Bitmap> pictures = new HashMap<>();
 
-    static final int CURSOR = 0xff00c6da;
+    private static final int CURSOR = 0xff00c6da, DUSK = 0xff2a1c33;
 
-    final int panel, row, ink, muted, accent, onAccent, edge, groove;
+    /** The line around what is chosen. */
+    final int cursor;
+    final int panel, row, ink, muted, accent, onAccent, edge, groove, disc;
     /** What is chosen, and the line around its light, as `chosen` and `rim` in theme.rs. */
     final int chosen, rim;
     /** QWERTY and the like, as in typing.rs. */
@@ -38,6 +49,13 @@ final class Look {
     /** Whether keys can be felt, and how strong, from 0 to 2. */
     final boolean felt;
     final int strength;
+    /** How things are made, as in outfit.rs. The usual one is "Classic". */
+    private final String outfit;
+    final boolean plain;
+    /** How round corners are, and how large letters are, compared to the usual ones. */
+    private final float bend, grow;
+    /** What keys of a color look like: the key and its letter while it is off, and both while it is on. */
+    private final Map<Integer, int[]> keys = new HashMap<>();
     /** From the top of a page to its end, as on HOME. */
     final int sky, ground;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -54,33 +72,79 @@ final class Look {
         } catch (IOException none) {
             // Nothing was ever changed.
         }
-        String theme = word(text, "theme", "Light");
         letters = word(text, "letters", "Qwerty");
         still = text.contains("\"reducedMotion\":true");
         felt = !text.contains("\"haptics\":false");
         strength = switch (word(text, "rumble", "Medium")) { case "Light" -> 0; case "Strong" -> 2; default -> 1; };
-        bright = theme.equals("Light");
+        JSONObject file = over(context), own = worn(file);
+        outfit = own == null ? "Classic" : file.optString("outfit", "Classic");
+        plain = outfit.equals("Classic");
+        bend = plain ? 1 : (float) file.optDouble("bend", 1);
+        grow = plain ? 1 : (float) file.optDouble("grow", 1);
+        String theme = word(text, "theme", "Light");
+        bright = own == null ? theme.equals("Light") : own.optBoolean("bright", true);
         boolean black = theme.equals("Amoled");
-        panel = bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47;
-        row = bright ? 0xfff4fbfb : black ? 0xff33383e : 0xff1f3753;
-        ink = bright ? 0xff1c413e : black ? 0xfff6f9fb : 0xfff6ffff;
-        muted = bright ? 0xff50736e : black ? 0xffbec7cb : 0xffbcd4ef;
-        accent = bright ? 0xff006c62 : black ? 0xffa9e6de : 0xff62f6dc;
-        onAccent = bright ? Color.WHITE : Color.BLACK;
-        chosen = mix(panel, CURSOR, bright ? 0.2f : 0.3f);
-        rim = bright ? 0xff0094a3 : CURSOR;
-        edge = bright ? 0xff8bc5bf : black ? 0xff63807f : 0xff39878a;
-        groove = bright ? 0xffcfe6e2 : black ? 0xff454c53 : 0xff2b4c66;
-        sky = bright ? 0xfffbfdfe : black ? Color.BLACK : 0xff17273f;
-        ground = bright ? 0xffcfe5f6 : black ? 0xff0b1118 : 0xff0e2140;
-        if (face == null) {
-            try {
-                face = Typeface.createFromAsset(context.getAssets(), "Title.ttf");
-            } catch (RuntimeException missing) {
-                face = Typeface.DEFAULT_BOLD;
-            }
+        cursor = color(own, "cursor", CURSOR);
+        panel = color(own, "panel", bright ? 0xfffcffff : black ? 0xff292d32 : 0xff172c47);
+        row = color(own, "row", bright ? 0xfff4fbfb : black ? 0xff33383e : 0xff1f3753);
+        ink = color(own, "ink", bright ? 0xff1c413e : black ? 0xfff6f9fb : 0xfff6ffff);
+        muted = color(own, "muted", bright ? 0xff50736e : black ? 0xffbec7cb : 0xffbcd4ef);
+        accent = color(own, "accent", bright ? 0xff006c62 : black ? 0xffa9e6de : 0xff62f6dc);
+        onAccent = color(own, "onAccent", bright ? Color.WHITE : Color.BLACK);
+        chosen = color(own, "chosen", mix(panel, cursor, bright ? 0.2f : 0.3f));
+        rim = color(own, "rim", bright ? 0xff0095a4 : cursor);
+        edge = color(own, "edge", bright ? 0xff8bc5bf : black ? 0xff63807f : 0xff39878a);
+        groove = color(own, "groove", bright ? 0xffcfe6e2 : black ? 0xff454c53 : 0xff2b4c66);
+        disc = color(own, "disc", groove);
+        sky = color(own, "sky", bright ? 0xfffbfdfe : black ? Color.BLACK : 0xff17273f);
+        ground = color(own, "ground", bright ? 0xffcfe5f6 : black ? 0xff0b1118 : 0xff0e2140);
+        JSONObject known = own == null ? null : own.optJSONObject("keys");
+        for (Iterator<String> names = known == null ? Collections.emptyIterator() : known.keys(); names.hasNext(); ) {
+            String name = names.next();
+            JSONArray four = known.optJSONArray(name);
+            if (four == null || four.length() != 4) continue;
+            int[] colors = new int[4];
+            for (int i = 0; i < 4; i++) colors[i] = parse(four.optString(i), ink);
+            keys.put(parse(name, 0), colors);
         }
-        paint.setTypeface(face);
+        paint.setTypeface(face(context, plain ? "Title" : file.optString("font", "Title")));
+    }
+
+    private static Typeface face(Context context, String name) {
+        return faces.computeIfAbsent(name, which -> {
+            try {
+                return Typeface.createFromAsset(context.getAssets(), which + ".ttf");
+            } catch (RuntimeException missing) {
+                return Typeface.DEFAULT_BOLD;
+            }
+        });
+    }
+
+    private static JSONObject over(Context context) {
+        try {
+            return new JSONObject(new String(Files.readAllBytes(new File(context.getFilesDir(), "over.json").toPath()), StandardCharsets.UTF_8));
+        } catch (IOException | JSONException none) {
+            return new JSONObject();
+        }
+    }
+
+    /** The colors of this hour. The day is the same as in dress.rs. */
+    private static JSONObject worn(JSONObject file) {
+        int hour = LocalTime.now().getHour();
+        JSONObject night = hour >= 7 && hour < 19 ? null : file.optJSONObject("night");
+        return night == null ? file.optJSONObject("day") : night;
+    }
+
+    private static int color(JSONObject from, String name, int usual) {
+        return from == null ? usual : parse(from.optString(name), usual);
+    }
+
+    private static int parse(String color, int usual) {
+        try {
+            return Color.parseColor(color);
+        } catch (RuntimeException broken) {
+            return usual;
+        }
     }
 
     private static String word(String text, String name, String other) {
@@ -97,19 +161,138 @@ final class Look {
 
     void fill(Canvas canvas, RectF rect, float round, int color) {
         paint.setColor(color);
-        canvas.drawRoundRect(rect, round, round, paint);
+        canvas.drawRoundRect(rect, round * bend, round * bend, paint);
     }
 
     /** Something chosen: tinted glass in the light that marks it on every page, as `lit` in hub.rs. */
     void lit(Canvas canvas, RectF rect, float round, float u) {
         around(canvas, rect, round, 3 * u, rim);
-        around(canvas, rect, round, 2.3f * u, CURSOR);
-        fill(canvas, rect, round, chosen);
+        around(canvas, rect, round, 2.3f * u, cursor);
+        if (plain) fill(canvas, rect, round, chosen);
+        else plate(canvas, rect, round, chosen, false, 0, u);
     }
 
     private void around(Canvas canvas, RectF rect, float round, float out, int color) {
         paint.setColor(color);
-        canvas.drawRoundRect(rect.left - out, rect.top - out, rect.right + out, rect.bottom + out, round + out, round + out, paint);
+        float corner = bend == 0 ? 0 : round * bend + out;
+        canvas.drawRoundRect(rect.left - out, rect.top - out, rect.right + out, rect.bottom + out, corner, corner, paint);
+    }
+
+    /** A thing that lies on a page: flat in the usual look, and made like all others in the big themes. */
+    void tile(Canvas canvas, RectF rect, float round, int color, float u) {
+        if (plain) fill(canvas, rect, round, color);
+        else plate(canvas, rect, round, color, true, 0, u);
+    }
+
+    /** A thing that floats over the others and comes or goes. */
+    void floating(Canvas canvas, RectF rect, float round, int color, float seen, float u) {
+        paint.setShadowLayer(8 * u, 0, 3 * u, Color.argb(Math.round(76 * seen), 0, 0, 0));
+        base(canvas, rect, round, clear(color, seen), u);
+        paint.clearShadowLayer();
+        if (plain) return;
+        part.set(rect);
+        part.inset(-9 * u, -9 * u);
+        int depth = canvas.saveLayerAlpha(part, Math.round(255 * seen));
+        plate(canvas, rect, round, color, true, 0, u);
+        canvas.restoreToCount(depth);
+    }
+
+    /** What carries the shadow of a thing. Its corners never look out from below it. */
+    void base(Canvas canvas, RectF rect, float round, int color, float u) {
+        float in = plain ? 0 : 2.5f * u;
+        part.set(rect);
+        part.inset(in, in);
+        fill(canvas, part, round, color);
+    }
+
+    /** The key of a color and the letter on it. Without a color it is plain. */
+    int letter(int color, boolean full) {
+        if (color == 0) return ink;
+        if (color == accent && full) return onAccent;
+        int[] own = keys.get(color);
+        if (own != null) return own[full ? 3 : 1];
+        return !plain ? ink : full ? Color.WHITE : mix(color, ink, 0.72f);
+    }
+
+    private void line(Canvas canvas, RectF rect, float round, float wide, int color) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(wide);
+        part.set(rect);
+        part.inset(wide / 2, wide / 2);
+        fill(canvas, part, round, color);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    /** As `plate` in outfit.rs. `raised` things have a shadow, and pressed ones go down into it. */
+    private void plate(Canvas canvas, RectF rect, float round, int color, boolean raised, float push, float u) {
+        float unit = Math.max(0.8f * u, Math.min(1.4f * u, Math.min(rect.width(), rect.height()) / 28));
+        switch (outfit) {
+            case "Nightdrive" -> {
+                int light = mix(color, accent, 0.6f);
+                for (int i = 3; i > 0; i--) {
+                    part.set(rect);
+                    part.inset(-1.3f * i * unit, -1.3f * i * unit);
+                    fill(canvas, part, round + 3 * i * unit, clear(light, 0.13f));
+                }
+                fill(canvas, rect, round, color);
+                line(canvas, rect, round, 1.6f * unit, light);
+            }
+            case "Pixel" -> {
+                // Steps in place of corners: two bars that cross.
+                float step = 2 * unit;
+                paint.setColor(ink);
+                canvas.drawRect(rect.left + step, rect.top, rect.right - step, rect.bottom, paint);
+                canvas.drawRect(rect.left, rect.top + step, rect.right, rect.bottom - step, paint);
+                paint.setColor(color);
+                canvas.drawRect(rect.left + step, rect.top + step, rect.right - step, rect.bottom - step, paint);
+                paint.setColor(clear(Color.WHITE, 0.5f));
+                canvas.drawRect(rect.left + step, rect.top + step, rect.right - step, rect.top + 2 * step, paint);
+                paint.setColor(clear(Color.BLACK, 0.22f));
+                canvas.drawRect(rect.left + step, rect.bottom - 2 * step, rect.right - step, rect.bottom - step, paint);
+            }
+            case "Notebook" -> {
+                // Drawn twice, and never quite the same.
+                fill(canvas, rect, round, color);
+                line(canvas, rect, round, 1.3f * unit, ink);
+                part.set(rect.left + unit, rect.top - unit, rect.right, rect.bottom + 0.6f * unit);
+                line(canvas, new RectF(part), 1.3f * round, 0.8f * unit, clear(ink, 0.55f));
+            }
+            case "Terminal" -> {
+                fill(canvas, rect, 0, color);
+                line(canvas, rect, 0, 1.2f * unit, clear(accent, 0.8f));
+            }
+            case "Pop" -> {
+                if (raised) {
+                    part.set(rect);
+                    part.offset(2.4f * unit, 2.4f * unit);
+                    fill(canvas, part, round, ink);
+                }
+                int depth = canvas.save();
+                canvas.translate(1.6f * push * unit, 1.6f * push * unit);
+                fill(canvas, rect, round, color);
+                line(canvas, rect, round, 2 * unit, ink);
+                canvas.restoreToCount(depth);
+            }
+            case "Gallery" -> {
+                fill(canvas, rect, 0, color);
+                line(canvas, rect, 0, 0.9f * unit, ink);
+            }
+            default -> {
+                // Paper, with a short shadow and the edge of its cut below it.
+                float far = 1 - 0.8f * push;
+                for (int i = 0; raised && i < 2; i++) {
+                    float out = (i - 0.4f) * 1.1f * u;
+                    part.set(rect.left - out, rect.top - out + 2.6f * far * u, rect.right + out, rect.bottom + out + 2.6f * far * u);
+                    fill(canvas, part, round, clear(DUSK, 0.17f));
+                }
+                part.set(rect);
+                part.offset(0, 1.5f * far * u);
+                fill(canvas, part, round, mix(color, DUSK, 0.26f));
+                part.set(rect);
+                part.offset(0, 0.9f * push * u);
+                fill(canvas, part, round, color);
+            }
+        }
     }
 
     static int clear(int color, float alpha) {
@@ -135,7 +318,7 @@ final class Look {
         paint.setColor(Color.BLACK);
         paint.setShader(shade);
         canvas.translate(0, rect.top);
-        canvas.drawRoundRect(rect.left, 0, rect.right, rect.height(), round, round, paint);
+        canvas.drawRoundRect(rect.left, 0, rect.right, rect.height(), round * bend, round * bend, paint);
         canvas.translate(0, -rect.top);
         paint.setShader(null);
     }
@@ -145,13 +328,20 @@ final class Look {
      * plain. One that is off has only a breath of its color.
      */
     void cap(Canvas canvas, RectF rect, float round, int color, boolean full, float push, float u) {
-        boolean plain = color == 0;
+        boolean bare = color == 0;
+        if (!plain) {
+            int[] own = keys.get(color);
+            int face = bare ? mix(panel, cursor, 0.3f * push) : color == accent ? full ? color : mix(panel, color, 0.3f)
+                    : own == null ? color : own[full ? 2 : 0];
+            plate(canvas, rect, round, face, true, push, u);
+            return;
+        }
         int from = bright ? Color.WHITE : mix(row, Color.WHITE, 0.13f), to = bright ? 0xffe6f1f9 : mix(row, Color.BLACK, 0.12f);
         int top, low;
         float gloss = 0;
-        if (plain) {
-            top = mix(from, CURSOR, 0.3f * push);
-            low = mix(to, CURSOR, 0.45f * push);
+        if (bare) {
+            top = mix(from, cursor, 0.3f * push);
+            low = mix(to, cursor, 0.45f * push);
         } else if (full) {
             top = mix(color, Color.WHITE, 0.26f - 0.16f * push);
             low = mix(color, Color.BLACK, 0.03f + 0.1f * push);
@@ -161,13 +351,13 @@ final class Look {
             low = bright ? mix(color, Color.WHITE, 0.46f) : mix(to, color, 0.42f);
             gloss = bright ? 0.42f : 0.3f;
         }
-        int shadow = !plain && full ? color : bright ? 0xff4d86ad : Color.BLACK;
+        int shadow = !bare && full ? color : bright ? 0xff4d86ad : Color.BLACK;
         float near = 1 - 0.7f * push;
         // Four thin layers look as soft as a blur, and cost far less.
         for (int i = 0; i < 4; i++) {
             float grow = (i - 0.6f) * 1.1f * near * u;
             part.set(rect.left - grow, rect.top - grow + 2.4f * near * u, rect.right + grow, rect.bottom + grow + 2.4f * near * u);
-            fill(canvas, part, round + grow, clear(shadow, !plain && full ? 0.13f : 0.09f));
+            fill(canvas, part, round + grow, clear(shadow, !bare && full ? 0.13f : 0.09f));
         }
         gradient(canvas, rect, round, top, low);
         if (gloss == 0) return;
@@ -200,18 +390,23 @@ final class Look {
         paint.setColorFilter(null);
     }
 
+    /** Letters of this size, for measuring them. */
+    void size(float size) {
+        paint.setTextSize(size * grow);
+    }
+
     /** As much of a line as fits. */
     String fit(String text, float size, float room) {
-        paint.setTextSize(size);
+        size(size);
         if (paint.measureText(text) <= room) return text;
         return text.substring(0, paint.breakText(text, true, Math.max(0, room - paint.measureText("\u2026")), null)).trim() + "\u2026";
     }
 
     void text(Canvas canvas, String text, float x, float y, float size, float room, int color, Paint.Align align) {
         paint.setTextAlign(align);
-        paint.setTextSize(size);
+        size(size);
         float wide = paint.measureText(text);
-        if (wide > room) paint.setTextSize(size * room / wide);
+        if (wide > room) size(size * room / wide);
         paint.setColor(color);
         canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2, paint);
     }

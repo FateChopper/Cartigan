@@ -5,10 +5,12 @@ use crate::geometry::Rect;
 use crate::hub::{self, bubble};
 use crate::layout::{self, Action, Page};
 use crate::media::sign;
+use crate::outfit::Outfit;
 use crate::paint::{Align, Painter};
 use crate::prefs::{Arrange, Face, Progress};
 use crate::quick;
 use crate::regrid::Stand;
+use crate::scene::Wallpaper;
 use crate::sheets;
 use crate::skin::Skin;
 use crate::skin_data as data;
@@ -19,7 +21,17 @@ use crate::tween::{Tween, mix};
 
 /// A thin haze over the moving wallpaper, so what stands before it reads well.
 pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
+    if app.wallpaper_now() == Wallpaper::Paper {
+        // It leaves room for the page by itself.
+        return;
+    }
     let (w, h) = p.size;
+    if t.outfit != Outfit::Classic {
+        // Their lower screens are quiet by themselves, but any wallpaper can be behind them.
+        let own = app.wallpaper_now() == t.outfit.wallpaper().unwrap_or_default();
+        let much = if own { 0.12 } else { 0.62 };
+        return p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back.alpha(much));
+    }
     let shade = app.shade(now);
     let (top, low) = match t.name {
         ThemeName::Light => (Color::WHITE.alpha(0.42), shade.mix(Color::WHITE, 0.86).alpha(0.32)),
@@ -77,6 +89,11 @@ fn folder_light(
 ) {
     // It gets thinner with a small folder.
     let c = c.min(wide / 86.0) * share;
+    if p.is_paper() {
+        // Two sheets behind it, in place of a light.
+        let lines = [(7.0 * c, t.rim()), (2.4 * c, t.panel)];
+        return stage::folder_line(app, p, (x, y), wide, near, &lines, now);
+    }
     let glow = Rect::new(x - 0.5 * wide, y - 0.3 * wide, wide, 0.62 * wide);
     p.soft(glow.inset(-5.0 * c), 0.12 * wide, 15.0 * c, t.cursor.alpha(0.6 * share.sqrt()));
     let inner = if t.name == ThemeName::Light {
@@ -256,6 +273,11 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let wide = cell.w - 2.0 * edge;
         let line = Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), wide, 16.0 * k);
         let ink = t.ink.alpha(if on { here } else { 0.78 * here });
+        if app.is_alone() {
+            // On one screen the lively wallpaper goes on behind the folders.
+            let long = p.fonts.width((12.6 * k).round(), &name);
+            hub::tag(p, t, k, line, long, here);
+        }
         if moves {
             p.text_glide(12.6 * k, (12.6 * own, goal.w - 2.0 * edge), line, ink, &name);
         } else {
@@ -331,6 +353,10 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let tray = layout::tray(app);
     let name = app.folder_name(chosen);
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
+    if app.is_alone() {
+        let long = p.fonts.width((20.0 * c).round(), &name);
+        hub::tag(p, t, 1.6 * c, line, long, 1.0);
+    }
     p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);

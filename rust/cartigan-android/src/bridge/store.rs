@@ -15,8 +15,9 @@ use super::{CORE, guard, java, lock, text};
 extern "system" fn Java_dev_thor_cartigan_Native_save(_: JNIEnv, _: JClass) -> jboolean {
     guard(0, || {
         let Some(core) = CORE.get() else { return 0 };
-        let json = lock(&core.app).prefs.to_json();
-        core.files.save_prefs(&json).is_ok().into()
+        let prefs = lock(&core.app).prefs.clone();
+        core.files.keep_over(&prefs);
+        core.files.save_prefs(&prefs.to_json()).is_ok().into()
     })
 }
 

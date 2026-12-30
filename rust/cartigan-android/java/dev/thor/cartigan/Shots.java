@@ -7,8 +7,10 @@ import android.app.PendingIntent;
 import android.app.RecoverableSecurityException;
 import android.content.ClipData;
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
@@ -16,7 +18,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.MediaStore.Images.Media;
 import android.provider.Settings;
@@ -38,8 +39,6 @@ final class Shots {
     static final int ACCESS = 71, DROP = 72, DROP_OLD = 73;
     /** What Rust calls it when the player lets Cartigan see nothing, some, or everything. */
     private static final int NOTHING = 1, SOME = 2, ALL = 3;
-    /** Android answers this fast only if it didn't ask. */
-    private static final long BLINK = 450;
     private static final long PAUSE = 350;
     private static final int MOST = 5_000;
     private final Activity activity;
@@ -58,7 +57,8 @@ final class Shots {
         }
     };
     private boolean watches;
-    private long asked;
+    /** Whether the player had refused once, and Android would still ask, before the last question. */
+    private boolean again;
     private Uri leaving;
     private AlertDialog question;
 
@@ -105,16 +105,26 @@ final class Shots {
 
     /** Asks for access, or for more of it. */
     void ask() {
-        asked = SystemClock.uptimeMillis();
+        again = asksAgain();
         String[] wanted = Build.VERSION.SDK_INT < 33 ? new String[] {Manifest.permission.READ_EXTERNAL_STORAGE}
                 : Build.VERSION.SDK_INT == 33 ? new String[] {Manifest.permission.READ_MEDIA_IMAGES}
                 : new String[] {Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED};
         activity.requestPermissions(wanted, ACCESS);
     }
 
+    /** True only between the first refusal and the last one. */
+    private boolean asksAgain() {
+        return activity.shouldShowRequestPermissionRationale(
+                Build.VERSION.SDK_INT < 33 ? Manifest.permission.READ_EXTERNAL_STORAGE : Manifest.permission.READ_MEDIA_IMAGES);
+    }
+
     void answered() {
-        boolean silent = SystemClock.uptimeMillis() - asked < BLINK;
-        if (reach() != ALL && silent) {
+        // Someone who closes the first question looks the same as someone Android doesn't ask any
+        // more, so that takes an answer without access from before. Android always asks for more than some.
+        SharedPreferences saved = activity.getSharedPreferences("shots", Context.MODE_PRIVATE);
+        boolean none = reach() == NOTHING, silent = none && !again && !asksAgain() && saved.getBoolean("refused", false);
+        saved.edit().putBoolean("refused", none).apply();
+        if (silent) {
             // The player said no twice, so Android doesn't ask any more. Its own page still has the switch.
             try {
                 activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

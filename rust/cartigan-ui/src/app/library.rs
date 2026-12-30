@@ -203,6 +203,7 @@ impl App {
         self.last_input = now;
         // Everything has a new place, so what stood there can't leave in style.
         self.piece = Piece::Nothing;
+        self.rewind = None;
         self.show_game(current.as_deref(), now);
         self.follow_folder(now, true);
         self.before = None;

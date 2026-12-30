@@ -126,6 +126,8 @@ impl App {
             _ if self.needs_setup() => Piece::Nothing,
             _ => Piece::Folder(self.filter),
         };
+        // A game that is on its way back stands there first.
+        let now = self.stay_until_back(now);
         if piece == self.piece {
             self.spin.settle(now);
         } else {

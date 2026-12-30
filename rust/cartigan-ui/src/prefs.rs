@@ -8,6 +8,7 @@ use crate::avatar::{self, Look};
 use crate::diary::Diary;
 use crate::fit::Fit;
 use crate::hub::BUBBLES;
+use crate::outfit::Outfit;
 use crate::paper::is_paper;
 use crate::profile::MAX_NICKNAME;
 use crate::scene::Wallpaper;
@@ -321,6 +322,12 @@ pub struct Prefs {
     pub wear: bool,
     #[serde(deserialize_with = "lenient")]
     pub theme: ThemeName,
+    /// How things are made. Any but the usual one brings colors of its own, and `theme` waits.
+    #[serde(deserialize_with = "lenient")]
+    pub outfit: Outfit,
+    /// The first page and the way folders open from before an outfit brought its own.
+    #[serde(deserialize_with = "lenient")]
+    pub plain_layout: Option<(Face, Arrange)>,
     /// The theme from the evening to the morning, if another one.
     #[serde(deserialize_with = "lenient")]
     pub nightfall: Option<ThemeName>,
@@ -513,6 +520,12 @@ pub struct Prefs {
     pub game_seats: BTreeMap<String, Seat>,
     /// The Thor's performance mode for single games, by their id.
     pub game_speeds: BTreeMap<String, u8>,
+    /// How much slower the processor may run at most: 0 is not at all, and 3 the most.
+    pub underclock: u8,
+    /// Wi-Fi and Bluetooth go off with the screens.
+    pub deep_rest: bool,
+    /// How much is done for small speakers: nothing, clearer or fuller.
+    pub speaker_fix: u8,
     /// What a running game changed on the Thor. It is written down, so that it also goes back after
     /// Android closed Cartigan.
     pub usual_speed: Option<UsualSpeed>,
@@ -551,6 +564,8 @@ impl Default for Prefs {
         Self {
             wear: true,
             theme: ThemeName::default(),
+            outfit: Outfit::default(),
+            plain_layout: None,
             nightfall: None,
             hue: 0,
             wallpaper: Wallpaper::default(),
@@ -636,6 +651,9 @@ impl Default for Prefs {
             seats: BTreeMap::new(),
             game_seats: BTreeMap::new(),
             game_speeds: BTreeMap::new(),
+            underclock: 0,
+            deep_rest: false,
+            speaker_fix: 0,
             usual_speed: None,
             guided: false,
             used_keys: false,

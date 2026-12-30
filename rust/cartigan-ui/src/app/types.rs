@@ -123,6 +123,10 @@ pub enum Effect {
     Timeout(u32),
     /// One of the Thor's own settings.
     Knob(crate::thor::Knob, u32),
+    /// Give the processor a lower top speed: 0 is its own, and 3 the lowest.
+    Underclock(u8),
+    /// Turn Wi-Fi and Bluetooth off with the screens.
+    DeepRest(bool),
     /// What to do to all sound, then call [`App::toned`]. Without it, everything sounds as usual.
     Tone(Option<Shape>),
     /// Show the widgets here, as parts of the lower screen: left, top, width and height. Without
@@ -533,7 +537,7 @@ pub(crate) struct Folder {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     Wear,
-    Theme,
+    Night,
     /// The color of the whole theme.
     Hue,
     /// To the page with looks.
@@ -639,6 +643,12 @@ pub enum Row {
     LowerLight,
     /// Something that only the Thor has.
     Knob(crate::thor::Knob),
+    /// A lower top speed for the processor.
+    Underclock,
+    /// Wi-Fi and Bluetooth go off with the screens.
+    DeepRest,
+    /// Small speakers sound clearer or fuller.
+    SpeakerFix,
     /// Both screens at one brightness.
     SameLight,
     Timeout,

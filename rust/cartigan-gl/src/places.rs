@@ -158,6 +158,15 @@ fn place(wallpaper: Wallpaper) -> Place {
         Wallpaper::Planets => {
             (include_str!("../places/planets.glsl"), EXTRA, Some(MOON), false, &[Motes(51)])
         }
+        Wallpaper::Sunset => (include_str!("../places/sunset.glsl"), "", None, false, &[]),
+        Wallpaper::Pixels => (include_str!("../places/pixels.glsl"), "", None, false, &[]),
+        Wallpaper::Page => (include_str!("../places/page.glsl"), "", None, false, &[]),
+        Wallpaper::Tube => (include_str!("../places/tube.glsl"), "", None, false, &[]),
+        Wallpaper::Halftone => (include_str!("../places/halftone.glsl"), "", None, false, &[]),
+        Wallpaper::Shapes => (include_str!("../places/shapes.glsl"), "", None, false, &[]),
+        Wallpaper::Paper => {
+            (include_str!("../places/paper.glsl"), EXTRA, None, false, &[Motes(10)])
+        }
         Wallpaper::Room => (
             include_str!("../places/avatar.glsl"),
             PEARL,
@@ -401,8 +410,16 @@ impl Places {
                 self.fill(gl, scene, &place, Pass::Dome, (wanted.0 as f32, wanted.1 as f32))?;
             }
             // Below, everything but the dots is out of focus, to be calm behind the games.
-            let soft = place.soft || scene.lower && scene.wallpaper != Wallpaper::Dots;
-            let most = if soft { SOFT } else { FINE };
+            // Paper is nothing but edges, so it is always as sharp as the screen.
+            let cut = scene.wallpaper == Wallpaper::Paper;
+            let soft = place.soft || scene.lower && !cut && scene.wallpaper != Wallpaper::Dots;
+            let most = if cut {
+                f32::MAX
+            } else if soft {
+                SOFT
+            } else {
+                FINE
+            };
             let set = self.sets.entry(scene.wallpaper).or_default();
             if size.0 > most || soft && size.0 > most / 2.0 {
                 let part = (most / size.0).min(if soft { 0.5 } else { 1.0 });
@@ -938,7 +955,10 @@ mod tests {
     use super::*;
 
     fn all() -> impl Iterator<Item = Wallpaper> {
-        Wallpaper::ALL.into_iter().chain([Wallpaper::Room, Wallpaper::Picture])
+        Wallpaper::ALL
+            .into_iter()
+            .chain(Wallpaper::WORN)
+            .chain([Wallpaper::Room, Wallpaper::Picture])
     }
 
     #[test]

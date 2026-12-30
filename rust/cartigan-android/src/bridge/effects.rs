@@ -114,10 +114,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Knob(knob, value) => {
                 json!({"do": "knob", "name": knob.name(), "value": value})
             }
+            Effect::DeepRest(on) => json!({"do": "deep_rest", "on": on}),
+            Effect::Underclock(level) => json!({"do": "underclock", "level": level}),
             Effect::Tone(shape) => {
                 let (edges, gains) = shape.iter().flat_map(|shape| &shape.bands).copied().unzip::<f32, f32, Vec<_>, Vec<_>>();
+                let presses = shape.iter().flat_map(|shape| &shape.presses);
+                let presses: Vec<_> = presses.map(|part| [part.edge, part.threshold, part.ratio, part.gain]).collect();
                 let gain = shape.map_or(0.0, |shape| shape.gain);
-                json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain})
+                json!({"do": "tone", "edges": edges, "gains": gains, "gain": gain, "presses": presses})
             }
             Effect::Widgets(place) => json!({"do": "widgets", "place": place}),
             Effect::Web(web) => match web {

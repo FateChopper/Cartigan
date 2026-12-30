@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use ab_glyph::{Font, FontArc, FontRef, GlyphId, ScaleFont};
 
+use crate::outfit::Outfit;
+
 /// Large titles stand this much closer than usual, in ems.
 const TIGHT: f32 = 0.018;
 /// From this size on, in pixels, text is a title.
@@ -45,10 +47,50 @@ struct Fallback {
 pub struct Fonts {
     /// In the order of [`Weight`].
     faces: [FontArc; 3],
+    /// The letters of the other outfits, in the order of [`Outfit::ALL`].
+    others: Arc<[[FontArc; 3]; 7]>,
+    /// The icons of Papercraft, each as a letter.
+    icons: FontArc,
+    /// Whose letters are used. What they don't have comes from the usual ones.
+    pub(crate) outfit: Outfit,
     fallback: Arc<Mutex<Fallback>>,
     /// From here on, letters are titles. It follows the size of the screen, so the same line is
     /// as strong on a screen with 480 lines as on one with 2160.
     pub(crate) lead: f32,
+}
+
+macro_rules! letters {
+    ($name:literal) => {
+        include_bytes!(concat!("../fonts/themes/", $name, ".ttf"))
+    };
+}
+const CHAKRA: &[u8] = letters!("ChakraPetch-Medium");
+const CHAKRA_BOLD: &[u8] = letters!("ChakraPetch-Bold");
+const JERSEY: &[u8] = letters!("Jersey10-Regular");
+const PATRICK: &[u8] = letters!("PatrickHand-Regular");
+const VT: &[u8] = letters!("VT323-Regular");
+const COMIC: &[u8] = letters!("ComicNeue-Bold");
+const BANGERS: &[u8] = letters!("Bangers-Regular");
+const POPPINS: &[u8] = letters!("Poppins-Regular");
+const POPPINS_MEDIUM: &[u8] = letters!("Poppins-Medium");
+const PAPER_QUIET: &[u8] = letters!("Papercraft-Quiet");
+const PAPER_PLAIN: &[u8] = letters!("Papercraft-Plain");
+const PAPER_TITLE: &[u8] = letters!("Papercraft-Title");
+const PAPER_ICONS: &[u8] = letters!("Papercraft-Icons");
+const SERIF: &[u8] = letters!("DMSerifDisplay-Regular");
+
+/// How much larger these letters have to be to look as large as the usual ones.
+fn grows(outfit: Outfit, weight: Weight) -> f32 {
+    match (outfit, weight) {
+        (Outfit::Pixel, _) => 1.32,
+        (Outfit::Notebook, _) => 1.14,
+        (Outfit::Terminal, _) => 1.26,
+        (Outfit::Pop, Weight::Title) => 1.12,
+        (Outfit::Pop, _) => 1.04,
+        (Outfit::Gallery, Weight::Title) => 1.08,
+        (Outfit::Gallery, _) => 0.92,
+        _ => 1.0,
+    }
 }
 
 impl Fonts {
@@ -58,9 +100,21 @@ impl Fonts {
             include_bytes!("../fonts/Plain.ttf"),
             include_bytes!("../fonts/Title.ttf"),
         ];
+        let read = |face| FontArc::try_from_slice(face).expect("the bundled fonts are valid");
+        let faces = faces.map(read);
         Self {
-            faces: faces
-                .map(|face| FontArc::try_from_slice(face).expect("the bundled fonts are valid")),
+            others: Arc::new([
+                [read(CHAKRA), read(CHAKRA_BOLD), read(CHAKRA_BOLD)],
+                [JERSEY; 3].map(read),
+                [PATRICK; 3].map(read),
+                [VT; 3].map(read),
+                [read(COMIC), read(COMIC), read(BANGERS)],
+                [read(POPPINS), read(POPPINS_MEDIUM), read(SERIF)],
+                [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
+            ]),
+            icons: read(PAPER_ICONS),
+            outfit: Outfit::Classic,
+            faces,
             fallback: Arc::new(Mutex::new(Fallback { loader, ..Fallback::default() })),
             lead: TITLE,
         }
@@ -71,8 +125,32 @@ impl Fonts {
         Weight::from(px, self.lead)
     }
 
-    /// The font that has a character, and its glyph.
-    pub(crate) fn find(&self, weight: Weight, c: char) -> (FontArc, GlyphId) {
+    /// The letters that are worn, without those of the usual ones that stand in for missing ones.
+    fn face(&self, weight: Weight) -> &FontArc {
+        let set = Outfit::ALL.iter().position(|outfit| *outfit == self.outfit).unwrap_or(0);
+        let set = if set == 0 { &self.faces } else { &self.others[set - 1] };
+        &set[weight as usize]
+    }
+
+    /// How large to set the letters of a font for this size.
+    pub(crate) fn scale(&self, font: &FontArc, own: bool, weight: Weight, px: f32) -> f32 {
+        font_scale(font, px * if own { grows(self.outfit, weight) } else { 1.0 })
+    }
+
+    /// The font that has a character, its glyph, and whether it is one of the outfit's own.
+    pub(crate) fn find(&self, weight: Weight, c: char) -> (FontArc, GlyphId, bool) {
+        if self.outfit != Outfit::Classic {
+            let own = self.face(weight);
+            let id = own.glyph_id(c);
+            if id.0 != 0 {
+                return (own.clone(), id, true);
+            }
+        }
+        let (font, id) = self.find_usual(weight, c);
+        (font, id, false)
+    }
+
+    fn find_usual(&self, weight: Weight, c: char) -> (FontArc, GlyphId) {
         let main = &self.faces[weight as usize];
         let id = main.glyph_id(c);
         if id.0 != 0 {
@@ -98,24 +176,34 @@ impl Fonts {
         }
     }
 
+    /// An icon of Papercraft.
+    pub(crate) fn icon(&self, c: char) -> Option<(FontArc, GlyphId)> {
+        let id = self.icons.glyph_id(c);
+        (id.0 != 0).then(|| (self.icons.clone(), id))
+    }
+
     pub fn advance(&self, px: f32, c: char) -> f32 {
         self.advance_in(self.weight(px), px, c)
     }
 
     pub(crate) fn advance_in(&self, weight: Weight, px: f32, c: char) -> f32 {
-        let (font, id) = self.find(weight, c);
-        let tight = if weight == Weight::Title { px * TIGHT } else { 0.0 };
-        font.as_scaled(font_scale(&font, px)).h_advance(id) - tight
+        let (font, id, own) = self.find(weight, c);
+        let tight = if weight == Weight::Title && self.outfit == Outfit::Classic {
+            px * TIGHT
+        } else {
+            0.0
+        };
+        font.as_scaled(self.scale(&font, own, weight, px)).h_advance(id) - tight
     }
 
     /// How much closer two letters stand, such as T and o.
     pub(crate) fn kern(&self, weight: Weight, px: f32, before: char, c: char) -> f32 {
-        let font = &self.faces[weight as usize];
+        let font = self.face(weight);
         let (left, right) = (font.glyph_id(before), font.glyph_id(c));
         if left.0 == 0 || right.0 == 0 {
             return 0.0;
         }
-        font.as_scaled(font_scale(font, px)).kern(left, right)
+        font.as_scaled(self.scale(font, true, weight, px)).kern(left, right)
     }
 
     pub fn width(&self, px: f32, text: &str) -> f32 {

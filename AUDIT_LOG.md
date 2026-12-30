@@ -665,6 +665,25 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Same drawing passes as by day. In software, a picture of the hills took 2.13 to 2.25 s by day and by night, one of the sea 1.12 to 1.20 s.
 - Checked: all of the site's own checks, with one more for the night pictures. No real graphics chip and no real phone.
 
+## 2026-12-29, underclock
+
+- Costis asked for "cluster tune", called underclock in the settings (idea 29). Battery and screen has a row for it: Off, Light, Medium and Strong. It lowers the top speed of each group of processor cores, to 90 and 82, 80 and 70, or 70 and 58 percent for the smallest cores and the others.
+- How: AYN's and Retroid's handhelds have a system service, `PServerBinder`, that runs a command for any app. ClusterTune (MIT) uses it and describes the call in its documents. Nothing was copied. `Clocks.java` sends it one number for each group, never more than the group had, and reads back what the device took. If that is wrong, the row goes back to Off and says so.
+- It is set again after sleep and after a change of the performance mode. Off gives back the speed from before. A restart of the device clears it, and Cartigan sets it again when it starts.
+- The row only shows where the service is there. The page also shows the fastest speed now, and the device report lists the speeds.
+- Known limit: if the device is already slowed down by heat when underclock is turned on for the first time after a restart, Off gives back that lower speed until the next change of the performance mode or restart.
+- The theme store branch is merged in.
+- Checked: all code tests with a new one, clippy for the computer and for Android, javac, `ClocksCheck`, 155 browser scenes and the live page. Not built as an app and not tried on a Thor: whether its service takes the command from Cartigan is unknown.
+
+## 2026-12-29, deep rest and the battery while closed
+
+- Costis asked that a closed Thor doesn't use its battery (idea 28). Battery and screen has a new switch, Deep rest, off at first. 15 seconds after the screens go off, Wi-Fi and Bluetooth go off too, and they come back with the screens. Not on a cable, not while music plays and not in airplane mode. Downloads wait until the device wakes, and the switch says so.
+- `Rest.java` sends Android's own commands through the same system service as underclock, so the row only shows where that is there. It reads back whether Android did it. If not, the switch goes off and says so. It turns on again only what it turned off, also if Android closed Cartigan in the meantime: then when Cartigan or its AYN button starts again.
+- On every device the page now shows what the battery lost the last time the device was closed for at least half an hour without a cable.
+- New permission: WAKE_LOCK, for at most 25 seconds after the screens go off.
+- Known limit: if Android closes both Cartigan and its AYN button during a rest, Wi-Fi stays off until one of them runs again.
+- Checked: all code tests with a new one, clippy for the computer and for Android, javac, `RestCheck`, all browser scenes and the live page. Not built as an app and not tried on a Thor. How much battery it saves is not measured.
+
 ## 2026-12-29, words over the new backgrounds on one screen (for the build after number 42)
 
 - On one screen, things of the wallpaper float behind the name of the large piece. The air there is thicker now, in the sky's own color, so only what floats fades into it. It comes and goes gently, and there is none before Waves, Hills or the player's own picture.
@@ -723,3 +742,37 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - The light under the game on the lower screen is gone, while a game runs. Nothing stands on a dish, ring or stage.
 - Three browser scenes for the trophies pressed the wrong room, and two scenes had the same name, so one never ran.
 - Checked: all code tests, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-30, the folders and the theme store as one
+
+- The update with folders, gallery, sounds and quick resume sits on the theme store and underclock. Six files clashed.
+- The big themes keep folders of their own, and quick resume follows each of them, with the play sign on its front. Colors have the folder with a case and a hinge, also in the small pictures of the store. The front of every folder swings open as far as the others.
+- Papercraft keeps its own sounds. The other themes have the new ones.
+- A game that is taken back while it goes in runs back the way it came, from where it is. Start it again meanwhile, and it turns around once more. Whatever is chosen next waits until it is back. Before, the console was gone at once. With a test.
+- The screensaver starts on the Screenshots page too, except while a picture fills the screen.
+- The shadow under a paused game on the lower screen is gone.
+- The light around a folder of a big theme follows its sheets again.
+- Checked: all code tests, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.
+
+## 2026-12-30, words on the drawings of the big themes
+
+- `claude/next-44` (9ae41e3) is merged in, with everything of number 43. With Deep rest only this log and `check.js` clashed.
+- From `rust/docs/BUGS-44.md`, part B: names and lines that stood right on a wallpaper have a sheet under them now, in the shape of each big theme. That is the paused page, the running page and, on one screen, the name of the large folder and those of the small ones. Papercraft had most of it before, and stays as it was.
+- The title of a comic no longer sticks out of its box. In Papercraft the heart of a song is empty until it is a favorite.
+- Open from that list: what the lower screen looks like beside a running game, the room behind the avatar, and folders and letters that change in one step in the theme store.
+- Checked: all code tests, clippy for the computer and for Android, javac with its three checks, 163 browser scenes (three new) and the live page. All seven themes were looked at on two screens and on one, before and after. Not built as an app and not tried on a Thor.
+
+## 2026-12-30, a fix for small speakers
+
+- Costis asked for "our own sort of AYN speaker fix, but better" (idea 27). Settings and Controls have a new row, Speaker fix: Off, Clearer or Fuller, off at first. It is for the device's own speakers only, not for headphones or a television, and rests while JamesDSP does the sound.
+- How: Android's own `DynamicsProcessing`, which the equalizer uses already. The lowest notes, which a small speaker can't play, are taken down. Then four parts of the sound are each made louder while they are quiet and held back when they are loud. Written from scratch: Thor Wayfinder's license allows no copying, and the other fixes for the Thor are GPL.
+- Tuned with a copy of what Android computes, on five seconds each of three of Cartigan's songs. Usual and quiet ones get 2 to 3 dB louder with Clearer and 6 to 7 dB with Fuller, voices 5 and 7.5 dB. A sound squashed to the loudest there is gets 2 to 2.5 dB quieter with Clearer and 1 to 2 dB with Fuller. At most 0.05 percent of the samples go over the top there.
+- Not known: how it sounds on a Thor. No measurement of its speakers went into this, and nobody has heard it. AYN's own fix should be off meanwhile, and the row says so.
+- Checked: all code tests with new ones, clippy for the computer and for Android, javac, 164 browser scenes and the live page. Not built as an app and not tried on a Thor.
+
+## 2026-12-30, access to screenshots without a clock, and the newest themes
+
+- The Screenshots page took an answer within 450 ms for "Android didn't ask" and only then opened Android's settings. On an emulator that answer took 1.9 to 7 seconds, so after two refusals the button did nothing. It now asks Android whether it would explain itself, before and after the question, and remembers whether an earlier question ended without access.
+- Someone who closes the question twice without an answer gets to the settings too. That looks the same to an app.
+- Theme store b146bec is merged in, without a clash.
+- Checked: all code tests, clippy for the computer and for Android, javac with its three checks, 164 browser scenes and the live page. The change to the question itself wasn't run on Android.

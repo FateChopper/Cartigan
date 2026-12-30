@@ -13,6 +13,7 @@ use crate::paint::{
     Camera, Finish, Fold, GAME_SLOT, GAP, Ground, Inside, LAYER_PICTURE, Matter, OTHER_SLOT,
     Object, PRINT, Paint, Painter, Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
+use crate::papercraft;
 use crate::prefs::Motion;
 use crate::profile;
 use crate::quick;
@@ -485,6 +486,13 @@ pub fn halo(
         return;
     }
     let ring = |out: f32| (at.inset(-out * c), round + out * c);
+    if p.is_paper() {
+        for (out, wide, color) in [(7.0, 5.0, color), (2.6, 2.6, papercraft::CREAM)] {
+            let (rect, round) = ring(out);
+            p.stroke(rect, round, wide * c, color.alpha(alpha));
+        }
+        return;
+    }
     let (rect, round) = ring(7.0);
     p.soft(rect, round, 14.0 * c, color.alpha(0.55 * alpha));
     // Lines, because a disc has a hole.
@@ -1171,7 +1179,7 @@ struct Open {
 }
 
 /// Size of the front of the folder, and how far it leans at rest, in degrees.
-const POCKET: (f32, f32) = (300.0, 116.0);
+pub(crate) const POCKET: (f32, f32) = (300.0, 116.0);
 const LEANS: f32 = 13.0;
 /// How far it leans out beyond that when the folder is open.
 const WIDE_OPEN: f32 = 48.0;
@@ -1216,6 +1224,8 @@ fn folder_piece(
     let (w, h) = FOLIO.size;
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
+    let coat = p.coat;
+    let tint = coat.tint(tint);
     let mut inside = Inside {
         open: (open.pocket / WIDE_OPEN).clamp(0.0, 1.0),
         turns: [0.0, 0.0, 0.0, 1.0 - open.taken],
@@ -1272,22 +1282,18 @@ fn folder_piece(
     p.game_slot = slot;
     object.opacity = pose.opacity;
     object.late = false;
-    let whole = at * Mat4::translate(w / 2.0, h / 2.0, 0.0);
-    p.fold(&mut object, &whole, Fold::Tray, tint.mix(Color::BLACK, 0.07), inside);
+    if coat.is_classic() {
+        let whole = at * Mat4::translate(w / 2.0, h / 2.0, 0.0);
+        p.fold(&mut object, &whole, Fold::Tray, tint.mix(Color::BLACK, 0.07), inside);
+    } else {
+        crate::outfit::folder_back(p, &mut object, &at, (w, h), tint);
+    }
     // The front leans out from its lower edge.
     let leans = (LEANS + open.pocket).to_radians();
     let front = at
         * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)
         * Mat4::rotate_x(-leans)
         * Mat4::translate(0.0, -POCKET.1, 0.0);
-    // Less light gets between it and the games.
-    let deep = Color::BLACK.alpha(0.28 * (1.0 - inside.open));
-    let lip = h - POCKET.1 * leans.cos();
-    let gap = at * Mat4::translate(26.0, lip + 14.0, 13.5) * Mat4::rotate_z(-90.0_f32.to_radians());
-    let fades = Paint::Fill(deep, deep.alpha(0.0), 0.0);
-    p.plane(&mut object, &gap, (26.0, w - 52.0), true, fades, Color::WHITE);
-    let middle = front * Mat4::translate(POCKET.0 / 2.0, POCKET.1 / 2.0, 0.0);
-    p.fold(&mut object, &middle, Fold::Front, tint, inside);
     let sign = if last { quick::sign() } else { home::emblem(&app.filters[index]).0 };
     // Like in R370, all games wear Cartigan's own mark.
     let sign = if *sign == POCKET_ALL { &BRAND } else { sign };
@@ -1296,6 +1302,19 @@ fn folder_piece(
         front * Mat4::translate((POCKET.0 - mark) / 2.0, (POCKET.1 - mark) / 2.0 + down, up)
     };
     let picture = sign.picture;
+    if !coat.is_classic() {
+        let ink = crate::outfit::folder_front(p, &mut object, &front, POCKET, tint);
+        p.plane(&mut object, &spot(0.0, 5.0), (mark, mark), true, Paint::Ink(picture), ink);
+        return p.finish(object);
+    }
+    // Less light gets between it and the games.
+    let deep = Color::BLACK.alpha(0.28 * (1.0 - inside.open));
+    let lip = h - POCKET.1 * leans.cos();
+    let gap = at * Mat4::translate(26.0, lip + 14.0, 13.5) * Mat4::rotate_z(-90.0_f32.to_radians());
+    let fades = Paint::Fill(deep, deep.alpha(0.0), 0.0);
+    p.plane(&mut object, &gap, (26.0, w - 52.0), true, fades, Color::WHITE);
+    let middle = front * Mat4::translate(POCKET.0 / 2.0, POCKET.1 / 2.0, 0.0);
+    p.fold(&mut object, &middle, Fold::Front, tint, inside);
     let dark = Color::BLACK.alpha(0.3);
     p.plane(&mut object, &spot(3.4, 5.6), (mark, mark), true, Paint::Shade(picture), dark);
     // It stands out of the front, so its sides show when the folder turns.
@@ -1395,17 +1414,29 @@ pub fn folder_line(
         * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)
         * Mat4::rotate_x(-(LEANS + pocket).to_radians())
         * Mat4::translate(0.0, -POCKET.1, 0.0);
-    // Its tab, its back and its front.
-    let parts = [
+    let paper = p.is_paper();
+    let classic = p.coat.is_classic();
+    let bend = if paper { 0.34 } else { p.coat.bend() };
+    // Its tab, its back and its front. Folders of the other themes are made of sheets.
+    let case = [
         (at * Mat4::translate(-2.0, -7.5, 0.0), (128.0, 60.0), 26.0),
         (at * Mat4::translate(-2.0, 13.5, 0.0), (w + 4.0, h - 13.0), 26.0),
         (front * Mat4::translate(-2.0, -2.0, 0.0), (POCKET.0 + 4.0, POCKET.1 + 2.0), 28.0),
     ];
+    let sheets = [
+        (at * Mat4::translate(14.0, -5.0, 0.0), (118.0, 60.0), 17.0),
+        (at * Mat4::translate(0.0, 14.0, 0.0), (w, h - 14.0), 30.0),
+        (front, POCKET, 34.0),
+    ];
+    let parts = if classic { case } else { sheets };
+    // Only these folders have a tab.
+    let parts = if paper || classic { &parts[..] } else { &parts[1..] };
     for (out, color) in lines {
         let out = out / camera.scale;
         let mut object = p.object(camera);
-        for (at, (w, h), round) in parts {
-            let paint = Paint::Fill(*color, *color, round + out);
+        for (at, (w, h), round) in parts.iter().copied() {
+            let round = round * bend;
+            let paint = Paint::Fill(*color, *color, round + out * bend.min(1.0));
             let size = (w + 2.0 * out, h + 2.0 * out);
             let corner = at * Mat4::translate(-out, -out, 0.0);
             p.plane(&mut object, &corner, size, false, paint, Color::WHITE);
@@ -1513,45 +1544,26 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     if since > 0.3 && !app.in_guestbook() {
         app.fetch_ahead();
     }
+    if let Some(rewind) = app.rewinding(now) {
+        let from = stance(app, rewind.end);
+        let waits = app.piece != Piece::Game(rewind.game);
+        if waits && matches!(app.piece, Piece::Game(_)) {
+            p.game_slot = if app.other_slot { GAME_SLOT } else { OTHER_SLOT };
+        }
+        let mut scene =
+            goes_in(app, p, u, (rewind.game, rewind.quick), rewind.at(now), from, scene);
+        if waits {
+            // The words below still are about this game.
+            scene.leaving = Some(std::mem::replace(&mut scene.caption, (0.0, 0.0, 0.0)));
+        }
+        p.game_slot = own;
+        return scene;
+    }
     match (app.view, app.piece) {
         (View::Ritual { start }, Piece::Game(index)) => {
-            // Beyond the edge at the hinge.
-            let far = if app.upside_down() { -(TRAVEL + beyond) } else { TRAVEL + beyond };
-            if !app.ritual_quick {
-                let t = ((now - start) as f32).clamp(0.0, LONG);
-                let from = stance(app, start);
-                let machine = machines::machine(&app.games[index].system);
-                let rest = place(game_at(app, index, from));
-                loading::draw(app, p, u, index, machine, (rest, from), far, t);
-                scene.ground = 1.0 - phase(t, 0.0, 0.2);
-                game_shade(app, p, u, index, rest.0, from, scene.ground);
-                scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
-                // The hinge takes the machine with the game in it.
-                scene.insert = Some(slot_time(t));
-                return scene;
-            }
-            let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
-            let from = idle(app, false, start);
-            let from_y = game_at(app, index, from).1;
-            let facing = ease_out(t / 0.41);
-            let [y] = track(
-                t,
-                &[
-                    (0.31, [0.0], Ease::Both),
-                    (0.83, [0.92], Ease::Out),
-                    (0.89, [0.93], Ease::In),
-                    (0.97, [1.0], Ease::Out),
-                ],
-            );
-            let way = if app.upside_down() { -(GAME.1 + 130.0) - beyond } else { TRAVEL + beyond };
-            let at = place((GAME.0, mix(from_y, GAME.1 + way, y)));
-            let turn = from.map(|angle| angle * (1.0 - facing));
-            game_piece(app, p, u, index, Pose::at(at, turned(turn)));
-            // The shelf makes room for it.
-            scene.ground = 1.0 - phase(t, 0.04, 0.3);
-            game_shade(app, p, u, index, at.0, turn, scene.ground);
-            scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
-            scene.insert = Some(t);
+            let from = stance(app, start);
+            let t = (now - start) as f32;
+            return goes_in(app, p, u, (index, app.ritual_quick), t, from, scene);
         }
         (View::Paused, Piece::Game(index)) if app.seated() => {
             let out =
@@ -1675,6 +1687,59 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             scene.ground = 0.0;
         }
     }
+    scene
+}
+
+/// A game that is `t` seconds on its way into the device, with its machine or without one. `from` is
+/// how it stood before.
+fn goes_in(
+    app: &mut App,
+    p: &mut Painter,
+    u: f32,
+    (index, quick): (usize, bool),
+    t: f32,
+    from: [f32; 3],
+    mut scene: Scene,
+) -> Scene {
+    let (left, top) = corner(p, u);
+    let place = |(x, y): (f32, f32)| (x + left, y + top);
+    // The slot is at the edge, and a tall half has more room before it.
+    let beyond = if app.is_alone() { top.max(0.0) } else { 0.0 };
+    // Beyond the edge at the hinge.
+    let far = if app.upside_down() { -(TRAVEL + beyond) } else { TRAVEL + beyond };
+    if !quick {
+        let t = t.clamp(0.0, LONG);
+        let machine = machines::machine(&app.games[index].system);
+        let rest = place(game_at(app, index, from));
+        loading::draw(app, p, u, index, machine, (rest, from), far, t);
+        scene.ground = 1.0 - phase(t, 0.0, 0.2);
+        game_shade(app, p, u, index, rest.0, from, scene.ground);
+        scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
+        // The hinge takes the machine with the game in it.
+        scene.insert = Some(slot_time(t));
+        return scene;
+    }
+    let t = (t / RITUAL_FULL).clamp(0.0, 1.0);
+    let from_y = game_at(app, index, from).1;
+    let facing = ease_out(t / 0.41);
+    let [y] = track(
+        t,
+        &[
+            (0.31, [0.0], Ease::Both),
+            (0.83, [0.92], Ease::Out),
+            (0.89, [0.93], Ease::In),
+            (0.97, [1.0], Ease::Out),
+        ],
+    );
+    let way = if app.upside_down() { -(GAME.1 + 130.0) - beyond } else { TRAVEL + beyond };
+    let at = place((GAME.0, mix(from_y, GAME.1 + way, y)));
+    let turn = from.map(|angle| angle * (1.0 - facing));
+    game_piece(app, p, u, index, Pose::at(at, turned(turn)));
+    // The shelf makes room for it.
+    scene.ground = 1.0 - phase(t, 0.04, 0.3);
+    game_shade(app, p, u, index, at.0, turn, scene.ground);
+    scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
+    scene.insert = Some(t);
     scene
 }
 
@@ -1979,8 +2044,8 @@ mod tests {
     use cartigan_core::game::Game;
 
     use super::*;
-    use crate::app::AppEntry;
-    use crate::prefs::Prefs;
+    use crate::app::{AppEntry, Button};
+    use crate::prefs::{Prefs, Ritual};
     use crate::text::Fonts;
 
     #[test]
@@ -2053,6 +2118,66 @@ mod tests {
             // Later it opens from the start again.
             app.close_folder(9.0);
             assert_eq!(app.changed, 9.0);
+        }
+    }
+
+    #[test]
+    fn a_game_that_is_taken_back_turns_around_where_it_is() {
+        let mut p = Painter::new(Fonts::new(None));
+        for system in ["SNES", "PS2", "GBA"] {
+            for ritual in [Ritual::Full, Ritual::Quick] {
+                for way in [0.05, 0.5, 1.0, 1.6] {
+                    let mut app = App::new(Prefs::default(), Fonts::new(None));
+                    (app.prefs.reduced_motion, app.prefs.quick_resume) = (false, false);
+                    (app.prefs.ritual, app.apps_ready) = (ritual, true);
+                    let game = |id: &str| Game {
+                        id: id.into(),
+                        title: id.into(),
+                        system: system.into(),
+                        ..Game::default()
+                    };
+                    app.set_games(["a", "b", "c"].map(game).into(), 0.0);
+                    app.open_folder(1.0);
+                    let mut far = |app: &mut App, from: f64, turn: fn(&mut App, f64), to: f64| {
+                        let mut parts = |app: &mut App, now: f64| {
+                            p.begin(1920.0, 1080.0);
+                            app.draw(crate::app::Screen::Upper, &mut p, now);
+                            let all = p.bodies.iter().map(|body| body.rows.concat());
+                            all.collect::<Vec<_>>()
+                        };
+                        let old = parts(app, from);
+                        turn(app, from);
+                        let new = parts(app, to);
+                        assert_eq!(old.len(), new.len(), "{system} {way}");
+                        let pairs = old.iter().flatten().zip(new.iter().flatten());
+                        pairs.map(|(old, new)| (old - new).abs()).fold(0.0, f32::max)
+                    };
+                    let back = |app: &mut App, now: f64| app.button(Button::B, now);
+                    let start = |app: &mut App, now: f64| app.button(Button::A, now);
+                    let nothing = |_: &mut App, _: f64| {};
+                    app.button(Button::A, 5.0);
+                    assert!(matches!(app.view, View::Ritual { .. }));
+                    let now = 5.0 + way;
+                    if !matches!(app.view, View::Ritual { .. })
+                        || ritual == Ritual::Quick && way > 0.6
+                    {
+                        continue;
+                    }
+                    let much = far(&mut app, now, back, now);
+                    assert!(much < 0.05, "{system} {ritual:?} {way}: {much}");
+                    assert_eq!(app.view, View::Tab(Tab::Collection));
+                    // Once more in, and out again.
+                    let much = far(&mut app, now + 0.1, start, now + 0.1);
+                    assert!(much < 0.05, "{system} {ritual:?} {way}, again: {much}");
+                    assert!(matches!(app.view, View::Ritual { .. }));
+                    let much = far(&mut app, now + 0.2, back, now + 0.2);
+                    assert!(much < 0.05, "{system} {ritual:?} {way}, back: {much}");
+                    // It comes to rest where it stands on its page.
+                    let end = app.rewind.unwrap().end;
+                    let much = far(&mut app, end - 0.0005, nothing, end + 0.0005);
+                    assert!(much < 0.1, "{system} {ritual:?} {way}, end: {much}");
+                }
+            }
         }
     }
 
