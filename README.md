@@ -2,20 +2,21 @@
 
 **The home screen for your Android handheld.** Pick a game below and see it up top, on one screen or two. Cartigan puts your whole collection in folders and opens each game in the emulator you already use.
 
-**[Try it in your browser](https://fatechopper.github.io/Cartigan/)** · **[Download for Android](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.37.0-Early-Build.apk)** (0.37.0, 28 MB) · [Development log](https://fatechopper.github.io/Cartigan/progress/)
+**[Try it in your browser](https://fatechopper.github.io/Cartigan/)** · **[Download for Android](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.38.0-Early-Build.apk)** (0.38.0, 29 MB) · [Development log](https://fatechopper.github.io/Cartigan/progress/)
 
 ![Cartigan on two screens: the chosen folder large on the upper one, all folders on the lower one](site/img/readme.webp)
 
 ## What it does
 
-- **A folder for every system.** Each has its own color, with your games looking out. Press the right stick to go from one large game to a grid of 25.
+- **A folder for every system.** Each has its own color and a front that swings open, with your games looking out. Press the right stick to go from one large game to a grid of 25.
 - **Games that go in.** Press A, and the cartridge or disc goes into its own machine. There are 65 of them.
 - **A page for every game.** Its story, facts, pictures and video, from your ES-DE folder or a free search.
+- **Your last game comes first.** It has a folder of its own before all others, and one press starts it.
 - **Home pauses your game.** A takes you back in. With two screens, the lower one shows your game and your time.
 - **Power and lights.** On an AYN Thor: performance mode, fan and stick lights, also from a menu over any app.
 - **Your files stay as they are.** Cartigan reads ROM, ES-DE and Pegasus folders and never writes to them.
 
-There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): looks, music, your own character, Steam friends, manuals and TVs.
+There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): looks, music, your own character, your screenshots, manuals and TVs.
 
 ![Three features, each on both screens: a game about to go in, the page of a game, and the music player](site/img/readme-features.webp)
 
@@ -23,7 +24,7 @@ There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): 
 
 You need a 64-bit device with Android 10 or later. Two screens: tested on the AYN Thor, made to fit the Retroid Pocket Duo, AYANEO Pocket DS, Anbernic RG DS and RG DDS, and ONEXSUGAR Sugar 1. On a handheld with one screen, Cartigan uses that one. Cartigan comes without games and without emulators.
 
-1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.37.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.37.0-Early-Build.apk.sha256).
+1. Download [the APK](https://fatechopper.github.io/Cartigan/downloads/Cartigan-0.38.0-Early-Build.apk) on your device. You can check it against [its SHA-256](downloads/Cartigan-0.38.0-Early-Build.apk.sha256).
 2. Open it. Android may ask you to allow installs from your browser first.
 3. Choose your ROMs folder, and your ES-DE folder if you have one.
 4. To make it your home screen, open **Android Home app** in Cartigan's settings and choose Cartigan. You can go back in Android's settings at any time.
@@ -34,9 +35,9 @@ This is an early build.
 
 | | Which versions and parts |
 | --- | --- |
-| Tried on an AYN Thor | Not 0.37.0 yet. 0.34.0 runs smoothly there. The keyboard fix works, and the music comes back after you eject a game. Not every part has been tried yet |
-| Tried in a browser | 0.37.0 |
-| Not tried yet | A handheld with one screen, a TV, a real emulator, a real Steam account, Discord, updating from inside the app, and two screens or the keyboard fix on any handheld besides the AYN Thor |
+| Tried on an AYN Thor | Not 0.38.0 yet. 0.34.0 runs smoothly there. The keyboard fix works, and the music comes back after you eject a game. Not every part has been tried yet |
+| Tried in a browser | 0.38.0 |
+| Not tried yet | A handheld with one screen, a TV, a real emulator, real screenshots, Discord, updating from inside the app, and two screens or the keyboard fix on any handheld besides the AYN Thor |
 
 The [checklist](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/CHECKLIST.md) says it for every single feature.
 

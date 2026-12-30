@@ -63,8 +63,8 @@ extern "C" {
 }
 
 /// What the app shows of itself until someone takes over.
-const TOUR: [(f64, &str); 16] = [
-    (1.2, "Right"), (1.9, "Right"), (2.6, "Down"), (3.3, "Left"), (4., "Left"), (4.6, "Up"), (5.5, "A"), (7.2, "Right"),
+const TOUR: [(f64, &str); 15] = [
+    (1.2, "Right"), (1.9, "Right"), (2.6, "Down"), (3.3, "Left"), (4., "Left"), (5.5, "A"), (7.2, "Right"),
     (8.4, "Y"), (10., "Y"), (12., "B"), (13., "Down"), (14., "A"), (20., "Home"), (24., "B"), (26., "B"),
 ];
 const PAD: [&str; 16] = [

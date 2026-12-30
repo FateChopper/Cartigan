@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-29T20:06:52+00:00",
- "pending": "0.37.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-30T01:51:40+00:00",
+ "pending": "0.38.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.38.0",
+   "date": "2026-12-30T01:51:00Z",
+   "tag": "Newest build",
+   "title": "Folders you can open",
+   "summary": "Folders with real fronts that swing open, your last game one press away, a page for your screenshots, new sounds and songs, and a screensaver with your own games. The Steam account is gone. Not tried on a real device yet."
+  },
   {
    "id": "0.37.0",
    "date": "2026-12-29T20:06:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "New backgrounds, new consoles",
    "summary": "Twelve backgrounds with depth and real light, all 65 consoles and their cartridges rebuilt in 3D, a store button that opens the app you pick, and one crisp vibration. The app is about 7 MB larger. Not tried on a real device yet."
   },
@@ -326,6 +333,41 @@
   }
  ],
  "changes": [
+  [
+   "Folders with real fronts",
+   "0.38.0",
+   "Every folder has walls, a lining and a front that swings open. Media has a speaker grille, Favorites is quilted, and your own shelves are covered in fabric. B turns a folder around while it opens."
+  ],
+  [
+   "Your last game first",
+   "0.38.0",
+   "It has a folder of its own before all others. One press and it goes on, or starts again if it was closed. Settings, Home, Quick resume turns this off."
+  ],
+  [
+   "A page for screenshots",
+   "0.38.0",
+   "All of them, newest first, or those of one game, to see large, share or delete. Cartigan asks to read your pictures only when you press Show my screenshots. Nothing leaves the device unless you share it."
+  ],
+  [
+   "New sounds, new band",
+   "0.38.0",
+   "Every sound is new, and the six songs have new instruments and chords. The melodies are the same."
+  ],
+  [
+   "A screensaver with your games",
+   "0.38.0",
+   "They jump over both screens. It is off until you choose it in Settings, Home."
+  ],
+  [
+   "Backgrounds that fit their theme",
+   "0.38.0",
+   "Pink petals on Blossom, white clouds by day and darker ground in the black theme. On one screen, names are easier to read."
+  ],
+  [
+   "The Steam account is gone",
+   "0.38.0",
+   "The sign-in, the Steam library, friends and hours are removed, and your key is deleted from the device. Steam games that you added as files still open."
+  ],
   [
    "Twelve backgrounds",
    "0.37.0",
@@ -1588,7 +1630,7 @@
    "id": "task-54",
    "title": "Services and privacy",
    "state": "Built",
-   "text": "Goes online for covers once after the very first scan, later only when you start a search, and for the RetroAchievements or Steam account that you enter. Keys stay on the device and out of backups."
+   "text": "Goes online for covers once after the very first scan, later only when you start a search, and for the RetroAchievements account that you enter. Keys stay on the device and out of backups."
   },
   {
    "id": "task-55",
@@ -1972,13 +2014,13 @@
    "id": "task-111",
    "title": "PC shortcuts and companion widgets",
    "state": "Part",
-   "text": "Files for Steam, Epic, GOG and Amazon games start in GameNative, Steam ones also in GameHub Lite, and your own Steam library stands among them. Widgets have a page. Never tried with either app."
+   "text": "Files for Steam, Epic, GOG and Amazon games start in GameNative, Steam ones also in GameHub Lite. Widgets have a page. Never tried with either app."
   },
   {
    "id": "task-112",
    "title": "Private social features",
    "state": "Part",
-   "text": "Steam friends and what they play, with your own key. Any app opens below a running game. Discord shows the running game through the Discord app, once you turn it on. That was tried with a stand-in for the app, not with the real one."
+   "text": "Any app opens below a running game. Discord shows the running game through the Discord app, once you turn it on. That was tried with a stand-in for the app, not with the real one."
   },
   {
    "id": "task-120",

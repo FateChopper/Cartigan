@@ -34,6 +34,8 @@ const server = http.createServer((request, response) => {
       await page.focus('#lower');
       await page.click('#again');
       await page.focus('#lower');
+      // The last game comes first, and all games are below it.
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       assert.equal((await page.state()).mine, true);
       assert.equal((await page.state()).script, 0);
@@ -53,7 +55,7 @@ const server = http.createServer((request, response) => {
       await page.click('#again');
       await page.waitForTimeout(600);
       const at = await page.locator('#lower').boundingBox();
-      const tap = () => page.mouse.click(at.x + at.width * .14, at.y + at.height * .3);
+      const tap = () => page.mouse.click(at.x + at.width * .14, at.y + at.height * .66);
       await tap();
       await page.waitForTimeout(900);
       // The tour may have moved on just before. Then the first tap only chooses the folder.
@@ -87,7 +89,7 @@ const server = http.createServer((request, response) => {
       await page.ready();
       const stuck = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => ['sticky', 'fixed'].includes(getComputedStyle(el).position) && !el.closest('dialog')).length);
       assert.equal(stuck, 0);
-      for (const clip of ['browse', 'insert', 'cart', 'disc', 'grid', 'looks', 'story', 'pause', 'you', 'friends', 'music', 'charge']) {
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'grid', 'looks', 'story', 'pause', 'you', 'shots', 'music', 'charge']) {
         await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
       }
@@ -110,8 +112,9 @@ const server = http.createServer((request, response) => {
       await page.ready();
       await page.locator('[data-key=A]').scrollIntoViewIfNeeded();
       await page.tap('#again');
+      // The last game comes first, so A starts it.
       await page.tap('[data-key=A]');
-      await page.until(() => cartigan.state().app.startsWith('Collection'));
+      await page.until(() => /^(Ritual|Playing)/.test(cartigan.state().app));
       for (const width of [320, 390, 600, 844, 1100, 1440, 2560, 3840]) {
         await page.setViewportSize({ width, height: 800 });
         const wide = await page.evaluate(() => { scrollBy(200, 0); const x = scrollX; scrollTo(0, scrollY); return [x, document.documentElement.scrollWidth - innerWidth]; });
@@ -120,7 +123,7 @@ const server = http.createServer((request, response) => {
     }],
     ['lite phone: few videos at once, and nothing moves by itself', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {
       await page.ready();
-      for (const clip of ['browse', 'insert', 'cart', 'disc', 'grid', 'looks', 'story', 'pause', 'you', 'friends', 'music', 'charge']) {
+      for (const clip of ['browse', 'insert', 'cart', 'disc', 'grid', 'looks', 'story', 'pause', 'you', 'shots', 'music', 'charge']) {
         await page.locator(`[data-clip=${clip}]`).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.until(clip => [...document.querySelectorAll(`[data-clip=${clip}] video`)].every(v => !v.paused && v.currentTime > .1), clip);
         const [playing, loaded] = await page.evaluate(() => { const all = [...document.querySelectorAll('[data-clip] video')]; return [all.filter(v => !v.paused).length, all.filter(v => v.src).length]; });
@@ -147,7 +150,7 @@ const server = http.createServer((request, response) => {
       await page.locator('[data-clip=insert]').scrollIntoViewIfNeeded();
       await page.waitForTimeout(700);
       assert.equal(await page.evaluate(() => [...document.querySelectorAll('[data-clip] video')].every(v => v.paused)), true);
-      await page.focus('#lower'); await page.keyboard.press('Enter');
+      await page.focus('#lower'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
       await page.until(() => cartigan.state().app.startsWith('Collection'));
     }],
     ['other folders: a folder that closes halfway stays in one piece', {}, async page => {
