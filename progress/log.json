@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-30T06:04:00+00:00",
- "pending": "0.40.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-30T08:16:00+00:00",
+ "pending": "0.41.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.41.0",
+   "date": "2026-12-30T08:16:00Z",
+   "tag": "Newest build",
+   "title": "New avatars, and your game live below",
+   "summary": "New avatars, softer folders, one volume slider in every app, and a live lower screen for more than 200 older games in RetroArch. Not tried on a real device or with a real game yet."
+  },
   {
    "id": "0.40.0",
    "date": "2026-12-30T06:04:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "Themes that change everything",
    "summary": "A theme store with seven themes that change letters, buttons, folders and layout. Clearer small speakers, a lower top speed against the heat, and Wi-Fi and Bluetooth off while your handheld is closed. Those three start switched off. Not tried on a real device yet."
   },
@@ -340,6 +347,31 @@
   }
  ],
  "changes": [
+  [
+   "Your game, live on the lower screen",
+   "0.41.0",
+   "For more than 200 older games in RetroArch, a handheld with two screens shows a map, your team, your health or your items while you play. Turn on Network Commands in RetroArch, under Settings, Network, and start it again. While that is on, others on your Wi-Fi could control RetroArch, so turn it off on a Wi-Fi you share with strangers. Cartigan only reads, and only from your own device. It can’t show doors or hidden rooms, and some drawn maps start over after a pause. It has only run with made-up numbers so far."
+  ],
+  [
+   "Avatars drawn anew",
+   "0.41.0",
+   "Softer shapes, real hairstyles and clothes: 44 hairstyles, 20 outfits, 24 kinds of headwear and 32 poses. Your own avatar keeps everything you picked."
+  ],
+  [
+   "A new page to make your avatar",
+   "0.41.0",
+   "Choices on the left, colors beside them, and your avatar comes close to what you change. X surprises you, Undo takes back up to 60 steps, and there are 16 characters to start from."
+  ],
+  [
+   "Softer folders",
+   "0.41.0",
+   "Rounder and brighter, each with its own pattern: hearts for favorites, notes for media, stars for finished games. They give way a little when you open and close them."
+  ],
+  [
+   "One volume slider everywhere",
+   "0.41.0",
+   "Cartigan’s own slider also shows over other apps and games, once you turn it on in Settings, Device, Volume slider. Calls, alarms, cameras and a TV keep Android’s volume, and an app can keep the buttons for itself."
+  ],
   [
    "A theme store",
    "0.40.0",
@@ -1571,7 +1603,7 @@
    "id": "task-43",
    "title": "Volume rocker",
    "state": "Built",
-   "text": "One volume for both screens. An animated bar on our own screens, a mixer for media, rings, notifications and alarms, and holding a key keeps going."
+   "text": "One volume for both screens. An animated bar on our own screens, and over other apps and games once you turn that on, which was never tried on a real device, a mixer for media, rings, notifications and alarms, and holding a key keeps going."
   },
   {
    "id": "task-44",
@@ -1673,7 +1705,7 @@
    "id": "task-55",
    "title": "Media and player lounges",
    "state": "Part",
-   "text": "A character like on the Wii with a maker, profile pictures with twelve poses, and an activity log with time per day and game. Knit, denim, leather, hair and skin have surfaces of their own, with soft shadows. The character breathes, blinks, and reacts to touch, games, achievements, the charger and the time of day. No lounges."
+   "text": "A character like on the Wii with a page to make it, 44 hairstyles, 20 outfits and 32 poses, and an activity log with time per day and game. Knit, denim, leather, hair and skin have surfaces of their own, with soft shadows. The character breathes, blinks, and reacts to touch, games, achievements, the charger and the time of day. No lounges."
   },
   {
    "id": "task-56",
@@ -2069,7 +2101,7 @@
    "id": "task-121",
    "title": "Input during play",
    "state": "Built",
-   "text": "The lower screen never takes the controller. Needs the device."
+   "text": "The lower screen never takes the controller. For more than 200 older games in RetroArch it can show a map, your team, health or items. That part has only run with made-up numbers. Needs the device."
   },
   {
    "id": "new-notifications",
