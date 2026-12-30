@@ -216,8 +216,8 @@ impl App {
                         // With one row, or one folder in the middle, a page is a few of them.
                         let sized = self.prefs.folder_rows > 0 && !self.is_wide();
                         let sized = sized && self.prefs.face == Face::Tiles;
-                        let least = if sized { 1 } else { 3 };
-                        let page = home.columns * (home.visible as usize).max(least);
+                        let least = if sized || home.has_leaves() { 1 } else { 3 };
+                        let page = home.step() * (home.visible as usize).max(least);
                         let (place, last) = (self.home_place(), self.home_count() - 1);
                         let to = if button == R1 {
                             (place + page).min(last)
@@ -322,8 +322,10 @@ impl App {
         {
             return false;
         }
-        if self.is_wide() || folders && self.is_carousel() {
-            self.say("These always stand in one row here", now);
+        if self.is_wide() || folders && (self.is_carousel() || self.scheme().is_some()) {
+            let own = self.scheme().is_some_and(|plan| !plan.turns());
+            let row = "These always stand in one row here";
+            self.say(if own { "This theme has its own page" } else { row }, now);
             self.sound(Sound::Edge);
             return true;
         }
@@ -603,7 +605,16 @@ mod tests {
         // Leaves of three lines of four. The last one has a line of four and one of two.
         let area = Rect::new(0.0, 0.0, 400.0, 300.0);
         let cell = (100.0, 100.0);
-        let page = Page { area, pad: 0.0, columns: 4, cell, visible: 1.0, across: true, lines: 3 };
+        let page = Page {
+            area,
+            pad: 0.0,
+            columns: 4,
+            cell,
+            visible: 1.0,
+            across: true,
+            lines: 3,
+            lean: 0.0,
+        };
         let to = |at, button| App::step_on(&page, at, 18, button);
         assert_eq!(
             [0, 3, 7, 11].map(|at| to(at, Button::Right)),

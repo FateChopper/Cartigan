@@ -58,6 +58,9 @@ pub(crate) fn place(app: &App, now: f64) -> Option<Rect> {
         let bubble = Rect::new(page.area.x, above, page.area.w, page.cell.1);
         return Some(bubble.intersect(&page.area)).filter(|rect| rect.h > 0.0);
     }
+    if let Some(blade) = crate::console::last_place(app, scroll) {
+        return Some(blade);
+    }
     // Folders further away than that aren't drawn.
     if app.is_carousel() && (scroll + 1.0).abs() < 2.9 {
         let ((x, y), wide) = home::turned_to(app, &page, -1.0, scroll);

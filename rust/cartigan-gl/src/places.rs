@@ -164,6 +164,12 @@ fn place(wallpaper: Wallpaper) -> Place {
         Wallpaper::Tube => (include_str!("../places/tube.glsl"), "", None, false, &[]),
         Wallpaper::Halftone => (include_str!("../places/halftone.glsl"), "", None, false, &[]),
         Wallpaper::Shapes => (include_str!("../places/shapes.glsl"), "", None, false, &[]),
+        Wallpaper::Swirl => (include_str!("../places/swirl.glsl"), "", None, false, &[]),
+        Wallpaper::Silk => (include_str!("../places/silk.glsl"), "", None, false, &[]),
+        Wallpaper::Core => (include_str!("../places/core.glsl"), "", None, false, &[]),
+        Wallpaper::Slate => (include_str!("../places/slate.glsl"), "", None, false, &[]),
+        Wallpaper::Stripes => (include_str!("../places/stripes.glsl"), "", None, false, &[]),
+        Wallpaper::Ground => (include_str!("../places/ground.glsl"), "", None, false, &[]),
         Wallpaper::Paper => {
             (include_str!("../places/paper.glsl"), EXTRA, None, false, &[Motes(10)])
         }

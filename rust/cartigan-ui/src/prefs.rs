@@ -99,6 +99,8 @@ pub enum Face {
     Tiles,
     /// One large folder, with its games below.
     Carousel,
+    /// As the theme has it. Only those that are made like a console do: see [`crate::console`].
+    Own,
 }
 
 impl Face {
@@ -109,7 +111,14 @@ impl Face {
             Self::Together => "All in one",
             Self::Tiles => "HOME menu",
             Self::Carousel => "Carousel",
+            Self::Own => "Like the theme",
         }
+    }
+
+    /// What there is to choose from in a theme.
+    pub(crate) fn choices(outfit: Outfit) -> Vec<Self> {
+        let own = crate::console::Plan::of(outfit).map(|_| Self::Own);
+        own.into_iter().chain(Self::ALL).collect()
     }
 }
 

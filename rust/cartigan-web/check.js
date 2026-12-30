@@ -182,7 +182,7 @@ const scenes = {
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   looks: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'A', 1], state: /^Settings\|/ },
-  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'A', 0.8], state: /^Settings\|/, dark: true, wears: { theme: 'Light', wallpaper: 'Sunset' }, log: /SavePrefs/ },
+  lookOn: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'Down', 'A', 1, 'Down', 'A', 0.8], state: /^Settings\|/, wears: { theme: 'Light', wallpaper: 'Stripes' }, log: /SavePrefs/ },
   // The themes that change everything, each with its own layout.
   nightdrive: { prefs: { outfit: 'Nightdrive', wallpaper: 'Sunset', face: 'Carousel' }, steps: [1, 'Right', 1], state: /^Home\|/, dark: true },
   pixelQuest: { prefs: { outfit: 'Pixel', wallpaper: 'Pixels', face: 'Tiles' }, steps: [1, 'Right', 1], state: /^Home\|/ },

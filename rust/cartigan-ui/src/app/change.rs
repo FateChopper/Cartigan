@@ -239,7 +239,7 @@ impl App {
                 self.rearrange(now);
             }
             Row::Face => {
-                prefs.face = next_of(&Face::ALL, prefs.face, forward);
+                prefs.face = next_of(&Face::choices(prefs.outfit), prefs.face, forward);
                 self.follow_folder(now, true);
                 self.follow_selection(now, true);
             }

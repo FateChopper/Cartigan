@@ -223,7 +223,8 @@ impl App {
 
     /// Whether the folders turn past a large one. One row in front of a wide scene never does.
     pub(crate) fn is_carousel(&self) -> bool {
-        self.prefs.face == Face::Carousel && !self.is_wide()
+        let plan = self.scheme().is_some_and(|plan| plan.turns());
+        plan || self.prefs.face == Face::Carousel && !self.is_wide()
     }
 
     /// What belongs in front of the scene now.

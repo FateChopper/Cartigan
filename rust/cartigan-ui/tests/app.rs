@@ -2224,7 +2224,7 @@ fn every_control_below_works_by_touch_and_by_buttons() {
         let (x, y) = match face {
             Face::Together => (38.0, 93.0),
             Face::Tiles => (70.0, 240.0),
-            Face::Carousel => (313.0, 110.0),
+            Face::Carousel | Face::Own => (313.0, 110.0),
         };
         far(&mut app, 1.0);
         tap(&mut app, x * c, y * c, 1.0);
@@ -6374,13 +6374,13 @@ fn a_theme_is_tried_on_and_only_a_keeps_it() {
     let mut app = store(Prefs { guided: true, face: Face::Together, ..Prefs::default() });
     let first = app.prefs.clone();
     assert_eq!(worn(&mut app, 3.0).0.outfit, Outfit::Classic);
-    // Nightdrive, and beside it Pixel Quest.
+    // Channels, and beside it Crossbar.
     press(&mut app, Button::Down, 6.0);
     assert_eq!(app.prefs, first, "looking around changes nothing");
     let seen = worn(&mut app, 6.1);
-    assert_eq!((seen.0.outfit, seen.1), (Outfit::Nightdrive, Wallpaper::Sunset));
+    assert_eq!((seen.0.outfit, seen.1), (Outfit::Channel, Wallpaper::Stripes));
     press(&mut app, Button::Right, 9.0);
-    assert_eq!(worn(&mut app, 9.1).0.outfit, Outfit::Pixel);
+    assert_eq!(worn(&mut app, 9.1).0.outfit, Outfit::Crossbar);
     press(&mut app, Button::B, 12.0);
     assert_eq!(app.prefs, first);
     let seen = worn(&mut app, 12.1);
@@ -6399,20 +6399,21 @@ fn an_outfit_brings_its_layout_and_gives_the_old_one_back() {
     let mut app = store(own.clone());
     press(&mut app, Button::Down, 3.0);
     press(&mut app, Button::A, 3.1);
-    assert_eq!((app.prefs.outfit, app.prefs.face), (Outfit::Nightdrive, Face::Carousel));
-    assert_eq!((app.prefs.wallpaper, app.prefs.arrange), (Wallpaper::Sunset, Arrange::Shelf));
+    assert_eq!((app.prefs.outfit, app.prefs.face), (Outfit::Channel, Face::Own));
+    assert_eq!((app.prefs.wallpaper, app.prefs.arrange), (Wallpaper::Stripes, Arrange::Grid));
     let again = Prefs::parse(&app.prefs.to_json()).unwrap();
     assert_eq!(again, app.prefs);
     // From one outfit to the next, the layout that waits is still the player's own.
     press(&mut app, Button::Right, 4.0);
     press(&mut app, Button::A, 4.1);
-    assert_eq!((app.prefs.outfit, app.prefs.face), (Outfit::Pixel, Face::Tiles));
+    assert_eq!((app.prefs.outfit, app.prefs.face), (Outfit::Crossbar, Face::Own));
     // Someone else gets all of it from the file.
     let file = app.look_file();
     let mut other = home(Prefs::default(), 3);
     assert!(other.open_look(&file, [None, None], 1.0));
-    assert_eq!((other.prefs.outfit, other.prefs.face), (Outfit::Pixel, Face::Tiles));
+    assert_eq!((other.prefs.outfit, other.prefs.face), (Outfit::Crossbar, Face::Own));
     // Light is the first in the aisle of colors.
+    press(&mut app, Button::R1, 4.9);
     press(&mut app, Button::R1, 5.0);
     press(&mut app, Button::Down, 5.1);
     press(&mut app, Button::Left, 5.2);
@@ -6453,6 +6454,7 @@ fn themes_go_on_and_off_and_the_player_keeps_four() {
     let mut app = store(Prefs { guided: true, columns: 5, ..Prefs::default() });
     let first = app.prefs.clone();
     // The second row of the colors begins with Meadow.
+    press(&mut app, Button::R1, 2.7);
     press(&mut app, Button::R1, 2.8);
     press(&mut app, Button::Down, 3.0);
     press(&mut app, Button::Left, 3.1);

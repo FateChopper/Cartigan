@@ -46,6 +46,18 @@ pub enum Wallpaper {
     Shapes,
     /// Layers of cut paper around a light.
     Paper,
+    /// Colored waves with round lights. This one and the next five belong to a console theme.
+    Swirl,
+    /// Thin silk that waves in the dark.
+    Silk,
+    /// A green light with rings around it.
+    Core,
+    /// A plain ground between two rails.
+    Slate,
+    /// Fine lines behind a large white frame.
+    Stripes,
+    /// A bright place with a round floor.
+    Ground,
     /// One that the player picked. See [`crate::paper`].
     Picture,
     /// Calm water under soft clouds, and northern lights at night.
@@ -98,7 +110,7 @@ impl Wallpaper {
     ];
 
     /// Those that belong to an outfit. They have colors of their own in every theme.
-    pub const WORN: [Self; 7] = [
+    pub const WORN: [Self; 13] = [
         Self::Sunset,
         Self::Pixels,
         Self::Page,
@@ -106,6 +118,12 @@ impl Wallpaper {
         Self::Halftone,
         Self::Shapes,
         Self::Paper,
+        Self::Swirl,
+        Self::Silk,
+        Self::Core,
+        Self::Slate,
+        Self::Stripes,
+        Self::Ground,
     ];
 
     pub fn label(self) -> &'static str {
@@ -128,6 +146,12 @@ impl Wallpaper {
             Self::Halftone => "Comic rays",
             Self::Shapes => "Wall shapes",
             Self::Paper => "Paper stage",
+            Self::Swirl => "Colored waves",
+            Self::Silk => "Dark silk",
+            Self::Core => "Green core",
+            Self::Slate => "Two rails",
+            Self::Stripes => "White frame",
+            Self::Ground => "Round floor",
             Self::Room => "Avatar",
             Self::Picture => "Your picture",
             Self::Waves => "Waves",
@@ -250,6 +274,12 @@ pub(crate) fn colors(wallpaper: Wallpaper, theme: ThemeName, dye: Option<Color>)
         (_, Wallpaper::Halftone) => [0xffd91f, 0xffe768, 0xff8a1f, 0xff4f7b],
         (_, Wallpaper::Paper) => [0xf9dfae, 0xfbeed2, 0xf2a04a, 0x63b5a5],
         (_, Wallpaper::Shapes) => [0xf3f1ec, 0xf3f1ec, 0xe5391f, 0x1f49c9],
+        (_, Wallpaper::Swirl) => [0x1779b8, 0x0b3f78, 0x5fdcec, 0x7f63dc],
+        (_, Wallpaper::Silk) => [0x174f8c, 0x0b2340, 0x9fd8ff, 0x2f80c0],
+        (_, Wallpaper::Core) => [0x0a0f0a, 0x0d140d, 0x9be22d, 0x2c4a12],
+        (_, Wallpaper::Slate) => [0xebebeb, 0xebebeb, 0xee4035, 0x00b4cc],
+        (_, Wallpaper::Stripes) => [0xeef1f3, 0xf6f8f9, 0x35c1ee, 0xc9d3d9],
+        (_, Wallpaper::Ground) => [0xd6edf8, 0xf4fafc, 0xffffff, 0x8fd3ee],
         (ThemeName::Light, Waves | Picture) => [0x86d3ec, 0xa6e4ea, 0xffffff, 0xe4f6f8],
         (ThemeName::Light, Bubbles) => [0xbfdcff, 0xc8ead2, 0xffffff, 0xffd3e0],
         (ThemeName::Light, Tiles) => [0xc4e6ee, 0xe6f8fb, 0xbdebe8, 0xd9d3f5],

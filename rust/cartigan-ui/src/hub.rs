@@ -195,7 +195,7 @@ impl App {
     /// How many games show below the large folder.
     pub(crate) fn tasted(&self) -> usize {
         let count = if self.holds_apps() { self.apps_shown().len() } else { self.shown.len() };
-        count.min(6)
+        count.min(crate::console::tasted(self).unwrap_or(6))
     }
 
     /// The keys next to the title, from the right.
@@ -448,7 +448,7 @@ pub(crate) fn bubble(
     let hop = (-push).max(0.0);
     let rect = rect.scaled(1.0 - 0.16 * push).offset(0.0, (1.4 * push.max(0.0) - 9.0 * hop) * c);
     let push = push.max(0.0);
-    let round = rect.h / 2.0;
+    let round = rect.h / 2.0 * p.coat.disc();
     let near = 1.0 - 0.6 * push;
     let low = (1.9 * near + 11.0 * hop) * c;
     let faint = color.alpha(0.42 * (1.0 - 0.6 * hop));

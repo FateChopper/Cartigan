@@ -248,6 +248,8 @@ pub struct App {
     pub(crate) focus: Tween,
     /// How wide the glass with the name of the folder is.
     pub(crate) label: Tween,
+    /// How much of what a theme does on the upper screen of the first page shows.
+    pub(crate) apart: Tween,
     /// When other games came in.
     pub(crate) swapped: f64,
     /// Whether that was while the ones before were still coming in, as with a held direction.
@@ -508,6 +510,7 @@ impl App {
             mark: Tween::still(0.0),
             focus: Tween::still(0.0),
             label: Tween::still(0.0),
+            apart: Tween::still(0.0),
             swapped: f64::MIN,
             rushes: false,
             turned: (None, f64::MIN),

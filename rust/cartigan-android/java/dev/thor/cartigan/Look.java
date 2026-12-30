@@ -277,6 +277,30 @@ final class Look {
                 fill(canvas, rect, 0, color);
                 line(canvas, rect, 0, 0.9f * unit, ink);
             }
+            case "Drops" -> {
+                shadow(canvas, rect, round, raised, push, u);
+                fill(canvas, rect, round, color);
+                gradient(canvas, rect, round, clear(Color.WHITE, 0.3f - 0.2f * push), clear(Color.WHITE, 0));
+                line(canvas, rect, round, 1.1f * unit, clear(Color.WHITE, 0.45f));
+            }
+            case "Crossbar" -> {
+                fill(canvas, rect, round, color);
+                line(canvas, rect, round, 0.8f * unit, clear(edge, 0.65f + 0.35f * push));
+            }
+            case "Blades" -> {
+                gradient(canvas, rect, round, mix(color, Color.WHITE, 0.08f), mix(color, Color.BLACK, 0.35f * (1 - push)));
+                line(canvas, rect, round, 1.1f * unit, clear(accent, 0.55f + 0.45f * push));
+            }
+            case "Rails" -> {
+                shadow(canvas, rect, round, raised, push, u);
+                fill(canvas, rect, round, color);
+                line(canvas, rect, round, 0.8f * unit, clear(edge, 0.8f));
+            }
+            case "Channel", "Square" -> {
+                shadow(canvas, rect, round, raised, push, u);
+                gradient(canvas, rect, round, color, mix(color, edge, 0.28f));
+                line(canvas, rect, round, unit, edge);
+            }
             default -> {
                 // Paper, with a short shadow and the edge of its cut below it.
                 float far = 1 - 0.8f * push;
@@ -292,6 +316,16 @@ final class Look {
                 part.offset(0, 0.9f * push * u);
                 fill(canvas, part, round, color);
             }
+        }
+    }
+
+    /** A soft one, that gets smaller while a thing is pressed. */
+    private void shadow(Canvas canvas, RectF rect, float round, boolean raised, float push, float u) {
+        float near = 1 - 0.7f * push;
+        for (int i = 0; raised && i < 3; i++) {
+            float out = (i - 0.6f) * near * u;
+            part.set(rect.left - out, rect.top - out + 1.6f * near * u, rect.right + out, rect.bottom + out + 1.6f * near * u);
+            fill(canvas, part, round + out, clear(Color.BLACK, 0.08f));
         }
     }
 

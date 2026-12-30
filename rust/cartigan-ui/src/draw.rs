@@ -59,6 +59,8 @@ impl App {
         painter.wear(&self.theme());
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
+        } else if screen == Screen::Upper {
+            crate::console::steps_aside(self, painter, now);
         }
         painter.over_all = self.is_alone() && screen == Screen::Lower;
         if painter.over_all && self.entry.is_some() {
@@ -492,7 +494,9 @@ fn piece_caption(
             return;
         }
         // Beside the piece, like the logo of a game.
-        let (x, y) = (0.055 * p.size.0 + dx * u, (0.34 * p.size.1) + dy * u);
+        // A screen of its own has more room below the line at the top.
+        let high = if p.stage.h < p.size.1 { 0.34 } else { 0.45 };
+        let (x, y) = (0.055 * p.size.0 + dx * u, (high * p.size.1) + dy * u);
         let room = 0.47 * p.size.0;
         let large = 0.085 * p.size.1;
         let long = p.fonts.wrap(large, name, room, 3).len() > 2;
@@ -500,8 +504,8 @@ fn piece_caption(
         let lines = p.fonts.wrap(size, name, room, 2);
         let first = y - (lines.len() as f32 - 1.0) * 0.6 * size;
         let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
-        if !p.is_paper() {
-            // Paper is calm there.
+        // Paper is calm there, and so is a screen of its own.
+        if !p.is_paper() && p.stage.h < p.size.1 {
             let long = lines.iter().map(|text| p.fonts.width_in(Weight::Title, size, text));
             let long = long.fold(p.fonts.width(0.042 * p.size.1, line).min(room), f32::max);
             let ends = (first - 1.05 * size, below + 0.03 * p.size.1);
@@ -518,6 +522,7 @@ fn piece_caption(
         title(p, t, px, x, below, Left, 0.92 * alpha, &line);
         return;
     }
+    let alpha = alpha * shown;
     let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));
     let x = p.stage.center().0 + dx * u;
@@ -666,6 +671,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         }
         return guide::draw(app, p, &t, u, &card, now);
     }
+    crate::console::crowd(app, p, u, now);
     about::prints(app, p, u, now, beside);
     haze(app, p, &t, u, now);
     let scene = stage::build(app, p, u, now);

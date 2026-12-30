@@ -18,6 +18,7 @@ mod cards;
 pub mod charge;
 pub mod clocks;
 mod companion;
+mod console;
 pub mod details;
 mod developer;
 mod diary;
