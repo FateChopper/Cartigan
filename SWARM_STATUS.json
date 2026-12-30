@@ -17,14 +17,14 @@
     "sentinel": "independent browser, Node, metadata and progress review. Scoped passes only. Global hold."
   },
   "gates": {
-    "software revalidation": "Frozen browser run at checkpoint had 80 passed, 40 failed, 35 unreported. Require all 155 together. See the named failures and open groups in the verification record.",
+    "software revalidation": "Frozen ff143e83 browser suite finished. 109 of 155 passed and 46 failed including 43 timeouts. No combined clearance. Rerun every failed group and the complete suite.",
     "153 accepted": "pending",
     "feature matrix": "pending",
     "native hardware and accounts": "pending",
     "sentinel": "Independent scope checks passed after rework. Overall hold pending a full combined retest, feature coverage, signing and external acceptance.",
     "publication": "Development browser draft and source only. Signed Classic download remains R370.",
-    "decoded line audit": "Partial December 30. All 581 lines of decoded R369 audio module 069.js reviewed. Stage, boot and launch ranges in the archive. 70352423.html unavailable, uninspected.",
-    "launch": "Frozen paired_launch standalone interrupted, slot_join passed. The pending combined build passed an unmodified clock trace on both layouts. Keep 2600 ms guard. No hardware claim."
+    "decoded line audit": "Partial December 30. All 581 lines of decoded R369 audio module 069.js reviewed. Stage, boot and launch ranges in the archive. 70352423.html unavailable, uninspected. Additional decoded scripts and hashes are recorded in development/r371/regression-ff143e83.json.",
+    "launch": "Both layouts failed the real-clock host slot_trace371 on ff143e83. Also failed the final stepped interval. Keep 2600 ms guard. Require a clean combined retest."
   },
   "checklist": [
     {
@@ -3478,7 +3478,7 @@
           "revision_20_1": "playwright._impl._errors.TimeoutError: Page.goto: Timeout 3500ms exceeded."
         }
       },
-      "next": "Start from development/r371/Cartigan-R371-Work-ff143e83.zip. Verify the digest and all five original exports. In a fresh extraction overlay the three current main state files. From the Cartigan directory use patch -p1 --fuzz=0 once per file. Apply evidence/dec30/pending/rejoin.patch then evidence/dec30/pending/resume.patch from that archive. Then apply development/r371/recovery-ff143e83.patch from main. Check the three patch digests and the five modified product file hashes under continuation in development/r371/verification-ff143e83.json. Run python tools/export.py and compare the four continuation exports, especially Dual 9e1c0736. Prioritize reproduction of the stepped paired_launch interruption and collection_caption reload failure on an idle host. Test normal and swapped startup, display detach and full Activity return, rotation_return371 at 4× and local media recovery. Preserve the 4500 ms press and 2600 ms launch limits. Resolve the failed and unreported stock groups, then require a complete clean run of all 155 together. Do not feature the follow-up before retesting its combined source. Recheck 70352423.html, continue the R369 line audit and keep all acceptance, signing, actual update, account and physical Thor checks open.",
+      "next": "Start from development/r371/Cartigan-R371-Work-ff143e83.zip. Verify the digest and all five original exports. In a fresh extraction overlay the three current main state files. From the Cartigan directory use patch -p1 --fuzz=0 once per file. Apply evidence/dec30/pending/rejoin.patch then evidence/dec30/pending/resume.patch from that archive. Then apply development/r371/recovery-ff143e83.patch from main. Check the three patch digests and the five modified product file hashes under continuation in development/r371/verification-ff143e83.json. Run python tools/export.py and compare the four continuation exports, especially Dual 9e1c0736. Then apply the input and checks diffs from main, in the pending.patchesInOrder sequence in development/r371/regression-ff143e83.json. Check their digests, all ten inputs and four new export hashes. The working Dual should start with 46e2dee6. The draft archive still rebuilds Dual ff143e83. Its isolated website copy has digest prefix 1d423f19. Prioritize the real-clock slot interruptions on both layouts and the hidden folder heading after reload. Capture the navigation storage state on failure, without reseeding it. Preserve the full 2600 ms guard and original test limits. Repeat all failed groups and require a clean 155-group run on the combined bytes. Keep signing, installed update, live accounts, independent review and Thor gates open. Continue the R369 manual audit and recheck 70352423.html.",
       "results": {
         "manifestScope": 139,
         "independentPath": 12,
@@ -3513,7 +3513,7 @@
       },
       "verifiedHTTP": 159,
       "additionalGETs": 19,
-      "finished": "2026-12-30T14:52:35+00:00",
+      "finished": "2026-12-30T15:16:21+00:00",
       "postFreezeChecks": {
         "export": 0,
         "asset": 0,
@@ -3549,7 +3549,51 @@
         "documents": 12,
         "namespaces": 11
       },
-      "latestSignedCode": 391
+      "latestSignedCode": 391,
+      "auditCommit": "6a1a5d7a0c6808a5ab705171390d8880a67edcae",
+      "auditDeployment": 52775484694,
+      "auditReadback": 16,
+      "finalRegression": {
+        "path": "development/r371/regression-ff143e83.json",
+        "sha256": "95f89073bbeff89b4cd37d006736e06f841b086e7f48ef83e07f37465ab6c313",
+        "scope": "Frozen browser draft only",
+        "passed": 109,
+        "failed": 46,
+        "unreported": 0,
+        "timeouts": 43,
+        "exit": 1
+      },
+      "unpublishedProduct": {
+        "files": [
+          {
+            "path": "development/r371/input-46e2dee6.patch",
+            "sha256": "53155124ca42c8199c9edcc5245c03940bf5223373ac19bcef44be24ce98784b",
+            "from": "main"
+          },
+          {
+            "path": "development/r371/checks-46e2dee6.patch",
+            "sha256": "eddb02a3f8fed85fb4f7805d972acafa7eb5097c978dd2d6301ce9a67d46107b",
+            "from": "main"
+          }
+        ],
+        "exports": {
+          "build/web/Cartigan-R371-Classic.html": "46e2dee6818470a5c7108eaed996c7e633fbd0c076557f7d3ba1d98f8413d81b",
+          "build/web/Cartigan-R371-Dual.html": "46e2dee6818470a5c7108eaed996c7e633fbd0c076557f7d3ba1d98f8413d81b",
+          "build/web/Cartigan-R371-Preview.html": "f3ae78528b5744d349f0b014cddf1eda07b4786d9c353e6fd8ca79c3dbc2bb75",
+          "build/web/Cartigan-R371-Showcase.html": "63987749a451c31c5c5a2045998f32d01accf8721dee4221dcbd1af1a9e83bdf"
+        },
+        "focusedResults": {
+          "stage": "The first browser probe revealed a stale press even after ten Node checks passed. Decode finished between pointer capture and bubbling. Moving the ownership check into capture fixed it. A separate fault in the reflection surface failed in both layouts. The revised stage passed real Chromium pointer events and all three simulated reflection faults in both layouts. This is a stage fixture, with a simulated bridge and original animation clocks.",
+          "review": "Independent review of 46e2dee6 passed the four additional contact retries and verified both plain diffs against all ten files. Scope only. No general Sentinel approval.",
+          "wake": "A held arrow followed by Shift moved the folder selection on the earlier draft. Chromium now keeps the selection until a new press in single, grid and stage-to-grid cases. On the earlier 1113c4cb working copy, the full screen saver test passed single but timed out loading Dual. Keep this regression open.",
+          "caption": "Two further heading probes found Art only in both stores, including a run with a safeguard against reseeding. Neither establishes the cause of the two unmodified failures. The final candidate requires a new complete run.",
+          "preliminary": "Rebuilding after the capture fix changed three intermediate export hashes, invalidating an earlier batch comparison. Matched all four corrected hashes in the next check. An early wrapper script accidentally printed a zero after failures by recording the timestamp command’s exit. Only test assertions, captured output and explicit exit codes recorded before timestamps count.",
+          "website": "Staged the progress log at nine viewport widths. Verified all checklist entries, five historical targets, keyboard retry and both draft frames with no console or network errors in the local replay.",
+          "slot": "Both live-clock simulator layouts showed joint illumination and a successful preview in the targeted 46e2dee6 host test. Earlier interruptions remain unresolved until the full regression run passes.",
+          "deadline": "The handoff guard rejected expired, interrupted and stale responses. A new simulated launch still worked on both layouts. The 2600 ms limit remains in place.",
+          "package": "The temporary code 392 APK matched ten assets and passed host manifest, DEX and Chromium Settings checks. The unsigned APK was discarded. No new signed build, installation or emulator evidence."
+        }
+      }
     }
   ],
   "publications": [
@@ -3693,11 +3737,12 @@
     "window": "2026-12-30",
     "next": "2026-12-31T09:00:00-05:00",
     "phase": "R371 Classic browser draft. Release on hold.",
-    "checkpoint": "2026-12-30T14:52:35+00:00",
+    "checkpoint": "2026-12-30T15:16:21+00:00",
     "priorScheduleRun": "2026-12-29T15:32:03.593149Z",
     "base": "aeb506159a88d67c25701a5fe90f4d11316bdf92",
-    "last_completed_run": "2026-12-30T14:52:35+00:00",
-    "last_content_commit": "cf9f2e365227faaa6c18db8db904a1f3f9a0d95a"
+    "last_completed_run": "2026-12-30T15:16:21+00:00",
+    "last_content_commit": "cf9f2e365227faaa6c18db8db904a1f3f9a0d95a",
+    "last_verified_state_commit": "6a1a5d7a0c6808a5ab705171390d8880a67edcae"
   },
   "recovery": {
     "relative_source": "development/r371/Cartigan-R371-Work-ff143e83.zip",
@@ -3711,7 +3756,7 @@
       "physical Thor evidence",
       "live service acceptance"
     ],
-    "next": "Start from development/r371/Cartigan-R371-Work-ff143e83.zip. Verify the digest and all five original exports. In a fresh extraction overlay the three current main state files. From the Cartigan directory use patch -p1 --fuzz=0 once per file. Apply evidence/dec30/pending/rejoin.patch then evidence/dec30/pending/resume.patch from that archive. Then apply development/r371/recovery-ff143e83.patch from main. Check the three patch digests and the five modified product file hashes under continuation in development/r371/verification-ff143e83.json. Run python tools/export.py and compare the four continuation exports, especially Dual 9e1c0736. Prioritize reproduction of the stepped paired_launch interruption and collection_caption reload failure on an idle host. Test normal and swapped startup, display detach and full Activity return, rotation_return371 at 4× and local media recovery. Preserve the 4500 ms press and 2600 ms launch limits. Resolve the failed and unreported stock groups, then require a complete clean run of all 155 together. Do not feature the follow-up before retesting its combined source. Recheck 70352423.html, continue the R369 line audit and keep all acceptance, signing, actual update, account and physical Thor checks open.",
+    "next": "Start from development/r371/Cartigan-R371-Work-ff143e83.zip. Verify the digest and all five original exports. In a fresh extraction overlay the three current main state files. From the Cartigan directory use patch -p1 --fuzz=0 once per file. Apply evidence/dec30/pending/rejoin.patch then evidence/dec30/pending/resume.patch from that archive. Then apply development/r371/recovery-ff143e83.patch from main. Check the three patch digests and the five modified product file hashes under continuation in development/r371/verification-ff143e83.json. Run python tools/export.py and compare the four continuation exports, especially Dual 9e1c0736. Then apply the input and checks diffs from main, in the pending.patchesInOrder sequence in development/r371/regression-ff143e83.json. Check their digests, all ten inputs and four new export hashes. The working Dual should start with 46e2dee6. The draft archive still rebuilds Dual ff143e83. Its isolated website copy has digest prefix 1d423f19. Prioritize the real-clock slot interruptions on both layouts and the hidden folder heading after reload. Capture the navigation storage state on failure, without reseeding it. Preserve the full 2600 ms guard and original test limits. Repeat all failed groups and require a clean 155-group run on the combined bytes. Keep signing, installed update, live accounts, independent review and Thor gates open. Continue the R369 manual audit and recheck 70352423.html.",
     "pendingPatches": {
       "evidence/dec30/pending/rejoin.patch": "70003d12ebcb17c76091fd9fdddcace061b453165d429f3389d9bdb0af74a599",
       "evidence/dec30/pending/resume.patch": "a3d454abea826cbcc04249b2eecf251a36fadb9db8866f0f9a5dea464edf8a97",
@@ -3726,6 +3771,8 @@
       "build/web/Cartigan-R371-Dual.html": "9e1c0736461eaa722bfc1fce03b393f3c17203dfe9e988c6b539cfc154e0ef79",
       "build/web/Cartigan-R371-Preview.html": "f57ad11d4b645ed09d97fb3e434d747f29825125dbfe8e1c8b13dd58c338b6e1",
       "build/web/Cartigan-R371-Showcase.html": "16733b65836cfdc02c5f8509cb716c07a87b8bddf6b5d16b73dc2d6d3ce4a409"
-    }
+    },
+    "latestInvestigation": "development/r371/regression-ff143e83.json",
+    "latestInvestigationSha256": "95f89073bbeff89b4cd37d006736e06f841b086e7f48ef83e07f37465ab6c313"
   }
 }

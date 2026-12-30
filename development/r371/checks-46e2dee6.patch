@@ -1,0 +1,314 @@
+--- /dev/null
++++ b/tests/wake_keys371.cjs
+@@ -0,0 +1,40 @@
++// Device-independent check of screen saver wake ownership. Run with node.
++const fs = require('node:fs');
++const vm = require('node:vm');
++const assert = require('node:assert/strict');
++const path = require('node:path');
++const input = process.argv[2] || path.join(__dirname, '../app/src/main/assets/saver.js');
++const js = fs.readFileSync(input, 'utf8');
++const cases = [
++  ['legacy layout', [['1','down','Unidentified',49], ['Shift'], ['!','repeat','Unidentified',49], ['!','up','Unidentified',49], ['1','down','Unidentified',49]], [true,false,true,true,false]],
++  ['wake plus modifier', [['ArrowRight'], ['Shift'], ['ArrowRight','repeat'], ['Shift','up'], ['ArrowRight','up'], ['ArrowRight']], [true,false,true,false,true,false]],
++  ['layout change', [['z','down','KeyZ'], ['Z','repeat','KeyZ'], ['Z','up','KeyZ'], ['z','down','KeyZ']], [true,true,true,false]],
++  ['independent confirm keys', [['Enter','down','Enter'], ['Enter','down','NumpadEnter'], ['Enter','up','NumpadEnter'], ['Enter','up','Enter']], [true,false,false,true]],
++  ['missed release then new press', [['Enter'], ['Enter'], ['Enter','up']], [true,false,false]],
++  ['second wake before release', [['ArrowLeft'], ['ArrowDown','wake'], ['ArrowLeft','repeat'], ['ArrowDown','repeat'], ['ArrowDown','up'], ['ArrowLeft','up']], [true,true,true,true,true,true]],
++  ['code unavailable', [['ArrowUp','down','Unidentified'], ['Shift'], ['ArrowUp','repeat','Unidentified'], ['ArrowUp','up','Unidentified']], [true,false,true,true]]
++];
++let failed = 0;
++for (const [name,sequence,expected] of cases) {
++  const events = {};
++  const window = {addEventListener(type,fn){events[type]=fn;}};
++  const document = {
++    body:{append(){}},
++    createElement(){return {setAttribute(){}, remove(){}, firstElementChild:{style:{},querySelector(){return {};}}};}
++  };
++  vm.runInNewContext(js,{window,document,setTimeout(){return 1;},clearTimeout(){}});
++  const idle = window.createIdleClock(()=>idle.hide());
++  idle.show(true);
++  const result = sequence.map(([key,kind,code,keyCode])=>{
++    if (kind==='wake') idle.show(false);
++    let blocked = false, prevented = false;
++    events[kind==='up'?'keyup':'keydown']({key, code, keyCode, repeat:kind==='repeat',
++      stopImmediatePropagation(){blocked=true;}, preventDefault(){prevented=true;}});
++    assert.equal(prevented,blocked);
++    assert.equal(idle.active,false);
++    return blocked;
++  });
++  try {assert.deepEqual(result,expected); console.log('PASS', name);}
++  catch {failed++; console.log('FAIL',name,JSON.stringify(result));}
++}
++process.exitCode = Number(failed!==0);
+--- /dev/null
++++ b/tests/wake_chord371.py
+@@ -0,0 +1,45 @@
++"""Check a real keyboard chord across the idle overlay in both offline formats."""
++from hashlib import sha256
++from pathlib import Path
++from playwright.sync_api import sync_playwright,expect
++import os,sys
++def check(browser,path,upper=False):
++    dual='Dual' in path.name
++    page=browser.new_page(offline=True,reduced_motion='reduce',viewport=dict(width=920,height=1080) if dual else dict(width=480,height=418))
++    errors=[]
++    page.on('pageerror',lambda err:errors.append(str(err)))
++    page.clock.install()
++    page.add_init_script("""if(window===top)localStorage.setItem('thorbit-r3',JSON.stringify({
++        boot:'Off',tourDone:true,saverMinutes:1,music:false,motion:false}))""")
++    page.goto(path.resolve().as_uri())
++    grid=page.frame(name='cartigan-preview') if dual else page.main_frame
++    original=grid.locator('.ld-folder.chosen').first
++    original.wait_for()
++    before=original.get_attribute('aria-label')
++    page.clock.fast_forward(61000)
++    expect(grid.locator('.idle-clock time')).to_have_count(1)
++    if dual:
++        frame=page.frame(name='cartigan-stage') if upper else grid
++        expect(frame.locator('.idle-clock time')).to_have_count(1)
++        page.locator('#stage' if upper else '#grid').focus()
++        assert page.evaluate('document.activeElement.id')==('stage' if upper else 'grid')
++    page.keyboard.down('ArrowRight')
++    expect(grid.locator('.idle-clock time')).to_have_count(0)
++    if dual:expect(page.frame(name='cartigan-stage').locator('.idle-clock time')).to_have_count(0)
++    if upper: assert page.evaluate('document.activeElement.id')=='grid'
++    page.keyboard.press('Shift')
++    page.keyboard.down('ArrowRight')
++    page.keyboard.up('ArrowRight')
++    after=original.get_attribute('aria-label')
++    page.keyboard.press('ArrowRight')
++    fresh=original.get_attribute('aria-label')
++    print(sha256(path.read_bytes()).hexdigest(), 'upper:',upper,'wake retained selection:',before==after,
++          'fresh direction accepted:', fresh!=after, 'errors:',len(errors),flush=True)
++    page.close()
++    return not errors and before and before==after and fresh!=after
++with sync_playwright() as pw:
++    browser=pw.chromium.launch(executable_path=os.environ.get('CHROME'))
++    results=[check(browser,Path(p)) for p in sys.argv[1:]]
++    results.extend(check(browser,Path(p),True) for p in sys.argv[1:] if "Dual" in Path(p).name)
++    browser.close()
++    assert results and all(results),results
+--- /dev/null
++++ b/tests/picker_audio371.cjs
+@@ -0,0 +1,45 @@
++// Run with Node. Synthetic file names and graph availability only.
++const assert=require('node:assert/strict'),test=require('node:test');
++global.window={};
++let input;
++global.document={createElement(){return input={webkitdirectory:false,click(){}}}};
++require('../app/src/main/assets/preview.js');
++require('../app/src/main/assets/tones.js');
++const upper='Card/ROMs/PSX/',lower='Card/ROMs/psx/';
++function scan(paths) {
++  let result;
++  window.Preview.pick(list=>{result=new Map(list.map(game=>[game.path,game.art]))},()=>{});
++  input.files=paths.map(path=>Object.assign(new Blob([path],{
++    type:path.endsWith('.png')?'image/png':'image/jpeg'}),{webkitRelativePath:path}));
++  input.onchange();
++  assert.equal(result.size,2);
++  return result;
++}
++for(const reverse of [false,true])for(const both of [false,true]){
++  test('exact parent, reverse='+reverse+', both covers='+both,async()=>{
++    const paths=[upper+'Game.iso',lower+'Game.iso',lower+'GAME.png'];
++    if(both)paths.push(upper+'game.jpg');
++    const result=scan(reverse?paths.reverse():paths);
++    const url=result.get(upper+'Game.iso');
++    if(both)assert.equal(await (await fetch(url)).text(),upper+'game.jpg');
++    else assert.equal(url,'');
++    assert.equal(await (await fetch(result.get(lower+'Game.iso'))).text(),lower+'GAME.png');
++  });
++}
++for(const available of [false,true])test('DSP sample and compare, available='+available,()=>{
++  const messages=[];
++  let rows,attempts=0;
++  global.Sound={setDSP(){},sample(){attempts++;return available}};
++  window.Tones.show({say:m=>messages.push(m),focus:()=>0,menu:(_,list)=>{
++    rows=list;
++    return {isConnected:true,querySelectorAll:()=>list.map(()=>({}))};
++  }});
++  const select=name=>rows.find(r=>r[0]===name)[1](0);
++  select('Test sound');
++  if(!rows.some(r=>r[0]==='Compare mixes'))select('Use audio DSP');
++  select('Compare mixes');
++  select('Warm');
++  assert.equal(attempts,2);
++  assert.equal(messages.length,available?0:2);
++  for(const text of messages)assert.match(text,/^Audio unavailable.*output/i);
++});
+--- /dev/null
++++ b/tests/stage_contract371.cjs
+@@ -0,0 +1,92 @@
++// Run node tests/stage_contract371.cjs. Host-only DOM, decode, animation and bridge.
++'use strict';
++const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
++const assert=require('node:assert/strict'),test=require('node:test');
++const asset=name=>fs.readFileSync(path.join(__dirname,'../app/src/main/assets',name+'.js'),'utf8');
++const stage=asset('stage');
++const section=(start,end)=>{
++  const a=stage.indexOf(start),b=stage.indexOf(end,a);
++  assert(a>=0&&b>a,'stage entry points changed');
++  return stage.slice(a,b);
++};
++const code=section('const image=u=>','let lastSequence=')+section('const loading=', 'function exchangeModels')+
++  section('function select(data,','const recordHost=')+section('function activate()', 'let watchClock=')+
++  section('function restore()', 'function tick()');
++const tick=()=>new Promise(resolve=>setImmediate(resolve));
++
++function fixture(fault){
++  const noop=()=>{},events=[],tracks=[],handlers={};
++  let release,finish;
++  class Element{
++    style={setProperty:noop,removeProperty:noop};dataset={game:'a',changes:'off'};
++    classList={contains:()=>false};children=[];offsetWidth=120;
++    getAttribute(){} setAttribute(){} append(...nodes){this.children.push(...nodes);}
++    replaceChildren(...nodes){this.children=nodes;}
++    querySelector(){return this;}
++    addEventListener(type,fn){handlers[type]=fn;}
++    getBoundingClientRect(){return {width:120,top:40,bottom:160};}
++    animate(frames,options){
++      if(this===shadow&&fault==='wrapper')throw Error('light surface');
++      const a={cancel(){this.cancelled=true;}};
++      if(this===mount){
++        assert.equal(options.duration,1100);
++        a.finished=new Promise(resolve=>finish=resolve);
++      }
++      tracks.push(a);return a;
++    }
++  }
++  const mount=new Element(),shadow=new Element(),scene=new Element(),model=new Element();
++  const heroModel={relabel:noop,serial:()=>''};
++  const ctx=vm.createContext({Element,Image:class{decode(){return new Promise(resolve=>release=resolve);}},
++    document:{addEventListener:noop,getElementById:()=>new Element(),createElement:()=>new Element()},
++    StageBridge:{activate:id=>events.push(id),slot(){events.push('lip');if(fault==='relay')throw Error('slot');},
++      seated:t=>events.push('seated:'+t)},stage:scene,mount,shadow,plane:{firstElementChild:model},
++    matchMedia:()=>({matches:false,addEventListener:noop}),addEventListener:noop,innerHeight:320,
++    getComputedStyle:()=>({transform:'none'}),label:{parentElement:new Element()},day:{parentElement:new Element()},
++    savedTitle:"",savedSystem:"",savedCount:null,inspection:null,companionKey:'',caption:noop,showSide:noop,coverHue:()=>0,heroModel,
++    setTimeout,clearTimeout,pause:noop});
++  vm.runInContext('globalThis.window=globalThis',ctx);
++  vm.runInContext(asset('motion'),ctx);
++  vm.runInContext(code,ctx);
++  if(fault==='local'){
++    const paint=ctx.Motion.seatLight;
++    ctx.Motion.seatLight=(...args)=>{paint(...args);throw Error('reflection');};
++  }
++  const select=(id,art='')=>{scene.dataset.game=id;ctx.select({id,art},id,'GBA');};
++  const press=()=>handlers.pointerdown({isPrimary:true,pointerId:1,clientX:0,clientY:0,button:0});
++  const up=()=>handlers.pointerup({pointerId:1,clientX:0,clientY:0});
++  const click=()=>{up();handlers.click({detail:1,preventDefault:noop});};
++  select('a');
++  return {ctx,handlers,events,tracks,shadow,select,press,up,click,release:()=>release(),finish:()=>finish()};
++}
++
++test('press on A while B is decoding cannot activate B after commit',async()=>{
++  const f=fixture();f.select('b','data:image/png;base64,Yg==');f.press();f.release();await tick();f.click();
++  assert.deepEqual(f.events,[]);f.press();f.click();assert.deepEqual(f.events,['b']);
++});
++test('selection change during hold cancels tap, keyboard still works',()=>{
++  const f=fixture();f.press();f.select('b');f.click();assert.deepEqual(f.events,[]);
++  f.handlers.keydown({key:'Enter',preventDefault(){}});assert.deepEqual(f.events,['b']);
++});
++test('delayed click after release cannot acquire a different title',()=>{
++  const f=fixture();f.press();f.up();f.select('b');
++  f.handlers.click({detail:1,preventDefault(){}});
++  assert.deepEqual(f.events,[]);f.press();f.click();assert.deepEqual(f.events,['b']);
++});
++for(const fault of ['healthy','relay','local','wrapper'])for(const swapped of [false,true]){
++  test(fault+' slot, swapped='+swapped,async()=>{
++    const f=fixture(fault);
++    const run=f.ctx.insert('one',swapped,true);
++    await Promise.resolve();
++    const before=[...f.events],drawn=f.shadow.children.length;
++    f.finish();await run;
++    assert.deepEqual(before,['lip']);assert.equal(drawn,(fault==='local'||fault==='wrapper')?0:2);
++    assert.deepEqual(f.events,['lip','seated:one']);f.ctx.restore();
++    assert(f.tracks.every(t=>t.cancelled));assert.equal(f.shadow.children.length,0);
++  });
++}
++test('revoked travel cannot acknowledge after optional relay fails',async()=>{
++  const f=fixture('relay'),run=f.ctx.insert('stale',false,true);
++  await Promise.resolve();f.ctx.restore();f.finish();await run;
++  assert.deepEqual(f.events,['lip']);
++});
+--- /dev/null
++++ b/tests/stage_contract371.py
+@@ -0,0 +1,77 @@
++"""Offline stage.html only. Real pointer and Web Animations, simulated bridge and decode race."""
++import os
++from pathlib import Path
++from playwright.sync_api import sync_playwright, expect
++
++source = Path(__file__).resolve().parents[1] / 'app/src/main/assets/stage.html'
++with sync_playwright() as pw:
++    browser = pw.chromium.launch(executable_path=os.environ.get('CHROME'))
++    for swapped in (False, True):
++        page = browser.new_page(offline=True, viewport={'width': 640, 'height': 500})
++        errors = []
++        page.on('pageerror', lambda err: errors.append(str(err)))
++        page.goto(source.as_uri())
++        page.evaluate("""swapped=>{
++          window.taps=[];window.clicks=[];window.seats=[];window.lights=[];
++          const node=document.querySelector('#object'),main=document.querySelector('.showcase');
++          const travel=()=>node.getAnimations().find(a=>a.effect.getTiming().duration===1100);
++          window.StageBridge={
++            activate:id=>taps.push(id),
++            slot(token){
++              lights.push(token);
++              if(token==='remote')throw Error('optional receiver unavailable');
++            },
++            seated(token){seats.push([token,main.dataset.insertion,travel()?.playState]);}
++          };
++          const face={system:'GBA',spin:false,launchMotion:true,swapped};
++          showHero({...face,id:'a',title:'Alpha'});
++          window.nextFace={...face,id:'b',title:'Bravo',art:'data:image/svg+xml,'+
++            encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="blue"/></svg>')};
++          node.addEventListener('click',e=>clicks.push(e.detail),true);
++          // Put a new request between hit testing and the actual down handler.
++          // The retained mesh still reads Alpha as the finger lands.
++          node.addEventListener('pointerdown',()=>{
++            const original=HTMLImageElement.prototype.decode;
++            let release;
++            try{
++              HTMLImageElement.prototype.decode=()=>new Promise(resolve=>release=resolve);
++              showHero(nextFace);
++              window.atPress=document.querySelector('#name').textContent;
++              release();
++            }finally{HTMLImageElement.prototype.decode=original;}
++          },{once:true,capture:true});
++          const light=Motion.seatLight;
++          const contact=document.getElementById('contact'), original=contact.animate;
++          contact.animate=function(...args){
++            if(window.fault==='wrapper')throw Error('reflection surface unavailable');
++            return original.apply(this,args);
++          };
++          Motion.seatLight=(...args)=>{
++            light(...args);
++            if(window.fault==='local')throw Error('partial local reflection');
++          };
++        }""", swapped)
++        obj = page.locator('#object')
++        obj.hover()
++        page.mouse.down()
++        expect(page.locator('#name')).to_have_text('Bravo')
++        page.mouse.up()
++        assert page.evaluate('[atPress,clicks,taps]') == ['Alpha',[1],[]]
++        obj.click()
++        assert page.evaluate('taps') == ['b']
++        for fault in ['remote','local','wrapper']:
++            page.evaluate("""fault=>{
++              window.fault=fault;
++              showHero({...nextFace,insertion:fault});
++            }""", fault)
++            page.wait_for_function('key=>seats.some(s=>s[0]===key)',arg=fault,timeout=7500)
++            assert page.evaluate('seats.at(-1)') == [fault,'seated','finished']
++            assert page.locator('#contact .slot-lip').count() == (1 if fault=='remote' else 0)
++            page.evaluate('showHero(nextFace)')
++            assert not page.locator('[data-insertion], #contact > *').count()
++        assert page.evaluate('lights') == ['remote','local','wrapper']
++        assert page.evaluate('seats.map(s=>s[0])') == ['remote','local','wrapper']
++        assert not errors,errors
++        print('PASS pending press blocked, fresh tap accepted, optional slot failures, swapped',swapped)
++        page.close()
++    browser.close()
