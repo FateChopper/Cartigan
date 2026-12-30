@@ -427,10 +427,12 @@ fn hero(page: &Rc<Page>) {
     });
     let own = page.clone();
     let last = dom::watch("0px", &[0.], move |_, seen, _| {
-        if seen && own.home.get() == 0 {
-            own.move_folders(1);
+        if seen {
+            if own.home.get() == 0 {
+                own.move_folders(1);
+            }
             own.showing.set(true);
-        } else if !seen && own.home.get() == 1 {
+        } else if own.home.get() == 1 {
             own.showing.set(false);
         }
     });

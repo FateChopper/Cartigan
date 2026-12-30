@@ -6,6 +6,8 @@ pub mod math;
 pub mod pace;
 #[cfg(feature = "page")]
 pub mod shape;
+#[cfg(feature = "page")]
+pub mod swing;
 
 #[cfg(target_arch = "wasm32")]
 #[cfg_attr(feature = "progress", allow(dead_code))]

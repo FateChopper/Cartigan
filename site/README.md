@@ -17,6 +17,7 @@ Don't run `wasm-opt --all-features` on the result: browsers refuse the file it m
 - `rust/` holds the code of the page and of the progress page. `rust/build.sh` writes it to `page/` and `../progress/page/`. It needs Rust with the target `wasm32-unknown-unknown` and `wasm-bindgen`. `cargo test` checks the parts that need no browser.
   - `page.rs` runs the page, `live.rs` the live app, `clips.rs` the recordings. `TOUR` is what the app plays until someone takes over.
   - `folders.rs` draws the 3D folders at the top and under "And in the other folders".
+  - `swing.rs` holds how those folders answer the pointer and a click, and how they part on the way down the page. Its tests check that nothing jumps from one frame to the next.
   - `land.rs` moves the landscapes in view. The still picture stays when the browser has no graphics chip or is too slow. Add `?land` to the address to force it.
   - `pace.rs` keeps up with the screen. Nothing on the page has a frame rate of its own. It draws whenever the browser offers a frame, which is as often as the screen refreshes. When that takes too long, it draws fewer pixels. Add `?fps` to the address to see the rate.
   - `solid.vert` and `solid.frag` use the formulas of three.js (MIT, see `rust/THREE-LICENSE`).

@@ -5,6 +5,7 @@ use crate::games::picture;
 use crate::gl::{self, Gl, Mesh, Paint, Program};
 use crate::math::{M4, V3, add, color, cross, dot, lens, mul, place, point, scale, sub, turn, undo};
 use crate::shape::{self, Solid};
+use crate::swing::{Swing, rise};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -223,13 +224,6 @@ fn out_back(x: f32) -> f32 {
     1. + 2.2 * x.powi(3) + 1.2 * x * x
 }
 
-#[derive(Clone, Copy, Default)]
-struct Swing {
-    lift: f32,
-    spin: f32,
-    spin_to: f32,
-}
-
 /// The eight folders that float around the headline.
 pub struct Folders {
     kit: Kit,
@@ -284,14 +278,13 @@ impl Folders {
 
     pub fn press(&mut self) {
         if let Some(i) = self.over {
-            self.swings[i].spin_to += std::f32::consts::TAU;
-            self.swings[i].lift = 1.6;
+            self.swings[i].press();
         }
     }
 
     /// `age` is the time since they burst out, and `leave` goes to 1 as they scroll away.
     pub fn draw(&mut self, age: f32, passed: f32, leave: f32, calm: bool) {
-        let (soft, tall) = (1. - (-passed * 9.).exp(), self.aspect < 0.95);
+        let tall = self.aspect < 0.95;
         let to = self.mouse.unwrap_or_default();
         let by = 1. - (-passed * 4.).exp();
         self.ease = [0, 1].map(|k| self.ease[k] + (to[k] - self.ease[k]) * by);
@@ -306,13 +299,12 @@ impl Folders {
             let across = HALF * self.aspect.min(2.) * far;
             let at = [
                 x * across * spread + ex * (z + 5.) * -0.05,
-                y * HALF * far * spread + (time * 0.9 + i).sin() * 0.1 + leave * i % 3.,
+                y * HALF * far * spread + (time * 0.9 + i).sin() * 0.1 + rise(leave, n),
                 z * out + leave * 5.,
             ];
             let grown = if calm { 1. } else { out_back((age - i * 0.03) / 0.7).clamp(0., 1.2) };
             let fit = if tall { (self.aspect * 1.25).clamp(0.5, 1.) } else { (self.aspect / 1.6).clamp(0.72, 1.) };
-            swing.lift += (if self.over == Some(n) { 1. } else { 0. } - swing.lift) * soft;
-            swing.spin += (swing.spin_to - swing.spin) * (1. - (-passed * 5.).exp());
+            swing.step(self.over == Some(n), passed);
             let turned = [
                 spot.turn[0] + (time * 0.8 + i * 1.7).sin() * 0.07 - ey * 0.12,
                 spot.turn[1] * (1. - swing.lift * 0.5) + (1. - out) * 3.2 + (time * 0.7 + i).cos() * 0.1 + ex * 0.22 + swing.spin,
