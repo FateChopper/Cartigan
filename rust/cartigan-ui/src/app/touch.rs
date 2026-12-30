@@ -39,6 +39,7 @@ impl App {
     /// Handles a finger. Positions are in pixels of the touched screen.
     pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
         self.revision += 1;
+        self.stir(screen, touch, x, y, now);
         if self.eject.is_some() {
             self.forget_finger(now);
             return;

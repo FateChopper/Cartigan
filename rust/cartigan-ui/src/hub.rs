@@ -552,7 +552,7 @@ pub(crate) fn label(
     alpha: f32,
 ) {
     if !p.coat.is_classic() && alpha > 0.0 {
-        let wide = (wide + 40.0 * u).min(p.stage.w - 12.0 * u);
+        let wide = (wide + 40.0 * u).min(p.size.0 - 12.0 * u);
         let rect = Rect::new(middle - wide / 2.0, top, wide, low - top);
         glass(p, u, rect, 16.0 * u, t.panel.alpha(alpha), 0.0);
     }

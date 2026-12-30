@@ -7,6 +7,7 @@ use crate::app::{App, Button, Filter, Panel, Tab, View};
 use crate::audio::Sound;
 use crate::geometry::Rect;
 use crate::home;
+use crate::hub;
 use crate::layout::{self, Action};
 use crate::paint::{Align, Painter};
 use crate::skin::Skin;
@@ -104,6 +105,12 @@ pub(crate) fn beside(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64
     let room = pane(app);
     let line = Rect::new(room.x, at.1 + 0.36 * wide, room.w, 24.0 * k);
     let name = app.names[game].clone();
+    if app.is_alone() && !p.is_paper() {
+        // A wallpaper of a big theme goes on behind it there.
+        let long = p.fonts.width((17.0 * k).round(), &name).min(line.w);
+        let ends = (line.y - 5.0 * k, line.y + 52.0 * k);
+        hub::label(p, t, k, (line.center().0, long.max(90.0 * k)), ends, alpha);
+    }
     p.text_fit(17.0 * k, line, Align::Center, t.ink.alpha(alpha), &name);
     verb(app, p, t, 1.15 * k, line.offset(0.0, 25.0 * k), alpha);
 }
@@ -111,7 +118,13 @@ pub(crate) fn beside(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64
 /// The words below its folder while that is the large one.
 pub(crate) fn below(app: &App, p: &mut Painter, t: &Theme, c: f32, at: (f32, f32), alpha: f32) {
     let row = Rect::new(at.0 - 90.0 * c, at.1, 180.0 * c, 20.0 * c);
-    verb(app, p, t, 1.25 * c, row, alpha);
+    let k = 1.25 * c;
+    if app.is_alone() {
+        // A wallpaper of a big theme goes on behind it there.
+        let long = p.fonts.width((11.4 * k).round(), app.quick_word()) + 15.0 * k;
+        hub::tag(p, t, k, row, long, alpha);
+    }
+    verb(app, p, t, k, row, alpha);
 }
 
 /// Where other folders tell how many games they have, this one tells that its game is only paused.

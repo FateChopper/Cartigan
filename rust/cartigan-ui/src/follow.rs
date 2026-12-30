@@ -44,6 +44,9 @@ const LARGEST: f32 = 26.0;
 const AROUND: f32 = 1.5;
 /// Seconds without an answer until the panel says what to do.
 const HINT: f64 = 15.0;
+/// At so many starts, of all games together, that comes before the other cards. After that it only
+/// takes its turn, once for each start.
+const TIPS: u8 = 3;
 
 /// The largest map, on each side.
 const SIDE: usize = 64;
@@ -154,6 +157,19 @@ impl Rooms {
     }
 }
 
+/// The advice of the usual panel, during one start of a game.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tip {
+    Due,
+    /// It came first, and stays one of the cards.
+    First,
+    /// It only takes its turn, and wasn't there yet.
+    Waits,
+    /// It is there now, as the card with this number.
+    Shows(usize),
+    Past,
+}
+
 #[derive(Debug)]
 pub struct Follow {
     /// What the platform was asked for last. The outer level is empty until then.
@@ -169,9 +185,11 @@ pub struct Follow {
     chart: Option<Chart>,
     /// The last answer without a map.
     trouble: Option<Heard>,
-    /// Whether this game ever showed its map, and whether the panel said why it doesn't.
+    /// Whether this game ever showed its map.
     met: bool,
-    said: bool,
+    tip: Tip,
+    /// The game whose start `met`, `tip`, `rooms` and `trails` belong to. They outlast its pauses.
+    stays: String,
     rooms: HashMap<u16, Rooms>,
     /// Where the player has been on maps that the game doesn't keep, while Cartigan watched.
     trails: HashMap<u16, Lines>,
@@ -196,6 +214,20 @@ pub struct Follow {
     pan: ((f32, f32), f64),
 }
 
+impl Follow {
+    /// A game starts from its beginning, so nothing of the last time counts.
+    pub(crate) fn starts_over(&mut self) {
+        self.stays.clear();
+    }
+
+    /// What outlasts a pause of the game.
+    fn paused(self) -> Self {
+        let Self { met, tip, stays, rooms, trails, .. } = self;
+        let tip = if let Tip::Shows(_) = tip { Tip::Past } else { tip };
+        Self { met, tip, stays, rooms, trails, ..Self::default() }
+    }
+}
+
 impl Default for Follow {
     fn default() -> Self {
         Self {
@@ -207,7 +239,8 @@ impl Default for Follow {
             chart: None,
             trouble: None,
             met: false,
-            said: false,
+            tip: Tip::Due,
+            stays: String::new(),
             rooms: HashMap::new(),
             trails: HashMap::new(),
             changed: Vec::new(),
@@ -282,11 +315,16 @@ impl App {
             return;
         }
         let first = self.follow.told.is_none();
-        if wish.is_some() {
-            self.follow = Follow { since: self.clock, near: self.follow.near, ..Follow::default() };
-        }
         let session = self.prefs.session.as_ref().filter(|_| wish.is_some());
-        self.follow.game = session.map(|session| session.id.clone()).unwrap_or_default();
+        let game = session.map(|session| session.id.clone()).unwrap_or_default();
+        if wish.is_some() {
+            let old = std::mem::take(&mut self.follow);
+            let near = old.near;
+            // Often it only slept, or the player was on Home.
+            let kept = if old.stays == game { old.paused() } else { Follow::default() };
+            self.follow = Follow { since: self.clock, near, stays: game.clone(), ..kept };
+        }
+        self.follow.game = game;
         self.follow.told = Some(wish.clone());
         if !first || wish.is_some() {
             self.effects.push(Effect::Follow(wish));
@@ -295,7 +333,7 @@ impl App {
 
     /// The platform starts over.
     pub(crate) fn forget_follow(&mut self) {
-        self.follow = Follow::default();
+        self.follow = std::mem::take(&mut self.follow).paused();
     }
 
     /// Whether the panel shows the map of the game, or is on the way there.
@@ -529,9 +567,49 @@ impl App {
 
     /// The advice comes first when it is there, not whenever its turn is.
     pub(crate) fn say_follow_hint(&mut self, now: f64) -> bool {
-        let new = !self.follow.said && self.follow_hint(now).is_some();
-        self.follow.said |= new;
-        new
+        if self.follow.tip != Tip::Due || self.follow_hint(now).is_none() {
+            return false;
+        }
+        let first = self.prefs.follow_tips < TIPS;
+        self.follow.tip = if first { Tip::First } else { Tip::Waits };
+        if first {
+            self.prefs.follow_tips += 1;
+            self.save();
+        }
+        first
+    }
+
+    /// The advice as a card, and whether it goes before the others.
+    pub(crate) fn follow_tip(&self, now: f64) -> Option<(bool, &'static str)> {
+        let hint = self.follow_hint(now)?;
+        match (self.follow.tip, &self.follow.trouble) {
+            (Tip::Due | Tip::Past, _) => None,
+            (Tip::First, _) => Some((true, hint)),
+            (_, Some(Heard::Nobody)) => Some((
+                false,
+                "Turn on Network Commands in RetroArch, under Settings, Network. Others on your \
+                 Wi-Fi could then control it. Or turn this off in Settings, Device.",
+            )),
+            _ => Some((
+                false,
+                "This RetroArch can't tell what happens in the game, and an update can help. Or turn \
+                 this off in Settings, Device.",
+            )),
+        }
+    }
+
+    /// The card with this number shows, and it is the advice or another one. Returns whether the
+    /// advice had its turn and goes.
+    pub(crate) fn note_follow_tip(&mut self, card: usize, own: bool) -> bool {
+        match self.follow.tip {
+            Tip::Waits if own => self.follow.tip = Tip::Shows(card),
+            Tip::Shows(at) if at != card => {
+                self.follow.tip = Tip::Past;
+                return true;
+            }
+            _ => {}
+        }
+        false
     }
 
     /// What the usual panel says while a game that could show its map doesn't.
@@ -1004,6 +1082,12 @@ mod tests {
                     app.follow.trouble = Some(trouble);
                     let text = app.follow_hint(60.0).expect("it says what to do");
                     assert!(!nobody || text.contains("Wi-Fi"));
+                    let lines = fonts.wrap(11.4 * c, text, w - 110.0 * c, 4);
+                    assert!(lines.len() <= 3, "{outfit:?} {w} {lines:?}");
+                    app.follow.tip = Tip::Waits;
+                    let (_, text) = app.follow_tip(60.0).expect("it is one of the cards");
+                    assert!(!nobody || text.contains("Wi-Fi"));
+                    assert!(text.contains("Settings, Device"));
                     let lines = fonts.wrap(11.4 * c, text, w - 110.0 * c, 4);
                     assert!(lines.len() <= 3, "{outfit:?} {w} {lines:?}");
                 }

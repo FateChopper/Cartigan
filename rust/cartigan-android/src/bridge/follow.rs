@@ -1,7 +1,8 @@
 //! Listens to the running game for the map on the lower screen.
 //!
-//! Java has one thread for this and calls [`followOnce`](Java_dev_thor_cartigan_Native_followOnce) again after
-//! as many seconds as it returns. The questions never leave the device.
+//! Java has one thread for this and calls
+//! [`followOnce`](Java_dev_thor_cartigan_Native_followOnce) again after as many seconds as it
+//! returns. The questions never leave the device.
 
 use std::sync::Mutex;
 

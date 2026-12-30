@@ -294,6 +294,7 @@ impl App {
         self.replaced = self.prefs.session.replace(session);
         self.resuming = false;
         self.begun = false;
+        self.follow.starts_over();
         self.show_playing(now);
         let uri = self.hand_over(&game, pending.player.as_deref());
         self.launch_with(game.system, uri, pending.player, pending.launch, false);

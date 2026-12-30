@@ -33,10 +33,13 @@ pub fn veil(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
         return p.fill(Rect::new(0.0, 0.0, w, h), 0.0, t.back.alpha(much));
     }
     let shade = app.shade(now);
-    let (top, low) = match t.name {
-        ThemeName::Light => (Color::WHITE.alpha(0.42), shade.mix(Color::WHITE, 0.86).alpha(0.32)),
-        _ => (t.back.alpha(0.3), t.back.mix(shade, 0.12).alpha(0.45)),
+    // They are calm enough by themselves, and what a finger does to them has to be seen.
+    let much = if app.wallpaper_now().is_sheet() { 0.45 } else { 1.0 };
+    let (top, low, most) = match t.name {
+        ThemeName::Light => (Color::WHITE, shade.mix(Color::WHITE, 0.86), (0.42, 0.32)),
+        _ => (t.back, t.back.mix(shade, 0.12), (0.3, 0.45)),
     };
+    let (top, low) = (top.alpha(much * most.0), low.alpha(much * most.1));
     p.gradient(Rect::new(0.0, 0.0, w, h), 0.0, top, low);
 }
 
@@ -272,7 +275,9 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let edge = if folder.is_none() { 3.0 } else { 9.0 } * c;
         let wide = cell.w - 2.0 * edge;
         let line = Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), wide, 16.0 * k);
-        let ink = t.ink.alpha(if on { here } else { 0.78 * here });
+        // There is less haze behind it.
+        let rest = if app.wallpaper_now().is_sheet() { 0.92 } else { 0.78 };
+        let ink = t.ink.alpha(if on { here } else { rest * here });
         if app.is_alone() {
             // On one screen the lively wallpaper goes on behind the folders.
             let long = p.fonts.width((12.6 * k).round(), &name);

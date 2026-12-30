@@ -22,7 +22,7 @@ use crate::passage::MENU_DIM;
 use crate::prefs::{Motion, Progress, Ritual};
 use crate::profile;
 use crate::rooms;
-use crate::scene::Wallpaper;
+use crate::scene::{Scene, Wallpaper};
 use crate::sheets;
 use crate::shelf;
 use crate::skin::Skin;
@@ -55,6 +55,7 @@ impl App {
         painter.unit =
             if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) };
         self.follow_dress(now);
+        self.follow_water(now);
         painter.wear(&self.theme());
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
@@ -156,7 +157,11 @@ impl App {
         } else {
             self.scenes(lower, time, now)
         };
-        (painter.scene, painter.leaving) = (Some(scene), leaving);
+        let (walk, rings) = self.water(now);
+        let beside = self.is_alone() && !self.is_stacked();
+        let stirred = |scene: Scene| Scene { walk, rings, beside, ..scene };
+        (painter.scene, painter.leaving) =
+            (Some(stirred(scene)), leaving.map(|old| old.map(stirred)));
         if !lower && let Some(room) = self.room(time, now) {
             if room.shown < 1.0 {
                 painter.room = Some(room);

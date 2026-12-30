@@ -1501,10 +1501,19 @@ impl Renderer {
             self.pages = pages;
         }
         self.passing = passage;
-        if !std::mem::take(&mut self.rests) && self.pages.is_none() && self.lacks != size {
-            // The lower screen never has a machine.
-            let machines = painter.scene.is_none_or(|scene| !scene.lower);
+        // The lower screen never has a machine.
+        let machines = painter.scene.is_none_or(|scene| !scene.lower);
+        if std::mem::take(&mut self.rests) {
+            return drawn;
+        }
+        if self.pages.is_none() && self.lacks != size {
             self.prepare(size, machines);
+        } else if machines && self.passing.is_none() && self.pages.is_some() {
+            // It was the lower one until the screens changed places.
+            // SAFETY: the caller of `new` keeps the context current.
+            if let Err(problem) = unsafe { self.replicas.prepare(&self.gl) } {
+                self.problem = Some(problem);
+            }
         }
         drawn
     }

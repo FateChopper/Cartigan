@@ -13,5 +13,6 @@ void main() {
     Mote m = mote(gl_InstanceID + int(u_view.z));
     float s = sin(m.roll), c = cos(m.roll); vec2 to = corner * m.size; to = vec2(c * to.x - s * to.y, s * to.x + c * to.y);
     v_to = corner; v_color = m.color; v_look = m.look; v_at = m.at + to;
-    gl_Position = m.color.a <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(v_at.x * 2.0 / u_view.x, v_at.y * 2.0 - 1.0, 0.0, 1.0);
+    vec2 p = u_view.y > 0.5 ? v_at / LESS + vec2(0.0, 1.0) : v_at;
+    gl_Position = m.color.a <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(p.x * 2.0 / u_view.x, p.y * 2.0 - 1.0, 0.0, 1.0);
 }

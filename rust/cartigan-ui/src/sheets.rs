@@ -436,8 +436,14 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
 /// The name and the system of the chosen game.
 fn name_plate(app: &App, p: &mut Painter, t: &Theme, c: f32, (x, y): (f32, f32), shown: f32) {
     let name = Rect::new(x - 170.0 * c, y, 340.0 * c, 20.0 * c);
-    p.text_fit(14.5 * c, name, Center, t.ink.alpha(shown), app.game_name());
     let system = app.game().map_or("", |game| &game.system);
+    if app.is_alone() && !p.is_paper() {
+        // A wallpaper of a big theme goes on behind it there.
+        let title = p.fonts.width((14.5 * c).round(), app.game_name()).min(name.w);
+        let wide = title.max(p.fonts.width((11.0 * c).round(), system));
+        hub::label(p, t, c, (x, wide), (y - 7.0 * c, y + 43.0 * c), shown);
+    }
+    p.text_fit(14.5 * c, name, Center, t.ink.alpha(shown), app.game_name());
     let line = name.offset(0.0, 19.0 * c);
     p.quiet_fit(11.0 * c, line, Center, t.muted.alpha(shown), system);
 }

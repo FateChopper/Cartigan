@@ -52,7 +52,7 @@ final class Rocker {
     private static final SparseIntArray owners = new SparseIntArray();
     /** The app that Cartigan opened last, until Cartigan is back. */
     private static String front;
-    /** How loud it was before it was muted, here or in the quick menu. */
+    /** How loud it was before it was muted, here or in the quick menu, until it moves by hand. */
     private static int before;
 
     private static AccessibilityService service;
@@ -236,7 +236,8 @@ final class Rocker {
 
     private static boolean adjust(int way, int flags) {
         try {
-            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, flags);
+            if (way != 0) forget();
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way > 0 ? AudioManager.ADJUST_RAISE : way < 0 ? AudioManager.ADJUST_LOWER : AudioManager.ADJUST_SAME, flags);
             return true;
         } catch (RuntimeException refused) {
             return false;
@@ -248,14 +249,18 @@ final class Rocker {
     /** Silent, or as loud as before. */
     static void mute(AudioManager audio) {
         int now = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
-        if (now > 0) before = now;
-        int to = now > 0 ? 0 : before > 0 ? before : audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2;
+        // Whoever turned it all the way down didn't ask for what it was once, so then it is a fifth.
+        int to = now > 0 ? 0 : before > 0 ? before : Math.max(1, Math.round(0.2f * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));
+        before = now;
         try {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0);
         } catch (SecurityException quiet) {
             // Do Not Disturb keeps it.
         }
     }
+
+    /** The volume moved by hand, so what it was before it was muted no longer counts. */
+    static void forget() { before = 0; }
 
     /** From 0 to 1, as `loudness` in mixer.rs. */
     static float share(AudioManager audio) {

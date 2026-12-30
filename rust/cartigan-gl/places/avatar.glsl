@@ -4,7 +4,7 @@ vec3 air(float y) { return mix(u_shade, by(vec3(1.0), vec3(0.03, 0.05, 0.12), ve
 vec4 quiet() { return vec4(mix(u_shade, by(vec3(1.0), vec3(0.03, 0.05, 0.12), vec3(0.0)), by(0.80, 0.74, 0.90)), by(0.45, 0.55, 0.45)); }
 vec3 place(vec2 p) {
     // A room of round shapes in the color of the avatar. The picture only knows how bright each place is.
-    vec2 at = on_plate(p); if (u_view.y > 0.5) at = vec2(0.5 + 0.30 * p.x, 0.93 - 0.25 * p.y);
+    float k = max(1.0, 0.505 * u_view.x); vec2 at = vec2(0.5 + 0.5 * p.x / k, 1.0 - 0.33 - (p.y - 0.33) / k); if (u_view.y > 0.5) at = vec2(0.5 + 0.30 * p.x, 0.93 - 0.25 * p.y);
     float l = texture(u_day, at, u_view.y > 0.5 ? 5.0 : -0.5).r;
     // A soft light wanders through it, like the sun when clouds go by.
     float t = max(LINE + 0.02 - p.y, 0.02), sun = rise(0.35, 0.68, cloth(vec2(p.x * 0.30 + 0.16 * p.y + go(20.0), 0.3 + go(9.0)), 3.0)); l *= 0.93 + 0.11 * sun;

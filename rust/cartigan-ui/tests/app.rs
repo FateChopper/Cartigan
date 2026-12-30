@@ -777,6 +777,36 @@ fn the_volume_buttons_and_the_sliders_move_the_same_volume() {
     assert_eq!(app.panel(), Panel::Closed);
 }
 
+/// Somebody who turned it all the way down may have headphones on.
+#[test]
+fn sound_that_was_turned_down_comes_back_quietly() {
+    let mut app = home(Prefs::default(), 20);
+    let now = |app: &mut App| {
+        app.take_effects().into_iter().rev().find_map(|effect| match effect {
+            Effect::Level { stream: 0, level } => Some(level),
+            _ => None,
+        })
+    };
+    app.set_levels(levels(14), 1.0);
+    app.rocker(0, 2.0);
+    app.rocker(0, 3.0);
+    assert_eq!(now(&mut app), Some(14), "muted and back, nothing between");
+    for _ in 0..14 {
+        app.rocker(-1, 4.0);
+        app.release_volume();
+    }
+    assert_eq!(now(&mut app), Some(0));
+    app.rocker(0, 5.0);
+    assert_eq!(now(&mut app), Some(3));
+    // The same when another app did it.
+    app.set_levels(levels(14), 6.0);
+    app.rocker(0, 7.0);
+    app.set_levels(levels(1), 8.0);
+    app.set_levels(levels(0), 9.0);
+    app.rocker(0, 10.0);
+    assert_eq!(now(&mut app), Some(3));
+}
+
 /// Whether the bar with the volume shows on the lower screen.
 fn bar_shows(app: &mut App, now: f64) -> bool {
     let sprites = |app: &mut App| {

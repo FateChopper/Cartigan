@@ -98,6 +98,7 @@ pub mod trophies;
 pub mod tween;
 pub mod typing;
 mod update;
+mod water;
 pub mod widgets;
 
 pub use app::{App, AppEntry, Button, Effect, Screen, Touch};

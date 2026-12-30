@@ -38,6 +38,8 @@ const SETTLES: f64 = 1.8;
 /// Seconds that a card stays, and that the next one takes to come.
 const CARD: f64 = 9.0;
 const TURNS: f32 = 0.55;
+/// The head of the card about [`follow`].
+const LIVE: &str = "See your game live here";
 /// Size of the text on a card, its lines, and how many cards the description gets at most.
 const TEXT: f32 = 11.4;
 const ROWS: usize = 3;
@@ -329,8 +331,9 @@ impl App {
             }
         };
         let game = &self.games[index];
-        if let Some(hint) = self.follow_hint(now) {
-            card(&data::LINE_WINDOWS, "See your game live here".into(), hint.into());
+        let tip = self.follow_tip(now);
+        if let Some((true, text)) = tip {
+            card(&data::LINE_WINDOWS, LIVE.into(), text.into());
         }
         if let Some(note) = self.prefs.notes.get(&game.id) {
             let line = note.lines().find(|line| !line.trim().is_empty()).unwrap_or("");
@@ -362,9 +365,8 @@ impl App {
         // Everything about the game itself comes with a picture from it, each with another one.
         let stills = self.stills_of(index);
         if !stills.is_empty() {
-            let yours = |card: &Card| {
-                matches!(card.head.as_str(), "See your game live here" | "Your note" | "This week")
-            };
+            let yours =
+                |card: &Card| matches!(card.head.as_str(), LIVE | "Your note" | "This week");
             let own = cards.iter_mut().filter(|card| !yours(card));
             for (place, card) in own.enumerate() {
                 card.still = Some(stills[place % stills.len()].uri.clone());
@@ -386,6 +388,12 @@ impl App {
                 // They take turns with the rest.
                 cards.insert((2 * place).min(cards.len()), next);
             }
+        }
+        if let Some((false, text)) = tip {
+            // Last, so the others keep their places when it goes.
+            let (head, text) = (LIVE.into(), text.into());
+            let icon = &data::LINE_WINDOWS;
+            cards.push(Card { icon, head, text, badges: Vec::new(), still: None });
         }
         cards
     }
@@ -786,6 +794,9 @@ fn about(
     let number = app.companion.card % cards.len();
     let way = ((now - app.companion.turned) as f32 / TURNS).clamp(0.0, 1.0);
     let way = if app.companion.card == 0 || app.prefs.reduced_motion { 1.0 } else { way };
+    if way >= 1.0 && app.note_follow_tip(app.companion.card, cards[number].head == LIVE) {
+        app.companion.card %= cards.len();
+    }
     let before = p.clip(place.inset(1.5 * c));
     let g = ease_out(way);
     if way < 1.0 {
@@ -964,7 +975,13 @@ fn party(
 
 #[cfg(test)]
 mod tests {
+    use cartigan_core::game::Game;
+    use cartigan_core::live::Heard;
+
     use super::*;
+    use crate::app::AppEntry;
+    use crate::prefs::{Prefs, Session};
+    use crate::text::Fonts;
 
     #[test]
     fn dark_covers_still_glow() {
@@ -973,4 +990,76 @@ mod tests {
             assert!(r.max(g).max(b) > 0.9 && a == 1.0 || color.0[0] < 0.05, "{color:?}");
         }
     }
+
+    /// Plays Sonic without an answer from RetroArch, and returns which card shows in each second.
+    /// The advice is `true`.
+    fn turns(tips: u8) -> (App, f64, Vec<bool>) {
+        let mut app = App::new(
+            Prefs { follow_tips: tips, dim_while_playing: false, ..Prefs::default() },
+            Fonts::new(None),
+        );
+        let player = AppEntry { package: "com.retroarch".into(), ..AppEntry::default() };
+        app.set_apps(vec![player], 0.0);
+        let game = Game {
+            id: "one".into(),
+            title: "Sonic the Hedgehog".into(),
+            system: "Genesis".into(),
+            path: "Sonic the Hedgehog.md".into(),
+            ..Game::default()
+        };
+        app.set_games(vec![game], 0.0);
+        app.prefs.notes.insert("one".into(), "The door in the second act".into());
+        app.prefs.session = Some(Session {
+            id: "one".into(),
+            player: Some("com.retroarch".into()),
+            ..Session::default()
+        });
+        app.view = View::Playing;
+        app.begun = true;
+        app.begin_company(0.0);
+        let seen = watch(&mut app, 0.0, 70);
+        (app, 70.0, seen)
+    }
+
+    fn watch(app: &mut App, from: f64, seconds: usize) -> Vec<bool> {
+        let mut painter = Painter::new(Fonts::new(None));
+        let mut seen = Vec::new();
+        for tenth in 0..seconds * 10 {
+            let now = from + tenth as f64 / 10.0;
+            app.tick(now);
+            app.take_effects();
+            app.followed(Heard::Nobody, now);
+            app.draw(Screen::Lower, &mut painter, now);
+            if tenth % 10 == 9 {
+                let cards = app.cards(0, now);
+                seen.push(cards[app.companion.card % cards.len()].head == LIVE);
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn the_advice_for_the_live_screen_doesnt_nag() {
+        let came = |seen: &[bool]| {
+            usize::from(seen[0]) + seen.windows(2).filter(|two| !two[0] && two[1]).count()
+        };
+        let (app, _, seen) = turns(0);
+        assert_eq!(app.prefs.follow_tips, 1);
+        assert!(seen[17], "it comes before the others: {seen:?}");
+        assert!(came(&seen) > 1, "it stays one of the cards: {seen:?}");
+        let (mut app, mut now, seen) = turns(TIPS_LATER);
+        assert_eq!(app.prefs.follow_tips, TIPS_LATER);
+        assert_eq!(came(&seen), 1, "once for each start: {seen:?}");
+        assert!((7..=11).contains(&seen.iter().filter(|own| **own).count()), "{seen:?}");
+        for _ in 0..2 {
+            app.sleep(true, now);
+            app.tick(now + 1.0);
+            app.take_effects();
+            app.sleep(false, now + 2.0);
+            let seen = watch(&mut app, now + 2.0, 60);
+            assert_eq!(came(&seen), 0, "not again after sleep: {seen:?}");
+            now += 70.0;
+        }
+    }
+    const TIPS_LATER: u8 = 3;
 }
