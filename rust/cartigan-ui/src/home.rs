@@ -353,6 +353,10 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let tray = layout::tray(app);
     let name = app.folder_name(chosen);
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
+    if app.is_alone() {
+        let long = p.fonts.width((20.0 * c).round(), &name);
+        hub::tag(p, t, 1.6 * c, line, long, 1.0);
+    }
     p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);

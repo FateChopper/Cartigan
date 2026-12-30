@@ -222,6 +222,70 @@ impl Outfit {
             },
         })
     }
+
+    /// The same theme with its lights off, for the lower screen beside a game. One that is dark
+    /// already stays as it is.
+    pub(crate) fn night(self) -> Option<Theme> {
+        let day = self.theme()?;
+        if day.name != ThemeName::Light {
+            return Some(day);
+        }
+        let own = theme(ThemeName::Dark);
+        let night = |[back, panel, row, ink, muted, accent, on_accent, edge, cursor]: [u32; 9]| {
+            let [back, panel, row] = [back, panel, row].map(Color::hex);
+            let [ink, accent, edge] = [ink, accent, edge].map(Color::hex);
+            Theme {
+                outfit: self,
+                back,
+                panel,
+                row,
+                ink,
+                muted: Color::hex(muted),
+                accent,
+                on_accent: Color::hex(on_accent),
+                edge,
+                cursor: Color::hex(cursor),
+                reading: ink,
+                title: ink,
+                title_shadow: Color::BLACK.alpha(0.0),
+                waves: Waves {
+                    sky: back,
+                    base: back,
+                    deep: panel,
+                    crest: edge,
+                    glint: ink,
+                    accent,
+                },
+                ..own
+            }
+        };
+        Some(night(match self {
+            // The window of an old role-playing game.
+            Self::Pixel => [
+                0x10142e, 0x1f2450, 0x2a3066, 0xfff6dc, 0xb9bde6, 0xffb300, 0x1b1c33, 0xfff6dc,
+                0xff5d73,
+            ],
+            // A blackboard with chalk.
+            Self::Notebook => [
+                0x1d352c, 0x25453a, 0x2d5246, 0xf6f2e4, 0xbdd2c5, 0xffd76a, 0x1d352c, 0xf6f2e4,
+                0xff9d8a,
+            ],
+            Self::Pop => [
+                0x1a1446, 0x33278a, 0x3d30a0, 0xffffff, 0xd8d0fb, 0xffd91f, 0x111111, 0x070518,
+                0x19b5fe,
+            ],
+            // After closing time.
+            Self::Gallery => [
+                0x141413, 0x1f1e1c, 0x2a2926, 0xf3f1ec, 0xb8b4ab, 0xf3f1ec, 0x111111, 0x6b6760,
+                0xff5a3c,
+            ],
+            Self::Papercraft => [
+                0x1d2350, 0x2e3370, 0x383e82, 0xfffaf0, 0xcdc9e6, 0xffc05c, 0x2b2a33, 0x4a5096,
+                0xff8a5c,
+            ],
+            Self::Classic | Self::Nightdrive | Self::Terminal => return Some(day),
+        }))
+    }
 }
 
 /// How round corners are, compared to the usual ones.
@@ -274,7 +338,9 @@ impl Default for Coat {
 
 impl Coat {
     pub(crate) fn of(t: &Theme) -> Self {
-        Self { outfit: t.outfit, ink: t.ink, panel: t.panel, accent: t.accent }
+        // A comic is drawn in black, also where its letters are white.
+        let ink = if t.outfit == Outfit::Pop { t.edge } else { t.ink };
+        Self { outfit: t.outfit, ink, panel: t.panel, accent: t.accent }
     }
 
     pub(crate) fn is_classic(&self) -> bool {
@@ -624,6 +690,24 @@ pub(crate) fn sample(p: &mut Painter, rect: Rect, c: f32, t: &Theme) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_can_be_read_beside_a_game() {
+        for outfit in Outfit::ALL {
+            let Some(t) = outfit.night() else { continue };
+            assert!(t.outfit == outfit && t.name != ThemeName::Light);
+            for (what, text, surface) in [
+                ("name", t.ink, t.back),
+                ("time", t.muted, t.back),
+                ("card", t.ink, t.panel),
+                ("head", t.accent, t.panel),
+                ("eject", t.on_accent, t.accent),
+            ] {
+                let contrast = text.contrast(surface);
+                assert!(contrast >= 4.5, "{outfit:?} {what}: {contrast:.2}");
+            }
+        }
+    }
 
     #[test]
     fn words_can_be_read_in_every_outfit() {

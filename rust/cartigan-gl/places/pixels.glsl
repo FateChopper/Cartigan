@@ -8,7 +8,7 @@ vec3 place(vec2 p) {
     vec2 q = floor(p * 135.0);
     if (u_view.y > 0.5) {
         // Tiles that wander, one step of a pixel at a time.
-        vec2 t = q + floor(go(180.0) * 32.0); float even = mod(floor(t.x / 16.0) + floor(t.y / 16.0), 2.0); vec3 c = mix(vec3(0.745, 0.910, 1.0), vec3(0.690, 0.880, 1.0), even);
+        vec2 t = q + floor(go(180.0) * 32.0); float even = mod(floor(t.x / 16.0) + floor(t.y / 16.0), 2.0); vec3 c = by(mix(vec3(0.745, 0.910, 1.0), vec3(0.690, 0.880, 1.0), even), mix(vec3(0.075, 0.090, 0.205), vec3(0.055, 0.068, 0.165), even), mix(vec3(0.030, 0.036, 0.085), vec3(0.0), even));
         vec2 in_ = mod(t, 16.0); return in_.x < 2.0 && in_.y < 2.0 ? c + 0.045 : c;
     }
     // Bands of sky, with a checked step between two of them.
