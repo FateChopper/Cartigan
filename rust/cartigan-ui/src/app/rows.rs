@@ -93,6 +93,7 @@ impl App {
                 Row::MusicOn,
                 Row::Mixer,
                 Row::Equalizer,
+                Row::SpeakerFix,
                 Row::Sounds,
                 Row::Clicks,
                 Row::Letters,
@@ -219,6 +220,7 @@ impl App {
                 rows.extend([
                     Row::Mixer,
                     Row::Equalizer,
+                    Row::SpeakerFix,
                     Row::Power,
                     Row::MusicRoom,
                     Row::Face,
@@ -473,6 +475,7 @@ impl App {
             | Row::Knob(_)
             | Row::Underclock
             | Row::DeepRest
+            | Row::SpeakerFix
             | Row::SameLight
             | Row::Timeout
             | Row::SleepNow

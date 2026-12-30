@@ -647,6 +647,8 @@ pub enum Row {
     Underclock,
     /// Wi-Fi and Bluetooth go off with the screens.
     DeepRest,
+    /// Small speakers sound clearer or fuller.
+    SpeakerFix,
     /// Both screens at one brightness.
     SameLight,
     Timeout,

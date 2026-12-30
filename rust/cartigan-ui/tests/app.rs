@@ -4372,6 +4372,31 @@ fn the_equalizer_keeps_one_choice_for_the_speakers_and_one_for_headphones() {
 }
 
 #[test]
+fn the_speaker_fix_is_for_the_speakers_only() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_levels(levels(9), 1.0);
+    room(&mut app, QUICK, 1.0);
+    (0..3).for_each(|_| app.button(Button::Down, 2.0));
+    app.button(Button::A, 2.0);
+    let clearer = tone(&mut app).flatten().expect("Android hears about it");
+    assert_eq!((app.prefs.speaker_fix, clearer.presses.len()), (1, 4));
+    app.button(Button::Right, 3.0);
+    let fuller = tone(&mut app).flatten().expect("and about the next one");
+    assert_ne!(clearer, fuller);
+    app.button(Button::Right, 3.5);
+    assert_eq!((app.prefs.speaker_fix, tone(&mut app)), (2, None), "there is no more");
+    for output in ["Headphones", "HDMI", "Buds"] {
+        app.set_levels(Levels { output: output.into(), ..levels(9) }, 4.0);
+        assert_eq!(app.prefs.speaker_fix, 2);
+        assert_eq!(tone(&mut app), (output == "Headphones").then_some(None), "{output}");
+    }
+    app.set_levels(levels(9), 5.0);
+    assert_eq!(tone(&mut app), Some(Some(fuller)));
+    app.button(Button::A, 6.0);
+    assert_eq!((app.prefs.speaker_fix, tone(&mut app)), (0, Some(None)), "A goes around");
+}
+
+#[test]
 fn jamesdsp_takes_the_sound_over_and_gives_it_back() {
     let mut app = home(Prefs::default(), 20);
     app.set_levels(levels(9), 1.0);

@@ -14,6 +14,7 @@ use crate::paint::{Align, Painter};
 use crate::rooms::{self, Spot};
 use crate::sheets::Desk;
 use crate::skin_data as data;
+use crate::speaker::{self, Press};
 use crate::stage;
 use crate::theme::{Color, Theme};
 use crate::tween::{Tween, ease_in_out, mix};
@@ -64,6 +65,8 @@ pub struct Shape {
     pub bands: Vec<(f32, f32)>,
     /// The gain before the limiter.
     pub gain: f32,
+    /// What the speaker fix does after it, part by part.
+    pub presses: Vec<Press>,
 }
 
 /// The gain at a place between the bands, which count from 0 to 9. It bends softly from one to the
@@ -90,22 +93,24 @@ impl Tone {
         between(&self.bands.map(f32::from), place)
     }
 
-    pub fn shape(self, fit: Option<&Fit>) -> Option<Shape> {
-        let tone = self.sane();
+    /// `level` is that of the speaker fix, which works without the equalizer too.
+    pub fn shape(self, fit: Option<&Fit>, level: u8) -> Option<Shape> {
+        let (tone, fit) = if self.on { (self.sane(), fit) } else { (Self::default(), None) };
         let idle = tone.boost == 0 && tone.bands == [0; 10] && fit.is_none();
-        if !tone.on || idle {
+        if idle && level == 0 {
             return None;
         }
         let bands: Vec<(f32, f32)> = (0..FINE)
             .map(|index| {
                 let middle = middle_of(index);
                 let under = fit.map_or(0.0, |fit| fit.gain(index));
-                (middle * EDGE, tone.at(middle) + under)
+                (middle * EDGE, tone.at(middle) + under + speaker::cut(level, middle))
             })
             .collect();
         // What goes up needs room first, so the limiter only has to catch the boost.
         let top = bands.iter().map(|(_, gain)| *gain).fold(0.0, f32::max);
-        Some(Shape { bands, gain: f32::from(tone.boost) - top })
+        let presses = speaker::presses(level).to_vec();
+        Some(Shape { bands, gain: f32::from(tone.boost) - top, presses })
     }
 
     fn preset(&self) -> Option<usize> {
@@ -209,7 +214,8 @@ impl App {
 
     /// Tells Android when something else should happen to the sound than before.
     pub(crate) fn sync_tone(&mut self) {
-        let shape = if self.dsp_on() { None } else { self.tone().shape(self.fit()) };
+        let shape =
+            if self.dsp_on() { None } else { self.tone().shape(self.fit(), self.speaker_level()) };
         if shape != self.tones.told {
             self.tones.told.clone_from(&shape);
             self.effects.push(Effect::Tone(shape));
@@ -494,15 +500,15 @@ mod tests {
 
     #[test]
     fn a_shape_never_goes_over_what_is_clean() {
-        assert_eq!(Tone::default().shape(None), None);
-        assert_eq!(Tone { on: true, ..Tone::default() }.shape(None), None, "nothing to do");
+        assert_eq!(Tone::default().shape(None, 0), None);
+        assert_eq!(Tone { on: true, ..Tone::default() }.shape(None, 0), None, "nothing to do");
         let tone = Tone {
             on: true,
             bands: [99, 0, 0, 0, 0, 6, 0, 0, 0, -99],
             boost: 50,
             ..Tone::default()
         };
-        let shape = tone.shape(None).unwrap();
+        let shape = tone.shape(None, 0).unwrap();
         assert_eq!(shape.bands.len(), FINE);
         assert!(shape.bands.windows(2).all(|pair| pair[0].0 < pair[1].0));
         assert!(shape.bands[0].0 < 30.0 && shape.bands[FINE - 1].0 > 20_000.0);
@@ -511,6 +517,18 @@ mod tests {
         assert!(loudest + shape.gain <= f32::from(LOUDEST));
         // The band at 1000 Hz gets what the player set.
         assert!((shape.bands[17].1 - 6.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn the_speaker_fix_needs_no_equalizer() {
+        let off = Tone { bands: [6; 10], boost: 4, ..Tone::default() };
+        let shape = off.shape(None, 2).unwrap();
+        assert_eq!((shape.gain, shape.bands[17].1), (0.0, 0.0), "the equalizer is off");
+        assert!(shape.bands[0].1 < -12.0 && shape.presses.len() == 4);
+        // Together they are the sum of both.
+        let both = Tone { on: true, ..off }.shape(None, 2).unwrap();
+        assert!((both.bands[17].1 - 6.0).abs() < 0.01);
+        assert_eq!(both.presses, shape.presses);
     }
 
     #[test]

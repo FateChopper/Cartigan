@@ -761,3 +761,11 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - The title of a comic no longer sticks out of its box. In Papercraft the heart of a song is empty until it is a favorite.
 - Open from that list: what the lower screen looks like beside a running game, the room behind the avatar, and folders and letters that change in one step in the theme store.
 - Checked: all code tests, clippy for the computer and for Android, javac with its three checks, 163 browser scenes (three new) and the live page. All seven themes were looked at on two screens and on one, before and after. Not built as an app and not tried on a Thor.
+
+## 2026-12-30, a fix for small speakers
+
+- Costis asked for "our own sort of AYN speaker fix, but better" (idea 27). Settings and Controls have a new row, Speaker fix: Off, Clearer or Fuller, off at first. It is for the device's own speakers only, not for headphones or a television, and rests while JamesDSP does the sound.
+- How: Android's own `DynamicsProcessing`, which the equalizer uses already. The lowest notes, which a small speaker can't play, are taken down. Then four parts of the sound are each made louder while they are quiet and held back when they are loud. Written from scratch: Thor Wayfinder's license allows no copying, and the other fixes for the Thor are GPL.
+- Tuned with a copy of what Android computes, on five seconds each of three of Cartigan's songs. Usual and quiet ones get 2 to 3 dB louder with Clearer and 6 to 7 dB with Fuller, voices 5 and 7.5 dB. A sound squashed to the loudest there is gets 2 to 2.5 dB quieter with Clearer and 1 to 2 dB with Fuller. At most 0.05 percent of the samples go over the top there.
+- Not known: how it sounds on a Thor. No measurement of its speakers went into this, and nobody has heard it. AYN's own fix should be off meanwhile, and the row says so.
+- Checked: all code tests with new ones, clippy for the computer and for Android, javac, 164 browser scenes and the live page. Not built as an app and not tried on a Thor.

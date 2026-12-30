@@ -249,6 +249,7 @@ impl App {
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
             Row::Knob(knob) => self.knob_options(*knob),
+            Row::SpeakerFix => Self::speaker_options(),
             Row::Underclock => Self::underclock_options(),
             Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
@@ -802,6 +803,13 @@ impl App {
                 &data::LINE_STICK,
                 PURPLE,
                 "The lights around both sticks. They take a little of the battery.",
+            ),
+            Row::SpeakerFix => (
+                &data::LINE_SPEAKER,
+                PINK,
+                "Makes voices and quiet sounds of small speakers clearer or fuller, and holds loud ones \
+                 back before they crack. Works in games and most apps. Turn off a similar fix of your \
+                 device first. Headphones stay as they are.",
             ),
             Row::DeepRest => (
                 &data::LINE_SLEEP,

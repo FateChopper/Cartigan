@@ -175,6 +175,7 @@ const scenes = {
   dsp: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'Down', 'A', 1, 'Start', 1, 'A', 0.5], state: /^Home\|/, log: /OpenAny\(JamesDsp/ },
   equalizer: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'Down', 'A', 1, 'Right', 'Up', 'Up', 'Right', 'X', 'X', 0.6], state: /^Home\|/, log: /Tone\(Some/ },
   quick: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'A', 1], state: /^Home\|/ },
+  speakerFix: { query: 'games=12', steps: [1, 'X', 'Down', 'Down', 'A', 1, 'Down', 'Down', 'Right', 'Right', 0.8], state: /^Home\|/, log: /Tone\(Some[^]*Press/ },
   activity: { steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
   volume: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'Down', 'Down', 'Left', 1], state: /^Home\|/, log: /SavePrefs/ },
   brightness: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'Down', 'Left', 'Left', 0.6], state: /^Home\|/, log: /Light\(/ },

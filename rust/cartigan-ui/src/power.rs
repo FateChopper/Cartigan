@@ -406,6 +406,7 @@ impl App {
         match row {
             Row::Knob(knob) => self.knob_text(*knob),
             Row::Underclock => ("Underclock", self.underclock_text()),
+            Row::SpeakerFix => ("Speaker fix", self.speaker_text()),
             Row::DeepRest => ("Deep rest", if self.prefs.deep_rest { "On" } else { "Off" }.into()),
             Row::Light => {
                 let text = device.light().map(|light| format!("{:.0}%", light * 100.0));
@@ -470,6 +471,10 @@ impl App {
             }
             Row::Knob(knob) => {
                 self.turn_knob(*knob, forward, pressed, now);
+                return true;
+            }
+            Row::SpeakerFix => {
+                self.turn_speaker(forward, pressed, now);
                 return true;
             }
             Row::DeepRest => {

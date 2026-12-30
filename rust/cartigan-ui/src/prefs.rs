@@ -524,6 +524,8 @@ pub struct Prefs {
     pub underclock: u8,
     /// Wi-Fi and Bluetooth go off with the screens.
     pub deep_rest: bool,
+    /// How much is done for small speakers: nothing, clearer or fuller.
+    pub speaker_fix: u8,
     /// What a running game changed on the Thor. It is written down, so that it also goes back after
     /// Android closed Cartigan.
     pub usual_speed: Option<UsualSpeed>,
@@ -651,6 +653,7 @@ impl Default for Prefs {
             game_speeds: BTreeMap::new(),
             underclock: 0,
             deep_rest: false,
+            speaker_fix: 0,
             usual_speed: None,
             guided: false,
             used_keys: false,
