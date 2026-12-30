@@ -1,11 +1,18 @@
 {
- "updated": "2026-12-30T08:16:00+00:00",
- "pending": "0.41.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
+ "updated": "2026-12-30T12:21:00+00:00",
+ "pending": "0.42.0 hasn’t been tried on a real device yet. On an AYN Thor, 0.34.0 runs smoothly, the keyboard fix works and the music comes back after a game. An earlier version, 0.13.1, showed one brightness on both screens there and no missing letters. The rest of this list hasn’t been confirmed on one. It was checked in a browser and on a simulated Android 13.",
  "revisions": [
+  {
+   "id": "0.42.0",
+   "date": "2026-12-30T12:21:00Z",
+   "tag": "Newest build",
+   "title": "Twelve new wallpapers",
+   "summary": "A fix for RetroArch games that stayed black, twelve new wallpapers over both screens that answer to your finger, a live map that remembers your way, and small fixes. Not tried on a real device or with a real RetroArch yet."
+  },
   {
    "id": "0.41.0",
    "date": "2026-12-30T08:16:00Z",
-   "tag": "Newest build",
+   "tag": "Early build",
    "title": "New avatars, and your game live below",
    "summary": "New avatars, softer folders, one volume slider in every app, and a live lower screen for more than 200 older games in RetroArch. Not tried on a real device or with a real game yet."
   },
@@ -347,6 +354,26 @@
   }
  ],
  "changes": [
+  [
+   "RetroArch games that stayed black",
+   "0.42.0",
+   "RetroArch from the Play Store can’t open files the way Cartigan handed them over, so it gets them as links now. That needs RetroArch 1.22 or newer. For this it may read your games folder, and only read it, until the game closes. If a core is missing, Cartigan takes another one that fits or tells you which one to get. When RetroArch 1.22 closes instead of starting a game, Cartigan starts the game once more. No real RetroArch has run this yet."
+  ],
+  [
+   "Twelve new wallpapers",
+   "0.42.0",
+   "All twelve are drawn anew, softer and rounder: hills, a candy road, balloons over the clouds, planets, stars, bubbles, ribbons and more. They are one place on both screens: the upper one looks into the distance, the lower one shows what is right in front of you. Touch one and a wave runs through it. With Moving wallpaper off, they stay still."
+  ],
+  [
+   "A live map that remembers your way",
+   "0.42.0",
+   "Where Cartigan draws the map while you walk, your way stays when the device sleeps or you go Home. It starts over with the game. The tip about Network Commands comes first only at your first three starts."
+  ],
+  [
+   "Small fixes",
+   "0.42.0",
+   "After you turned the sound all the way down, unmuting starts quietly. On one screen, names of games are easier to read in the big themes. Small grey words are darker in the light look. Longer names on the live page are no longer cut. With the Waves wallpaper, folders still mirror in the water after you swap the screens."
+  ],
   [
    "Your game, live on the lower screen",
    "0.41.0",
@@ -1477,7 +1504,7 @@
    "id": "task-24",
    "title": "Live wallpapers",
    "state": "Built",
-   "text": "Bubbles, Tiles, Hills, Ribbons, Stars, Candy, floating Symbols, a Dot grid and R370’s waves, all moving, drawn at the screen’s own size in three themes."
+   "text": "Twelve places over both screens: bubbles, tiles, hills, ribbons, stars, candy, pearls, small things from a game room, balloons, cherry trees, planets and waves. They move, answer to a finger, and come in light, dark and black."
   },
   {
    "id": "new-two-screens",
