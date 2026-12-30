@@ -85,12 +85,8 @@ impl App {
 
     /// A theme in the color that the player chose for all of them.
     pub(crate) fn dyed(&self, name: ThemeName) -> Theme {
-        // One that is made for the dark stays on, and a light one makes room.
-        let own = self.prefs.outfit;
-        if let Some(theme) = own.theme().filter(|_| own.base() != Some(ThemeName::Light)) {
-            return theme;
-        }
-        theme(name).dyed(color(self.prefs.hue))
+        // A light one has colors for the dark too.
+        self.prefs.outfit.night().unwrap_or_else(|| theme(name).dyed(color(self.prefs.hue)))
     }
 
     /// What decides about the colors, once the hour is known if they depend on it.
@@ -181,21 +177,21 @@ impl App {
     }
 
     pub(crate) fn night_scene(&mut self, name: ThemeName, time: f64, now: f64) -> Scene {
-        let light = self.prefs.outfit.base() == Some(ThemeName::Light);
-        let wallpaper = if light { Wallpaper::Waves } else { self.prefs.wallpaper };
+        let wallpaper = self.prefs.wallpaper;
         let shade = self.shade(now);
         let air = Air::new(wallpaper, name, color(self.prefs.hue), shade);
         Scene::at(behind(wallpaper), air, true, time)
     }
 
     /// The place of the avatar, while it stands on the upper screen. The player's own picture stays
-    /// behind it.
+    /// behind it, and so does the place of a big theme until the player picks a color for the room.
     pub(crate) fn room(&mut self, time: f64, now: f64) -> Option<Scene> {
         /// Seconds until it is there.
         const COMES: f64 = 0.45;
         let stands = self.piece == Piece::Avatar
             && self.visible_guest().is_none()
-            && self.wallpaper_now() != Wallpaper::Picture;
+            && self.wallpaper_now() != Wallpaper::Picture
+            && (self.dress_key().4 == Outfit::Classic || self.prefs.backdrop != 0);
         let to = f32::from(u8::from(stands));
         if self.enters.target() != to {
             let time = self.seconds(COMES);

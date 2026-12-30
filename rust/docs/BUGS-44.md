@@ -15,6 +15,8 @@ Nothing new.
 ## Part B: for the original project, in the big themes
 Pictures: `pictures/round-11-words.png`.
 
+Items 1 to 4 are fixed. Beside a running game every big theme now has a dark version of itself (`Outfit::night`), and the avatar stands in the place of the theme until the player picks a color for the room. Item 5 is open.
+
 ### 1. Words lie on the drawings of the theme (medium)
 One cause for most of it: `label()` in `cartigan-ui/src/hub.rs` puts a sheet under words that stand in front of the wallpaper, but only for Papercraft (`if p.is_paper()`). There every one of these places is easy to read. The others need the same sheet, in their own shape.
 

@@ -769,3 +769,10 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Tuned with a copy of what Android computes, on five seconds each of three of Cartigan's songs. Usual and quiet ones get 2 to 3 dB louder with Clearer and 6 to 7 dB with Fuller, voices 5 and 7.5 dB. A sound squashed to the loudest there is gets 2 to 2.5 dB quieter with Clearer and 1 to 2 dB with Fuller. At most 0.05 percent of the samples go over the top there.
 - Not known: how it sounds on a Thor. No measurement of its speakers went into this, and nobody has heard it. AYN's own fix should be off meanwhile, and the row says so.
 - Checked: all code tests with new ones, clippy for the computer and for Android, javac, 164 browser scenes and the live page. Not built as an app and not tried on a Thor.
+
+## 2026-12-30, access to screenshots without a clock, and the newest themes
+
+- The Screenshots page took an answer within 450 ms for "Android didn't ask" and only then opened Android's settings. On an emulator that answer took 1.9 to 7 seconds, so after two refusals the button did nothing. It now asks Android whether it would explain itself, before and after the question, and remembers whether an earlier question ended without access.
+- Someone who closes the question twice without an answer gets to the settings too. That looks the same to an app.
+- Theme store b146bec is merged in, without a clash.
+- Checked: all code tests, clippy for the computer and for Android, javac with its three checks, 164 browser scenes and the live page. The change to the question itself wasn't run on Android.

@@ -7,7 +7,8 @@ float star(vec2 p, float r) { float a = atan(p.x, p.y), k = TAU / 5.0; a = abs(m
 float bar(vec2 p, vec2 a, vec2 b) { vec2 l = b - a; return length(p - a - l * clamp(dot(p - a, l) / dot(l, l), 0.0, 1.0)); }
 vec3 place(vec2 p) {
     vec3 c = vec3(0.984, 0.965, 0.902) + 0.012 * grain(p * 420.0) + 0.010 * grain(p * 130.0), blue = vec3(0.56, 0.69, 0.87), pen = vec3(0.16, 0.21, 0.42), red = vec3(0.89, 0.34, 0.31);
-    if (u_view.y > 0.5) { vec2 g = abs(fract(p * 22.0) - 0.5) / 22.0; float l = max(rise(0.0010 + u_view.w, 0.0, 0.5 / 22.0 - g.x), rise(0.0010 + u_view.w, 0.0, 0.5 / 22.0 - g.y)); return mix(c, blue, 0.30 * l); }
+    // At night it is a blackboard, with chalk that somebody wiped away.
+    if (u_view.y > 0.5) { float dust = 0.5 + 0.5 * sin(p.x * 3.1 + 1.7 * sin(p.y * 2.3 + 0.6)) * sin(p.y * 4.7 + 1.3 * sin(p.x * 2.9)); vec3 board = vec3(0.110, 0.205, 0.170) + 0.030 * dust + 0.014 * grain(p * 300.0); c = by(c, board, 0.3 * board); blue = by(blue, vec3(0.42, 0.56, 0.49), vec3(0.20, 0.27, 0.24)); vec2 g = abs(fract(p * 22.0) - 0.5) / 22.0; float l = max(rise(0.0010 + u_view.w, 0.0, 0.5 / 22.0 - g.x), rise(0.0010 + u_view.w, 0.0, 0.5 / 22.0 - g.y)); return mix(c, blue, 0.30 * l); }
     float row = abs(fract(p.y / 0.0625 + 0.2) - 0.5) * 0.0625; c = mix(c, blue, 0.75 * rise(0.0012 + u_view.w, 0.0002, row));
     float edge = -0.5 * u_view.x + 0.16; c = mix(c, red, 0.75 * rise(0.0014 + u_view.w, 0.0002, abs(p.x - edge)));
     // Three holes at the side.

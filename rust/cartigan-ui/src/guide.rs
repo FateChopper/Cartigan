@@ -1327,7 +1327,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, t: &Theme, u: f32, card: &Car
     if !card.options.is_empty() {
         let long = rows.iter().fold(0.0, |long: f32, (width, _)| long.max(width - gap));
         let last = first + (there as f32 - 1.0) * (high + 6.0 * u);
-        paper(p, long - 16.0 * u, first - 0.68 * high, last + 0.68 * high);
+        paper(p, long - 16.0 * u, first - 0.74 * high, last + 0.74 * high);
     }
     for (index, (width, row)) in rows.into_iter().skip(skip).take(fits).enumerate() {
         let mut x = middle - (width - gap) / 2.0;

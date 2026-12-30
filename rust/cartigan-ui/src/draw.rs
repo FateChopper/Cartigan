@@ -799,8 +799,8 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
         let lines = p.fonts.wrap(13.0 * word, note, room, 4);
         let wide = lines.iter().map(|line| p.fonts.width((13.0 * word).round(), line));
         let (wide, count) = (wide.fold(0.0, f32::max), lines.len() as f32);
-        let low = (137.0 + 18.0 * count) * word;
-        hub::label(p, t, word, (x, wide), (91.0 * word, low), alpha);
+        let low = (141.0 + 18.0 * count) * word;
+        hub::label(p, t, word, (x, wide), (88.0 * word, low), alpha);
     }
     subtitle(p, t, word, x, 114.0 * word, alpha, state);
     if app.is_alone() {
@@ -825,8 +825,12 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     let colors = [t.ink, t.panel, t.title].map(|color| color.alpha(alpha));
     let right = w - 190.0 * u;
     let act = if fresh { "Start" } else { "Resume" };
+    let browse = "Browse your folders";
+    let long = 23.0 * u + p.fonts.width((12.0 * u).round(), browse);
+    let sheet = (right + long / 2.0, long - 16.0 * u);
+    hub::label(p, t, u, sheet, (h - 95.0 * u, h - 13.0 * u), alpha);
     hint(p, u, right, h - 78.0 * u, colors, "A", act);
-    hint(p, u, right, h - 54.0 * u, colors, "B", "Browse your folders");
+    hint(p, u, right, h - 54.0 * u, colors, "B", browse);
     hint(p, u, right, h - 30.0 * u, colors, "Y", "Eject");
 }
 
