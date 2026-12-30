@@ -22,8 +22,10 @@ import java.nio.file.Files;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -50,10 +52,19 @@ final class Look {
     final boolean felt;
     final int strength;
     /** How things are made, as in outfit.rs. The usual one is "Classic". */
-    private final String outfit;
+    final String outfit;
     final boolean plain;
     /** How round corners are, and how large letters are, compared to the usual ones. */
-    private final float bend, grow;
+    final float bend;
+    private final float grow;
+    /** The letters of a number that stands out, and how large those are. */
+    private final Typeface strong;
+    private final float swell;
+    /** Icons that are letters of a font, as in papercraft.rs. */
+    private final Map<String, String> signs = new HashMap<>();
+    /** Whether Cartigan's volume slider shows in every app, but for these. See Rocker.java. */
+    final boolean everywhere;
+    final Set<String> apart = new HashSet<>();
     /** What keys of a color look like: the key and its letter while it is off, and both while it is on. */
     private final Map<Integer, int[]> keys = new HashMap<>();
     /** From the top of a page to its end, as on HOME. */
@@ -64,8 +75,12 @@ final class Look {
     private final RectF part = new RectF();
     private final SparseArray<PorterDuffColorFilter> tints = new SparseArray<>();
 
+    /** Of the files that it comes from, see {@link #stamp}. */
+    final long stamp;
+
     Look(Context context) {
         this.context = context;
+        stamp = stamp(context);
         String text = "\"theme\":\"Light\"";
         try {
             text = new String(Files.readAllBytes(new File(context.getFilesDir(), "prefs.json").toPath()), StandardCharsets.UTF_8);
@@ -108,6 +123,25 @@ final class Look {
             keys.put(parse(name, 0), colors);
         }
         paint.setTypeface(face(context, plain ? "Title" : file.optString("font", "Title")));
+        JSONObject volume = file.optJSONObject("volume");
+        if (volume == null) volume = new JSONObject();
+        everywhere = volume.optBoolean("everywhere", true);
+        JSONArray others = volume.optJSONArray("apart");
+        for (int i = 0; others != null && i < others.length(); i++) apart.add(others.optString(i));
+        strong = plain ? face(context, "Title") : face(context, volume.optString("font", "Title"));
+        swell = plain ? 1 : (float) volume.optDouble("grow", 1);
+        JSONObject drawn = plain ? null : volume.optJSONObject("signs");
+        for (Iterator<String> names = drawn == null ? Collections.emptyIterator() : drawn.keys(); names.hasNext(); ) {
+            String name = names.next();
+            signs.put(name, drawn.optString(name));
+        }
+    }
+
+    /** Changes whenever Cartigan writes down another look, or its colors for the night begin. */
+    static long stamp(Context context) {
+        File file = new File(context.getFilesDir(), "over.json");
+        int hour = LocalTime.now().getHour();
+        return 31 * (31 * file.lastModified() + file.length()) + (hour >= 7 && hour < 19 ? 1 : 0);
     }
 
     private static Typeface face(Context context, String name) {
@@ -367,6 +401,18 @@ final class Look {
     }
 
     void icon(Canvas canvas, String name, float x, float y, float side, int color) {
+        String sign = signs.get(name);
+        if (sign != null) {
+            // Its square is as high as the letters, and it stands on the lower edge.
+            Typeface own = paint.getTypeface();
+            paint.setTypeface(face(context, "Papercraft-Icons"));
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(side);
+            paint.setColor(color);
+            canvas.drawText(sign, x - side / 2, y + side / 2, paint);
+            paint.setTypeface(own);
+            return;
+        }
         Bitmap picture = pictures.computeIfAbsent(name, which -> {
             try (InputStream in = context.getAssets().open("quick/" + which + ".png")) {
                 Bitmap whole = BitmapFactory.decodeStream(in);
@@ -400,6 +446,19 @@ final class Look {
         size(size);
         if (paint.measureText(text) <= room) return text;
         return text.substring(0, paint.breakText(text, true, Math.max(0, room - paint.measureText("\u2026")), null)).trim() + "\u2026";
+    }
+
+    /** A number that ends at `right`, as Cartigan writes it: in its strongest letters, a third of them below the middle. */
+    void number(Canvas canvas, String text, float right, float y, float size, int color) {
+        Typeface own = paint.getTypeface();
+        paint.setTypeface(strong);
+        paint.setLetterSpacing(plain ? -0.018f : 0);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        paint.setTextSize(Math.round(size) * swell);
+        paint.setColor(color);
+        canvas.drawText(text, right, Math.round(y + 0.34f * size), paint);
+        paint.setLetterSpacing(0);
+        paint.setTypeface(own);
     }
 
     void text(Canvas canvas, String text, float x, float y, float size, float room, int color, Paint.Align align) {

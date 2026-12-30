@@ -15,9 +15,10 @@ import android.view.accessibility.AccessibilityEvent;
 
 /**
  * The Thor's AYN button. Android reports it as another Home button, and only a service like this one
- * can tell the two apart. The player turns it on. It sees no windows and no text, keeps no keys, and
- * lets every other button through. In any other app or game the button opens QuickMenu on top, even
- * when Android closed the rest of Cartigan. Everything here runs on the main thread.
+ * can tell the two apart. The player turns it on. It sees no windows and no text, and keeps no keys.
+ * Of the other buttons it only takes the volume ones, for Cartigan's own slider, see Rocker.java. In
+ * any other app or game the button opens QuickMenu on top, even when Android closed the rest of
+ * Cartigan. Everything here runs on the main thread.
  */
 public final class AynKeys extends AccessibilityService {
     /** The number of the switch inside the Thor. Home has another one. */
@@ -35,6 +36,7 @@ public final class AynKeys extends AccessibilityService {
     private final android.content.BroadcastReceiver asleep = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             QuickMenu.drop();
+            Rocker.asleep();
         }
     };
 
@@ -45,6 +47,7 @@ public final class AynKeys extends AccessibilityService {
 
     static void unwatch(HomeActivity activity) {
         if (home == activity) home = null;
+        Rocker.unwatch(activity);
     }
 
     /** The list where the player turns it on, with Cartigan marked where Android can do that. */
@@ -84,6 +87,7 @@ public final class AynKeys extends AccessibilityService {
         running = this;
         light = new Light(this);
         volume = Below.watch(this);
+        Rocker.start(this);
         registerReceiver(asleep, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         Rest.start(this);
         if (home != null) home.aynAllowed(true);
@@ -103,6 +107,7 @@ public final class AynKeys extends AccessibilityService {
         if (running != this) return;
         running = null;
         QuickMenu.drop();
+        Rocker.stop();
         Keyboard.replace();
         light.close();
         unregisterReceiver(volume);
@@ -111,6 +116,7 @@ public final class AynKeys extends AccessibilityService {
     }
 
     @Override protected boolean onKeyEvent(KeyEvent event) {
+        if (Rocker.press(home, event)) return true;
         if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && event.getScanCode() != SWITCH) {
             boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
             if (down && event.getRepeatCount() == 0) back = home != null && home.playsBelow();

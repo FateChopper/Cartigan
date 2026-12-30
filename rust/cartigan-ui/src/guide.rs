@@ -250,6 +250,8 @@ impl App {
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),
             Row::Knob(knob) => self.knob_options(*knob),
             Row::SpeakerFix => Self::speaker_options(),
+            Row::Rocker if self.strip.allowed => words(&Self::REACH),
+            Row::Buttons => words(&["Change the volume", "Left to the app"]),
             Row::Underclock => Self::underclock_options(),
             Row::Haptics => words(&["Off", "Light", "Medium", "Strong"]),
             Row::Sounds => words(&["Off", "Quiet", "Medium", "Loud"]),
@@ -429,6 +431,13 @@ impl App {
                 ORANGE,
                 "What you see before a game starts. Any button skips it.",
             ),
+            Row::Rocker => (&data::LINE_SPEAKER, BLUE, self.rocker_about()),
+            Row::Buttons => (
+                &data::LINE_SPEAKER,
+                BLUE,
+                "Some apps turn pages with them. Left to the app, they do that, and Android's \
+                 slider shows there. It counts when you open the app in Cartigan.",
+            ),
             Row::Mixer => (
                 &data::LINE_SPEAKER,
                 PINK,
@@ -467,6 +476,13 @@ impl App {
                 &data::LINE_CLOCK,
                 PURPLE,
                 "What the lower screen does during a game that only needs the upper one.",
+            ),
+            Row::Follow => (
+                &data::LINE_WINDOWS,
+                GREEN,
+                "Shows a map, your team or your items on the lower screen, for over 200 older games. \
+                 RetroArch needs Network Commands on for it, under Settings, Network. Others on \
+                 your Wi-Fi could then control RetroArch.",
             ),
             Row::ChargeShow => (
                 &data::LINE_BOLT,
@@ -699,7 +715,8 @@ impl App {
                     "It is on. In every app and game, the AYN button opens volume, brightness, Wi-Fi, Bluetooth, screenshots, recent \
                      apps and sleep over any game.",
                     "It is on. Both screens can have one brightness in every app and game, Cartigan's \
-                     keyboard stands on the lower screen, and Sleep now works.",
+                     volume slider shows there, its keyboard stands on the lower screen, and Sleep \
+                     now works.",
                 ),
             ),
             Row::Ayn => (
@@ -708,9 +725,10 @@ impl App {
                 self.by_maker(
                     "Android asks you to turn on Cartigan in a list. If it says restricted, open App \
                      info for Cartigan, then the menu, then Allow restricted settings.",
-                    "For one brightness in every app, the keyboard on the lower screen, and Sleep \
-                     now. Android asks you to turn on Cartigan in a list. If it says restricted, open \
-                     App info for Cartigan, then the menu, then Allow restricted settings.",
+                    "For one brightness and Cartigan's volume slider in every app, the keyboard on \
+                     the lower screen, and Sleep now. Android asks you to turn on Cartigan in a \
+                     list. If it says restricted, open App info for Cartigan, then the menu, then \
+                     Allow restricted settings.",
                 ),
             ),
             Row::Guide => (&data::LINE_STAR, ORANGE, "A short tour of both screens."),

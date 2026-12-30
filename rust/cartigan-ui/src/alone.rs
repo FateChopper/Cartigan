@@ -150,6 +150,12 @@ fn stand(size: (f32, f32), front: Front) -> (Rect, f32) {
     }
 }
 
+/// The unit of the large piece there. Glide.java has the same numbers for what stands on other apps.
+fn row_unit(size: (f32, f32)) -> f32 {
+    let (stage, high) = stand(size, Front::Row);
+    (stage.w / crate::layout::NARROW).min(stage.h / high)
+}
+
 impl App {
     /// Whether both halves share one screen.
     pub(crate) fn is_alone(&self) -> bool {
@@ -247,6 +253,7 @@ impl App {
             self.panel,
             Panel::About
                 | Panel::Guestbook
+                | Panel::Passport
                 | Panel::Studio
                 | Panel::Covers
                 | Panel::Looks
@@ -264,6 +271,11 @@ impl App {
         let rect =
             Rect::new(mix(a.x, b.x, e), mix(a.y, b.y, e), mix(a.w, b.w, e), mix(a.h, b.h, e));
         Some((rect, mix(high, to, e)))
+    }
+
+    /// Pixels in a unit beside the row of folders, whatever else is in front of the scene now.
+    pub(crate) fn alone_unit(&self) -> Option<f32> {
+        self.alone.map(|alone| row_unit(alone.size))
     }
 
     /// How the name of the large piece shows: beside it if there is room, and how much of it.
@@ -303,7 +315,13 @@ impl App {
             rows.retain(|row| {
                 !matches!(
                     row,
-                    Row::Ayn | Row::Dim | Row::SameLight | Row::LowerLight | Row::Below | Row::Swap
+                    Row::Ayn
+                        | Row::Dim
+                        | Row::Follow
+                        | Row::SameLight
+                        | Row::LowerLight
+                        | Row::Below
+                        | Row::Swap
                 )
             });
         }
@@ -520,6 +538,16 @@ mod tests {
         (1080.0, 2400.0),
     ];
 
+    /// Pixels in a unit of it on one screen of that size.
+    const SLIDERS: [((f32, f32), f32); 6] = [
+        ((1920.0, 1080.0), 1.728),
+        ((1280.0, 960.0), 1.536),
+        ((640.0, 480.0), 0.768),
+        ((720.0, 720.0), 0.86557),
+        ((1812.0, 2176.0), 1.98731),
+        ((1080.0, 2340.0), 1.64467),
+    ];
+
     #[test]
     fn everything_in_front_of_the_scene_stays_in_the_window() {
         for (w, h) in WINDOWS {
@@ -536,6 +564,15 @@ mod tests {
                 }
             }
             assert!(place((w, h), Front::Nothing, 1.0).x >= w);
+        }
+    }
+
+    #[test]
+    fn a_slider_over_a_game_is_as_large_as_over_the_folders() {
+        // SliderCheck.java has the same numbers for Glide.java.
+        for ((w, h), unit) in SLIDERS {
+            let found = row_unit((w, h));
+            assert!((found - unit).abs() < 0.001, "{w} x {h}: {found}");
         }
     }
 

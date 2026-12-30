@@ -385,6 +385,8 @@ pub struct Prefs {
     pub dim_while_playing: bool,
     /// The dimmed screen shows nothing at all, not even a clock.
     pub black_when_dim: bool,
+    /// The lower screen shows the map of a running game, if Cartigan knows the game.
+    pub follow: bool,
     pub swap_screens: bool,
     #[serde(deserialize_with = "lenient")]
     pub tv: Tv,
@@ -458,7 +460,7 @@ pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub sites: crate::surf::Sites,
     /// The player's character.
-    #[serde(deserialize_with = "look")]
+    #[serde(deserialize_with = "look", serialize_with = "look_as_list")]
     pub look: Look,
     /// The pose in the profile picture, and what is behind it.
     #[serde(deserialize_with = "lenient")]
@@ -526,6 +528,10 @@ pub struct Prefs {
     pub deep_rest: bool,
     /// How much is done for small speakers: nothing, clearer or fuller.
     pub speaker_fix: u8,
+    /// Cartigan's volume slider shows in every app, and these apps keep the volume buttons.
+    pub volume_everywhere: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub own_buttons: BTreeSet<String>,
     /// What a running game changed on the Thor. It is written down, so that it also goes back after
     /// Android closed Cartigan.
     pub usual_speed: Option<UsualSpeed>,
@@ -557,6 +563,11 @@ fn look<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Look, D::Error> {
         .flatten()
         .map(|part| part.as_u64().map_or(u8::MAX, |v| v.min(255) as u8));
     Ok(avatar::sane(&parts.collect::<Vec<_>>()))
+}
+
+/// A list, because serde writes arrays only up to 32 parts.
+fn look_as_list<S: serde::Serializer>(look: &Look, to: S) -> Result<S::Ok, S::Error> {
+    look.as_slice().serialize(to)
 }
 
 impl Default for Prefs {
@@ -594,6 +605,7 @@ impl Default for Prefs {
             mark: true,
             dim_while_playing: true,
             black_when_dim: false,
+            follow: true,
             swap_screens: false,
             tv: Tv::default(),
             favorites: BTreeSet::new(),
@@ -654,6 +666,8 @@ impl Default for Prefs {
             underclock: 0,
             deep_rest: false,
             speaker_fix: 0,
+            volume_everywhere: true,
+            own_buttons: BTreeSet::new(),
             usual_speed: None,
             guided: false,
             used_keys: false,

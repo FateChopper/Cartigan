@@ -90,7 +90,8 @@ final class Levels {
         main.postDelayed(late, 500);
     }
 
-    private static final int LET_GO = 2;
+    /** The other numbers that the core knows beside a step: a button came up, and an app above shows its own slider. */
+    static final int LET_GO = 2, ABOVE = 3;
 
     /** The device's own buttons, while Cartigan is in front. */
     boolean key(KeyEvent event) {

@@ -582,6 +582,7 @@ impl App {
                 self.save();
             }
             // The finger set it on its way.
+            Action::Slide(..) => self.release_slide(now),
             Action::Band(..) => self.save(),
             Action::Spot(spot) => self.use_spot(spot, now),
             Action::Seek(share) => self.seek_share(share, now),

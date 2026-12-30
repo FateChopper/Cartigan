@@ -144,6 +144,8 @@ pub enum Effect {
     Shots(crate::gallery::Order),
     /// Show this game on Discord, or none, then call [`App::presence_told`].
     Presence(Option<crate::discord::Presence>),
+    /// Listen to this game in RetroArch, or to none, and tell [`App::followed`] what it says.
+    Follow(Option<cartigan_core::live::Wish>),
     /// Tell [`App::set_widget_offers`] what the apps have.
     WidgetOffers,
     /// Add the one with this key, or remove one by its place, then call [`App::set_widgets`].
@@ -574,6 +576,9 @@ pub enum Row {
     Quick,
     /// The media volume. A opens the page with all of them.
     Mixer,
+    /// Whether the slider for it shows in every app, and whether one app keeps the volume buttons.
+    Rocker,
+    Buttons,
     /// The order of the letters on the keyboard.
     Letters,
     MusicOn,
@@ -585,6 +590,8 @@ pub enum Row {
     /// The animation while Cartigan starts.
     Mark,
     Dim,
+    /// Whether the lower screen shows the map of a game that Cartigan knows.
+    Follow,
     Swap,
     /// What a TV shows.
     Tv,

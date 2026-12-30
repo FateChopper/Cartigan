@@ -54,7 +54,7 @@ const look = page => page.evaluate(() => [...document.querySelectorAll('canvas')
   return { light: sum / (96 * 54 * 3), colors: colors.size };
 }));
 
-const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 1];
+const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'A', 1];
 
 // A still folder must recover all three covers even if the first writes go missing.
 // Count actual WebGL submissions. The test clock can advance while the page rests.
@@ -179,6 +179,7 @@ const scenes = {
   activity: { steps: [1, 'X', 'Down', 'Right', 'A', 1, 'Down', 'Down', 'L1', 1], state: /^Home\|/ },
   volume: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'Down', 'Down', 'Left', 1], state: /^Home\|/, log: /SavePrefs/ },
   brightness: { steps: [1, 'X', 'Down', 'Down', 'A', 1, 'A', 1, 'Down', 'Left', 'Left', 0.6], state: /^Home\|/, log: /Light\(/ },
+  everywhere: { steps: [1, 'Start', 0.5, 'R1', 0.3, 'R1', 0.5, 'Down', 'Down', 'Down', 'Right', 1], state: /^Settings\|/, log: /SavePrefs/ },
   volumeBar: { steps: [1, 'Louder', 0.6], state: /^Home\|/, log: /Level .*level: 10/ },
   newer: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'A', 1, 'L1', 0.3, 'L1', 0.5, 'A', 0.5], state: /^Settings\|/, log: /Update \{ get: false/ },
   stamps: { steps: [1, 'X', 'Down', 'Down', 'Right', 'Right', 'Right', 'A', 1.6, 'A', 0.5, 'Down', 'Down', 'Down', 'Right', 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
@@ -212,7 +213,8 @@ const scenes = {
   guestInGame: { prefs: { theme: 'Dark' }, steps: [1, 'A', 1, 'A', 3.6, 1, 'Guest', 'Ayn', 0.5, 'Down', 'Down', 'Down', 'A', 0.6], state: /^Playing/, log: /Guest\(Toggle\)/, dark: true },
   aynInGame: { steps: [1, 'A', 1, 'A', 3.6, 1, 'Ayn', 0.5, 'A', 0.6], state: /^Playing/, log: /Level .*level: 0/ },
   apps: { steps: [1, 'Select', 1], state: /^Apps/ },
-  uninstall: { steps: [1, 'Select', 1, 'Y', 0.5, 'Down', 'Down', 'A', 1], state: /^Apps/, log: /Uninstall/ },
+  ownButtons: { steps: [1, 'Select', 1, 'Y', 0.5, 'Down', 'A', 1], state: /^Apps/, log: /SavePrefs/ },
+  uninstall: { steps: [1, 'Select', 1, 'Y', 0.5, 'Down', 'Down', 'Down', 'A', 1], state: /^Apps/, log: /Uninstall/ },
   tour: { query: 'guide', steps: [1, 'A', 0.5, 'A', 1], state: /^Home\|/, log: /SavePrefs/ },
   nextFolder: { steps: [1, 'Down', 0.08], state: /^Home\|/ },
   nextGame: { steps: [1, 'A', 1, 'Right', 0.12, 'Right', 0.08], state: /^Collection\|140\|/ },

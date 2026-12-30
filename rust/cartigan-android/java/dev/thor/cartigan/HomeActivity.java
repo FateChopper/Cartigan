@@ -94,6 +94,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Widgets widgets;
     private Surf surf;
     private Update update;
+    private Follow follow;
     private final Trailer trailer = new Trailer();
     private Presentation second;
     /** The screen where Android let no second window in, or -1. It isn't asked again until a screen comes or goes, or Cartigan comes back. */
@@ -186,6 +187,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         shots = new Shots(this, this::settled);
         surf = new Surf(this, this::settled);
         update = new Update(this, this::settled);
+        follow = new Follow(this::settled);
         pad = new Pad(this::settled, surf);
         levels = new Levels(this, this::settled);
         tones = new Tones(worked -> {
@@ -254,6 +256,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Below.forget(this);
         levels.close();
         update.close();
+        follow.close();
         tones.close();
         widgets.hide();
         surf.close();
@@ -494,6 +497,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         main.removeCallbacks(leaveStart);
         main.postDelayed(checkStart, Starts.WORKS);
         QuickMenu.drop();
+        Rocker.opened(null);
         lights();
         Native.sleep(!getSystemService(PowerManager.class).isInteractive(), Native.now());
         // After sleep the game is still there. Android says below when this window gets the buttons.
@@ -588,6 +592,30 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         return levels.key(event) || pad.key(event) || super.dispatchKeyEvent(event);
+    }
+
+    /** A volume button that went to an app on the other screen, from the service that saw it first. */
+    void volume(KeyEvent event) {
+        if (!closed) levels.key(event);
+    }
+
+    /** Whether the upper screen shows Cartigan, whoever has the buttons. */
+    boolean showsAbove() {
+        if (closed) return false;
+        for (ScreenView view : views) {
+            boolean there = view.getContext() == this || view.screen == ScreenView.BOTH ? resumed : second != null && second.isShowing();
+            Display display = view.getDisplay();
+            // That is where the bar is, see draw.rs.
+            if (there && view.screen != 1 && display != null && !Displays.isLower(this, display)) return true;
+        }
+        return false;
+    }
+
+    /** The slider stands on the app above, so the lower screen needs none. */
+    void volumeAbove() {
+        if (closed) return;
+        Native.rocker(Levels.ABOVE, Native.now());
+        settled();
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
@@ -762,6 +790,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 Native.presenceTold(worked);
                 settled();
             });
+            case "follow" -> follow.follow(effect.getBoolean("on"));
             case "widget_offers" -> widgets.offers();
             case "add_widget" -> widgets.add(effect.getString("key"));
             case "remove_widget" -> widgets.remove(effect.getInt("at"));
@@ -960,6 +989,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             settled();
         }
         main.post(() -> {
+            // The theme or the slider's own choices may have changed.
+            Rocker.prepare();
             if (swapped != Native.swapped() && !isDestroyed()) {
                 swapped = !swapped;
                 // Both halves in one view change places by themselves.
@@ -1013,6 +1044,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         String problem = launcher.play(effect.getString("uri"), effect.getString("system"), player(effect),
                 effect.isNull("core") ? null : effect.getString("core"), effect.getBoolean("resume"), display);
         if (problem == null) {
+            Rocker.opened(player(effect));
             Native.started(launch, low && !stays);
             if (!stays) return;
             lower = display;
@@ -1047,7 +1079,10 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     }
 
     private void openApp(String name) {
-        if (launcher.open(name, upperDisplay())) return;
+        if (launcher.open(name, upperDisplay())) {
+            Rocker.opened(name);
+            return;
+        }
         Native.say("That app isn't available any more.", Native.now());
         work.execute(this::readApps);
         settled();

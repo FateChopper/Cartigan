@@ -100,6 +100,8 @@ pub struct Mixer {
     shown: [Tween; 6],
     /// When the bar came up, and the last press.
     bar: Option<(f64, f64)>,
+    /// When the same slider last showed a press on top of the app above.
+    above: f64,
     /// When Cartigan changed each of Android's volumes last.
     own: [f64; 3],
     /// When each of them moved last, and whether it wanted to go past its end.
@@ -131,6 +133,7 @@ impl Default for Mixer {
             before: [0.0; 6],
             shown: [Tween::still(0.0); 6],
             bar: None,
+            above: f64::MIN,
             own: [f64::MIN; 3],
             moved: [(f64::MIN, false); 6],
             hold: None,
@@ -213,7 +216,8 @@ impl App {
         for fader in [Fader::Media, Fader::Notices, Fader::Alarm] {
             self.follow_fader(fader, now);
         }
-        if known && louder && self.panel != Panel::Mixer && !self.strip_open() {
+        let above = now - self.mixer.above < STAYS;
+        if known && louder && !above && self.panel != Panel::Mixer && !self.strip_open() {
             self.show_bar(now);
         }
     }
@@ -275,6 +279,14 @@ impl App {
         }
         if self.panel != Panel::Mixer && !self.strip_open() {
             self.show_bar(now);
+        }
+    }
+
+    /// The slider on top of the app above shows this press, so the lower screen needs no second one.
+    pub fn volume_above(&mut self, now: f64) {
+        self.mixer.above = now;
+        if self.mixer.bar.take().is_some() {
+            self.animate(now, 0.05);
         }
     }
 
@@ -605,9 +617,16 @@ pub(crate) fn draw(
     }
 }
 
+/// Pixels in a unit of the bar on this screen. On a device with one screen, pages have units of
+/// their own. The bar doesn't, so it is as large over a page as `Glide.java` makes it over a game.
+fn bar_unit(app: &App, u: f32) -> f32 {
+    app.alone_unit().unwrap_or(u)
+}
+
 /// Where the bar is while it shows, how much of it that is, and its unit.
 fn bar_place(app: &App, w: f32, screen: Screen, u: f32, now: f64) -> Option<(Rect, f32, f32)> {
     let (since, last) = app.mixer.bar.filter(|(_, last)| now - last < STAYS + 0.25)?;
+    let u = bar_unit(app, u);
     // The upper screen is further away. There it stays below the clock and the bell.
     let (u, rest) = if screen == Screen::Upper { (1.25 * u, 42.0) } else { (u, 8.0) };
     let still = app.prefs.reduced_motion;
@@ -641,5 +660,8 @@ pub(crate) fn bar(app: &App, p: &mut Painter, screen: Screen, t: &Theme, u: f32,
     let line = Rect::new(rect.x + 50.0 * u, rect.y + 16.0 * u, width - 112.0 * u, 10.0 * u);
     slider(p, t, u * 0.86, line, (share, kick), 1.0);
     let value = Rect::new(rect.x + width - 54.0 * u, rect.y, 42.0 * u, high);
+    // In the strongest letters, whatever size the page around it has.
+    let lead = std::mem::take(&mut p.fonts.lead);
     p.text_fit((13.0 + 1.4 * kick) * u, value, Align::Right, t.ink, &percent(share));
+    p.fonts.lead = lead;
 }

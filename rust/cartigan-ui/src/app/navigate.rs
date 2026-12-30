@@ -5,7 +5,6 @@ use crate::audio::Sound;
 use crate::kinds::Kind;
 use crate::layout::{self, Page};
 use crate::prefs::Arrange;
-use crate::rooms::Spot;
 use crate::spin::Spin;
 use crate::stage::{self, Piece};
 use crate::tray::Tray;
@@ -328,13 +327,6 @@ impl App {
         };
         let step = if forward { 1 } else { kinds.len() - 1 };
         self.choose_kind(kinds[(own + step) % kinds.len()], now);
-    }
-
-    /// The page of the player's character.
-    pub(crate) fn open_passport(&mut self, now: f64) {
-        self.maker = 0;
-        self.closeup = Tween::still(0.0);
-        self.open_room(Panel::Passport, Spot::Nickname, now);
     }
 
     pub(crate) fn use_dock(&mut self, item: Dock, now: f64) {

@@ -459,6 +459,7 @@ fn moment(
         // Small first, so it stays on the screen while it comes closer.
         scale: mix(1.0, scale, phase(t, 0.0, 0.34)),
         opacity: 1.0,
+        squash: 0.0,
     };
     // Whoever has gone in completely behind a closed door needs no drawing.
     let hidden = match machine.way {

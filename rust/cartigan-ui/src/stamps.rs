@@ -276,7 +276,6 @@ impl App {
         self.toast = None;
         self.said = Tween::still(0.0);
         self.maker = 0;
-        self.closeup = Tween::still(0.0);
         self.open_room(Panel::Stamps, Spot::Stamp(first), now);
         self.animate(now, 0.5 + 0.12 * STAMPS.len() as f64);
     }

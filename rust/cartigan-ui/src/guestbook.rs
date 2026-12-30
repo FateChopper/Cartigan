@@ -365,7 +365,6 @@ pub(crate) fn pair(
     );
     for (x, guest) in [(mid - 82. * scale, false), (mid + 82. * scale, true)] {
         let area = Rect::new((x - high / 2.) * u, (top + 281. - high) * u, high * u, high * u);
-        crate::stage::shade(p, u, (x, 0.), (0., 0.), (54., 25., 6.), came);
         if guest {
             let pose = Pose {
                 yaw: -0.19,
@@ -374,12 +373,18 @@ pub(crate) fn pair(
                 sway: wave,
                 ..Pose::default()
             };
-            p.figure(&look(pick.style), true, area, pose);
+            let own = look(pick.style);
+            let view = avatar::seen(&own, area, &pose);
+            crate::profile::shadow(p, area, view, avatar::footprint(&own, &pose, view), came);
+            p.figure(&own, true, area, pose);
         } else {
-            app.stands(lively::Spot::Stage, (came > 0.9).then_some((area, 0.)));
             let mut pose = app.alive(STANCES[avatar::HELLO].1, now);
             pose.yaw += 0.19 + app.life.spin.turned(now)[0];
-            p.figure(&app.prefs.look, true, area, pose);
+            let own = &app.prefs.look;
+            let view = avatar::seen(own, area, &pose);
+            crate::profile::shadow(p, area, view, avatar::footprint(own, &pose, view), came);
+            app.stands(lively::Spot::Stage, (came > 0.9).then_some((area, view)));
+            p.figure(own, true, area, pose);
         }
     }
 }
@@ -621,7 +626,7 @@ mod tests {
     #[test]
     fn a_guest_can_sign_save_and_reveal_a_game_without_starting_it() {
         let mut app = setup();
-        tap(&mut app, &[X, Right, Right, A, Down, Down, Down, Down, Down, A]);
+        tap(&mut app, &[X, Right, Right, A, Down, Down, A]);
         assert_eq!(app.panel, Panel::Guestbook);
         tap(&mut app, &[A, Right, Up, A]);
         assert_eq!(app.panel, Panel::Name);

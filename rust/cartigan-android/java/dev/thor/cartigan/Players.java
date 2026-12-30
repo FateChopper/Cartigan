@@ -123,6 +123,19 @@ final class Players {
         return true;
     }
 
+    /** Whether something plays on another device, such as a TV, whose volume the buttons change then. */
+    static boolean isElsewhere() {
+        try {
+            for (MediaController each : all) {
+                MediaController.PlaybackInfo info = each.getPlaybackInfo();
+                if (info != null && info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE && plays(each.getPlaybackState())) return true;
+            }
+        } catch (RuntimeException unknown) {
+            // Then it counts as playing here.
+        }
+        return false;
+    }
+
     /** The picture of what plays, or null. */
     static Bitmap picture() { return cover; }
 

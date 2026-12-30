@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 
 use crate::dress::{color, dressed};
 use crate::outfit::{self, Outfit};
+use crate::papercraft;
 use crate::prefs::Prefs;
+use crate::skin_data as data;
 use crate::theme::{Color, Theme, ThemeName};
 
 /// The name of that file, beside the preferences. Look.java reads it.
@@ -32,6 +34,31 @@ fn letters(outfit: Outfit) -> (&'static str, f32) {
         Outfit::Gallery => ("Poppins-Medium", 0.92),
         Outfit::Papercraft => ("Papercraft-Title", 1.0),
     }
+}
+
+/// The same for a number that stands out, such as how loud it is.
+fn numbers(outfit: Outfit) -> (&'static str, f32) {
+    match outfit {
+        Outfit::Pop => ("Bangers-Regular", 1.12),
+        Outfit::Gallery => ("DMSerifDisplay-Regular", 1.08),
+        _ => letters(outfit),
+    }
+}
+
+/// Icons that a theme draws in its own way, as letters of its font. They have the names of the
+/// pictures among the assets.
+fn signs(outfit: Outfit) -> serde_json::Map<String, Value> {
+    let own = [
+        ("loud", &data::LINE_VOLUME_UP),
+        ("quiet", &data::LINE_VOLUME_DOWN),
+        ("sun", &data::LINE_SUN),
+    ];
+    let paper = outfit == Outfit::Papercraft;
+    let all = own.into_iter().filter(|_| paper);
+    all.filter_map(|(name, skin)| {
+        Some((name.into(), papercraft::letter(&skin.picture)?.to_string().into()))
+    })
+    .collect()
 }
 
 /// From the top of a page to its end, the empty part of a slider, and a round button.
@@ -90,6 +117,7 @@ pub fn text(prefs: &Prefs) -> String {
     let day = outfit.base().unwrap_or(prefs.theme);
     let night = prefs.nightfall.filter(|_| outfit == Outfit::Classic);
     let (font, grow) = letters(outfit);
+    let (number, swell) = numbers(outfit);
     let bend = outfit::bend(outfit);
     json!({
         "outfit": outfit,
@@ -98,6 +126,13 @@ pub fn text(prefs: &Prefs) -> String {
         "bend": if outfit == Outfit::Papercraft { 0.45 } else { bend },
         "day": worn(day),
         "night": night.map(worn),
+        "volume": {
+            "everywhere": prefs.volume_everywhere,
+            "apart": prefs.own_buttons,
+            "font": number,
+            "grow": swell,
+            "signs": signs(outfit),
+        },
     })
     .to_string()
 }
@@ -133,12 +168,27 @@ mod tests {
     }
 
     #[test]
+    fn the_slider_in_every_app_gets_its_letters_and_signs() {
+        let volume = |outfit| read(&Prefs { outfit, ..Prefs::default() })["volume"].clone();
+        let usual = volume(Outfit::Classic);
+        assert_eq!((&usual["everywhere"], &usual["apart"]), (&json!(true), &json!([])));
+        assert_eq!(usual["signs"], json!({}));
+        let paper = volume(Outfit::Papercraft);
+        for name in ["loud", "quiet", "sun"] {
+            let sign = paper["signs"][name].as_str().unwrap_or_default();
+            assert_eq!(sign.chars().count(), 1, "{name}");
+        }
+    }
+
+    #[test]
     fn every_outfit_has_its_font_and_keys_that_can_be_read() {
         let fonts = concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/themes/");
         for outfit in Outfit::ALL {
             let (font, _) = letters(outfit);
             let known = outfit == Outfit::Classic;
-            assert!(known || std::path::Path::new(&format!("{fonts}{font}.ttf")).exists());
+            for font in [font, numbers(outfit).0] {
+                assert!(known || std::path::Path::new(&format!("{fonts}{font}.ttf")).exists());
+            }
             let Some(t) = outfit.theme() else { continue };
             for rgb in KEYS {
                 for on in [false, true] {
