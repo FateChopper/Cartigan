@@ -2,11 +2,16 @@
 
 Only what is new since 0.41.0. The version needs a number above 48. The project that builds it sets its name and the file size.
 
-What I changed in Emma's second draft: the line about boxes in the big themes said "every name", and a few small words have none, so it speaks of the names of games now. The rest was right.
+This is one text for both parts, the RetroArch fix and the wallpapers. What I changed in Emma's drafts: in the RetroArch part it says that an older RetroArch needs an update. In the wallpaper part, the line about boxes in the big themes said "every name", and a few small words have none, so it speaks of the names of games now. The rest was right.
 
 ---
 
-**Cartigan: twelve new wallpapers over both screens**
+**Cartigan: a fix for black RetroArch games, and twelve new wallpapers**
+
+**RetroArch games that stayed black**
+- **RetroArch from the Play Store** can't open files the way Cartigan handed them over. It gets them as links now. That needs RetroArch 1.22 or newer, so please update an older one. For this it may read your games folder, and only read it, until the game closes.
+- **A missing core no longer means a black screen without a word.** If your RetroArch can tell which cores it has, Cartigan takes another one that fits, or tells you which one to get. If it can't tell, Cartigan gives you a hint after a very short game.
+- **RetroArch 1.22 could close instead of starting your next game.** Cartigan notices that and starts the game once more.
 
 **Wallpapers**
 - **All twelve are drawn anew,** softer and rounder: hills with a mown lawn, a candy road, balloons over the clouds, planets, stars, bubbles, ribbons and more.
@@ -26,9 +31,9 @@ What I changed in Emma's second draft: the line about boxes in the big themes sa
 - Longer names on the live page, like Triforce, are no longer cut.
 
 **Good to know**
-- We drew and tested this on a computer only, not on a handheld yet.
+- We drew and tested this on a computer only, not on a handheld yet, and not with a real RetroArch. If a game still stays black, please report it in Settings, and say whether your RetroArch is from the Play Store.
 
 ---
 
 ## Short version, for the update message and the website
-Twelve new wallpapers over both screens that answer to your finger, a live map that remembers your way, and small fixes. Not tried on a real device yet.
+A fix for RetroArch games that stayed black, twelve new wallpapers over both screens that answer to your finger, a live map that remembers your way, and small fixes. Not tried on a real device or with a real RetroArch yet.
