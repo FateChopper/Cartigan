@@ -3513,7 +3513,7 @@
       },
       "verifiedHTTP": 159,
       "additionalGETs": 19,
-      "finished": "2026-12-30T15:16:21+00:00",
+      "finished": "2026-12-30T15:20:37+00:00",
       "postFreezeChecks": {
         "export": 0,
         "asset": 0,
@@ -3593,6 +3593,44 @@
           "deadline": "The handoff guard rejected expired, interrupted and stale responses. A new simulated launch still worked on both layouts. The 2600 ms limit remains in place.",
           "package": "The temporary code 392 APK matched ten assets and passed host manifest, DEX and Chromium Settings checks. The unsigned APK was discarded. No new signed build, installation or emulator evidence."
         }
+      },
+      "progressReadback": {
+        "commit": "c7e8332a9c4e2b9516d19262078fc47d34eabc80",
+        "workflow": "https://github.com/FateChopper/Cartigan/actions/runs/52778836800",
+        "completed": "2026-12-30T15:18:33Z",
+        "staticCheck": "PASS 2026-12-30T15:19:17+00:00",
+        "paths": "7 raw Git objects, 16 HTTPS state and download checks plus 14 HTTPS link and proof checks with overlap. Rebuilt both sets of follow-up exports. Staged downloaded Progress at nine widths.",
+        "result": "passed. Signed R370 remains code 391. No installed update or new signed binary."
+      },
+      "afterReadback": {
+        "workingDual": "46e2dee6818470a5c7108eaed996c7e633fbd0c076557f7d3ba1d98f8413d81b",
+        "checks": {
+          "standalone-caption": {
+            "exit": 0,
+            "logSha256": "53c471dbaacc547d70d3dd3ef9fecc7de2e52548a95f8fd9b0182970a8a27729"
+          },
+          "standalone-saver": {
+            "exit": 0,
+            "logSha256": "4370e2f73356513f6a91542833c4ed7fcd245ebb5abc867a8c504d55cf723018"
+          },
+          "standalone-launch": {
+            "exit": 1,
+            "logSha256": "a16e3ecae33fa393be1e976074ce118bee899515bc1d0bf5dfd2ae1c1509183d"
+          },
+          "standalone-repeat": {
+            "exit": 0,
+            "logSha256": "d91fc6ffeb848d61bc7015a34f3bdff4e58b72ca9270811bd787517c868b6ad4"
+          },
+          "final-integrity": {
+            "exit": 0,
+            "logSha256": "c5277b008e74367d72d514600486459b2bc83edee8882e7f23a00a5344e77a51"
+          },
+          "repeat-integrity": {
+            "exit": 0,
+            "logSha256": "c5277b008e74367d72d514600486459b2bc83edee8882e7f23a00a5344e77a51"
+          }
+        },
+        "scope": "Additional isolated Chromium runs with unchanged limits. Preserve both attempts and all original failures. No full retest of the patched tree."
       }
     }
   ],
@@ -3737,12 +3775,12 @@
     "window": "2026-12-30",
     "next": "2026-12-31T09:00:00-05:00",
     "phase": "R371 Classic browser draft. Release on hold.",
-    "checkpoint": "2026-12-30T15:16:21+00:00",
+    "checkpoint": "2026-12-30T15:20:37+00:00",
     "priorScheduleRun": "2026-12-29T15:32:03.593149Z",
     "base": "aeb506159a88d67c25701a5fe90f4d11316bdf92",
-    "last_completed_run": "2026-12-30T15:16:21+00:00",
+    "last_completed_run": "2026-12-30T15:20:37+00:00",
     "last_content_commit": "cf9f2e365227faaa6c18db8db904a1f3f9a0d95a",
-    "last_verified_state_commit": "6a1a5d7a0c6808a5ab705171390d8880a67edcae"
+    "last_verified_state_commit": "c7e8332a9c4e2b9516d19262078fc47d34eabc80"
   },
   "recovery": {
     "relative_source": "development/r371/Cartigan-R371-Work-ff143e83.zip",
