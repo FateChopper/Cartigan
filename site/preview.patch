@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index f5a1e08..ccbb16a 100644
+index 208c4d8..9542276 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -672,6 +672,16 @@ impl App {
+@@ -680,6 +680,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
