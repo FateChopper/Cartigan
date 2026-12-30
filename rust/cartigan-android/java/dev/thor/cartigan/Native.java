@@ -65,7 +65,7 @@ final class Native {
      * Asks the game that is followed once. Belongs to the thread in Follow.java. Returns the seconds
      * until the next time, or -1 when there is nothing to follow any more.
      */
-    static native double look(double now);
+    static native double followOnce(double now);
     /** The volume buttons: 1, -1, 0 to mute, or one of the numbers in Levels.java. */
     static native void rocker(int step, double now);
     static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2, AYN_BACK = 3;

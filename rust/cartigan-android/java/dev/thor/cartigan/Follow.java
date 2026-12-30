@@ -41,7 +41,7 @@ final class Follow {
 
     private void look(Handler own) {
         long before = Native.revision();
-        double next = Native.look(Native.now());
+        double next = Native.followOnce(Native.now());
         // Most answers change nothing, and then no screen has to draw.
         if (Native.revision() != before) settled.run();
         if (next < 0) return;

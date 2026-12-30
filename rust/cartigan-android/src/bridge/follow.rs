@@ -1,6 +1,6 @@
 //! Listens to the running game for the map on the lower screen.
 //!
-//! Java has one thread for this and calls [`look`](Java_dev_thor_cartigan_Native_look) again after
+//! Java has one thread for this and calls [`followOnce`](Java_dev_thor_cartigan_Native_followOnce) again after
 //! as many seconds as it returns. The questions never leave the device.
 
 use std::sync::Mutex;
@@ -25,7 +25,7 @@ pub(super) fn follow(wish: Option<Wish>) -> bool {
 
 /// Asks the game once. Returns the seconds until the next time, or -1 when that is over.
 #[unsafe(no_mangle)]
-extern "system" fn Java_dev_thor_cartigan_Native_look(
+extern "system" fn Java_dev_thor_cartigan_Native_followOnce(
     _: JNIEnv,
     _: JClass,
     now: jdouble,
