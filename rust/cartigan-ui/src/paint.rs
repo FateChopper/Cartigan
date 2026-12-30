@@ -250,12 +250,16 @@ pub struct Inside {
 pub enum Finish {
     #[default]
     Plain,
-    Flutes,
-    Quilt,
-    Grille,
-    Tiles,
-    Canvas,
-    Slats,
+    Toys,
+    Hearts,
+    Tunes,
+    Apps,
+    Cloth,
+    Waves,
+    Arrows,
+    Party,
+    Night,
+    Dots,
 }
 
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
@@ -1464,7 +1468,8 @@ impl Painter {
                 x.abs() < area.w / 2.0 && y.abs() < area.h / 2.0
             };
             if let Some(old) = self.last.figures.iter().find(near) {
-                self.figures.push(avatar::figure(&old.model, area, pose));
+                let figure = avatar::figure(&old.model, area, pose);
+                self.figures.push(Figure { clip: self.clip, ..figure });
             }
             return;
         }
@@ -1472,7 +1477,8 @@ impl Painter {
         let (used, model) =
             self.models.entry(key).or_insert_with(|| (frame, Arc::new(Model::new(look, large))));
         *used = frame;
-        self.figures.push(avatar::figure(model, area, pose));
+        let figure = avatar::figure(model, area, pose);
+        self.figures.push(Figure { clip: self.clip, ..figure });
     }
 
     // Objects -----------------------------------------------------------------------------------

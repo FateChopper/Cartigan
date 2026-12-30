@@ -1,14 +1,14 @@
 //! The player's character on the upper screen, and the passport's heading.
 
 use crate::app::App;
-use crate::avatar::{BACKDROPS, HELLO, PORTRAIT, Pose, STANCES, Stance};
+use crate::avatar::{self, BACKDROPS, HELLO, PORTRAIT, Pose, STANCES, Stance};
 use crate::geometry::{Mat4, Rect};
 use crate::lively;
-use crate::paint::{Align, Camera, Paint, Painter};
+use crate::paint::{Camera, Paint, Painter};
 use crate::prefs::Motion;
 use crate::skin::Skin;
 use crate::skin_data as data;
-use crate::theme::Color;
+use crate::theme::{Color, SHADOW};
 use crate::tween::{mix, phase};
 
 pub const MAX_NICKNAME: usize = 18;
@@ -41,7 +41,7 @@ pub fn at_home(app: &App, now: f64) -> Pose {
     pose.stance.head[2] += 0.25 * pose.yaw;
     let greeting = (since % GREET.0 - 0.35) as f32;
     let wave = phase(greeting, 0.0, 0.3) * (1.0 - phase(greeting, GREET.1 - 0.4, GREET.1));
-    let wave = wave * (1.0 - app.closeup.at(now));
+    let wave = wave * (1.0 - app.making.closeness(now));
     if wave > 0.0 && app.feeling(now).is_none() {
         pose.stance = pose.stance.toward(&STANCES[HELLO].1, wave);
         pose.sway = mix(pose.sway, (now * 11.0).sin() as f32, wave);
@@ -78,6 +78,25 @@ pub(crate) fn face(app: &App, p: &mut Painter, area: Rect, stance: Stance) {
     portrait(app, p, area, Pose { stance, ..Pose::default() });
 }
 
+/// The shadow of a character on the ground, and nothing else is there. `view` is what of it shows in
+/// `area`, and `print` how it lies there, as [`avatar::footprint`] says.
+pub(crate) fn shadow(
+    p: &mut Painter,
+    area: Rect,
+    (high, middle): (f32, f32),
+    print: avatar::Footprint,
+    much: f32,
+) {
+    let unit = area.h / high;
+    let (x, y) = area.center();
+    let (x, ground) = (x + print.at.0 * unit, y + (middle + print.at.1) * unit);
+    for (wide, high, soft, dark) in [(1.5, 0.20, 0.34, 0.20), (0.95, 0.11, 0.12, 0.34)] {
+        let (w, h) = (wide * print.size.0 * unit, high * print.size.1 * unit);
+        let place = Rect::new(x - w / 2.0, ground - h / 2.0, w, h);
+        p.soft(place, h / 2.0, soft * unit, SHADOW.alpha(dark * much));
+    }
+}
+
 /// The character with sparks around it. `rise` runs from 0 to 1 while it comes in.
 pub fn character(
     app: &App,
@@ -92,8 +111,6 @@ pub fn character(
     }
     let still = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let mut pose = at_home(app, now);
-    pose.close = app.closeup.at(now);
-    pose.fade = 0.16 * pose.close;
     pose.yaw += 2.4 * (1.0 - rise);
     let (x, ground, high) = PLACE;
     // It grows up from the ground, because it can't be seen through.
@@ -118,17 +135,8 @@ pub fn character(
         p.plane(&mut sparks, &at, (w, h), false, Paint::Skin(spark.picture), Color::WHITE);
     }
     p.finish(sparks);
-    app.stands(lively::Spot::Stage, (rise > 0.9).then_some((area, pose.close)));
+    let view = avatar::seen(&app.prefs.look, area, &pose);
+    shadow(p, area, view, avatar::footprint(&app.prefs.look, &pose, view), rise);
+    app.stands(lively::Spot::Stage, (rise > 0.9).then_some((area, view)));
     p.figure(&app.prefs.look, true, area, pose);
-}
-
-/// A line with a small star at both ends.
-pub fn ribbon(p: &mut Painter, c: f32, middle: (f32, f32), text: &str) {
-    let px = 7.26 * c;
-    let long = p.fonts.width(px.round(), text);
-    p.text(px, middle.0, middle.1 + 2.6 * c, Align::Center, Color::hex(0xcefdef), text);
-    for side in [-1.0, 1.0] {
-        let x = middle.0 + side * (long / 2.0 + 6.0 * c);
-        p.diamond((x, middle.1), 2.9 * c, Color::hex(0xffd477));
-    }
 }

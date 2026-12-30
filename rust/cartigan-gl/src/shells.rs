@@ -136,9 +136,11 @@ mod tests {
 
     #[test]
     fn the_shader_knows_every_front() {
-        use cartigan_ui::paint::Finish::{Canvas, Flutes, Grille, Quilt, Slats, Tiles};
+        use cartigan_ui::paint::Finish::{
+            Apps, Arrows, Cloth, Dots, Hearts, Night, Party, Toys, Tunes, Waves,
+        };
         let shader = include_str!("../replicas/fold.frag");
-        for finish in [Flutes, Quilt, Grille, Tiles, Canvas, Slats] {
+        for finish in [Toys, Hearts, Tunes, Apps, Cloth, Waves, Arrows, Party, Night, Dots] {
             let line = format!("{} = {}", format!("{finish:?}").to_uppercase(), finish as u8);
             assert!(shader.contains(&line), "{line}");
         }

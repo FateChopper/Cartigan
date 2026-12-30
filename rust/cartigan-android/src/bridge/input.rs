@@ -113,8 +113,12 @@ extern "system" fn Java_dev_thor_cartigan_Native_rocker(
     guard((), || {
         if let Some(core) = CORE.get() {
             let mut app = lock(&core.app);
-            // 2 when the button came up again.
-            if step == 2 { app.release_volume() } else { app.rocker(step, now) }
+            // The numbers of Levels.java.
+            match step {
+                2 => app.release_volume(),
+                3 => app.volume_above(now),
+                _ => app.rocker(step, now),
+            }
         }
     })
 }

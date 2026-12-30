@@ -4,15 +4,15 @@
 
 use crate::app::{App, Button, Dock, Menu, Naming, Panel, Screen, duration as duration_text};
 use crate::audio::Sound;
-use crate::avatar::{self, BACKDROPS, Look, PORTRAIT, STANCES, Stance, TABS};
+use crate::avatar::{self, Look, PORTRAIT, STANCES, Stance, TABS};
 use crate::geometry::Rect;
 use crate::hub::Own;
 use crate::layout;
 use crate::mixer::Fader;
 use crate::tween::Tween;
 use crate::{
-    about, cabinet, diary, finds, gallery, guide, hub, looks, mixer, notices, songs, stamps, surf,
-    tones, tray, widgets,
+    about, cabinet, diary, finds, gallery, guide, hub, looks, maker, mixer, notices, songs, stamps,
+    surf, tones, tray, widgets,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,8 +33,11 @@ pub enum Spot {
     Choice(u8),
     /// A color of one of the parts that have some on this page.
     Tint(usize, u8),
-    /// One size or place, and whether it goes up.
-    Step(usize, bool),
+    /// A size or a place, on its slider.
+    Slide(usize),
+    /// Some pages of the maker that belong together.
+    Group(usize),
+    Undo,
     Surprise,
     Original,
     History,
@@ -180,8 +183,6 @@ pub const SWATCHES: [(&str, u32); 8] = [
 ];
 /// Covers on a page to choose from.
 pub const COVERS: usize = 6;
-/// Left, top, width and lower end of the maker, next to the passport.
-const MAKER: (f32, f32, f32, f32) = (172.0, 50.0, 226.0, 342.0);
 
 /// What a folder looked like before the studio opened.
 #[derive(Debug, Clone, Default)]
@@ -234,76 +235,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         |left: f32, top: f32, w: f32, h: f32| Rect::new(x + left * c, y + top * c, w * c, h * c);
     let mut all = Vec::new();
     match app.panel {
-        Panel::Passport => {
-            let (left, top, wide, low) = MAKER;
-            let step = wide / TABS.len() as f32;
-            for index in 0..TABS.len() {
-                all.push((at(left + index as f32 * step, top, step, 23.0), Spot::Tab(index)));
-            }
-            let tab = &TABS[app.maker];
-            let (top, mut low) = (top + 30.0, low);
-            // From the lower end up: the steps, the colors, and the faces in what is left.
-            for (index, _) in tab.steps.iter().enumerate() {
-                let share = wide / tab.steps.len() as f32;
-                let x = left + index as f32 * share;
-                all.push((at(x + 2.0, low - 22.0, 22.0, 22.0), Spot::Step(index, false)));
-                all.push((at(x + share - 24.0, low - 22.0, 22.0, 22.0), Spot::Step(index, true)));
-            }
-            if !tab.steps.is_empty() {
-                low -= 31.0;
-            }
-            for (row, (_, colors)) in tab.tints.iter().enumerate().rev() {
-                let (columns, high) = (8, if tab.tints.len() > 1 { 24.0 } else { 26.0 });
-                let rows = colors.len().div_ceil(columns);
-                let side = high - 5.0f32;
-                let share = wide / columns.min(colors.len()) as f32;
-                let first = low - rows as f32 * high;
-                for index in 0..colors.len() {
-                    let x = left + (index % columns) as f32 * share + (share - side) / 2.0;
-                    let y = first + (index / columns) as f32 * high + (high - side) / 2.0;
-                    all.push((at(x, y, side, side), Spot::Tint(row, index as u8)));
-                }
-                low = first - 4.0;
-            }
-            if let Some(part) = tab.part {
-                let count = usize::from(avatar::COUNTS[part]);
-                let columns = if count > 20 { 6 } else { 4 };
-                let rows = count.div_ceil(columns);
-                let (w, h) = (wide / columns as f32, ((low - top) / rows as f32).min(88.0));
-                for index in 0..count {
-                    let (x, y) = ((index % columns) as f32 * w, (index / columns) as f32 * h);
-                    let place = at(left + x + 1.8, top + y + 1.8, w - 3.6, h - 3.6);
-                    all.push((place, Spot::Choice(index as u8)));
-                }
-            }
-            if app.maker == PORTRAIT {
-                let (w, h) = (wide / 4.0, 74.0);
-                for index in 0..STANCES.len() {
-                    let (x, y) = ((index % 4) as f32 * w, (index / 4) as f32 * h);
-                    let place = at(left + x + 2.0, top + y + 2.0, w - 4.0, h - 4.0);
-                    all.push((place, Spot::Stance(index)));
-                }
-                let share = wide / BACKDROPS.len() as f32;
-                for index in 0..BACKDROPS.len() {
-                    let x = left + index as f32 * share + (share - 23.0) / 2.0;
-                    all.push((at(x, top + 3.0 * h + 8.0, 23.0, 23.0), Spot::Backdrop(index)));
-                }
-            }
-            if app.maker == 0 {
-                let rows = [
-                    Spot::Nickname,
-                    Spot::Portrait,
-                    Spot::Surprise,
-                    Spot::Original,
-                    Spot::History,
-                    Spot::Guestbook,
-                ];
-                for (index, spot) in rows.into_iter().enumerate() {
-                    let top = top + 6.0 + index as f32 * 35.7;
-                    all.push((at(left + 4.0, top, wide - 8.0, 27.3), spot));
-                }
-            }
-        }
+        Panel::Passport => all = maker::spots(app),
         Panel::Music | Panel::FolderMusic => all = songs::spots(app, &at),
         Panel::Studio => {
             all.push((at(334.0, 40.0, 74.0, 30.0), Spot::Back));
@@ -362,14 +294,6 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
 
 /// The spot under a finger.
 pub fn hit(app: &App, x: f32, y: f32) -> Option<Spot> {
-    if app.panel == Panel::Passport {
-        // Beside the sheet there is nothing but the way out.
-        let (c, left, top) = origin(app);
-        let sheet = Rect::new(left + 10.5 * c, top + 10.9 * c, 397.1 * c, 342.2 * c);
-        if !sheet.contains(x, y) {
-            return Some(Spot::Back);
-        }
-    }
     if app.panel == Panel::Gallery && app.covers_both() {
         return Some(Spot::ShotWhole);
     }
@@ -377,6 +301,11 @@ pub fn hit(app: &App, x: f32, y: f32) -> Option<Spot> {
         return None;
     }
     spots(app).into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, spot)| spot)
+}
+
+/// What the buttons can go to.
+fn reach(app: &App) -> Vec<(Rect, Spot)> {
+    if app.panel == Panel::Passport { maker::settled(app) } else { spots(app) }
 }
 
 /// Where a press leads from a spot: the closest one that way, and best straight ahead.
@@ -426,16 +355,7 @@ impl App {
             (_, A) => self.use_spot(self.spot, now),
             (Panel::Music, _) if self.music_button(button, now) => {}
             (Panel::FolderMusic, Up | Down) if self.walk_songs(button, now) => {}
-            (Panel::Passport, L1 | R1) => {
-                let step = if button == R1 { 1 } else { TABS.len() - 1 };
-                self.use_spot(Spot::Tab((self.maker + step) % TABS.len()), now);
-            }
-            (Panel::Passport, X) => {
-                let spot = self.spot;
-                self.use_spot(Spot::Surprise, now);
-                self.spot = spot;
-            }
-            (Panel::Passport, Y) => self.gesture(now),
+            (Panel::Passport, _) if self.maker_button(button, now) => {}
             (Panel::Guestbook, _) if self.guest_button(button, now) => {}
             (Panel::About, L1 | R1) => self.turn_still(button == R1, now),
             (Panel::About, Down) if self.enter_strip(now) => {}
@@ -453,7 +373,7 @@ impl App {
                 self.use_spot(if button == L1 { Spot::Before } else { Spot::After }, now);
             }
             (Panel::Studio, Start) => self.use_spot(Spot::Save, now),
-            (_, Up | Down | Left | Right) => match beside(&spots(self), self.spot, button) {
+            (_, Up | Down | Left | Right) => match beside(&reach(self), self.spot, button) {
                 Some(spot) => {
                     let from = std::mem::replace(&mut self.spot, spot);
                     if self.panel == Panel::Tray {
@@ -481,6 +401,9 @@ impl App {
         if let Spot::Log(line) = self.spot {
             self.choose_log(line, now);
         }
+        if self.panel == Panel::Passport {
+            self.see_choice(true, now);
+        }
         if self.panel == Panel::About {
             self.see_spot(now);
         }
@@ -494,23 +417,6 @@ impl App {
             self.show(now);
         }
         self.animate(now, 0.2);
-    }
-
-    /// Opens a page of the maker, and moves the upper screen close to the face if it is about it.
-    fn open_tab_of_maker(&mut self, index: usize, now: f64) {
-        self.maker = index;
-        self.sound(Sound::Slide);
-        let time = self.seconds(0.45);
-        self.closeup.go(now, f32::from(u8::from(TABS[index].close)), time);
-        self.animate(now, 0.5);
-    }
-
-    fn change_look(&mut self, look: Look, now: f64) {
-        if look != self.prefs.look {
-            self.prefs.look = look;
-            self.look_changed = now;
-        }
-        self.animate(now, 0.45);
     }
 
     pub(crate) fn use_spot(&mut self, spot: Spot, now: f64) {
@@ -530,7 +436,7 @@ impl App {
                 let name = self.prefs.nickname.clone();
                 return self.ask_name(Naming::Nickname, name, now);
             }
-            Spot::Tab(index) => self.open_tab_of_maker(index, now),
+            Spot::Tab(index) => return self.open_tab_of_maker(index, now),
             // A finger on it already did that.
             Spot::Nudge(index, _) => {
                 self.spot = Spot::Fader(index);
@@ -590,7 +496,7 @@ impl App {
                 }
                 return self.find_logged(now);
             }
-            Spot::Portrait => self.open_tab_of_maker(PORTRAIT, now),
+            Spot::Portrait => return self.open_tab_of_maker(PORTRAIT, now),
             Spot::Stance(index) => {
                 if index != self.prefs.stance {
                     self.stance = (self.held(now), Tween::still(0.0));
@@ -601,29 +507,21 @@ impl App {
                 }
             }
             Spot::Backdrop(index) => self.prefs.backdrop = index,
+            Spot::Group(index) => {
+                return self.open_tab_of_maker(avatar::GROUPS[index].1.start, now);
+            }
+            Spot::Undo => return self.undo_avatar(now),
+            Spot::Slide(_) => {}
             Spot::Choice(choice) => {
-                if let Some(part) = TABS[self.maker].part {
-                    let mut look = self.prefs.look;
-                    look[part] = choice;
-                    self.change_look(look, now);
-                }
+                let look = avatar::with(self.maker, usize::from(choice), &self.prefs.look);
+                self.change_look(look, now);
             }
             Spot::Tint(row, color) => {
-                if let Some(&(part, _)) = TABS[self.maker].tints.get(row) {
+                if let Some(&(part, ..)) = TABS[self.maker].tints.get(row) {
                     let mut look = self.prefs.look;
                     look[part] = color;
                     self.change_look(look, now);
                 }
-            }
-            Spot::Step(index, up) => {
-                let Some((part, _)) = TABS[self.maker].steps.get(index) else { return };
-                let mut look = self.prefs.look;
-                let next = if up { look[*part] + 1 } else { look[*part].wrapping_sub(1) };
-                if next >= avatar::COUNTS[*part] {
-                    return self.sound(Sound::Edge);
-                }
-                look[*part] = next;
-                self.change_look(look, now);
             }
             Spot::Surprise => {
                 let mut look = self.surprise(now);
@@ -696,9 +594,9 @@ impl App {
                 }
             }
         }
-        // A list can lose the line that was chosen.
+        // A list can lose the line that was chosen. One that still rolls has it soon.
         if is_room(self.panel) {
-            let all = spots(self);
+            let all = reach(self);
             if !all.iter().any(|(_, other)| *other == self.spot) {
                 let tab = Spot::Shelf(self.music_shelf);
                 self.spot = if self.panel == Panel::Music { tab } else { all[0].1 };
@@ -816,7 +714,7 @@ impl App {
             Spot::Nickname => ("Nickname", self.nickname().to_owned()),
             Spot::Portrait => {
                 let own = STANCES.get(self.prefs.stance).unwrap_or(&STANCES[0]);
-                ("Profile picture", own.0.to_owned())
+                ("Picture", own.0.to_owned())
             }
             Spot::Surprise => ("Surprise me", "X".to_owned()),
             Spot::Original => ("Start over", String::new()),
@@ -856,6 +754,8 @@ fn restore<T>(map: &mut std::collections::BTreeMap<String, T>, key: &str, value:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Touch;
+    use crate::avatar::FIGURE;
     use crate::prefs::Prefs;
     use crate::text::Fonts;
     use cartigan_core::game::Game;
@@ -874,8 +774,7 @@ mod tests {
         assert_eq!(app.panel(), Panel::Passport);
     }
 
-    #[test]
-    fn every_page_of_the_maker_can_be_used() {
+    fn with_games() -> App {
         let mut app = App::new(Prefs::default(), Fonts::new(None));
         let game = |i: usize| Game {
             id: i.to_string(),
@@ -884,50 +783,216 @@ mod tests {
             ..Game::default()
         };
         app.set_games((0..20).map(game).collect(), 0.0);
+        app
+    }
+
+    #[test]
+    fn every_page_of_the_maker_can_be_used() {
+        let mut app = with_games();
         enter(&mut app, 1.0);
         for (page, tab) in avatar::TABS.iter().enumerate() {
             let now = 10.0 * (page + 1) as f64;
             assert_eq!(app.maker, page);
-            let spots = spots(&app);
-            if let Some(part) = tab.part {
-                for choice in 0..avatar::COUNTS[part] {
-                    assert!(spots.iter().any(|(_, spot)| *spot == Spot::Choice(choice)));
-                    app.use_spot(Spot::Choice(choice), now);
-                    assert_eq!(app.prefs.look[part], choice);
+            for choice in 0..avatar::choices(page) {
+                let before = app.prefs.look;
+                if page == PORTRAIT {
+                    app.use_spot(Spot::Stance(choice), now);
+                    assert_eq!(app.prefs.stance, choice);
+                } else {
+                    app.use_spot(Spot::Choice(choice as u8), now);
+                    assert_eq!(app.prefs.look, avatar::with(page, choice, &before));
                 }
+                // The list rolls to it, so it can be seen and pressed.
+                app.clock = now + 1.0;
+                assert!(spots(&app).iter().any(|(_, spot)| *spot == app.spot), "{}", tab.name);
             }
             for (index, (part, _)) in tab.steps.iter().enumerate() {
-                for up in [true, false] {
-                    for _ in 0..12 {
-                        app.use_spot(Spot::Step(index, up), now + 1.0);
-                    }
-                    let end = if up { avatar::COUNTS[*part] - 1 } else { 0 };
+                app.spot = Spot::Slide(index);
+                for button in [Button::Right, Button::Left] {
+                    (0..12).for_each(|_| tap(&mut app, button, now + 2.0));
+                    assert_eq!(app.spot, Spot::Slide(index));
+                    let end = if button == Button::Right { avatar::COUNTS[*part] - 1 } else { 0 };
                     assert_eq!(app.prefs.look[*part], end);
                 }
             }
-            // Nothing lies on top of anything else.
-            for (i, (a, one)) in spots.iter().enumerate() {
-                for (b, other) in &spots[i + 1..] {
-                    let apart = a.x + a.w <= b.x + 0.1
-                        || b.x + b.w <= a.x + 0.1
-                        || a.y + a.h <= b.y + 0.1
-                        || b.y + b.h <= a.y + 0.1;
-                    assert!(apart, "{} {one:?} {other:?}", tab.name);
-                }
-            }
-            tap(&mut app, Button::R1, now + 2.0);
+            tap(&mut app, Button::R1, now + 3.0);
         }
-        (0..2).for_each(|_| tap(&mut app, Button::R1, 199.0));
-        app.use_spot(Spot::Choice(3), 199.5);
+        (0..2).for_each(|_| tap(&mut app, Button::R1, 299.0));
+        app.use_spot(Spot::Choice(3), 299.5);
         let own = app.prefs.look;
-        tap(&mut app, Button::X, 200.0);
+        tap(&mut app, Button::X, 300.0);
         assert_eq!((app.maker, app.spot), (2, Spot::Choice(3)));
         assert_ne!(app.prefs.look, own);
         assert_eq!(app.prefs.look, avatar::sane(&app.prefs.look));
+        // Whoever doesn't like the surprise takes it back.
+        app.use_spot(Spot::Undo, 300.5);
+        assert_eq!(app.prefs.look, own);
         // Leaving and coming back starts at the first page, with the same character.
-        let own = app.prefs.look;
-        tap(&mut app, Button::B, 201.0);
-        enter(&mut app, 203.0);
+        tap(&mut app, Button::B, 301.0);
+        enter(&mut app, 303.0);
         assert_eq!((app.maker, app.prefs.look), (0, own));
+    }
+
+    /// Whatever the screen is like, nothing lies on top of anything else or beyond the edge, and the
+    /// pad gets to every choice.
+    /// Buttons can be faster than the list rolls, and what was chosen stays chosen.
+    /// Down and A by accident must not give the player's own character away.
+    #[test]
+    fn starting_over_takes_more_than_one_step() {
+        let mut app = with_games();
+        app.open_passport(1.0);
+        app.room_button(Button::Down, 1.1);
+        assert_eq!(app.spot, Spot::History);
+        app.room_button(Button::Left, 1.2);
+        assert_eq!(app.spot, Spot::Portrait);
+        app.room_button(Button::Down, 1.3);
+        assert_eq!(app.spot, Spot::Original);
+    }
+
+    #[test]
+    fn a_quick_choice_far_down_keeps_its_place() {
+        for page in [PORTRAIT, 4] {
+            let mut app = with_games();
+            enter(&mut app, 0.5);
+            app.open_tab_of_maker(page, 1.0);
+            let mut now = 3.0;
+            for _ in 0..5 {
+                tap(&mut app, Button::Down, now);
+                now += 0.06;
+            }
+            let chosen = app.spot;
+            tap(&mut app, Button::A, now);
+            assert_eq!(app.spot, chosen, "page {page}");
+        }
+    }
+
+    #[test]
+    fn the_maker_fits_every_screen() {
+        let two = [(1240.0, 1080.0), (1920.0, 1080.0), (1024.0, 768.0), (640.0, 480.0)];
+        let one = [
+            (1920.0, 1080.0),
+            (1280.0, 720.0),
+            (1280.0, 960.0),
+            (640.0, 480.0),
+            (720.0, 720.0),
+            (1080.0, 1080.0),
+            (1080.0, 2400.0),
+            (3120.0, 1440.0),
+        ];
+        let all = two.map(|size| (size, false)).into_iter().chain(one.map(|size| (size, true)));
+        for (size, alone) in all {
+            let mut app = with_games();
+            if alone {
+                app.stand_alone(Some(size));
+            } else {
+                app.resize(Screen::Lower, size.0, size.1);
+            }
+            app.open_passport(1.0);
+            let (w, h) = app.size(Screen::Lower);
+            for (page, tab) in avatar::TABS.iter().enumerate() {
+                let now = 10.0 * (page + 1) as f64;
+                app.open_tab_of_maker(page, now);
+                app.clock = now + 1.0;
+                let what = format!("{size:?} {alone} {}", tab.name);
+                let spots = spots(&app);
+                for (i, (a, one)) in spots.iter().enumerate() {
+                    assert!(a.x >= 0.0 && a.y >= 0.0, "{what} {one:?}");
+                    assert!(a.x + a.w <= w + 0.1 && a.y + a.h <= h + 0.1, "{what} {one:?} {a:?}");
+                    for (b, other) in &spots[i + 1..] {
+                        let apart = a.x + a.w <= b.x + 0.1
+                            || b.x + b.w <= a.x + 0.1
+                            || a.y + a.h <= b.y + 0.1
+                            || b.y + b.h <= a.y + 0.1;
+                        assert!(apart, "{what} {one:?} {other:?}");
+                    }
+                }
+                // Row by row through the list, and back up to the keys.
+                let own = |index| {
+                    if page == PORTRAIT { Spot::Stance(index) } else { Spot::Choice(index as u8) }
+                };
+                app.spot = own(0);
+                let count = avatar::choices(page);
+                let mut seen = vec![false; count];
+                for step in 0..200 {
+                    app.clock = now + 1.0 + 0.3 * f64::from(step);
+                    let at = (0..count).find(|index| own(*index) == app.spot);
+                    let Some(at) = at else { break };
+                    seen[at] = true;
+                    // To the right end of a row, then to the start of the next one.
+                    app.maker_button(Button::Right, app.clock);
+                    if app.spot == own(at) || !(0..count).any(|index| own(index) == app.spot) {
+                        app.spot = own((at + 1).min(count - 1));
+                        app.see_choice(true, app.clock);
+                        if at + 1 == count {
+                            break;
+                        }
+                    }
+                }
+                assert!(seen.iter().all(|seen| *seen), "{what}");
+                app.spot = own(count - 1);
+                for _ in 0..40 {
+                    tap(&mut app, Button::Up, now + 80.0);
+                }
+                assert!(!(0..count).any(|index| own(index) == app.spot), "{what}: a way out");
+            }
+        }
+    }
+
+    /// Wherever a finger takes hold of a slider, also right on its knob, and however often.
+    #[test]
+    fn one_movement_of_a_slider_is_one_step_back() {
+        let mut app = with_games();
+        app.open_passport(1.0);
+        app.open_tab_of_maker(FIGURE, 2.0);
+        let (part, _) = TABS[FIGURE].steps[0];
+        let last = f32::from(avatar::COUNTS[part] - 1);
+        let mut looks = vec![app.prefs.look];
+        for round in 0..70 {
+            let own = f32::from(app.prefs.look[part]);
+            app.slide_look(0, own / last, 3.0);
+            for step in 1..=3 {
+                app.slide_look(0, (own + step as f32) % (last + 1.0) / last, 3.0);
+            }
+            app.release_slide(3.0);
+            looks.push(app.prefs.look);
+            assert!(round > 60 || looks.len() == round + 2);
+        }
+        for look in looks.iter().rev().skip(1).take(60) {
+            app.use_spot(Spot::Undo, 4.0);
+            assert_eq!(app.prefs.look, *look);
+        }
+    }
+
+    /// A finger rolls the list, and moves a slider without anything else.
+    #[test]
+    fn a_finger_rolls_the_list_and_moves_a_slider() {
+        let mut app = with_games();
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        app.open_passport(1.0);
+        app.open_tab_of_maker(4, 2.0);
+        app.clock = 4.0;
+        let first = spots(&app);
+        let (x, y) = (520.0, 700.0);
+        app.touch(Screen::Lower, Touch::Down, x, y, 4.0);
+        for step in 1..=10 {
+            let step = f64::from(step);
+            app.touch(Screen::Lower, Touch::Move, x, y - 40.0 * step as f32, 4.0 + 0.016 * step);
+        }
+        app.touch(Screen::Lower, Touch::Up, x, y - 400.0, 4.17);
+        let look = app.prefs.look;
+        app.clock = 6.0;
+        assert_ne!(spots(&app), first, "it rolled");
+        assert_eq!(app.prefs.look, avatar::START, "and nothing was chosen");
+        app.open_tab_of_maker(6, 8.0);
+        app.clock = 10.0;
+        let all = spots(&app);
+        let (rect, _) = all.iter().find(|(_, spot)| *spot == Spot::Slide(0)).expect("a slider");
+        let (left, y) = (rect.x + 0.5 * rect.w, rect.y + 0.7 * rect.h);
+        app.touch(Screen::Lower, Touch::Down, left, y, 10.0);
+        app.touch(Screen::Lower, Touch::Move, rect.x + rect.w, y + 90.0, 10.1);
+        app.touch(Screen::Lower, Touch::Up, rect.x + rect.w, y + 90.0, 10.2);
+        assert_eq!(app.prefs.look[avatar::EYE_SIZE], avatar::COUNTS[avatar::EYE_SIZE] - 1);
+        app.use_spot(Spot::Undo, 11.0);
+        assert_eq!(app.prefs.look, look, "one step back is all of it");
     }
 }

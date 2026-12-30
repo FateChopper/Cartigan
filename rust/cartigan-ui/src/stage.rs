@@ -2,19 +2,20 @@
 
 use std::sync::Arc;
 
-use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
+use crate::app::{App, EJECT, Filter, Panel, RITUAL_FULL, Tab, View};
 use crate::art::Image;
 use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::loading;
 use crate::machines::{self, LONG};
+use crate::maker;
 use crate::media::{Die, die, finish, foil, plastic, short_name, sign, strip};
 use crate::paint::{
     Camera, Finish, Fold, GAME_SLOT, GAP, Ground, Inside, LAYER_PICTURE, Matter, OTHER_SLOT,
     Object, PRINT, Paint, Painter, Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
 use crate::papercraft;
-use crate::prefs::Motion;
+use crate::prefs::{Motion, Progress};
 use crate::profile;
 use crate::quick;
 use crate::scene::Wallpaper;
@@ -188,18 +189,23 @@ pub(crate) struct Pose {
     pub turn: Mat4,
     pub scale: f32,
     pub opacity: f32,
+    /// How much lower and wider it is, with its foot where it was. Below zero it is higher.
+    pub squash: f32,
 }
 
 impl Pose {
     fn at((x, y): (f32, f32), turn: Mat4) -> Self {
-        Self { x, y, z: 0.0, turn, scale: 1.0, opacity: 1.0 }
+        Self { x, y, z: 0.0, turn, scale: 1.0, opacity: 1.0, squash: 0.0 }
     }
     /// Takes a piece from its own units to the screen.
     fn matrix(&self, shape: &Shape) -> Mat4 {
         let [ox, oy] = shape.origin;
+        let foot = shape.size.1 - oy;
         Mat4::translate(self.x, self.y, self.z)
             * self.turn
             * Mat4::scale(self.scale)
+            * Mat4::translate(0.0, foot * self.squash, 0.0)
+            * Mat4::stretch(1.0 + 0.6 * self.squash, 1.0 - self.squash)
             * Mat4::translate(-ox, -oy, 0.0)
     }
 }
@@ -1176,6 +1182,8 @@ struct Open {
     inserts: [[f32; 3]; 3],
     /// The middle game left the folder.
     taken: f32,
+    /// As for a [`Pose`].
+    squash: f32,
 }
 
 /// Size of the front of the folder, and how far it leans at rest, in degrees.
@@ -1220,7 +1228,7 @@ fn folder_piece(
     // The middle game is the first one, and a pair uses the middle and the right.
     let order =
         if covers.len() > 2 { [Some(1), Some(2), Some(0)] } else { [None, Some(1), Some(0)] };
-    let at = pose.matrix(&FOLIO);
+    let at = Pose { squash: pose.squash + open.squash, ..pose }.matrix(&FOLIO);
     let (w, h) = FOLIO.size;
     let mut object = p.object(camera);
     object.opacity = pose.opacity;
@@ -1229,7 +1237,8 @@ fn folder_piece(
     let mut inside = Inside {
         open: (open.pocket / WIDE_OPEN).clamp(0.0, 1.0),
         turns: [0.0, 0.0, 0.0, 1.0 - open.taken],
-        finish: app.filters.get(index).map_or(Finish::Plain, front_of),
+        // The one with the last game goes on, like Playing.
+        finish: app.filters.get(index).map_or(Finish::Arrows, front_of),
         ..Inside::default()
     };
     // The games, as the cartridges and discs that they are.
@@ -1299,7 +1308,14 @@ fn folder_piece(
     let sign = if *sign == POCKET_ALL { &BRAND } else { sign };
     let mark = 62.0;
     let spot = |down: f32, up: f32| {
-        front * Mat4::translate((POCKET.0 - mark) / 2.0, (POCKET.1 - mark) / 2.0 + down, up)
+        // Its lower edge would look out below the front when that lies almost flat.
+        let up_front = 1.5 + 9.0 * inside.open;
+        front
+            * Mat4::translate(
+                (POCKET.0 - mark) / 2.0,
+                (POCKET.1 - mark) / 2.0 - up_front + down,
+                up,
+            )
     };
     let picture = sign.picture;
     if !coat.is_classic() {
@@ -1315,11 +1331,11 @@ fn folder_piece(
     p.plane(&mut object, &gap, (26.0, w - 52.0), true, fades, Color::WHITE);
     let middle = front * Mat4::translate(POCKET.0 / 2.0, POCKET.1 / 2.0, 0.0);
     p.fold(&mut object, &middle, Fold::Front, tint, inside);
-    let dark = Color::BLACK.alpha(0.3);
-    p.plane(&mut object, &spot(3.4, 5.6), (mark, mark), true, Paint::Shade(picture), dark);
+    let dark = tint.mix(Color::BLACK, 0.62).alpha(0.42);
+    p.plane(&mut object, &spot(3.6, 7.2), (mark, mark), true, Paint::Shade(picture), dark);
     // It stands out of the front, so its sides show when the folder turns.
-    let side = tint.mix(Color::WHITE, 0.5).mix(Color::BLACK, 0.16);
-    let layers: &[f32] = if small { &[6.6] } else { &[6.2, 6.8, 7.4, 8.0] };
+    let side = tint.mix(Color::WHITE, 0.62);
+    let layers: &[f32] = if small { &[7.8] } else { &[7.6, 8.2, 8.8, 9.4] };
     for up in layers {
         p.plane(&mut object, &spot(0.0, *up), (mark, mark), true, Paint::Ink(picture), side);
     }
@@ -1327,7 +1343,7 @@ fn folder_piece(
     let top = Paint::Raised(picture, mark);
     p.plane(
         &mut object,
-        &spot(0.0, if small { 7.8 } else { 8.6 }),
+        &spot(0.0, if small { 9.0 } else { 10.0 }),
         (mark, mark),
         true,
         top,
@@ -1337,16 +1353,19 @@ fn folder_piece(
     p.finish(object);
 }
 
-/// Those that aren't a system have a front of their own.
+/// What is on the front of a folder, beside its sign.
 fn front_of(filter: &Filter) -> Finish {
     match filter {
-        Filter::All => Finish::Flutes,
-        Filter::Favorites => Finish::Quilt,
-        Filter::Media => Finish::Grille,
-        Filter::Android => Finish::Tiles,
-        Filter::Shelf(_) => Finish::Canvas,
-        Filter::Recent | Filter::Progress(_) => Finish::Slats,
-        Filter::System(_) | Filter::Search => Finish::Plain,
+        Filter::All => Finish::Toys,
+        Filter::Favorites => Finish::Hearts,
+        Filter::Media => Finish::Tunes,
+        Filter::Android => Finish::Apps,
+        Filter::Shelf(_) => Finish::Cloth,
+        Filter::Recent => Finish::Waves,
+        Filter::Progress(Progress::Playing) => Finish::Arrows,
+        Filter::Progress(Progress::Finished) => Finish::Party,
+        Filter::Progress(Progress::Someday) => Finish::Night,
+        Filter::System(_) | Filter::Search => Finish::Dots,
     }
 }
 
@@ -1370,7 +1389,7 @@ pub fn small_folder(
             [5.0 * lift, 14.0 - 30.0 * lift, 3.0 * lift],
             [0.0, 14.0 - 34.0 * lift, 0.0],
         ],
-        taken: 0.0,
+        ..Open::default()
     };
     let tint = app.folder_color(index);
     let pose = Pose { opacity, ..pose };
@@ -1392,7 +1411,9 @@ fn small_pose(
     let sway = if calm { 0.0 } else { lift * (swing(now, 4.8) - 0.5) };
     // All look the same way at rest, a little from above.
     let turn = turned([-7.0 - 3.0 * lift, -13.0 + 7.0 * lift + 9.0 * sway, 0.0]);
-    (camera, Pose::at(at, turn), 9.0 * lift)
+    // It takes a little breath on the way to being chosen, and back.
+    let squash = if calm { 0.0 } else { -0.05 * (std::f32::consts::PI * lift).sin() };
+    (camera, Pose { squash, ..Pose::at(at, turn) }, 9.0 * lift)
 }
 
 /// A line around a folder on the lower screen, in its own shape and turned like it. It lies behind
@@ -1419,9 +1440,9 @@ pub fn folder_line(
     let bend = if paper { 0.34 } else { p.coat.bend() };
     // Its tab, its back and its front. Folders of the other themes are made of sheets.
     let case = [
-        (at * Mat4::translate(-2.0, -7.5, 0.0), (128.0, 60.0), 26.0),
-        (at * Mat4::translate(-2.0, 13.5, 0.0), (w + 4.0, h - 13.0), 26.0),
-        (front * Mat4::translate(-2.0, -2.0, 0.0), (POCKET.0 + 4.0, POCKET.1 + 2.0), 28.0),
+        (at * Mat4::translate(-2.0, -7.5, 0.0), (128.0, 100.0), 33.0),
+        (at * Mat4::translate(-2.0, 13.5, 0.0), (w + 4.0, h - 13.0), 36.0),
+        (front * Mat4::translate(-3.0, -2.0, 0.0), (POCKET.0 + 6.0, POCKET.1 + 2.0), 40.0),
     ];
     let sheets = [
         (at * Mat4::translate(14.0, -5.0, 0.0), (118.0, 60.0), 17.0),
@@ -1484,6 +1505,8 @@ fn rocks(app: &App, since: f64) -> Open {
         rest * (-6.5 * t).exp() * (turns * t).sin().abs()
     };
     open.pocket = 11.0 * hop(0.0, 12.0);
+    // It is soft, so it gives way and comes back.
+    open.squash = 0.05 * rest * (-5.5 * since).exp() * (13.0 * since).sin();
     for (insert, late) in open.inserts.iter_mut().zip([0.02, 0.05, 0.0]) {
         insert[1] = -7.0 * hop(late, 14.0);
     }
@@ -1676,9 +1699,13 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             } else if let Some(pick) = app.visible_guest() {
                 crate::guestbook::pair(app, p, pick, (left, top), u, came, now);
             } else {
+                if app.panel == Panel::Passport {
+                    maker::stage(app, p, came, now);
+                    scene.caption.0 = came;
+                    return scene;
+                }
                 let camera = camera(p, u);
                 profile::character(app, p, camera, (left, top), came, now);
-                shade(p, u, (left + GAME.0, 0.0), (0.0, 0.0), (70.0, 34.0, 6.0), came);
             }
             scene.caption.0 = came;
         }
@@ -1812,10 +1839,13 @@ fn trade(
         inserts: [wing(-1.0), wing(1.0), [0.0, lift, 0.0]],
         // The same game goes on from where it stood. Another one takes its place there.
         taken: if same { f32::from(u8::from(t >= OUT)) } else { phase(t, 0.22, OUT + 0.06) },
+        // It gives way a little under the lid.
+        squash: 0.05 * ((t / OUT).min(1.0) * std::f32::consts::PI).sin(),
     };
     // It can still be swinging from before.
     let rocks = rocks(app, now - app.rested);
-    let mut swings = Open { pocket: open.pocket + rocks.pocket, ..open };
+    let mut swings =
+        Open { pocket: open.pocket + rocks.pocket, squash: open.squash + rocks.squash, ..open };
     for (insert, own) in swings.inserts.iter_mut().zip(rocks.inserts) {
         insert[1] += own[1];
     }
@@ -1838,7 +1868,7 @@ fn trade(
     // It leaves the folder from exactly where it is in it.
     let (shape, _) = Cart::Game(game).outline(app);
     let [x, down, deep] = FIRST;
-    let stood = pose.matrix(&FOLIO).point([
+    let stood = Pose { squash: swings.squash, ..pose }.matrix(&FOLIO).point([
         x,
         down + swings.inserts[2][1] + rises(&shape, down, INSIDE, 0.0),
         deep,
@@ -1899,7 +1929,7 @@ fn mirrored(app: &App, p: &mut Painter, u: f32, x: Option<f32>, much: f32) {
 
 fn folder_shade(p: &mut Painter, u: f32, x: f32, turn: [f32; 3], strength: f32) {
     let lift = turn[0].to_radians().sin().abs();
-    shade(p, u, (x, 0.0), (turn[1], lift), (292.0, 52.0, 27.0), strength);
+    shade(p, u, (x, 0.0), (turn[1], lift.max(0.35)), (262.0, 48.0, 40.0), 0.62 * strength);
 }
 
 /// Where the light of the slot is while a machine takes the game, `t` seconds after the press.

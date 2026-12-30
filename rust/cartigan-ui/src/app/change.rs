@@ -52,6 +52,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::ReducedMotion
             | Row::Mark
             | Row::Dim
+            | Row::Follow
             | Row::Swap
             | Row::Tv
             | Row::Player(_)
@@ -60,6 +61,8 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::FolderView
             | Row::Arrange
             | Row::Mixer
+            | Row::Rocker
+            | Row::Buttons
             | Row::Letters
             | Row::Light
             | Row::LowerLight
@@ -98,6 +101,10 @@ impl App {
         let choice = is_choice(row);
         match (row, button) {
             (Row::Mixer, Button::A) => return self.open_mixer(now),
+            // Nothing to choose until Android lets Cartigan do it.
+            (Row::Rocker, Button::Left | Button::Right) if !self.strip.allowed => {
+                return self.sound(Sound::Edge);
+            }
             (Row::Player(system), Button::A) => return self.open_runs(Some(system), now),
             _ => {}
         }
@@ -208,10 +215,13 @@ impl App {
                 let own = (dims, dims && prefs.black_when_dim);
                 (prefs.dim_while_playing, prefs.black_when_dim) = next_of(&ORDER, own, forward);
             }
+            Row::Follow => prefs.follow = !prefs.follow,
             Row::Tv => prefs.tv = next_of(&Tv::ALL, prefs.tv, forward),
             Row::Swap => prefs.swap_screens = !prefs.swap_screens,
             Row::Letters => prefs.letters = next_of(&Letters::ALL, prefs.letters, forward),
             Row::Mixer => return self.nudge(Fader::Media, forward, now),
+            Row::Rocker => return self.turn_rocker(now),
+            Row::Buttons => return self.turn_buttons(now),
             Row::FolderName => {
                 let own = self.folder_key().and_then(|key| self.prefs.folder_names.get(&key));
                 let name = own.cloned().unwrap_or_default();

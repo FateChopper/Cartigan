@@ -87,12 +87,13 @@ final class QuickMenu extends View {
     private boolean calmX, calmY;
     private boolean moved, started;
     private float shown, light;
-    private int quietFrom;
+    /** What the two sliders show, on its way to what they are. */
+    private final Glide[] slides;
     private boolean leaving;
     private final Runnable leave = this::close;
     private final Runnable watch = new Runnable() {
         @Override public void run() {
-            // The volume buttons work as always, and the bars follow them.
+            // Whoever changes them, the bars follow.
             if (dragged < 0) light = share(Light.level(service));
             invalidate();
             postDelayed(this, 250);
@@ -101,7 +102,7 @@ final class QuickMenu extends View {
     private final Runnable again = new Runnable() {
         @Override public void run() {
             if (held == 0) return;
-            if (!step(held)) removeCallbacks(this);
+            if (!push(held)) removeCallbacks(this);
             else postDelayed(this, FAST);
         }
     };
@@ -191,6 +192,17 @@ final class QuickMenu extends View {
         if (open != null) open.gone();
     }
 
+    static boolean isOpen() { return open != null && !open.leaving; }
+
+    /** A volume button changed something, or wanted to go past the end. Returns false if no menu shows it. */
+    static boolean stepped(boolean past) {
+        if (!isOpen()) return false;
+        open.stay();
+        open.slides[0].press(past, Slider.now());
+        open.invalidate();
+        return true;
+    }
+
     private QuickMenu(Context context, AccessibilityService service, HomeActivity below) {
         super(context);
         this.service = service;
@@ -200,6 +212,7 @@ final class QuickMenu extends View {
         look = new Look(service);
         turns = Below.knobs(service) == 2;
         paint = look.paint;
+        slides = new Glide[] {new Glide(Rocker.share(audio), look.still), new Glide(light, look.still)};
         setFocusable(true);
         setFocusableInTouchMode(true);
         setContentDescription("Quick menu");
@@ -276,10 +289,7 @@ final class QuickMenu extends View {
         start(new Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + service.getPackageName())));
     }
 
-    private float loud() {
-        int most = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-        return audio.getStreamVolume(AudioManager.STREAM_MUSIC) / (float) most;
-    }
+    private float loud() { return Rocker.share(audio); }
 
     private void setLoud(int level) {
         int most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
@@ -289,6 +299,16 @@ final class QuickMenu extends View {
             // Do Not Disturb keeps it.
         }
         invalidate();
+    }
+
+    /** The same, and the slider shows it. */
+    private boolean push(int way) {
+        boolean went = step(way);
+        if (row < KEYS) {
+            slides[row].press(!went, Slider.now());
+            invalidate();
+        }
+        return went;
     }
 
     /** Returns false at the end, where holding on does nothing more. */
@@ -328,10 +348,8 @@ final class QuickMenu extends View {
     }
 
     private void mute() {
-        int now = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
-        if (now > 0) quietFrom = now;
-        int back = quietFrom > 0 ? quietFrom : audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) / 2;
-        setLoud(now > 0 ? 0 : back);
+        Rocker.mute(audio);
+        invalidate();
     }
 
     /** An app stands over Cartigan's lower half, so the first key brings that back. */
@@ -678,7 +696,7 @@ final class QuickMenu extends View {
         removeCallbacks(again);
         if (way == 0 || leaving) return;
         stay();
-        if (step(way)) postDelayed(again, SLOW);
+        if (push(way)) postDelayed(again, SLOW);
     }
 
     private void move(int way) {
@@ -711,7 +729,7 @@ final class QuickMenu extends View {
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> true;
             default -> false;
         };
-        // Home, power and the volume buttons work as always.
+        // Home and power work as always. The volume buttons have their own way here, see Rocker.java.
         if (!known) return false;
         if (event.getAction() != KeyEvent.ACTION_DOWN) {
             // Whoever saw it go down also sees it come up.
@@ -1000,8 +1018,9 @@ final class QuickMenu extends View {
 
     private void keys(Canvas canvas) {
         float u = unit();
-        boolean quiet = loud() == 0;
-        slider(canvas, 0, quiet ? "quiet" : "loud", loud());
+        float loud = loud();
+        boolean quiet = loud == 0;
+        slider(canvas, 0, quiet ? "quiet" : "loud", loud);
         slider(canvas, 1, "sun", light);
         if (turns) knobs(canvas);
         if (tuned > 0.5f && seen != null) {
@@ -1042,11 +1061,18 @@ final class QuickMenu extends View {
         }
     }
 
-    private void slider(Canvas canvas, int at, String picture, float share) {
-        float u = unit(), round = 5.5f * u;
+    private void slider(Canvas canvas, int at, String picture, float wanted) {
+        double now = Slider.now();
+        Glide slide = slides[at];
+        slide.go(wanted, now);
+        float u = unit(), round = 5.5f * u, share = Shapes.clamp(slide.at(now), 0, 1), kick = slide.kick(now);
         RectF line = track(at);
         boolean chosen = row == at;
-        look.icon(canvas, picture, line.left - 57 * u, line.centerY(), 22 * u, look.ink);
+        if (slide.moves(now)) postInvalidateOnAnimation();
+        Slider bar = Slider.of(look, u, line.width(), line.height(), this::invalidate);
+        line.offset(3 * u * slide.shake(now), 0);
+        if (bar == null) look.icon(canvas, picture, line.left - 57 * u, line.centerY(), 22 * u, look.ink);
+        else bar.sign(canvas, picture, at == 0, line.left - 57 * u, line.centerY(), 22 * u, kick);
         if (at == 1 && !android.provider.Settings.System.canWrite(service)) {
             // One large key instead of a slider that would do nothing. Every press opens Android's page.
             RectF key = new RectF(line.left - 36 * u, line.centerY() - 14 * u, line.right + 90 * u, line.centerY() + 14 * u);
@@ -1062,20 +1088,7 @@ final class QuickMenu extends View {
             look.icon(canvas, end < 0 ? "minus" : "plus", x, line.centerY(), 15 * u, look.ink);
         }
         if (chosen) look.lit(canvas, line, round, u);
-        look.fill(canvas, line, round, look.groove);
-        float x = line.left + round + (line.width() - 2 * round) * share;
-        if (share > 0) look.fill(canvas, new RectF(line.left, line.top, x + round, line.bottom), round, look.accent);
-        float half = (chosen ? 11.5f : 10) * u;
-        RectF knob = new RectF(x - half, line.centerY() - half, x + half, line.centerY() + half);
-        paint.setShadowLayer(3 * u, 0, 1.8f * u, 0x4d000000);
-        look.fill(canvas, knob, half, look.plain ? Color.WHITE : look.bright ? look.panel : look.ink);
-        paint.clearShadowLayer();
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(0.9f * u);
-        look.fill(canvas, knob, half, look.edge);
-        paint.setStyle(Paint.Style.FILL);
-        float dot = half * 0.36f;
-        look.fill(canvas, new RectF(x - dot, line.centerY() - dot, x + dot, line.centerY() + dot), dot, chosen ? look.accent : look.edge);
-        look.text(canvas, Math.round(share * 100) + "%", line.right + 88 * u, line.centerY(), 13 * u, 46 * u, look.ink, Paint.Align.RIGHT);
+        if (bar != null) bar.draw(canvas, line.left, line.top, share, kick, chosen);
+        look.text(canvas, Math.round(share * 100) + "%", line.right + 88 * u, line.centerY(), (13 + 1.4f * kick) * u, 46 * u, look.ink, Paint.Align.RIGHT);
     }
 }

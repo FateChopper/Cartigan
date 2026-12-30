@@ -777,6 +777,84 @@ fn the_volume_buttons_and_the_sliders_move_the_same_volume() {
     assert_eq!(app.panel(), Panel::Closed);
 }
 
+/// Whether the bar with the volume shows on the lower screen.
+fn bar_shows(app: &mut App, now: f64) -> bool {
+    let sprites = |app: &mut App| {
+        let mut painter = Painter::new(Fonts::new(None));
+        painter.begin(1240.0, 1080.0);
+        app.draw(Screen::Lower, &mut painter, now);
+        painter.sprites.len()
+    };
+    let with = sprites(app);
+    app.volume_above(now);
+    with > sprites(app)
+}
+
+#[test]
+fn a_press_that_shows_above_needs_no_second_bar_below() {
+    let mut app = playing(Prefs::default());
+    app.set_levels(levels(9), 20.0);
+    app.set_levels(levels(10), 30.0);
+    assert!(bar_shows(&mut app, 30.5), "Android's own slider moved it");
+    // From now on, the slider on top of the app above shows it.
+    app.set_levels(levels(11), 31.0);
+    assert!(!bar_shows(&mut app, 31.5));
+    app.set_levels(levels(12), 50.0);
+    assert!(bar_shows(&mut app, 50.5), "much later, it is somebody else again");
+}
+
+#[test]
+fn the_slider_in_every_app_waits_for_android_and_can_be_turned_off() {
+    let mut app = home(Prefs::default(), 20);
+    assert!(app.prefs.volume_everywhere, "it is there once Android allows it");
+    room(&mut app, SETTINGS, 1.0);
+    press(&mut app, Button::R1, 1.1);
+    press(&mut app, Button::R1, 1.2);
+    (0..3).for_each(|_| press(&mut app, Button::Down, 1.3));
+    app.take_effects();
+    press(&mut app, Button::Right, 1.4);
+    assert!(!app.take_effects().contains(&Effect::SavePrefs), "nothing to choose yet");
+    assert!(app.prefs.volume_everywhere);
+    press(&mut app, Button::A, 1.5);
+    assert!(app.take_effects().contains(&Effect::Allow(Access::Ayn)));
+    app.set_ayn(true, 2.0);
+    press(&mut app, Button::A, 2.1);
+    assert!(!app.prefs.volume_everywhere);
+    assert!(app.take_effects().contains(&Effect::SavePrefs));
+    press(&mut app, Button::Left, 2.2);
+    assert!(app.prefs.volume_everywhere);
+}
+
+#[test]
+fn an_app_can_keep_the_volume_buttons() {
+    let mut app = home(Prefs::default(), 20);
+    app.set_apps(vec![app_entry(&"reader"), app_entry(&"video")], 1.0);
+    let second = |app: &mut App, now: f64| {
+        press(app, Button::Y, now);
+        assert_eq!(app.panel(), Panel::Menu(Menu::App));
+        press(app, Button::Down, now);
+        app.take_effects();
+        press(app, Button::A, now);
+        let effects = app.take_effects();
+        if app.panel() != Panel::Closed {
+            press(app, Button::B, now);
+        }
+        effects
+    };
+    press(&mut app, Button::Select, 2.0);
+    // Without the slider there is nothing to keep, and the information about the app comes next.
+    assert!(second(&mut app, 3.0).contains(&Effect::AppInfo("reader".into())));
+    app.set_ayn(true, 4.0);
+    assert!(!second(&mut app, 5.0).contains(&Effect::AppInfo("reader".into())));
+    assert!(app.prefs.own_buttons.contains("reader"));
+    let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+    assert_eq!(saved.own_buttons, app.prefs.own_buttons);
+    let over: serde_json::Value = serde_json::from_str(&cartigan_ui::over::text(&saved)).unwrap();
+    assert_eq!(over["volume"]["apart"], serde_json::json!(["reader"]));
+    second(&mut app, 6.0);
+    assert!(app.prefs.own_buttons.is_empty());
+}
+
 #[test]
 fn a_volume_with_a_floor_goes_down_to_it_and_no_further() {
     let mut app = home(Prefs::default(), 20);
@@ -5471,13 +5549,16 @@ fn the_character_notices_what_happens_and_then_the_screen_is_still_again() {
     }
 }
 
-/// The bones of the character that fills the upper screen, or of the one on the passport.
+/// The bones of the character that fills the upper screen, or of the profile picture on its page.
 fn bones(app: &mut App, screen: Screen, now: f64) -> [cartigan_ui::geometry::Mat4; avatar::BONES] {
     let size = if screen == Screen::Upper { (1920.0, 1080.0) } else { (1240.0, 1080.0) };
     let mut p = Painter::new(Fonts::new(None));
     p.begin(size.0, size.1);
     app.tick(now);
     app.draw(screen, &mut p, now);
+    if screen == Screen::Lower {
+        return p.figures[0].bones;
+    }
     // The profile picture in the corner is the small one.
     let large = p.figures.iter().max_by(|a, b| a.area.h.total_cmp(&b.area.h));
     large.expect("a character").bones
@@ -5497,7 +5578,7 @@ fn the_character_answers_a_finger_and_the_buttons() {
         };
         for screen in [Screen::Upper, Screen::Lower] {
             let (x, head, chest) =
-                if screen == Screen::Upper { (960.0, 330.0, 560.0) } else { (270.0, 500.0, 640.0) };
+                if screen == Screen::Upper { (960.0, 330.0, 700.0) } else { (332.0, 270.0, 385.0) };
             // A poke on the head, and one on the chest.
             for y in [head, chest] {
                 let (mut calm, mut own) = (open(), open());

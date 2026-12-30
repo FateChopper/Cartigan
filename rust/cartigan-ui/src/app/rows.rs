@@ -92,6 +92,7 @@ impl App {
                 Row::Power,
                 Row::MusicOn,
                 Row::Mixer,
+                Row::Rocker,
                 Row::Equalizer,
                 Row::SpeakerFix,
                 Row::Sounds,
@@ -101,6 +102,7 @@ impl App {
                 Row::ReducedMotion,
                 Row::Mark,
                 Row::Dim,
+                Row::Follow,
                 Row::Swap,
                 Row::Tv,
                 Row::Ayn,
@@ -212,7 +214,8 @@ impl App {
                 } else {
                     Row::Uninstall
                 };
-                vec![Row::OpenApp, Row::AppInfo, last]
+                let own = self.buttons_row();
+                [Row::OpenApp].into_iter().chain(own).chain([Row::AppInfo, last]).collect()
             }
             Menu::Quick => {
                 // As long as it does nothing, it comes first.
@@ -390,6 +393,8 @@ impl App {
                 },
             ),
             Row::Mixer => ("Volume", self.loudness_text()),
+            Row::Rocker => ("Volume slider", self.rocker_text()),
+            Row::Buttons => ("Volume buttons", self.buttons_text().into()),
             Row::Letters => ("Keyboard letters", self.prefs.letters.label().into()),
             Row::MusicOn => ("Music while you browse", on(self.prefs.music_on)),
             Row::Clicks => (
@@ -432,6 +437,7 @@ impl App {
                     (true, true) => "Turns black".into(),
                 },
             ),
+            Row::Follow => ("Live from your game", on(self.prefs.follow)),
             Row::Tv => ("On a TV", self.prefs.tv.label().into()),
             Row::Swap => (
                 if self.is_alone() { "Swap sides" } else { "Swap screens" },

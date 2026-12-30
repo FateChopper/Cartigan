@@ -4,12 +4,14 @@
 
 pub(crate) mod builder;
 pub mod grain;
+mod parts;
 mod wear;
 
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
 
 use grain::Kind;
+use parts::{Dot, Sculpt};
 
 use crate::geometry::{Mat4, Rect};
 use crate::theme::Color;
@@ -49,121 +51,461 @@ pub const OUTFIT: usize = 27;
 pub const TROUSERS: usize = 28;
 pub const HAT: usize = 29;
 pub const HAT_COLOR: usize = 30;
-pub const PARTS: usize = 31;
+/// How the trousers are cut.
+pub const CUT: usize = 31;
+pub const SHOES: usize = 32;
+pub const SHOE_COLOR: usize = 33;
+pub const PARTS: usize = 34;
 
 /// One choice for every part. Sizes and places go from 0 to 6, with 3 in the middle.
 pub type Look = [u8; PARTS];
 
 const STEPS: u8 = 7;
+/// How many hairstyles there are.
+const HAIRS_COUNT: usize = 44;
 /// How many choices every part has.
 pub const COUNTS: Look = [
-    16, STEPS, STEPS, 8, 16, 24, 16, 12, STEPS, STEPS, STEPS, 12, 8, STEPS, STEPS, STEPS, 8, STEPS,
-    STEPS, 12, 8, STEPS, STEPS, 8, 8, 8, 8, 8, 8, 12, 16,
+    24,
+    STEPS,
+    STEPS,
+    12,
+    16,
+    HAIRS_COUNT as u8,
+    24,
+    18,
+    STEPS,
+    STEPS,
+    STEPS,
+    24,
+    12,
+    STEPS,
+    STEPS,
+    STEPS,
+    14,
+    STEPS,
+    STEPS,
+    24,
+    12,
+    STEPS,
+    STEPS,
+    16,
+    12,
+    14,
+    16,
+    20,
+    16,
+    25,
+    24,
+    6,
+    10,
+    16,
 ];
 /// The character before anything is chosen.
-pub const START: Look =
-    [5, 3, 3, 0, 1, 2, 1, 0, 3, 3, 3, 1, 0, 3, 3, 3, 0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
+pub const START: Look = [
+    5, 3, 3, 0, 1, 2, 1, 0, 3, 3, 3, 1, 0, 3, 3, 3, 0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0,
+];
 
 // New colors go to the end, because a saved character knows them by their place.
-pub const SHIRTS: [u32; 16] = [
+pub const SHIRTS: [u32; 24] = [
     0xe0393e, 0xf0822e, 0xf7cf3c, 0x94cf3f, 0x219a58, 0x2f62cf, 0x47b7ea, 0xf27ba6, 0x8450c4,
-    0x7d5237, 0xf3f5f6, 0x31363f, 0x7fd9c4, 0xb9a4ee, 0x8d1f3c, 0x8b95a3,
+    0x7d5237, 0xf3f5f6, 0x31363f, 0x7fd9c4, 0xb9a4ee, 0x8d1f3c, 0x8b95a3, 0x1f3b73, 0xd9b48a,
+    0xffa58f, 0x5c6b2f, 0xc2e86b, 0xc73a86, 0x187f86, 0xffe7a3,
 ];
 pub const SKINS: [u32; 16] = [
     0xffe1c9, 0xfbcfa6, 0xf0b684, 0xdc9a66, 0xb97747, 0x8f5834, 0x653a24, 0xf6c3b5, 0xfff0e2,
     0xe6ab84, 0xa5673c, 0x4a2b1e, 0x9bd48a, 0x8cc4f0, 0xc3a8ee, 0xb9c3cc,
 ];
-pub const HAIRS: [u32; 16] = [
+pub const HAIRS: [u32; 24] = [
     0x2a2530, 0x5b3826, 0x8d5732, 0xc4884a, 0xf0cd74, 0xb0b5bd, 0xc24a34, 0x3b72c4, 0xf4f1ea,
-    0xe5813a, 0xf08ab4, 0x8a5bc8, 0x35b3a6, 0x5fb04a, 0x7a2436, 0x39414f,
+    0xe5813a, 0xf08ab4, 0x8a5bc8, 0x35b3a6, 0x5fb04a, 0x7a2436, 0x39414f, 0x3b2a22, 0xa8663c,
+    0xe3b877, 0x7c6a5c, 0xd8323c, 0x7cc4f2, 0xc9a7f0, 0xbfe07a,
 ];
-pub const IRISES: [u32; 8] =
-    [0x37231c, 0x7a4a26, 0x3c8a4c, 0x3a7fd0, 0x7d8894, 0x8a57c4, 0xc78a22, 0x1fa3a0];
-pub const LIPS: [u32; 8] =
-    [0xc4574a, 0xe0768a, 0xa5333f, 0x8e5641, 0xf0a08c, 0xd6336c, 0x6d2f4f, 0x5a3a34];
-pub const FRAMES: [u32; 8] =
-    [0x26282e, 0x8a5430, 0xd33b41, 0x2f66c9, 0xe2b13f, 0xe9edf0, 0x2f9a6a, 0xf08ab4];
-pub const TROUSERS_COLORS: [u32; 8] =
-    [0x4a5160, 0x3f66a8, 0x25282f, 0xc9ab7c, 0x5f6b3c, 0x7c3b46, 0xe4e7ea, 0x6d5546];
+pub const IRISES: [u32; 12] = [
+    0x37231c, 0x7a4a26, 0x3c8a4c, 0x3a7fd0, 0x7d8894, 0x8a57c4, 0xc78a22, 0x1fa3a0, 0xd64550,
+    0x9a6b2e, 0x7fb84a, 0xe07ab0,
+];
+pub const LIPS: [u32; 12] = [
+    0xc4574a, 0xe0768a, 0xa5333f, 0x8e5641, 0xf0a08c, 0xd6336c, 0x6d2f4f, 0x5a3a34, 0xe23b3b,
+    0xf28a4b, 0x7a4fb0, 0x2b2730,
+];
+pub const FRAMES: [u32; 12] = [
+    0x26282e, 0x8a5430, 0xd33b41, 0x2f66c9, 0xe2b13f, 0xe9edf0, 0x2f9a6a, 0xf08ab4, 0x8450c4,
+    0xf0822e, 0x47b7ea, 0x8b95a3,
+];
+pub const TROUSERS_COLORS: [u32; 16] = [
+    0x4a5160, 0x3f66a8, 0x25282f, 0xc9ab7c, 0x5f6b3c, 0x7c3b46, 0xe4e7ea, 0x6d5546, 0xd8434a,
+    0xf0bf3e, 0x2f9a6a, 0x7a55b8, 0xf08ab4, 0x6fb7e6, 0x2b3f74, 0xa9b0ba,
+];
+pub const SHOE_COLORS: [u32; 16] = [
+    0x39404e, 0xe0393e, 0x2f62cf, 0xf2f4f6, 0x7d5237, 0x219a58, 0xf7cf3c, 0xf27ba6, 0x8450c4,
+    0x47b7ea, 0xf0822e, 0xc9ab7c, 0x7fd9c4, 0x8d1f3c, 0x8b95a3, 0x1f232b,
+];
 /// Of a hat, or whatever else is on the head.
-pub const HATS: [u32; 16] = [
+pub const HATS: [u32; 24] = [
     0xe0393e, 0xf2c23e, 0xf0822e, 0x94cf3f, 0x219a58, 0x2f62cf, 0x47b7ea, 0xf27ba6, 0x8450c4,
-    0x7d5237, 0xf3f5f6, 0x31363f, 0x7fd9c4, 0xb9a4ee, 0x8d1f3c, 0x8b95a3,
+    0x7d5237, 0xf3f5f6, 0x31363f, 0x7fd9c4, 0xb9a4ee, 0x8d1f3c, 0x8b95a3, 0x1f3b73, 0xd9b48a,
+    0xffa58f, 0x5c6b2f, 0xc2e86b, 0xc73a86, 0x187f86, 0xffe7a3,
 ];
+
+/// What a page of the maker is about. The upper screen goes there, and so does every picture of a
+/// choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Focus {
+    #[default]
+    Whole,
+    /// The head with all of its hair.
+    Hair,
+    Hat,
+    Head,
+    Beard,
+    /// From the forehead to the mouth.
+    Face,
+    Eyes,
+    Nose,
+    Mouth,
+    /// From the chin down.
+    Clothes,
+    /// From the belly down.
+    Legs,
+    /// From the knees down.
+    Feet,
+}
 
 /// A page of the maker.
 pub struct Tab {
     pub name: &'static str,
     /// The part whose choices are shown as faces.
     pub part: Option<usize>,
-    /// The parts that are a color, with their colors.
-    pub tints: &'static [(usize, &'static [u32])],
+    /// The parts that are a color, with their names and colors.
+    pub tints: &'static [(usize, &'static str, &'static [u32])],
     /// Parts that go up and down a step.
     pub steps: &'static [(usize, &'static str)],
-    /// The upper screen moves close to the face.
-    pub close: bool,
+    pub focus: Focus,
 }
 
-/// The last page of the maker, for the picture and not for the character.
-pub const PORTRAIT: usize = 12;
-
-pub const TABS: [Tab; 13] = [
-    Tab { name: "Your character", part: None, tints: &[], steps: &[], close: false },
+/// The pages without a part of their own: where everything begins, the size of the body, and the
+/// picture.
+pub const ME: usize = 0;
+pub const FIGURE: usize = 2;
+pub const PORTRAIT: usize = 15;
+const HAIR_TINT: (usize, &str, &[u32]) = (HAIR_COLOR, "Hair color", &HAIRS);
+const SKIN_TINT: (usize, &str, &[u32]) = (SKIN, "Skin", &SKINS);
+pub const TABS: [Tab; 16] = [
+    Tab { name: "My avatar", part: None, tints: &[], steps: &[], focus: Focus::Whole },
+    Tab { name: "Shape", part: Some(FACE), tints: &[SKIN_TINT], steps: &[], focus: Focus::Head },
     Tab {
-        name: "Clothes",
-        part: Some(OUTFIT),
-        tints: &[(SHIRT, &SHIRTS), (TROUSERS, &TROUSERS_COLORS)],
+        name: "Body",
+        part: None,
+        tints: &[SKIN_TINT],
         steps: &[(HEIGHT, "Height"), (BUILD, "Build")],
-        close: false,
+        focus: Focus::Whole,
     },
-    Tab { name: "Face", part: Some(FACE), tints: &[(SKIN, &SKINS)], steps: &[], close: true },
-    Tab { name: "Hair", part: Some(HAIR), tints: &[(HAIR_COLOR, &HAIRS)], steps: &[], close: true },
+    Tab { name: "Marks", part: Some(MARKS), tints: &[], steps: &[], focus: Focus::Face },
+    Tab { name: "Style", part: Some(HAIR), tints: &[HAIR_TINT], steps: &[], focus: Focus::Hair },
+    Tab { name: "Beard", part: Some(BEARD), tints: &[HAIR_TINT], steps: &[], focus: Focus::Beard },
     Tab {
-        name: "Headwear",
-        part: Some(HAT),
-        tints: &[(HAT_COLOR, &HATS)],
-        steps: &[],
-        close: true,
+        name: "Eyes",
+        part: Some(EYES),
+        tints: &[(EYE_COLOR, "Color", &IRISES)],
+        steps: &[(EYE_SIZE, "Size"), (EYE_HEIGHT, "Height"), (EYE_GAP, "Space")],
+        focus: Focus::Eyes,
     },
     Tab {
         name: "Eyebrows",
         part: Some(BROWS),
-        tints: &[],
+        tints: &[HAIR_TINT],
         steps: &[(BROW_SIZE, "Size"), (BROW_HEIGHT, "Height"), (BROW_GAP, "Space")],
-        close: true,
+        focus: Focus::Eyes,
     },
     Tab {
-        name: "Eyes",
-        part: Some(EYES),
-        tints: &[(EYE_COLOR, &IRISES)],
-        steps: &[(EYE_SIZE, "Size"), (EYE_HEIGHT, "Height"), (EYE_GAP, "Space")],
-        close: true,
+        name: "Glasses",
+        part: Some(GLASSES),
+        tints: &[(GLASSES_COLOR, "Frame", &FRAMES)],
+        steps: &[],
+        focus: Focus::Face,
+    },
+    Tab {
+        name: "Mouth",
+        part: Some(MOUTH),
+        tints: &[(MOUTH_COLOR, "Color", &LIPS)],
+        steps: &[(MOUTH_SIZE, "Size"), (MOUTH_HEIGHT, "Height")],
+        focus: Focus::Mouth,
     },
     Tab {
         name: "Nose",
         part: Some(NOSE),
         tints: &[],
         steps: &[(NOSE_SIZE, "Size"), (NOSE_HEIGHT, "Height")],
-        close: true,
+        focus: Focus::Nose,
     },
     Tab {
-        name: "Mouth",
-        part: Some(MOUTH),
-        tints: &[(MOUTH_COLOR, &LIPS)],
-        steps: &[(MOUTH_SIZE, "Size"), (MOUTH_HEIGHT, "Height")],
-        close: true,
-    },
-    Tab {
-        name: "Glasses",
-        part: Some(GLASSES),
-        tints: &[(GLASSES_COLOR, &FRAMES)],
+        name: "Top",
+        part: Some(OUTFIT),
+        tints: &[(SHIRT, "Color", &SHIRTS)],
         steps: &[],
-        close: true,
+        focus: Focus::Clothes,
     },
-    Tab { name: "Beard", part: Some(BEARD), tints: &[], steps: &[], close: true },
-    Tab { name: "Marks", part: Some(MARKS), tints: &[], steps: &[], close: true },
-    Tab { name: "Profile picture", part: None, tints: &[], steps: &[], close: false },
+    Tab {
+        name: "Legs",
+        part: Some(CUT),
+        tints: &[(TROUSERS, "Color", &TROUSERS_COLORS)],
+        steps: &[],
+        focus: Focus::Legs,
+    },
+    Tab {
+        name: "Shoes",
+        part: Some(SHOES),
+        tints: &[(SHOE_COLOR, "Color", &SHOE_COLORS)],
+        steps: &[],
+        focus: Focus::Feet,
+    },
+    Tab {
+        name: "Hats",
+        part: Some(HAT),
+        tints: &[(HAT_COLOR, "Color", &HATS)],
+        steps: &[],
+        focus: Focus::Hat,
+    },
+    Tab { name: "Pose", part: None, tints: &[], steps: &[], focus: Focus::Whole },
 ];
+
+/// The pages that belong together, in the order of [`TABS`].
+pub const GROUPS: [(&str, std::ops::Range<usize>); 7] = [
+    ("Me", 0..1),
+    ("Face", 1..4),
+    ("Hair", 4..6),
+    ("Eyes", 6..9),
+    ("Mouth", 9..11),
+    ("Clothes", 11..15),
+    ("Pose", 15..16),
+];
+
+/// Bodies to begin with: their height and build.
+const BODIES: [[u8; 2]; 9] =
+    [[1, 1], [1, 3], [1, 5], [3, 1], [3, 3], [3, 5], [5, 1], [5, 3], [5, 5]];
+
+/// Characters to begin with. Each one says only what isn't usual.
+const PEOPLE: [&[(usize, u8)]; 16] = [
+    &[],
+    &[
+        (HAIR, 8),
+        (HAIR_COLOR, 9),
+        (OUTFIT, 6),
+        (SHIRT, 2),
+        (TROUSERS, 1),
+        (EYES, 7),
+        (EYE_COLOR, 2),
+        (MARKS, 3),
+    ],
+    &[
+        (SKIN, 5),
+        (HAIR, 14),
+        (HAIR_COLOR, 0),
+        (OUTFIT, 3),
+        (SHIRT, 1),
+        (EYES, 2),
+        (MOUTH, 1),
+        (NOSE, 1),
+        (BROWS, 1),
+    ],
+    &[
+        (SKIN, 0),
+        (HAIR, 23),
+        (HAIR_COLOR, 4),
+        (OUTFIT, 5),
+        (SHIRT, 10),
+        (TROUSERS, 2),
+        (EYE_COLOR, 3),
+        (GLASSES, 1),
+        (FACE, 5),
+    ],
+    &[
+        (SKIN, 6),
+        (HAIR, 13),
+        (HAIR_COLOR, 0),
+        (OUTFIT, 7),
+        (SHIRT, 7),
+        (EYES, 7),
+        (MOUTH, 8),
+        (FACE, 1),
+    ],
+    &[
+        (SKIN, 2),
+        (HAIR, 3),
+        (HAIR_COLOR, 0),
+        (OUTFIT, 4),
+        (SHIRT, 0),
+        (TROUSERS, 2),
+        (EYES, 8),
+        (BROWS, 3),
+        (FACE, 3),
+    ],
+    &[
+        (SKIN, 7),
+        (HAIR, 11),
+        (HAIR_COLOR, 10),
+        (OUTFIT, 2),
+        (SHIRT, 12),
+        (EYES, 11),
+        (EYE_COLOR, 5),
+        (HEIGHT, 1),
+        (FACE, 4),
+    ],
+    &[
+        (SKIN, 1),
+        (HAIR, 0),
+        (HAIR_COLOR, 5),
+        (OUTFIT, 1),
+        (SHIRT, 14),
+        (BEARD, 4),
+        (BUILD, 5),
+        (HEIGHT, 4),
+        (EYES, 0),
+        (FACE, 7),
+    ],
+    &[
+        (SKIN, 4),
+        (HAIR, 20),
+        (HAIR_COLOR, 1),
+        (OUTFIT, 3),
+        (SHIRT, 8),
+        (EYES, 2),
+        (EYE_COLOR, 1),
+        (FACE, 2),
+        (HEIGHT, 5),
+    ],
+    &[
+        (SKIN, 3),
+        (HAIR, 1),
+        (HAIR_COLOR, 0),
+        (HAT, 3),
+        (HAT_COLOR, 1),
+        (OUTFIT, 4),
+        (SHIRT, 4),
+        (TROUSERS, 3),
+        (GLASSES, 6),
+    ],
+    &[
+        (SKIN, 1),
+        (HAIR, 28),
+        (HAIR_COLOR, 6),
+        (OUTFIT, 9),
+        (SHIRT, 6),
+        (CUT, 1),
+        (TROUSERS, 14),
+        (SHOES, 6),
+        (SHOE_COLOR, 1),
+        (EYES, 12),
+        (EYE_COLOR, 2),
+        (MARKS, 10),
+        (MOUTH, 19),
+    ],
+    &[
+        (SKIN, 5),
+        (HAIR, 33),
+        (HAIR_COLOR, 0),
+        (OUTFIT, 13),
+        (SHIRT, 1),
+        (CUT, 4),
+        (TROUSERS, 2),
+        (SHOES, 1),
+        (SHOE_COLOR, 4),
+        (EYES, 15),
+        (BEARD, 9),
+        (BROWS, 13),
+        (FACE, 9),
+    ],
+    &[
+        (SKIN, 0),
+        (HAIR, 37),
+        (HAIR_COLOR, 10),
+        (OUTFIT, 18),
+        (SHIRT, 8),
+        (SHOES, 7),
+        (SHOE_COLOR, 3),
+        (EYES, 22),
+        (EYE_COLOR, 5),
+        (HAT, 19),
+        (HAT_COLOR, 7),
+        (FACE, 8),
+        (HEIGHT, 2),
+    ],
+    &[
+        (SKIN, 2),
+        (HAIR, 25),
+        (HAIR_COLOR, 0),
+        (OUTFIT, 11),
+        (SHIRT, 11),
+        (TROUSERS, 2),
+        (SHOES, 3),
+        (SHOE_COLOR, 15),
+        (GLASSES, 11),
+        (GLASSES_COLOR, 0),
+        (EYES, 14),
+        (BROWS, 17),
+        (HEIGHT, 5),
+    ],
+    &[
+        (SKIN, 6),
+        (HAIR, 43),
+        (HAIR_COLOR, 0),
+        (OUTFIT, 17),
+        (SHIRT, 12),
+        (CUT, 2),
+        (TROUSERS, 9),
+        (SHOES, 8),
+        (SHOE_COLOR, 7),
+        (EYES, 19),
+        (EYE_COLOR, 1),
+        (MOUTH, 13),
+        (FACE, 1),
+        (HEIGHT, 1),
+    ],
+    &[
+        (SKIN, 1),
+        (HAIR, 41),
+        (HAIR_COLOR, 8),
+        (OUTFIT, 16),
+        (SHIRT, 16),
+        (BEARD, 8),
+        (EYES, 16),
+        (GLASSES, 5),
+        (GLASSES_COLOR, 4),
+        (BUILD, 5),
+        (HEIGHT, 2),
+        (SHOES, 4),
+        (SHOE_COLOR, 4),
+        (FACE, 4),
+    ],
+];
+
+/// How many choices a page shows as pictures.
+pub fn choices(page: usize) -> usize {
+    match (page, TABS[page].part) {
+        (_, Some(part)) => usize::from(COUNTS[part]),
+        (ME, _) => PEOPLE.len(),
+        (FIGURE, _) => BODIES.len(),
+        _ => STANCES.len(),
+    }
+}
+
+/// The character with one of those choices.
+pub fn with(page: usize, choice: usize, look: &Look) -> Look {
+    let mut look = *look;
+    match (page, TABS[page].part) {
+        (_, Some(part)) => look[part] = choice as u8,
+        (ME, _) => {
+            look = START;
+            for &(part, value) in PEOPLE[choice] {
+                look[part] = value;
+            }
+        }
+        (FIGURE, _) => [look[HEIGHT], look[BUILD]] = BODIES[choice],
+        _ => {}
+    }
+    look
+}
 
 /// Makes a saved look safe, whatever is in it.
 pub fn sane(saved: &[u8]) -> Look {
@@ -175,7 +517,7 @@ pub fn sane(saved: &[u8]) -> Look {
 // Meshes ------------------------------------------------------------------------------------------
 
 /// The parts that move by themselves.
-pub const BONES: usize = 14;
+pub const BONES: usize = 22;
 const BODY: usize = 0;
 const HEAD: usize = 1;
 const LIDS: usize = 2;
@@ -189,8 +531,22 @@ const MOUTHS: usize = 10;
 /// An open smile and eyes that laugh. They have no size until they take the place of the others.
 const SMILE: usize = 11;
 const GLAD: usize = 12;
+/// For a sculpted part that brings its own bones.
+const ANY: usize = usize::MAX;
 /// Hair that hangs free.
 const TAIL: usize = 13;
+const THIGHS: [usize; 2] = [14, 15];
+const SHINS: [usize; 2] = [16, 17];
+const FEET: [usize; 2] = [18, 19];
+/// What lies over both legs, like a skirt.
+const LAP: usize = 20;
+/// Eyes that sleep. They take the place of the others, too.
+const SHUT: usize = 21;
+/// The bones as the sculpted parts number them.
+const ORDER: [usize; 14] = [
+    BODY, HEAD, ARMS[0], ARMS[1], FORES[0], FORES[1], THIGHS[0], THIGHS[1], SHINS[0], SHINS[1],
+    FEET[0], FEET[1], TAIL, LAP,
+];
 
 /// A point of a mesh while it is made.
 #[derive(Clone, Copy)]
@@ -201,8 +557,17 @@ struct Point {
     bone: usize,
     shine: f32,
     kind: Kind,
-    /// Its place on the picture of its surface, across and along. For an eye it is the place in it.
-    grain: [f32; 2],
+    /// Its place on the picture of its surface, across and along. For an eye it is the place in it,
+    /// and for sculpted hair the way that the strands run there. Sculpted clothes have their place
+    /// in space, with the arms down.
+    grain: V3,
+    /// How open it lies: less light gets to a fold.
+    open: f32,
+    /// Another bone, and how much it follows that one.
+    other: (usize, f32),
+    sculpted: bool,
+    /// It throws no shadow.
+    quiet: bool,
 }
 
 /// A point of a finished mesh, as small as the graphics chip takes it.
@@ -210,11 +575,12 @@ struct Point {
 #[repr(C)]
 pub struct Corner {
     pub at: [f32; 3],
-    pub grain: [f32; 2],
-    /// From -1 to 1. The last one only fills up the space.
+    pub grain: [f32; 3],
+    /// From -1 to 1. The last one is how much it follows its second bone, from 0 to 1.
     pub normal: [i16; 4],
+    /// The last one is how open it lies.
     pub color: [u8; 4],
-    /// Bone, how much it shines, and its [`Kind`].
+    /// Bone, how much it shines, its [`Kind`] with [`SCULPTED`] and [`QUIET`], and its second bone.
     pub info: [u8; 4],
 }
 
@@ -223,15 +589,22 @@ impl From<Point> for Corner {
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         let [x, y, z] = point.normal.map(|v| (v * f32::from(i16::MAX)).round() as i16);
         let [r, g, b] = point.color.map(byte);
+        let more = |has: bool, flag: u8| if has { flag } else { 0 };
+        let kind = point.kind as u8 + more(point.sculpted, SCULPTED) + more(point.quiet, QUIET);
         Self {
             at: point.at,
             grain: point.grain,
-            normal: [x, y, z, 0],
-            color: [r, g, b, 255],
-            info: [point.bone as u8, byte(point.shine), point.kind as u8, 0],
+            normal: [x, y, z, (point.other.1 * f32::from(i16::MAX)).round() as i16],
+            color: [r, g, b, byte(point.open)],
+            info: [point.bone as u8, byte(point.shine), kind, point.other.0 as u8],
         }
     }
 }
+
+/// Added to the number of a material on a part that was sculpted.
+pub const SCULPTED: u8 = 32;
+/// Added on what throws no shadow, like a nose, whose shadow would be longer than itself.
+pub const QUIET: u8 = 64;
 
 /// A finished character, ready to be moved around.
 #[derive(Debug)]
@@ -245,9 +618,7 @@ pub struct Model {
     /// How much the face leans there, so that what closes stays on it.
     slopes: [f32; 2],
     brows: f32,
-    hip: f32,
-    shoulder: (f32, f32),
-    elbow: f32,
+    frame: wear::Frame,
     tail: V3,
 }
 
@@ -263,8 +634,10 @@ pub struct Figure {
     pub lamp: Mat4,
     /// In pixels, from the lower end of the area.
     pub fade: f32,
-    /// Cut to a circle.
-    pub round: bool,
+    /// Its space is cut to these corners, in pixels. Nothing is cut at 0.
+    pub corner: f32,
+    /// The part of the screen that it stays in.
+    pub clip: Rect,
 }
 
 type V3 = [f32; 3];
@@ -299,11 +672,53 @@ struct Mesh {
 }
 
 impl Mesh {
-    fn point(&mut self, at: V3, normal: V3, grain: [f32; 2], stuff: Stuff) -> u32 {
+    fn point(&mut self, at: V3, normal: V3, [u, v]: [f32; 2], stuff: Stuff) -> u32 {
         let [r, g, b, _] = stuff.color.0;
         let Stuff { bone, shine, kind, .. } = stuff;
-        self.points.push(Point { at, normal, color: [r, g, b], bone, shine, kind, grain });
+        let (open, other) = (1.0, (bone, 0.0));
+        let (color, grain, sculpted) = ([r, g, b], [u, v, 0.0], false);
+        self.points.push(Point {
+            at,
+            normal,
+            color,
+            bone,
+            shine,
+            kind,
+            grain,
+            open,
+            other,
+            sculpted,
+            quiet: false,
+        });
         (self.points.len() - 1) as u32
+    }
+
+    /// Adds a sculpted part. `stuffs` are for its slots, and `put` says where a point of it goes,
+    /// which way it looks there, and its place on the picture of its surface.
+    fn put(&mut self, part: &Sculpt, stuffs: &[Stuff], put: impl Fn(&Dot) -> (V3, V3, V3)) {
+        let start = self.points.len() as u32;
+        for dot in &part.dots {
+            let Some(stuff) = stuffs.get(dot.slot).or(stuffs.last()) else { return };
+            let (at, normal, grain) = put(dot);
+            let [r, g, b, _] = stuff.color.0;
+            let [bone, second] = dot.bones.map(|bone| ORDER[bone.min(ORDER.len() - 1)]);
+            // The own bone of a piece wins over the one that it was sculpted with.
+            let own = stuff.bone != ANY;
+            self.points.push(Point {
+                at,
+                normal: unit(normal),
+                color: [r, g, b],
+                bone: if own { stuff.bone } else { bone },
+                shine: stuff.shine,
+                kind: stuff.kind,
+                grain,
+                open: dot.open,
+                other: if own { (stuff.bone, 0.0) } else { (second, dot.share) },
+                sculpted: true,
+                quiet: false,
+            });
+        }
+        self.triangles.extend(part.triangles.iter().map(|t| t + start));
     }
 
     /// Changes the color of every point since `from`.
@@ -413,7 +828,7 @@ impl Mesh {
         for (row, place) in places.into_iter().enumerate() {
             for column in 0..=columns {
                 let across = around * column as f32 / columns as f32;
-                self.points[index(column, row)].grain = [across, place];
+                self.points[index(column, row)].grain = [across, place, 0.0];
             }
         }
     }
@@ -422,25 +837,6 @@ impl Mesh {
         self.sheet((2 * detail, detail), true, stuff, |u, v| {
             let ((su, cu), (sv, cv)) = ((u * TAU).sin_cos(), (v * PI).sin_cos());
             [middle[0] + size[0] * su * sv, middle[1] + size[1] * cv, middle[2] + size[2] * cu * sv]
-        });
-    }
-
-    /// A round shape around the vertical axis at `x`, `z`. Rings hold the height and both widths.
-    fn turned(
-        &mut self,
-        detail: usize,
-        (x, z): (f32, f32),
-        rings: &[(f32, f32, f32)],
-        stuff: Stuff,
-    ) {
-        let rows = (rings.len() - 1) * 3;
-        self.sheet((2 * detail, rows), true, stuff, |u, v| {
-            let place = v * (rings.len() - 1) as f32;
-            let index = (place as usize).min(rings.len() - 2);
-            let t = place - index as f32;
-            let ((y0, w0, d0), (y1, w1, d1)) = (rings[index], rings[index + 1]);
-            let (sin, cos) = (u * TAU).sin_cos();
-            [x + mix(w0, w1, t) * sin, mix(y0, y1, t), z + mix(d0, d1, t) * cos]
         });
     }
 
@@ -491,15 +887,19 @@ struct Skull {
     cheeks: f32,
 }
 
-const SKULLS: [Skull; 8] = [
-    Skull { wide: 1.03, high: 1.0, jaw: 0.96, square: 2.2, cheeks: 0.0 },
-    Skull { wide: 0.96, high: 1.06, jaw: 0.86, square: 2.1, cheeks: 0.0 },
-    Skull { wide: 1.02, high: 1.02, jaw: 0.62, square: 2.1, cheeks: 0.02 },
-    Skull { wide: 1.0, high: 1.0, jaw: 1.0, square: 3.4, cheeks: 0.0 },
-    Skull { wide: 1.12, high: 0.94, jaw: 1.02, square: 2.5, cheeks: 0.05 },
-    Skull { wide: 0.9, high: 1.14, jaw: 0.94, square: 2.6, cheeks: 0.0 },
-    Skull { wide: 1.06, high: 1.0, jaw: 0.44, square: 2.0, cheeks: 0.0 },
-    Skull { wide: 0.98, high: 1.03, jaw: 1.12, square: 2.9, cheeks: 0.06 },
+const SKULLS: [Skull; 12] = [
+    Skull { wide: 0.99, high: 1.03, jaw: 0.93, square: 2.25, cheeks: 0.02 },
+    Skull { wide: 0.93, high: 1.08, jaw: 0.84, square: 2.15, cheeks: 0.0 },
+    Skull { wide: 0.98, high: 1.05, jaw: 0.66, square: 2.15, cheeks: 0.01 },
+    Skull { wide: 0.97, high: 1.02, jaw: 1.0, square: 3.0, cheeks: 0.0 },
+    Skull { wide: 1.07, high: 0.97, jaw: 1.0, square: 2.5, cheeks: 0.05 },
+    Skull { wide: 0.88, high: 1.14, jaw: 0.92, square: 2.5, cheeks: 0.0 },
+    Skull { wide: 1.01, high: 1.04, jaw: 0.52, square: 2.05, cheeks: 0.0 },
+    Skull { wide: 0.95, high: 1.05, jaw: 1.1, square: 2.8, cheeks: 0.05 },
+    Skull { wide: 1.03, high: 1.0, jaw: 0.98, square: 2.05, cheeks: 0.0 },
+    Skull { wide: 0.96, high: 1.03, jaw: 0.8, square: 2.0, cheeks: 0.10 },
+    Skull { wide: 1.05, high: 1.02, jaw: 1.02, square: 3.6, cheeks: 0.0 },
+    Skull { wide: 0.90, high: 1.09, jaw: 0.62, square: 2.35, cheeks: 0.03 },
 ];
 const DEEP: f32 = 0.96;
 
@@ -528,6 +928,16 @@ impl Skull {
         let (wide, deep) = self.ring((y / self.high).clamp(-0.995, 0.995));
         let side = (x / wide.max(0.05)).clamp(-0.985, 0.985);
         deep * (1.0 - side * side).sqrt()
+    }
+
+    /// Where something on a plain round head lies on this one, and which way it looks there.
+    fn fit(&self, [x, y, z]: V3, [nx, ny, nz]: V3) -> (V3, V3) {
+        let height = y.clamp(-0.7, 0.92);
+        let (wide, deep) = self.ring(height);
+        let plain = (1.0 - height * height).sqrt();
+        let (wide, deep) = (wide / plain, deep / (0.96 * plain));
+        let up = self.high;
+        ([x * wide, y * up, z * deep], unit([nx / wide, ny / up, nz / deep]))
     }
 
     fn normal(&self, x: f32, y: f32) -> V3 {
@@ -787,6 +1197,121 @@ fn eye(pen: &mut Pen, design: u8, iris: Color, skin: Color) {
             pen.on(GAZE);
             pen.part(Kind::Pupil, (0.0, 0.0), (0.27, 0.27), INK);
         }
+        12 => {
+            // A round one with a bright ring.
+            pen.part(Kind::White, (0.0, 0.0), (0.92, 0.96), LIGHT);
+            pen.on(GAZE);
+            pen.part(Kind::Iris, (0.0, 0.0), (0.66, 0.7), iris);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.34, 0.38), INK);
+            shine(pen, -0.2, 0.26, 0.19);
+            pen.on(LIDS);
+            pen.line((-0.86, 0.42), (0.0, 1.5), (0.88, 0.42), (0.14, 0.18), INK);
+        }
+        13 => {
+            // Far up at its outer end, like a cat's.
+            pen.kind = Kind::White;
+            pen.lens((-0.95, -0.3), (-0.2, 1.0), (1.1, 0.62), (0.45, -0.85), LIGHT);
+            pen.kind = Kind::Paint;
+            pen.on(GAZE);
+            pen.part(Kind::Iris, (0.04, 0.06), (0.4, 0.46), iris);
+            pen.part(Kind::Pupil, (0.04, 0.06), (0.16, 0.38), INK);
+            shine(pen, -0.08, 0.22, 0.11);
+            pen.on(LIDS);
+            pen.line((-1.0, -0.32), (-0.2, 1.0), (1.32, 0.78), (0.14, 0.24), INK);
+        }
+        14 => {
+            // Small and calm, with a fold above it.
+            pen.on(GAZE);
+            pen.part(Kind::Pupil, (0.0, -0.1), (0.34, 0.44), INK);
+            shine(pen, -0.08, 0.06, 0.1);
+            pen.on(LIDS);
+            pen.line((-0.72, 0.34), (0.0, 0.86), (0.76, 0.3), (0.1, 0.14), INK);
+        }
+        15 => {
+            // Down at its outer end.
+            pen.part(Kind::White, (0.0, 0.0), (0.84, 0.86), LIGHT);
+            pen.on(GAZE);
+            pen.part(Kind::Iris, (-0.04, -0.06), (0.52, 0.62), iris);
+            pen.part(Kind::Pupil, (-0.04, -0.06), (0.28, 0.36), INK);
+            shine(pen, -0.2, 0.2, 0.16);
+            pen.on(LIDS);
+            pen.line((-0.8, 0.56), (0.2, 1.36), (1.06, -0.06), (0.16, 0.24), INK);
+        }
+        16 => {
+            // Shut and content.
+            pen.line((-0.8, 0.28), (0.0, -0.98), (0.8, 0.28), (0.24, 0.24), INK);
+        }
+        17 => {
+            pen.line((-0.8, 0.28), (0.0, -0.98), (0.8, 0.28), (0.22, 0.22), INK);
+            for (x, y, dx, dy) in
+                [(0.74, 0.12, 0.34, -0.12), (0.46, -0.18, 0.26, -0.28), (0.1, -0.33, 0.08, -0.34)]
+            {
+                let (end, over) = ((x + dx, y + dy), (x + 0.5 * dx, y + 0.56 * dy));
+                pen.line((x, y), over, end, (0.16, 0.08), INK);
+            }
+        }
+        18 => {
+            // Two lines that meet, as in a hearty laugh.
+            pen.line((-0.7, 0.55), (0.0, 0.3), (0.6, 0.02), (0.24, 0.24), INK);
+            pen.line((0.6, 0.02), (0.0, -0.26), (-0.7, -0.5), (0.24, 0.24), INK);
+        }
+        19 => {
+            // Tall, with a lash at each end.
+            pen.on(GAZE);
+            pen.part(Kind::Pupil, (0.0, -0.04), (0.5, 0.86), INK);
+            pen.part(Kind::Iris, (0.0, -0.34), (0.36, 0.46), iris);
+            shine(pen, -0.13, 0.32, 0.18);
+            shine(pen, 0.16, -0.42, 0.08);
+            pen.on(LIDS);
+            pen.line((-0.62, 0.52), (0.0, 1.42), (0.96, 0.62), (0.12, 0.2), INK);
+            pen.line((0.6, 0.72), (0.84, 0.86), (1.08, 1.02), (0.13, 0.06), INK);
+        }
+        20 => {
+            // Wide open, with a small iris.
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.9, 1.12), INK);
+            pen.part(Kind::White, (0.0, 0.0), (0.76, 0.98), LIGHT);
+            pen.on(GAZE);
+            pen.part(Kind::Iris, (0.0, 0.0), (0.36, 0.42), iris);
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.2, 0.24), INK);
+            shine(pen, -0.1, 0.14, 0.1);
+        }
+        21 => {
+            // Heavy lids and long lashes.
+            pen.part(Kind::White, (0.0, -0.06), (0.88, 0.78), LIGHT);
+            pen.on(GAZE);
+            pen.part(Kind::Iris, (0.0, -0.1), (0.5, 0.6), iris);
+            pen.part(Kind::Pupil, (0.0, -0.1), (0.26, 0.34), INK);
+            shine(pen, -0.16, 0.04, 0.13);
+            pen.on(LIDS);
+            pen.kind = Kind::Skin;
+            let shadow = skin.mix(iris, 0.32).mix(INK, 0.1);
+            pen.lens((-1.02, 0.08), (0.0, 1.9), (1.04, 0.16), (0.1, 0.44), shadow);
+            pen.kind = Kind::Paint;
+            pen.line((-1.0, 0.08), (0.1, 0.48), (1.24, 0.3), (0.16, 0.26), INK);
+            pen.line((0.98, 0.26), (1.16, 0.44), (1.3, 0.66), (0.14, 0.06), INK);
+        }
+        22 => {
+            // A sparkle in place of a pupil.
+            pen.part(Kind::Pupil, (0.0, 0.0), (0.78, 0.98), INK);
+            pen.part(Kind::Iris, (0.0, -0.08), (0.64, 0.8), iris);
+            pen.on(GAZE);
+            pen.lens((-0.46, 0.04), (0.0, 0.14), (0.46, 0.04), (0.0, -0.06), LIGHT);
+            pen.lens((-0.09, 0.04), (0.0, 1.18), (0.09, 0.04), (0.0, -1.1), LIGHT);
+            shine(pen, 0.3, -0.44, 0.1);
+            pen.on(LIDS);
+            pen.line((-0.8, 0.46), (0.0, 1.6), (0.9, 0.42), (0.14, 0.24), INK);
+        }
+        23 => {
+            // Sharp: a straight lid over half of it.
+            pen.kind = Kind::White;
+            pen.lens((-0.96, 0.24), (0.0, 0.3), (1.04, 0.44), (0.2, -1.32), LIGHT);
+            pen.kind = Kind::Paint;
+            pen.on(GAZE);
+            pen.part(Kind::Iris, (0.02, -0.02), (0.36, 0.34), iris);
+            pen.part(Kind::Pupil, (0.02, -0.02), (0.18, 0.19), INK);
+            pen.on(LIDS);
+            pen.line((-1.02, 0.22), (0.0, 0.34), (1.12, 0.52), (0.3, 0.2), INK);
+        }
         _ => {
             pen.part(Kind::Pupil, (0.0, 0.0), (0.8, 1.1), INK);
             pen.part(Kind::Iris, (0.0, -0.2), (0.66, 0.82), iris);
@@ -821,6 +1346,19 @@ fn brow(pen: &mut Pen, design: u8, color: Color) {
             line((0.3, 0.14), (0.6, 0.06), (0.85, -0.16), (0.27, 0.18));
         }
         10 => line((-0.7, 0.18), (0.0, -0.28), (0.8, 0.16), (0.26, 0.2)),
+        12 => line((-0.85, -0.1), (-0.1, 0.62), (0.95, 0.06), (0.16, 0.3)),
+        13 => line((-0.9, 0.06), (0.1, 0.36), (0.95, -0.3), (0.5, 0.1)),
+        14 => {
+            line((-0.85, -0.14), (-0.2, 0.12), (0.12, 0.42), (0.42, 0.34));
+            line((0.12, 0.42), (0.5, 0.3), (0.95, -0.12), (0.34, 0.08));
+        }
+        15 => line((-0.6, 0.0), (0.0, 0.7), (0.6, 0.0), (0.2, 0.2)),
+        16 => {
+            for (x, y) in [(-0.62, -0.04), (-0.2, 0.14), (0.24, 0.14), (0.66, -0.06)] {
+                line((x - 0.1, y - 0.14), (x, y), (x + 0.16, y + 0.16), (0.3, 0.16));
+            }
+        }
+        17 => line((-1.0, -0.42), (0.1, 0.1), (1.0, 0.5), (0.56, 0.2)),
         _ => {}
     }
 }
@@ -869,6 +1407,82 @@ fn mouth(pen: &mut Pen, design: u8, lips: Color) {
             pen.line((-0.85, 0.12), (0.0, -0.5), (0.85, 0.12), (0.17, 0.17), line);
         }
         10 => pen.line((-0.3, 0.04), (0.0, -0.18), (0.3, 0.04), (0.17, 0.17), line),
+        12 => {
+            // A smile with dimples.
+            pen.line((-0.72, 0.1), (0.0, -0.46), (0.72, 0.1), (0.16, 0.16), line);
+            for side in [-1.0, 1.0] {
+                let ends = ((side * 0.8, 0.26), (side * 0.9, 0.1), (side * 0.8, -0.06));
+                pen.line(ends.0, ends.1, ends.2, (0.1, 0.1), line);
+            }
+        }
+        13 => {
+            // A small smile with two teeth.
+            pen.lens((-0.24, -0.14), (0.0, -0.16), (0.24, -0.14), (0.0, -0.98), LIGHT);
+            let gap = Color::hex(0xb9c2c9);
+            pen.line((0.0, -0.2), (0.0, -0.34), (0.0, -0.46), (0.04, 0.04), gap);
+            pen.line((-0.8, 0.1), (0.0, -0.44), (0.8, 0.1), (0.17, 0.17), line);
+        }
+        14 => {
+            // Open on one side.
+            pen.lens((-0.5, 0.0), (0.2, 0.06), (0.92, 0.34), (0.5, -1.08), dark);
+            pen.lens((-0.36, -0.02), (0.2, 0.04), (0.84, 0.27), (0.42, -0.34), LIGHT);
+        }
+        15 => pen.line((-0.5, -0.02), (0.0, 0.34), (0.5, -0.02), (0.17, 0.17), line),
+        16 => {
+            // Lips that whistle or kiss.
+            pen.oval((0.0, 0.1), (0.24, 0.17), lips, 0.2);
+            pen.oval((0.0, -0.14), (0.2, 0.15), lips, 0.2);
+            pen.line((-0.14, -0.01), (0.0, -0.05), (0.14, -0.01), (0.05, 0.05), line);
+        }
+        17 => {
+            // A wave.
+            pen.line((-0.86, -0.06), (-0.66, 0.24), (-0.43, 0.0), (0.15, 0.15), line);
+            pen.line((-0.43, 0.0), (-0.2, -0.24), (0.0, 0.0), (0.15, 0.15), line);
+            pen.line((0.0, 0.0), (0.22, 0.24), (0.43, 0.0), (0.15, 0.15), line);
+            pen.line((0.43, 0.0), (0.64, -0.24), (0.86, 0.06), (0.15, 0.15), line);
+        }
+        18 => {
+            // Fangs at the ends of a smile.
+            for side in [-1.0, 1.0] {
+                let (from, to) = ((side * 0.6, -0.04), (side * 0.36, -0.14));
+                pen.lens(from, (side * 0.5, 0.0), to, (side * 0.52, -0.84), LIGHT);
+            }
+            pen.line((-0.9, 0.18), (0.0, -0.48), (0.9, 0.18), (0.16, 0.16), line);
+        }
+        19 => {
+            // A wide open D.
+            pen.lens((-1.02, 0.36), (0.0, 0.3), (1.02, 0.36), (0.0, -2.3), dark);
+            pen.lens((-0.94, 0.3), (0.0, 0.26), (0.94, 0.3), (0.0, -0.4), LIGHT);
+            pen.oval((0.0, -0.6), (0.46, 0.22), tongue, 0.0);
+        }
+        20 => {
+            // Thin lips with a bit of color.
+            pen.lens((-0.64, 0.04), (-0.2, 0.34), (0.0, 0.12), (-0.3, 0.0), lips);
+            pen.lens((0.0, 0.12), (0.2, 0.34), (0.64, 0.04), (0.3, 0.0), lips);
+            pen.lens((-0.64, 0.04), (0.0, -0.02), (0.64, 0.04), (0.0, -0.44), lips);
+            pen.line((-0.74, 0.1), (0.0, -0.14), (0.74, 0.1), (0.055, 0.055), line);
+        }
+        21 => {
+            // Teeth together.
+            pen.lens((-0.8, 0.0), (0.0, 0.82), (0.8, 0.0), (0.0, -0.82), line);
+            pen.lens((-0.68, 0.0), (0.0, 0.62), (0.68, 0.0), (0.0, -0.62), LIGHT);
+            let gap = Color::hex(0xaeb8c0);
+            pen.line((-0.62, 0.0), (0.0, 0.0), (0.62, 0.0), (0.05, 0.05), gap);
+            for x in [-0.3, 0.0, 0.3] {
+                pen.line((x, 0.2), (x, 0.0), (x, -0.2), (0.045, 0.045), gap);
+            }
+        }
+        22 => {
+            // The tongue out of an open smile.
+            pen.lens((-0.8, 0.22), (0.0, 0.1), (0.8, 0.22), (0.0, -1.2), dark);
+            pen.lens((-0.26, -0.24), (0.0, -0.12), (0.26, -0.24), (0.0, -1.9), tongue);
+            pen.line((0.0, -0.4), (0.0, -0.6), (0.0, -0.78), (0.05, 0.05), tongue.mix(dark, 0.35));
+        }
+        23 => {
+            // Sad enough to tremble.
+            pen.lens((-0.7, -0.4), (0.0, 0.96), (0.7, -0.4), (0.0, -0.36), dark);
+            pen.lens((-0.36, -0.36), (0.0, 0.1), (0.36, -0.36), (0.0, -0.4), tongue);
+        }
         _ => {
             // An open laugh with the lips around it.
             pen.lens((-0.92, 0.36), (0.0, 0.62), (0.92, 0.36), (0.0, -1.7), lips);
@@ -905,6 +1519,18 @@ fn nose(mesh: &mut Mesh, skull: Skull, design: u8, size: f32, y: f32, skin: Colo
             lump(0.12, -0.02, 0.07, 0.06, 0.07);
         }
         6 => lump(0.0, 0.03, 0.07, 0.07, 0.26),
+        8 => lump(0.0, 0.0, 0.2, 0.18, 0.24),
+        9 => {
+            lump(0.0, 0.16, 0.06, 0.2, 0.1);
+            lump(0.0, 0.0, 0.075, 0.13, 0.17);
+        }
+        10 => lump(0.0, 0.0, 0.17, 0.075, 0.12),
+        11 => {
+            lump(0.0, 0.06, 0.07, 0.1, 0.12);
+            lump(0.0, 0.0, 0.09, 0.07, 0.17);
+            lump(-0.075, -0.03, 0.05, 0.045, 0.07);
+            lump(0.075, -0.03, 0.05, 0.045, 0.07);
+        }
         _ => {}
     }
     let mut pen = Pen {
@@ -931,340 +1557,22 @@ fn nose(mesh: &mut Mesh, skull: Skull, design: u8, size: f32, y: f32, skin: Colo
             pen.oval((-0.05, 0.0), (0.026, 0.02), shade.mix(INK, 0.5), 0.0);
             pen.oval((0.05, 0.0), (0.026, 0.02), shade.mix(INK, 0.5), 0.0);
         }
-        _ => {}
-    }
-}
-
-// Hair --------------------------------------------------------------------------------------------
-
-/// Where hair ends, as an angle down from the top of the head, and how thick it is.
-#[derive(Clone, Copy)]
-struct Cut {
-    front: f32,
-    side: f32,
-    /// More than 100 hangs down instead of following the head.
-    back: f32,
-    thick: f32,
-    /// Where the hair parts, and how much further it reaches away from there.
-    part: f32,
-    sweep: f32,
-    /// How deep and how many points the fringe has.
-    teeth: f32,
-    count: f32,
-    curls: f32,
-}
-
-const CUT: Cut = Cut {
-    front: 56.0,
-    side: 92.0,
-    back: 122.0,
-    thick: 0.09,
-    part: 0.0,
-    sweep: 0.0,
-    teeth: 0.0,
-    count: 0.0,
-    curls: 0.0,
-};
-
-const CUTS: [Cut; 23] = [
-    // Short, straight fringe, side part, spikes, bowl.
-    CUT,
-    Cut { front: 69.0, side: 98.0, teeth: 5.0, count: 9.0, thick: 0.11, ..CUT },
-    Cut { front: 48.0, part: 0.55, sweep: 19.0, side: 98.0, thick: 0.13, ..CUT },
-    Cut { front: 54.0, teeth: 11.0, count: 11.0, thick: 0.1, ..CUT },
-    Cut { front: 71.0, side: 97.0, back: 108.0, thick: 0.17, ..CUT },
-    // Wavy, bob, long, long with a fringe.
-    Cut {
-        front: 48.0,
-        part: -0.4,
-        sweep: 28.0,
-        side: 112.0,
-        back: 132.0,
-        thick: 0.16,
-        curls: 0.022,
-        ..CUT
-    },
-    Cut { front: 68.0, side: 146.0, back: 146.0, thick: 0.15, ..CUT },
-    Cut { front: 44.0, sweep: 34.0, side: 196.0, back: 200.0, thick: 0.13, ..CUT },
-    Cut { front: 69.0, teeth: 3.0, count: 7.0, side: 196.0, back: 200.0, thick: 0.14, ..CUT },
-    // Tied up: ponytail, pigtails, two buns, one bun.
-    Cut { front: 50.0, part: 0.5, sweep: 16.0, side: 90.0, back: 112.0, thick: 0.08, ..CUT },
-    Cut { front: 62.0, teeth: 4.0, count: 7.0, side: 92.0, back: 116.0, thick: 0.09, ..CUT },
-    Cut { front: 52.0, sweep: 18.0, side: 91.0, back: 114.0, thick: 0.08, ..CUT },
-    Cut { front: 50.0, side: 88.0, back: 112.0, thick: 0.07, ..CUT },
-    // Afro, short curls, long curls.
-    Cut { front: 55.0, side: 98.0, back: 126.0, thick: 0.46, curls: 0.03, ..CUT },
-    Cut { front: 58.0, side: 96.0, back: 124.0, thick: 0.2, curls: 0.05, ..CUT },
-    Cut {
-        front: 52.0,
-        part: 0.3,
-        sweep: 22.0,
-        side: 170.0,
-        back: 178.0,
-        thick: 0.24,
-        curls: 0.05,
-        ..CUT
-    },
-    // Mohawk, combed back, very short.
-    Cut { front: 50.0, side: 84.0, back: 116.0, thick: 0.02, ..CUT },
-    Cut { front: 43.0, side: 90.0, back: 126.0, thick: 0.1, ..CUT },
-    Cut { front: 53.0, side: 90.0, back: 120.0, thick: 0.02, ..CUT },
-    // Braids, a quiff, long waves, swept over one side. The bald head is a number before these.
-    Cut { front: 47.0, sweep: 24.0, side: 93.0, back: 120.0, thick: 0.09, ..CUT },
-    Cut { front: 45.0, side: 90.0, back: 120.0, thick: 0.05, ..CUT },
-    Cut {
-        front: 46.0,
-        part: -0.45,
-        sweep: 34.0,
-        side: 184.0,
-        back: 192.0,
-        thick: 0.18,
-        curls: 0.03,
-        ..CUT
-    },
-    Cut { front: 47.0, part: 0.95, sweep: 31.0, side: 108.0, back: 130.0, thick: 0.15, ..CUT },
-];
-/// The place of the bald head among the choices.
-const BALD: u8 = 19;
-
-fn cut_of(design: u8) -> Option<Cut> {
-    let place = if design > BALD { design - 1 } else { design };
-    CUTS.get(usize::from(place)).copied().filter(|_| design != BALD)
-}
-
-/// Steps around the head for its grooves.
-const GROOVES: usize = 4096;
-
-/// The locks that hair falls into, from -1 to 1, by where they grow.
-fn lock(root: f32) -> f32 {
-    (root * 21.0 + 1.2 * (root * 5.0).sin()).sin()
-}
-
-impl Cut {
-    /// Where a strand grows that passes a place. In front they are combed away from the part.
-    fn root(&self, around: f32, down: f32) -> f32 {
-        let combed = self.sweep / 17.0
-            * smooth(4.0, 60.0, down)
-            * smooth(2.4, 1.0, (around - self.part).abs());
-        self.part + (around - self.part) / (1.0 + combed)
-    }
-
-    /// Where it ends in a direction, in degrees down from the top.
-    fn end(&self, around: f32) -> f32 {
-        let away = around.abs();
-        let off = (around - self.part).abs();
-        let teeth = if self.count > 0.0 {
-            let t = (around * self.count / 2.0 + 0.25).rem_euclid(1.0);
-            self.teeth * (1.0 - (2.0 * t - 1.0).abs())
-        } else {
-            0.0
-        };
-        let front = self.front + self.sweep * smooth(0.0, 1.15, off) + teeth;
-        let sides = mix(self.side, self.back, smooth(1.7, 2.3, away));
-        // Long hair falls in one line, and short hair makes room for the ears.
-        let turn =
-            if self.side > 130.0 { smooth(0.72, 1.5, away) } else { smooth(0.92, 1.32, away) };
-        mix(front, sides, turn)
-    }
-}
-
-/// Returns what hangs from where, if some of it does.
-fn hair(
-    mesh: &mut Mesh,
-    skull: Skull,
-    (design, hat): (u8, u8),
-    color: Color,
-    skin: Color,
-    detail: usize,
-) -> Option<V3> {
-    let cut = cut_of(design)?;
-    let own = color;
-    let color = if matches!(design, 16 | 18) { color.mix(skin, 0.35) } else { color };
-    let shine = if cut.curls > 0.0 { 0.2 } else { 0.4 };
-    let stuff = Stuff { color, bone: HEAD, shine, kind: Kind::Hair };
-    let strands = cut.curls == 0.0 && detail > 8 && !matches!(design, 16 | 18);
-    let from = mesh.points.len();
-    let (press_from, press_to) = wear::press_end(hat);
-    // Fine enough for the strands.
-    let (columns, rows) = (if strands { 10 } else { 8 } * detail, 2 * detail);
-    // What is the same all the way down, because there are many points.
-    let ends: Vec<f32> = (0..=columns)
-        .map(|column| {
-            let around = column as f32 / columns as f32 * TAU - PI;
-            let last = cut.end(around);
-            if !strands {
-                return last;
-            }
-            // Its lower edge is made of locks that don't all end at one height.
-            let root = cut.root(around, last);
-            let uneven = if last > 130.0 { 0.4 } else { 1.0 };
-            last + uneven * (0.7 * lock(root) + 0.8 * (root * 47.0).sin())
-        })
-        .collect();
-    let grooves: Vec<f32> = (0..if strands { GROOVES } else { 0 })
-        .map(|index| {
-            let root = index as f32 / GROOVES as f32 * TAU - PI;
-            0.010 * lock(root) + 0.005 * (root * 47.0 + 2.0 * (root * 7.0).sin()).sin()
-        })
-        .collect();
-    mesh.sheet((columns, rows), true, stuff, |u, v| {
-        let around = u * TAU - PI;
-        let last = ends[((u * columns as f32).round() as usize).min(columns)];
-        let down = last * v;
-        // It gets thin at its edge, but only just before.
-        let edge = 1.0 - (1.0 - (1.0 - v) / 0.16).max(0.0).powi(2);
-        let curls = cut.curls
-            * ((around * 9.0).sin() * (down * 0.16).sin() + (around * 5.0 + down * 0.21).cos());
-        let round = if cut.thick > 0.3 {
-            1.0 - 0.35 * smooth(0.6, 1.5, 1.6 - around.abs()) * smooth(40.0, 55.0, down)
-        } else {
-            1.0
-        };
-        // Fine grooves that follow the hair, and none at the very top where they would meet.
-        let groove = if strands {
-            let root = cut.root(around, down);
-            let place = ((root + PI) / TAU * GROOVES as f32).round() as usize % GROOVES;
-            let ends = 1.0 - 0.6 * smooth(last - 16.0, last, down);
-            grooves[place] * smooth(8.0, 45.0, down) * ends
-        } else {
-            0.0
-        };
-        let full = cut.thick * round + curls;
-        // What is on the head presses it flat, down to about the ears.
-        let full = mix(full.min(wear::pressed(hat)), full, smooth(press_from, press_to, down));
-        let thick = 0.014 + (full + groove) * edge.max(0.0).sqrt();
-        let bent = down.min(100.0).to_radians();
-        let [x, y, z] = skull.at(around, bent);
-        let long = ((x * x + z * z).sqrt()).max(1e-4);
-        let (out, up) = (thick * bent.sin(), thick * bent.cos());
-        let hang = (down - 100.0).max(0.0) / 100.0;
-        // What hangs down comes a little closer to the neck.
-        let narrow = 1.0 - 0.12 * hang;
-        [
-            (x + x / long * out) * narrow,
-            y + up - 1.25 * hang,
-            (z + z / long * out) * narrow - 0.05 * hang,
-        ]
-    });
-    if strands {
-        // The strands run the way that the hair is combed.
-        let many = mesh.points[from..].iter().map(|point| point.grain[0]).fold(0.0, f32::max);
-        for (index, point) in mesh.points[from..].iter_mut().enumerate() {
-            let column = index % (columns + 1);
-            let around = column as f32 / columns as f32 * TAU - PI;
-            let row = index / (columns + 1);
-            let down = ends[column] * row as f32 / rows as f32;
-            point.grain[0] = (cut.root(around, down) + PI) / TAU * many;
-        }
-    }
-    // A soft ring of light around the crown, and darker toward the ends.
-    mesh.paint(from, |point| {
-        let [x, y, z] = point.at;
-        let down = (y / (x * x + y * y + z * z).sqrt().max(1e-4)).acos().to_degrees();
-        let ring = if strands { (-((down - 47.0) / 10.0).powi(2)).exp() } else { 0.0 };
-        let low = smooth(70.0, 150.0, down) + smooth(-0.6, -1.7, y);
-        point.color = point.color.map(|v| {
-            let v = v * (1.0 - 0.1 * low.min(1.6));
-            v + 0.1 * ring * (0.35 + v) * (1.0 - v)
-        });
-    });
-    let mut tail = None;
-    let free = Stuff { bone: TAIL, ..stuff };
-    let ball = |mesh: &mut Mesh, at: V3, size: V3| mesh.ball(detail, at, size, stuff);
-    let high = skull.high;
-    match design {
-        // Nothing stands up under a hat.
-        3 | 11 | 12 | 16 | 21 if wear::flat(hat) => {}
-        3 => {
-            for (index, (around, down, long)) in [
-                (0.0, 24.0, 0.44),
-                (-0.9, 34.0, 0.42),
-                (0.9, 34.0, 0.42),
-                (-1.7, 48.0, 0.4),
-                (1.7, 48.0, 0.4),
-                (PI, 30.0, 0.42),
-                (2.4, 60.0, 0.38),
-                (-2.4, 60.0, 0.38),
-                (0.45, 6.0, 0.46),
-                (PI, 76.0, 0.36),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let down = f32::to_radians(down);
-                let [x, y, z] = skull.at(around, down);
-                let lean = if index % 2 == 0 { 0.1 } else { -0.08 };
-                let to = [
-                    x * (1.0 + long) + lean,
-                    y + long * (0.55 + 0.5 * down.cos()),
-                    z * (1.0 + long) + 0.05,
-                ];
-                mesh.limb(detail / 2, [x * 0.82, y * 0.82, z * 0.82], to, (0.3, 0.025), stuff);
-            }
-        }
-        9 => {
-            ball(mesh, [0.0, 0.62 * high, -1.02], [0.24, 0.22, 0.2]);
-            tail = Some([0.0, 0.6 * high, -1.1]);
-            mesh.limb(detail, [0.0, 0.6 * high, -1.2], [0.18, -0.72, -1.32], (0.27, 0.1), free);
-        }
-        10 => {
-            tail = Some([0.0, 0.2, -0.18]);
-            for side in [-1.0, 1.0] {
-                let x = side * (skull.wide + 0.12);
-                ball(mesh, [x, 0.22, -0.18], [0.17, 0.17, 0.17]);
-                mesh.limb(
-                    detail,
-                    [x + side * 0.12, 0.1, -0.2],
-                    [x + side * 0.24, -0.82, -0.14],
-                    (0.24, 0.09),
-                    free,
-                );
-            }
-        }
-        11 => {
-            for side in [-1.0, 1.0] {
-                ball(mesh, [side * 0.7, 0.86 * high, -0.1], [0.38, 0.36, 0.36]);
-            }
-        }
         12 => {
-            ball(mesh, [0.0, high + 0.2, -0.18], [0.4, 0.34, 0.4]);
+            // A cat's.
+            let pink = Color::hex(0xe8808a);
+            pen.lens((-0.1, 0.05), (0.0, 0.12), (0.1, 0.05), (0.0, -0.16), pink);
+            let line = shade.mix(INK, 0.45);
+            pen.line((0.0, -0.05), (0.0, -0.09), (0.0, -0.13), (0.028, 0.028), line);
         }
-        16 => {
-            let crest = Stuff { color: own, ..stuff };
-            for step in 0..9 {
-                let down = f32::to_radians(-34.0 + 17.0 * step as f32);
-                let (sin, cos) = down.sin_cos();
-                let from = [0.0, cos * 0.88 * high, -sin * 0.84];
-                let to = [0.0, cos * (high + 0.46), -sin * 1.38];
-                mesh.limb(detail / 2, from, to, (0.17, 0.05), crest);
-            }
-        }
-        20 => {
-            tail = Some([0.0, -0.25, 0.0]);
-            for side in [-1.0, 1.0] {
-                let x = side * (skull.wide - 0.02);
-                let line = [[x, -0.3, 0.0], [x + side * 0.12, -0.8, 0.12], [0.92 * x, -1.35, 0.3]];
-                wear::braid(mesh, line, detail, free);
-            }
-        }
-        21 => {
-            // One soft wave that rises from the forehead and leans back.
-            mesh.sheet((6 * detail, 2 * detail), true, stuff, |u, v| {
-                let ((su, cu), (sv, cv)) = ((u * TAU).sin_cos(), (v * PI).sin_cos());
-                let (x, y, z) = (su * sv, cv, cu * sv);
-                let groove = 1.0 + 0.045 * (x * 15.0 + 2.5 * y).sin() * sv;
-                let lean = 0.34 * (y + 1.0);
-                [
-                    (0.66 - 0.1 * y) * x * groove + 0.12 * (y + 0.4),
-                    0.88 * high + 0.4 * y * groove + 0.1 * x,
-                    0.52 + 0.4 * z * groove - lean,
-                ]
-            });
+        13 => {
+            let line = shade.mix(INK, 0.35);
+            pen.line((-0.1, 0.0), (0.0, -0.13), (0.1, 0.0), (0.04, 0.04), line);
         }
         _ => {}
     }
-    tail
 }
+
+// Beards and glasses ------------------------------------------------------------------------------
 
 fn beard(
     mesh: &mut Mesh,
@@ -1275,65 +1583,42 @@ fn beard(
     skin: Color,
     detail: usize,
 ) {
-    let color = if design == 7 { color.mix(skin, 0.62) } else { color };
-    // A shell over the jaw: where it starts beside the mouth and at the ears, and how thick it is.
-    let shell = match design {
-        4 => Some((-0.24, 0.13, 1.42)),
-        5 => Some((-0.24, 0.05, 1.42)),
-        6 => Some((-0.24, 0.3, 1.42)),
-        7 => Some((-0.24, 0.012, 1.42)),
-        3 => Some((-0.24, 0.1, 0.34)),
-        _ => None,
-    };
-    if let Some((under, thick, wide)) = shell {
-        let stuff = Stuff { color, bone: HEAD, shine: 0.1, kind: Kind::Hair };
-        mesh.sheet((3 * detail, detail), false, stuff, |u, v| {
-            let around = (2.0 * u - 1.0) * wide;
-            let side = smooth(0.42, 1.25, around.abs());
-            let top = mix(mouth + under, 0.05, side).max(-0.93 * skull.high) / skull.high;
-            let from = top.clamp(-1.0, 1.0).acos();
-            let down = mix(from, PI - 0.02, v);
-            let [x, y, z] = skull.at(around, down);
-            let edge = (v / 0.2).min(1.0) * ((1.0 - (2.0 * u - 1.0).abs()) / 0.12).min(1.0);
-            let puff = 0.01 + thick * edge.max(0.0).sqrt();
-            let (sin, cos) = down.sin_cos();
-            let long = (x * x + z * z).sqrt().max(1e-4);
-            [x + x / long * puff * sin, y + puff * cos * 1.5, z + z / long * puff * sin]
-        });
+    let shift = mouth + 0.51;
+    let grown = parts::part(parts::BEARDS[usize::from(design)], detail > 8);
+    let stuff = Stuff { color, bone: HEAD, shine: 0.3, kind: Kind::Hair };
+    mesh.put(&grown, &[stuff], |dot| {
+        // It follows the mouth, and less so further away from it.
+        let [x, y, z] = dot.at;
+        let near = smooth(0.75, 0.2, x.abs()) * smooth(-1.1, -0.7, y) * smooth(0.1, -0.2, y);
+        let up = shift * near;
+        let front = |y: f32| (1.0 - (y * y).min(0.9)).sqrt();
+        let ([x, _, z], normal) = skull.fit([x, y, z * front(y + up) / front(y)], dot.normal);
+        let high = skull.high;
+        ([x, y * high + up, z], normal, dot.way)
+    });
+    if design != 7 {
+        return;
     }
-    if matches!(design, 1 | 2 | 4 | 5 | 6 | 7) {
-        // Two halves under the nose.
-        let y = mouth + 0.17;
-        for side in [-1.0, 1.0] {
-            let mut put = |from: P, to: P, wide: P| {
-                let place = |(x, y): P| [side * x, y, skull.front(x, y) + 0.015];
-                mesh.limb(
-                    detail / 2 + 2,
-                    place(from),
-                    place(to),
-                    wide,
-                    Stuff { color, bone: HEAD, shine: 0.1, kind: Kind::Hair },
-                );
-            };
-            match design {
-                1 | 4 | 6 => put((0.05, y), (0.27, y - 0.06), (0.075, 0.035)),
-                2 => {
-                    put((0.05, y), (0.27, y - 0.05), (0.06, 0.045));
-                    put((0.27, y - 0.05), (0.42, y + 0.1), (0.045, 0.012));
-                }
-                5 => put((0.04, y), (0.27, y - 0.05), (0.04, 0.02)),
-                _ => {}
-            }
-        }
-    }
+    // A shadow of a beard: no thicker than the skin.
+    let stuff = Stuff { color: color.mix(skin, 0.6), bone: HEAD, shine: 0.1, kind: Kind::Hair };
+    mesh.sheet((3 * detail, detail), false, stuff, |u, v| {
+        let around = (2.0 * u - 1.0) * 1.36;
+        let side = smooth(0.42, 1.25, around.abs());
+        let top = mix(mouth - 0.2, 0.05, side).max(-0.93 * skull.high) / skull.high;
+        let [x, y, z] = skull.at(around, mix(top.clamp(-1.0, 1.0).acos(), PI - 0.02, v));
+        [x * 1.012, y * 1.012, z * 1.012]
+    });
 }
 
 fn glasses(mesh: &mut Mesh, skull: Skull, design: u8, (gap, y): P, color: Color, detail: usize) {
-    if design == 0 {
-        return;
-    }
     let stuff = Stuff { color, bone: HEAD, shine: 0.9, kind: Kind::Smooth };
-    let ahead = skull.front(gap * 0.6, y) + 0.12;
+    match design {
+        0 => return,
+        13 => return goggles(mesh, skull, y, stuff, detail),
+        14 => return patch(mesh, skull, (gap, y), stuff, detail),
+        _ => {}
+    }
+    let ahead = skull.front(gap * 0.6, y) + 0.09;
     // Half the size of a lens, how square it is, whether it is dark, and whether it has a frame below.
     let ((wide, high), square, dark, whole) = match design {
         1 => ((0.29, 0.29), 2.0, false, true),
@@ -1342,53 +1627,153 @@ fn glasses(mesh: &mut Mesh, skull: Skull, design: u8, (gap, y): P, color: Color,
         4 => ((0.23, 0.23), 2.0, true, true),
         5 => ((0.3, 0.2), 3.0, false, false),
         6 => ((0.36, 0.34), 2.6, false, true),
+        8 => ((0.33, 0.31), 2.0, true, true),
+        9 => ((0.32, 0.24), 2.4, false, true),
+        10 => ((0.33, 0.31), 2.3, true, true),
+        11 => ((0.32, 0.26), 4.0, false, true),
+        12 => ((0.33, 0.17), 4.5, true, true),
+        15 => ((0.34, 0.34), 2.0, true, true),
         _ => ((0.32, 0.27), 2.0, false, true),
     };
     let gap = gap.max(wide + 0.045);
+    // The place on the edge of a lens. Its outer side is on the right.
     let edge = |angle: f32| {
         let (sin, cos) = angle.sin_cos();
-        if design == 7 {
-            // Six sides.
-            let side = (angle / TAU * 6.0).rem_euclid(1.0) - 0.5;
-            let reach = 0.866 / (side * TAU / 6.0).cos();
-            return (cos * reach * wide, sin * reach * wide * 0.94);
+        match design {
+            7 => {
+                // Six sides.
+                let side = (angle / TAU * 6.0).rem_euclid(1.0) - 0.5;
+                let reach = 0.866 / (side * TAU / 6.0).cos();
+                return (cos * reach * wide, sin * reach * wide * 0.94);
+            }
+            8 => {
+                // A heart.
+                let (x, turn) = (cos.powi(3), PI / 2.0 - angle);
+                let up = 13.0 * turn.cos() - 5.0 * (2.0 * turn).cos() - 2.0 * (3.0 * turn).cos();
+                return (x * wide, (up - (4.0 * turn).cos()) / 16.0 * high + 0.03);
+            }
+            15 => {
+                // A star with round points.
+                let side = ((angle / TAU + 0.25) * 5.0).rem_euclid(1.0) - 0.5;
+                let reach = 0.62 + 0.38 * (2.0 * side.abs()).powf(1.5);
+                return (cos * reach * wide, sin * reach * high);
+            }
+            _ => {}
         }
         let reach = (cos.abs().powf(square) + sin.abs().powf(square)).powf(-1.0 / square);
-        (cos * reach * wide, sin * reach * high)
+        let (x, up) = (cos * reach * wide, sin * reach * high);
+        match design {
+            // Its upper outer corner is pulled out and up.
+            9 => {
+                let pull = smooth(0.1, 1.0, cos) * smooth(-0.2, 0.8, sin);
+                (x + 0.09 * pull, up + 0.11 * pull)
+            }
+            // A drop that hangs a bit outward.
+            10 => (x * (1.0 - 0.13 * smooth(0.0, -1.0, sin)) + 0.05 * smooth(0.0, -1.0, sin), up),
+            _ => (x, up),
+        }
     };
-    let tube = if design == 6 { 0.045 } else { 0.028 };
+    let tube = match design {
+        6 => 0.045,
+        10 => 0.018,
+        11 => 0.05,
+        _ => 0.028,
+    };
     // The lenses follow the face a little.
-    let depth = |x: f32| ahead - 0.16 * x * x;
-    let around = if design == 7 { 48 } else { 6 * detail };
+    let depth = |x: f32| ahead - 0.24 * x * x;
+    let around = if matches!(design, 7 | 8 | 15) { 60 } else { 6 * detail };
     for side in [-1.0, 1.0] {
         let place = |angle: f32, reach: f32| {
             let (x, up) = edge(angle);
-            let x = side * gap + x * reach;
+            let x = side * (gap + x * reach);
             [x, y + up * reach, depth(x)]
         };
+        // One that is mirrored turns the other way, and still looks to the front.
+        let turn = |u: f32| side * u * TAU;
         if dark {
-            let lens = Stuff { color: Color::hex(0x20242c), ..stuff };
-            mesh.sheet((around, 3), true, lens, |u, v| place(u * TAU, v));
+            let tint = match design {
+                8 | 15 => color.mix(Color::BLACK, 0.45),
+                _ => Color::hex(0x20242c),
+            };
+            let lens = Stuff { color: tint, ..stuff };
+            mesh.sheet((around, 3), true, lens, |u, v| place(turn(u), v));
         }
         let (from, span) = if whole { (0.0, TAU) } else { (-0.12, PI + 0.24) };
         mesh.sheet((around, 6), whole, stuff, |u, v| {
+            let u = if side < 0.0 { 1.0 - u } else { u };
             let angle = from + u * span;
             let (sin, cos) = (v * TAU).sin_cos();
             let [x, up, z] = place(angle, 1.0 + cos * tube / wide);
             [x, up, z + sin * tube]
         });
         let hinge = side * (gap + wide);
-        let ear = [side * (skull.wide + 0.02), y + 0.04, -0.05];
-        mesh.limb(4, [hinge, y + 0.05, depth(hinge)], ear, (tube, tube), stuff);
+        // The arms lie along the head to the ears.
+        let from = [hinge, y + 0.05, depth(hinge)];
+        let (temple, _) = skull.ring((y + 0.05) / skull.high);
+        let ear = [side * (temple + 0.035), y + 0.07, 0.02];
+        let bow = [side * (temple * 0.9 + 0.09), y + 0.06, 0.50];
+        let thick = tube.min(0.045);
+        mesh.limb(4, from, bow, (thick, thick), stuff);
+        mesh.limb(4, bow, ear, (thick, thick), stuff);
     }
-    let inner = gap - wide;
-    mesh.limb(
-        4,
-        [-inner, y + 0.03, depth(inner)],
-        [inner, y + 0.03, depth(inner)],
-        (tube, tube),
-        stuff,
-    );
+    let inner = gap - if design == 15 { 0.72 * wide } else { wide };
+    let bridge = |up: f32, mesh: &mut Mesh| {
+        let ends = [-inner, inner].map(|x| [x, y + up, depth(inner)]);
+        mesh.limb(4, ends[0], ends[1], (tube, tube), stuff);
+    };
+    bridge(0.03, mesh);
+    if design == 10 {
+        bridge(0.13, mesh);
+    }
+}
+
+/// A flat band around the head at a height that changes with the angle from the nose.
+fn strap(mesh: &mut Mesh, skull: Skull, half: f32, stuff: Stuff, high: impl Fn(f32) -> f32) {
+    mesh.sheet((40, 8), true, stuff, |u, v| {
+        let around = u * TAU;
+        let (sin, cos) = (v * TAU).sin_cos();
+        let up = high(around) + cos * half;
+        let (wide, deep) = skull.ring((up / skull.high).clamp(-0.98, 0.98));
+        let out = 0.035 + 0.022 * sin;
+        [around.sin() * (wide + out), up, around.cos() * (deep + out)]
+    });
+}
+
+/// One wide lens with a soft frame, and a band around the head.
+fn goggles(mesh: &mut Mesh, skull: Skull, y: f32, stuff: Stuff, detail: usize) {
+    let shape = |angle: f32, reach: f32| {
+        let (sin, cos) = angle.sin_cos();
+        let long = (cos.abs().powf(3.0) + sin.abs().powf(3.0)).powf(-1.0 / 3.0) * reach;
+        // There is room for the nose.
+        let nose = 0.10 * (-(cos * long / 0.22).powi(2)).exp() * smooth(0.0, -0.9, sin);
+        let (x, up) = (0.70 * cos * long, y + 0.02 + 0.30 * sin * long + nose * reach);
+        [x, up, skull.front(0.94 * x, y) + 0.12]
+    };
+    let lens = Stuff { color: stuff.color.mix(Color::hex(0x1c2230), 0.62), shine: 1.0, ..stuff };
+    mesh.sheet((6 * detail, 6), true, lens, |u, v| shape(u * TAU, v));
+    let soft = Stuff { shine: 0.35, ..stuff };
+    mesh.sheet((6 * detail, 8), true, soft, |u, v| {
+        let (sin, cos) = (v * TAU).sin_cos();
+        let [x, up, z] = shape(u * TAU, 1.0 + 0.09 * cos);
+        [x, up, z - 0.03 + 0.07 * sin]
+    });
+    let band = Stuff { color: Color::hex(0x2c313c), shine: 0.1, kind: Kind::Jersey, ..stuff };
+    strap(mesh, skull, 0.085, band, |around| y + 0.05 + 0.05 * (1.0 - around.cos()));
+}
+
+/// A patch over one eye, with its band across the forehead.
+fn patch(mesh: &mut Mesh, skull: Skull, (gap, y): P, stuff: Stuff, detail: usize) {
+    let stuff = Stuff { shine: 0.3, kind: Kind::Leather, ..stuff };
+    mesh.sheet((3 * detail, 6), true, stuff, |u, v| {
+        let (sin, cos) = (u * TAU).sin_cos();
+        let low = 1.0 + 0.16 * smooth(0.2, -1.0, sin);
+        let (x, up) = (gap + 0.25 * cos * v, y + 0.02 + 0.25 * sin * v * low);
+        // It bulges a little, so that the eye has room below it.
+        let out = 0.022 + 0.075 * (1.0 - v * v).max(0.0).sqrt();
+        [x, up, skull.front(x, up) + out]
+    });
+    // Up over the other brow, and down behind the ear on this side.
+    strap(mesh, skull, 0.028, stuff, |around| y + 0.20 - 0.30 * (around + 0.1).sin());
 }
 
 // Everything together -----------------------------------------------------------------------------
@@ -1412,29 +1797,29 @@ impl Model {
         let hairy = color(HAIR_COLOR, &HAIRS);
         let head = Stuff { color: skin, bone: HEAD, shine: 0.22, kind: Kind::Skin };
         mesh.sheet((4 * detail, 3 * detail), true, head, |u, v| skull.at(u * TAU, v * PI));
-        let cut = cut_of(look[HAIR]);
+        let (crop, tail) = parts::HAIR[usize::from(look[HAIR])];
+        let crop = parts::part(crop, large);
         mesh.paint(0, |point| {
-            let around = point.at[0].atan2(point.at[2]);
-            let edge = cut.map_or(0.0, |cut| cut.end(around).min(100.0));
-            wear::complexion(point, skull, edge);
+            let [x, y, z] = point.at;
+            let down = (y / skull.high).clamp(-1.0, 1.0).acos();
+            point.open = crop.shade.at(x.atan2(z), down);
+            wear::complexion(point, skull);
         });
-        for side in [-1.0, 1.0] {
-            // Under long hair there is less room.
-            let out = if cut.is_some_and(|cut| cut.side > 130.0) { 0.07 } else { 0.12 };
-            let x = side * skull.wide;
-            mesh.ball(detail / 2 + 2, [x, -0.06, -0.06], [out, 0.21, 0.14], head);
-            let inside = Stuff { color: skin.mix(Color::hex(0x8a2f24), 0.22), shine: 0.0, ..head };
-            mesh.ball(
-                detail / 2 + 2,
-                [x + side * 0.29 * out, -0.05, -0.01],
-                [0.71 * out, 0.13, 0.11],
-                inside,
-            );
+        let ear = parts::part(parts::EAR, large);
+        // Long hair lies over the ears.
+        let sides: &[f32] = if parts::OVER_EARS.contains(&look[HAIR]) { &[] } else { &[-1.0, 1.0] };
+        for &side in sides {
+            let (wide, _) = skull.ring(-0.06);
+            mesh.put(&ear, &[head], |dot| {
+                let ([x, y, z], [nx, ny, nz]) = (dot.at, dot.normal);
+                let at = [side * (x + wide - 0.045), y - 0.07, z - 0.07];
+                (at, [side * nx, ny, nz], at)
+            });
         }
 
-        let eyes = -0.02 + 0.14 * step(look, EYE_HEIGHT);
-        let gap = 0.36 + 0.11 * step(look, EYE_GAP);
-        let lips = -0.55 + 0.13 * step(look, MOUTH_HEIGHT);
+        let eyes = -0.03 + 0.14 * step(look, EYE_HEIGHT);
+        let gap = 0.335 + 0.10 * step(look, EYE_GAP);
+        let lips = -0.51 + 0.13 * step(look, MOUTH_HEIGHT);
         let mut pen = Pen {
             mesh: &mut mesh,
             skull,
@@ -1449,7 +1834,7 @@ impl Model {
         };
         marks(&mut pen, look[MARKS]);
         let size = 1.0 + 0.4 * step(look, MOUTH_SIZE);
-        (pen.middle, pen.size) = ((0.0, lips), 0.27 * size);
+        (pen.middle, pen.size) = ((0.0, lips), 0.25 * size);
         pen.bone = MOUTHS;
         mouth(&mut pen, look[MOUTH], color(MOUTH_COLOR, &LIPS));
         (pen.bone, pen.layer) = (SMILE, LAYER);
@@ -1457,20 +1842,23 @@ impl Model {
         for side in [-1.0, 1.0] {
             (pen.side, pen.layer, pen.bone) = (side, LAYER, LIDS);
             (pen.middle, pen.size) =
-                ((side * gap, eyes), 0.165 * (1.0 + 0.42 * step(look, EYE_SIZE)));
+                ((side * gap, eyes), 0.188 * (1.0 + 0.42 * step(look, EYE_SIZE)));
             eye(&mut pen, look[EYES], color(EYE_COLOR, &IRISES), skin);
             (pen.bone, pen.layer) = (GLAD, LAYER);
             eye(&mut pen, 4, INK, skin);
+            (pen.bone, pen.layer) = (SHUT, LAYER);
+            eye(&mut pen, 16, INK, skin);
             pen.bone = FOREHEAD;
             pen.layer = 6.0 * LAYER;
-            let place = 0.33 + 0.13 * step(look, BROW_HEIGHT);
-            pen.middle = (side * (0.36 + 0.11 * step(look, BROW_GAP)), place);
+            let place = 0.32 + 0.13 * step(look, BROW_HEIGHT);
+            pen.middle = (side * (0.345 + 0.11 * step(look, BROW_GAP)), place);
             pen.size = 0.21 * (1.0 + 0.4 * step(look, BROW_SIZE));
             pen.kind = Kind::Hair;
-            brow(&mut pen, look[BROWS], hairy.mix(Color::BLACK, 0.18));
+            brow(&mut pen, look[BROWS], hairy.mix(Color::hex(0x3a2016), 0.34));
             pen.kind = Kind::Paint;
         }
-        let place = -0.24 + 0.12 * step(look, NOSE_HEIGHT);
+        let place = -0.22 + 0.12 * step(look, NOSE_HEIGHT);
+        let from = mesh.points.len();
         nose(
             &mut mesh,
             skull,
@@ -1480,9 +1868,22 @@ impl Model {
             skin,
             detail / 2 + 2,
         );
+        mesh.paint(from, |point| point.quiet = true);
         beard(&mut mesh, skull, look[BEARD], lips, hairy, skin, detail);
-        let tail = hair(&mut mesh, skull, (look[HAIR], look[HAT]), hairy, skin, detail);
-        wear::hat(&mut mesh, skull, look, cut.map_or(0.0, |cut| cut.thick), detail);
+        let locks = Stuff { color: hairy, bone: ANY, shine: 0.4, kind: Kind::Hair };
+        mesh.put(&crop, &[locks], |dot| {
+            let (at, normal) = skull.fit(wear::press(look[HAT], dot.at), dot.normal);
+            (at, normal, dot.way)
+        });
+        let worn = wear::hat(&mut mesh, skull, look, &crop, large);
+        mesh.paint(0, |point| {
+            // Under a hat it is darker, also on the hair.
+            if point.bone == HEAD && matches!(point.kind, Kind::Skin) {
+                let [x, y, z] = point.at;
+                let down = (y / skull.high).clamp(-1.0, 1.0).acos();
+                point.open = point.open.min(worn.shade.at(x.atan2(z), down));
+            }
+        });
         glasses(
             &mut mesh,
             skull,
@@ -1493,19 +1894,18 @@ impl Model {
         );
 
         // The body, from the feet at 0 up to the neck.
-        let frame = wear::body(&mut mesh, look, detail);
+        let frame = wear::body(&mut mesh, look, large);
         let slope = |y: f32| (skull.front(0.0, y + 0.03) - skull.front(0.0, y - 0.03)) / 0.06;
         Self {
-            points: mesh.points.into_iter().map(Corner::from).collect(),
+            // Boxed first, or it could keep all the room of the longer points it's made from.
+            points: mesh.points.into_iter().map(Corner::from).collect::<Box<[_]>>().into(),
             triangles: mesh.triangles.into_boxed_slice().into(),
-            neck: frame.top + 0.92 * skull.high,
+            neck: frame.top + 0.93 * skull.high,
             eyes,
             mouth: lips,
             slopes: [slope(eyes), slope(lips)],
             brows: skull.front(gap, 0.33),
-            hip: frame.hip,
-            shoulder: frame.shoulder,
-            elbow: frame.elbow,
+            frame,
             tail: tail.unwrap_or_default(),
         }
     }
@@ -1562,6 +1962,81 @@ fn marks(pen: &mut Pen, design: u8) {
                 }
             }
         }
+        8 => {
+            // A star on one cheek.
+            let star = Color::hex(0xf7c93c);
+            for turn in 0..5 {
+                let (sin, cos) = (turn as f32 * TAU / 5.0).sin_cos();
+                let (tip, at) = ((0.5 + 0.1 * sin, -0.34 + 0.1 * cos), (0.5, -0.34));
+                pen.line(at, ((at.0 + tip.0) / 2.0, (at.1 + tip.1) / 2.0), tip, (0.075, 0.0), star);
+            }
+        }
+        9 => {
+            // A heart on one cheek.
+            let red = Color::hex(0xe8455e);
+            pen.line((0.5, -0.41), (0.46, -0.37), (0.462, -0.325), (0.02, 0.075), red);
+            pen.line((0.5, -0.41), (0.54, -0.37), (0.538, -0.325), (0.02, 0.075), red);
+        }
+        10 => {
+            // Freckles, also over the nose.
+            let brown = Color::hex(0xb06a44);
+            let all = [
+                (0.12, -0.12),
+                (0.2, -0.2),
+                (0.28, -0.13),
+                (0.34, -0.23),
+                (0.44, -0.18),
+                (0.5, -0.28),
+                (0.25, -0.3),
+                (0.4, -0.33),
+            ];
+            for side in [-1.0, 1.0] {
+                for (index, (x, y)) in all.into_iter().enumerate() {
+                    let y = y + 0.012 * side;
+                    let size = if index % 3 == 0 { 0.016 } else { 0.021 };
+                    pen.oval((side * x, y), (size, 0.9 * size), brown, 0.0);
+                }
+            }
+        }
+        11 => {
+            // Rosy circles, like a doll's.
+            for side in [-1.0, 1.0] {
+                pen.oval((side * 0.52, -0.32), (0.12, 0.12), Color::hex(0xee6a72), 0.0);
+            }
+        }
+        12 => {
+            // Whiskers.
+            let ink = INK.mix(LIGHT, 0.1);
+            for side in [-1.0, 1.0] {
+                for (y, end) in [(-0.24, -0.18), (-0.33, -0.33), (-0.42, -0.48)] {
+                    let over = (side * 0.58, (y + end) / 2.0 + 0.01);
+                    pen.line((side * 0.42, y), over, (side * 0.74, end), (0.032, 0.014), ink);
+                }
+            }
+        }
+        13 => {
+            // A scar over one brow and cheek.
+            let pale = Color::hex(0xc97a68);
+            pen.line((0.5, 0.36), (0.45, 0.24), (0.46, 0.17), (0.034, 0.034), pale);
+            pen.line((0.44, -0.18), (0.45, -0.3), (0.51, -0.4), (0.034, 0.022), pale);
+        }
+        14 => {
+            // Painted in two colors, as at a match.
+            for side in [-1.0, 1.0] {
+                for (y, paint) in [(-0.25, 0xe0393e), (-0.33, 0xf6f7f9), (-0.41, 0xe0393e)] {
+                    let line = [(0.42, y), (0.53, y + 0.005), (0.64, y + 0.02)];
+                    let [from, over, to] = line.map(|(x, y)| (side * x, y));
+                    pen.line(from, over, to, (0.076, 0.076), Color::hex(paint));
+                }
+            }
+        }
+        15 => {
+            // A bolt on one cheek.
+            let yellow = Color::hex(0xffc928);
+            pen.line((0.56, -0.2), (0.51, -0.26), (0.47, -0.33), (0.03, 0.055), yellow);
+            pen.line((0.47, -0.32), (0.51, -0.325), (0.55, -0.32), (0.05, 0.05), yellow);
+            pen.line((0.54, -0.32), (0.5, -0.38), (0.45, -0.46), (0.055, 0.0), yellow);
+        }
         _ => {}
     }
 }
@@ -1573,6 +2048,18 @@ pub struct Stance {
     pub arms: [[f32; 2]; 2],
     /// Each elbow, up along the side and to the front.
     pub elbows: [[f32; 2]; 2],
+    /// Each leg away from the other, and to the front.
+    pub legs: [[f32; 2]; 2],
+    /// Each knee, bent to the back.
+    pub knees: [f32; 2],
+    /// How far both legs turn outward at the hips.
+    pub open: f32,
+    /// The whole character around its hips: to the front, and to its side.
+    pub tilt: [f32; 2],
+    /// How much it rests on whatever of it is lowest, at 1, and not on its feet.
+    pub rest: f32,
+    /// Off the ground.
+    pub lift: f32,
     /// The head to its side, down, and around.
     pub head: [f32; 3],
     pub yaw: f32,
@@ -1615,6 +2102,12 @@ const BENT: [f32; 2] = [0.0, 0.22];
 const RELAXED: Stance = Stance {
     arms: [LAX, LAX],
     elbows: [BENT, BENT],
+    legs: [[0.0; 2]; 2],
+    knees: [0.0; 2],
+    open: 0.0,
+    tilt: [0.0; 2],
+    rest: 0.0,
+    lift: 0.0,
     head: [0.0; 3],
     yaw: 0.0,
     lids: 0.0,
@@ -1636,8 +2129,12 @@ pub const HERO: usize = 7;
 pub const ASLEEP: usize = 8;
 pub const LAUGHING: usize = 10;
 pub const SURPRISED: usize = 11;
+pub const DANCING: usize = 20;
+pub const JUMPING: usize = 19;
+pub const PEACE: usize = 22;
+pub const STRONG: usize = 26;
 
-pub const STANCES: [(&str, Stance); 12] = [
+pub const STANCES: [(&str, Stance); 32] = [
     ("Relaxed", RELAXED),
     (
         "Hello",
@@ -1695,6 +2192,7 @@ pub const STANCES: [(&str, Stance); 12] = [
             lids: 0.1,
             lively: [0.02, 0.05, 0.0],
             face: Mien { gaze: [-0.9, -0.7], brows: 0.5, ..Mien::CALM },
+            ..RELAXED
         },
     ),
     (
@@ -1766,6 +2264,296 @@ pub const STANCES: [(&str, Stance); 12] = [
             ..RELAXED
         },
     ),
+    (
+        "Sitting",
+        Stance {
+            arms: [[0.42, -0.62], [0.42, -0.62]],
+            elbows: [[0.0, 0.05], [0.0, 0.05]],
+            legs: [[0.0, 1.42], [0.0, 1.32]],
+            knees: [0.16, 0.42],
+            open: 0.2,
+            tilt: [-0.12, 0.0],
+            rest: 1.0,
+            head: [0.08, 0.02, 0.1],
+            yaw: 0.42,
+            lively: [0.0, 0.04, 0.0],
+            ..RELAXED
+        },
+    ),
+    (
+        "Cozy",
+        Stance {
+            arms: [[0.32, 0.52], [0.32, 0.52]],
+            elbows: [[-0.1, 0.42], [-0.1, 0.42]],
+            legs: [[1.15, 1.42], [1.15, 1.42]],
+            knees: [2.05, 2.05],
+            open: 0.95,
+            rest: 1.0,
+            yaw: 0.12,
+            lively: [0.0, 0.03, 0.0],
+            face: Mien { glad: 1.0, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "One knee",
+        Stance {
+            arms: [[0.3, 1.12], [0.3, 0.05]],
+            elbows: [[-0.3, 0.55], [-0.2, 0.25]],
+            legs: [[0.05, 1.5], [0.05, 0.0]],
+            knees: [1.5, 1.62],
+            open: 0.12,
+            rest: 1.0,
+            head: [0.08, -0.12, 0.0],
+            yaw: -0.52,
+            lively: [0.0, 0.03, 0.0],
+            face: Mien { smile: 1.0, brows: 0.5, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Lounging",
+        Stance {
+            arms: [[1.2, 0.5], [0.28, 0.18]],
+            elbows: [[1.1, 0.9], [-0.35, 0.35]],
+            legs: [[0.0, 0.12], [0.0, 0.42]],
+            knees: [0.2, 0.75],
+            tilt: [0.0, 1.32],
+            rest: 1.0,
+            head: [-0.62, 0.0, 0.0],
+            lively: [0.0, 0.04, 0.0],
+            face: Mien { brows: 0.3, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Daydream",
+        Stance {
+            arms: [[0.25, 2.25], [0.25, 2.25]],
+            elbows: [[-0.35, 1.5], [-0.35, 1.5]],
+            legs: [[0.08, 0.0], [0.08, 0.0]],
+            knees: [1.5, 1.05],
+            tilt: [1.36, 0.0],
+            rest: 1.0,
+            head: [0.12, -1.3, 0.0],
+            yaw: 0.62,
+            lively: [0.0, 0.06, 0.0],
+            face: Mien { gaze: [0.6, 0.7], brows: 0.4, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Stargazing",
+        Stance {
+            arms: [[2.25, -0.1], [2.25, -0.1]],
+            elbows: [[1.75, 0.2], [1.75, 0.2]],
+            legs: [[0.02, 0.62], [0.02, 0.12]],
+            knees: [1.25, 0.1],
+            tilt: [-1.32, 0.0],
+            rest: 1.0,
+            // Up to the stars, but its face still shows in the profile picture.
+            head: [-0.5, 0.6, 0.3],
+            yaw: 1.05,
+            lively: [0.0, 0.03, 0.0],
+            face: Mien { gaze: [0.1, 0.8], brows: 0.6, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Napping",
+        Stance {
+            arms: [[0.15, 0.85], [0.15, 1.1]],
+            elbows: [[-0.5, 1.5], [-0.5, 1.3]],
+            legs: [[0.0, 0.85], [0.0, 1.15]],
+            knees: [1.2, 1.5],
+            tilt: [0.0, -1.3],
+            rest: 1.0,
+            head: [0.12, 0.12, 0.0],
+            lids: 1.0,
+            lively: [0.0, 0.03, 0.0],
+            ..RELAXED
+        },
+    ),
+    (
+        "Jumping",
+        Stance {
+            arms: [[2.35, 0.15], [2.35, 0.15]],
+            elbows: [[0.25, 0.0], [0.25, 0.0]],
+            legs: [[0.34, 0.25], [0.34, 0.25]],
+            knees: [1.35, 1.35],
+            lift: 0.42,
+            head: [0.05, -0.2, 0.0],
+            lively: [0.10, 0.02, 0.10],
+            face: Mien { brows: 0.6, smile: 1.0, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Dancing",
+        Stance {
+            arms: [[1.35, 0.35], [2.05, 0.1]],
+            elbows: [[-1.2, 0.5], [0.75, 0.0]],
+            legs: [[0.22, 0.1], [0.26, 0.55]],
+            knees: [0.1, 0.95],
+            tilt: [0.0, 0.10],
+            head: [-0.2, -0.02, 0.0],
+            yaw: 0.22,
+            lively: [0.30, 0.08, 0.05],
+            face: Mien { smile: 1.0, glad: 1.0, brows: 0.4, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Running",
+        Stance {
+            arms: [[0.22, 0.95], [0.22, -0.85]],
+            elbows: [[-0.1, 1.45], [-0.1, 1.45]],
+            legs: [[0.0, -0.62], [0.0, 1.05]],
+            knees: [0.95, 0.95],
+            tilt: [0.2, 0.0],
+            lift: 0.10,
+            head: [0.0, -0.12, -0.2],
+            yaw: 0.85,
+            lively: [0.0, 0.02, 0.07],
+            face: Mien { brows: -0.3, smile: 1.0, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Look at me",
+        Stance {
+            arms: [[0.75, -0.15], [1.05, 0.9]],
+            elbows: [[-1.45, 0.25], [1.35, 1.0]],
+            legs: [[0.0, 0.0], [0.16, 0.12]],
+            head: [0.24, 0.0, 0.1],
+            yaw: 0.16,
+            lively: [0.05, 0.04, 0.0],
+            face: Mien { smile: 1.0, brows: 0.6, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Thank you",
+        Stance {
+            arms: [[0.06, 0.12], [0.06, 0.12]],
+            elbows: [[-0.35, 0.4], [-0.35, 0.4]],
+            tilt: [0.46, 0.0],
+            legs: [[0.0, 0.46], [0.0, 0.46]],
+            head: [0.0, 0.1, 0.0],
+            yaw: 0.3,
+            lids: 1.0,
+            lively: [0.0, 0.02, 0.0],
+            ..RELAXED
+        },
+    ),
+    (
+        "Waiting",
+        Stance {
+            arms: [[0.16, 0.78], [0.16, 0.92]],
+            elbows: [[-1.42, 0.62], [-1.42, 0.55]],
+            legs: [[0.0, 0.0], [0.14, 0.18]],
+            head: [0.1, 0.06, 0.22],
+            yaw: -0.2,
+            lids: 0.3,
+            lively: [0.0, 0.04, 0.0],
+            face: Mien { gaze: [0.8, 0.3], brows: -0.3, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "This way",
+        Stance {
+            arms: [[0.75, -0.15], [1.52, 0.25]],
+            elbows: [[-1.45, 0.25], [0.05, 0.05]],
+            legs: [[0.1, 0.0], [0.1, 0.0]],
+            head: [0.06, -0.04, 0.42],
+            yaw: 0.0,
+            lively: [0.03, 0.02, 0.0],
+            face: Mien { gaze: [0.8, 0.1], brows: 0.5, smile: 1.0, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Strong",
+        Stance {
+            arms: [[1.12, 0.30], [1.12, 0.30]],
+            elbows: [[-1.72, 0.42], [-1.72, 0.42]],
+            legs: [[0.2, 0.05], [0.2, 0.05]],
+            head: [0.0, 0.08, 0.12],
+            lively: [0.10, 0.02, 0.0],
+            face: Mien { brows: -0.5, smile: 1.0, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Balance",
+        Stance {
+            arms: [[2.72, 0.05], [2.72, 0.05]],
+            elbows: [[0.42, 0.0], [0.42, 0.0]],
+            legs: [[0.0, 0.0], [1.0, 1.15]],
+            knees: [0.0, 1.95],
+            open: 0.35,
+            lids: 1.0,
+            lively: [0.0, 0.03, 0.0],
+            ..RELAXED
+        },
+    ),
+    (
+        "Kick",
+        Stance {
+            arms: [[0.55, 0.55], [0.95, -0.1]],
+            elbows: [[-0.35, 1.45], [0.1, 0.9]],
+            legs: [[0.05, -0.05], [0.2, 1.42]],
+            knees: [0.12, 0.05],
+            tilt: [-0.26, 0.0],
+            head: [0.0, 0.1, -0.25],
+            yaw: 0.72,
+            lively: [0.0, 0.02, 0.0],
+            face: Mien { brows: -0.9, smile: 1.0, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "In love",
+        Stance {
+            arms: [[0.18, 0.72], [0.18, 0.72]],
+            elbows: [[-0.95, 1.35], [-0.95, 1.35]],
+            legs: [[0.0, 0.0], [0.0, -0.22]],
+            knees: [0.0, 0.85],
+            head: [0.22, -0.02, 0.0],
+            yaw: -0.16,
+            lively: [0.03, 0.06, 0.0],
+            face: Mien { glad: 1.0, brows: 0.5, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Oh no",
+        Stance {
+            arms: [[1.35, 0.35], [1.35, 0.35]],
+            elbows: [[2.05, 0.3], [2.05, 0.3]],
+            legs: [[0.06, 0.0], [0.06, 0.0]],
+            head: [0.0, 0.05, 0.0],
+            lively: [0.03, 0.06, 0.0],
+            face: Mien { brows: 1.0, gaze: [0.0, -0.4], ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
+    (
+        "Tiptoes",
+        Stance {
+            arms: [[0.5, -0.42], [0.5, -0.42]],
+            elbows: [[-0.9, -0.2], [-0.9, -0.2]],
+            legs: [[0.0, 0.0], [0.0, 0.55]],
+            knees: [0.0, 0.0],
+            tilt: [0.12, 0.0],
+            head: [0.14, -0.04, 0.1],
+            yaw: 0.5,
+            lively: [0.0, 0.05, 0.0],
+            face: Mien { gaze: [-0.6, 0.5], brows: 0.6, ..Mien::CALM },
+            ..RELAXED
+        },
+    ),
 ];
 
 /// What is behind the character in the profile picture.
@@ -1773,6 +2561,11 @@ pub const BACKDROPS: [u32; 8] =
     [0x35c6d6, 0x4f9df5, 0x9a80f5, 0xf2699a, 0xffb040, 0x74c55c, 0xe9f3f6, 0x26364d];
 
 impl Stance {
+    /// It sits or lies, so whatever else goes on only shows on its face and its head.
+    pub fn is_settled(&self) -> bool {
+        self.rest > 0.5
+    }
+
     /// On the way from one to another.
     pub fn toward(&self, to: &Self, t: f32) -> Self {
         let both = |from: [[f32; 2]; 2], to: [[f32; 2]; 2]| -> [[f32; 2]; 2] {
@@ -1781,6 +2574,12 @@ impl Stance {
         Self {
             arms: both(self.arms, to.arms),
             elbows: both(self.elbows, to.elbows),
+            legs: both(self.legs, to.legs),
+            knees: std::array::from_fn(|i| mix(self.knees[i], to.knees[i], t)),
+            open: mix(self.open, to.open, t),
+            tilt: std::array::from_fn(|i| mix(self.tilt[i], to.tilt[i], t)),
+            rest: mix(self.rest, to.rest, t),
+            lift: mix(self.lift, to.lift, t),
             head: std::array::from_fn(|i| mix(self.head[i], to.head[i], t)),
             yaw: mix(self.yaw, to.yaw, t),
             lids: mix(self.lids, to.lids, t),
@@ -1814,6 +2613,10 @@ pub struct Pose {
     pub fade: f32,
     pub stance: Stance,
     pub round: bool,
+    /// What it shows instead of `close`: how much of the height, and what is in the middle.
+    pub view: Option<(f32, f32)>,
+    /// The corners of its space, in pixels.
+    pub corner: f32,
 }
 
 /// Moves whatever is around a point as if the point was the middle.
@@ -1833,6 +2636,139 @@ fn flatten(y: f32, slope: f32, much: f32) -> Mat4 {
     around([0.0, y, 0.0], m)
 }
 
+/// The hips with everything that a stance does to the whole character, before it is put on the ground.
+fn posed(frame: &wear::Frame, stance: &Stance, yaw: f32) -> Mat4 {
+    let [ahead, side] = stance.tilt;
+    let hips = [0.0, frame.hip.1, 0.0];
+    Mat4::rotate_y(yaw + stance.yaw) * around(hips, Mat4::rotate_z(side) * Mat4::rotate_x(ahead))
+}
+
+/// A leg from its hip, and from its knee.
+fn leg(frame: &wear::Frame, stance: &Stance, index: usize) -> [Mat4; 2] {
+    let side = index as f32 * 2.0 - 1.0;
+    let [out, ahead] = stance.legs[index];
+    let (x, y) = (side * frame.hip.0, frame.hip.1);
+    let turn =
+        Mat4::rotate_y(side * stance.open) * Mat4::rotate_z(side * out) * Mat4::rotate_x(-ahead);
+    let thigh = around([x, y, 0.0], turn);
+    [thigh, thigh * around([x, frame.knee, 0.0], Mat4::rotate_x(stance.knees[index]))]
+}
+
+/// How a character touches the ground.
+#[derive(Debug, Clone, Copy)]
+struct Ground {
+    /// How far it moves to the side and up to rest there.
+    to: (f32, f32),
+    /// Where the middle of its head is then, and the highest of its other parts.
+    head: (f32, f32),
+    top: f32,
+    /// How far it goes to the sides, all of it.
+    wide: f32,
+    /// Half as wide as what is close to the ground, and where the middle of that is.
+    half: f32,
+    middle: f32,
+    /// From the back to the front, the same.
+    deep: f32,
+    ahead: f32,
+}
+
+impl Ground {
+    fn new(frame: &wear::Frame, neck: f32, stance: &Stance, yaw: f32) -> Self {
+        let all = posed(frame, stance, yaw);
+        let head = all.point([0.0, neck, 0.0]);
+        let (hip, knee) = (frame.hip.1, frame.knee);
+        // Balls around what can touch the ground, as thick as that is.
+        let mut balls = vec![(head, 0.99), (all.point([0.0, hip + 0.06, 0.0]), 0.30)];
+        let chest = frame.shoulder.1 - 0.35;
+        balls.extend([-0.2, 0.2].map(|x| (all.point([x, chest, 0.0]), 0.30)));
+        for index in 0..2 {
+            let side = index as f32 * 2.0 - 1.0;
+            let [thigh, shin] = leg(frame, stance, index).map(|leg| all * leg);
+            let x = side * frame.hip.0;
+            balls.push((thigh.point([x, knee, 0.0]), 0.15));
+            balls.push((shin.point([x, 0.13, -0.05]), 0.13));
+            balls.push((shin.point([x, 0.10, 0.28]), 0.10));
+        }
+        let low = balls.iter().map(|([_, y, _], r)| y - r).fold(f32::INFINITY, f32::min);
+        let ends = |way: f32| {
+            balls.iter().map(|([x, _, _], r)| way * x + r).fold(f32::NEG_INFINITY, f32::max)
+        };
+        let lying = smooth(0.2, 1.1, stance.tilt[0].abs() + stance.tilt[1].abs());
+        // One that lies is in the middle of its space with all of it.
+        let to = ((ends(-1.0) - ends(1.0)) / 2.0 * lying, -low * stance.rest);
+        // The higher something is, the less of a shadow is under it.
+        let reach = |way: [f32; 2]| {
+            let far = balls.iter().map(|([x, y, z], r)| {
+                let out = way[0] * (x + to.0) + way[1] * z + 0.6 * r;
+                out * smooth(1.5, 0.5, y + to.1 - r)
+            });
+            far.fold(0.0, f32::max)
+        };
+        let (left, right) = (reach([-1.0, 0.0]), reach([1.0, 0.0]));
+        let (back, front) = (reach([0.0, -1.0]), reach([0.0, 1.0]));
+        let top = balls[1..].iter().map(|([_, y, _], r)| y + r + to.1).fold(0.0, f32::max);
+        Self {
+            to,
+            head: (head[0] + to.0, head[1] + to.1),
+            top,
+            wide: (ends(1.0) + to.0).max(ends(-1.0) - to.0),
+            half: (left + right) / 2.0,
+            middle: (right - left) / 2.0,
+            deep: (back + front) / 2.0,
+            ahead: (front - back) / 2.0,
+        }
+    }
+
+    fn of(look: &Look, pose: &Pose) -> Self {
+        Self::new(&wear::Frame::new(look), neck(look), &pose.stance, pose.yaw)
+    }
+}
+
+/// Where the shadow of a character is.
+#[derive(Debug, Clone, Copy)]
+pub struct Footprint {
+    /// Its middle, from the middle of the character's space: to the right, and down.
+    pub at: (f32, f32),
+    /// How much wider and higher it is than that of one that stands.
+    pub size: (f32, f32),
+}
+
+/// `view` is what shows of the character.
+pub fn footprint(look: &Look, pose: &Pose, view: (f32, f32)) -> Footprint {
+    let ground = Ground::of(&sane(look), pose);
+    let settled = pose.stance.rest.clamp(0.0, 1.0);
+    // What is closer lies lower on the screen, because it is seen a bit from above.
+    let down = ground.ahead * (0.05 + view.1.max(0.0) / FAR);
+    let wide = (ground.half / 0.42).clamp(1.0, 3.2);
+    let high = (ground.deep / 0.42).clamp(1.0, 2.2);
+    Footprint {
+        at: (ground.middle * settled, down * settled),
+        size: (mix(1.0, wide, settled), mix(1.0, high, settled)),
+    }
+}
+
+/// How far away the eye is. The face stays round when that is far.
+const FAR: f32 = 22.0;
+
+/// What shows of a character in one of the poses, all of it: how much of the height, and what is in
+/// the middle.
+pub fn whole(look: &Look, stance: &Stance, aspect: f32, large: bool) -> (f32, f32) {
+    let look = sane(look);
+    let ground = Ground::new(&wear::Frame::new(&look), neck(&look), stance, 0.0);
+    let (high, middle) = Focus::Whole.view(&look, aspect, large);
+    let settled = smooth(0.0, 1.0, stance.rest);
+    let (room, below) = if large { (1.35, 0.42) } else { (0.62, 0.14) };
+    let top = (ground.head.1 + 1.0).max(ground.top);
+    let across = 2.0 * ground.wide.max(1.2) + if large { 1.6 } else { 0.8 };
+    let least = top + room + below;
+    let own = least.max(across / aspect.max(0.1)).min(high);
+    // What is left over in a narrow space is above and below it.
+    (
+        mix(high, own, settled),
+        mix(middle, own / 2.0 - below - (own - least).max(0.0) / 2.0, settled),
+    )
+}
+
 /// How much of the height shows, and what is in its middle.
 fn framed(aspect: f32, close: f32, neck: f32) -> (f32, f32) {
     // Room for the highest hat on the tallest head.
@@ -1846,6 +2782,64 @@ fn framed(aspect: f32, close: f32, neck: f32) -> (f32, f32) {
     (high, middle)
 }
 
+/// Where the middle of a character's head is.
+fn neck(look: &Look) -> f32 {
+    wear::Frame::new(look).top + 0.93 * SKULLS[usize::from(look[FACE])].high
+}
+
+/// Above the hair and any hat of a standing character.
+pub fn over(look: &Look) -> f32 {
+    neck(&sane(look)) + 2.0
+}
+
+/// What a pose shows of a character in a space: how much of the height, and what is in the middle.
+pub fn seen(look: &Look, area: Rect, pose: &Pose) -> (f32, f32) {
+    let look = sane(look);
+    pose.view.unwrap_or_else(|| {
+        let head = neck(&look);
+        let (high, middle) = framed(area.w / area.h.max(1.0), pose.close, head);
+        (high, middle + pose.close.min(1.0) * (Ground::of(&look, pose).head.1 - head))
+    })
+}
+
+impl Focus {
+    /// The same for a page of the maker: in a small picture, or on the large screen, where there is
+    /// room for more around it.
+    pub fn view(self, look: &Look, aspect: f32, large: bool) -> (f32, f32) {
+        let look = sane(look);
+        let head = neck(&look);
+        let tall = wear::Frame::new(&look).tall;
+        // How high it is, how wide, and where its middle is.
+        let (high, wide, middle): (f32, f32, f32) = if large {
+            match self {
+                Self::Whole => (5.5, 3.6, 2.42),
+                Self::Clothes => (4.7, 3.0, 2.06),
+                Self::Legs => (3.4, 2.6, 1.42),
+                Self::Feet => (2.7, 2.3, 1.08),
+                Self::Hair | Self::Hat => (3.9, 3.1, head + 0.1),
+                Self::Head | Self::Beard => (3.5, 2.8, head - 0.05),
+                _ => (2.7, 2.3, head - 0.06),
+            }
+        } else {
+            match self {
+                Self::Whole => (5.3, 2.9, 2.53),
+                Self::Clothes => (2.55, 2.3, 1.02 * tall),
+                Self::Legs => (1.62, 1.5, 0.70),
+                Self::Feet => (0.98, 0.98, 0.38),
+                Self::Hair => (3.4, 3.0, head + 0.06),
+                Self::Hat => (3.5, 3.0, head + 0.38),
+                Self::Head => (2.75, 2.5, head),
+                Self::Beard => (2.2, 2.2, head - 0.42),
+                Self::Face => (1.95, 1.95, head - 0.14),
+                Self::Eyes => (1.45, 1.45, head + 0.08),
+                Self::Nose => (1.35, 1.35, head - 0.16),
+                Self::Mouth => (1.35, 1.35, head - 0.46),
+            }
+        };
+        (high.max(wide / aspect.max(0.1)), middle)
+    }
+}
+
 /// What a finger is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
@@ -1856,19 +2850,19 @@ pub enum Part {
 }
 
 /// The part of a standing character that is under a finger, when it shows in `area`.
-pub fn part_at(look: &Look, area: Rect, close: f32, (x, y): (f32, f32)) -> Option<Part> {
+pub fn part_at(look: &Look, area: Rect, view: (f32, f32), (x, y): (f32, f32)) -> Option<Part> {
     let look = sane(look);
-    let (tall, wide) = (1.0 + 0.2 * step(&look, HEIGHT), 1.0 + 0.3 * step(&look, BUILD));
+    let wear::Frame { tall, wide, top, .. } = wear::Frame::new(&look);
     let skull = SKULLS[usize::from(look[FACE])];
-    let neck = 1.98 * tall + 0.92 * skull.high;
-    let (high, middle) = framed(area.w / area.h.max(1.0), close, neck);
+    let neck = top + 0.93 * skull.high;
+    let (high, middle) = view;
     let unit = high / area.h.max(1.0);
     let (cx, cy) = area.center();
     let (away, up) = (((x - cx) * unit).abs(), middle - (y - cy) * unit);
     // Fingers are thick, so there is some room around everything.
     if up > neck + skull.high + 0.7 || up < -0.35 {
         None
-    } else if up > 1.98 * tall {
+    } else if up > top {
         (away < skull.wide + 0.4).then_some(Part::Head)
     } else if up < 0.75 * tall {
         (away < 0.75 * wide).then_some(Part::Feet)
@@ -1901,21 +2895,24 @@ pub const LAMP: V3 = [-0.40, 0.66, 0.636];
 
 /// Puts a character into a part of the screen.
 pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
-    let Pose { yaw, blink, sway, breath, lean, hop, squash, swing, close, fade, stance, round } =
-        pose;
+    let Pose { yaw, blink, sway, breath, lean, hop, squash, swing, fade, stance, round, .. } = pose;
     let stretch = |x: f32, y: f32| {
         let mut m = Mat4::IDENTITY;
         (m.0[0], m.0[5], m.0[10]) = (x, y, x);
         m
     };
     let face = stance.face;
-    let legs = Mat4::translate(0.0, hop + stance.lively[2] * (0.5 + 0.5 * sway), 0.0)
-        * Mat4::rotate_y(yaw + stance.yaw)
+    let frame = &model.frame;
+    let ground = Ground::new(frame, model.neck, &stance, yaw);
+    let up = hop + stance.lift + stance.lively[2] * (0.5 + 0.5 * sway);
+    let legs = Mat4::translate(ground.to.0, ground.to.1 + up, 0.0)
+        * posed(frame, &stance, yaw)
         * stretch(1.0 + 0.4 * squash, 1.0 - squash);
+    let hips = [0.0, frame.hip.1, 0.0];
     // The hips move to one side and the chest stays above the feet.
     let body = legs
-        * around([0.0, model.hip, 0.0], Mat4::rotate_z(-0.045 * lean))
-        * around([0.0, model.hip, 0.0], stretch(1.0 + 0.006 * breath, 1.0 + 0.008 * breath));
+        * around(hips, Mat4::rotate_z(-0.045 * lean))
+        * around(hips, stretch(1.0 + 0.006 * breath, 1.0 + 0.008 * breath));
     let [side, down, turn] = stance.head;
     let head = body
         * Mat4::translate(0.0, model.neck, 0.0)
@@ -1924,7 +2921,11 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
         * Mat4::rotate_y(turn)
         * Mat4::rotate_x(down);
     let glad = (2.0 * face.glad - 1.0).max(0.0);
+    // Lids that stay closed become a soft line. That is the last bit of their way.
+    let shut = smooth(0.8, 1.0, stance.lids) * (1.0 - 2.0 * face.glad).max(0.0);
     let open = (1.0 - 0.9 * blink.max(stance.lids)) * (1.0 - 2.0 * face.glad).max(0.0);
+    let open = if shut > 0.0 { open * (1.0 - 2.0 * shut).max(0.0) } else { open };
+    let shut = (2.0 * shut - 1.0).max(0.0);
     let lids = head * flatten(model.eyes, model.slopes[0], open);
     let [left, up] = face.gaze;
     // The eyes turn around the middle of the head, so they stay on it.
@@ -1939,27 +2940,48 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
         // The hand that is up moves the most.
         let moved = stance.lively[0] * sway * (out - 0.3).clamp(0.0, 1.0);
         let [bent, reach] = stance.elbows[index];
+        let (x, y) = (side * frame.shoulder.0, frame.shoulder.1);
+        // It was sculpted out to the side, and first comes down from there.
+        let down = Mat4::rotate_z(-side * frame.rest) * Mat4::translate(-x, -y, 0.0);
         let arm = body
-            * Mat4::translate(side * model.shoulder.0, model.shoulder.1, 0.0)
+            * Mat4::translate(x, y, 0.0)
             * Mat4::rotate_z(side * (out + 0.03 * breath + 0.35 * moved))
             * Mat4::rotate_x(-ahead);
-        let fore = arm
-            * Mat4::translate(0.0, -model.elbow, 0.0)
-            * Mat4::rotate_z(side * (bent + moved))
-            * Mat4::rotate_x(-reach);
-        [arm, fore]
+        let bend = Mat4::rotate_z(side * (bent + moved)) * Mat4::rotate_x(-reach);
+        let fore = arm * around([0.0, -frame.elbow, 0.0], bend);
+        [arm * down, fore * down]
+    };
+    let leg = |index: usize| {
+        let [thigh, shin] = leg(frame, &stance, index).map(|leg| legs * leg);
+        [thigh, shin, shin]
     };
     let [[left_arm, left_fore], [right_arm, right_fore]] = [arm(0), arm(1)];
+    let [[left_thigh, left_shin, left_foot], [right_thigh, right_shin, right_foot]] =
+        [leg(0), leg(1)];
+    // Halfway between both legs, and not further apart than they are.
+    let ahead = (stance.legs[0][1] + stance.legs[1][1]) / 2.0;
+    // On one that sits upright it lies around the hips, as high as they are.
+    let lies = smooth(0.2, 1.1, stance.tilt[0].abs() + stance.tilt[1].abs());
+    let sits = stance.rest * (1.0 - lies);
+    let high = ((frame.hip.1 + ground.to.1 - 0.02) / frame.hip.1).clamp(0.1, 1.0);
+    let mut flat = Mat4::IDENTITY;
+    flat.0[5] = mix(1.0, high, sits);
+    (flat.0[0], flat.0[10]) = (mix(1.34, 1.0, flat.0[5]), mix(1.6, 1.0, flat.0[5]));
+    let turn = Mat4::rotate_x(-ahead * (1.0 - sits));
+    let lap = legs * around([0.0, frame.hip.1, 0.0], turn * flat);
     let tail = head * around(model.tail, Mat4::rotate_x(swing[0]) * Mat4::rotate_z(swing[1]));
-    // The eye is far away, so the face stays round.
-    let far = 22.0;
+    let far = FAR;
     let aspect = area.w / area.h.max(1.0);
-    let (high, middle) = framed(aspect, close, model.neck);
+    // Close to it, its head is in the middle wherever the pose has it.
+    let near = if pose.view.is_none() { pose.close.min(1.0) } else { 0.0 };
+    let aside = near * ground.head.0;
+    let (high, middle) = pose.view.unwrap_or_else(|| framed(aspect, pose.close, model.neck));
+    let middle = middle + near * (ground.head.1 - model.neck);
     let fov = 2.0 * (high / 2.0 / far).atan();
     let view = Mat4::perspective(fov, aspect, far - 6.0, far + 6.0)
         * Mat4::translate(0.0, 0.0, -far)
         * Mat4::rotate_x(0.05)
-        * Mat4::translate(0.0, -middle, 0.0);
+        * Mat4::translate(-aside, -middle, 0.0);
     let mut bones = [Mat4::IDENTITY; BONES];
     for (bone, at) in [
         (BODY, body),
@@ -1976,13 +2998,34 @@ pub fn figure(model: &Arc<Model>, area: Rect, pose: Pose) -> Figure {
         (SMILE, head * flatten(model.mouth, model.slopes[1], wide)),
         (GLAD, head * flatten(model.eyes, model.slopes[0], glad)),
         (TAIL, tail),
+        (THIGHS[0], left_thigh),
+        (THIGHS[1], right_thigh),
+        (SHINS[0], left_shin),
+        (SHINS[1], right_shin),
+        (FEET[0], left_foot),
+        (FEET[1], right_foot),
+        (LAP, lap),
+        (SHUT, head * flatten(model.eyes, model.slopes[0], shut)),
     ] {
         bones[bone] = at;
     }
     // Close to the face the shadows can be as fine as the face is large.
-    let near = close.min(1.0);
-    let lamp = lamp(mix(2.35, model.neck, near), mix(3.0, 2.0, near));
-    Figure { model: model.clone(), area, bones, view, lamp, fade: fade * area.h, round }
+    let near = match pose.view {
+        Some((high, middle)) => smooth(4.6, 3.4, high) * smooth(2.0, 2.6, middle),
+        None => pose.close.min(1.0),
+    };
+    let lamp = lamp(mix(2.35, ground.head.1.max(1.2), near), mix(3.0, 2.0, near));
+    let corner = if round { area.w.min(area.h) / 2.0 } else { pose.corner };
+    Figure {
+        model: model.clone(),
+        area,
+        bones,
+        view,
+        lamp,
+        fade: fade * area.h,
+        corner,
+        clip: area,
+    }
 }
 
 #[cfg(test)]
@@ -2005,8 +3048,10 @@ mod tests {
                             point.at.iter().all(|v| v.abs() < 4.0),
                             "part {part}, choice {choice}"
                         );
-                        let long: f32 =
-                            point.normal.iter().map(|v| (f32::from(*v) / 32767.0).powi(2)).sum();
+                        let long: f32 = point.normal[..3]
+                            .iter()
+                            .map(|v| (f32::from(*v) / 32767.0).powi(2))
+                            .sum();
                         assert!((long - 1.0).abs() < 0.01, "part {part}, choice {choice}: {long}");
                     }
                 }
@@ -2022,7 +3067,8 @@ mod tests {
             let made: Vec<_> = (0..COUNTS[HAIR])
                 .map(|hair| {
                     let mut look = START;
-                    (look[HAIR], look[OUTFIT], look[HAT]) = (hair, hair % 8, hair % 12);
+                    (look[HAIR], look[OUTFIT], look[HAT]) = (hair, hair % 20, hair % 25);
+                    (look[CUT], look[SHOES]) = (hair % 6, hair % 10);
                     Model::new(&look, large)
                 })
                 .collect();
@@ -2034,6 +3080,50 @@ mod tests {
         let start = std::time::Instant::now();
         grain::pictures();
         println!("pictures: {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    /// What somebody chose before there were more choices is the same character now.
+    #[test]
+    fn an_older_look_stays_what_it_was() {
+        let old: Vec<u8> = vec![
+            7, 5, 1, 7, 11, 23, 15, 11, 6, 0, 2, 11, 7, 4, 1, 6, 7, 2, 5, 11, 7, 0, 6, 7, 7, 7, 7,
+            7, 7, 11, 15,
+        ];
+        let look = sane(&old);
+        assert_eq!(look[..old.len()], old[..]);
+        assert_eq!(look[old.len()..], [0; 3], "with the shoes and trousers that everybody had");
+    }
+
+    /// Whoever sits or lies rests on the ground, and shows with all of the body in a small picture.
+    #[test]
+    fn every_pose_touches_the_ground_and_fits() {
+        for (height, build) in [(0, 0), (3, 3), (6, 6)] {
+            for face in 0..COUNTS[FACE] {
+                let mut look = START;
+                (look[HEIGHT], look[BUILD], look[FACE]) = (height, build, face);
+                let frame = wear::Frame::new(&look);
+                for (name, stance) in STANCES {
+                    let ground = Ground::new(&frame, neck(&look), &stance, 0.0);
+                    assert!(ground.head.1 > 0.98, "{name}: the head is above the ground");
+                    for aspect in [0.6, 0.85, 1.8] {
+                        let (high, middle) = whole(&look, &stance, aspect, false);
+                        assert!(middle - high / 2.0 < 0.0, "{name}: its feet show");
+                        let top = ground.head.1 + 1.0;
+                        assert!(middle + high / 2.0 > top, "{name}: its head shows");
+                        assert!(high * aspect / 2.0 > ground.wide.min(1.45), "{name} at {aspect}");
+                    }
+                    // Nothing jumps on the way there.
+                    let mut last = RELAXED;
+                    for step in 1..=40 {
+                        let next = RELAXED.toward(&stance, step as f32 / 40.0);
+                        let [a, b] = [last, next]
+                            .map(|stance| Ground::new(&frame, neck(&look), &stance, 0.0).head);
+                        assert!((a.0 - b.0).hypot(a.1 - b.1) < 0.35, "{name} at {step}");
+                        last = next;
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -1,6 +1,7 @@
 mod discord;
 mod draw;
 mod effects;
+mod follow;
 mod input;
 mod library;
 mod life;
