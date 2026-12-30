@@ -38,7 +38,7 @@ Cartigan in Rust for one person's AYN Thor. It also runs on devices with one scr
 - No Steam account: Costis had the sign-in, the library, the friends and the Steam hours removed on 2026-12-29. Files for Steam games still open, and Steam's public store still gives covers and facts without an account.
 - What notifications say is never saved, logged or sent.
 - Take ideas from other frontends, never their code or artwork.
-- The player's character is a 3D one in the spirit of the Wii, as Costis asked. Its shapes are our own, made in `avatar.rs`.
+- The player's character is a 3D one in the spirit of the Wii, as Costis asked. Its shapes are our own, sculpted for Cartigan (`cartigan-ui/avatar/`) and put together in `avatar.rs`.
 
 ## Gates, in order
 

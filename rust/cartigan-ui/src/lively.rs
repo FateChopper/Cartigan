@@ -8,7 +8,8 @@ use std::f32::consts::TAU;
 use crate::app::{App, Button, Panel, Screen, Touch, View};
 use crate::audio::Sound;
 use crate::avatar::{
-    self, ASLEEP, HELLO, HERO, HOORAY, LAUGHING, Part, Pose, STANCES, SURPRISED, Stance, TADA,
+    self, ASLEEP, DANCING, HELLO, HERO, HOORAY, JUMPING, LAUGHING, PEACE, Part, Pose, STANCES,
+    STRONG, SURPRISED, Stance, TADA,
 };
 use crate::geometry::Rect;
 use crate::haptics::{Beat, Feel, Kind};
@@ -69,7 +70,7 @@ impl Mood {
 }
 
 /// Everything that Y goes through.
-const GESTURES: [Mood; 8] = [
+const GESTURES: [Mood; 12] = [
     Mood::Show(HELLO),
     Mood::Hop,
     Mood::Show(LAUGHING),
@@ -78,6 +79,10 @@ const GESTURES: [Mood; 8] = [
     Mood::Show(TADA),
     Mood::Show(HERO),
     Mood::Proud,
+    Mood::Show(DANCING),
+    Mood::Show(STRONG),
+    Mood::Show(PEACE),
+    Mood::Show(JUMPING),
 ];
 /// Seconds between two pokes that belong together.
 const AGAIN: f64 = 1.6;
@@ -93,6 +98,9 @@ pub(crate) enum Spot {
     Picture,
 }
 
+/// A space with a character in it, and what of its height shows there, as [`avatar::seen`] says.
+type Place = (Rect, (f32, f32));
+
 /// A finger on the character.
 #[derive(Debug, Clone, Copy)]
 struct Grab {
@@ -106,7 +114,7 @@ struct Grab {
 
 #[derive(Debug)]
 pub(crate) struct Life {
-    places: [Cell<Option<(Rect, f32)>>; 3],
+    places: [Cell<Option<Place>>; 3],
     grab: Option<Grab>,
     /// How the player turned it.
     pub(crate) spin: Spin,
@@ -236,8 +244,8 @@ impl App {
         self.life.until = now + 1.1;
     }
 
-    /// Notes where a character is drawn, so that a finger finds it.
-    pub(crate) fn stands(&self, spot: Spot, place: Option<(Rect, f32)>) {
+    /// Notes where a character is drawn and what it shows, so that a finger finds it.
+    pub(crate) fn stands(&self, spot: Spot, place: Option<Place>) {
         self.life.places[spot as usize].set(place);
     }
 
@@ -251,14 +259,14 @@ impl App {
             Screen::Lower => &[],
         };
         spots.iter().find_map(|spot| {
-            let (area, close) = self.life.places[*spot as usize].get()?;
+            let (area, view) = self.life.places[*spot as usize].get()?;
             let part = match spot {
                 // All of the glass down to the edge, because the picture alone is small for a finger.
                 Spot::Picture => {
                     let (right, low) = (area.x + area.w, area.y + 1.25 * area.h);
                     (x < right && y < low).then_some(Part::Head)
                 }
-                _ => avatar::part_at(&self.prefs.look, area, close, (x, y)),
+                _ => avatar::part_at(&self.prefs.look, area, view, (x, y)),
             };
             part.map(|part| (*spot, part))
         })
@@ -474,7 +482,13 @@ impl App {
         let tired = self.tiredness();
         let sleeps = stance.lids > 0.9;
         if tired > 0.0 && !sleeps {
-            pose.stance = pose.stance.toward(&STANCES[ASLEEP].1, 0.34 * tired);
+            let drowsy = pose.stance.toward(&STANCES[ASLEEP].1, 0.34 * tired);
+            pose.stance = if stance.is_settled() {
+                // One that sits or lies stays there, and only its face gets tired.
+                Stance { lids: drowsy.lids, face: drowsy.face, ..pose.stance }
+            } else {
+                drowsy
+            };
             pose.stance.face.brows -= 0.25 * tired;
         }
         let stroke = self.life.stroke.at(now);
@@ -591,6 +605,7 @@ impl App {
             }
             Mood::Show(HOORAY) => jumps(pose, 3.0, 0.14),
             Mood::Show(LAUGHING) => pose.sway = (age * 16.0).sin(),
+            Mood::Show(DANCING) => (pose.sway, pose.lean) = ((age * 8.0).sin(), (age * 4.0).sin()),
             Mood::Show(SURPRISED) => jumps(pose, 1.0, 0.16),
             Mood::Show(_) | Mood::Curious => {}
             Mood::Ready => jumps(pose, 2.0, 0.12),

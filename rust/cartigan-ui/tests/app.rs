@@ -5471,13 +5471,16 @@ fn the_character_notices_what_happens_and_then_the_screen_is_still_again() {
     }
 }
 
-/// The bones of the character that fills the upper screen, or of the one on the passport.
+/// The bones of the character that fills the upper screen, or of the profile picture on its page.
 fn bones(app: &mut App, screen: Screen, now: f64) -> [cartigan_ui::geometry::Mat4; avatar::BONES] {
     let size = if screen == Screen::Upper { (1920.0, 1080.0) } else { (1240.0, 1080.0) };
     let mut p = Painter::new(Fonts::new(None));
     p.begin(size.0, size.1);
     app.tick(now);
     app.draw(screen, &mut p, now);
+    if screen == Screen::Lower {
+        return p.figures[0].bones;
+    }
     // The profile picture in the corner is the small one.
     let large = p.figures.iter().max_by(|a, b| a.area.h.total_cmp(&b.area.h));
     large.expect("a character").bones
@@ -5497,7 +5500,7 @@ fn the_character_answers_a_finger_and_the_buttons() {
         };
         for screen in [Screen::Upper, Screen::Lower] {
             let (x, head, chest) =
-                if screen == Screen::Upper { (960.0, 330.0, 560.0) } else { (270.0, 500.0, 640.0) };
+                if screen == Screen::Upper { (960.0, 330.0, 700.0) } else { (332.0, 270.0, 385.0) };
             // A poke on the head, and one on the chest.
             for y in [head, chest] {
                 let (mut calm, mut own) = (open(), open());

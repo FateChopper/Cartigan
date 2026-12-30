@@ -769,3 +769,35 @@ Costis asked for high resolution everything, polish, ray tracing and global illu
 - Tuned with a copy of what Android computes, on five seconds each of three of Cartigan's songs. Usual and quiet ones get 2 to 3 dB louder with Clearer and 6 to 7 dB with Fuller, voices 5 and 7.5 dB. A sound squashed to the loudest there is gets 2 to 2.5 dB quieter with Clearer and 1 to 2 dB with Fuller. At most 0.05 percent of the samples go over the top there.
 - Not known: how it sounds on a Thor. No measurement of its speakers went into this, and nobody has heard it. AYN's own fix should be off meanwhile, and the row says so.
 - Checked: all code tests with new ones, clippy for the computer and for Android, javac, 164 browser scenes and the live page. Not built as an app and not tried on a Thor.
+
+## 2026-12-29, avatars drawn anew, and a new page to make them
+
+- Hair, clothes, shoes, headwear, beards, hands and ears are sculpted parts now, Cartigan's own, 5.3 MB of them in `cartigan-ui/avatar/`. Nothing in them comes from anyone else's work, and no library was added.
+- 44 hairstyles (24 before), 20 outfits (8), 6 kinds of trousers and 10 pairs of shoes (new), 24 kinds of headwear (11), 32 poses (12) with sitting and lying down, and about twice the eyes, mouths, noses, glasses, beards and face marks. New choices stand at the end of each list, so what a player picked stays what it was.
+- The page has groups on the left, a list that rolls, colors and sizes beside it, a way back for each change, and 16 characters to begin with. The large character comes close to what is being changed. Only its shadow is under it.
+- The saved look is a list of 34 numbers now, 31 before. A shorter one from before is filled up, and a number that isn't there becomes the first choice.
+- Pressing down and A quickly while the list still rolled could choose Back. It chooses what was meant now.
+- On one screen the close look keeps the whole head below the clock.
+- Checked: all code tests, clippy with warnings as errors on this computer, fmt, and all scenes in Node. Not run: clippy for Android, cargo deny, gitleaks, a real browser. Not tried on Android or a Thor.
+
+## 2026-12-30, the avatars on the folders and the theme store
+
+- Two files clashed, this log and `sheets.rs`. The old passport page there is gone, so what the theme store had changed in it for Papercraft is gone too. The new page wears the seven big themes with what they already share.
+- The open group at the left of that page is filled with the color of the theme's light. In Gallery and Terminal it could hardly be told from the others.
+- The room behind the avatar stays the same in all themes, as before.
+
+## 2026-12-30, a live map for Super Metroid
+
+- While Super Metroid runs in RetroArch above, the lower screen shows its map with every room seen so far, where Samus is, her energy and her weapons. A press switches between up close and the whole area, and a finger moves the map. After 45 seconds without a touch the keys go and the map gets their room.
+- Cartigan asks RetroArch on the same device, over its own network commands, and only reads. The player turns on Network Commands in RetroArch, where they are off. While they are on, others on the same Wi-Fi could control RetroArch. The setting and the advice on the panel both say so.
+- "Live map while playing" in Settings, System, is on. Nothing is asked when it is off, for another game, on one screen, before the game has begun or while the device sleeps.
+- No library, permission or window was added, and nothing is copied from the game.
+
+## 2026-12-30, the avatars and the live map as one, and the review
+
+- They fit without a clash. Everything of numbers 43 and 44 is still in the merge they stand on.
+- One movement of a finger on a slider of the avatar is one step back now, however far it goes. Before, a knob that was grabbed and moved left no step at all.
+- A flood of late answers can't hold the map up any more, rooms that never end can't fill the memory, and there is never a second round of questions beside the first. The first two have a test.
+- The web preview opened its first demo, the Guestbook, on the way through the old passport page, and ended up among the characters to begin with. It takes the new way now.
+- In the browser every avatar kept the room of the longer points it's made from, about twice what it needs. It gives that back now. The preview takes 3 to 7 MB more than before the avatars, about the size of their parts.
+- Checked: all code tests, clippy with warnings as errors for the host, Android and the browser, fmt, cargo deny, gitleaks, semgrep, the Java sources against Android 15, and all scenes in Node. Not tried on Android or a Thor.

@@ -160,9 +160,9 @@ pub struct App {
     pub(crate) music_shelf: usize,
     pub(crate) cover_page: usize,
     pub(crate) draft_folder: Draft,
-    /// The open page of the avatar maker, and how close the upper screen is to the face.
+    /// The open page of the avatar maker, and what goes on there.
     pub(crate) maker: usize,
-    pub(crate) closeup: Tween,
+    pub(crate) making: crate::maker::Making,
     /// How much of the avatar's room is there.
     pub(crate) enters: Tween,
     pub(crate) look_changed: f64,
@@ -196,6 +196,7 @@ pub struct App {
     pub(crate) trophies: Trophies,
     pub(crate) cabinet: Cabinet,
     pub(crate) companion: Companion,
+    pub(crate) follow: crate::follow::Follow,
     pub(crate) surf: crate::surf::Surf,
     pub(crate) update: crate::update::Update,
     pub(crate) issue: crate::issue::Issue,
@@ -455,7 +456,7 @@ impl App {
             cover_page: 0,
             draft_folder: Draft::default(),
             maker: 0,
-            closeup: Tween::still(0.0),
+            making: Default::default(),
             enters: Tween::still(0.0),
             look_changed: f64::NEG_INFINITY,
             life: crate::lively::Life::default(),
@@ -477,6 +478,7 @@ impl App {
             trophies: Trophies::default(),
             cabinet: Cabinet::default(),
             companion: Companion::default(),
+            follow: Default::default(),
             surf: Default::default(),
             update: Default::default(),
             issue: Default::default(),
@@ -691,6 +693,7 @@ impl App {
         self.sync_film();
         self.sync_light();
         self.sync_discord();
+        self.sync_follow();
         self.sync_game_speed();
         self.sync_underclock();
         self.sync_rest();

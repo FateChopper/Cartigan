@@ -31,7 +31,7 @@ const wasm = '<script id="wasm" type="application/octet-stream">' +
   gzipSync(binary, { level: 9 }).toString('base64') + '</script>';
 
 const demos = {
-  guestbook: {name:'Guestbook', title:'Pass it on.', text:'Recommend a game to the next person who picks up the console.', hint:['Tap ', 'Leave a pick', '. Choose a game, a look and a note, then tap ', 'Save pick', '.'], path:[1,'X','Right','Right','A',1,'Down','Down','Down','Down','Down','A',1]},
+  guestbook: {name:'Guestbook', title:'Pass it on.', text:'Recommend a game to the next person who picks up the console.', hint:['Tap ', 'Leave a pick', '. Choose a game, a look and a note, then tap ', 'Save pick', '.'], path:[1,'X','Right','Right','A',1,'Down','Down','A',1]},
   library: {name:'Library', title:'Pick a game.', text:'Flip through a shelf of games and see each cartridge slot into its own machine.', hint:['Open a folder with ', 'A', '. Press ', 'Y', ' to inspect a game, or ', 'A', ' to try its loading animation.'], path:[1]},
   player: {name:'Player',title:'Meet your player.', text:'Give your little companion a new look, a favorite pose and a name.',hint:['Try ', 'Y', ' for a gesture. Tap the character, or use the arrows to explore your profile.'],path:[1,'X','Right','Right','A',1]}
 };

@@ -10,6 +10,7 @@ pub mod companion;
 pub mod covers;
 pub mod fingerprint;
 pub mod game;
+pub mod live;
 pub mod offline_catalog;
 pub mod scan;
 pub mod scrape;

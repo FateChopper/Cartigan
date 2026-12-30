@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use crate::app::{App, EJECT, Filter, RITUAL_FULL, Tab, View};
+use crate::app::{App, EJECT, Filter, Panel, RITUAL_FULL, Tab, View};
 use crate::art::Image;
 use crate::geometry::{Mat4, Rect};
 use crate::home;
 use crate::loading;
 use crate::machines::{self, LONG};
+use crate::maker;
 use crate::media::{Die, die, finish, foil, plastic, short_name, sign, strip};
 use crate::paint::{
     Camera, Finish, Fold, GAME_SLOT, GAP, Ground, Inside, LAYER_PICTURE, Matter, OTHER_SLOT,
@@ -1676,9 +1677,13 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
             } else if let Some(pick) = app.visible_guest() {
                 crate::guestbook::pair(app, p, pick, (left, top), u, came, now);
             } else {
+                if app.panel == Panel::Passport {
+                    maker::stage(app, p, came, now);
+                    scene.caption.0 = came;
+                    return scene;
+                }
                 let camera = camera(p, u);
                 profile::character(app, p, camera, (left, top), came, now);
-                shade(p, u, (left + GAME.0, 0.0), (0.0, 0.0), (70.0, 34.0, 6.0), came);
             }
             scene.caption.0 = came;
         }

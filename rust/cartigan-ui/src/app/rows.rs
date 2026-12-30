@@ -101,6 +101,7 @@ impl App {
                 Row::ReducedMotion,
                 Row::Mark,
                 Row::Dim,
+                Row::Follow,
                 Row::Swap,
                 Row::Tv,
                 Row::Ayn,
@@ -432,6 +433,7 @@ impl App {
                     (true, true) => "Turns black".into(),
                 },
             ),
+            Row::Follow => ("Live map while playing", on(self.prefs.follow)),
             Row::Tv => ("On a TV", self.prefs.tv.label().into()),
             Row::Swap => (
                 if self.is_alone() { "Swap sides" } else { "Swap screens" },

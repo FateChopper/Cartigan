@@ -52,6 +52,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::ReducedMotion
             | Row::Mark
             | Row::Dim
+            | Row::Follow
             | Row::Swap
             | Row::Tv
             | Row::Player(_)
@@ -208,6 +209,7 @@ impl App {
                 let own = (dims, dims && prefs.black_when_dim);
                 (prefs.dim_while_playing, prefs.black_when_dim) = next_of(&ORDER, own, forward);
             }
+            Row::Follow => prefs.follow = !prefs.follow,
             Row::Tv => prefs.tv = next_of(&Tv::ALL, prefs.tv, forward),
             Row::Swap => prefs.swap_screens = !prefs.swap_screens,
             Row::Letters => prefs.letters = next_of(&Letters::ALL, prefs.letters, forward),

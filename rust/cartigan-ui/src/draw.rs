@@ -8,7 +8,6 @@ use crate::app::{
     Tab, Tool, View, duration,
 };
 use crate::art::{Image, Source};
-use crate::avatar::TABS;
 use crate::companion;
 use crate::geometry::Rect;
 use crate::guide;
@@ -296,7 +295,7 @@ fn status(app: &App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     let face = face.scaled(1.0 + 0.2 * much);
     // The picture and the day beside it. Behind them is the bell.
     let own = Rect { w: short.min(left.w), ..left };
-    app.stands(lively::Spot::Picture, Some((own, 1.0)));
+    app.stands(lively::Spot::Picture, Some((own, (1.0, 0.0))));
     p.soft(face.offset(0.0, 1.4 * u), 18.0 * u, 3.6 * u, Color([0.024, 0.094, 0.208, 0.22]));
     let frame = app.picture_frame();
     let (edge, inner) = if frame == 0 { (0.0, 1.6) } else { (1.6, 1.8) };
@@ -693,15 +692,11 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
             let (title, note) = app.guest_caption();
             piece_caption(p, &t, u, scene.caption, title, note);
         }
+        // Its own page has the name, and it needs the room.
+        Piece::Avatar if app.panel == Panel::Passport => {}
         Piece::Avatar => {
-            let level;
-            let page = if app.panel == Panel::Stamps {
-                level = format!("Level {}", app.level_of_player());
-                &level
-            } else {
-                TABS[app.maker].name
-            };
-            piece_caption(p, &t, u, scene.caption, app.nickname(), page);
+            let level = format!("Level {}", app.level_of_player());
+            piece_caption(p, &t, u, scene.caption, app.nickname(), &level);
         }
         _ => {
             let (name, text) = if app.library == LibraryState::Scanning {
@@ -878,7 +873,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
         _ => None,
     };
     if rooms::is_room(app.panel) {
-        if matches!(app.panel, Panel::Passport | Panel::Studio | Panel::Covers) {
+        if matches!(app.panel, Panel::Studio | Panel::Covers) {
             // The page that opened it stays behind it.
             floor(app, p, &t, now);
             if !app.is_alone() {

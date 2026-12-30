@@ -11,6 +11,7 @@ use crate::app::{App, Panel, PlayTool, Screen, View, beat, duration};
 use crate::art::Source;
 use crate::audio::Sound;
 use crate::cabinet;
+use crate::follow;
 use crate::geometry::Rect;
 use crate::hub;
 use crate::layout::{self, Action};
@@ -112,7 +113,11 @@ pub fn tool(app: &App, index: usize) -> Rect {
     Rect::new(8.0 * c + index as f32 * step, y - 2.0 * c, step, 54.0 * c)
 }
 
-/// The card, which a finger turns.
+/// What a finger turns: the card, or the map where there is one, which then shows more or less.
+pub(crate) fn turning_place(app: &App) -> Rect {
+    if app.follows() { follow::map_place(app, 0.0) } else { card_place(app) }
+}
+
 pub fn card_place(app: &App) -> Rect {
     let ((w, h), c) = (app.size(Screen::Lower), layout::lower(app));
     Rect::new(14.0 * c, h - 141.0 * c, w - 28.0 * c, 70.0 * c)
@@ -134,7 +139,7 @@ impl App {
     }
 
     /// 0 while the panel is lit, and 1 once it settled into the dark.
-    fn settled_by(&self, now: f64) -> f32 {
+    pub(crate) fn settled_by(&self, now: f64) -> f32 {
         if self.dim(now) < 1.0 {
             // The celebration comes straight out of the dark, and the panel lights up behind it.
             let came = self.companion.party.as_ref().map_or(1.0, |(_, at)| (now - at) as f32 / 1.2);
@@ -159,6 +164,17 @@ impl App {
     /// When the panel needs its next picture, if it moves at all.
     pub(crate) fn company_wake(&self, now: f64) -> Option<f64> {
         let shown = self.accompanies() || self.view == View::Playing && self.dim(now) >= 1.0;
+        if shown && self.follow_shown(now) >= 1.0 && self.companion.party.is_none() {
+            let settles = self.last_input + self.dim_after();
+            let dims = self.prefs.dim_while_playing;
+            if self.settled_by(now) >= 1.0 && self.prefs.black_when_dim {
+                return None;
+            }
+            if dims && !self.prefs.reduced_motion && (settles..settles + SETTLES).contains(&now) {
+                return Some(now);
+            }
+            return Some(self.follow_wake(now, dims.then_some(settles)));
+        }
         if !shown || self.prefs.reduced_motion {
             return None;
         }
@@ -182,6 +198,9 @@ impl App {
 
     /// A finger on the water, or on the game.
     pub(crate) fn touch_company(&mut self, x: f32, y: f32, now: f64) {
+        if self.follows() {
+            return;
+        }
         let c = layout::lower(self);
         if (x - PIECE.0 * c).hypot(y - PIECE.1 * c) < 0.6 * PIECE.2 * c {
             self.companion.spin.hold(now);
@@ -205,6 +224,9 @@ impl App {
 
     /// The finger turns the game, or draws on the water.
     pub(crate) fn drag_company(&mut self, (dx, dy): (f32, f32), now: f64) {
+        if self.follows() {
+            return self.drag_follow((dx, dy), now);
+        }
         let (w, _) = self.size(Screen::Lower);
         self.companion.spin.drag([dx / w * 5.0, dy / w * 4.0], now);
         self.animate_screen(Screen::Lower, now, 0.02);
@@ -221,6 +243,10 @@ impl App {
     }
 
     pub(crate) fn turn_card(&mut self, now: f64) {
+        if self.follows() {
+            self.sound(Sound::Slide);
+            return self.zoom_follow(now);
+        }
         self.companion.card += 1;
         self.companion.turned = now;
         self.sound(Sound::Slide);
@@ -236,6 +262,9 @@ impl App {
 
     /// Looks for badges now and then, but only for a player who signed in.
     pub(crate) fn keep_company(&mut self, now: f64) {
+        if self.say_follow_hint(now) {
+            (self.companion.card, self.companion.turned) = (0, now);
+        }
         self.companion.ripples.retain(|(_, _, at)| now - at < f64::from(RIPPLE));
         if self.companion.party.as_ref().is_some_and(|(_, at)| now - at > PARTY) {
             self.companion.party = None;
@@ -297,6 +326,9 @@ impl App {
             }
         };
         let game = &self.games[index];
+        if let Some(hint) = self.follow_hint(now) {
+            card(&data::LINE_WINDOWS, "Show the map here".into(), hint.into());
+        }
         if let Some(note) = self.prefs.notes.get(&game.id) {
             let line = note.lines().find(|line| !line.trim().is_empty()).unwrap_or("");
             card(&data::LINE_NOTE, "Your note".into(), line.into());
@@ -327,7 +359,9 @@ impl App {
         // Everything about the game itself comes with a picture from it, each with another one.
         let stills = self.stills_of(index);
         if !stills.is_empty() {
-            let yours = |card: &Card| matches!(card.head.as_str(), "Your note" | "This week");
+            let yours = |card: &Card| {
+                matches!(card.head.as_str(), "Show the map here" | "Your note" | "This week")
+            };
             let own = cards.iter_mut().filter(|card| !yours(card));
             for (place, card) in own.enumerate() {
                 card.still = Some(stills[place % stills.len()].uri.clone());
@@ -408,14 +442,44 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     let t = app.dyed(night);
     p.wear(&t);
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
-    let time = if calm { 0.0 } else { now - app.companion.since };
     let since = if app.prefs.reduced_motion { 60.0 } else { (now - app.companion.since) as f32 };
+    let lit = 1.0 - settled;
+    let map = app.follow_shown(now);
+    if map < 1.0 {
+        usual(app, p, (&t, c), index, (since, settled, calm), now);
+    }
+    p.foreground();
+    follow::draw(app, p, settled, now);
+    if lit > 0.0 {
+        keys(app, p, (&t, c), (since, lit), now);
+    }
+    // The map has to stay easy to read, so it hardly goes darker.
+    let veil = if app.prefs.black_when_dim { 1.0 } else { mix(0.5, 0.12, map) };
+    if settled > 0.0 {
+        p.fill(whole, 0.0, Color::BLACK.alpha(settled * veil));
+    }
+    if let Some((badge, at)) = app.companion.party.clone() {
+        party(app, p, (&t, c), &badge, ((now - at) as f32, calm));
+    }
+}
+
+/// The panel of any game: it floats in its own light, with the time and the cards about it.
+fn usual(
+    app: &mut App,
+    p: &mut Painter,
+    (t, c): (&Theme, f32),
+    index: usize,
+    (since, settled, calm): (f32, f32, bool),
+    now: f64,
+) {
+    let (w, h) = p.size;
+    let whole = Rect::new(0.0, 0.0, w, h);
+    let lit = 1.0 - settled;
+    let time = if calm { 0.0 } else { now - app.companion.since };
     let ink = inks(app, index);
     let glow = bright(ink[0]);
-    let lit = 1.0 - settled;
-
     // The live wallpaper at night, in the light of the game.
-    app.wallpaper_in(p, Screen::Lower, &t, true, now);
+    app.wallpaper_in(p, Screen::Lower, t, true, now);
     // Two of them drift through each other like northern lights.
     // Yellow turns to mud in the dark, so the night itself takes the coolest color.
     let cool = |color: &Color| color.0[2] - 0.5 * (color.0[0] + color.0[1]);
@@ -462,20 +526,9 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
     }
     floating(app, p, (index, c), (middle, since), now, calm);
     p.foreground();
-    words(app, p, (&t, c), index, (since, settled, drift, glow), now);
+    words(app, p, (t, c), index, (since, settled, drift, glow), now);
     if lit > 0.0 {
-        about(app, p, (&t, c), (index, other), (since, lit), now);
-        keys(app, p, (&t, c), (since, lit), now);
-    }
-    if settled > 0.0 {
-        p.fill(
-            whole,
-            0.0,
-            Color::BLACK.alpha(settled * if app.prefs.black_when_dim { 1.0 } else { 0.5 }),
-        );
-    }
-    if let Some((badge, at)) = app.companion.party.clone() {
-        party(app, p, (&t, c), &badge, ((now - at) as f32, calm));
+        about(app, p, (t, c), (index, other), (since, lit), now);
     }
 }
 

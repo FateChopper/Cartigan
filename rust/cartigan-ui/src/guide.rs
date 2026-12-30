@@ -468,6 +468,13 @@ impl App {
                 PURPLE,
                 "What the lower screen does during a game that only needs the upper one.",
             ),
+            Row::Follow => (
+                &data::LINE_WINDOWS,
+                GREEN,
+                "Shows the map of Super Metroid on the lower screen. RetroArch needs Network Commands \
+                 for it, under Settings, Network. While that is on, others on your Wi-Fi could \
+                 control RetroArch.",
+            ),
             Row::ChargeShow => (
                 &data::LINE_BOLT,
                 GREEN,

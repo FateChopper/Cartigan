@@ -247,6 +247,7 @@ impl App {
             self.panel,
             Panel::About
                 | Panel::Guestbook
+                | Panel::Passport
                 | Panel::Studio
                 | Panel::Covers
                 | Panel::Looks
@@ -303,7 +304,13 @@ impl App {
             rows.retain(|row| {
                 !matches!(
                     row,
-                    Row::Ayn | Row::Dim | Row::SameLight | Row::LowerLight | Row::Below | Row::Swap
+                    Row::Ayn
+                        | Row::Dim
+                        | Row::Follow
+                        | Row::SameLight
+                        | Row::LowerLight
+                        | Row::Below
+                        | Row::Swap
                 )
             });
         }

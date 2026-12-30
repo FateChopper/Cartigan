@@ -94,6 +94,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Widgets widgets;
     private Surf surf;
     private Update update;
+    private Follow follow;
     private final Trailer trailer = new Trailer();
     private Presentation second;
     /** The screen where Android let no second window in, or -1. It isn't asked again until a screen comes or goes, or Cartigan comes back. */
@@ -186,6 +187,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         shots = new Shots(this, this::settled);
         surf = new Surf(this, this::settled);
         update = new Update(this, this::settled);
+        follow = new Follow(this::settled);
         pad = new Pad(this::settled, surf);
         levels = new Levels(this, this::settled);
         tones = new Tones(worked -> {
@@ -254,6 +256,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Below.forget(this);
         levels.close();
         update.close();
+        follow.close();
         tones.close();
         widgets.hide();
         surf.close();
@@ -762,6 +765,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 Native.presenceTold(worked);
                 settled();
             });
+            case "follow" -> follow.follow(effect.getBoolean("on"));
             case "widget_offers" -> widgets.offers();
             case "add_widget" -> widgets.add(effect.getString("key"));
             case "remove_widget" -> widgets.remove(effect.getInt("at"));

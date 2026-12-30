@@ -119,6 +119,7 @@ impl App {
                 }
                 if screen == Screen::Lower {
                     self.hold_songs(x, y, now);
+                    self.hold_choices(x, y, now);
                 }
                 self.hold_shots(screen, x, y, now);
                 let action = match action {
@@ -134,6 +135,10 @@ impl App {
                     Some(Action::Band(index, share)) => {
                         self.spot = Spot::Band(index);
                         self.set_band(index, share, now);
+                        action
+                    }
+                    Some(Action::Slide(index, share)) => {
+                        self.slide_look(index, share, now);
                         action
                     }
                     Some(Action::Fader(index, share)) => {
@@ -163,6 +168,11 @@ impl App {
                         drag.action = Some(Action::Fader(index, share));
                         self.set_loudness(Fader::ALL[index], share, now);
                     }
+                    self.drag = Some(drag);
+                    return;
+                }
+                if let Some(Action::Slide(index, _)) = drag.action {
+                    self.follow_slide(index, x, now);
                     self.drag = Some(drag);
                     return;
                 }
@@ -278,6 +288,9 @@ impl App {
             (_, Panel::Music | Panel::FolderMusic) if on_lower => {
                 return self.drag_songs(dy, now, velocity, elapsed);
             }
+            (_, Panel::Passport) if on_lower => {
+                return self.drag_choices(dy, now, velocity, elapsed);
+            }
             (_, Panel::Closed) => {}
             _ if on_lower => return,
             _ => {}
@@ -376,6 +389,8 @@ impl App {
 
     fn fling(&mut self, velocity: f32, now: f64) {
         self.fling_songs(velocity, now);
+        self.fling_choices(velocity, now);
+        self.release_slide(now);
         self.fling_shots(velocity, now);
         let Some(list) = self.list.filter(|list| !self.walks(*list)) else { return };
         if self.panel != Panel::Closed {

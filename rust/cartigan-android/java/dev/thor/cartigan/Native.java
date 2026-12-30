@@ -62,6 +62,11 @@ final class Native {
     /** Returns 1 if the Discord app took the game since the last call, 2 if it refused, or 0. */
     static native int presenceTick();
     static native void presenceClosed();
+    /**
+     * Asks the game that is followed once. Belongs to the thread in Follow.java. Returns the seconds
+     * until the next time, or -1 when there is nothing to follow any more.
+     */
+    static native double look(double now);
     static native void rocker(int step, double now);
     static final int AYN_OFF = 0, AYN_ON = 1, AYN_PRESSED = 2, AYN_BACK = 3;
     static native void ayn(int state, double now);

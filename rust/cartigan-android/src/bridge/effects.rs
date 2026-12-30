@@ -163,6 +163,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
             Effect::Presence(Some(shown)) => json!({
                 "do": "presence", "game": shown.game, "system": shown.system, "played": shown.played,
             }),
+            Effect::Follow(wish) => json!({"do": "follow", "on": super::follow::follow(wish)}),
             Effect::WidgetOffers => json!({"do": "widget_offers"}),
             Effect::AddWidget(key) => json!({"do": "add_widget", "key": key}),
             Effect::RemoveWidget(at) => json!({"do": "remove_widget", "at": at}),

@@ -43,6 +43,8 @@ pub enum Action {
     Fader(usize, f32),
     /// A band of the equalizer, and how high the finger is.
     Band(usize, f32),
+    /// A size of the avatar, and how far along its slider the finger is.
+    Slide(usize, f32),
     /// Turn a page of the manual, forward or back.
     Page(bool),
     /// A button below a page over the lower screen.
@@ -781,6 +783,7 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                 Some(glass) => Some(Action::Glass(glass)),
                 None => rooms::hit(app, x, y).map(Action::Spot),
             },
+            Panel::Passport => crate::maker::hit(app, x, y),
             panel if rooms::is_room(panel) => rooms::hit(app, x, y).map(Action::Spot),
             _ => None,
         };
@@ -789,7 +792,7 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
         View::Ritual { .. } => Some(Action::Skip),
         View::Playing => find(app.play_tools().len(), &|i| companion::tool(app, i))
             .map(|i| Action::Play(app.play_tools()[i]))
-            .or_else(|| companion::card_place(app).contains(x, y).then_some(Action::Card)),
+            .or_else(|| companion::turning_place(app).contains(x, y).then_some(Action::Card)),
         View::Paused => find(app.play_tools().len(), &|i| play_tool(app, i))
             .map(|i| Action::Play(app.play_tools()[i])),
         View::Inspect => {

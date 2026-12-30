@@ -385,6 +385,8 @@ pub struct Prefs {
     pub dim_while_playing: bool,
     /// The dimmed screen shows nothing at all, not even a clock.
     pub black_when_dim: bool,
+    /// The lower screen shows the map of a running game, if Cartigan knows the game.
+    pub follow: bool,
     pub swap_screens: bool,
     #[serde(deserialize_with = "lenient")]
     pub tv: Tv,
@@ -458,7 +460,7 @@ pub struct Prefs {
     #[serde(deserialize_with = "lenient")]
     pub sites: crate::surf::Sites,
     /// The player's character.
-    #[serde(deserialize_with = "look")]
+    #[serde(deserialize_with = "look", serialize_with = "look_as_list")]
     pub look: Look,
     /// The pose in the profile picture, and what is behind it.
     #[serde(deserialize_with = "lenient")]
@@ -559,6 +561,11 @@ fn look<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Look, D::Error> {
     Ok(avatar::sane(&parts.collect::<Vec<_>>()))
 }
 
+/// A list, because serde writes arrays only up to 32 parts.
+fn look_as_list<S: serde::Serializer>(look: &Look, to: S) -> Result<S::Ok, S::Error> {
+    look.as_slice().serialize(to)
+}
+
 impl Default for Prefs {
     fn default() -> Self {
         Self {
@@ -594,6 +601,7 @@ impl Default for Prefs {
             mark: true,
             dim_while_playing: true,
             black_when_dim: false,
+            follow: true,
             swap_screens: false,
             tv: Tv::default(),
             favorites: BTreeSet::new(),

@@ -54,7 +54,7 @@ const look = page => page.evaluate(() => [...document.querySelectorAll('canvas')
   return { light: sum / (96 * 54 * 3), colors: colors.size };
 }));
 
-const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'Down', 'Down', 'Down', 'A', 1];
+const guestbook = [1, 'X', 'Right', 'Right', 'A', 1, 'Down', 'Down', 'A', 1];
 
 // A still folder must recover all three covers even if the first writes go missing.
 // Count actual WebGL submissions. The test clock can advance while the page rests.
