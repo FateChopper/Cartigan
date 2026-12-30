@@ -1,8 +1,8 @@
 diff --git a/rust/cartigan-ui/src/app.rs b/rust/cartigan-ui/src/app.rs
-index 77d042f..1e39826 100644
+index e50128e..b00fbd6 100644
 --- a/rust/cartigan-ui/src/app.rs
 +++ b/rust/cartigan-ui/src/app.rs
-@@ -646,6 +646,16 @@ impl App {
+@@ -666,6 +666,16 @@ impl App {
          self.shown.get(self.selected).map_or("", |index| &self.names[*index])
      }
  
@@ -20,7 +20,7 @@ index 77d042f..1e39826 100644
          self.shown.len()
      }
 diff --git a/rust/cartigan-web/index.html b/rust/cartigan-web/index.html
-index 190d191..81bfcce 100644
+index aa7a13a..2450974 100644
 --- a/rust/cartigan-web/index.html
 +++ b/rust/cartigan-web/index.html
 @@ -43,6 +43,25 @@
@@ -50,18 +50,18 @@ index 190d191..81bfcce 100644
    if (params.has('system')) app.load_system(params.get('system'), now());
    else if (!params.has('empty')) app.load(Number(params.get('games') || 140), now());
 diff --git a/rust/cartigan-web/src/lib.rs b/rust/cartigan-web/src/lib.rs
-index 1849b25..3ac653d 100644
+index aa36d98..8e40216 100644
 --- a/rust/cartigan-web/src/lib.rs
 +++ b/rust/cartigan-web/src/lib.rs
-@@ -24,6 +24,7 @@ use cartigan_ui::songs::Play;
- use cartigan_ui::steam;
+@@ -25,6 +25,7 @@ use cartigan_ui::prefs::Prefs;
+ use cartigan_ui::songs::Play;
  use cartigan_ui::surf::Web;
  use cartigan_ui::text::Fonts;
 +use cartigan_ui::theme::ThemeName;
  use cartigan_ui::thor::Thor;
  use cartigan_ui::trophies::Account;
  use cartigan_ui::{App, AppEntry, Button, Effect, Painter, Screen, Touch};
-@@ -48,6 +49,8 @@ pub struct Preview {
+@@ -49,6 +50,8 @@ pub struct Preview {
      sides: [Side; 2],
      /// Both sides draw on the same canvas, like on a device with one screen.
      alone: bool,
@@ -70,7 +70,7 @@ index 1849b25..3ac653d 100644
      log: Vec<String>,
      player: Player,
      sounds: Vec<f32>,
-@@ -64,6 +67,11 @@ pub struct Preview {
+@@ -67,6 +70,11 @@ pub struct Preview {
      shelf: Vec<String>,
      /// Those covers. Their pixels weren't kept, so other pages still need them.
      ahead: Vec<Request>,
@@ -82,7 +82,7 @@ index 1849b25..3ac653d 100644
  }
  
  /// Like Android, finish recovery uploads on a still page, then let it sleep.
-@@ -72,6 +80,9 @@ fn wake(next: Option<f64>, now: f64, unsettled: bool) -> Option<f64> {
+@@ -75,6 +83,9 @@ fn wake(next: Option<f64>, now: f64, unsettled: bool) -> Option<f64> {
      if unsettled { Some(next.unwrap_or(f64::INFINITY).min(now + 0.03)) } else { next }
  }
  
@@ -92,7 +92,7 @@ index 1849b25..3ac653d 100644
  /// Gets the one context of a canvas.
  fn context(canvas: &HtmlCanvasElement) -> Result<WebGl2RenderingContext, JsValue> {
      let options = WebGlContextAttributes::new();
-@@ -135,6 +146,12 @@ impl Preview {
+@@ -139,6 +150,12 @@ impl Preview {
              book_presented: false,
              shelf: Vec::new(),
              ahead: Vec::new(),
@@ -105,7 +105,7 @@ index 1849b25..3ac653d 100644
          })
      }
  
-@@ -157,11 +174,75 @@ impl Preview {
+@@ -161,11 +178,75 @@ impl Preview {
          Ok(())
      }
  
@@ -181,7 +181,7 @@ index 1849b25..3ac653d 100644
                  .map(|(package, label)| AppEntry {
                      package: (*package).into(),
                      label: (*label).into(),
-@@ -172,7 +253,7 @@ impl Preview {
+@@ -176,7 +257,7 @@ impl Preview {
                  .collect(),
              0.0,
          );
@@ -190,7 +190,29 @@ index 1849b25..3ac653d 100644
          self.app.library = LibraryState::Ready;
      }
  
-@@ -295,6 +376,22 @@ impl Preview {
+@@ -204,8 +285,19 @@ impl Preview {
+ 
+     fn look_for_shots(&mut self, now: f64) {
+         let (reach, count) = self.shots;
+-        let (mut shots, stretches) =
+-            screens::shots(self.app.games(), self.app.status.day, self.alone);
++        // The moments of play first, then the title screens.
++        let mut real: Vec<_> = [2, 1].into_iter().flat_map(|kind| {
++            [8, 0, 10, 6, 3, 2, 9, 5, 11, 4, 1, 7].map(|game| (game, kind))
++        }).filter_map(|(game, kind)| {
++            let image = self.covers.get(&format!("cover:{game}:{kind}"))?;
++            Some((game, kind, image.width, image.height))
++        }).collect();
++        real.truncate(18);
++        let (mut shots, stretches) = if real.is_empty() {
++            screens::shots(self.app.games(), self.app.status.day, self.alone)
++        } else {
++            screens::real(self.app.games(), self.app.status.day, &real)
++        };
+         shots.truncate(if reach == gallery::Reach::Nothing { 0 } else { count });
+         self.app.prefs.stretches = stretches;
+         self.app.set_shots(reach, shots, now);
+@@ -313,6 +405,22 @@ impl Preview {
          self.app.set_notices(true, all, now);
      }
  
@@ -213,7 +235,7 @@ index 1849b25..3ac653d 100644
      /// One more message, for its banner.
      pub fn message(&mut self, now: f64) {
          let mut all = self.app.notices().to_vec();
-@@ -448,6 +545,61 @@ impl Preview {
+@@ -466,6 +574,59 @@ impl Preview {
          self.app.returned(now);
      }
  
@@ -248,6 +270,9 @@ index 1849b25..3ac653d 100644
 +            }
 +            let source = request.fallback.as_ref().unwrap_or(&request.source);
 +            let image = match source {
++                Source::Uri(uri) if uri.starts_with("demo:screen") || uri.starts_with("demo:both") => {
++                    screens::paint(uri, request.max)
++                }
 +                Source::Page(_, page) => page_image(&self.app.fonts, *page),
 +                // There are no real icons here, so each app gets a made-up one.
 +                Source::App(name) => {
@@ -258,11 +283,6 @@ index 1849b25..3ac653d 100644
 +                    }
 +                    let name = name.rsplit('.').next().unwrap_or(name);
 +                    label(&self.app.fonts, name, "", false, 192, 192)
-+                }
-+                // The games from Steam have their covers under their names.
-+                Source::Label { title, .. } if self.covers.contains_key(&format!("steam:{title}")) => {
-+                    let image = &self.covers[&format!("steam:{title}")];
-+                    shrink(image, request.max.0.min(request.max.1 * image.width / image.height))
 +                }
 +                source => printed(&self.app.fonts, source, request.max),
 +            };
@@ -275,8 +295,8 @@ index 1849b25..3ac653d 100644
      /// Advance timers, effects and the usual artwork batch without drawing a hidden screen.
      pub fn advance(&mut self, now: f64) {
          if self.alone {
-@@ -493,9 +645,29 @@ impl Preview {
-                     };
+@@ -518,9 +679,29 @@ impl Preview {
+                     let answer = library::trophy_answer(part, &url.0);
                      self.app.answered(round, part, 200, &answer, now);
                  }
 -                if let Effect::Fetch { id, reading, .. } = &effect {
@@ -307,7 +327,7 @@ index 1849b25..3ac653d 100644
                  }
                  if effect == Effect::IssueFacts {
                      let facts = Facts {
-@@ -512,7 +684,7 @@ impl Preview {
+@@ -537,7 +718,7 @@ impl Preview {
                  if let Effect::Update { get } = effect {
                      match get {
                          true => self.app.update_loads(42, now),
@@ -316,7 +336,7 @@ index 1849b25..3ac653d 100644
                      }
                  }
                  if let Effect::Web(web) = &effect {
-@@ -521,7 +693,7 @@ impl Preview {
+@@ -546,7 +727,7 @@ impl Preview {
                          Web::Open { url, .. } => {
                              self.app.web_state(
                                  &url.0,
@@ -325,7 +345,7 @@ index 1849b25..3ac653d 100644
                                  100,
                                  (true, false),
                                  now,
-@@ -553,83 +725,7 @@ impl Preview {
+@@ -578,88 +759,7 @@ impl Preview {
                  && self.app.view() == View::Tab(Tab::Home)
                  && self.app.prefs.reduced_motion;
          }
@@ -348,6 +368,11 @@ index 1849b25..3ac653d 100644
 -                    if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
 -                {
 -                    library::view(uri, request.max)
+-                }
+-                (Source::Uri(uri), _)
+-                    if uri.starts_with("demo:screen") || uri.starts_with("demo:both") =>
+-                {
+-                    screens::paint(uri, request.max)
 -                }
 -                (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
 -                (Source::Uri(uri), _) if uri.contains("try-") => {
@@ -410,7 +435,7 @@ index 1849b25..3ac653d 100644
      }
  
      /// Lay out a hidden two-screen page without submitting its geometry.
-@@ -656,6 +752,9 @@ impl Preview {
+@@ -686,6 +786,9 @@ impl Preview {
      /// Draws what changed. Returns how many screens were drawn.
      pub fn frame(&mut self, now: f64) -> Result<u32, JsValue> {
          self.advance(now);
@@ -420,7 +445,7 @@ index 1849b25..3ac653d 100644
          if self.alone {
              return self.frame_alone(now);
          }
-@@ -670,6 +769,11 @@ impl Preview {
+@@ -700,6 +803,11 @@ impl Preview {
              }
              side.drawn = self.app.revision();
              self.app.draw(screen, &mut side.painter, now);
@@ -432,7 +457,7 @@ index 1849b25..3ac653d 100644
              renderer.draw(&mut side.painter, 0, 0)?;
              side.lacks = self.app.art.take_missed();
              if screen == Screen::Lower && !self.app.in_guestbook() {
-@@ -678,6 +782,9 @@ impl Preview {
+@@ -708,6 +816,9 @@ impl Preview {
              let next = self.app.next_frame(screen, now);
              // Words that just stopped get sharp with one more frame.
              let next = if side.painter.drifts() { Some(now) } else { next };
@@ -442,7 +467,7 @@ index 1849b25..3ac653d 100644
              side.wake = wake(next, now, renderer.unsettled());
              drawn += 1;
          }
-@@ -730,14 +837,17 @@ impl Preview {
+@@ -760,14 +871,17 @@ impl Preview {
  
      /// What a server could say. Most games are on the list, but not all.
      fn made_up(&self, reading: Reading) -> String {
@@ -463,7 +488,7 @@ index 1849b25..3ac653d 100644
                      )
                  })
                  .collect(),
-@@ -792,6 +902,34 @@ pub fn sample_rate() -> u32 {
+@@ -822,6 +936,34 @@ pub fn sample_rate() -> u32 {
      SAMPLE_RATE
  }
  
@@ -499,7 +524,7 @@ index 1849b25..3ac653d 100644
  fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
      let mut image =
 diff --git a/rust/cartigan-web/src/library.rs b/rust/cartigan-web/src/library.rs
-index 424fb0d..a6504c1 100644
+index bf0c7f8..f58fa19 100644
 --- a/rust/cartigan-web/src/library.rs
 +++ b/rust/cartigan-web/src/library.rs
 @@ -8,11 +8,11 @@ use cartigan_ui::songs::Tape;
@@ -581,42 +606,13 @@ index 424fb0d..a6504c1 100644
                  manual: (i % 2 == 0).then(|| format!("demo:manual:{i}")),
                  ..Game::default()
              }
-@@ -109,16 +114,16 @@ pub fn games(count: usize) -> Vec<Game> {
+@@ -109,69 +114,108 @@ pub fn games(count: usize) -> Vec<Game> {
  /// A few games of one system.
  pub fn games_of(system: &str) -> Vec<Game> {
      let own = |game| Game { system: system.into(), ..game };
 -    games(6).into_iter().map(own).collect()
 +    games(6, false).into_iter().map(own).collect()
  }
- 
- const ON_STEAM: [(&str, u32); 6] = [
--    ("Northern Signal", 2610),
--    ("Paper Fleet", 745),
--    ("Static Garden", 0),
--    ("Under the Glass Hill", 1320),
--    ("Kiln", 95),
--    ("Last Train to Amber", 0),
-+    ("Hollow Knight", 2610),
-+    ("Stardew Valley", 745),
-+    ("Portal 2", 0),
-+    ("Hades", 1320),
-+    ("Celeste", 95),
-+    ("Dead Cells", 0),
- ];
- 
- /// A made-up player who signed in to Steam before.
-@@ -136,8 +141,8 @@ pub fn steam_kept() -> String {
- /// What Steam could say about a made-up player and their friends.
- pub fn steam_answer(part: usize) -> String {
-     let people = [
--        ("Mira", 1, "Northern Signal"),
--        ("Jonah", 1, "Paper Fleet"),
-+        ("Mira", 1, "Hollow Knight"),
-+        ("Jonah", 1, "Stardew Valley"),
-         ("Tess", 1, ""),
-         ("Okan", 3, ""),
-         ("Lin", 0, ""),
-@@ -169,64 +174,103 @@ pub fn steam_answer(part: usize) -> String {
  
  /// What RetroAchievements could say about a made-up player called "a".
  /// Games with badges: name, system, how many are unlocked, in hardcore, and how many there are.
@@ -756,7 +752,7 @@ index 424fb0d..a6504c1 100644
                  });
                  if at < got {
                      badge["DateEarned"] =
-@@ -235,10 +279,10 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
+@@ -180,10 +224,10 @@ pub fn trophy_answer(part: usize, url: &str) -> String {
                  if at < hard {
                      badge["DateEarnedHardcore"] = badge["DateEarned"].clone();
                  }
@@ -769,7 +765,7 @@ index 424fb0d..a6504c1 100644
                  "Achievements": badges.collect::<serde_json::Map<_, _>>(),
              })
          }
-@@ -423,3 +467,33 @@ pub fn songs() -> Vec<Tape> {
+@@ -368,3 +412,33 @@ pub fn songs() -> Vec<Tape> {
      });
      all
  }
@@ -803,3 +799,31 @@ index 424fb0d..a6504c1 100644
 +    ("20050110", "Adventure", "Capcom"),
 +];
 +const SAMPLE_SYSTEMS: [&str; 6] = ["3DS", "Switch", "Dreamcast", "NDS", "PS2", "GBA"];
+diff --git a/rust/cartigan-web/src/screens.rs b/rust/cartigan-web/src/screens.rs
+index 39df584..0b97254 100644
+--- a/rust/cartigan-web/src/screens.rs
++++ b/rust/cartigan-web/src/screens.rs
+@@ -541,3 +541,23 @@ fn dated(stem: &str, at: i64) -> String {
+     };
+     format!("{stem}-26{month:02}{date:02}-{:02}{:02}07.png", minute / 60, minute % 60)
+ }
++
++/// The real pictures of the sample games as screenshots of the last weeks. Every size is for one of `pictures`:
++/// the game, the kind of picture, its width and its height.
++pub fn real(games: &[Game], today: i64, pictures: &[(usize, usize, u32, u32)]) -> (Vec<Shot>, Vec<Stretch>) {
++    let mut shots = Vec::new();
++    for (place, &(game, kind, width, height)) in pictures.iter().enumerate() {
++        let (day, minute) = (today - (place * place / 12) as i64, 1290 - 47 * place as i64);
++        let Some(found) = games.iter().find(|one| one.id == format!("demo-{game}")) else { continue };
++        let at = day * 1440 + minute;
++        shots.push(Shot {
++            uri: format!("cover:{game}:{kind}"),
++            path: "RetroArch/screenshots/".into(),
++            name: dated(found.path.trim_end_matches(".rom"), at),
++            at,
++            width,
++            height,
++        });
++    }
++    (shots, Vec::new())
++}

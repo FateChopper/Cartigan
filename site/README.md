@@ -2,7 +2,7 @@
 
 The page is `index.html` at the top of the repository, and this folder holds everything it loads. Its code is Rust, compiled to WebAssembly. Serve the repository with any web server. GitHub Pages serves it from `main`.
 
-The screens under "Go on, open a folder." run the real app, compiled to WebAssembly, with twelve real games. It is version 0.37.0 (branch `claude/project-thread-6ovkhf`, commit 2e50bff). `preview.patch` fits that source and holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
+The screens under "Go on, open a folder." run the real app, compiled to WebAssembly, with twelve real games. It is version 0.38.0 (branch `claude/release-43`, commit 5dd20dc). `preview.patch` fits that source and holds the changes that the page needs: the games and their facts, their pictures, starting over, changing the theme, and the name of what is chosen.
 
 To build the app again:
 

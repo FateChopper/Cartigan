@@ -365,6 +365,15 @@ export class Preview {
         wasm.preview_settle_button(this.__wbg_ptr, now);
     }
     /**
+     * How many screenshots there are, and what Android would say about them: 1 for no access, 2 for
+     * some, and 3 for all.
+     * @param {number} reach
+     * @param {number} count
+     */
+    shots(reach, count) {
+        wasm.preview_shots(this.__wbg_ptr, reach, count);
+    }
+    /**
      * @returns {string}
      */
     shown_theme() {
@@ -440,13 +449,6 @@ export class Preview {
             throw e;
         }
         wasm.preview_status(this.__wbg_ptr, ptr0, len0, ptr1, len1, val3, val4);
-    }
-    /**
-     * Signs a made-up player in to Steam.
-     * @param {number} now
-     */
-    steam(now) {
-        wasm.preview_steam(this.__wbg_ptr, now);
     }
     /**
      * Switches between "Light", "Dark" and "AMOLED".
