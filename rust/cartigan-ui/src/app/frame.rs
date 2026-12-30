@@ -136,6 +136,12 @@ impl App {
             }
             at(time);
         }
+        if let Some(time) = self.shot_wake(now).filter(|_| screen == Screen::Upper) {
+            if time <= now {
+                return Some(now);
+            }
+            at(time);
+        }
         if let Some(time) = self.search_wake(now).filter(|_| self.view != View::Playing) {
             at(time);
         }
@@ -201,7 +207,7 @@ impl App {
 
     /// Whether something on a screen never stops: the waves, or the game that turns.
     fn moving(&self, screen: Screen) -> bool {
-        if self.away || self.prefs.reduced_motion {
+        if self.away || self.prefs.reduced_motion || self.rests_on_shot(screen, self.clock) {
             return false;
         }
         let pages = matches!(self.view, View::Tab(_) | View::Inspect | View::Paused);
@@ -442,9 +448,9 @@ impl App {
         self.forget_tone();
         self.forget_widgets();
         self.forget_film();
+        self.forget_shots();
         self.forget_light();
         self.forget_discord();
-        self.forget_steam_question();
         self.forget_badge_questions();
         if self.trophies.state == State::Asking {
             // The answer went to the old window.
@@ -492,6 +498,10 @@ impl App {
             }
             self.sound(Sound::Eject);
             self.put_away(now);
+            // It is one press away, in case that was too early.
+            self.quick.chosen = true;
+            self.follow_folder(now, true);
+            self.show(now);
         }
     }
 
@@ -513,10 +523,12 @@ impl App {
         self.settle_button(now);
         self.sync_music(now);
         self.keep_erasing(now);
+        self.keep_quick(now);
         self.keep_nudging(now);
         self.keep_alive(now);
         self.watch_device(now);
         self.keep_company(now);
+        self.keep_shots();
         self.keep_stamps(now);
         if self.scraper.running {
             // It waited while a game ran.

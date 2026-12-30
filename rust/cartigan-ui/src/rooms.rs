@@ -11,8 +11,8 @@ use crate::layout;
 use crate::mixer::Fader;
 use crate::tween::Tween;
 use crate::{
-    about, cabinet, diary, finds, guide, hub, looks, mixer, notices, songs, stamps, surf, tones,
-    tray, widgets,
+    about, cabinet, diary, finds, gallery, guide, hub, looks, mixer, notices, songs, stamps, surf,
+    tones, tray, widgets,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +155,16 @@ pub enum Spot {
     // Folder music.
     MainTrack,
     FolderTrack(usize),
+    // The pictures of the screen.
+    /// One of them, by its place in the open group.
+    Shot(usize),
+    /// The next group, or the one before.
+    ShotGroup(bool),
+    ShotWhole,
+    ShotShare,
+    ShotDrop,
+    /// Lets Cartigan see them, or more of them.
+    ShotAccess,
 }
 
 /// R370's folder colors. The first one follows the folder's place.
@@ -207,6 +217,7 @@ pub fn is_room(panel: Panel) -> bool {
             | Panel::Finds
             | Panel::Picker
             | Panel::About
+            | Panel::Gallery
     )
 }
 
@@ -341,6 +352,7 @@ pub fn spots(app: &App) -> Vec<(Rect, Spot)> {
         Panel::Trophies => all = cabinet::spots(app, at),
         Panel::Finds | Panel::Picker => all = finds::spots(app, at),
         Panel::About => all = about::spots(app, at),
+        Panel::Gallery => all = gallery::spots(app, at),
         Panel::Looks => all = looks::spots(app, at),
         Panel::Stamps => all = stamps::spots(at),
         _ => {}
@@ -357,6 +369,9 @@ pub fn hit(app: &App, x: f32, y: f32) -> Option<Spot> {
         if !sheet.contains(x, y) {
             return Some(Spot::Back);
         }
+    }
+    if app.panel == Panel::Gallery && app.covers_both() {
+        return Some(Spot::ShotWhole);
     }
     if app.panel == Panel::About && !app.reaches(x) {
         return None;
@@ -405,6 +420,8 @@ impl App {
         use Button::{A, B, Down, L1, Left, R1, Right, Start, Up, X, Y};
         match (self.panel, button) {
             (Panel::Surf, _) if self.web_button(button, now) => {}
+            (Panel::Gallery, B) if self.leave_shot(now) => {}
+            (Panel::Gallery, _) if self.gallery_button(button, now) => {}
             (_, B) => self.use_spot(Spot::Back, now),
             (_, A) => self.use_spot(self.spot, now),
             (Panel::Music, _) if self.music_button(button, now) => {}
@@ -503,6 +520,12 @@ impl App {
         match spot {
             Spot::Back => return self.leave_room(now),
             Spot::Web(key) => return self.use_web_key(key, now),
+            Spot::Shot(_)
+            | Spot::ShotGroup(_)
+            | Spot::ShotWhole
+            | Spot::ShotShare
+            | Spot::ShotDrop
+            | Spot::ShotAccess => return self.use_gallery(spot, now),
             Spot::Nickname => {
                 let name = self.prefs.nickname.clone();
                 return self.ask_name(Naming::Nickname, name, now);

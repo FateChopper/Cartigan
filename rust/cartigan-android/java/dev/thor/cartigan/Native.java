@@ -102,6 +102,8 @@ final class Native {
     static native boolean plays();
     /** How many songs were found so far, or -1 when the search is over without news. */
     static native void songsLooked(int count, double now);
+    /** Pictures of the screen as a list in JSON, each with the names that gallery.rs has. `reach` is 1 for no access, 2 for some and 3 for all of them. */
+    static native void shots(int reach, String rows, double now);
     /** The file plays, and is `at` seconds into it. */
     static native void songAt(String uri, double at, double seconds, double now);
     /** The file waits at this second of it, because another app needs quiet. */
@@ -123,7 +125,6 @@ final class Native {
     /** What plays or rests, as JSON, or null while a game has the speakers. */
     static native String heard(double now);
     static native boolean saveAccount();
-    static native boolean saveSteam();
     static native void widgetsGone();
     /** A newer build and its size in megabytes. Without a version there is none. */
     static native void updateFound(String version, int size, double now);

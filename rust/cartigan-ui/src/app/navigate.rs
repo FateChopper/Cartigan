@@ -13,6 +13,8 @@ use crate::tween::Tween;
 
 /// Seconds that a leaf of games or apps takes to turn.
 const LEAF: f64 = 0.3;
+/// Seconds until a folder with apps is open.
+const LID: f64 = 0.44;
 
 impl App {
     /// Lets a sheet come in.
@@ -44,7 +46,7 @@ impl App {
     }
 
     /// Lets the frame around the choice travel from where it is.
-    pub(super) fn glide(&mut self, from: usize, now: f64) {
+    pub(crate) fn glide(&mut self, from: usize, now: f64) {
         self.glide_rest = self.lights(from, now)[1];
         self.glide_from = from;
         self.glide = Tween::still(0.0);
@@ -77,6 +79,19 @@ impl App {
         }
     }
 
+    /// A folder and its game are still changing places, and `piece` is the one that just left: how
+    /// many seconds of the way back are behind it already.
+    fn way_back(&self, piece: Piece, now: f64) -> Option<f64> {
+        let (way, back) = match (self.before?, self.piece) {
+            (Piece::Folder(_), Piece::Game(_)) => (stage::TO_GAME, stage::TO_BOX),
+            (Piece::Game(_), Piece::Folder(_)) => (stage::TO_BOX, stage::TO_GAME),
+            _ => return None,
+        };
+        let since = now - self.changed;
+        let halfway = self.before == Some(piece) && (0.0..way).contains(&since);
+        halfway.then(|| back * (1.0 - since / way))
+    }
+
     /// Puts what the pages are about on the upper screen.
     pub(crate) fn show(&mut self, now: f64) {
         let folder = matches!(self.view, View::Tab(Tab::Home | Tab::Apps | Tab::Settings));
@@ -105,22 +120,46 @@ impl App {
                 self.logged_game().map_or(Piece::Nothing, Piece::Game)
             }
             Some(game) if !folder => Piece::Game(game),
+            _ if self.view != View::Tab(Tab::Apps) && self.holds_quick() => {
+                self.quick_game().map_or(Piece::Nothing, Piece::Game)
+            }
             _ if self.needs_setup() => Piece::Nothing,
             _ => Piece::Folder(self.filter),
         };
+        // A game that is on its way back stands there first.
+        let now = self.stay_until_back(now);
         if piece == self.piece {
             self.spin.settle(now);
         } else {
             // Whatever comes starts its turn from the front.
             let left = stage::stance(self, now);
-            self.spin = Spin::new(now, left);
+            // Whoever changes their mind halfway sees the same way back.
+            let back = self.way_back(piece, now);
+            let own = match self.stood.filter(|_| back.is_some()) {
+                Some((spin, since)) => spin.resumed(since, now, left),
+                None => Spin::new(now, left),
+            };
+            if matches!(self.piece, Piece::Folder(_)) {
+                self.rested = stage::rests(self);
+            }
+            self.stood = Some((std::mem::replace(&mut self.spin, own), now));
             self.before = Some(std::mem::replace(&mut self.piece, piece));
             self.roll(now);
-            self.changed = if self.prefs.reduced_motion { f64::MIN } else { now };
+            let since = now - back.unwrap_or(0.0);
+            self.changed = if self.prefs.reduced_motion { f64::MIN } else { since };
+            self.lids = [Tween::still(0.0), self.lids[0]];
+        }
+        // Games leave their folder, but apps stay in theirs.
+        let apps = self.view == View::Tab(Tab::Apps) && piece == Piece::Folder(self.filter);
+        let time = self.seconds(LID);
+        for (lid, open) in self.lids.iter_mut().zip([f32::from(u8::from(apps)), 0.0]) {
+            if lid.target() != open {
+                lid.go(now, open, time);
+            }
         }
         // The avatar and the record wait until the one before them is on its way.
         let late = matches!(self.piece, Piece::Avatar | Piece::Record(_));
-        self.animate(now, if late { 0.65 } else { 0.46 });
+        self.animate(now, if late { 0.65 } else { LID + 0.02 });
     }
 
     /// Brings what is chosen on every page into sight again, after the pages changed their shape.
@@ -311,12 +350,12 @@ impl App {
             Dock::Browser if !self.is_alone() => self.open_surf(now),
             Dock::Browser => self.open_any(Any::Browser),
             Dock::Trophies => self.open_cabinet(now),
-            Dock::Steam => self.open_steam(now),
             Dock::Settings => self.open_tab(Tab::Settings, now),
             Dock::Activity => self.open_diary(now),
             Dock::Stamps => self.open_stamps(now),
             Dock::Power => self.open_menu(Menu::Power, now),
             Dock::Widgets => self.open_widgets(now),
+            Dock::Gallery => self.open_gallery(now),
             Dock::Notices => self.open_notices(now),
             Dock::Tray => self.open_tray(now),
             Dock::Pull => {

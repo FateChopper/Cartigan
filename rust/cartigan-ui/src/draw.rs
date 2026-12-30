@@ -33,7 +33,7 @@ use crate::text::{self, Weight};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, SHADOW, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::{
-    about, ayn, charge, entry, finds, mixer, notices, saver, stamps, store, tones, typing,
+    about, ayn, charge, entry, finds, gallery, mixer, notices, saver, stamps, store, tones, typing,
 };
 
 use Align::{Center, Left, Right};
@@ -449,6 +449,31 @@ pub(crate) fn side_room(p: &Painter, u: f32, margin: f32) -> f32 {
     p.stage.w - if narrow { margin.min(28.0) } else { margin } * u
 }
 
+/// On one screen the name stands where things of the wallpaper float. The air behind it is a little
+/// thicker there, up to the edges of the screen, so the words are easy to read. It lies behind the
+/// piece, and there is none before a wallpaper that is calm at that place.
+fn haze(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
+    let (much, colors) = app.prefs.wallpaper.air(t.name, crate::dress::color(app.prefs.hue));
+    let much = if app.names_piece() { much } else { 0.0 };
+    if app.haze.target().to_bits() != much.to_bits() {
+        let time = app.seconds(0.3);
+        app.haze.go(now, much, time);
+        app.animate_screen(Screen::Upper, now, time);
+    }
+    let much = app.haze.at(now);
+    if much <= 0.0 {
+        return;
+    }
+    let (w, h) = p.size;
+    let (air, blur) = if app.is_wide() {
+        (Rect::new(-0.3 * w, 0.21 * h, 0.78 * w, 0.31 * h), 0.17 * h)
+    } else {
+        let (_, top) = stage::corner(p, u);
+        (Rect::new(-0.3 * w, (top + 314.0) * u, 1.6 * w, 80.0 * u), 44.0 * u)
+    };
+    p.mist(air, blur, colors.map(|color| color.alpha(much)));
+}
+
 /// The name of whatever stands on the upper screen, and one line about it. Folders, games and all
 /// the others look the same here.
 fn piece_caption(
@@ -474,16 +499,23 @@ fn piece_caption(
         let size = if long { 0.068 * p.size.1 } else { large };
         let lines = p.fonts.wrap(size, name, room, 2);
         let first = y - (lines.len() as f32 - 1.0) * 0.6 * size;
+        let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
+        if !p.is_paper() {
+            // Paper is calm there.
+            let long = lines.iter().map(|text| p.fonts.width_in(Weight::Title, size, text));
+            let long = long.fold(p.fonts.width(0.042 * p.size.1, line).min(room), f32::max);
+            let ends = (first - 1.05 * size, below + 0.03 * p.size.1);
+            hub::label(p, t, u, (x + long / 2.0, long), ends, alpha);
+        }
         for (at, text) in lines.iter().enumerate() {
             title(p, t, size, x, first + at as f32 * 1.12 * size, Left, alpha, text);
         }
-        let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
         // On a square screen a long one would reach the piece.
         let small = 0.042 * p.size.1;
         let wide = p.fonts.width(small.round(), line);
         let px = if wide > room { (small * (room / wide).max(0.7)).floor() } else { small };
         let line = p.fonts.fit(px.round(), line, room);
-        title(p, t, px, x, below, Left, 0.78 * alpha, &line);
+        title(p, t, px, x, below, Left, 0.92 * alpha, &line);
         return;
     }
     let px = TITLE * u;
@@ -501,7 +533,9 @@ fn piece_caption(
 fn subtitle(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text: &str) {
     let px = 15.4 * u;
     let text = p.fonts.fit(px.round(), text, side_room(p, u, 90.0));
-    let soft = if p.paper.is_some() { 0.92 } else { 0.74 };
+    // On a single screen more of the wallpaper moves behind it.
+    let shares = p.stage.h < p.size.1;
+    let soft = if p.paper.is_some() || shares { 0.92 } else { 0.74 };
     title(p, t, px, x, y, Center, soft * alpha, &text);
 }
 
@@ -536,7 +570,11 @@ fn named(app: &App, piece: Piece) -> Option<(String, String)> {
         }
         Piece::Game(index) if index < app.games.len() => {
             let facts = app.panel == Panel::Activity;
-            let line = if facts { app.play_facts(index) } else { app.game_line(index) };
+            let line = match facts {
+                true => app.play_facts(index),
+                _ if app.shows_quick(index) => app.quick_line(index),
+                _ => app.game_line(index),
+            };
             Some((app.names[index].clone(), line))
         }
         Piece::Record(song) => {
@@ -589,6 +627,16 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         // The other half lies over all of it.
         return p.foreground();
     }
+    if app.shows_shots() {
+        let away = app.shot_whole(now);
+        if !app.is_stacked() && away < 1.0 {
+            // A picture that fills the screen gets the place of the line at the top.
+            let from = p.mark();
+            status(app, p, &t, u, now);
+            p.lift(from, 60.0 * u * away);
+        }
+        return gallery::upper(app, p, &t, now);
+    }
     if app.is_covered() {
         return covered(app, p, &t, u, now);
     }
@@ -619,6 +667,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         return guide::draw(app, p, &t, u, &card, now);
     }
     about::prints(app, p, u, now, beside);
+    haze(app, p, &t, u, now);
     let scene = stage::build(app, p, u, now);
     p.foreground();
     if let Some(t) = scene.insert {
@@ -750,8 +799,8 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
         let lines = p.fonts.wrap(13.0 * word, note, room, 4);
         let wide = lines.iter().map(|line| p.fonts.width((13.0 * word).round(), line));
         let (wide, count) = (wide.fold(0.0, f32::max), lines.len() as f32);
-        let low = (130.0 + 18.0 * count) * word;
-        hub::label(p, t, word, (x, wide), (92.0 * word, low), alpha);
+        let low = (137.0 + 18.0 * count) * word;
+        hub::label(p, t, word, (x, wide), (91.0 * word, low), alpha);
     }
     subtitle(p, t, word, x, 114.0 * word, alpha, state);
     if app.is_alone() {
@@ -768,7 +817,7 @@ fn paused(app: &App, p: &mut Painter, t: &Theme, u: f32, alpha: f32) {
     let px = 12.0 * u;
     let lines = p.fonts.wrap(px, note, 190.0 * u, 6);
     let tall = 16.5 * u * lines.len() as f32;
-    hub::label(p, t, u, (116.0 * u, 172.0 * u), (h - 150.0 * u, h - 137.0 * u + tall), alpha);
+    hub::label(p, t, u, (116.0 * u, 172.0 * u), (h - 150.0 * u, h - 131.0 * u + tall), alpha);
     for (i, line) in lines.iter().enumerate() {
         let y = h - 128.0 * u + 16.5 * u * i as f32;
         p.text(px, 21.0 * u, y, Left, t.title.alpha(alpha), line);
@@ -823,6 +872,7 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     if !matches!(app.panel, Panel::Manual { .. } | Panel::About) {
         p.drop_page_art();
     }
+    gallery::give_back(app, p, now);
     let menu = match app.panel {
         Panel::Menu(menu) => Some(menu),
         _ => None,
@@ -877,11 +927,15 @@ fn lower(app: &mut App, p: &mut Painter, now: f64) {
     if let Some(menu) = menu {
         menu_card(app, p, &t, c, menu, now);
     }
-    if let View::Ritual { start } = app.view {
+    let back = app.rewinding(now).map(|rewind| (rewind.at(now), rewind.quick));
+    let goes = match app.view {
+        View::Ritual { start } => Some(((now - start) as f32, app.ritual_quick)),
+        _ => back,
+    };
+    if let Some((t, quick)) = goes {
         let shows = app.prefs.ritual != Ritual::Off || app.is_rehearsing();
         if shows && !app.prefs.reduced_motion {
-            let t = (now - start) as f32;
-            let t = if app.ritual_quick {
+            let t = if quick {
                 (t / RITUAL_FULL).clamp(0.0, 1.0)
             } else {
                 stage::slot_time(t.clamp(0.0, LONG))
@@ -1062,7 +1116,7 @@ fn toggle(p: &mut Painter, t: &Theme, c: f32, track: Rect, knob: f32, near: f32)
 /// Whether A does more with a row than left and right do.
 fn opens(row: &Row) -> bool {
     match row {
-        Row::Fact(..) | Row::Friend(..) => false,
+        Row::Fact(..) => false,
         Row::Mixer | Row::Player(_) => true,
         _ => !is_choice(row),
     }
@@ -1413,12 +1467,6 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 Naming::IgdbSecret => {
                     ("IGDB client secret", "From the same page, New Secret", "Save")
                 }
-                Naming::SteamUser => {
-                    ("Steam profile", "The name in its address, or the whole address", "Next")
-                }
-                Naming::SteamKey => {
-                    ("Steam web API key", "From steamcommunity.com/dev/apikey", "Sign in")
-                }
                 Naming::Address => ("Search the web", "Words, or an address", "Go"),
                 Naming::Field if app.is_secret() => ("Password", "For the website above", "Done"),
                 Naming::Field => ("Type into the page", "", "Done"),
@@ -1435,8 +1483,7 @@ fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
                 }
                 Naming::Field => "Goes to the website above, and nowhere else.",
                 Naming::Issue => "Everyone can read a report. Leave out names and passwords.",
-                Naming::SteamUser => "Only Steam is asked. Cartigan never wants your password.",
-                Naming::Key | Naming::SteamKey | Naming::IgdbSecret => {
+                Naming::Key | Naming::IgdbSecret => {
                     "It stays on this device and is never part of a backup."
                 }
                 _ => "",
@@ -1568,11 +1615,6 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
     }
     let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
     let middle = art.center().0;
-    let shade = Color::BLACK.alpha(0.34);
-    let under = Rect::new(middle - 86.0 * u, stand - 5.0 * u, 172.0 * u, 9.0 * u);
-    if !solo {
-        p.soft(under, 4.5 * u, 9.0 * u, shade);
-    }
     let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
     let turn = if calm { 0.0 } else { swing(now, 6.4) - 0.5 };
     let turn = [-3.0, -14.0 + 26.0 * turn, 0.0];
@@ -1645,6 +1687,54 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_air_behind_the_name_comes_gently_and_only_on_one_screen() {
+        let shapes = [(1920.0, 1080.0), (960.0, 720.0), (720.0, 720.0), (1080.0, 2400.0)];
+        for window in shapes.into_iter().map(Some).chain([None]) {
+            let wallpaper = Wallpaper::Balloons;
+            let prefs = crate::prefs::Prefs { wallpaper, ..Default::default() };
+            let mut app = App::new(prefs, crate::text::Fonts::new(None));
+            app.stand_alone(window);
+            app.resize(Screen::Upper, 1920.0, 1080.0);
+            let game = cartigan_core::game::Game {
+                id: "a".into(),
+                title: "Cedar".into(),
+                system: "SNES".into(),
+                uri: "uri".into(),
+                ..Default::default()
+            };
+            app.set_games(vec![game], 0.0);
+            let mut p = Painter::new(crate::text::Fonts::new(None));
+            let mut frames = |app: &mut App, from: f64, count: u32| {
+                let mut seen = Vec::new();
+                for frame in 0..count {
+                    let now = from + f64::from(frame) / 120.0;
+                    app.tick(now);
+                    app.draw(Screen::Upper, &mut p, now);
+                    seen.push(app.haze.at(now));
+                }
+                seen
+            };
+            let come = frames(&mut app, 1.0, 120);
+            let (much, _) = wallpaper.air(ThemeName::Light, None);
+            let own = if window.is_some() { much } else { 0.0 };
+            assert_eq!(come.last(), Some(&own), "{window:?}");
+            // It goes with the name while a game goes in.
+            app.view = View::Ritual { start: 2.0 };
+            let goes = frames(&mut app, 2.0, 60);
+            assert_eq!(goes.last(), Some(&0.0), "{window:?}");
+            app.view = app.page();
+            assert_eq!(frames(&mut app, 2.5, 120).pop(), Some(own), "{window:?}");
+            // A calm wallpaper doesn't need it.
+            app.prefs.wallpaper = Wallpaper::Waves;
+            let gone = frames(&mut app, 6.0, 120);
+            assert_eq!(gone.last(), Some(&0.0), "{window:?}");
+            for pair in come.windows(2).chain(goes.windows(2)).chain(gone.windows(2)) {
+                assert!((pair[1] - pair[0]).abs() < 0.08, "{window:?} jumps: {pair:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_message_slides_in_and_out_and_then_the_screen_rests() {

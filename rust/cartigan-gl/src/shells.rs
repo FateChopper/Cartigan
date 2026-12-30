@@ -4,6 +4,7 @@
 use std::cell::OnceCell;
 
 use cartigan_ui::media::Die;
+use cartigan_ui::paint::Fold;
 use glow::HasContext;
 
 use crate::replicas::read;
@@ -33,6 +34,13 @@ fn file(die: Die) -> Option<&'static [u8]> {
     })
 }
 
+fn folder(fold: Fold) -> &'static [u8] {
+    match fold {
+        Fold::Tray => include_bytes!("../replicas/fold-tray.png"),
+        Fold::Front => include_bytes!("../replicas/fold-front.png"),
+    }
+}
+
 struct Mesh {
     vao: glow::VertexArray,
     /// Where the triangles of the fine and of the coarse one begin, and how many there are.
@@ -44,6 +52,7 @@ struct Mesh {
 #[derive(Default)]
 pub(crate) struct Shells {
     meshes: [OnceCell<Option<Mesh>>; KINDS],
+    folds: [OnceCell<Option<Mesh>>; 2],
 }
 
 impl Shells {
@@ -53,7 +62,23 @@ impl Shells {
     /// The context must be current on this thread, and always the same.
     pub unsafe fn bind(&self, gl: &glow::Context, die: Die, small: bool) -> Option<(i32, i32)> {
         let slot = self.meshes.get(die as usize)?;
-        let mesh = slot.get_or_init(|| unsafe { Mesh::new(gl, die) }).as_ref()?;
+        let mesh = slot.get_or_init(|| unsafe { Mesh::new(gl, file(die)?) }).as_ref()?;
+        unsafe { gl.bind_vertex_array(Some(mesh.vao)) };
+        Some(mesh.parts[usize::from(small)])
+    }
+
+    /// The same for a part of a folder.
+    ///
+    /// # Safety
+    /// As for [`Shells::bind`].
+    pub unsafe fn bind_fold(
+        &self,
+        gl: &glow::Context,
+        fold: Fold,
+        small: bool,
+    ) -> Option<(i32, i32)> {
+        let slot = &self.folds[fold as usize];
+        let mesh = slot.get_or_init(|| unsafe { Mesh::new(gl, folder(fold)) }).as_ref()?;
         unsafe { gl.bind_vertex_array(Some(mesh.vao)) };
         Some(mesh.parts[usize::from(small)])
     }
@@ -64,7 +89,8 @@ impl Shells {
     /// # Safety
     /// As for [`Self::bind`].
     pub unsafe fn after(&mut self, gl: &glow::Context) -> bool {
-        let meshes = self.meshes.iter_mut().filter_map(|mesh| mesh.get_mut()?.as_mut());
+        let all = self.meshes.iter_mut().chain(&mut self.folds);
+        let meshes = all.filter_map(|mesh| mesh.get_mut()?.as_mut());
         let mut more = false;
         for mesh in meshes {
             more |= unsafe { Echo::again(&mut mesh.echo, gl) };
@@ -74,8 +100,8 @@ impl Shells {
 }
 
 impl Mesh {
-    unsafe fn new(gl: &glow::Context, die: Die) -> Option<Self> {
-        let shape = read(file(die)?)?;
+    unsafe fn new(gl: &glow::Context, file: &[u8]) -> Option<Self> {
+        let shape = read(file)?;
         let [fine, coarse] = shape.look.parts[..] else { return None };
         unsafe {
             let triangles = crate::bytes(&shape.triangles).to_vec();
@@ -106,5 +132,31 @@ mod tests {
             assert!(fine < 14_000 && coarse < 2_800, "{die:?}: {fine}, {coarse}");
         }
         assert!(file(Die::Disc).is_none());
+    }
+
+    #[test]
+    fn the_shader_knows_every_front() {
+        use cartigan_ui::paint::Finish::{Canvas, Flutes, Grille, Quilt, Slats, Tiles};
+        let shader = include_str!("../replicas/fold.frag");
+        for finish in [Flutes, Quilt, Grille, Tiles, Canvas, Slats] {
+            let line = format!("{} = {}", format!("{finish:?}").to_uppercase(), finish as u8);
+            assert!(shader.contains(&line), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_small_folder_is_as_cheap_as_before() {
+        let mut all = [0, 0];
+        for fold in [Fold::Tray, Fold::Front] {
+            let shape = read(folder(fold)).expect("a mesh");
+            let [fine, coarse] = shape.look.parts[..] else { panic!("{fold:?}") };
+            for (sum, (from, to)) in all.iter_mut().zip([fine, coarse]) {
+                *sum += (to - from) / 3;
+            }
+        }
+        // It was three slabs, and there can be dozens of folders on a screen.
+        let mesh = crate::solid::mesh();
+        let slabs = 3 * (mesh.from[3] - mesh.from[2]) / 3;
+        assert!(all[0] < 22_000 && (all[1] as usize) < slabs, "{all:?}, {slabs}");
     }
 }

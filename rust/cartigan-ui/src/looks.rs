@@ -6,6 +6,7 @@ use crate::app::{App, Button, Panel};
 use crate::audio::Sound;
 use crate::dress::{Key, color, dressed};
 use crate::geometry::Rect;
+use crate::home;
 use crate::hub;
 use crate::outfit::{self, Outfit};
 use crate::paint::{Align, Painter};
@@ -248,12 +249,11 @@ impl App {
 }
 
 /// A small picture of a theme: its wallpaper behind, a folder, and a key below.
-fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
+fn picture(app: &mut App, p: &mut Painter, rect: Rect, c: f32, key: Key, now: f64) {
     let (name, hue, _, wallpaper, _) = key;
     let t = dressed(key);
     p.wear(&t);
     let round = 9.0 * c;
-    let folder = app.folder_color(app.filter);
     let [sky, ground, first, second] = scene::colors(wallpaper, name, color(hue));
     let place = !matches!(wallpaper, Wallpaper::Tiles | Wallpaper::Ribbons | Wallpaper::Symbols);
     p.gradient(rect, round, sky, sky.mix(ground, 0.8));
@@ -280,13 +280,9 @@ fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
         let side = if wallpaper == Wallpaper::Stars { side * 0.5 } else { side };
         small(p, x, y, side, if index % 2 == 0 { first } else { second });
     }
-    // A folder as it stands on Home: its back with the tab, a game, and the front.
-    let back = folder.mix(Color::BLACK, 0.24);
-    p.soft(at(0.34, 0.56, 0.32, 0.06), 2.0 * c, 2.4 * c, Color::BLACK.alpha(0.3));
-    p.fill(at(0.37, 0.15, 0.14, 0.14), 2.0 * c, back);
-    p.fill(at(0.36, 0.21, 0.28, 0.36), 2.6 * c, back);
-    p.fill(at(0.43, 0.16, 0.14, 0.24), 1.6 * c, Color::WHITE.mix(folder, 0.12));
-    p.gradient(at(0.335, 0.34, 0.33, 0.27), 3.2 * c, folder.mix(Color::WHITE, 0.26), folder);
+    // The folder as it stands on Home.
+    let (index, middle) = (app.filter, at(0.5, 0.38, 0.0, 0.0));
+    home::preview(app, p, &t, c, index, ((middle.x, middle.y), 0.47 * rect.w), 0.0, now);
     // The light of what is chosen, and the large key.
     let (bar, half) = (at(0.1, 0.74, 0.46, 0.17), c);
     p.fill(bar.inset(-half), bar.h / 2.0 + half, t.cursor);
@@ -296,11 +292,12 @@ fn picture(app: &App, p: &mut Painter, rect: Rect, c: f32, key: Key) {
 }
 
 pub(crate) fn draw(
-    app: &App,
+    app: &mut App,
     p: &mut Painter,
     desk: &Desk,
     (x, y): (f32, f32),
     spots: &[(Rect, Spot)],
+    now: f64,
 ) {
     use Align::{Center, Left};
     let (t, c) = (desk.t, desk.c);
@@ -355,7 +352,7 @@ pub(crate) fn draw(
                 p.wear(t);
             }
             Some(key) => {
-                picture(app, p, view, c, key);
+                picture(app, p, view, c, key, now);
                 p.wear(t);
             }
             None => {
@@ -373,4 +370,6 @@ pub(crate) fn draw(
             desk.icon(p, mark, &data::LINE_CHECK, 9.0, t.on_accent);
         }
     }
+    // The folders stand in front of all this.
+    p.foreground();
 }

@@ -1,12 +1,35 @@
 //! Pictures that Java decodes.
 
 use cartigan_ui::art::{Image, Request, Source, printed};
+use cartigan_ui::gallery::{Reach, Shot};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jint, jstring};
+use jni::sys::{jdouble, jint, jstring};
 use serde_json::json;
 
 use super::{CORE, Core, guard, java, lock, text};
+
+/// The pictures of the screen that Android knows, as far as the player lets Cartigan see them.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_shots(
+    mut env: JNIEnv,
+    _: JClass,
+    reach: jint,
+    rows: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let reach = match reach {
+            2 => Reach::Some,
+            3 => Reach::All,
+            _ => Reach::Nothing,
+        };
+        let shots: Vec<Shot> = serde_json::from_str(&text(&mut env, &rows)).unwrap_or_default();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_shots(reach, shots, now);
+        }
+    })
+}
 
 /// The next picture that Java must decode, as JSON, or null when nothing is waiting. Printed
 /// labels never leave Rust.

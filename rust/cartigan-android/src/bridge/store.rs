@@ -185,16 +185,6 @@ extern "system" fn Java_dev_thor_cartigan_Native_cards(
     })
 }
 
-/// Keeps the Steam account and library in a file of their own, or removes that file.
-#[unsafe(no_mangle)]
-extern "system" fn Java_dev_thor_cartigan_Native_saveSteam(_: JNIEnv, _: JClass) -> jboolean {
-    guard(0, || {
-        let Some(core) = CORE.get() else { return 0 };
-        let kept = lock(&core.app).steam_kept().cloned();
-        core.files.save_steam(kept.as_ref()).is_ok().into()
-    })
-}
-
 /// Keeps the RetroAchievements account in a file of its own, or removes that file.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_saveAccount(_: JNIEnv, _: JClass) -> jboolean {

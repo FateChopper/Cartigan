@@ -9,7 +9,8 @@ use crate::lively::Mood;
 use crate::machines;
 use crate::media::die;
 use crate::prefs::{Progress, Ritual, Session};
-use crate::tween::Tween;
+use crate::stage::Piece;
+use crate::tween::{Tween, ease_in_out};
 
 /// An emulator and its core, each by itself.
 fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
@@ -33,7 +34,66 @@ const PATIENCE: f64 = 10.0;
 /// Seconds in which a second press swaps the inserted game for another one.
 const SWAP: f64 = 6.0;
 
+/// A game that comes back out, the way it went in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Rewind {
+    pub game: usize,
+    /// Whether it went in without its machine.
+    pub quick: bool,
+    /// How many seconds it was on its way.
+    from: f32,
+    since: f64,
+    /// When it stands there again.
+    pub end: f64,
+}
+
+impl Rewind {
+    /// How many seconds of the way in are left. It stops, turns around and comes to rest gently.
+    pub fn at(&self, now: f64) -> f32 {
+        let part = (now - self.since) / (self.end - self.since);
+        self.from * (1.0 - ease_in_out(part.clamp(0.0, 1.0) as f32))
+    }
+}
+
 impl App {
+    /// The game that is on its way back out.
+    pub(crate) fn rewinding(&self, now: f64) -> Option<Rewind> {
+        self.rewind.filter(|rewind| now < rewind.end)
+    }
+
+    /// Lets the game come back out from where it is.
+    fn rewind(&mut self, now: f64) {
+        self.rewind = None;
+        let (View::Ritual { start }, Piece::Game(game)) = (self.view, self.piece) else { return };
+        let from = ((now - start) as f32).min(self.ritual_long());
+        if self.prefs.reduced_motion || self.prefs.ritual == Ritual::Off || from <= 0.0 {
+            return;
+        }
+        let end = now + 0.2 + 0.2 * f64::from(from);
+        self.rewind = Some(Rewind { game, quick: self.ritual_quick, from, since: now, end });
+        // It goes on turning from how it stood when it left.
+        self.spin = self.spin.resumed(start, end, self.spin.left);
+        self.animate(now, end - now + 0.05);
+    }
+
+    /// When the next piece may come: now, or as soon as the game before it is back. If something
+    /// else already waits for that, it makes room.
+    pub(super) fn stay_until_back(&mut self, now: f64) -> f64 {
+        let Some(rewind) = self.rewinding(now) else { return now };
+        let own = Piece::Game(rewind.game);
+        if self.piece != own {
+            if matches!(self.piece, Piece::Game(_)) {
+                self.other_slot = !self.other_slot;
+            }
+            if let Some((spin, _)) = self.stood.take() {
+                self.spin = spin;
+            }
+            (self.piece, self.before, self.changed) = (own, None, f64::MIN);
+            self.belt = Tween::still(0.0);
+        }
+        rewind.end
+    }
+
     pub(crate) fn play(&mut self, now: f64) {
         let Some(game) = self.game().cloned() else { return self.sound(Sound::Edge) };
         let own = self.shown.get(self.selected).copied();
@@ -77,6 +137,7 @@ impl App {
             self.prefs.simpler -= 1;
             self.eases.lite = self.prefs.simpler > 0;
         }
+        let skipped = self.goes_in_again(&game.id, now).unwrap_or(skipped);
         self.view = View::Ritual { start: now - f64::from(skipped) };
         self.ritual_sound = self.ritual_sounds().iter().take_while(|(at, _)| *at < skipped).count();
         self.sound(Sound::Game);
@@ -96,6 +157,20 @@ impl App {
         self.effects.push(Effect::Check { launch, uri, system, player });
         self.animate(now, f64::from(long - skipped) + 0.05);
         self.feel(Mood::Ready, now);
+    }
+
+    /// Whoever takes a game back and starts it again right away sees it turn around once more: how
+    /// many seconds of the way in are behind it already.
+    fn goes_in_again(&mut self, id: &str, now: f64) -> Option<f32> {
+        let rewind = self.rewinding(now)?;
+        self.rewind = None;
+        let same = self.piece == Piece::Game(rewind.game) && self.games[rewind.game].id == id;
+        if !same || rewind.quick != self.ritual_quick {
+            return None;
+        }
+        let gone = rewind.at(now);
+        self.spin = self.spin.resumed(rewind.end, now - f64::from(gone), self.spin.left);
+        Some(gone)
     }
 
     /// Whether one more press puts this game in, although another one is there.
@@ -159,8 +234,11 @@ impl App {
             return self.end_rehearsal(now);
         }
         self.pending = None;
+        self.rewind(now);
         self.put_back(now);
-        self.changed = f64::MIN;
+        if self.rewind.is_none() {
+            self.changed = f64::MIN;
+        }
     }
 
     /// Shows the page that the current game came from, or its neighbor if the game left that page.
@@ -275,6 +353,9 @@ impl App {
         let id = session.id.clone();
         self.stop_meter(&id, seconds);
         self.prefs.note_play(&id, whole, self.status.day, self.status.minute);
+        if let Some(minute) = self.minute_now(now).filter(|_| seconds > 0.0) {
+            self.prefs.note_stretch(&id, seconds, minute);
+        }
         self.stamps.due = true;
         self.save();
     }
@@ -310,13 +391,18 @@ impl App {
         self.view = View::Tab(Tab::Home);
         self.filter = 0;
         self.app_selected = 0;
-        self.rail = Tween::still(0.0);
         self.app_scroll = Tween::still(0.0);
+        // The last game comes before the folders.
+        self.quick.chosen = true;
+        self.forget_quick();
         self.apply_filter(None, now);
+        self.follow_folder(now, true);
     }
 
     pub(super) fn pause(&mut self, now: f64) {
         self.close_panel(now);
+        // Whoever goes on to the folders from here wants something else.
+        self.quick.chosen = false;
         self.last_input = now;
         self.stop_clock(now);
         self.view = View::Paused;
@@ -426,12 +512,13 @@ impl App {
     }
 
     /// Takes the game out of the console and goes back to the collection.
-    pub(super) fn put_away(&mut self, now: f64) {
+    pub(crate) fn put_away(&mut self, now: f64) {
         self.stop_clock(now);
         self.close_panel(now);
         self.last_input = now;
         self.eject = None;
         self.view = self.page();
+        self.quick.chosen = false;
         self.after_game();
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
@@ -439,6 +526,7 @@ impl App {
             self.rebuild_filters();
             self.apply_filter(Some(&session.id), now);
         }
+        self.follow_folder(now, true);
         self.show(now);
         self.welcome_back(now);
         self.read_cards();

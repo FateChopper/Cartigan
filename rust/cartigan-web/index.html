@@ -95,8 +95,8 @@
   app.play_history();
   app.samples(now());
   if (params.has('songs')) app.songs(now());
-  if (params.has('steam')) app.steam(now());
   if (params.has('trophies')) app.trophies();
+  if (params.has('reach')) app.shots(Number(params.get('reach')), Number(params.get('shots') || 99));
   if (params.has('guide')) app.welcome(now());
   if (params.has('boot')) app.boot();
   if (params.has('lite')) app.lite();

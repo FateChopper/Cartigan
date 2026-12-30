@@ -87,6 +87,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Remote remote;
     private final Runnable hear = this::hear;
     private Songs songs;
+    private Shots shots;
     private Pad pad;
     private Levels levels;
     private Tones tones;
@@ -182,6 +183,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }, this::settled);
         remote = new Remote(this, this::settled);
         songs = new Songs(this, folders, this::settled);
+        shots = new Shots(this, this::settled);
         surf = new Surf(this, this::settled);
         update = new Update(this, this::settled);
         pad = new Pad(this::settled, surf);
@@ -267,7 +269,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         work.execute(Native::saveFinds);
         work.execute(Native::saveKeys);
         work.execute(Native::saveAccount);
-        work.execute(Native::saveSteam);
         work.shutdown();
         checks.shutdown();
         pictures.close();
@@ -277,6 +278,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         remote.close();
         main.removeCallbacks(hear);
         songs.close();
+        shots.close();
         web.shutdownNow();
         // Rust waits for the answers that are on their way.
         fetches.shutdown();
@@ -791,14 +793,18 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 if (effect.getBoolean("pick")) pick(songs.chosen(), PICK_SONGS);
                 else songs.look(false);
             }
+            case "shots" -> {
+                switch (effect.getString("what")) {
+                    case "look" -> shots.look();
+                    case "ask" -> shots.ask();
+                    case "share" -> shots.share(Uri.parse(effect.getString("uri")));
+                    case "drop" -> shots.drop(Uri.parse(effect.getString("uri")));
+                    default -> shots.rest();
+                }
+            }
             case "account" -> work.execute(() -> {
                 if (Native.saveAccount()) return;
                 Native.say("The account couldn't be saved. Free up some storage.", Native.now());
-                settled();
-            });
-            case "steam" -> work.execute(() -> {
-                if (Native.saveSteam()) return;
-                Native.say("Your Steam account couldn't be saved. Free up some storage.", Native.now());
                 settled();
             });
             case "ask" -> web.execute(() -> {
@@ -1136,7 +1142,6 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "browser" -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
             case "autoeq" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://autoeq.app/"));
             case "jamesdsp" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/me.timschneeberger.rootlessjamesdsp/"));
-            case "steam" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"));
             case "gridkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"));
             case "igdbkey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps"));
             case "trophykey" -> new Intent(Intent.ACTION_VIEW, Uri.parse("https://retroachievements.org/settings"));
@@ -1299,8 +1304,17 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] wanted, int[] results) {
+        super.onRequestPermissionsResult(request, wanted, results);
+        if (request == Shots.ACCESS && shots != null) shots.answered();
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == Shots.DROP || request == Shots.DROP_OLD) {
+            if (shots != null) shots.dropped(request, result == RESULT_OK);
+            return;
+        }
         if (request == Below.HELLO) {
             Below.answered(this, result == RESULT_OK);
             checks.execute(this::device);

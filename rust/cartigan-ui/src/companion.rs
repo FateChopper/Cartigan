@@ -460,7 +460,7 @@ pub(crate) fn draw(app: &mut App, p: &mut Painter, now: f64) {
         );
         ripples(app, p, c, glow, now);
     }
-    floating(app, p, (index, c), (middle, since, glow), now, calm);
+    floating(app, p, (index, c), (middle, since), now, calm);
     p.foreground();
     words(app, p, (&t, c), index, (since, settled, drift, glow), now);
     if lit > 0.0 {
@@ -530,7 +530,7 @@ fn floating(
     app: &mut App,
     p: &mut Painter,
     (index, c): (usize, f32),
-    ((x, y), since, glow): ((f32, f32), f32, Color),
+    ((x, y), since): ((f32, f32), f32),
     now: f64,
     calm: bool,
 ) {
@@ -547,12 +547,6 @@ fn floating(
         3.0 * sway,
     ];
     let size = PIECE.2 * c;
-    // Its light on the water below it.
-    let low = y + 0.5 * stage::height(app, index, size) + 17.0 * c;
-    let near = 1.0 + 0.16 * bob;
-    let pool = Rect::new(x - 52.0 * near * c, low - 4.0 * c, 104.0 * near * c, 8.0 * c);
-    p.soft(pool.inset(-c), 5.0 * c, 26.0 * c, glow.alpha(0.55 * come));
-    p.soft(pool.inset(8.0 * c), 4.0 * c, 7.0 * c, Color::BLACK.alpha(0.5 * come));
     let place = (x, y + (9.0 * bob - 210.0 * fall) * c);
     stage::game(app, p, index, place, size, turn, 1.0, stage::Detail::Near);
 }

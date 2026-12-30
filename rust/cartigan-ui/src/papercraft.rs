@@ -83,7 +83,10 @@ pub(crate) fn letter(picture: &Picture) -> Option<char> {
         let place = |(at, skin): (usize, &&Skin)| {
             char::from_u32(FIRST + at as u32).map(|letter| (key(&skin.picture), letter))
         };
-        ICONS.iter().enumerate().filter_map(place).collect()
+        // Its heart is full, and that is a favorite. One that isn't keeps the usual outline.
+        let full =
+            |(_, skin): &(usize, &&Skin)| key(&skin.picture) != key(&data::LINE_HEART.picture);
+        ICONS.iter().enumerate().filter(full).filter_map(place).collect()
     });
     places.get(&key(picture)).copied()
 }
@@ -190,6 +193,10 @@ mod tests {
     fn every_icon_is_in_the_font() {
         let fonts = crate::text::Fonts::new(None);
         for skin in ICONS {
+            if skin.picture.uv == data::LINE_HEART.picture.uv {
+                assert_eq!(letter(&skin.picture), None, "an empty heart isn't a full one");
+                continue;
+            }
             let letter = letter(&skin.picture).expect("it has a letter");
             assert!(fonts.icon(letter).is_some(), "{letter:?}");
         }

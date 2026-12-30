@@ -10,12 +10,14 @@ use crate::loading;
 use crate::machines::{self, LONG};
 use crate::media::{Die, die, finish, foil, plastic, short_name, sign, strip};
 use crate::paint::{
-    Camera, GAME_SLOT, GAP, LAYER_PICTURE, Matter, OTHER_SLOT, Object, PRINT, Paint, Painter,
-    Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
+    Camera, Finish, Fold, GAME_SLOT, GAP, Ground, Inside, LAYER_PICTURE, Matter, OTHER_SLOT,
+    Object, PRINT, Paint, Painter, Print, REVERSE_SLOT, Ribs, Soft, WELL, Well,
 };
 use crate::papercraft;
 use crate::prefs::Motion;
 use crate::profile;
+use crate::quick;
+use crate::scene::Wallpaper;
 use crate::sheets;
 use crate::skin::{CART, FOLIO, Shape};
 use crate::skin_data::{BRAND, POCKET_ALL};
@@ -49,8 +51,8 @@ const TRAVEL: f32 = 362.0;
 /// How far a paused game is still in the slot.
 const SEATED: f32 = 168.0;
 /// Seconds for the pieces to change places.
-const TO_GAME: f64 = 0.39;
-const TO_BOX: f64 = 0.335;
+pub(crate) const TO_GAME: f64 = 0.39;
+pub(crate) const TO_BOX: f64 = 0.335;
 
 /// How a value travels from one stop to the next.
 #[derive(Clone, Copy)]
@@ -1179,26 +1181,22 @@ struct Open {
 /// Size of the front of the folder, and how far it leans at rest, in degrees.
 pub(crate) const POCKET: (f32, f32) = (300.0, 116.0);
 const LEANS: f32 = 13.0;
+/// How far it leans out beyond that when the folder is open.
+const WIDE_OPEN: f32 = 48.0;
+/// No part of it is further from its middle, however it is turned and whatever leaves it.
+const BESIDE: f32 = 250.0;
 /// Room for a game in the folder, and how large it is there.
 const CARD: (f32, f32) = (116.0, 154.0);
 const INSIDE: f32 = 0.66;
 
-/// The back of a folder, with its tab.
-fn folder_back(p: &mut Painter, object: &mut Object, at: &Mat4, tint: Color) {
-    let (w, h) = FOLIO.size;
-    let soft = Soft {
-        depth: 15.0,
-        radius: 30.0,
-        edge: 7.5,
-        color: tint.mix(Color::BLACK, 0.16),
-        gloss: 0.6,
-        ..Soft::PLAIN
-    };
-    let tab = Soft { depth: 13.0, radius: 17.0, edge: 6.5, ..soft };
-    // On a small folder only the back and the front stand in the way of light. That is hard to
-    // tell apart, and there are many of them.
-    p.puff(object, &(*at * Mat4::translate(14.0, -5.0, -29.0)), (118.0, 60.0), tab);
-    p.puff(object, &(*at * Mat4::translate(0.0, 14.0, -28.0)), (w, h - 14.0), soft);
+/// Where the middle game stands in the folder.
+const FIRST: [f32; 3] = [146.3, 66.0, 7.0];
+
+/// How far a game is moved in the folder, from where the middle of its place is `down`. A low one
+/// stands higher, so that the front of the folder never leaves a gap below it.
+fn rises(shape: &Rect, down: f32, size: f32, out: f32) -> f32 {
+    let edge = -CARD.1 / 2.0 + size * shape.h - out;
+    edge.max(FOLIO.size.1 - POCKET.1 + 18.0 - down) - size * (shape.y + shape.h)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1212,8 +1210,9 @@ fn folder_piece(
     open: Open,
     small: bool,
 ) {
+    let last = index == quick::LAST;
     // A folder that leaves can be gone from the list already.
-    if pose.opacity <= 0.003 || index >= app.filters.len() {
+    if pose.opacity <= 0.003 || index >= app.filters.len() && !last {
         return;
     }
     // One that leaves and those on the lower screen make do with small pictures, because there are few large ones.
@@ -1227,29 +1226,49 @@ fn folder_piece(
     object.opacity = pose.opacity;
     let coat = p.coat;
     let tint = coat.tint(tint);
-    if coat.is_classic() {
-        folder_back(p, &mut object, &at, tint);
-    } else {
-        crate::outfit::folder_back(p, &mut object, &at, (w, h), tint);
-    }
+    let mut inside = Inside {
+        open: (open.pocket / WIDE_OPEN).clamp(0.0, 1.0),
+        turns: [0.0, 0.0, 0.0, 1.0 - open.taken],
+        finish: app.filters.get(index).map_or(Finish::Plain, front_of),
+        ..Inside::default()
+    };
     // The games, as the cartridges and discs that they are.
     let slot = p.game_slot;
     for (insert, place) in order.into_iter().enumerate() {
         let Some(cart) = place.and_then(|place| covers.get(place)).copied() else { continue };
         let [x, y, turn] = open.inserts[insert];
-        let (middle, down, deep, tilt) =
-            [(76.0, 80.0, -15.0, -10.0), (216.5, 80.0, -4.0, 10.0), (146.3, 66.0, 7.0, 0.0)]
-                [insert];
-        // A low one stands higher, so that the front of the folder never leaves a gap below it.
+        let (middle, down, deep, tilt) = [
+            (76.0, 80.0, -15.0, -10.0),
+            (216.5, 80.0, -4.0, 10.0),
+            (FIRST[0], FIRST[1], FIRST[2], 0.0),
+        ][insert];
         let (shape, _) = cart.outline(app);
-        let edge = (-CARD.1 / 2.0 + INSIDE * shape.h).max(h - POCKET.1 + 18.0 - down);
-        let rise = edge - INSIDE * (shape.y + shape.h);
+        // The last game is alone in its folder, so it is larger and looks out further. A high one
+        // still ends behind the front.
+        let (size, out) = match last {
+            true if shape.h > 1.2 * shape.w => (1.32 * INSIDE, 26.0),
+            true => (1.5 * INSIDE, 26.0),
+            false => (INSIDE, 0.0),
+        };
+        let rise = rises(&shape, down, size, out);
         let own = at
             * Mat4::translate(middle + x, down + y, deep)
             * Mat4::rotate_z((tilt + turn).to_radians())
             * Mat4::translate(0.0, rise, 0.0)
-            * Mat4::scale(INSIDE)
+            * Mat4::scale(size)
             * Mat4::translate(-CART.origin[0], -CART.origin[1], 0.0);
+        // Its shade on what is behind it.
+        let lean = (tilt + turn).to_radians();
+        let (sin, cos) = lean.sin_cos();
+        let (x0, y0) = (size * shape.center().0, rise + size * shape.center().1);
+        let disc = if cart.die(app).is_disc() { -1.0 } else { 1.0 };
+        inside.turns[insert] = lean;
+        inside.games[insert] = [
+            middle + x + cos * x0 - sin * y0 - w / 2.0,
+            down + y + sin * x0 + cos * y0 - h / 2.0,
+            disc * size * shape.w / 2.0,
+            size * shape.h / 2.0,
+        ];
         if insert == 2 {
             object.opacity = pose.opacity * (1.0 - open.taken);
             object.late = open.taken > 0.0;
@@ -1263,27 +1282,72 @@ fn folder_piece(
     p.game_slot = slot;
     object.opacity = pose.opacity;
     object.late = false;
+    if coat.is_classic() {
+        let whole = at * Mat4::translate(w / 2.0, h / 2.0, 0.0);
+        p.fold(&mut object, &whole, Fold::Tray, tint.mix(Color::BLACK, 0.07), inside);
+    } else {
+        crate::outfit::folder_back(p, &mut object, &at, (w, h), tint);
+    }
     // The front leans out from its lower edge.
+    let leans = (LEANS + open.pocket).to_radians();
     let front = at
         * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)
-        * Mat4::rotate_x(-(LEANS + open.pocket).to_radians())
+        * Mat4::rotate_x(-leans)
         * Mat4::translate(0.0, -POCKET.1, 0.0);
-    let ink = if coat.is_classic() {
-        let soft =
-            Soft { depth: 18.0, radius: 34.0, edge: 9.0, gloss: 1.0, color: tint, ..Soft::PLAIN };
-        p.puff(&mut object, &front, POCKET, soft);
-        Color::WHITE
-    } else {
-        crate::outfit::folder_front(p, &mut object, &front, POCKET, tint)
-    };
-    let sign = home::emblem(&app.filters[index]).0;
+    let sign = if last { quick::sign() } else { home::emblem(&app.filters[index]).0 };
     // Like in R370, all games wear Cartigan's own mark.
     let sign = if *sign == POCKET_ALL { &BRAND } else { sign };
     let mark = 62.0;
-    let near = if coat.is_classic() { 0.3 } else { 5.0 };
-    let spot = front * Mat4::translate((POCKET.0 - mark) / 2.0, (POCKET.1 - mark) / 2.0, near);
-    p.plane(&mut object, &spot, (mark, mark), true, Paint::Ink(sign.picture), ink);
+    let spot = |down: f32, up: f32| {
+        front * Mat4::translate((POCKET.0 - mark) / 2.0, (POCKET.1 - mark) / 2.0 + down, up)
+    };
+    let picture = sign.picture;
+    if !coat.is_classic() {
+        let ink = crate::outfit::folder_front(p, &mut object, &front, POCKET, tint);
+        p.plane(&mut object, &spot(0.0, 5.0), (mark, mark), true, Paint::Ink(picture), ink);
+        return p.finish(object);
+    }
+    // Less light gets between it and the games.
+    let deep = Color::BLACK.alpha(0.28 * (1.0 - inside.open));
+    let lip = h - POCKET.1 * leans.cos();
+    let gap = at * Mat4::translate(26.0, lip + 14.0, 13.5) * Mat4::rotate_z(-90.0_f32.to_radians());
+    let fades = Paint::Fill(deep, deep.alpha(0.0), 0.0);
+    p.plane(&mut object, &gap, (26.0, w - 52.0), true, fades, Color::WHITE);
+    let middle = front * Mat4::translate(POCKET.0 / 2.0, POCKET.1 / 2.0, 0.0);
+    p.fold(&mut object, &middle, Fold::Front, tint, inside);
+    let dark = Color::BLACK.alpha(0.3);
+    p.plane(&mut object, &spot(3.4, 5.6), (mark, mark), true, Paint::Shade(picture), dark);
+    // It stands out of the front, so its sides show when the folder turns.
+    let side = tint.mix(Color::WHITE, 0.5).mix(Color::BLACK, 0.16);
+    let layers: &[f32] = if small { &[6.6] } else { &[6.2, 6.8, 7.4, 8.0] };
+    for up in layers {
+        p.plane(&mut object, &spot(0.0, *up), (mark, mark), true, Paint::Ink(picture), side);
+    }
+    object.gloss = 0.9;
+    let top = Paint::Raised(picture, mark);
+    p.plane(
+        &mut object,
+        &spot(0.0, if small { 7.8 } else { 8.6 }),
+        (mark, mark),
+        true,
+        top,
+        Color::WHITE,
+    );
+    object.gloss = 0.0;
     p.finish(object);
+}
+
+/// Those that aren't a system have a front of their own.
+fn front_of(filter: &Filter) -> Finish {
+    match filter {
+        Filter::All => Finish::Flutes,
+        Filter::Favorites => Finish::Quilt,
+        Filter::Media => Finish::Grille,
+        Filter::Android => Finish::Tiles,
+        Filter::Shelf(_) => Finish::Canvas,
+        Filter::Recent | Filter::Progress(_) => Finish::Slats,
+        Filter::System(_) | Filter::Search => Finish::Plain,
+    }
 }
 
 /// A folder on the lower screen, `width` pixels wide. `lift` is how much it is the chosen one: its
@@ -1350,16 +1414,23 @@ pub fn folder_line(
         * Mat4::translate((w - POCKET.0) / 2.0, h, 14.0)
         * Mat4::rotate_x(-(LEANS + pocket).to_radians())
         * Mat4::translate(0.0, -POCKET.1, 0.0);
-    // Its tab, its back and its front.
-    let parts = [
+    let paper = p.is_paper();
+    let classic = p.coat.is_classic();
+    let bend = if paper { 0.34 } else { p.coat.bend() };
+    // Its tab, its back and its front. Folders of the other themes are made of sheets.
+    let case = [
+        (at * Mat4::translate(-2.0, -7.5, 0.0), (128.0, 60.0), 26.0),
+        (at * Mat4::translate(-2.0, 13.5, 0.0), (w + 4.0, h - 13.0), 26.0),
+        (front * Mat4::translate(-2.0, -2.0, 0.0), (POCKET.0 + 4.0, POCKET.1 + 2.0), 28.0),
+    ];
+    let sheets = [
         (at * Mat4::translate(14.0, -5.0, 0.0), (118.0, 60.0), 17.0),
         (at * Mat4::translate(0.0, 14.0, 0.0), (w, h - 14.0), 30.0),
         (front, POCKET, 34.0),
     ];
-    let paper = p.is_paper();
-    let bend = if paper { 0.34 } else { p.coat.bend() };
+    let parts = if classic { case } else { sheets };
     // Only these folders have a tab.
-    let parts = if paper || p.coat.is_classic() { &parts[..] } else { &parts[1..] };
+    let parts = if paper || classic { &parts[..] } else { &parts[1..] };
     for (out, color) in lines {
         let out = out / camera.scale;
         let mut object = p.object(camera);
@@ -1389,13 +1460,61 @@ fn traded(road: Road, since: f32) -> (Shown, Option<Shown>) {
     (comes(phase(since, 0.1, 0.32)), Some((1.0 - phase(since, 0.0, 0.14), 0.0, 0.0)))
 }
 
-/// The games in a folder lag behind while it moves.
-fn swept(at: f32) -> Open {
+/// When the large folder comes to rest after whatever stood there before.
+pub(crate) fn rests(app: &App) -> f64 {
+    match app.before {
+        Some(Piece::Folder(_)) => app.belt.end(),
+        Some(Piece::Game(_)) => app.changed + TO_BOX,
+        _ => app.changed + 0.42,
+    }
+}
+
+/// The front of a folder that just closed or came to rest swings on its hinge, and its games hop,
+/// `since` seconds later. All of it begins and ends at rest.
+fn rocks(app: &App, since: f64) -> Open {
     let mut open = Open::default();
+    let since = since as f32;
+    if since <= 0.0 || since > 0.9 || app.prefs.reduced_motion || app.prefs.motion == Motion::Still
+    {
+        return open;
+    }
+    let rest = 1.0 - phase(since, 0.6, 0.9);
+    let hop = |late: f32, turns: f32| {
+        let t = (since - late).max(0.0);
+        rest * (-6.5 * t).exp() * (turns * t).sin().abs()
+    };
+    open.pocket = 11.0 * hop(0.0, 12.0);
+    for (insert, late) in open.inserts.iter_mut().zip([0.02, 0.05, 0.0]) {
+        insert[1] = -7.0 * hop(late, 14.0);
+    }
+    open
+}
+
+/// The games in a folder lag behind while it moves, and its front swings out a little.
+fn swept(at: f32) -> Open {
+    let much = at.abs().min(1.0);
+    let mut open =
+        Open { pocket: 14.0 * (much * std::f32::consts::PI).sin().max(0.0), ..Open::default() };
     for (insert, much) in open.inserts.iter_mut().zip([9.0, 5.0, 12.0]) {
         *insert = [much * at, -0.4 * much * at.abs(), 0.6 * much * at];
     }
     open
+}
+
+/// The same folder, but it stands open so far, from 0 to 1, and what is in it looks out.
+fn ajar(mut open: Open, much: f32) -> Open {
+    open.pocket += 27.0 * much;
+    for (insert, [x, y, turn]) in
+        open.inserts.iter_mut().zip([[-8.0, -12.0, -5.0], [8.0, -12.0, 5.0], [0.0, -19.0, 0.0]])
+    {
+        *insert = [insert[0] + x * much, insert[1] + y * much, insert[2] + turn * much];
+    }
+    open
+}
+
+/// A little further than it should, and back.
+fn flung(t: f32) -> f32 {
+    t + 0.5 * t * t * (1.0 - t)
 }
 
 /// Everything about the pieces that the page around them follows.
@@ -1425,45 +1544,26 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     if since > 0.3 && !app.in_guestbook() {
         app.fetch_ahead();
     }
+    if let Some(rewind) = app.rewinding(now) {
+        let from = stance(app, rewind.end);
+        let waits = app.piece != Piece::Game(rewind.game);
+        if waits && matches!(app.piece, Piece::Game(_)) {
+            p.game_slot = if app.other_slot { GAME_SLOT } else { OTHER_SLOT };
+        }
+        let mut scene =
+            goes_in(app, p, u, (rewind.game, rewind.quick), rewind.at(now), from, scene);
+        if waits {
+            // The words below still are about this game.
+            scene.leaving = Some(std::mem::replace(&mut scene.caption, (0.0, 0.0, 0.0)));
+        }
+        p.game_slot = own;
+        return scene;
+    }
     match (app.view, app.piece) {
         (View::Ritual { start }, Piece::Game(index)) => {
-            // Beyond the edge at the hinge.
-            let far = if app.upside_down() { -(TRAVEL + beyond) } else { TRAVEL + beyond };
-            if !app.ritual_quick {
-                let t = ((now - start) as f32).clamp(0.0, LONG);
-                let from = stance(app, start);
-                let machine = machines::machine(&app.games[index].system);
-                let rest = place(game_at(app, index, from));
-                loading::draw(app, p, u, index, machine, (rest, from), far, t);
-                scene.ground = 1.0 - phase(t, 0.0, 0.2);
-                game_shade(app, p, u, index, rest.0, from, scene.ground);
-                scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
-                // The hinge takes the machine with the game in it.
-                scene.insert = Some(slot_time(t));
-                return scene;
-            }
-            let t = ((now - start) as f32 / RITUAL_FULL).clamp(0.0, 1.0);
-            let from = idle(app, false, start);
-            let from_y = game_at(app, index, from).1;
-            let facing = ease_out(t / 0.41);
-            let [y] = track(
-                t,
-                &[
-                    (0.31, [0.0], Ease::Both),
-                    (0.83, [0.92], Ease::Out),
-                    (0.89, [0.93], Ease::In),
-                    (0.97, [1.0], Ease::Out),
-                ],
-            );
-            let way = if app.upside_down() { -(GAME.1 + 130.0) - beyond } else { TRAVEL + beyond };
-            let at = place((GAME.0, mix(from_y, GAME.1 + way, y)));
-            let turn = from.map(|angle| angle * (1.0 - facing));
-            game_piece(app, p, u, index, Pose::at(at, turned(turn)));
-            // The shelf makes room for it.
-            scene.ground = 1.0 - phase(t, 0.04, 0.3);
-            game_shade(app, p, u, index, at.0, turn, scene.ground);
-            scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
-            scene.insert = Some(t);
+            let from = stance(app, start);
+            let t = (now - start) as f32;
+            return goes_in(app, p, u, (index, app.ritual_quick), t, from, scene);
         }
         (View::Paused, Piece::Game(index)) if app.seated() => {
             let out =
@@ -1536,7 +1636,8 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                         let old_pose = Pose::at(place(folder_at(left)), turned(left));
                         let old_pose = road.along(old_pose, was);
                         let camera = camera(p, u);
-                        folder_piece(app, p, camera, old, old_pose, color, swept(was), true);
+                        let open = ajar(swept(was), app.lids[1].at(now));
+                        folder_piece(app, p, camera, old, old_pose, color, open, true);
                         folder_shade(p, u, old_pose.x, left, old_pose.opacity);
                     }
                     pose = road.along(pose, at);
@@ -1550,10 +1651,14 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
                     pose.opacity = t;
                     scene.caption.0 = t;
                 }
-                _ => {}
+                _ => open = rocks(app, now - rests(app)),
             }
+            let open = ajar(open, app.lids[0].at(now));
             folder_piece(app, p, camera(p, u), index, pose, tint, open, false);
             folder_shade(p, u, pose.x, turn, pose.opacity);
+            // While two of them pass by, any part of the ground can show one.
+            let passing = matches!(app.before, Some(Piece::Folder(_))) && now < app.belt.end();
+            mirrored(app, p, u, (!passing).then_some(pose.x), pose.opacity);
         }
         (_, Piece::Avatar | Piece::Record(_)) => {
             let still = app.prefs.reduced_motion;
@@ -1585,6 +1690,59 @@ pub fn build(app: &mut App, p: &mut Painter, u: f32, now: f64) -> Scene {
     scene
 }
 
+/// A game that is `t` seconds on its way into the device, with its machine or without one. `from` is
+/// how it stood before.
+fn goes_in(
+    app: &mut App,
+    p: &mut Painter,
+    u: f32,
+    (index, quick): (usize, bool),
+    t: f32,
+    from: [f32; 3],
+    mut scene: Scene,
+) -> Scene {
+    let (left, top) = corner(p, u);
+    let place = |(x, y): (f32, f32)| (x + left, y + top);
+    // The slot is at the edge, and a tall half has more room before it.
+    let beyond = if app.is_alone() { top.max(0.0) } else { 0.0 };
+    // Beyond the edge at the hinge.
+    let far = if app.upside_down() { -(TRAVEL + beyond) } else { TRAVEL + beyond };
+    if !quick {
+        let t = t.clamp(0.0, LONG);
+        let machine = machines::machine(&app.games[index].system);
+        let rest = place(game_at(app, index, from));
+        loading::draw(app, p, u, index, machine, (rest, from), far, t);
+        scene.ground = 1.0 - phase(t, 0.0, 0.2);
+        game_shade(app, p, u, index, rest.0, from, scene.ground);
+        scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
+        // The hinge takes the machine with the game in it.
+        scene.insert = Some(slot_time(t));
+        return scene;
+    }
+    let t = (t / RITUAL_FULL).clamp(0.0, 1.0);
+    let from_y = game_at(app, index, from).1;
+    let facing = ease_out(t / 0.41);
+    let [y] = track(
+        t,
+        &[
+            (0.31, [0.0], Ease::Both),
+            (0.83, [0.92], Ease::Out),
+            (0.89, [0.93], Ease::In),
+            (0.97, [1.0], Ease::Out),
+        ],
+    );
+    let way = if app.upside_down() { -(GAME.1 + 130.0) - beyond } else { TRAVEL + beyond };
+    let at = place((GAME.0, mix(from_y, GAME.1 + way, y)));
+    let turn = from.map(|angle| angle * (1.0 - facing));
+    game_piece(app, p, u, index, Pose::at(at, turned(turn)));
+    // The shelf makes room for it.
+    scene.ground = 1.0 - phase(t, 0.04, 0.3);
+    game_shade(app, p, u, index, at.0, turn, scene.ground);
+    scene.caption.0 = 1.0 - phase(t, 0.0, 0.26);
+    scene.insert = Some(t);
+    scene
+}
+
 /// What stood here makes room for something else.
 fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32, now: f64) {
     let (left, top) = corner(p, u);
@@ -1612,6 +1770,9 @@ fn goes(app: &mut App, p: &mut Painter, u: f32, t: f32, ground: f32, now: f64) {
         _ => {}
     }
 }
+
+/// When a game leaves its folder, as a share of the way.
+const OUT: f32 = 0.3;
 
 /// The box hands over a game: 0 is the closed box and 1 the game alone.
 fn trade(
@@ -1644,30 +1805,49 @@ fn trade(
     (pose.z, pose.scale, pose.opacity) = (z, scale, opacity);
     let apart = phase(t, 0.0, 0.5);
     let wing = |side: f32| [side * 20.0 * apart, -21.0 * apart, side * 9.0 * apart];
-    let lift = -21.0 * phase(t, 0.0, 0.33);
+    let lift = -21.0 * phase(t, 0.0, OUT);
+    let same = app.folder_carts(folder).first() == Some(&Cart::Game(game));
     let open = Open {
-        pocket: 48.0 * phase(t, 0.0, 0.48),
+        pocket: WIDE_OPEN * flung(phase(t, 0.0, 0.4)),
         inserts: [wing(-1.0), wing(1.0), [0.0, lift, 0.0]],
-        taken: phase(t, 0.25, 0.33),
+        // The same game goes on from where it stood. Another one takes its place there.
+        taken: if same { f32::from(u8::from(t >= OUT)) } else { phase(t, 0.22, OUT + 0.06) },
     };
+    // It can still be swinging from before.
+    let rocks = rocks(app, now - app.rested);
+    let mut swings = Open { pocket: open.pocket + rocks.pocket, ..open };
+    for (insert, own) in swings.inserts.iter_mut().zip(rocks.inserts) {
+        insert[1] += own[1];
+    }
     let tint = app.folder_color(folder);
-    folder_piece(app, p, camera(p, u), folder, pose, tint, open, false);
-    let [y, z, scale, opacity] = track(
+    folder_piece(app, p, camera(p, u), folder, pose, tint, swings, false);
+    let [y, z, scale] = track(
         t,
         &[
-            (0.24, [-30.8, em, 0.6, 0.0], Ease::Out),
-            (0.32, [-33.2, 2.0 * em, 0.64, 1.0], Ease::Both),
-            (0.47, [-26.0, 3.0 * em, 0.72, 1.0], Ease::Both),
-            (0.81, [-4.7, 0.5 * em, 1.015, 1.0], Ease::Out),
-            (1.0, [0.0, 0.0, 1.0, 1.0], Ease::Out),
+            (OUT, [-33.2, 2.0 * em, 0.64], Ease::Both),
+            (0.47, [-26.0, 3.0 * em, 0.72], Ease::Both),
+            (0.81, [-4.7, 0.5 * em, 1.015], Ease::Out),
+            (1.0, [0.0, 0.0, 1.0], Ease::Out),
         ],
     );
     folder_shade(p, u, pose.x, turn, 1.0 - phase(t, 0.0, 0.4));
+    mirrored(app, p, u, Some(pose.x), 1.0 - phase(t, 0.0, 0.4));
     let own = if app.piece == Piece::Game(game) { idle(app, false, now) } else { app.spin.left };
-    let level = phase(t, 0.3, 0.95);
-    let turn = std::array::from_fn(|i| mix(away[i] * 0.6, own[i], level));
-    let mut pose = Pose::at((rest.x, rest.y + y), turned(turn));
-    (pose.z, pose.scale, pose.opacity) = (z, scale, opacity);
+    let level = phase(t, OUT, 0.95);
+    let turn = std::array::from_fn(|i| mix(turn[i], own[i], level));
+    // It leaves the folder from exactly where it is in it.
+    let (shape, _) = Cart::Game(game).outline(app);
+    let [x, down, deep] = FIRST;
+    let stood = pose.matrix(&FOLIO).point([
+        x,
+        down + swings.inserts[2][1] + rises(&shape, down, INSIDE, 0.0),
+        deep,
+    ]);
+    let free = phase(t, OUT, 0.58);
+    let goal = [rest.x, rest.y + y, z];
+    let [x, y, z] = std::array::from_fn(|i| mix(stood[i], goal[i], free));
+    let scale = mix(INSIDE * pose.scale, scale, free);
+    let pose = Pose { z, scale, opacity: open.taken, ..Pose::at((x, y), turned(turn)) };
     game_piece(app, p, u, game, pose);
     game_shade(app, p, u, game, pose.x, turn, phase(t, 0.7, 1.0));
 }
@@ -1702,6 +1882,19 @@ fn game_shade(
     let size = game_foot(app, index).1;
     let lift = turn[0].to_radians().sin().abs();
     shade(p, u, (x, 0.0), (turn[1], lift), (size.0.max(30.0), size.1, round), strength);
+}
+
+/// The ground under the large folder shows it upside down where that is water, and the folder mirrors
+/// the wallpaper. `x` is where it stands, if only one does.
+fn mirrored(app: &App, p: &mut Painter, u: f32, x: Option<f32>, much: f32) {
+    if app.eases.lite {
+        return;
+    }
+    let water = app.prefs.wallpaper == Wallpaper::Waves;
+    let mirror = if water { 0.45 * much } else { 0.0 };
+    let floor = SHELF + corner(p, u).1;
+    let span = x.map_or([0.0, p.size.0 / u], |x| [x - BESIDE, x + BESIDE]);
+    p.ground = Some(Ground { floor, scale: u, mirror, shade: [0.0, 0.0, 1.0], span });
 }
 
 fn folder_shade(p: &mut Painter, u: f32, x: f32, turn: [f32; 3], strength: f32) {
@@ -1760,9 +1953,7 @@ impl App {
         }
         let id = &self.games[index].id;
         let own = self.prefs.play_seconds.get(id).copied().unwrap_or(0);
-        // Steam also counts what was played here.
-        let seconds = self.steam_seconds(&self.games[index]).unwrap_or(0).max(own);
-        let hours = seconds as f32 / 3600.0;
+        let hours = own as f32 / 3600.0;
         (hours / 60.0).min(1.0).sqrt()
     }
 
@@ -1838,6 +2029,9 @@ impl App {
 
     /// Up to three games or apps in a folder.
     pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
+        if index == quick::LAST {
+            return self.quick_game().map(Cart::Game).into_iter().collect();
+        }
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
         let cart = if apps { Cart::App } else { Cart::Game };
         let folder = self.closed.get(index);
@@ -1847,7 +2041,167 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use cartigan_core::game::Game;
+
     use super::*;
+    use crate::app::{AppEntry, Button};
+    use crate::prefs::{Prefs, Ritual};
+    use crate::text::Fonts;
+
+    #[test]
+    fn apps_open_their_folder() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.prefs.reduced_motion = false;
+        let video = AppEntry {
+            package: "org.example.video".into(),
+            label: "Video".into(),
+            media: true,
+            category: -1,
+            built_in: false,
+        };
+        app.set_games(vec![Game::default()], 0.0);
+        app.set_apps(vec![video], 0.0);
+        app.filter = app.place_of(&Filter::Media);
+        app.show(1.0);
+        assert_eq!(app.lids[0].at(2.0), 0.0);
+        // Open and shut, and shut again before it is open.
+        app.open_folder(2.0);
+        let half = app.lids[0].at(2.1);
+        assert!(half > 0.1 && half < 0.95, "{half}");
+        app.view = View::Tab(Tab::Home);
+        app.show(2.1);
+        assert!((app.lids[0].at(2.1) - half).abs() < 1e-4);
+        assert_eq!(app.lids[0].at(3.0), 0.0);
+        app.prefs.reduced_motion = true;
+        app.open_folder(3.0);
+        assert_eq!(app.lids[0].at(3.0), 1.0);
+        // The front leans no further than when the first game leaves.
+        let open = ajar(Open::default(), 1.0);
+        assert!(open.pocket < WIDE_OPEN && open.taken == 0.0);
+        assert_eq!(ajar(open, 0.0).inserts, open.inserts);
+    }
+
+    #[test]
+    fn whoever_turns_back_halfway_sees_no_jump() {
+        let mut p = Painter::new(Fonts::new(None));
+        for (way, back) in [(0.02, 0.1), (0.1, 0.05), (0.2, 0.2), (0.36, 0.3)] {
+            let mut app = App::new(Prefs::default(), Fonts::new(None));
+            app.prefs.reduced_motion = false;
+            app.prefs.quick_resume = false;
+            let game = |id: &str| Game { id: id.into(), title: id.into(), ..Game::default() };
+            app.set_games(["a", "b", "c"].map(game).into(), 0.0);
+            // Where every part of the folder is, how it is turned, and how much of it is there.
+            let mut parts = |app: &mut App, now: f64| {
+                p.begin(1920.0, 1080.0);
+                app.draw(crate::app::Screen::Upper, &mut p, now);
+                let all = p.bodies.iter().filter(|body| body.form[2] == crate::paint::FOLD);
+                all.map(|body| (body.rows.concat(), body.color[3])).collect::<Vec<_>>()
+            };
+            let mut same = |app: &mut App, now: f64, turn: fn(&mut App, f64)| {
+                let old = parts(app, now);
+                turn(app, now);
+                let new = parts(app, now);
+                assert_eq!(old.len(), new.len(), "{way} {back}");
+                for ((old, a), (new, b)) in old.iter().zip(&new) {
+                    let far = old.iter().zip(new).map(|(old, new)| (old - new).abs());
+                    let far = far.fold(0.0, f32::max);
+                    assert!(far < 0.05 && (a - b).abs() < 0.01, "{way} {back}: {far} {a} {b}");
+                }
+                !new.is_empty()
+            };
+            assert_eq!(app.piece, Piece::Folder(0));
+            app.open_folder(5.0);
+            assert!(matches!(app.piece, Piece::Game(_)));
+            assert!(same(&mut app, 5.0 + way, |app, now| app.close_folder(now)) || way > 0.3);
+            assert_eq!(app.piece, Piece::Folder(0));
+            same(&mut app, 5.0 + way + back, |app, now| app.open_folder(now));
+            // Later it opens from the start again.
+            app.close_folder(9.0);
+            assert_eq!(app.changed, 9.0);
+        }
+    }
+
+    #[test]
+    fn a_game_that_is_taken_back_turns_around_where_it_is() {
+        let mut p = Painter::new(Fonts::new(None));
+        for system in ["SNES", "PS2", "GBA"] {
+            for ritual in [Ritual::Full, Ritual::Quick] {
+                for way in [0.05, 0.5, 1.0, 1.6] {
+                    let mut app = App::new(Prefs::default(), Fonts::new(None));
+                    (app.prefs.reduced_motion, app.prefs.quick_resume) = (false, false);
+                    (app.prefs.ritual, app.apps_ready) = (ritual, true);
+                    let game = |id: &str| Game {
+                        id: id.into(),
+                        title: id.into(),
+                        system: system.into(),
+                        ..Game::default()
+                    };
+                    app.set_games(["a", "b", "c"].map(game).into(), 0.0);
+                    app.open_folder(1.0);
+                    let mut far = |app: &mut App, from: f64, turn: fn(&mut App, f64), to: f64| {
+                        let mut parts = |app: &mut App, now: f64| {
+                            p.begin(1920.0, 1080.0);
+                            app.draw(crate::app::Screen::Upper, &mut p, now);
+                            let all = p.bodies.iter().map(|body| body.rows.concat());
+                            all.collect::<Vec<_>>()
+                        };
+                        let old = parts(app, from);
+                        turn(app, from);
+                        let new = parts(app, to);
+                        assert_eq!(old.len(), new.len(), "{system} {way}");
+                        let pairs = old.iter().flatten().zip(new.iter().flatten());
+                        pairs.map(|(old, new)| (old - new).abs()).fold(0.0, f32::max)
+                    };
+                    let back = |app: &mut App, now: f64| app.button(Button::B, now);
+                    let start = |app: &mut App, now: f64| app.button(Button::A, now);
+                    let nothing = |_: &mut App, _: f64| {};
+                    app.button(Button::A, 5.0);
+                    assert!(matches!(app.view, View::Ritual { .. }));
+                    let now = 5.0 + way;
+                    if !matches!(app.view, View::Ritual { .. })
+                        || ritual == Ritual::Quick && way > 0.6
+                    {
+                        continue;
+                    }
+                    let much = far(&mut app, now, back, now);
+                    assert!(much < 0.05, "{system} {ritual:?} {way}: {much}");
+                    assert_eq!(app.view, View::Tab(Tab::Collection));
+                    // Once more in, and out again.
+                    let much = far(&mut app, now + 0.1, start, now + 0.1);
+                    assert!(much < 0.05, "{system} {ritual:?} {way}, again: {much}");
+                    assert!(matches!(app.view, View::Ritual { .. }));
+                    let much = far(&mut app, now + 0.2, back, now + 0.2);
+                    assert!(much < 0.05, "{system} {ritual:?} {way}, back: {much}");
+                    // It comes to rest where it stands on its page.
+                    let end = app.rewind.unwrap().end;
+                    let much = far(&mut app, end - 0.0005, nothing, end + 0.0005);
+                    assert!(much < 0.1, "{system} {ritual:?} {way}, end: {much}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_comes_to_rest_without_a_jump() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.prefs.motion = Motion::Sway;
+        app.prefs.reduced_motion = false;
+        let at = |app: &App, since: f64| {
+            let open = rocks(app, since);
+            [open.pocket, open.inserts[0][1], open.inserts[1][1], open.inserts[2][1]]
+        };
+        assert_eq!([-1.0, 0.0, 0.9, 5.0].map(|since| at(&app, since)), [[0.0; 4]; 4]);
+        let mut most = 0.0_f32;
+        for step in 0..240 {
+            let [old, new] = [step, step + 1].map(|step| at(&app, f64::from(step) / 240.0));
+            assert!(new[0] >= 0.0, "its front never goes into the games");
+            assert!(old.iter().zip(new).all(|(old, new)| (old - new).abs() < 0.9), "{step}");
+            most = most.max(new[0]);
+        }
+        assert!((3.0..12.0).contains(&most), "{most}");
+        app.prefs.reduced_motion = true;
+        assert_eq!(at(&app, 0.1), [0.0; 4]);
+    }
 
     #[test]
     fn a_track_starts_and_ends_at_its_stops() {

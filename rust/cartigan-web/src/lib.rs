@@ -2,6 +2,7 @@
 //! Browser preview of both screens. The library is made up and nothing is read from disk.
 
 mod library;
+mod screens;
 
 use std::sync::Arc;
 
@@ -13,6 +14,7 @@ use cartigan_ui::charge::Port;
 use cartigan_ui::clocks::Clocks;
 use cartigan_ui::discord::Reach;
 use cartigan_ui::finds::Reading;
+use cartigan_ui::gallery::{self, Order};
 use cartigan_ui::guest::Guest;
 use cartigan_ui::issue::Facts;
 use cartigan_ui::mixer::Levels;
@@ -23,7 +25,6 @@ use cartigan_ui::power::Device;
 use cartigan_ui::prefs::Prefs;
 use cartigan_ui::rest::Rest;
 use cartigan_ui::songs::Play;
-use cartigan_ui::steam;
 use cartigan_ui::surf::Web;
 use cartigan_ui::text::Fonts;
 use cartigan_ui::thor::Thor;
@@ -53,6 +54,8 @@ pub struct Preview {
     log: Vec<String>,
     player: Player,
     sounds: Vec<f32>,
+    /// Made-up screenshots, and what the player lets Cartigan see of them.
+    shots: (gallery::Reach, usize),
     /// Made-up answers, and when they arrive.
     later: Vec<(f64, u32, Reading)>,
     /// Pictures that are made in one frame. More would hold up what moves.
@@ -132,6 +135,7 @@ impl Preview {
             player: Player::default(),
             sounds,
             later,
+            shots: (gallery::Reach::All, usize::MAX),
             batch: 1,
             player_presented: false,
             book_presented: false,
@@ -189,15 +193,29 @@ impl Preview {
         self.app.set_songs(Some("Music".into()), library::songs(), now);
     }
 
+    /// How many screenshots there are, and what Android would say about them: 1 for no access, 2 for
+    /// some, and 3 for all.
+    pub fn shots(&mut self, reach: u8, count: usize) {
+        let reach = match reach {
+            1 => gallery::Reach::Nothing,
+            2 => gallery::Reach::Some,
+            _ => gallery::Reach::All,
+        };
+        self.shots = (reach, count);
+    }
+
+    fn look_for_shots(&mut self, now: f64) {
+        let (reach, count) = self.shots;
+        let (mut shots, stretches) =
+            screens::shots(self.app.games(), self.app.status.day, self.alone);
+        shots.truncate(if reach == gallery::Reach::Nothing { 0 } else { count });
+        self.app.prefs.stretches = stretches;
+        self.app.set_shots(reach, shots, now);
+    }
+
     /// Signs a made-up player in to RetroAchievements.
     pub fn trophies(&mut self) {
         self.app.account = Some(Account { user: "a".into(), key: "made-up".into() });
-    }
-
-    /// Signs a made-up player in to Steam.
-    pub fn steam(&mut self, now: f64) {
-        self.app.set_steam(steam::Kept::parse(&library::steam_kept()));
-        self.app.gather(now);
     }
 
     /// Makes every picture at once, so that a test sees the finished page.
@@ -476,6 +494,16 @@ impl Preview {
                 if matches!(effect, Effect::PickSongs) {
                     self.songs(now);
                 }
+                if let Effect::Shots(order) = &effect {
+                    match order {
+                        Order::Look => self.look_for_shots(now),
+                        Order::Ask => {
+                            self.shots.0 = gallery::Reach::All;
+                            self.look_for_shots(now);
+                        }
+                        _ => {}
+                    }
+                }
                 if matches!(effect, Effect::PickRomFolder) {
                     self.load(140, now);
                 }
@@ -491,10 +519,7 @@ impl Preview {
                 }
                 if let Effect::Ask { round, part, url } = &effect {
                     let (round, part) = (*round, *part);
-                    let answer = match part.checked_sub(steam::FIRST) {
-                        Some(part) => library::steam_answer(part),
-                        None => library::trophy_answer(part, &url.0),
-                    };
+                    let answer = library::trophy_answer(part, &url.0);
                     self.app.answered(round, part, 200, &answer, now);
                 }
                 if let Effect::Fetch { id, reading, .. } = &effect {
@@ -576,6 +601,11 @@ impl Preview {
                     if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
                 {
                     library::view(uri, request.max)
+                }
+                (Source::Uri(uri), _)
+                    if uri.starts_with("demo:screen") || uri.starts_with("demo:both") =>
+                {
+                    screens::paint(uri, request.max)
                 }
                 (Source::Uri(uri), _) if uri.contains("badge-") => library::badge(uri),
                 (Source::Uri(uri), _) if uri.contains("try-") => {

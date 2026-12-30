@@ -185,6 +185,10 @@ impl Body {
         let long = (0..3).fold(0.0, |long: f32, axis| long.max(grows[axis] * self.size[axis]));
         let grow = grows.into_iter().fold(0.0, f32::max);
         let corner = self.corners.iter().fold(0.0, |all: f32, corner| all.max(corner.abs()));
+        if self.form[2] == FOLD {
+            let fold = if self.look[0] == 0.0 { Fold::Tray } else { Fold::Front };
+            return Kind::Folds(fold, self.look[2] > 0.0);
+        }
         if self.form[2] == SHELL {
             return Kind::Shells(Die::ALL[self.size[3] as usize], long < SHELL_SMALL);
         }
@@ -211,6 +215,48 @@ pub const FLOOR: f32 = 3.0;
 /// The shell of a cartridge or card, which has a mesh of its own. The number of its [`Die`] is in
 /// the last place of its size.
 pub const SHELL: f32 = 4.0;
+/// A part of a folder, which has a mesh of its own too. Which one is in the first place of its look.
+/// Then come how far the folder is open and whether it is small, and in place of what a mold cuts
+/// into a body, the games that throw their shade into it.
+pub const FOLD: f32 = 5.0;
+/// Folders that are narrower than this many pixels show less of their relief.
+const FOLD_SMALL: f32 = 380.0;
+/// How far the units of a folder's mesh go.
+pub const FOLD_WIDE: f32 = 300.0;
+
+/// The parts of a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fold {
+    /// Its back and its floor.
+    Tray,
+    /// What opens.
+    Front,
+}
+
+/// The games in a folder, as what throws shade into it.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Inside {
+    /// The middle of each one and half of its size, below zero for a disc. All zero for none.
+    pub games: [[f32; 4]; 3],
+    /// How they are turned, and how much of the last one is there.
+    pub turns: [f32; 4],
+    /// How far the front is open, from 0 to 1.
+    pub open: f32,
+    pub finish: Finish,
+}
+
+/// What is molded into the front of a folder. The shader knows them by these numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Finish {
+    #[default]
+    Plain,
+    Flutes,
+    Quilt,
+    Grille,
+    Tiles,
+    Canvas,
+    Slats,
+}
 
 /// Neighbors in the order of drawing: bodies of one mesh, or planes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -218,6 +264,8 @@ pub struct Run {
     pub kind: Kind,
     pub from: usize,
     pub to: usize,
+    /// Only their depth counts, so that what fades doesn't show its own inside.
+    pub blind: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +280,8 @@ pub enum Kind {
     Floor,
     /// Shells of this kind, and whether they are far away or small.
     Shells(Die, bool),
+    /// Parts of folders, and whether they are small.
+    Folds(Fold, bool),
     /// Machines with a mesh of their own.
     Replicas,
 }
@@ -242,6 +292,20 @@ enum Item {
     Body(Body),
     /// Its number among the replicas.
     Replica(usize),
+}
+
+/// The ground under what stands on it, where that mirrors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ground {
+    /// How far down it is, in units, and how many pixels a unit has.
+    pub floor: f32,
+    pub scale: f32,
+    /// How much of what stands there it shows.
+    pub mirror: f32,
+    /// How dark the shade on it is, and its middle and half of its width.
+    pub shade: [f32; 3],
+    /// What is mirrored stands between these two, in units from the left.
+    pub span: [f32; 2],
 }
 
 /// The surroundings that shine on the objects and are reflected in them, as linear light.
@@ -302,6 +366,11 @@ pub enum Paint {
     Skin(Picture),
     /// The shape of a piece of the skin, in one color.
     Ink(Picture),
+    /// The same, standing out of what it is on, with round edges that catch the light. It needs
+    /// [`Object::gloss`]. The number is how many units its width is.
+    Raised(Picture, f32),
+    /// The soft shade of that.
+    Shade(Picture),
     /// A large picture, with its corner radius.
     Slot(usize, f32),
     Fill(Color, Color, f32),
@@ -566,6 +635,8 @@ pub struct Painter {
     pub quads: Vec<Quad>,
     pub bodies: Vec<Body>,
     pub replicas: Vec<Replica>,
+    /// The ground under a folder that mirrors its surroundings.
+    pub ground: Option<Ground>,
     /// The order in which planes and bodies are drawn.
     pub runs: Vec<Run>,
     pub studio: Studio,
@@ -664,6 +735,7 @@ impl Painter {
             quads: Vec::new(),
             bodies: Vec::new(),
             replicas: Vec::new(),
+            ground: None,
             runs: Vec::new(),
             studio: Studio::default(),
             quad_clip: Rect::default(),
@@ -723,6 +795,7 @@ impl Painter {
         std::mem::swap(&mut last.runs, &mut self.runs);
         self.bodies.clear();
         self.replicas.clear();
+        self.ground = None;
         self.runs.clear();
         std::mem::swap(&mut last.sprites, &mut self.sprites);
         std::mem::swap(&mut last.quads, &mut self.quads);
@@ -815,6 +888,17 @@ impl Painter {
         self.scene.is_some() || self.paper.is_some()
     }
 
+    /// How much there is so far, for [`Painter::lift`].
+    pub(crate) fn mark(&self) -> (usize, usize) {
+        (self.sprites.len(), self.figures.len())
+    }
+
+    /// Moves everything flat, and every figure, that came after `from` up by so many pixels.
+    pub(crate) fn lift(&mut self, from: (usize, usize), by: f32) {
+        self.sprites[from.0..].iter_mut().for_each(|sprite| sprite.rect[1] -= by);
+        self.figures[from.1..].iter_mut().for_each(|figure| figure.area.y -= by);
+    }
+
     /// Everything after this call is drawn in front of the objects.
     pub fn foreground(&mut self) {
         self.split = self.sprites.len();
@@ -825,6 +909,7 @@ impl Painter {
         self.quads.clear();
         self.bodies.clear();
         self.replicas.clear();
+        self.ground = None;
         self.runs.clear();
         self.objects = 0;
         self.quad_clip = Rect::new(0.0, 0.0, self.size.0, self.size.1);
@@ -934,6 +1019,11 @@ impl Painter {
     pub fn soft(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
         let (radius, color) = (radius * self.coat.bend(), color.alpha(self.coat.haze()));
         self.push(rect, [0.0; 4], [color; 2], [radius, blur, 0.0, KIND_FILL]);
+    }
+
+    /// A blurred shape with one color above and another below.
+    pub(crate) fn mist(&mut self, rect: Rect, blur: f32, colors: [Color; 2]) {
+        self.push(rect, [0.0; 4], colors, [rect.h / 2.0, blur, 0.0, KIND_FILL]);
     }
 
     pub fn stroke(&mut self, rect: Rect, radius: f32, width: f32, color: Color) {
@@ -1054,6 +1144,59 @@ impl Painter {
         let color = Color::WHITE.alpha(fade);
         self.push(rect, uv, [color; 2], [radius, 0.0, tilt, KIND_ART]);
         true
+    }
+
+    /// Draws a part of a small picture, given in shares of it and cropped to fill `rect`. Returns
+    /// false until the picture is available.
+    pub fn art_cut(
+        &mut self,
+        key: &str,
+        image: Option<&Arc<Image>>,
+        part: [f32; 4],
+        rect: Rect,
+        radius: f32,
+        fade: f32,
+    ) -> bool {
+        let Some([u0, v0, u1, v1]) = self.part_uv(key, image, part) else { return false };
+        let texture = ART_ATLAS as f32 / (self.art_rows * ART_CELL.1) as f32;
+        let (w, h) = (u1 - u0, v1 - v0);
+        let aspect = (w / h) * texture / (rect.w / rect.h);
+        // What is above the middle says more, like in every other small picture.
+        let uv = if aspect > 1.0 {
+            let trim = w * (1.0 - 1.0 / aspect) / 2.0;
+            [u0 + trim, v0, u1 - trim, v1]
+        } else {
+            let trim = h * (1.0 - aspect);
+            [u0, v0 + 0.3 * trim, u1, v1 - 0.7 * trim]
+        };
+        let color = Color::WHITE.alpha(fade);
+        self.push(rect, uv, [color; 2], [radius, 0.0, 0.0, KIND_ART]);
+        true
+    }
+
+    /// The same part for a plane that has its shape.
+    pub fn art_part(
+        &mut self,
+        key: &str,
+        image: Option<&Arc<Image>>,
+        part: [f32; 4],
+        radius: f32,
+    ) -> Option<Paint> {
+        let uv = self.part_uv(key, image, part)?;
+        Some(Paint::Raw { layer: LAYER_ART, uv, radius })
+    }
+
+    fn part_uv(
+        &mut self,
+        key: &str,
+        image: Option<&Arc<Image>>,
+        [left, top, right, low]: [f32; 4],
+    ) -> Option<[f32; 4]> {
+        let cell = self.cell(key, image)?;
+        let [u0, v0, u1, v1] = self.cell_uv[cell];
+        let across = |share: f32| u0 + (u1 - u0) * share;
+        let down = |share: f32| v0 + (v1 - v0) * share;
+        Some([across(left), down(top), across(right), down(low)])
     }
 
     /// The part of a small picture that fills a shape of this width to height.
@@ -1244,8 +1387,12 @@ impl Painter {
 
     /// Whether a large picture can show in a slot now, because it is there or there is time for it.
     pub(crate) fn takes(&self, slot: usize, image: &Arc<Image>) -> bool {
-        let there = self.pictures[slot].as_ref().is_some_and(|old| Arc::ptr_eq(old, image));
-        there || self.has_time(image)
+        self.holds(slot, image) || self.has_time(image)
+    }
+
+    /// Whether this picture is in the slot already.
+    pub(crate) fn holds(&self, slot: usize, image: &Arc<Image>) -> bool {
+        self.pictures[slot].as_ref().is_some_and(|old| Arc::ptr_eq(old, image))
     }
 
     /// Tells whether the last frame must be drawn again, and forgets it.
@@ -1400,6 +1547,7 @@ impl Painter {
             }
             _ => paint,
         };
+        let raised = matches!(paint, Paint::Raised(..));
         let (layer, uv, tint, to, mask, radius) = match paint {
             Paint::Skin(picture) => {
                 self.need_skin(picture.page);
@@ -1409,6 +1557,16 @@ impl Painter {
             Paint::Ink(picture) => {
                 self.need_skin(picture.page);
                 (picture.page, picture.uv, color, color, -1.0, 0.0)
+            }
+            Paint::Raised(picture, wide) => {
+                self.need_skin(picture.page);
+                // How many pixels of the picture a unit has.
+                let fine = (picture.uv[2] - picture.uv[0]) / wide.max(1.0);
+                (picture.page, picture.uv, color, Color([fine; 4]), -2.0, 0.0)
+            }
+            Paint::Shade(picture) => {
+                self.need_skin(picture.page);
+                (picture.page, picture.uv, color, color, -3.0, 0.0)
             }
             Paint::Slot(slot, radius) => {
                 (LAYER_PICTURE + slot, [0.0, 0.0, 1.0, 1.0], Color::WHITE, color, 0.0, radius)
@@ -1434,6 +1592,10 @@ impl Painter {
             well = [to(0, w / 2.0), to(1, h / 2.0), wide / 2.0, tall / 2.0];
             let edge = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt().max(1e-6);
             across = [m[0] / edge, m[1] / edge, m[2] / edge, round.max(GAP + 0.1)];
+        }
+        if raised {
+            let edge = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt().max(1e-6);
+            across = [m[0] / edge, m[1] / edge, m[2] / edge, 0.0];
         }
         let quad = Quad {
             corners,
@@ -1554,6 +1716,33 @@ impl Painter {
         self.body(object, body);
     }
 
+    /// Adds a part of a folder around the middle of `at`.
+    pub fn fold(
+        &mut self,
+        object: &mut Object,
+        at: &Mat4,
+        fold: Fold,
+        color: Color,
+        inside: Inside,
+    ) {
+        let grow = at.0[..3].iter().map(|v| v * v).sum::<f32>().sqrt() * object.camera.scale;
+        let small = f32::from(u8::from(FOLD_WIDE * grow < FOLD_SMALL));
+        let part = f32::from(fold as u8);
+        let [first, second, third] = inside.games;
+        let blank = self.blank(object, at, [0.0; 4], [0.0, 0.0, FOLD, 0.0], color);
+        let body = Body {
+            look: [part, inside.open, small, f32::from(inside.finish as u8)],
+            corners: first,
+            well: second,
+            ribs: third,
+            rear: inside.turns,
+            ..blank
+        };
+        // The games stand between the two.
+        let depth = at.0[14] + if fold == Fold::Tray { -60.0 } else { 60.0 };
+        object.planes.push((2 * u8::from(object.late), depth, Item::Body(body)));
+    }
+
     /// Adds a disc of this radius around the middle of `at`, or only the light on one. `foil` is the
     /// color of the side that is read.
     pub fn disc(&mut self, object: &mut Object, at: &Mat4, radius: f32, coat: bool, foil: Color) {
@@ -1642,12 +1831,24 @@ impl Painter {
         // What is solid comes first, so that everything that lies on it blends with it. Stable, so
         // planes at the same depth stay in the order they were added.
         object.planes.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let solid = |item: &Item| match item {
+            Item::Body(body) => {
+                let clear = body.look[0] == f32::from(Matter::Clear as u8);
+                matches!(body.form[2], FOLD | DISC)
+                    || matches!(body.form[2], SLAB | SHELL) && !clear
+            }
+            _ => false,
+        };
+        // A folder that fades is one thing, and not a pile of parts that shine through each other.
+        let fold = |item: &Item| matches!(item, Item::Body(body) if body.form[2] == FOLD);
+        let whole = object.opacity < 1.0 && object.planes.iter().any(|(_, _, item)| fold(item));
+        let (first, mut blind) = (self.runs.len(), Vec::new());
         if object.opacity >= 1.0 {
             // Nothing shows through these, so the closest goes first. The graphics chip then skips
             // every part of the others that it hides.
             let opaque = |item: &Item| match item {
                 Item::Body(body) => {
-                    (body.form[2] == SLAB || body.form[2] == SHELL)
+                    [SLAB, SHELL, FOLD].contains(&body.form[2])
                         && body.color[3] >= 1.0
                         && body.look[0] != f32::from(Matter::Clear as u8)
                 }
@@ -1660,6 +1861,14 @@ impl Painter {
                 .take_while(|(turn, _, item)| *turn == 0 && opaque(item))
                 .count();
             object.planes[..count].reverse();
+            // The front of a folder hides the most of all.
+            let front = |(_, _, item): &(u8, f32, Item)| {
+                matches!(item, Item::Body(body)
+                    if body.form[2] == FOLD && body.look[0] == Fold::Front as u8 as f32)
+            };
+            if let Some(at) = object.planes.iter().position(front) {
+                object.planes[..=at].rotate_right(1);
+            }
         }
         let slot = (self.objects as f32).min(OBJECTS - 1.0);
         self.objects += 1;
@@ -1670,6 +1879,7 @@ impl Painter {
             // Planes in the same place would flicker. The later one is a hair closer.
             order = if turn % 2 == 1 && depth == last { order + 0.0001 } else { 0.0 };
             last = depth;
+            let veils = whole && turn == 0 && solid(&item);
             let (kind, from) = match item {
                 Item::Plane(mut quad) => {
                     for corner in &mut quad.corners {
@@ -1686,18 +1896,22 @@ impl Painter {
                 Item::Body(mut body) => {
                     body.order = [middle, half, REACH, order];
                     let kind = match body.form[2] {
-                        SLAB | SHELL => body.mesh(),
+                        SLAB | SHELL | FOLD => body.mesh(),
                         _ => body.disc_mesh(),
                     };
                     self.bodies.push(body);
                     (kind, self.bodies.len() - 1)
                 }
             };
-            match self.runs.last_mut() {
+            match self.runs[first..].last_mut() {
                 Some(run) if run.kind == kind && run.to == from => run.to += 1,
-                _ => self.runs.push(Run { kind, from, to: from + 1 }),
+                _ => self.runs.push(Run { kind, from, to: from + 1, blind: false }),
+            }
+            if veils {
+                blind.push(Run { kind, from, to: from + 1, blind: true });
             }
         }
+        self.runs.splice(first..first, blind);
     }
 
     /// Darkens the ground under what stands on it, below all objects so far. `size` is how wide and
@@ -1730,7 +1944,7 @@ impl Painter {
         let kind = if body.form[2] == FLOOR { Kind::Floor } else { Kind::Slabs };
         self.bodies.push(body);
         let from = self.bodies.len() - 1;
-        self.runs.insert(0, Run { kind, from, to: from + 1 });
+        self.runs.insert(0, Run { kind, from, to: from + 1, blind: false });
     }
 
     fn glyph(&mut self, weight: Weight, px: u32, c: char) -> Option<Glyph> {
@@ -2051,6 +2265,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_folder_that_fades_hides_its_own_inside() {
+        let mut p = Painter::with_rows(Fonts::new(None), 1);
+        let camera = Camera { x: 0.0, y: 0.0, distance: 900.0, scale: 1.0 };
+        let mut draw = |opacity: f32| {
+            p.begin(800.0, 600.0);
+            let mut object = p.object(camera);
+            object.opacity = opacity;
+            let at = Mat4::translate(150.0, 100.0, 0.0);
+            p.fold(&mut object, &at, Fold::Tray, Color::WHITE, Inside::default());
+            p.disc(&mut object, &at, 50.0, false, Color::WHITE);
+            p.fold(&mut object, &at, Fold::Front, Color::WHITE, Inside::default());
+            p.finish(object);
+            p.runs.iter().map(|run| (run.kind, run.blind)).collect::<Vec<_>>()
+        };
+        let [tray, front] = [Fold::Tray, Fold::Front].map(|fold| Kind::Folds(fold, true));
+        let solid = [(front, false), (tray, false), (Kind::SmallDiscs, false)];
+        assert_eq!(draw(1.0), solid, "what hides the most comes first");
+        let parts = [tray, Kind::SmallDiscs, front];
+        let twice = [true, false].map(|blind| parts.map(|kind| (kind, blind))).concat();
+        assert_eq!(draw(0.5), twice, "all of its depth, and then what is left to see");
+    }
+
+    #[test]
     fn delayed_shelf_art_uses_layout_order_without_sampling_empty_cells() {
         let mut p = Painter::with_rows(Fonts::new(None), 1);
         let image = Arc::new(Image::new(4, 4, vec![200; 64]).unwrap());
@@ -2331,8 +2568,9 @@ mod tests {
         p.puff(&mut object, &at, (90.0, 90.0), soft);
         p.puff(&mut object, &(at * Mat4::translate(0.0, 0.0, 9.0)), (50.0, 50.0), soft);
         p.finish(object);
-        let slabs = Run { kind: Kind::Middle, from: 0, to: 2 };
-        assert_eq!(p.runs, [slabs, Run { kind: Kind::Planes, from: 0, to: 1 }]);
+        let slabs = Run { kind: Kind::Middle, from: 0, to: 2, blind: false };
+        let planes = Run { kind: Kind::Planes, from: 0, to: 1, blind: false };
+        assert_eq!(p.runs, [slabs, planes]);
     }
 
     #[test]
