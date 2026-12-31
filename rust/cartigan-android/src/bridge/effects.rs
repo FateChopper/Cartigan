@@ -1,6 +1,6 @@
 //! Hands the work that Rust wants done to Java.
 
-use cartigan_core::systems;
+use cartigan_core::{live, systems};
 use cartigan_ui::Effect;
 use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
@@ -16,6 +16,9 @@ use jni::sys::jstring;
 use serde_json::json;
 
 use super::{CORE, guard, java, lock};
+
+/// How many seconds RetroArch has to answer after a game starts.
+const PROBES: u32 = 20;
 
 /// Takes the work that is waiting, as a JSON list, or null if there is none.
 #[unsafe(no_mangle)]
@@ -40,6 +43,30 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
         if let (Some(id), Some(book)) = (effects.iter().find_map(asks), book) {
             *lock(&core.book) = Some((id, book));
         }
+        // RetroArch hears these straight from here.
+        let effects: Vec<_> = effects
+            .into_iter()
+            .filter(|effect| match effect {
+                Effect::RetroArch(command) => {
+                    if live::tell(command, live::PORT).is_err() {
+                        lock(&core.app).retroarch_unheard();
+                    }
+                    false
+                }
+                Effect::ProbeRetroArch { launch, file } => {
+                    // RetroArch may take seconds to start, and nobody waits for it.
+                    let (launch, file) = (*launch, file.clone());
+                    std::thread::spawn(move || {
+                        let heard = live::probe(live::PORT, PROBES, &file);
+                        if let Some(core) = CORE.get() {
+                            lock(&core.app).retroarch_heard(launch, heard);
+                        }
+                    });
+                    false
+                }
+                _ => true,
+            })
+            .collect();
         if effects.is_empty() && sounds.1.is_empty() {
             return std::ptr::null_mut();
         }
@@ -64,6 +91,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
             }),
             Effect::ComeForward => json!({"do": "forward"}),
+            Effect::RetroArch(_) | Effect::ProbeRetroArch { .. } => {
+                unreachable!("handled above")
+            }
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
             Effect::OpenBeside(package) => json!({"do": "beside", "package": package}),
             Effect::OpenAny(any) => {

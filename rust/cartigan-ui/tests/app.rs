@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use cartigan_core::game::Game;
-use cartigan_ui::app::{Access, Any, Dock, LibraryState, Menu, Panel, Status, System, Tab, View};
+use cartigan_ui::app::{
+    Access, Any, Dock, LibraryState, Menu, Panel, PlayTool, Status, System, Tab, View,
+};
 use cartigan_ui::art::printed;
 use cartigan_ui::audio::{Manner, Sound, render};
 use cartigan_ui::avatar;
@@ -79,6 +81,20 @@ fn press(app: &mut App, button: Button, now: f64) {
     app.finish_bounce(now);
 }
 
+#[test]
+fn the_touch_controls_card_comes_with_the_first_retroarch_starts() {
+    let tip = "RetroArch's touch controls";
+    let mut app = playing(Prefs::default());
+    assert_eq!(app.prefs.overlay_tips, 1);
+    assert!(app.companion_heads(11.0).iter().any(|head| head == tip), "on its first start");
+    app.home(20.0);
+    press(&mut app, Button::A, 21.0);
+    launches(&mut app, 21.0);
+    assert_eq!(app.prefs.overlay_tips, 1, "coming back isn't a start");
+    assert!(app.companion_heads(22.0).iter().any(|head| head == tip));
+    let app = playing(Prefs { overlay_tips: 3, ..Prefs::default() });
+    assert!(!app.companion_heads(11.0).iter().any(|head| head == tip), "not after three");
+}
 /// Answers every check with yes and returns what was launched.
 fn launches(app: &mut App, now: f64) -> Vec<(String, bool)> {
     let mut found = Vec::new();
@@ -629,7 +645,7 @@ fn the_panel_of_a_running_game_follows_fingers_and_celebrates_a_new_badge() {
     app.take_effects();
     tap(&mut app, 900.0, 300.0, 13.0);
     assert_eq!((app.panel(), app.view()), (Panel::Closed, View::Playing));
-    tap(&mut app, 106.0, 980.0, 14.0);
+    tap_tool(&mut app, PlayTool::Volume, 14.0);
     assert_eq!(app.panel(), Panel::Mixer);
     press(&mut app, Button::B, 15.0);
     // A finger on the game turns it, and it rolls on at the full rate.
@@ -735,6 +751,12 @@ fn tap(app: &mut App, x: f32, y: f32, now: f64) {
     app.touch(Screen::Lower, Touch::Down, x, y, now);
     app.touch(Screen::Lower, Touch::Up, x, y, now);
     app.finish_bounce(now);
+}
+
+/// Taps one of the tools below a running game.
+fn tap_tool(app: &mut App, tool: PlayTool, now: f64) {
+    let (x, y) = app.play_tool_middle(tool).expect("the tool is there");
+    tap(app, x, y, now);
 }
 
 fn levels(media: u8) -> Levels {
@@ -1304,9 +1326,8 @@ fn the_cursor_moves_and_a_held_delete_keeps_going() {
 #[test]
 fn a_note_written_during_a_game_stays_with_that_game() {
     let mut app = playing(Prefs::default());
-    // The lower screen is touched, because the game has the controller. Six buttons in a row,
-    // with Notes in the third place.
-    tap(&mut app, 436.0, 980.0, 11.0);
+    // The lower screen is touched, because the game has the controller.
+    tap_tool(&mut app, PlayTool::Notes, 11.0);
     assert_eq!(app.panel(), Panel::Notes { writing: true });
     write(&mut app, "the key is under the boat. ask mira", 12.0);
     assert_eq!(app.prefs.notes["id-0"], "The key is under the boat. Ask mira");
@@ -1329,7 +1350,7 @@ fn a_note_written_during_a_game_stays_with_that_game() {
 fn a_manual_opens_below_a_running_game_on_the_page_it_was_left_on() {
     let mut app = playing(Prefs::default());
     let open = |app: &mut App, now: f64| {
-        tap(app, 271.0, 980.0, now);
+        tap_tool(app, PlayTool::Manual, now);
         assert!(app.take_effects().iter().any(|e| matches!(e, Effect::OpenManual(_))));
         app.manual_opened(9, now);
     };
@@ -4822,8 +4843,7 @@ fn steam_games_get_covers_from_the_store() {
 fn an_app_opens_below_the_game_and_the_button_brings_the_clock_back() {
     let mut app = playing(Prefs::default());
     app.set_apps(["discord", "guide"].iter().map(app_entry).collect(), 10.5);
-    // The fourth of six keys.
-    tap(&mut app, 601.0, 980.0, 11.0);
+    tap_tool(&mut app, PlayTool::Beside, 11.0);
     assert_eq!(app.panel(), Panel::Menu(Menu::Beside));
     press(&mut app, Button::A, 12.0);
     let opened = app.take_effects().into_iter().find_map(|effect| match effect {

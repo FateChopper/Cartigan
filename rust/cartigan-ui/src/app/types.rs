@@ -54,6 +54,15 @@ pub enum Effect {
     Sound(Sound, f32),
     /// Bring Cartigan to the front of the upper screen, over the game.
     ComeForward,
+    /// A network command for the RetroArch that runs the game, such as `SAVE_STATE`. If it can't
+    /// be sent, call [`App::retroarch_unheard`].
+    RetroArch(&'static str),
+    /// Ask whether RetroArch hears network commands while it plays the game in `file`, named
+    /// without its end, and tell [`App::retroarch_heard`] with the same number.
+    ProbeRetroArch {
+        launch: u32,
+        file: String,
+    },
     /// A vibration, or an empty one to stop.
     Haptic(Feel),
     /// If it can't, call [`App::launch_failed`] with the same number.
@@ -725,6 +734,11 @@ pub enum PlayTool {
     Browse,
     /// To the tray of recent cartridges.
     Swap,
+    /// Holds the game where it is, with Cartigan in front of it.
+    Pause,
+    /// RetroArch's own state of the game, in its current slot.
+    SaveState,
+    LoadState,
     Volume,
     Manual,
     Notes,

@@ -407,6 +407,14 @@ pub struct App {
     replaced: Option<Session>,
     /// The game that a second press puts in the console, and until when.
     swap: Option<(String, f64)>,
+    /// Whether RetroArch answered for the game that plays, once it was asked.
+    pub(crate) retroarch_hears: Option<bool>,
+    /// A state to save or load on the second tap, and until when that counts.
+    state_armed: Option<(bool, f64)>,
+    /// Whether the card about RetroArch's touch controls comes with this game.
+    pub(crate) overlay_due: bool,
+    /// Whether RetroArch was asked once more after it didn't answer for this game.
+    asked_again: bool,
     pub(crate) apps_ready: bool,
     /// Changes with every restart of the device, because the clock starts over.
     boot: i64,
@@ -617,6 +625,10 @@ impl App {
             begun: false,
             replaced: None,
             swap: None,
+            retroarch_hears: None,
+            state_armed: None,
+            overlay_due: false,
+            asked_again: false,
             apps_ready: false,
             boot: 0,
             asleep: false,

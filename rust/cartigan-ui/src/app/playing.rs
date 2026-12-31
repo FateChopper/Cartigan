@@ -4,6 +4,7 @@ use cartigan_core::systems;
 
 use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
 use crate::audio::Sound;
+use crate::companion::OVERLAY_TIPS;
 use crate::layout::Action;
 use crate::lively::Mood;
 use crate::machines;
@@ -17,6 +18,12 @@ fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
     let Some(choice) = choice else { return (None, None) };
     let (package, core) = systems::split(&choice);
     (Some(package.to_owned()), core.map(str::to_owned))
+}
+
+/// The name of a game's file without its folders or end, as RetroArch says it.
+fn systems_file(path: &str) -> &str {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    file.rsplit_once('.').map_or(file, |(name, _)| name)
 }
 
 /// How long a game takes to go from the upper screen into the slot at the hinge, where it doesn't
@@ -307,6 +314,8 @@ impl App {
         self.resuming = false;
         self.begun = false;
         self.follow.starts_over();
+        // Its own start says whether the card comes.
+        self.overlay_due = false;
         self.show_playing(now);
         let uri = self.hand_over(&game, pending.player.as_deref());
         self.launch_with(game.system, uri, pending.player, pending.launch, false);
@@ -481,10 +490,30 @@ impl App {
             let id = self.prefs.session.as_ref().map(|session| session.id.clone());
             if let Some(id) = id.filter(|_| !self.begun && !self.resuming) {
                 *self.prefs.starts.entry(id).or_default() += 1;
+                self.overlay_due =
+                    self.plays_in_retroarch() && self.prefs.overlay_tips < OVERLAY_TIPS;
+                if self.overlay_due {
+                    self.prefs.overlay_tips += 1;
+                }
+                // The companion of this game came up before it was sure the game started.
+                self.companion.overlay = self.overlay_due;
                 self.save();
             }
             self.begun = true;
             self.replaced = None;
+            self.state_armed = None;
+            self.asked_again = false;
+            self.probe_retroarch(launch);
+        }
+    }
+
+    /// Asks the RetroArch of the game that plays whether it hears network commands.
+    fn probe_retroarch(&mut self, launch: u32) {
+        self.retroarch_hears = None;
+        let game = self.session_game().filter(|_| self.plays_in_retroarch());
+        if let Some(index) = game {
+            let file = systems_file(&self.games[index].path).to_owned();
+            self.effects.push(Effect::ProbeRetroArch { launch, file });
         }
     }
 
@@ -570,9 +599,13 @@ impl App {
     pub(crate) fn play_tools(&self) -> Vec<PlayTool> {
         let paused = self.view == View::Paused;
         let mut tools =
-            if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Volume] };
-        if paused && self.prefs.recent.len() > 1 {
+            if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Pause] };
+        if self.prefs.recent.len() > 1 {
             tools.push(PlayTool::Swap);
+        }
+        if !paused {
+            // Shown for every game, and dim where they can't work.
+            tools.extend([PlayTool::SaveState, PlayTool::LoadState, PlayTool::Volume]);
         }
         if self.subject().is_some_and(|index| self.games[index].manual.is_some()) {
             tools.push(PlayTool::Manual);
@@ -602,7 +635,13 @@ impl App {
             PlayTool::Manual => self.open_manual(),
             PlayTool::Notes => self.open_notes(now),
             PlayTool::Resume => self.resume(now),
-            PlayTool::Swap => self.open_tray(now),
+            PlayTool::Pause => self.hold_game(now),
+            PlayTool::Swap => {
+                self.hold_game(now);
+                self.open_tray(now);
+            }
+            PlayTool::SaveState => self.keep_state(true, now),
+            PlayTool::LoadState => self.keep_state(false, now),
             PlayTool::Browse => {
                 self.view = self.page();
                 if self.inside {
@@ -614,15 +653,104 @@ impl App {
                 self.sound(Sound::Back);
             }
             PlayTool::Eject => {
-                if self.view == View::Playing {
-                    self.effects.push(Effect::ComeForward);
-                    self.stop_clock(now);
-                    self.view = View::Paused;
-                    self.show(now);
-                    self.rise(now);
-                }
+                self.hold_game(now);
                 self.start_eject(now);
             }
         }
+    }
+
+    /// Pauses the game that plays, with Cartigan in front of it.
+    fn hold_game(&mut self, now: f64) {
+        if self.view == View::Playing {
+            self.effects.push(Effect::ComeForward);
+            self.stop_clock(now);
+            self.view = View::Paused;
+            self.show(now);
+            self.rise(now);
+        }
+    }
+
+    /// Whether the game that plays runs in RetroArch.
+    pub(crate) fn plays_in_retroarch(&self) -> bool {
+        let player = self.prefs.session.as_ref().and_then(|session| session.player.as_deref());
+        player.is_some_and(|player| player.starts_with("com.retroarch"))
+    }
+
+    /// Whether RetroArch can save and load states of the game that plays now. It does that by its
+    /// Network Commands, so only once it answered them.
+    pub(crate) fn keeps_states(&self) -> bool {
+        self.view == View::Playing
+            && self.begun
+            && self.plays_in_retroarch()
+            && self.retroarch_hears == Some(true)
+            && !self.retroarch_deaf()
+    }
+
+    /// What RetroArch said when asked with this number whether it hears network commands.
+    pub fn retroarch_heard(&mut self, launch: u32, heard: bool) {
+        if launch == self.launch && self.begun {
+            self.retroarch_hears = Some(heard);
+            self.animate(self.clock, 0.05);
+        }
+    }
+
+    /// A network command couldn't be sent, so states are off for this game.
+    pub fn retroarch_unheard(&mut self) {
+        self.retroarch_hears = Some(false);
+        self.state_armed = None;
+        self.say("RetroArch couldn't be reached, so its states are off for this game.", self.clock);
+        self.sound(Sound::Edge);
+    }
+
+    /// Asks RetroArch to save the state of the game, or to load it, on the second tap.
+    pub(crate) fn keep_state(&mut self, save: bool, now: f64) {
+        if !self.keeps_states() {
+            // It may have been switched on meanwhile, so it is asked once more.
+            let again = self.begun
+                && self.view == View::Playing
+                && self.retroarch_hears == Some(false)
+                && !self.asked_again
+                && self.plays_in_retroarch();
+            if again {
+                self.asked_again = true;
+                self.probe_retroarch(self.launch);
+            }
+            let why = match (self.plays_in_retroarch(), self.retroarch_hears) {
+                (false, _) => "Only games in RetroArch can save states here.",
+                (true, None) if !self.retroarch_deaf() => {
+                    "Still asking RetroArch. Try again in a moment."
+                }
+                _ => {
+                    "Turn on Network Commands in RetroArch, under Settings, Network, to save states here."
+                }
+            };
+            self.say(why, now);
+            self.sound(Sound::Edge);
+            return;
+        }
+        // Either may lose something: loading the progress since, saving the state there was.
+        let sure = self.state_armed.is_some_and(|(armed, until)| armed == save && now < until);
+        if !sure {
+            self.state_armed = Some((save, now + SWAP));
+            let ask = if save {
+                "Tap Save again to save over RetroArch's current state slot."
+            } else {
+                "Tap Load again to load RetroArch's current state slot. Progress since is lost."
+            };
+            self.say(ask, now);
+            self.animate(now, 0.05);
+            return self.sound(Sound::Edge);
+        }
+        self.state_armed = None;
+        let (command, asked) =
+            if save { ("SAVE_STATE", "Save requested") } else { ("LOAD_STATE", "Load requested") };
+        self.effects.push(Effect::RetroArch(command));
+        self.say(asked, now);
+        self.sound(Sound::Select);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn launch_now(&self) -> u32 {
+        self.launch
     }
 }
