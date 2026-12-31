@@ -96,6 +96,7 @@ final class Native {
     static native void folders(String[] roms, String[] esDe);
     static native boolean saveSync();
     static native boolean inConsole();
+    static native String consolePath();
     static native void saveFolders(String saves, String sync);
     static native String syncCache(String local, String remote, String system, String path, boolean pull, boolean push, double now);
     static native boolean commitSync();

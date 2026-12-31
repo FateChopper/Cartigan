@@ -85,7 +85,11 @@ final class Saves {
     synchronized String run(boolean pull, boolean push, String system, String path) {
         if (!Native.saveSync()) return null;
         if (Native.inConsole() && !(pull && !push)) {
-            return "Take the game out first. Saves stay still while it is in.";
+            String current = Native.consolePath();
+            // A swap may push the game that just left, while the new one is already in.
+            if (path == null || path.isEmpty() || current == null || path.equals(current)) {
+                return "Take the game out first. Saves stay still while it is in.";
+            }
         }
         Uri saves = chosen(false), sync = chosen(true);
         if (saves == null || sync == null) return "Choose the saves folder and the sync folder first.";
@@ -145,14 +149,17 @@ final class Saves {
             if (problem != null) throw new IOException(problem);
             while (rows.moveToNext()) {
                 String id = rows.getString(0), name = rows.getString(1);
-                if (id == null || name == null || name.startsWith(".")) continue;
+                if (id == null || !safe(name)) continue;
                 if (Document.MIME_TYPE_DIR.equals(rows.getString(2))) {
                     File next = new File(into, name);
+                    if (!inside(into, next)) throw new IOException(name);
                     if (!next.mkdirs() && !next.isDirectory()) throw new IOException(name);
                     pullFolder(tree, id, next, depth + 1);
                 } else if (keep(name)) {
                     Uri file = DocumentsContract.buildDocumentUriUsingTree(tree, id);
-                    copyIn(file, new File(into, name));
+                    File dest = new File(into, name);
+                    if (!inside(into, dest)) throw new IOException(name);
+                    copyIn(file, dest);
                 }
             }
         }
@@ -178,11 +185,27 @@ final class Saves {
                 String child = findOrCreate(tree, folderId, temp, false);
                 copyOut(file, DocumentsContract.buildDocumentUriUsingTree(tree, child));
                 String existing = find(tree, folderId, file.getName());
+                String held = null;
                 if (existing != null) {
-                    DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, existing));
+                    Uri moved = DocumentsContract.renameDocument(
+                            resolver,
+                            DocumentsContract.buildDocumentUriUsingTree(tree, existing),
+                            file.getName() + ".cartigan-bak");
+                    if (moved == null) throw new IOException(file.getName());
+                    held = DocumentsContract.getDocumentId(moved);
                 }
-                Uri renamed = DocumentsContract.renameDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, child), file.getName());
-                if (renamed == null) throw new IOException(file.getName());
+                Uri renamed = DocumentsContract.renameDocument(
+                        resolver, DocumentsContract.buildDocumentUriUsingTree(tree, child), file.getName());
+                if (renamed == null) {
+                    if (held != null) {
+                        DocumentsContract.renameDocument(
+                                resolver, DocumentsContract.buildDocumentUriUsingTree(tree, held), file.getName());
+                    }
+                    throw new IOException(file.getName());
+                }
+                if (held != null) {
+                    DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, held));
+                }
             }
         }
     }
@@ -265,6 +288,17 @@ final class Saves {
             byte[] buf = new byte[8192];
             for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
         }
+    }
+
+    private static boolean safe(String name) {
+        return name != null && !name.isEmpty() && !name.startsWith(".")
+                && !name.contains("/") && !name.contains("\\") && !name.contains("..");
+    }
+
+    private static boolean inside(File folder, File file) throws IOException {
+        String root = folder.getCanonicalPath();
+        String path = file.getCanonicalPath();
+        return path.equals(root) || path.startsWith(root + File.separator);
     }
 
     private static boolean keep(String name) {

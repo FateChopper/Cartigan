@@ -163,6 +163,18 @@ extern "system" fn Java_dev_thor_cartigan_Native_inConsole(_: JNIEnv, _: JClass)
     guard(0, || CORE.get().is_some_and(|core| lock(&core.app).in_console()).into())
 }
 
+/// File name of the ROM in the console, or an empty string.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_consolePath(
+    mut env: JNIEnv,
+    _: JClass,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let path = CORE.get().map(|core| lock(&core.app).console_path()).unwrap_or_default();
+        java(&mut env, &path)
+    })
+}
+
 /// Names of the emulator saves folder and the sync folder.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_saveFolders(

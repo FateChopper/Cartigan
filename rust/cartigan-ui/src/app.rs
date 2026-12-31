@@ -700,6 +700,11 @@ impl App {
         self.prefs.session.is_some()
     }
 
+    /// File name of the ROM in the console, if any.
+    pub fn console_path(&self) -> String {
+        self.session_game().map(|index| self.games[index].path.clone()).unwrap_or_default()
+    }
+
     /// Names of the emulator saves folder and the sync folder, for Settings.
     pub fn set_save_folders(&mut self, saves: String, sync: String) {
         self.save_folders = [saves, sync];
