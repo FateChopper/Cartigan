@@ -57,9 +57,13 @@ if [ -n "${DISCORD_SDK:-}" ]; then
     cp "$out/discord/jni/arm64-v8a/libdiscord_partner_sdk.so" "$out/lib/arm64-v8a/"
     discord="$out/discord/libs/discord_partner_sdk.jar $out/discord/libs/libwebrtc.jar"
 fi
+# One archive, so d8 sees every class at once: find -exec splits long lists into batches, and an
+# inner class then misses its nest host.
+rm -f "$out/classes.jar"
+(cd "$out/classes" && zip -q -r "$out/classes.jar" .)
 # shellcheck disable=SC2086
-find "$out/classes" -name '*.class' -exec "$BUILD_TOOLS/d8" --release --min-api 29 --lib "$PLATFORM/android.jar" \
-    --output "$out/dex" $discord {} +
+"$BUILD_TOOLS/d8" --release --min-api 29 --lib "$PLATFORM/android.jar" \
+    --output "$out/dex" $discord "$out/classes.jar"
 wait $rust
 
 cp ../target/aarch64-linux-android/release/libcartigan_android.so "$out/lib/arm64-v8a/"
