@@ -1554,14 +1554,23 @@ fn swapping_games_pushes_the_save_of_the_one_that_leaves() {
     press(&mut app, Button::A, 25.0);
     let effects = launches_and_sync(&mut app, 25.0);
     assert!(
+        !effects.iter().any(|effect| matches!(effect, Effect::SyncSaves { push: true, .. })),
+        "the leaving save waits until the console is empty: {effects:?}"
+    );
+    assert_eq!(app.console_path(), "Game 001.gba");
+    assert_eq!(app.console_system(), "PS1");
+    app.home(26.0);
+    app.button(Button::A, 27.0);
+    let now = run(&mut app, 27.0, 1.5);
+    app.button_up(Button::A, now);
+    let effects = app.take_effects();
+    assert!(
         effects.iter().any(|effect| matches!(
             effect,
             Effect::SyncSaves { pull: false, push: true, path, .. } if path == "Game 000.gba"
         )),
         "{effects:?}"
     );
-    assert_eq!(app.console_path(), "Game 001.gba");
-    assert_eq!(app.console_system(), "PS1");
 }
 
 fn launches_and_sync(app: &mut App, now: f64) -> Vec<Effect> {
