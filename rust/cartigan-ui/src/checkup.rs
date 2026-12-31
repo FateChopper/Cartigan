@@ -1,7 +1,7 @@
 //! The page about what needs care in the library: missing covers, games no catalog knows, and
 //! copies of one file. Every row leads to a fix, and nothing is removed for the player.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use cartigan_core::health::{self, Health};
 
@@ -9,15 +9,15 @@ use crate::app::{App, Filter, Row};
 
 impl App {
     /// What needs care, counted again only when the library or what was found changed.
-    pub(crate) fn health(&self) -> Rc<Health> {
+    pub(crate) fn health(&self) -> Arc<Health> {
         let state = [self.revision, self.games.len() as u64, self.finds.len() as u64];
         if let Some((known, health)) = &*self.checked.borrow()
             && *known == state
         {
-            return Rc::clone(health);
+            return Arc::clone(health);
         }
-        let health = Rc::new(health::check(&self.games, |index| self.has_cover(index)));
-        *self.checked.borrow_mut() = Some((state, Rc::clone(&health)));
+        let health = Arc::new(health::check(&self.games, |index| self.has_cover(index)));
+        *self.checked.borrow_mut() = Some((state, Arc::clone(&health)));
         health
     }
 

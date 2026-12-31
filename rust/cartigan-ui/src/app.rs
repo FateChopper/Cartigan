@@ -213,7 +213,7 @@ pub struct App {
     pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
     /// What [`App::health`] found, and when.
     pub(crate) checked:
-        std::cell::RefCell<Option<([u64; 3], std::rc::Rc<cartigan_core::health::Health>)>>,
+        std::cell::RefCell<Option<([u64; 3], std::sync::Arc<cartigan_core::health::Health>)>>,
     /// What the scan of the folders found.
     scanned: Vec<Game>,
     /// Answers to older questions are late.
