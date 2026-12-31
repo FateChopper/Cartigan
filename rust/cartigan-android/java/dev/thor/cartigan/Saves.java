@@ -28,10 +28,15 @@ import java.util.Map;
 final class Saves {
     static final String SAVES = "saves", SYNC = "sync";
     private static final int DEEP = 4;
+    private static final String HELD = ".cartigan-bak", NEXT = ".cartigan-next";
+    /** One sync at a time, also across activities that Android recreated. */
+    private static final Object LOCK = new Object();
     private final ContentResolver resolver;
     private final SharedPreferences saved;
     private final Folders folders;
     private final File cache;
+    /** Saves left as they were in the run that goes on, because they changed meanwhile. */
+    private int changedMeanwhile;
 
     Saves(Context context, Folders folders) {
         resolver = context.getContentResolver();
@@ -82,7 +87,13 @@ final class Saves {
      * Copies saves for one game, or every save when `path` is empty. Returns what to tell the
      * player, or null when there is nothing to do.
      */
-    synchronized String run(boolean pull, boolean push, String system, String path) {
+    String run(boolean pull, boolean push, String system, String path) {
+        synchronized (LOCK) {
+            return runAlone(pull, push, system, path);
+        }
+    }
+
+    private String runAlone(boolean pull, boolean push, String system, String path) {
         if (!Native.saveSync()) return null;
         if (Native.inConsole() && !(pull && !push)) {
             String current = Native.consolePath();
@@ -103,6 +114,9 @@ final class Saves {
         try {
             wipe(cache);
             if (!local.mkdirs() || !remote.mkdirs()) throw new IOException("cache");
+            recover(saves, DocumentsContract.getTreeDocumentId(saves), 0);
+            recover(sync, DocumentsContract.getTreeDocumentId(sync), 0);
+            changedMeanwhile = 0;
             pullTree(saves, local, 0);
             pullTree(sync, remote, 0);
             Map<String, String> beforeLocal = hashes(local);
@@ -116,6 +130,10 @@ final class Saves {
             pushChanged(remote, sync, beforeRemote);
             if (!Native.commitSync()) throw new IOException("baseline");
             wipe(cache);
+            if (changedMeanwhile > 0) {
+                message += " " + changedMeanwhile + (changedMeanwhile == 1 ? " save" : " saves")
+                        + " changed while Cartigan copied, so the newer one stayed.";
+            }
             return message;
         } catch (IOException | RuntimeException problem) {
             wipe(cache);
@@ -202,34 +220,120 @@ final class Saves {
                 String child = findOrCreate(tree, folderId, file.getName(), true);
                 pushChanged(file, tree, child, rel, before, depth + 1);
             } else if (keep(file.getName())) {
-                String hash = hash(file);
-                if (hash.equals(before.get(rel))) continue;
-                String temp = file.getName() + ".cartigan-next";
-                String child = findOrCreate(tree, folderId, temp, false);
-                copyOut(file, DocumentsContract.buildDocumentUriUsingTree(tree, child));
+                String was = before.get(rel);
+                if (hash(file).equals(was)) continue;
                 String existing = find(tree, folderId, file.getName());
-                String held = null;
-                if (existing != null) {
-                    Uri moved = DocumentsContract.renameDocument(
-                            resolver,
-                            DocumentsContract.buildDocumentUriUsingTree(tree, existing),
-                            file.getName() + ".cartigan-bak");
-                    if (moved == null) throw new IOException(file.getName());
-                    held = DocumentsContract.getDocumentId(moved);
+                // An emulator may have written since the copy was taken. Its save wins.
+                String now = existing == null ? null : hash(document(tree, existing));
+                if (now == null ? was != null : !now.equals(was)) {
+                    changedMeanwhile++;
+                    continue;
                 }
-                Uri renamed = DocumentsContract.renameDocument(
-                        resolver, DocumentsContract.buildDocumentUriUsingTree(tree, child), file.getName());
-                if (renamed == null) {
-                    if (held != null) {
-                        DocumentsContract.renameDocument(
-                                resolver, DocumentsContract.buildDocumentUriUsingTree(tree, held), file.getName());
-                    }
-                    throw new IOException(file.getName());
-                }
-                if (held != null) {
-                    DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, held));
+                replace(file, tree, folderId, existing);
+            }
+        }
+    }
+
+    /**
+     * Puts the file in place of `existing`, or as a new one. The old file is renamed aside until
+     * the new one has its name, and is back in place if that fails.
+     */
+    private void replace(File file, Uri tree, String folderId, String existing) throws IOException {
+        String name = file.getName();
+        String temp = findOrCreate(tree, folderId, name + NEXT, false);
+        copyOut(file, document(tree, temp));
+        if (!renames(tree, temp) || existing != null && !renames(tree, existing)) {
+            // This provider can't rename, so the file is written over where it is.
+            delete(tree, temp);
+            copyOut(file, document(tree, existing != null ? existing : findOrCreate(tree, folderId, name, false)));
+            return;
+        }
+        if (existing == null) {
+            rename(tree, temp, name);
+            return;
+        }
+        String held = rename(tree, existing, name + HELD);
+        boolean done = false;
+        try {
+            rename(tree, temp, name);
+            done = true;
+        } finally {
+            if (done) {
+                delete(tree, held);
+            } else {
+                try {
+                    rename(tree, held, name);
+                } catch (IOException stillAside) {
+                    // The next run puts it back.
                 }
             }
+        }
+    }
+
+    /**
+     * Puts back saves that a run left renamed aside, and removes half-written copies. A save that
+     * has its name again makes the one aside old.
+     */
+    private void recover(Uri tree, String folder, int depth) throws IOException {
+        if (depth > DEEP) return;
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder);
+        String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
+        Map<String, String> files = new HashMap<>();
+        List<String> folders = new ArrayList<>();
+        try (Cursor rows = resolver.query(children, columns, null, null, null)) {
+            if (rows == null) return;
+            while (rows.moveToNext()) {
+                String id = rows.getString(0), name = rows.getString(1);
+                if (id == null || name == null) continue;
+                if (Document.MIME_TYPE_DIR.equals(rows.getString(2))) {
+                    if (safe(name)) folders.add(id);
+                } else {
+                    files.put(name, id);
+                }
+            }
+        }
+        for (Map.Entry<String, String> file : files.entrySet()) {
+            String name = file.getKey();
+            if (name.endsWith(NEXT)) {
+                delete(tree, file.getValue());
+            } else if (name.endsWith(HELD)) {
+                String original = name.substring(0, name.length() - HELD.length());
+                if (files.containsKey(original)) delete(tree, file.getValue());
+                else rename(tree, file.getValue(), original);
+            }
+        }
+        for (String child : folders) recover(tree, child, depth + 1);
+    }
+
+    private Uri document(Uri tree, String id) {
+        return DocumentsContract.buildDocumentUriUsingTree(tree, id);
+    }
+
+    private boolean renames(Uri tree, String id) {
+        String[] columns = {Document.COLUMN_FLAGS};
+        try (Cursor row = resolver.query(document(tree, id), columns, null, null, null)) {
+            return row != null && row.moveToFirst() && (row.getInt(0) & Document.FLAG_SUPPORTS_RENAME) != 0;
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+    }
+
+    /** Renames a document and returns its id after, which some providers change. */
+    private String rename(Uri tree, String id, String name) throws IOException {
+        try {
+            Uri moved = DocumentsContract.renameDocument(resolver, document(tree, id), name);
+            if (moved == null) throw new IOException(name);
+            return DocumentsContract.getDocumentId(moved);
+        } catch (RuntimeException refused) {
+            throw new IOException(name, refused);
+        }
+    }
+
+    private void delete(Uri tree, String id) {
+        try {
+            DocumentsContract.deleteDocument(resolver, document(tree, id));
+        } catch (IOException | RuntimeException leftOver) {
+            // The next run removes it.
         }
     }
 
@@ -251,9 +355,20 @@ final class Saves {
     }
 
     private static String hash(File file) throws IOException {
+        return hash(new FileInputStream(file));
+    }
+
+    private String hash(Uri document) throws IOException {
+        InputStream in = resolver.openInputStream(document);
+        if (in == null) throw new IOException(document.toString());
+        return hash(in);
+    }
+
+    /** MD5 of everything the stream has, as hex. Closes it. */
+    private static String hash(InputStream stream) throws IOException {
         try {
             MessageDigest digest = MessageDigest.getInstance("MD5");
-            try (InputStream in = new FileInputStream(file)) {
+            try (InputStream in = stream) {
                 byte[] buf = new byte[8192];
                 for (int n; (n = in.read(buf)) > 0; ) digest.update(buf, 0, n);
             }
@@ -315,7 +430,7 @@ final class Saves {
 
     private static boolean safe(String name) {
         return name != null && !name.isEmpty() && !name.startsWith(".")
-                && !name.contains("/") && !name.contains("\\") && !name.contains("..");
+                && !name.contains("/") && !name.contains("\\");
     }
 
     private static boolean inside(File folder, File file) throws IOException {

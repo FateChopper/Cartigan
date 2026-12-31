@@ -557,9 +557,9 @@ pub struct Prefs {
     pub session: Option<Session>,
     /// Carry battery saves through a folder the player already mirrors. Off until chosen.
     pub save_sync: bool,
-    /// A game swapped out of the console whose save goes to the sync folder once the console is
-    /// empty. Kept here so it survives Android ending Cartigan while the next game runs.
-    pub leaving_save: Option<String>,
+    /// Games swapped out of the console whose saves go to the sync folder once the console is
+    /// empty. Kept here so they survive Android ending Cartigan while the next game runs.
+    pub leaving_saves: Vec<String>,
 }
 
 /// Every part that makes sense stays, and the others start over.
@@ -688,7 +688,7 @@ impl Default for Prefs {
             prints: true,
             session: None,
             save_sync: false,
-            leaving_save: None,
+            leaving_saves: Vec::new(),
         }
     }
 }

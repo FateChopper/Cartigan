@@ -1574,6 +1574,37 @@ fn swapping_games_pushes_the_save_of_the_one_that_leaves() {
 }
 
 #[test]
+fn every_game_swapped_out_has_its_save_pushed() {
+    let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
+    // From A to B, then from B to C.
+    for now in [20.0, 40.0] {
+        app.home(now);
+        press(&mut app, Button::B, now + 1.0);
+        press(&mut app, Button::Right, now + 3.0);
+        app.take_effects();
+        press(&mut app, Button::A, now + 4.0);
+        press(&mut app, Button::A, now + 5.0);
+        launches_and_sync(&mut app, now + 5.0);
+    }
+    assert_eq!(app.console_path(), "Game 002.gba");
+    app.home(60.0);
+    app.button(Button::A, 61.0);
+    let now = run(&mut app, 61.0, 1.5);
+    app.button_up(Button::A, now);
+    let pushed: Vec<String> = app
+        .take_effects()
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::SyncSaves { push: true, path, .. } => Some(path),
+            _ => None,
+        })
+        .collect();
+    for game in ["Game 000.gba", "Game 001.gba", "Game 002.gba"] {
+        assert!(pushed.iter().any(|path| path == game), "{game} in {pushed:?}");
+    }
+}
+
+#[test]
 fn a_swapped_out_save_is_still_pushed_after_cartigan_restarts() {
     let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
     app.home(20.0);

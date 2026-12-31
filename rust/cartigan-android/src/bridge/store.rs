@@ -230,10 +230,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
             (false, false) => return java(&mut env, ""),
         };
         let game = (!path.is_empty()).then_some((system.as_str(), path.as_str()));
+        let library = lock(&core.app).save_library();
+        let library: Vec<_> = library.iter().map(|(s, p)| (s.as_str(), p.as_str())).collect();
         let mut last = core.files.last_sync();
         let report = sync_tree(
             std::path::Path::new(&local),
             std::path::Path::new(&remote),
+            &library,
             game,
             &mut last,
             now.max(0.0) as u64,
@@ -243,6 +246,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
         let message = match report {
             Ok(report) => {
                 *lock(&core.pending_sync) = Some(last);
+                let skipped = sync_skipped(&report.skipped);
+                let report = report.applied;
                 let conflicts = report.iter().filter(|item| item.message.is_some()).count();
                 let moved = report
                     .iter()
@@ -254,7 +259,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
                         )
                     })
                     .count();
-                if conflicts > 0 {
+                let said: String = if conflicts > 0 {
                     format!(
                         "Two copies of {conflicts} save{} changed. Cartigan kept both.",
                         if conflicts == 1 { "" } else { "s" }
@@ -265,7 +270,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
                     "1 save was carried across.".into()
                 } else {
                     format!("{moved} saves were carried across.")
-                }
+                };
+                said + &skipped
             }
             Err(_) => {
                 *lock(&core.pending_sync) = None;
@@ -274,6 +280,16 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
         };
         java(&mut env, &message)
     })
+}
+
+/// What to add about saves that weren't carried, naming the first.
+fn sync_skipped(skipped: &[cartigan_core::saves::Skipped]) -> String {
+    let Some(first) = skipped.first() else { return String::new() };
+    let name = first.path.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+    match skipped.len() {
+        1 => format!(" {name} was left out. {}", first.why),
+        more => format!(" {more} saves were left out, such as {name}. {}", first.why),
+    }
 }
 
 /// Writes the hashes from the last sync, after the folders have the new files.

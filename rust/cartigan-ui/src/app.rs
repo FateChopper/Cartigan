@@ -710,6 +710,11 @@ impl App {
         self.session_game().map(|index| self.games[index].system.clone()).unwrap_or_default()
     }
 
+    /// The system and ROM path of every game, which tell whose a save is.
+    pub fn save_library(&self) -> Vec<(String, String)> {
+        self.games.iter().map(|game| (game.system.clone(), game.path.clone())).collect()
+    }
+
     /// Names of the emulator saves folder and the sync folder, for Settings.
     pub fn set_save_folders(&mut self, saves: String, sync: String) {
         self.save_folders = [saves, sync];

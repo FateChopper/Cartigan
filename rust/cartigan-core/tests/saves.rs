@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::collections::BTreeMap;
 
 use cartigan_core::saves::{
-    Copy, Decision, Mode, apply, decide, hash_file, is_battery_save, may_sync, rom_stem, save_key,
-    save_matches_rom, sync_tree, under_rom_folder, write_back_list,
+    Copy, Decision, Mode, apply, decide, hash_file, is_battery_save, may_sync, rom_stem,
+    save_matches_rom, sync_tree, under_rom_folder,
 };
 
 fn copy(hash: &str, modified: u64) -> Copy {
@@ -219,10 +219,10 @@ fn pull_before_launch_brings_the_other_device_save_in() {
     let mut last =
         BTreeMap::from([("GBA/Legend.srm".into(), hash_file(&local.join("Legend.srm")).unwrap())]);
     let report =
-        sync_tree(&local, &remote, Some(("GBA", "Legend.gba")), &mut last, 9, Mode::Pull, &[])
+        sync_tree(&local, &remote, LIB, Some(("GBA", "Legend.gba")), &mut last, 9, Mode::Pull, &[])
             .unwrap();
     assert_eq!(fs::read(local.join("Legend.srm")).unwrap(), b"from-other");
-    assert!(report.iter().any(|item| item.decision == Decision::Pull));
+    assert!(report.applied.iter().any(|item| item.decision == Decision::Pull));
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -238,10 +238,10 @@ fn push_after_eject_sends_the_new_local_save_out() {
         hash_file(&remote.join("GBA/Legend.srm")).unwrap(),
     )]);
     let report =
-        sync_tree(&local, &remote, Some(("GBA", "Legend.gba")), &mut last, 9, Mode::Push, &[])
+        sync_tree(&local, &remote, LIB, Some(("GBA", "Legend.gba")), &mut last, 9, Mode::Push, &[])
             .unwrap();
     assert_eq!(fs::read(remote.join("GBA/Legend.srm")).unwrap(), b"played-here");
-    assert!(report.iter().any(|item| item.decision == Decision::Push));
+    assert!(report.applied.iter().any(|item| item.decision == Decision::Push));
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -254,9 +254,17 @@ fn refuses_to_write_saves_into_a_rom_folder() {
     write(&remote.join("GBA/Legend.srm"), b"there");
     let mut last = BTreeMap::new();
     let roms = [local.to_str().unwrap()];
-    let error =
-        sync_tree(&local, &remote, Some(("GBA", "Legend.gba")), &mut last, 1, Mode::Pull, &roms)
-            .unwrap_err();
+    let error = sync_tree(
+        &local,
+        &remote,
+        LIB,
+        Some(("GBA", "Legend.gba")),
+        &mut last,
+        1,
+        Mode::Pull,
+        &roms,
+    )
+    .unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     assert_eq!(fs::read(local.join("Legend.srm")).unwrap(), b"here");
     fs::remove_dir_all(root).unwrap();
@@ -264,21 +272,21 @@ fn refuses_to_write_saves_into_a_rom_folder() {
 
 #[test]
 fn sync_now_and_per_game_sync_use_the_same_key() {
-    assert_eq!(save_key("GBA", "Legend.srm"), "GBA/Legend.srm");
     let root = scratch("same-key");
     let local = root.join("saves");
     let remote = root.join("sync");
     write(&local.join("Legend.srm"), b"played");
     write(&remote.join("GBA/Legend.srm"), b"played");
     let mut last = BTreeMap::new();
-    sync_tree(&local, &remote, None, &mut last, 1, Mode::Both, &[]).unwrap();
+    sync_tree(&local, &remote, LIB, None, &mut last, 1, Mode::Both, &[]).unwrap();
     assert_eq!(
         last.get("GBA/Legend.srm").map(String::as_str),
         Some(hash_file(&local.join("Legend.srm")).unwrap().as_str())
     );
     assert!(!last.contains_key("Legend.srm"), "a flat name must not become a second copy");
     let before = last.clone();
-    sync_tree(&local, &remote, Some(("GBA", "Legend.gba")), &mut last, 2, Mode::Pull, &[]).unwrap();
+    sync_tree(&local, &remote, LIB, Some(("GBA", "Legend.gba")), &mut last, 2, Mode::Pull, &[])
+        .unwrap();
     assert_eq!(last, before);
     fs::remove_dir_all(root).unwrap();
 }
@@ -293,7 +301,7 @@ fn two_systems_keep_saves_with_the_same_file_name_apart() {
     write(&remote.join("GBA/Tetris.srm"), b"gba-save");
     write(&remote.join("SNES/Tetris.srm"), b"snes-save");
     let mut last = BTreeMap::new();
-    sync_tree(&local, &remote, None, &mut last, 1, Mode::Both, &[]).unwrap();
+    sync_tree(&local, &remote, LIB, None, &mut last, 1, Mode::Both, &[]).unwrap();
     assert_eq!(fs::read(local.join("GBA/Tetris.srm")).unwrap(), b"gba-save");
     assert_eq!(fs::read(local.join("SNES/Tetris.srm")).unwrap(), b"snes-save");
     assert!(last.contains_key("GBA/Tetris.srm"));
@@ -331,8 +339,8 @@ fn one_unreadable_save_does_not_stop_the_others() {
     write(&local.join("Huge.srm"), &huge);
     write(&remote.join("GBA/Huge.srm"), b"small");
     let mut last = BTreeMap::new();
-    let report = sync_tree(&local, &remote, None, &mut last, 1, Mode::Both, &[]).unwrap();
-    assert!(report.iter().any(|item| item.decision == Decision::Stay));
+    let report = sync_tree(&local, &remote, LIB, None, &mut last, 1, Mode::Both, &[]).unwrap();
+    assert!(report.applied.iter().any(|item| item.decision == Decision::Stay));
     assert_eq!(fs::read(remote.join("GBA/Good.srm")).unwrap(), b"good");
     fs::remove_dir_all(root).unwrap();
 }
@@ -345,28 +353,91 @@ fn a_missing_local_save_returns_to_the_same_subfolder() {
     write(&local.join("Snes9x/Other.srm"), b"other");
     write(&remote.join("Snes9x/Legend.srm"), b"from-other");
     let mut last = BTreeMap::new();
-    sync_tree(&local, &remote, Some(("SNES", "Legend.sfc")), &mut last, 1, Mode::Pull, &[])
-        .unwrap();
+    sync_tree(
+        &local,
+        &remote,
+        &[("SNES", "Legend.sfc")],
+        Some(("SNES", "Legend.sfc")),
+        &mut last,
+        1,
+        Mode::Pull,
+        &[],
+    )
+    .unwrap();
     assert_eq!(fs::read(local.join("Snes9x/Legend.srm")).unwrap(), b"from-other");
     assert!(!local.join("Legend.srm").exists());
     fs::remove_dir_all(root).unwrap();
 }
 
+/// The games in the library of these tests.
+const LIB: &[(&str, &str)] = &[
+    ("GBA", "Legend.gba"),
+    ("GBA", "Good.gba"),
+    ("GBA", "Huge.gba"),
+    ("GBA", "Tetris.gba"),
+    ("SNES", "Tetris.sfc"),
+    ("SNES", "Mario.sfc"),
+];
+
 #[test]
-fn write_back_lists_only_files_that_changed() {
-    let root = scratch("write-back");
-    write(&root.join("Game.srm"), b"same");
-    write(&root.join("Other.srm"), b"before");
-    let before = cartigan_core::saves::hash_tree(&root).unwrap();
-    write(&root.join("Other.srm"), b"after");
-    write(&root.join("New.srm"), b"new");
-    let changed = write_back_list(&root, &before).unwrap();
-    let names: Vec<_> = changed
-        .iter()
-        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert!(names.contains(&"Other.srm".into()));
-    assert!(names.contains(&"New.srm".into()));
-    assert!(!names.contains(&"Game.srm".into()));
+fn a_save_in_a_core_folder_has_the_same_key_for_sync_now_and_for_its_game() {
+    let root = scratch("core-key");
+    let local = root.join("saves");
+    let remote = root.join("sync");
+    write(&local.join("Snes9x/Mario.srm"), b"played");
+    let mut last = BTreeMap::new();
+    sync_tree(&local, &remote, LIB, None, &mut last, 1, Mode::Both, &[]).unwrap();
+    assert_eq!(fs::read(remote.join("SNES/Mario.srm")).unwrap(), b"played");
+    assert!(last.contains_key("SNES/Mario.srm"), "{last:?}");
+    let before = last.clone();
+    let report =
+        sync_tree(&local, &remote, LIB, Some(("SNES", "Mario.sfc")), &mut last, 2, Mode::Pull, &[])
+            .unwrap();
+    assert_eq!(last, before);
+    assert!(report.applied.iter().all(|item| item.decision == Decision::Stay), "{report:?}");
+    assert!(!remote.join("Snes9x").exists(), "one copy in the sync folder");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_game_takes_no_save_of_a_game_with_its_name_on_another_system() {
+    let root = scratch("other-system");
+    let local = root.join("saves");
+    let remote = root.join("sync");
+    let library = [("GBA", "Mario.gba"), ("SNES", "Mario.sfc")];
+    write(&local.join("Snes9x/Mario.srm"), b"snes-here");
+    write(&remote.join("GBA/Mario.srm"), b"gba-there");
+    write(&remote.join("SNES/Mario.srm"), b"snes-there");
+    let mut last = BTreeMap::new();
+    let report = sync_tree(
+        &local,
+        &remote,
+        &library,
+        Some(("SNES", "Mario.sfc")),
+        &mut last,
+        1,
+        Mode::Both,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(fs::read(local.join("Snes9x/Mario.srm")).unwrap(), b"snes-here");
+    assert_eq!(fs::read(remote.join("GBA/Mario.srm")).unwrap(), b"gba-there");
+    assert!(!local.join("Mario.srm").exists(), "nothing new beside an unclear save");
+    assert_eq!(report.skipped.len(), 1, "the unclear save is told: {report:?}");
+    assert!(!last.contains_key("GBA/Mario.srm"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_save_of_no_library_game_is_told_and_left_alone() {
+    let root = scratch("unknown");
+    let local = root.join("saves");
+    let remote = root.join("sync");
+    write(&local.join("Homebrew.srm"), b"mine");
+    let mut last = BTreeMap::new();
+    let report = sync_tree(&local, &remote, LIB, None, &mut last, 1, Mode::Both, &[]).unwrap();
+    assert_eq!(report.skipped.len(), 1, "{report:?}");
+    assert!(report.skipped[0].path.ends_with("Homebrew.srm"));
+    assert!(fs::read_dir(&remote).unwrap().next().is_none(), "nothing was copied");
     fs::remove_dir_all(root).unwrap();
 }

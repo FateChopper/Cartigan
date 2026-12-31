@@ -220,53 +220,37 @@ pub fn under_rom_folder(path: &str, rom_roots: &[&str]) -> bool {
     })
 }
 
-/// Canonical key for one save: `system/file` when the system is known, otherwise the relative path.
-pub fn save_key(system: &str, name: &str) -> String {
-    let name = name.trim_start_matches(['/', '\\']);
-    if system.is_empty() || name.contains('/') {
-        name.to_owned()
-    } else {
-        format!("{system}/{name}")
-    }
+/// A save that wasn't carried, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub path: PathBuf,
+    pub why: &'static str,
 }
 
-/// Hashes of every battery save, backup and conflict copy under `root`, by relative path.
-pub fn hash_tree(root: &Path) -> io::Result<BTreeMap<String, String>> {
-    let mut hashes = BTreeMap::new();
-    for path in kept_files(root)? {
-        let key = relative(root, &path);
-        if let Ok(hash) = hash_file(&path) {
-            hashes.insert(key, hash);
-        }
-    }
-    Ok(hashes)
-}
-
-/// Files under `root` whose hash is new or different from `before`.
-pub fn write_back_list(root: &Path, before: &BTreeMap<String, String>) -> io::Result<Vec<PathBuf>> {
-    let mut changed = Vec::new();
-    for path in kept_files(root)? {
-        let key = relative(root, &path);
-        let hash = hash_file(&path).ok();
-        if hash.as_ref() != before.get(&key) {
-            changed.push(path);
-        }
-    }
-    Ok(changed)
+/// What [`sync_tree`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Report {
+    pub applied: Vec<Applied>,
+    pub skipped: Vec<Skipped>,
 }
 
 /// Sync battery saves between the emulator folder and the folder the player mirrors.
 ///
-/// `game` limits the work to one ROM. `rom_roots` are folders Cartigan must not write.
+/// A save is known by the library game it belongs to, as `system/file`, whether one game is
+/// carried or all of them and whichever folder an emulator keeps it in. `library` has the system
+/// and ROM path of every game, `game` limits the work to one of them, and `rom_roots` are folders
+/// Cartigan must not write.
+#[allow(clippy::too_many_arguments)]
 pub fn sync_tree(
     local_dir: &Path,
     remote_dir: &Path,
+    library: &[(&str, &str)],
     game: Option<(&str, &str)>,
     last: &mut BTreeMap<String, String>,
     now: u64,
     mode: Mode,
     rom_roots: &[&str],
-) -> io::Result<Vec<Applied>> {
+) -> io::Result<Report> {
     if under_rom_folder(&local_dir.to_string_lossy(), rom_roots) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -275,37 +259,61 @@ pub fn sync_tree(
     }
     fs::create_dir_all(local_dir)?;
     fs::create_dir_all(remote_dir)?;
-    let local_files = battery_files(local_dir)?;
-    let remote_files = battery_files(remote_dir)?;
-    let mut names = BTreeMap::<String, (Option<PathBuf>, Option<PathBuf>)>::new();
-
-    for path in &remote_files {
-        let name = file_name(path);
-        if game.is_some_and(|(_, rom)| !save_matches_rom(&name, rom)) {
-            continue;
+    let mut report = Report::default();
+    // Names on this device whose game is unclear. Nothing new is written beside them.
+    let mut unclear = std::collections::BTreeSet::new();
+    // The save on this device and the one in the sync folder, by key, and where the latter is.
+    let mut pairs = BTreeMap::<String, (Option<PathBuf>, Option<PathBuf>)>::new();
+    for (remote, dir) in [(true, remote_dir), (false, local_dir)] {
+        for path in battery_files(dir)? {
+            let name = file_name(&path);
+            if game.is_some_and(|(_, rom)| !save_matches_rom(&name, rom)) {
+                continue;
+            }
+            let rel = relative(dir, &path);
+            let folder = rel.rsplit_once('/').map(|(folder, _)| folder);
+            let key = match library_key(&name, folder, library) {
+                Ok(key) => key,
+                Err(why) => {
+                    if !remote {
+                        unclear.insert(name);
+                    }
+                    report.skipped.push(Skipped { path, why });
+                    continue;
+                }
+            };
+            if game.is_some_and(|(system, _)| !key.starts_with(&format!("{system}/"))) {
+                continue;
+            }
+            let pair = pairs.entry(key).or_default();
+            let side = if remote { &mut pair.1 } else { &mut pair.0 };
+            if side.is_some() {
+                let why = "Another save of the same game is in this folder.";
+                report.skipped.push(Skipped { path, why });
+                continue;
+            }
+            *side = Some(path);
         }
-        let rel = relative(remote_dir, path);
-        let key = if let Some((system, _)) = game { save_key(system, &name) } else { rel.clone() };
-        names.entry(key).or_insert((None, None)).1 = Some(path.clone());
-    }
-    for path in &local_files {
-        let name = file_name(path);
-        if game.is_some_and(|(_, rom)| !save_matches_rom(&name, rom)) {
-            continue;
-        }
-        let rel = relative(local_dir, path);
-        let key = pair_key(game, &rel, &name, &remote_files, remote_dir);
-        names.entry(key).or_insert((None, None)).0 = Some(path.clone());
     }
 
-    let mut report = Vec::new();
-    for (key, (local, remote)) in names {
-        let remote_rel =
-            remote.as_ref().map(|path| relative(remote_dir, path)).unwrap_or_else(|| key.clone());
-        let local = local.unwrap_or_else(|| place_local(local_dir, &remote_rel, &local_files));
+    for (key, (local, remote)) in pairs {
+        let local = match local {
+            Some(local) => local,
+            None if unclear
+                .contains(key.split_once('/').map_or(key.as_str(), |(_, name)| name)) =>
+            {
+                continue;
+            }
+            None => {
+                let rel = remote.as_deref().map(|path| relative(remote_dir, path));
+                place_local(local_dir, &key, rel)
+            }
+        };
         let remote = remote.unwrap_or_else(|| remote_dir.join(&key));
         let last_hash = last.get(&key).map(String::as_str);
         let (Ok(local_copy), Ok(remote_copy)) = (read_copy(&local), read_copy(&remote)) else {
+            let why = "It couldn't be read, or it is larger than 16 MB.";
+            report.skipped.push(Skipped { path: local, why });
             continue;
         };
         let mut decision = decide(local_copy.as_ref(), remote_copy.as_ref(), last_hash);
@@ -330,46 +338,58 @@ pub fn sync_tree(
         }
         let done = match apply(&local, &remote, last_hash, now) {
             Ok(done) => done,
-            Err(_) => continue,
+            Err(_) => {
+                report.skipped.push(Skipped { path: local, why: "It couldn't be copied." });
+                continue;
+            }
         };
         if let Some(hash) = &done.hash {
             last.insert(key, hash.clone());
         }
-        report.push(done);
+        report.applied.push(done);
     }
     Ok(report)
 }
 
-fn pair_key(
-    game: Option<(&str, &str)>,
-    rel: &str,
+/// The key of a save: the system of the library game it belongs to, and its file name. In a
+/// folder named after a system, it belongs to that system.
+fn library_key(
     name: &str,
-    remote_files: &[PathBuf],
-    remote_dir: &Path,
-) -> String {
-    if let Some((system, _)) = game {
-        return save_key(system, name);
-    }
-    if rel.contains('/') {
-        return rel.to_owned();
-    }
-    let matches: Vec<String> = remote_files
+    folder: Option<&str>,
+    library: &[(&str, &str)],
+) -> Result<String, &'static str> {
+    let mut systems: Vec<&str> = library
         .iter()
-        .filter(|path| file_name(path) == name)
-        .map(|path| relative(remote_dir, path))
+        .filter(|(_, rom)| save_matches_rom(name, rom))
+        .map(|(system, _)| *system)
         .collect();
-    if matches.len() == 1 { matches[0].clone() } else { name.to_owned() }
+    systems.sort_unstable();
+    systems.dedup();
+    let system = match (folder, systems.as_slice()) {
+        (Some(folder), _) if systems.contains(&folder) => folder,
+        (_, [system]) => *system,
+        (_, []) => return Err("No game in the library has this name."),
+        _ => {
+            return Err(
+                "Games of several systems have this name. Put it in a folder named after its system.",
+            );
+        }
+    };
+    Ok(format!("{system}/{name}"))
 }
 
-fn place_local(local_dir: &Path, remote_rel: &str, local_files: &[PathBuf]) -> PathBuf {
-    let rel = Path::new(remote_rel);
-    if rel.components().count() > 1 {
-        let nested = local_files.iter().any(|path| relative(local_dir, path).contains('/'));
-        if nested || local_dir.join(rel.parent().unwrap_or(Path::new(""))).is_dir() {
-            return local_dir.join(rel);
+/// Where a save that is only in the sync folder goes on this device: into the folder it had
+/// there if this device has one like it, else into one named after its system, else at the top.
+fn place_local(local_dir: &Path, key: &str, remote_rel: Option<String>) -> PathBuf {
+    let (system, name) = key.split_once('/').unwrap_or(("", key));
+    let folder =
+        remote_rel.as_deref().and_then(|rel| rel.rsplit_once('/')).map(|(folder, _)| folder);
+    for folder in folder.into_iter().chain([system]) {
+        if !folder.is_empty() && local_dir.join(folder).is_dir() {
+            return local_dir.join(folder).join(name);
         }
     }
-    local_dir.join(rel.file_name().unwrap_or(rel.as_os_str()))
+    local_dir.join(name)
 }
 
 fn file_name(path: &Path) -> String {
@@ -386,17 +406,11 @@ fn conflict_token(local: &str, remote: &str) -> String {
 
 fn battery_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
-    walk(root, 0, false, &mut found)?;
+    walk(root, 0, &mut found)?;
     Ok(found)
 }
 
-fn kept_files(root: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    walk(root, 0, true, &mut found)?;
-    Ok(found)
-}
-
-fn walk(folder: &Path, depth: usize, extras: bool, found: &mut Vec<PathBuf>) -> io::Result<()> {
+fn walk(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) -> io::Result<()> {
     if depth > 4 || !folder.is_dir() {
         return Ok(());
     }
@@ -408,13 +422,13 @@ fn walk(folder: &Path, depth: usize, extras: bool, found: &mut Vec<PathBuf>) -> 
         if name.starts_with('.') {
             continue;
         }
-        let extra = name.contains(".cartigan-bak-") || name.contains(".conflict-");
-        if extra && !extras {
+        // Backups and conflict copies stay where they are.
+        if name.contains(".cartigan-bak-") || name.contains(".conflict-") {
             continue;
         }
         if path.is_dir() {
-            walk(&path, depth + 1, extras, found)?;
-        } else if is_battery_save(&name) || extra {
+            walk(&path, depth + 1, found)?;
+        } else if is_battery_save(&name) {
             found.push(path);
         }
     }
