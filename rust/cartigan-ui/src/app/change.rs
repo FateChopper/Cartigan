@@ -353,6 +353,24 @@ impl App {
             Row::RomFolder => return self.effects.push(Effect::PickRomFolder),
             Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
+            Row::SaveSync => prefs.save_sync = !prefs.save_sync,
+            Row::SavesFolder => return self.effects.push(Effect::PickSaveFolder { sync: false }),
+            Row::SyncFolder => return self.effects.push(Effect::PickSaveFolder { sync: true }),
+            Row::SyncNow => {
+                if self.prefs.session.is_some() {
+                    return self
+                        .say("Take the game out first. Saves stay still while it is in.", now);
+                }
+                if !self.prefs.save_sync {
+                    return self.say("Turn on carrying saves first.", now);
+                }
+                return self.effects.push(Effect::SyncSaves {
+                    pull: true,
+                    push: true,
+                    system: String::new(),
+                    path: String::new(),
+                });
+            }
             Row::Backup => return self.effects.push(Effect::Backup),
             Row::Update => return self.use_update(),
             Row::Issue

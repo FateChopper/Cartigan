@@ -1,5 +1,6 @@
 //! Files that keep the player's choices, and answers from servers.
 
+use cartigan_core::saves::{Mode, sync_tree};
 use cartigan_core::words;
 use cartigan_ui::App;
 use cartigan_ui::app::Screen;
@@ -147,6 +148,104 @@ extern "system" fn Java_dev_thor_cartigan_Native_goBack(
         if undo && core.files.save_prefs(&after).is_ok() {
             core.files.drop_undo();
         }
+    })
+}
+
+/// Whether carrying saves is on.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveSync(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || CORE.get().is_some_and(|core| lock(&core.app).prefs.save_sync).into())
+}
+
+/// Whether a game is in the console, playing or paused.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_inConsole(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || CORE.get().is_some_and(|core| lock(&core.app).in_console()).into())
+}
+
+/// Names of the emulator saves folder and the sync folder.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_saveFolders(
+    mut env: JNIEnv,
+    _: JClass,
+    saves: JString,
+    sync: JString,
+) {
+    guard((), || {
+        let saves = text(&mut env, &saves);
+        let sync = text(&mut env, &sync);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_save_folders(saves, sync);
+        }
+    })
+}
+
+/// Sync cache copies of the two folders. Java copies SAF trees in and out around this.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
+    mut env: JNIEnv,
+    _: JClass,
+    local: JString,
+    remote: JString,
+    system: JString,
+    path: JString,
+    pull: jboolean,
+    push: jboolean,
+    now: jdouble,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let local = text(&mut env, &local);
+        let remote = text(&mut env, &remote);
+        let system = text(&mut env, &system);
+        let path = text(&mut env, &path);
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let mode = match (pull != 0, push != 0) {
+            (true, true) => Mode::Both,
+            (true, false) => Mode::Pull,
+            (false, true) => Mode::Push,
+            (false, false) => return java(&mut env, ""),
+        };
+        let game = (!path.is_empty()).then_some((system.as_str(), path.as_str()));
+        let mut last = core.files.last_sync();
+        let report = sync_tree(
+            std::path::Path::new(&local),
+            std::path::Path::new(&remote),
+            game,
+            &mut last,
+            now.max(0.0) as u64,
+            mode,
+            &[],
+        );
+        let message = match report {
+            Ok(report) => {
+                let _ = core.files.save_last_sync(&last);
+                let conflicts = report.iter().filter(|item| item.message.is_some()).count();
+                let moved = report
+                    .iter()
+                    .filter(|item| {
+                        matches!(
+                            item.decision,
+                            cartigan_core::saves::Decision::Pull
+                                | cartigan_core::saves::Decision::Push
+                        )
+                    })
+                    .count();
+                if conflicts > 0 {
+                    format!(
+                        "Two copies of {conflicts} save{} changed. Cartigan kept both.",
+                        if conflicts == 1 { "" } else { "s" }
+                    )
+                } else if moved == 0 {
+                    "Saves are already the same on both sides.".into()
+                } else if moved == 1 {
+                    "1 save was carried across.".into()
+                } else {
+                    format!("{moved} saves were carried across.")
+                }
+            }
+            Err(_) => "Saves couldn't be carried. Check the two folders.".into(),
+        };
+        java(&mut env, &message)
     })
 }
 

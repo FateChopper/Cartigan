@@ -1543,6 +1543,18 @@ fn the_waves_move_only_where_someone_can_see_them() {
 }
 
 #[test]
+fn carrying_saves_is_off_until_the_player_turns_it_on() {
+    assert!(!Prefs::default().save_sync);
+    let mut app = home(Prefs::default(), 3);
+    press(&mut app, Button::Start, 1.0);
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+    app.take_effects();
+    // Games is the second group, next to the ROMs folder.
+    press(&mut app, Button::R1, 1.1);
+    assert_eq!(app.settings_tab(), 1);
+}
+
+#[test]
 fn a_backup_brings_everything_back_except_the_game_in_the_console() {
     let mut old = playing(Prefs { columns: 6, ..Prefs::default() });
     old.prefs.notes.insert("id-3".into(), "Hello \"there\"".into());

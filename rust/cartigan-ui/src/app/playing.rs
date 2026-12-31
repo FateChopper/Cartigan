@@ -152,9 +152,9 @@ impl App {
             due: skipped >= long,
         });
         let uri = self.hand_over(&game, player.as_deref());
-        let (launch, system) = (self.launch, game.system);
+        let (launch, system, path) = (self.launch, game.system, game.path);
         let player = player.map(|choice| systems::split(&choice).0.to_owned());
-        self.effects.push(Effect::Check { launch, uri, system, player });
+        self.effects.push(Effect::Check { launch, uri, system, player, path });
         self.animate(now, f64::from(long - skipped) + 0.05);
         self.feel(Mood::Ready, now);
     }
@@ -539,6 +539,16 @@ impl App {
         self.after_game();
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
+            if self.prefs.save_sync {
+                if let Some(game) = self.games.iter().find(|game| game.id == session.id) {
+                    self.effects.push(Effect::SyncSaves {
+                        pull: false,
+                        push: true,
+                        system: game.system.clone(),
+                        path: game.path.clone(),
+                    });
+                }
+            }
             self.save();
             self.rebuild_filters();
             self.apply_filter(Some(&session.id), now);

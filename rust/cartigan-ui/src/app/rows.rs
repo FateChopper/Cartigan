@@ -86,6 +86,7 @@ impl App {
                 if self.power.device.discord != Reach::Never {
                     rows.push(Row::Discord);
                 }
+                rows.extend([Row::SaveSync, Row::SavesFolder, Row::SyncFolder, Row::SyncNow]);
                 rows
             }
             2 => vec![
@@ -337,6 +338,9 @@ impl App {
             names if names.is_empty() => "Choose".to_owned(),
             names => names,
         };
+        let folder_name = |name: &str| {
+            if name.is_empty() { "Choose".to_owned() } else { name.to_owned() }
+        };
         let (label, value): (&str, String) = match row {
             Row::Wear => ("Wear on games", on(self.prefs.wear)),
             Row::Night => ("Theme at night", night_label(self.prefs.nightfall).into()),
@@ -501,6 +505,10 @@ impl App {
             Row::Backup => ("Back up your choices and notes", "Save".into()),
             Row::Update => ("Version", self.update.value()),
             Row::Restore => ("Bring back a backup", "Open".into()),
+            Row::SaveSync => ("Carry saves to another device", on(self.prefs.save_sync)),
+            Row::SavesFolder => ("Emulator saves folder", folder_name(&self.save_folders[0])),
+            Row::SyncFolder => ("Sync folder", folder_name(&self.save_folders[1])),
+            Row::SyncNow => ("Sync saves now", "Sync".into()),
             Row::Paper(_) | Row::OnePaper => self.paper_text(row),
             Row::SaveLook => ("Save your theme as a file", "Save".into()),
             Row::OpenLook => ("Open a theme file", "Open".into()),

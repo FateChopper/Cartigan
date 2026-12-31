@@ -1,6 +1,6 @@
 //! Preferences and the library index on disk.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
@@ -218,6 +218,15 @@ impl Files {
 
     pub fn user_systems(&self) -> UserSystems {
         UserSystems::default()
+    }
+
+    /// Hashes from the last successful save sync, by remote path.
+    pub fn last_sync(&self) -> BTreeMap<String, String> {
+        self.read("save-sync.json", |text| serde_json::from_str(text).ok()).unwrap_or_default()
+    }
+
+    pub fn save_last_sync(&self, last: &BTreeMap<String, String>) -> io::Result<()> {
+        self.write("save-sync.json", &serde_json::to_vec(last)?)
     }
 }
 

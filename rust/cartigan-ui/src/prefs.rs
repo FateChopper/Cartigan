@@ -555,6 +555,8 @@ pub struct Prefs {
     pub prints: bool,
     /// The game in the console.
     pub session: Option<Session>,
+    /// Carry battery saves through a folder the player already mirrors. Off until chosen.
+    pub save_sync: bool,
 }
 
 /// Every part that makes sense stays, and the others start over.
@@ -682,6 +684,7 @@ impl Default for Prefs {
             stills: NO_LIMIT,
             prints: true,
             session: None,
+            save_sync: false,
         }
     }
 }
