@@ -7358,6 +7358,15 @@ fn r3_takes_the_controller_to_the_upper_screen_and_b_brings_it_back() {
 }
 
 #[test]
+fn r3_still_gives_a_letter_its_accent_while_typing() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, SEARCH, 1.0);
+    write(&mut app, "cafe", 2.0);
+    app.button(Button::R3, 3.0);
+    assert!(!app.upper_focused());
+    assert!(app.query.starts_with("caf") && app.query != "cafe", "got {}", app.query);
+}
+#[test]
 fn up_past_the_top_row_goes_to_the_upper_screen_and_a_opens_the_page_about_it() {
     let mut app = home(Prefs::default(), 9);
     for at in 0..4 {

@@ -123,7 +123,8 @@ impl App {
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
         }
-        if button == Button::R3 {
+        // Elsewhere R3 keeps its own job, such as accents while typing.
+        if button == Button::R3 && (self.upper_focus || self.can_focus_upper()) {
             return self.focus_upper(now);
         }
         use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
@@ -432,9 +433,13 @@ impl App {
         }
     }
 
-    /// Whether the controller can go to the upper screen: there are two, and the piece there turns.
+    /// Whether the controller can go to the upper screen: there are two, nothing is being typed, and the piece there turns.
     pub(crate) fn can_focus_upper(&self) -> bool {
-        !self.is_alone() && self.panel == Panel::Closed && self.dock.is_none() && self.turns()
+        !self.is_alone()
+            && self.panel == Panel::Closed
+            && self.dock.is_none()
+            && !self.is_typing()
+            && self.turns()
     }
 
     /// The controller goes to the upper screen, or comes back from it.
