@@ -211,6 +211,9 @@ pub struct App {
     pub(crate) status_at: Option<f64>,
     /// What [`App::counts`] counted, and when.
     pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
+    /// What [`App::health`] found, and when.
+    pub(crate) checked:
+        std::cell::RefCell<Option<([u64; 3], std::rc::Rc<cartigan_core::health::Health>)>>,
     /// What the scan of the folders found.
     scanned: Vec<Game>,
     /// Answers to older questions are late.
@@ -498,6 +501,7 @@ impl App {
             gallery: crate::gallery::Gallery::default(),
             status_at: None,
             counted: Cell::new(None),
+            checked: std::cell::RefCell::default(),
             scanned: Vec::new(),
             round: 0,
             reading: None,

@@ -368,7 +368,9 @@ impl App {
             Row::UndoLook => return self.undo_look(now),
             Row::GoBack => return self.effects.push(Effect::GoBack { undo: self.returned }),
             Row::Rescan => return self.effects.push(Effect::Rescan),
-            Row::Scrape => return self.open_finds(now),
+            Row::Scrape | Row::Unknown => return self.open_finds(now),
+            Row::Health => return self.open_menu(Menu::Health, now),
+            Row::Copy(game) => return self.go_to_copy(*game, now),
             Row::HomeApp => return self.effects.push(Effect::ChooseHomeApp),
             Row::Player(system) => {
                 let options = systems::choices(system, &self.installed);

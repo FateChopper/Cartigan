@@ -82,7 +82,7 @@ impl App {
                 if (1..MAX_ROM_FOLDERS).contains(&self.folders[0].len()) {
                     rows.push(Row::AddRomFolder);
                 }
-                rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan]);
+                rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan, Row::Health]);
                 if self.power.device.discord != Reach::Never {
                     rows.push(Row::Discord);
                 }
@@ -150,6 +150,7 @@ impl App {
                 }
             }
             Menu::Power => ("Battery and screen".into(), self.power_line()),
+            Menu::Health => ("Library health".into(), "Nothing is ever removed for you".into()),
             Menu::Access => {
                 ("What Cartigan may do".into(), "Android asks you for each of them".into())
             }
@@ -246,6 +247,7 @@ impl App {
                 rows
             }
             Menu::Power => self.power_rows(),
+            Menu::Health => self.health_rows(),
             Menu::Access => {
                 let mut rows =
                     vec![Row::HomeApp, Row::Ayn, Row::Keys, Row::MayRead, Row::MayChange];
@@ -466,6 +468,9 @@ impl App {
                     count => format!("{count} covers missing"),
                 },
             ),
+            Row::Health => ("Library health", self.health_line()),
+            Row::Unknown => ("Not recognized", self.unknown_line()),
+            Row::Copy(game) => (self.names[*game].as_str(), self.games[*game].path.clone()),
             Row::Rescan => (
                 "Look for new games",
                 if self.library == LibraryState::Scanning { "Scanning" } else { "Scan" }.into(),
