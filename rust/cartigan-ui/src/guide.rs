@@ -529,6 +529,23 @@ impl App {
                 "Finds covers, genres, makers and years for games that have none. You start it, and it \
                  never touches your own files.",
             ),
+            Row::Health => (
+                &data::LINE_WRENCH,
+                GREEN,
+                "Missing covers, games no catalog knows, and copies of one file, in one place. It \
+                 never removes anything.",
+            ),
+            Row::Unknown => (
+                &data::LINE_SEARCH,
+                PINK,
+                "These show only their file name. A looks them up, without touching your files.",
+            ),
+            Row::Copy(_) => (
+                &data::LINE_FOLDER,
+                SLATE,
+                "The same file is in more than one place. A goes to this copy, so you can choose \
+                 which to keep in your files.",
+            ),
             Row::Rescan => (
                 &data::LINE_SEARCH,
                 GREEN,
