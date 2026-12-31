@@ -76,6 +76,10 @@ final class Native {
     static native void guest(String row, double now);
     static native void setApps(String[] rows, double now);
     static native void setCores(String app, String[] files);
+    /** Packages of emulators that should still hold a waiting game, one `package kept` line each. */
+    static native String waiting();
+    /** Emulators that Android could see are gone. */
+    static native void emulatorsGone(String[] packages, double now);
     static native void manualOpened(int pages, double now);
     static native boolean swapped();
     /** What the player wants on a TV. */

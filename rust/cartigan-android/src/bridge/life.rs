@@ -11,7 +11,7 @@ use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jint, jlong};
 
 use super::library::strings;
-use super::{CORE, guard, lock, text};
+use super::{CORE, guard, java, lock, text};
 
 /// Cartigan is in front again. `pressed` is true when the Home button did it, and `rebuilt` when
 /// Android made a new window.
@@ -245,6 +245,49 @@ extern "system" fn Java_dev_thor_cartigan_Native_setApps(
         });
         if let Some(core) = CORE.get() {
             lock(&core.app).set_apps(apps.collect(), now);
+        }
+    })
+}
+
+/// Packages of emulators that should still hold a waiting game, one `package kept` line each.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_waiting(
+    mut env: JNIEnv,
+    _: JClass,
+) -> jni::sys::jstring {
+    guard(std::ptr::null_mut(), || {
+        let Some(core) = CORE.get() else { return std::ptr::null_mut() };
+        let rows = lock(&core.app)
+            .waiting_emulators()
+            .into_iter()
+            .map(|(package, kept)| format!("{package} {kept}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        java(&mut env, &rows)
+    })
+}
+
+/// Emulators that Android could see are gone.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_emulatorsGone(
+    mut env: JNIEnv,
+    _: JClass,
+    packages: JObjectArray,
+    now: jdouble,
+) {
+    guard((), || {
+        let packages = strings(&mut env, &packages).unwrap_or_default();
+        let gone: Vec<(String, i64)> = packages
+            .into_iter()
+            .map(|row| {
+                let mut parts = row.splitn(2, ' ');
+                let package = parts.next().unwrap_or_default().to_owned();
+                let kept = parts.next().and_then(|kept| kept.parse().ok()).unwrap_or(0);
+                (package, kept)
+            })
+            .collect();
+        if let Some(core) = CORE.get() {
+            lock(&core.app).emulators_gone(&gone, now);
         }
     })
 }

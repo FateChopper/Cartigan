@@ -1035,6 +1035,7 @@ impl App {
                     let text = match own {
                         Own::Favorite => "Keeps the game in the Favorites folder.",
                         Own::Size => "Shows more or fewer on one page, from 1 by 1 up to 5 by 5.",
+                        Own::Pin => "Keeps this game one press away on Home.",
                         Own::Layout => "Shows the games as a grid, a shelf, a list or one by one.",
                         Own::Folder => "Its name, color, cover, music, order and place.",
                         Own::App => "Open it, look at its info, or uninstall it.",

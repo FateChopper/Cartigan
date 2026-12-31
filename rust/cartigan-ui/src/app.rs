@@ -409,6 +409,8 @@ pub struct App {
     pub(crate) begun: bool,
     /// The game that the latest one replaced. It goes back in if the new one doesn't start.
     replaced: Option<Session>,
+    /// Games that wait in other emulators while this one is in the slot.
+    pub(crate) shelf: crate::suspend::Shelf,
     /// The game that a second press puts in the console, and until when.
     swap: Option<(String, f64)>,
     pub(crate) apps_ready: bool,
@@ -426,6 +428,8 @@ impl App {
         let mut music = Music::default();
         music.on = prefs.music_on;
         let eases = Eases::kept(prefs.simpler);
+        let shelf =
+            crate::suspend::Shelf::from_saved(prefs.suspended.clone(), prefs.session.is_some());
         Self {
             prefs,
             status: Status::default(),
@@ -622,6 +626,7 @@ impl App {
             quick: Default::default(),
             begun: false,
             replaced: None,
+            shelf,
             swap: None,
             apps_ready: false,
             boot: 0,

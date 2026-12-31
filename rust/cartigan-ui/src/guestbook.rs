@@ -649,6 +649,7 @@ mod tests {
             player: None,
             disc: None,
             boot: 1,
+            kept: 0,
         });
         let session = app.prefs.session.clone();
         tap(&mut app, &[A]);

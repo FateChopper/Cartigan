@@ -7399,6 +7399,7 @@ fn the_size_of_a_page_is_in_the_menu() {
 fn size_from_menu(app: &mut App, now: f64) {
     press(app, Button::X, now);
     (0..3).for_each(|_| press(app, Button::Down, now));
-    (0..3).for_each(|_| press(app, Button::Right, now));
+    // Size is always last, however many come before it, and the end of the row holds.
+    (0..6).for_each(|_| press(app, Button::Right, now));
     press(app, Button::A, now);
 }

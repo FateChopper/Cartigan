@@ -370,6 +370,7 @@ impl App {
     }
 
     pub(crate) fn save(&mut self) {
+        self.prefs.suspended = self.shelf.others().to_vec();
         self.effects.push(Effect::SavePrefs);
     }
 
@@ -411,6 +412,18 @@ impl App {
         if let Some(session) = self.prefs.session.as_mut().filter(|s| s.boot != boot) {
             session.since = None;
         }
+        // After a restart no emulator is still running, so nothing from the last boot can wait.
+        let (kept, gone): (Vec<_>, Vec<_>) =
+            self.shelf.others().iter().cloned().partition(|session| session.boot == boot);
+        if !gone.is_empty() {
+            self.shelf = crate::suspend::Shelf::from_saved(kept, self.prefs.session.is_some());
+            for session in gone {
+                self.after_eject(&session.id);
+            }
+            self.save();
+        }
+        // Cartigan may have been closed between a start and the emulator taking the game.
+        self.settle();
     }
 
     /// The device went to sleep or woke up. Sleep doesn't count as playing.
@@ -552,7 +565,7 @@ impl App {
         self.keep_choice(now);
         self.keep_strip(now);
         self.arrange_halves(now);
-        if self.view != View::Paused {
+        if self.view != View::Paused && !self.holds_waiting() {
             self.hold = None;
         }
         if self.hold.is_some_and(|since| now - since >= HOLD) {
