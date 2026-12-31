@@ -113,15 +113,23 @@ impl App {
         if self.shelf.holds(&game.id) {
             return self.resume_waiting(&game.id, now);
         }
-        let next = self.player_of(&game);
-        let waiting_same =
-            self.waiting_in_emulator(next.as_deref()).map(|session| session.id.clone());
         if let Some(inserted) = self.session_game() {
             let same = self.games[inserted].id == game.id;
             let other_disc = same && !self.fresh() && self.disc_in() != self.disc_of(&game.id);
             if same && !other_disc {
                 return self.resume(now);
             }
+        }
+        if !self.apps_ready {
+            self.say("Still looking for your emulators. Try again in a moment.", now);
+            return self.sound(Sound::Edge);
+        }
+        let next = self.player_of(&game);
+        let waiting_same =
+            self.waiting_in_emulator(next.as_deref()).map(|session| session.id.clone());
+        if let Some(inserted) = self.session_game() {
+            let other_disc =
+                self.games[inserted].id == game.id && self.disc_in() != self.disc_of(&game.id);
             let current = self.prefs.session.as_ref().and_then(|session| session.player.clone());
             let same_emu = suspend::same_emulator(current.as_deref(), next.as_deref())
                 || waiting_same.is_some();
@@ -168,10 +176,6 @@ impl App {
             }
         } else if !self.shelf.others().is_empty() && !self.shelf.room_for_another(false) {
             self.say("Three games are already waiting. Hold A on one to close it.", now);
-            return self.sound(Sound::Edge);
-        }
-        if !self.apps_ready {
-            self.say("Still looking for your emulators. Try again in a moment.", now);
             return self.sound(Sound::Edge);
         }
         self.ritual_quick = self.prefs.ritual == Ritual::Quick;
@@ -455,8 +459,15 @@ impl App {
                 self.view = self.page();
             }
         }
-        for (package, _) in packages {
-            for session in self.shelf.drop_package(package) {
+        let stale: Vec<String> = self
+            .shelf
+            .others()
+            .iter()
+            .filter(|session| gone(session))
+            .map(|session| session.id.clone())
+            .collect();
+        for id in stale {
+            if let Some(session) = self.shelf.drop_id(&id) {
                 if let Some(index) = self.index_of(&session.id) {
                     names.push(self.names[index].clone());
                 }

@@ -316,6 +316,54 @@ fn a_stale_gone_report_does_not_drop_a_game_that_was_kept_again() {
 }
 
 #[test]
+fn a_stale_gone_report_does_not_drop_a_game_parked_again() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    let kept = app.prefs.suspended.iter().find(|session| session.id == "id-0").unwrap().kept;
+    browse(&mut app, 30.0);
+    select(&mut app, 0, 31.0);
+    press(&mut app, Button::A, 32.0);
+    assert_eq!(launches(&mut app, 32.0), [("uri-0".to_owned(), true)]);
+    browse(&mut app, 40.0);
+    select(&mut app, 2, 41.0);
+    press(&mut app, Button::A, 42.0);
+    assert_eq!(launches(&mut app, 42.0), [("uri-2".to_owned(), true)]);
+    if let Some(session) = app.prefs.suspended.iter_mut().find(|session| session.id == "id-0") {
+        session.kept = kept + 1;
+    }
+    app.emulators_gone(&[("com.retroarch.aarch64".into(), kept)], 43.0);
+    assert!(app.is_waiting("id-0"));
+    assert_eq!(inserted(&app), Some("id-2"));
+}
+
+#[test]
+fn play_waits_for_emulators_before_deciding_a_waiting_game_will_stay() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+    let mut restored = App::new(saved, Fonts::new(None));
+    restored.set_games((0..12).map(game).collect(), 40.0);
+    restored.booted(0);
+    assert_eq!(restored.view(), View::Paused);
+    press(&mut restored, Button::B, 41.0);
+    press(&mut restored, Button::A, 41.2);
+    select(&mut restored, 3, 42.0);
+    press(&mut restored, Button::A, 43.0);
+    assert_eq!(restored.toast(), Some("Still looking for your emulators. Try again in a moment."));
+    restored.set_apps(app.apps.clone(), 44.0);
+    press(&mut restored, Button::A, 45.0);
+    assert!(launches(&mut restored, 45.0).is_empty());
+    assert!(restored.is_waiting("id-0"));
+    assert_eq!(restored.toast(), Some("Game 000 is still inserted. Play again to swap it."));
+}
+
+#[test]
 fn one_paused_game_still_resumes_with_a_and_ejects_when_a_is_held() {
     let mut app = app();
     play_selected(&mut app, 10.0);
