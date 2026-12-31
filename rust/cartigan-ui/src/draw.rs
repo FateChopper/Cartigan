@@ -37,6 +37,9 @@ use crate::{
 
 use Align::{Center, Left, Right};
 
+/// How much the lower screen dims while the controller works the upper one.
+const UPPER_DIM: f32 = 0.5;
+
 impl App {
     /// The size from which letters are titles. On a Thor it is 42 pixels on both screens.
     fn lead(&self, screen: Screen) -> f32 {
@@ -102,9 +105,16 @@ impl App {
         charge::draw(self, painter, screen, &t, now);
         let covered = entry::draw(self, painter, screen, now);
         let own_light = !self.prefs.same_light && !self.is_alone();
+        let mut dark = 0.0;
         if screen == Screen::Lower && own_light && self.prefs.lower_light < 100 {
             // The Thor's lower screen is an OLED too, so darker pixels really take less.
-            let dark = 1.0 - f32::from(self.prefs.lower_light) / 100.0;
+            dark = 1.0 - f32::from(self.prefs.lower_light) / 100.0;
+        }
+        if screen == Screen::Lower && self.upper_focus {
+            // The controller is above, so this one steps back.
+            dark = 1.0 - (1.0 - dark) * (1.0 - UPPER_DIM);
+        }
+        if dark > 0.0 {
             if !covered {
                 painter.above_figures();
             }

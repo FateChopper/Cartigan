@@ -411,13 +411,13 @@ impl App {
             Row::Grid => (
                 &data::LINE_ALL,
                 GREEN,
-                "How many games or apps show at once in a folder. Press the right stick there to \
+                "How many games or apps show at once in a folder. Choose Size in its menu to \
                  step through the sizes.",
             ),
             Row::FolderRows => (
                 &data::LINE_ALL,
                 GREEN,
-                "How many folders show at once on the first page. Press the right stick there to \
+                "How many folders show at once on the first page. Choose Size in its menu to \
                  step through the sizes.",
             ),
             Row::Quick => (
@@ -638,7 +638,7 @@ impl App {
             Row::Arrange => (
                 &data::LINE_SHELF,
                 GREEN,
-                "How the folders without a choice of their own open. Press the right stick to \
+                "How the folders without a choice of their own open. Choose Layout in the menu to \
                  change it while you look.",
             ),
             Row::MusicRoom => {
@@ -1034,6 +1034,7 @@ impl App {
                         self.owns().into_iter().find(|(other, ..)| *other == own)?;
                     let text = match own {
                         Own::Favorite => "Keeps the game in the Favorites folder.",
+                        Own::Size => "Shows more or fewer on one page, from 1 by 1 up to 5 by 5.",
                         Own::Layout => "Shows the games as a grid, a shelf, a list or one by one.",
                         Own::Folder => "Its name, color, cover, music, order and place.",
                         Own::App => "Open it, look at its info, or uninstall it.",

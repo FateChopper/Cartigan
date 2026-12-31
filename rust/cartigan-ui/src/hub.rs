@@ -47,6 +47,7 @@ const APART: f32 = 392.5 / ACROSS as f32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Own {
     Favorite,
+    Size,
     Layout,
     Folder,
     App,
@@ -372,6 +373,9 @@ impl App {
             _ if self.holds_apps() => vec![folder, apps],
             _ => vec![layout, folder, apps],
         };
+        if self.has_sizes() {
+            owns.push((Own::Size, "Size", &data::LINE_ALL));
+        }
         // A wide scene has only one.
         owns.retain(|(own, ..)| *own != Own::Layout || !self.is_wide());
         owns
@@ -392,6 +396,12 @@ impl App {
             Own::Layout => {
                 self.close_panel(now);
                 self.next_layout(now);
+            }
+            Own::Size => {
+                self.close_panel(now);
+                if !self.next_size(now) {
+                    self.sound(Sound::Edge);
+                }
             }
             Own::Folder => self.open_menu(Menu::Folder, now),
             Own::App => self.open_menu(Menu::App, now),
@@ -818,7 +828,14 @@ impl App {
             Button::Left if place > 0 => self.dock = Some(place - 1),
             Button::Right if place + 1 < items.len() => self.dock = Some(place + 1),
             Button::A if place < items.len() => return self.use_dock(items[place], now),
-            Button::Up | Button::Down | Button::B => self.dock = None,
+            Button::Up => {
+                // Past the bubbles is the upper screen, where it has something to turn.
+                self.dock = None;
+                if self.can_focus_upper() {
+                    return self.focus_upper(now);
+                }
+            }
+            Button::Down | Button::B => self.dock = None,
             Button::Left | Button::Right | Button::A => return self.sound(Sound::Edge),
             // Everything else means the page, also from here.
             _ => {

@@ -64,6 +64,8 @@ impl App {
             Touch::Down => {
                 self.finish_bounce(now);
                 self.forget_quick();
+                // A finger below takes the controller back down.
+                self.upper_focus &= screen == Screen::Upper;
                 if self.wake(now) {
                     return;
                 }
