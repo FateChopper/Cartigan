@@ -544,8 +544,8 @@ pub enum Row {
     Health,
     /// Games that no catalog matched.
     Unknown,
-    /// One of the copies of a file, by the index of its game.
-    Copy(usize),
+    /// One of the copies of a file, by the id of its game, which holds when the library is read again.
+    Copy(String),
     Wear,
     Night,
     /// The color of the whole theme.

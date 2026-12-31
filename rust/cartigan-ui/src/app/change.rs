@@ -370,7 +370,7 @@ impl App {
             Row::Rescan => return self.effects.push(Effect::Rescan),
             Row::Scrape | Row::Unknown => return self.open_finds(now),
             Row::Health => return self.open_menu(Menu::Health, now),
-            Row::Copy(game) => return self.go_to_copy(*game, now),
+            Row::Copy(id) => return self.go_to_copy(&id.clone(), now),
             Row::HomeApp => return self.effects.push(Effect::ChooseHomeApp),
             Row::Player(system) => {
                 let options = systems::choices(system, &self.installed);

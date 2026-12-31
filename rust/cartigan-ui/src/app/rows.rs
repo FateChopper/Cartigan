@@ -470,7 +470,10 @@ impl App {
             ),
             Row::Health => ("Library health", self.health_line()),
             Row::Unknown => ("Not recognized", self.unknown_line()),
-            Row::Copy(game) => (self.names[*game].as_str(), self.games[*game].path.clone()),
+            Row::Copy(id) => match self.index_of(id) {
+                Some(game) => (self.names[game].as_str(), self.games[game].path.clone()),
+                None => ("Copy", "No longer in the library".into()),
+            },
             Row::Rescan => (
                 "Look for new games",
                 if self.library == LibraryState::Scanning { "Scanning" } else { "Scan" }.into(),

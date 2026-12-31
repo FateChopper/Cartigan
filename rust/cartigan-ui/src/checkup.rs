@@ -48,7 +48,8 @@ impl App {
         if !health.unidentified.is_empty() {
             rows.push(Row::Unknown);
         }
-        rows.extend(health.duplicates.iter().flatten().copied().map(Row::Copy));
+        let copies = health.duplicates.iter().flatten();
+        rows.extend(copies.map(|game| Row::Copy(self.games[*game].id.clone())));
         if health.is_clear() {
             rows.push(Row::Fact("Copies of a file", "None".into()));
         }
@@ -56,10 +57,12 @@ impl App {
     }
 
     /// Goes to one copy among all games, where its own menu decides what happens to it.
-    pub(crate) fn go_to_copy(&mut self, game: usize, now: f64) {
-        let Some(id) = self.games.get(game).map(|game| game.id.clone()) else { return };
+    pub(crate) fn go_to_copy(&mut self, id: &str, now: f64) {
+        if self.index_of(id).is_none() {
+            return self.say("That copy is no longer in the library.", now);
+        }
         self.close_panel(now);
-        self.reveal(&Filter::All, &id, now);
+        self.reveal(&Filter::All, id, now);
     }
 }
 
@@ -136,9 +139,20 @@ mod tests {
             game("b", "Night Run", "snes/Night Run.sfc"),
             game("c", "Far Shore", "backup/Far Shore.sfc"),
         ]);
-        let target = app.games.iter().position(|game| game.id == "c").expect("the copy");
-        app.go_to_copy(target, 1.0);
+        app.go_to_copy("c", 1.0);
         assert_eq!(app.game().map(|game| game.id.as_str()), Some("c"));
         assert_eq!(app.games.len(), 3);
+    }
+
+    #[test]
+    fn a_copy_row_follows_its_game_when_the_library_is_read_again() {
+        let far = |id: &str, path: &str| game(id, "Far Shore", path);
+        let mut app = library(vec![far("a", "snes/Far Shore.sfc"), far("c", "old/Far Shore.sfc")]);
+        let rows = app.health_rows();
+        let row = rows.iter().find(|row| **row == Row::Copy("c".into())).expect("a row").clone();
+        app.set_games(vec![far("c", "old/Far Shore.sfc"), far("a", "snes/Far Shore.sfc")], 2.0);
+        assert_eq!(app.row_text(&row).1, "old/Far Shore.sfc");
+        app.set_games(vec![far("a", "snes/Far Shore.sfc")], 3.0);
+        assert_eq!(app.row_text(&row).1, "No longer in the library");
     }
 }
