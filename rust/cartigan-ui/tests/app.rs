@@ -1751,6 +1751,31 @@ fn the_empty_first_page_has_no_hidden_buttons() {
 }
 
 #[test]
+fn the_first_start_can_skip_the_folders_and_stays_skipped() {
+    let mut app = App::new(Prefs::default(), Fonts::new(None));
+    press(&mut app, Button::Down, 1.0);
+    press(&mut app, Button::Down, 1.1);
+    press(&mut app, Button::Down, 1.2);
+    press(&mut app, Button::A, 1.3);
+    let effects = app.take_effects();
+    assert!(
+        !effects.contains(&Effect::PickRomFolder) && !effects.contains(&Effect::PickEsDeFolder)
+    );
+    assert!(app.prefs.skipped_setup);
+    // An empty library takes every button.
+    use Button::*;
+    for (step, button) in [Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, R3, L3, B, B]
+        .into_iter()
+        .enumerate()
+    {
+        press(&mut app, button, 2.0 + step as f64 * 0.3);
+    }
+    // After a restart the folders aren't asked for again.
+    let mut again = App::new(app.prefs.clone(), Fonts::new(None));
+    press(&mut again, Button::A, 1.0);
+    assert!(!again.take_effects().contains(&Effect::PickRomFolder));
+}
+#[test]
 fn shoulder_buttons_go_through_every_folder() {
     let mut app = app(Prefs::default(), 20);
     app.set_apps(["a", "b", "c", "d"].iter().map(app_entry).collect(), 1.0);

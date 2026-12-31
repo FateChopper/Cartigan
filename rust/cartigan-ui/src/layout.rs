@@ -854,7 +854,7 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                     if app.library == LibraryState::Scanning {
                         return None;
                     }
-                    find(2, &|i| setup(app, i)).map(Action::Setup)
+                    find(crate::app::SETUP_CHOICES, &|i| setup(app, i)).map(Action::Setup)
                 }
                 Tab::Settings => {
                     if next_group(app).contains(x, y) {

@@ -351,6 +351,10 @@ impl App {
             }
             Row::Seat => self.change_seat(forward),
             Row::RomFolder => return self.effects.push(Effect::PickRomFolder),
+            // The first one is chosen the same way as at the first start.
+            Row::AddRomFolder if self.folders[0].is_empty() => {
+                return self.effects.push(Effect::PickRomFolder);
+            }
             Row::AddRomFolder => return self.effects.push(Effect::AddRomFolder),
             Row::EsDeFolder => return self.effects.push(Effect::PickEsDeFolder),
             Row::Backup => return self.effects.push(Effect::Backup),
