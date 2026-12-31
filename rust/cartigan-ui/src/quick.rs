@@ -146,8 +146,9 @@ impl App {
     /// The game that a press brings back: the one in the console, or else the last one that was
     /// played and is still in the library.
     pub(crate) fn quick_game(&self) -> Option<usize> {
+        // A pinned game stays on Home even with quick resume off.
         if !self.prefs.quick_resume {
-            return None;
+            return self.pinned_game();
         }
         self.session_game()
             .or_else(|| self.pinned_game())
@@ -159,14 +160,13 @@ impl App {
         self.index_of(self.prefs.pinned.as_deref()?)
     }
 
-    /// Pins a game to Home, or lets it go again. Pinning turns quick resume on, where it shows.
+    /// Pins a game to Home, or lets it go again.
     pub(crate) fn toggle_pin(&mut self, id: String, now: f64) {
         if self.prefs.pinned.as_ref() == Some(&id) {
             self.prefs.pinned = None;
             self.say("Unpinned. Home shows the last game again.", now);
         } else {
             self.prefs.pinned = Some(id);
-            self.prefs.quick_resume = true;
             self.say("Pinned. It's one press away on Home.", now);
         }
         self.save();
@@ -744,8 +744,8 @@ mod tests {
         let mut app = cartigan(Prefs { quick_resume: false, ..Prefs::default() }, SCREENS[0]);
         assert_eq!(app.quick_game(), None);
         app.toggle_pin("12".into(), 1.0);
-        assert!(app.prefs.quick_resume, "pinning shows it on Home");
-        assert_eq!(app.quick_game(), app.index_of("12"));
+        assert!(!app.prefs.quick_resume, "the player's choice stays");
+        assert_eq!(app.quick_game(), app.index_of("12"), "a pin shows on Home anyway");
         assert_eq!(app.quick_word(), "Start");
         assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::SavePrefs)));
         let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
@@ -755,7 +755,7 @@ mod tests {
         assert_eq!(started(&mut app, 3.0), [("uri-12".to_owned(), false)]);
         app.toggle_pin("12".into(), 30.0);
         assert_eq!(app.prefs.pinned, None);
-        assert_eq!(app.quick_game(), app.index_of("12"), "the game in the console comes first");
+        assert_eq!(app.quick_game(), None, "with quick resume off, Home is as it was");
     }
 
     #[test]
