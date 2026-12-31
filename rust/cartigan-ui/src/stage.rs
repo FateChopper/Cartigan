@@ -231,7 +231,7 @@ impl Road {
     fn new(app: &App, p: &Painter, u: f32) -> Self {
         // A window can be wider than the Thor's screen for its large piece.
         let edge = (p.size.0 - p.stage.center().0) / u + HALF;
-        if app.is_wide() {
+        if app.is_wide() || p.caption.0 {
             return Self { long: (170.0, edge), melts: true };
         }
         let long = if app.is_alone() { ROAD.max(edge) } else { ROAD };

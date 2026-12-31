@@ -255,7 +255,16 @@ mod tests {
     fn page(columns: usize) -> Page {
         let area = Rect::new(36.0, 140.0, 1168.0, 770.0);
         let cell = (area.w / columns as f32, area.h / columns as f32);
-        Page { area, pad: 0.0, columns, cell, visible: columns as f32, across: false, lines: 0 }
+        Page {
+            area,
+            pad: 0.0,
+            columns,
+            cell,
+            visible: columns as f32,
+            across: false,
+            lines: 0,
+            lean: 0.0,
+        }
     }
 
     fn leave(columns: usize, chosen: usize, since: f64, before: Option<Regrid>) -> Regrid {

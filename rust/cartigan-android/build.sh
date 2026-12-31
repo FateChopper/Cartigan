@@ -22,7 +22,7 @@ cp -r assets "$out/assets"
 cp ../cartigan-ui/fonts/Title.ttf "$out/assets/"
 # For what Java draws in the big themes, as named in over.rs.
 for font in ChakraPetch-Bold Jersey10-Regular PatrickHand-Regular VT323-Regular ComicNeue-Bold Poppins-Medium Papercraft-Title Bangers-Regular \
-    DMSerifDisplay-Regular Papercraft-Icons; do
+    DMSerifDisplay-Regular Papercraft-Icons VarelaRound-Regular Hind-Regular Rajdhani-SemiBold FiraSans-Medium; do
     cp "../cartigan-ui/fonts/themes/$font.ttf" "$out/assets/"
 done
 # The word list asks for its credits wherever it goes.

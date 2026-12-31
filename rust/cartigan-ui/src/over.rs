@@ -33,6 +33,11 @@ fn letters(outfit: Outfit) -> (&'static str, f32) {
         Outfit::Pop => ("ComicNeue-Bold", 1.04),
         Outfit::Gallery => ("Poppins-Medium", 0.92),
         Outfit::Papercraft => ("Papercraft-Title", 1.0),
+        Outfit::Drops => ("VarelaRound-Regular", 1.0),
+        Outfit::Crossbar => ("Hind-Regular", 1.1),
+        Outfit::Blades => ("Rajdhani-SemiBold", 1.12),
+        Outfit::Rails => ("FiraSans-Medium", 1.0),
+        Outfit::Channel | Outfit::Square => ("Title", 1.0),
     }
 }
 
@@ -185,7 +190,7 @@ mod tests {
         let fonts = concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/themes/");
         for outfit in Outfit::ALL {
             let (font, _) = letters(outfit);
-            let known = outfit == Outfit::Classic;
+            let known = outfit == Outfit::Classic || font == "Title";
             for font in [font, numbers(outfit).0] {
                 assert!(known || std::path::Path::new(&format!("{fonts}{font}.ttf")).exists());
             }
