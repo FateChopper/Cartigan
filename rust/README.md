@@ -52,6 +52,8 @@ Peak is the longest time within one frame spent sending full-size pictures to th
 | `cartigan-android` | The Android app. Java handles windows, permissions and intents only |
 | `cartigan-web` | A browser preview with made-up games |
 
+Inside `cartigan-ui`, `app/` holds state and input, `avatar/` the character, `stage/` the upper-screen objects, `draw/` the two screens, `songs/` the music player, and `finds/` online covers. Wallpaper shaders sit in `cartigan-gl/places/`. The sprite and plane shaders sit in `cartigan-gl/shaders/`. A fuller map is in [`../CODEMAP.md`](../CODEMAP.md).
+
 ## Build and check
 
 ```sh
