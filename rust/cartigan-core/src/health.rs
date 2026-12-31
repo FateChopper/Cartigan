@@ -31,12 +31,12 @@ pub fn identified(game: &Game) -> bool {
     game.library_title.is_some() || game.description.is_some()
 }
 
-/// Checks the games. `has_cover` says whether a game has a picture from any source.
-pub fn check(games: &[Game], has_cover: impl Fn(&Game) -> bool) -> Health {
+/// Checks the games. `has_cover` says whether the game at an index has a picture from any source.
+pub fn check(games: &[Game], has_cover: impl Fn(usize) -> bool) -> Health {
     let mut health = Health::default();
     let mut copies: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
     for (index, game) in games.iter().enumerate() {
-        if !has_cover(game) {
+        if !has_cover(index) {
             health.missing_covers.push(index);
         }
         if !identified(game) {
@@ -85,7 +85,8 @@ mod tests {
         let mut covered = game("Far Shore", "snes", "snes/Far Shore.sfc");
         covered.adjacent = Some("cover.png".into());
         let bare = game("Night Run", "snes", "snes/Night Run.sfc");
-        let health = check(&[covered, bare], |game| game.adjacent.is_some());
+        let games = [covered, bare];
+        let health = check(&games, |index| games[index].adjacent.is_some());
         assert_eq!(health.missing_covers, [1]);
     }
 

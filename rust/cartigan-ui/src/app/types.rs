@@ -391,6 +391,8 @@ pub enum Menu {
     Store,
     /// What goes into the report of an issue.
     Issue,
+    /// Everything in the library that needs care, each with a way to fix it.
+    Health,
 }
 
 /// Groups of settings.
@@ -538,6 +540,12 @@ pub(crate) struct Folder {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
+    /// To the page about what needs care in the library.
+    Health,
+    /// Games that no catalog matched.
+    Unknown,
+    /// One of the copies of a file, by the id of its game, which holds when the library is read again.
+    Copy(String),
     Wear,
     Night,
     /// The color of the whole theme.
