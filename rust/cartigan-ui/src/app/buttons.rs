@@ -109,6 +109,9 @@ impl App {
         if self.wake(now) {
             return;
         }
+        if self.upper_focus && self.upper_button(button, now) {
+            return;
+        }
         self.look_along(button, now);
         if self.strip_open() {
             return self.strip_button(button, now);
@@ -120,8 +123,9 @@ impl App {
         if self.panel != Panel::Closed {
             return self.panel_button(button, now);
         }
-        if button == Button::R3 && self.next_size(now) {
-            return;
+        // Elsewhere R3 keeps its own job, such as accents while typing.
+        if button == Button::R3 && (self.upper_focus || self.can_focus_upper()) {
+            return self.focus_upper(now);
         }
         use Button::{A, B, Down, L1, L2, Left, R1, R2, Right, Select, Start, Up, X, Y};
         if let Some(place) = self.dock {
@@ -203,8 +207,12 @@ impl App {
                 (Start, Tab::Settings) => self.leave(now),
                 (Start, Tab::Search) => self.search_button(button, now),
                 (Start, _) => self.open_tab(Tab::Settings, now),
-                (Select, Tab::Apps) => self.close_folder(now),
-                (Select, _) => self.open_apps(now),
+                // Held, Select swaps the screens, so a short press waits for the release.
+                (Select, _) if !self.is_alone() => {
+                    self.select_hold = Some(now);
+                    self.animate(now, HOLD + 0.05);
+                }
+                (Select, _) => self.select_page(now),
                 (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
                 (_, Tab::Home) if self.quick_button(button, now) => {}
                 (_, Tab::Home) => match button {
@@ -313,9 +321,15 @@ impl App {
         true
     }
 
-    /// The right stick shows more on one page: 1 by 1, 2 by 2, and so on up to 5 by 5, and then
+    /// Whether a page can show more or fewer at once.
+    pub(crate) fn has_sizes(&self) -> bool {
+        matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps))
+            && !self.needs_setup()
+    }
+
+    /// Size in the menu shows more on one page: 1 by 1, 2 by 2, and so on up to 5 by 5, and then
     /// from the start. Returns whether this page has a use for it.
-    fn next_size(&mut self, now: f64) -> bool {
+    pub(crate) fn next_size(&mut self, now: f64) -> bool {
         let folders = self.view == View::Tab(Tab::Home) && !self.railed();
         if !matches!(self.view, View::Tab(Tab::Home | Tab::Collection | Tab::Apps))
             || self.needs_setup()
@@ -360,9 +374,28 @@ impl App {
         true
     }
 
+    /// What a short press of Select does on a page.
+    fn select_page(&mut self, now: f64) {
+        match self.view {
+            View::Tab(Tab::Apps) => self.close_folder(now),
+            View::Tab(_) => self.open_apps(now),
+            _ => {}
+        }
+    }
+
+    /// Puts what is above below and the other way round, as the setting in Settings does.
+    pub(super) fn swap_screens(&mut self, now: f64) {
+        self.prefs.swap_screens = !self.prefs.swap_screens;
+        self.save();
+        self.sound(Sound::Toggle);
+        self.say("Screens swapped. Hold Select to swap them back.", now);
+        self.animate(now, 0.05);
+    }
+
     /// Buttons that are down no longer count, for example because another window took over.
     pub fn let_go(&mut self) {
         self.hold = None;
+        self.select_hold = None;
         self.stop_erase();
         self.release_volume();
     }
@@ -375,9 +408,13 @@ impl App {
         if button == Button::A && self.hold.take().is_some() && self.view == View::Paused {
             self.resume(now);
         }
+        if button == Button::Select && self.select_hold.take().is_some() {
+            self.select_page(now);
+        }
     }
 
-    /// Above the first and below the last one in a list are the bubbles.
+    /// Above the first and below the last one in a list are the bubbles, and further up is the
+    /// upper screen.
     pub(crate) fn leave_list(&mut self, button: Button) {
         if matches!(button, Button::Up | Button::Down) {
             self.dock = Some(0);
@@ -394,6 +431,61 @@ impl App {
         } else {
             self.leave_list(button);
         }
+    }
+
+    /// Whether the controller can go to the upper screen: there are two, nothing is being typed, and the piece there turns.
+    pub(crate) fn can_focus_upper(&self) -> bool {
+        !self.is_alone()
+            && self.panel == Panel::Closed
+            && self.dock.is_none()
+            && !self.is_typing()
+            && self.turns()
+    }
+
+    /// The controller goes to the upper screen, or comes back from it.
+    pub(crate) fn focus_upper(&mut self, now: f64) {
+        if self.upper_focus || !self.can_focus_upper() {
+            return self.leave_upper(now);
+        }
+        self.upper_focus = true;
+        self.sound(Sound::Move);
+        self.animate(now, 0.05);
+    }
+
+    fn leave_upper(&mut self, now: f64) {
+        if !std::mem::take(&mut self.upper_focus) {
+            return self.sound(Sound::Edge);
+        }
+        self.sound(Sound::Back);
+        self.animate(now, 0.05);
+    }
+
+    /// On the upper screen the pad turns the piece, A opens the page about it, and B or Down come
+    /// back. Any other button comes back and does what it does below. Returns whether it was used.
+    fn upper_button(&mut self, button: Button, now: f64) -> bool {
+        match button {
+            Button::Left | Button::Right => {
+                self.turn_piece(if button == Button::Left { -0.5 } else { 0.5 }, now);
+                self.sound(Sound::Move);
+            }
+            Button::Up => self.sound(Sound::Edge),
+            Button::A => {
+                self.upper_focus = false;
+                self.open_about(now);
+            }
+            Button::B | Button::Down | Button::R3 => self.leave_upper(now),
+            _ => {
+                self.upper_focus = false;
+                self.animate(now, 0.05);
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the controller is on the upper screen.
+    pub fn upper_focused(&self) -> bool {
+        self.upper_focus
     }
 
     /// The first start, before there is anything to show.

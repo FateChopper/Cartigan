@@ -1159,6 +1159,7 @@ fn only_apps_that_can_go_offer_to_be_uninstalled() {
         })
     };
     app.button(Button::Select, 2.0);
+    app.button_up(Button::Select, 2.0);
     assert_eq!(ask(&mut app, 4.0), Some("Added".into()));
     app.button(Button::Right, 5.0);
     assert_eq!(ask(&mut app, 6.0), None);
@@ -5892,12 +5893,12 @@ fn a_machine_is_felt_for_as_long_as_it_is_there() {
 }
 
 #[test]
-fn the_right_stick_goes_from_one_by_one_to_five_by_five_and_around() {
+fn size_goes_from_one_by_one_to_five_by_five_and_around() {
     let mut app = home(Prefs::default(), 60);
     let (looks, folder) = (app.prefs.columns, app.game_name().to_owned());
     let mut sizes = Vec::new();
     for step in 0..6 {
-        press(&mut app, Button::R3, 2.0 + f64::from(step));
+        size_from_menu(&mut app, 2.0 + f64::from(step));
         sizes.push(app.prefs.folder_rows);
     }
     assert_eq!(sizes, [3, 4, 5, 1, 2, 3]);
@@ -5906,7 +5907,7 @@ fn the_right_stick_goes_from_one_by_one_to_five_by_five_and_around() {
     let own = app.game_name().to_owned();
     sizes.clear();
     for step in 0..6 {
-        press(&mut app, Button::R3, 12.0 + f64::from(step));
+        size_from_menu(&mut app, 12.0 + f64::from(step));
         assert_eq!(app.game_name(), own, "the choice stays");
         sizes.push(app.prefs.grid);
     }
@@ -5926,7 +5927,7 @@ fn another_size_moves_everything_without_a_picture_of_the_old_page() {
     };
     frame(&mut app, 2.9);
     let (_, before) = frame(&mut app, 3.0);
-    app.button(Button::R3, 3.0);
+    size_from_menu(&mut app, 3.0);
     for step in 0..60 {
         let (passes, count) = frame(&mut app, 3.0 + f64::from(step) / 120.0);
         assert!(!passes && count >= before, "{step}: {count}");
@@ -5934,13 +5935,13 @@ fn another_size_moves_everything_without_a_picture_of_the_old_page() {
 }
 
 #[test]
-fn the_right_stick_brings_a_list_back_to_the_grid_first() {
+fn size_brings_a_list_back_to_the_grid_first() {
     let mut app = app(Prefs { arrange: Arrange::List, ..Prefs::default() }, 60);
     let own = app.game_name().to_owned();
-    press(&mut app, Button::R3, 2.0);
+    size_from_menu(&mut app, 2.0);
     assert_eq!(app.prefs.folder_views.values().next(), Some(&Arrange::Grid));
     assert_eq!((app.prefs.grid, app.game_name()), (0, own.as_str()));
-    press(&mut app, Button::R3, 3.0);
+    size_from_menu(&mut app, 3.0);
     assert_eq!(app.prefs.grid, 4);
 }
 
@@ -7316,4 +7317,88 @@ fn words_on_a_quiet_page_rest_on_their_pixels_and_ask_for_no_frame() {
             }
         }
     }
+}
+
+#[test]
+fn holding_select_swaps_the_screens_and_a_short_press_still_opens_the_apps() {
+    let mut app = home(Prefs::default(), 3);
+    app.take_effects();
+    app.button(Button::Select, 10.0);
+    for frame in 0..=90 {
+        app.tick(10.0 + frame as f64 / 120.0);
+    }
+    app.button_up(Button::Select, 10.8);
+    assert!(app.prefs.swap_screens, "held long enough");
+    assert_eq!(app.view(), View::Tab(Tab::Home), "the apps stay closed");
+    assert_eq!(app.toast(), Some("Screens swapped. Hold Select to swap them back."));
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::SavePrefs)));
+    app.button(Button::Select, 20.0);
+    app.tick(20.1);
+    app.button_up(Button::Select, 20.1);
+    assert!(app.prefs.swap_screens, "a short press doesn't swap");
+    assert_eq!(app.view(), View::Tab(Tab::Apps));
+}
+
+#[test]
+fn r3_takes_the_controller_to_the_upper_screen_and_b_brings_it_back() {
+    let mut app = home(Prefs::default(), 9);
+    let rows = app.prefs.folder_rows;
+    press(&mut app, Button::R3, 10.0);
+    assert!(app.upper_focused());
+    assert_eq!(app.prefs.folder_rows, rows, "R3 no longer changes the size");
+    press(&mut app, Button::Right, 10.2);
+    press(&mut app, Button::Left, 10.4);
+    assert!(app.upper_focused(), "the pad turns the piece");
+    press(&mut app, Button::B, 10.6);
+    assert!(!app.upper_focused());
+    assert_eq!(app.view(), View::Tab(Tab::Home), "B only came back down");
+    press(&mut app, Button::R3, 11.0);
+    press(&mut app, Button::Down, 11.2);
+    assert!(!app.upper_focused());
+}
+
+#[test]
+fn r3_still_gives_a_letter_its_accent_while_typing() {
+    let mut app = home(Prefs::default(), 20);
+    room(&mut app, SEARCH, 1.0);
+    write(&mut app, "cafe", 2.0);
+    app.button(Button::R3, 3.0);
+    assert!(!app.upper_focused());
+    assert!(app.query.starts_with("caf") && app.query != "cafe", "got {}", app.query);
+}
+#[test]
+fn up_past_the_top_row_goes_to_the_upper_screen_and_a_opens_the_page_about_it() {
+    let mut app = home(Prefs::default(), 9);
+    for at in 0..4 {
+        press(&mut app, Button::Up, 10.0 + f64::from(at) * 0.2);
+    }
+    assert!(app.upper_focused());
+    press(&mut app, Button::A, 12.0);
+    assert!(!app.upper_focused());
+    assert_eq!(app.panel(), Panel::About);
+}
+
+#[test]
+fn another_button_on_the_upper_screen_comes_back_and_does_what_it_does_below() {
+    let mut app = home(Prefs::default(), 9);
+    press(&mut app, Button::R3, 10.0);
+    press(&mut app, Button::Start, 10.2);
+    assert!(!app.upper_focused());
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+}
+
+#[test]
+fn the_size_of_a_page_is_in_the_menu() {
+    let mut app = home(Prefs::default(), 9);
+    let rows = app.prefs.folder_rows;
+    size_from_menu(&mut app, 10.0);
+    assert_ne!(app.prefs.folder_rows, rows);
+}
+
+/// Size, the last one below the rooms in the menu.
+fn size_from_menu(app: &mut App, now: f64) {
+    press(app, Button::X, now);
+    (0..3).for_each(|_| press(app, Button::Down, now));
+    (0..3).for_each(|_| press(app, Button::Right, now));
+    press(app, Button::A, now);
 }
