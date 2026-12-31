@@ -218,7 +218,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
         );
         let message = match report {
             Ok(report) => {
-                let _ = core.files.save_last_sync(&last);
+                *lock(&core.pending_sync) = Some(last);
                 let conflicts = report.iter().filter(|item| item.message.is_some()).count();
                 let moved = report
                     .iter()
@@ -243,9 +243,22 @@ extern "system" fn Java_dev_thor_cartigan_Native_syncCache(
                     format!("{moved} saves were carried across.")
                 }
             }
-            Err(_) => "Saves couldn't be carried. Check the two folders.".into(),
+            Err(_) => {
+                *lock(&core.pending_sync) = None;
+                "Saves couldn't be carried. Check the two folders.".into()
+            }
         };
         java(&mut env, &message)
+    })
+}
+
+/// Writes the hashes from the last sync, after the folders have the new files.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_commitSync(_: JNIEnv, _: JClass) -> jboolean {
+    guard(0, || {
+        let Some(core) = CORE.get() else { return 0 };
+        let Some(last) = lock(&core.pending_sync).take() else { return 0 };
+        core.files.save_last_sync(&last).is_ok().into()
     })
 }
 

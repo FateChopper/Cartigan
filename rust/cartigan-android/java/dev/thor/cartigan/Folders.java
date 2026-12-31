@@ -28,6 +28,7 @@ final class Folders {
     private final SharedPreferences saved;
     /** Songs.java keeps its folder there. */
     private final SharedPreferences music;
+    private Saves saves;
     /** What was chosen before a change that no scan has confirmed yet. */
     private Map<String, ?> working;
     /** Goes up with every choice, so a scan of older folders settles nothing. */
@@ -37,6 +38,12 @@ final class Folders {
         resolver = context.getContentResolver();
         saved = context.getSharedPreferences("folders", Context.MODE_PRIVATE);
         music = context.getSharedPreferences(Songs.PLACE, Context.MODE_PRIVATE);
+    }
+
+    void watch(Saves saves) { this.saves = saves; }
+
+    synchronized List<String> libraryLinks() {
+        return links();
     }
 
     /**
@@ -77,6 +84,7 @@ final class Folders {
         working = null;
         List<String> used = links();
         used.add(music.getString(Songs.FOLDER, ""));
+        if (saves != null) used.addAll(saves.links());
         for (UriPermission grant : resolver.getPersistedUriPermissions()) {
             if (used.contains(grant.getUri().toString())) continue;
             try {

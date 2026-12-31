@@ -14,7 +14,12 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Battery saves carried through a folder the player already mirrors. File work stays off the
@@ -46,10 +51,19 @@ final class Saves {
         return Folders.called(DocumentsContract.getTreeDocumentId(tree));
     }
 
+    List<String> links() {
+        List<String> found = new ArrayList<>();
+        for (boolean sync : new boolean[] {false, true}) {
+            Uri tree = chosen(sync);
+            if (tree != null) found.add(tree.toString());
+        }
+        return found;
+    }
+
     /** Keeps read and write access. ROM folders are refused. */
     boolean choose(boolean sync, Uri tree) {
         String link = tree.toString();
-        if (folders.uses(link)) return false;
+        if (overlapsRom(tree)) return false;
         int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
         resolver.takePersistableUriPermission(tree, flags);
         String before = saved.getString(sync ? SYNC : SAVES, null);
@@ -68,14 +82,14 @@ final class Saves {
      * Copies saves for one game, or every save when `path` is empty. Returns what to tell the
      * player, or null when there is nothing to do.
      */
-    String run(boolean pull, boolean push, String system, String path) {
+    synchronized String run(boolean pull, boolean push, String system, String path) {
         if (!Native.saveSync()) return null;
         if (Native.inConsole() && !(pull && !push)) {
             return "Take the game out first. Saves stay still while it is in.";
         }
         Uri saves = chosen(false), sync = chosen(true);
         if (saves == null || sync == null) return "Choose the saves folder and the sync folder first.";
-        if (folders.uses(saves.toString()) || folders.uses(sync.toString())) {
+        if (overlapsRom(saves) || overlapsRom(sync)) {
             return "Cartigan never writes into a ROMs folder. Pick the emulator's saves folder.";
         }
         File local = new File(cache, "local");
@@ -85,15 +99,34 @@ final class Saves {
             if (!local.mkdirs() || !remote.mkdirs()) throw new IOException("cache");
             pullTree(saves, local, 0);
             pullTree(sync, remote, 0);
+            Map<String, String> beforeLocal = hashes(local);
+            Map<String, String> beforeRemote = hashes(remote);
             String message = Native.syncCache(local.getPath(), remote.getPath(), system, path, pull, push, Native.now());
-            pushTree(local, saves, 0);
-            pushTree(remote, sync, 0);
+            if (message == null || message.startsWith("Saves couldn't")) {
+                wipe(cache);
+                return message == null ? "Saves couldn't be carried. Check the two folders." : message;
+            }
+            pushChanged(local, saves, beforeLocal);
+            pushChanged(remote, sync, beforeRemote);
+            if (!Native.commitSync()) throw new IOException("baseline");
             wipe(cache);
             return message;
         } catch (IOException | RuntimeException problem) {
             wipe(cache);
             return "Saves couldn't be carried. Check the two folders.";
         }
+    }
+
+    private boolean overlapsRom(Uri tree) {
+        if (folders.uses(tree.toString())) return true;
+        String id = DocumentsContract.getTreeDocumentId(tree);
+        for (String link : folders.libraryLinks()) {
+            Uri rom = Uri.parse(link);
+            if (!tree.getAuthority().equals(rom.getAuthority())) continue;
+            String other = DocumentsContract.getTreeDocumentId(rom);
+            if (id.equals(other) || id.startsWith(other + "/") || other.startsWith(id + "/")) return true;
+        }
+        return false;
     }
 
     private void pullTree(Uri tree, File into, int depth) throws IOException {
@@ -107,6 +140,9 @@ final class Saves {
         String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
         try (Cursor rows = resolver.query(children, columns, null, null, null)) {
             if (rows == null) throw new IOException("No listing");
+            if (rows.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING)) throw new IOException("Still loading");
+            String problem = rows.getExtras().getString(DocumentsContract.EXTRA_ERROR);
+            if (problem != null) throw new IOException(problem);
             while (rows.moveToNext()) {
                 String id = rows.getString(0), name = rows.getString(1);
                 if (id == null || name == null || name.startsWith(".")) continue;
@@ -122,25 +158,78 @@ final class Saves {
         }
     }
 
-    private void pushTree(File from, Uri tree, int depth) throws IOException {
-        if (depth > DEEP || !from.isDirectory()) return;
-        String root = depth == 0 ? DocumentsContract.getTreeDocumentId(tree) : null;
-        pushFolder(from, tree, root, depth);
+    private void pushChanged(File from, Uri tree, Map<String, String> before) throws IOException {
+        pushChanged(from, tree, DocumentsContract.getTreeDocumentId(tree), "", before, 0);
     }
 
-    private void pushFolder(File from, Uri tree, String folderId, int depth) throws IOException {
+    private void pushChanged(File from, Uri tree, String folderId, String prefix, Map<String, String> before, int depth) throws IOException {
+        if (depth > DEEP || !from.isDirectory()) return;
         File[] files = from.listFiles();
         if (files == null) return;
-        if (folderId == null) folderId = DocumentsContract.getTreeDocumentId(tree);
         for (File file : files) {
+            String rel = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
             if (file.isDirectory()) {
                 String child = findOrCreate(tree, folderId, file.getName(), true);
-                pushFolder(file, tree, child, depth + 1);
-            } else if (keep(file.getName()) || file.getName().contains(".cartigan-bak-") || file.getName().contains(".conflict-")) {
-                String child = findOrCreate(tree, folderId, file.getName(), false);
+                pushChanged(file, tree, child, rel, before, depth + 1);
+            } else if (keep(file.getName())) {
+                String hash = hash(file);
+                if (hash.equals(before.get(rel))) continue;
+                String temp = file.getName() + ".cartigan-next";
+                String child = findOrCreate(tree, folderId, temp, false);
                 copyOut(file, DocumentsContract.buildDocumentUriUsingTree(tree, child));
+                String existing = find(tree, folderId, file.getName());
+                if (existing != null) {
+                    DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, existing));
+                }
+                Uri renamed = DocumentsContract.renameDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, child), file.getName());
+                if (renamed == null) throw new IOException(file.getName());
             }
         }
+    }
+
+    private Map<String, String> hashes(File root) throws IOException {
+        Map<String, String> found = new HashMap<>();
+        hashes(root, "", found, 0);
+        return found;
+    }
+
+    private void hashes(File folder, String prefix, Map<String, String> found, int depth) throws IOException {
+        if (depth > DEEP || !folder.isDirectory()) return;
+        File[] files = folder.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            String rel = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
+            if (file.isDirectory()) hashes(file, rel, found, depth + 1);
+            else if (keep(file.getName())) found.put(rel, hash(file));
+        }
+    }
+
+    private static String hash(File file) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("MD5");
+            try (InputStream in = new FileInputStream(file)) {
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) digest.update(buf, 0, n);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte part : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", part));
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IOException(impossible);
+        }
+    }
+
+    private String find(Uri tree, String folder, String name) {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder);
+        String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME};
+        try (Cursor rows = resolver.query(children, columns, null, null, null)) {
+            if (rows != null) {
+                while (rows.moveToNext()) {
+                    if (name.equals(rows.getString(1))) return rows.getString(0);
+                }
+            }
+        }
+        return null;
     }
 
     private String findOrCreate(Uri tree, String folder, String name, boolean directory) throws IOException {

@@ -98,6 +98,7 @@ final class Native {
     static native boolean inConsole();
     static native void saveFolders(String saves, String sync);
     static native String syncCache(String local, String remote, String system, String path, boolean pull, boolean push, double now);
+    static native boolean commitSync();
     /** What Folders.cards says. */
     static native void cards(String[] cards, double now);
     /** Both channels in turn, or nothing for a number that no sound has. */

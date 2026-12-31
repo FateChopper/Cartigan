@@ -155,13 +155,26 @@ pub fn apply(local: &Path, remote: &Path, last: Option<&str>, now: u64) -> io::R
             })
         }
         Decision::Conflict => {
+            let token = conflict_token(
+                local_copy.as_ref().map(|copy| copy.hash.as_str()).unwrap_or(""),
+                remote_copy.as_ref().map(|copy| copy.hash.as_str()).unwrap_or(""),
+            );
+            if last == Some(token.as_str()) {
+                return Ok(Applied {
+                    decision: Decision::Stay,
+                    hash: Some(token),
+                    backup: None,
+                    kept: None,
+                    message: None,
+                });
+            }
             let local_kept = conflict_name(remote, now);
             let remote_kept = conflict_name(local, now);
             copy_save(local, &local_kept)?;
             copy_save(remote, &remote_kept)?;
             Ok(Applied {
                 decision,
-                hash: None,
+                hash: Some(token),
                 backup: None,
                 kept: Some(vec![local_kept, remote_kept]),
                 message: Some(
@@ -207,6 +220,41 @@ pub fn under_rom_folder(path: &str, rom_roots: &[&str]) -> bool {
     })
 }
 
+/// Canonical key for one save: `system/file` when the system is known, otherwise the relative path.
+pub fn save_key(system: &str, name: &str) -> String {
+    let name = name.trim_start_matches(['/', '\\']);
+    if system.is_empty() || name.contains('/') {
+        name.to_owned()
+    } else {
+        format!("{system}/{name}")
+    }
+}
+
+/// Hashes of every battery save, backup and conflict copy under `root`, by relative path.
+pub fn hash_tree(root: &Path) -> io::Result<BTreeMap<String, String>> {
+    let mut hashes = BTreeMap::new();
+    for path in kept_files(root)? {
+        let key = relative(root, &path);
+        if let Ok(hash) = hash_file(&path) {
+            hashes.insert(key, hash);
+        }
+    }
+    Ok(hashes)
+}
+
+/// Files under `root` whose hash is new or different from `before`.
+pub fn write_back_list(root: &Path, before: &BTreeMap<String, String>) -> io::Result<Vec<PathBuf>> {
+    let mut changed = Vec::new();
+    for path in kept_files(root)? {
+        let key = relative(root, &path);
+        let hash = hash_file(&path).ok();
+        if hash.as_ref() != before.get(&key) {
+            changed.push(path);
+        }
+    }
+    Ok(changed)
+}
+
 /// Sync battery saves between the emulator folder and the folder the player mirrors.
 ///
 /// `game` limits the work to one ROM. `rom_roots` are folders Cartigan must not write.
@@ -227,45 +275,49 @@ pub fn sync_tree(
     }
     fs::create_dir_all(local_dir)?;
     fs::create_dir_all(remote_dir)?;
-    let mut names = BTreeMap::<String, (Option<PathBuf>, Option<PathBuf>, String)>::new();
-    for path in battery_files(local_dir)? {
-        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+    let local_files = battery_files(local_dir)?;
+    let remote_files = battery_files(remote_dir)?;
+    let mut names = BTreeMap::<String, (Option<PathBuf>, Option<PathBuf>)>::new();
+
+    for path in &remote_files {
+        let name = file_name(path);
         if game.is_some_and(|(_, rom)| !save_matches_rom(&name, rom)) {
             continue;
         }
-        let system = game.map(|(system, _)| system.to_owned()).unwrap_or_default();
-        let key = remote_key(&system, &name);
-        names.entry(key.clone()).or_insert((None, None, name)).0 = Some(path);
+        let rel = relative(remote_dir, path);
+        let key = if let Some((system, _)) = game { save_key(system, &name) } else { rel.clone() };
+        names.entry(key).or_insert((None, None)).1 = Some(path.clone());
     }
-    for path in battery_files(remote_dir)? {
-        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+    for path in &local_files {
+        let name = file_name(path);
         if game.is_some_and(|(_, rom)| !save_matches_rom(&name, rom)) {
             continue;
         }
-        let system = game.map(|(system, _)| system.to_owned()).unwrap_or_else(|| {
-            path.parent()
-                .and_then(|parent| parent.strip_prefix(remote_dir).ok())
-                .and_then(|rel| rel.iter().next())
-                .and_then(|part| part.to_str())
-                .unwrap_or("")
-                .to_owned()
-        });
-        let key = remote_key(&system, &name);
-        let local = local_dir.join(&name);
-        let entry = names.entry(key).or_insert((Some(local), None, name));
-        entry.1 = Some(path);
-        if entry.0.is_none() {
-            entry.0 = Some(local_dir.join(&entry.2));
-        }
+        let rel = relative(local_dir, path);
+        let key = pair_key(game, &rel, &name, &remote_files, remote_dir);
+        names.entry(key).or_insert((None, None)).0 = Some(path.clone());
     }
+
     let mut report = Vec::new();
-    for (key, (local, remote, _)) in names {
-        let Some(local) = local else { continue };
+    for (key, (local, remote)) in names {
+        let remote_rel =
+            remote.as_ref().map(|path| relative(remote_dir, path)).unwrap_or_else(|| key.clone());
+        let local = local.unwrap_or_else(|| place_local(local_dir, &remote_rel, &local_files));
         let remote = remote.unwrap_or_else(|| remote_dir.join(&key));
-        let local_copy = read_copy(&local)?;
-        let remote_copy = read_copy(&remote)?;
-        let decision =
-            decide(local_copy.as_ref(), remote_copy.as_ref(), last.get(&key).map(String::as_str));
+        let last_hash = last.get(&key).map(String::as_str);
+        let (Ok(local_copy), Ok(remote_copy)) = (read_copy(&local), read_copy(&remote)) else {
+            continue;
+        };
+        let mut decision = decide(local_copy.as_ref(), remote_copy.as_ref(), last_hash);
+        if decision == Decision::Conflict {
+            if let (Some(local_copy), Some(remote_copy), Some(last_hash)) =
+                (local_copy.as_ref(), remote_copy.as_ref(), last_hash)
+            {
+                if last_hash == conflict_token(&local_copy.hash, &remote_copy.hash) {
+                    decision = Decision::Stay;
+                }
+            }
+        }
         let allowed = matches!(
             (mode, decision),
             (_, Decision::Stay | Decision::Conflict)
@@ -276,7 +328,10 @@ pub fn sync_tree(
         if !allowed {
             continue;
         }
-        let done = apply(&local, &remote, last.get(&key).map(String::as_str), now)?;
+        let done = match apply(&local, &remote, last_hash, now) {
+            Ok(done) => done,
+            Err(_) => continue,
+        };
         if let Some(hash) = &done.hash {
             last.insert(key, hash.clone());
         }
@@ -285,17 +340,63 @@ pub fn sync_tree(
     Ok(report)
 }
 
-fn remote_key(system: &str, name: &str) -> String {
-    if system.is_empty() { name.to_owned() } else { format!("{system}/{name}") }
+fn pair_key(
+    game: Option<(&str, &str)>,
+    rel: &str,
+    name: &str,
+    remote_files: &[PathBuf],
+    remote_dir: &Path,
+) -> String {
+    if let Some((system, _)) = game {
+        return save_key(system, name);
+    }
+    if rel.contains('/') {
+        return rel.to_owned();
+    }
+    let matches: Vec<String> = remote_files
+        .iter()
+        .filter(|path| file_name(path) == name)
+        .map(|path| relative(remote_dir, path))
+        .collect();
+    if matches.len() == 1 { matches[0].clone() } else { name.to_owned() }
+}
+
+fn place_local(local_dir: &Path, remote_rel: &str, local_files: &[PathBuf]) -> PathBuf {
+    let rel = Path::new(remote_rel);
+    if rel.components().count() > 1 {
+        let nested = local_files.iter().any(|path| relative(local_dir, path).contains('/'));
+        if nested || local_dir.join(rel.parent().unwrap_or(Path::new(""))).is_dir() {
+            return local_dir.join(rel);
+        }
+    }
+    local_dir.join(rel.file_name().unwrap_or(rel.as_os_str()))
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned()
+}
+
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+}
+
+fn conflict_token(local: &str, remote: &str) -> String {
+    format!("conflict:{local}:{remote}")
 }
 
 fn battery_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
-    walk(root, 0, &mut found)?;
+    walk(root, 0, false, &mut found)?;
     Ok(found)
 }
 
-fn walk(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) -> io::Result<()> {
+fn kept_files(root: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    walk(root, 0, true, &mut found)?;
+    Ok(found)
+}
+
+fn walk(folder: &Path, depth: usize, extras: bool, found: &mut Vec<PathBuf>) -> io::Result<()> {
     if depth > 4 || !folder.is_dir() {
         return Ok(());
     }
@@ -304,12 +405,16 @@ fn walk(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) -> io::Result<()>
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') || name.contains(".cartigan-bak-") || name.contains(".conflict-") {
+        if name.starts_with('.') {
+            continue;
+        }
+        let extra = name.contains(".cartigan-bak-") || name.contains(".conflict-");
+        if extra && !extras {
             continue;
         }
         if path.is_dir() {
-            walk(&path, depth + 1, found)?;
-        } else if is_battery_save(&name) {
+            walk(&path, depth + 1, extras, found)?;
+        } else if is_battery_save(&name) || extra {
             found.push(path);
         }
     }
@@ -328,9 +433,9 @@ fn copy_save(from: &Path, to: &Path) -> io::Result<()> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(io::Error::other("save is too large"));
     }
-    let next = to.with_extension(format!(
+    let next = to.with_file_name(format!(
         "{}.next",
-        to.extension().and_then(|ext| ext.to_str()).unwrap_or("sav")
+        to.file_name().and_then(|name| name.to_str()).unwrap_or("save")
     ));
     fs::write(&next, bytes)?;
     fs::rename(&next, to)?;

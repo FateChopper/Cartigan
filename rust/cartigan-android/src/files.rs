@@ -339,4 +339,20 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("prefs.json.damaged")).unwrap(), "{\"columns\":");
         fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn last_sync_hashes_stay_until_they_are_written() {
+        let root = std::env::temp_dir().join(format!("cartigan-last-sync-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let files = Files::new(root.to_str().unwrap(), root.to_str().unwrap());
+        assert!(files.last_sync().is_empty());
+        let mut last = BTreeMap::from([("GBA/Game.srm".into(), "abc".into())]);
+        // A sync may compute new hashes without writing them yet.
+        assert!(files.last_sync().is_empty());
+        files.save_last_sync(&last).unwrap();
+        assert_eq!(files.last_sync(), last);
+        last.insert("GBA/Game.srm".into(), "def".into());
+        assert_eq!(files.last_sync().get("GBA/Game.srm").map(String::as_str), Some("abc"));
+        fs::remove_dir_all(root).unwrap();
+    }
 }

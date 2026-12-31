@@ -192,6 +192,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         remote = new Remote(this, this::settled);
         songs = new Songs(this, folders, this::settled);
         saves = new Saves(this, folders);
+        folders.watch(saves);
         Native.saveFolders(saves.name(false), saves.name(true));
         shots = new Shots(this, this::settled);
         surf = new Surf(this, this::settled);

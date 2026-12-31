@@ -303,6 +303,17 @@ impl App {
             boot: self.boot,
         };
         self.start_meter();
+        if self.prefs.save_sync {
+            let previous = self
+                .prefs
+                .session
+                .as_ref()
+                .filter(|old| old.id != game.id)
+                .map(|old| old.id.clone());
+            if let Some(previous) = previous {
+                self.push_save(&previous);
+            }
+        }
         self.replaced = self.prefs.session.replace(session);
         self.resuming = false;
         self.begun = false;
@@ -339,6 +350,18 @@ impl App {
         self.hold = None;
         self.begin_company(now);
         self.animate(now, 1.4);
+    }
+
+    /// Sends the battery save of `id` to the sync folder after that game leaves.
+    fn push_save(&mut self, id: &str) {
+        if let Some(game) = self.games.iter().find(|game| game.id == id) {
+            self.effects.push(Effect::SyncSaves {
+                pull: false,
+                push: true,
+                system: game.system.clone(),
+                path: game.path.clone(),
+            });
+        }
     }
 
     /// The game that is in the console.
@@ -540,14 +563,7 @@ impl App {
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
             if self.prefs.save_sync {
-                if let Some(game) = self.games.iter().find(|game| game.id == session.id) {
-                    self.effects.push(Effect::SyncSaves {
-                        pull: false,
-                        push: true,
-                        system: game.system.clone(),
-                        path: game.path.clone(),
-                    });
-                }
+                self.push_save(&session.id);
             }
             self.save();
             self.rebuild_filters();

@@ -38,6 +38,7 @@ fn game(i: usize) -> Game {
         title: format!("Game {i:03}"),
         system: SYSTEMS[i % SYSTEMS.len()].into(),
         uri: format!("uri-{i}"),
+        path: format!("Game {i:03}.gba"),
         manual: (i % 3 == 0).then(|| format!("manual-{i}")),
         ..Game::default()
     }
@@ -1540,6 +1541,46 @@ fn the_waves_move_only_where_someone_can_see_them() {
     let app = home(quiet, 9);
     assert_eq!(app.next_frame(Screen::Upper, 60.0), None);
     assert_eq!(app.next_frame(Screen::Lower, 60.0), None);
+}
+
+#[test]
+fn swapping_games_pushes_the_save_of_the_one_that_leaves() {
+    let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
+    app.home(20.0);
+    press(&mut app, Button::B, 21.0);
+    press(&mut app, Button::Right, 23.0);
+    app.take_effects();
+    press(&mut app, Button::A, 24.0);
+    press(&mut app, Button::A, 25.0);
+    let effects = launches_and_sync(&mut app, 25.0);
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::SyncSaves { pull: false, push: true, path, .. } if path == "Game 000.gba"
+        )),
+        "{effects:?}"
+    );
+}
+
+fn launches_and_sync(app: &mut App, now: f64) -> Vec<Effect> {
+    let mut found = Vec::new();
+    loop {
+        let effects = app.take_effects();
+        if effects.is_empty() {
+            return found;
+        }
+        for effect in effects {
+            match &effect {
+                Effect::Check { launch, .. } => app.checked(*launch, None, now),
+                Effect::Launch { launch, .. } => {
+                    app.started(*launch);
+                    found.push(effect);
+                }
+                Effect::SyncSaves { .. } => found.push(effect),
+                _ => {}
+            }
+        }
+    }
 }
 
 #[test]
