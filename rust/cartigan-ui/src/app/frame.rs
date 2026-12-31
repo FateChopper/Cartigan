@@ -413,12 +413,17 @@ impl App {
             session.since = None;
         }
         // After a restart no emulator is still running, so nothing from the last boot can wait.
-        let kept: Vec<_> =
-            self.shelf.others().iter().filter(|session| session.boot == boot).cloned().collect();
-        if kept.len() != self.shelf.others().len() {
-            self.shelf = crate::suspend::Shelf::from_saved(kept);
+        let (kept, gone): (Vec<_>, Vec<_>) =
+            self.shelf.others().iter().cloned().partition(|session| session.boot == boot);
+        if !gone.is_empty() {
+            self.shelf = crate::suspend::Shelf::from_saved(kept, self.prefs.session.is_some());
+            for session in gone {
+                self.after_eject(&session.id);
+            }
             self.save();
         }
+        // Cartigan may have been closed between a start and the emulator taking the game.
+        self.settle();
     }
 
     /// The device went to sleep or woke up. Sleep doesn't count as playing.

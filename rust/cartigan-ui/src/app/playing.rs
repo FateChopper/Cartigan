@@ -357,7 +357,8 @@ impl App {
             kept: wall_ms(),
         };
         self.start_meter();
-        self.replaced = self.prefs.session.replace(session);
+        let old = self.prefs.session.replace(session);
+        self.leave_waiting(old);
         self.resuming = false;
         self.begun = false;
         self.follow.starts_over();
@@ -491,10 +492,10 @@ impl App {
     pub(crate) fn resume_waiting(&mut self, id: &str, now: f64) {
         let Some(waiting) = self.shelf.take(id) else { return };
         if let Some(current) = self.prefs.session.take() {
-            if suspend::same_emulator(current.player.as_deref(), waiting.player.as_deref()) {
+            // It waits in its own emulator, unless it shares this one or there is no room.
+            let same = suspend::same_emulator(current.player.as_deref(), waiting.player.as_deref());
+            if same || self.shelf.park(current.clone(), true).is_err() {
                 self.after_eject(&current.id);
-            } else {
-                let _ = self.shelf.park(current, true);
             }
         }
         self.prefs.session = Some(waiting);
@@ -514,8 +515,10 @@ impl App {
         }
     }
 
-    /// After a game leaves the console. A later save-sync can push that game's battery save here.
-    fn after_eject(&mut self, _id: &str) {}
+    /// The one place where a game has left its emulator for good: closed, replaced in the same
+    /// emulator, closed by Android, or gone from the library. Save sync pushes its battery save
+    /// here. A game that only waits on the shelf hasn't left.
+    pub(super) fn after_eject(&mut self, _id: &str) {}
 
     /// Whether A is being held on a waiting game in the folder.
     pub(crate) fn holds_waiting(&self) -> bool {
@@ -661,29 +664,46 @@ impl App {
                 self.save();
             }
             self.begun = true;
-            if self.resuming {
-                self.replaced = None;
-            } else {
-                self.keep_replaced();
-            }
+            // A resume may come before the game it replaced was settled.
+            self.settle();
         }
     }
 
-    /// After a new game starts, the one it replaced waits if its emulator can keep it.
-    fn keep_replaced(&mut self) {
-        let new_player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
-        if let Some(player) = new_player.as_deref() {
+    /// The game that leaves the slot for a new one waits on the shelf at once, which is saved,
+    /// so it isn't lost if Android closes Cartigan before the emulator takes the new game. It
+    /// stays in `replaced` too, to go back in if the new one doesn't start.
+    fn leave_waiting(&mut self, old: Option<Session>) {
+        self.replaced = None;
+        let Some(old) = old else { return };
+        let again = self.prefs.session.as_ref().is_some_and(|slot| slot.id == old.id);
+        if !again && self.shelf.park(old.clone(), true).is_err() {
+            // It can't wait, so it has left.
+            self.after_eject(&old.id);
+        }
+        self.replaced = Some(old);
+    }
+
+    /// The emulator in the slot can run only one game, so any other game left in it is gone.
+    pub(super) fn settle(&mut self) {
+        self.replaced = None;
+        let Some(slot) = self.prefs.session.clone() else { return };
+        if let Some(player) = slot.player.as_deref() {
             for session in self.shelf.drop_package(suspend::package(player)) {
-                self.after_eject(&session.id);
+                if session.id != slot.id {
+                    self.after_eject(&session.id);
+                }
             }
         }
-        if let Some(old) = self.replaced.take() {
-            if suspend::same_emulator(old.player.as_deref(), new_player.as_deref()) {
-                self.after_eject(&old.id);
-            } else {
-                let _ = self.shelf.park(old, true);
-            }
+        self.save();
+    }
+
+    /// Puts back the game that a start replaced, after that start didn't happen.
+    fn roll_back(&mut self) {
+        let old = self.replaced.take();
+        if let Some(old) = &old {
+            self.shelf.drop_id(&old.id);
         }
+        self.prefs.session = old;
         self.save();
     }
 
@@ -717,8 +737,7 @@ impl App {
         }
         self.effects.retain(|effect| !matches!(effect, Effect::Launch { .. }));
         if !self.resuming {
-            self.prefs.session = self.replaced.take();
-            self.save();
+            self.roll_back();
             self.view = self.page();
             self.show(now);
         }
@@ -773,8 +792,7 @@ impl App {
         } else if self.resuming && self.prefs.session.is_some() {
             self.pause(now);
         } else {
-            self.prefs.session = self.replaced.take();
-            self.save();
+            self.roll_back();
             self.cancel_ritual(now);
         }
         self.say(reason, now);

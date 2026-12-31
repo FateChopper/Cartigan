@@ -223,6 +223,7 @@ impl App {
             .collect();
         for id in gone {
             self.shelf.drop_id(&id);
+            self.after_eject(&id);
         }
         // Android can close Cartigan while a game runs. The game is still in the console then.
         if self.session_game().is_none() {

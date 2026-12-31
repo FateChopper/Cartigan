@@ -375,3 +375,115 @@ fn one_paused_game_still_resumes_with_a_and_ejects_when_a_is_held() {
     assert_eq!(app.prefs.session, None);
     assert!(!app.is_waiting("id-0"));
 }
+
+/// Answers the checks of a start but leaves the emulator silent, and returns the launch.
+fn launch_unanswered(app: &mut App, now: f64) -> u32 {
+    loop {
+        let effects = app.take_effects();
+        assert!(!effects.is_empty(), "a launch was asked for");
+        for effect in effects {
+            match effect {
+                Effect::Check { launch, .. } => app.checked(launch, None, now),
+                Effect::Launch { launch, .. } => return launch,
+                _ => {}
+            }
+        }
+    }
+}
+
+fn start_unanswered(app: &mut App, index: usize, now: f64) -> u32 {
+    browse(app, now);
+    select(app, index, now + 1.0);
+    press(app, Button::A, now + 2.0);
+    if app.toast().is_some_and(|text| text.contains("Play again")) {
+        press(app, Button::A, now + 2.4);
+    }
+    launch_unanswered(app, now + 2.5)
+}
+
+fn reopened(app: &App, boot: i64) -> App {
+    let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+    let mut restored = App::new(saved, Fonts::new(None));
+    restored.set_apps(app.apps.clone(), 40.0);
+    restored.set_games((0..12).map(game).collect(), 40.0);
+    restored.booted(boot);
+    restored
+}
+
+#[test]
+fn a_game_left_for_another_emulator_waits_even_if_cartigan_closes_before_it_starts() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    start_unanswered(&mut app, 2, 20.0);
+    let restored = reopened(&app, 0);
+    assert_eq!(inserted(&restored), Some("id-2"));
+    assert!(restored.is_waiting("id-0"), "RetroArch still holds the SNES game");
+}
+
+#[test]
+fn a_game_left_in_the_same_emulator_is_let_go_after_cartigan_reopens() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    start_unanswered(&mut app, 3, 20.0);
+    let restored = reopened(&app, 0);
+    assert_eq!(inserted(&restored), Some("id-3"));
+    assert!(!restored.is_waiting("id-0"), "RetroArch can keep only one game");
+}
+
+#[test]
+fn a_start_that_fails_puts_the_old_game_back_in_the_slot() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    let launch = start_unanswered(&mut app, 2, 20.0);
+    assert!(app.is_waiting("id-0"), "it waits while the new one starts");
+    app.launch_failed(launch, "Azahar isn't installed.", 23.0);
+    assert_eq!(inserted(&app), Some("id-0"));
+    assert!(!app.is_waiting("id-0"));
+}
+
+#[test]
+fn home_before_the_new_game_started_puts_the_old_one_back_and_resume_settles_it() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    start_unanswered(&mut app, 2, 20.0);
+    app.home(24.0);
+    assert_eq!(inserted(&app), Some("id-0"), "the start is taken back");
+    assert!(!app.is_waiting("id-0"));
+    press(&mut app, Button::A, 25.0);
+    assert_eq!(launches(&mut app, 25.0), [("uri-0".to_owned(), true)]);
+    assert_eq!(inserted(&app), Some("id-0"));
+    assert!(app.prefs.suspended.is_empty());
+}
+
+#[test]
+fn prefs_from_before_waiting_games_load_with_none_waiting() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    let mut json: serde_json::Value = serde_json::from_str(&app.prefs.to_json()).unwrap();
+    json.as_object_mut().unwrap().remove("suspended");
+    let restored = App::new(Prefs::parse(&json.to_string()).unwrap(), Fonts::new(None));
+    assert_eq!(inserted(&restored), Some("id-0"));
+    assert!(restored.prefs.suspended.is_empty());
+}
+
+#[test]
+fn a_killed_emulator_during_a_resume_leaves_the_other_game_waiting() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    browse(&mut app, 30.0);
+    select(&mut app, 0, 31.0);
+    press(&mut app, Button::A, 32.0);
+    let launch = launch_unanswered(&mut app, 32.0);
+    app.launch_failed(launch, "RetroArch closed.", 33.0);
+    // The next check finds RetroArch gone. Zero stands for the kept time of the game in the slot.
+    app.emulators_gone(&[("com.retroarch.aarch64".into(), 0)], 33.5);
+    assert!(!app.is_waiting("id-0"));
+    assert_ne!(inserted(&app), Some("id-0"));
+    assert!(
+        app.is_waiting("id-2") || inserted(&app) == Some("id-2"),
+        "Azahar still holds its game"
+    );
+}

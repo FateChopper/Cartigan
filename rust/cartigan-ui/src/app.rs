@@ -424,7 +424,8 @@ impl App {
         let mut music = Music::default();
         music.on = prefs.music_on;
         let eases = Eases::kept(prefs.simpler);
-        let shelf = crate::suspend::Shelf::from_saved(prefs.suspended.clone());
+        let shelf =
+            crate::suspend::Shelf::from_saved(prefs.suspended.clone(), prefs.session.is_some());
         Self {
             prefs,
             status: Status::default(),

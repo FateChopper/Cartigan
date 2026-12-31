@@ -39,9 +39,10 @@ pub struct Shelf {
 }
 
 impl Shelf {
-    /// Restores a saved list. Extra entries past [`MOST`] are dropped from the end.
-    pub fn from_saved(mut sessions: Vec<Session>) -> Self {
-        sessions.truncate(MOST);
+    /// Restores a saved list. Entries past [`MOST`], counting the slot when `slotted` is true,
+    /// are dropped from the end.
+    pub fn from_saved(mut sessions: Vec<Session>, slotted: bool) -> Self {
+        sessions.truncate(MOST - usize::from(slotted));
         Self { others: sessions }
     }
 
@@ -223,7 +224,7 @@ mod tests {
     #[test]
     fn a_saved_list_never_keeps_more_than_the_cap() {
         let saved = (0..5).map(|i| session(&format!("id-{i}"), "emu")).collect();
-        let shelf = Shelf::from_saved(saved);
+        let shelf = Shelf::from_saved(saved, false);
         assert_eq!(shelf.others().len(), MOST);
         assert!(shelf.holds("id-0"));
         assert!(!shelf.holds("id-4"));
