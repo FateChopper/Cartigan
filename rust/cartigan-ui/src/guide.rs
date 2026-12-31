@@ -220,6 +220,7 @@ impl App {
                 | Row::Knob(Knob::Sticks)
                 | Row::DeepRest
                 | Row::Swap
+                | Row::SaveSync
         )
     }
 
@@ -549,6 +550,30 @@ impl App {
                 &data::LINE_NOTE,
                 SLATE,
                 "Reads such a file and replaces the choices you have now.",
+            ),
+            Row::SaveSync => (
+                &data::LINE_NOTE,
+                SLATE,
+                "Copies battery saves through a folder that Syncthing, Drive or similar already \
+                 mirrors. Off until you choose it. Cartigan never writes into ROM folders.",
+            ),
+            Row::SavesFolder => (
+                &data::LINE_FOLDER,
+                BLUE,
+                "The folder where RetroArch keeps battery saves, such as RetroArch/saves. Not the \
+                 ROMs folder.",
+            ),
+            Row::SyncFolder => (
+                &data::LINE_FOLDER,
+                BLUE,
+                "A folder that another app already copies between your devices. Cartigan only \
+                 reads and writes save files there.",
+            ),
+            Row::SyncNow => (
+                &data::LINE_NOTE,
+                GREEN,
+                "Copies newer saves in and out now. Also happens before a game starts and after \
+                 you take it out.",
             ),
             Row::Paper(_) => (
                 &data::LINE_IMAGE,

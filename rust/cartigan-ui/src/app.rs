@@ -122,6 +122,8 @@ pub struct App {
     doubted: std::collections::HashSet<String>,
     /// Names of the chosen ROMs folders and ES-DE folder.
     pub folders: [Vec<String>; 2],
+    /// Names of the emulator saves folder and the folder that carries saves to another device.
+    pub save_folders: [String; 2],
     pub art: ArtStore,
     pub fonts: Fonts,
     pub(crate) games: Vec<Game>,
@@ -431,6 +433,7 @@ impl App {
             cores: Default::default(),
             doubted: Default::default(),
             folders: Default::default(),
+            save_folders: Default::default(),
             art: ArtStore::default(),
             fonts,
             games: Vec::new(),
@@ -690,6 +693,32 @@ impl App {
 
     pub fn is_favorite(&self, id: &str) -> bool {
         self.prefs.favorites.contains(id)
+    }
+
+    /// Whether a game is in the console, playing or paused.
+    pub fn in_console(&self) -> bool {
+        self.prefs.session.is_some()
+    }
+
+    /// File name of the ROM in the console, if any.
+    pub fn console_path(&self) -> String {
+        self.session_game().map(|index| self.games[index].path.clone()).unwrap_or_default()
+    }
+
+    /// System of the ROM in the console, if any.
+    pub fn console_system(&self) -> String {
+        self.session_game().map(|index| self.games[index].system.clone()).unwrap_or_default()
+    }
+
+    /// The system and ROM path of every game, which tell whose a save is.
+    pub fn save_library(&self) -> Vec<(String, String)> {
+        self.games.iter().map(|game| (game.system.clone(), game.path.clone())).collect()
+    }
+
+    /// Names of the emulator saves folder and the sync folder, for Settings.
+    pub fn set_save_folders(&mut self, saves: String, sync: String) {
+        self.save_folders = [saves, sync];
+        self.touch_state();
     }
 
     /// Takes the work that piled up since the last call.

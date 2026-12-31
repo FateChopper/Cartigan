@@ -94,6 +94,13 @@ final class Native {
     static native void paper(int screen, String file, double now);
     static native void goBack(boolean undo, double now);
     static native void folders(String[] roms, String[] esDe);
+    static native boolean saveSync();
+    static native boolean inConsole();
+    static native String consolePath();
+    static native String consoleSystem();
+    static native void saveFolders(String saves, String sync);
+    static native String syncCache(String local, String remote, String system, String path, boolean pull, boolean push, double now);
+    static native boolean commitSync();
     /** What Folders.cards says. */
     static native void cards(String[] cards, double now);
     /** Both channels in turn, or nothing for a number that no sound has. */

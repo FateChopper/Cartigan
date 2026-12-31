@@ -60,8 +60,13 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 "do": "launch", "launch": launch, "uri": uri, "system": system, "player": player,
                 "both": seat == Seat::Both, "lower": seat == Seat::Lower, "resume": resume, "core": systems::core_file(&system, core.as_deref().unwrap_or("")),
             }),
-            Effect::Check { launch, uri, system, player } => json!({
+            Effect::Check { launch, uri, system, player, path } => json!({
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
+                "path": path,
+            }),
+            Effect::PickSaveFolder { sync } => json!({"do": "pick_save", "sync": sync}),
+            Effect::SyncSaves { pull, push, system, path } => json!({
+                "do": "sync_saves", "pull": pull, "push": push, "system": system, "path": path,
             }),
             Effect::ComeForward => json!({"do": "forward"}),
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),

@@ -75,6 +75,20 @@ pub enum Effect {
         uri: String,
         system: String,
         player: Option<String>,
+        /// File name of the ROM, so a save can be pulled before the emulator opens it.
+        path: String,
+    },
+    /// Pick the emulator saves folder, or the folder that is mirrored to the other device.
+    PickSaveFolder {
+        sync: bool,
+    },
+    /// Copy battery saves. Empty `path` means every save. Never while a game is in the console,
+    /// except the pull that runs as the case opens.
+    SyncSaves {
+        pull: bool,
+        push: bool,
+        system: String,
+        path: String,
     },
     OpenApp(String),
     /// Open an app on the lower screen, below the running game.
@@ -604,6 +618,11 @@ pub enum Row {
     HomeApp,
     Backup,
     Restore,
+    /// Carry battery saves between devices through a folder.
+    SaveSync,
+    SavesFolder,
+    SyncFolder,
+    SyncNow,
     Paper(Screen),
     /// The upper picture on both screens.
     OnePaper,

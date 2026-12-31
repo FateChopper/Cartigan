@@ -38,6 +38,7 @@ fn game(i: usize) -> Game {
         title: format!("Game {i:03}"),
         system: SYSTEMS[i % SYSTEMS.len()].into(),
         uri: format!("uri-{i}"),
+        path: format!("Game {i:03}.gba"),
         manual: (i % 3 == 0).then(|| format!("manual-{i}")),
         ..Game::default()
     }
@@ -1540,6 +1541,128 @@ fn the_waves_move_only_where_someone_can_see_them() {
     let app = home(quiet, 9);
     assert_eq!(app.next_frame(Screen::Upper, 60.0), None);
     assert_eq!(app.next_frame(Screen::Lower, 60.0), None);
+}
+
+#[test]
+fn swapping_games_pushes_the_save_of_the_one_that_leaves() {
+    let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
+    app.home(20.0);
+    press(&mut app, Button::B, 21.0);
+    press(&mut app, Button::Right, 23.0);
+    app.take_effects();
+    press(&mut app, Button::A, 24.0);
+    press(&mut app, Button::A, 25.0);
+    let effects = launches_and_sync(&mut app, 25.0);
+    assert!(
+        !effects.iter().any(|effect| matches!(effect, Effect::SyncSaves { push: true, .. })),
+        "the leaving save waits until the console is empty: {effects:?}"
+    );
+    assert_eq!(app.console_path(), "Game 001.gba");
+    assert_eq!(app.console_system(), "PS1");
+    app.home(26.0);
+    app.button(Button::A, 27.0);
+    let now = run(&mut app, 27.0, 1.5);
+    app.button_up(Button::A, now);
+    let effects = app.take_effects();
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::SyncSaves { pull: false, push: true, path, .. } if path == "Game 000.gba"
+        )),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn every_game_swapped_out_has_its_save_pushed() {
+    let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
+    // From A to B, then from B to C.
+    for now in [20.0, 40.0] {
+        app.home(now);
+        press(&mut app, Button::B, now + 1.0);
+        press(&mut app, Button::Right, now + 3.0);
+        app.take_effects();
+        press(&mut app, Button::A, now + 4.0);
+        press(&mut app, Button::A, now + 5.0);
+        launches_and_sync(&mut app, now + 5.0);
+    }
+    assert_eq!(app.console_path(), "Game 002.gba");
+    app.home(60.0);
+    app.button(Button::A, 61.0);
+    let now = run(&mut app, 61.0, 1.5);
+    app.button_up(Button::A, now);
+    let pushed: Vec<String> = app
+        .take_effects()
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::SyncSaves { push: true, path, .. } => Some(path),
+            _ => None,
+        })
+        .collect();
+    for game in ["Game 000.gba", "Game 001.gba", "Game 002.gba"] {
+        assert!(pushed.iter().any(|path| path == game), "{game} in {pushed:?}");
+    }
+}
+
+#[test]
+fn a_swapped_out_save_is_still_pushed_after_cartigan_restarts() {
+    let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
+    app.home(20.0);
+    press(&mut app, Button::B, 21.0);
+    press(&mut app, Button::Right, 23.0);
+    app.take_effects();
+    press(&mut app, Button::A, 24.0);
+    press(&mut app, Button::A, 25.0);
+    launches_and_sync(&mut app, 25.0);
+    assert_eq!(app.console_path(), "Game 001.gba");
+    // Android ends Cartigan while the new game runs, and it opens again from its saved file.
+    let mut again = home(Prefs::parse(&app.prefs.to_json()).unwrap(), 20);
+    again.take_effects();
+    assert_eq!(again.view(), View::Paused, "the game is still in the console");
+    again.button(Button::A, 31.0);
+    let now = run(&mut again, 31.0, 1.5);
+    again.button_up(Button::A, now);
+    let effects = again.take_effects();
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::SyncSaves { pull: false, push: true, path, .. } if path == "Game 000.gba"
+        )),
+        "{effects:?}"
+    );
+}
+
+fn launches_and_sync(app: &mut App, now: f64) -> Vec<Effect> {
+    let mut found = Vec::new();
+    loop {
+        let effects = app.take_effects();
+        if effects.is_empty() {
+            return found;
+        }
+        for effect in effects {
+            match &effect {
+                Effect::Check { launch, .. } => app.checked(*launch, None, now),
+                Effect::Launch { launch, .. } => {
+                    app.started(*launch);
+                    found.push(effect);
+                }
+                Effect::SyncSaves { .. } => found.push(effect),
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn carrying_saves_is_off_until_the_player_turns_it_on() {
+    assert!(!Prefs::default().save_sync);
+    let mut app = home(Prefs::default(), 3);
+    press(&mut app, Button::Start, 1.0);
+    assert_eq!(app.view(), View::Tab(Tab::Settings));
+    app.take_effects();
+    // Games is the second group, next to the ROMs folder.
+    press(&mut app, Button::R1, 1.1);
+    assert_eq!(app.settings_tab(), 1);
 }
 
 #[test]

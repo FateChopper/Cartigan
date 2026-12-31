@@ -152,9 +152,9 @@ impl App {
             due: skipped >= long,
         });
         let uri = self.hand_over(&game, player.as_deref());
-        let (launch, system) = (self.launch, game.system);
+        let (launch, system, path) = (self.launch, game.system, game.path);
         let player = player.map(|choice| systems::split(&choice).0.to_owned());
-        self.effects.push(Effect::Check { launch, uri, system, player });
+        self.effects.push(Effect::Check { launch, uri, system, player, path });
         self.animate(now, f64::from(long - skipped) + 0.05);
         self.feel(Mood::Ready, now);
     }
@@ -303,6 +303,16 @@ impl App {
             boot: self.boot,
         };
         self.start_meter();
+        if self.prefs.save_sync {
+            let leaving = &mut self.prefs.leaving_saves;
+            if let Some(old) = self.prefs.session.as_ref().filter(|old| old.id != game.id) {
+                if !leaving.contains(&old.id) {
+                    leaving.push(old.id.clone());
+                }
+            }
+            // The game that comes back is in the console again.
+            leaving.retain(|id| *id != game.id);
+        }
         self.replaced = self.prefs.session.replace(session);
         self.resuming = false;
         self.begun = false;
@@ -339,6 +349,25 @@ impl App {
         self.hold = None;
         self.begin_company(now);
         self.animate(now, 1.4);
+    }
+
+    /// The game that stays in the console after a start failed isn't leaving after all.
+    fn keep_console_save(&mut self) {
+        if let Some(session) = &self.prefs.session {
+            self.prefs.leaving_saves.retain(|id| *id != session.id);
+        }
+    }
+
+    /// Sends the battery save of `id` to the sync folder after that game leaves.
+    fn push_save(&mut self, id: &str) {
+        if let Some(game) = self.games.iter().find(|game| game.id == id) {
+            self.effects.push(Effect::SyncSaves {
+                pull: false,
+                push: true,
+                system: game.system.clone(),
+                path: game.path.clone(),
+            });
+        }
     }
 
     /// The game that is in the console.
@@ -511,6 +540,7 @@ impl App {
         self.effects.retain(|effect| !matches!(effect, Effect::Launch { .. }));
         if !self.resuming {
             self.prefs.session = self.replaced.take();
+            self.keep_console_save();
             self.save();
             self.view = self.page();
             self.show(now);
@@ -539,6 +569,13 @@ impl App {
         self.after_game();
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
+            let leaving = std::mem::take(&mut self.prefs.leaving_saves);
+            if self.prefs.save_sync {
+                for leaving in leaving.iter().filter(|id| **id != session.id) {
+                    self.push_save(leaving);
+                }
+                self.push_save(&session.id);
+            }
             self.save();
             self.rebuild_filters();
             self.apply_filter(Some(&session.id), now);
@@ -560,6 +597,7 @@ impl App {
             self.pause(now);
         } else {
             self.prefs.session = self.replaced.take();
+            self.keep_console_save();
             self.save();
             self.cancel_ritual(now);
         }

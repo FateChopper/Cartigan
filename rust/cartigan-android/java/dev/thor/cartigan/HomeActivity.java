@@ -66,7 +66,8 @@ import org.json.JSONObject;
  */
 public final class HomeActivity extends Activity implements ScreenView.Host, DisplayManager.DisplayListener, InputManager.InputDeviceListener {
     private static final int PICK_ROMS = 1, PICK_ES_DE = 2, PICK_MORE = 3, SAVE_BACKUP = 4, OPEN_BACKUP = 5, SAVE_REPORT = 6, OPEN_FIT = 7,
-            PAPER_ABOVE = 8, PAPER_BELOW = 9, SAVE_LOOK = 10, OPEN_LOOK = 11, PICK_SONGS = 12;
+            PAPER_ABOVE = 8, PAPER_BELOW = 9, SAVE_LOOK = 10, OPEN_LOOK = 11, PICK_SONGS = 12,
+            PICK_SAVES = 13, PICK_SYNC = 14;
     private static final int MAX_BACKUP = 8 << 20;
     /** Two large pictures as text. */
     private static final int MAX_LOOK = 48 << 20;
@@ -87,6 +88,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Remote remote;
     private final Runnable hear = this::hear;
     private Songs songs;
+    private Saves saves;
     private Shots shots;
     private Pad pad;
     private Levels levels;
@@ -189,6 +191,9 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         }, this::settled);
         remote = new Remote(this, this::settled);
         songs = new Songs(this, folders, this::settled);
+        saves = new Saves(this, folders);
+        folders.watch(saves);
+        Native.saveFolders(saves.name(false), saves.name(true));
         shots = new Shots(this, this::settled);
         surf = new Surf(this, this::settled);
         update = new Update(this, this::settled);
@@ -727,6 +732,13 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             case "beside" -> openBeside(effect.getString("package"));
             case "any" -> openAny(effect.getString("kind"));
             case "pick" -> pick(effect.getString("kind"));
+            case "pick_save" -> pick(saves.chosen(effect.getBoolean("sync")), effect.getBoolean("sync") ? PICK_SYNC : PICK_SAVES);
+            case "sync_saves" -> work.execute(() -> {
+                String message = saves.run(effect.optBoolean("pull"), effect.optBoolean("push"),
+                        effect.optString("system"), effect.optString("path"));
+                if (message != null && !message.isEmpty()) Native.say(message, Native.now());
+                settled();
+            });
             case "backup" -> open(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Cartigan backup.json"), SAVE_BACKUP);
             // Some file apps don't know what a .json file is.
@@ -1022,6 +1034,12 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             problem = RetroArch.problem(this, player);
             // If a core is missing, Rust takes another one or says so.
             for (String app : RetroArch.APPS) if (problem == null && launcher.installed(app)) Native.setCores(app, RetroArch.cores(this, app));
+        }
+        if (problem == null) {
+            String carried = saves.run(true, false, effect.optString("system"), effect.optString("path"));
+            if (carried != null && !carried.isEmpty() && !carried.startsWith("Saves are already")) {
+                Native.say(carried, Native.now());
+            }
         }
         Native.checked(effect.optInt("launch"), problem, Native.now());
         settled();
@@ -1431,6 +1449,19 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 Native.say("Android didn't allow access to that folder. Pick another one.", Native.now());
                 settled();
             }
+            return;
+        }
+        if (request == PICK_SAVES || request == PICK_SYNC) {
+            try {
+                if (!saves.choose(request == PICK_SYNC, picked)) {
+                    Native.say("Cartigan never writes into a ROMs folder. Pick another one.", Native.now());
+                } else {
+                    Native.saveFolders(saves.name(false), saves.name(true));
+                }
+            } catch (SecurityException refused) {
+                Native.say("Android didn't allow writing to that folder. Pick another one.", Native.now());
+            }
+            settled();
             return;
         }
         try {

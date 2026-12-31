@@ -56,6 +56,8 @@ struct Core {
     player: Mutex<Player>,
     /// Goes up with every scan, so an older scan stops.
     scan: AtomicU64,
+    /// Last-sync hashes waiting for the SAF write-back to finish.
+    pending_sync: Mutex<Option<std::collections::BTreeMap<String, String>>>,
 }
 
 /// The number of this version, from `build.sh`.
@@ -203,6 +205,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                 book: Mutex::default(),
                 player: Mutex::default(),
                 scan: AtomicU64::new(0),
+                pending_sync: Mutex::new(None),
             }
         });
     })
