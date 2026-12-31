@@ -390,6 +390,8 @@ pub struct Prefs {
     /// At how many starts of a game the advice for it came first.
     #[serde(deserialize_with = "lenient")]
     pub follow_tips: u8,
+    /// How often the companion said how to hide RetroArch's touch controls.
+    pub overlay_tips: u8,
     pub swap_screens: bool,
     #[serde(deserialize_with = "lenient")]
     pub tv: Tv,
@@ -610,6 +612,7 @@ impl Default for Prefs {
             black_when_dim: false,
             follow: true,
             follow_tips: 0,
+            overlay_tips: 0,
             swap_screens: false,
             tv: Tv::default(),
             favorites: BTreeSet::new(),

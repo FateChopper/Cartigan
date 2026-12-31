@@ -74,6 +74,8 @@ pub struct Companion {
     party: Option<(Badge, f64)>,
     /// How dark the panel was when it began.
     dark: f32,
+    /// Whether the card about RetroArch's touch controls is one of them.
+    overlay: bool,
 }
 
 impl Default for Companion {
@@ -88,9 +90,15 @@ impl Default for Companion {
             had: None,
             party: None,
             dark: 0.0,
+            overlay: false,
         }
     }
 }
+
+/// The head of the card about RetroArch's touch controls on this screen.
+const OVERLAY: &str = "RetroArch's touch controls";
+/// For how many starts of RetroArch games that card is one of them.
+pub(crate) const OVERLAY_TIPS: u8 = 3;
 
 /// One of the cards that take turns.
 struct Card {
@@ -126,6 +134,12 @@ pub fn card_place(app: &App) -> Rect {
 }
 
 impl App {
+    /// The middle of this tool on the lower screen while a game plays, if it is there.
+    pub fn play_tool_middle(&self, tool: PlayTool) -> Option<(f32, f32)> {
+        let index = self.play_tools().iter().position(|has| *has == tool)?;
+        Some(self::tool(self, index).center())
+    }
+
     /// Whether the panel of a running game shows, and nothing else is on it.
     pub(crate) fn accompanies(&self) -> bool {
         self.view == View::Playing && self.panel == Panel::Closed
@@ -136,8 +150,13 @@ impl App {
             since: now,
             turned: now,
             spin: Spin::new(now, [0.0; 3]),
+            overlay: self.plays_in_retroarch() && self.prefs.overlay_tips < OVERLAY_TIPS,
             ..Companion::default()
         };
+        if self.companion.overlay {
+            self.prefs.overlay_tips += 1;
+            self.save();
+        }
     }
 
     /// 0 while the panel is lit, and 1 once it settled into the dark.
@@ -365,8 +384,9 @@ impl App {
         // Everything about the game itself comes with a picture from it, each with another one.
         let stills = self.stills_of(index);
         if !stills.is_empty() {
-            let yours =
-                |card: &Card| matches!(card.head.as_str(), LIVE | "Your note" | "This week");
+            let yours = |card: &Card| {
+                matches!(card.head.as_str(), LIVE | "Your note" | "This week" | OVERLAY)
+            };
             let own = cards.iter_mut().filter(|card| !yours(card));
             for (place, card) in own.enumerate() {
                 card.still = Some(stills[place % stills.len()].uri.clone());
@@ -388,6 +408,12 @@ impl App {
                 // They take turns with the rest.
                 cards.insert((2 * place).min(cards.len()), next);
             }
+        }
+        if self.companion.overlay {
+            let text = "If its touch controls cover this screen: Settings, On-Screen Display, \
+                        On-Screen Overlay, Hide Overlay When Controller Connected.";
+            let (icon, head) = (&data::LINE_GAMEPAD, OVERLAY.into());
+            cards.push(Card { icon, head, text: text.into(), badges: Vec::new(), still: None });
         }
         if let Some((false, text)) = tip {
             // Last, so the others keep their places when it goes.
@@ -881,13 +907,19 @@ fn keys(app: &App, p: &mut Painter, (t, c): (&Theme, f32), (since, lit): (f32, f
         let rise = 34.0 * c * (1.0 - ease_back(come));
         let place = self::tool(app, index).offset(0.0, rise);
         let push = app.push(Action::Play(*tool), now);
-        let (icon, label, color): (&Skin, &str, u32) = match tool {
-            PlayTool::Volume => (&data::LINE_SPEAKER, "Sound", 0xf2679a),
-            PlayTool::Manual => (&data::LINE_MEDIA, "Manual", 0x4f8ff0),
-            PlayTool::Notes => (&data::LINE_NOTE, "Notes", 0xf5a13c),
-            PlayTool::Beside => (&data::LINE_CHAT, "App", 0x25b79d),
-            PlayTool::Dim => (&data::LINE_MOON, "Dim", 0x7f6fe8),
-            _ => (&data::LINE_EJECT, "Eject", 0),
+        let hue = |hex| Some(Color::hex(hex));
+        // The quick menu has the accent of the theme.
+        let (icon, label, color): (&Skin, &str, Option<Color>) = match tool {
+            PlayTool::Pause => (&data::LINE_STOP, "Pause", None),
+            PlayTool::Swap => (&data::LINE_RECENT, "Swap", None),
+            PlayTool::SaveState => (&data::LINE_DOWN, "Save", None),
+            PlayTool::LoadState => (&data::LINE_UP, "Load", None),
+            PlayTool::Volume => (&data::LINE_SPEAKER, "Sound", hue(0xf2679a)),
+            PlayTool::Manual => (&data::LINE_MEDIA, "Manual", hue(0x4f8ff0)),
+            PlayTool::Notes => (&data::LINE_NOTE, "Notes", hue(0xf5a13c)),
+            PlayTool::Beside => (&data::LINE_CHAT, "App", hue(0x25b79d)),
+            PlayTool::Dim => (&data::LINE_MOON, "Dim", hue(0x7f6fe8)),
+            _ => (&data::LINE_EJECT, "Eject", None),
         };
         if *tool == PlayTool::Eject {
             let key = place.scaled(1.0 - 0.05 * push).offset(0.0, 1.6 * push * c);
@@ -900,9 +932,14 @@ fn keys(app: &App, p: &mut Painter, (t, c): (&Theme, f32), (since, lit): (f32, f
             p.text_fit(14.6 * c, line, Align::Left, t.on_accent.alpha(shown), label);
             continue;
         }
-        let half = 17.5 * c;
+        // Saving states needs RetroArch; elsewhere they stay in their places, dim.
+        let state = matches!(tool, PlayTool::SaveState | PlayTool::LoadState);
+        let shown = if state && !app.keeps_states() { 0.35 * shown } else { shown };
+        // With many tools on a small screen the bubbles get smaller, so they don't touch.
+        let half = (17.5 * c).min(place.w / 2.0 - 1.5 * c);
         let disc = Rect::new(place.center().0 - half, place.y + 1.0 * c, 2.0 * half, 2.0 * half);
-        hub::bubble(p, c, disc, (Color::hex(color).alpha(shown), icon, 19.0), push);
+        let color = color.unwrap_or(t.accent).alpha(shown);
+        hub::bubble(p, c, disc, (color, icon, 19.0 * half / (17.5 * c)), push);
         let line = Rect::new(place.x, disc.y + disc.h + 2.0 * c, place.w, 13.0 * c);
         p.quiet_fit(10.2 * c, line, Align::Center, t.ink.alpha(0.86 * shown), label);
     }
@@ -979,7 +1016,7 @@ mod tests {
     use cartigan_core::live::Heard;
 
     use super::*;
-    use crate::app::AppEntry;
+    use crate::app::{AppEntry, Effect};
     use crate::prefs::{Prefs, Session};
     use crate::text::Fonts;
 
@@ -1019,6 +1056,92 @@ mod tests {
         app.begin_company(0.0);
         let seen = watch(&mut app, 0.0, 70);
         (app, 70.0, seen)
+    }
+
+    /// Plays a game in this player, with another one in the recent ones.
+    fn playing(player: Option<&str>, tips: u8) -> App {
+        let mut app = App::new(Prefs { overlay_tips: tips, ..Prefs::default() }, Fonts::new(None));
+        app.resize(Screen::Upper, 1920.0, 1080.0);
+        app.resize(Screen::Lower, 1240.0, 1080.0);
+        let game = |id: &str| Game {
+            id: id.into(),
+            title: id.into(),
+            system: "Genesis".into(),
+            path: format!("{id}.md"),
+            ..Game::default()
+        };
+        app.set_games(vec![game("one"), game("two")], 0.0);
+        app.prefs.recent = vec!["one".into(), "two".into()];
+        let player = player.map(str::to_owned);
+        app.prefs.session = Some(Session { id: "one".into(), player, ..Session::default() });
+        app.view = View::Playing;
+        app.begun = true;
+        app.begin_company(0.0);
+        app
+    }
+
+    #[test]
+    fn the_quick_menu_saves_and_loads_states_in_retroarch() {
+        let mut app = playing(Some("com.retroarch.aarch64"), 0);
+        let tools = app.play_tools();
+        let menu = [PlayTool::Pause, PlayTool::Swap, PlayTool::SaveState, PlayTool::LoadState];
+        assert_eq!(tools[..4], menu, "{tools:?}");
+        assert_eq!(tools.last(), Some(&PlayTool::Eject));
+        assert!(app.keeps_states());
+        app.take_effects();
+        app.keep_state(true, 1.0);
+        app.keep_state(false, 2.0);
+        let told: Vec<_> = app
+            .take_effects()
+            .into_iter()
+            .filter_map(|effect| match effect {
+                Effect::RetroArch(command) => Some(command),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(told, ["SAVE_STATE", "LOAD_STATE"]);
+    }
+
+    #[test]
+    fn other_games_show_the_states_but_cant_use_them() {
+        for player in [None, Some("com.dsemu.drastic")] {
+            let mut app = playing(player, 0);
+            assert!(app.play_tools().contains(&PlayTool::SaveState), "{player:?}");
+            assert!(!app.keeps_states(), "{player:?}");
+            app.take_effects();
+            app.keep_state(true, 1.0);
+            let effects = app.take_effects();
+            assert!(!effects.iter().any(|e| matches!(e, Effect::RetroArch(_))), "{player:?}");
+        }
+    }
+
+    #[test]
+    fn the_quick_menu_fits_beside_eject() {
+        let app = playing(Some("com.retroarch"), 0);
+        let count = app.play_tools().len();
+        let c = layout::lower(&app);
+        for index in 0..count - 1 {
+            let place = tool(&app, index);
+            assert!(place.w >= 2.0 * 12.0 * c, "bubble {index} too small: {}", place.w / c);
+            assert!(
+                place.x + place.w <= tool(&app, count - 1).x + 1.0,
+                "bubble {index} under Eject"
+            );
+        }
+    }
+
+    #[test]
+    fn the_touch_controls_tip_comes_with_the_first_retroarch_games() {
+        let has = |app: &App| app.cards(0, 1.0).iter().any(|card| card.head == OVERLAY);
+        let mut app = playing(Some("com.retroarch"), 0);
+        assert!(has(&app));
+        assert_eq!(app.prefs.overlay_tips, 1);
+        app.begin_company(5.0);
+        app.begin_company(9.0);
+        assert!(has(&app) && app.prefs.overlay_tips == OVERLAY_TIPS);
+        app.begin_company(12.0);
+        assert!(!has(&app), "only for the first {OVERLAY_TIPS} times");
+        assert!(!has(&playing(None, 0)), "not for games outside RetroArch");
     }
 
     fn watch(app: &mut App, from: f64, seconds: usize) -> Vec<bool> {

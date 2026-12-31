@@ -612,6 +612,11 @@ impl App {
         false
     }
 
+    /// Whether RetroArch didn't answer, as with Network Commands off.
+    pub(crate) fn retroarch_deaf(&self) -> bool {
+        matches!(self.follow.trouble, Some(Heard::Nobody))
+    }
+
     /// What the usual panel says while a game that could show its map doesn't.
     pub(crate) fn follow_hint(&self, now: f64) -> Option<&'static str> {
         let follow = &self.follow;

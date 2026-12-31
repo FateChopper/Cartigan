@@ -1,6 +1,6 @@
 //! Hands the work that Rust wants done to Java.
 
-use cartigan_core::systems;
+use cartigan_core::{live, systems};
 use cartigan_ui::Effect;
 use cartigan_ui::about::Film;
 use cartigan_ui::app::{Access, Any, System};
@@ -40,6 +40,17 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
         if let (Some(id), Some(book)) = (effects.iter().find_map(asks), book) {
             *lock(&core.book) = Some((id, book));
         }
+        // RetroArch hears these straight from here.
+        let effects: Vec<_> = effects
+            .into_iter()
+            .filter(|effect| match effect {
+                Effect::RetroArch(command) => {
+                    let _ = live::tell(command, live::PORT);
+                    false
+                }
+                _ => true,
+            })
+            .collect();
         if effects.is_empty() && sounds.1.is_empty() {
             return std::ptr::null_mut();
         }
@@ -64,6 +75,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
             }),
             Effect::ComeForward => json!({"do": "forward"}),
+            Effect::RetroArch(_) => unreachable!("RetroArch heard it above"),
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
             Effect::OpenBeside(package) => json!({"do": "beside", "package": package}),
             Effect::OpenAny(any) => {

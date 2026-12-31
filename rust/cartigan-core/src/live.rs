@@ -20,6 +20,13 @@ pub use sheet::{
 
 /// Where RetroArch listens unless the player chose another place.
 pub const PORT: u16 = 55355;
+
+/// Tells RetroArch on this device to do something, such as `SAVE_STATE`, without an answer.
+pub fn tell(command: &str, port: u16) -> Result<()> {
+    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+    socket.send_to(command.as_bytes(), (Ipv4Addr::LOCALHOST, port))?;
+    Ok(())
+}
 /// RetroArch answers between two frames of the game, so this is plenty.
 const PATIENCE: Duration = Duration::from_millis(150);
 /// The largest answer: a hexadecimal map and what stands before it.
@@ -657,6 +664,16 @@ mod tests {
         name: Arc<Mutex<String>>,
         over: Arc<AtomicBool>,
         thread: Option<thread::JoinHandle<()>>,
+    }
+
+    #[test]
+    fn a_command_reaches_retroarch() {
+        let retroarch = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        retroarch.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        super::tell("SAVE_STATE", retroarch.local_addr().unwrap().port()).unwrap();
+        let mut heard = [0; 32];
+        let (size, _) = retroarch.recv_from(&mut heard).unwrap();
+        assert_eq!(&heard[..size], b"SAVE_STATE");
     }
 
     impl Fake {

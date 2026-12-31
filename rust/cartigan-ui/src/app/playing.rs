@@ -570,9 +570,13 @@ impl App {
     pub(crate) fn play_tools(&self) -> Vec<PlayTool> {
         let paused = self.view == View::Paused;
         let mut tools =
-            if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Volume] };
-        if paused && self.prefs.recent.len() > 1 {
+            if paused { vec![PlayTool::Resume, PlayTool::Browse] } else { vec![PlayTool::Pause] };
+        if self.prefs.recent.len() > 1 {
             tools.push(PlayTool::Swap);
+        }
+        if !paused {
+            // Shown for every game, and dim where they can't work.
+            tools.extend([PlayTool::SaveState, PlayTool::LoadState, PlayTool::Volume]);
         }
         if self.subject().is_some_and(|index| self.games[index].manual.is_some()) {
             tools.push(PlayTool::Manual);
@@ -602,7 +606,13 @@ impl App {
             PlayTool::Manual => self.open_manual(),
             PlayTool::Notes => self.open_notes(now),
             PlayTool::Resume => self.resume(now),
-            PlayTool::Swap => self.open_tray(now),
+            PlayTool::Pause => self.hold_game(now),
+            PlayTool::Swap => {
+                self.hold_game(now);
+                self.open_tray(now);
+            }
+            PlayTool::SaveState => self.keep_state(true, now),
+            PlayTool::LoadState => self.keep_state(false, now),
             PlayTool::Browse => {
                 self.view = self.page();
                 if self.inside {
@@ -614,15 +624,51 @@ impl App {
                 self.sound(Sound::Back);
             }
             PlayTool::Eject => {
-                if self.view == View::Playing {
-                    self.effects.push(Effect::ComeForward);
-                    self.stop_clock(now);
-                    self.view = View::Paused;
-                    self.show(now);
-                    self.rise(now);
-                }
+                self.hold_game(now);
                 self.start_eject(now);
             }
         }
+    }
+
+    /// Pauses the game that plays, with Cartigan in front of it.
+    fn hold_game(&mut self, now: f64) {
+        if self.view == View::Playing {
+            self.effects.push(Effect::ComeForward);
+            self.stop_clock(now);
+            self.view = View::Paused;
+            self.show(now);
+            self.rise(now);
+        }
+    }
+
+    /// Whether the game that plays runs in RetroArch.
+    pub(crate) fn plays_in_retroarch(&self) -> bool {
+        let player = self.prefs.session.as_ref().and_then(|session| session.player.as_deref());
+        player.is_some_and(|player| player.starts_with("com.retroarch"))
+    }
+
+    /// Whether RetroArch can save and load states of the game that plays. It hears that by its
+    /// Network Commands, which it didn't answer if they are off.
+    pub(crate) fn keeps_states(&self) -> bool {
+        self.plays_in_retroarch() && !self.retroarch_deaf()
+    }
+
+    /// Asks RetroArch to save the state of the game, or to load it.
+    pub(crate) fn keep_state(&mut self, save: bool, now: f64) {
+        if !self.keeps_states() {
+            let why = if self.plays_in_retroarch() {
+                "Turn on Network Commands in RetroArch, under Settings, Network, to save states here."
+            } else {
+                "Only games in RetroArch can save states here."
+            };
+            self.say(why, now);
+            self.sound(Sound::Edge);
+            return;
+        }
+        let (command, done) =
+            if save { ("SAVE_STATE", "State saved") } else { ("LOAD_STATE", "State loaded") };
+        self.effects.push(Effect::RetroArch(command));
+        self.say(done, now);
+        self.sound(Sound::Select);
     }
 }
