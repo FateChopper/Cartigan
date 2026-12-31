@@ -81,6 +81,20 @@ fn press(app: &mut App, button: Button, now: f64) {
     app.finish_bounce(now);
 }
 
+#[test]
+fn the_touch_controls_card_comes_with_the_first_retroarch_starts() {
+    let tip = "RetroArch's touch controls";
+    let mut app = playing(Prefs::default());
+    assert_eq!(app.prefs.overlay_tips, 1);
+    assert!(app.companion_heads(11.0).iter().any(|head| head == tip), "on its first start");
+    app.home(20.0);
+    press(&mut app, Button::A, 21.0);
+    launches(&mut app, 21.0);
+    assert_eq!(app.prefs.overlay_tips, 1, "coming back isn't a start");
+    assert!(app.companion_heads(22.0).iter().any(|head| head == tip));
+    let app = playing(Prefs { overlay_tips: 3, ..Prefs::default() });
+    assert!(!app.companion_heads(11.0).iter().any(|head| head == tip), "not after three");
+}
 /// Answers every check with yes and returns what was launched.
 fn launches(app: &mut App, now: f64) -> Vec<(String, bool)> {
     let mut found = Vec::new();

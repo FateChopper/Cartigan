@@ -20,6 +20,12 @@ fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
     (Some(package.to_owned()), core.map(str::to_owned))
 }
 
+/// The name of a game's file without its folders or end, as RetroArch says it.
+fn systems_file(path: &str) -> &str {
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    file.rsplit_once('.').map_or(file, |(name, _)| name)
+}
+
 /// How long a game takes to go from the upper screen into the slot at the hinge, where it doesn't
 /// go into the machine of its system first.
 pub(crate) const RITUAL_FULL: f32 = 1.1;
@@ -308,6 +314,8 @@ impl App {
         self.resuming = false;
         self.begun = false;
         self.follow.starts_over();
+        // Its own start says whether the card comes.
+        self.overlay_due = false;
         self.show_playing(now);
         let uri = self.hand_over(&game, pending.player.as_deref());
         self.launch_with(game.system, uri, pending.player, pending.launch, false);
@@ -487,15 +495,25 @@ impl App {
                 if self.overlay_due {
                     self.prefs.overlay_tips += 1;
                 }
+                // The companion of this game came up before it was sure the game started.
+                self.companion.overlay = self.overlay_due;
                 self.save();
             }
             self.begun = true;
             self.replaced = None;
             self.state_armed = None;
-            self.retroarch_hears = None;
-            if self.plays_in_retroarch() {
-                self.effects.push(Effect::ProbeRetroArch(launch));
-            }
+            self.asked_again = false;
+            self.probe_retroarch(launch);
+        }
+    }
+
+    /// Asks the RetroArch of the game that plays whether it hears network commands.
+    fn probe_retroarch(&mut self, launch: u32) {
+        self.retroarch_hears = None;
+        let game = self.session_game().filter(|_| self.plays_in_retroarch());
+        if let Some(index) = game {
+            let file = systems_file(&self.games[index].path).to_owned();
+            self.effects.push(Effect::ProbeRetroArch { launch, file });
         }
     }
 
@@ -687,6 +705,16 @@ impl App {
     /// Asks RetroArch to save the state of the game, or to load it, on the second tap.
     pub(crate) fn keep_state(&mut self, save: bool, now: f64) {
         if !self.keeps_states() {
+            // It may have been switched on meanwhile, so it is asked once more.
+            let again = self.begun
+                && self.view == View::Playing
+                && self.retroarch_hears == Some(false)
+                && !self.asked_again
+                && self.plays_in_retroarch();
+            if again {
+                self.asked_again = true;
+                self.probe_retroarch(self.launch);
+            }
             let why = match (self.plays_in_retroarch(), self.retroarch_hears) {
                 (false, _) => "Only games in RetroArch can save states here.",
                 (true, None) if !self.retroarch_deaf() => {

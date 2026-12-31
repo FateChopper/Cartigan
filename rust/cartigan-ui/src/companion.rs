@@ -75,7 +75,7 @@ pub struct Companion {
     /// How dark the panel was when it began.
     dark: f32,
     /// Whether the card about RetroArch's touch controls is one of them.
-    overlay: bool,
+    pub(crate) overlay: bool,
 }
 
 impl Default for Companion {
@@ -135,6 +135,12 @@ pub fn card_place(app: &App) -> Rect {
 }
 
 impl App {
+    /// The heads of the cards that take turns below the game that plays.
+    pub fn companion_heads(&self, now: f64) -> Vec<String> {
+        let Some(index) = self.session_game() else { return Vec::new() };
+        self.cards(index, now).into_iter().map(|card| card.head).collect()
+    }
+
     /// The middle of this tool on the lower screen while a game plays, if it is there.
     pub fn play_tool_middle(&self, tool: PlayTool) -> Option<(f32, f32)> {
         let index = self.play_tools().iter().position(|has| *has == tool)?;
@@ -1115,7 +1121,7 @@ mod tests {
         let mut app = playing(Some("com.retroarch"), 0);
         let launch = app.launch_now();
         app.started(launch);
-        let asked = app.take_effects().into_iter().any(|e| e == Effect::ProbeRetroArch(launch));
+        let asked = app.take_effects().into_iter().any(|e| matches!(e, Effect::ProbeRetroArch { launch: l, file } if l == launch && file == "one"));
         assert!(asked, "every RetroArch game is asked, with a map or not");
         assert!(!app.keeps_states(), "not before it answered");
         app.retroarch_heard(launch + 1, true);
@@ -1128,6 +1134,22 @@ mod tests {
         assert!(told(&mut app).is_empty());
         app.retroarch_heard(launch, true);
         assert!(app.keeps_states());
+    }
+
+    #[test]
+    fn a_tap_on_dim_states_asks_retroarch_once_more() {
+        let mut app = playing(Some("com.retroarch"), 0);
+        app.retroarch_heard(app.launch_now(), false);
+        app.take_effects();
+        let asks = |app: &mut App| {
+            let effects = app.take_effects();
+            effects.iter().filter(|e| matches!(e, Effect::ProbeRetroArch { .. })).count()
+        };
+        app.keep_state(true, 1.0);
+        assert_eq!(asks(&mut app), 1);
+        app.retroarch_heard(app.launch_now(), false);
+        app.keep_state(true, 2.0);
+        assert_eq!(asks(&mut app), 0, "only once a game");
     }
 
     #[test]

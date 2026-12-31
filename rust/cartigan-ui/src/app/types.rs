@@ -57,9 +57,12 @@ pub enum Effect {
     /// A network command for the RetroArch that runs the game, such as `SAVE_STATE`. If it can't
     /// be sent, call [`App::retroarch_unheard`].
     RetroArch(&'static str),
-    /// Ask whether RetroArch hears network commands, and tell [`App::retroarch_heard`] with the
-    /// same number.
-    ProbeRetroArch(u32),
+    /// Ask whether RetroArch hears network commands while it plays the game in `file`, named
+    /// without its end, and tell [`App::retroarch_heard`] with the same number.
+    ProbeRetroArch {
+        launch: u32,
+        file: String,
+    },
     /// A vibration, or an empty one to stop.
     Haptic(Feel),
     /// If it can't, call [`App::launch_failed`] with the same number.

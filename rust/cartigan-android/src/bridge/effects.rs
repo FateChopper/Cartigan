@@ -46,17 +46,18 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
         // RetroArch hears these straight from here.
         let effects: Vec<_> = effects
             .into_iter()
-            .filter(|effect| match *effect {
+            .filter(|effect| match effect {
                 Effect::RetroArch(command) => {
                     if live::tell(command, live::PORT).is_err() {
                         lock(&core.app).retroarch_unheard();
                     }
                     false
                 }
-                Effect::ProbeRetroArch(launch) => {
+                Effect::ProbeRetroArch { launch, file } => {
                     // RetroArch may take seconds to start, and nobody waits for it.
+                    let (launch, file) = (*launch, file.clone());
                     std::thread::spawn(move || {
-                        let heard = live::probe(live::PORT, PROBES);
+                        let heard = live::probe(live::PORT, PROBES, &file);
                         if let Some(core) = CORE.get() {
                             lock(&core.app).retroarch_heard(launch, heard);
                         }
@@ -90,7 +91,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
             }),
             Effect::ComeForward => json!({"do": "forward"}),
-            Effect::RetroArch(_) | Effect::ProbeRetroArch(_) => {
+            Effect::RetroArch(_) | Effect::ProbeRetroArch { .. } => {
                 unreachable!("handled above")
             }
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
