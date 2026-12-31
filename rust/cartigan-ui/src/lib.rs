@@ -19,6 +19,7 @@ pub mod charge;
 mod checkup;
 pub mod clocks;
 mod companion;
+mod console;
 pub mod details;
 mod developer;
 mod diary;

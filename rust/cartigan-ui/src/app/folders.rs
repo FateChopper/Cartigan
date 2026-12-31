@@ -438,7 +438,9 @@ impl App {
     /// Keeps the chosen folder on screen.
     pub(crate) fn follow_folder(&mut self, now: f64, jump: bool) {
         let home = layout::home(self);
-        let row = (self.home_place() / home.columns) as f32;
+        let step =
+            if home.has_leaves() && self.scheme().is_some() { home.step() } else { home.columns };
+        let row = (self.home_place() / step) as f32;
         // The one before and the one behind stay in sight.
         let near: f32 = if home.visible > 3.0 && !home.across { 0.6 } else { 0.0 };
         // While a direction is held the page runs behind, so it goes on by one more and a little

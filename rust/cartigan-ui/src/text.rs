@@ -48,7 +48,7 @@ pub struct Fonts {
     /// In the order of [`Weight`].
     faces: [FontArc; 3],
     /// The letters of the other outfits, in the order of [`Outfit::ALL`].
-    others: Arc<[[FontArc; 3]; 7]>,
+    others: Arc<[[FontArc; 3]; 13]>,
     /// The icons of Papercraft, each as a letter.
     icons: FontArc,
     /// Whose letters are used. What they don't have comes from the usual ones.
@@ -77,6 +77,14 @@ const PAPER_QUIET: &[u8] = letters!("Papercraft-Quiet");
 const PAPER_PLAIN: &[u8] = letters!("Papercraft-Plain");
 const PAPER_TITLE: &[u8] = letters!("Papercraft-Title");
 const PAPER_ICONS: &[u8] = letters!("Papercraft-Icons");
+const VARELA: &[u8] = letters!("VarelaRound-Regular");
+const HIND_LIGHT: &[u8] = letters!("Hind-Light");
+const HIND: &[u8] = letters!("Hind-Regular");
+const RAJDHANI: &[u8] = letters!("Rajdhani-Medium");
+const RAJDHANI_BOLD: &[u8] = letters!("Rajdhani-SemiBold");
+const MICHROMA: &[u8] = letters!("Michroma-Regular");
+const FIRA: &[u8] = letters!("FiraSans-Regular");
+const FIRA_MEDIUM: &[u8] = letters!("FiraSans-Medium");
 const SERIF: &[u8] = letters!("DMSerifDisplay-Regular");
 
 /// How much larger these letters have to be to look as large as the usual ones.
@@ -89,6 +97,9 @@ fn grows(outfit: Outfit, weight: Weight) -> f32 {
         (Outfit::Pop, _) => 1.04,
         (Outfit::Gallery, Weight::Title) => 1.08,
         (Outfit::Gallery, _) => 0.92,
+        (Outfit::Crossbar, _) => 1.12,
+        (Outfit::Blades, Weight::Title) => 0.74,
+        (Outfit::Blades, _) => 1.12,
         _ => 1.0,
     }
 }
@@ -101,16 +112,34 @@ impl Fonts {
             include_bytes!("../fonts/Title.ttf"),
         ];
         let read = |face| FontArc::try_from_slice(face).expect("the bundled fonts are valid");
+        // A font that is used more than once is read once and shared.
+        let same = |face| {
+            let font = read(face);
+            [font.clone(), font.clone(), font]
+        };
         let faces = faces.map(read);
         Self {
             others: Arc::new([
                 [read(CHAKRA), read(CHAKRA_BOLD), read(CHAKRA_BOLD)],
-                [JERSEY; 3].map(read),
-                [PATRICK; 3].map(read),
-                [VT; 3].map(read),
+                same(JERSEY),
+                same(PATRICK),
+                same(VT),
                 [read(COMIC), read(COMIC), read(BANGERS)],
                 [read(POPPINS), read(POPPINS_MEDIUM), read(SERIF)],
                 [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
+                same(VARELA),
+                {
+                    let light = read(HIND_LIGHT);
+                    [light.clone(), read(HIND), light]
+                },
+                [read(RAJDHANI), read(RAJDHANI_BOLD), read(MICHROMA)],
+                {
+                    let medium = read(FIRA_MEDIUM);
+                    [read(FIRA), medium.clone(), medium]
+                },
+                // The usual ones are as round as they have to be.
+                faces.clone(),
+                faces.clone(),
             ]),
             icons: read(PAPER_ICONS),
             outfit: Outfit::Classic,

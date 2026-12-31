@@ -1007,7 +1007,7 @@ impl Painter {
 
     pub fn gradient(&mut self, rect: Rect, radius: f32, top: Color, bottom: Color) {
         let radius = radius * self.coat.bend();
-        let flat = !matches!(self.coat.outfit, Outfit::Classic | Outfit::Nightdrive);
+        let flat = !self.coat.is_smooth();
         // What has corners is a thing, and those are flat in most outfits. A veil is not.
         let bottom = if flat && radius > 0.0 { top.mix(bottom, 0.5) } else { bottom };
         self.push(rect, [0.0; 4], [top, bottom], [radius, 0.0, 0.0, KIND_FILL]);
@@ -1037,9 +1037,10 @@ impl Painter {
 
     /// A glossy ball of colored glass as wide as `rect`. `lights` is how bright it shines, up to 1.
     pub(crate) fn ball(&mut self, rect: Rect, lights: f32, color: Color) {
-        if !self.coat.is_classic() && !self.is_paper() {
+        if !self.coat.is_classic() && !self.is_paper() && self.coat.outfit != Outfit::Drops {
             let (fill, _) = self.coat.button(color);
-            return outfit::plate(self, rect, rect.h / 2.0, fill, Some(color));
+            let round = rect.h / 2.0 * self.coat.disc();
+            return outfit::plate(self, rect, round, fill, Some(color));
         }
         self.push(rect, [0.0; 4], [color; 2], [rect.h / 2.0, lights, 0.0, KIND_BUBBLE]);
     }
