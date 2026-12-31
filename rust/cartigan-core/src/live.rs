@@ -21,6 +21,27 @@ pub use sheet::{
 /// Where RetroArch listens unless the player chose another place.
 pub const PORT: u16 = 55355;
 
+/// Whether RetroArch on this device answers network commands. It may still be starting, so it is
+/// asked up to `tries` times, a second apart. Blocks meanwhile.
+pub fn probe(port: u16, tries: u32) -> bool {
+    let a_try = Duration::from_secs(1);
+    let Ok(socket) = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)) else { return false };
+    if socket.set_read_timeout(Some(a_try)).is_err() {
+        return false;
+    }
+    let mut answer = [0; 512];
+    for _ in 0..tries {
+        let began = Instant::now();
+        let asked = socket.send_to(b"GET_STATUS", (Ipv4Addr::LOCALHOST, port));
+        if asked.is_ok() && socket.recv_from(&mut answer).is_ok() {
+            return true;
+        }
+        // Nobody listening can end the wait early, and the next try still waits its turn.
+        std::thread::sleep(a_try.saturating_sub(began.elapsed()));
+    }
+    false
+}
+
 /// Tells RetroArch on this device to do something, such as `SAVE_STATE`, without an answer.
 pub fn tell(command: &str, port: u16) -> Result<()> {
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -664,6 +685,23 @@ mod tests {
         name: Arc<Mutex<String>>,
         over: Arc<AtomicBool>,
         thread: Option<thread::JoinHandle<()>>,
+    }
+
+    #[test]
+    fn a_probe_hears_whether_retroarch_answers() {
+        let retroarch = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = retroarch.local_addr().unwrap().port();
+        let answers = thread::spawn(move || {
+            let mut heard = [0; 32];
+            let (size, from) = retroarch.recv_from(&mut heard).unwrap();
+            assert_eq!(&heard[..size], b"GET_STATUS");
+            retroarch.send_to(b"GET_STATUS PLAYING snes,Mario,crc32=0", from).unwrap();
+        });
+        assert!(super::probe(port, 3));
+        answers.join().unwrap();
+        // A RetroArch that doesn't answer. Asking a port nobody holds could reach another test.
+        let mute = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        assert!(!super::probe(mute.local_addr().unwrap().port(), 1));
     }
 
     #[test]

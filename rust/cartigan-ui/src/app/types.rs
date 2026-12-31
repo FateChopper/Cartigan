@@ -54,8 +54,12 @@ pub enum Effect {
     Sound(Sound, f32),
     /// Bring Cartigan to the front of the upper screen, over the game.
     ComeForward,
-    /// A network command for the RetroArch that runs the game, such as `SAVE_STATE`.
+    /// A network command for the RetroArch that runs the game, such as `SAVE_STATE`. If it can't
+    /// be sent, call [`App::retroarch_unheard`].
     RetroArch(&'static str),
+    /// Ask whether RetroArch hears network commands, and tell [`App::retroarch_heard`] with the
+    /// same number.
+    ProbeRetroArch(u32),
     /// A vibration, or an empty one to stop.
     Haptic(Feel),
     /// If it can't, call [`App::launch_failed`] with the same number.

@@ -4,6 +4,7 @@ use cartigan_core::systems;
 
 use super::{App, Effect, Panel, Pending, PlayTool, Tab, View};
 use crate::audio::Sound;
+use crate::companion::OVERLAY_TIPS;
 use crate::layout::Action;
 use crate::lively::Mood;
 use crate::machines;
@@ -481,10 +482,20 @@ impl App {
             let id = self.prefs.session.as_ref().map(|session| session.id.clone());
             if let Some(id) = id.filter(|_| !self.begun && !self.resuming) {
                 *self.prefs.starts.entry(id).or_default() += 1;
+                self.overlay_due =
+                    self.plays_in_retroarch() && self.prefs.overlay_tips < OVERLAY_TIPS;
+                if self.overlay_due {
+                    self.prefs.overlay_tips += 1;
+                }
                 self.save();
             }
             self.begun = true;
             self.replaced = None;
+            self.state_armed = None;
+            self.retroarch_hears = None;
+            if self.plays_in_retroarch() {
+                self.effects.push(Effect::ProbeRetroArch(launch));
+            }
         }
     }
 
@@ -647,28 +658,71 @@ impl App {
         player.is_some_and(|player| player.starts_with("com.retroarch"))
     }
 
-    /// Whether RetroArch can save and load states of the game that plays. It hears that by its
-    /// Network Commands, which it didn't answer if they are off.
+    /// Whether RetroArch can save and load states of the game that plays now. It does that by its
+    /// Network Commands, so only once it answered them.
     pub(crate) fn keeps_states(&self) -> bool {
-        self.plays_in_retroarch() && !self.retroarch_deaf()
+        self.view == View::Playing
+            && self.begun
+            && self.plays_in_retroarch()
+            && self.retroarch_hears == Some(true)
+            && !self.retroarch_deaf()
     }
 
-    /// Asks RetroArch to save the state of the game, or to load it.
+    /// What RetroArch said when asked with this number whether it hears network commands.
+    pub fn retroarch_heard(&mut self, launch: u32, heard: bool) {
+        if launch == self.launch && self.begun {
+            self.retroarch_hears = Some(heard);
+            self.animate(self.clock, 0.05);
+        }
+    }
+
+    /// A network command couldn't be sent, so states are off for this game.
+    pub fn retroarch_unheard(&mut self) {
+        self.retroarch_hears = Some(false);
+        self.state_armed = None;
+        self.say("RetroArch couldn't be reached, so its states are off for this game.", self.clock);
+        self.sound(Sound::Edge);
+    }
+
+    /// Asks RetroArch to save the state of the game, or to load it, on the second tap.
     pub(crate) fn keep_state(&mut self, save: bool, now: f64) {
         if !self.keeps_states() {
-            let why = if self.plays_in_retroarch() {
-                "Turn on Network Commands in RetroArch, under Settings, Network, to save states here."
-            } else {
-                "Only games in RetroArch can save states here."
+            let why = match (self.plays_in_retroarch(), self.retroarch_hears) {
+                (false, _) => "Only games in RetroArch can save states here.",
+                (true, None) if !self.retroarch_deaf() => {
+                    "Still asking RetroArch. Try again in a moment."
+                }
+                _ => {
+                    "Turn on Network Commands in RetroArch, under Settings, Network, to save states here."
+                }
             };
             self.say(why, now);
             self.sound(Sound::Edge);
             return;
         }
-        let (command, done) =
-            if save { ("SAVE_STATE", "State saved") } else { ("LOAD_STATE", "State loaded") };
+        // Either may lose something: loading the progress since, saving the state there was.
+        let sure = self.state_armed.is_some_and(|(armed, until)| armed == save && now < until);
+        if !sure {
+            self.state_armed = Some((save, now + SWAP));
+            let ask = if save {
+                "Tap Save again to save over RetroArch's current state slot."
+            } else {
+                "Tap Load again to load RetroArch's current state slot. Progress since is lost."
+            };
+            self.say(ask, now);
+            self.animate(now, 0.05);
+            return self.sound(Sound::Edge);
+        }
+        self.state_armed = None;
+        let (command, asked) =
+            if save { ("SAVE_STATE", "Save requested") } else { ("LOAD_STATE", "Load requested") };
         self.effects.push(Effect::RetroArch(command));
-        self.say(done, now);
+        self.say(asked, now);
         self.sound(Sound::Select);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn launch_now(&self) -> u32 {
+        self.launch
     }
 }

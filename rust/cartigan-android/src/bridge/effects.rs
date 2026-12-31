@@ -17,6 +17,9 @@ use serde_json::json;
 
 use super::{CORE, guard, java, lock};
 
+/// How many seconds RetroArch has to answer after a game starts.
+const PROBES: u32 = 20;
+
 /// Takes the work that is waiting, as a JSON list, or null if there is none.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JClass) -> jstring {
@@ -43,9 +46,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
         // RetroArch hears these straight from here.
         let effects: Vec<_> = effects
             .into_iter()
-            .filter(|effect| match effect {
+            .filter(|effect| match *effect {
                 Effect::RetroArch(command) => {
-                    let _ = live::tell(command, live::PORT);
+                    if live::tell(command, live::PORT).is_err() {
+                        lock(&core.app).retroarch_unheard();
+                    }
+                    false
+                }
+                Effect::ProbeRetroArch(launch) => {
+                    // RetroArch may take seconds to start, and nobody waits for it.
+                    std::thread::spawn(move || {
+                        let heard = live::probe(live::PORT, PROBES);
+                        if let Some(core) = CORE.get() {
+                            lock(&core.app).retroarch_heard(launch, heard);
+                        }
+                    });
                     false
                 }
                 _ => true,
@@ -75,7 +90,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_effects(mut env: JNIEnv, _: JCl
                 "do": "check", "launch": launch, "uri": uri, "system": system, "player": player,
             }),
             Effect::ComeForward => json!({"do": "forward"}),
-            Effect::RetroArch(_) => unreachable!("RetroArch heard it above"),
+            Effect::RetroArch(_) | Effect::ProbeRetroArch(_) => {
+                unreachable!("handled above")
+            }
             Effect::OpenApp(package) => json!({"do": "app", "package": package}),
             Effect::OpenBeside(package) => json!({"do": "beside", "package": package}),
             Effect::OpenAny(any) => {

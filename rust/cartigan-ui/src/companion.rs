@@ -97,7 +97,8 @@ impl Default for Companion {
 
 /// The head of the card about RetroArch's touch controls on this screen.
 const OVERLAY: &str = "RetroArch's touch controls";
-/// For how many starts of RetroArch games that card is one of them.
+/// For how many starts of RetroArch games that card is one of them. Coming back to a game
+/// isn't a start.
 pub(crate) const OVERLAY_TIPS: u8 = 3;
 
 /// One of the cards that take turns.
@@ -150,13 +151,9 @@ impl App {
             since: now,
             turned: now,
             spin: Spin::new(now, [0.0; 3]),
-            overlay: self.plays_in_retroarch() && self.prefs.overlay_tips < OVERLAY_TIPS,
+            overlay: self.overlay_due,
             ..Companion::default()
         };
-        if self.companion.overlay {
-            self.prefs.overlay_tips += 1;
-            self.save();
-        }
     }
 
     /// 0 while the panel is lit, and 1 once it settled into the dark.
@@ -1058,7 +1055,7 @@ mod tests {
         (app, 70.0, seen)
     }
 
-    /// Plays a game in this player, with another one in the recent ones.
+    /// Starts a game in this player, with another one in the recent ones.
     fn playing(player: Option<&str>, tips: u8) -> App {
         let mut app = App::new(Prefs { overlay_tips: tips, ..Prefs::default() }, Fonts::new(None));
         app.resize(Screen::Upper, 1920.0, 1080.0);
@@ -1075,31 +1072,81 @@ mod tests {
         let player = player.map(str::to_owned);
         app.prefs.session = Some(Session { id: "one".into(), player, ..Session::default() });
         app.view = View::Playing;
-        app.begun = true;
+        app.started(app.launch_now());
         app.begin_company(0.0);
         app
     }
 
+    /// The commands that went to RetroArch.
+    fn told(app: &mut App) -> Vec<&'static str> {
+        let effects = app.take_effects().into_iter();
+        effects
+            .filter_map(|effect| if let Effect::RetroArch(it) = effect { Some(it) } else { None })
+            .collect()
+    }
+
     #[test]
-    fn the_quick_menu_saves_and_loads_states_in_retroarch() {
+    fn the_quick_menu_saves_and_loads_states_in_retroarch_on_a_second_tap() {
         let mut app = playing(Some("com.retroarch.aarch64"), 0);
         let tools = app.play_tools();
         let menu = [PlayTool::Pause, PlayTool::Swap, PlayTool::SaveState, PlayTool::LoadState];
         assert_eq!(tools[..4], menu, "{tools:?}");
         assert_eq!(tools.last(), Some(&PlayTool::Eject));
+        app.retroarch_heard(app.launch_now(), true);
         assert!(app.keeps_states());
         app.take_effects();
-        app.keep_state(true, 1.0);
-        app.keep_state(false, 2.0);
-        let told: Vec<_> = app
-            .take_effects()
-            .into_iter()
-            .filter_map(|effect| match effect {
-                Effect::RetroArch(command) => Some(command),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(told, ["SAVE_STATE", "LOAD_STATE"]);
+        app.keep_state(false, 1.0);
+        assert!(told(&mut app).is_empty(), "one tap loads nothing");
+        app.keep_state(false, 1.5);
+        assert_eq!(told(&mut app), ["LOAD_STATE"]);
+        app.keep_state(true, 2.0);
+        app.keep_state(false, 2.5);
+        assert!(told(&mut app).is_empty(), "the second tap must be on the same one");
+        app.keep_state(true, 3.0);
+        app.keep_state(true, 3.5);
+        assert_eq!(told(&mut app), ["SAVE_STATE"]);
+        app.keep_state(true, 4.0);
+        app.keep_state(true, 400.0);
+        assert!(told(&mut app).is_empty(), "a late second tap is a first one");
+    }
+
+    #[test]
+    fn states_wait_until_retroarch_answers() {
+        let mut app = playing(Some("com.retroarch"), 0);
+        let launch = app.launch_now();
+        app.started(launch);
+        let asked = app.take_effects().into_iter().any(|e| e == Effect::ProbeRetroArch(launch));
+        assert!(asked, "every RetroArch game is asked, with a map or not");
+        assert!(!app.keeps_states(), "not before it answered");
+        app.retroarch_heard(launch + 1, true);
+        assert!(!app.keeps_states(), "an answer about another start doesn't count");
+        app.retroarch_heard(launch, false);
+        assert!(!app.keeps_states(), "Network Commands are off");
+        for now in [1.0, 1.5] {
+            app.keep_state(true, now);
+        }
+        assert!(told(&mut app).is_empty());
+        app.retroarch_heard(launch, true);
+        assert!(app.keeps_states());
+    }
+
+    #[test]
+    fn a_command_that_cant_be_sent_turns_states_off() {
+        let mut app = playing(Some("com.retroarch"), 0);
+        app.retroarch_heard(app.launch_now(), true);
+        app.retroarch_unheard();
+        assert!(!app.keeps_states());
+    }
+
+    #[test]
+    fn states_only_reach_the_game_that_began() {
+        let mut app = playing(Some("com.retroarch"), 0);
+        app.retroarch_heard(app.launch_now(), true);
+        app.begun = false;
+        assert!(!app.keeps_states(), "the next game is still starting");
+        app.begun = true;
+        app.view = View::Paused;
+        assert!(!app.keeps_states());
     }
 
     #[test]
@@ -1107,11 +1154,12 @@ mod tests {
         for player in [None, Some("com.dsemu.drastic")] {
             let mut app = playing(player, 0);
             assert!(app.play_tools().contains(&PlayTool::SaveState), "{player:?}");
+            app.retroarch_heard(app.launch_now(), true);
             assert!(!app.keeps_states(), "{player:?}");
             app.take_effects();
             app.keep_state(true, 1.0);
-            let effects = app.take_effects();
-            assert!(!effects.iter().any(|e| matches!(e, Effect::RetroArch(_))), "{player:?}");
+            app.keep_state(true, 1.5);
+            assert!(told(&mut app).is_empty(), "{player:?}");
         }
     }
 
@@ -1131,19 +1179,26 @@ mod tests {
     }
 
     #[test]
-    fn the_touch_controls_tip_comes_with_the_first_retroarch_games() {
+    fn the_touch_controls_tip_comes_with_the_first_retroarch_starts() {
         let has = |app: &App| app.cards(0, 1.0).iter().any(|card| card.head == OVERLAY);
         let mut app = playing(Some("com.retroarch"), 0);
         assert!(has(&app));
         assert_eq!(app.prefs.overlay_tips, 1);
         app.begin_company(5.0);
-        app.begin_company(9.0);
-        assert!(has(&app) && app.prefs.overlay_tips == OVERLAY_TIPS);
+        assert_eq!(app.prefs.overlay_tips, 1, "coming back to the game isn't a start");
+        for _ in 0..2 {
+            app.begun = false;
+            app.started(app.launch_now());
+            app.begin_company(9.0);
+            assert!(has(&app));
+        }
+        assert_eq!(app.prefs.overlay_tips, OVERLAY_TIPS);
+        app.begun = false;
+        app.started(app.launch_now());
         app.begin_company(12.0);
-        assert!(!has(&app), "only for the first {OVERLAY_TIPS} times");
+        assert!(!has(&app), "only for the first {OVERLAY_TIPS} starts");
         assert!(!has(&playing(None, 0)), "not for games outside RetroArch");
     }
-
     fn watch(app: &mut App, from: f64, seconds: usize) -> Vec<bool> {
         let mut painter = Painter::new(Fonts::new(None));
         let mut seen = Vec::new();
