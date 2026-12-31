@@ -87,6 +87,13 @@ fn browse(app: &mut App, now: f64) {
     press(app, Button::B, now + 0.2);
 }
 
+fn browse_from_home(app: &mut App, now: f64) {
+    press(app, Button::B, now);
+    if app.view() == View::Tab(Tab::Home) {
+        press(app, Button::A, now + 0.1);
+    }
+}
+
 fn select(app: &mut App, index: usize, now: f64) {
     let want = format!("id-{index}");
     for _ in 0..24 {
@@ -200,7 +207,8 @@ fn a_killed_emulator_is_shown_as_no_longer_waiting() {
     select(&mut app, 2, 21.0);
     play_selected(&mut app, 22.0);
     browse(&mut app, 30.0);
-    app.emulators_gone(&["com.retroarch.aarch64".into()], 31.0);
+    let kept = app.prefs.suspended[0].kept;
+    app.emulators_gone(&[("com.retroarch.aarch64".into(), kept)], 31.0);
     assert!(!app.is_waiting("id-0"));
     assert_eq!(inserted(&app), Some("id-2"));
     assert_eq!(app.toast(), Some("Game 000 is no longer waiting. Android closed its emulator."));
@@ -237,8 +245,74 @@ fn waiting_games_survive_android_closing_cartigan() {
     let mut restored = App::new(saved, Fonts::new(None));
     restored.set_apps(app.apps.clone(), 40.0);
     restored.set_games((0..12).map(game).collect(), 40.0);
+    restored.booted(0);
     assert_eq!(inserted(&restored), Some("id-2"));
     assert!(restored.is_waiting("id-0"));
+}
+
+#[test]
+fn a_device_restart_drops_waiting_games() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+    let mut restored = App::new(saved, Fonts::new(None));
+    restored.set_apps(app.apps.clone(), 40.0);
+    restored.set_games((0..12).map(game).collect(), 40.0);
+    restored.booted(1);
+    assert!(!restored.is_waiting("id-0"));
+}
+
+#[test]
+fn starting_retroarch_again_drops_a_waiting_snes_game_after_the_slot_is_empty() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    app.home(30.0);
+    hold_a(&mut app, 31.0);
+    assert_eq!(app.prefs.session, None);
+    assert!(app.is_waiting("id-0"));
+    browse_from_home(&mut app, 34.0);
+    select(&mut app, 3, 35.0);
+    play_selected(&mut app, 36.0);
+    assert_eq!(inserted(&app), Some("id-3"));
+    assert!(!app.is_waiting("id-0"), "RetroArch now holds the GBA game");
+}
+
+#[test]
+fn starting_a_gba_game_drops_the_waiting_snes_game_while_3ds_stays() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    browse(&mut app, 30.0);
+    select(&mut app, 3, 31.0);
+    play_selected(&mut app, 32.0);
+    assert_eq!(inserted(&app), Some("id-3"));
+    assert!(!app.is_waiting("id-0"), "RetroArch now holds the GBA game");
+    assert!(app.is_waiting("id-2"));
+}
+
+#[test]
+fn a_stale_gone_report_does_not_drop_a_game_that_was_kept_again() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    let kept = app.prefs.suspended.iter().find(|session| session.id == "id-0").unwrap().kept;
+    browse(&mut app, 30.0);
+    select(&mut app, 0, 31.0);
+    press(&mut app, Button::A, 32.0);
+    assert_eq!(launches(&mut app, 32.0), [("uri-0".to_owned(), true)]);
+    app.home(33.0);
+    app.emulators_gone(&[("com.retroarch.aarch64".into(), kept)], 34.0);
+    assert_eq!(inserted(&app), Some("id-0"));
 }
 
 #[test]

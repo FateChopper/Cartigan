@@ -37,7 +37,7 @@ final class Waiting {
         List<String> gone = new ArrayList<>();
         for (String line : waiting.split("\n")) {
             String packageName = line.split(" ")[0];
-            if (!packageName.isEmpty() && !seen.contains(packageName)) gone.add(packageName);
+            if (!packageName.isEmpty() && !seen.contains(packageName)) gone.add(line);
         }
         return gone.toArray(new String[0]);
     }

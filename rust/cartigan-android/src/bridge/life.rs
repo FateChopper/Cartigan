@@ -277,8 +277,17 @@ extern "system" fn Java_dev_thor_cartigan_Native_emulatorsGone(
 ) {
     guard((), || {
         let packages = strings(&mut env, &packages).unwrap_or_default();
+        let gone: Vec<(String, i64)> = packages
+            .into_iter()
+            .map(|row| {
+                let mut parts = row.splitn(2, ' ');
+                let package = parts.next().unwrap_or_default().to_owned();
+                let kept = parts.next().and_then(|kept| kept.parse().ok()).unwrap_or(0);
+                (package, kept)
+            })
+            .collect();
         if let Some(core) = CORE.get() {
-            lock(&core.app).emulators_gone(&packages, now);
+            lock(&core.app).emulators_gone(&gone, now);
         }
     })
 }

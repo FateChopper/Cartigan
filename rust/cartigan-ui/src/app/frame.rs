@@ -412,10 +412,11 @@ impl App {
         if let Some(session) = self.prefs.session.as_mut().filter(|s| s.boot != boot) {
             session.since = None;
         }
-        // After a restart no emulator is still running, so nothing can wait.
-        if !self.shelf.others().is_empty() {
-            self.shelf = crate::suspend::Shelf::default();
-            self.prefs.suspended.clear();
+        // After a restart no emulator is still running, so nothing from the last boot can wait.
+        let kept: Vec<_> =
+            self.shelf.others().iter().filter(|session| session.boot == boot).cloned().collect();
+        if kept.len() != self.shelf.others().len() {
+            self.shelf = crate::suspend::Shelf::from_saved(kept);
             self.save();
         }
     }

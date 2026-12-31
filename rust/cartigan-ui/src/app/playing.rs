@@ -113,15 +113,18 @@ impl App {
         if self.shelf.holds(&game.id) {
             return self.resume_waiting(&game.id, now);
         }
+        let next = self.player_of(&game);
+        let waiting_same =
+            self.waiting_in_emulator(next.as_deref()).map(|session| session.id.clone());
         if let Some(inserted) = self.session_game() {
             let same = self.games[inserted].id == game.id;
             let other_disc = same && !self.fresh() && self.disc_in() != self.disc_of(&game.id);
             if same && !other_disc {
                 return self.resume(now);
             }
-            let current = self.prefs.session.as_ref().and_then(|session| session.player.as_deref());
-            let next = self.player_of(&game);
-            let same_emu = suspend::same_emulator(current, next.as_deref());
+            let current = self.prefs.session.as_ref().and_then(|session| session.player.clone());
+            let same_emu = suspend::same_emulator(current.as_deref(), next.as_deref())
+                || waiting_same.is_some();
             if !same_emu && !self.shelf.room_for_another(true) {
                 self.say("Three games are already waiting. Hold A on one to close it.", now);
                 return self.sound(Sound::Edge);
@@ -133,6 +136,15 @@ impl App {
                 self.arm_swap(game.id, now);
                 let name = match self.disc_in().filter(|_| other_disc) {
                     Some(disc) => format!("Disc {}", disc.number),
+                    None if waiting_same.is_some()
+                        && !suspend::same_emulator(current.as_deref(), next.as_deref()) =>
+                    {
+                        waiting_same
+                            .as_ref()
+                            .and_then(|id| self.index_of(id))
+                            .map(|index| self.names[index].clone())
+                            .unwrap_or_else(|| self.names[inserted].clone())
+                    }
                     None => self.names[inserted].clone(),
                 };
                 let word = if same_emu {
@@ -144,6 +156,19 @@ impl App {
                 self.tray.asked = name;
                 return self.sound(Sound::Edge);
             }
+        } else if let Some(id) = waiting_same {
+            let sure = self.swaps_to(&game.id, now);
+            self.swap = None;
+            if !sure {
+                self.arm_swap(game.id, now);
+                let name = self.index_of(&id).map(|index| self.names[index].clone()).unwrap_or(id);
+                self.say(format!("{name} is still inserted. Play again to swap it."), now);
+                self.tray.asked = name;
+                return self.sound(Sound::Edge);
+            }
+        } else if !self.shelf.others().is_empty() && !self.shelf.room_for_another(false) {
+            self.say("Three games are already waiting. Hold A on one to close it.", now);
+            return self.sound(Sound::Edge);
         }
         if !self.apps_ready {
             self.say("Still looking for your emulators. Try again in a moment.", now);
@@ -405,13 +430,16 @@ impl App {
     }
 
     /// Android, or a later check, found that these emulators are no longer running.
-    pub fn emulators_gone(&mut self, packages: &[String], now: f64) {
+    pub fn emulators_gone(&mut self, packages: &[(String, i64)], now: f64) {
         if packages.is_empty() {
             return;
         }
         let gone = |session: &Session| {
             session.player.as_deref().is_some_and(|player| {
-                packages.iter().any(|package| package == suspend::package(player))
+                packages.iter().any(|(package, kept)| {
+                    package == suspend::package(player)
+                        && (*kept == 0 || session.kept == 0 || session.kept == *kept)
+                })
             })
         };
         let mut names = Vec::new();
@@ -427,7 +455,7 @@ impl App {
                 self.view = self.page();
             }
         }
-        for package in packages {
+        for (package, _) in packages {
             for session in self.shelf.drop_package(package) {
                 if let Some(index) = self.index_of(&session.id) {
                     names.push(self.names[index].clone());
@@ -622,22 +650,38 @@ impl App {
                 self.save();
             }
             self.begun = true;
-            self.keep_replaced();
+            if self.resuming {
+                self.replaced = None;
+            } else {
+                self.keep_replaced();
+            }
         }
     }
 
     /// After a new game starts, the one it replaced waits if its emulator can keep it.
     fn keep_replaced(&mut self) {
-        let Some(old) = self.replaced.take() else { return };
-        let new_player = self.prefs.session.as_ref().and_then(|session| session.player.as_deref());
-        if suspend::same_emulator(old.player.as_deref(), new_player) {
-            if let Some(player) = new_player {
-                self.shelf.drop_package(suspend::package(player));
+        let new_player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
+        if let Some(player) = new_player.as_deref() {
+            for session in self.shelf.drop_package(suspend::package(player)) {
+                self.after_eject(&session.id);
             }
-        } else {
-            let _ = self.shelf.park(old, true);
+        }
+        if let Some(old) = self.replaced.take() {
+            if suspend::same_emulator(old.player.as_deref(), new_player.as_deref()) {
+                self.after_eject(&old.id);
+            } else {
+                let _ = self.shelf.park(old, true);
+            }
         }
         self.save();
+    }
+
+    /// A waiting game that already sits in this emulator, if there is one.
+    fn waiting_in_emulator(&self, player: Option<&str>) -> Option<&crate::prefs::Session> {
+        self.shelf
+            .others()
+            .iter()
+            .find(|session| suspend::same_emulator(session.player.as_deref(), player))
     }
 
     /// Whether the lower screen is Android's main one, so that a game there covers Cartigan as usual.
