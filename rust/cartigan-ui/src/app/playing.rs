@@ -304,7 +304,7 @@ impl App {
         };
         self.start_meter();
         if self.prefs.save_sync {
-            self.leaving_save = self
+            self.prefs.leaving_save = self
                 .prefs
                 .session
                 .as_ref()
@@ -531,7 +531,7 @@ impl App {
         self.effects.retain(|effect| !matches!(effect, Effect::Launch { .. }));
         if !self.resuming {
             self.prefs.session = self.replaced.take();
-            self.leaving_save = None;
+            self.prefs.leaving_save = None;
             self.save();
             self.view = self.page();
             self.show(now);
@@ -560,8 +560,9 @@ impl App {
         self.after_game();
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
+            let leaving = self.prefs.leaving_save.take();
             if self.prefs.save_sync {
-                if let Some(leaving) = self.leaving_save.take() {
+                if let Some(leaving) = leaving {
                     self.push_save(&leaving);
                 }
                 self.push_save(&session.id);
@@ -587,7 +588,7 @@ impl App {
             self.pause(now);
         } else {
             self.prefs.session = self.replaced.take();
-            self.leaving_save = None;
+            self.prefs.leaving_save = None;
             self.save();
             self.cancel_ritual(now);
         }

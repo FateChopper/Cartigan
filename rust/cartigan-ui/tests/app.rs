@@ -1573,6 +1573,34 @@ fn swapping_games_pushes_the_save_of_the_one_that_leaves() {
     );
 }
 
+#[test]
+fn a_swapped_out_save_is_still_pushed_after_cartigan_restarts() {
+    let mut app = playing(Prefs { save_sync: true, ritual: Ritual::Off, ..Prefs::default() });
+    app.home(20.0);
+    press(&mut app, Button::B, 21.0);
+    press(&mut app, Button::Right, 23.0);
+    app.take_effects();
+    press(&mut app, Button::A, 24.0);
+    press(&mut app, Button::A, 25.0);
+    launches_and_sync(&mut app, 25.0);
+    assert_eq!(app.console_path(), "Game 001.gba");
+    // Android ends Cartigan while the new game runs, and it opens again from its saved file.
+    let mut again = home(Prefs::parse(&app.prefs.to_json()).unwrap(), 20);
+    again.take_effects();
+    assert_eq!(again.view(), View::Paused, "the game is still in the console");
+    again.button(Button::A, 31.0);
+    let now = run(&mut again, 31.0, 1.5);
+    again.button_up(Button::A, now);
+    let effects = again.take_effects();
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::SyncSaves { pull: false, push: true, path, .. } if path == "Game 000.gba"
+        )),
+        "{effects:?}"
+    );
+}
+
 fn launches_and_sync(app: &mut App, now: f64) -> Vec<Effect> {
     let mut found = Vec::new();
     loop {

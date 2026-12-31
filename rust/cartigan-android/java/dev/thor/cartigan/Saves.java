@@ -130,11 +130,32 @@ final class Saves {
             Uri rom = Uri.parse(link);
             if (!tree.getAuthority().equals(rom.getAuthority())) continue;
             String other = DocumentsContract.getTreeDocumentId(rom);
-            if (id.equals(other) || id.startsWith(other + "/") || other.startsWith(id + "/")) return true;
+            if (nested(id, other)) return true;
         }
         return false;
     }
 
+    /**
+     * Whether one document id holds the other, like "primary:" and "primary:Roms/GBA". A volume
+     * root has nothing after its colon, so it holds every folder on that volume.
+     */
+    static boolean nested(String a, String b) {
+        int colonA = a.indexOf(':');
+        int colonB = b.indexOf(':');
+        if (colonA < 0 || colonB < 0) {
+            return a.equals(b) || a.startsWith(b + "/") || b.startsWith(a + "/");
+        }
+        if (!a.substring(0, colonA).equals(b.substring(0, colonB))) return false;
+        String pathA = bare(a.substring(colonA + 1));
+        String pathB = bare(b.substring(colonB + 1));
+        return pathA.isEmpty() || pathB.isEmpty() || pathA.equals(pathB)
+            || pathA.startsWith(pathB + "/") || pathB.startsWith(pathA + "/");
+    }
+
+    private static String bare(String path) {
+        while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        return path;
+    }
     private void pullTree(Uri tree, File into, int depth) throws IOException {
         if (depth > DEEP) return;
         String root = DocumentsContract.getTreeDocumentId(tree);

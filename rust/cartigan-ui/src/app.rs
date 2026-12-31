@@ -407,8 +407,6 @@ pub struct App {
     pub(crate) begun: bool,
     /// The game that the latest one replaced. It goes back in if the new one doesn't start.
     replaced: Option<Session>,
-    /// Game whose save should be pushed once the next emulator has started.
-    leaving_save: Option<String>,
     /// The game that a second press puts in the console, and until when.
     swap: Option<(String, f64)>,
     pub(crate) apps_ready: bool,
@@ -621,7 +619,6 @@ impl App {
             quick: Default::default(),
             begun: false,
             replaced: None,
-            leaving_save: None,
             swap: None,
             apps_ready: false,
             boot: 0,
