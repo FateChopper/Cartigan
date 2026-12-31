@@ -47,6 +47,7 @@ const APART: f32 = 392.5 / ACROSS as f32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Own {
     Favorite,
+    Pin,
     Layout,
     Folder,
     App,
@@ -364,7 +365,11 @@ impl App {
             View::Tab(Tab::Collection) if self.something_chosen() => {
                 let loved = self.game().is_some_and(|game| self.is_favorite(&game.id));
                 let label = if loved { "Unfavorite" } else { "Favorite" };
-                vec![(Own::Favorite, label, &data::LINE_HEART), layout, folder]
+                let pinned =
+                    self.game().is_some_and(|game| self.prefs.pinned.as_ref() == Some(&game.id));
+                let pin =
+                    (Own::Pin, if pinned { "Unpin" } else { "Pin to Home" }, &data::LINE_HOUSE);
+                vec![(Own::Favorite, label, &data::LINE_HEART), layout, pin, folder]
             }
             View::Tab(Tab::Apps) if self.something_chosen() => {
                 vec![(Own::App, "This app", &data::LINE_WINDOWS), folder, apps]
@@ -388,6 +393,13 @@ impl App {
             Own::Favorite => {
                 self.close_panel(now);
                 self.toggle_favorite(now);
+            }
+            Own::Pin => {
+                self.close_panel(now);
+                match self.game().map(|game| game.id.clone()) {
+                    Some(id) => self.toggle_pin(id, now),
+                    None => self.sound(Sound::Edge),
+                }
             }
             Own::Layout => {
                 self.close_panel(now);

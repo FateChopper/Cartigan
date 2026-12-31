@@ -146,12 +146,33 @@ impl App {
     /// The game that a press brings back: the one in the console, or else the last one that was
     /// played and is still in the library.
     pub(crate) fn quick_game(&self) -> Option<usize> {
+        // A pinned game stays on Home even with quick resume off.
         if !self.prefs.quick_resume {
-            return None;
+            return self.pinned_game();
         }
         self.session_game()
             .or_else(|| self.shelf.others().iter().find_map(|session| self.index_of(&session.id)))
+            .or_else(|| self.pinned_game())
             .or_else(|| self.prefs.recent.iter().find_map(|id| self.index_of(id)))
+    }
+
+    /// The game pinned to Home, while it is in the library.
+    pub(crate) fn pinned_game(&self) -> Option<usize> {
+        self.index_of(self.prefs.pinned.as_deref()?)
+    }
+
+    /// Pins a game to Home, or lets it go again.
+    pub(crate) fn toggle_pin(&mut self, id: String, now: f64) {
+        if self.prefs.pinned.as_ref() == Some(&id) {
+            self.prefs.pinned = None;
+            self.say("Unpinned. Home shows the last game again.", now);
+        } else {
+            self.prefs.pinned = Some(id);
+            self.say("Pinned. It's one press away on Home.", now);
+        }
+        self.save();
+        self.sound(Sound::Toggle);
+        self.animate(now, 0.05);
     }
 
     /// Whether the last game is what is chosen on the first page.
@@ -177,7 +198,11 @@ impl App {
 
     /// The same beside its name, where there is room for more.
     pub(crate) fn quick_word(&self) -> &'static str {
-        if self.quick_resumes() { "Resume" } else { "Start again" }
+        match self.quick_game() {
+            _ if self.quick_resumes() => "Resume",
+            Some(game) if self.pinned_game() == Some(game) => "Start",
+            _ => "Start again",
+        }
     }
 
     /// Its system among the folders, if that has one. Its folder has the same color.
@@ -716,5 +741,31 @@ mod tests {
         app.filters.retain(|filter| *filter != system);
         assert_eq!(app.quick_system(), LAST);
         app.folder_color(LAST);
+    }
+
+    #[test]
+    fn a_pinned_game_is_one_press_away_until_it_is_unpinned() {
+        let mut app = cartigan(Prefs { quick_resume: false, ..Prefs::default() }, SCREENS[0]);
+        assert_eq!(app.quick_game(), None);
+        app.toggle_pin("12".into(), 1.0);
+        assert!(!app.prefs.quick_resume, "the player's choice stays");
+        assert_eq!(app.quick_game(), app.index_of("12"), "a pin shows on Home anyway");
+        assert_eq!(app.quick_word(), "Start");
+        assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::SavePrefs)));
+        let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+        assert_eq!(saved.pinned.as_deref(), Some("12"));
+        app.choose_quick(2.0);
+        press(&mut app, Button::A, 3.0);
+        assert_eq!(started(&mut app, 3.0), [("uri-12".to_owned(), false)]);
+        app.toggle_pin("12".into(), 30.0);
+        assert_eq!(app.prefs.pinned, None);
+        assert_eq!(app.quick_game(), None, "with quick resume off, Home is as it was");
+    }
+
+    #[test]
+    fn a_pinned_game_that_left_the_library_gives_way_to_the_last_one() {
+        let prefs = Prefs { pinned: Some("missing".into()), ..Prefs::default() };
+        let app = cartigan(prefs, SCREENS[0]);
+        assert_eq!(app.quick_game(), app.index_of("7"));
     }
 }

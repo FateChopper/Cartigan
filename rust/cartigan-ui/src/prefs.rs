@@ -398,6 +398,8 @@ pub struct Prefs {
     pub favorites: BTreeSet<String>,
     /// Most recent first.
     pub recent: Vec<String>,
+    /// A game the player keeps one press away on Home, in place of the last one played.
+    pub pinned: Option<String>,
     pub play_seconds: BTreeMap<String, u64>,
     /// What was played on which day.
     #[serde(deserialize_with = "lenient")]
@@ -618,6 +620,7 @@ impl Default for Prefs {
             tv: Tv::default(),
             favorites: BTreeSet::new(),
             recent: Vec::new(),
+            pinned: None,
             play_seconds: BTreeMap::new(),
             diary: BTreeMap::new(),
             stretches: Vec::new(),
