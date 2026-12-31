@@ -391,6 +391,8 @@ pub struct App {
     joined: [Vec<(String, String)>; 3],
     /// When A went down on a paused game.
     pub(crate) hold: Option<f64>,
+    /// When Select went down on a page. Held, it swaps the screens; a short press acts on release.
+    pub(crate) select_hold: Option<f64>,
     /// When a paused game started to come out.
     pub(crate) eject: Option<f64>,
     pub(crate) ritual_sound: usize,
@@ -607,6 +609,7 @@ impl App {
             discs: Discs::new(),
             joined: Default::default(),
             hold: None,
+            select_hold: None,
             eject: None,
             ritual_sound: 0,
             ritual_quick: false,

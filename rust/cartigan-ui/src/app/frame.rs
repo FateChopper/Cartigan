@@ -558,6 +558,13 @@ impl App {
         if self.hold.is_some_and(|since| now - since >= HOLD) {
             self.start_eject(now);
         }
+        if !matches!(self.view, View::Tab(_)) {
+            self.select_hold = None;
+        }
+        if self.select_hold.is_some_and(|since| now - since >= HOLD) {
+            self.select_hold = None;
+            self.swap_screens(now);
+        }
         if self.eject.is_some_and(|since| now - since >= EJECT) {
             self.put_away(now);
         }

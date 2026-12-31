@@ -203,8 +203,12 @@ impl App {
                 (Start, Tab::Settings) => self.leave(now),
                 (Start, Tab::Search) => self.search_button(button, now),
                 (Start, _) => self.open_tab(Tab::Settings, now),
-                (Select, Tab::Apps) => self.close_folder(now),
-                (Select, _) => self.open_apps(now),
+                // Held, Select swaps the screens, so a short press waits for the release.
+                (Select, _) if !self.is_alone() => {
+                    self.select_hold = Some(now);
+                    self.animate(now, HOLD + 0.05);
+                }
+                (Select, _) => self.select_page(now),
                 (_, Tab::Home) if self.needs_setup() => self.setup_button(button, now),
                 (_, Tab::Home) if self.quick_button(button, now) => {}
                 (_, Tab::Home) => match button {
@@ -360,9 +364,28 @@ impl App {
         true
     }
 
+    /// What a short press of Select does on a page.
+    fn select_page(&mut self, now: f64) {
+        match self.view {
+            View::Tab(Tab::Apps) => self.close_folder(now),
+            View::Tab(_) => self.open_apps(now),
+            _ => {}
+        }
+    }
+
+    /// Puts what is above below and the other way round, as the setting in Settings does.
+    pub(super) fn swap_screens(&mut self, now: f64) {
+        self.prefs.swap_screens = !self.prefs.swap_screens;
+        self.save();
+        self.sound(Sound::Toggle);
+        self.say("Screens swapped. Hold Select to swap them back.", now);
+        self.animate(now, 0.05);
+    }
+
     /// Buttons that are down no longer count, for example because another window took over.
     pub fn let_go(&mut self) {
         self.hold = None;
+        self.select_hold = None;
         self.stop_erase();
         self.release_volume();
     }
@@ -374,6 +397,9 @@ impl App {
         }
         if button == Button::A && self.hold.take().is_some() && self.view == View::Paused {
             self.resume(now);
+        }
+        if button == Button::Select && self.select_hold.take().is_some() {
+            self.select_page(now);
         }
     }
 

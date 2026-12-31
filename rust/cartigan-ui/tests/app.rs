@@ -1159,6 +1159,7 @@ fn only_apps_that_can_go_offer_to_be_uninstalled() {
         })
     };
     app.button(Button::Select, 2.0);
+    app.button_up(Button::Select, 2.0);
     assert_eq!(ask(&mut app, 4.0), Some("Added".into()));
     app.button(Button::Right, 5.0);
     assert_eq!(ask(&mut app, 6.0), None);
@@ -7316,4 +7317,24 @@ fn words_on_a_quiet_page_rest_on_their_pixels_and_ask_for_no_frame() {
             }
         }
     }
+}
+
+#[test]
+fn holding_select_swaps_the_screens_and_a_short_press_still_opens_the_apps() {
+    let mut app = home(Prefs::default(), 3);
+    app.take_effects();
+    app.button(Button::Select, 10.0);
+    for frame in 0..=90 {
+        app.tick(10.0 + frame as f64 / 120.0);
+    }
+    app.button_up(Button::Select, 10.8);
+    assert!(app.prefs.swap_screens, "held long enough");
+    assert_eq!(app.view(), View::Tab(Tab::Home), "the apps stay closed");
+    assert_eq!(app.toast(), Some("Screens swapped. Hold Select to swap them back."));
+    assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::SavePrefs)));
+    app.button(Button::Select, 20.0);
+    app.tick(20.1);
+    app.button_up(Button::Select, 20.1);
+    assert!(app.prefs.swap_screens, "a short press doesn't swap");
+    assert_eq!(app.view(), View::Tab(Tab::Apps));
 }
