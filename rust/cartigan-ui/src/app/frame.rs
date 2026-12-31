@@ -370,6 +370,7 @@ impl App {
     }
 
     pub(crate) fn save(&mut self) {
+        self.prefs.suspended = self.shelf.others().to_vec();
         self.effects.push(Effect::SavePrefs);
     }
 
@@ -410,6 +411,12 @@ impl App {
         self.boot = boot;
         if let Some(session) = self.prefs.session.as_mut().filter(|s| s.boot != boot) {
             session.since = None;
+        }
+        // After a restart no emulator is still running, so nothing can wait.
+        if !self.shelf.others().is_empty() {
+            self.shelf = crate::suspend::Shelf::default();
+            self.prefs.suspended.clear();
+            self.save();
         }
     }
 
@@ -552,7 +559,7 @@ impl App {
         self.keep_choice(now);
         self.keep_strip(now);
         self.arrange_halves(now);
-        if self.view != View::Paused {
+        if self.view != View::Paused && !self.holds_waiting() {
             self.hold = None;
         }
         if self.hold.is_some_and(|since| now - since >= HOLD) {

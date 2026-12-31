@@ -214,6 +214,16 @@ impl App {
         if let Some(id) = held {
             self.refill_tray(&id);
         }
+        let gone: Vec<String> = self
+            .shelf
+            .others()
+            .iter()
+            .filter(|session| self.index_of(&session.id).is_none())
+            .map(|session| session.id.clone())
+            .collect();
+        for id in gone {
+            self.shelf.drop_id(&id);
+        }
         // Android can close Cartigan while a game runs. The game is still in the console then.
         if self.session_game().is_none() {
             self.stop_clock(now);
@@ -439,8 +449,15 @@ mod tests {
         let second = rows[50].id.clone();
         app.prefs.recent = vec!["removed".into(), id.clone(), second.clone()];
         app.set_games(rows.clone(), 0.);
-        let session =
-            Session { id: id.clone(), since: None, played: 12., player: None, disc: None, boot: 1 };
+        let session = Session {
+            id: id.clone(),
+            since: None,
+            played: 12.,
+            player: None,
+            disc: None,
+            boot: 1,
+            kept: 0,
+        };
         app.prefs.session = Some(session.clone());
         app.open_tray(1.);
         assert_eq!(app.tray_choice().unwrap().id, second);
@@ -487,6 +504,7 @@ mod tests {
             player: None,
             disc: None,
             boot: 1,
+            kept: 0,
         });
         app.open_tray(1.);
         let sample = |app: &App| {

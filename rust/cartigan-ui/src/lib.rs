@@ -75,6 +75,7 @@ mod sheets;
 mod shelf;
 pub mod skin;
 pub mod speaker;
+pub mod suspend;
 // Generated, and not every piece has a use yet.
 #[allow(dead_code, clippy::approx_constant)]
 mod skin_data;

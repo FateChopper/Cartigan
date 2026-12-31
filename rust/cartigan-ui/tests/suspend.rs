@@ -1,0 +1,255 @@
+//! Several games can wait in their emulators, and the player can switch among them.
+
+use cartigan_core::game::Game;
+use cartigan_ui::app::{Tab, View};
+use cartigan_ui::prefs::{Prefs, Ritual};
+use cartigan_ui::text::Fonts;
+use cartigan_ui::{App, AppEntry, Button, Effect};
+
+const SYSTEMS: [&str; 6] = ["SNES", "PS1", "3DS", "GBA", "Switch", "NES"];
+
+fn game(i: usize) -> Game {
+    Game {
+        id: format!("id-{i}"),
+        title: format!("Game {i:03}"),
+        system: SYSTEMS[i % SYSTEMS.len()].into(),
+        uri: format!("uri-{i}"),
+        ..Game::default()
+    }
+}
+
+fn app() -> App {
+    let mut app = App::new(Prefs { ritual: Ritual::Off, ..Prefs::default() }, Fonts::new(None));
+    let players = [
+        "com.retroarch.aarch64",
+        "com.github.stenzek.duckstation",
+        "org.azahar_emu.azahar",
+        "dev.eden.eden_emulator",
+    ];
+    app.set_apps(
+        players
+            .map(|p| AppEntry {
+                package: p.into(),
+                label: p.into(),
+                media: false,
+                category: -1,
+                ..AppEntry::default()
+            })
+            .into(),
+        0.0,
+    );
+    app.set_games((0..12).map(game).collect(), 0.0);
+    if app.view() == View::Tab(Tab::Home) {
+        press(&mut app, Button::A, 0.0);
+        app.take_effects();
+    }
+    app
+}
+
+fn press(app: &mut App, button: Button, now: f64) {
+    app.button(button, now);
+    app.button_up(button, now);
+    app.finish_bounce(now);
+}
+
+fn launches(app: &mut App, now: f64) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    loop {
+        let effects = app.take_effects();
+        if effects.is_empty() {
+            return found;
+        }
+        for effect in effects {
+            match effect {
+                Effect::Check { launch, .. } => app.checked(launch, None, now),
+                Effect::Launch { launch, uri, resume, .. } => {
+                    assert!(app.wanted(launch));
+                    app.started(launch);
+                    found.push((uri, resume));
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn play_selected(app: &mut App, now: f64) {
+    press(app, Button::A, now);
+    if app.toast().is_some_and(|text| text.contains("Play again")) {
+        press(app, Button::A, now + 0.4);
+    }
+    let started = launches(app, now + 0.5);
+    assert_eq!(started.len(), 1, "the chosen game starts");
+}
+
+fn browse(app: &mut App, now: f64) {
+    app.home(now);
+    press(app, Button::B, now + 0.2);
+}
+
+fn select(app: &mut App, index: usize, now: f64) {
+    let want = format!("id-{index}");
+    for _ in 0..24 {
+        let Some(here) =
+            app.game().and_then(|game| game.id.strip_prefix("id-")?.parse::<usize>().ok())
+        else {
+            break;
+        };
+        if here == index {
+            return;
+        }
+        let button = if here / 4 < index / 4 {
+            Button::Down
+        } else if here / 4 > index / 4 {
+            Button::Up
+        } else if here < index {
+            Button::Right
+        } else {
+            Button::Left
+        };
+        press(app, button, now);
+    }
+    panic!("could not choose {want}, now on {:?}", app.game().map(|game| game.id.as_str()));
+}
+
+fn hold_a(app: &mut App, now: f64) {
+    app.button(Button::A, now);
+    for frame in 0..=180 {
+        app.tick(now + frame as f64 / 120.0);
+    }
+    app.button_up(Button::A, now + 1.5);
+}
+
+fn inserted(app: &App) -> Option<&str> {
+    app.prefs.session.as_ref().map(|session| session.id.as_str())
+}
+
+#[test]
+fn a_second_game_in_another_emulator_leaves_the_first_waiting() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    assert_eq!(inserted(&app), Some("id-2"));
+    assert!(app.is_waiting("id-0"), "the SNES game stays in RetroArch");
+    assert!(!app.is_waiting("id-2"));
+}
+
+#[test]
+fn a_on_a_waiting_game_resumes_it_and_parks_the_one_in_the_slot() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    browse(&mut app, 30.0);
+    select(&mut app, 0, 31.0);
+    press(&mut app, Button::A, 32.0);
+    assert_eq!(launches(&mut app, 32.0), [("uri-0".to_owned(), true)]);
+    assert_eq!(inserted(&app), Some("id-0"));
+    assert!(app.is_waiting("id-2"));
+    assert!(!app.is_waiting("id-0"));
+}
+
+#[test]
+fn holding_a_ejects_the_paused_game_and_leaves_the_others_waiting() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    app.home(30.0);
+    hold_a(&mut app, 31.0);
+    assert_eq!(app.prefs.session, None);
+    assert!(app.is_waiting("id-0"));
+    assert!(!app.is_waiting("id-2"));
+}
+
+#[test]
+fn holding_a_on_a_waiting_game_in_the_folder_closes_it() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    browse(&mut app, 30.0);
+    select(&mut app, 0, 31.0);
+    hold_a(&mut app, 32.0);
+    assert!(!app.is_waiting("id-0"));
+    assert_eq!(inserted(&app), Some("id-2"));
+    assert!(launches(&mut app, 34.0).is_empty());
+}
+
+#[test]
+fn a_second_game_in_the_same_emulator_replaces_the_first() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 3, 21.0);
+    play_selected(&mut app, 22.0);
+    assert_eq!(inserted(&app), Some("id-3"));
+    assert!(!app.is_waiting("id-0"), "RetroArch can keep only one game");
+}
+
+#[test]
+fn a_killed_emulator_is_shown_as_no_longer_waiting() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    browse(&mut app, 30.0);
+    app.emulators_gone(&["com.retroarch.aarch64".into()], 31.0);
+    assert!(!app.is_waiting("id-0"));
+    assert_eq!(inserted(&app), Some("id-2"));
+    assert_eq!(app.toast(), Some("Game 000 is no longer waiting. Android closed its emulator."));
+}
+
+#[test]
+fn a_fourth_waiting_game_asks_the_player_to_close_one() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    browse(&mut app, 30.0);
+    select(&mut app, 4, 31.0);
+    play_selected(&mut app, 32.0);
+    browse(&mut app, 40.0);
+    select(&mut app, 1, 41.0);
+    press(&mut app, Button::A, 42.0);
+    press(&mut app, Button::A, 42.4);
+    assert!(launches(&mut app, 42.5).is_empty());
+    assert_eq!(inserted(&app), Some("id-4"));
+    assert!(app.is_waiting("id-0") && app.is_waiting("id-2"));
+    assert_eq!(app.toast(), Some("Three games are already waiting. Hold A on one to close it."));
+}
+
+#[test]
+fn waiting_games_survive_android_closing_cartigan() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    browse(&mut app, 20.0);
+    select(&mut app, 2, 21.0);
+    play_selected(&mut app, 22.0);
+    let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+    let mut restored = App::new(saved, Fonts::new(None));
+    restored.set_apps(app.apps.clone(), 40.0);
+    restored.set_games((0..12).map(game).collect(), 40.0);
+    assert_eq!(inserted(&restored), Some("id-2"));
+    assert!(restored.is_waiting("id-0"));
+}
+
+#[test]
+fn one_paused_game_still_resumes_with_a_and_ejects_when_a_is_held() {
+    let mut app = app();
+    play_selected(&mut app, 10.0);
+    app.home(20.0);
+    press(&mut app, Button::A, 21.0);
+    assert_eq!(launches(&mut app, 21.0), [("uri-0".to_owned(), true)]);
+    app.home(30.0);
+    hold_a(&mut app, 31.0);
+    assert_eq!(app.prefs.session, None);
+    assert!(!app.is_waiting("id-0"));
+}

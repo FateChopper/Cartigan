@@ -530,6 +530,10 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             let alpha = alpha * app.solid(game);
             hearts.push((seen.x + 0.95 * seen.w, seen.y + 0.06 * seen.h, size / 78.0, alpha));
         }
+        if app.is_parked(&app.games[game].id) {
+            let (seen, _) = stage::outline(app, Cart::Game(game), (x, y), size);
+            paused_mark(p, t, (seen.x + 0.08 * seen.w, seen.y + 0.06 * seen.h), size / 78.0, alpha);
+        }
     }
     place_next(app, p, &page, count, scroll, now);
     p.foreground();
@@ -549,6 +553,17 @@ pub fn games(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         p.text_fit(14.0 * c, layout::tray(app), Align::Center, t.ink, text);
     }
     p.unclip(before);
+}
+
+/// The same pause mark as the last-game folder, on a cartridge that is still open.
+fn paused_mark(p: &mut Painter, t: &Theme, at: (f32, f32), k: f32, alpha: f32) {
+    let disc = Rect::new(at.0, at.1, 16.0 * k, 16.0 * k);
+    p.soft(disc.offset(0.0, 1.0 * k), 8.0 * k, 2.0 * k, Color::BLACK.alpha(0.24 * alpha));
+    p.fill(disc, 8.0 * k, t.accent.alpha(alpha));
+    for x in [5.0, 9.0] {
+        let bar = Rect::new(disc.x + x * k, disc.y + 4.6 * k, 2.0 * k, 6.6 * k);
+        p.fill(bar, 1.0 * k, t.on_accent.alpha(alpha));
+    }
 }
 
 /// What is open, and the keys for it.
@@ -833,12 +848,12 @@ impl App {
         if self.dock.is_some() {
             return Some("Open");
         }
-        let own = self.session_game();
         match self.lower_page() {
             _ if !self.something_chosen() => None,
             View::Tab(Tab::Home) if self.is_quick() => Some(self.quick_verb()),
             View::Tab(Tab::Collection) => {
-                let resumes = own.is_some() && own == self.shown.get(self.selected).copied();
+                let selected = self.shown.get(self.selected).copied();
+                let resumes = selected.is_some_and(|index| self.is_parked(&self.games[index].id));
                 Some(if resumes { "Resume" } else { "Start" })
             }
             _ => Some("Open"),
@@ -875,6 +890,9 @@ impl App {
         let game = &self.games[index];
         if self.is_out(index) {
             return format!("{}, on a card that is out", game.system);
+        }
+        if self.is_parked(&game.id) {
+            return format!("{}, paused", game.system);
         }
         format!("{}, {}", game.system, self.play_line(&game.id))
     }

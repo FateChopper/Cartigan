@@ -529,6 +529,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         settled();
         work.execute(this::readApps);
         checks.execute(this::device);
+        checks.execute(this::checkWaiting);
         checkCards.run();
         // The services of the keyboard and the AYN button can still be starting after an update.
         for (int later : new int[] {4_000, 13_000}) main.postDelayed(() -> checkDevice.run(), later);
@@ -1194,6 +1195,18 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Native.widgetsGone();
         Native.ayn(Native.AYN_BACK, Native.now());
         settled();
+    }
+
+    /** Looks, off the main thread, whether a waiting emulator is still running. */
+    private void checkWaiting() {
+        String waiting = Native.waiting();
+        String[] gone = Waiting.gone(this, waiting);
+        if (gone.length == 0) return;
+        main.post(() -> {
+            if (closed) return;
+            Native.emulatorsGone(gone, Native.now());
+            settled();
+        });
     }
 
     /** Stops the game on the lower screen before Cartigan's window hides it, and takes the buttons back. */

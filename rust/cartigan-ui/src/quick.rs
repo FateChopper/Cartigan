@@ -149,7 +149,9 @@ impl App {
         if !self.prefs.quick_resume {
             return None;
         }
-        self.session_game().or_else(|| self.prefs.recent.iter().find_map(|id| self.index_of(id)))
+        self.session_game()
+            .or_else(|| self.shelf.others().iter().find_map(|session| self.index_of(&session.id)))
+            .or_else(|| self.prefs.recent.iter().find_map(|id| self.index_of(id)))
     }
 
     /// Whether the last game is what is chosen on the first page.
@@ -165,7 +167,7 @@ impl App {
     /// Whether a press goes on where the player was. Nobody can promise that for a game that isn't in
     /// the console any more, or that was there before the device restarted.
     pub(crate) fn quick_resumes(&self) -> bool {
-        self.session_game().is_some() && !self.fresh()
+        (self.session_game().is_some() || !self.shelf.others().is_empty()) && !self.fresh()
     }
 
     /// What a press does, for the large key.
@@ -304,6 +306,9 @@ impl App {
         self.quick.due = None;
         if self.session_game().is_some() {
             return self.resume(now);
+        }
+        if let Some(id) = self.shelf.others().first().map(|session| session.id.clone()) {
+            return self.resume_waiting(&id, now);
         }
         if !self.apps_ready && self.quick_game().is_some() {
             // Right after the start. It goes in as soon as Cartigan knows the emulators.

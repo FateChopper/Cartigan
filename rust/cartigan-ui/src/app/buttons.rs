@@ -372,8 +372,14 @@ impl App {
         if button == Button::X {
             self.stop_erase();
         }
-        if button == Button::A && self.hold.take().is_some() && self.view == View::Paused {
-            self.resume(now);
+        if button == Button::A && self.hold.take().is_some() {
+            if self.view == View::Paused {
+                self.resume(now);
+            } else if self.view == View::Tab(Tab::Collection)
+                && self.game().is_some_and(|game| self.is_parked(&game.id))
+            {
+                self.play(now);
+            }
         }
     }
 
@@ -420,6 +426,14 @@ impl App {
 
     fn collection_button(&mut self, button: Button, now: f64) {
         match button {
+            // A paused or waiting game resumes on release, because holding A closes it.
+            Button::A
+                if self.game().is_some_and(|game| self.is_parked(&game.id))
+                    && self.panel == Panel::Closed =>
+            {
+                self.hold = Some(now);
+                self.animate(now, HOLD + 0.05);
+            }
             Button::A => self.act(Action::Game(self.selected), now),
             Button::B => self.close_folder(now),
             Button::X => self.open_hub(now),
