@@ -1,0 +1,851 @@
+//! Split from `draw.rs` so this part can be read on its own.
+
+use super::*;
+
+// Lower screen ------------------------------------------------------------------------------------
+
+pub(super) fn lower(app: &mut App, p: &mut Painter, now: f64) {
+    let u = unit(p.size, Screen::Lower);
+    let c = layout::lower(app);
+    let t = app.theme();
+    if app.is_typing() {
+        app.follow_key(now);
+    }
+    // The page about a game has its chosen picture there.
+    if !matches!(app.panel, Panel::Manual { .. } | Panel::About) {
+        p.drop_page_art();
+    }
+    gallery::give_back(app, p, now);
+    let menu = match app.panel {
+        Panel::Menu(menu) => Some(menu),
+        _ => None,
+    };
+    if rooms::is_room(app.panel) {
+        if matches!(app.panel, Panel::Studio | Panel::Covers) {
+            // The page that opened it stays behind it.
+            floor(app, p, &t, now);
+            if !app.is_alone() {
+                home::page(app, p, &t, c, now);
+            }
+        } else {
+            quiet_floor(app, p, &t, now);
+        }
+        p.foreground();
+        sheets::draw(app, p, &t, now);
+        return;
+    }
+    match app.lower_page() {
+        View::Playing if app.panel == Panel::Closed || app.dim(now) >= 1.0 => {
+            companion::draw(app, p, now);
+        }
+        _ if app.panel != Panel::Closed && menu.is_none() => {
+            quiet_floor(app, p, &t, now);
+            panel(app, p, &t, u, now);
+        }
+        View::Tab(tab) => match tab {
+            Tab::Home | Tab::Collection | Tab::Apps => {
+                floor(app, p, &t, now);
+                if app.needs_setup() {
+                    setup(app, p, &t, u);
+                } else {
+                    home::page(app, p, &t, c, now);
+                }
+            }
+            Tab::Search => search(app, p, &t, u, c, now),
+            Tab::Settings => settings(app, p, &t, c, now),
+        },
+        View::Inspect => {
+            quiet_floor(app, p, &t, now);
+            inspect(app, p, &t, u, c);
+        }
+        View::Manual { page, count } => {
+            quiet_floor(app, p, &t, now);
+            manual_controls(app, p, &t, u, page, count);
+        }
+        _ => {
+            quiet_floor(app, p, &t, now);
+            now_playing(app, p, &t, u, now);
+        }
+    }
+    if let Some(menu) = menu {
+        menu_card(app, p, &t, c, menu, now);
+    }
+    let back = app.rewinding(now).map(|rewind| (rewind.at(now), rewind.quick));
+    let goes = match app.view {
+        View::Ritual { start } => Some(((now - start) as f32, app.ritual_quick)),
+        _ => back,
+    };
+    if let Some((t, quick)) = goes {
+        let shows = app.prefs.ritual != Ritual::Off || app.is_rehearsing();
+        if shows && !app.prefs.reduced_motion {
+            let t = if quick {
+                (t / RITUAL_FULL).clamp(0.0, 1.0)
+            } else {
+                stage::slot_time(t.clamp(0.0, LONG))
+            };
+            stage::slot(p, c, t, app.upside_down());
+        }
+    }
+}
+
+/// A short message, on glass that slides in from above. Down there it would lie on whatever was just
+/// chosen, and on the keys. Up here there is only a title.
+pub(super) fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+    let Some(text) = app.toast().map(str::to_owned) else { return };
+    let shown = app.said.at(now);
+    if shown <= 0.0 {
+        return;
+    }
+    let (w, _) = p.size;
+    p.above_figures();
+    let px = 12.6 * c;
+    let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
+    let long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let (width, height) = (long + 34.0 * c, (15.0 + 15.8 * lines.len() as f32) * c);
+    // The volume and a new notice come from there, too, and stay on top.
+    let above =
+        |app: &App| mixer::bar_end(app, w, Screen::Lower, c, now).max(notices::end(app, w, c, now));
+    let top = if app.view == View::Playing { above(app) } else { 0.0 } + 9.0 * c;
+    let rect = Rect::new((w - width) / 2.0, top - (1.0 - shown) * (top + height), width, height);
+    let round = (height / 2.0).min(17.0 * c);
+    p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, Color::BLACK.alpha(0.26 * shown));
+    // Darker or brighter than the keys that it lies on.
+    let (plate, ink) = match t.name {
+        ThemeName::Light => (t.ink, t.panel),
+        _ => (t.panel.mix(Color::WHITE, 0.2), t.ink),
+    };
+    hub::glass(p, c, rect, round, plate, 0.0);
+    for (i, line) in lines.iter().enumerate() {
+        let y = rect.y + (19.6 + 15.8 * i as f32) * c;
+        p.text(px, w / 2.0, y, Center, ink, line);
+    }
+}
+
+/// The mark and a title at the top of a sheet.
+pub(super) fn sheet_title(
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    x: f32,
+    y: f32,
+    room: f32,
+    text: &str,
+) {
+    let mark = Rect::new(x, y - 9.0 * c, 18.0 * c, 18.0 * c);
+    p.icon(&data::BRAND, mark, t.ink);
+    let line = Rect::new(x + 26.0 * c, y - 14.0 * c, room, 28.0 * c);
+    p.text_fit(19.0 * c, line, Left, t.ink, text);
+}
+
+/// Where a row of a list is within its cell.
+pub(super) fn row_box(c: f32, cell: Rect) -> Rect {
+    Rect::new(cell.x + 3.5 * c, cell.y + 2.2 * c, cell.w - 7.0 * c, cell.h - 4.4 * c)
+}
+
+/// The rows of a page, with a frame that glides to the chosen one.
+pub(super) fn rows(
+    app: &mut App,
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    page: &layout::Page,
+    scroll: f32,
+    (list, chosen): (&[Row], usize),
+    now: f64,
+) {
+    let at = app.pointer(chosen, now);
+    let shown = page.range(list.len(), scroll);
+    let near = |index: usize| (1.0 - (index as f32 - at).abs()).clamp(0.0, 1.0);
+    // Fine lines between the rows, which make room for the chosen one.
+    for index in shown.clone().skip(1) {
+        let cell = page.rect(index, scroll);
+        let much = 1.0 - near(index).max(near(index - 1));
+        let line = Rect::new(cell.x + 44.0 * c, cell.y - 0.4 * c, cell.w - 55.0 * c, 0.8 * c);
+        p.fill(line, 0.0, t.edge.alpha(0.5 * much));
+    }
+    if !list.is_empty() {
+        let (from, to) = (page.rect(at as usize, scroll), page.rect(at.ceil() as usize, scroll));
+        let cell = Rect { y: mix(from.y, to.y, at.fract()), ..from };
+        let rect = row_box(c, cell);
+        hub::lit(p, t, c, rect, 12.8 * c, 1.0);
+    }
+    for index in shown {
+        // What belongs to the chosen one comes when half of the row is covered.
+        let near = phase(near(index), 0.35, 0.65);
+        row(app, p, (t, c), row_box(c, page.rect(index, scroll)), &list[index], near, now);
+    }
+}
+
+/// A thin mark beside a list that goes on.
+pub(super) fn scroll_mark(
+    p: &mut Painter,
+    t: &Theme,
+    c: f32,
+    track: Rect,
+    page: &layout::Page,
+    count: usize,
+    scroll: f32,
+) {
+    let all = page.rows(count) as f32;
+    if all <= page.visible {
+        return;
+    }
+    let high = (track.h * page.visible / all).max(24.0 * c);
+    let along = (scroll / (all - page.visible)).clamp(0.0, 1.0);
+    p.fill(track, track.w / 2.0, t.ink.alpha(0.1));
+    let mark = Rect { y: track.y + (track.h - high) * along, h: high, ..track };
+    p.fill(mark, track.w / 2.0, t.ink.alpha(0.45));
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn row(
+    app: &App,
+    p: &mut Painter,
+    (t, c): (&Theme, f32),
+    rect: Rect,
+    own: &Row,
+    near: f32,
+    now: f64,
+) {
+    let (label, value) = app.row_text(own);
+    let (ink, soft) = (t.ink, t.quiet(near));
+    let (icon, color, _) = app.tells(own);
+    let side = 27.0 * c;
+    let tile = Rect::new(rect.x + 8.0 * c, rect.center().1 - side / 2.0, side, side);
+    guide::chip(p, tile, color, icon);
+    let left = tile.x + side + 10.0 * c;
+    let mut right = rect.x + rect.w - 11.0 * c;
+    if let Some(on) = app.switched(own) {
+        let knob = app.knob(own, on, now);
+        let track = Rect::new(right - 36.0 * c, rect.center().1 - 10.5 * c, 36.0 * c, 21.0 * c);
+        toggle(p, t, c, track, knob, near);
+        let line = Rect::new(left, rect.y, track.x - 10.0 * c - left, rect.h);
+        return p.text_fit(13.0 * c, line, Left, ink, &label);
+    }
+    let (changes, opens) = (is_choice(own), opens(own));
+    let small = 11.0 * c;
+    let arrow = |x: f32| Rect::new(x, rect.center().1 - small / 2.0, small, small);
+    if opens {
+        let badge = Rect::new(right - 20.0 * c, rect.center().1 - 10.0 * c, 20.0 * c, 20.0 * c);
+        p.fill(badge.scaled(near.max(0.01)), 10.0 * c * near, t.ink.alpha(near));
+        p.text_fit(11.6 * c, badge, Center, t.panel.alpha(near), "A");
+        p.icon(&data::LINE_NEXT, arrow(right - small), t.muted.alpha(0.7 * (1.0 - near)));
+        right -= mix(17.0, 27.0, near) * c;
+    }
+    if changes {
+        // Left and right change it, so it stands between two arrows.
+        p.icon(&data::LINE_NEXT, arrow(right - small), t.ink.alpha(near));
+        right -= 16.0 * c * near;
+    }
+    let before = 16.0 * c * near * f32::from(u8::from(changes));
+    let long = p.fonts.width((13.0 * c).round(), &label).min((right - left) * 0.68);
+    p.text_fit(13.0 * c, Rect::new(left, rect.y, long + 2.0, rect.h), Left, ink, &label);
+    let start = left + long + 12.0 * c + before;
+    let rest = Rect::new(start, rect.y, right - start, rect.h);
+    p.text_fit(11.6 * c, rest, Right, soft, &value);
+    if changes {
+        let wide = p.fonts.width((11.6 * c).round(), &value).min(rest.w);
+        p.icon(&data::LINE_PREV, arrow(right - wide - before), t.ink.alpha(near));
+    }
+}
+
+/// A switch, with its knob anywhere between off, 0, and on, 1. `near` is how much of the row is chosen.
+pub(super) fn toggle(p: &mut Painter, t: &Theme, c: f32, track: Rect, knob: f32, near: f32) {
+    let round = track.h / 2.0;
+    let off = t.edge.mix(t.muted, 0.35);
+    let on = Color::hex(0x35b869);
+    p.fill(track.inset(-1.4 * c), round + 1.4 * c, t.panel.alpha(near));
+    let color = off.mix(on, knob);
+    p.gradient(track, round, color.mix(Color::BLACK, 0.12), color.mix(Color::WHITE, 0.1));
+    let size = track.h - 4.0 * c;
+    let x = mix(track.x + 2.0 * c, track.x + track.w - 2.0 * c - size, knob);
+    let disc = Rect::new(x, track.y + 2.0 * c, size, size);
+    p.soft(disc.offset(0.0, 1.0 * c), size / 2.0, 2.5 * c, Color::BLACK.alpha(0.3));
+    p.gradient(disc, size / 2.0, Color::WHITE, Color::WHITE.mix(SHADOW, 0.1));
+}
+
+/// Whether A does more with a row than left and right do.
+pub(super) fn opens(row: &Row) -> bool {
+    match row {
+        Row::Fact(..) => false,
+        Row::Mixer | Row::Player(_) => true,
+        _ => !is_choice(row),
+    }
+}
+
+pub(super) fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+    let (w, h) = p.size;
+    quiet_floor(app, p, t, now);
+    p.foreground();
+    let page = layout::settings(app);
+    let scroll = app.page_scroll.at(now);
+    let list = app.rows();
+    let before = p.clip(Rect::new(0.0, page.area.y - 4.0 * c, w, h));
+    if !list.is_empty() && !app.is_alone() {
+        // All of them lie on one sheet, which goes along.
+        let (first, last) = (page.rect(0, scroll), page.rect(list.len() - 1, scroll));
+        let sheet = Rect { h: last.y + last.h - first.y, ..first }.inset(-1.6 * c);
+        p.soft(sheet.offset(0.0, 2.0 * c), 17.0 * c, 8.0 * c, Color::BLACK.alpha(0.14));
+        p.fill(sheet, 17.0 * c, t.panel.mix(t.row, 0.5));
+    }
+    rows(app, p, t, c, &page, scroll, (&list, app.row_selected), now);
+    p.unclip(before);
+    let track = Rect::new(w - 6.4 * c, page.area.y + 8.0 * c, 3.0 * c, page.area.h - 18.0 * c);
+    scroll_mark(p, t, c, track, &page, list.len(), scroll);
+    sheet_title(p, t, c, 11.0 * c, 23.0 * c, 180.0 * c, "Settings");
+    let next = head_key(p, t, c, w - 9.0 * c, "B", "Back");
+    head_key(p, t, c, next, "R", "Groups");
+    let bar = Rect::new(11.0 * c, 44.5 * c, w - 22.0 * c, 51.0 * c);
+    hub::groove(p, t, c, bar, 16.0 * c);
+    // The mark glides to the open group.
+    let open = app.settings_tab as f32;
+    if app.group_mark.target().to_bits() != open.to_bits() {
+        let time = app.seconds(0.4);
+        app.group_mark.go(now, open, time);
+    }
+    let mark = app.group_mark.at(now);
+    let first = layout::group(app, 0);
+    let under = first.offset(first.w * mark, 0.0);
+    hub::glass(p, c, under, 13.0 * c, t.accent, 0.0);
+    for (index, (name, icon)) in SETTINGS.iter().enumerate() {
+        let tab = layout::group(app, index);
+        let side = 19.0 * c;
+        let picture = Rect::new(tab.center().0 - side / 2.0, tab.y + 6.0 * c, side, side);
+        let line = Rect::new(tab.x + 2.0 * c, tab.y + 27.0 * c, tab.w - 4.0 * c, 14.0 * c);
+        // The mark turns what it covers, wherever it is.
+        p.icon(icon, picture, t.ink);
+        p.text_fit(10.8 * c, line, Center, t.ink, name);
+        let before = p.clip(under);
+        p.icon(icon, picture, t.on_accent);
+        p.text_fit(10.8 * c, line, Center, t.on_accent, name);
+        p.unclip(before);
+    }
+}
+
+/// A card with a short list, over the page that opened it.
+pub(super) fn menu_card(app: &mut App, p: &mut Painter, t: &Theme, c: f32, menu: Menu, now: f64) {
+    let (w, h) = p.size;
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, VEIL.alpha(MENU_DIM));
+    let card = layout::card(app, menu);
+    p.soft(card.offset(0.0, 4.0 * c), 20.0 * c, 14.0 * c, Color::BLACK.alpha(0.3));
+    p.fill(card.inset(-c), 21.0 * c, t.edge);
+    p.fill(card, 20.0 * c, t.panel);
+    let covers = app.issue_covers();
+    if !covers {
+        let (name, text) = app.menu_title(menu);
+        sheet_title(p, t, c, card.x + 13.0 * c, card.y + 23.0 * c, card.w - 60.0 * c, &name);
+        let line = Rect::new(card.x + 13.0 * c, card.y + 42.0 * c, card.w - 26.0 * c, 20.0 * c);
+        p.quiet_fit(12.4 * c, line, Left, t.muted, &text);
+    }
+    let page = layout::menu(app, menu);
+    let scroll = app.menu_scroll(now);
+    let list = app.menu_rows(menu);
+    // The rows can be cut by the card, but never its round corners.
+    let top = page.area.y - 5.0 * c;
+    let inside = Rect::new(card.x, top, card.w, card.y + card.h - 6.0 * c - top);
+    let before = p.clip(if covers { card } else { inside });
+    rows(app, p, t, c, &page, scroll, (&list, app.panel_row), now);
+    p.unclip(before);
+    let track = Rect::new(
+        card.x + card.w - 7.4 * c,
+        page.area.y + 6.0 * c,
+        3.0 * c,
+        page.area.h - 12.0 * c,
+    );
+    if !covers {
+        scroll_mark(p, t, c, track, &page, list.len(), scroll);
+    } else {
+        let size = crate::issue::draw(app, p, t, c, Some(layout::report(app)));
+        app.drew_issue(Screen::Lower, size.is_some());
+    }
+    if let (true, Some((stage, _)), Some(card)) = (app.is_row(), app.stand(), app.card()) {
+        // On one screen the veil lies over the upper half too, so the words go on top of it.
+        let u = layout::upper(app);
+        let night = Theme { title: Color::WHITE, title_shadow: Color::BLACK.alpha(0.0), ..*t };
+        if app.is_square() {
+            return strip(p, &night, None, &card.text);
+        }
+        let before = std::mem::replace(&mut p.stage, stage);
+        guide::draw(app, p, &night, u, &card, now);
+        p.stage = before;
+    }
+}
+
+pub(super) fn search(app: &mut App, p: &mut Painter, t: &Theme, u: f32, c: f32, now: f64) {
+    let (w, h) = p.size;
+    quiet_floor(app, p, t, now);
+    p.foreground();
+    typing::finds(app, p, t, u, now);
+    let app = &*app;
+    sheet_title(p, t, c, 13.0 * c, 23.0 * c, 220.0 * c, "Search");
+    let count = match app.shown_count() {
+        _ if app.query.is_empty() => format!("{} games", app.games().len()),
+        0 => "Nothing found".to_owned(),
+        1 => "1 game".to_owned(),
+        count => format!("{count} games"),
+    };
+    let line = Rect::new(118.0 * c, 13.0 * c, w - 260.0 * c, 22.0 * c);
+    p.quiet_fit(13.0 * c, line, Left, t.muted, &count);
+    head_key(p, t, c, w - 9.0 * c, "B", "Back");
+    let field = Rect::new(20.0 * u, 70.0 * u, w - 40.0 * u, 58.0 * u);
+    text_field(app, p, t, u, field, &app.query, "Part of a title, or a system");
+    typing::draw(app, p, t, u, "Show", true, now);
+    let keys = [("X", "Delete"), ("Y", "Space"), ("L2", "Signs"), ("R2", "Shift")];
+    for (at, (key, label)) in keys.into_iter().enumerate() {
+        let x = 30.0 * u + at as f32 * (w - 40.0 * u) / 4.0;
+        hint(p, c, x, h - 24.0 * u, [t.muted, t.panel, t.muted], key, label);
+    }
+}
+
+/// The unit of [`hub`] for pages that count 620 units across. Those of R370 have 418.
+pub(super) fn base(u: f32) -> f32 {
+    u * 620.0 / 418.0
+}
+
+#[allow(clippy::too_many_arguments)]
+/// A button on a sheet. The main one has the accent color.
+pub(super) fn button(
+    p: &mut Painter,
+    t: &Theme,
+    u: f32,
+    rect: Rect,
+    icon: Option<&Skin>,
+    label: &str,
+    focused: bool,
+    primary: bool,
+) {
+    let round = 17.0 * u;
+    let (fill, ink) = if primary { (t.accent, t.on_accent) } else { (hub::quiet_glass(t), t.ink) };
+    if focused {
+        hub::light(p, t, base(u), rect, round, 1.0);
+    }
+    hub::glass(p, u, rect, round, fill, 0.0);
+    let (px, inside) = (18.0 * u, rect.inset(10.0 * u));
+    let Some(icon) = icon else { return p.text_fit(px, inside, Center, ink, label) };
+    let side = 24.0 * u;
+    if rect.w < p.size.0 * 0.2 && rect.h > 60.0 * u {
+        // One of many in a row, with its name below.
+        let mark = Rect::new(rect.center().0 - side / 2.0, rect.y + 13.0 * u, side, side);
+        p.icon(icon, mark, ink);
+        let line = Rect::new(rect.x + 5.0 * u, rect.y + 42.0 * u, rect.w - 10.0 * u, 24.0 * u);
+        return p.text_fit(16.0 * u, line, Center, ink, label);
+    }
+    let room = inside.w - side - 8.0 * u;
+    let long = p.fonts.width(px.round(), label).min(room);
+    let left = inside.x + (room - long) / 2.0;
+    p.icon(icon, Rect::new(left, rect.center().1 - side / 2.0, side, side), ink);
+    let line = Rect::new(left + side + 8.0 * u, inside.y, long + 2.0, inside.h);
+    p.text_fit(px, line, Left, ink, label);
+}
+
+pub(super) fn setup(app: &App, p: &mut Painter, t: &Theme, u: f32) {
+    let (w, h) = p.size;
+    let sheet = Rect::new(34.0 * u, h * 0.07, w - 68.0 * u, h * 0.82);
+    p.foreground();
+    p.fill(sheet.inset(-1.6 * u), 33.0 * u, t.edge);
+    p.fill(sheet, 32.0 * u, t.panel);
+    if app.library == LibraryState::Scanning {
+        p.text(28.0 * u, w / 2.0, h * 0.44, Center, t.ink, "Looking for games");
+        return;
+    }
+    p.text(32.0 * u, w / 2.0, h * 0.2, Center, t.ink, "Set up your collection");
+    let text = "Cartigan reads your folders and never changes them. Add the ES-DE folder too if you want your covers, titles and manuals.";
+    for (i, line) in p.fonts.wrap(18.0 * u, text, w - 140.0 * u, 5).iter().enumerate() {
+        p.quiet(18.0 * u, w / 2.0, h * 0.2 + (32.0 + 25.0 * i as f32) * u, Center, t.muted, line);
+    }
+    for (index, label) in ["Choose ROMs folder", "Choose ES-DE folder"].iter().enumerate() {
+        let focused = app.setup_selected == index;
+        button(
+            p,
+            t,
+            u,
+            layout::setup(app, index),
+            Some(&data::LINE_FOLDER),
+            label,
+            focused,
+            index == 0,
+        );
+    }
+}
+
+/// A page over the lower screen, with its buttons below it.
+pub(super) fn panel(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
+    let area = layout::panel_area(app);
+    let name = app.subject().map(|index| app.names[index].clone());
+    if name.is_none() && app.panel != Panel::Name {
+        return;
+    }
+    let name = name.unwrap_or_default();
+    let left = 24.0 * u;
+    let title = |p: &mut Painter, text: &str| {
+        let text = p.fonts.fit(27.0 * u, text, area.w - 2.0 * left - 38.0 * u);
+        p.icon(&data::BRAND, Rect::new(left, 19.0 * u, 27.0 * u, 27.0 * u), t.ink);
+        p.text(27.0 * u, left + 38.0 * u, 42.0 * u, Left, t.ink, &text);
+    };
+    match app.panel {
+        Panel::Manual { page, count } => {
+            p.fill(area, 0.0, Color::hex(0x101114));
+            if let Some(image) = page_image(app, page) {
+                let aspect = image.height as f32 / image.width as f32;
+                let width = if aspect < 0.8 { (area.h / aspect).min(area.w) } else { area.w };
+                let height = width * aspect;
+                app.page_overflow = (height - area.h).max(0.0);
+                let scroll = app.page_scroll.at(now) * app.page_overflow;
+                let top = if height <= area.h { (area.h - height) / 2.0 } else { -scroll };
+                p.page(&image, Rect::new((area.w - width) / 2.0, top, width, height));
+            } else {
+                let (x, y) = area.center();
+                p.text(20.0 * u, x, y, Center, NIGHT_MUTED, "Opening page");
+            }
+            let place = format!("{} of {count}", page + 1);
+            let width = p.fonts.width((17.0 * u).round(), &place) + 24.0 * u;
+            let tag = Rect::new(area.w - width - 12.0 * u, 12.0 * u, width, 32.0 * u);
+            p.fill(tag, 16.0 * u, Color::BLACK.alpha(0.75));
+            p.text_fit(17.0 * u, tag, Center, NIGHT_INK, &place);
+        }
+        Panel::Notes { writing } => {
+            title(p, &name);
+            let top = 58.0 * u;
+            let bottom =
+                if writing { layout::key(app, 0, 0).y - 8.0 * u } else { area.h - 8.0 * u };
+            let paper = Rect::new(16.0 * u, top, area.w - 32.0 * u, bottom - top);
+            p.fill(paper, 10.0 * u, t.row);
+            let (px, step) = (19.0 * u, 26.0 * u);
+            let inside = paper.inset(14.0 * u);
+            let mut lines = Vec::new();
+            for line in app.note().split('\n') {
+                let before = lines.len();
+                lines.extend(p.fonts.wrap(px, line, inside.w, 500));
+                if lines.len() == before {
+                    lines.push(String::new());
+                }
+            }
+            let fits = (inside.h / step).max(1.0).floor();
+            // Where the cursor is: the last line of what is before it, with the word it is in.
+            let ahead = app.before_cursor();
+            let rest = &app.note()[ahead.len()..];
+            let rest = &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())];
+            let mut at = 0;
+            let mut end = String::new();
+            for line in format!("{ahead}{rest}").split('\n') {
+                let broken = p.fonts.wrap(px, line, inside.w, 500);
+                at += broken.len().max(1);
+                end = broken.into_iter().last().unwrap_or_default();
+            }
+            let extra = (lines.len() as f32 - fits).max(0.0);
+            // While writing, the cursor stays in view.
+            let scroll = if writing {
+                (at as f32 - fits).clamp(0.0, extra)
+            } else {
+                app.page_scroll.at(now) * extra
+            };
+            let before = p.clip(inside.inset(-4.0 * u));
+            for (index, line) in lines.iter().enumerate() {
+                let y = inside.y + 19.0 * u + (index as f32 - scroll) * step;
+                if y > paper.y - step && y < paper.y + paper.h + step {
+                    p.text(px, inside.x, y, Left, t.ink, line);
+                }
+            }
+            if writing {
+                let ahead = app.before_cursor();
+                // Spaces at the end count for the cursor although they print nothing.
+                let spaces = ahead.len() - ahead.trim_end_matches(' ').len();
+                let gap = p.fonts.advance(px, ' ') * spaces as f32;
+                let shown = end.strip_suffix(rest).unwrap_or(&end).trim_end_matches(' ');
+                let x = p.fonts.width(px.round(), shown) + gap;
+                let y = inside.y + (at as f32 - 1.0 - scroll) * step;
+                let caret = Rect::new(inside.x + x.min(inside.w) + 1.0 * u, y, 2.4 * u, 24.0 * u);
+                p.fill(caret, 0.0, t.accent);
+            }
+            app.page_overflow = extra * step;
+            p.unclip(before);
+            if writing {
+                typing::draw(app, p, t, u, "Line", false, now);
+            }
+        }
+        Panel::Shelves => {
+            title(p, &format!("Shelves for {name}"));
+            let page = layout::shelves(app);
+            let scroll = app.page_scroll.at(now);
+            let before = p.clip(page.area.inset(-6.0 * u));
+            for index in page.range(app.shelf_rows(), scroll) {
+                let rect = page.rect(index, scroll).inset(3.0 * u);
+                if index == app.panel_row {
+                    hub::lit(p, t, base(u), rect, 12.0 * u, 1.0);
+                } else {
+                    p.fill(rect, 12.0 * u, t.row);
+                }
+                let inside = rect.inset(14.0 * u);
+                let stage = Progress::ALL.get(index).copied();
+                let shelf = index.checked_sub(Progress::ALL.len());
+                let shelf = shelf.and_then(|index| app.prefs.shelves.iter().nth(index));
+                let label = match (stage, shelf) {
+                    (Some(stage), _) => stage.label(),
+                    (_, Some((label, _))) => label,
+                    _ => "New shelf",
+                };
+                let on = |stage| app.prefs.progress.values().filter(|own| **own == stage).count();
+                let count = stage.map_or(shelf.map_or(0, |(_, games)| games.len()), on);
+                let own =
+                    if stage.is_some() { app.progress() == stage } else { app.on_shelf(label) };
+                let name = Rect::new(inside.x, inside.y, inside.w * 0.65, inside.h);
+                p.text_fit(18.0 * u, name, Left, t.ink, label);
+                let rest = Rect::new(name.x + name.w, inside.y, inside.w - name.w, inside.h);
+                let (value, color) = match (stage.is_some() || shelf.is_some(), own, count) {
+                    (false, ..) => ("Name it".to_owned(), t.muted),
+                    (_, true, _) => ("On this shelf".to_owned(), t.accent.mix(t.ink, 0.35)),
+                    (_, _, 1) => ("1 game".to_owned(), t.muted),
+                    (_, _, count) => (format!("{count} games"), t.muted),
+                };
+                p.text_fit(18.0 * u, rest, Right, color, &value);
+            }
+            p.unclip(before);
+        }
+        Panel::Name => {
+            let (heading, hint, done) = match app.naming {
+                Naming::Shelf => ("Name the new shelf", "For example Couch games", "Save"),
+                Naming::Folder => ("Rename the folder", "Leave empty for the usual name", "Save"),
+                Naming::Nickname => ("Nickname", "Player", "Save"),
+                Naming::Visitor => ("Guest nickname", "Guest", "Done"),
+                Naming::Color => ("Custom color", "Such as 359ACC", "Save"),
+                Naming::User => ("RetroAchievements name", "Your username there", "Next"),
+                Naming::GridKey => {
+                    ("SteamGridDB key", "From steamgriddb.com, Preferences, API", "Save")
+                }
+                Naming::IgdbId => {
+                    ("IGDB client ID", "From dev.twitch.tv, your application", "Next")
+                }
+                Naming::IgdbSecret => {
+                    ("IGDB client secret", "From the same page, New Secret", "Save")
+                }
+                Naming::Address => ("Search the web", "Words, or an address", "Go"),
+                Naming::Field if app.is_secret() => ("Password", "For the website above", "Done"),
+                Naming::Field => ("Type into the page", "", "Done"),
+                Naming::Issue => ("What happened?", "For example what you pressed", "Done"),
+                Naming::Key => ("Web API key", "From your settings on the website", "Sign in"),
+            };
+            title(p, heading);
+            let field = Rect::new(20.0 * u, 70.0 * u, area.w - 40.0 * u, 60.0 * u);
+            text_field(app, p, t, u, field, &app.draft, hint);
+            let note = match app.naming {
+                Naming::User => "Only retroachievements.org is asked, and only for this account.",
+                Naming::GridKey | Naming::IgdbId => {
+                    "It stays on this device. Leave it empty to remove it."
+                }
+                Naming::Field => "Goes to the website above, and nowhere else.",
+                Naming::Issue => "Everyone can read a report. Leave out names and passwords.",
+                Naming::Key | Naming::IgdbSecret => {
+                    "It stays on this device and is never part of a backup."
+                }
+                _ => "",
+            };
+            let line = Rect::new(24.0 * u, 134.0 * u, area.w - 48.0 * u, 22.0 * u);
+            p.quiet_fit(16.0 * u, line, Left, t.muted, note);
+            typing::draw(app, p, t, u, done, true, now);
+        }
+        _ => {}
+    }
+    for (index, label) in app.bar().iter().enumerate() {
+        let rect = layout::bar(app, index).inset(8.0 * u);
+        button(p, t, u, rect.offset(0.0, -2.0 * u), None, label, false, false);
+    }
+}
+
+/// A line of text with the cursor in it.
+pub(super) fn text_field(
+    app: &App,
+    p: &mut Painter,
+    t: &Theme,
+    u: f32,
+    field: Rect,
+    text: &str,
+    hint: &str,
+) {
+    typing::card(p, t, u, field);
+    let inside = field.inset(16.0 * u);
+    let px = 22.0 * u;
+    // The start of a long text goes out of sight, so the cursor never does.
+    let dots = |part: &str| "\u{2022}".repeat(part.chars().count());
+    let (start, rest) = text.split_at(app.before_cursor().len());
+    let hidden = (dots(start), dots(rest));
+    let (mut before, after) =
+        if app.is_secret() { (&*hidden.0, &*hidden.1) } else { (start, rest) };
+    while p.fonts.width(px.round(), before) > inside.w - 4.0 * u {
+        before = &before[before.chars().next().map_or(before.len(), char::len_utf8)..];
+    }
+    let spaces = before.len() - before.trim_end_matches(' ').len();
+    let caret = p.fonts.width(px.round(), before.trim_end_matches(' '))
+        + p.fonts.advance(px, ' ') * spaces as f32;
+    p.fill(Rect::new(inside.x + caret + 1.0 * u, inside.y, 2.4 * u, inside.h), 0.0, t.accent);
+    if text.is_empty() {
+        return p.quiet_fit(px, inside.offset(8.0 * u, 0.0), Left, t.muted, hint);
+    }
+    p.text_fit(px, inside, Left, t.ink, &format!("{before}{after}"));
+}
+
+pub(super) fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
+    let (w, _) = p.size;
+    let Some(index) = app.shown.get(app.selected).copied() else { return };
+    sheet_title(p, t, c, 13.0 * c, 23.0 * c, w - 115.0 * c, app.game_name());
+    head_key(p, t, c, w - 9.0 * c, "B", "Back");
+    let mut y = 82.0 * u;
+    let facts = about::facts(app, index);
+    if !facts.is_empty() {
+        let line = Rect::new(24.0 * u, y - 14.0 * u, w - 48.0 * u, 30.0 * u);
+        about::chips(p, c, line, t.ink, &facts);
+        y += 34.0 * u;
+    }
+    let tools = app.tools();
+    let bottom = layout::tool(app, 0).y;
+    let lines = ((bottom - y - 6.0 * u) / (24.0 * u)).max(1.0) as usize;
+    let usual = if app.is_alone() {
+        "Drag the large game to turn it around."
+    } else {
+        "Drag on either screen to turn the game around."
+    };
+    let text = app.about_of(index).unwrap_or(usual);
+    for line in p.fonts.wrap(17.0 * u, text, w - 48.0 * u, lines) {
+        p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, &line);
+        y += 24.0 * u;
+    }
+    for (index, tool) in tools.iter().enumerate() {
+        button(
+            p,
+            t,
+            u,
+            layout::tool(app, index),
+            Some(match tool {
+                Tool::Play => &data::LINE_PLAY,
+                Tool::Flip => &data::LINE_FLIP,
+                Tool::Finish => &data::LINE_PALETTE,
+                Tool::Favorite => &data::LINE_FAVORITE,
+                Tool::Shelves => &data::LINE_FOLDER,
+                Tool::Disc => &data::LINE_RECORD,
+                Tool::Notes => &data::LINE_NOTE,
+                Tool::Cover => &data::LINE_IMAGE,
+                Tool::Runs => &data::LINE_STICK,
+                Tool::Manual => &data::LINE_MEDIA,
+                Tool::About => &data::LINE_ALL,
+                Tool::Speed => &data::LINE_BOLT,
+            }),
+            &app.tool_label(*tool),
+            index == app.tool_selected,
+            *tool == Tool::Play,
+        );
+    }
+}
+
+pub(super) fn manual_controls(
+    app: &App,
+    p: &mut Painter,
+    t: &Theme,
+    u: f32,
+    page: usize,
+    count: usize,
+) {
+    let (w, h) = p.size;
+    let title = p.fonts.fit(30.0 * u, app.game_name(), w - 48.0 * u);
+    p.text(30.0 * u, w / 2.0, h * 0.34, Center, t.ink, &title);
+    let place = format!("Page {} of {count}", page + 1);
+    p.quiet(21.0 * u, w / 2.0, h * 0.34 + 42.0 * u, Center, t.muted, &place);
+    p.quiet(17.0 * u, w / 2.0, h * 0.34 + 78.0 * u, Center, t.muted, "Up and Down scroll the page");
+    for (index, label) in ["Previous", "Close", "Next"].iter().enumerate() {
+        button(p, t, u, layout::manual_tool(app, index), None, label, false, index == 2);
+    }
+}
+
+/// What stands on a button of the Thor.
+pub(super) fn letter(button: Button) -> Option<&'static str> {
+    match button {
+        Button::A => Some("A"),
+        Button::B => Some("B"),
+        Button::X => Some("X"),
+        Button::Y => Some("Y"),
+        _ => None,
+    }
+}
+
+pub(super) fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
+    let (w, _) = p.size;
+    let (ink, muted) = (t.ink, t.muted);
+    let accent = t.accent.mix(t.ink, 0.2);
+    let seconds = app.session_seconds(now) as u64;
+    let Some(index) = app.session_game() else { return };
+    // The game itself stands on a shelf, and turns a little while it waits.
+    let stand = 316.0 * u;
+    // On the only screen it is large beside this already, if there is room for that.
+    let solo = app.is_wide() && !app.is_slim();
+    let tall = 15.0 * u;
+    if !solo {
+        shelf::plank(p, (t, u), 0.0, (stand, tall), None);
+    }
+    let art = Rect::new(20.0 * u, 34.0 * u, 230.0 * u, stand - 34.0 * u);
+    let middle = art.center().0;
+    let calm = app.prefs.reduced_motion || app.prefs.motion == Motion::Still;
+    let turn = if calm { 0.0 } else { swing(now, 6.4) - 0.5 };
+    let turn = [-3.0, -14.0 + 26.0 * turn, 0.0];
+    let size = 0.86 * art.h;
+    let place = (middle, stand + 1.0 * u - stage::height(app, index, size) / 2.0);
+    if !solo {
+        stage::game(app, p, index, place, size, turn, 1.0, stage::Detail::Small);
+    }
+    p.foreground();
+    let x = if solo { 28.0 * u } else { art.x + art.w + 26.0 * u };
+    let room = w - x - 24.0 * u;
+    let mut y = 66.0 * u;
+    for line in p.fonts.wrap(31.0 * u, &app.names[index], room, 3) {
+        p.text(31.0 * u, x, y, Left, ink, &line);
+        y += 36.0 * u;
+    }
+    p.quiet(18.0 * u, x, y - 4.0 * u, Left, muted, &app.games[index].system);
+    let clock = if seconds >= 3600 {
+        format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    } else {
+        format!("{}:{:02}", seconds / 60, seconds % 60)
+    };
+    p.text(60.0 * u, x, 252.0 * u, Left, accent, &clock);
+    let total = app.prefs.play_seconds.get(&app.games[index].id).copied().unwrap_or(0)
+        + app.prefs.session.as_ref().map_or(0, |s| seconds - s.played as u64);
+    let total = duration(total)
+        .map_or("This session".to_owned(), |time| format!("This session, {time} in all"));
+    let line = Rect::new(x, 262.0 * u, room, 28.0 * u);
+    p.quiet_fit(18.0 * u, line, Left, muted, &total);
+    p.text(22.0 * u, w - 24.0 * u, 366.0 * u, Right, muted, &app.status.clock);
+    let state = if app.fresh() { "Starts from the beginning" } else { "Paused" };
+    let wide = p.fonts.width((19.0 * u).round(), state) + 30.0 * u;
+    let chip = Rect::new(24.0 * u, 344.0 * u, wide, 32.0 * u);
+    p.fill(chip, chip.h / 2.0, t.accent);
+    p.text_fit(19.0 * u, chip, Center, t.on_accent, state);
+    let main = PlayTool::Resume;
+    for (index, tool) in app.play_tools().iter().enumerate() {
+        let (icon, label) = match tool {
+            PlayTool::Resume if app.fresh() => (&data::LINE_PLAY, "Start"),
+            PlayTool::Resume => (&data::LINE_PLAY, "Resume"),
+            PlayTool::Manual => (&data::LINE_MEDIA, "Manual"),
+            PlayTool::Notes => (&data::LINE_NOTE, "Notes"),
+            PlayTool::Browse => (&data::LINE_FOLDER, "Browse"),
+            PlayTool::Swap => (&data::LINE_RECENT, "Swap"),
+            _ => (&data::LINE_EJECT, "Eject"),
+        };
+        button(
+            p,
+            t,
+            u,
+            layout::play_tool(app, index),
+            Some(icon),
+            label,
+            app.play_selected == index,
+            *tool == main,
+        );
+        let key = tool.key();
+        if let Some(letter) = key.and_then(letter) {
+            // The button that does it, on the corner.
+            let spot = layout::play_tool(app, index);
+            let side = 24.0 * u;
+            let badge = Rect::new(spot.x + 6.0 * u, spot.y - 7.0 * u, side, side);
+            p.fill(badge.inset(-2.0 * u), side / 2.0 + 2.0 * u, t.panel);
+            p.fill(badge, side / 2.0, t.ink);
+            p.text_fit(14.0 * u, badge, Center, t.panel, letter);
+        }
+    }
+}

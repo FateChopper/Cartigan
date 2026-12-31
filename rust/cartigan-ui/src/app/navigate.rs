@@ -88,7 +88,7 @@ impl App {
         };
         let since = now - self.changed;
         let halfway = self.before == Some(piece) && (0.0..way).contains(&since);
-        halfway.then(|| back * (1.0 - since / way))
+        halfway.then_some(back * (1.0 - since / way))
     }
 
     /// Puts what the pages are about on the upper screen.
