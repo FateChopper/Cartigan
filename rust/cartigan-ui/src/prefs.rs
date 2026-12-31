@@ -203,6 +203,8 @@ pub struct Session {
     pub disc: Option<String>,
     /// Which start of the device `since` belongs to.
     pub boot: i64,
+    /// Wall-clock milliseconds when this emulator was last started or resumed. 0 if unknown.
+    pub kept: i64,
 }
 
 /// The Thor's own performance mode, from before a game brought another one.
@@ -555,6 +557,8 @@ pub struct Prefs {
     pub prints: bool,
     /// The game in the console.
     pub session: Option<Session>,
+    /// Other games that are still in their emulators. Newest first.
+    pub suspended: Vec<Session>,
 }
 
 /// Every part that makes sense stays, and the others start over.
@@ -682,6 +686,7 @@ impl Default for Prefs {
             stills: NO_LIMIT,
             prints: true,
             session: None,
+            suspended: Vec::new(),
         }
     }
 }

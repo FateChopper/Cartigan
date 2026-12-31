@@ -423,7 +423,12 @@ fn list(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64, shown: f32)
         p.text_fit(12.8 * c, name, Left, ink, &app.names[game]);
         let system = Rect::new(left, middle + 1.0 * c, room, 14.0 * c);
         let soft = t.quiet(near).alpha(shown);
-        p.text_fit(10.2 * c, system, Left, soft, &app.games[game].system);
+        let system_line = if app.is_parked(&id) {
+            format!("{}, paused", app.games[game].system)
+        } else {
+            app.games[game].system.clone()
+        };
+        p.text_fit(10.2 * c, system, Left, soft, &system_line);
         if app.is_favorite(&id) {
             let half = 6.5 * c;
             let heart = Rect::new(end.x - 2.0 * half, middle - half, 2.0 * half, 2.0 * half);

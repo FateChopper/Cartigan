@@ -82,7 +82,7 @@ fn text(env: &mut JNIEnv, value: &JString) -> String {
     env.get_string(value).map(Into::into).unwrap_or_default()
 }
 
-fn java(env: &mut JNIEnv, value: &str) -> jstring {
+pub(super) fn java(env: &mut JNIEnv, value: &str) -> jstring {
     env.new_string(value).map_or(std::ptr::null_mut(), |value| value.into_raw())
 }
 

@@ -10,7 +10,16 @@ use crate::machines;
 use crate::media::die;
 use crate::prefs::{Progress, Ritual, Session};
 use crate::stage::Piece;
+use crate::suspend;
 use crate::tween::{Tween, ease_in_out};
+
+fn wall_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
+}
 
 /// An emulator and its core, each by itself.
 fn apart(choice: Option<String>) -> (Option<String>, Option<String>) {
@@ -101,28 +110,72 @@ impl App {
             self.say("This game is on a card that is out. Put the card back in to play.", now);
             return self.sound(Sound::Edge);
         }
+        if self.shelf.holds(&game.id) {
+            return self.resume_waiting(&game.id, now);
+        }
         if let Some(inserted) = self.session_game() {
             let same = self.games[inserted].id == game.id;
             let other_disc = same && !self.fresh() && self.disc_in() != self.disc_of(&game.id);
             if same && !other_disc {
                 return self.resume(now);
             }
-            // The inserted game may hold unsaved progress, so it only leaves on a second press.
+        }
+        if !self.apps_ready {
+            self.say("Still looking for your emulators. Try again in a moment.", now);
+            return self.sound(Sound::Edge);
+        }
+        let next = self.player_of(&game);
+        let waiting_same =
+            self.waiting_in_emulator(next.as_deref()).map(|session| session.id.clone());
+        if let Some(inserted) = self.session_game() {
+            let other_disc =
+                self.games[inserted].id == game.id && self.disc_in() != self.disc_of(&game.id);
+            let current = self.prefs.session.as_ref().and_then(|session| session.player.clone());
+            let same_emu = suspend::same_emulator(current.as_deref(), next.as_deref())
+                || waiting_same.is_some();
+            if !same_emu && !self.shelf.room_for_another(true) {
+                self.say("Three games are already waiting. Hold A on one to close it.", now);
+                return self.sound(Sound::Edge);
+            }
+            // The inserted game may hold unsaved progress, so another one starts only on a second press.
             let sure = self.swaps_to(&game.id, now);
             self.swap = None;
             if !sure {
                 self.arm_swap(game.id, now);
                 let name = match self.disc_in().filter(|_| other_disc) {
                     Some(disc) => format!("Disc {}", disc.number),
+                    None if waiting_same.is_some()
+                        && !suspend::same_emulator(current.as_deref(), next.as_deref()) =>
+                    {
+                        waiting_same
+                            .as_ref()
+                            .and_then(|id| self.index_of(id))
+                            .map(|index| self.names[index].clone())
+                            .unwrap_or_else(|| self.names[inserted].clone())
+                    }
                     None => self.names[inserted].clone(),
                 };
+                let word = if same_emu {
+                    format!("{name} is still inserted. Play again to swap it.")
+                } else {
+                    format!("{name} is still open. Play again to leave it waiting.")
+                };
+                self.say(word, now);
+                self.tray.asked = name;
+                return self.sound(Sound::Edge);
+            }
+        } else if let Some(id) = waiting_same {
+            let sure = self.swaps_to(&game.id, now);
+            self.swap = None;
+            if !sure {
+                self.arm_swap(game.id, now);
+                let name = self.index_of(&id).map(|index| self.names[index].clone()).unwrap_or(id);
                 self.say(format!("{name} is still inserted. Play again to swap it."), now);
                 self.tray.asked = name;
                 return self.sound(Sound::Edge);
             }
-        }
-        if !self.apps_ready {
-            self.say("Still looking for your emulators. Try again in a moment.", now);
+        } else if !self.shelf.others().is_empty() && !self.shelf.room_for_another(false) {
+            self.say("Three games are already waiting. Hold A on one to close it.", now);
             return self.sound(Sound::Edge);
         }
         self.ritual_quick = self.prefs.ritual == Ritual::Quick;
@@ -301,6 +354,7 @@ impl App {
             player: pending.player.clone(),
             disc: self.disc_of(&game.id).map(|disc| disc.id.clone()),
             boot: self.boot,
+            kept: wall_ms(),
         };
         self.start_meter();
         self.replaced = self.prefs.session.replace(session);
@@ -345,6 +399,128 @@ impl App {
     pub(crate) fn session_game(&self) -> Option<usize> {
         let session = self.prefs.session.as_ref()?;
         self.index_of(&session.id)
+    }
+
+    /// Whether this game is waiting in its emulator, besides the one in the slot.
+    pub fn is_waiting(&self, id: &str) -> bool {
+        self.shelf.holds(id)
+    }
+
+    /// Whether this game is paused in the slot or waiting in another emulator.
+    pub(crate) fn is_parked(&self, id: &str) -> bool {
+        self.prefs.session.as_ref().is_some_and(|session| session.id == id) || self.shelf.holds(id)
+    }
+
+    /// The packages of emulators that should still hold a waiting game, with when each was kept.
+    pub fn waiting_emulators(&self) -> Vec<(String, i64)> {
+        let mut found = Vec::new();
+        let mut push = |session: &Session| {
+            if let Some(player) = session.player.as_deref() {
+                let package = suspend::package(player).to_owned();
+                if !found.iter().any(|(own, _)| own == &package) {
+                    found.push((package, session.kept));
+                }
+            }
+        };
+        if self.view != View::Playing
+            && let Some(session) = &self.prefs.session
+        {
+            push(session);
+        }
+        for session in self.shelf.others() {
+            push(session);
+        }
+        found
+    }
+
+    /// Android, or a later check, found that these emulators are no longer running.
+    pub fn emulators_gone(&mut self, packages: &[(String, i64)], now: f64) {
+        if packages.is_empty() {
+            return;
+        }
+        let gone = |session: &Session| {
+            session.player.as_deref().is_some_and(|player| {
+                packages.iter().any(|(package, kept)| {
+                    package == suspend::package(player)
+                        && (*kept == 0 || session.kept == 0 || session.kept == *kept)
+                })
+            })
+        };
+        let mut names = Vec::new();
+        if self.view != View::Playing
+            && self.prefs.session.as_ref().is_some_and(gone)
+            && let Some(session) = self.prefs.session.take()
+        {
+            if let Some(index) = self.index_of(&session.id) {
+                names.push(self.names[index].clone());
+            }
+            self.after_eject(&session.id);
+            if matches!(self.view, View::Paused) {
+                self.view = self.page();
+            }
+        }
+        let stale: Vec<String> = self
+            .shelf
+            .others()
+            .iter()
+            .filter(|session| gone(session))
+            .map(|session| session.id.clone())
+            .collect();
+        for id in stale {
+            if let Some(session) = self.shelf.drop_id(&id) {
+                if let Some(index) = self.index_of(&session.id) {
+                    names.push(self.names[index].clone());
+                }
+                self.after_eject(&session.id);
+            }
+        }
+        if names.is_empty() {
+            return;
+        }
+        self.save();
+        self.touch_state();
+        let text = if names.len() == 1 {
+            format!("{} is no longer waiting. Android closed its emulator.", names[0])
+        } else {
+            "Some games are no longer waiting. Android closed their emulators.".into()
+        };
+        self.say(text, now);
+    }
+
+    /// Puts a waiting game back in the slot and brings its emulator forward.
+    pub(crate) fn resume_waiting(&mut self, id: &str, now: f64) {
+        let Some(waiting) = self.shelf.take(id) else { return };
+        if let Some(current) = self.prefs.session.take() {
+            if suspend::same_emulator(current.player.as_deref(), waiting.player.as_deref()) {
+                self.after_eject(&current.id);
+            } else {
+                let _ = self.shelf.park(current, true);
+            }
+        }
+        self.prefs.session = Some(waiting);
+        self.save();
+        self.resume(now);
+    }
+
+    /// Closes a waiting game. The emulator itself stays until Android or the player ends it.
+    pub(crate) fn close_waiting(&mut self, id: &str, now: f64) {
+        let Some(session) = self.shelf.drop_id(id) else { return };
+        self.after_eject(&session.id);
+        self.save();
+        self.touch_state();
+        self.sound(Sound::Eject);
+        if let Some(index) = self.index_of(id) {
+            self.say(format!("{} is closed.", self.names[index]), now);
+        }
+    }
+
+    /// After a game leaves the console. A later save-sync can push that game's battery save here.
+    fn after_eject(&mut self, _id: &str) {}
+
+    /// Whether A is being held on a waiting game in the folder.
+    pub(crate) fn holds_waiting(&self) -> bool {
+        self.view == View::Tab(crate::app::Tab::Collection)
+            && self.game().is_some_and(|game| self.is_parked(&game.id) && self.hold.is_some())
     }
 
     /// How long the game in the console has been played since it went in.
@@ -459,6 +635,7 @@ impl App {
             session.boot = self.boot;
             session.player.clone_from(&player);
             session.disc = disc;
+            session.kept = wall_ms();
         }
         self.start_meter();
         self.launch += 1;
@@ -484,8 +661,38 @@ impl App {
                 self.save();
             }
             self.begun = true;
-            self.replaced = None;
+            if self.resuming {
+                self.replaced = None;
+            } else {
+                self.keep_replaced();
+            }
         }
+    }
+
+    /// After a new game starts, the one it replaced waits if its emulator can keep it.
+    fn keep_replaced(&mut self) {
+        let new_player = self.prefs.session.as_ref().and_then(|session| session.player.clone());
+        if let Some(player) = new_player.as_deref() {
+            for session in self.shelf.drop_package(suspend::package(player)) {
+                self.after_eject(&session.id);
+            }
+        }
+        if let Some(old) = self.replaced.take() {
+            if suspend::same_emulator(old.player.as_deref(), new_player.as_deref()) {
+                self.after_eject(&old.id);
+            } else {
+                let _ = self.shelf.park(old, true);
+            }
+        }
+        self.save();
+    }
+
+    /// A waiting game that already sits in this emulator, if there is one.
+    fn waiting_in_emulator(&self, player: Option<&str>) -> Option<&crate::prefs::Session> {
+        self.shelf
+            .others()
+            .iter()
+            .find(|session| suspend::same_emulator(session.player.as_deref(), player))
     }
 
     /// Whether the lower screen is Android's main one, so that a game there covers Cartigan as usual.
@@ -519,6 +726,12 @@ impl App {
 
     pub(super) fn start_eject(&mut self, now: f64) {
         self.hold = None;
+        if self.view == View::Tab(crate::app::Tab::Collection)
+            && let Some(game) = self.game()
+            && self.shelf.holds(&game.id)
+        {
+            return self.close_waiting(&game.id.clone(), now);
+        }
         self.sound(Sound::Eject);
         if self.prefs.reduced_motion {
             self.put_away(now);
@@ -539,6 +752,7 @@ impl App {
         self.after_game();
         self.music.ejected = now;
         if let Some(session) = self.prefs.session.take() {
+            self.after_eject(&session.id);
             self.save();
             self.rebuild_filters();
             self.apply_filter(Some(&session.id), now);

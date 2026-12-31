@@ -210,6 +210,9 @@ impl App {
         if inserted == Some(index) {
             return ("Inserted", true);
         }
+        if self.is_waiting(&game.id) {
+            return ("Paused", true);
+        }
         (&game.system, false)
     }
 }
