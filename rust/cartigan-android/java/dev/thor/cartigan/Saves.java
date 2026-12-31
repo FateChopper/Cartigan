@@ -86,8 +86,10 @@ final class Saves {
         if (!Native.saveSync()) return null;
         if (Native.inConsole() && !(pull && !push)) {
             String current = Native.consolePath();
-            // A swap may push the game that just left, while the new one is already in.
-            if (path == null || path.isEmpty() || current == null || path.equals(current)) {
+            String systemNow = Native.consoleSystem();
+            // A swap may push the game that just left, once the new emulator has started.
+            boolean same = path != null && path.equals(current) && system != null && system.equals(systemNow);
+            if (path == null || path.isEmpty() || same) {
                 return "Take the game out first. Saves stay still while it is in.";
             }
         }

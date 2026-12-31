@@ -407,6 +407,8 @@ pub struct App {
     pub(crate) begun: bool,
     /// The game that the latest one replaced. It goes back in if the new one doesn't start.
     replaced: Option<Session>,
+    /// Game whose save should be pushed once the next emulator has started.
+    leaving_save: Option<String>,
     /// The game that a second press puts in the console, and until when.
     swap: Option<(String, f64)>,
     pub(crate) apps_ready: bool,
@@ -619,6 +621,7 @@ impl App {
             quick: Default::default(),
             begun: false,
             replaced: None,
+            leaving_save: None,
             swap: None,
             apps_ready: false,
             boot: 0,
@@ -703,6 +706,11 @@ impl App {
     /// File name of the ROM in the console, if any.
     pub fn console_path(&self) -> String {
         self.session_game().map(|index| self.games[index].path.clone()).unwrap_or_default()
+    }
+
+    /// System of the ROM in the console, if any.
+    pub fn console_system(&self) -> String {
+        self.session_game().map(|index| self.games[index].system.clone()).unwrap_or_default()
     }
 
     /// Names of the emulator saves folder and the sync folder, for Settings.

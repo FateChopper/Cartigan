@@ -1561,6 +1561,7 @@ fn swapping_games_pushes_the_save_of_the_one_that_leaves() {
         "{effects:?}"
     );
     assert_eq!(app.console_path(), "Game 001.gba");
+    assert_eq!(app.console_system(), "PS1");
 }
 
 fn launches_and_sync(app: &mut App, now: f64) -> Vec<Effect> {

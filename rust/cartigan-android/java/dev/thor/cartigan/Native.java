@@ -97,6 +97,7 @@ final class Native {
     static native boolean saveSync();
     static native boolean inConsole();
     static native String consolePath();
+    static native String consoleSystem();
     static native void saveFolders(String saves, String sync);
     static native String syncCache(String local, String remote, String system, String path, boolean pull, boolean push, double now);
     static native boolean commitSync();

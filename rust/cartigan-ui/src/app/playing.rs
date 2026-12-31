@@ -304,15 +304,12 @@ impl App {
         };
         self.start_meter();
         if self.prefs.save_sync {
-            let previous = self
+            self.leaving_save = self
                 .prefs
                 .session
                 .as_ref()
                 .filter(|old| old.id != game.id)
                 .map(|old| old.id.clone());
-            if let Some(previous) = previous {
-                self.push_save(&previous);
-            }
         }
         self.replaced = self.prefs.session.replace(session);
         self.resuming = false;
@@ -508,6 +505,11 @@ impl App {
             }
             self.begun = true;
             self.replaced = None;
+            if let Some(leaving) = self.leaving_save.take() {
+                if self.prefs.save_sync {
+                    self.push_save(&leaving);
+                }
+            }
         }
     }
 
