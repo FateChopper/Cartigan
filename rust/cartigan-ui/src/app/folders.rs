@@ -42,6 +42,7 @@ fn folder_key(filter: &Filter) -> Option<String> {
         Filter::Progress(stage) => format!("progress:{}", stage.label()),
         Filter::Shelf(name) => format!("shelf:{name}"),
         Filter::System(name) => format!("system:{name}"),
+        Filter::Source(link) => format!("source:{link}"),
         Filter::Search => return None,
     })
 }
@@ -76,6 +77,12 @@ impl App {
         let mut names: Vec<&str> = present.into_iter().collect();
         names.sort_by_cached_key(|name| name.to_lowercase());
         filters.extend(names.into_iter().map(|name| Filter::System(name.to_owned())));
+        if !self.prefs.merge_folders {
+            let sources = self.sources();
+            if sources.len() > 1 {
+                filters.extend(sources.into_iter().map(Filter::Source));
+            }
+        }
         if !self.apps.is_empty() {
             filters.push(Filter::Android);
         }
@@ -129,6 +136,9 @@ impl App {
                 let before = |f: &&Filter| matches!(f, Filter::System(other) if other < name);
                 4 + self.filters.iter().filter(before).count()
             }
+            Filter::Source(link) => {
+                12 + self.sources().iter().position(|own| own == link).unwrap_or(0)
+            }
         };
         let color = tint.unwrap_or(FOLDERS[chosen.unwrap_or(usual) % FOLDERS.len()].1);
         // The game that the player put in front comes first.
@@ -147,7 +157,7 @@ impl App {
     }
 
     /// The games in a folder, in the order they are shown.
-    fn matching(&self, filter: &Filter) -> Vec<usize> {
+    pub(crate) fn matching(&self, filter: &Filter) -> Vec<usize> {
         let mut games = self.members(filter);
         let id = |game: &usize| &self.games[*game].id;
         match self.sort_of(filter) {
@@ -222,7 +232,7 @@ impl App {
     }
 
     fn members(&self, filter: &Filter) -> Vec<usize> {
-        let all = 0..self.games.len();
+        let all = (0..self.games.len()).filter(|i| !self.merged_away.contains(i));
         match filter {
             Filter::All => all.collect(),
             Filter::Favorites => {
@@ -241,6 +251,9 @@ impl App {
                 all.filter(on).collect()
             }
             Filter::System(name) => all.filter(|i| self.games[*i].system == *name).collect(),
+            Filter::Source(link) => {
+                all.filter(|i| crate::merge::source_of(&self.games[*i].uri) == link).collect()
+            }
             Filter::Search => {
                 let query = titles::key(&self.query);
                 let systems: BTreeMap<&str, String> = self
@@ -353,6 +366,7 @@ impl App {
             Filter::Android => "Android".into(),
             Filter::Progress(stage) => stage.label().into(),
             Filter::Shelf(name) | Filter::System(name) => name.clone(),
+            Filter::Source(link) => self.source_label(link),
             Filter::Search => format!("“{}”", self.query),
         }
     }

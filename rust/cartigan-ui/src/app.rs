@@ -211,6 +211,8 @@ pub struct App {
     pub(crate) status_at: Option<f64>,
     /// What [`App::counts`] counted, and when.
     pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
+    /// Later copies of a file that merged folders show only once, by index.
+    pub(crate) merged_away: std::collections::BTreeSet<usize>,
     /// What [`App::health`] found, and when.
     pub(crate) checked:
         std::cell::RefCell<Option<([u64; 3], std::sync::Arc<cartigan_core::health::Health>)>>,
@@ -502,6 +504,7 @@ impl App {
             status_at: None,
             counted: Cell::new(None),
             checked: std::cell::RefCell::default(),
+            merged_away: std::collections::BTreeSet::new(),
             scanned: Vec::new(),
             round: 0,
             reading: None,

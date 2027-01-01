@@ -1360,7 +1360,7 @@ fn front_of(filter: &Filter) -> Finish {
         Filter::Favorites => Finish::Hearts,
         Filter::Media => Finish::Tunes,
         Filter::Android => Finish::Apps,
-        Filter::Shelf(_) => Finish::Cloth,
+        Filter::Shelf(_) | Filter::Source(_) => Finish::Cloth,
         Filter::Recent => Finish::Waves,
         Filter::Progress(Progress::Playing) => Finish::Arrows,
         Filter::Progress(Progress::Finished) => Finish::Party,

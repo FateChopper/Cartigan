@@ -49,7 +49,7 @@ impl App {
         }
     }
 
-    fn group_rows(&self) -> Vec<Row> {
+    pub(crate) fn group_rows(&self) -> Vec<Row> {
         match self.settings_tab {
             0 => {
                 let mut rows = vec![Row::HomeApp, Row::Looks];
@@ -87,6 +87,9 @@ impl App {
                 }
                 if roms < MAX_ROM_FOLDERS {
                     rows.push(Row::AddRomFolder);
+                }
+                if roms > 1 {
+                    rows.push(Row::MergeFolders);
                 }
                 rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan, Row::Health]);
                 if self.power.device.discord != Reach::Never {
@@ -458,8 +461,10 @@ impl App {
             Row::AddRomFolder => {
                 let label =
                     if self.folders[0].is_empty() { "ROMs folder" } else { "Another ROMs folder" };
-                (label, "Add".into())
+                let scanning = self.library == LibraryState::Scanning;
+                (label, if scanning { "Looking for games" } else { "Add" }.into())
             }
+            Row::MergeFolders => ("Merge into one library", on(self.prefs.merge_folders)),
             Row::EsDeFolder => ("ES-DE folder", folder(1)),
             Row::Scrape => (
                 "Game art and info",

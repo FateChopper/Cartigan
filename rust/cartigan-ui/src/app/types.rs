@@ -524,6 +524,8 @@ pub enum Filter {
     /// A group that the player made.
     Shelf(String),
     System(String),
+    /// The games of one picked folder, by its link, while folders aren't merged.
+    Source(String),
     /// Every app.
     Android,
     Search,
@@ -542,6 +544,8 @@ pub(crate) struct Folder {
 pub enum Row {
     /// To the page about what needs care in the library.
     Health,
+    /// All ROMs folders as one library, or each on its own.
+    MergeFolders,
     /// Games that no catalog matched.
     Unknown,
     /// One of the copies of a file, by the id of its game, which holds when the library is read again.

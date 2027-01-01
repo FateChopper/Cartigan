@@ -517,6 +517,12 @@ impl App {
                 "The folder that holds one folder per system. Cartigan reads it and never changes \
                  it.",
             ),
+            Row::MergeFolders => (
+                &data::LINE_FOLDER,
+                BLUE,
+                "On, every ROMs folder is one library and a file in two folders shows once. Off, \
+                 each folder gets its own section.",
+            ),
             Row::EsDeFolder => (
                 &data::LINE_IMAGE,
                 BLUE,
