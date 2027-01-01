@@ -60,6 +60,7 @@ impl App {
         self.follow_dress(now);
         self.follow_water(now);
         painter.wear(&self.theme());
+        painter.console = self.scheme().is_some();
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
         } else if screen == Screen::Upper {
@@ -538,7 +539,7 @@ fn piece_caption(
         return;
     }
     // Only a console theme moves its caption aside and fades it.
-    let console = crate::console::Plan::of(p.coat.outfit).is_some();
+    let console = p.console;
     let alpha = if console { alpha * shown } else { alpha };
     let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));

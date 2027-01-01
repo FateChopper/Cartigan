@@ -898,22 +898,68 @@ impl App {
 
     /// What is below a folder on the first page.
     pub(crate) fn folder_name(&self, index: usize) -> String {
-        match self.quick_game().filter(|_| index == quick::LAST) {
-            Some(game) => self.names[game].clone(),
-            None => self.filter_label(index),
+        self.folder_title(index).into_owned()
+    }
+
+    /// The same name, borrowed, so drawing it every frame allocates nothing.
+    pub(crate) fn folder_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
+        if let Some(game) = self.quick_game().filter(|_| index == quick::LAST) {
+            return Cow::Borrowed(&self.names[game]);
+        }
+        if let Some(name) = self.custom_label(index) {
+            return Cow::Borrowed(name);
+        }
+        match &self.filters[index] {
+            crate::app::Filter::Shelf(name) | crate::app::Filter::System(name) => {
+                Cow::Borrowed(name)
+            }
+            crate::app::Filter::Search => Cow::Owned(self.usual_label(index)),
+            _ => Cow::Borrowed(match &self.filters[index] {
+                crate::app::Filter::All => "All games",
+                crate::app::Filter::Favorites => "Favorites",
+                crate::app::Filter::Recent => "Recent",
+                crate::app::Filter::Media => "Media",
+                crate::app::Filter::Android => "Android",
+                crate::app::Filter::Progress(stage) => stage.label(),
+                _ => "",
+            }),
         }
     }
 
     /// How much is in a folder, in words.
     pub(crate) fn folder_line(&self, index: usize) -> String {
+        let mut buf = [0; 32];
+        self.folder_about(index, &mut buf).to_owned()
+    }
+
+    /// How much is in a folder, written into `buf`, so drawing it allocates nothing.
+    pub(crate) fn folder_about<'a>(&self, index: usize, buf: &'a mut [u8; 32]) -> &'a str {
         let count = self.closed.get(index).map_or(0, |folder| folder.count);
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
-        match (apps, count) {
-            (true, 1) => "1 app".into(),
-            (true, _) => format!("{count} apps"),
-            (false, 1) => "1 game".into(),
-            (false, _) => format!("{count} games"),
+        let word = match (apps, count) {
+            (true, 1) => "app",
+            (true, _) => "apps",
+            (false, 1) => "game",
+            (false, _) => "games",
+        };
+        let mut n = count;
+        let mut digits = [0u8; 20];
+        let mut d = digits.len();
+        loop {
+            d -= 1;
+            digits[d] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
         }
+        let mut len = 0;
+        for b in digits[d..].iter().chain(std::iter::once(&b' ')).chain(word.as_bytes()) {
+            buf[len] = *b;
+            len += 1;
+        }
+        std::str::from_utf8(&buf[..len]).unwrap_or("")
     }
 
     /// The system of a game, and how long it was played.

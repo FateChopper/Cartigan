@@ -2057,15 +2057,24 @@ impl App {
         }
     }
 
-    /// Up to three games or apps in a folder.
-    pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
-        if index == quick::LAST {
-            return self.quick_game().map(Cart::Game).into_iter().collect();
-        }
+    /// The games or apps in a folder, without a list.
+    pub(crate) fn folder_cart_iter(&self, index: usize) -> impl Iterator<Item = Cart> + '_ {
+        let quick = index == quick::LAST;
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
         let cart = if apps { Cart::App } else { Cart::Game };
-        let folder = self.closed.get(index);
-        folder.map_or(Vec::new(), |folder| folder.inside.iter().copied().map(cart).collect())
+        let one = quick.then(|| self.quick_game()).flatten().map(Cart::Game);
+        let rest = self
+            .closed
+            .get(index)
+            .filter(|_| !quick)
+            .into_iter()
+            .flat_map(move |folder| folder.inside.iter().copied().map(cart));
+        one.into_iter().chain(rest)
+    }
+
+    /// Up to three games or apps in a folder.
+    pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
+        self.folder_cart_iter(index).collect()
     }
 }
 

@@ -617,6 +617,8 @@ pub struct Painter {
     pub stage: Rect,
     /// Whether the name of that piece goes beside it, and how much of the name shows.
     pub caption: (bool, f32),
+    /// Whether the console layout is on this screen, so a console outfit on a wide screen stays as it was.
+    pub console: bool,
     /// It goes over what is on the screen already, so that is not cleared.
     pub over_all: bool,
     pub sprites: Vec<Sprite>,
@@ -727,6 +729,7 @@ impl Painter {
             stage: Rect::new(0.0, 0.0, 1.0, 1.0),
             over_all: false,
             caption: (false, 1.0),
+            console: false,
             sprites: Vec::new(),
             scene: None,
             leaving: [None; 2],

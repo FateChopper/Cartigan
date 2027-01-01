@@ -830,6 +830,7 @@ mod tests {
         let leaf = home.step();
         let count = app.home_count();
         assert!(leaf < count, "leaf {leaf} of {count}");
+        assert_eq!(leaf, 12);
         press(&mut app, Button::R1, 1.0);
         assert_eq!(app.home_place(), leaf);
         press(&mut app, Button::L1, 2.0);

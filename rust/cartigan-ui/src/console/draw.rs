@@ -30,6 +30,8 @@ pub(super) struct Look {
     inside: [Cart; 3],
     few: usize,
     count: Option<usize>,
+    /// Which folder it is, so its scene stays the same from frame to frame.
+    index: usize,
 }
 
 pub(super) fn look(app: &App, index: usize) -> Look {
@@ -40,23 +42,17 @@ pub(super) fn look(app: &App, index: usize) -> Look {
         if let Some(game) = app.quick_game() {
             inside[0] = Cart::Game(game);
         }
-        return Look { icon: quick::sign(), size: 0.8, color, inside, few, count: None };
+        return Look { icon: quick::sign(), size: 0.8, color, inside, few, count: None, index };
     }
     let (icon, size) = emblem(&app.filters[index]);
-    let apps = matches!(
-        app.filters.get(index),
-        Some(crate::app::Filter::Media | crate::app::Filter::Android)
-    );
     let mut inside = [Cart::Game(0); 3];
     let mut few = 0;
-    if let Some(folder) = app.closed.get(index) {
-        for own in folder.inside.iter().take(3) {
-            inside[few] = if apps { Cart::App(*own) } else { Cart::Game(*own) };
-            few += 1;
-        }
+    for cart in app.folder_cart_iter(index).take(3) {
+        inside[few] = cart;
+        few += 1;
     }
     let count = app.closed.get(index).map(|folder| folder.count);
-    Look { icon, size, color, inside, few, count }
+    Look { icon, size, color, inside, few, count, index }
 }
 
 /// A sign in the middle of a place.
@@ -157,7 +153,6 @@ pub(super) fn cell_of(
     now: f64,
 ) {
     let look = look(app, index);
-    let name = app.folder_name(index);
     let grow = (1.0 + 0.035 * near) * (1.0 - 0.05 * push);
     // The light of what is chosen breathes.
     let calm = app.prefs.reduced_motion || !app.prefs.waves;
@@ -170,12 +165,13 @@ pub(super) fn cell_of(
             c,
             cell.inset(4.0 * c).scaled(grow),
             &look,
-            &name,
+            index,
             (near * beat, shown),
         ),
         Plan::Rails => {
             square(app, p, t, c, cell.inset(6.0 * c), &look, (near * beat, push, shown));
             if near > 0.0 {
+                let name = app.folder_title(index);
                 let px = 15.0 * c;
                 let long = p.fonts.width(px.round(), &name).min(230.0 * c);
                 let x = cell
@@ -188,8 +184,14 @@ pub(super) fn cell_of(
                 p.text_fit(px, line, Align::Center, t.accent.alpha(near * shown), &name);
             }
         }
-        Plan::Square => tile(p, t, c, cell, &look, &name, (near * beat, grow, shown)),
-        _ => drop(p, t, c, cell, &look, &name, (near * beat, grow, shown)),
+        Plan::Square => {
+            let name = app.folder_title(index);
+            tile(p, t, c, cell, &look, &name, (near * beat, grow, shown));
+        }
+        _ => {
+            let name = app.folder_title(index);
+            drop(p, t, c, cell, &look, &name, (near * beat, grow, shown));
+        }
     }
 }
 
@@ -202,7 +204,7 @@ pub(super) fn channel(
     c: f32,
     rect: Rect,
     look: &Look,
-    name: &str,
+    index: usize,
     (near, shown): (f32, f32),
 ) {
     let round = 9.0 * c;
@@ -215,8 +217,7 @@ pub(super) fn channel(
     // A scene of its own: a sun or a moon, and two hills in the color of the folder.
     let low = 18.0 * c;
     let before = p.clip(rect.inset(1.0 * c));
-    let seed = look.color.luminance();
-    let moon = seed.fract() > 0.5;
+    let moon = look.index % 2 == 1;
     let sx = rect.x + (if moon { 0.24 } else { 0.76 }) * rect.w;
     let sy = rect.y + 0.2 * rect.h;
     let sr = 0.085 * rect.h;
@@ -271,7 +272,7 @@ pub(super) fn channel(
     let inside = line.inset(1.2 * c);
     p.fill(inside, 6.0 * c, Color::WHITE.alpha(0.93 * shown));
     let words = Rect::new(line.x + 6.0 * c, line.y, line.w - 12.0 * c, line.h);
-    p.text_fit(10.6 * c, words, Align::Center, t.ink.alpha(shown), name);
+    p.text_fit(10.6 * c, words, Align::Center, t.ink.alpha(shown), &app.folder_title(index));
     p.stroke(rect, round, 1.5 * c, t.edge.alpha(shown));
     if near > 0.0 {
         p.stroke(rect.inset(-2.2 * c), round + 2.2 * c, 3.0 * c, t.cursor.alpha(near * shown));
@@ -308,7 +309,19 @@ pub(super) fn square(
     sign(p, look.icon, (x, y), 18.0 * look.size * c, deep.alpha(shown));
     if let Some(count) = look.count {
         let place = Rect::new(rect.x + rect.w - 48.0 * c, y - 9.0 * c, 40.0 * c, 18.0 * c);
-        p.text_fit(13.0 * c, place, Align::Right, Color::WHITE.alpha(shown), &count.to_string());
+        let mut digits = [0u8; 20];
+        let mut n = count;
+        let mut d = digits.len();
+        loop {
+            d -= 1;
+            digits[d] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        let text = std::str::from_utf8(&digits[d..]).unwrap_or("");
+        p.text_fit(13.0 * c, place, Align::Right, Color::WHITE.alpha(shown), text);
     }
     if near > 0.0 {
         // Two lines: one of the page, and one of light.
@@ -335,7 +348,8 @@ pub(super) fn tile(
     let low = Color::WHITE.mix(look.color, 0.14);
     p.gradient(rect, round, Color::WHITE.alpha(shown), low.alpha(shown));
     // A small scene behind the sign: a sky in its color, a sun, and a hill.
-    let before = p.clip(rect.inset(1.5 * c));
+    // Inset far enough that the square clip stays inside the rounded corners.
+    let before = p.clip(rect.inset(round * 0.3));
     let sky = look.color.mix(Color::WHITE, 0.62);
     p.gradient(
         Rect::new(rect.x, rect.y, side, 0.62 * side),
@@ -444,11 +458,14 @@ pub(super) fn rows(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) 
 }
 
 /// The name of the chosen folder, and how much is in it.
-pub(super) fn chosen(app: &App) -> (String, String) {
+pub(super) fn chosen<'a>(
+    app: &'a App,
+    buf: &'a mut [u8; 32],
+) -> (std::borrow::Cow<'a, str>, &'a str) {
     if app.is_quick() {
-        return (app.folder_name(quick::LAST), String::new());
+        return (app.folder_title(quick::LAST), "");
     }
-    (app.folder_name(app.filter), app.folder_line(app.filter))
+    (app.folder_title(app.filter), app.folder_about(app.filter, buf))
 }
 
 /// On the upper screen the piece of a cross stands on the right, with its name beside it. A game is
@@ -538,7 +555,8 @@ pub(super) fn cross(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64)
         let ink = t.ink.mix(look.color.mix(Color::WHITE, 0.55), 0.35);
         sign(p, look.icon, (x, y), side, ink.alpha(mix(0.55, 1.0, near)));
     }
-    let (name, about) = chosen(app);
+    let mut buf = [0; 32];
+    let (name, about) = chosen(app, &mut buf);
     let left = CROSS * page.area.w - 34.0 * c;
     let base = page.area.y + 84.0 * c;
     let shown = app.arrival(0.0, now).1;
@@ -546,7 +564,7 @@ pub(super) fn cross(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64)
     let name = p.fonts.fit(px.round(), &name, page.area.w - left - 110.0 * c);
     let long = p.fonts.width_in(Weight::Plain, px.round(), &name);
     p.line(Weight::Plain, px, (left, base), t.ink.alpha(shown), &name);
-    p.line(Weight::Quiet, 11.6 * c, (left + long + 9.0 * c, base), t.muted.alpha(shown), &about);
+    p.line(Weight::Quiet, 11.6 * c, (left + long + 9.0 * c, base), t.muted.alpha(shown), about);
     let under = Rect::new(left, base + 6.0 * c, page.area.w - left - 16.0 * c, 0.9 * c);
     p.fill(under, 0.0, t.ink.alpha(0.28));
     if focused {
@@ -615,16 +633,14 @@ pub(super) fn blades(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64
         p.ellipse(disc, t.accent.alpha(shown));
         p.ellipse(disc.inset(2.6 * c), t.back.alpha(shown));
         sign(p, look.icon, (x, y), 27.0 * look.size * c, t.accent.alpha(shown));
-        let (name, about) = if index == quick::LAST {
-            (app.folder_name(index), String::new())
-        } else {
-            (app.folder_name(index), app.folder_line(index))
-        };
+        let name = app.folder_title(index);
+        let mut buf = [0; 32];
+        let about = if index == quick::LAST { "" } else { app.folder_about(index, &mut buf) };
         let words =
             Rect::new(x + half + 11.0 * c, y - 18.0 * c, right - x - half - 24.0 * c, 22.0 * c);
         p.text_fit(17.5 * c, words, Align::Left, t.ink.alpha(shown), &name);
         let below = Rect { h: 15.0 * c, ..words.offset(0.0, 21.0 * c) };
-        p.quiet_fit(12.0 * c, below, Align::Left, t.muted.alpha(shown), &about);
+        p.quiet_fit(12.0 * c, below, Align::Left, t.muted.alpha(shown), about);
         let under = Rect::new(left + 14.0 * c, area.y + 79.0 * c, right - left - 28.0 * c, 1.6 * c);
         let color = if focused { t.cursor } else { t.edge };
         p.fill(under, 0.0, color.alpha(shown));

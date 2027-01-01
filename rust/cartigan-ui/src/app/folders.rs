@@ -31,6 +31,21 @@ pub(super) fn joined(first: &[String], second: &[String]) -> Vec<String> {
 
 /// Games in the Recent folder.
 const RECENT: usize = 12;
+/// Whether a saved key names this folder, without building the key.
+fn key_is(key: &str, filter: &Filter) -> bool {
+    match filter {
+        Filter::All => key == "all",
+        Filter::Favorites => key == "favorites",
+        Filter::Recent => key == "recent",
+        Filter::Media => key == "media",
+        Filter::Android => key == "android",
+        Filter::Progress(stage) => key.strip_prefix("progress:") == Some(stage.label()),
+        Filter::Shelf(name) => key.strip_prefix("shelf:") == Some(name.as_str()),
+        Filter::System(name) => key.strip_prefix("system:") == Some(name.as_str()),
+        Filter::Search => false,
+    }
+}
+
 /// Names a folder in the saved choices. Search results aren't a folder.
 fn folder_key(filter: &Filter) -> Option<String> {
     Some(match filter {
@@ -336,6 +351,16 @@ impl App {
         }
     }
 
+    /// The name the player gave a folder, found without building its key.
+    pub(crate) fn custom_label(&self, index: usize) -> Option<&str> {
+        let filter = &self.filters[index];
+        self.prefs
+            .folder_names
+            .iter()
+            .find(|(key, _)| key_is(key, filter))
+            .map(|(_, name)| name.as_str())
+    }
+
     pub(crate) fn filter_label(&self, index: usize) -> String {
         let name = folder_key(&self.filters[index]);
         if let Some(name) = name.and_then(|key| self.prefs.folder_names.get(&key)) {
@@ -344,7 +369,7 @@ impl App {
         self.usual_label(index)
     }
 
-    pub(super) fn usual_label(&self, index: usize) -> String {
+    pub(crate) fn usual_label(&self, index: usize) -> String {
         match &self.filters[index] {
             Filter::All => "All games".into(),
             Filter::Favorites => "Favorites".into(),
