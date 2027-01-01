@@ -286,7 +286,13 @@ impl Fonts {
 
     /// Breaks text into at most `max` lines. The last line gets an ellipsis if text is left over.
     pub fn wrap(&self, px: f32, text: &str, width: f32, max: usize) -> Vec<String> {
+        self.wrap_cut(px, text, width, max).0
+    }
+
+    /// The same lines, and whether any of the text was left out.
+    pub fn wrap_cut(&self, px: f32, text: &str, width: f32, max: usize) -> (Vec<String>, bool) {
         let mut lines: Vec<String> = Vec::new();
+        let mut cut = false;
         let mut words = text.split_whitespace().peekable();
         while let Some(word) = words.next() {
             let joined = lines.last().map(|line| format!("{line} {word}"));
@@ -298,6 +304,7 @@ impl Fonts {
                     let rest = std::iter::once(word).chain(words).collect::<Vec<_>>().join(" ");
                     let last = lines.last_mut().expect("max is at least 1");
                     *last = self.fit(px, &format!("{last} {rest}"), width);
+                    cut = true;
                     break;
                 }
                 _ => {
@@ -310,11 +317,12 @@ impl Fonts {
                         }
                         line.push(c);
                     }
+                    cut |= self.width(px, &line) > width;
                     lines.push(self.fit(px, &line, width));
                 }
             }
         }
-        lines
+        (lines, cut)
     }
 }
 
@@ -344,6 +352,22 @@ mod tests {
         let expected: Vec<bool> = (0..13).map(|set| set + 1 == pixel).collect();
         assert_eq!(loaded(&fonts), expected);
         assert_eq!(loaded(&copy), expected);
+    }
+
+    #[test]
+    fn wrapping_says_whether_it_cut_the_text() {
+        let fonts = Fonts::new(None);
+        let whole = "To be continued…";
+        let width = fonts.width(17.0, whole) + 40.0;
+        assert_eq!(fonts.wrap_cut(17.0, whole, width, 1), (vec![whole.to_owned()], false));
+        let long = "To be continued in the next part of the story";
+        let (shown, cut) = fonts.wrap_cut(17.0, long, width, 1);
+        assert!(cut);
+        assert_eq!(shown.len(), 1);
+        assert!(shown[0].ends_with('…'));
+        assert_eq!(fonts.wrap(17.0, long, width, 1), shown);
+        let word = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+        assert!(fonts.wrap_cut(17.0, word, width, 1).1);
     }
 
     #[test]
