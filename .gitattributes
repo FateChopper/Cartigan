@@ -1,0 +1,4 @@
+# Shader sources are split into parts by line, so they keep LF on every checkout.
+*.glsl text eol=lf
+*.frag text eol=lf
+*.vert text eol=lf
