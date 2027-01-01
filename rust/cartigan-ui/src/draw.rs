@@ -42,7 +42,7 @@ const UPPER_DIM: f32 = 0.5;
 
 impl App {
     /// The size from which letters are titles. On a Thor it is 42 pixels on both screens.
-    fn lead(&self, screen: Screen) -> f32 {
+    pub(crate) fn lead(&self, screen: Screen) -> f32 {
         let (own, thor) = match screen {
             Screen::Upper => (layout::upper(self), layout::base((1920.0, 1080.0), screen)),
             Screen::Lower => (layout::lower(self), layout::base((1240.0, 1080.0), screen)),

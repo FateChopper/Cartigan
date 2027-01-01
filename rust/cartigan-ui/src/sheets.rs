@@ -132,6 +132,9 @@ pub fn draw(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     let (before, come) = app.choice.at(now);
     let lift = 14.0 * c * app.sheet_shift(now);
     let desk = Desk { t, c, lift, spot: app.spot, before, come };
+    if app.panel == Panel::Hub {
+        app.dress.hub_fonts = Some((p.fonts.outfit, p.fonts.lead));
+    }
     let mut spots = rooms::spots(app);
     for (rect, _) in &mut spots {
         rect.y += desk.lift;
