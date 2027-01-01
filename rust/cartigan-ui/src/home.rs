@@ -243,9 +243,53 @@ fn folder_words(cell: &Rect, c: f32) -> f32 {
     (cell.w.min(cell.h) / 121.0).clamp(0.76 * c, 1.8 * c)
 }
 
+/// The slot between the dock and the keys on the right of a wide home.
+pub(crate) fn wide_toast_gap(app: &App, c: f32) -> Option<Rect> {
+    let (w, h) = app.size(Screen::Lower);
+    // Swapped screens of two put the home page on the wider upper one, too.
+    let wide = app.is_wide() || w >= 1.6 * h;
+    if !wide
+        || app.lower_page() != View::Tab(Tab::Home)
+        || app.panel != crate::app::Panel::Closed
+        || app.needs_setup()
+        || app.railed()
+        || app.scheme().is_some()
+        || (app.prefs.face == Face::Carousel && !app.is_wide())
+        || layout::back_in(app).is_some()
+    {
+        return None;
+    }
+    let items = app.dock_items().len();
+    let keys = app.actions().len();
+    let key = layout::primary(app);
+    let left = if items > 0 {
+        let last = layout::dock(app, items - 1);
+        if app.is_wide() { last.x + last.w + 4.0 * c } else { last.center().0 + 18.0 * c }
+    } else {
+        0.0
+    };
+    let right = if app.is_wide() && keys > 0 && !app.is_narrow_row() {
+        layout::action(app, keys - 1).x
+    } else {
+        key.x
+    };
+    let high = if app.is_wide() && items > 0 { 46.0 * c } else { key.h };
+    Some(Rect::new(
+        left + 8.0 * c,
+        layout::dock_line(app) - high / 2.0,
+        (right - left - 16.0 * c).max(0.0),
+        high,
+    ))
+}
+
 /// Puts a message on home in the gap above the dock and the primary button, or between them on a
 /// wide screen.
 pub(crate) fn toast_place(app: &App, c: f32, rect: Rect, shortened: bool) -> Rect {
+    if let Some(gap) = wide_toast_gap(app, c) {
+        let high = rect.h.min(gap.h);
+        let width = rect.w.min(gap.w);
+        return Rect::new(gap.x + (gap.w - width) / 2.0, gap.y + (gap.h - high) / 2.0, width, high);
+    }
     if app.lower_page() != View::Tab(Tab::Home)
         || app.panel != crate::app::Panel::Closed
         || app.needs_setup()
@@ -254,27 +298,6 @@ pub(crate) fn toast_place(app: &App, c: f32, rect: Rect, shortened: bool) -> Rec
         || (app.prefs.face == Face::Carousel && !app.is_wide())
     {
         return rect;
-    }
-    if app.is_wide() && layout::back_in(app).is_none() {
-        // The wide footer leaves room between the dock and the keys on the right.
-        let items = app.dock_items().len();
-        let keys = app.actions().len();
-        let key = layout::primary(app);
-        let left = if items > 0 {
-            let last = layout::dock(app, items - 1);
-            last.x + last.w + 4.0 * c
-        } else {
-            0.0
-        };
-        let right =
-            if keys > 0 && !app.is_narrow_row() { layout::action(app, keys - 1).x } else { key.x };
-        if rect.w + 16.0 * c <= right - left && rect.h <= key.h {
-            return Rect {
-                x: (left + right - rect.w) / 2.0,
-                y: key.center().1 - rect.h / 2.0,
-                ..rect
-            };
-        }
     }
     let page = layout::home(app);
     let last = Rect::new(
@@ -292,9 +315,7 @@ pub(crate) fn toast_place(app: &App, c: f32, rect: Rect, shortened: bool) -> Rec
     }
     let end = floor - 1.5 * c;
     // With a single line, less padding makes it fit. Longer messages keep their size.
-    // On a wider screen the names are larger and leave less room, so a long message there
-    // takes what there is. Short wide messages already sit in the footer.
-    let least = if shortened || app.is_wide() { 18.0 } else { 24.0 } * c;
+    let least = if shortened { 18.0 } else { 24.0 } * c;
     let high =
         if rect.h < 31.0 * c && end - start >= least { rect.h.min(end - start) } else { rect.h };
     if high <= end - start {
