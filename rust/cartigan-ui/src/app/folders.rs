@@ -77,11 +77,8 @@ impl App {
         let mut names: Vec<&str> = present.into_iter().collect();
         names.sort_by_cached_key(|name| name.to_lowercase());
         filters.extend(names.into_iter().map(|name| Filter::System(name.to_owned())));
-        if !self.prefs.merge_folders {
-            let sources = self.sources();
-            if sources.len() > 1 {
-                filters.extend(sources.into_iter().map(Filter::Source));
-            }
+        if !self.prefs.merge_folders && self.sources.len() > 1 {
+            filters.extend(self.sources.iter().map(|(link, _)| Filter::Source(link.clone())));
         }
         if !self.apps.is_empty() {
             filters.push(Filter::Android);
@@ -137,7 +134,7 @@ impl App {
                 4 + self.filters.iter().filter(before).count()
             }
             Filter::Source(link) => {
-                12 + self.sources().iter().position(|own| own == link).unwrap_or(0)
+                12 + self.sources.iter().position(|(own, _)| own == link).unwrap_or(0)
             }
         };
         let color = tint.unwrap_or(FOLDERS[chosen.unwrap_or(usual) % FOLDERS.len()].1);
@@ -232,23 +229,24 @@ impl App {
     }
 
     fn members(&self, filter: &Filter) -> Vec<usize> {
-        let all = (0..self.games.len()).filter(|i| !self.merged_away.contains(i));
+        let all = (0..self.games.len()).filter(|i| !self.merged_away.contains_key(i));
+        // What the player marked on any copy shows on the copy that stands for it, once.
+        let marked = |on: &dyn Fn(&usize) -> bool| self.stand_ins((0..self.games.len()).filter(on));
         match filter {
             Filter::All => all.collect(),
-            Filter::Favorites => {
-                all.filter(|i| self.prefs.favorites.contains(&self.games[*i].id)).collect()
-            }
+            Filter::Favorites => marked(&|i| self.prefs.favorites.contains(&self.games[*i].id)),
             Filter::Recent => {
-                self.prefs.recent.iter().filter_map(|id| self.index_of(id)).take(RECENT).collect()
+                let recent = self.prefs.recent.iter().filter_map(|id| self.index_of(id));
+                let mut found = self.stand_ins(recent);
+                found.truncate(RECENT);
+                found
             }
             Filter::Progress(stage) => {
-                let on = |i: &usize| self.prefs.progress.get(&self.games[*i].id) == Some(stage);
-                all.filter(on).collect()
+                marked(&|i| self.prefs.progress.get(&self.games[*i].id) == Some(stage))
             }
             Filter::Shelf(name) => {
                 let games = self.prefs.shelves.get(name);
-                let on = |i: &usize| games.is_some_and(|ids| ids.contains(&self.games[*i].id));
-                all.filter(on).collect()
+                marked(&|i| games.is_some_and(|ids| ids.contains(&self.games[*i].id)))
             }
             Filter::System(name) => all.filter(|i| self.games[*i].system == *name).collect(),
             Filter::Source(link) => {

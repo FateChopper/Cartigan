@@ -1,7 +1,7 @@
 //! Several ROMs folders as one library, where a file that is in two of them shows once, or each
 //! folder on its own.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cartigan_core::health;
 
@@ -43,31 +43,50 @@ fn decode(text: &str) -> String {
 }
 
 impl App {
-    /// The picked folders that have games, in the order their games came.
-    pub(crate) fn sources(&self) -> Vec<String> {
+    /// The picked folders that have games, in the order their games came, each with its name,
+    /// and its storage beside it when two have the same name. Worked out once per scan.
+    pub(crate) fn find_sources(&self) -> Vec<(String, String)> {
         let mut seen = BTreeSet::new();
         let links = self.games.iter().map(|game| source_of(&game.uri));
-        links.filter(|link| seen.insert(*link)).map(str::to_owned).collect()
+        let links: Vec<&str> =
+            links.filter(|link| !link.is_empty() && seen.insert(*link)).collect();
+        let names: Vec<(String, String)> = links.iter().map(|link| folder_name(link)).collect();
+        let label = |(name, volume): &(String, String)| {
+            let twins = names.iter().filter(|(other, _)| other == name).count();
+            if twins > 1 && !volume.is_empty() {
+                format!("{name} ({volume})")
+            } else {
+                name.clone()
+            }
+        };
+        links.iter().zip(&names).map(|(link, name)| ((*link).to_owned(), label(name))).collect()
     }
 
-    /// The name of a picked folder, with its storage when two have the same name.
+    /// The name of a picked folder.
     pub(crate) fn source_label(&self, link: &str) -> String {
-        let (name, volume) = folder_name(link);
-        let twins = self.sources().iter().filter(|other| folder_name(other).0 == name).count();
-        if twins > 1 && !volume.is_empty() { format!("{name} ({volume})") } else { name }
+        let own = self.sources.iter().find(|(other, _)| other == link);
+        own.map_or_else(String::new, |(_, label)| label.clone())
+    }
+
+    /// Games as they show: a merged copy as the copy that stands for it, each once, in order.
+    pub(crate) fn stand_ins(&self, games: impl Iterator<Item = usize>) -> Vec<usize> {
+        let mut seen = BTreeSet::new();
+        let shown = games.map(|game| *self.merged_away.get(&game).unwrap_or(&game));
+        shown.filter(|game| seen.insert(*game)).collect()
     }
 
     /// The copies of a file in other folders than its first copy, while folders are merged.
     /// Copies inside one folder stay, as they were before there was more than one folder.
-    pub(crate) fn copies_to_merge(&self) -> BTreeSet<usize> {
+    pub(crate) fn copies_to_merge(&self) -> BTreeMap<usize, usize> {
         if !self.prefs.merge_folders {
-            return BTreeSet::new();
+            return BTreeMap::new();
         }
         let source = |game: usize| source_of(&self.games[game].uri);
         let groups = health::check(&self.games, |_| true).duplicates;
         let apart = |group: &Vec<usize>| {
             let kept = source(group[0]);
-            group.iter().copied().filter(move |copy| source(*copy) != kept).collect::<Vec<_>>()
+            let others = group.iter().copied().filter(move |copy| source(*copy) != kept);
+            others.map(|copy| (copy, group[0])).collect::<Vec<_>>()
         };
         groups.iter().flat_map(apart).collect()
     }
@@ -75,6 +94,7 @@ impl App {
     /// Shows the folders merged or apart, as the player just chose.
     pub(crate) fn remerge(&mut self, now: f64) {
         let id = self.game().map(|game| game.id.clone());
+        self.sources = self.find_sources();
         self.merged_away = self.copies_to_merge();
         self.rebuild_filters();
         self.apply_filter(id.as_deref(), now);
@@ -175,6 +195,29 @@ mod tests {
         let games = [app.games.clone(), vec![copy]].concat();
         app.set_games(games, 1.0);
         assert_eq!(ids(&app, &Filter::All), ["a", "b", "d", "e"]);
+    }
+
+    #[test]
+    fn a_favorite_or_shelved_copy_stays_in_its_folder_once() {
+        let mut prefs = Prefs::default();
+        prefs.favorites.insert("c".into());
+        prefs.favorites.insert("a".into());
+        prefs.recent = vec!["c".into(), "b".into(), "a".into()];
+        let app = library(prefs);
+        assert_eq!(ids(&app, &Filter::Favorites), ["a"]);
+        assert_eq!(ids(&app, &Filter::Recent), ["a", "b"]);
+        let apart = library(Prefs { merge_folders: false, ..app.prefs.clone() });
+        assert_eq!(ids(&apart, &Filter::Favorites), ["a", "c"]);
+    }
+
+    #[test]
+    fn games_from_no_picked_folder_make_no_nameless_section() {
+        let mut app = library(Prefs { merge_folders: false, ..Prefs::default() });
+        let loose = Game { uri: "uri-e".into(), ..game("e", ONE, "e.sfc") };
+        let games = [app.games.clone(), vec![loose]].concat();
+        app.set_games(games, 1.0);
+        assert_eq!(app.sources.len(), 2);
+        assert!(app.sources.iter().all(|(link, label)| !link.is_empty() && !label.is_empty()));
     }
 
     #[test]

@@ -61,7 +61,7 @@ impl App {
         let Some(game) = self.index_of(id) else {
             return self.say("That copy is no longer in the library.", now);
         };
-        if self.merged_away.contains(&game) {
+        if self.merged_away.contains_key(&game) {
             let why = "Merged into one library, so it shows once. Turn Merge off to see each copy.";
             return self.say(why, now);
         }
