@@ -153,7 +153,7 @@ impl App {
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
         if self.wallpaper_now() == Wallpaper::Picture {
-            painter.paper = self.paper(screen, theme.name, moves, now);
+            painter.paper = self.paper(screen, theme.name, moves, painter.tint, now);
             if let Some(paper) = &painter.paper {
                 // Glass and varnish take on its colors.
                 let [ink, ..] = paper.image.inks;

@@ -106,10 +106,10 @@ fn sky(name: ThemeName) -> [Color; 2] {
 
 /// The grey that a picture stops at, from 0 to 1: the darkest one that dark letters are readable on,
 /// or the brightest one for light letters.
-fn limit(t: &Theme, contrast: f32) -> f32 {
+fn tinted_limit(t: &Theme, contrast: f32, tint: [f32; 3]) -> f32 {
     let light = t.name == ThemeName::Light;
     let readable = |grey: f32| {
-        let back = Color([grey, grey, grey, 1.0]);
+        let back = Color([grey * tint[0], grey * tint[1], grey * tint[2], 1.0]);
         [t.title, t.ink].iter().all(|text| text.contrast(back) >= contrast)
     };
     let greys = (0..=100).map(|step| step as f32 / 100.0);
@@ -158,6 +158,7 @@ impl App {
         screen: Screen,
         name: ThemeName,
         moves: bool,
+        tint: [f32; 3],
         now: f64,
     ) -> Option<Paper> {
         let (own, file) = (screen as usize, self.paper_file(screen)?.clone());
@@ -185,7 +186,10 @@ impl App {
         let turn = |every: f64| {
             if moves { (now / every * std::f64::consts::TAU).sin() as f32 } else { 0.0 }
         };
-        let [limit, last] = [READABLE, LEGIBLE].map(|contrast| limit(&theme(name), contrast));
+        // Dark letters on a light theme need more of the picture's haze when the hour dims it.
+        let tint = if name == ThemeName::Light { tint } else { crate::daynight::NONE };
+        let [limit, last] =
+            [READABLE, LEGIBLE].map(|contrast| tinted_limit(&theme(name), contrast, tint));
         let come = ((now - held.since) / COMES).clamp(0.0, 1.0) as f32;
         Some(Paper {
             image: held.image.clone(),
@@ -273,7 +277,7 @@ mod tests {
         for name in ThemeName::ALL {
             let mut t = theme(name);
             t.muted = over_picture(&t);
-            let limit = limit(&t, READABLE);
+            let limit = tinted_limit(&t, READABLE, crate::daynight::NONE);
             let back = Color([limit, limit, limit, 1.0]);
             assert!(t.title.contrast(back) >= READABLE && t.ink.contrast(back) >= READABLE);
             // Numbers and hints are never without a haze of their own on top.
@@ -283,7 +287,7 @@ mod tests {
                 assert!((0.12..=0.75).contains(&veil), "{name:?} on {value}: {veil}");
             }
         }
-        let light = limit(&theme(ThemeName::Light), READABLE);
+        let light = tinted_limit(&theme(ThemeName::Light), READABLE, crate::daynight::NONE);
         assert_eq!(veil(ThemeName::Light, light, (0.9, 1.0)), 0.12);
         assert_eq!(veil(ThemeName::Amoled, 0.4, (0.0, 0.1)), 0.12);
     }
@@ -309,6 +313,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn light_pictures_stay_readable_at_every_hour() {
+        let t = theme(ThemeName::Light);
+        for minute in (0..1440).step_by(15) {
+            let tint = crate::daynight::tint(&t, minute, true);
+            for contrast in [READABLE, LEGIBLE] {
+                let grey = tinted_limit(&t, contrast, tint);
+                let back = Color([grey * tint[0], grey * tint[1], grey * tint[2], 1.0]);
+                for text in [t.title, t.ink] {
+                    assert!(text.contrast(back) >= contrast, "minute {minute}: {back:?}");
+                }
+            }
+        }
+        assert_eq!(tinted_limit(&t, READABLE, crate::daynight::NONE), 0.65);
     }
 
     #[test]
