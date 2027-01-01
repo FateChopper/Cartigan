@@ -14,6 +14,12 @@ pub(crate) fn source_of(uri: &str) -> &str {
     uri.split_once("/document/").map_or("", |(tree, _)| tree)
 }
 
+/// The picked folder a game was found in. A PC game's uri is its launch link, and the
+/// document that names it is kept in file.
+pub(crate) fn source_of_game(game: &cartigan_core::game::Game) -> &str {
+    source_of(game.file.as_deref().unwrap_or(&game.uri))
+}
+
 /// A picked folder's own name, such as `ROMs`, and its storage, from its link.
 fn folder_name(link: &str) -> (String, String) {
     let id = decode(link.rsplit_once("/tree/").map_or(link, |(_, id)| id));
@@ -48,7 +54,7 @@ impl App {
     /// and its storage beside it when two have the same name. Worked out once per scan.
     pub(crate) fn find_sources(&self) -> Vec<(String, String)> {
         let mut seen = BTreeSet::new();
-        let links = self.games.iter().map(|game| source_of(&game.uri));
+        let links = self.games.iter().map(source_of_game);
         let links: Vec<&str> =
             links.filter(|link| !link.is_empty() && seen.insert(*link)).collect();
         let names: Vec<(String, String)> = links.iter().map(|link| folder_name(link)).collect();
@@ -99,7 +105,7 @@ impl App {
         if !self.prefs.merge_folders {
             return BTreeMap::new();
         }
-        let source = |game: usize| source_of(&self.games[game].uri);
+        let source = |game: usize| source_of_game(&self.games[game]);
         let groups = health::check(&self.games, |_| true).duplicates;
         let apart = |group: &Vec<usize>| {
             let kept = source(group[0]);
@@ -292,5 +298,92 @@ mod tests {
         assert!(app.health_rows().contains(&Row::Copy("c".into())));
         app.go_to_copy("c", 1.0);
         assert_ne!(app.game().map(|game| game.id.as_str()), Some("c"));
+    }
+
+    fn steam(id: &str, tree: &str) -> Game {
+        let file = format!("{tree}/document/{id}");
+        Game {
+            system: "Steam".into(),
+            uri: "gamenative://run?appid=620&gamesource=STEAM".into(),
+            file: Some(file),
+            ..game(id, tree, "ROMs/steam/Portal.steam")
+        }
+    }
+
+    #[test]
+    fn apart_every_game_is_in_exactly_one_folder_even_a_pc_game() {
+        let mut app = library(Prefs { merge_folders: false, ..Prefs::default() });
+        let games = [app.games.clone(), vec![steam("s", ONE)]].concat();
+        app.set_games(games, 1.0);
+        let all = ids(&app, &Filter::All);
+        assert_eq!(all, ["a", "b", "c", "d", "s"]);
+        let mut counted: Vec<String> =
+            source_filters(&app).iter().flat_map(|i| ids(&app, &app.filters[*i])).collect();
+        counted.sort();
+        assert_eq!(counted, all, "the folders together hold every game once");
+    }
+
+    #[test]
+    fn merged_all_games_counts_each_game_once_with_pc_games() {
+        let mut app = library(Prefs::default());
+        let games = [app.games.clone(), vec![steam("s", TWO)]].concat();
+        app.set_games(games, 1.0);
+        assert_eq!(ids(&app, &Filter::All), ["a", "b", "d", "s"]);
+    }
+    #[test]
+    fn a_big_system_folder_moves_with_the_pad_and_a_swipe() {
+        let mut app = library(Prefs::default());
+        app.resize(crate::app::Screen::Lower, 1240.0, 1080.0);
+        let many: Vec<Game> = (0..137)
+            .map(|i| Game {
+                system: "GBA".into(),
+                ..game(&format!("g{i:03}"), ONE, &format!("ROMs/gba/Game {i:03}.gba"))
+            })
+            .collect();
+        let games = [app.games.clone(), many].concat();
+        app.set_games(games, 1.0);
+        let gba = app.filters.iter().position(|f| *f == Filter::System("GBA".into())).unwrap();
+        app.choose_folder(gba, 1.0);
+        app.open_folder(1.0);
+        assert_eq!(app.shown.len(), 137);
+        app.button(Button::Down, 2.0);
+        assert_eq!(app.selected, 4);
+        app.button(Button::Right, 3.0);
+        assert_eq!(app.selected, 5);
+        app.touch(crate::app::Screen::Lower, crate::app::Touch::Down, 900.0, 500.0, 20.0);
+        app.touch(crate::app::Screen::Lower, crate::app::Touch::Move, 600.0, 500.0, 20.1);
+        app.touch(crate::app::Screen::Lower, crate::app::Touch::Move, 300.0, 500.0, 20.15);
+        app.touch(crate::app::Screen::Lower, crate::app::Touch::Up, 300.0, 500.0, 20.16);
+        assert!(app.scroll.target() > 0.0, "a sideways swipe turns to the next leaf");
+    }
+
+    #[test]
+    fn keeping_a_game_in_all_games_lands_on_its_place_after_copies_merge() {
+        let mut app = library(Prefs::default());
+        let copies: Vec<Game> = (0..10)
+            .map(|i| game(&format!("c{i:03}"), ONE, &format!("ROMs/snes/Copy {i:03}.sfc")))
+            .collect();
+        let later: Vec<Game> = (0..10)
+            .map(|i| game(&format!("c{i:03}b"), TWO, &format!("2/ROMs/snes/Copy {i:03}.sfc")))
+            .collect();
+        let many: Vec<Game> = (0..40)
+            .map(|i| Game {
+                system: "GBA".into(),
+                ..game(&format!("g{i:03}"), TWO, &format!("2/ROMs/gba/Game {i:03}.gba"))
+            })
+            .collect();
+        let games = [copies, app.games.clone(), many, later].concat();
+        app.set_games(games, 1.0);
+        app.filter = app.place_of(&Filter::All);
+        app.open_folder(1.0);
+        app.apply_filter(Some("g039"), 2.0);
+        assert_eq!(app.game().map(|game| game.id.as_str()), Some("g039"));
+        assert!(app.selected < app.shown.len());
+        let before = app.selected;
+        app.button(Button::Right, 3.0);
+        assert_ne!(app.selected, before, "the pad still moves");
+        // The merged-away copy is shown as the copy kept for it.
+        app.apply_filter(Some("c000b"), 4.0);
+        assert_eq!(app.game().map(|game| game.id.as_str()), Some("c000"));
     }
 }

@@ -250,7 +250,7 @@ impl App {
             }
             Filter::System(name) => all.filter(|i| self.games[*i].system == *name).collect(),
             Filter::Source(link) => {
-                all.filter(|i| crate::merge::source_of(&self.games[*i].uri) == link).collect()
+                all.filter(|i| crate::merge::source_of_game(&self.games[*i]) == link).collect()
             }
             Filter::Search => {
                 let query = titles::key(&self.query);
@@ -313,15 +313,10 @@ impl App {
         self.shown = self.matching(filter);
         self.selected = keep
             .and_then(|id| {
-                // Find game opens All games. Its default order is already the library order.
-                if *filter == Filter::All
-                    && matches!(self.sort_of(filter), Sort::Original | Sort::Title)
-                    && self.arrange_of(filter) != Arrange::Categories
-                {
-                    self.index_of(id)
-                } else {
-                    self.shown.iter().position(|index| self.games[*index].id == id)
-                }
+                let game = self.index_of(id)?;
+                // A copy merged away is shown as the copy that stands for it.
+                let game = *self.merged_away.get(&game).unwrap_or(&game);
+                self.shown.iter().position(|index| *index == game)
             })
             .unwrap_or(0);
         self.follow_selection(now, true);
