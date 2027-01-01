@@ -719,7 +719,7 @@ impl Prefs {
         Self::parse_migrating(text).map(|(prefs, _)| prefs)
     }
 
-    /// Reads saved preferences and tells whether the Nightdrive grid migration needs saving.
+    /// Reads saved preferences and tells whether they came from an older look version and should be saved.
     pub fn parse_migrating(text: &str) -> Option<(Self, bool)> {
         let mut prefs: Self = serde_json::from_str(text).ok()?;
         // 0.4 and 0.5 put lively bubbles behind everything. The calm waves take over once.
@@ -747,8 +747,8 @@ impl Prefs {
             });
         }
         // Nightdrive showed the carousel. Its folder grid takes over once, unless the player chose.
-        let nightdrive_migration = prefs.look_version < 7;
-        if nightdrive_migration
+        let version_bumped = prefs.look_version < 7;
+        if version_bumped
             && prefs.outfit == Outfit::Nightdrive
             && prefs.face == Face::Carousel
             && !prefs.layout_chosen_by_user
@@ -783,7 +783,7 @@ impl Prefs {
         prefs.folder_tracks.retain(|_, song| song.is_sane());
         let mut seen = BTreeSet::new();
         prefs.music_queue.retain(|song| song.is_sane() && seen.insert(song.clone()));
-        Some((prefs, nightdrive_migration))
+        Some((prefs, version_bumped))
     }
 
     /// The wallpapers of this look, of the one before it and of those that the player keeps.
