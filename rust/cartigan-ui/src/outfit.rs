@@ -780,7 +780,23 @@ pub(crate) fn sample(p: &mut Painter, rect: Rect, c: f32, t: &Theme) {
         | Outfit::Square => console::sample(p, rect, c, t),
     }
     let title = at(0.07, 0.07, 0.6, 0.36);
-    let px = 0.3 * rect.h;
+    let mut px = 0.3 * rect.h;
+    // Console previews put their drawing on the right; keep the letters clear of it.
+    if matches!(
+        t.outfit,
+        Outfit::Drops
+            | Outfit::Crossbar
+            | Outfit::Blades
+            | Outfit::Rails
+            | Outfit::Channel
+            | Outfit::Square
+    ) {
+        let room = 0.34 * rect.w;
+        let wide = p.fonts.width_in(Weight::Title, px, "Aa");
+        if wide > room {
+            px *= room / wide;
+        }
+    }
     let line = (title.x, title.y + 0.85 * px);
     if t.title_shadow.0[3] > 0.0 {
         let shade = (line.0 + 0.06 * px, line.1 + 0.06 * px);
