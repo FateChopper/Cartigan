@@ -279,7 +279,12 @@ fn margin(app: &App) -> f32 {
 fn row(app: &App) -> Page {
     let (w, h) = app.size(Screen::Lower);
     let high = ROW.1 * h;
-    Page::sideways(Rect::new(0.0, ROW.0 * h, w, high), margin(app), 1, (high, high))
+    let pad = margin(app);
+    // Only whole columns show, so none is sliced by the edge.
+    let shown = ((w - 2.0 * pad) / high).max(1.0);
+    let whole = shown.floor().max(1.0);
+    let wide = if shown - whole > 0.01 { (w - 2.0 * pad) / whole } else { high };
+    Page::sideways(Rect::new(0.0, ROW.0 * h, w, high), pad, 1, (wide, high))
 }
 
 /// Width of the systems on the left.
@@ -362,10 +367,12 @@ pub fn home(app: &App) -> Page {
             let rows = ((tray.h / side + 0.05).floor()).max(1.0);
             let high = side.min(tray.h / rows);
             let area = Rect::new(tray.x, tray.center().1 - rows * high / 2.0, tray.w, rows * high);
-            // A folder that is cut off says that there are more. One that only just doesn't fit
-            // looks like a mistake, so then all of them get a little closer.
+            // Four columns fit fully when the fourth would otherwise be cut off. Otherwise only
+            // whole columns show, so none is sliced by the edge.
             let shown = (tray.w - 19.0 * c) / high;
-            let wide = if shown.fract() > 0.7 { high * shown / shown.ceil() } else { high };
+            let whole = if shown > 3.0 && shown < 4.0 { 4.0 } else { shown.floor().max(1.0) };
+            let wide =
+                if (shown - whole).abs() > 0.01 { (tray.w - 19.0 * c) / whole } else { high };
             Page::sideways(area, 9.5 * c, rows as usize, (wide, high))
         }
         Face::Carousel => {
