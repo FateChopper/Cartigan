@@ -274,18 +274,32 @@ pub(crate) fn wide_toast_gap(app: &App, c: f32) -> Option<Rect> {
         key.x
     };
     let high = if app.is_wide() && items > 0 { 46.0 * c } else { key.h };
-    Some(Rect::new(
+    let gap = Rect::new(
         left + 8.0 * c,
         layout::dock_line(app) - high / 2.0,
         (right - left - 16.0 * c).max(0.0),
         high,
-    ))
+    );
+    wide_toast_fits(gap, c, 1).then_some(gap)
+}
+
+/// Whether there is room for a short message and all of its lines.
+pub(crate) fn wide_toast_fits(gap: Rect, c: f32, lines: usize) -> bool {
+    // Two lines use smaller letters. The usual 40-unit key holds them with less padding.
+    let least = if lines > 1 { 36.0 } else { 31.0 };
+    gap.w >= 80.0 * c && gap.h >= least * c
 }
 
 /// Puts a message on home in the gap above the dock and the primary button, or between them on a
 /// wide screen.
-pub(crate) fn toast_place(app: &App, c: f32, rect: Rect, shortened: bool) -> Rect {
-    if let Some(gap) = wide_toast_gap(app, c) {
+pub(crate) fn toast_place(
+    app: &App,
+    c: f32,
+    rect: Rect,
+    shortened: bool,
+    gap: Option<Rect>,
+) -> Rect {
+    if let Some(gap) = gap {
         let high = rect.h.min(gap.h);
         let width = rect.w.min(gap.w);
         return Rect::new(gap.x + (gap.w - width) / 2.0, gap.y + (gap.h - high) / 2.0, width, high);
@@ -1070,6 +1084,47 @@ mod tests {
         });
         app.set_games(games.collect(), 0.0);
         app
+    }
+
+    #[test]
+    fn a_message_on_a_cramped_wide_home_goes_above_the_dock() {
+        for alone in [false, true] {
+            let mut app = closed(Prefs::default());
+            if alone {
+                app.stand_alone(Some((1920.0, 1080.0)));
+            } else {
+                app.resize(Screen::Lower, 1920.0, 1080.0);
+            }
+            app.view = View::Tab(Tab::Home);
+            let c = layout::lower(&app);
+            let gap = wide_toast_gap(&app, c).expect("room between the dock and Open");
+            assert!(wide_toast_fits(gap, c, 1));
+            assert!(wide_toast_fits(gap, c, 2));
+            let lower = Rect { h: 34.0 * c, ..gap };
+            assert!(wide_toast_fits(lower, c, 1));
+            assert!(!wide_toast_fits(lower, c, 2));
+            assert!(!wide_toast_fits(Rect { h: 30.0 * c, ..gap }, c, 1));
+            assert!(!wide_toast_fits(Rect { w: 79.0 * c, ..gap }, c, 1));
+
+            let usual = Rect::new(100.0, 100.0, 100.0 * c, 30.8 * c);
+            let inside = toast_place(&app, c, usual, false, Some(gap));
+            assert!((inside.center().1 - layout::dock_line(&app)).abs() < 0.01);
+
+            app.prefs.bubbles = vec![Dock::Store; 40];
+            let gap = wide_toast_gap(&app, c);
+            assert_eq!(gap, None, "alone: {alone}");
+            for short in [false, true] {
+                let placed = toast_place(&app, c, usual, short, gap);
+                assert_eq!(placed.w, usual.w);
+                assert!(placed.h > 0.0);
+                let dock = if app.is_wide() { 23.0 } else { 18.0 };
+                let floor = layout::primary(&app).y.min(layout::dock_line(&app) - dock * c);
+                assert!(placed.y >= 0.0 && placed.y + placed.h <= floor + 0.01, "{placed:?}");
+            }
+
+            app.prefs.bubbles.clear();
+            assert!(wide_toast_gap(&app, c).is_some());
+        }
     }
 
     #[test]

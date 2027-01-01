@@ -1000,7 +1000,35 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let mut px = usual_px;
     let (mut lines, cut) = p.fonts.wrap_cut(px, &text, w - 90.0 * c, 3);
     let mut long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
-    let gap = if app.view == View::Tab(Tab::Home) { home::wide_toast_gap(app, c) } else { None };
+    let mut gap =
+        if app.view == View::Tab(Tab::Home) { home::wide_toast_gap(app, c) } else { None };
+    if let Some(slot) = gap {
+        if lines.len() > 1 || cut || long + 34.0 * c > slot.w {
+            // Wide home: smaller letters, then two lines in the dock row, and only then an ellipsis.
+            px = 11.0 * c;
+            let room = (slot.w - 34.0 * c).max(1.0);
+            let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            lines = p.fonts.wrap_cut(px, &whole, room, 2).0;
+            for line in &mut lines {
+                if p.fonts.width(px.round(), line) > room {
+                    *line = p.fonts.fit(px.round(), line, room);
+                }
+            }
+            long = lines
+                .iter()
+                .map(|line| p.fonts.width(px.round(), line))
+                .fold(0.0, f32::max)
+                .min(room);
+        }
+        if !home::wide_toast_fits(slot, c, lines.len()) {
+            gap = None;
+            // The dock row is too low for these lines. Show the message above the dock instead.
+            px = usual_px;
+            lines = p.fonts.wrap_cut(px, &text, w - 90.0 * c, 3).0;
+            long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+        }
+    }
+
     let shortened = app.view == View::Tab(Tab::Home) && gap.is_none() && (lines.len() > 1 || cut);
     if shortened {
         // On home, a long message widens towards the edges, then takes smaller letters, and only
@@ -1016,25 +1044,6 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         }
         long = p.fonts.width(px.round(), &line).min(room);
         lines = vec![line];
-    }
-    if let Some(gap) = gap {
-        if lines.len() > 1 || cut || long + 34.0 * c > gap.w {
-            // Wide home: smaller letters, then two lines in the dock row, and only then an ellipsis.
-            px = 11.0 * c;
-            let room = (gap.w - 34.0 * c).max(1.0);
-            let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            lines = p.fonts.wrap_cut(px, &whole, room, 2).0;
-            for line in &mut lines {
-                if p.fonts.width(px.round(), line) > room {
-                    *line = p.fonts.fit(px.round(), line, room);
-                }
-            }
-            long = lines
-                .iter()
-                .map(|line| p.fonts.width(px.round(), line))
-                .fold(0.0, f32::max)
-                .min(room);
-        }
     }
     let (width, height) = (long + 34.0 * c, (15.0 + 15.8 * lines.len() as f32) * c);
     // The volume and a new notice come from there, too, and stay on top.
@@ -1053,7 +1062,7 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     };
     let usual = Rect::new((w - width) / 2.0, top, width, height);
     let placed = if app.view == View::Tab(Tab::Home) {
-        home::toast_place(app, c, usual, shortened)
+        home::toast_place(app, c, usual, shortened, gap)
     } else {
         usual
     };
