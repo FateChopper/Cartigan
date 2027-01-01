@@ -17,7 +17,7 @@
     "sentinel": "independent browser, Node, metadata and progress review. Scoped passes only. Global hold."
   },
   "gates": {
-    "software revalidation": "46e2dee6 input 92/155. Combined 0884b6b4 passed 27 focused host commands and 13/17 initial browser groups. Full combined campaign and failure resolution required. f752d1d9 passed 28 focused host commands and the interrupted wake browser test. Expanded combined campaign pending.",
+    "software revalidation": "46e2dee6 input 92/155. Combined 0884b6b4 passed 27 focused host commands and 13/17 initial browser groups. Full combined campaign and failure resolution required. f752d1d9 passed 28 focused host commands and the interrupted wake browser test. Expanded combined campaign pending. The stock saver and Quick tests subsequently passed on f752d1d9. The original opening overlay check passed once on the latest reconstruction. Its intermittent failure on the prior build remains unexplained.",
     "153 accepted": "pending",
     "feature matrix": "pending",
     "native hardware and accounts": "pending",
@@ -3671,8 +3671,8 @@
         "latestInvestigation": "development/r371/regression-ff143e83.json",
         "latestInvestigationSha256": "95f89073bbeff89b4cd37d006736e06f841b086e7f48ef83e07f37465ab6c313"
       },
-      "status": "Interrupted input repair. Overall verification incomplete.",
-      "verifiedAt": "2027-01-01T15:28:59+00:00",
+      "status": "Daily checkpoint saved. Partial checks. No release.",
+      "verifiedAt": "2027-01-01T15:32:53+00:00",
       "exports": {
         "build/web/Cartigan-R371-Classic.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
         "build/web/Cartigan-R371-Dual.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
@@ -3687,7 +3687,7 @@
         "compatibility": "ES-DE collection ownership, malformed colors, display privacy, deterministic source recovery",
         "Sentinel": "Rejected intermediate media and input behavior. Scoped retest passed. General acceptance open. Rejected dd6f77cb on interrupted ordinary presses. Focused f752d1d9 retest passed."
       },
-      "next": "Run the original tests/saver.py with Preview then Dual, and tests/folder_motion.py with Dual. At the first failure log navigation and load milestones, wake contact state, overlay connectivity and computed pointer events in the same input task and at the locator read. Preserve the original deadlines and keep the missed-release and interrupted-press controls. Resolve the remaining failures and run all 165 browser groups with CARTIGAN_JOBS=1 python tools/check-preview.py. Repeat insertion and cursor checks on the final bytes. Continue the decoded R369 audit and recheck 70352423.html. Signing, installation, live services, Android VM, Thor and overall review remain open.",
+      "next": "Start with the original tests/folder_motion.py on the exact rebuilt Dual. Record the connected state and computed pointer-events of the opening overlay inside its creation task, during animation frames and at the locator read. Preserve cleanup and input assertions. Repeat paired launch, continuity, same-contact wake and 165 browser groups on the same bytes with CARTIGAN_JOBS=1. Keep all observed failures until resolved. Continue decoded R369 and recheck the missing second input. No signing or device claims.",
       "firstCheckpoint": {
         "verification": "development/r371/verification-5b984ad3.json",
         "exports": {
@@ -3709,6 +3709,93 @@
         },
         "contentCommit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2",
         "verifiedAt": "2027-01-01T15:18:11+00:00"
+      },
+      "finished": "2027-01-01T15:32:53+00:00",
+      "deployment": {
+        "type": "Classic interrupted-input repair and website progress",
+        "commit": "6bde580bccbf40f77f70cb7a35abb6af2adbe4ae",
+        "revision": 371,
+        "release": false,
+        "latestSigned": 370,
+        "verification": "development/r371/verification-f752d1d9.json",
+        "workflow": 53158987044,
+        "pages": "success",
+        "completed": "2027-01-01T15:31:07Z",
+        "liveChecked": "2027-01-01T15:32:45+00:00",
+        "stateAndSource": 18,
+        "siteFilesMatched": 159,
+        "additionalGETs": 19,
+        "restoredFromWeb": true,
+        "r370": {
+          "apk": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c",
+          "source": "bcdfe00a1b16b54e6787b4afb82ccd0896ed4fd9874ae75353ded330e7d2e7c6",
+          "preview": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a"
+        }
+      },
+      "afterReadback": {
+        "hostExit": {
+          "static": 0,
+          "library_boundaries371": 0,
+          "quick_wake371": 0,
+          "wake_pointers371": 0,
+          "standby_tuner371": 0,
+          "preview_esde371": 0,
+          "cover_owner371": 0,
+          "frontend": 0,
+          "preview": 0,
+          "catalog": 0,
+          "routes": 0,
+          "audio": 0,
+          "audio_transitions371": 0,
+          "manual_art371": 0,
+          "dual_input371": 0,
+          "wake_keys371": 0,
+          "picker_audio371": 0,
+          "stage_contract371": 0,
+          "cartridge_state": 0,
+          "opening_rejoin371": 0,
+          "music_crossfade": 0,
+          "music_interruption": 0,
+          "late_autoplay": 0,
+          "score_resume": 0,
+          "local_music_status371": 0,
+          "sleep.py": 0,
+          "home_role.py": 0,
+          "pause_wake371": 0
+        },
+        "additionalExit": {
+          "apk": 0,
+          "saver.py": 0,
+          "quick_contact371.py": 0
+        },
+        "folder_motion": 0,
+        "forcedLostRelease": 0,
+        "android": "Unsigned package checked and discarded. Simulated Home. No installed update or VM.",
+        "physicalThor": false,
+        "signing": false,
+        "release": false,
+        "renders": {
+          "folder.png": "687cd6e1ccf88dfa4c02020dfd88ae6c4ec3133132fd2bc6655e5584547c50f8",
+          "normal.png": "910ce91992061ecb2133912fec1291a97f018ed47d16576a3539c6bc99e174ef",
+          "progress.png": "1a508891237527f44a54e444ac7c9360da3387840c962d37188bc9e1c025f4f9",
+          "setup.png": "82e33b8b48854be8f19c5d943e67249e309b31d551922c9777aeb96aa17044f7",
+          "swapped.png": "7a0ecb7ecb111d132540cb21ecaebde6dc5fa1dc87711d3b4ada15d84e96e132"
+        }
+      },
+      "decodedReview": {
+        "080": [
+          1,
+          82
+        ],
+        "086": [
+          1,
+          65
+        ],
+        "093": [
+          1,
+          64
+        ],
+        "note": "Manual reread includes overlap. Earlier picker race covered by manual_art371. Deck ordering tested on two banks and built-in paths. Full line audit incomplete."
       }
     }
   ],
@@ -3874,6 +3961,27 @@
       "matchedDownloadsAndPages": 159,
       "additionalGETs": 19,
       "restoredFromWeb": true
+    },
+    {
+      "type": "Classic interrupted-input repair and website progress",
+      "commit": "6bde580bccbf40f77f70cb7a35abb6af2adbe4ae",
+      "revision": 371,
+      "release": false,
+      "latestSigned": 370,
+      "verification": "development/r371/verification-f752d1d9.json",
+      "workflow": 53158987044,
+      "pages": "success",
+      "completed": "2027-01-01T15:31:07Z",
+      "liveChecked": "2027-01-01T15:32:45+00:00",
+      "stateAndSource": 18,
+      "siteFilesMatched": 159,
+      "additionalGETs": 19,
+      "restoredFromWeb": true,
+      "r370": {
+        "apk": "23cadca8cc15b43c012b3ba6f3cb38e8f28f814f168ae989262f2d1c220f102c",
+        "source": "bcdfe00a1b16b54e6787b4afb82ccd0896ed4fd9874ae75353ded330e7d2e7c6",
+        "preview": "883590a644cba0cc0cb5471c93fdee1b61b706d1f9663eeafa154e5aaa6dd62a"
+      }
     }
   ],
   "stage": "unsigned working draft",
@@ -3884,13 +3992,13 @@
     "goal": "R1000 final alpha",
     "window": "2027-01-01",
     "next": "2027-01-02T09:00:00-05:00",
-    "phase": "R371 Classic working source. Partial browser checks. No release.",
-    "checkpoint": "2027-01-01T15:28:59+00:00",
+    "phase": "Classic working source saved. Partial verification and external gates open. No release.",
+    "checkpoint": "2027-01-01T15:32:53+00:00",
     "priorScheduleRun": "2026-12-31T14:47:18.550231Z",
     "base": "250b921d74b703551156f0bbf400385ae6c6566f",
-    "last_completed_run": "2026-12-30T15:20:37+00:00",
-    "last_content_commit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2",
-    "last_verified_state_commit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2"
+    "last_completed_run": "2027-01-01T15:32:53+00:00",
+    "last_content_commit": "6bde580bccbf40f77f70cb7a35abb6af2adbe4ae",
+    "last_verified_state_commit": "6bde580bccbf40f77f70cb7a35abb6af2adbe4ae"
   },
   "recovery": {
     "relative_source": "development/r371/Cartigan-R371-Work-ff143e83.zip",
@@ -3904,7 +4012,7 @@
       "physical Thor evidence",
       "live service acceptance"
     ],
-    "next": "Read the latest three state files. From the complete main checkout run python development/r371/restore-f752d1d9.py ../classic-f752d1d9 with Python 3.10+ and GNU patch, selecting a new path outside the checkout. It verifies five manifests and all six export stages. In ../classic-f752d1d9/Cartigan compare the Dual and Classic digest f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e. Skip superseded recovery instructions. Do not reapply any of the eleven patches. Keep the separate native root project intact. Run the original tests/saver.py with Preview then Dual, and tests/folder_motion.py with Dual. At the first failure log navigation and load milestones, wake contact state, overlay connectivity and computed pointer events in the same input task and at the locator read. Preserve the original deadlines and keep the missed-release and interrupted-press controls. Resolve the remaining failures and run all 165 browser groups with CARTIGAN_JOBS=1 python tools/check-preview.py. Repeat insertion and cursor checks on the final bytes. Continue the decoded R369 audit and recheck 70352423.html. Signing, installation, live services, Android VM, Thor and overall review remain open.",
+    "next": "Read the latest three state files. From the complete main checkout run python development/r371/restore-f752d1d9.py ../classic-f752d1d9 with Python 3.10+ and GNU patch, selecting a new path outside the checkout. It verifies five manifests and all six export stages. In ../classic-f752d1d9/Cartigan compare the Dual and Classic digest f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e. Skip superseded recovery instructions. Do not reapply any of the eleven patches. Keep the separate native root project intact. Start with the original tests/folder_motion.py on the exact rebuilt Dual. Record the connected state and computed pointer-events of the opening overlay inside its creation task, during animation frames and at the locator read. Preserve cleanup and input assertions. Repeat paired launch, continuity, same-contact wake and 165 browser groups on the same bytes with CARTIGAN_JOBS=1. Keep all observed failures until resolved. Continue decoded R369 and recheck the missing second input. No signing or device claims.",
     "pendingPatches": {
       "evidence/dec30/pending/rejoin.patch": "70003d12ebcb17c76091fd9fdddcace061b453165d429f3389d9bdb0af74a599",
       "evidence/dec30/pending/resume.patch": "a3d454abea826cbcc04249b2eecf251a36fadb9db8866f0f9a5dea464edf8a97",
