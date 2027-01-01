@@ -1195,7 +1195,14 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::settings(app);
     let scroll = app.page_scroll.at(now);
     let list = app.rows();
-    let before = p.clip(Rect::new(0.0, page.area.y - 4.0 * c, w, h));
+    // A row that is partly under the tabs doesn't show as a sliver.
+    let top = if scroll > 0.0 && !list.is_empty() {
+        let first = (scroll - 0.001).ceil().max(0.0) as usize;
+        page.rect(first, scroll).y.max(page.area.y - 4.0 * c)
+    } else {
+        page.area.y - 4.0 * c
+    };
+    let before = p.clip(Rect::new(0.0, top, w, (h - top).max(0.0)));
     if !list.is_empty() && !app.is_alone() {
         // All of them lie on one sheet, which goes along.
         let (first, last) = (page.rect(0, scroll), page.rect(list.len() - 1, scroll));

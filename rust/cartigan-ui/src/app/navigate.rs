@@ -389,8 +389,10 @@ impl App {
             View::Tab(Tab::Settings) => {
                 let page = layout::settings(self);
                 let row = self.row_selected as f32;
-                let low = (row + 1.0 - page.visible).max(0.0);
+                // Stop on whole rows, so the first one that shows begins under the tabs.
+                let low = (row + 1.0 - page.visible).max(0.0).ceil();
                 let scroll = self.page_scroll.target().clamp(low, row.max(low));
+                let scroll = if scroll > 0.0 { scroll.ceil().min(row.max(low)) } else { scroll };
                 let time = self.seconds(0.18);
                 self.page_scroll.go(now, scroll, time);
                 self.animate(now, 0.2);
