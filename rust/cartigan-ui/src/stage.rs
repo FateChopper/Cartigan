@@ -870,7 +870,8 @@ fn put_cart(
                 contain(image, room)
             }
         });
-        (image, [left + inset + GAP, top + inset + GAP, wide, tall])
+        let sheet = at * Mat4::translate(x + w - inset, y + inset, -half) * BEHIND;
+        (image, [left + inset + GAP, top + inset + GAP, wide, tall], whole, sheet)
     });
     let round = if back.is_some() { BACK_ROUND } else { shell.round };
     let [left, top, wide, tall] = shell.label;
@@ -897,11 +898,9 @@ fn put_cart(
         label(p, object, front, size, (&system, &title), cover.as_ref(), words, kind);
     }
     object.well = None;
-    if let Some((image, [left, top, wide, tall])) = back {
+    if let Some((image, [left, top, wide, tall], whole, sheet)) = back {
         let rear = at * Mat4::translate(x + left + wide, y + top, -half) * BEHIND;
         object.over = Some(z - half);
-        let whole = (w - 2.0 * inset, h - inset - 14.0 - back_edge(&shell));
-        let sheet = at * Mat4::translate(x + w - inset, y + inset, -half) * BEHIND;
         let middle = sheet * Mat4::translate(whole.0 / 2.0, whole.1 / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: whole, round });
         let size = (whole.0 - 2.0 * GAP, whole.1 - 2.0 * GAP);
