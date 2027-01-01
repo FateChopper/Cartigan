@@ -1014,8 +1014,23 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             if app.view == View::Inspect { layout::tool(app, 0).y } else { layout::primary(app).y };
         ((floor - height - 8.0 * c).min(h - height - 8.0 * c), (1.0 - shown) * 14.0 * c)
     };
-    let rect = Rect::new((w - width) / 2.0, top + rise, width, height);
-    let round = (height / 2.0).min(17.0 * c);
+    let usual = Rect::new((w - width) / 2.0, top, width, height);
+    let placed = if app.view == View::Tab(Tab::Home) {
+        home::toast_place(app, p, c, usual, now)
+    } else {
+        usual
+    };
+    let rise = if placed == usual {
+        rise
+    } else if placed.y < top {
+        // Come in from the side away from the names below, or stay within the room available.
+        -rise
+    } else {
+        0.0
+    };
+    let rise = if placed.h < height { 0.0 } else { rise };
+    let rect = placed.offset(0.0, rise);
+    let round = (rect.h / 2.0).min(17.0 * c);
     p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, Color::BLACK.alpha(0.26 * shown));
     // Darker or brighter than the keys that it lies on.
     let (plate, ink) = match t.name {
@@ -1024,8 +1039,8 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     };
     hub::glass(p, c, rect, round, plate, 0.0);
     for (i, line) in lines.iter().enumerate() {
-        let y = rect.y + (19.6 + 15.8 * i as f32) * c;
-        p.text(px, w / 2.0, y, Center, ink, line);
+        let y = rect.y + (19.6 + 15.8 * i as f32) * c - (height - rect.h) / 2.0;
+        p.text(px, rect.center().0, y, Center, ink, line);
     }
 }
 
