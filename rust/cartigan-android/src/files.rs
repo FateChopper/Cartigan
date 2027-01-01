@@ -48,7 +48,15 @@ impl Files {
     }
 
     pub fn prefs(&self) -> Prefs {
-        self.read("prefs.json", Prefs::parse).unwrap_or_default()
+        self.read("prefs.json", |text| {
+            let (prefs, migrated) = Prefs::parse_migrating(text)?;
+            if migrated {
+                // If saving fails, the same migration runs again at the next start.
+                let _ = self.save_prefs(&prefs.to_json());
+            }
+            Some(prefs)
+        })
+        .unwrap_or_default()
     }
     pub fn save_prefs(&self, json: &str) -> io::Result<()> {
         self.write("prefs.json", json.as_bytes())
@@ -275,6 +283,30 @@ mod tests {
         assert_eq!(files.undo().unwrap().columns, 6);
         files.keep_before("20", 107);
         assert_eq!(files.undo(), None, "it belongs to the update before");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn loading_saves_the_nightdrive_migration_once() {
+        use cartigan_ui::prefs::Face;
+        let root = std::env::temp_dir().join(format!("cartigan-nightdrive-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let files = Files::new(root.to_str().unwrap(), root.to_str().unwrap());
+        fs::write(
+            root.join("prefs.json"),
+            r#"{"lookVersion":6,"outfit":"Nightdrive","face":"Carousel"}"#,
+        )
+        .unwrap();
+        files.keep_before("7", 100);
+        assert_eq!(files.prefs().face, Face::Tiles);
+        let backup = fs::read_to_string(&files.copies()[0].1).unwrap();
+        assert!(backup.contains("Carousel"));
+        let text = fs::read_to_string(root.join("prefs.json")).unwrap();
+        let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(saved["face"], "Tiles");
+        assert_eq!(saved["lookVersion"], 7);
+        assert_eq!(files.prefs().face, Face::Tiles);
+        assert_eq!(fs::read_to_string(root.join("prefs.json")).unwrap(), text);
         fs::remove_dir_all(root).unwrap();
     }
 

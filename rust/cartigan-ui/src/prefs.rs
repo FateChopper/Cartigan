@@ -190,7 +190,7 @@ pub const VOLUMES: u8 = 3;
 pub(crate) const SIZES: usize = 5;
 /// Loudness of the music to choose from, in percent.
 /// The present [`Prefs::look_version`].
-const LOOK: u8 = 6;
+const LOOK: u8 = 7;
 
 /// What [`Prefs::stills`] says when pictures may take all the space they need.
 pub const NO_LIMIT: u16 = u16::MAX;
@@ -348,6 +348,9 @@ pub struct Prefs {
     pub wallpaper: Wallpaper,
     #[serde(deserialize_with = "lenient")]
     pub face: Face,
+    /// Whether the player chose the first page with the layout picker.
+    #[serde(deserialize_with = "lenient")]
+    pub layout_chosen_by_user: bool,
     /// Which version of the look the choices were made for.
     pub look_version: u8,
     /// The wallpaper moves.
@@ -602,6 +605,7 @@ impl Default for Prefs {
             nightfall: None,
             hue: 0,
             wallpaper: Wallpaper::default(),
+            layout_chosen_by_user: false,
             look_version: LOOK,
             waves: true,
             show_rate: false,
@@ -712,6 +716,11 @@ impl Default for Prefs {
 impl Prefs {
     /// Reads saved preferences. A damaged file gives `None`, so the caller can keep a copy of it.
     pub fn parse(text: &str) -> Option<Self> {
+        Self::parse_migrating(text).map(|(prefs, _)| prefs)
+    }
+
+    /// Reads saved preferences and tells whether the Nightdrive grid migration needs saving.
+    pub fn parse_migrating(text: &str) -> Option<(Self, bool)> {
         let mut prefs: Self = serde_json::from_str(text).ok()?;
         // 0.4 and 0.5 put lively bubbles behind everything. The calm waves take over once.
         let saved: serde_json::Value = serde_json::from_str(text).ok()?;
@@ -736,6 +745,15 @@ impl Prefs {
             prefs.bubbles.iter_mut().filter(|own| **own == Dock::Profile).for_each(|own| {
                 *own = Dock::Store;
             });
+        }
+        // Nightdrive showed the carousel. Its folder grid takes over once, unless the player chose.
+        let nightdrive_migration = prefs.look_version < 7;
+        if nightdrive_migration
+            && prefs.outfit == Outfit::Nightdrive
+            && prefs.face == Face::Carousel
+            && !prefs.layout_chosen_by_user
+        {
+            prefs.face = Face::Tiles;
         }
         prefs.look_version = LOOK;
         prefs.columns = prefs.columns.clamp(3, 6);
@@ -765,7 +783,7 @@ impl Prefs {
         prefs.folder_tracks.retain(|_, song| song.is_sane());
         let mut seen = BTreeSet::new();
         prefs.music_queue.retain(|song| song.is_sane() && seen.insert(song.clone()));
-        Some(prefs)
+        Some((prefs, nightdrive_migration))
     }
 
     /// The wallpapers of this look, of the one before it and of those that the player keeps.
@@ -777,5 +795,93 @@ impl Prefs {
 
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod nightdrive_tests {
+    use super::*;
+    use crate::app::{App, Button, Effect, Row};
+    use crate::text::Fonts;
+
+    fn load(value: serde_json::Value) -> Prefs {
+        Prefs::parse(&value.to_string()).unwrap()
+    }
+
+    fn old(outfit: &str) -> serde_json::Value {
+        serde_json::json!({"lookVersion": 6, "outfit": outfit, "face": "Carousel", "arrange": "Shelf"})
+    }
+
+    #[test]
+    fn nightdrive_carousel_without_a_user_choice_becomes_the_grid() {
+        let prefs = load(old("Nightdrive"));
+        assert_eq!(prefs.face, Face::Tiles);
+        assert_eq!(prefs.arrange, Arrange::Shelf);
+        let mut chosen = old("Nightdrive");
+        chosen["layoutChosenByUser"] = false.into();
+        assert_eq!(load(chosen).face, Face::Tiles);
+    }
+
+    #[test]
+    fn nightdrive_carousel_chosen_by_the_user_stays() {
+        let mut chosen = old("Nightdrive");
+        chosen["layoutChosenByUser"] = true.into();
+        assert_eq!(load(chosen).face, Face::Carousel);
+    }
+
+    #[test]
+    fn nightdrive_migration_leaves_other_themes_and_layouts_alone() {
+        for outfit in Outfit::ALL {
+            if outfit != Outfit::Nightdrive {
+                let prefs = load(old(&format!("{outfit:?}")));
+                assert_eq!((prefs.outfit, prefs.face), (outfit, Face::Carousel));
+                assert_eq!(prefs.arrange, Arrange::Shelf);
+            }
+        }
+        for face in ["Tiles", "Together", "Own"] {
+            let mut value = old("Nightdrive");
+            value["face"] = face.into();
+            assert_eq!(format!("{:?}", load(value).face), face);
+        }
+    }
+
+    #[test]
+    fn nightdrive_migration_runs_only_once() {
+        for outfit in ["Nightdrive", "Gallery"] {
+            let mut prefs = load(old(outfit));
+            let first = if outfit == "Nightdrive" { Face::Tiles } else { Face::Carousel };
+            assert_eq!(prefs.face, first);
+            assert_eq!(Prefs::parse(&prefs.to_json()).as_ref(), Some(&prefs));
+            // A carousel saved after the migration is not changed again.
+            prefs.outfit = Outfit::Nightdrive;
+            prefs.face = Face::Carousel;
+            assert_eq!(Prefs::parse(&prefs.to_json()).unwrap(), prefs);
+        }
+    }
+
+    #[test]
+    fn the_layout_picker_records_the_user_choice() {
+        let marked = |app: &App| {
+            let saved: serde_json::Value = serde_json::from_str(&app.prefs.to_json()).unwrap();
+            saved.get("layoutChosenByUser") == Some(&serde_json::Value::Bool(true))
+        };
+        let prefs = Prefs { outfit: Outfit::Nightdrive, face: Face::Tiles, ..Prefs::default() };
+        let mut app = App::new(prefs, Fonts::new(None));
+        let nightdrive = app.style().in_outfit(Outfit::Nightdrive);
+        app.wear_style(nightdrive, 0.0);
+        assert!(!marked(&app), "applying a theme is not a layout choice");
+        app.use_row(&Row::Arrange, Button::Right, 0.1);
+        assert!(!marked(&app));
+
+        app.take_effects();
+        app.use_row(&Row::Face, Button::Left, 0.2);
+        assert_eq!(app.prefs.face, Face::Carousel);
+        assert!(marked(&app));
+        assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::SavePrefs)));
+        assert_eq!(Prefs::parse(&app.prefs.to_json()).unwrap().face, Face::Carousel);
+
+        let mut saved: serde_json::Value = serde_json::from_str(&app.prefs.to_json()).unwrap();
+        saved["lookVersion"] = 6.into();
+        assert_eq!(load(saved).face, Face::Carousel);
     }
 }
