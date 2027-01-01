@@ -352,6 +352,8 @@ pub struct Prefs {
     pub look_version: u8,
     /// The wallpaper moves.
     pub waves: bool,
+    /// The backgrounds and the lighting follow the hour of the day.
+    pub day_night: bool,
     /// The frame rate shows on both screens.
     pub show_rate: bool,
     /// Seconds at full speed without input, or 0 for always.
@@ -604,6 +606,7 @@ impl Default for Prefs {
             wallpaper: Wallpaper::default(),
             look_version: LOOK,
             waves: true,
+            day_night: false,
             show_rate: false,
             full_speed: 60,
             saver: 0,

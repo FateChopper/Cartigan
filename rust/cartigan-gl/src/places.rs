@@ -340,6 +340,7 @@ struct Shader {
     beside: Option<glow::UniformLocation>,
     rings: Option<glow::UniformLocation>,
     ring_count: Option<glow::UniformLocation>,
+    tint: Option<glow::UniformLocation>,
 }
 
 /// A small picture that is drawn anew for every frame.
@@ -372,7 +373,6 @@ struct Shared {
     frames: u32,
 }
 
-#[derive(Default)]
 pub struct Places {
     shared: Option<Shared>,
     /// `None` for one that this graphics chip doesn't take, so it isn't tried on every frame.
@@ -380,6 +380,20 @@ pub struct Places {
     sets: HashMap<Wallpaper, Set>,
     /// A picture is still on its way, or due to be sent again.
     pub settling: bool,
+    /// The tint of the hour on the backgrounds, set before they are drawn.
+    pub tint: [f32; 3],
+}
+
+impl Default for Places {
+    fn default() -> Self {
+        Self {
+            shared: None,
+            shaders: HashMap::new(),
+            sets: HashMap::new(),
+            settling: false,
+            tint: [1.0; 3],
+        }
+    }
 }
 
 const UNITS: [&str; 6] = ["u_sea", "u_sky", "u_day", "u_night", "u_caps", "u_half"];
@@ -658,6 +672,7 @@ impl Places {
             let whole =
                 pass == Pass::Back && self.sets.get(&key.0).is_some_and(|set| set.small.is_some());
             gl.uniform_1_f32(shader.shown.as_ref(), if whole { 1.0 } else { scene.shown });
+            gl.uniform_3_f32_slice(shader.tint.as_ref(), &self.tint);
             let set = self.sets.get(&scene.wallpaper);
             let sky = shared.leaves.filter(|_| scene.wallpaper == Wallpaper::Symbols);
             let day = set.and_then(|set| set.day.as_ref()).map(|day| day.texture);
@@ -707,6 +722,7 @@ impl Shader {
                 beside: at("u_beside"),
                 rings: at("u_rings"),
                 ring_count: at("u_ring_count"),
+                tint: at("u_tint"),
             })
         }
     }

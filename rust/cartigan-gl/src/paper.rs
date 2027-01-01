@@ -24,6 +24,8 @@ uniform vec3 u_sky[2];
 uniform vec2 u_look;
 // The darkest and the brightest grey that letters are readable on.
 uniform vec2 u_limits;
+// The hour of the day-night cycle, or white.
+uniform vec3 u_tint;
 out vec4 color;
 void main() {
     vec4 own = texture(u_picture, v_at);
@@ -37,4 +39,5 @@ void main() {
     c = mix(c, vec3(1.0), max(0.0, (u_limits.x - grey) / max(1.0 - grey, 0.001)));
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
     color = vec4((c + noise / 250.0) * u_look.y, u_look.y);
+    color.rgb *= u_tint;
 }";

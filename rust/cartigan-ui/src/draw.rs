@@ -60,6 +60,7 @@ impl App {
         self.follow_dress(now);
         self.follow_water(now);
         painter.wear(&self.theme());
+        painter.tint = self.hour_tint();
         painter.console = self.scheme().is_some();
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());

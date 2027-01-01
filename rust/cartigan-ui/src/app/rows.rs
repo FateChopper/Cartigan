@@ -58,6 +58,7 @@ impl App {
                 rows.extend(self.paper_rows());
                 rows.extend([
                     Row::Waves,
+                    Row::DayNight,
                     Row::Motion,
                     Row::Wear,
                     Row::Arrange,
@@ -358,6 +359,7 @@ impl App {
             Row::Looks => ("Theme", self.theme_title()),
             Row::Wallpaper => ("Wallpaper", self.prefs.wallpaper.label().into()),
             Row::Waves => ("Moving wallpaper", on(self.prefs.waves)),
+            Row::DayNight => ("Day-night cycle", on(self.prefs.day_night)),
             Row::Prints => ("Pictures beside a game", on(self.prefs.prints)),
             Row::ChargeShow => ("Charging animation", on(self.prefs.charge_show)),
             Row::ShowRate => ("Show frame rate", on(self.prefs.show_rate)),

@@ -47,4 +47,5 @@ void main() {
     else { vec4 e = extra(v_to, d, edge); c = e.rgb; a *= e.a; }
 #endif
     color = vec4(clamp(u_dye * c, 0.0, 1.0), 1.0) * clamp(a, 0.0, 1.0) * u_shown;
+    color.rgb *= u_tint;
 }

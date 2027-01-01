@@ -40,4 +40,5 @@ void main() {
     c = clamp(u_dye * c, 0.0, 1.0);
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
     color = vec4(c + noise / 220.0, 1.0) * u_shown;
+    color.rgb *= u_tint;
 }

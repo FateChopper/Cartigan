@@ -551,7 +551,7 @@ fn changing_the_density_keeps_the_selected_game() {
     // Four games to a line and three lines to a leaf, so this is the start of the 16th leaf.
     assert_eq!(app.game_name(), "Game 180");
     press(&mut app, Button::Start, 61.0);
-    for _ in 0..13 {
+    for _ in 0..14 {
         press(&mut app, Button::Down, 62.0);
     }
     let columns = app.prefs.columns;
@@ -6006,7 +6006,7 @@ fn the_charger_shows_once_when_it_goes_in() {
 fn the_round_buttons_are_five_different_ones_of_your_choice() {
     let mut app = home(Prefs::default(), 20);
     press(&mut app, Button::Start, 1.0);
-    (0..17).for_each(|_| press(&mut app, Button::Down, 1.1));
+    (0..18).for_each(|_| press(&mut app, Button::Down, 1.1));
     press(&mut app, Button::A, 1.2);
     assert_eq!(app.panel(), Panel::Menu(Menu::Bubbles));
     let mut seen = BTreeSet::new();
@@ -6096,7 +6096,7 @@ fn the_store_button_asks_for_an_app_once_and_then_opens_it() {
     app.prefs.reduced_motion = false;
     // Another one from the settings: the first of the list is the store.
     press(&mut app, Button::Start, 15.0);
-    (0..18).for_each(|_| press(&mut app, Button::Down, 15.1));
+    (0..19).for_each(|_| press(&mut app, Button::Down, 15.1));
     press(&mut app, Button::A, 15.5);
     assert_eq!(app.panel(), Panel::Menu(Menu::Store));
     press(&mut app, Button::Up, 15.6);
@@ -6131,7 +6131,7 @@ fn another_size_in_the_settings_keeps_what_is_chosen_in_sight() {
     let mut app = home(Prefs { folder_rows: 1, ..Prefs::default() }, 20);
     (0..9).for_each(|_| press(&mut app, Button::Down, 1.0));
     press(&mut app, Button::Start, 2.0);
-    (0..15).for_each(|_| press(&mut app, Button::Down, 2.1));
+    (0..16).for_each(|_| press(&mut app, Button::Down, 2.1));
     (0..2).for_each(|_| press(&mut app, Button::Left, 2.2));
     assert_eq!(app.prefs.folder_rows, 5);
     press(&mut app, Button::B, 3.0);

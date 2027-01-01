@@ -206,6 +206,7 @@ impl App {
         matches!(
             row,
             Row::Waves
+                | Row::DayNight
                 | Row::Quick
                 | Row::Prints
                 | Row::Wear
@@ -300,6 +301,11 @@ impl App {
             Row::Waves => {
                 (&data::LINE_IMAGE, BLUE, "Off keeps the wallpaper still and saves some battery.")
             }
+            Row::DayNight => (
+                &data::LINE_IMAGE,
+                BLUE,
+                "The backgrounds and the lighting follow the hour: warm at dawn and dusk, cooler and dimmer at night.",
+            ),
             Row::Prints => (
                 &data::LINE_IMAGE,
                 PINK,
