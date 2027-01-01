@@ -31,33 +31,40 @@ pub(super) fn joined(first: &[String], second: &[String]) -> Vec<String> {
 
 /// Games in the Recent folder.
 const RECENT: usize = 12;
+/// The saved name of a folder: a word, or a prefix and the rest. Search results aren't a folder.
+enum SavedKey<'a> {
+    Word(&'static str),
+    Prefixed(&'static str, &'a str),
+}
+
+fn saved_key(filter: &Filter) -> Option<SavedKey<'_>> {
+    Some(match filter {
+        Filter::All => SavedKey::Word("all"),
+        Filter::Favorites => SavedKey::Word("favorites"),
+        Filter::Recent => SavedKey::Word("recent"),
+        Filter::Media => SavedKey::Word("media"),
+        Filter::Android => SavedKey::Word("android"),
+        Filter::Progress(stage) => SavedKey::Prefixed("progress:", stage.label()),
+        Filter::Shelf(name) => SavedKey::Prefixed("shelf:", name),
+        Filter::System(name) => SavedKey::Prefixed("system:", name),
+        Filter::Search => return None,
+    })
+}
+
 /// Whether a saved key names this folder, without building the key.
 fn key_is(key: &str, filter: &Filter) -> bool {
-    match filter {
-        Filter::All => key == "all",
-        Filter::Favorites => key == "favorites",
-        Filter::Recent => key == "recent",
-        Filter::Media => key == "media",
-        Filter::Android => key == "android",
-        Filter::Progress(stage) => key.strip_prefix("progress:") == Some(stage.label()),
-        Filter::Shelf(name) => key.strip_prefix("shelf:") == Some(name.as_str()),
-        Filter::System(name) => key.strip_prefix("system:") == Some(name.as_str()),
-        Filter::Search => false,
+    match saved_key(filter) {
+        Some(SavedKey::Word(word)) => key == word,
+        Some(SavedKey::Prefixed(prefix, rest)) => key.strip_prefix(prefix) == Some(rest),
+        None => false,
     }
 }
 
 /// Names a folder in the saved choices. Search results aren't a folder.
 fn folder_key(filter: &Filter) -> Option<String> {
-    Some(match filter {
-        Filter::All => "all".into(),
-        Filter::Favorites => "favorites".into(),
-        Filter::Recent => "recent".into(),
-        Filter::Media => "media".into(),
-        Filter::Android => "android".into(),
-        Filter::Progress(stage) => format!("progress:{}", stage.label()),
-        Filter::Shelf(name) => format!("shelf:{name}"),
-        Filter::System(name) => format!("system:{name}"),
-        Filter::Search => return None,
+    Some(match saved_key(filter)? {
+        SavedKey::Word(word) => word.into(),
+        SavedKey::Prefixed(prefix, rest) => format!("{prefix}{rest}"),
     })
 }
 
@@ -370,15 +377,21 @@ impl App {
     }
 
     pub(crate) fn usual_label(&self, index: usize) -> String {
+        self.usual_title(index).into_owned()
+    }
+
+    /// The usual name of a folder, borrowed unless it is a search.
+    pub(crate) fn usual_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
         match &self.filters[index] {
-            Filter::All => "All games".into(),
-            Filter::Favorites => "Favorites".into(),
-            Filter::Recent => "Recent".into(),
-            Filter::Media => "Media".into(),
-            Filter::Android => "Android".into(),
-            Filter::Progress(stage) => stage.label().into(),
-            Filter::Shelf(name) | Filter::System(name) => name.clone(),
-            Filter::Search => format!("“{}”", self.query),
+            Filter::All => Cow::Borrowed("All games"),
+            Filter::Favorites => Cow::Borrowed("Favorites"),
+            Filter::Recent => Cow::Borrowed("Recent"),
+            Filter::Media => Cow::Borrowed("Media"),
+            Filter::Android => Cow::Borrowed("Android"),
+            Filter::Progress(stage) => Cow::Borrowed(stage.label()),
+            Filter::Shelf(name) | Filter::System(name) => Cow::Borrowed(name),
+            Filter::Search => Cow::Owned(format!("“{}”", self.query)),
         }
     }
 

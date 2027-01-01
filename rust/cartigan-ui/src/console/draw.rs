@@ -310,17 +310,7 @@ pub(super) fn square(
     if let Some(count) = look.count {
         let place = Rect::new(rect.x + rect.w - 48.0 * c, y - 9.0 * c, 40.0 * c, 18.0 * c);
         let mut digits = [0u8; 20];
-        let mut n = count;
-        let mut d = digits.len();
-        loop {
-            d -= 1;
-            digits[d] = b'0' + (n % 10) as u8;
-            n /= 10;
-            if n == 0 {
-                break;
-            }
-        }
-        let text = std::str::from_utf8(&digits[d..]).unwrap_or("");
+        let text = App::decimal(count, &mut digits);
         p.text_fit(13.0 * c, place, Align::Right, Color::WHITE.alpha(shown), text);
     }
     if near > 0.0 {
@@ -442,7 +432,6 @@ pub(super) fn rows(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) 
         };
         let push = app.push(if apps { Action::App(place) } else { Action::Game(place) }, now);
         let side = 29.0 * c * (1.0 - 0.08 * push);
-        stage::flat(app, p, cart, (row.x + 19.0 * c, row.center().1), side, 0.0, shown);
         if app.scheme() == Some(Plan::Crossbar) {
             // A thin line under each row, and a soft band of light on the chosen one.
             let at = if apps { app.app_selected } else { app.selected };
@@ -466,6 +455,7 @@ pub(super) fn rows(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) 
                 );
             }
         }
+        stage::flat(app, p, cart, (row.x + 19.0 * c, row.center().1), side, 0.0, shown);
         let (name, about) = if apps {
             (app.apps[own].label.as_str(), "")
         } else {
@@ -651,7 +641,7 @@ pub(super) fn blades(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64
         p.soft(body, 0.0, 7.0 * c, Color::BLACK.alpha(0.5));
         p.gradient(body, 0.0, high, low);
         // Brushed metal: a lit band across the top, a darker foot, and a shine that passes slowly.
-        let sheen = body.inset(0.0);
+        let sheen = body;
         p.gradient(
             Rect::new(sheen.x, sheen.y, sheen.w, 0.22 * sheen.h),
             0.0,
@@ -671,18 +661,18 @@ pub(super) fn blades(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64
             let sx = left + (pass * 1.6 - 0.3) * (right - left);
             let wide = 0.16 * (right - left);
             let clip = p.clip(body);
-            p.gradient(
-                Rect::new(sx - wide, area.y, wide, area.h),
-                0.0,
-                Color::WHITE.alpha(0.0),
-                Color::WHITE.alpha(0.07),
-            );
-            p.gradient(
-                Rect::new(sx, area.y, wide, area.h),
-                0.0,
-                Color::WHITE.alpha(0.07),
-                Color::WHITE.alpha(0.0),
-            );
+            // Strips, so the shine fades across the blade instead of down it.
+            let strips = 8;
+            for strip in 0..strips {
+                let share = (strip as f32 + 0.5) / strips as f32;
+                let alpha = 0.07 * (1.0 - (share * 2.0 - 1.0).abs());
+                let x = sx - wide + share * 2.0 * wide - wide / strips as f32;
+                p.fill(
+                    Rect::new(x, area.y, 2.0 * wide / strips as f32 + 0.5, area.h),
+                    0.0,
+                    Color::WHITE.alpha(alpha),
+                );
+            }
             p.unclip(clip);
         }
         let edge_ink = t.accent.alpha(mix(0.35, 1.0, near));

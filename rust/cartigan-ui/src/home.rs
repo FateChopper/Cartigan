@@ -898,7 +898,10 @@ impl App {
 
     /// What is below a folder on the first page.
     pub(crate) fn folder_name(&self, index: usize) -> String {
-        self.folder_title(index).into_owned()
+        match self.quick_game().filter(|_| index == quick::LAST) {
+            Some(game) => self.names[game].clone(),
+            None => self.filter_label(index),
+        }
     }
 
     /// The same name, borrowed, so drawing it every frame allocates nothing.
@@ -910,21 +913,7 @@ impl App {
         if let Some(name) = self.custom_label(index) {
             return Cow::Borrowed(name);
         }
-        match &self.filters[index] {
-            crate::app::Filter::Shelf(name) | crate::app::Filter::System(name) => {
-                Cow::Borrowed(name)
-            }
-            crate::app::Filter::Search => Cow::Owned(self.usual_label(index)),
-            _ => Cow::Borrowed(match &self.filters[index] {
-                crate::app::Filter::All => "All games",
-                crate::app::Filter::Favorites => "Favorites",
-                crate::app::Filter::Recent => "Recent",
-                crate::app::Filter::Media => "Media",
-                crate::app::Filter::Android => "Android",
-                crate::app::Filter::Progress(stage) => stage.label(),
-                _ => "",
-            }),
-        }
+        self.usual_title(index)
     }
 
     /// How much is in a folder, in words.
@@ -943,8 +932,18 @@ impl App {
             (false, 1) => "game",
             (false, _) => "games",
         };
-        let mut n = count;
         let mut digits = [0u8; 20];
+        let written = Self::decimal(count, &mut digits);
+        let mut len = 0;
+        for b in written.as_bytes().iter().chain(std::iter::once(&b' ')).chain(word.as_bytes()) {
+            buf[len] = *b;
+            len += 1;
+        }
+        std::str::from_utf8(&buf[..len]).unwrap_or("")
+    }
+
+    /// A number written into `digits`, without allocating.
+    pub(crate) fn decimal(mut n: usize, digits: &mut [u8; 20]) -> &str {
         let mut d = digits.len();
         loop {
             d -= 1;
@@ -954,12 +953,7 @@ impl App {
                 break;
             }
         }
-        let mut len = 0;
-        for b in digits[d..].iter().chain(std::iter::once(&b' ')).chain(word.as_bytes()) {
-            buf[len] = *b;
-            len += 1;
-        }
-        std::str::from_utf8(&buf[..len]).unwrap_or("")
+        std::str::from_utf8(&digits[d..]).unwrap_or("")
     }
 
     /// The system of a game, and how long it was played.
@@ -1296,5 +1290,52 @@ mod tests {
                 assert_eq!((seen.w == seen.h && bend == seen.w / 2.0), round, "{seen:?}");
             }
         }
+    }
+
+    #[test]
+    fn borrowed_folder_names_match_the_old_names_for_every_filter() {
+        let mut app = closed(Prefs::default());
+        app.filters = vec![
+            Filter::All,
+            Filter::Favorites,
+            Filter::Recent,
+            Filter::Media,
+            Filter::Android,
+            Filter::Progress(Progress::Playing),
+            Filter::Progress(Progress::Finished),
+            Filter::Progress(Progress::Someday),
+            Filter::Shelf("Shelf".into()),
+            Filter::System("GBA".into()),
+            Filter::Search,
+        ];
+        app.query = "kart".into();
+        let check = |app: &App| {
+            for index in 0..app.filters.len() {
+                assert_eq!(
+                    app.folder_name(index),
+                    app.folder_title(index),
+                    "{:?}",
+                    app.filters[index]
+                );
+            }
+        };
+        check(&app);
+        for (key, name) in [
+            ("all", "Everything"),
+            ("favorites", "Loved"),
+            ("recent", "Latest"),
+            ("media", "Songs"),
+            ("android", "Apps"),
+            ("progress:Playing", "Now"),
+            ("progress:Finished", "Done"),
+            ("progress:Someday", "Later"),
+            ("shelf:Shelf", "Mine"),
+            ("system:GBA", "Handheld"),
+        ] {
+            app.prefs.folder_names.insert(key.into(), name.into());
+        }
+        check(&app);
+        assert_eq!(app.folder_title(0), "Everything");
+        assert_eq!(app.folder_title(9), "Handheld");
     }
 }
