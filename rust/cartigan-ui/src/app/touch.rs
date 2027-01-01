@@ -48,6 +48,15 @@ impl App {
             self.forget_finger(now);
             return;
         }
+        if self.problem.is_some() {
+            if touch == Touch::Up {
+                // The upper screen holds the message: a tap there shows or hides the detail.
+                // The lower screen is the library, and a tap there goes back to it.
+                let button = if screen == Screen::Upper { Button::Down } else { Button::A };
+                self.problem_button(button, now);
+            }
+            return;
+        }
         if self.entry.is_some() && (touch != Touch::Down || self.skip_entry(now)) {
             self.forget_finger(now);
             return;

@@ -29,6 +29,7 @@ mod draw;
 mod dress;
 mod dsp;
 mod entry;
+pub mod error;
 pub mod finds;
 pub mod fit;
 mod follow;

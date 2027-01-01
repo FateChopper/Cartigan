@@ -81,6 +81,7 @@ impl App {
             return;
         }
         match screen {
+            Screen::Upper if self.problem.is_some() => crate::error::upper(self, painter, now),
             Screen::Upper => upper(self, painter, now),
             Screen::Lower => lower(self, painter, now),
         }
