@@ -10,7 +10,7 @@ This is an early build. It has been tested by automated tests, in a browser, and
 | --- | --- | --- | --- | --- |
 | A | Open | Play | Use the selected tool | Resume, hold to eject |
 | B | Back to all games | Close the folder | Put it back | Browse |
-| X | Menu | Menu | | |
+| X | Menu | Favorite | | |
 | Y | Edit the folder | Details, or an app's options | Turn it over | |
 | L1, R1 | A page at a time | Previous or next folder | Turn it | |
 | L2, R2 | | Jump through the list | Change its color | |

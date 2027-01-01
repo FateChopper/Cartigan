@@ -2106,31 +2106,6 @@ fn choices_from_an_older_version_or_a_damaged_file_still_open() {
     }
 }
 
-#[test]
-fn every_layout_keeps_the_selected_game() {
-    let mut app = app(Prefs::default(), 200);
-    let mut seen = Vec::new();
-    for step in 0..5 {
-        let now = 70.0 + f64::from(step);
-        for _ in 0..7 {
-            press(&mut app, Button::Down, now);
-            press(&mut app, Button::Right, now);
-        }
-        let own = app.game_name().to_owned();
-        // Layout stands behind the favorite, below three rows of rooms.
-        press(&mut app, Button::X, now + 0.1);
-        (0..3).for_each(|_| press(&mut app, Button::Down, now + 0.1));
-        press(&mut app, Button::Right, now + 0.1);
-        press(&mut app, Button::A, now + 0.1);
-        assert_eq!(app.game_name(), own);
-        app.set_games((0..200).map(game).collect(), now + 0.2);
-        assert_eq!(app.game_name(), own);
-        seen.push(app.prefs.folder_views.values().next().copied().unwrap_or_default());
-    }
-    use Arrange::{Categories, Grid, List, Physical, Shelf};
-    assert_eq!(seen, [Shelf, List, Categories, Physical, Grid]);
-}
-
 /// The parts of RetroAchievements that were asked for.
 fn asked(app: &mut App) -> Vec<(u32, usize, String)> {
     let found = app.take_effects().into_iter().filter_map(|effect| match effect {
@@ -5921,59 +5896,6 @@ fn a_machine_is_felt_for_as_long_as_it_is_there() {
 }
 
 #[test]
-fn size_goes_from_one_by_one_to_five_by_five_and_around() {
-    let mut app = home(Prefs::default(), 60);
-    let (looks, folder) = (app.prefs.columns, app.game_name().to_owned());
-    let mut sizes = Vec::new();
-    for step in 0..6 {
-        size_from_menu(&mut app, 2.0 + f64::from(step));
-        sizes.push(app.prefs.folder_rows);
-    }
-    assert_eq!(sizes, [3, 4, 5, 1, 2, 3]);
-    press(&mut app, Button::A, 10.0);
-    (0..7).for_each(|_| press(&mut app, Button::Right, 11.0));
-    let own = app.game_name().to_owned();
-    sizes.clear();
-    for step in 0..6 {
-        size_from_menu(&mut app, 12.0 + f64::from(step));
-        assert_eq!(app.game_name(), own, "the choice stays");
-        sizes.push(app.prefs.grid);
-    }
-    assert_eq!(sizes, [4, 5, 1, 2, 3, 4]);
-    assert_eq!(app.prefs.columns, looks);
-    assert_ne!(own, folder);
-}
-
-#[test]
-fn another_size_moves_everything_without_a_picture_of_the_old_page() {
-    let mut app = app(Prefs::default(), 60);
-    let mut painter = Painter::new(Fonts::new(None));
-    let mut frame = |app: &mut App, now: f64| {
-        app.tick(now);
-        app.draw(Screen::Lower, &mut painter, now);
-        (painter.passage.is_some(), painter.bodies.len())
-    };
-    frame(&mut app, 2.9);
-    let (_, before) = frame(&mut app, 3.0);
-    size_from_menu(&mut app, 3.0);
-    for step in 0..60 {
-        let (passes, count) = frame(&mut app, 3.0 + f64::from(step) / 120.0);
-        assert!(!passes && count >= before, "{step}: {count}");
-    }
-}
-
-#[test]
-fn size_brings_a_list_back_to_the_grid_first() {
-    let mut app = app(Prefs { arrange: Arrange::List, ..Prefs::default() }, 60);
-    let own = app.game_name().to_owned();
-    size_from_menu(&mut app, 2.0);
-    assert_eq!(app.prefs.folder_views.values().next(), Some(&Arrange::Grid));
-    assert_eq!((app.prefs.grid, app.game_name()), (0, own.as_str()));
-    size_from_menu(&mut app, 3.0);
-    assert_eq!(app.prefs.grid, 4);
-}
-
-#[test]
 fn the_left_stick_opens_the_details_and_closes_them() {
     let mut app = app(Prefs::default(), 20);
     let view = app.view();
@@ -6768,7 +6690,8 @@ fn stamps_come_between_games_and_stay() {
     app.prefs.favorites = ids[..2].iter().cloned().collect();
     press(&mut app, Button::A, 3.0);
     app.tick(4.0);
-    press(&mut app, Button::X, 5.0);
+    press(&mut app, Button::L3, 5.0);
+    assert_eq!(app.panel(), Panel::About);
     let place = app.game().map(|game| game.id.clone()).unwrap();
     assert!(!place.is_empty());
     app.prefs.favorites = ids[..3].iter().cloned().collect();
@@ -7435,9 +7358,105 @@ fn the_size_of_a_page_is_in_the_menu() {
 
 /// Size, the last one below the rooms in the menu.
 fn size_from_menu(app: &mut App, now: f64) {
+    assert_eq!(app.view(), View::Tab(Tab::Home));
     press(app, Button::X, now);
     (0..3).for_each(|_| press(app, Button::Down, now));
     // Size is always last, however many come before it, and the end of the row holds.
     (0..6).for_each(|_| press(app, Button::Right, now));
     press(app, Button::A, now);
+}
+
+#[test]
+fn x_on_a_game_in_a_folder_toggles_its_favorite_without_opening_the_menu() {
+    let mut app = home(Prefs::default(), 20);
+    press(&mut app, Button::A, 1.0);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+    press(&mut app, Button::Right, 2.0);
+    let id = app.game().expect("a game").id.clone();
+    assert!(!app.is_favorite(&id));
+    app.take_effects();
+
+    press(&mut app, Button::X, 3.0);
+    assert!(app.is_favorite(&id));
+    assert_eq!(app.prefs.favorites.iter().collect::<Vec<_>>(), [&id]);
+    let effects = app.take_effects();
+    assert!(effects.iter().any(|e| matches!(e, Effect::Sound(Sound::Favorite, _))));
+    assert!(effects.iter().any(|e| matches!(e, Effect::Haptic(feel) if !feel.0.is_empty())));
+    assert_eq!(app.panel(), Panel::Closed);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+    assert_eq!(app.game().map(|game| game.id.as_str()), Some(id.as_str()));
+
+    press(&mut app, Button::X, 4.0);
+    assert!(!app.is_favorite(&id));
+    assert!(app.prefs.favorites.is_empty());
+    let effects = app.take_effects();
+    assert!(effects.iter().any(|e| matches!(e, Effect::Sound(Sound::Toggle, _))));
+    assert_eq!(app.panel(), Panel::Closed);
+    assert_eq!(app.view(), View::Tab(Tab::Collection));
+
+    // Outside the folder X still opens the menu.
+    press(&mut app, Button::B, 5.0);
+    assert_eq!(app.view(), View::Tab(Tab::Home));
+    press(&mut app, Button::X, 6.0);
+    assert_eq!(app.panel(), Panel::Hub);
+}
+
+#[test]
+fn x_in_a_folder_favorites_merged_copies_together_and_separate_copies_alone() {
+    for merged in [true, false] {
+        let copy = |id: &str, tree: &str, title: &str| Game {
+            id: id.into(),
+            title: title.into(),
+            system: "SNES".into(),
+            uri: format!("content://a/tree/{tree}/document/{id}"),
+            path: format!("ROMs/snes/{title}.sfc"),
+            ..Game::default()
+        };
+        let prefs = Prefs { merge_folders: merged, ..Prefs::default() };
+        let mut app = App::new(prefs, Fonts::new(None));
+        app.set_games(
+            vec![
+                copy("a", "primary%3AROMs", "Far Shore"),
+                copy("c", "1234-ABCD%3AGames", "Far Shore"),
+                copy("d", "1234-ABCD%3AGames", "Low Tide"),
+            ],
+            0.0,
+        );
+        press(&mut app, Button::A, 1.0);
+        assert_eq!(app.view(), View::Tab(Tab::Collection));
+        assert_eq!(app.shown_count(), if merged { 2 } else { 3 });
+        let seek = |app: &mut App, id: &str, time: &mut f64| {
+            for _ in 0..6 {
+                if app.game().is_some_and(|game| game.id == id) {
+                    return;
+                }
+                *time += 0.5;
+                press(app, Button::Right, *time);
+            }
+            panic!("{id} is not in the folder");
+        };
+        let mut time = 2.0;
+        seek(&mut app, "a", &mut time);
+        time += 0.5;
+        press(&mut app, Button::X, time);
+        assert!(app.is_favorite("a"));
+        assert_eq!(app.is_favorite("c"), merged);
+        assert!(!app.is_favorite("d"));
+        assert_eq!(app.panel(), Panel::Closed);
+        time += 0.5;
+        press(&mut app, Button::X, time);
+        assert!(!app.is_favorite("a") && !app.is_favorite("c"));
+
+        if !merged {
+            time += 0.5;
+            press(&mut app, Button::X, time);
+            seek(&mut app, "c", &mut time);
+            time += 0.5;
+            press(&mut app, Button::X, time);
+            assert!(app.is_favorite("a") && app.is_favorite("c"));
+            time += 0.5;
+            press(&mut app, Button::X, time);
+            assert!(app.is_favorite("a") && !app.is_favorite("c"));
+        }
+    }
 }

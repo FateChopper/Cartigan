@@ -209,7 +209,11 @@ impl App {
             View::Tab(Tab::Apps) if self.something_chosen() => Some("Options"),
             _ => None,
         };
-        let menu = std::iter::once((Button::X, "Menu"));
+        let x = match self.lower_page() {
+            View::Tab(Tab::Collection) if self.game().is_some() => "Favorite",
+            _ => "Menu",
+        };
+        let menu = std::iter::once((Button::X, x));
         let find = matches!(self.lower_page(), View::Tab(Tab::Home | Tab::Collection));
         let find = find.then_some((Button::L3, ""));
         menu.chain(own.map(|label| (Button::Y, label))).chain(find).collect()
@@ -952,5 +956,156 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod folder_menu_tests {
+    //! The menu as it opens over an open folder. Inside a folder X now marks a favorite,
+    //! so these tests open that menu directly.
+
+    use cartigan_core::game::Game;
+
+    use crate::app::{Tab, View};
+    use crate::prefs::{Arrange, Prefs};
+    use crate::text::Fonts;
+    use crate::{App, AppEntry, Button, Painter, Screen};
+
+    const SYSTEMS: [&str; 6] = ["SNES", "PS1", "3DS", "GBA", "Switch", "NES"];
+
+    fn game(i: usize) -> Game {
+        Game {
+            id: format!("id-{i}"),
+            title: format!("Game {i:03}"),
+            system: SYSTEMS[i % SYSTEMS.len()].into(),
+            uri: format!("uri-{i}"),
+            manual: (i % 3 == 0).then(|| format!("manual-{i}")),
+            ..Game::default()
+        }
+    }
+
+    fn home(prefs: Prefs, count: usize) -> App {
+        let mut app = App::new(prefs, Fonts::new(None));
+        let players = ["com.retroarch.aarch64", "org.azahar_emu.azahar", "dev.eden.eden_emulator"];
+        app.set_apps(
+            players
+                .map(|p| AppEntry {
+                    package: p.into(),
+                    label: p.into(),
+                    media: false,
+                    category: -1,
+                    ..AppEntry::default()
+                })
+                .into(),
+            0.0,
+        );
+        app.set_games((0..count).map(game).collect(), 0.0);
+        app
+    }
+
+    fn app(prefs: Prefs, count: usize) -> App {
+        let mut app = home(prefs, count);
+        if app.view() == View::Tab(Tab::Home) {
+            press(&mut app, Button::A, 0.0);
+            app.take_effects();
+        }
+        app
+    }
+
+    fn press(app: &mut App, button: Button, now: f64) {
+        app.button(button, now);
+        app.button_up(button, now);
+        app.finish_bounce(now);
+    }
+
+    #[test]
+    fn every_layout_keeps_the_selected_game() {
+        let mut app = app(Prefs::default(), 200);
+        let mut seen = Vec::new();
+        for step in 0..5 {
+            let now = 70.0 + f64::from(step);
+            for _ in 0..7 {
+                press(&mut app, Button::Down, now);
+                press(&mut app, Button::Right, now);
+            }
+            let own = app.game_name().to_owned();
+            // Layout stands behind the favorite, below three rows of rooms.
+            app.open_hub(now + 0.1);
+            (0..3).for_each(|_| press(&mut app, Button::Down, now + 0.1));
+            press(&mut app, Button::Right, now + 0.1);
+            press(&mut app, Button::A, now + 0.1);
+            assert_eq!(app.game_name(), own);
+            app.set_games((0..200).map(game).collect(), now + 0.2);
+            assert_eq!(app.game_name(), own);
+            seen.push(app.prefs.folder_views.values().next().copied().unwrap_or_default());
+        }
+        use Arrange::{Categories, Grid, List, Physical, Shelf};
+        assert_eq!(seen, [Shelf, List, Categories, Physical, Grid]);
+    }
+
+    #[test]
+    fn size_goes_from_one_by_one_to_five_by_five_and_around() {
+        let mut app = home(Prefs::default(), 60);
+        let (looks, folder) = (app.prefs.columns, app.game_name().to_owned());
+        let mut sizes = Vec::new();
+        for step in 0..6 {
+            size_from_menu(&mut app, 2.0 + f64::from(step));
+            sizes.push(app.prefs.folder_rows);
+        }
+        assert_eq!(sizes, [3, 4, 5, 1, 2, 3]);
+        press(&mut app, Button::A, 10.0);
+        (0..7).for_each(|_| press(&mut app, Button::Right, 11.0));
+        let own = app.game_name().to_owned();
+        sizes.clear();
+        for step in 0..6 {
+            size_from_menu(&mut app, 12.0 + f64::from(step));
+            assert_eq!(app.game_name(), own, "the choice stays");
+            sizes.push(app.prefs.grid);
+        }
+        assert_eq!(sizes, [4, 5, 1, 2, 3, 4]);
+        assert_eq!(app.prefs.columns, looks);
+        assert_ne!(own, folder);
+    }
+
+    #[test]
+    fn another_size_moves_everything_without_a_picture_of_the_old_page() {
+        let mut app = app(Prefs::default(), 60);
+        let mut painter = Painter::new(Fonts::new(None));
+        let mut frame = |app: &mut App, now: f64| {
+            app.tick(now);
+            app.draw(Screen::Lower, &mut painter, now);
+            (painter.passage.is_some(), painter.bodies.len())
+        };
+        frame(&mut app, 2.9);
+        let (_, before) = frame(&mut app, 3.0);
+        size_from_menu(&mut app, 3.0);
+        for step in 0..60 {
+            let (passes, count) = frame(&mut app, 3.0 + f64::from(step) / 120.0);
+            assert!(!passes && count >= before, "{step}: {count}");
+        }
+    }
+
+    #[test]
+    fn size_brings_a_list_back_to_the_grid_first() {
+        let mut app = app(Prefs { arrange: Arrange::List, ..Prefs::default() }, 60);
+        let own = app.game_name().to_owned();
+        size_from_menu(&mut app, 2.0);
+        assert_eq!(app.prefs.folder_views.values().next(), Some(&Arrange::Grid));
+        assert_eq!((app.prefs.grid, app.game_name()), (0, own.as_str()));
+        size_from_menu(&mut app, 3.0);
+        assert_eq!(app.prefs.grid, 4);
+    }
+
+    /// Size, the last one below the rooms in the menu.
+    fn size_from_menu(app: &mut App, now: f64) {
+        if app.view() == View::Tab(Tab::Collection) {
+            app.open_hub(now);
+        } else {
+            press(app, Button::X, now);
+        }
+        (0..3).for_each(|_| press(app, Button::Down, now));
+        // Size is always last, however many come before it, and the end of the row holds.
+        (0..6).for_each(|_| press(app, Button::Right, now));
+        press(app, Button::A, now);
     }
 }
