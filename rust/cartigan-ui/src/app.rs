@@ -431,6 +431,7 @@ pub struct App {
     drag: Option<Drag>,
     pub(crate) effects: Vec<Effect>,
     pub(crate) active_until: [f64; 2],
+    /// One App per process; clones share this signal, so a cloned App would trigger spurious redraws.
     revision: Arc<AtomicU64>,
 }
 
