@@ -25,7 +25,8 @@ pub(crate) fn next_of<T: Clone + PartialEq>(options: &[T], own: T, forward: bool
 pub(crate) fn is_choice(row: &Row) -> bool {
     matches!(
         row,
-        Row::Wear
+        Row::MergeFolders
+            | Row::Wear
             | Row::Night
             | Row::Hue
             | Row::Wallpaper
@@ -80,7 +81,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
 
 impl App {
     /// Presses a row with A, or moves its choice with left and right.
-    pub(super) fn use_row(&mut self, row: &Row, button: Button, now: f64) {
+    pub(crate) fn use_row(&mut self, row: &Row, button: Button, now: f64) {
         let before = self.voice.replace(Sound::Row);
         let was = self.switched(row);
         self.withheld = was.map(|_| None);
@@ -124,6 +125,10 @@ impl App {
         let prefs = &mut self.prefs;
         match row {
             Row::Wear => prefs.wear = !prefs.wear,
+            Row::MergeFolders => {
+                self.prefs.merge_folders = !self.prefs.merge_folders;
+                self.remerge(now);
+            }
             Row::Night => prefs.nightfall = next_of(&NIGHTS, prefs.nightfall, forward),
             Row::Hue => {
                 let step = if forward { 1 } else { FOLDERS.len() };

@@ -200,6 +200,8 @@ impl App {
         self.stamps.due = true;
         self.clamp_log();
         self.art.clear();
+        self.sources = self.find_sources();
+        self.merged_away = self.copies_to_merge();
         self.rebuild_filters();
         if first {
             self.filter = 0;

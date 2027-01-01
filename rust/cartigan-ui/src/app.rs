@@ -211,6 +211,10 @@ pub struct App {
     pub(crate) status_at: Option<f64>,
     /// What [`App::counts`] counted, and when.
     pub(crate) counted: Cell<Option<([u64; 3], [usize; 3])>>,
+    /// Copies that merged folders show once, by index, each to the copy that stands for it.
+    pub(crate) merged_away: std::collections::BTreeMap<usize, usize>,
+    /// Each picked folder that has games, by link, with its name, in the order they came.
+    pub(crate) sources: Vec<(String, String)>,
     /// What [`App::health`] found, and when.
     pub(crate) checked:
         std::cell::RefCell<Option<([u64; 3], std::sync::Arc<cartigan_core::health::Health>)>>,
@@ -506,6 +510,8 @@ impl App {
             status_at: None,
             counted: Cell::new(None),
             checked: std::cell::RefCell::default(),
+            merged_away: std::collections::BTreeMap::new(),
+            sources: Vec::new(),
             scanned: Vec::new(),
             round: 0,
             reading: None,
@@ -704,8 +710,9 @@ impl App {
         self.toast.as_ref().map(|(text, _)| text.as_str())
     }
 
+    /// Whether the game, or a copy merged into it, is a favorite.
     pub fn is_favorite(&self, id: &str) -> bool {
-        self.prefs.favorites.contains(id)
+        self.group_ids(id).iter().any(|own| self.prefs.favorites.contains(own))
     }
 
     /// Takes the work that piled up since the last call.

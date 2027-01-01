@@ -48,6 +48,7 @@ mod looks;
 pub(crate) mod machines;
 mod maker;
 pub mod media;
+mod merge;
 pub mod mixer;
 pub mod music;
 pub mod notices;

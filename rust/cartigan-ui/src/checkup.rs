@@ -58,8 +58,12 @@ impl App {
 
     /// Goes to one copy among all games, where its own menu decides what happens to it.
     pub(crate) fn go_to_copy(&mut self, id: &str, now: f64) {
-        if self.index_of(id).is_none() {
+        let Some(game) = self.index_of(id) else {
             return self.say("That copy is no longer in the library.", now);
+        };
+        if self.merged_away.contains_key(&game) {
+            let why = "Merged into one library, so it shows once. Turn Merge off to see each copy.";
+            return self.say(why, now);
         }
         self.close_panel(now);
         self.reveal(&Filter::All, id, now);

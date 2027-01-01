@@ -546,6 +546,8 @@ pub struct Prefs {
     pub guided: bool,
     /// The first start went on without a ROMs folder, so an empty library is fine.
     pub skipped_setup: bool,
+    /// Every ROMs folder in one library, each file once. Off, every folder is its own.
+    pub merge_folders: bool,
     /// Cartigan's keyboard and its AYN button worked once, so it matters if they stop.
     pub used_keys: bool,
     pub used_ayn: bool,
@@ -684,6 +686,7 @@ impl Default for Prefs {
             usual_speed: None,
             guided: false,
             skipped_setup: false,
+            merge_folders: true,
             used_keys: false,
             used_ayn: false,
             keys_build: 0,

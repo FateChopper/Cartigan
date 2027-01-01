@@ -342,8 +342,11 @@ impl App {
         self.prefs.recent.retain(|id| *id != game.id);
         self.prefs.recent.insert(0, game.id.clone());
         self.prefs.recent.truncate(30);
-        if self.prefs.progress.get(&game.id) == Some(&Progress::Someday) {
+        if self.progress_of(&game.id) == Some(Progress::Someday) {
             // Someday is today.
+            for own in self.group_ids(&game.id) {
+                self.prefs.progress.remove(&own);
+            }
             self.prefs.progress.insert(game.id.clone(), Progress::Playing);
         }
         self.rebuild_filters();

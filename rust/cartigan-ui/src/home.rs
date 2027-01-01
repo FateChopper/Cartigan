@@ -56,6 +56,7 @@ pub fn emblem(filter: &Filter) -> (&'static Skin, f32) {
         Filter::Android => (&data::POCKET_ANDROID, 1.0),
         Filter::Search => (&data::LINE_SEARCH, 0.9),
         Filter::System(name) => sign(name),
+        Filter::Source(_) => (&data::LINE_FOLDER, 0.9),
     }
 }
 
