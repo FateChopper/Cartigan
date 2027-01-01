@@ -546,7 +546,11 @@ impl Tools {
 impl Shader {
     /// The `lite` one leaves out what costs the most and shows the least.
     unsafe fn new(gl: &glow::Context, lite: bool) -> Result<Self, String> {
-        let fragment = FRAGMENT.replacen("LIGHT\n", solid::LIGHT, 1);
+        let fragment = crate::places::unix(FRAGMENT).replacen(
+            "LIGHT\n",
+            &crate::places::unix(solid::LIGHT),
+            1,
+        );
         let [vertex, fragment] = [VERTEX, &fragment]
             .map(|text| text.replacen("LITE\n", &format!("const bool LITE = {lite};\n"), 1));
         unsafe {

@@ -202,7 +202,7 @@ enum Pass {
 /// Shader code with LF line ends. Parts are found by the line after their //# name, and spliced
 /// in at a marker line, so a CR left before the LF would drop the part and leave the marker, and
 /// the graphics chip would refuse the shader: the wallpaper then stays black.
-fn unix(code: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn unix(code: &str) -> std::borrow::Cow<'_, str> {
     if code.contains('\r') {
         std::borrow::Cow::Owned(code.replace("\r\n", "\n").replace('\r', "\n"))
     } else {
@@ -1051,6 +1051,25 @@ mod tests {
             for pass in [Pass::Back, Pass::Last, Pass::Motes, Pass::Things, Pass::Silk] {
                 assert_eq!(sources(&windows, pass), sources(&made, pass), "{wallpaper:?} {pass:?}");
             }
+        }
+    }
+
+    /// The fold and replica shaders take their lights at a LIGHT marker line, the same way.
+    #[test]
+    fn fold_and_replica_shaders_get_their_lights_with_crlf_line_ends() {
+        let crlf = |code: &str| code.replace("\r\n", "\n").replace('\n', "\r\n");
+        let fold = include_str!("../replicas/fold.frag");
+        let replica = include_str!("../replicas/replica.frag");
+        let splice = |source: &str| {
+            crate::places::unix(source).replacen("LIGHT\n", &unix(crate::solid::LIGHT), 1)
+        };
+        for source in [fold, replica] {
+            let want = splice(source);
+            assert_ne!(want, unix(source), "the lights are spliced in");
+            assert!(!want.lines().any(|line| line.trim() == "LIGHT"));
+            let got = splice(&crlf(source));
+            assert_eq!(got, want);
+            assert!(!got.contains('\r'));
         }
     }
 

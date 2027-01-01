@@ -586,7 +586,7 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             .replace("SIZES", &sizes)
             .replace("SAMPLERS", &samplers)
             .replace("SAMPLE", &looks)
-            .replace("LIGHT\n", solid::LIGHT)
+            .replace("LIGHT\n", &places::unix(solid::LIGHT))
             .replace("FILL", &LAYER_FILL.to_string())
             .replace("GLYPHS", &LAYER_GLYPHS.to_string())
             .replace("ART", &LAYER_ART.to_string())
@@ -613,7 +613,11 @@ unsafe fn lit(gl: &glow::Context) -> Result<Lit, String> {
             fill(source).replacen("#version 300 es\n", "#version 300 es\n#define SHELL\n", 1)
         };
         let shell = program(gl, &own(solid::VERTEX), &own(solid::FRAGMENT))?;
-        let varnish = include_str!("../replicas/fold.frag").replacen("LIGHT\n", solid::LIGHT, 1);
+        let varnish = places::unix(include_str!("../replicas/fold.frag")).replacen(
+            "LIGHT\n",
+            &places::unix(solid::LIGHT),
+            1,
+        );
         let fold = program(gl, include_str!("../replicas/fold.vert"), &varnish);
         let refused = fold.as_ref().err().cloned();
         let fold = fold.ok();
