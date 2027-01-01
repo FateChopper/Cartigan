@@ -280,6 +280,11 @@ fn fill(image: &Image, aspect: f32) -> [f32; 4] {
     }
 }
 
+/// The line every shell stands on.
+const SHELL_FOOT: f32 = 235.0;
+/// How far the two side shells of an app folder move outward, so their names stay readable.
+const APP_FAN_SPREAD: f32 = 26.0;
+
 fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose) {
     let camera = camera(p, u);
     any_game(app, p, camera, index, pose, Detail::Full);
@@ -534,7 +539,7 @@ struct Shell {
 impl Shell {
     fn of(kind: Die) -> Self {
         // Everything stands on the same line.
-        let body = |w: f32, h: f32| [CART.origin[0] - w / 2.0, 235.0 - h, w, h];
+        let body = |w: f32, h: f32| [CART.origin[0] - w / 2.0, SHELL_FOOT - h, w, h];
         let plain = Self {
             body: body(196.0, 230.0),
             depth: 34.0,
@@ -1249,7 +1254,11 @@ fn folder_piece(
     for (insert, place) in order.into_iter().enumerate() {
         let Some(cart) = place.and_then(|place| covers.get(place)).copied() else { continue };
         let [x, y, turn] = open.inserts[insert];
-        let x = if matches!(cart, Cart::App(_)) && insert < 2 { x + [-26.0, 26.0][insert] } else { x };
+        let x = if matches!(cart, Cart::App(_)) && insert < 2 {
+            x + [-APP_FAN_SPREAD, APP_FAN_SPREAD][insert]
+        } else {
+            x
+        };
         let (middle, down, deep, tilt) = [
             (76.0, 80.0, -15.0, -10.0),
             (216.5, 80.0, -4.0, 10.0),
