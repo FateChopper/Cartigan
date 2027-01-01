@@ -537,7 +537,9 @@ fn piece_caption(
         title(p, t, px, x, below, Left, 0.92 * alpha, &line);
         return;
     }
-    let alpha = alpha * shown;
+    // Only a console theme moves its caption aside and fades it.
+    let console = crate::console::Plan::of(p.coat.outfit).is_some();
+    let alpha = if console { alpha * shown } else { alpha };
     let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));
     let x = p.stage.center().0 + dx * u;
