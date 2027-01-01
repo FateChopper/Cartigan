@@ -199,8 +199,20 @@ enum Pass {
     Silk,
 }
 
+/// Shader code with LF line ends. Parts are found by the line after their //# name, and spliced
+/// in at a marker line, so a CR left before the LF would drop the part and leave the marker, and
+/// the graphics chip would refuse the shader: the wallpaper then stays black.
+fn unix(code: &str) -> std::borrow::Cow<'_, str> {
+    if code.contains('\r') {
+        std::borrow::Cow::Owned(code.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        std::borrow::Cow::Borrowed(code)
+    }
+}
+
 /// The parts of a place's code with these names, one after the other.
 fn parts(code: &str, names: &[&str]) -> String {
+    let code = unix(code);
     let part = |name: &&str| {
         let mut all = code.split("//# ");
         all.find_map(|part| part.strip_prefix(name)?.strip_prefix('\n')).unwrap_or_default()
@@ -214,26 +226,26 @@ fn sources(place: &Place, pass: Pass) -> [String; 2] {
     let [vertex, fragment] = match pass {
         Pass::Back => {
             let names = ["AIR", "SKY", "FIELD", "GARDEN", "PLACE"];
-            [FULL.to_owned(), BACK.replacen("PLACE\n", &own(&names), 1)]
+            [FULL.to_owned(), unix(BACK).replacen("PLACE\n", &own(&names), 1)]
         }
         Pass::Last => [FULL.to_owned(), LAST.to_owned()],
         Pass::Things => [
-            THING[0].replacen("THINGS\n", &own(&["CAST", "THINGS"]), 1),
-            THING[1].replacen("AIR\n", &own(&["AIR"]), 1),
+            unix(THING[0]).replacen("THINGS\n", &own(&["CAST", "THINGS"]), 1),
+            unix(THING[1]).replacen("AIR\n", &own(&["AIR"]), 1),
         ],
         Pass::Motes => {
-            let kinds = place.kinds.to_owned() + &own(&["AIR", "SKY", "GARDEN", "EXTRA"]);
+            let kinds = unix(place.kinds).into_owned() + &own(&["AIR", "SKY", "GARDEN", "EXTRA"]);
             [
-                MOTE[0].replacen("MOTES\n", &own(&["CAST", "FIELD", "MOTES"]), 1),
-                MOTE[1].replacen("KINDS\n", &kinds, 1),
+                unix(MOTE[0]).replacen("MOTES\n", &own(&["CAST", "FIELD", "MOTES"]), 1),
+                unix(MOTE[1]).replacen("KINDS\n", &kinds, 1),
             ]
         }
         Pass::Silk => [
-            SILK[0].replacen("RIBBON\n", &own(&["RIBBON"]), 1),
-            SILK[1].replacen("AIR\n", &own(&["AIR"]), 1),
+            unix(SILK[0]).replacen("RIBBON\n", &own(&["RIBBON"]), 1),
+            unix(SILK[1]).replacen("AIR\n", &own(&["AIR"]), 1),
         ],
     };
-    [vertex, fragment].map(|code| code.replacen("COMMON\n", COMMON, 1))
+    [vertex, fragment].map(|code| unix(&code).replacen("COMMON\n", &unix(COMMON), 1))
 }
 
 /// Pixels that come from a file.
@@ -1014,6 +1026,32 @@ mod tests {
             }
         }
         all
+    }
+
+    /// Shader sources checked out with CRLF once lost their parts, and the upper screen stayed black
+    /// behind the Blades core. Whatever the line ends, every marker is filled and no CR is left.
+    #[test]
+    fn shaders_keep_their_parts_with_crlf_line_ends() {
+        let crlf = |code: &str| -> &'static str {
+            Box::leak(code.replace("\r\n", "\n").replace('\n', "\r\n").into_boxed_str())
+        };
+        let core = place(Wallpaper::Core);
+        let want = sources(&core, Pass::Back);
+        assert!(want[1].contains("Ribs like on the lid"), "the core is spliced in");
+        let windows = Place { code: crlf(core.code), kinds: core.kinds, ..core };
+        let got = sources(&windows, Pass::Back);
+        assert_eq!(got, want);
+        for code in &got {
+            assert!(!code.contains('\r'));
+            assert!(!code.lines().any(|line| line.trim() == "PLACE" || line.trim() == "COMMON"));
+        }
+        for wallpaper in all() {
+            let made = place(wallpaper);
+            let windows = Place { code: crlf(made.code), kinds: made.kinds, ..made };
+            for pass in [Pass::Back, Pass::Last, Pass::Motes, Pass::Things, Pass::Silk] {
+                assert_eq!(sources(&windows, pass), sources(&made, pass), "{wallpaper:?} {pass:?}");
+            }
+        }
     }
 
     /// A graphics chip refuses a name that is there twice, and then the page has no wallpaper. Nothing
