@@ -283,13 +283,9 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let wide = cell.w - 2.0 * edge;
         let line = Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), wide, 16.0 * k);
         // There is less haze behind it.
-        let rest = if app.wallpaper_now().is_sheet() { 0.92 } else { 0.78 };
-        let ink = t.ink.alpha(if on { here } else { rest * here });
-        if app.is_alone() {
-            // On one screen the lively wallpaper goes on behind the folders.
-            let long = p.fonts.width((12.6 * k).round(), &name);
-            hub::tag(p, t, k, line, long, here);
-        }
+        let ink = t.ink.alpha(here);
+        let long = p.fonts.width((12.6 * k).round(), &name);
+        hub::folder_backing(p, t, k, line, long, here);
         if moves {
             p.text_glide(12.6 * k, (12.6 * own, goal.w - 2.0 * edge), line, ink, &name);
         } else {
@@ -365,10 +361,8 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let tray = layout::tray(app);
     let name = app.folder_name(chosen);
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
-    if app.is_alone() {
-        let long = p.fonts.width((20.0 * c).round(), &name);
-        hub::tag(p, t, 1.6 * c, line, long, 1.0);
-    }
+    let long = p.fonts.width((20.0 * c).round(), &name);
+    hub::folder_backing(p, t, 1.6 * c, line, long, 1.0);
     p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);

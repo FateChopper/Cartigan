@@ -580,6 +580,28 @@ pub(crate) fn label(
     }
 }
 
+/// A plate in the theme's own panel color, so a name reads on any ground.
+pub(crate) fn backing(p: &mut Painter, t: &Theme, rect: Rect, round: f32, alpha: f32) {
+    if alpha > 0.0 {
+        let panel = Color([t.panel.0[0], t.panel.0[1], t.panel.0[2], 0.92]);
+        p.fill(rect, round, panel.alpha(alpha.clamp(0.0, 1.0)));
+    }
+}
+
+/// A small plate under the name of a folder.
+pub(crate) fn folder_backing(
+    p: &mut Painter,
+    t: &Theme,
+    k: f32,
+    line: Rect,
+    wide: f32,
+    alpha: f32,
+) {
+    let wide = (wide + 10.0 * k).min(line.w + 6.0 * k);
+    let rect = Rect { x: line.center().0 - wide / 2.0, w: wide, ..line };
+    backing(p, t, rect, rect.h / 2.0, alpha);
+}
+
 /// A quiet ground, without a line around it, for a small name on such a wallpaper. Paper is calm
 /// there. The name is `wide` and in the middle of `line`.
 pub(crate) fn tag(p: &mut Painter, t: &Theme, k: f32, line: Rect, wide: f32, alpha: f32) {
