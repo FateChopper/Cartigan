@@ -327,6 +327,7 @@ struct Shader {
     walk: Option<glow::UniformLocation>,
     beside: Option<glow::UniformLocation>,
     rings: Option<glow::UniformLocation>,
+    ring_count: Option<glow::UniformLocation>,
 }
 
 /// A small picture that is drawn anew for every frame.
@@ -637,6 +638,10 @@ impl Places {
             if let Some(rings) = &shader.rings {
                 gl.uniform_4_f32_slice(Some(rings), scene.rings.as_flattened());
             }
+            if let Some(count) = &shader.ring_count {
+                // Every frame, so that it goes back to zero when the last wave is over.
+                send_ring_count(&scene.rings, |n| gl.uniform_1_f32(Some(count), n));
+            }
             // What is drawn small is whole. It fades on its way to the screen.
             let whole =
                 pass == Pass::Back && self.sets.get(&key.0).is_some_and(|set| set.small.is_some());
@@ -663,6 +668,11 @@ impl Places {
     }
 }
 
+fn send_ring_count(rings: &[[f32; 4]], send: impl FnOnce(f32)) {
+    let count = rings.iter().filter(|ring| ring[3] > 0.0).count();
+    send(count as f32);
+}
+
 impl Shader {
     unsafe fn new(gl: &glow::Context, [vertex, fragment]: &[String; 2]) -> Result<Self, String> {
         unsafe {
@@ -684,6 +694,7 @@ impl Shader {
                 walk: at("u_walk"),
                 beside: at("u_beside"),
                 rings: at("u_rings"),
+                ring_count: at("u_ring_count"),
             })
         }
     }
@@ -1040,6 +1051,73 @@ mod tests {
             }
         }
         assert!(functions > 1000, "{functions}");
+    }
+
+    #[test]
+    fn every_ripple_loop_stops_before_it_begins_without_ripples() {
+        let mut loops = 0;
+        for wallpaper in all() {
+            let place = place(wallpaper);
+            for pass in [Pass::Back, Pass::Last, Pass::Motes, Pass::Things, Pass::Silk] {
+                for code in sources(&place, pass) {
+                    assert!(!code.contains("\r\n"), "{wallpaper:?}");
+                    let (mut start, mut depth) = (0, 0);
+                    for (at, letter) in code.char_indices() {
+                        match letter {
+                            '{' => {
+                                if depth == 0 {
+                                    start = at;
+                                }
+                                depth += 1;
+                            }
+                            '}' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    let body = &code[start..=at];
+                                    if let Some(first) = body.find("vec4 r = u_rings[i];") {
+                                        loops += 1;
+                                        let guard = body
+                                            .find("if (u_ring_count < 0.5) return")
+                                            .unwrap_or_else(|| {
+                                                panic!("{wallpaper:?} {pass:?}: {body}")
+                                            });
+                                        assert!(guard < first, "{wallpaper:?} {pass:?}");
+                                        assert!(code.contains("uniform float u_ring_count;"));
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    if code.contains("float dice(int i, float k)") {
+                        let dice = code.split("float dice(int i, float k)").nth(1).unwrap();
+                        let dice = &dice[..dice.find('}').unwrap()];
+                        assert!(dice.contains("mediump uint"), "{wallpaper:?}");
+                        assert!(!dice.contains("sin(") && !dice.contains("43758"), "{wallpaper:?}");
+                    }
+                }
+            }
+        }
+        assert!(loops > 0);
+    }
+
+    #[test]
+    fn the_ripple_count_uniform_is_zero_when_no_ripple_is_active() {
+        let uploaded = |rings: [[f32; 4]; 6]| {
+            let mut sent = Vec::new();
+            send_ring_count(&rings, |count| sent.push(count));
+            assert_eq!(sent.len(), 1);
+            sent[0]
+        };
+        let mut rings = [[0.0; 4]; 6];
+        assert_eq!(uploaded(rings), 0.0);
+        rings[5] = [0.2, -0.4, 0.5, 0.8];
+        assert_eq!(uploaded(rings), 1.0);
+        rings[0] = [-0.1, 0.1, 0.2, 0.3];
+        assert_eq!(uploaded(rings), 2.0);
+        rings[0][3] = 0.0;
+        rings[5][3] = -0.1;
+        assert_eq!(uploaded(rings), 0.0);
     }
 
     #[test]
