@@ -595,7 +595,7 @@ impl Preview {
                     if uri.starts_with("art/") =>
                 {
                     let (w, h) = (request.max.0, request.max.1.min(request.max.0 * 7 / 5));
-                    label(&self.app.fonts, &format!("{title} "), system, false, w, h)
+                    label(&self.app.fonts, &format!("{title} "), system, false, false, w, h)
                 }
                 (Source::Uri(uri), _)
                     if uri.starts_with("demo:shot") || uri.starts_with("demo:wide") =>
@@ -611,7 +611,7 @@ impl Preview {
                 (Source::Uri(uri), _) if uri.contains("try-") => {
                     let place = uri.len() + uri.bytes().map(usize::from).sum::<usize>() % 7;
                     let title = format!("{}{}", self.app.game_name(), " ".repeat(place));
-                    label(&self.app.fonts, &title, "", false, request.max.0, request.max.1)
+                    label(&self.app.fonts, &title, "", false, false, request.max.0, request.max.1)
                 }
                 _ => self.stand_in(source, request.max),
             };
@@ -756,7 +756,7 @@ impl Preview {
             // There are no real icons here, so each app gets a made-up one.
             Source::App(name) => {
                 let name = name.rsplit('.').next().unwrap_or(name);
-                label(&self.app.fonts, name, "", false, 192, 192)
+                label(&self.app.fonts, name, "", false, true, 192, 192)
             }
             source => printed(&self.app.fonts, source, max),
         }
@@ -829,7 +829,7 @@ pub fn sample_rate() -> u32 {
 /// Stands in for a scanned page.
 fn page_image(fonts: &Fonts, page: usize) -> Option<Image> {
     let mut image =
-        label(fonts, &format!("Page {}", page + 1), "Made-up manual", false, 700, 1000)?;
+        label(fonts, &format!("Page {}", page + 1), "Made-up manual", false, false, 700, 1000)?;
     for (i, pixel) in image.pixels.chunks_exact_mut(4).enumerate() {
         let (x, y) = (i % 700, i / 700);
         if y < 640 {

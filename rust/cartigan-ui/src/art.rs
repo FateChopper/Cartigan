@@ -411,6 +411,7 @@ pub fn label(
     title: &str,
     system: &str,
     on_disc: bool,
+    app: bool,
     width: u32,
     height: u32,
 ) -> Option<Image> {
@@ -450,6 +451,7 @@ pub fn label(
             };
             color = color.mix(ink[2], edge(radius - from_sun));
             color = color.mix(ink[1], shape);
+            if app && v < bottom * 0.34 { color = color.mix(ink[0].mix(Color::BLACK, 0.55), 0.82); }
             // A solid band keeps the title readable over any picture.
             color = color.mix(ink[0].mix(Color::BLACK, 0.45), edge(v - bottom * 0.68));
             color = color.mix(ink[1], edge(v - bottom * 0.68) * edge(bottom * 0.695 - v));
@@ -468,9 +470,9 @@ pub fn label(
         px *= 0.74;
         lines = fonts.wrap(px, title, room, 2);
     }
-    let top = h * 0.704 + px * 0.95;
+    let top = if app { h * 0.16 + px * 0.95 } else { h * 0.704 + px * 0.95 };
     for (index, line) in lines.iter().enumerate() {
-        let left = if on_disc { (w - fonts.width(px, line)) / 2.0 } else { margin };
+        let left = if on_disc || app { (w - fonts.width(px, line)) / 2.0 } else { margin };
         print(px, left, top + index as f32 * px * 0.98, ink[2], line);
     }
     let mark = ink[2].mix(ink[0], 0.2);
@@ -554,7 +556,7 @@ pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> O
             // A cover can be wide, but what is printed for a cartridge is upright.
             let upright = !on_disc && width >= height;
             let width = if upright { height * 11 / 16 } else { width };
-            label(fonts, title, system, *on_disc, width, height)
+            label(fonts, title, system, *on_disc, false, width, height)
         }
         Source::Back { title, text } => back(fonts, title, text, width, height),
         Source::Sleeve { track: Some(track), .. } => crate::sleeves::own(*track, width),

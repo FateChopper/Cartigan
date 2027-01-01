@@ -1249,6 +1249,7 @@ fn folder_piece(
     for (insert, place) in order.into_iter().enumerate() {
         let Some(cart) = place.and_then(|place| covers.get(place)).copied() else { continue };
         let [x, y, turn] = open.inserts[insert];
+        let x = if matches!(cart, Cart::App(_)) && insert < 2 { x + [-26.0, 26.0][insert] } else { x };
         let (middle, down, deep, tilt) = [
             (76.0, 80.0, -15.0, -10.0),
             (216.5, 80.0, -4.0, 10.0),
