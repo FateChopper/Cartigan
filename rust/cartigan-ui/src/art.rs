@@ -501,8 +501,9 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
             pixels.extend(color.0.map(|value| (value * 255.0) as u8));
         }
     }
-    // Wider backs reflow the text; the letters keep the size they have on the height of a page.
-    let unit = w.min(h * 0.75);
+    // Portrait backs keep their size. Wide backs use their height, reached gradually
+    // from a square page, or less when their width is close to it.
+    let unit = if w > h { h.min(w * 0.75) } else { w.min(h * 0.75) };
     let margin = unit * 0.08;
     let room = w - 2.0 * margin;
     let mut baseline = h * 0.09;
