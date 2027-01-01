@@ -142,8 +142,8 @@ pub fn plastic(system: &str) -> Color {
         "SNES" => 0xb9bac3,
         "N64" => 0x92949b,
         "Jaguar" => 0xe0a23a,
-        "Genesis" | "Sega 32X" | "SMS" | "SG-1000" | "2600" | "5200" | "7800"
-        | "Coleco" | "Intv" | "Arcade" | "Game Gear" => 0x33363d,
+        "Genesis" | "Sega 32X" | "SMS" | "SG-1000" | "2600" | "5200" | "7800" | "Coleco"
+        | "Intv" | "Arcade" | "Game Gear" => 0x33363d,
         _ => 0xe2e6ea,
     })
 }

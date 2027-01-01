@@ -451,7 +451,9 @@ pub fn label(
             };
             color = color.mix(ink[2], edge(radius - from_sun));
             color = color.mix(ink[1], shape);
-            if app && v < bottom * 0.34 { color = color.mix(ink[0].mix(Color::BLACK, 0.55), 0.82); }
+            if app && v < bottom * 0.34 {
+                color = color.mix(ink[0].mix(Color::BLACK, 0.55), 0.82);
+            }
             // A solid band keeps the title readable over any picture.
             color = color.mix(ink[0].mix(Color::BLACK, 0.45), edge(v - bottom * 0.68));
             color = color.mix(ink[1], edge(v - bottom * 0.68) * edge(bottom * 0.695 - v));
