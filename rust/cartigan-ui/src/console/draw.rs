@@ -30,8 +30,6 @@ pub(super) struct Look {
     inside: [Cart; 3],
     few: usize,
     count: Option<usize>,
-    /// Which folder it is, so its scene stays the same from frame to frame.
-    index: usize,
 }
 
 pub(super) fn look(app: &App, index: usize) -> Look {
@@ -42,7 +40,7 @@ pub(super) fn look(app: &App, index: usize) -> Look {
         if let Some(game) = app.quick_game() {
             inside[0] = Cart::Game(game);
         }
-        return Look { icon: quick::sign(), size: 0.8, color, inside, few, count: None, index };
+        return Look { icon: quick::sign(), size: 0.8, color, inside, few, count: None };
     }
     let (icon, size) = emblem(&app.filters[index]);
     let mut inside = [Cart::Game(0); 3];
@@ -52,7 +50,7 @@ pub(super) fn look(app: &App, index: usize) -> Look {
         few += 1;
     }
     let count = app.closed.get(index).map(|folder| folder.count);
-    Look { icon, size, color, inside, few, count, index }
+    Look { icon, size, color, inside, few, count }
 }
 
 /// A sign in the middle of a place.
@@ -214,30 +212,8 @@ pub(super) fn channel(
     p.soft(rect.offset(0.0, 1.4 * c), round, 3.0 * c, Color::hex(0x24404e).alpha(0.3 * shown));
     let stage = look.color.mix(Color::WHITE, 0.45);
     p.gradient(rect, round, look.color.mix(Color::WHITE, 0.82).alpha(shown), stage.alpha(shown));
-    // A scene of its own: a sun or a moon, and two hills in the color of the folder.
-    let low = 18.0 * c;
-    let before = p.clip(rect.inset(1.0 * c));
-    let moon = look.index % 2 == 1;
-    let sx = rect.x + (if moon { 0.24 } else { 0.76 }) * rect.w;
-    let sy = rect.y + 0.2 * rect.h;
-    let sr = 0.085 * rect.h;
-    let glow = if moon { Color::WHITE } else { Color::hex(0xfff1c2) };
-    p.soft(
-        Rect::new(sx - 1.9 * sr, sy - 1.9 * sr, 3.8 * sr, 3.8 * sr),
-        1.9 * sr,
-        5.0 * c,
-        glow.alpha(0.45 * shown),
-    );
-    p.ellipse(Rect::new(sx - sr, sy - sr, 2.0 * sr, 2.0 * sr), glow.alpha(0.9 * shown));
-    let far = look.color.mix(Color::WHITE, 0.3);
-    let near_hill = look.color.mix(Color::WHITE, 0.12);
-    let hill = |p: &mut Painter, cx: f32, top: f32, wide: f32, color: Color| {
-        p.ellipse(Rect::new(cx - wide, top, 2.0 * wide, 1.2 * wide), color.alpha(shown));
-    };
-    hill(p, rect.x + 0.28 * rect.w, rect.y + 0.5 * rect.h, 0.42 * rect.w, far);
-    hill(p, rect.x + 0.8 * rect.w, rect.y + 0.54 * rect.h, 0.38 * rect.w, near_hill);
-    p.unclip(before);
     // A floor, on which they stand.
+    let low = 18.0 * c;
     let floor = Rect::new(rect.x, rect.y + 0.56 * rect.h, rect.w, 0.44 * rect.h);
     p.gradient(
         floor.inset(0.8 * c),
@@ -337,29 +313,7 @@ pub(super) fn tile(
     p.soft(rect.offset(0.0, 2.0 * c), round, 4.0 * c, Color::hex(0x2a5d74).alpha(0.3 * shown));
     let low = Color::WHITE.mix(look.color, 0.14);
     p.gradient(rect, round, Color::WHITE.alpha(shown), low.alpha(shown));
-    // A small scene behind the sign: a sky in its color, a sun, and a hill.
-    // Inset far enough that the square clip stays inside the rounded corners.
-    let before = p.clip(rect.inset(round * 0.3));
-    let sky = look.color.mix(Color::WHITE, 0.62);
-    p.gradient(
-        Rect::new(rect.x, rect.y, side, 0.62 * side),
-        0.0,
-        sky.alpha(0.9 * shown),
-        sky.alpha(0.0),
-    );
-    let sr = 0.07 * side;
-    let (sx, sy) = (rect.x + 0.76 * side, rect.y + 0.2 * side);
-    p.ellipse(Rect::new(sx - sr, sy - sr, 2.0 * sr, 2.0 * sr), Color::WHITE.alpha(0.85 * shown));
-    let hill = look.color.mix(Color::WHITE, 0.38);
-    p.ellipse(
-        Rect::new(rect.x - 0.2 * side, rect.y + 0.5 * side, 0.9 * side, 0.5 * side),
-        hill.alpha(0.8 * shown),
-    );
-    p.ellipse(
-        Rect::new(rect.x + 0.45 * side, rect.y + 0.55 * side, 0.8 * side, 0.45 * side),
-        look.color.mix(Color::WHITE, 0.5).alpha(0.8 * shown),
-    );
-    p.unclip(before);
+
     let ink = look.color.mix(Color::BLACK, 0.08);
     sign(p, look.icon, (x, y - 2.0 * c), 0.55 * side * look.size, ink.alpha(shown));
     let bar = Rect::new(x - 0.28 * side, rect.y + 0.84 * side, 0.56 * side, 3.0 * c);
