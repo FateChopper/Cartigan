@@ -17,14 +17,14 @@
     "sentinel": "independent browser, Node, metadata and progress review. Scoped passes only. Global hold."
   },
   "gates": {
-    "software revalidation": "46e2dee6 input 92/155. Combined 0884b6b4 passed 27 focused host commands and 13/17 initial browser groups. Full combined campaign and failure resolution required.",
+    "software revalidation": "46e2dee6 input 92/155. Combined 0884b6b4 passed 27 focused host commands and 13/17 initial browser groups. Full combined campaign and failure resolution required. f752d1d9 passed 28 focused host commands and the interrupted wake browser test. Expanded combined campaign pending.",
     "153 accepted": "pending",
     "feature matrix": "pending",
     "native hardware and accounts": "pending",
-    "sentinel": "Focused Node retest passed after further rejection. Whole-product approval withheld.",
+    "sentinel": "Scoped f752d1d9 input checks passed. Overall approval withheld.",
     "publication": "Signed R370 and ff143e83 playable draft preserved. Later source patches only.",
     "decoded line audit": "Partial December 30. All 581 lines of decoded R369 audio module 069.js reviewed. Stage, boot and launch ranges in the archive. 70352423.html unavailable, uninspected. Additional decoded scripts and hashes are recorded in development/r371/regression-ff143e83.json. January 1 repeated the static pass and reviewed selected setup, music and art ranges. Full line coverage remains open. Further manual ranges and overlap caveat in development/r371/verification-0884b6b4.json.",
-    "launch": "Real-clock and delayed playback probes passed both browser orientations on 5b984ad3. Keep the original guard and all stepped tests. Physical behavior open."
+    "launch": "Real-clock and delayed playback probes passed both browser orientations on 5b984ad3. Keep the original guard and all stepped tests. Physical behavior open. Both stepped probes and 65 + 61 browser callbacks passed on 0884b6b4 after previous timeouts. Recheck the latest stage."
   },
   "checklist": [
     {
@@ -3671,23 +3671,23 @@
         "latestInvestigation": "development/r371/regression-ff143e83.json",
         "latestInvestigationSha256": "95f89073bbeff89b4cd37d006736e06f841b086e7f48ef83e07f37465ab6c313"
       },
-      "status": "Partial verification. Unsigned working changes only.",
-      "verifiedAt": "2027-01-01T15:18:11+00:00",
+      "status": "Interrupted input repair. Overall verification incomplete.",
+      "verifiedAt": "2027-01-01T15:28:59+00:00",
       "exports": {
-        "build/web/Cartigan-R371-Classic.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
-        "build/web/Cartigan-R371-Dual.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
-        "build/web/Cartigan-R371-Preview.html": "4fbf50b756a69b3c5da0c5e2b32a8f377e1744e1c04c1f1ea19eee695e613254",
-        "build/web/Cartigan-R371-Showcase.html": "995695326f60ac706026270261526bd94575f299e5e5415668eab8dcc5aab166"
+        "build/web/Cartigan-R371-Classic.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+        "build/web/Cartigan-R371-Dual.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+        "build/web/Cartigan-R371-Preview.html": "93cb9c9f4a7f37ac07f29e638aa1aca90ef91fe151424fca527ff35fbacb16a2",
+        "build/web/Cartigan-R371-Showcase.html": "229df32dfab65177bc9e810c1ca701b68a430b0ca7ed6dd1d1efdb82ee8b534b"
       },
-      "verification": "development/r371/verification-0884b6b4.json",
+      "verification": "development/r371/verification-f752d1d9.json",
       "latestSignedCode": 391,
       "tasks": {
-        "UI": "Setup Home, paired launch and wake, Quick selection during rescan",
+        "UI": "Setup Home, paired launch and wake, Quick selection during rescan, missed pointer release across pause",
         "audio": "Haptics, graph recovery, monotonic standby and stale tuner controls",
         "compatibility": "ES-DE collection ownership, malformed colors, display privacy, deterministic source recovery",
-        "Sentinel": "Rejected intermediate media and input behavior. Scoped retest passed. General acceptance open."
+        "Sentinel": "Rejected intermediate media and input behavior. Scoped retest passed. General acceptance open. Rejected dd6f77cb on interrupted ordinary presses. Focused f752d1d9 retest passed."
       },
-      "next": "Trace Dual navigation, first frame and readiness in saver.py, profile_restore.py, paired_launch.py and paired_clock371.py. Repeat wave_cycles, flight_faces, folder_motion and continuity separately. Keep original timeouts, the 2600 ms seating deadline and all assertions. Resolve every failure and run the expanded 164-group campaign on the same bytes. Recheck anonymous clicks after a later release, the decoded R369 backlog and missing 70352423.html. Keep accounts, signing, installation, device and release gates open.",
+      "next": "Run the original tests/saver.py with Preview then Dual, and tests/folder_motion.py with Dual. At the first failure log navigation and load milestones, wake contact state, overlay connectivity and computed pointer events in the same input task and at the locator read. Preserve the original deadlines and keep the missed-release and interrupted-press controls. Resolve the remaining failures and run all 165 browser groups with CARTIGAN_JOBS=1 python tools/check-preview.py. Repeat insertion and cursor checks on the final bytes. Continue the decoded R369 audit and recheck 70352423.html. Signing, installation, live services, Android VM, Thor and overall review remain open.",
       "firstCheckpoint": {
         "verification": "development/r371/verification-5b984ad3.json",
         "exports": {
@@ -3698,6 +3698,17 @@
         },
         "contentCommit": "6f8ac25ebd751f659dd16f90f4ddcc7d2beaae4f",
         "verifiedAt": "2027-01-01T14:56:39+00:00"
+      },
+      "secondCheckpoint": {
+        "verification": "development/r371/verification-0884b6b4.json",
+        "exports": {
+          "build/web/Cartigan-R371-Classic.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
+          "build/web/Cartigan-R371-Dual.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
+          "build/web/Cartigan-R371-Preview.html": "4fbf50b756a69b3c5da0c5e2b32a8f377e1744e1c04c1f1ea19eee695e613254",
+          "build/web/Cartigan-R371-Showcase.html": "995695326f60ac706026270261526bd94575f299e5e5415668eab8dcc5aab166"
+        },
+        "contentCommit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2",
+        "verifiedAt": "2027-01-01T15:18:11+00:00"
       }
     }
   ],
@@ -3846,6 +3857,23 @@
       "changedPathsMatched": 8,
       "matchedDownloadsAndPages": 159,
       "additionalGETs": 19
+    },
+    {
+      "type": "Classic working changes and progress",
+      "commit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2",
+      "revision": 371,
+      "release": false,
+      "latestSigned": 370,
+      "verification": "development/r371/verification-0884b6b4.json",
+      "workflow": 53157734857,
+      "pages": "success",
+      "completed": "2027-01-01T15:20:31Z",
+      "liveChecked": "2027-01-01T15:22:07+00:00",
+      "matchedStateAndSourceFiles": 14,
+      "additionalRecoveryFiles": 5,
+      "matchedDownloadsAndPages": 159,
+      "additionalGETs": 19,
+      "restoredFromWeb": true
     }
   ],
   "stage": "unsigned working draft",
@@ -3856,13 +3884,13 @@
     "goal": "R1000 final alpha",
     "window": "2027-01-01",
     "next": "2027-01-02T09:00:00-05:00",
-    "phase": "R371 Classic working source. Browser campaign incomplete. No release.",
-    "checkpoint": "2027-01-01T15:18:11+00:00",
+    "phase": "R371 Classic working source. Partial browser checks. No release.",
+    "checkpoint": "2027-01-01T15:28:59+00:00",
     "priorScheduleRun": "2026-12-31T14:47:18.550231Z",
     "base": "250b921d74b703551156f0bbf400385ae6c6566f",
     "last_completed_run": "2026-12-30T15:20:37+00:00",
-    "last_content_commit": "6f8ac25ebd751f659dd16f90f4ddcc7d2beaae4f",
-    "last_verified_state_commit": "6f8ac25ebd751f659dd16f90f4ddcc7d2beaae4f"
+    "last_content_commit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2",
+    "last_verified_state_commit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2"
   },
   "recovery": {
     "relative_source": "development/r371/Cartigan-R371-Work-ff143e83.zip",
@@ -3876,7 +3904,7 @@
       "physical Thor evidence",
       "live service acceptance"
     ],
-    "next": "Read the current three state files on main. From a complete checkout with Python 3.10+ and GNU patch, run python development/r371/restore-0884b6b4.py ../classic-0884b6b4 using a new destination outside the checkout. It verifies the original archive, four manifests, ten ordered patches and five export stages. Enter ../classic-0884b6b4/Cartigan and verify Dual and Classic 0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872. Do not apply any patches again or replace the separate Android root. Trace Dual navigation, first frame and readiness in saver.py, profile_restore.py, paired_launch.py and paired_clock371.py. Repeat wave_cycles, flight_faces, folder_motion and continuity separately. Keep original timeouts, the 2600 ms seating deadline and all assertions. Resolve every failure and run the expanded 164-group campaign on the same bytes. Recheck anonymous clicks after a later release, the decoded R369 backlog and missing 70352423.html. Keep accounts, signing, installation, device and release gates open.",
+    "next": "Read the latest three state files. From the complete main checkout run python development/r371/restore-f752d1d9.py ../classic-f752d1d9 with Python 3.10+ and GNU patch, selecting a new path outside the checkout. It verifies five manifests and all six export stages. In ../classic-f752d1d9/Cartigan compare the Dual and Classic digest f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e. Skip superseded recovery instructions. Do not reapply any of the eleven patches. Keep the separate native root project intact. Run the original tests/saver.py with Preview then Dual, and tests/folder_motion.py with Dual. At the first failure log navigation and load milestones, wake contact state, overlay connectivity and computed pointer events in the same input task and at the locator read. Preserve the original deadlines and keep the missed-release and interrupted-press controls. Resolve the remaining failures and run all 165 browser groups with CARTIGAN_JOBS=1 python tools/check-preview.py. Repeat insertion and cursor checks on the final bytes. Continue the decoded R369 audit and recheck 70352423.html. Signing, installation, live services, Android VM, Thor and overall review remain open.",
     "pendingPatches": {
       "evidence/dec30/pending/rejoin.patch": "70003d12ebcb17c76091fd9fdddcace061b453165d429f3389d9bdb0af74a599",
       "evidence/dec30/pending/resume.patch": "a3d454abea826cbcc04249b2eecf251a36fadb9db8866f0f9a5dea464edf8a97",
@@ -3887,10 +3915,10 @@
     "continuation": "development/r371/recovery-ff143e83.patch",
     "continuationSha256": "56d9eb970681cbde900bb12652012236b30fbe60e51516f57ccea01144d6ea84",
     "pendingExports": {
-      "build/web/Cartigan-R371-Classic.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
-      "build/web/Cartigan-R371-Dual.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
-      "build/web/Cartigan-R371-Preview.html": "4fbf50b756a69b3c5da0c5e2b32a8f377e1744e1c04c1f1ea19eee695e613254",
-      "build/web/Cartigan-R371-Showcase.html": "995695326f60ac706026270261526bd94575f299e5e5415668eab8dcc5aab166"
+      "build/web/Cartigan-R371-Classic.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+      "build/web/Cartigan-R371-Dual.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+      "build/web/Cartigan-R371-Preview.html": "93cb9c9f4a7f37ac07f29e638aa1aca90ef91fe151424fca527ff35fbacb16a2",
+      "build/web/Cartigan-R371-Showcase.html": "229df32dfab65177bc9e810c1ca701b68a430b0ca7ed6dd1d1efdb82ee8b534b"
     },
     "latestInvestigation": "development/r371/regression-ff143e83.json",
     "latestInvestigationSha256": "95f89073bbeff89b4cd37d006736e06f841b086e7f48ef83e07f37465ab6c313",
@@ -3940,6 +3968,24 @@
       "priorStage": "46e2dee6"
     },
     "current": {
+      "priorStage": "0884b6b4",
+      "verification": "development/r371/verification-f752d1d9.json",
+      "verificationSha256": "b60f1b3c733544d7f16836ffc48dcea8957a69b03115e700e17491c73db799fa",
+      "command": "python development/r371/restore-f752d1d9.py ../classic-f752d1d9",
+      "sha256": "2cb69fb41f861593bdcb24891265c6881a9e2106b6807bcfbdce0e8d9c1d6af8",
+      "manifest": "development/r371/inputs-f752d1d9.json",
+      "manifestSha256": "87491e24d0081e1879fac4cd4b42711a7d3735ea614bbf2ee6fcce4d0afc8c4e",
+      "stages": [
+        "ff143e83",
+        "9e1c0736",
+        "46e2dee6",
+        "5b984ad3",
+        "0884b6b4",
+        "f752d1d9"
+      ],
+      "cleanReplay": true
+    },
+    "priorCurrent": {
       "priorStage": "5b984ad3",
       "verification": "development/r371/verification-0884b6b4.json",
       "verificationSha256": "61f9c495d6bf7083e54b15a68f708bcbc389d538ac254bdcd337421553bfede9",

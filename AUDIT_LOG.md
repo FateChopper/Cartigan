@@ -305,3 +305,20 @@ The first January checkpoint 6f8ac25ebd751f659dd16f90f4ddcc7d2beaae4f deployed t
 - Combined 0884b6b4 first pass 13/17 browser groups. Saver, profile recovery and both paired launch checks timed out on Dual navigation. Stock tile geometry and 512 heading layouts passed. A separate synchronous sample captured all 12 meshes before cleanup in both styles. Timing, contact ordering and the previously intermittent failures remain open. Reviewed paired render hierarchy, focus and preserved selection. Independent approval covers only the specified probes.
 
 Trace Dual navigation, first frame and readiness in saver.py, profile_restore.py, paired_launch.py and paired_clock371.py. Repeat wave_cycles, flight_faces, folder_motion and continuity separately. Keep original timeouts, the 2600 ms seating deadline and all assertions. Resolve every failure and run the expanded 164-group campaign on the same bytes. Recheck anonymous clicks after a later release, the decoded R369 backlog and missing 70352423.html. Keep accounts, signing, installation, device and release gates open.
+
+## January 1 · 2027-01-01T15:28:59+00:00 · Resuming after an interrupted wake
+
+Pages deployed ea0c5f775d94bd7a53cf1f48576915f9be79fae2 via workflow 53157734857. Fourteen state and source files, five recovery dependencies and 159 site files matched. The 19 additional GETs completed. The R370 APK and source checksums, package, alignment, code 391 and established v2/v3 signer were rechecked. Replaying the fetched files rebuilt 0884b6b4.
+
+### Additional 0884b6b4 observations
+
+- Profile recovery and the two ten-step launch probes passed on later attempts. The continuity monitor saw 65 normal and 61 swapped callbacks, no mismatched art and no mesh substitution. All four captures showed the expected selected game, library and background. The normal orientation had only eight travel samples. No inference of physical smoothness.
+- The six wallpaper surfaces passed a 49.25 second repeat, and the rear-face test passed. The unchanged folder test still failed twice. Correction to the preceding record, folder_motion.py line 39 checks the opening overlay. A trace found pointer events disabled on connected layers and a separate trace got an empty value after removal. The cause of the unchanged assertion remains unconfirmed.
+- The saver test also timed out reaching Screen saver after resume. A separate controlled reproduction deliberately dropped pointerup. One wake contact survived a simulated pause and consumed a mouse click.
+
+### Repair and remaining work
+
+- Retire held wake IDs on library pause and independent native stage pause. Paired browser mode changes preserve shared ownership. The first fix passed the lost-release reproduction. Independent review caught a separate anonymous click after interruption of a normal press. Preserve that pending ID among retired IDs and suppress delayed clicks until a fresh down. Keyboard activation remains available.
+- On f752d1d9 all eight pause cases, 28 focused host commands including those cases, and the forced lost-release Chromium test passed. A mouse click now opens Start after, and the delayed touch is consumed. The independent retest covers simulated input only. This is an unsigned source checkpoint. See development/r371/verification-f752d1d9.json for attempts and limits.
+
+Run the original tests/saver.py with Preview then Dual, and tests/folder_motion.py with Dual. At the first failure log navigation and load milestones, wake contact state, overlay connectivity and computed pointer events in the same input task and at the locator read. Preserve the original deadlines and keep the missed-release and interrupted-press controls. Resolve the remaining failures and run all 165 browser groups with CARTIGAN_JOBS=1 python tools/check-preview.py. Repeat insertion and cursor checks on the final bytes. Continue the decoded R369 audit and recheck 70352423.html. Signing, installation, live services, Android VM, Thor and overall review remain open.

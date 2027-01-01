@@ -1,0 +1,160 @@
+{
+  "checkedAt": "2027-01-01T15:28:59+00:00",
+  "subject": "R371 Classic, code 392 working source",
+  "release": false,
+  "latestSigned": "R370, code 391",
+  "publishedBase": {
+    "type": "Classic working changes and progress",
+    "commit": "ea0c5f775d94bd7a53cf1f48576915f9be79fae2",
+    "revision": 371,
+    "release": false,
+    "latestSigned": 370,
+    "verification": "development/r371/verification-0884b6b4.json",
+    "workflow": 53157734857,
+    "pages": "success",
+    "completed": "2027-01-01T15:20:31Z",
+    "liveChecked": "2027-01-01T15:22:07+00:00",
+    "matchedStateAndSourceFiles": 14,
+    "additionalRecoveryFiles": 5,
+    "matchedDownloadsAndPages": 159,
+    "additionalGETs": 19,
+    "restoredFromWeb": true
+  },
+  "restore": {
+    "command": "python development/r371/restore-f752d1d9.py ../classic-f752d1d9",
+    "sha256": "2cb69fb41f861593bdcb24891265c6881a9e2106b6807bcfbdce0e8d9c1d6af8",
+    "manifest": "development/r371/inputs-f752d1d9.json",
+    "manifestSha256": "87491e24d0081e1879fac4cd4b42711a7d3735ea614bbf2ee6fcce4d0afc8c4e",
+    "stages": [
+      "ff143e83",
+      "9e1c0736",
+      "46e2dee6",
+      "5b984ad3",
+      "0884b6b4",
+      "f752d1d9"
+    ],
+    "cleanReplay": true
+  },
+  "exports": {
+    "build/web/Cartigan-R371-Classic.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+    "build/web/Cartigan-R371-Dual.html": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+    "build/web/Cartigan-R371-Preview.html": "93cb9c9f4a7f37ac07f29e638aa1aca90ef91fe151424fca527ff35fbacb16a2",
+    "build/web/Cartigan-R371-Showcase.html": "229df32dfab65177bc9e810c1ca701b68a430b0ca7ed6dd1d1efdb82ee8b534b"
+  },
+  "priorStageRetests": {
+    "quiet": {
+      "saver.py": "Page.goto: Timeout 5000ms exceeded.",
+      "profile_restore.py": "pass",
+      "paired_launch.py": "Page.goto: Timeout 6000ms exceeded.",
+      "paired_clock371.py": "pass",
+      "folder_motion.py": "failed, exit 1",
+      "continuity.py": "pass"
+    },
+    "additional": {
+      "flight_faces.py": "pass",
+      "wave_cycles.py": "pass"
+    },
+    "isolation": {
+      "folder_motion.py": "failed, exit 1",
+      "saver.py": "Locator.click: Timeout 5000ms exceeded.",
+      "paired_launch.py": "pass"
+    },
+    "note": "Each attempt is separate. The isolated saver reached Settings after resume but timed out clicking Screen saver. The original folder_motion assertion is on opening at line 39. Earlier references to a return ghost described the phase incorrectly.",
+    "continuity": [
+      {
+        "swapped": false,
+        "frames": 65,
+        "issues": [],
+        "artMismatch": 0,
+        "visibleDuringTravel": [
+          270.72,
+          270.72,
+          270.72,
+          270.72,
+          41.48,
+          35.96,
+          20.69,
+          0.09
+        ],
+        "seatedVisible": 270.71875,
+        "selection": "Ember Vale"
+      },
+      {
+        "swapped": true,
+        "frames": 61,
+        "issues": [],
+        "artMismatch": 0,
+        "visibleDuringTravel": [
+          235.84,
+          235.84,
+          235.84,
+          147.03,
+          48.37,
+          19.26,
+          13.48,
+          11.57,
+          7.27,
+          0
+        ],
+        "seatedVisible": 235.84375,
+        "selection": "Ember Vale"
+      }
+    ],
+    "limits": "Available Chromium callbacks only. Sparse samples do not prove smoothness or every displayed frame. Lead inspected the four browser captures of Ember Vale before and during insertion. The wallpaper and library stayed visible in both orientations.",
+    "pairedClockSteps": 10,
+    "pairedLaunchSteps": 10,
+    "waves": "Six surfaces for 49.25 seconds, particle budgets and shutdown.",
+    "diagnostic": "Instrumented Glide observed pointer-events none on connected layers at 91, 222 and 363 ms. An independent trace saw an empty value after detachment at 790 ms. Neither establishes why the unchanged assertion failed twice."
+  },
+  "baseline": {
+    "dual": "0884b6b4",
+    "host": "Four failures in seven controls including standalone stage without a visibility event.",
+    "browser": "Forced lost release, one wake ID remained after resume. First mouse click left the heading on Screen saver."
+  },
+  "rejectedIntermediate": {
+    "dual": "dd6f77cb",
+    "host": "Seven passed, then independent review reproduced a leaked anonymous click from an interrupted ordinary press. The new eighth case failed.",
+    "browser": "Forced lost release passed. Stock saver navigation timed out after five seconds.",
+    "packageChecks": {
+      "apk": "pass"
+    }
+  },
+  "working": {
+    "dual": "f752d1d9221aa21a8a62511a3c520e101ac0367c093a8d068c46060e9288559e",
+    "hostExitCodes": {
+      "static": 0,
+      "library_boundaries371": 0,
+      "quick_wake371": 0,
+      "wake_pointers371": 0,
+      "standby_tuner371": 0,
+      "preview_esde371": 0,
+      "cover_owner371": 0,
+      "frontend": 0,
+      "preview": 0,
+      "catalog": 0,
+      "routes": 0,
+      "audio": 0,
+      "audio_transitions371": 0,
+      "manual_art371": 0,
+      "dual_input371": 0,
+      "wake_keys371": 0,
+      "picker_audio371": 0,
+      "stage_contract371": 0,
+      "cartridge_state": 0,
+      "opening_rejoin371": 0,
+      "music_crossfade": 0,
+      "music_interruption": 0,
+      "late_autoplay": 0,
+      "score_resume": 0,
+      "local_music_status371": 0,
+      "sleep.py": 0,
+      "home_role.py": 0,
+      "pause_wake371": 0
+    },
+    "pauseControls": "8/8 on the repaired source. Independent tests on both embedded payloads rejected interrupted tagged and anonymous clicks, allowed a fresh mouse or pen and same-ID reuse, and retained keyboard behavior.",
+    "browser": "Offline Chromium with an injected stage pointerdown, intentionally no release, simulated Android pause and resume. Zero remaining wake IDs. First mouse click opened Start after. A late touch click was suppressed. This targeted reproduction does not establish the cause of every saver timeout.",
+    "otherChecksAtSnapshot": {}
+  },
+  "approval": "Scoped Node review only. No general approval. No Android installation, physical Thor, VM or account tests.",
+  "next": "Run the original tests/saver.py with Preview then Dual, and tests/folder_motion.py with Dual. At the first failure log navigation and load milestones, wake contact state, overlay connectivity and computed pointer events in the same input task and at the locator read. Preserve the original deadlines and keep the missed-release and interrupted-press controls. Resolve the remaining failures and run all 165 browser groups with CARTIGAN_JOBS=1 python tools/check-preview.py. Repeat insertion and cursor checks on the final bytes. Continue the decoded R369 audit and recheck 70352423.html. Signing, installation, live services, Android VM, Thor and overall review remain open."
+}
