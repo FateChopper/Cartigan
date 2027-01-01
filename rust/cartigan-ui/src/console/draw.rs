@@ -212,8 +212,31 @@ pub(super) fn channel(
     p.soft(rect.offset(0.0, 1.4 * c), round, 3.0 * c, Color::hex(0x24404e).alpha(0.3 * shown));
     let stage = look.color.mix(Color::WHITE, 0.45);
     p.gradient(rect, round, look.color.mix(Color::WHITE, 0.82).alpha(shown), stage.alpha(shown));
-    // A floor, on which they stand.
+    // A scene of its own: a sun or a moon, and two hills in the color of the folder.
     let low = 18.0 * c;
+    let before = p.clip(rect.inset(1.0 * c));
+    let seed = look.color.luminance();
+    let moon = seed.fract() > 0.5;
+    let sx = rect.x + (if moon { 0.24 } else { 0.76 }) * rect.w;
+    let sy = rect.y + 0.2 * rect.h;
+    let sr = 0.085 * rect.h;
+    let glow = if moon { Color::WHITE } else { Color::hex(0xfff1c2) };
+    p.soft(
+        Rect::new(sx - 1.9 * sr, sy - 1.9 * sr, 3.8 * sr, 3.8 * sr),
+        1.9 * sr,
+        5.0 * c,
+        glow.alpha(0.45 * shown),
+    );
+    p.ellipse(Rect::new(sx - sr, sy - sr, 2.0 * sr, 2.0 * sr), glow.alpha(0.9 * shown));
+    let far = look.color.mix(Color::WHITE, 0.3);
+    let near_hill = look.color.mix(Color::WHITE, 0.12);
+    let hill = |p: &mut Painter, cx: f32, top: f32, wide: f32, color: Color| {
+        p.ellipse(Rect::new(cx - wide, top, 2.0 * wide, 1.2 * wide), color.alpha(shown));
+    };
+    hill(p, rect.x + 0.28 * rect.w, rect.y + 0.5 * rect.h, 0.42 * rect.w, far);
+    hill(p, rect.x + 0.8 * rect.w, rect.y + 0.54 * rect.h, 0.38 * rect.w, near_hill);
+    p.unclip(before);
+    // A floor, on which they stand.
     let floor = Rect::new(rect.x, rect.y + 0.56 * rect.h, rect.w, 0.44 * rect.h);
     p.gradient(
         floor.inset(0.8 * c),
@@ -311,6 +334,28 @@ pub(super) fn tile(
     p.soft(rect.offset(0.0, 2.0 * c), round, 4.0 * c, Color::hex(0x2a5d74).alpha(0.3 * shown));
     let low = Color::WHITE.mix(look.color, 0.14);
     p.gradient(rect, round, Color::WHITE.alpha(shown), low.alpha(shown));
+    // A small scene behind the sign: a sky in its color, a sun, and a hill.
+    let before = p.clip(rect.inset(1.5 * c));
+    let sky = look.color.mix(Color::WHITE, 0.62);
+    p.gradient(
+        Rect::new(rect.x, rect.y, side, 0.62 * side),
+        0.0,
+        sky.alpha(0.9 * shown),
+        sky.alpha(0.0),
+    );
+    let sr = 0.07 * side;
+    let (sx, sy) = (rect.x + 0.76 * side, rect.y + 0.2 * side);
+    p.ellipse(Rect::new(sx - sr, sy - sr, 2.0 * sr, 2.0 * sr), Color::WHITE.alpha(0.85 * shown));
+    let hill = look.color.mix(Color::WHITE, 0.38);
+    p.ellipse(
+        Rect::new(rect.x - 0.2 * side, rect.y + 0.5 * side, 0.9 * side, 0.5 * side),
+        hill.alpha(0.8 * shown),
+    );
+    p.ellipse(
+        Rect::new(rect.x + 0.45 * side, rect.y + 0.55 * side, 0.8 * side, 0.45 * side),
+        look.color.mix(Color::WHITE, 0.5).alpha(0.8 * shown),
+    );
+    p.unclip(before);
     let ink = look.color.mix(Color::BLACK, 0.08);
     sign(p, look.icon, (x, y - 2.0 * c), 0.55 * side * look.size, ink.alpha(shown));
     let bar = Rect::new(x - 0.28 * side, rect.y + 0.84 * side, 0.56 * side, 3.0 * c);
@@ -451,10 +496,13 @@ pub(crate) fn crowd(app: &App, p: &mut Painter, u: f32, now: f64) {
     // Everyone keeps their place, whichever is chosen.
     let others = (0..count).filter(|index| *index != 0).take(CROWD.len());
     for (index, (x, y, side)) in others.zip(CROWD) {
-        let hop = if calm { 0.0 } else { (now * 1.7 + 1.9 * index as f64).sin().max(0.0) as f32 };
+        // A slow bob, and a small sway, each on its own beat.
+        let beat = now * 1.7 + 1.9 * index as f64;
+        let hop = if calm { 0.0 } else { (0.5 + 0.5 * beat.sin()) as f32 };
+        let sway = if calm { 0.0 } else { (0.012 * h) * (beat * 0.5).cos() as f32 };
         let shown = much * if index == chosen { 0.35 } else { 1.0 };
         let side = side * h * (0.6 + 0.4 * much);
-        let (x, foot) = (w / 2.0 + x * h, y * h);
+        let (x, foot) = (w / 2.0 + x * h + sway, y * h);
         let shade = Rect::new(x - 0.42 * side, foot - 0.05 * side, 0.84 * side, 0.12 * side);
         p.soft(shade, shade.h, 5.0 * u, Color::hex(0x2a5d74).alpha((0.42 - 0.2 * hop) * shown));
         let rect = Rect::new(x - side / 2.0, foot - side - 0.09 * h * 0.35 * hop, side, side);
@@ -735,7 +783,7 @@ pub(super) fn segments(p: &mut Painter, rect: Rect, sign: char, color: Color) {
         ((l, t), (l, m)),
         ((l, m), (r, m)),
     ];
-    let (thick, gap) = (0.17 * rect.w, 0.17 * rect.w);
+    let (thick, gap) = (0.26 * rect.w, 0.15 * rect.w);
     for (index, ((ax, ay), (bx, by))) in ends.into_iter().enumerate() {
         if lit >> index & 1 == 1 {
             let (dx, dy) = ((bx - ax).signum() * gap, (by - ay).signum() * gap);
