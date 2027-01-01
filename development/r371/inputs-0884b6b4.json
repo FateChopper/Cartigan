@@ -1,0 +1,44 @@
+{
+  "patchesInOrder": [
+    {
+      "path": "development/r371/continuation-0884b6b4.patch",
+      "sha256": "9425b4aa2d39ed5dc657fbe908e6923d731e65623d2683d7ee3b0f2102f49270",
+      "from": "main"
+    },
+    {
+      "path": "development/r371/checks-0884b6b4.patch",
+      "sha256": "563692856df19dc2b47d879032c6f8fc84363e816002425ec2d0cadc0eaacdd1",
+      "from": "main"
+    },
+    {
+      "path": "development/r371/tools-0884b6b4.patch",
+      "sha256": "f6d8949d33389840b94f23a1e6173bea401cc3ba1e099c9e71e659ed986ff3ce",
+      "from": "main"
+    }
+  ],
+  "inputs": {
+    "app/src/main/assets/app.js": "313c18c8e0b8482942e38530adb8199da87d067d22ae6df64a5e6402a6c04852",
+    "app/src/main/assets/catalog.js": "6519fd9dfe0dc5544e7166d35ff0e8b3c3f5cc2985d85bf091437918d3068824",
+    "app/src/main/assets/preview.js": "d8d6cd26651c416765f1bd388f211bf2c3f9accdc393d41af8e81509cd22e799",
+    "app/src/main/assets/replay.js": "cdd19beb452d84cc53237b8dab6f8f6c38787a56089eb34835e01befeb596dfd",
+    "app/src/main/assets/rombrowser.js": "61403638750d454e5c4451a1c0fcaa82cc4b1df1ae9e474188ef34a8c0957928",
+    "app/src/main/assets/saver.js": "dae8ade28de799202fb3562978271a6bbf4f4d327891c8cbc64bdc215e032a9e",
+    "app/src/main/assets/standby.js": "6c5b94793c4c4330117dd667e2f33375c4717ea1f71bf77dd1910a05a4b71558",
+    "app/src/main/assets/tuner.js": "b66902774e30fc7a916436c65fa51b78f3af4a9de89abafbbf4fdf673ba43263",
+    "tests/library_boundaries371.cjs": "6a35a02dfe6d2549ab0da4eed3bb26995f283c490cfac2553a66af261942f1c5",
+    "tests/library_recovery371.py": "2e026ef965b559eba0ed56ca8616be6e7b455f2412dbae5fc00fbdee20979e52",
+    "tests/mesh_return371.py": "7631cd162e93513dabaf375f809390f7e8f2c4aee03b0cccb19efc0c257c877f",
+    "tests/quick_contact371.py": "73603278c207059388e700e6467afb7603748812afa14ff5a2b7299acdbc3c3c",
+    "tests/quick_wake371.cjs": "67f0f1d125fd7d11bae472905fb106a0e72231d14c861c35e8063be17ccd08e7",
+    "tests/standby_tuner371.cjs": "8ea5ef3c8f6b1c662c12fb209f8c01b118ccef9b211126857c1be789e78b17de",
+    "tests/wake_pointers371.cjs": "70674e15e8d13e62630e26f2633968ea8182fe56217d67156701e2390ada6163",
+    "tools/check-preview.py": "0858c1312d78de0392a19a54086aaaab7dfcc146d0539b1da46779ce123345b4",
+    "tools/dual.py": "b361348e3f93df618dc1be961bf58d8d1a576ff392765522ad82d229683ac37d"
+  },
+  "exports": {
+    "build/web/Cartigan-R371-Classic.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
+    "build/web/Cartigan-R371-Dual.html": "0884b6b4c0296bcab2c47c0c46f87babe1ae3c6a18106ba209c7ed25b9c0d872",
+    "build/web/Cartigan-R371-Preview.html": "4fbf50b756a69b3c5da0c5e2b32a8f377e1744e1c04c1f1ea19eee695e613254",
+    "build/web/Cartigan-R371-Showcase.html": "995695326f60ac706026270261526bd94575f299e5e5415668eab8dcc5aab166"
+  }
+}

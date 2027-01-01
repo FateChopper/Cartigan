@@ -1,0 +1,675 @@
+--- /dev/null
++++ b/tests/library_boundaries371.cjs
+@@ -0,0 +1,132 @@
++// Run node tests/library_boundaries371.cjs [path to Dual HTML or assets directory].
++// Synthetic records only. No browser, network, storage writes or media reads.
++'use strict';
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const vm = require('node:vm');
++const test = require('node:test');
++const input = process.argv[2] || path.join(__dirname, '../app/src/main/assets');
++const modules = {preview:'window.Preview = {', catalog:'window.Catalog={', rombrowser:'window.RomBrowser='};
++let scripts;
++if (fs.statSync(input).isFile()) {
++  const page = fs.readFileSync(input, 'utf8');
++  const encoded = page.match(/grid\.srcdoc=page\('([\w+/=]+)'\)/);
++  assert(encoded, 'Expected an offline Dual document with its launcher');
++  const grid = Buffer.from(encoded[1], 'base64').toString();
++  scripts = Array.from(grid.matchAll(/<script>([\s\S]*?)<\/script>/g), match => match[1]);
++}
++function load(name, boundary={}) {
++  const candidates = scripts ? scripts.filter(src => src.includes(modules[name]))
++    : [fs.readFileSync(path.join(input, name + '.js'), 'utf8')];
++  assert.equal(candidates.length, 1, 'Expected one ' + name + ' module');
++  const host = {window:{}, ...boundary};
++  vm.runInNewContext(candidates[0], host, {filename:name + '.js'});
++  return host.window;
++}
++
++const {Catalog} = load('catalog');
++function allGames(color) {
++  const profile = {folders:{all:{color,label:'My library'}}, layout:{}, collections:{}, favorites:[],
++    plays:{}, recent:[], rules:[], pins:[], front:[]};
++  const game = {id:'a', title:'Harbor', system:'GBA'};
++  const folder = Catalog.build(profile, [game], [], '').groups.find(g => g.key === 'all');
++  assert.equal(folder.label, 'My library');
++  assert.equal(folder.titles[0], game);
++  return folder;
++}
++test('folder color preserves an ordinary hex value and ignores invalid strings', () => {
++  assert.equal(allGames('#A1b2C3').color, '#A1b2C3');
++  assert.equal(allGames('red').color, '');
++});
++test('a nested JSON object cannot abort catalog construction through color coercion', () => {
++  const color = JSON.parse('{"toString":null}');
++  assert.equal(allGames(color).color, '');
++});
++test('a one-element JSON array is not a color string', () => {
++  assert.equal(allGames(['#A1b2C3']).color, '');
++});
++
++const {RomBrowser} = load('rombrowser');
++test('ROM folders retain a valid relative path and the exact source object', () => {
++  const game = {path:'Games/Disc 1/Harbor.gba', title:'Harbor'};
++  const item = RomBrowser.entry(game);
++  assert.equal(item.game, game);
++  assert.equal(item.folder, 'Games/Disc 1/');
++  assert.equal(item.file, 'Harbor.gba');
++});
++test('display fallback hides an opaque URI even after leading spaces', () => {
++  for (const path of ['content://fixture/title.gba', ' content://fixture/title.gba',
++                      '  file:///fixture/title.gba', '../fixture/title.gba']) {
++    const game = {title:'Harbor', path};
++    const item = RomBrowser.entry(game);
++    assert.equal(item.folder, '');
++    assert.equal(item.file, 'Harbor');
++    assert.equal(game.path, path, 'never rewrite a source record');
++  }
++});
++
++function choose(paths) {
++  const files = paths.map(webkitRelativePath => ({
++    webkitRelativePath, size:12,
++    type:webkitRelativePath.endsWith('.png') ? 'image/png' : 'application/octet-stream'
++  }));
++  const {Preview} = load('preview', {
++    document:{createElement:() => ({webkitdirectory:true, files, click(){ this.onchange(); }})},
++    URL:{createObjectURL(file) {
++      assert.equal(file.type, 'image/png');
++      return 'blob:fixture/' + file.webkitRelativePath;
++    }, revokeObjectURL(){}}
++  });
++  return new Promise((resolve, reject) => Preview.pick(resolve, message => {
++    if (!message.startsWith('Scanning')) reject(new Error(message));
++  }));
++}
++async function checkPair(game, image, expected=true) {
++  for (const paths of [[game,image],[image,game]]) {
++    const rows = await choose(paths);
++    assert.equal(rows.length, 1);
++    assert.equal(rows[0].path, game);
++    assert.equal(rows[0].art, expected ? 'blob:fixture/' + image : '');
++  }
++}
++test('standard ES-DE export matches only the corresponding collection', async () => {
++  const game = 'Card/ROMs/gba/Harbor.gba';
++  await checkPair(game, 'Card/ES-DE/downloaded_media/gba/covers/Harbor.png');
++  await checkPair(game, 'card/ES-DE/downloaded_media/gba/covers/Harbor.png', false);
++});
++test('a selected ES-DE root can own ROMs and its sibling downloaded_media tree', async () => {
++  for (const root of ['ES-DE', 'es-de']) {
++    const image = root + '/downloaded_media/gba/covers/Harbor.png';
++    await checkPair(root + '/ROMs/gba/Harbor.gba', image);
++    await checkPair(root + '/gba/Harbor.gba', image);
++  }
++});
++test('ES-DE nested under the selected volume keeps its own local artwork',async()=>{
++  const game='Card/ES-DE/ROMs/gba/Harbor.gba';
++  const art='Card/ES-DE/downloaded_media/gba/covers/Harbor.png';
++  await checkPair(game,art);
++  await checkPair('Card/ES-DE/gba/Harbor.gba',art);
++  await checkPair(game,art.replace('/ES-DE/','/'),false);
++  await checkPair(game,art.replace('/ES-DE/','/es-de/'),false);
++  await checkPair(game,art.replace('Card/','Card2/'),false);
++  const outside='Card/ROMs/gba/Harbor.gba';
++  for(const paths of [[game,art,outside],[outside,art,game]]){
++    const rows=await choose(paths);
++    assert.equal(rows.length,2);
++    assert(rows.every(row=>!row.art),'ambiguous exported art must not be shared');
++  }
++});
++test('separate parent and child exports use only their own art in either order',async()=>{
++  const a='Card/ROMs/gba/Harbor.gba', b='Card/ES-DE/ROMs/gba/Harbor.gba';
++  const x='Card/downloaded_media/gba/miximages/Harbor.png',y='Card/ES-DE/downloaded_media/gba/covers/Harbor.png';
++  for(const files of [[a,b,x,y],[y,x,b,a],[b,y,a,x]]){
++    const rows=await choose(files);
++    assert.equal(rows.find(row=>row.path===a).art,'blob:fixture/'+x);
++    assert.equal(rows.find(row=>row.path===b).art,'blob:fixture/'+y);
++  }
++  for(const files of [[a,y,y.replace('/ES-DE/','/es-de/')],[a,y.replace('/ES-DE/','/es-de/'),y]]){
++    const rows=await choose(files);
++    assert.equal(rows[0].art,'');
++  }
++});
+--- /dev/null
++++ b/tests/library_recovery371.py
+@@ -0,0 +1,38 @@
++"""Run the actual profile and scan bridge in an offline WebView substitute."""
++from pathlib import Path
++import os,sys
++from playwright.sync_api import sync_playwright
++
++entry=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]/'app/src/main/assets/index.html'
++with sync_playwright() as pw:
++    browser=pw.chromium.launch(executable_path=os.environ['CHROME'])
++    page=browser.new_page(offline=True,viewport={'width':640,'height':480},reduced_motion='reduce')
++    errors=[]
++    page.on('pageerror',lambda error:errors.append(str(error)))
++    page.add_init_script("window.calls=[];window.Thor={send(k){calls.push(k)},buzz(){}}")
++    page.goto(entry.as_uri())
++    result=page.evaluate("""()=>{
++        const build=Catalog.build, snapshots=[];
++        Catalog.build=function(profile,entries,...rest){
++          const current=build.call(this,profile,entries,...rest);
++          if(entries.length) snapshots.push([current.groups[0].color,entries.map(x=>[x.path,x.uri])]);
++          return current;
++        };
++        const send=(k,v)=>receive(k,JSON.stringify(v));
++        const rows=['  content://fixture/hidden',' file:///fixture/a',' /absolute/hidden','../x','A/../b','A//Dir/Harbor.gba',
++             'A/Disc 2/Harbor.gba','Games/ Café.gba',{toString:null}].map((path,i)=>({
++             path,title:'Title '+i,system:'GBA',uri:'content://fixture/launch'+i,id:'g'+i}));
++        for (const color of ['#015599',{toString:null},['#123456']]){
++          send('profile',{boot:'Off',music:false,motion:false,tourDone:true,folders:{all:{color}}});
++          send('roms',rows);
++        }
++        return {snapshots, launches:calls.filter(k=>k==='launch').length};
++    }""")
++    assert not errors and not result['launches'],(errors,result['launches'])
++    checks=result['snapshots']
++    assert len(checks)>=3 and checks[0][0]=='#015599' and all(item[0]=='' for item in checks[-2:]),[x[0] for x in checks]
++    for _,rows in checks:
++        assert [x[0] for x in rows]==['']*5+['A/Dir/Harbor.gba','A/Disc 2/Harbor.gba','Games/ Café.gba','']
++        assert all(uri=='content://fixture/launch'+str(i) for i,(_,uri) in enumerate(rows))
++    browser.close()
++    print('PASS mixed profile color types and 9 scan paths, exact launch IDs and no launch requests')
+--- /dev/null
++++ b/tests/mesh_return371.py
+@@ -0,0 +1,53 @@
++"""Observe all cover geometry in one JS task and preserve the stock post-freeze check separately."""
++from pathlib import Path
++import os,sys,json
++from playwright.sync_api import sync_playwright
++entry = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]/'app/src/main/assets/index.html'
++with sync_playwright() as pw:
++    browser=pw.chromium.launch(executable_path=os.environ['CHROME'])
++    errors=[]
++    for style in ['Pearl','Cartridge']:
++        page=browser.new_page(viewport={'width':620,'height':540},offline=True)
++        page.on('pageerror',lambda e:errors.append(str(e)))
++        page.add_init_script("window.Thor={send(){},buzz(){}}")
++        page.goto(entry.as_uri())
++        result=page.evaluate("""style=>{
++          const games=Array.from({length:12},(_,i)=>({id:'cart'+i,title:'Case '+i,system:['3DS','Switch','GBA','NDS'][i%4],uri:'example:'+i}));
++          receive('profile',JSON.stringify({gameTiles:style,tourDone:true,boot:'Off',music:false,sfx:false}));
++          receive('dual','true');receive('roms',JSON.stringify(games));
++          const freeze=t=>document.querySelector('.ld').getAnimations({subtree:true}).forEach(a=>{
++            if(a instanceof CSSAnimation || a instanceof CSSTransition)return;
++            a.pause(); a.currentTime=t;
++          });
++          function inspect(el) {
++            const css=s=>getComputedStyle(el.querySelector(s));
++            const depth=parseFloat(css('.rim-r').width),font=parseFloat(getComputedStyle(el).fontSize);
++            return {connected:el.isConnected,finish:el.closest('.ld-cart').classList.contains('pearl-cart')===(style==='Pearl'),
++              scene:getComputedStyle(el).transformStyle==='preserve-3d',
++              bends:el.querySelectorAll('.case-bend').length===4,
++              walls:el.querySelectorAll('.shell-side').length===5,
++              sides:['.rim-l','.rim-r','.rim-t','.rim-b'].every(s=>css(s).display==='block'),
++              depth:depth>1.95*font, match:Math.abs(depth-parseFloat(css('.rim-b').height))<.1,
++              bevel:parseFloat(css('.rim-rear').borderRadius)>.95*font,
++              art:css('.case-face').backgroundImage!=='none',label:css('.ld-label').boxShadow!=='none'};
++          }
++          receive('input','a');freeze(180);
++          const opening=[...document.querySelectorAll('.ld-grid .case-mesh')].map(inspect);
++          FolderFlight.cancel();
++          const rest=[...document.querySelectorAll('.ld-grid .case-mesh')].map(inspect);
++          const start=performance.now();
++          receive('input','b');freeze(95);
++          const meshes=[...document.querySelectorAll('.flight-print .case-mesh')];
++          window.sample=()=>({ms:Math.round(performance.now()-start),count:document.querySelectorAll('.flight-print .case-mesh').length,metrics:meshes.map(inspect)});
++          return {opening,rest,return:sample()};
++        }""",style)
++        for phase,metrics in [('opening',result['opening']),('rest',result['rest']),('return',result['return']['metrics'])]:
++            failing=[(i,[k for k,v in item.items() if not v]) for i,item in enumerate(metrics) if not all(item.values())]
++            print(style,phase,len(metrics),'meshes, failures',failing)
++            assert len(metrics)==12 and not failing
++        late=page.evaluate("async()=>{await new Promise(done=>setTimeout(done,550));return sample()}")
++        print(style,'frozen at',result['return']['ms'],'later',late['ms'],'live',late['count'],'connected',sum(i['connected'] for i in late['metrics']),'preserve3d',sum(i['scene'] for i in late['metrics']))
++        assert late['count']==0 and not any(i['connected'] for i in late['metrics'])
++        page.close()
++    assert not errors,errors
++    browser.close()
+--- /dev/null
++++ b/tests/quick_contact371.py
+@@ -0,0 +1,64 @@
++"""Offline Chromium events on the shipped Quick shelf. Replace launch with a local recorder."""
++import os,sys
++from pathlib import Path
++from playwright.sync_api import sync_playwright
++assets=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]/'app/src/main/assets'
++with sync_playwright() as pw:
++    browser=pw.chromium.launch(executable_path=os.environ['CHROME'])
++    page=browser.new_page(offline=True,viewport={'width':520,'height':380},has_touch=True)
++    errors=[]
++    page.on('pageerror',lambda e:errors.append(str(e)))
++    page.set_content('<main></main><style>button#launch{position:fixed;left:60px;top:120px;width:240px;height:96px}</style>')
++    page.add_script_tag(path=assets/'replay.js')
++    page.evaluate("""()=>{
++      let page,rows=[];
++      window.Sound={play(){}};
++      window.sent=[];
++      window.change=(...ids)=>{
++        rows=ids.map(name=>({title:name,system:'GBA',id:name,uri:'fixture:'+name}));
++        if(page)page.libraryChanged();
++      };
++      change('Alpha','Bravo');
++      QuickPlay({
++        profile:()=>({recent:['Alpha','Bravo'],favorites:[],pins:[],later:[]}),
++        active:()=>page,games:()=>rows,play:g=>sent.push(g.title),back(){},highlight(){},field(){},
++        menu(title,items){
++          page=document.createElement('section');
++          page.append(document.createElement('h2'));
++          for(const [name,click] of [...items,['Back',()=>{}]]){
++            const b=document.createElement('button');
++            if(name==='Launch')b.id='launch';
++            b.textContent=name;b.onclick=click;page.append(b);
++          }
++          document.querySelector('main').append(page);
++          return page;
++        }
++      });
++    }""")
++    def check(expected):
++        assert page.evaluate('sent')==expected,(page.evaluate('sent'),expected)
++    button=page.locator('#launch')
++    page.mouse.move(140,158)
++    page.mouse.down()
++    page.evaluate("change('Bravo')")
++    page.mouse.up()
++    check([])
++    button.tap()
++    check(['Bravo'])
++    page.evaluate('change()')
++    assert button.is_disabled()
++    page.mouse.move(140,158)
++    page.mouse.down()
++    page.evaluate("change('Alpha')")
++    page.mouse.up()
++    check(['Bravo'])
++    button.focus()
++    page.keyboard.press('Enter')
++    check(['Bravo','Alpha'])
++    page.mouse.down()
++    page.evaluate("change('Alpha')")
++    page.mouse.up()
++    check(['Bravo','Alpha','Alpha'])
++    assert not errors,errors
++    browser.close()
++    print('PASS pointer replacement, tap, disabled press, keyboard and unchanged rescan on Chromium')
+--- /dev/null
++++ b/tests/quick_wake371.cjs
+@@ -0,0 +1,160 @@
++// Node host fixture. Optional argument: the candidate's app/src/main/assets directory.
++'use strict';
++const assert=require('node:assert/strict'),test=require('node:test');
++const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
++const read=name=>fs.readFileSync(path.join(process.argv[2]||path.join(__dirname,'../app/src/main/assets'),name+'.js'),'utf8');
++class Element{
++  children=[];attrs={};listeners={};classList={add(){}};style={};
++  constructor(tag){this.tag=tag;}
++  set textContent(value){this.text=value;this.children=[];}
++  get textContent(){return this.text;}
++  get firstElementChild(){return this.children[0];}
++  append(...children){this.children.push(...children);}
++  after(node){this.afterNode=node;}
++  replaceChildren(...children){this.children=children;}
++  setAttribute(key,value){this.attrs[key]=value;}
++  querySelector(key){return this.children.find(n=>n.tag===key);}
++  querySelectorAll(key){return this.children.filter(n=>n.tag===key);}
++  contains(el){return this.children.includes(el);}
++  remove(){}
++  addEventListener(type,fn){this.listeners[type]=fn;}
++  fire(type,fields={}){
++    let stopped=false,prevented=false;
++    const event={pointerId:1,pointerType:'touch',isPrimary:true,detail:1,...fields,
++      stopImmediatePropagation(){stopped=true;},preventDefault(){prevented=true;}};
++    this.listeners[type]?.(event);
++    if(!stopped&&type==='click'&&!this.disabled)this.onclick?.(event);
++    assert.equal(stopped,prevented);
++    return stopped;
++  }
++}
++const game=(id,uri=id)=>({id,uri,title:id,system:'GBA',art:'blob:'+uri});
++function quick(list,query=''){
++  const document={createElement:tag=>new Element(tag)},env={document,Image:Element,Sound:{play(){}}};
++  env.window=env;
++  vm.runInNewContext(read('replay'),env);
++  let page,focus,launched=[];
++  const actions={
++    games:()=>list,active:()=>page,back(){},play:g=>launched.push(g.uri),highlight:i=>focus=i,
++    profile:()=>({recent:['Alpha','Bravo'],favorites:[],pins:[],later:[]}),
++    menu(label,rows,back){
++      page=new Element('section');page.append(new Element('h2'));
++      for(const [label,fn] of [...rows,['Back',back]]){
++        const b=new Element('button');b.textContent=label;b.onclick=()=>fn();page.append(b);
++      }
++      return page;
++    }
++  };
++  env.QuickPlay(actions,{group:0,query});
++  const start=page.querySelectorAll('button')[1];
++  return {start,page,launched,focus:()=>focus,scan(next,refresh=true){list=next;if(refresh)page.libraryChanged();},
++    close(){page=null;}};
++}
++test('conflicting IDs cannot present one file and open another',()=>{
++  const q=quick([game('Alpha','first'),game('Alpha','other')]);
++  q.start.fire('click',{detail:0});
++  assert.deepEqual(q.launched,[]);
++  assert(q.start.disabled);assert.equal(q.focus(),3);
++  q.scan([game('Alpha','one'),game('Alpha','one')]);
++  assert.equal(q.focus(),1);
++  q.start.fire('click',{detail:0});assert.deepEqual(q.launched,['one']);
++});
++test('confirm revalidates URI and rejects a duplicate arriving before the refresh',()=>{
++  const q=quick([game('Alpha')]);
++  q.scan([game('Alpha','other')],false);
++  q.start.fire('click',{detail:0});
++  assert.deepEqual(q.launched,[]);
++  q.scan([game('Alpha','other'),game('Alpha','third')],false);
++  q.start.fire('click',{detail:0});
++  assert.deepEqual(q.launched,[]);
++});
++for(const when of ['held','released'])test('rescan while '+when+' requires renewed contact',()=>{
++  const q=quick([game('Alpha'),game('Bravo')]);
++  q.start.fire('pointerdown');
++  if(when==='released')q.start.fire('pointerup');
++  q.scan([game('Bravo')]);
++  if(when==='held')q.start.fire('pointerup');
++  q.start.fire('click');
++  assert.deepEqual(q.launched,[]);
++  assert.equal(q.focus(),1);
++  q.start.fire('pointerdown');q.start.fire('pointerup');q.start.fire('click');
++  assert.deepEqual(q.launched,['Bravo']);
++});
++test('unchanged rescan retains contact, changed and restored selection does not',()=>{
++  const q=quick([game('Alpha'),game('Bravo')]);
++  q.start.fire('pointerdown');q.scan([game('Alpha'),game('Bravo')]);q.start.fire('click');
++  assert.deepEqual(q.launched,['Alpha']);
++  q.start.fire('pointerdown');q.page.pad('right');q.page.pad('left');q.start.fire('click');
++  assert.deepEqual(q.launched,['Alpha']);
++});
++test('cancel discards contact, keyboard remains available, closed page ignores activation',()=>{
++  const q=quick([game('Alpha')]);
++  q.start.fire('pointerdown');q.start.fire('pointercancel');q.start.fire('click');
++  assert.deepEqual(q.launched,[]);
++  q.start.fire('click',{detail:0});
++  q.close();q.start.fire('click',{detail:0});
++  assert.deepEqual(q.launched,['Alpha']);
++});
++test('contact begun on an empty shelf cannot acquire a game as it loads',()=>{
++  const q=quick([]);
++  assert(q.start.disabled);
++  q.start.fire('pointerdown');q.scan([game('Alpha')]);q.start.fire('pointerup');q.start.fire('click');
++  assert.deepEqual(q.launched,[]);
++  assert.equal(q.focus(),1);
++  q.start.fire('click',{detail:0});assert.deepEqual(q.launched,['Alpha']);
++});
++test('empty shelf and search announce the displayed reason, focus returns to Back',()=>{
++  const q=quick([game('Alpha')]);
++  q.page.pad('r');
++  assert.equal(q.start.attrs['aria-label'],'No saved games');
++  assert.equal(q.focus(),3);
++  const search=quick([game('Bravo')],'missing');
++  assert.equal(search.start.attrs['aria-label'],'No matches');
++  assert.equal(search.focus(),3);
++});
++function wake(){
++  const win=new Element('window'),document={body:new Element('body'),
++    createElement(){const surface=new Element('div'),dial=new Element('div');dial.append(new Element('time'));surface.append(dial);return surface;}};
++  vm.runInNewContext(read('saver'),{window:win,document,clearTimeout(){},setTimeout(){}});
++  const clock=win.createIdleClock(()=>clock.hide());
++  clock.show(true);assert(win.fire('pointerdown'));assert(!clock.active);
++  return win;
++}
++test('second finger cannot release the wake gesture, fresh tap still works',()=>{
++  const w=wake(),second={pointerId:2,isPrimary:false};
++  assert(w.fire('pointerdown',second));
++  assert(w.fire('pointerup'));assert(w.fire('click'));assert(w.fire('pointerup',second));
++  assert(w.fire('touchend'));assert(w.fire('contextmenu'));
++  assert(!w.fire('click',{detail:0}));
++  assert(!w.fire('pointerdown',{pointerId:3}));assert(!w.fire('pointerup',{pointerId:3}));
++  assert(!w.fire('click',{pointerId:3}));
++});
++test('pointer cancellation and lost release do not poison a new primary contact',()=>{
++  const w=wake();
++  assert(w.fire('pointercancel'));assert(!w.fire('pointerdown',{pointerId:4}));
++  const missed=wake();assert(!missed.fire('pointerdown',{pointerId:5}));
++});
++test('delayed click for an older pointer cannot launch the next game',()=>{
++  const q=quick([game('Alpha'),game('Bravo')]);
++  const a={pointerId:8},b={pointerId:9};
++  q.start.fire('pointerdown',a);q.start.fire('pointerup',a);
++  q.scan([game('Bravo')]);q.start.fire('pointerdown',b);
++  q.start.fire('click',a);
++  assert.deepEqual(q.launched,[]);
++  q.start.fire('pointerup',b);q.start.fire('click',b);
++  q.start.fire('click',a);q.start.fire('click',b);
++  assert.deepEqual(q.launched,['Bravo']);
++  q.start.fire('click',{detail:0});
++  assert.deepEqual(q.launched,['Bravo','Bravo']);
++});
++test('a legacy mouse click must follow a release on the selected target',()=>{
++  const q=quick([game('Alpha'),game('Bravo')]);
++  q.start.fire('pointerdown',{pointerId:8});q.start.fire('pointerup',{pointerId:8});
++  q.scan([game('Bravo')]);
++  q.start.fire('pointerdown',{pointerId:9});
++  q.start.fire('click',{pointerId:undefined});
++  assert.deepEqual(q.launched,[]);
++  q.start.fire('pointerup',{pointerId:9});
++  q.start.fire('click',{pointerId:undefined});
++  assert.deepEqual(q.launched,['Bravo']);
++});
+--- /dev/null
++++ b/tests/standby_tuner371.cjs
+@@ -0,0 +1,131 @@
++// Host-only replay. No hardware requests, audio graph, files outside the build, or user data.
++// Run node tests/standby_tuner371.cjs [assets directory or Dual HTML].
++'use strict';
++const {test} = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const vm = require('node:vm');
++const target = process.argv[2] || path.join(__dirname, '../app/src/main/assets');
++let embedded;
++if (fs.statSync(target).isFile()) {
++  const grid = fs.readFileSync(target, 'utf8').match(/grid\.srcdoc=page\('([\w+/=]+)'\)/);
++  assert(grid, 'Expected the offline Dual export');
++  embedded = Array.from(Buffer.from(grid[1], 'base64').toString().matchAll(/<script>([\s\S]*?)<\/script>/g),
++    m => m[1]);
++}
++function load(name, context) {
++  const file = name.toLowerCase() + '.js';
++  const code = embedded ? embedded.find(s => s.includes('window.' + name + '='))
++    : fs.readFileSync(path.join(target, file), 'utf8');
++  assert(code, 'Missing ' + file);
++  context.window = context;
++  vm.runInNewContext(code, context, {filename:file});
++  return context[name];
++}
++function launcher() {
++  let page;
++  function menu(title, rows, back, index) {
++    if (page) {
++      page.isConnected = false;
++      for (const button of page.buttons) button.isConnected = false;
++      page.onExit?.();
++    }
++    const buttons = [...rows, ['Back', back]].map(([label, action, value], i) => {
++      const hint = {textContent:value};
++      const button = {isConnected:true, label, hint, querySelector:() => hint};
++      button.onclick = () => { if (button.isConnected) action(i); };
++      return button;
++    });
++    page = {isConnected:true, title, index, buttons, querySelectorAll:() => buttons};
++    return page;
++  }
++  const button = label => page.buttons.find(b => b.label === label);
++  return {menu, button, press:label => button(label).onclick(), focus:() => page.index, get page(){return page;}};
++}
++
++test('wall time cannot alter the displayed device timer or trigger a lock', () => {
++  const ui = launcher(), commands = [], timers = new Set();
++  let mono = 1250, wall = 100000;
++  const clock = load('Standby', {
++    performance:{now:() => mono}, Date:{now:() => wall},
++    setInterval(fn, ms){assert.equal(ms, 1000); timers.add(fn); return fn;},
++    clearInterval(fn){assert(timers.delete(fn));}
++  });
++  const report = seconds => clock.accept(JSON.stringify({
++    enabled:true, connected:true, pauseMedia:false, seconds
++  }));
++  const read = () => ui.button('Cancel timer').hint.textContent;
++  function tick(elapsed, adjustment=0) {
++    wall += elapsed + adjustment;
++    mono += elapsed;
++    assert.equal(timers.size, 1);
++    for (const fn of timers) fn();
++    return read();
++  }
++  assert(report(120));
++  clock.show({menu:ui.menu, focus:ui.focus, send:(type, data) => commands.push([type, data.value])});
++  assert.equal(read(), '2:00');
++  assert.equal(tick(2000), '1:58');
++  assert.equal(tick(0, -60000), '1:58');
++  assert.equal(tick(3100, 660000), '1:55');
++  assert.equal(report(7201), false);
++  assert.equal(tick(900), '1:54');
++  assert.equal(tick(130000), '0:00');
++  assert.deepEqual(commands, [['sleep', 'status']]);
++  // Android owns replacement, cancellation and actual lock outcomes.
++  assert(report(300));
++  ui.page.onStandby();
++  assert.equal(read(), '5:00');
++  assert.equal(tick(1000), '4:59');
++  assert(report(0));
++  ui.page.onStandby();
++  assert.equal(timers.size, 0);
++  assert.equal(ui.button('Cancel timer'), undefined);
++  assert.deepEqual(commands, [['sleep', 'status']]);
++});
++
++for (const [entry, group, option, apply, expected] of [
++  ['sounds', 'Selection', 'Felt', 'Apply sound', ['sound','browse','selection','Felt']],
++  ['feedback', 'Navigation', 'Short', 'Apply vibration', ['pulse','navigation','Short']]
++]) {
++  function fixture() {
++    const ui = launcher(), plays = [], writes = [];
++    const p = {sfx:true, sfxVolume:60, haptics:true, vibration:80};
++    const tuner = load('Tuner', {Sound:{
++      instrument:() => 'Original', instruments:['Original','Felt','Silent'],
++      pulseLevel:() => 'Original', pulseOptions:['Off','Short','Original'],
++      play:(...args) => plays.push(['sound', ...args]),
++      samplePulse:(...args) => plays.push(['pulse', ...args]),
++      configure:change => writes.push(change)
++    }});
++    tuner[entry]({p, menu:ui.menu, save:() => writes.push('save'), say:assert.fail});
++    ui.press(group);
++    return {ui, plays, writes, p};
++  }
++  test(group + ' ignores a queued audition after profile replacement', () => {
++    const {ui, plays, writes} = fixture();
++    const stale = ui.button(option);
++    const replacement = ui.menu('Replacement', []);
++    assert.equal(stale.isConnected, false);
++    stale.onclick();
++    assert.equal(ui.page, replacement);
++    assert.deepEqual(plays, []);
++    assert.deepEqual(writes, []);
++  });
++  test(group + ' previews once per live button and saves only on Apply', () => {
++    const {ui, plays, writes, p} = fixture();
++    const first = ui.button(option);
++    ui.press(option);
++    const selected = ui.page;
++    assert.deepEqual(plays, [expected]);
++    assert.deepEqual(writes, []);
++    first.onclick();
++    assert.equal(ui.page, selected);
++    assert.deepEqual(plays, [expected]);
++    ui.press(apply);
++    assert.equal(writes.length, 2);
++    assert.equal(writes[1], 'save');
++    assert.equal(entry === 'sounds' ? p.cueStyles.selection : p.pulseLevels.navigation, option);
++  });
++}
+--- /dev/null
++++ b/tests/wake_pointers371.cjs
+@@ -0,0 +1,76 @@
++// Host capture-phase events. Optional argument is a path to saver.js.
++'use strict';
++const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
++const assert=require('node:assert/strict'),test=require('node:test');
++const js=fs.readFileSync(process.argv[2]||path.join(__dirname,'../app/src/main/assets/saver.js'),'utf8');
++function paired(legacy=false){
++  const parent={cartiganWakeKeys:new Set()},clocks=[];
++  if(!legacy)parent.cartiganWakePointers={active:new Map(),released:new Set(),blocked:false};
++  function panel(name){
++    const handlers={};
++    const on=(type,fn)=>handlers[type]=fn;
++    const window={frameElement:{name,ownerDocument:{defaultView:parent}},addEventListener:on};
++    const document={addEventListener:on,body:{append(){}},
++      createElement(){return {remove(){},setAttribute(){},firstElementChild:{style:{},querySelector(){return {};}}};}};
++    vm.runInNewContext(js,{window,document,setTimeout(){},clearTimeout(){}});
++    const clock=window.createIdleClock(()=>clocks.forEach(c=>c.hide()));clocks.push(clock);
++    return function fire(type,pointerId,isPrimary=true,detail=1,pointerType='touch'){
++      let stopped=false,prevented=false;
++      if(type==='visibilitychange')document.hidden=true;
++      handlers[type]?.({pointerId,pointerType,isPrimary,detail,stopImmediatePropagation(){stopped=true;},preventDefault(){prevented=true;}});
++      assert.equal(stopped,prevented);
++      return stopped;
++    };
++  }
++  const grid=panel('cartigan-preview'),stage=panel('cartigan-stage');
++  function show(){clocks.forEach(c=>c.show(false));}
++  show();
++  return {grid,stage,parent,show};
++}
++for(const legacy of [false,true])for(const reverse of [false,true]){
++  test('second pane joins wake, reverse='+reverse+', key-only parent='+legacy,()=>{
++    const {grid,stage}=paired(legacy),[a,b]=reverse?[grid,stage]:[stage,grid];
++    assert(a('pointerdown',8));
++    assert(b('pointerdown',9,false));assert(b('pointerup',9,false));assert(b('click',9,false));
++    assert(a('pointerup',8));assert(a('click',8));
++    assert(!b('pointerdown',10));assert(!b('pointerup',10));assert(!b('click',10));
++  });
++}
++test('delayed old click cannot borrow a fresh contact or block the new click',()=>{
++  const {grid,stage}=paired();
++  assert(grid('pointerdown',8));assert(grid('pointerup',8));assert(!grid('pointerdown',9));
++  assert(grid('click',8));assert(stage('contextmenu',8));assert(!grid('pointerup',9));
++  assert(!grid('click',9));assert(stage('click',8));
++  assert(!stage('pointerdown',8));assert(!stage('pointerup',8));assert(!stage('click',8));
++});
++test('missing pointer IDs still block wake, allow keyboard and a fresh tap',()=>{
++  const {stage,grid}=paired();
++  assert(stage('pointerdown'));assert(grid('touchstart'));assert(grid('pointerup'));
++  assert(grid('touchend'));assert(grid('click'));
++  assert(!grid('click',undefined,true,0));
++  assert(!grid('pointerdown'));assert(!grid('pointerup'));assert(!grid('click'));
++});
++for(const end of ['pointercancel','pagehide','visibilitychange'])test(end+' retires held IDs but rejects stale click',()=>{
++  const {grid,stage}=paired();
++  assert(stage('pointerdown',5));stage(end,5);
++  assert(!grid('pointerdown',6,true,1,'mouse'));
++  assert(!grid('pointerup',6,true,1,'mouse'));assert(!grid('click',6,true,1,'mouse'));
++  assert(stage('click',5));
++  assert(!grid('click',5,true,0));
++});
++test('bounded active and retired IDs, fresh primary after lost releases',()=>{
++  const {grid,stage,parent}=paired();
++  assert(stage('pointerdown',0));
++  for(let i=1;i<250;i++)assert(grid('pointerdown',i,false));
++  const {active,released}=parent.cartiganWakePointers;
++  assert(active.size>0&&active.size<=32);assert(released.size<=32);
++  assert(!grid('pointerdown',262));assert.equal(active.size,0);assert(released.size<=32);
++  assert(stage('click',249));assert(!grid('click',262));
++});
++test('legacy click while a fresh primary contact is held cannot be its release',()=>{
++  const {stage,grid}=paired();
++  assert(stage('pointerdown',8));assert(stage('pointerup',8));
++  assert(!grid('pointerdown',9));assert(grid('click',undefined));
++  assert(!grid('click',undefined,true,0));
++  assert(!grid('pointerup',9));assert(!grid('click',undefined));
++});

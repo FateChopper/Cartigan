@@ -1,0 +1,386 @@
+--- a/app/src/main/assets/app.js
++++ b/app/src/main/assets/app.js
+@@ -746,8 +746,7 @@
+     }
+     function review(game,back){
+       if(!valid())return again();
+-      const file=typeof game.path==='string'&&!/^(?:\w+:|[\\/])|[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(game.path)
+-        ?game.path:'';
++      const file=RomBrowser.displayPath(game.path);
+       const desc=file||'File name unavailable. Rescan to check this copy.';
+       const page=menu('Check game file',[
+         ['Use this copy',()=>submit([game]),game.system]
+@@ -5489,6 +5488,9 @@
+           romIndex.clear();
+           peanutFiles.clear();
+           for(const t of roms){
++            // Only the freshly decoded display path goes into search. Leave
++            // the separate launch URI alone and avoid copying the entire scan.
++            if(t.path!==undefined)t.path=RomBrowser.displayPath(t.path);
+             if(t.system==='Peanuts Native'){
+               const id=Routes.switchId(t);
+               if(id)peanutFiles.set(id,peanutFiles.has(id)?null:t);
+--- a/app/src/main/assets/catalog.js
++++ b/app/src/main/assets/catalog.js
+@@ -127,7 +127,7 @@
+       const order=options.includes(meta.sort)?meta.sort:'Original';
+       const titles=order==='Original'?list:list.slice().sort(comparators[order]);
+       const label=typeof meta.label==='string'&&meta.label.trim()?meta.label.slice(0,32):name;
+-      const color=/^#[0-9a-f]{6}$/i.test(meta.color)?meta.color:'';
++      const color=typeof meta.color==='string'&&/^#[0-9a-f]{6}$/i.test(meta.color)?meta.color:'';
+       const {cover,samples}=folderSamples(titles,lookup(meta,'cover'));
+       groups.push({key,label,color,name,count:titles.length,cover,samples,titles,
+         pinned:p.front.includes(key),sort:order,view:viewOrder.includes(meta.view)?meta.view:viewOrder.includes(p.libraryView)?p.libraryView:'grid'});
+--- a/app/src/main/assets/preview.js
++++ b/app/src/main/assets/preview.js
+@@ -33,17 +33,27 @@
+   const rank=mediaKinds.indexOf(parts[marker+2].toLowerCase());
+   if(rank<0)return;
+   if(!media)return true;
+-  const root=marker && parts[marker-1].toLowerCase()==='es-de'?marker-1:marker;
+-  const id=mediaKey(parts.slice(0,root),[parts[marker+1],...parts.slice(marker+3),title]);
+-  let entry=media.get(id);
++  const relative=[parts[marker+1],...parts.slice(marker+3),title];
++  const id=mediaKey(parts.slice(0,marker),relative);
++  let entry=media.exact.get(id);
+   if(!entry){
+     entry={pictures:[]};
+-    media.set(id,entry);
++    media.exact.set(id,entry);
++    // A physical export can act as a fallback for its parent, but never
++    // mix its image ranks with a different collection. Claims are shared.
++    if(marker>1&&parts[marker-1].toLowerCase()==='es-de'){
++      const key=mediaKey(parts.slice(0,marker-1),relative);
++      media.wrapped.set(key,media.wrapped.has(key)?null:entry);
++    }
+   }
+   // Never break a tie between two exports by enumeration order.
+   entry.pictures[rank]=entry.pictures[rank]===undefined?{file}:null;
+   return true;
+ }
++function mediaFor(media,root,relative){
++  const key=mediaKey(root,relative);
++  return media.exact.get(key)||media.wrapped.get(key);
++}
+ function matchMedia(media,game) {
+   const parts=game.stem.split('/');
+   // In an ES-DE tree the first segment below ROMs names the platform.
+@@ -55,14 +65,14 @@
+       const relative=parts.slice(explicit+1);
+       // The selected directory can itself be named ROMs. In that case
+       // its downloaded_media sibling tree also starts within that root.
+-      claim(media.get(mediaKey(parts.slice(0,explicit),relative))||
+-        media.get(mediaKey(parts.slice(0,explicit+1),relative)),game);
++      claim(mediaFor(media,parts.slice(0,explicit),relative)||
++        mediaFor(media,parts.slice(0,explicit+1),relative),game);
+     }
+     return;
+   }
+   for(let i=parts.length-2;i>=0;i--){
+     if(folders.get(key(parts[i]))!==game.system)continue;
+-    const entry=media.get(mediaKey(parts.slice(0,i),parts.slice(i)));
++    const entry=mediaFor(media,parts.slice(0,i),parts.slice(i));
+     if(!entry)continue;
+     claim(entry,game);
+     return;
+@@ -71,7 +81,7 @@
+ let active = [], generation = 0;
+ async function scan(files,token,callback,notify) {
+   const covers = new Map(), aliases = new Map(), games = [];
+-  let media=new Map(), mediaCount=0;
++  let media={exact:new Map(),wrapped:new Map()}, mediaCount=0;
+   for (let i=0;i<files.length;i++) {
+     if (i && !(i%500)) {
+       await new Promise(resolve=>setTimeout(resolve,0));
+@@ -123,7 +133,7 @@
+     }
+   }
+   if (!games.length) return notify('No games found. Put shared formats like ISO in system folders such as PS2.');
+-  if(media?.size || aliases.size){
++  if(media?.exact.size || aliases.size){
+     // A shared stem (two games or two ROM roots) cannot identify the
+     // artwork owner. Resolve all claims before creating any object URLs.
+     for(let i=0;i<games.length;i++){
+@@ -133,14 +143,14 @@
+       }
+       const game=games[i];
+       if(aliases.size)claim(aliases.get(localAlias(game.stem)),game);
+-      if(media?.size && game.path.length<=1200)matchMedia(media,game);
++      if(media?.exact.size && game.path.length<=1200)matchMedia(media,game);
+     }
+     // Fallbacks belong to individual rows. Another system may use the
+     // same stem in the same folder and must never inherit that media.
+     for(const entry of aliases.values()){
+       if(entry?.game)entry.game.previewCover=covers.get(entry.stem);
+     }
+-    if(media)for(const {game,pictures} of media.values()){
++    if(media)for(const {game,pictures} of media.exact.values()){
+       if(game&&!game.previewCover)game.previewCover=pictures.find(Boolean);
+     }
+   }
+--- a/app/src/main/assets/replay.js
++++ b/app/src/main/assets/replay.js
+@@ -26,7 +26,31 @@
+   next.setAttribute('aria-label','Next game');
+   prev.textContent = '‹';
+   next.textContent = '›';
+-  let titles = [], index = 0;
++  let titles = [], index = 0, shown, contact;
++  const same=(a,b)=>!!a&&!!b&&a.id===b.id&&a.uri===b.uri&&a.title===b.title&&a.system===b.system;
++  // The launch button survives tab changes and rescans. A finger owns the
++  // target it first touched, even if the click arrives after release.
++  start.addEventListener('pointerdown',event=>{
++    if(event.isPrimary!==false)contact={id:event.pointerId,target:shown,released:false};
++  },true);
++  start.addEventListener('pointerup',event=>{
++    if(contact&&event.pointerId===contact.id)contact.released=true;
++  },true);
++  start.addEventListener('pointercancel',event=>{
++    if(contact&&event.pointerId===contact.id)contact=null;
++  },true);
++  start.addEventListener('click',event=>{
++    if(!event.detail)return; // Keyboard, controller and accessibility actions.
++    if(!window.PointerEvent&&contact===undefined&&event.pointerId==null)return;
++    // A late click must not consume a newer finger's confirmation. Older
++    // WebViews deliver a MouseEvent without an id for the primary contact.
++    if(contact&&(event.pointerId==null?contact.released:event.pointerId===contact.id)){
++      const valid=contact.target&&contact.target===shown;
++      contact=null;
++      if(valid)return;
++    }
++    event.preventDefault();event.stopImmediatePropagation();
++  },true);
+ 
+   const shelves = [['recent','Recent'],['favorites','Favorites'],['pins','Pinned'],['later','Play later']];
+   const tabs = document.createElement('div');
+@@ -73,14 +97,22 @@
+     keyboard.classList.add('cq-keys');
+   }
+ 
+-  function refresh() {
+-    const selected = titles[index]?.id;
+-    const ids = profile()[shelves[state.group][0]];
++  // A saved ID can refer to conflicting files. Use the same resolution at
++  // display and confirmation, and omit that ID until the conflict clears.
++  function resolveGames(ids) {
+     const wanted = new Set(ids);
+     const available = new Map();
+     for (const game of games()) {
+-      if (wanted.has(game.id)) available.set(game.id, game);
++      if (!wanted.has(game.id)) continue;
++      if (!available.has(game.id)) available.set(game.id, game);
++      else if (!same(available.get(game.id),game)) available.set(game.id,null);
+     }
++    return available;
++  }
++  function refresh() {
++    const selected = titles[index]?.id;
++    const ids = profile()[shelves[state.group][0]];
++    const available = resolveGames(ids);
+     const terms = state.query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+     titles = ids.map(id=>available.get(id)).filter(game=>{
+       if (!game) return false;
+@@ -93,12 +125,13 @@
+ 
+   function draw() {
+     const game = titles[index];
++    if(!same(shown,game))shown=game&&{id:game.id,uri:game.uri,title:game.title,system:game.system};
+     prev.disabled = next.disabled = titles.length < 2;
+     start.disabled = !game;
+     position.textContent = game ? (index+1)+' / '+titles.length : '';
+     caption.textContent = game?.title || (state.query ? 'No matches' : 'No saved games');
+     platform.textContent = game?.system || (state.query ? 'Clear search or change tabs' : 'Try another tab');
+-    start.setAttribute('aria-label',game ? 'Launch '+game.title : 'No recent games');
++    start.setAttribute('aria-label',game ? 'Launch '+game.title : caption.textContent);
+     art.textContent = game?.title.slice(0,2) || '–';
+     if (game?.art && /^(blob:|data:image\/|https:\/\/appassets\.androidplatform\.net\/cover\/)/i.test(game.art)) {
+       const image = new Image();
+@@ -117,11 +150,10 @@
+   }
+ 
+   function confirm() {
+-    if (active()!==page) return;
+-    const game = titles[index];
+-    const current = games().find(t=>t.id===game?.id);
+-    if (current && current.title===game.title && current.system===game.system) play(current);
+-    else refresh();
++    if (active()!==page||!shown) return;
++    const current = resolveGames([shown.id]).get(shown.id);
++    if (same(current,shown)) play(current);
++    else page.libraryChanged();
+   }
+ 
+   page.libraryChanged = () => {
+--- a/app/src/main/assets/rombrowser.js
++++ b/app/src/main/assets/rombrowser.js
+@@ -6,11 +6,15 @@
+   const fold=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+   const parentOf=path=>path.slice(0,path.lastIndexOf('/',path.length-2)+1);
+ 
++  // Check the whole display path before splitting it into visible breadcrumbs.
++  // Whitespace is legal in folder names but must not disguise an absolute URI.
++  function displayPath(path){
++    if(typeof path!=='string'||/^\s*(?:[a-z][\w+.-]*:|\/)|(?:^|\/)\s*\.{1,2}\s*(?:\/|$)|[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/i.test(path))
++      return '';
++    return path.replace(/\/{2,}/g,'/');
++  }
+   function entry(game){
+-    let path=game.path;
+-    if(typeof path!=='string'||/^(?:[a-z][\w+.-]*:|[/\\])|(?:^|\/)\.{1,2}(?:\/|$)|[\x00-\x1f]/i.test(path))
+-      path='';
+-    path=path.replace(/\/{2,}/g,'/');
++    const path=displayPath(game.path);
+     const cut=path.lastIndexOf('/')+1;
+     return {game,folder:path.slice(0,cut),file:path.slice(cut)||game.fileTitle||game.title};
+   }
+@@ -168,5 +172,5 @@
+     }
+     refresh();
+   }
+-  return {open,entry};
++  return {open,entry,displayPath};
+ })();
+--- a/app/src/main/assets/saver.js
++++ b/app/src/main/assets/saver.js
+@@ -1,11 +1,14 @@
+ // One dim clock per physical surface. Only the library owns the idle timer.
+ window.createIdleClock = (activity) => {
+-  let surface, timer, blockedTap=false;
+-  // A cross-origin frame has no frameElement. The paired preview provides
+-  // one in-memory set for its two frames. Standalone screens own their set.
++  let surface, timer;
++  // The paired preview shares wake ownership when focus or a hand crosses
++  // the hinge. Standalone and cross-origin screens have no shared parent.
+   const panel=window.frameElement;
+   const pair=panel&&(panel.name==='cartigan-stage'||panel.name==='cartigan-preview');
+-  const wakeKeys=(pair&&panel.ownerDocument.defaultView?.cartiganWakeKeys)||new Set();
++  const host=pair&&panel.ownerDocument.defaultView;
++  const wakeKeys=host?.cartiganWakeKeys||new Set();
++  const pointers=host?.cartiganWakePointers||{active:new Map(),released:new Set(),blocked:false};
++  if(host?.cartiganWakeKeys&&!host.cartiganWakePointers)host.cartiganWakePointers=pointers;
+   // Modifiers and layout changes may alter key while a button is held.
+   // Older WebViews can omit code or report it as Unidentified.
+   function held(e){
+@@ -48,15 +51,53 @@
+     event.preventDefault();
+     event.stopImmediatePropagation();
+   }
+-  // Keep the whole wake gesture away from the controls under the overlay.
++  // Keep released IDs separate. An old click can arrive after another
++  // pointer goes down. A fresh down with the same ID always reclaims it.
++  const {active,released}=pointers;
++  const pointerId=e=>Number.isInteger(e.pointerId)&&e.pointerId>=0?e.pointerId:null;
++  function retire(id){
++    if(!active.delete(id))return false;
++    if(id!==null){
++      released.add(id);
++      if(released.size>32)released.delete(released.values().next().value);
++    }
++    return true;
++  }
++  function suspend(){
++    pointers.pending=null;
++    for(const id of active.keys())retire(id);
++  }
++  window.addEventListener('pagehide',suspend);
++  document.addEventListener?.('visibilitychange',()=>{if(document.hidden)suspend();});
+   window.addEventListener('pointerdown',event=>{
+-    blockedTap=!!surface;
+-    if(blockedTap)stop(event);
++    // A new primary contact recovers from a missed release of its device.
++    // Another finger is part of the wake gesture until all contacts lift.
++    if(event.isPrimary)for(const [id,type] of active){
++      if(type===event.pointerType)retire(id);
++    }
++    const id=pointerId(event);
++    if(event.isPrimary!==false)pointers.pending=id;
++    if(id!==null)active.delete(id);
++    released.delete(id);
++    pointers.blocked=!!surface||active.size>0;
++    if(pointers.blocked){
++      active.set(id,event.pointerType);
++      if(active.size>32)retire(active.keys().next().value);
++      stop(event);
++    }
+     activity();
+   },true);
+-  for(const type of ['touchstart','touchend','pointerup','click','contextmenu']){
++  for(const type of ['pointerup','pointercancel']){
++    window.addEventListener(type,event=>{
++      const id=pointerId(event);
++      if(pointers.pending===id)pointers.pending=null;
++      if(retire(id)||released.has(id)||surface||(id===null&&pointers.blocked))stop(event);
++    },true);
++  }
++  for(const type of ['touchstart','touchend','click','contextmenu']){
+     window.addEventListener(type,event=>{
+-      if(surface||blockedTap){
++      const late=type==='click'&&pointerId(event)===null&&pointers.pending!=null;
++      if(surface||pointers.blocked||late||released.has(pointerId(event))){
+         if(type==='click'&&!event.detail&&!surface)return;
+         stop(event);
+         if(surface&&type==='click')activity();
+--- a/app/src/main/assets/standby.js
++++ b/app/src/main/assets/standby.js
+@@ -19,7 +19,9 @@
+       typeof s.pauseMedia!=='boolean'||!Number.isInteger(s.seconds)||s.seconds<0||s.seconds>7200)return false;
+     const changed=JSON.stringify(live)!==JSON.stringify(s);
+     live=s;
+-    until=Date.now()+s.seconds*1000;
++    // Estimate only the label between Android reports. Wall-clock changes
++    // cannot change the device timer, and only Android reports its outcome.
++    until=performance.now()+s.seconds*1000;
+     return changed;
+   }
+   function samples(){
+@@ -118,7 +120,7 @@
+       if(active&&live.seconds){
+         const clock=page.querySelectorAll('button')[3].querySelector('small');
+         const tick=()=>{
+-          const left=Math.max(0,Math.ceil((until-Date.now())/1000));
++          const left=Math.max(0,Math.ceil((until-performance.now())/1000));
+           clock.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+         };
+         tick();
+--- a/app/src/main/assets/tuner.js
++++ b/app/src/main/assets/tuner.js
+@@ -46,6 +46,17 @@
+     ['Open folder','folder','unfold'], ['Close folder','close','fold'],
+     ['Menus','menu','open'], ['Launch game','launch','launch']
+   ];
++  // Bypass the menu-open cue for auditions, but keep the menu's guard
++  // against a late tap after a redraw or profile replacement.
++  function bindAuditions(page,options){
++    const keys=page.querySelectorAll('button');
++    options.forEach(([,preview],i)=>{
++      const button=keys[i];
++      button.onclick=()=>{
++        if(page.isConnected&&button.isConnected)preview();
++      };
++    });
++  }
+   function sounds({p,menu,save,say,back}){
+     function apply(styles){
+       p.cueStyles=styles;
+@@ -67,9 +78,7 @@
+           ...options,
+           ['Apply sound',()=>{apply({...p.cueStyles,[group]:choice});show(i);},choice]
+         ],()=>show(i),focus,'Choose a sound to hear it. Apply to save, or go back to discard.');
+-        // Do not mix a menu-open sound into the audition.
+-        const keys=section.querySelectorAll('button');
+-        options.forEach(([,preview],n)=>{keys[n].onclick=preview;});
++        bindAuditions(section,options);
+       }
+       draw(Sound.instruments.indexOf(saved));
+     }
+@@ -112,9 +121,7 @@
+             show(i);
+           },choice]
+         ],()=>show(i),Sound.pulseOptions.indexOf(choice),master+'. Choose a length to try it. Back discards the change.');
+-        // Keep the standard open cue out of the vibration preview.
+-        const keys=page.querySelectorAll('button');
+-        options.forEach(([,preview],n)=>{keys[n].onclick=preview;});
++        bindAuditions(page,options);
+       }
+       draw();
+     }
