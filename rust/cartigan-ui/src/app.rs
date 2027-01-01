@@ -324,6 +324,8 @@ pub struct App {
     pub(crate) picker_fade: Tween,
     /// The friendly screen after a game didn't start or its emulator closed right away.
     pub problem: Option<crate::error::Problem>,
+    /// Whether a panic has already shown the error screen during this run.
+    pub(crate) panic_shown: bool,
     /// How far the message has come in, from 0 to 1.
     pub(crate) said: Tween,
     /// When the light last changed, and its color.
@@ -585,6 +587,7 @@ impl App {
             picker_open: false,
             picker_fade: Tween::still(0.0),
             problem: None,
+            panic_shown: false,
             said: Tween::still(0.0),
             mood: (0.0, Color::WHITE),
             prepared: BTreeMap::new(),

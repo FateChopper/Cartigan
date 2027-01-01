@@ -117,7 +117,9 @@ impl App {
 
     /// Shows the friendly screen if something panicked since the last frame.
     pub(crate) fn check_panic(&mut self, now: f64) {
-        if PANICKED.swap(false, Ordering::SeqCst) {
+        // Later panics are only logged, so a panic on every frame doesn't bring the screen back.
+        if PANICKED.swap(false, Ordering::SeqCst) && !self.panic_shown {
+            self.panic_shown = true;
             self.close_panel(now);
             self.show_problem(Failure::Internal, "Cartigan ran into an internal problem.", now);
         }
@@ -145,13 +147,16 @@ impl App {
 
 /// The error screen on the upper screen, in the active theme's glass.
 pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
-    let Some(problem) = app.problem.clone() else { return };
+    if app.problem.is_none() {
+        return;
+    }
     let (w, h) = p.size;
     let u = layout::upper(app);
     let t = app.theme();
     p.wear(&t);
     app.wallpaper_in(p, Screen::Upper, &t, false, now);
     p.foreground();
+    let Some(problem) = &app.problem else { return };
     let (title, hint) = problem.failure.words();
     let width = (w * 0.7).min(620.0 * u);
     let lines = if problem.expanded { 3.0 } else { 0.0 };
@@ -168,12 +173,18 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let hint_rect = Rect::new(inner.x, rect.y + 68.0 * u, inner.w, 26.0 * u);
     p.text_fit(17.0 * u, hint_rect, Align::Center, ink, hint);
     if problem.expanded {
-        let detail = Rect::new(inner.x, rect.y + 100.0 * u, inner.w, 22.0 * lines * u);
-        p.text_fit(13.0 * u, detail, Align::Center, ink, &problem.detail);
+        for (row, line) in p.fonts.wrap(13.0 * u, &problem.detail, inner.w, 3).iter().enumerate() {
+            let y = rect.y + (100.0 + 22.0 * row as f32 + 11.0 + 13.0 * 0.34) * u;
+            p.text(13.0 * u, inner.x + inner.w / 2.0, y, Align::Center, ink, line);
+        }
     }
     let action = Rect::new(inner.x, rect.y + rect.h - 44.0 * u, inner.w, 26.0 * u);
-    let more = if problem.expanded { "" } else { "      Down: details" };
-    p.text_fit(16.0 * u, action, Align::Center, ink, &format!("A: Back to library{more}"));
+    let words = if problem.expanded {
+        "A: Back to library"
+    } else {
+        "A: Back to library      Down: details"
+    };
+    p.text_fit(16.0 * u, action, Align::Center, ink, words);
 }
 
 #[cfg(test)]
@@ -315,6 +326,7 @@ mod tests {
         let problem = app.problem.as_ref().expect("the error screen");
         assert_eq!(problem.failure, Failure::NoEmulator);
         assert!(problem.detail.contains("No emulator"));
+        assert_eq!(app.toast(), None, "the error screen says it, so no toast repeats it");
         press(&mut app, Button::Down, 1.4);
         assert!(app.problem.as_ref().unwrap().expanded);
         press(&mut app, Button::A, 1.6);
@@ -346,6 +358,7 @@ mod tests {
 
     #[test]
     fn a_panic_shows_the_friendly_screen_on_the_next_frame() {
+        let _guard = PANIC_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = library();
         note_panic();
         app.tick(5.0);
@@ -353,5 +366,48 @@ mod tests {
         press(&mut app, Button::B, 5.2);
         app.tick(5.3);
         assert!(app.problem.is_none(), "shown once");
+    }
+
+    static PANIC_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn a_panic_that_repeats_shows_the_friendly_screen_only_once() {
+        let _guard = PANIC_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = library();
+        note_panic();
+        app.tick(5.0);
+        assert_eq!(app.problem.as_ref().map(|p| p.failure), Some(Failure::Internal));
+        press(&mut app, Button::A, 5.2);
+        for frame in 0..5 {
+            note_panic();
+            app.tick(5.3 + frame as f64 / 60.0);
+            assert!(app.problem.is_none(), "a later panic is only logged");
+        }
+        assert!(!PANICKED.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_resume_that_fails_takes_the_cartridge_out_and_goes_back_to_the_library() {
+        let mut app = library();
+        launch(&mut app, 1.0);
+        app.home(10.0);
+        assert_eq!(app.view, View::Paused);
+        app.resume(11.0);
+        assert_eq!(app.view, View::Playing);
+        let resume = app
+            .take_effects()
+            .into_iter()
+            .find_map(|effect| match effect {
+                crate::Effect::Launch { launch, .. } => Some(launch),
+                _ => None,
+            })
+            .expect("a resume");
+        app.launch_failed(resume, "The emulator didn't start.", 11.2);
+        assert!(app.problem.is_some());
+        assert_eq!(app.prefs.session, None, "the cartridge comes out before the error shows");
+        press(&mut app, Button::A, 11.5);
+        assert!(app.problem.is_none());
+        assert!(matches!(app.view, View::Tab(crate::app::Tab::Collection | crate::app::Tab::Home)));
+        assert_eq!(app.prefs.session, None);
     }
 }

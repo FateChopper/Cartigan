@@ -786,7 +786,8 @@ impl App {
         self.read_cards();
     }
 
-    /// The platform couldn't start the game. A game that was in the console before stays there.
+    /// The platform couldn't start the game. A game that was in the console before another one
+    /// was tried stays there; a game whose resume failed comes out.
     pub fn launch_failed(&mut self, launch: u32, reason: &str, now: f64) {
         if launch != self.launch {
             return;
@@ -794,12 +795,13 @@ impl App {
         if self.pending.is_some() {
             self.cancel_ritual(now);
         } else if self.resuming && self.prefs.session.is_some() {
-            self.pause(now);
+            self.resuming = false;
+            self.put_away(now);
         } else {
             self.roll_back();
             self.cancel_ritual(now);
         }
-        self.say(reason, now);
+        // The error screen says why, so no toast repeats it.
         self.sound(Sound::Edge);
         self.show_problem(crate::error::Failure::of(reason), reason, now);
     }
