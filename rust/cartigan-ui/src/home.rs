@@ -292,9 +292,9 @@ pub(crate) fn toast_place(app: &App, c: f32, rect: Rect, shortened: bool) -> Rec
     }
     let end = floor - 1.5 * c;
     // With a single line, less padding makes it fit. Longer messages keep their size.
-    // On a wider screen the names are larger and leave less room, so a message made one line
-    // takes what there is.
-    let least = if shortened { 18.0 } else { 24.0 } * c;
+    // On a wider screen the names are larger and leave less room, so a long message there
+    // takes what there is. Short wide messages already sit in the footer.
+    let least = if shortened || app.is_wide() { 18.0 } else { 24.0 } * c;
     let high =
         if rect.h < 31.0 * c && end - start >= least { rect.h.min(end - start) } else { rect.h };
     if high <= end - start {
