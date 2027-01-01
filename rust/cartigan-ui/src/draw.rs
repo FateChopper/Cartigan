@@ -1003,8 +1003,21 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // The volume and a new notice come from there, too, and stay on top.
     let above =
         |app: &App| mixer::bar_end(app, w, Screen::Lower, c, now).max(notices::end(app, w, c, now));
-    let top = if app.view == View::Playing { above(app) } else { 0.0 } + 9.0 * c;
-    let rect = Rect::new((w - width) / 2.0, top - (1.0 - shown) * (top + height), width, height);
+    // Up here it lies on the title or the folder header, so it sits low instead, above the
+    // buttons or the dock. While playing it stays under the volume and the notices.
+    let (_, h) = p.size;
+    let (top, rise) = if app.view == View::Playing {
+        let top = above(app) + 9.0 * c;
+        (top, -(1.0 - shown) * (top + height))
+    } else {
+        let floor = if app.view == View::Inspect {
+            layout::tool(app, 0).y
+        } else {
+            layout::primary(app).y
+        };
+        ((floor - height - 8.0 * c).min(h - height - 8.0 * c), (1.0 - shown) * 14.0 * c)
+    };
+    let rect = Rect::new((w - width) / 2.0, top + rise, width, height);
     let round = (height / 2.0).min(17.0 * c);
     p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, Color::BLACK.alpha(0.26 * shown));
     // Darker or brighter than the keys that it lies on.
