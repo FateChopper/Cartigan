@@ -190,13 +190,17 @@ impl App {
         let tint = if name == ThemeName::Light { tint } else { crate::daynight::NONE };
         let [limit, last] =
             [READABLE, LEGIBLE].map(|contrast| tinted_limit(&theme(name), contrast, tint));
+        // The haze alone stops at three quarters. While the hour tints a light theme, the darker
+        // parts of the picture itself are lifted so that small letters stay readable too.
+        let amount = tint.iter().fold(0.0_f32, |most, value| most.max(1.0 - value));
+        let floor = last + (limit - last).max(0.0) * (amount / 0.1).clamp(0.0, 1.0);
         let come = ((now - held.since) / COMES).clamp(0.0, 1.0) as f32;
         Some(Paper {
             image: held.image.clone(),
             drift: [turn(97.0), turn(71.0)],
             sky: sky(name),
             veil: veil(name, limit, held.range),
-            limits: if name == ThemeName::Light { [last, 1.0] } else { [0.0, last] },
+            limits: if name == ThemeName::Light { [floor, 1.0] } else { [0.0, last] },
             shown: if self.prefs.reduced_motion { 1.0 } else { come * come * (3.0 - 2.0 * come) },
         })
     }
