@@ -23,7 +23,9 @@ float go(float rounds) { return fract(u_phase * rounds); }
 float sw(float rounds, float start) { return sin(TAU * (fract(u_phase * rounds) + start)); }
 // Whole numbers of 16 bits, which are exact on mediump too. Cheaper than a sine.
 float dice(int i, float k) {
-    mediump uint x = (mediump uint(i) + mediump uint(int(k)) * 1031u) & 65535u;
+    mediump uint a = uint(i);
+    mediump uint b = uint(int(k));
+    mediump uint x = (a + b * 1031u) & 65535u;
     x ^= x >> 3u; x = (x * 405u) & 65535u; x ^= x >> 8u;
     x ^= x >> 3u; x = (x * 405u) & 65535u; x ^= x >> 8u;
     return float(x >> 6u) / 1024.0;
