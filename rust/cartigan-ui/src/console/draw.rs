@@ -183,7 +183,12 @@ pub(super) fn cell_of(
             }
         }
         Plan::Square => {
-            let name = app.folder_title(index);
+            // The game itself is named on the other screen.
+            let name = if index == quick::LAST {
+                std::borrow::Cow::Borrowed("Last game")
+            } else {
+                app.folder_title(index)
+            };
             tile(p, t, c, cell, &look, &name, (near * beat, grow, shown));
         }
         _ => {
@@ -296,7 +301,7 @@ pub(super) fn square(
     }
 }
 
-/// A small white tile with a colored sign. Only the chosen one says its name, in a bubble.
+/// A small white tile with a colored sign and the folder's name below it.
 pub(super) fn tile(
     p: &mut Painter,
     t: &Theme,
@@ -306,8 +311,10 @@ pub(super) fn tile(
     name: &str,
     (near, grow, shown): (f32, f32, f32),
 ) {
-    let side = (cell.w - 10.0 * c).min(cell.h - 14.0 * c) * grow;
-    let (x, y) = (cell.center().0, cell.center().1 + 3.0 * c);
+    let whole = (cell.w - 10.0 * c).min(cell.h - 22.0 * c);
+    let side = whole * grow;
+    let top = cell.center().1 - (whole + 17.0 * c) / 2.0;
+    let (x, y) = (cell.center().0, top + whole / 2.0);
     let rect = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
     let round = 24.0 * c;
     p.soft(rect.offset(0.0, 2.0 * c), round, 4.0 * c, Color::hex(0x2a5d74).alpha(0.3 * shown));
@@ -318,17 +325,18 @@ pub(super) fn tile(
     sign(p, look.icon, (x, y - 2.0 * c), 0.55 * side * look.size, ink.alpha(shown));
     let bar = Rect::new(x - 0.28 * side, rect.y + 0.84 * side, 0.56 * side, 3.0 * c);
     p.fill(bar, 3.0 * c, look.color.alpha(0.75 * shown));
-    if near <= 0.0 {
-        return;
+    if near > 0.0 {
+        p.stroke(rect.inset(-2.6 * c), round + 6.0 * c, 3.2 * c, t.cursor.alpha(near * shown));
     }
-    p.stroke(rect.inset(-3.4 * c), round + 6.0 * c, 3.2 * c, t.cursor.alpha(near * shown));
-    let px = 12.6 * c;
-    let long = p.fonts.width(px.round(), name).min(190.0 * c) + 22.0 * c;
-    let left = (x - long / 2.0).max(6.0 * c).min((p.size.0 - long - 6.0 * c).max(6.0 * c));
-    let bubble = Rect::new(left, rect.y - 17.0 * c, long, 22.0 * c);
-    p.soft(bubble.offset(0.0, 1.5 * c), 22.0 * c, 4.0 * c, Color::BLACK.alpha(0.28 * shown));
-    p.fill(bubble, 22.0 * c, t.accent.alpha(near.min(1.0) * shown));
-    p.text_fit(px, bubble, Align::Center, t.on_accent.alpha(near.min(1.0) * shown), name);
+    let line = Rect::new(cell.x + 2.0 * c, top + whole + 3.0 * c, cell.w - 4.0 * c, 14.0 * c);
+    let px = [10.8, 9.8, 9.0]
+        .map(|size| size * c)
+        .into_iter()
+        .find(|&px| p.fonts.width(px.round(), name) <= line.w)
+        .unwrap_or(9.0 * c);
+    let long = p.fonts.width(px.round(), name);
+    hub::folder_backing(p, t, 0.6 * c, line, long, shown);
+    p.text_fit(px, line, Align::Center, t.ink.alpha(shown), name);
 }
 
 /// A round drop with its name below it.
