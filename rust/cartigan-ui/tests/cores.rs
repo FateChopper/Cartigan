@@ -74,7 +74,10 @@ fn a_game_whose_core_is_missing_says_so_or_takes_another_one() {
     let said = "RetroArch needs the core Snes9x. Get it there: Load Core, Download a Core.";
     assert_eq!((app.view(), app.toast()), (View::Tab(Tab::Collection), Some(said)));
     assert_eq!(core(&mut app), None);
-    // It has another one for the same games.
+    // It has another one for the same games, after the error screen is closed.
+    assert!(app.problem.is_some());
+    press(&mut app, 3.0);
+    assert!(app.problem.is_none());
     press(&mut app, 4.0);
     let launch = number(&mut app);
     app.set_cores(RETROARCH, Some(&cores(&["mgba", "bsnes"])));

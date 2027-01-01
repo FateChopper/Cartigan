@@ -259,6 +259,10 @@ fn a_paused_game_survives_when_another_one_does_not_start() {
     let launch = number(&mut app);
     app.launch_failed(launch, "Refused", 27.1);
     assert_eq!((app.view(), inserted(&app)), (View::Paused, Some("id-0")));
+    // The error screen says why. A goes back, and the next A resumes.
+    assert!(app.problem.is_some());
+    press(&mut app, Button::A, 27.5);
+    assert!(app.problem.is_none());
     press(&mut app, Button::A, 28.0);
     assert_eq!(launches(&mut app, 28.0), [("uri-0".to_owned(), true)]);
 }

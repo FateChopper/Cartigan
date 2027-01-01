@@ -559,6 +559,7 @@ impl App {
     /// the first page.
     pub fn home(&mut self, now: f64) {
         self.clock = now;
+        self.problem = None;
         // Home wins over whatever was pressed just before.
         self.bounces = None;
         self.opening = None;
@@ -800,6 +801,7 @@ impl App {
         }
         self.say(reason, now);
         self.sound(Sound::Edge);
+        self.show_problem(crate::error::Failure::of(reason), reason, now);
     }
 
     pub(crate) fn play_tools(&self) -> Vec<PlayTool> {

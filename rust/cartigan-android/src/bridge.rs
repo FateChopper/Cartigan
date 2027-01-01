@@ -154,6 +154,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                     draw::log(&format!("Problem at {place}"));
                     let _ = std::fs::write(&report, place);
                 }
+                cartigan_ui::error::note_panic();
             }));
             let fonts = Fonts::new(Some(Box::new(system_font)));
             let files = Files::new(&root, &secrets);
