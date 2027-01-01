@@ -78,9 +78,22 @@ impl Eases {
 }
 
 impl App {
+    /// The shortest time between two scheduled pictures of a screen that accompanies a game.
+    pub fn companion_interval(&self, screen: Screen) -> Option<f64> {
+        (screen == Screen::Lower && self.accompanies()).then_some(crate::companion::THROTTLED)
+    }
+
     /// When a screen must be drawn again if nothing else happens. `now` or earlier means the next
     /// frame. A still screen costs nothing.
     pub fn next_frame(&self, screen: Screen, now: f64) -> Option<f64> {
+        let next = self.scheduled_frame(screen, now)?;
+        Some(match self.companion_interval(screen) {
+            Some(interval) => next.max(now + interval),
+            None => next,
+        })
+    }
+
+    fn scheduled_frame(&self, screen: Screen, now: f64) -> Option<f64> {
         if self.asleep {
             return None;
         }
