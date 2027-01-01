@@ -383,3 +383,60 @@ pub(crate) fn draw(
     // The folders stand in front of all this.
     p.foreground();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Screen;
+    use crate::prefs::Prefs;
+    use crate::rooms;
+    use crate::text::Fonts;
+
+    #[test]
+    fn every_theme_card_is_visible_and_reachable() {
+        for single in [
+            None,
+            Some((640.0, 480.0)),
+            Some((1280.0, 720.0)),
+            Some((1920.0, 1080.0)),
+            Some((720.0, 1280.0)),
+        ] {
+            let mut app = App::new(Prefs::default(), Fonts::new(None));
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            app.stand_alone(single);
+            app.open_looks(0.0);
+            for aisle in 0..AISLES.len() {
+                app.looks.aisle = aisle;
+                let (w, h) = app.size(Screen::Lower);
+                let all = rooms::spots(&app);
+                let mut seen = vec![Spot::Aisle(aisle)];
+                let mut next = 0;
+                while next < seen.len() {
+                    let from = seen[next];
+                    next += 1;
+                    for button in [Button::Up, Button::Down, Button::Left, Button::Right] {
+                        app.spot = from;
+                        app.room_button(button, 0.0);
+                        // Moving onto another aisle changes the page.
+                        if !seen.contains(&app.spot) {
+                            seen.push(app.spot);
+                        }
+                        app.looks.aisle = aisle;
+                    }
+                }
+                for (rect, spot) in &all {
+                    assert!(
+                        rect.x >= 0.0
+                            && rect.y >= 0.0
+                            && rect.x + rect.w <= w + 0.01
+                            && rect.y + rect.h <= h + 0.01,
+                        "{single:?}, aisle {aisle}: {spot:?} at {rect:?} outside {w} x {h}"
+                    );
+                    assert!(seen.contains(spot), "{single:?}, aisle {aisle}: {spot:?} unreachable");
+                    let (x, y) = rect.center();
+                    assert_eq!(rooms::hit(&app, x, y), Some(*spot));
+                }
+            }
+        }
+    }
+}
