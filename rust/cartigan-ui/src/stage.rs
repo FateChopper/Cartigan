@@ -879,7 +879,7 @@ fn put_cart(
         sticker(p, object, front, size, cover.as_ref());
     } else {
         let words = (shell.name.is_none(), make.words);
-        label(p, object, front, size, (&system, &title), cover.as_ref(), words);
+        label(p, object, front, size, (&system, &title), cover.as_ref(), words, kind);
     }
     object.well = None;
     if let Some((image, [left, top, wide, tall])) = back {
@@ -1003,6 +1003,7 @@ fn label(
     (system, title): (&str, &str),
     cover: Option<&Cover>,
     (head, words): (bool, bool),
+    kind: Die,
 ) {
     let head = head && words;
     let [wash, _, icon, ink] = strip(system);
@@ -1022,6 +1023,7 @@ fn label(
     let sheet = Paint::Fill(paper[0], paper[1], 0.0);
     p.plane(object, &raise(0.0, 0.0, 0.1), (w, h), true, sheet, paper[0]);
     let line = if head { 22.0 } else { 0.0 };
+    let foot = head && kind == Die::Switch;
     let words_at = raise(0.0, 0.0, 0.3);
     if head {
         let px = 12.5;
@@ -1029,13 +1031,14 @@ fn label(
         let name = p.fonts.fit(px, &short_name(system).to_uppercase(), w - px * 2.4 - side);
         let left = 9.0;
         let mark = Paint::Ink(sign(system).0.picture);
-        let top = (line - side) / 2.0 + 0.6;
+        let top = (line - side) / 2.0 + 0.6 + if foot { h - line } else { 0.0 };
         p.plane(object, &raise(left, top, 0.3), (side, side), true, mark, icon);
         let base = top + side / 2.0 + px * 0.35;
         p.plane_text(object, &words_at, px, left + side + px * 0.36, base, ink, &name);
     }
     // Where the words go when the cover doesn't fill the label.
-    let mut free = Rect::new(0.0, line, w, h - line);
+    let top_line = if foot { 0.0 } else { line };
+    let mut free = Rect::new(0.0, top_line, w, h - line);
     let (mut px, mut most) = (21.0, 5);
     if let Some(cover) = cover {
         let (own, room) = (cover.print.aspect, w / (h - line));
@@ -1045,14 +1048,14 @@ fn label(
             free.w = 0.0;
         } else if own < FILLS * room {
             size.0 = size.1 * own / TRIMS;
-            free = Rect::new(size.0, line, w - size.0, size.1);
+            free = Rect::new(size.0, top_line, w - size.0, size.1);
         } else if room < FILLS * own {
             size.1 = w / own / TRIMS;
-            free = Rect::new(0.0, line + size.1, w, h - line - size.1);
+            free = Rect::new(0.0, top_line + size.1, w, h - line - size.1);
         } else {
             free.w = 0.0;
         }
-        print(p, object, raise(0.0, line, 0.2), size, cover);
+        print(p, object, raise(0.0, top_line, 0.2), size, cover);
         (px, most) = (15.0, 4);
     }
     // A cartridge is never blank: its title is on it until the picture is there.
