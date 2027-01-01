@@ -211,10 +211,10 @@ pub(crate) fn folder(coat: &Coat, tint: Color) -> Shell {
         Outfit::Crossbar => Shell {
             round: 5.0,
             line: 2.0,
-            edge: coat.edge.mix(white, 0.35),
-            back: coat.panel.mix(Color::BLACK, 0.3),
-            front: coat.panel.mix(tint, 0.22),
-            strip: Some(tint.mix(white, 0.4)),
+            edge: coat.accent.mix(white, 0.25),
+            back: Color::hex(0x0b2340),
+            front: Color::hex(0x123a63).mix(tint, 0.12),
+            strip: Some(coat.accent.mix(white, 0.3)),
             sign: white,
         },
         Outfit::Blades => Shell {

@@ -443,6 +443,29 @@ pub(super) fn rows(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) 
         let push = app.push(if apps { Action::App(place) } else { Action::Game(place) }, now);
         let side = 29.0 * c * (1.0 - 0.08 * push);
         stage::flat(app, p, cart, (row.x + 19.0 * c, row.center().1), side, 0.0, shown);
+        if app.scheme() == Some(Plan::Crossbar) {
+            // A thin line under each row, and a soft band of light on the chosen one.
+            let at = if apps { app.app_selected } else { app.selected };
+            let chosen = app.dock.is_none() && place == at;
+            let under =
+                Rect::new(row.x + 40.0 * c, row.y + row.h - 0.6 * c, row.w - 44.0 * c, 0.6 * c);
+            p.fill(under, 0.0, t.ink.alpha(0.14 * shown));
+            if chosen {
+                let band =
+                    Rect::new(row.x + 2.0 * c, row.y + 1.0 * c, row.w - 6.0 * c, row.h - 2.0 * c);
+                p.gradient(
+                    band,
+                    4.0 * c,
+                    t.cursor.alpha(0.16 * shown),
+                    t.cursor.alpha(0.02 * shown),
+                );
+                p.fill(
+                    Rect::new(row.x, row.y + 5.0 * c, 2.0 * c, row.h - 10.0 * c),
+                    c,
+                    t.cursor.alpha(shown),
+                );
+            }
+        }
         let (name, about) = if apps {
             (app.apps[own].label.as_str(), "")
         } else {
@@ -551,9 +574,20 @@ pub(super) fn cross(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64)
             let pool = Rect::new(x - 0.4 * wide, y - 0.4 * wide, 0.8 * wide, 0.8 * wide);
             p.soft(pool, pool.h / 2.0, 20.0 * c, look.color.mix(t.cursor, 0.4).alpha(0.75 * near));
         }
-        sign(p, look.icon, (x, y + 1.4 * c), side, Color::BLACK.alpha(0.35));
+        // Depth: a shadow below, a darker copy of the sign behind, and light along its top.
+        let shade = Rect::new(x - 0.34 * side, y + 0.40 * side, 0.68 * side, 0.14 * side);
+        p.soft(shade, shade.h / 2.0, 4.0 * c, Color::BLACK.alpha(0.45 * mix(0.5, 1.0, near)));
+        sign(p, look.icon, (x, y + 2.2 * c), side, Color::BLACK.alpha(0.5));
+        sign(p, look.icon, (x, y + 1.0 * c), side, look.color.mix(Color::BLACK, 0.45).alpha(0.7));
         let ink = t.ink.mix(look.color.mix(Color::WHITE, 0.55), 0.35);
         sign(p, look.icon, (x, y), side, ink.alpha(mix(0.55, 1.0, near)));
+        sign(
+            p,
+            look.icon,
+            (x, y - 0.9 * c),
+            side * 0.97,
+            Color::WHITE.alpha(0.22 * mix(0.4, 1.0, near)),
+        );
     }
     let mut buf = [0; 32];
     let (name, about) = chosen(app, &mut buf);
@@ -616,6 +650,41 @@ pub(super) fn blades(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64
         let body = Rect::new(left, area.y, right - left, area.h);
         p.soft(body, 0.0, 7.0 * c, Color::BLACK.alpha(0.5));
         p.gradient(body, 0.0, high, low);
+        // Brushed metal: a lit band across the top, a darker foot, and a shine that passes slowly.
+        let sheen = body.inset(0.0);
+        p.gradient(
+            Rect::new(sheen.x, sheen.y, sheen.w, 0.22 * sheen.h),
+            0.0,
+            Color::WHITE.alpha(0.10),
+            Color::WHITE.alpha(0.0),
+        );
+        p.gradient(
+            Rect::new(sheen.x, sheen.y + 0.8 * sheen.h, sheen.w, 0.2 * sheen.h),
+            0.0,
+            Color::BLACK.alpha(0.0),
+            Color::BLACK.alpha(0.28),
+        );
+        p.fill(Rect::new(left + 0.8 * c, area.y, 0.8 * c, area.h), 0.0, Color::WHITE.alpha(0.10));
+        let calm = app.prefs.reduced_motion || !app.prefs.waves;
+        if near >= 0.5 && !calm {
+            let pass = ((now * 0.18) % 1.0) as f32;
+            let sx = left + (pass * 1.6 - 0.3) * (right - left);
+            let wide = 0.16 * (right - left);
+            let clip = p.clip(body);
+            p.gradient(
+                Rect::new(sx - wide, area.y, wide, area.h),
+                0.0,
+                Color::WHITE.alpha(0.0),
+                Color::WHITE.alpha(0.07),
+            );
+            p.gradient(
+                Rect::new(sx, area.y, wide, area.h),
+                0.0,
+                Color::WHITE.alpha(0.07),
+                Color::WHITE.alpha(0.0),
+            );
+            p.unclip(clip);
+        }
         let edge_ink = t.accent.alpha(mix(0.35, 1.0, near));
         if near < 0.5 {
             let y = area.center().1;

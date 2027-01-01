@@ -11,6 +11,11 @@ vec3 place(vec2 p) {
         float cut = rise(0.0, 0.02, abs(fract(a * (3.0 + k) + way * go(20.0 + 6.0 * k)) - 0.5) - 0.10 - 0.02 * k), line = rise(thick + e, thick - e, abs(r - at));
         c = mix(c, mix(deep, green, 0.55 - 0.09 * k), line * (mod(k, 2.0) < 0.5 ? 0.75 : 0.55 * cut)); c += green * 0.045 * exp(-square((r - at) / 0.022)) / (1.0 + k);
     }
+    // Brushed sheets of light across the core, and a slow sweep over them.
+    float sheet = abs(fract((p.x * 0.55 + p.y) * 2.4) - 0.5);
+    c += green * 0.045 * rise(0.18, 0.48, sheet) * rise(0.95, 0.25, r);
+    float sweep = exp(-square((p.x * 0.8 + p.y * 0.35 - 1.8 * go(80.0) + 0.9) / 0.34));
+    c += mix(deep, green, 0.6) * 0.16 * sweep * rise(1.05, 0.2, r);
     // Ribs like on the lid of a heavy box, left and right.
     float x = abs(p.x) - 0.5 * u_view.x + 0.20, rib = abs(fract((x + 0.10 * square(p.y - 0.5)) * 24.0) - 0.5);
     c = mix(c, vec3(0.050, 0.075, 0.043) + deep * 0.10 * rise(0.25, 0.05, rib), 0.85 * rise(0.0, 0.004, x + 0.55 * square(p.y - 0.5) - 0.02)); c += green * 0.5 * rise(0.003 + e, 0.0, abs(x + 0.55 * square(p.y - 0.5) - 0.02));
