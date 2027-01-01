@@ -542,6 +542,7 @@ impl App {
             }
             Button::A => self.act(Action::Game(self.selected), now),
             Button::B => self.close_folder(now),
+            Button::X if self.game().is_some() => self.toggle_favorite(now),
             Button::X => self.open_hub(now),
             Button::Y => self.inspect(now),
             Button::L1 | Button::R1 => self.next_folder(button == Button::R1, now),

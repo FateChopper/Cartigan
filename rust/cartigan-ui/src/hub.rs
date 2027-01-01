@@ -209,7 +209,11 @@ impl App {
             View::Tab(Tab::Apps) if self.something_chosen() => Some("Options"),
             _ => None,
         };
-        let menu = std::iter::once((Button::X, "Menu"));
+        let x = match self.lower_page() {
+            View::Tab(Tab::Collection) if self.game().is_some() => "Favorite",
+            _ => "Menu",
+        };
+        let menu = std::iter::once((Button::X, x));
         let find = matches!(self.lower_page(), View::Tab(Tab::Home | Tab::Collection));
         let find = find.then_some((Button::L3, ""));
         menu.chain(own.map(|label| (Button::Y, label))).chain(find).collect()
@@ -353,7 +357,8 @@ impl App {
 
     // The page behind Menu ----------------------------------------------------------------------
 
-    pub(crate) fn open_hub(&mut self, now: f64) {
+    #[doc(hidden)]
+    pub fn open_hub(&mut self, now: f64) {
         self.open_room(Panel::Hub, Spot::Room(Dock::Tray), now);
     }
 
