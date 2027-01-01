@@ -1774,6 +1774,9 @@ fn the_first_start_can_skip_the_folders_and_stays_skipped() {
     let mut again = App::new(app.prefs.clone(), Fonts::new(None));
     press(&mut again, Button::A, 1.0);
     assert!(!again.take_effects().contains(&Effect::PickRomFolder));
+    // Games came from a folder, so removing them all later asks for the folders again.
+    again.set_games((0..3).map(game).collect(), 2.0);
+    assert!(!again.prefs.skipped_setup);
 }
 #[test]
 fn shoulder_buttons_go_through_every_folder() {

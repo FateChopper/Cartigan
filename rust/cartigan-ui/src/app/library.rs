@@ -192,6 +192,11 @@ impl App {
         self.by_id = positions_by_id(&self.games);
         self.refresh_guest_game();
         self.library = LibraryState::Ready;
+        // Once there are games, an empty library later asks for the folders again.
+        if self.prefs.skipped_setup && !self.games.is_empty() {
+            self.prefs.skipped_setup = false;
+            self.save();
+        }
         self.stamps.due = true;
         self.clamp_log();
         self.art.clear();
