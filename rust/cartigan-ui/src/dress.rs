@@ -70,11 +70,11 @@ pub(crate) fn dressed((name, hue, accent, wallpaper, outfit): Key) -> Theme {
 
 impl App {
     /// The tint of the hour on the backgrounds, or none while the cycle is off.
-    pub(crate) fn hour_tint(&self) -> [f32; 3] {
+    pub(crate) fn hour_tint(&self, theme: &Theme) -> [f32; 3] {
         if !self.prefs.day_night {
             return crate::daynight::NONE;
         }
-        crate::daynight::tint(&self.theme(), self.status.minute, self.status.day != 0)
+        crate::daynight::tint(theme, self.status.minute, self.status.day != 0)
     }
 
     /// The theme of this hour.
