@@ -41,4 +41,14 @@ void main() {
     float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.547) - 0.5;
     color = vec4(c + noise / 220.0, 1.0) * u_shown;
     color.rgb *= u_tint;
+#ifdef LIGHT_PAPER
+    // Clamp after tinting, before the wallpaper fades, so dark letters stay readable at every hour.
+    float hour = clamp((1.0 - min(u_tint.r, min(u_tint.g, u_tint.b))) / 0.1, 0.0, 1.0) * u_mood.x;
+    if (hour > 0.0) {
+        vec3 tinted = clamp((c + noise / 220.0) * u_tint, 0.0, 1.0);
+        float grey = sqrt(dot(tinted * tinted, vec3(0.2126, 0.7152, 0.0722)));
+        float lift = max(0.0, (0.67 - grey) / max(1.0 - grey, 0.001));
+        color = vec4(mix(tinted, vec3(1.0), lift * hour), 1.0) * u_shown;
+    }
+#endif
 }

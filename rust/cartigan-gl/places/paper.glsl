@@ -1,6 +1,7 @@
 //# AIR
 vec3 air(float y) { return by(vec3(0.98, 0.93, 0.82), vec3(0.29, 0.26, 0.52), vec3(0.05, 0.04, 0.08)); }
 //# PLACE
+#define LIGHT_PAPER
 vec4 quiet() { return vec4(0.0); }
 // The next sheet in front of `c`. `d` is how far a place is from its cut edge, above 0 on the sheet. The lamp
 // is at the upper left, so the sheet is a little closer there than its shadow says.
