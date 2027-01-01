@@ -1595,9 +1595,15 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
         "Drag on either screen to turn the game around."
     };
     let text = app.about_of(index).unwrap_or(usual);
-    for line in p.fonts.wrap(17.0 * u, text, w - 48.0 * u, lines) {
-        p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, &line);
+    let shown = p.fonts.wrap(17.0 * u, text, w - 48.0 * u, lines);
+    // The last line ends in an ellipsis when the rest did not fit.
+    let cut = shown.last().is_some_and(|line| line.ends_with('\u{2026}'));
+    for line in &shown {
+        p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, line);
         y += 24.0 * u;
+    }
+    if cut && y + 16.0 * u <= bottom {
+        p.quiet(12.5 * u, 24.0 * u, y + 4.0 * u, Left, t.muted, "More in Story and pictures");
     }
     for (index, tool) in tools.iter().enumerate() {
         button(
