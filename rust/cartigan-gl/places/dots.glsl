@@ -4,6 +4,7 @@ vec3 air(float y) { return by(vec3(0.93, 0.98, 0.99), vec3(0.10, 0.21, 0.38), ve
 const float TOP = 0.80, HIGH = 0.62, FAR_ = 1.8, STEP = 0.36;
 // The waves of the fingers, on the floor that these lie on.
 float run_(vec2 on) {
+    if (u_ring_count < 0.5) return 0.0;
     float crest = 0.0;
     for (int i = 0; i < 6; i++) { vec4 r = u_rings[i]; if (r.w <= 0.0 || r.y > TOP - 0.10) continue; float far = HIGH * FAR_ / (TOP - r.y), x = (length(on - vec2(r.x * far / FAR_, far)) - 2.4 * r.z) / (0.30 + 0.10 * r.z); crest += r.w * exp(-x * x); }
     return crest;
