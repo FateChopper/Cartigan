@@ -62,7 +62,7 @@ pub use frame::Eases;
 pub(crate) use frame::beat;
 pub(crate) use library::display_name;
 pub(crate) use playing::{EJECT, RITUAL_FULL, Rewind};
-pub use rows::MAX_ROM_FOLDERS;
+pub use rows::{MAX_ROM_FOLDERS, SETUP_CHOICES};
 pub(crate) use rows::{NIGHTS, night_label};
 pub use types::*;
 
@@ -660,9 +660,10 @@ impl App {
         }
     }
 
-    /// There is nothing to play yet, so the home page asks for the folders.
+    /// There is nothing to play yet, so the home page asks for the folders, unless the player
+    /// chose to go on without them.
     pub(crate) fn needs_setup(&self) -> bool {
-        self.games.is_empty()
+        self.games.is_empty() && !self.prefs.skipped_setup
     }
 
     /// Where the way back leads: the open folder, or the folders.

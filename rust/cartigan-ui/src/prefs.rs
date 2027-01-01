@@ -544,6 +544,8 @@ pub struct Prefs {
     pub usual_speed: Option<UsualSpeed>,
     /// The tour of both screens was shown.
     pub guided: bool,
+    /// The first start went on without a ROMs folder, so an empty library is fine.
+    pub skipped_setup: bool,
     /// Cartigan's keyboard and its AYN button worked once, so it matters if they stop.
     pub used_keys: bool,
     pub used_ayn: bool,
@@ -681,6 +683,7 @@ impl Default for Prefs {
             own_buttons: BTreeSet::new(),
             usual_speed: None,
             guided: false,
+            skipped_setup: false,
             used_keys: false,
             used_ayn: false,
             keys_build: 0,

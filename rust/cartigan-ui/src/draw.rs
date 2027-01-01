@@ -1316,18 +1316,14 @@ fn setup(app: &App, p: &mut Painter, t: &Theme, u: f32) {
     for (i, line) in p.fonts.wrap(18.0 * u, text, w - 140.0 * u, 5).iter().enumerate() {
         p.quiet(18.0 * u, w / 2.0, h * 0.2 + (32.0 + 25.0 * i as f32) * u, Center, t.muted, line);
     }
-    for (index, label) in ["Choose ROMs folder", "Choose ES-DE folder"].iter().enumerate() {
+    let choices = [
+        ("Choose ROMs folder", &data::LINE_FOLDER),
+        ("Choose ES-DE folder", &data::LINE_FOLDER),
+        ("Skip for now", &data::LINE_HOUSE),
+    ];
+    for (index, (label, icon)) in choices.iter().enumerate() {
         let focused = app.setup_selected == index;
-        button(
-            p,
-            t,
-            u,
-            layout::setup(app, index),
-            Some(&data::LINE_FOLDER),
-            label,
-            focused,
-            index == 0,
-        );
+        button(p, t, u, layout::setup(app, index), Some(*icon), label, focused, index == 0);
     }
 }
 

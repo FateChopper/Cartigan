@@ -497,10 +497,12 @@ impl App {
     /// The first start, before there is anything to show.
     fn setup_button(&mut self, button: Button, now: f64) {
         match button {
-            Button::Up | Button::Down
-                if self.setup_selected == usize::from(button == Button::Up) =>
-            {
-                self.setup_selected = 1 - self.setup_selected;
+            Button::Up if self.setup_selected > 0 => {
+                self.setup_selected -= 1;
+                self.sound(Sound::Move);
+            }
+            Button::Down if self.setup_selected + 1 < crate::app::SETUP_CHOICES => {
+                self.setup_selected += 1;
                 self.sound(Sound::Move);
             }
             Button::A if self.library != LibraryState::Scanning => {
@@ -508,6 +510,14 @@ impl App {
             }
             _ => self.sound(Sound::Edge),
         }
+    }
+
+    /// Goes on with an empty library. Settings keeps the way to add a ROMs folder.
+    fn skip_setup(&mut self, now: f64) {
+        self.prefs.skipped_setup = true;
+        self.save();
+        self.sound(Sound::Select);
+        self.say("Add a ROMs folder anytime in Settings, under Games.", now);
     }
 
     fn next_folder(&mut self, forward: bool, now: f64) {
@@ -671,8 +681,11 @@ impl App {
             Action::Play(tool) => self.use_play_tool(tool, now),
             Action::Card => self.turn_card(now),
             Action::Setup(index) => {
-                let effect =
-                    if index == 0 { Effect::PickRomFolder } else { Effect::PickEsDeFolder };
+                let effect = match index {
+                    0 => Effect::PickRomFolder,
+                    1 => Effect::PickEsDeFolder,
+                    _ => return self.skip_setup(now),
+                };
                 self.effects.push(effect);
                 self.sound(Sound::Select);
             }

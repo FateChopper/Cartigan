@@ -16,6 +16,8 @@ use crate::trophies::State;
 
 /// ROMs folders that Cartigan reads.
 pub const MAX_ROM_FOLDERS: usize = 4;
+/// The ROMs folder, the ES-DE folder, and going on without them.
+pub const SETUP_CHOICES: usize = 3;
 
 /// What a light theme can turn into from the evening to the morning.
 pub(crate) const NIGHTS: [Option<ThemeName>; 3] =
@@ -78,8 +80,12 @@ impl App {
                 rows
             }
             1 => {
-                let mut rows = vec![Row::Ritual, Row::RomFolder];
-                if (1..MAX_ROM_FOLDERS).contains(&self.folders[0].len()) {
+                let mut rows = vec![Row::Ritual];
+                let roms = self.folders[0].len();
+                if roms > 0 {
+                    rows.push(Row::RomFolder);
+                }
+                if roms < MAX_ROM_FOLDERS {
                     rows.push(Row::AddRomFolder);
                 }
                 rows.extend([Row::EsDeFolder, Row::Scrape, Row::Rescan, Row::Health]);
@@ -449,7 +455,11 @@ impl App {
                 if self.folders[0].len() > 1 { "Replace ROMs folders" } else { "ROMs folder" },
                 folder(0),
             ),
-            Row::AddRomFolder => ("Another ROMs folder", "Add".into()),
+            Row::AddRomFolder => {
+                let label =
+                    if self.folders[0].is_empty() { "ROMs folder" } else { "Another ROMs folder" };
+                (label, "Add".into())
+            }
             Row::EsDeFolder => ("ES-DE folder", folder(1)),
             Row::Scrape => (
                 "Game art and info",
@@ -631,4 +641,27 @@ impl App {
 /// The words for a size that the right stick goes through.
 fn grid(size: usize) -> String {
     if size == 0 { "Automatic".into() } else { format!("{size} by {size}") }
+}
+
+#[cfg(test)]
+mod folder_tests {
+    use crate::app::{App, Button, Effect, Row};
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    #[test]
+    fn settings_add_the_first_rom_folder_and_then_more() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.settings_tab = 1;
+        let rows = app.group_rows();
+        assert!(rows.contains(&Row::AddRomFolder) && !rows.contains(&Row::RomFolder));
+        assert_eq!(app.row_text(&Row::AddRomFolder).0, "ROMs folder");
+        app.use_row(&Row::AddRomFolder, Button::A, 1.0);
+        assert!(app.take_effects().contains(&Effect::PickRomFolder));
+        app.folders[0] = vec!["Games".into()];
+        let rows = app.group_rows();
+        assert!(rows.contains(&Row::RomFolder) && rows.contains(&Row::AddRomFolder));
+        app.use_row(&Row::AddRomFolder, Button::A, 2.0);
+        assert!(app.take_effects().contains(&Effect::AddRomFolder));
+    }
 }
