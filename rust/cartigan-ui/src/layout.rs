@@ -5,6 +5,7 @@ use crate::app::{
 };
 use crate::ayn::Grip;
 use crate::companion;
+use crate::console;
 use crate::geometry::Rect;
 use crate::prefs::{Arrange, Face};
 use crate::rooms::{self, Spot};
@@ -122,6 +123,8 @@ pub struct Page {
     /// reads from left to right and then down, the next one is on its right, and the page scrolls
     /// by whole leaves. Without leaves it is 0.
     pub lines: usize,
+    /// How far every other line of a leaf is moved to the side, in cells.
+    pub lean: f32,
 }
 
 impl Page {
@@ -129,11 +132,20 @@ impl Page {
         Self::padded(area, 0.0, columns, (area.w / columns as f32, height))
     }
     fn padded(area: Rect, pad: f32, columns: usize, cell: (f32, f32)) -> Self {
-        Self { area, pad, columns, cell, visible: (area.h - pad) / cell.1, across: false, lines: 0 }
+        Self {
+            area,
+            pad,
+            columns,
+            cell,
+            visible: (area.h - pad) / cell.1,
+            across: false,
+            lines: 0,
+            lean: 0.0,
+        }
     }
     fn sideways(area: Rect, pad: f32, columns: usize, cell: (f32, f32)) -> Self {
         let visible = (area.w - 2.0 * pad) / cell.0;
-        Self { area, pad, columns, cell, visible, across: true, lines: 0 }
+        Self { area, pad, columns, cell, visible, across: true, lines: 0, lean: 0.0 }
     }
     /// Whether it is turned leaf by leaf.
     pub fn has_leaves(&self) -> bool {
@@ -182,7 +194,8 @@ impl Page {
         self.on_leaf((line % self.lines) as f32, aside).offset(away * self.pitch(), 0.0)
     }
     fn on_leaf(&self, line: f32, aside: f32) -> Rect {
-        let (x, y) = (self.pad + aside * self.cell.0, line * self.cell.1);
+        let lean = self.lean * line.rem_euclid(2.0);
+        let (x, y) = (self.pad + (aside + lean) * self.cell.0, line * self.cell.1);
         Rect::new(self.area.x + x, self.area.y + y, self.cell.0, self.cell.1)
     }
     /// A place so far along one of its lines. It can be beside the page. The lines of other leaves
@@ -266,14 +279,19 @@ fn margin(app: &App) -> f32 {
 fn row(app: &App) -> Page {
     let (w, h) = app.size(Screen::Lower);
     let high = ROW.1 * h;
-    Page::sideways(Rect::new(0.0, ROW.0 * h, w, high), margin(app), 1, (high, high))
+    let pad = margin(app);
+    // Only whole columns show, so none is sliced by the edge.
+    let shown = ((w - 2.0 * pad) / high).max(1.0);
+    let whole = shown.floor().max(1.0);
+    let wide = if shown - whole > 0.01 { (w - 2.0 * pad) / whole } else { high };
+    Page::sideways(Rect::new(0.0, ROW.0 * h, w, high), pad, 1, (wide, high))
 }
 
 /// Width of the systems on the left.
 const RAIL: f32 = 76.0;
 /// Heights of the title above the games, of the kinds of apps below it, and of the bubbles.
-const HEAD: f32 = 46.0;
-const KINDS: f32 = 36.0;
+pub(crate) const HEAD: f32 = 46.0;
+pub(crate) const KINDS: f32 = 36.0;
 const FOOT: f32 = 58.0;
 
 /// The part of the lower screen that belongs to what is in a folder.
@@ -296,6 +314,9 @@ pub fn tray(app: &App) -> Rect {
     let (pane, c) = (pane(app), lower(app));
     if app.is_wide() {
         return Rect::new(0.0, ROW.0 * pane.h, pane.w, ROW.1 * pane.h);
+    }
+    if let Some(tray) = console::tray(app) {
+        return tray;
     }
     let top = if app.kinds_shown().is_empty() { HEAD } else { HEAD + KINDS };
     Rect::new(pane.x, top * c, pane.w, pane.h - (top + FOOT) * c)
@@ -323,6 +344,7 @@ fn slots(app: &App, columns: usize, high: f32) -> Page {
         visible: 1.0,
         across: true,
         lines: rows as usize,
+        lean: 0.0,
     }
 }
 
@@ -334,7 +356,8 @@ pub fn home(app: &App) -> Page {
     }
     match app.prefs.face {
         Face::Together => rail(app),
-        Face::Tiles => {
+        Face::Own if app.scheme().is_some() => console::home(app),
+        Face::Tiles | Face::Own => {
             let (side, own) = (121.0 * c, app.prefs.folder_rows as f32);
             if own > 0.0 {
                 let wide = (tray.w - 19.0 * c) / own;
@@ -344,10 +367,12 @@ pub fn home(app: &App) -> Page {
             let rows = ((tray.h / side + 0.05).floor()).max(1.0);
             let high = side.min(tray.h / rows);
             let area = Rect::new(tray.x, tray.center().1 - rows * high / 2.0, tray.w, rows * high);
-            // A folder that is cut off says that there are more. One that only just doesn't fit
-            // looks like a mistake, so then all of them get a little closer.
+            // Four columns fit fully when the fourth would otherwise be cut off. Otherwise only
+            // whole columns show, so none is sliced by the edge.
             let shown = (tray.w - 19.0 * c) / high;
-            let wide = if shown.fract() > 0.7 { high * shown / shown.ceil() } else { high };
+            let whole = if shown > 3.0 && shown < 4.0 { 4.0 } else { shown.floor().max(1.0) };
+            let wide =
+                if (shown - whole).abs() > 0.01 { (tray.w - 19.0 * c) / whole } else { high };
             Page::sideways(area, 9.5 * c, rows as usize, (wide, high))
         }
         Face::Carousel => {
@@ -363,6 +388,9 @@ pub fn home(app: &App) -> Page {
 
 /// One of the games below the large folder.
 pub fn taste(app: &App, place: usize, count: usize) -> Rect {
+    if let Some(row) = console::taste(app, place) {
+        return row;
+    }
     let (tray, c) = (tray(app), lower(app));
     let step = 66.0 * c;
     let x = tray.center().0 + (place as f32 - count as f32 / 2.0) * step;
@@ -382,6 +410,9 @@ pub fn title(app: &App) -> Rect {
     if app.is_wide() {
         return Rect::new(margin(app) + 6.0 * c, TITLE * pane.h, 0.42 * pane.w, 32.0 * c);
     }
+    if let Some(title) = console::title(app) {
+        return title;
+    }
     let left = if app.railed() { 28.0 } else { 16.0 };
     let right = action(app, app.actions().len().saturating_sub(1)).x;
     Rect::new(pane.x + left * c, 9.0 * c, right - pane.x - (left + 8.0) * c, 32.0 * c)
@@ -389,6 +420,9 @@ pub fn title(app: &App) -> Rect {
 
 /// The keys next to the title, from the right.
 pub fn action(app: &App, index: usize) -> Rect {
+    if let Some(key) = console::action(app, index) {
+        return key;
+    }
     let (pane, c) = (pane(app), lower(app));
     let (mut right, top) = if app.is_narrow_row() {
         // There is no room beside the bubbles, but there is next to the title.
@@ -434,6 +468,9 @@ pub fn kind(app: &App, index: usize) -> Rect {
 
 /// The large button that opens or starts what is chosen.
 pub fn primary(app: &App) -> Rect {
+    if let Some(key) = console::primary(app) {
+        return key;
+    }
     let (pane, c) = (pane(app), lower(app));
     let wide = if app.railed() { 108.0 } else { 122.0 } * c;
     if app.is_wide() {
@@ -461,8 +498,17 @@ pub fn back_in(app: &App) -> Option<Rect> {
     (wide >= 104.0 * c).then(|| Rect::new((left + right - wide) / 2.0, key.y, wide, key.h))
 }
 
+/// How high the middle of the bubbles is.
+pub fn dock_line(app: &App) -> f32 {
+    let own = console::dock(app, 0);
+    own.map_or_else(|| primary(app).center().1, |bubble| bubble.center().1)
+}
+
 /// Where a finger finds one of the bubbles. They are drawn smaller.
 pub fn dock(app: &App, index: usize) -> Rect {
+    if let Some(bubble) = console::dock(app, index) {
+        return bubble;
+    }
     let (pane, c) = (pane(app), lower(app));
     if app.is_wide() {
         let left = margin(app) + 4.0 * c;
@@ -865,8 +911,9 @@ fn menu_page(app: &App, x: f32, y: f32, now: f64) -> Option<Action> {
         return Some(Action::BackIn);
     }
     if closed || app.railed() {
-        let count = app.home_count();
-        if let Some(place) = home(app).hit(count, app.rail.at(now), x, y) {
+        let (count, scroll) = (app.home_count(), app.rail.at(now));
+        let own = console::hit(app, scroll, (x, y));
+        if let Some(place) = own.unwrap_or_else(|| home(app).hit(count, scroll, x, y)) {
             return Some(app.home_folder(place).map_or(Action::BackIn, Action::Folder));
         }
     }
@@ -990,7 +1037,11 @@ mod tests {
         let mut app = App::new(Prefs { face: Face::Tiles, ..Prefs::default() }, Fonts::new(None));
         app.resize(Screen::Lower, 1240.0, 1080.0);
         let c = lower(&app);
-        assert_eq!(home(&app).cell, (121.0 * c, 121.0 * c));
+        // Four columns fit fully, so each cell is narrower than the old square.
+        let cell = home(&app).cell;
+        assert_eq!(cell.1, 121.0 * c);
+        assert!(cell.0 < cell.1, "{cell:?}");
+        assert!(home(&app).visible >= 3.99, "{}", home(&app).visible);
         assert_eq!(key_wide(&app), 58.0 * frame(&app).u);
         assert_eq!(base((1920.0, 1080.0), Screen::Upper), 1920.0 / 701.0);
     }

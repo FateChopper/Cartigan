@@ -147,7 +147,7 @@ pub(crate) fn draw(app: &App, p: &mut Painter, screen: Screen, now: f64) {
     let place = app.dock_items().iter().position(|item| *item == Dock::Store);
     let ((x, y), side) = match place {
         Some(place) => {
-            let key = layout::primary(app).center().1;
+            let key = layout::dock_line(app);
             ((layout::dock(app, place).center().0, key), 36.0 * layout::lower(app))
         }
         None => (app.source.center(), app.source.h),

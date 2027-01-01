@@ -21,7 +21,8 @@ use crate::theme::{Color, ThemeName};
 pub(crate) const KEPT: usize = 4;
 
 /// The aisles of the store, and what is said about each.
-const AISLES: [(&str, &str); 3] = [
+const AISLES: [(&str, &str); 4] = [
+    ("Consoles", "Made like a console, also where things are"),
     ("Big changes", "They change letters, shapes, folders and layout too"),
     ("Colors", "Another color and wallpaper, the same Cartigan"),
     ("Yours", "Room for four of your own"),
@@ -38,7 +39,7 @@ enum Goods {
 use Goods::Colors;
 
 /// Name, contents, and a line about it. The first three are the usual ones.
-const READY: [(&str, Goods, &str); 17] = [
+const READY: [(&str, Goods, &str); 23] = [
     ("Light", Colors(ThemeName::Light, 0, Wallpaper::Waves), "Calm water under a bright sky"),
     ("Dark", Colors(ThemeName::Dark, 0, Wallpaper::Waves), "The same water at night"),
     ("AMOLED", Colors(ThemeName::Amoled, 0, Wallpaper::Waves), "True black, so pixels rest"),
@@ -49,6 +50,12 @@ const READY: [(&str, Goods, &str); 17] = [
     ("Starlight", Colors(ThemeName::Dark, 6, Wallpaper::Stars), "Over the clouds at night"),
     ("Dusk", Colors(ThemeName::Dark, 11, Wallpaper::Waves), "Water after the sun went down"),
     ("Arcade", Colors(ThemeName::Amoled, 9, Wallpaper::Tiles), "Violet glass on black"),
+    ("Channels", Goods::Outfit(Outfit::Channel), "A white wall of channels and two round keys"),
+    ("Crossbar", Goods::Outfit(Outfit::Crossbar), "A row of signs, crossed by a list"),
+    ("Side Rails", Goods::Outfit(Outfit::Rails), "One row of large squares, red and blue"),
+    ("Blades", Goods::Outfit(Outfit::Blades), "Upright blades around a green light"),
+    ("Drops", Goods::Outfit(Outfit::Drops), "Round drops on colored waves"),
+    ("Town Square", Goods::Outfit(Outfit::Square), "Small tiles and a place to meet"),
     ("Nightdrive", Goods::Outfit(Outfit::Nightdrive), "Neon tubes and a sun that never sets"),
     ("Pixel Quest", Goods::Outfit(Outfit::Pixel), "Everything in large square pixels"),
     ("Notebook", Goods::Outfit(Outfit::Notebook), "Ink, tape and a page from school"),
@@ -57,8 +64,9 @@ const READY: [(&str, Goods, &str); 17] = [
     ("Gallery", Goods::Outfit(Outfit::Gallery), "White walls and black type"),
     ("Papercraft", Goods::Outfit(Outfit::Papercraft), "Everything cut from paper"),
 ];
-/// The first one that changes everything.
-const BIG: usize = 10;
+/// The first one that is made like a console, and the first other one that changes everything.
+const CONSOLES: usize = 10;
+const BIG: usize = 16;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Looks {
@@ -77,11 +85,12 @@ pub(crate) fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(
         all.push((at(192.0, 10.0, 128.0, 34.0), Spot::LookBefore));
     }
     for index in 0..AISLES.len() {
-        all.push((at(14.0 + 131.5 * index as f32, 52.0, 127.0, 28.0), Spot::Aisle(index)));
+        all.push((at(14.0 + 98.5 * index as f32, 52.0, 94.0, 28.0), Spot::Aisle(index)));
     }
     let (goods, columns, high): (Vec<Spot>, usize, f32) = match app.looks.aisle {
-        0 => ((BIG..READY.len()).map(Spot::Dress).collect(), 4, 122.0),
-        1 => ((0..BIG).map(Spot::Dress).collect(), 4, 82.0),
+        0 => ((CONSOLES..BIG).map(Spot::Dress).collect(), 3, 122.0),
+        1 => ((BIG..READY.len()).map(Spot::Dress).collect(), 4, 122.0),
+        2 => ((0..CONSOLES).map(Spot::Dress).collect(), 4, 82.0),
         _ => ((0..KEPT).map(Spot::Kept).collect(), 2, 122.0),
     };
     let wide = 394.0 / columns as f32;
@@ -125,9 +134,10 @@ impl App {
     }
 
     pub(crate) fn open_looks(&mut self, now: f64) {
-        self.looks = Looks { before: Some(Box::new(self.style())), ..Looks::default() };
         // Where a big one is on, it has the light. Otherwise nothing changes until the player moves.
-        let worn = self.worn_ready().filter(|index| *index >= BIG);
+        let worn = self.worn_ready().filter(|index| *index >= CONSOLES);
+        let aisle = usize::from(worn.is_some_and(|index| index >= BIG));
+        self.looks = Looks { before: Some(Box::new(self.style())), aisle, ..Looks::default() };
         self.open_room(Panel::Looks, worn.map_or(Spot::Aisle(0), Spot::Dress), now);
     }
 
@@ -325,7 +335,7 @@ pub(crate) fn draw(
             }
             Spot::Aisle(index) => {
                 let ink = desk.key(p, *rect, *spot, index == app.looks.aisle);
-                p.text_fit(12.4 * c, *rect, Center, ink, AISLES[index].0);
+                p.text_fit(12.0 * c, rect.inset(3.0 * c), Center, ink, AISLES[index].0);
                 continue;
             }
             Spot::Dress(index) => (Some(app.ready(index).colors()), READY[index].0.to_owned()),
@@ -372,4 +382,61 @@ pub(crate) fn draw(
     }
     // The folders stand in front of all this.
     p.foreground();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Screen;
+    use crate::prefs::Prefs;
+    use crate::rooms;
+    use crate::text::Fonts;
+
+    #[test]
+    fn every_theme_card_is_visible_and_reachable() {
+        for single in [
+            None,
+            Some((640.0, 480.0)),
+            Some((1280.0, 720.0)),
+            Some((1920.0, 1080.0)),
+            Some((720.0, 1280.0)),
+        ] {
+            let mut app = App::new(Prefs::default(), Fonts::new(None));
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            app.stand_alone(single);
+            app.open_looks(0.0);
+            for aisle in 0..AISLES.len() {
+                app.looks.aisle = aisle;
+                let (w, h) = app.size(Screen::Lower);
+                let all = rooms::spots(&app);
+                let mut seen = vec![Spot::Aisle(aisle)];
+                let mut next = 0;
+                while next < seen.len() {
+                    let from = seen[next];
+                    next += 1;
+                    for button in [Button::Up, Button::Down, Button::Left, Button::Right] {
+                        app.spot = from;
+                        app.room_button(button, 0.0);
+                        // Moving onto another aisle changes the page.
+                        if !seen.contains(&app.spot) {
+                            seen.push(app.spot);
+                        }
+                        app.looks.aisle = aisle;
+                    }
+                }
+                for (rect, spot) in &all {
+                    assert!(
+                        rect.x >= 0.0
+                            && rect.y >= 0.0
+                            && rect.x + rect.w <= w + 0.01
+                            && rect.y + rect.h <= h + 0.01,
+                        "{single:?}, aisle {aisle}: {spot:?} at {rect:?} outside {w} x {h}"
+                    );
+                    assert!(seen.contains(spot), "{single:?}, aisle {aisle}: {spot:?} unreachable");
+                    let (x, y) = rect.center();
+                    assert_eq!(rooms::hit(&app, x, y), Some(*spot));
+                }
+            }
+        }
+    }
 }

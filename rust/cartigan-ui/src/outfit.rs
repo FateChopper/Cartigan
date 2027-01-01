@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::console;
 use crate::geometry::{Mat4, Rect};
 use crate::paint::{Align, Object, Paint, Painter};
 use crate::papercraft;
@@ -33,10 +34,23 @@ pub enum Outfit {
     Gallery,
     /// A small stage of cut and folded paper.
     Papercraft,
+    /// Round drops on colored waves. This one and the next five are made like a console: see
+    /// [`crate::console`].
+    Drops,
+    /// Signs in a row that a list crosses, before silk in the dark.
+    Crossbar,
+    /// Upright blades beside each other, with a green light behind them.
+    Blades,
+    /// One row of large squares on a plain ground, between two bright rails.
+    Rails,
+    /// A wall of white channels, and a bar with two round keys.
+    Channel,
+    /// Many small squares on a bright place.
+    Square,
 }
 
 impl Outfit {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 14] = [
         Self::Classic,
         Self::Nightdrive,
         Self::Pixel,
@@ -45,6 +59,12 @@ impl Outfit {
         Self::Pop,
         Self::Gallery,
         Self::Papercraft,
+        Self::Drops,
+        Self::Crossbar,
+        Self::Blades,
+        Self::Rails,
+        Self::Channel,
+        Self::Square,
     ];
 
     /// Whether it is light or dark, for whatever only knows that.
@@ -52,9 +72,15 @@ impl Outfit {
         match self {
             Self::Classic => None,
             Self::Nightdrive | Self::Terminal => Some(ThemeName::Amoled),
-            Self::Pixel | Self::Notebook | Self::Pop | Self::Gallery | Self::Papercraft => {
-                Some(ThemeName::Light)
-            }
+            Self::Drops | Self::Crossbar | Self::Blades => Some(ThemeName::Dark),
+            Self::Pixel
+            | Self::Notebook
+            | Self::Pop
+            | Self::Gallery
+            | Self::Papercraft
+            | Self::Rails
+            | Self::Channel
+            | Self::Square => Some(ThemeName::Light),
         }
     }
 
@@ -69,6 +95,12 @@ impl Outfit {
             Self::Pop => Wallpaper::Halftone,
             Self::Gallery => Wallpaper::Shapes,
             Self::Papercraft => Wallpaper::Paper,
+            Self::Drops => Wallpaper::Swirl,
+            Self::Crossbar => Wallpaper::Silk,
+            Self::Blades => Wallpaper::Core,
+            Self::Rails => Wallpaper::Slate,
+            Self::Channel => Wallpaper::Stripes,
+            Self::Square => Wallpaper::Ground,
         })
     }
 
@@ -82,6 +114,9 @@ impl Outfit {
             Self::Pop => (Face::Tiles, Arrange::Shelf),
             Self::Gallery => (Face::Carousel, Arrange::Physical),
             Self::Papercraft => (Face::Together, Arrange::Grid),
+            Self::Crossbar | Self::Blades => (Face::Own, Arrange::List),
+            Self::Rails => (Face::Own, Arrange::Shelf),
+            Self::Drops | Self::Channel | Self::Square => (Face::Own, Arrange::Grid),
         })
     }
 
@@ -101,6 +136,12 @@ impl Outfit {
         };
         Some(match self {
             Self::Classic => return None,
+            Self::Drops
+            | Self::Crossbar
+            | Self::Blades
+            | Self::Rails
+            | Self::Channel
+            | Self::Square => console::theme(self, own),
             Self::Nightdrive => Theme {
                 outfit: self,
                 back: hex(0x0b0418),
@@ -284,6 +325,12 @@ impl Outfit {
                 0xff8a5c,
             ],
             Self::Classic | Self::Nightdrive | Self::Terminal => return Some(day),
+            Self::Drops
+            | Self::Crossbar
+            | Self::Blades
+            | Self::Rails
+            | Self::Channel
+            | Self::Square => console::night(self)?,
         }))
     }
 }
@@ -297,6 +344,12 @@ pub(crate) fn bend(outfit: Outfit) -> f32 {
         Outfit::Notebook => 0.28,
         Outfit::Pop => 0.42,
         Outfit::Pixel | Outfit::Terminal | Outfit::Gallery => 0.0,
+        Outfit::Drops
+        | Outfit::Crossbar
+        | Outfit::Blades
+        | Outfit::Rails
+        | Outfit::Channel
+        | Outfit::Square => console::bend(outfit),
     }
 }
 
@@ -324,15 +377,16 @@ pub(crate) fn key(t: &Theme, color: Option<(Color, bool)>) -> (Color, Color) {
 #[derive(Debug, Clone, Copy)]
 pub struct Coat {
     pub outfit: Outfit,
-    ink: Color,
-    panel: Color,
-    accent: Color,
+    pub(crate) ink: Color,
+    pub(crate) panel: Color,
+    pub(crate) accent: Color,
+    pub(crate) edge: Color,
 }
 
 impl Default for Coat {
     fn default() -> Self {
         let [ink, panel, accent] = [Color::BLACK, Color::WHITE, Color::WHITE];
-        Self { outfit: Outfit::Classic, ink, panel, accent }
+        Self { outfit: Outfit::Classic, ink, panel, accent, edge: ink }
     }
 }
 
@@ -340,11 +394,22 @@ impl Coat {
     pub(crate) fn of(t: &Theme) -> Self {
         // A comic is drawn in black, also where its letters are white.
         let ink = if t.outfit == Outfit::Pop { t.edge } else { t.ink };
-        Self { outfit: t.outfit, ink, panel: t.panel, accent: t.accent }
+        Self { outfit: t.outfit, ink, panel: t.panel, accent: t.accent, edge: t.edge }
     }
 
     pub(crate) fn is_classic(&self) -> bool {
         self.outfit == Outfit::Classic
+    }
+
+    /// Whether things go from one color to another, and aren't flat.
+    pub(crate) fn is_smooth(&self) -> bool {
+        matches!(self.outfit, Outfit::Classic | Outfit::Nightdrive)
+            || console::Plan::of(self.outfit).is_some_and(|plan| plan != console::Plan::Rails)
+    }
+
+    /// How round a round button is, so that it stays round where other corners aren't.
+    pub(crate) fn disc(&self) -> f32 {
+        if self.outfit == Outfit::Rails { 1.0 / self.bend() } else { 1.0 }
     }
 
     /// See [`bend`].
@@ -359,6 +424,12 @@ impl Coat {
             Outfit::Terminal => 0.35,
             Outfit::Gallery => 0.5,
             Outfit::Pixel | Outfit::Notebook | Outfit::Pop => 0.0,
+            Outfit::Rails => 0.4,
+            Outfit::Drops
+            | Outfit::Crossbar
+            | Outfit::Blades
+            | Outfit::Channel
+            | Outfit::Square => 1.0,
         }
     }
 
@@ -384,6 +455,12 @@ impl Coat {
             Outfit::Pop => (color.mix(Color::WHITE, 0.2), self.ink),
             Outfit::Gallery => (self.panel, self.ink),
             Outfit::Papercraft => (papercraft::tone(color), papercraft::CREAM),
+            Outfit::Drops
+            | Outfit::Crossbar
+            | Outfit::Blades
+            | Outfit::Rails
+            | Outfit::Channel
+            | Outfit::Square => console::button(self, color),
         };
         (Color([fill.0[0], fill.0[1], fill.0[2], alpha]), ink.alpha(alpha / ink.0[3]))
     }
@@ -437,6 +514,12 @@ pub(crate) fn plate(p: &mut Painter, rect: Rect, round: f32, color: Color, line:
             p.fill(rect, 0.0, solid);
             p.stroke(rect, 0.0, 0.9 * unit, ink);
         }
+        Outfit::Drops
+        | Outfit::Crossbar
+        | Outfit::Blades
+        | Outfit::Rails
+        | Outfit::Channel
+        | Outfit::Square => console::plate(p, rect, round, (solid, line), unit),
     }
 }
 
@@ -515,6 +598,15 @@ pub(crate) fn folder_back(
         }
         Outfit::Gallery => {
             framed(p, object, at, (whole, 0.0), (2.5, coat.ink, coat.panel));
+        }
+        Outfit::Drops
+        | Outfit::Crossbar
+        | Outfit::Blades
+        | Outfit::Rails
+        | Outfit::Channel
+        | Outfit::Square => {
+            let look = console::folder(&coat, tint);
+            framed(p, object, at, (whole, look.round), (look.line, look.edge, look.back));
         }
     }
 }
@@ -595,6 +687,20 @@ pub(crate) fn folder_front(
             sheet(p, object, at, whole, (0.0, coat.ink));
             coat.panel
         }
+        Outfit::Drops
+        | Outfit::Crossbar
+        | Outfit::Blades
+        | Outfit::Rails
+        | Outfit::Channel
+        | Outfit::Square => {
+            let look = console::folder(&coat, tint);
+            framed(p, object, at, (whole, look.round), (look.line, look.edge, look.front));
+            if let Some(color) = look.strip {
+                let low = [look.line, h - 26.0, 3.0, w - 2.0 * look.line, 8.0];
+                sheet(p, object, at, low, (0.0, color));
+            }
+            look.sign
+        }
     }
 }
 
@@ -666,9 +772,31 @@ pub(crate) fn sample(p: &mut Painter, rect: Rect, c: f32, t: &Theme) {
             p.ellipse(spot, first);
             p.fill(at(0.0, 0.78, 0.4, 0.22), 0.0, second);
         }
+        Outfit::Drops
+        | Outfit::Crossbar
+        | Outfit::Blades
+        | Outfit::Rails
+        | Outfit::Channel
+        | Outfit::Square => console::sample(p, rect, c, t),
     }
     let title = at(0.07, 0.07, 0.6, 0.36);
-    let px = 0.3 * rect.h;
+    let mut px = 0.3 * rect.h;
+    // Console previews put their drawing on the right; keep the letters clear of it.
+    if matches!(
+        t.outfit,
+        Outfit::Drops
+            | Outfit::Crossbar
+            | Outfit::Blades
+            | Outfit::Rails
+            | Outfit::Channel
+            | Outfit::Square
+    ) {
+        let room = 0.34 * rect.w;
+        let wide = p.fonts.width_in(Weight::Title, px, "Aa");
+        if wide > room {
+            px *= room / wide;
+        }
+    }
     let line = (title.x, title.y + 0.85 * px);
     if t.title_shadow.0[3] > 0.0 {
         let shade = (line.0 + 0.06 * px, line.1 + 0.06 * px);

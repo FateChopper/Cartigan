@@ -224,8 +224,10 @@ impl App {
                         // With one row, or one folder in the middle, a page is a few of them.
                         let sized = self.prefs.folder_rows > 0 && !self.is_wide();
                         let sized = sized && self.prefs.face == Face::Tiles;
-                        let least = if sized { 1 } else { 3 };
-                        let page = home.columns * (home.visible as usize).max(least);
+                        let leaves = home.has_leaves() && self.scheme().is_some();
+                        let least = if sized || leaves { 1 } else { 3 };
+                        let step = if leaves { home.step() } else { home.columns };
+                        let page = step * (home.visible as usize).max(least);
                         let (place, last) = (self.home_place(), self.home_count() - 1);
                         let to = if button == R1 {
                             (place + page).min(last)
@@ -336,8 +338,10 @@ impl App {
         {
             return false;
         }
-        if self.is_wide() || folders && self.is_carousel() {
-            self.say("These always stand in one row here", now);
+        if self.is_wide() || folders && (self.is_carousel() || self.scheme().is_some()) {
+            let own = self.scheme().is_some_and(|plan| !plan.turns());
+            let row = "These always stand in one row here";
+            self.say(if own { "This theme has its own page" } else { row }, now);
             self.sound(Sound::Edge);
             return true;
         }
@@ -717,13 +721,23 @@ impl App {
 mod tests {
     use super::*;
     use crate::geometry::Rect;
+    use crate::prefs::Prefs;
 
     #[test]
     fn buttons_stay_on_their_line_and_on_what_is_there() {
         // Leaves of three lines of four. The last one has a line of four and one of two.
         let area = Rect::new(0.0, 0.0, 400.0, 300.0);
         let cell = (100.0, 100.0);
-        let page = Page { area, pad: 0.0, columns: 4, cell, visible: 1.0, across: true, lines: 3 };
+        let page = Page {
+            area,
+            pad: 0.0,
+            columns: 4,
+            cell,
+            visible: 1.0,
+            across: true,
+            lines: 3,
+            lean: 0.0,
+        };
         let to = |at, button| App::step_on(&page, at, 18, button);
         assert_eq!(
             [0, 3, 7, 11].map(|at| to(at, Button::Right)),
@@ -742,5 +756,84 @@ mod tests {
         assert_eq!([15, 17].map(|at| to(at, Button::Right)), [None, None]);
         assert_eq!(App::step_on(&page, 0, 0, Button::Right), None);
         assert_eq!(App::step_on(&page, 0, 1, Button::Down), None);
+    }
+
+    /// Enough folders that a page of them is shorter than the whole.
+    fn many_folders(prefs: Prefs) -> App {
+        let mut app = App::new(prefs, crate::text::Fonts::new(None));
+        let systems = [
+            "SNES",
+            "PS1",
+            "3DS",
+            "GBA",
+            "Switch",
+            "NES",
+            "NDS",
+            "PS2",
+            "GC",
+            "Wii",
+            "N64",
+            "GB",
+            "GBC",
+            "PSP",
+            "Genesis",
+            "Saturn",
+            "Dreamcast",
+            "VB",
+            "WS",
+            "NGP",
+            "Atari",
+            "Coleco",
+        ];
+        let games = (0..40)
+            .map(|i| cartigan_core::game::Game {
+                id: format!("id-{i}"),
+                title: format!("Game {i:03}"),
+                system: systems[i % systems.len()].into(),
+                ..Default::default()
+            })
+            .collect();
+        app.set_games(games, 0.0);
+        app
+    }
+
+    fn press(app: &mut App, button: Button, now: f64) {
+        app.button(button, now);
+        app.button_up(button, now);
+        app.finish_bounce(now);
+    }
+
+    #[test]
+    fn pages_of_folders_move_as_before_and_console_leaves_by_the_leaf() {
+        use crate::outfit::Outfit;
+        use crate::prefs::Face;
+        // Old layouts: a page is the columns times at least three of what is in sight.
+        for face in [Face::Tiles, Face::Carousel, Face::Together] {
+            let mut app = many_folders(Prefs { face, guided: true, ..Prefs::default() });
+            let home = crate::layout::home(&app);
+            let page = home.columns * (home.visible as usize).max(3);
+            let count = app.home_count();
+            assert!(page > 1 && page < count, "{face:?}: page {page} of {count}");
+            press(&mut app, Button::R1, 1.0);
+            assert_eq!(app.home_place(), page, "{face:?}");
+            press(&mut app, Button::R1, 2.0);
+            assert_eq!(app.home_place(), (2 * page).min(count - 1), "{face:?}");
+            press(&mut app, Button::L1, 3.0);
+            assert_eq!(app.home_place(), (2 * page).min(count - 1) - page, "{face:?}");
+        }
+        // Channels: a page is one whole leaf.
+        let prefs =
+            Prefs { outfit: Outfit::Channel, face: Face::Own, guided: true, ..Prefs::default() };
+        let mut app = many_folders(prefs);
+        let home = crate::layout::home(&app);
+        assert!(home.has_leaves());
+        let leaf = home.step();
+        let count = app.home_count();
+        assert!(leaf < count, "leaf {leaf} of {count}");
+        assert_eq!(leaf, 12);
+        press(&mut app, Button::R1, 1.0);
+        assert_eq!(app.home_place(), leaf);
+        press(&mut app, Button::L1, 2.0);
+        assert_eq!(app.home_place(), 0);
     }
 }

@@ -49,7 +49,7 @@ pub struct Fonts {
     faces: [FontArc; 3],
     /// The letters of the other outfits, in the order of [`Outfit::ALL`], each read the first
     /// time that outfit is worn.
-    others: Arc<[OnceLock<[FontArc; 3]>; 7]>,
+    others: Arc<[OnceLock<[FontArc; 3]>; 13]>,
     /// The icons of Papercraft, each as a letter, read the first time one is drawn.
     icons: Arc<OnceLock<FontArc>>,
     /// Whose letters are used. What they don't have comes from the usual ones.
@@ -78,6 +78,14 @@ const PAPER_QUIET: &[u8] = letters!("Papercraft-Quiet");
 const PAPER_PLAIN: &[u8] = letters!("Papercraft-Plain");
 const PAPER_TITLE: &[u8] = letters!("Papercraft-Title");
 const PAPER_ICONS: &[u8] = letters!("Papercraft-Icons");
+const VARELA: &[u8] = letters!("VarelaRound-Regular");
+const HIND_LIGHT: &[u8] = letters!("Hind-Light");
+const HIND: &[u8] = letters!("Hind-Regular");
+const RAJDHANI: &[u8] = letters!("Rajdhani-Medium");
+const RAJDHANI_BOLD: &[u8] = letters!("Rajdhani-SemiBold");
+const MICHROMA: &[u8] = letters!("Michroma-Regular");
+const FIRA: &[u8] = letters!("FiraSans-Regular");
+const FIRA_MEDIUM: &[u8] = letters!("FiraSans-Medium");
 const SERIF: &[u8] = letters!("DMSerifDisplay-Regular");
 
 /// Reads a bundled font.
@@ -87,8 +95,11 @@ fn read(face: &'static [u8]) -> FontArc {
 
 /// The letters of the outfit at `set` in [`Outfit::ALL`] after the usual one, by [`Weight`]. A
 /// face used twice is read once.
-fn other_faces(set: usize) -> [FontArc; 3] {
-    let three = |face| [read(face), read(face), read(face)];
+fn other_faces(set: usize, usual: &[FontArc; 3]) -> [FontArc; 3] {
+    let three = |face| {
+        let font = read(face);
+        [font.clone(), font.clone(), font]
+    };
     match set {
         0 => {
             let bold = read(CHAKRA_BOLD);
@@ -102,7 +113,19 @@ fn other_faces(set: usize) -> [FontArc; 3] {
             [comic.clone(), comic, read(BANGERS)]
         }
         5 => [read(POPPINS), read(POPPINS_MEDIUM), read(SERIF)],
-        _ => [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
+        6 => [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
+        7 => three(VARELA),
+        8 => {
+            let light = read(HIND_LIGHT);
+            [light.clone(), read(HIND), light]
+        }
+        9 => [read(RAJDHANI), read(RAJDHANI_BOLD), read(MICHROMA)],
+        10 => {
+            let medium = read(FIRA_MEDIUM);
+            [read(FIRA), medium.clone(), medium]
+        }
+        // The usual ones are as round as they have to be.
+        _ => usual.clone(),
     }
 }
 
@@ -116,6 +139,9 @@ fn grows(outfit: Outfit, weight: Weight) -> f32 {
         (Outfit::Pop, _) => 1.04,
         (Outfit::Gallery, Weight::Title) => 1.08,
         (Outfit::Gallery, _) => 0.92,
+        (Outfit::Crossbar, _) => 1.12,
+        (Outfit::Blades, Weight::Title) => 0.74,
+        (Outfit::Blades, _) => 1.12,
         _ => 1.0,
     }
 }
@@ -148,7 +174,7 @@ impl Fonts {
         let set = Outfit::ALL.iter().position(|outfit| *outfit == self.outfit).unwrap_or(0);
         let set = match set {
             0 => &self.faces,
-            set => self.others[set - 1].get_or_init(|| other_faces(set - 1)),
+            set => self.others[set - 1].get_or_init(|| other_faces(set - 1, &self.faces)),
         };
         &set[weight as usize]
     }
@@ -315,7 +341,7 @@ mod tests {
         let (_, id, own) = fonts.find(Weight::Plain, 'A');
         assert!(own && id.0 != 0);
         let pixel = Outfit::ALL.iter().position(|outfit| *outfit == Outfit::Pixel).unwrap_or(0);
-        let expected: Vec<bool> = (0..7).map(|set| set + 1 == pixel).collect();
+        let expected: Vec<bool> = (0..13).map(|set| set + 1 == pixel).collect();
         assert_eq!(loaded(&fonts), expected);
         assert_eq!(loaded(&copy), expected);
     }

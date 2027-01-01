@@ -60,8 +60,11 @@ impl App {
         self.follow_dress(now);
         self.follow_water(now);
         painter.wear(&self.theme());
+        painter.console = self.scheme().is_some();
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
+        } else if screen == Screen::Upper {
+            crate::console::steps_aside(self, painter, now);
         }
         painter.over_all = self.is_alone() && screen == Screen::Lower;
         if painter.over_all && self.entry.is_some() {
@@ -506,7 +509,10 @@ fn piece_caption(
             return;
         }
         // Beside the piece, like the logo of a game.
-        let (x, y) = (0.055 * p.size.0 + dx * u, (0.34 * p.size.1) + dy * u);
+        // A screen of its own has more room below the line at the top.
+        let console = crate::console::Plan::of(p.coat.outfit).is_some();
+        let high = if console && p.stage.h >= p.size.1 { 0.45 } else { 0.34 };
+        let (x, y) = (0.055 * p.size.0 + dx * u, (high * p.size.1) + dy * u);
         let room = 0.47 * p.size.0;
         let large = 0.085 * p.size.1;
         let long = p.fonts.wrap(large, name, room, 3).len() > 2;
@@ -514,12 +520,16 @@ fn piece_caption(
         let lines = p.fonts.wrap(size, name, room, 2);
         let first = y - (lines.len() as f32 - 1.0) * 0.6 * size;
         let below = first + (lines.len() as f32 - 1.0) * 1.12 * size + 0.065 * p.size.1;
-        if !p.is_paper() {
-            // Paper is calm there.
-            let long = lines.iter().map(|text| p.fonts.width_in(Weight::Title, size, text));
-            let long = long.fold(p.fonts.width(0.042 * p.size.1, line).min(room), f32::max);
-            let ends = (first - 1.05 * size, below + 0.03 * p.size.1);
+        let long = lines.iter().map(|text| p.fonts.width_in(Weight::Title, size, text));
+        let long = long.fold(p.fonts.width(0.042 * p.size.1, line).min(room), f32::max);
+        let ends = (first - 1.05 * size, below + 0.03 * p.size.1);
+        // Other themes keep the sheet they already have.
+        if !p.coat.is_classic() && !p.is_paper() && !(console && p.stage.h >= p.size.1) {
             hub::label(p, t, u, (x + long / 2.0, long), ends, alpha);
+        } else {
+            let wide = (long + 40.0 * u).min(p.size.0 - 12.0 * u);
+            let rect = Rect::new(x - 20.0 * u, ends.0, wide, ends.1 - ends.0);
+            hub::backing(p, t, rect, 16.0 * u, alpha);
         }
         for (at, text) in lines.iter().enumerate() {
             title(p, t, size, x, first + at as f32 * 1.12 * size, Left, alpha, text);
@@ -529,16 +539,24 @@ fn piece_caption(
         let wide = p.fonts.width(small.round(), line);
         let px = if wide > room { (small * (room / wide).max(0.7)).floor() } else { small };
         let line = p.fonts.fit(px.round(), line, room);
-        title(p, t, px, x, below, Left, 0.92 * alpha, &line);
+        title(p, t, px, x, below, Left, alpha, &line);
         return;
     }
+    // Only a console theme moves its caption aside and fades it.
+    let console = p.console;
+    let alpha = if console { alpha * shown } else { alpha };
     let px = TITLE * u;
     let name = p.fonts.fit(px.round(), name, side_room(p, u, 90.0));
     let x = p.stage.center().0 + dx * u;
-    if p.size.1 > p.size.0 {
+    let wide = p.fonts.width(px.round(), &name).max(p.fonts.width((15.4 * u).round(), line));
+    let ends = ((top + 316.0 + dy) * u, (top + 380.0 + dy) * u);
+    if p.size.1 > p.size.0 && !p.coat.is_classic() {
         // A tall window has the hills of a wallpaper here, not its foreground.
-        let wide = p.fonts.width(px.round(), &name).max(p.fonts.width((15.4 * u).round(), line));
         hub::label(p, t, u, (x, wide), ((top + 311.0 + dy) * u, (top + 382.0 + dy) * u), alpha);
+    } else {
+        let wide = (wide + 40.0 * u).min(p.size.0 - 12.0 * u);
+        let rect = Rect::new(x - wide / 2.0, ends.0, wide, ends.1 - ends.0);
+        hub::backing(p, t, rect, 16.0 * u, alpha);
     }
     title(p, t, px, x, (top + 344.8 + dy) * u, Center, alpha, &name);
     subtitle(p, t, u, x, (top + 370.0 + dy) * u, alpha, line);
@@ -547,10 +565,7 @@ fn piece_caption(
 fn subtitle(p: &mut Painter, t: &Theme, u: f32, x: f32, y: f32, alpha: f32, text: &str) {
     let px = 15.4 * u;
     let text = p.fonts.fit(px.round(), text, side_room(p, u, 90.0));
-    // On a single screen more of the wallpaper moves behind it.
-    let shares = p.stage.h < p.size.1;
-    let soft = if p.paper.is_some() || shares { 0.92 } else { 0.74 };
-    title(p, t, px, x, y, Center, soft * alpha, &text);
+    title(p, t, px, x, y, Center, alpha, &text);
 }
 
 /// A button's letter in a circle, and what it does. Returns where the next one starts.
@@ -680,6 +695,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         }
         return guide::draw(app, p, &t, u, &card, now);
     }
+    crate::console::crowd(app, p, u, now);
     about::prints(app, p, u, now, beside);
     haze(app, p, &t, u, now);
     let scene = stage::build(app, p, u, now);
@@ -726,9 +742,20 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
             let side = 92.0 * u;
             let mark = Rect::new((w - side) / 2.0, h * 0.24, side, side);
             p.icon(&data::BRAND, mark, t.title);
-            title(p, &t, TITLE * u, w / 2.0, h * 0.61, Center, 1.0, name);
             let px = 15.0 * u;
-            for (at, line) in p.fonts.wrap(px, text, side_room(p, u, 90.0), 3).iter().enumerate() {
+            let lines = p.fonts.wrap(px, text, side_room(p, u, 90.0), 3);
+            let wide = lines
+                .iter()
+                .map(|line| p.fonts.width(px.round(), line))
+                .fold(p.fonts.width((TITLE * u).round(), name), f32::max);
+            let wide = (wide + 40.0 * u).min(p.size.0 - 12.0 * u);
+            let high =
+                (TITLE + 8.0) * u + 26.0 * u + 20.0 * u * lines.len().saturating_sub(1) as f32;
+            let plate =
+                Rect::new((w - wide) / 2.0, h * 0.61 - (TITLE + 4.0) * u, wide, high + 4.0 * u);
+            hub::backing(p, &t, plate, 16.0 * u, 1.0);
+            title(p, &t, TITLE * u, w / 2.0, h * 0.61, Center, 1.0, name);
+            for (at, line) in lines.iter().enumerate() {
                 let y = h * 0.61 + (26.0 + 20.0 * at as f32) * u;
                 p.text(px, w / 2.0, y, Center, t.title, line);
             }

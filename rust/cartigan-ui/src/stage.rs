@@ -231,7 +231,7 @@ impl Road {
     fn new(app: &App, p: &Painter, u: f32) -> Self {
         // A window can be wider than the Thor's screen for its large piece.
         let edge = (p.size.0 - p.stage.center().0) / u + HALF;
-        if app.is_wide() {
+        if app.is_wide() || p.caption.0 {
             return Self { long: (170.0, edge), melts: true };
         }
         let long = if app.is_alone() { ROAD.max(edge) } else { ROAD };
@@ -279,6 +279,11 @@ fn fill(image: &Image, aspect: f32) -> [f32; 4] {
         [0.0, trim, 1.0, 1.0 - trim]
     }
 }
+
+/// The line every shell stands on.
+const SHELL_FOOT: f32 = 235.0;
+/// How far the two side shells of an app folder move outward, so their names stay readable.
+const APP_FAN_SPREAD: f32 = 26.0;
 
 fn game_piece(app: &mut App, p: &mut Painter, u: f32, index: usize, pose: Pose) {
     let camera = camera(p, u);
@@ -534,7 +539,7 @@ struct Shell {
 impl Shell {
     fn of(kind: Die) -> Self {
         // Everything stands on the same line.
-        let body = |w: f32, h: f32| [CART.origin[0] - w / 2.0, 235.0 - h, w, h];
+        let body = |w: f32, h: f32| [CART.origin[0] - w / 2.0, SHELL_FOOT - h, w, h];
         let plain = Self {
             body: body(196.0, 230.0),
             depth: 34.0,
@@ -879,7 +884,7 @@ fn put_cart(
         sticker(p, object, front, size, cover.as_ref());
     } else {
         let words = (shell.name.is_none(), make.words);
-        label(p, object, front, size, (&system, &title), cover.as_ref(), words);
+        label(p, object, front, size, (&system, &title), cover.as_ref(), words, kind);
     }
     object.well = None;
     if let Some((image, [left, top, wide, tall])) = back {
@@ -1003,6 +1008,7 @@ fn label(
     (system, title): (&str, &str),
     cover: Option<&Cover>,
     (head, words): (bool, bool),
+    kind: Die,
 ) {
     let head = head && words;
     let [wash, _, icon, ink] = strip(system);
@@ -1022,6 +1028,7 @@ fn label(
     let sheet = Paint::Fill(paper[0], paper[1], 0.0);
     p.plane(object, &raise(0.0, 0.0, 0.1), (w, h), true, sheet, paper[0]);
     let line = if head { 22.0 } else { 0.0 };
+    let foot = head && kind == Die::Switch;
     let words_at = raise(0.0, 0.0, 0.3);
     if head {
         let px = 12.5;
@@ -1029,13 +1036,14 @@ fn label(
         let name = p.fonts.fit(px, &short_name(system).to_uppercase(), w - px * 2.4 - side);
         let left = 9.0;
         let mark = Paint::Ink(sign(system).0.picture);
-        let top = (line - side) / 2.0 + 0.6;
+        let top = (line - side) / 2.0 + 0.6 + if foot { h - line } else { 0.0 };
         p.plane(object, &raise(left, top, 0.3), (side, side), true, mark, icon);
         let base = top + side / 2.0 + px * 0.35;
         p.plane_text(object, &words_at, px, left + side + px * 0.36, base, ink, &name);
     }
     // Where the words go when the cover doesn't fill the label.
-    let mut free = Rect::new(0.0, line, w, h - line);
+    let top_line = if foot { 0.0 } else { line };
+    let mut free = Rect::new(0.0, top_line, w, h - line);
     let (mut px, mut most) = (21.0, 5);
     if let Some(cover) = cover {
         let (own, room) = (cover.print.aspect, w / (h - line));
@@ -1045,14 +1053,14 @@ fn label(
             free.w = 0.0;
         } else if own < FILLS * room {
             size.0 = size.1 * own / TRIMS;
-            free = Rect::new(size.0, line, w - size.0, size.1);
+            free = Rect::new(size.0, top_line, w - size.0, size.1);
         } else if room < FILLS * own {
             size.1 = w / own / TRIMS;
-            free = Rect::new(0.0, line + size.1, w, h - line - size.1);
+            free = Rect::new(0.0, top_line + size.1, w, h - line - size.1);
         } else {
             free.w = 0.0;
         }
-        print(p, object, raise(0.0, line, 0.2), size, cover);
+        print(p, object, raise(0.0, top_line, 0.2), size, cover);
         (px, most) = (15.0, 4);
     }
     // A cartridge is never blank: its title is on it until the picture is there.
@@ -1246,6 +1254,11 @@ fn folder_piece(
     for (insert, place) in order.into_iter().enumerate() {
         let Some(cart) = place.and_then(|place| covers.get(place)).copied() else { continue };
         let [x, y, turn] = open.inserts[insert];
+        let x = if matches!(cart, Cart::App(_)) && insert < 2 {
+            x + [-APP_FAN_SPREAD, APP_FAN_SPREAD][insert]
+        } else {
+            x
+        };
         let (middle, down, deep, tilt) = [
             (76.0, 80.0, -15.0, -10.0),
             (216.5, 80.0, -4.0, 10.0),
@@ -2057,15 +2070,24 @@ impl App {
         }
     }
 
-    /// Up to three games or apps in a folder.
-    pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
-        if index == quick::LAST {
-            return self.quick_game().map(Cart::Game).into_iter().collect();
-        }
+    /// The games or apps in a folder, without a list.
+    pub(crate) fn folder_cart_iter(&self, index: usize) -> impl Iterator<Item = Cart> + '_ {
+        let quick = index == quick::LAST;
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
         let cart = if apps { Cart::App } else { Cart::Game };
-        let folder = self.closed.get(index);
-        folder.map_or(Vec::new(), |folder| folder.inside.iter().copied().map(cart).collect())
+        let one = quick.then(|| self.quick_game()).flatten().map(Cart::Game);
+        let rest = self
+            .closed
+            .get(index)
+            .filter(|_| !quick)
+            .into_iter()
+            .flat_map(move |folder| folder.inside.iter().copied().map(cart));
+        one.into_iter().chain(rest)
+    }
+
+    /// Up to three games or apps in a folder.
+    pub(crate) fn folder_carts(&self, index: usize) -> Vec<Cart> {
+        self.folder_cart_iter(index).collect()
     }
 }
 

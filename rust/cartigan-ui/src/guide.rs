@@ -244,7 +244,9 @@ impl App {
             Row::Grid | Row::FolderRows => {
                 words(&["Automatic", "1 by 1", "2 by 2", "3 by 3", "4 by 4", "5 by 5"])
             }
-            Row::Face => Face::ALL.iter().map(|face| face.label().into()).collect(),
+            Row::Face => {
+                Face::choices(self.prefs.outfit).iter().map(|face| face.label().into()).collect()
+            }
             Row::Ritual => words(&["Insert the game", "Insert it quickly", "Start right away"]),
             Row::Clicks => words(&["Chimes", "Cartridge clicks"]),
             Row::Timeout if self.power.device.may_change => crate::power::timeouts(),

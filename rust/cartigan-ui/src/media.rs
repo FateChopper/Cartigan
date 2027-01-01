@@ -137,12 +137,13 @@ pub fn plastic(system: &str) -> Color {
         "NDS" => 0x50555e,
         "Switch" => 0x3a3f49,
         "Vita" => 0x2b3c5c,
-        "Lynx" => 0x5b5e66,
+        "Lynx" => 0x3cb7c9,
         "NES" => 0xa5a6a9,
         "SNES" => 0xb9bac3,
         "N64" => 0x92949b,
-        "Genesis" | "Sega 32X" | "SMS" | "SG-1000" | "2600" | "5200" | "7800" | "Jaguar"
-        | "Coleco" | "Intv" | "Arcade" | "Game Gear" => 0x33363d,
+        "Jaguar" => 0xe0a23a,
+        "Genesis" | "Sega 32X" | "SMS" | "SG-1000" | "2600" | "5200" | "7800" | "Coleco"
+        | "Intv" | "Arcade" | "Game Gear" => 0x33363d,
         _ => 0xe2e6ea,
     })
 }

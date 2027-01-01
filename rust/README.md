@@ -24,7 +24,7 @@ The lower screen is a HOME menu of 3D folders. Settings, Lower screen swaps it f
 
 Settings, Apps chooses what opens each system: an emulator, or RetroArch with one of its cores. Details, and the button with the name of the emulator, does the same for one game. Download a core in RetroArch before you pick it here.
 
-Settings, Theme opens the theme store. The whole interface wears the theme under the light, and A keeps it. Big changes bring their own letters, shapes, folders, wallpaper and layout. Colors has the usual design in other colors. Yours keeps four of the player's own, and Y goes back to the theme before.
+Settings, Theme opens the theme store. The whole interface wears the theme under the light, and A keeps it. Consoles are made like one, also where things are on both screens. Big changes bring their own letters, shapes, folders, wallpaper and layout. Colors has the usual design in other colors. Yours keeps four of the player's own, and Y goes back to the theme before.
 
 The AYN button and the notification list each need a permission that only the player can turn on in Android's settings. Cartigan says where.
 

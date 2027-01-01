@@ -31,19 +31,41 @@ pub(super) fn joined(first: &[String], second: &[String]) -> Vec<String> {
 
 /// Games in the Recent folder.
 const RECENT: usize = 12;
+/// The saved name of a folder: a word, or a prefix and the rest. Search results aren't a folder.
+enum SavedKey<'a> {
+    Word(&'static str),
+    Prefixed(&'static str, &'a str),
+}
+
+fn saved_key(filter: &Filter) -> Option<SavedKey<'_>> {
+    Some(match filter {
+        Filter::All => SavedKey::Word("all"),
+        Filter::Favorites => SavedKey::Word("favorites"),
+        Filter::Recent => SavedKey::Word("recent"),
+        Filter::Media => SavedKey::Word("media"),
+        Filter::Android => SavedKey::Word("android"),
+        Filter::Progress(stage) => SavedKey::Prefixed("progress:", stage.label()),
+        Filter::Shelf(name) => SavedKey::Prefixed("shelf:", name),
+        Filter::System(name) => SavedKey::Prefixed("system:", name),
+        Filter::Source(link) => SavedKey::Prefixed("source:", link),
+        Filter::Search => return None,
+    })
+}
+
+/// Whether a saved key names this folder, without building the key.
+fn key_is(key: &str, filter: &Filter) -> bool {
+    match saved_key(filter) {
+        Some(SavedKey::Word(word)) => key == word,
+        Some(SavedKey::Prefixed(prefix, rest)) => key.strip_prefix(prefix) == Some(rest),
+        None => false,
+    }
+}
+
 /// Names a folder in the saved choices. Search results aren't a folder.
 fn folder_key(filter: &Filter) -> Option<String> {
-    Some(match filter {
-        Filter::All => "all".into(),
-        Filter::Favorites => "favorites".into(),
-        Filter::Recent => "recent".into(),
-        Filter::Media => "media".into(),
-        Filter::Android => "android".into(),
-        Filter::Progress(stage) => format!("progress:{}", stage.label()),
-        Filter::Shelf(name) => format!("shelf:{name}"),
-        Filter::System(name) => format!("system:{name}"),
-        Filter::Source(link) => format!("source:{link}"),
-        Filter::Search => return None,
+    Some(match saved_key(filter)? {
+        SavedKey::Word(word) => word.into(),
+        SavedKey::Prefixed(prefix, rest) => format!("{prefix}{rest}"),
     })
 }
 
@@ -342,6 +364,16 @@ impl App {
         }
     }
 
+    /// The name the player gave a folder, found without building its key.
+    pub(crate) fn custom_label(&self, index: usize) -> Option<&str> {
+        let filter = &self.filters[index];
+        self.prefs
+            .folder_names
+            .iter()
+            .find(|(key, _)| key_is(key, filter))
+            .map(|(_, name)| name.as_str())
+    }
+
     pub(crate) fn filter_label(&self, index: usize) -> String {
         let name = folder_key(&self.filters[index]);
         if let Some(name) = name.and_then(|key| self.prefs.folder_names.get(&key)) {
@@ -350,17 +382,23 @@ impl App {
         self.usual_label(index)
     }
 
-    pub(super) fn usual_label(&self, index: usize) -> String {
+    pub(crate) fn usual_label(&self, index: usize) -> String {
+        self.usual_title(index).into_owned()
+    }
+
+    /// The usual name of a folder, borrowed unless it is a search.
+    pub(crate) fn usual_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
         match &self.filters[index] {
-            Filter::All => "All games".into(),
-            Filter::Favorites => "Favorites".into(),
-            Filter::Recent => "Recent".into(),
-            Filter::Media => "Media".into(),
-            Filter::Android => "Android".into(),
-            Filter::Progress(stage) => stage.label().into(),
-            Filter::Shelf(name) | Filter::System(name) => name.clone(),
-            Filter::Source(link) => self.source_label(link),
-            Filter::Search => format!("“{}”", self.query),
+            Filter::All => Cow::Borrowed("All games"),
+            Filter::Favorites => Cow::Borrowed("Favorites"),
+            Filter::Recent => Cow::Borrowed("Recent"),
+            Filter::Media => Cow::Borrowed("Media"),
+            Filter::Android => Cow::Borrowed("Android"),
+            Filter::Progress(stage) => Cow::Borrowed(stage.label()),
+            Filter::Shelf(name) | Filter::System(name) => Cow::Borrowed(name),
+            Filter::Source(link) => Cow::Owned(self.source_label(link)),
+            Filter::Search => Cow::Owned(format!("“{}”", self.query)),
         }
     }
 
@@ -445,7 +483,9 @@ impl App {
     /// Keeps the chosen folder on screen.
     pub(crate) fn follow_folder(&mut self, now: f64, jump: bool) {
         let home = layout::home(self);
-        let row = (self.home_place() / home.columns) as f32;
+        let step =
+            if home.has_leaves() && self.scheme().is_some() { home.step() } else { home.columns };
+        let row = (self.home_place() / step) as f32;
         // The one before and the one behind stay in sight.
         let near: f32 = if home.visible > 3.0 && !home.across { 0.6 } else { 0.0 };
         // While a direction is held the page runs behind, so it goes on by one more and a little

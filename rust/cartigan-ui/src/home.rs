@@ -1,6 +1,7 @@
 //! The pages of the lower screen that R370 had: the folders, an open folder and the bar.
 
 use crate::app::{App, Button, Dock, Filter, Screen, Tab, View};
+use crate::console::{self, Plan};
 use crate::geometry::Rect;
 use crate::hub::{self, bubble};
 use crate::layout::{self, Action, Page};
@@ -137,6 +138,9 @@ pub fn preview(
 /// The middle of a folder in the carousel, and how wide it is. The last game stands before the first
 /// one, at -1.
 pub(crate) fn turned_to(app: &App, page: &Page, place: f32, scroll: f32) -> ((f32, f32), f32) {
+    if let Some(spot) = console::turned_to(app, page, place, scroll) {
+        return spot;
+    }
     let c = layout::lower(app);
     let away = place - scroll;
     let far = away.abs().min(3.0);
@@ -152,6 +156,8 @@ pub fn page(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         content(app, p, t, c, now);
     } else if open {
         content(app, p, t, c, now);
+    } else if let Some(plan) = app.scheme() {
+        console::page(app, p, t, c, plan, now);
     } else {
         match app.prefs.face {
             _ if app.is_wide() => tiles(app, p, t, c, now),
@@ -163,8 +169,9 @@ pub fn page(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     if p.split == usize::MAX {
         p.foreground();
     }
+    let half = console::footer(app, p, t, c);
     header(app, p, t, c, now);
-    footer(app, p, t, c, now);
+    footer(app, p, t, (c, half), now);
 }
 
 fn content(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
@@ -277,13 +284,9 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let wide = cell.w - 2.0 * edge;
         let line = Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), wide, 16.0 * k);
         // There is less haze behind it.
-        let rest = if app.wallpaper_now().is_sheet() { 0.92 } else { 0.78 };
-        let ink = t.ink.alpha(if on { here } else { rest * here });
-        if app.is_alone() {
-            // On one screen the lively wallpaper goes on behind the folders.
-            let long = p.fonts.width((12.6 * k).round(), &name);
-            hub::tag(p, t, k, line, long, here);
-        }
+        let ink = t.ink.alpha(here);
+        let long = p.fonts.width((12.6 * k).round(), &name);
+        hub::folder_backing(p, t, k, line, long, here);
         if moves {
             p.text_glide(12.6 * k, (12.6 * own, goal.w - 2.0 * edge), line, ink, &name);
         } else {
@@ -359,10 +362,8 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let tray = layout::tray(app);
     let name = app.folder_name(chosen);
     let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
-    if app.is_alone() {
-        let long = p.fonts.width((20.0 * c).round(), &name);
-        hub::tag(p, t, 1.6 * c, line, long, 1.0);
-    }
+    let long = p.fonts.width((20.0 * c).round(), &name);
+    hub::folder_backing(p, t, 1.6 * c, line, long, 1.0);
     p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);
@@ -575,6 +576,10 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     // The words of another folder are there at once. Only a single press also moves them.
     let shift = if app.rushes { 0.0 } else { app.arrival(0.0, now).0 };
     let last = own.is_none() && app.is_quick();
+    let scheme = app.scheme();
+    // Some themes say what is chosen elsewhere on the first page.
+    let names = matches!(scheme, Some(Plan::Channel | Plan::Rails));
+    let own = own.filter(|_| !names);
     let name = match (own, app.app_kind) {
         (Some(Dock::Store), _) => match app.store_app() {
             Some(index) => app.apps[index].label.clone(),
@@ -582,7 +587,7 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         },
         (Some(item), _) => item.label().to_owned(),
         // The large folder has its name right below.
-        _ if closed && (app.is_wide() || app.is_carousel()) => String::new(),
+        _ if closed && (app.is_wide() || app.is_carousel() || names) => String::new(),
         _ if last => "Last game".into(),
         (_, Some(kind)) if !app.kinds_shown().is_empty() => kind.label().to_owned(),
         _ => app.filter_label(app.filter),
@@ -669,10 +674,20 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         }
         let push = app.push(Action::Press(key), now);
         let spot = layout::action(app, index);
+        if scheme == Some(Plan::Channel) && key == Button::X {
+            console::round_key(p, t, c, spot, ("X", label), push);
+            let corner = spot.offset(-4.0 * c, 4.0 * c);
+            hub::count_badge(p, t, 1.1 * c, corner, app.notice_count());
+            continue;
+        }
+        // Where keys are only words on a line, they have no glass.
+        let bare = matches!(scheme, Some(Plan::Rails | Plan::Crossbar));
         let plate =
             Rect::new(spot.x + 2.0 * c, spot.center().1 - 15.0 * c, spot.w - 4.0 * c, 30.0 * c);
         let plate = plate.scaled(1.0 - 0.06 * push);
-        hub::glass(p, c, plate, plate.h / 2.0, hub::quiet_glass(t).alpha(0.84), push);
+        if !bare {
+            hub::glass(p, c, plate, plate.h / 2.0, hub::quiet_glass(t).alpha(0.84), push);
+        }
         let (side, px) = (18.0 * c, 12.8 * c);
         let long = p.fonts.width(px.round(), label);
         // A word is lighter than a disc, so the disc keeps a little less room.
@@ -700,12 +715,14 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 }
 
 /// The bubbles that lead to the other rooms, and the large key.
-fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
+/// `half` is half of how large the bubbles are, in units `c`.
+fn footer(app: &mut App, p: &mut Painter, t: &Theme, (c, half): (f32, f32), now: f64) {
     let items = app.dock_items();
     let ring = app.ring(now);
+    let scheme = app.scheme();
     if app.is_wide() && !items.is_empty() {
         let (first, last) = (layout::dock(app, 0), layout::dock(app, items.len() - 1));
-        let y = layout::primary(app).center().1;
+        let y = layout::dock_line(app);
         let plate = Rect::new(
             first.x - 4.0 * c,
             y - 23.0 * c,
@@ -716,7 +733,7 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     let disc = |app: &App, index: usize| {
         let (x, _) = layout::dock(app, index).center();
-        let (y, half) = (layout::primary(app).center().1, 18.0 * c);
+        let (y, half) = (layout::dock_line(app), half * c);
         Rect::new(x - half, y - half, 2.0 * half, 2.0 * half)
     };
     for (index, item) in items.iter().enumerate() {
@@ -729,22 +746,30 @@ fn footer(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let b = disc(app, (at.ceil() as usize).min(last));
         let frame = Rect { x: mix(a.x, b.x, at.fract()), ..a };
         let frame = frame.inset(-(3.4 + 5.0 * (1.0 - shown)) * c);
-        p.stroke(frame, frame.h / 2.0, 2.8 * c, t.cursor.alpha(shown));
+        p.stroke(frame, frame.h / 2.0 * p.coat.disc(), 2.8 * c, t.cursor.alpha(shown));
     }
     back_in(app, p, t, c, now);
     let Some(verb) = app.verb() else { return };
     // It gives way under the thumb and springs back.
     let push = app.push(Action::Primary, now);
     let button = layout::primary(app).scaled(1.0 - 0.05 * push).offset(0.0, 1.6 * push * c);
-    hub::glass(p, c, button, button.h / 2.0, t.accent, push);
+    if scheme == Some(Plan::Channel) {
+        return console::round_key(p, t, c, layout::primary(app), ("A", verb), push);
+    }
+    // The same words in a line of its own look like those of the other keys.
+    let bare = matches!(scheme, Some(Plan::Rails | Plan::Crossbar));
+    let (ink, over) = if bare { (t.ink, t.panel) } else { (t.on_accent, t.accent) };
+    if !bare {
+        hub::glass(p, c, button, button.h / 2.0, t.accent, push);
+    }
     let px = 15.0 * c;
     let side = 19.0 * c;
     let long = p.fonts.width(px.round(), verb);
     let left = button.center().0 - (long + side + 7.0 * c) / 2.0;
     let dot = Rect::new(left, button.center().1 - side / 2.0, side, side);
-    hub::letter(p, dot, (t.on_accent, t.accent), "A");
+    hub::letter(p, dot, (ink, over), "A");
     let line = Rect::new(left + side + 7.0 * c, button.y, long + 2.0 * c, button.h);
-    p.text_fit(px, line, Align::Left, t.on_accent, verb);
+    p.text_fit(px, line, Align::Left, ink, verb);
 }
 
 /// The game that waits. A finger brings it back.
@@ -867,23 +892,63 @@ impl App {
     }
 
     /// What is below a folder on the first page.
-    fn folder_name(&self, index: usize) -> String {
+    pub(crate) fn folder_name(&self, index: usize) -> String {
         match self.quick_game().filter(|_| index == quick::LAST) {
             Some(game) => self.names[game].clone(),
             None => self.filter_label(index),
         }
     }
 
+    /// The same name, borrowed, so drawing it every frame allocates nothing.
+    pub(crate) fn folder_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
+        if let Some(game) = self.quick_game().filter(|_| index == quick::LAST) {
+            return Cow::Borrowed(&self.names[game]);
+        }
+        if let Some(name) = self.custom_label(index) {
+            return Cow::Borrowed(name);
+        }
+        self.usual_title(index)
+    }
+
     /// How much is in a folder, in words.
     pub(crate) fn folder_line(&self, index: usize) -> String {
+        let mut buf = [0; 32];
+        self.folder_about(index, &mut buf).to_owned()
+    }
+
+    /// How much is in a folder, written into `buf`, so drawing it allocates nothing.
+    pub(crate) fn folder_about<'a>(&self, index: usize, buf: &'a mut [u8; 32]) -> &'a str {
         let count = self.closed.get(index).map_or(0, |folder| folder.count);
         let apps = matches!(self.filters.get(index), Some(Filter::Media | Filter::Android));
-        match (apps, count) {
-            (true, 1) => "1 app".into(),
-            (true, _) => format!("{count} apps"),
-            (false, 1) => "1 game".into(),
-            (false, _) => format!("{count} games"),
+        let word = match (apps, count) {
+            (true, 1) => "app",
+            (true, _) => "apps",
+            (false, 1) => "game",
+            (false, _) => "games",
+        };
+        let mut digits = [0u8; 20];
+        let written = Self::decimal(count, &mut digits);
+        let mut len = 0;
+        for b in written.as_bytes().iter().chain(std::iter::once(&b' ')).chain(word.as_bytes()) {
+            buf[len] = *b;
+            len += 1;
         }
+        std::str::from_utf8(&buf[..len]).unwrap_or("")
+    }
+
+    /// A number written into `digits`, without allocating.
+    pub(crate) fn decimal(mut n: usize, digits: &mut [u8; 20]) -> &str {
+        let mut d = digits.len();
+        loop {
+            d -= 1;
+            digits[d] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        std::str::from_utf8(&digits[d..]).unwrap_or("")
     }
 
     /// The system of a game, and how long it was played.
@@ -1220,5 +1285,56 @@ mod tests {
                 assert_eq!((seen.w == seen.h && bend == seen.w / 2.0), round, "{seen:?}");
             }
         }
+    }
+
+    #[test]
+    fn borrowed_folder_names_match_the_old_names_for_every_filter() {
+        let mut app = closed(Prefs::default());
+        app.filters = vec![
+            Filter::All,
+            Filter::Favorites,
+            Filter::Recent,
+            Filter::Media,
+            Filter::Android,
+            Filter::Progress(Progress::Playing),
+            Filter::Progress(Progress::Finished),
+            Filter::Progress(Progress::Someday),
+            Filter::Shelf("Shelf".into()),
+            Filter::System("GBA".into()),
+            Filter::Source("content://roms/tree/1234".into()),
+            Filter::Search,
+        ];
+        app.query = "kart".into();
+        app.sources = vec![("content://roms/tree/1234".into(), "ROMs".into())];
+        let check = |app: &App| {
+            for index in 0..app.filters.len() {
+                assert_eq!(
+                    app.folder_name(index),
+                    app.folder_title(index),
+                    "{:?}",
+                    app.filters[index]
+                );
+            }
+        };
+        check(&app);
+        for (key, name) in [
+            ("all", "Everything"),
+            ("favorites", "Loved"),
+            ("recent", "Latest"),
+            ("media", "Songs"),
+            ("android", "Apps"),
+            ("progress:Playing", "Now"),
+            ("progress:Finished", "Done"),
+            ("progress:Someday", "Later"),
+            ("shelf:Shelf", "Mine"),
+            ("system:GBA", "Handheld"),
+            ("source:content://roms/tree/1234", "Card"),
+        ] {
+            app.prefs.folder_names.insert(key.into(), name.into());
+        }
+        check(&app);
+        assert_eq!(app.folder_title(0), "Everything");
+        assert_eq!(app.folder_title(9), "Handheld");
+        assert_eq!(app.folder_title(10), "Card");
     }
 }
