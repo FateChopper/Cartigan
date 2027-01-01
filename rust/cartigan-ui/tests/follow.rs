@@ -253,8 +253,10 @@ fn the_advice_comes_first_at_three_starts_only() {
 fn a_still_map_costs_nothing() {
     let (mut app, mut now) = metroid();
     let mut painter = Painter::new(Fonts::new(None));
+    let before = app.revision();
     app.followed(Heard::Live(look(1, 7.5, 5.5)), now);
-    assert!(app.next_frame(Screen::Lower, now).is_some_and(|next| next <= now + 0.02));
+    assert_ne!(app.revision(), before, "the first answer draws at once");
+    assert!(app.next_frame(Screen::Lower, now).is_some_and(|next| next <= now + 0.05 + 1e-6));
     now += 2.0;
     shapes(&mut app, &mut painter, now);
     // The same answer four times a second makes no picture.
@@ -269,7 +271,7 @@ fn a_still_map_costs_nothing() {
     // One step does.
     app.followed(Heard::Live(look(1, 8.0, 5.5)), now);
     assert_ne!(app.revision(), before);
-    assert!(app.next_frame(Screen::Lower, now).is_some_and(|next| next <= now + 0.02));
+    assert!(app.next_frame(Screen::Lower, now).is_some_and(|next| next <= now + 0.05 + 1e-6));
     // It is quiet again after the way there.
     now += 0.6;
     assert!(app.next_frame(Screen::Lower, now).is_none_or(|next| next > now + 1.0));
@@ -315,7 +317,10 @@ fn fingers_move_the_map_and_the_keys_still_work() {
         // A press shows everything, and another one goes back.
         app.touch(Screen::Lower, Touch::Down, 0.5 * w, 0.3 * h, now);
         app.touch(Screen::Lower, Touch::Up, 0.5 * w, 0.3 * h, now + 0.1);
-        assert!(app.next_frame(Screen::Lower, now + 0.1).is_some_and(|next| next <= now + 0.1));
+        assert!(
+            app.next_frame(Screen::Lower, now + 0.1)
+                .is_some_and(|next| next <= now + 0.1 + 0.05 + 1e-6)
+        );
         now += 1.0;
         shapes(&mut app, &mut painter, now);
     }
@@ -475,7 +480,7 @@ fn a_page_that_stays_the_same_costs_nothing() {
     more.gauges[2].now -= 1;
     app.followed(Heard::Page(Box::new(more)), now);
     assert_ne!(app.revision(), before);
-    assert!(app.next_frame(Screen::Lower, now).is_some_and(|next| next <= now + 0.02));
+    assert!(app.next_frame(Screen::Lower, now).is_some_and(|next| next <= now + 0.05 + 1e-6));
     now += 1.0;
     assert!(app.next_frame(Screen::Lower, now).is_none_or(|next| next > now + 1.0));
 }

@@ -588,11 +588,11 @@ fn a_still_screen_asks_for_no_frames() {
         let next = app.next_frame(Screen::Lower, from).unwrap();
         app.next_frame(Screen::Lower, next + 0.001).unwrap() - next
     };
-    assert!((pace(&app, now + 5.0) - 1.0 / 60.0).abs() < 1e-6);
-    assert!((pace(&app, now + 60.0) - 1.0 / 30.0).abs() < 1e-6, "calmer in the dark");
+    assert!((wait(&app, now + 5.0) - 1.0 / 20.0).abs() < 1e-6);
+    assert!((wait(&app, now + 60.0) - 1.0 / 20.0).abs() < 1e-6, "no faster in the dark");
     assert!((pace(&app, now + 300.0) - 1.0).abs() < 1e-6, "the game has the device to itself");
     app.prefs.motion = Motion::Still;
-    assert!(wait(&app, now + 45.5) < 0.05, "it still goes dark");
+    assert!(wait(&app, now + 45.5) <= 1.0 / 20.0 + 1e-6, "it still goes dark");
     app.prefs.black_when_dim = true;
     assert!(app.next_frame(Screen::Lower, now + 60.0).is_none(), "black costs nothing");
 }
@@ -632,11 +632,11 @@ fn the_panel_of_a_running_game_follows_fingers_and_celebrates_a_new_badge() {
     tap(&mut app, 106.0, 980.0, 14.0);
     assert_eq!(app.panel(), Panel::Mixer);
     press(&mut app, Button::B, 15.0);
-    // A finger on the game turns it, and it rolls on at the full rate.
+    // A finger on the game turns it, and it rolls on at the pace of a running game.
     app.touch(Screen::Lower, Touch::Down, 290.0, 360.0, 20.0);
     app.touch(Screen::Lower, Touch::Move, 500.0, 360.0, 20.1);
     app.touch(Screen::Lower, Touch::Up, 500.0, 360.0, 20.12);
-    assert_eq!(app.next_frame(Screen::Lower, 20.2), Some(20.2));
+    assert_eq!(app.next_frame(Screen::Lower, 20.2), Some(20.2 + 1.0 / 20.0));
 
     // Without an account nothing is asked.
     assert!(asked(&mut app).is_empty());

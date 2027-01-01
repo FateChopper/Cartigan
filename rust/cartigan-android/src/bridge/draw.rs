@@ -138,7 +138,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             return -1.0;
         };
         // The shared state is free again before the slower work on the graphics driver.
-        let (next, playing, measured, start) = {
+        let (next, playing, measured, start, interval) = {
             let time = pace.frame(now, *waited);
             let mut app = lock(&core.app);
             // Not before, or the other screen's work would count here.
@@ -154,7 +154,8 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
             app.tick(now);
             app.draw(screen, painter, time);
             let next = app.next_frame(screen, now);
-            (next, app.view() == View::Playing, app.prefs.show_rate, start)
+            let interval = app.companion_interval(screen);
+            (next, app.view() == View::Playing, app.prefs.show_rate, start, interval)
         };
         let costs = renderer.costs(measured);
         let mut pictures = Duration::ZERO;
@@ -181,7 +182,14 @@ extern "system" fn Java_dev_thor_cartigan_Native_draw(
         let next = next.map_or(-1.0, |time| (time - now).max(0.0));
         *waited = next != 0.0;
         // Enough frames follow for what is sent again.
-        if renderer.unsettled() && !(0.0..0.03).contains(&next) { 0.03 } else { next }
+        let next = if renderer.unsettled() && !(0.0..0.03).contains(&next) { 0.03 } else { next };
+        match interval {
+            Some(interval) if next >= 0.0 => {
+                *waited = true;
+                next.max(interval)
+            }
+            _ => next,
+        }
     })
 }
 

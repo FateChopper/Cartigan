@@ -29,6 +29,9 @@ use crate::tween::{ease_back, ease_in_out, ease_out, mix, swing};
 /// the screen can show.
 const LIT: f64 = 1.0 / 60.0;
 const RESTING: f64 = 1.0 / 30.0;
+/// The lower companion never needs more while a game runs. Its movement is calculated from the
+/// time, so it goes on at the same speed. New state, such as a notice, is still drawn at once.
+pub(crate) const THROTTLED: f64 = 1.0 / 20.0;
 /// Nobody looks after this many seconds in the dark, so then one picture a second is enough and the
 /// game has the device to itself.
 const RESTS: f64 = 90.0;
@@ -1062,4 +1065,139 @@ mod tests {
         }
     }
     const TIPS_LATER: u8 = 3;
+}
+
+#[cfg(test)]
+mod throttle_tests {
+    use cartigan_core::game::Game;
+
+    use super::*;
+    use crate::notices::Notice;
+    use crate::prefs::{Prefs, Session};
+    use crate::text::Fonts;
+
+    fn playing() -> App {
+        let mut app = App::new(
+            Prefs { music_on: false, banners: true, ..Prefs::default() },
+            Fonts::new(None),
+        );
+        app.set_games(
+            vec![Game {
+                id: "one".into(),
+                title: "Sonic the Hedgehog".into(),
+                system: "Genesis".into(),
+                path: "Sonic the Hedgehog.md".into(),
+                ..Game::default()
+            }],
+            0.0,
+        );
+        app.prefs.session = Some(Session { id: "one".into(), ..Session::default() });
+        app.view = View::Playing;
+        app.begun = true;
+        app.begin_company(0.0);
+        app
+    }
+
+    /// Counts the redraws that the lower screen asks for, on a display of 120 pictures a second.
+    fn frames(app: &mut App, from: f64, seconds: f64) -> usize {
+        let mut now = from;
+        let end = from + seconds;
+        let mut count = 0;
+        while let Some(next) = app.next_frame(Screen::Lower, now) {
+            let next = if next <= now { now + 1.0 / 120.0 } else { next };
+            if next >= end - 1e-8 {
+                break;
+            }
+            now = next;
+            app.tick(now);
+            count += 1;
+        }
+        count
+    }
+
+    #[test]
+    fn during_play_the_companion_asks_for_at_most_twenty_pictures_a_second() {
+        let mut app = playing();
+        for second in 0..140 {
+            let count = frames(&mut app, f64::from(second), 1.0);
+            assert!(count <= 20, "second {second}: {count}");
+            if second < 45 {
+                assert!(count >= 15, "the idle animation goes on in second {second}: {count}");
+            }
+        }
+        for release in [crate::app::Touch::Up, crate::app::Touch::Cancel] {
+            let mut app = playing();
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            app.touch(Screen::Lower, crate::app::Touch::Down, 600.0, 600.0, 5.0);
+            app.touch(Screen::Lower, crate::app::Touch::Move, 700.0, 600.0, 5.05);
+            assert_eq!(app.next_frame(Screen::Lower, 5.06), Some(5.06));
+            assert_eq!(app.companion_interval(Screen::Lower), None);
+            app.animate_screen(Screen::Lower, 5.1, 0.25);
+            assert!(frames(&mut app, 5.1, 0.25) >= 29, "a held finger gets every picture");
+
+            app.touch(Screen::Lower, release, 700.0, 600.0, 5.4);
+            assert_eq!(app.companion_interval(Screen::Lower), Some(0.05));
+            assert!(app.next_frame(Screen::Lower, 5.4).is_some_and(|at| at >= 5.4 + 0.05 - 1e-8));
+            let count = frames(&mut app, 5.4, 1.0);
+            assert!(count > 0 && count <= 20, "after a touch: {count}");
+        }
+    }
+
+    #[test]
+    fn outside_play_the_screens_keep_their_pace() {
+        let mut app = playing();
+        let upper = app.next_frame(Screen::Upper, 3.0);
+        assert!(upper.is_some());
+
+        app.panel = Panel::Mixer;
+        app.animate(3.0, 0.5);
+        assert_eq!(app.next_frame(Screen::Lower, 3.1), Some(3.1));
+        app.panel = Panel::Closed;
+
+        app.home(4.0);
+        assert_eq!(app.view, View::Paused);
+        for screen in [Screen::Upper, Screen::Lower] {
+            assert_eq!(app.next_frame(screen, 4.1), Some(4.1));
+            assert_eq!(app.next_frame(screen, 10.0), Some(10.0), "the waves still move");
+        }
+        app.home(11.0);
+        assert_eq!(app.view, View::Tab(crate::app::Tab::Home));
+        for screen in [Screen::Upper, Screen::Lower] {
+            assert_eq!(app.next_frame(screen, 20.0), Some(20.0));
+        }
+        let mut home = App::new(Prefs { music_on: false, ..Prefs::default() }, Fonts::new(None));
+        home.animate(1.0, 0.5);
+        assert_eq!(home.next_frame(Screen::Lower, 1.1), Some(1.1));
+        home.asleep = true;
+        assert_eq!(home.next_frame(Screen::Lower, 1.1), None);
+    }
+
+    #[test]
+    fn a_notice_redraws_the_companion_at_once() {
+        for at in [3.0, 300.0] {
+            let mut app = playing();
+            app.set_notices(true, Vec::new(), 0.0);
+            app.tick(at);
+            let mut painter = Painter::new(Fonts::new(None));
+            app.draw(Screen::Lower, &mut painter, at);
+            let before = app.revision();
+            let pending = app.next_frame(Screen::Lower, at);
+            assert!(pending.is_none_or(|next| next > at));
+
+            let notice = Notice {
+                key: "new".into(),
+                title: "A message".into(),
+                text: "It is here".into(),
+                ..Notice::default()
+            };
+            app.set_notices(true, vec![notice], at);
+            // Android draws every screen as soon as the revision is another one.
+            assert_ne!(app.revision(), before);
+            assert_eq!(app.notices.active_banner(at).map(|(n, _)| n.key.as_str()), Some("new"));
+            app.tick(at);
+            app.draw(Screen::Lower, &mut painter, at);
+            let count = frames(&mut app, at, 1.0);
+            assert!(count > 0 && count <= 20, "the banner slides in calmly: {count}");
+        }
+    }
 }
