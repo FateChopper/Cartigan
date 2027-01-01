@@ -1,6 +1,6 @@
 //! Fonts, measuring and line breaking.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use ab_glyph::{Font, FontArc, FontRef, GlyphId, ScaleFont};
 
@@ -47,10 +47,11 @@ struct Fallback {
 pub struct Fonts {
     /// In the order of [`Weight`].
     faces: [FontArc; 3],
-    /// The letters of the other outfits, in the order of [`Outfit::ALL`].
-    others: Arc<[[FontArc; 3]; 7]>,
-    /// The icons of Papercraft, each as a letter.
-    icons: FontArc,
+    /// The letters of the other outfits, in the order of [`Outfit::ALL`], each read the first
+    /// time that outfit is worn.
+    others: Arc<[OnceLock<[FontArc; 3]>; 7]>,
+    /// The icons of Papercraft, each as a letter, read the first time one is drawn.
+    icons: Arc<OnceLock<FontArc>>,
     /// Whose letters are used. What they don't have comes from the usual ones.
     pub(crate) outfit: Outfit,
     fallback: Arc<Mutex<Fallback>>,
@@ -79,6 +80,32 @@ const PAPER_TITLE: &[u8] = letters!("Papercraft-Title");
 const PAPER_ICONS: &[u8] = letters!("Papercraft-Icons");
 const SERIF: &[u8] = letters!("DMSerifDisplay-Regular");
 
+/// Reads a bundled font.
+fn read(face: &'static [u8]) -> FontArc {
+    FontArc::try_from_slice(face).expect("the bundled fonts are valid")
+}
+
+/// The letters of the outfit at `set` in [`Outfit::ALL`] after the usual one, by [`Weight`]. A
+/// face used twice is read once.
+fn other_faces(set: usize) -> [FontArc; 3] {
+    let three = |face| [read(face), read(face), read(face)];
+    match set {
+        0 => {
+            let bold = read(CHAKRA_BOLD);
+            [read(CHAKRA), bold.clone(), bold]
+        }
+        1 => three(JERSEY),
+        2 => three(PATRICK),
+        3 => three(VT),
+        4 => {
+            let comic = read(COMIC);
+            [comic.clone(), comic, read(BANGERS)]
+        }
+        5 => [read(POPPINS), read(POPPINS_MEDIUM), read(SERIF)],
+        _ => [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
+    }
+}
+
 /// How much larger these letters have to be to look as large as the usual ones.
 fn grows(outfit: Outfit, weight: Weight) -> f32 {
     match (outfit, weight) {
@@ -100,19 +127,10 @@ impl Fonts {
             include_bytes!("../fonts/Plain.ttf"),
             include_bytes!("../fonts/Title.ttf"),
         ];
-        let read = |face| FontArc::try_from_slice(face).expect("the bundled fonts are valid");
         let faces = faces.map(read);
         Self {
-            others: Arc::new([
-                [read(CHAKRA), read(CHAKRA_BOLD), read(CHAKRA_BOLD)],
-                [JERSEY; 3].map(read),
-                [PATRICK; 3].map(read),
-                [VT; 3].map(read),
-                [read(COMIC), read(COMIC), read(BANGERS)],
-                [read(POPPINS), read(POPPINS_MEDIUM), read(SERIF)],
-                [read(PAPER_QUIET), read(PAPER_PLAIN), read(PAPER_TITLE)],
-            ]),
-            icons: read(PAPER_ICONS),
+            others: Arc::new(std::array::from_fn(|_| OnceLock::new())),
+            icons: Arc::default(),
             outfit: Outfit::Classic,
             faces,
             fallback: Arc::new(Mutex::new(Fallback { loader, ..Fallback::default() })),
@@ -128,7 +146,10 @@ impl Fonts {
     /// The letters that are worn, without those of the usual ones that stand in for missing ones.
     fn face(&self, weight: Weight) -> &FontArc {
         let set = Outfit::ALL.iter().position(|outfit| *outfit == self.outfit).unwrap_or(0);
-        let set = if set == 0 { &self.faces } else { &self.others[set - 1] };
+        let set = match set {
+            0 => &self.faces,
+            set => self.others[set - 1].get_or_init(|| other_faces(set - 1)),
+        };
         &set[weight as usize]
     }
 
@@ -178,8 +199,9 @@ impl Fonts {
 
     /// An icon of Papercraft.
     pub(crate) fn icon(&self, c: char) -> Option<(FontArc, GlyphId)> {
-        let id = self.icons.glyph_id(c);
-        (id.0 != 0).then(|| (self.icons.clone(), id))
+        let icons = self.icons.get_or_init(|| read(PAPER_ICONS));
+        let id = icons.glyph_id(c);
+        (id.0 != 0).then(|| (icons.clone(), id))
     }
 
     pub fn advance(&self, px: f32, c: char) -> f32 {
@@ -273,4 +295,40 @@ impl Fonts {
 /// ab_glyph sizes fonts by line height. The interface sizes them by em.
 pub(crate) fn font_scale(font: &FontArc, px: f32) -> f32 {
     font.units_per_em().map_or(px, |em| px * font.height_unscaled() / em)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn loaded(fonts: &Fonts) -> Vec<bool> {
+        fonts.others.iter().map(|set| set.get().is_some()).collect()
+    }
+
+    #[test]
+    fn an_outfit_reads_its_letters_only_once_it_is_worn_and_shares_them() {
+        let mut fonts = Fonts::new(None);
+        assert!(loaded(&fonts).iter().all(|set| !set));
+        assert!(fonts.icons.get().is_none());
+        let copy = fonts.clone();
+        fonts.outfit = Outfit::Pixel;
+        let (_, id, own) = fonts.find(Weight::Plain, 'A');
+        assert!(own && id.0 != 0);
+        let pixel = Outfit::ALL.iter().position(|outfit| *outfit == Outfit::Pixel).unwrap_or(0);
+        let expected: Vec<bool> = (0..7).map(|set| set + 1 == pixel).collect();
+        assert_eq!(loaded(&fonts), expected);
+        assert_eq!(loaded(&copy), expected);
+    }
+
+    #[test]
+    fn every_outfit_can_be_worn() {
+        let mut fonts = Fonts::new(None);
+        for outfit in Outfit::ALL {
+            fonts.outfit = outfit;
+            for weight in [Weight::Quiet, Weight::Plain, Weight::Title] {
+                assert_ne!(fonts.find(weight, 'a').1.0, 0, "{outfit:?} {weight:?}");
+            }
+        }
+        assert!(loaded(&fonts).iter().all(|set| *set));
+    }
 }
