@@ -79,8 +79,11 @@ impl Eases {
 
 impl App {
     /// The shortest time between two scheduled pictures of a screen that accompanies a game.
+    /// A finger that is down moves it directly, so then nothing waits longer than before.
     pub fn companion_interval(&self, screen: Screen) -> Option<f64> {
-        (screen == Screen::Lower && self.accompanies()).then_some(crate::companion::THROTTLED)
+        let finger = self.drag.is_some() || self.holds_character();
+        (screen == Screen::Lower && self.accompanies() && !finger)
+            .then_some(crate::companion::THROTTLED)
     }
 
     /// When a screen must be drawn again if nothing else happens. `now` or earlier means the next

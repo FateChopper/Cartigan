@@ -1125,11 +1125,22 @@ mod throttle_tests {
                 assert!(count >= 15, "the idle animation goes on in second {second}: {count}");
             }
         }
-        let mut app = playing();
-        app.touch_company(600.0, 600.0, 5.0);
-        app.animate(5.0, 1.0);
-        let count = frames(&mut app, 5.0, 1.0);
-        assert!(count > 0 && count <= 20, "after a touch: {count}");
+        for release in [crate::app::Touch::Up, crate::app::Touch::Cancel] {
+            let mut app = playing();
+            app.resize(Screen::Lower, 1240.0, 1080.0);
+            app.touch(Screen::Lower, crate::app::Touch::Down, 600.0, 600.0, 5.0);
+            app.touch(Screen::Lower, crate::app::Touch::Move, 700.0, 600.0, 5.05);
+            assert_eq!(app.next_frame(Screen::Lower, 5.06), Some(5.06));
+            assert_eq!(app.companion_interval(Screen::Lower), None);
+            app.animate_screen(Screen::Lower, 5.1, 0.25);
+            assert!(frames(&mut app, 5.1, 0.25) >= 29, "a held finger gets every picture");
+
+            app.touch(Screen::Lower, release, 700.0, 600.0, 5.4);
+            assert_eq!(app.companion_interval(Screen::Lower), Some(0.05));
+            assert!(app.next_frame(Screen::Lower, 5.4).is_some_and(|at| at >= 5.4 + 0.05 - 1e-8));
+            let count = frames(&mut app, 5.4, 1.0);
+            assert!(count > 0 && count <= 20, "after a touch: {count}");
+        }
     }
 
     #[test]

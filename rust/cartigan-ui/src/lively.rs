@@ -365,6 +365,10 @@ impl App {
         self.open_passport(now);
     }
 
+    pub(crate) fn holds_character(&self) -> bool {
+        self.life.grab.is_some()
+    }
+
     /// Lets go of the character without any answer to the finger.
     pub(crate) fn drop_character(&mut self, now: f64) {
         if self.life.grab.take().is_some() {
