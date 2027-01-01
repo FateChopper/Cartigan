@@ -1010,11 +1010,8 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let top = above(app) + 9.0 * c;
         (top, -(1.0 - shown) * (top + height))
     } else {
-        let floor = if app.view == View::Inspect {
-            layout::tool(app, 0).y
-        } else {
-            layout::primary(app).y
-        };
+        let floor =
+            if app.view == View::Inspect { layout::tool(app, 0).y } else { layout::primary(app).y };
         ((floor - height - 8.0 * c).min(h - height - 8.0 * c), (1.0 - shown) * 14.0 * c)
     };
     let rect = Rect::new((w - width) / 2.0, top + rise, width, height);
