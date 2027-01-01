@@ -35,7 +35,8 @@ impl App {
     /// Whether the game stands on a shelf.
     pub(crate) fn on_shelf(&self, name: &str) -> bool {
         let Some(id) = self.subject().map(|index| &self.games[index].id) else { return false };
-        self.prefs.shelves.get(name).is_some_and(|games| games.contains(id))
+        let games = self.prefs.shelves.get(name);
+        games.is_some_and(|games| self.group_ids(id).iter().any(|own| games.contains(own)))
     }
 
     pub(super) fn shelves_of_game(&self) -> usize {
@@ -45,8 +46,7 @@ impl App {
 
     /// How far the player got with the game.
     pub(crate) fn progress(&self) -> Option<Progress> {
-        let id = &self.games[self.subject()?].id;
-        self.prefs.progress.get(id).copied()
+        self.progress_of(&self.games[self.subject()?].id)
     }
 
     /// Rows on the page of shelves: how far the player got, every shelf, then a new one.
@@ -188,12 +188,16 @@ impl App {
         }
     }
 
-    pub(super) fn use_shelf(&mut self, row: usize, now: f64) {
+    pub(crate) fn use_shelf(&mut self, row: usize, now: f64) {
         let Some(id) = self.subject().map(|index| self.games[index].id.clone()) else { return };
         self.panel_row = row;
         if let Some(stage) = Progress::ALL.get(row) {
             // A game stands on one of the three at most.
-            if self.prefs.progress.remove(&id) != Some(*stage) {
+            let before = self.progress_of(&id);
+            for own in self.group_ids(&id) {
+                self.prefs.progress.remove(&own);
+            }
+            if before != Some(*stage) {
                 self.prefs.progress.insert(id, *stage);
             }
             self.save();
@@ -201,8 +205,11 @@ impl App {
             return self.animate(now, 0.05);
         }
         let row = row - Progress::ALL.len();
+        let group = self.group_ids(&id);
         if let Some((_, games)) = self.prefs.shelves.iter_mut().nth(row) {
-            if !games.remove(&id) {
+            let on = group.iter().any(|own| games.contains(own));
+            games.retain(|own| !group.contains(own));
+            if !on {
                 games.insert(id);
             }
             self.save();

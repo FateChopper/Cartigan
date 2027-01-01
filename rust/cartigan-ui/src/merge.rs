@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cartigan_core::health;
 
 use crate::app::App;
+use crate::prefs::Progress;
 
 /// The link of the picked folder that a game was found in, or nothing for a game that came
 /// from no picked folder.
@@ -66,6 +67,23 @@ impl App {
     pub(crate) fn source_label(&self, link: &str) -> String {
         let own = self.sources.iter().find(|(other, _)| other == link);
         own.map_or_else(String::new, |(_, label)| label.clone())
+    }
+
+    /// The ids of a game and every copy merged into the same shown game, the shown one first.
+    /// Apart, or for a game with no merged copies, only its own id.
+    pub(crate) fn group_ids(&self, id: &str) -> Vec<String> {
+        let Some(game) = self.index_of(id).filter(|_| !self.merged_away.is_empty()) else {
+            return vec![id.to_owned()];
+        };
+        let kept = *self.merged_away.get(&game).unwrap_or(&game);
+        let copies =
+            self.merged_away.iter().filter(|(_, own)| **own == kept).map(|(copy, _)| *copy);
+        std::iter::once(kept).chain(copies).map(|index| self.games[index].id.clone()).collect()
+    }
+
+    /// How far the player got with a game, counting a copy merged into it.
+    pub(crate) fn progress_of(&self, id: &str) -> Option<Progress> {
+        self.group_ids(id).iter().find_map(|own| self.prefs.progress.get(own).copied())
     }
 
     /// Games as they show: a merged copy as the copy that stands for it, each once, in order.
@@ -208,6 +226,47 @@ mod tests {
         assert_eq!(ids(&app, &Filter::Recent), ["a", "b"]);
         let apart = library(Prefs { merge_folders: false, ..app.prefs.clone() });
         assert_eq!(ids(&apart, &Filter::Favorites), ["a", "c"]);
+    }
+
+    #[test]
+    fn the_heart_on_the_shown_copy_unfavorites_every_copy() {
+        let mut prefs = Prefs::default();
+        prefs.favorites.insert("c".into());
+        let mut app = library(prefs);
+        assert!(app.is_favorite("a"));
+        app.apply_filter(Some("a"), 1.0);
+        app.toggle_favorite(2.0);
+        assert!(ids(&app, &Filter::Favorites).is_empty());
+        assert!(app.prefs.favorites.is_empty());
+        app.toggle_favorite(3.0);
+        assert_eq!(app.prefs.favorites.iter().collect::<Vec<_>>(), ["a"]);
+    }
+
+    #[test]
+    fn a_stage_on_either_copy_puts_the_game_in_one_stage_folder() {
+        let mut prefs = Prefs::default();
+        prefs.progress.insert("c".into(), Progress::Someday);
+        let mut app = library(prefs);
+        assert_eq!(app.progress_of("a"), Some(Progress::Someday));
+        app.apply_filter(Some("a"), 1.0);
+        let playing = Progress::ALL.iter().position(|stage| *stage == Progress::Playing);
+        app.use_shelf(playing.unwrap_or_default(), 2.0);
+        assert_eq!(ids(&app, &Filter::Progress(Progress::Someday)), Vec::<String>::new());
+        assert_eq!(ids(&app, &Filter::Progress(Progress::Playing)), ["a"]);
+        assert!(!app.prefs.progress.contains_key("c"));
+    }
+
+    #[test]
+    fn apart_every_copy_keeps_only_its_own_marks() {
+        let mut prefs = Prefs { merge_folders: false, ..Prefs::default() };
+        prefs.favorites.insert("c".into());
+        let mut app = library(prefs);
+        assert!(!app.is_favorite("a"));
+        assert_eq!(app.group_ids("c"), ["c"]);
+        app.apply_filter(Some("a"), 1.0);
+        app.toggle_favorite(2.0);
+        let favorites: Vec<&String> = app.prefs.favorites.iter().collect();
+        assert_eq!(favorites, ["a", "c"]);
     }
 
     #[test]

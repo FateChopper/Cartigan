@@ -705,8 +705,9 @@ impl App {
         self.toast.as_ref().map(|(text, _)| text.as_str())
     }
 
+    /// Whether the game, or a copy merged into it, is a favorite.
     pub fn is_favorite(&self, id: &str) -> bool {
-        self.prefs.favorites.contains(id)
+        self.group_ids(id).iter().any(|own| self.prefs.favorites.contains(own))
     }
 
     /// Takes the work that piled up since the last call.

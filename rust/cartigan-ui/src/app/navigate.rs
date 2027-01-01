@@ -207,14 +207,17 @@ impl App {
     pub(crate) fn toggle_favorite(&mut self, now: f64) {
         let Some(id) = self.game().map(|game| game.id.clone()) else { return };
         let name = self.game_name().to_owned();
-        if self.prefs.favorites.remove(&id) {
+        if self.is_favorite(&id) {
+            for own in self.group_ids(&id) {
+                self.prefs.favorites.remove(&own);
+            }
             self.say(format!("Removed {name} from Favorites"), now);
         } else {
             self.prefs.favorites.insert(id.clone());
             self.stamps.due = true;
             self.say(format!("Added {name} to Favorites"), now);
         }
-        let loved = self.prefs.favorites.contains(&id);
+        let loved = self.is_favorite(&id);
         self.sound(if loved { Sound::Favorite } else { Sound::Toggle });
         self.save();
         let (place, filter) = (self.selected, self.filters[self.filter].clone());
@@ -236,7 +239,7 @@ impl App {
 
     /// Jumps between favorites. Without any in this view, moves by a screenful.
     pub(super) fn jump(&mut self, forward: bool, now: f64) {
-        let favorite = |i: &usize| self.prefs.favorites.contains(&self.games[self.shown[*i]].id);
+        let favorite = |i: &usize| self.is_favorite(&self.games[self.shown[*i]].id);
         let any = (0..self.shown.len()).any(|i| favorite(&i));
         let target = if any {
             if forward {
