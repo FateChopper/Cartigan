@@ -911,6 +911,20 @@ impl App {
         self.usual_title(index)
     }
 
+    /// The name and the count of a folder for the upper screen. Inside All apps, a chosen kind
+    /// of apps names itself and counts only its own apps, as the chips below do.
+    pub(crate) fn folder_caption(&self, index: usize) -> (String, String) {
+        let kind = self
+            .app_kind
+            .filter(|_| self.inside && self.filters.get(index) == Some(&Filter::Android));
+        let Some(kind) = kind else {
+            return (self.filter_label(index), self.folder_line(index));
+        };
+        let count = self.apps_shown().len();
+        let word = if count == 1 { "app" } else { "apps" };
+        (kind.label().to_owned(), format!("{count} {word}"))
+    }
+
     /// How much is in a folder, in words.
     pub(crate) fn folder_line(&self, index: usize) -> String {
         let mut buf = [0; 32];

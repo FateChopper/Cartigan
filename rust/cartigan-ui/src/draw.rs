@@ -594,9 +594,7 @@ fn head_key(p: &mut Painter, t: &Theme, c: f32, right: f32, key: &str, text: &st
 /// The name of a folder or a game, and the line below it.
 fn named(app: &App, piece: Piece) -> Option<(String, String)> {
     match piece {
-        Piece::Folder(index) if index < app.filters.len() => {
-            Some((app.filter_label(index), app.folder_line(index)))
-        }
+        Piece::Folder(index) if index < app.filters.len() => Some(app.folder_caption(index)),
         Piece::Game(index) if index < app.games.len() => {
             let facts = app.panel == Panel::Activity;
             let line = match facts {
@@ -1724,6 +1722,36 @@ fn now_playing(app: &mut App, p: &mut Painter, t: &Theme, u: f32, now: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Filter;
+
+    #[test]
+    fn the_upper_screen_names_the_chosen_kind_of_apps() {
+        let mut app = App::new(crate::prefs::Prefs::default(), crate::text::Fonts::new(None));
+        let entry = |package: &str, category: i32| crate::app::AppEntry {
+            package: package.into(),
+            label: package.into(),
+            category,
+            ..Default::default()
+        };
+        app.set_apps(
+            vec![entry("a.one", 0), entry("b.two", 0), entry("c.three", -1), entry("d.four", 4)],
+            0.0,
+        );
+        let index = app.filters.iter().position(|f| *f == Filter::Android).unwrap();
+        app.filter = index;
+        app.inside = true;
+        app.view = View::Tab(Tab::Apps);
+        // Every app: the folder keeps its own name and count.
+        assert_eq!(named(&app, Piece::Folder(index)), Some(("Android".into(), "4 apps".into())));
+        app.app_kind = Some(crate::kinds::Kind::Games);
+        assert_eq!(named(&app, Piece::Folder(index)), Some(("Games".into(), "2 apps".into())));
+        app.app_kind = Some(crate::kinds::Kind::Social);
+        assert_eq!(named(&app, Piece::Folder(index)), Some(("Social".into(), "1 app".into())));
+        // Back on the folders, the Android folder is the Android folder again.
+        app.inside = false;
+        app.view = View::Tab(Tab::Home);
+        assert_eq!(named(&app, Piece::Folder(index)), Some(("Android".into(), "4 apps".into())));
+    }
 
     #[test]
     fn the_air_behind_the_name_comes_gently_and_only_on_one_screen() {
