@@ -1037,7 +1037,11 @@ mod tests {
         let mut app = App::new(Prefs { face: Face::Tiles, ..Prefs::default() }, Fonts::new(None));
         app.resize(Screen::Lower, 1240.0, 1080.0);
         let c = lower(&app);
-        assert_eq!(home(&app).cell, (121.0 * c, 121.0 * c));
+        // Four columns fit fully, so each cell is narrower than the old square.
+        let cell = home(&app).cell;
+        assert_eq!(cell.1, 121.0 * c);
+        assert!(cell.0 < cell.1, "{cell:?}");
+        assert!(home(&app).visible >= 3.99, "{}", home(&app).visible);
         assert_eq!(key_wide(&app), 58.0 * frame(&app).u);
         assert_eq!(base((1920.0, 1080.0), Screen::Upper), 1920.0 / 701.0);
     }
