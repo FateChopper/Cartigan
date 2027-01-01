@@ -245,7 +245,7 @@ fn folder_words(cell: &Rect, c: f32) -> f32 {
 
 /// Puts a message on home in the gap above the dock and the primary button, or between them on a
 /// wide screen.
-pub(crate) fn toast_place(app: &App, c: f32, rect: Rect) -> Rect {
+pub(crate) fn toast_place(app: &App, c: f32, rect: Rect, shortened: bool) -> Rect {
     if app.lower_page() != View::Tab(Tab::Home)
         || app.panel != crate::app::Panel::Closed
         || app.needs_setup()
@@ -292,8 +292,11 @@ pub(crate) fn toast_place(app: &App, c: f32, rect: Rect) -> Rect {
     }
     let end = floor - 1.5 * c;
     // With a single line, less padding makes it fit. Longer messages keep their size.
+    // On a wider screen the names are larger and leave less room, so a message made one line
+    // takes what there is.
+    let least = if shortened { 18.0 } else { 24.0 } * c;
     let high =
-        if rect.h < 31.0 * c && end - start >= 24.0 * c { rect.h.min(end - start) } else { rect.h };
+        if rect.h < 31.0 * c && end - start >= least { rect.h.min(end - start) } else { rect.h };
     if high <= end - start {
         return Rect { y: start + (end - start - high) / 2.0, h: high, ..rect };
     }

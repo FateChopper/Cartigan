@@ -996,9 +996,26 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     let (w, _) = p.size;
     p.above_figures();
-    let px = 12.6 * c;
-    let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
-    let long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let usual_px = 12.6 * c;
+    let mut px = usual_px;
+    let (mut lines, cut) = p.fonts.wrap_cut(px, &text, w - 90.0 * c, 3);
+    let mut long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let shortened = app.view == View::Tab(Tab::Home) && (lines.len() > 1 || cut);
+    if shortened {
+        // On home, a long message widens towards the edges, then takes smaller letters, and only
+        // then is cut. It stays one line in the gap above the dock.
+        let room = (w - 16.0 * c - 34.0 * c).max(0.0);
+        let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if p.fonts.width(px, &whole) > room || p.fonts.width(px.round(), &whole) > room {
+            px = 11.0 * c;
+        }
+        let mut line = p.fonts.fit(px, &whole, room);
+        if p.fonts.width(px.round(), &line) > room {
+            line = p.fonts.fit(px.round(), &line, room);
+        }
+        long = p.fonts.width(px.round(), &line).min(room);
+        lines = vec![line];
+    }
     let (width, height) = (long + 34.0 * c, (15.0 + 15.8 * lines.len() as f32) * c);
     // The volume and a new notice come from there, too, and stay on top.
     let above =
@@ -1015,8 +1032,11 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         ((floor - height - 8.0 * c).min(h - height - 8.0 * c), (1.0 - shown) * 14.0 * c)
     };
     let usual = Rect::new((w - width) / 2.0, top, width, height);
-    let placed =
-        if app.view == View::Tab(Tab::Home) { home::toast_place(app, c, usual) } else { usual };
+    let placed = if app.view == View::Tab(Tab::Home) {
+        home::toast_place(app, c, usual, shortened)
+    } else {
+        usual
+    };
     let rise = if placed == usual {
         rise
     } else if placed.y < top {
@@ -1036,7 +1056,9 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     };
     hub::glass(p, c, rect, round, plate, 0.0);
     for (i, line) in lines.iter().enumerate() {
-        let y = rect.y + (19.6 + 15.8 * i as f32) * c - (height - rect.h) / 2.0;
+        let y = rect.y + (19.6 + 15.8 * i as f32) * c
+            - (height - rect.h) / 2.0
+            - (usual_px - px) * 0.34;
         p.text(px, rect.center().0, y, Center, ink, line);
     }
 }
