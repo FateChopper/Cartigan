@@ -358,6 +358,7 @@ impl App {
     // The page behind Menu ----------------------------------------------------------------------
 
     pub(crate) fn open_hub(&mut self, now: f64) {
+        self.dress.hub_fonts = None;
         self.open_room(Panel::Hub, Spot::Room(Dock::Tray), now);
     }
 
