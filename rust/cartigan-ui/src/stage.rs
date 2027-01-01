@@ -854,8 +854,10 @@ fn put_cart(
         _ => None,
     };
     let seen = seen.filter(|_| detail == Detail::Full && at.0[10] < 0.0);
+    // The arch curves far into its upper corners; keep the same margin from that curve.
+    let inset = if matches!(kind, Die::Arch) { 24.0 } else { 14.0 };
     let back = seen.map(|index| {
-        let whole = (w - 28.0, h - 28.0 - back_edge(&shell));
+        let whole = (w - 2.0 * inset, h - inset - 14.0 - back_edge(&shell));
         let room = (whole.0 - 2.0 * GAP, whole.1 - 2.0 * GAP);
         let image = app.back_cover(index, room);
         let blank = ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0);
@@ -868,7 +870,7 @@ fn put_cart(
                 contain(image, room)
             }
         });
-        (image, [left + 14.0 + GAP, top + 14.0 + GAP, wide, tall])
+        (image, [left + inset + GAP, top + inset + GAP, wide, tall])
     });
     let round = if back.is_some() { BACK_ROUND } else { shell.round };
     let [left, top, wide, tall] = shell.label;
@@ -898,8 +900,8 @@ fn put_cart(
     if let Some((image, [left, top, wide, tall])) = back {
         let rear = at * Mat4::translate(x + left + wide, y + top, -half) * BEHIND;
         object.over = Some(z - half);
-        let whole = (w - 28.0, h - 28.0 - back_edge(&shell));
-        let sheet = at * Mat4::translate(x + w - 14.0, y + 14.0, -half) * BEHIND;
+        let whole = (w - 2.0 * inset, h - inset - 14.0 - back_edge(&shell));
+        let sheet = at * Mat4::translate(x + w - inset, y + inset, -half) * BEHIND;
         let middle = sheet * Mat4::translate(whole.0 / 2.0, whole.1 / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: whole, round });
         let size = (whole.0 - 2.0 * GAP, whole.1 - 2.0 * GAP);
