@@ -243,8 +243,9 @@ fn folder_words(cell: &Rect, c: f32) -> f32 {
     (cell.w.min(cell.h) / 121.0).clamp(0.76 * c, 1.8 * c)
 }
 
-/// Moves a message off the names of the folders on home, if it would cover one.
-pub(crate) fn toast_place(app: &App, p: &Painter, c: f32, rect: Rect, now: f64) -> Rect {
+/// Puts a message on home in the gap above the dock and the primary button, or between them on a
+/// wide screen.
+pub(crate) fn toast_place(app: &App, c: f32, rect: Rect) -> Rect {
     if app.lower_page() != View::Tab(Tab::Home)
         || app.panel != crate::app::Panel::Closed
         || app.needs_setup()
@@ -252,37 +253,6 @@ pub(crate) fn toast_place(app: &App, p: &Painter, c: f32, rect: Rect, now: f64) 
         || app.scheme().is_some()
         || (app.prefs.face == Face::Carousel && !app.is_wide())
     {
-        return rect;
-    }
-    let page = layout::home(app);
-    let mut names = Vec::new();
-    let mut cells = Vec::new();
-    for stand in app.on_grid(&page, (app.home_count(), app.home_place()), app.rail.at(now), now) {
-        if stand.shows < 0.01 {
-            continue;
-        }
-        let cell = stand.cell;
-        let folder = app.home_folder(stand.index);
-        let edge = if folder.is_none() { 3.0 } else { 9.0 } * c;
-        let k = folder_words(&cell, c);
-        let line =
-            Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), cell.w - 2.0 * edge, 16.0 * k);
-        let name = app.folder_title(folder.unwrap_or(quick::LAST));
-        let wide = (p.fonts.width((12.6 * k).round(), &name) + 10.0 * k).min(line.w + 6.0 * k);
-        names.push(Rect { x: line.center().0 - wide / 2.0, w: wide, ..line }.inset(-3.0 * c));
-        cells.push(cell);
-    }
-    let covers = |at: Rect| {
-        names
-            .iter()
-            .filter(|name| {
-                let both = name.intersect(&at);
-                both.w > 0.0 && both.h > 0.0
-            })
-            .map(|name| name.y)
-            .reduce(f32::min)
-    };
-    if covers(rect).is_none() {
         return rect;
     }
     if app.is_wide() && layout::back_in(app).is_none() {
@@ -306,60 +276,29 @@ pub(crate) fn toast_place(app: &App, p: &Painter, c: f32, rect: Rect, now: f64) 
             };
         }
     }
-    // One line fits in the gap above the dock and the primary button with less padding.
-    if rect.h < 31.0 * c {
-        let bottom = names
-            .iter()
-            .filter(|name| {
-                let both = name.intersect(&rect);
-                both.w > 0.0 && both.h > 0.0
-            })
-            .map(|name| name.y + name.h - 3.0 * c)
-            .reduce(f32::max)
-            .unwrap_or(rect.y);
-        let mut floor = layout::primary(app).y;
-        if !app.dock_items().is_empty() {
-            let half = if app.is_wide() { 23.0 } else { 18.0 };
-            floor = floor.min(layout::dock_line(app) - half * c);
-        }
-        let (start, end) = (bottom + c, floor - 1.5 * c);
-        if end - start >= 24.0 * c {
-            let high = rect.h.min(end - start);
-            let candidate = Rect { y: start + (end - start - high) / 2.0, h: high, ..rect };
-            let clear = names.iter().all(|name| {
-                let actual = Rect { y: name.y + 3.0 * c, h: name.h - 6.0 * c, ..*name };
-                let both = actual.intersect(&candidate);
-                both.w <= 0.0 || both.h <= 0.0
-            });
-            if clear {
-                return candidate;
-            }
-        }
+    let page = layout::home(app);
+    let last = Rect::new(
+        page.area.x,
+        page.area.y + page.columns.saturating_sub(1) as f32 * page.cell.1,
+        page.cell.0,
+        page.cell.1,
+    );
+    let k = folder_words(&last, c);
+    let start = name_at(last.y, last.h, k) + 16.0 * k + c;
+    let mut floor = layout::primary(app).y;
+    if !app.dock_items().is_empty() {
+        let half = if app.is_wide() { 23.0 } else { 18.0 };
+        floor = floor.min(layout::dock_line(app) - half * c);
     }
-    let mut at = rect;
-    while let Some(top) = covers(at) {
-        // Between two rows of folders there is open room. Over one row, stay above its names.
-        let previous = names
-            .iter()
-            .filter(|name| name.y + name.h <= top)
-            .map(|name| name.y + name.h)
-            .reduce(f32::max);
-        let row = cells.iter().zip(&names).find(|(_, name)| name.y == top).map(|(cell, _)| *cell);
-        let above = top - at.h;
-        at.y = match (previous, row) {
-            (Some(bottom), Some(cell)) => {
-                let end = cell.y + 0.26 * cell.h;
-                let between = Rect { y: bottom + ((end - bottom - at.h) / 2.0).max(0.0), ..at };
-                if between.y <= above && covers(between).is_none() { between.y } else { above }
-            }
-            _ => above,
-        };
-        if at.y < 0.0 {
-            at.y = 0.0;
-            break;
-        }
+    let end = floor - 1.5 * c;
+    // With a single line, less padding makes it fit. Longer messages keep their size.
+    let high =
+        if rect.h < 31.0 * c && end - start >= 24.0 * c { rect.h.min(end - start) } else { rect.h };
+    if high <= end - start {
+        return Rect { y: start + (end - start - high) / 2.0, h: high, ..rect };
     }
-    at
+    // A longer message stays above the dock and the primary button.
+    Rect { y: end - high, h: high, ..rect }
 }
 
 /// Large folders in two rows, like on a HOME menu. The first one can be that of the last game.

@@ -1015,11 +1015,8 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         ((floor - height - 8.0 * c).min(h - height - 8.0 * c), (1.0 - shown) * 14.0 * c)
     };
     let usual = Rect::new((w - width) / 2.0, top, width, height);
-    let placed = if app.view == View::Tab(Tab::Home) {
-        home::toast_place(app, p, c, usual, now)
-    } else {
-        usual
-    };
+    let placed =
+        if app.view == View::Tab(Tab::Home) { home::toast_place(app, c, usual) } else { usual };
     let rise = if placed == usual {
         rise
     } else if placed.y < top {
