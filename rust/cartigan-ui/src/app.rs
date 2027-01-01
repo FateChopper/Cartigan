@@ -15,6 +15,8 @@ mod types;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use cartigan_core::game::Game;
 
@@ -429,7 +431,7 @@ pub struct App {
     drag: Option<Drag>,
     pub(crate) effects: Vec<Effect>,
     pub(crate) active_until: [f64; 2],
-    pub(crate) revision: u64,
+    revision: Arc<AtomicU64>,
 }
 
 impl App {
@@ -647,7 +649,7 @@ impl App {
             drag: None,
             effects: Vec::new(),
             active_until: [0.0; 2],
-            revision: 0,
+            revision: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -737,10 +739,17 @@ impl App {
 
     /// Changes whenever something other than time changed what the screens show.
     pub fn revision(&self) -> u64 {
-        self.revision
+        self.revision.load(Ordering::Relaxed)
     }
 
+    /// The same counter, for a reader that must not wait for the lock of the app.
+    pub fn shared_revision(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.revision)
+    }
+
+    /// Notes a change, so that every screen draws again. Every change of the revision goes through here.
     pub fn touch_state(&mut self) {
-        self.revision += 1;
+        // Only a signal to draw again: the state itself is read under the lock of the app.
+        self.revision.fetch_add(1, Ordering::Relaxed);
     }
 }

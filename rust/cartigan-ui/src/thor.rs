@@ -200,7 +200,7 @@ impl App {
         let Some(value) = all.get(next).copied() else { return self.sound(Sound::Edge) };
         self.set_knob(knob, value, now);
         self.sound(Sound::Toggle);
-        self.revision += 1;
+        self.touch_state();
         self.animate(now, 0.05);
     }
 
@@ -271,7 +271,7 @@ impl App {
             None => self.end_game_speed(usual),
         }
         self.save();
-        self.revision += 1;
+        self.touch_state();
     }
 
     fn start_game_speed(&mut self, wanted: u8, usual: Option<UsualSpeed>) {

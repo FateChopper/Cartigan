@@ -10,7 +10,7 @@ use crate::app::{App, Filter, Row};
 impl App {
     /// What needs care, counted again only when the library or what was found changed.
     pub(crate) fn health(&self) -> Arc<Health> {
-        let state = [self.revision, self.games.len() as u64, self.finds.len() as u64];
+        let state = [self.revision(), self.games.len() as u64, self.finds.len() as u64];
         if let Some((known, health)) = &*self.checked.borrow()
             && *known == state
         {

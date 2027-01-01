@@ -45,6 +45,8 @@ struct Side {
 
 struct Core {
     app: Mutex<App>,
+    /// The revision of the app, read every frame without its lock.
+    revision: std::sync::Arc<AtomicU64>,
     sides: [Mutex<Side>; 2],
     fonts: Fonts,
     files: Files,
@@ -195,6 +197,7 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
                 })
             };
             Core {
+                revision: app.shared_revision(),
                 app: Mutex::new(app),
                 sides: ART_ROWS.map(side),
                 fonts: fonts.clone(),

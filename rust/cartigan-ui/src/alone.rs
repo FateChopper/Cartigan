@@ -398,7 +398,7 @@ impl App {
         }
         // Another arrangement has other places for everything.
         self.forget_finger(self.clock);
-        self.revision += 1;
+        self.touch_state();
         self.arrange_halves(self.clock);
         self.end_lists();
     }

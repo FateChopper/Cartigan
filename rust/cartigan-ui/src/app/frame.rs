@@ -241,7 +241,7 @@ impl App {
     }
 
     pub(crate) fn animate(&mut self, now: f64, seconds: f64) {
-        self.revision += 1;
+        self.touch_state();
         for until in &mut self.active_until {
             *until = until.max(now + seconds);
         }
@@ -254,7 +254,7 @@ impl App {
     }
 
     pub(super) fn animate_upper(&mut self, now: f64, seconds: f64) {
-        self.revision += 1;
+        self.touch_state();
         self.active_until[0] = self.active_until[0].max(now + seconds);
     }
 
@@ -400,7 +400,7 @@ impl App {
             }
             self.follow_selection(0.0, true);
             self.follow_folder(0.0, true);
-            self.revision += 1;
+            self.touch_state();
         }
     }
 
@@ -440,7 +440,7 @@ impl App {
             self.forget_underclock();
         }
         self.sync_music(now);
-        self.revision += 1;
+        self.touch_state();
         self.last_input = now;
         if self.view != View::Playing {
             return;
@@ -552,7 +552,7 @@ impl App {
             if now >= until {
                 self.toast = None;
                 self.said = Tween::still(0.0);
-                self.revision += 1;
+                self.touch_state();
             } else if now >= until - LEAVES && self.said.target() > 0.0 {
                 let time = self.seconds(LEAVES);
                 self.said.go(now, 0.0, time);

@@ -135,7 +135,7 @@ impl App {
                 let same = rows.iter().position(|row| Some(row) == chosen.as_ref());
                 self.panel_row = same.unwrap_or(self.panel_row).min(rows.len() - 1);
             }
-            self.revision += 1;
+            self.touch_state();
         }
         self.check_underclock(now);
         self.check_rest(now);
@@ -307,7 +307,7 @@ impl App {
         }
         if self.status != status {
             self.status = status;
-            self.revision += 1;
+            self.touch_state();
         }
     }
 

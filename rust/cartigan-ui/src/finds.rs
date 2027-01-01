@@ -867,7 +867,7 @@ impl App {
     /// Games without a cover, with one that may get sharper, and with more to find. The pages that
     /// show them are drawn all the time, so they are only counted when something changed.
     pub(crate) fn counts(&self) -> [usize; 3] {
-        let state = [self.revision, self.games.len() as u64, self.finds.len() as u64];
+        let state = [self.revision(), self.games.len() as u64, self.finds.len() as u64];
         if let Some((_, counts)) = self.counted.get().filter(|(known, _)| *known == state) {
             return counts;
         }

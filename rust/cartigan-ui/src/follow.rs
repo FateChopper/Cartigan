@@ -368,7 +368,7 @@ impl App {
                 self.show_follow([0.0, 0.0], now);
                 if self.follow.trouble.as_ref() != Some(&other) {
                     self.follow.trouble = Some(other);
-                    self.revision += 1;
+                    self.touch_state();
                 }
             }
         }
@@ -466,7 +466,7 @@ impl App {
         let to = if covers { [1.0, 0.0] } else { [0.0, 1.0] };
         if follow.shown.target() == to[0] && follow.small.target() == to[1] {
             if changed || moved {
-                self.revision += 1;
+                self.touch_state();
             }
         } else {
             self.show_follow(to, now);

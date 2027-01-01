@@ -40,7 +40,7 @@ impl App {
         self.prefs.deep_rest = !self.prefs.deep_rest;
         self.save();
         self.sound(Sound::Toggle);
-        self.revision += 1;
+        self.touch_state();
         self.animate(now, 0.05);
     }
 

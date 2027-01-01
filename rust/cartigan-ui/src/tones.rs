@@ -233,7 +233,7 @@ impl App {
             self.say("Android doesn't let Cartigan change the sound here.", now);
         }
         self.tones.refused = !worked;
-        self.revision += 1;
+        self.touch_state();
     }
 
     pub(crate) fn open_tones(&mut self, now: f64) {

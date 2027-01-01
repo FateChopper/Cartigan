@@ -285,5 +285,9 @@ extern "system" fn Java_dev_thor_cartigan_Native_drawn(_: JNIEnv, _: JClass) -> 
 /// Tells whether the shared state changed since `seen`, so the other screen can follow.
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_revision(_: JNIEnv, _: JClass) -> jni::sys::jlong {
-    guard(0, || CORE.get().map_or(0, |core| lock(&core.app).revision() as jni::sys::jlong))
+    guard(0, || {
+        CORE.get().map_or(0, |core| {
+            core.revision.load(std::sync::atomic::Ordering::Relaxed) as jni::sys::jlong
+        })
+    })
 }
