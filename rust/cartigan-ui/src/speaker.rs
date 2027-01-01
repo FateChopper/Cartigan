@@ -88,7 +88,7 @@ impl App {
         self.prefs.speaker_fix = next as u8;
         self.save();
         self.sound(Sound::Toggle);
-        self.revision += 1;
+        self.touch_state();
         self.animate(now, 0.05);
     }
 }

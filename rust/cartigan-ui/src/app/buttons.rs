@@ -88,7 +88,7 @@ impl App {
         if self.in_guestbook() {
             self.release_guest_press(now);
         }
-        self.revision += 1;
+        self.touch_state();
         self.finish_bounce(now);
         // A held direction comes again every 85 ms, faster than a thumb.
         self.repeats = self.turned.0 == Some(button) && now - self.turned.1 < AGAIN;

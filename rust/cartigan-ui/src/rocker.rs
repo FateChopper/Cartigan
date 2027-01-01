@@ -41,7 +41,7 @@ impl App {
         self.prefs.volume_everywhere = !self.prefs.volume_everywhere;
         self.save();
         self.sound(Sound::Toggle);
-        self.revision += 1;
+        self.touch_state();
         self.animate(now, 0.05);
     }
 
@@ -66,7 +66,7 @@ impl App {
         }
         self.save();
         self.sound(Sound::Toggle);
-        self.revision += 1;
+        self.touch_state();
         self.animate(now, 0.05);
     }
 }

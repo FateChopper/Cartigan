@@ -354,7 +354,7 @@ impl App {
         self.app_selected = self.app_selected.min(self.apps_shown().len().saturating_sub(1));
         self.follow_folder(now, true);
         self.follow_apps(now);
-        self.revision += 1;
+        self.touch_state();
     }
 
     /// Everything the player chose, wrote and played, for a file of their own.

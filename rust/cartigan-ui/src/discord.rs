@@ -82,7 +82,7 @@ impl App {
     pub fn presence_told(&mut self, took: bool) {
         if self.discord.refused == took {
             self.discord.refused = !took;
-            self.revision += 1;
+            self.touch_state();
         }
     }
 

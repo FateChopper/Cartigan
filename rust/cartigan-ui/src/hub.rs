@@ -282,7 +282,7 @@ impl App {
         let before = self.voice.replace(Sound::Bubble);
         self.act(bounce.action, now);
         self.voice = before;
-        self.revision += 1;
+        self.touch_state();
     }
 
     /// How far something is pressed in, from 0 to 1. The round buttons also go below 0, when they
