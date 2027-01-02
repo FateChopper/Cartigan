@@ -145,6 +145,12 @@ impl App {
     }
 }
 
+const TITLE_LINE: f32 = 34.0;
+const HINT_LINE: f32 = 24.0;
+const DETAIL_LINE: f32 = 22.0;
+/// From the top of a detail row to the baseline of its text.
+const DETAIL_BASELINE: f32 = DETAIL_LINE / 2.0 + 13.0 * 0.34;
+
 /// The error screen on the upper screen, in the active theme's glass.
 pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     if app.problem.is_none() {
@@ -170,7 +176,11 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     };
     let extra_title = titles.len().saturating_sub(1) as f32;
     let extra_hint = hints.len().saturating_sub(1) as f32;
-    let height = (150.0 + 34.0 * extra_title + 24.0 * extra_hint + 22.0 * details.len() as f32) * u;
+    let height = (150.0
+        + TITLE_LINE * extra_title
+        + HINT_LINE * extra_hint
+        + DETAIL_LINE * details.len() as f32)
+        * u;
     let rect = Rect::new((w - width) / 2.0, (h - height) / 2.0, width, height);
     let (plate, ink) = match t.name {
         ThemeName::Light => (t.ink, t.panel),
@@ -180,17 +190,17 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let inner = rect.inset(28.0 * u);
     let middle = inner.x + inner.w / 2.0;
     for (row, line) in titles.iter().enumerate() {
-        let y = rect.y + (26.0 + 18.0 + 26.0 * 0.34 + 34.0 * row as f32) * u;
+        let y = rect.y + (26.0 + 18.0 + 26.0 * 0.34 + TITLE_LINE * row as f32) * u;
         p.text(26.0 * u, middle, y, Align::Center, ink, line);
     }
-    let hint_top = 68.0 + 34.0 * extra_title;
+    let hint_top = 68.0 + TITLE_LINE * extra_title;
     for (row, line) in hints.iter().enumerate() {
-        let y = rect.y + (hint_top + 13.0 + 17.0 * 0.34 + 24.0 * row as f32) * u;
+        let y = rect.y + (hint_top + 13.0 + 17.0 * 0.34 + HINT_LINE * row as f32) * u;
         p.text(17.0 * u, middle, y, Align::Center, ink, line);
     }
-    let detail_top = 100.0 + 34.0 * extra_title + 24.0 * extra_hint;
+    let detail_top = 100.0 + TITLE_LINE * extra_title + HINT_LINE * extra_hint;
     for (row, line) in details.iter().enumerate() {
-        let y = rect.y + (detail_top + 22.0 * row as f32 + 11.0 + 13.0 * 0.34) * u;
+        let y = rect.y + (detail_top + DETAIL_LINE * row as f32 + DETAIL_BASELINE) * u;
         p.text(13.0 * u, middle, y, Align::Center, ink, line);
     }
     let action = Rect::new(inner.x, rect.y + rect.h - 44.0 * u, inner.w, 26.0 * u);
