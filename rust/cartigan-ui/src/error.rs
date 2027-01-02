@@ -159,8 +159,18 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let Some(problem) = &app.problem else { return };
     let (title, hint) = problem.failure.words();
     let width = (w * 0.7).min(620.0 * u);
-    let lines = if problem.expanded { 3.0 } else { 0.0 };
-    let height = (150.0 + 22.0 * lines) * u;
+    let inner_w = width - 56.0 * u;
+    // Title and hint wrap, so a long line is never cut with an ellipsis.
+    let titles = p.fonts.wrap(26.0 * u, title, inner_w, 4);
+    let hints = p.fonts.wrap(17.0 * u, hint, inner_w, 4);
+    let details = if problem.expanded {
+        p.fonts.wrap(13.0 * u, &problem.detail, inner_w, 6)
+    } else {
+        Vec::new()
+    };
+    let extra_title = titles.len().saturating_sub(1) as f32;
+    let extra_hint = hints.len().saturating_sub(1) as f32;
+    let height = (150.0 + 34.0 * extra_title + 24.0 * extra_hint + 22.0 * details.len() as f32) * u;
     let rect = Rect::new((w - width) / 2.0, (h - height) / 2.0, width, height);
     let (plate, ink) = match t.name {
         ThemeName::Light => (t.ink, t.panel),
@@ -168,15 +178,20 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     };
     hub::glass(p, u, rect, 22.0 * u, plate, 0.0);
     let inner = rect.inset(28.0 * u);
-    let title_rect = Rect::new(inner.x, rect.y + 26.0 * u, inner.w, 36.0 * u);
-    p.text_fit(26.0 * u, title_rect, Align::Center, ink, title);
-    let hint_rect = Rect::new(inner.x, rect.y + 68.0 * u, inner.w, 26.0 * u);
-    p.text_fit(17.0 * u, hint_rect, Align::Center, ink, hint);
-    if problem.expanded {
-        for (row, line) in p.fonts.wrap(13.0 * u, &problem.detail, inner.w, 3).iter().enumerate() {
-            let y = rect.y + (100.0 + 22.0 * row as f32 + 11.0 + 13.0 * 0.34) * u;
-            p.text(13.0 * u, inner.x + inner.w / 2.0, y, Align::Center, ink, line);
-        }
+    let middle = inner.x + inner.w / 2.0;
+    for (row, line) in titles.iter().enumerate() {
+        let y = rect.y + (26.0 + 18.0 + 26.0 * 0.34 + 34.0 * row as f32) * u;
+        p.text(26.0 * u, middle, y, Align::Center, ink, line);
+    }
+    let hint_top = 68.0 + 34.0 * extra_title;
+    for (row, line) in hints.iter().enumerate() {
+        let y = rect.y + (hint_top + 13.0 + 17.0 * 0.34 + 24.0 * row as f32) * u;
+        p.text(17.0 * u, middle, y, Align::Center, ink, line);
+    }
+    let detail_top = 100.0 + 34.0 * extra_title + 24.0 * extra_hint;
+    for (row, line) in details.iter().enumerate() {
+        let y = rect.y + (detail_top + 22.0 * row as f32 + 11.0 + 13.0 * 0.34) * u;
+        p.text(13.0 * u, middle, y, Align::Center, ink, line);
     }
     let action = Rect::new(inner.x, rect.y + rect.h - 44.0 * u, inner.w, 26.0 * u);
     let words = if problem.expanded {
@@ -409,5 +424,55 @@ mod tests {
         assert!(app.problem.is_none());
         assert!(matches!(app.view, View::Tab(crate::app::Tab::Collection | crate::app::Tab::Home)));
         assert_eq!(app.prefs.session, None);
+    }
+    #[test]
+    fn every_card_shows_its_words_in_full_on_the_thor() {
+        let size = (1920.0, 1080.0);
+        let u = layout::base(size, Screen::Upper);
+        let width = (size.0 * 0.7).min(620.0 * u);
+        let inner = width - 56.0 * u;
+        let mut fonts = Fonts::new(None);
+        let failures = [
+            Failure::NoEmulator,
+            Failure::CantOpen,
+            Failure::MissingFile,
+            Failure::NoAccess,
+            Failure::MissingCore,
+            Failure::Interrupted,
+            Failure::ClosedEarly,
+            Failure::Internal,
+            Failure::Other,
+        ];
+        let details = [
+            "No emulator for SNES is installed. Pick one in Settings.",
+            "This game's file is missing. Check the card, or scan again in Settings.",
+            "The emulator came back 3.6 s after the launch.",
+            "Cartigan ran into an internal problem.",
+        ];
+        for outfit in crate::outfit::Outfit::ALL {
+            fonts.outfit = outfit;
+            for failure in failures {
+                let (title, hint) = failure.words();
+                for (px, text) in [(26.0 * u, title), (17.0 * u, hint)] {
+                    let lines = fonts.wrap(px, text, inner, 4);
+                    assert!(!lines.is_empty(), "{outfit:?} {failure:?}");
+                    assert!(
+                        lines.iter().all(|line| !line.contains('…')),
+                        "{outfit:?} {failure:?}: {lines:?}"
+                    );
+                    let joined = lines.join(" ");
+                    assert_eq!(joined, text, "{outfit:?} {failure:?}");
+                    assert!(
+                        lines.iter().all(|line| fonts.width(px, line) <= inner + 0.5),
+                        "{outfit:?} {failure:?}: {lines:?}"
+                    );
+                }
+            }
+            for detail in details {
+                let lines = fonts.wrap(13.0 * u, detail, inner, 6);
+                assert_eq!(lines.join(" "), detail, "{outfit:?}: {lines:?}");
+                assert!(lines.iter().all(|line| !line.contains('…')), "{outfit:?}: {lines:?}");
+            }
+        }
     }
 }
