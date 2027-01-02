@@ -262,6 +262,7 @@ impl App {
             }
             Row::Face => {
                 prefs.face = next_of(&Face::choices(prefs.outfit), prefs.face, forward);
+                prefs.layout_chosen_by_user = true;
                 self.follow_folder(now, true);
                 self.follow_selection(now, true);
             }
