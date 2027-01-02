@@ -26,6 +26,8 @@ pub(crate) struct Dress {
     before: Option<Before>,
     /// The theme of `key`. Making one takes longer than drawing a page.
     worn: Option<Theme>,
+    /// The contrast of messages in that theme.
+    messages: std::cell::RefCell<crate::messages::Cache>,
     /// The letters that the last drawing of Menu used, for its touches.
     pub(crate) hub_fonts: Option<(Outfit, f32)>,
     /// The wallpaper of the last frame.
@@ -117,6 +119,10 @@ impl App {
             Some(before) => before.theme.mix(theme, self.dress.part),
             None => theme,
         }
+    }
+
+    pub(crate) fn message_looks(&self, t: &Theme) -> crate::messages::Looks {
+        self.dress.messages.borrow_mut().get(self.dress_key(), t)
     }
 
     /// The wallpaper that shows, while a theme is tried on too.

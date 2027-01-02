@@ -51,6 +51,7 @@ pub(crate) mod machines;
 mod maker;
 pub mod media;
 mod merge;
+mod messages;
 pub mod mixer;
 pub mod music;
 pub mod notices;
