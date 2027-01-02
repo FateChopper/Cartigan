@@ -62,8 +62,6 @@ fi
 "$BUILD_TOOLS/aapt2" link -o "$out/base.apk" -A "$out/assets" -I "$PLATFORM/android.jar" --manifest "$manifest" \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" \
     --java "$out/gen" "$out/res.zip"
-# aapt2 on Windows writes nested asset names with backslashes; Android opens them with slashes.
-java tools/NormalizeAssets.java "$out/base.apk"
 javac -Xlint:all,-deprecation,-options -Werror --release 17 -cp "$PLATFORM/android.jar" -d "$out/classes" \
     java/dev/thor/cartigan/*.java $qa_java
 discord=
