@@ -11,7 +11,7 @@ use crate::paint::{Align, Painter};
 use crate::rooms::Spot;
 use crate::sheets::Desk;
 use crate::skin_data as data;
-use crate::theme::{Color, Theme};
+use crate::theme::Theme;
 use crate::tween::ease_out;
 
 /// How long a banner stays.
@@ -293,8 +293,7 @@ pub(crate) fn draw(
         let Spot::Notice(line) = *spot else { continue };
         let Some(notice) = app.notices.all.get(line).cloned() else { continue };
         let (round, near) = (12.0 * c, desk.near(*spot));
-        hub::lit(p, t, c, *rect, round, near);
-        let (ink, soft) = (t.ink, t.quiet(near));
+        let crate::messages::Look { ink, soft } = crate::messages::row(p, t, c, *rect, round, near);
         let art = Rect::new(rect.x + 7.0 * c, rect.y + 7.0 * c, 33.0 * c, 33.0 * c);
         icon(app, p, &notice, art, 8.0 * c);
         let (title, text) = lines(&notice);
@@ -327,7 +326,7 @@ pub(crate) fn draw(
                 p.text_fit(12.6 * c, *rect, Center, ink, label);
             }
             Spot::Dismiss(line) => {
-                let ink = t.quiet(desk.near(Spot::Notice(line)));
+                let ink = crate::messages::row_look(t, desk.near(Spot::Notice(line))).soft;
                 desk.icon(p, *rect, &data::LINE_REMOVE, 16.0, ink);
             }
             _ => {}
@@ -376,14 +375,14 @@ pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, 
     let Some((notice, shown, rect, u)) = shows(app, p.size.0, screen, u, now) else { return };
     let round = 17.0 * u;
     p.above_figures();
-    p.soft(rect.offset(0.0, 3.4 * u), round, 10.0 * u, Color::BLACK.alpha(0.34 * shown));
-    hub::glass(p, u, rect, round, t.panel, 0.0);
+    p.soft(rect.offset(0.0, 3.4 * u), round, 10.0 * u, crate::messages::shadow(t, 0.34 * shown));
+    let look = crate::messages::draw(p, t, u, rect, round, crate::messages::Kind::Notice);
     let art = Rect::new(rect.x + 9.0 * u, rect.y + 9.0 * u, 36.0 * u, 36.0 * u);
     icon(app, p, &notice, art, 9.0 * u);
     let (title, text) = lines(&notice);
     let left = art.x + 45.0 * u;
     let room = rect.x + rect.w - 14.0 * u - left;
     let head = Rect::new(left, rect.y + 8.0 * u, room, 19.0 * u);
-    p.text_fit(13.4 * u, head, Align::Left, t.ink, title);
-    p.quiet_fit(11.4 * u, head.offset(0.0, 19.0 * u), Align::Left, t.muted, text);
+    p.text_fit(13.4 * u, head, Align::Left, look.ink, title);
+    p.quiet_fit(11.4 * u, head.offset(0.0, 19.0 * u), Align::Left, look.soft, text);
 }

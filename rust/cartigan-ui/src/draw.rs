@@ -32,7 +32,8 @@ use crate::text::{self, Weight};
 use crate::theme::{Color, NIGHT_INK, NIGHT_MUTED, SHADOW, Theme, ThemeName, VEIL};
 use crate::tween::{mix, phase, swing};
 use crate::{
-    about, ayn, charge, entry, finds, gallery, mixer, notices, saver, stamps, store, tones, typing,
+    about, ayn, charge, entry, finds, gallery, messages, mixer, notices, saver, stamps, store,
+    tones, typing,
 };
 
 use Align::{Center, Left, Right};
@@ -1077,13 +1078,8 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let rise = if placed.h < height { 0.0 } else { rise };
     let rect = placed.offset(0.0, rise);
     let round = (rect.h / 2.0).min(17.0 * c);
-    p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, Color::BLACK.alpha(0.26 * shown));
-    // Darker or brighter than the keys that it lies on.
-    let (plate, ink) = match t.name {
-        ThemeName::Light => (t.ink, t.panel),
-        _ => (t.panel.mix(Color::WHITE, 0.2), t.ink),
-    };
-    hub::glass(p, c, rect, round, plate, 0.0);
+    p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, messages::shadow(t, 0.26 * shown));
+    let ink = messages::draw(p, t, c, rect, round, messages::Kind::Toast).ink;
     for (i, line) in lines.iter().enumerate() {
         let y = rect.y + (19.6 + 15.8 * i as f32) * c
             - (height - rect.h) / 2.0
