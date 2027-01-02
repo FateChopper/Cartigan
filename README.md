@@ -32,10 +32,10 @@
 | | Build | File | Notes |
 | --- | --- | --- | --- |
 | **Latest** | **0.44.0** | **[cartigan-0.44.0.apk](https://github.com/FateChopper/Cartigan/releases/download/v0.44.0/cartigan-0.44.0.apk)** (30 MB) · [SHA256SUMS](https://github.com/FateChopper/Cartigan/releases/download/v0.44.0/SHA256SUMS) | Signed with a local key. See the note below. |
-| Alternative | 0.42.0 early build | [Cartigan-0.42.0-Early-Build.apk](https://github.com/FateChopper/Cartigan/raw/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk) (37 MB) · [SHA-256](https://github.com/FateChopper/Cartigan/blob/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk.sha256) | Signed with the "Cartigan early builds" key. |
+| Alternative | 0.42.0 early build | [Cartigan-0.42.0-Early-Build.apk](https://github.com/FateChopper/Cartigan/raw/legacy/web-classic/downloads/Cartigan-0.42.0-Early-Build.apk) (37 MB) · [SHA-256](https://github.com/FateChopper/Cartigan/blob/legacy/web-classic/downloads/Cartigan-0.42.0-Early-Build.apk.sha256) | Signed with the "Cartigan early builds" key. |
 
 > [!WARNING]
-> 0.44.0 is signed with a local key, not the "Cartigan early builds" key used by 0.42.0 and earlier builds. Android doesn't install an update signed with a different key. If you already have an early build installed and want to keep its data, stay on [0.42.0](https://github.com/FateChopper/Cartigan/raw/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk). Otherwise, uninstall the early build before installing 0.44.0. 0.44.0 doesn't include the Discord Social SDK.
+> 0.44.0 is signed with a local key, not the "Cartigan early builds" key used by 0.42.0 and earlier builds. Android doesn't install an update signed with a different key. If you already have an early build installed and want to keep its data, stay on [0.42.0](https://github.com/FateChopper/Cartigan/raw/legacy/web-classic/downloads/Cartigan-0.42.0-Early-Build.apk). Otherwise, uninstall the early build before installing 0.44.0. 0.44.0 doesn't include the Discord Social SDK.
 
 For 64-bit ARM devices with Android 10 or later. Cartigan comes without games and without emulators. See [all releases](https://github.com/FateChopper/Cartigan/releases) and the [release notes for 0.44.0](https://github.com/FateChopper/Cartigan/releases/tag/v0.44.0).
 
@@ -147,7 +147,7 @@ The browser version also needs the `wasm32-unknown-unknown` target and `wasm-bin
 | --- | --- |
 | [`index.html`](https://github.com/FateChopper/Cartigan/blob/legacy/web-classic/index.html), `site/` (on [`legacy/web-classic`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/site)) | The website |
 | [`progress/`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/progress) | The development log |
-| [`downloads/`](https://github.com/FateChopper/Cartigan/tree/integration/0.44/downloads) | Every early build with its checksum, and the trailer |
+| [`downloads/`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/downloads) | Every early build with its checksum, and the trailer |
 | Branches `integration/*` ([`rust/`](rust)) | The source of the app, on the latest release branch (`integration/0.45` next) |
 | Branch [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf) | Only the old updater feed for installed 0.42 builds |
 | `development/` (on [`legacy/web-classic`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/development)), [`tests/`](tests) and the other files here | Cartigan Classic |
