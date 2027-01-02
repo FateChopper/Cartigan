@@ -167,10 +167,10 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     let width = (w * 0.7).min(620.0 * u);
     let inner_w = width - 56.0 * u;
     // Title and hint wrap, so a long line is never cut with an ellipsis.
-    let titles = p.fonts.wrap(26.0 * u, title, inner_w, 4);
-    let hints = p.fonts.wrap(17.0 * u, hint, inner_w, 4);
+    let titles = p.fonts.wrap((26.0 * u).round().clamp(6.0, 600.0), title, inner_w, 4);
+    let hints = p.fonts.wrap((17.0 * u).round().clamp(6.0, 600.0), hint, inner_w, 4);
     let details = if problem.expanded {
-        p.fonts.wrap(13.0 * u, &problem.detail, inner_w, 6)
+        p.fonts.wrap((13.0 * u).round().clamp(6.0, 600.0), &problem.detail, inner_w, 6)
     } else {
         Vec::new()
     };
