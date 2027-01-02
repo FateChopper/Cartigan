@@ -575,7 +575,8 @@ fn back_with(
         if printed_width(fonts, px, facts) > room {
             px = unit * 0.044;
         }
-        let shown = printed_fit(fonts, px, facts, room);
+        let facts = facts.split_whitespace().collect::<Vec<_>>().join(" ");
+        let shown = printed_fit(fonts, px, &facts, room);
         print_line(fonts, &mut pixels, width, px, (margin, h * 0.895), ink[2], &shown);
     }
     Image::new(width, height, pixels)
@@ -592,10 +593,10 @@ fn one_line_title(fonts: &Fonts, px: f32, text: &str, width: f32) -> (f32, Strin
     (px, printed_fit(fonts, px, &text, width))
 }
 
+/// Expects text whose whitespace has already been normalized.
 fn printed_fit(fonts: &Fonts, px: f32, text: &str, width: f32) -> String {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if printed_width(fonts, px, &text) <= width {
-        return text;
+    if printed_width(fonts, px, text) <= width {
+        return text.to_owned();
     }
     let mut left = width - printed_width(fonts, px, "…");
     if left < 0.0 {
