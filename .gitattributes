@@ -2,3 +2,13 @@
 *.glsl text eol=lf
 *.frag text eol=lf
 *.vert text eol=lf
+
+# Language stats: leave the retired Classic web pages, progress log, bundled
+# builds and Classic checklist tests out, so the bar reflects the Rust app.
+/index.html linguist-vendored
+/play.html linguist-vendored
+/checklist.html linguist-vendored
+/progress/** linguist-vendored
+/downloads/** linguist-vendored
+/tests/checklist* linguist-vendored
+*.wasm linguist-vendored
