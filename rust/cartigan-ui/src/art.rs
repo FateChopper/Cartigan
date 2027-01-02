@@ -520,15 +520,33 @@ fn back_with(
     let mut baseline = h * 0.09;
     let footer = !facts.is_empty() && h > w * 1.15;
     let end = if footer { h * 0.82 } else { h * 0.91 };
-    for (px, color, text, lines, step) in [
+    for (index, (mut px, color, text, mut lines, step)) in [
         (unit * 0.1, ink[2], title, 2, 1.05),
         (unit * 0.046, ink[2].mix(ink[0], 0.15), text, 18, 1.4),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let wide_synopsis = index == 1 && w > h;
+        if wide_synopsis {
+            // Use the largest size that fits, down to a readable minimum, then cut the text.
+            for size in [0.068, 0.064, 0.060, 0.056] {
+                px = h * size;
+                let available = ((end - baseline) / (px * step)).floor();
+                if available >= 0.0 {
+                    let count = 18.min(available as usize + 1);
+                    let (_, cut) = fonts.wrap_cut(px, text, room, count);
+                    if !cut {
+                        break;
+                    }
+                }
+            }
+        }
         let available = ((end - baseline) / (px * step)).floor();
         if available < 0.0 {
             break;
         }
-        let lines = lines.min(available as usize + 1);
+        lines = lines.min(available as usize + 1);
         for line in fonts.wrap(px, text, room, lines) {
             print_line(fonts, &mut pixels, width, px, (margin, baseline), color, &line);
             baseline += px * step;
