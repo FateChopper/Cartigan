@@ -188,6 +188,8 @@ pub(crate) fn upper(app: &mut App, p: &mut Painter, now: f64) {
     };
     hub::glass(p, u, rect, 22.0 * u, plate, 0.0);
     let inner = rect.inset(28.0 * u);
+    #[cfg(test)]
+    tests::CARD.with(|card| card.set(Some(inner)));
     let middle = inner.x + inner.w / 2.0;
     for (row, line) in titles.iter().enumerate() {
         let y = rect.y + (26.0 + 18.0 + 26.0 * 0.34 + TITLE_LINE * row as f32) * u;
@@ -435,13 +437,14 @@ mod tests {
         assert!(matches!(app.view, View::Tab(crate::app::Tab::Collection | crate::app::Tab::Home)));
         assert_eq!(app.prefs.session, None);
     }
+
+    thread_local! {
+        pub(super) static CARD: std::cell::Cell<Option<Rect>> = const { std::cell::Cell::new(None) };
+    }
+
     #[test]
     fn every_card_shows_its_words_in_full_on_the_thor() {
         let size = (1920.0, 1080.0);
-        let u = layout::base(size, Screen::Upper);
-        let width = (size.0 * 0.7).min(620.0 * u);
-        let inner = width - 56.0 * u;
-        let mut fonts = Fonts::new(None);
         let failures = [
             Failure::NoEmulator,
             Failure::CantOpen,
@@ -459,29 +462,57 @@ mod tests {
             "The emulator came back 3.6 s after the launch.",
             "Cartigan ran into an internal problem.",
         ];
+        let mut app = library();
+        app.resize(Screen::Upper, size.0, size.1);
+        let mut painter = Painter::new(Fonts::new(None));
         for outfit in crate::outfit::Outfit::ALL {
-            fonts.outfit = outfit;
-            for failure in failures {
+            app.prefs.outfit = outfit;
+            let cases = failures
+                .iter()
+                .flat_map(|&failure| [(failure, details[0], false), (failure, details[0], true)])
+                .chain(details.iter().map(|&detail| (Failure::Other, detail, true)));
+            for (failure, detail, expanded) in cases {
+                app.problem = Some(Problem { failure, detail: detail.to_owned(), expanded });
+                painter.begin(size.0, size.1);
+                CARD.with(|card| card.set(None));
+                crate::paint::WRITTEN.with(|written| *written.borrow_mut() = Some(Vec::new()));
+                upper(&mut app, &mut painter, 1.0);
+                let drawn = crate::paint::WRITTEN
+                    .with(|written| written.borrow_mut().take())
+                    .unwrap_or_default();
+                let inner = CARD.with(|card| card.take()).expect("the error card");
                 let (title, hint) = failure.words();
-                for (px, text) in [(26.0 * u, title), (17.0 * u, hint)] {
-                    let lines = fonts.wrap(px, text, inner, 4);
-                    assert!(!lines.is_empty(), "{outfit:?} {failure:?}");
+                let action = drawn.last().expect("the way back");
+                let text = &drawn[..drawn.len() - 1];
+                let expected = if expanded {
+                    format!("{title} {hint} {detail}")
+                } else {
+                    format!("{title} {hint}")
+                };
+                let joined =
+                    text.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join(" ");
+                assert_eq!(joined, expected, "{outfit:?} {failure:?}");
+                assert!(!action.text.contains('…'), "{outfit:?} {failure:?}: {}", action.text);
+                for line in text {
+                    assert!(!line.text.contains('…'), "{outfit:?} {failure:?}: {}", line.text);
                     assert!(
-                        lines.iter().all(|line| !line.contains('…')),
-                        "{outfit:?} {failure:?}: {lines:?}"
+                        line.width <= inner.w + 2.0,
+                        "{outfit:?} {failure:?}: {} is {} wide, room is {}",
+                        line.text,
+                        line.width,
+                        inner.w
                     );
-                    let joined = lines.join(" ");
-                    assert_eq!(joined, text, "{outfit:?} {failure:?}");
                     assert!(
-                        lines.iter().all(|line| fonts.width(px, line) <= inner + 0.5),
-                        "{outfit:?} {failure:?}: {lines:?}"
+                        line.x - line.width / 2.0 >= inner.x - 2.0
+                            && line.x + line.width / 2.0 <= inner.x + inner.w + 2.0
+                            && line.y >= inner.y
+                            && line.y < action.y,
+                        "{outfit:?} {failure:?}: {} at {}, {}",
+                        line.text,
+                        line.x,
+                        line.y
                     );
                 }
-            }
-            for detail in details {
-                let lines = fonts.wrap(13.0 * u, detail, inner, 6);
-                assert_eq!(lines.join(" "), detail, "{outfit:?}: {lines:?}");
-                assert!(lines.iter().all(|line| !line.contains('…')), "{outfit:?}: {lines:?}");
             }
         }
     }
