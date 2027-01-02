@@ -719,6 +719,8 @@ pub enum Tool {
     Flip,
     Finish,
     Favorite,
+    /// Pins this game to Home, or lets it go again.
+    Pin,
     Shelves,
     Notes,
     Cover,

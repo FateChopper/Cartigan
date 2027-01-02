@@ -1681,6 +1681,7 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
                 Tool::Flip => &data::LINE_FLIP,
                 Tool::Finish => &data::LINE_PALETTE,
                 Tool::Favorite => &data::LINE_FAVORITE,
+                Tool::Pin => &data::LINE_HOUSE,
                 Tool::Shelves => &data::LINE_FOLDER,
                 Tool::Disc => &data::LINE_RECORD,
                 Tool::Notes => &data::LINE_NOTE,

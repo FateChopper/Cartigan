@@ -771,4 +771,67 @@ mod tests {
         let app = cartigan(prefs, SCREENS[0]);
         assert_eq!(app.quick_game(), app.index_of("7"));
     }
+
+    /// Opens the first folder from Home and chooses the game after its first one.
+    fn game_in_folder(app: &mut App) -> String {
+        press(app, Button::A, 1.0);
+        assert_eq!(app.view, View::Tab(Tab::Collection));
+        press(app, Button::Right, 1.5);
+        app.game().expect("a game in the folder").id.clone()
+    }
+
+    /// In the game's own menu (Y), moves to the tool with this label and uses it.
+    fn use_menu_tool(app: &mut App, label: &str, now: f64) {
+        press(app, Button::Y, now);
+        assert_eq!(app.view, View::Inspect, "Y opens the game's own menu");
+        let tools = app.tools();
+        let at = tools
+            .iter()
+            .position(|tool| app.tool_label(*tool) == label)
+            .unwrap_or_else(|| panic!("no {label} in the game's menu"));
+        app.tool_selected = at;
+        press(app, Button::A, now + 0.5);
+    }
+
+    #[test]
+    fn a_game_in_a_folder_can_be_pinned_to_home_from_its_own_menu() {
+        let mut app = cartigan(Prefs { quick_resume: false, ..Prefs::default() }, SCREENS[0]);
+        let id = game_in_folder(&mut app);
+        assert_eq!(app.quick_game(), None);
+        use_menu_tool(&mut app, "Pin to Home", 2.0);
+        assert_eq!(app.prefs.pinned.as_deref(), Some(id.as_str()));
+        assert_eq!(app.quick_game(), app.index_of(&id), "the pinned game shows on Home");
+        assert!(app.take_effects().iter().any(|effect| matches!(effect, Effect::SavePrefs)));
+        // Back in the folder, the same entry now offers to unpin.
+        if app.view == View::Inspect {
+            press(&mut app, Button::B, 4.0);
+        }
+        assert_eq!(app.view, View::Tab(Tab::Collection));
+        press(&mut app, Button::Y, 4.5);
+        let labels: Vec<String> = app.tools().iter().map(|tool| app.tool_label(*tool)).collect();
+        assert!(labels.iter().any(|label| label == "Unpin from Home"), "{labels:?}");
+        assert!(!labels.iter().any(|label| label == "Pin to Home"), "{labels:?}");
+    }
+
+    #[test]
+    fn unpin_from_home_in_the_game_menu_lets_the_pinned_game_go() {
+        let mut app = cartigan(Prefs { quick_resume: false, ..Prefs::default() }, SCREENS[0]);
+        let id = game_in_folder(&mut app);
+        app.prefs.pinned = Some(id.clone());
+        use_menu_tool(&mut app, "Unpin from Home", 2.0);
+        assert_eq!(app.prefs.pinned, None);
+        assert_eq!(app.quick_game(), None, "with quick resume off, Home is as it was");
+    }
+
+    #[test]
+    fn a_pin_from_inside_a_folder_is_still_there_after_a_restart() {
+        let mut app = cartigan(Prefs { quick_resume: false, ..Prefs::default() }, SCREENS[0]);
+        let id = game_in_folder(&mut app);
+        use_menu_tool(&mut app, "Pin to Home", 2.0);
+        let saved = Prefs::parse(&app.prefs.to_json()).unwrap();
+        assert_eq!(saved.pinned.as_deref(), Some(id.as_str()));
+        let again = cartigan(saved, SCREENS[0]);
+        assert_eq!(again.prefs.pinned.as_deref(), Some(id.as_str()));
+        assert_eq!(again.quick_game(), again.index_of(&id), "Home still shows it after a restart");
+    }
 }

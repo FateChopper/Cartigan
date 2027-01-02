@@ -182,6 +182,8 @@ impl App {
         if self.power.device.thor.state > 0 {
             tools.push(Tool::Speed);
         }
+        // After the ones that were always there, so they keep their places.
+        tools.push(Tool::Pin);
         tools
     }
 
@@ -194,6 +196,12 @@ impl App {
                 "Remove favorite".into()
             }
             Tool::Favorite => "Add to favorites".into(),
+            Tool::Pin
+                if self.game().is_some_and(|game| self.prefs.pinned.as_ref() == Some(&game.id)) =>
+            {
+                "Unpin from Home".into()
+            }
+            Tool::Pin => "Pin to Home".into(),
             Tool::Shelves => match (self.shelves_of_game(), self.progress()) {
                 (1, Some(stage)) => format!("Shelf: {}", stage.label()),
                 (0, _) => "Put on a shelf".into(),
@@ -271,6 +279,10 @@ impl App {
             }
             Tool::Finish => self.change_finish(1, now),
             Tool::Favorite => self.toggle_favorite(now),
+            Tool::Pin => match self.game().map(|game| game.id.clone()) {
+                Some(id) => self.toggle_pin(id, now),
+                None => self.sound(Sound::Edge),
+            },
             Tool::Shelves => self.open_panel(Panel::Shelves, now),
             Tool::Notes => self.open_notes(now),
             Tool::Cover => self.open_picker(now),
