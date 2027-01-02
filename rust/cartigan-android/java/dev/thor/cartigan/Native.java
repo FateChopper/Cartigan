@@ -40,6 +40,7 @@ final class Native {
     static native void checked(int launch, String problem, double now);
     static native void launchFailed(int launch, String reason, double now);
     static native void say(String message, double now);
+    static native void picker(boolean open, double now);
     /** The edge that a charger is at, as the player holds the device. */
     static final int PORT_BOTTOM = 0, PORT_RIGHT = 1, PORT_TOP = 2, PORT_LEFT = 3, PORT_BEHIND = 4;
 

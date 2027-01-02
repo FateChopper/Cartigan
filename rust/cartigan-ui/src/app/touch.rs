@@ -38,6 +38,10 @@ impl App {
 
     /// Handles a finger. Positions are in pixels of the touched screen.
     pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
+        if self.picker_locked() && screen == Screen::Lower {
+            self.cancel_picker_touch(now);
+            return;
+        }
         self.touch_state();
         self.stir(screen, touch, x, y, now);
         if self.eject.is_some() {
@@ -239,18 +243,28 @@ impl App {
                     self.fling(if now - drag.time < 0.08 { drag.velocity } else { 0.0 }, now);
                 }
             }
-            Touch::Cancel => {
-                self.let_go_of_piece(now);
-                self.stop_erase();
-                self.release_volume();
-                self.touch_up(now);
-                let drag = self.drag.take().and_then(|drag| drag.action);
-                if matches!(drag, Some(Action::Band(..) | Action::Fader(..))) {
-                    // The slider moved already.
-                    self.save();
-                }
-                self.fling(0.0, now);
-            }
+            Touch::Cancel => self.cancel_touch(now),
+        }
+    }
+
+    fn cancel_touch(&mut self, now: f64) {
+        self.let_go_of_piece(now);
+        self.stop_erase();
+        self.release_volume();
+        self.touch_up(now);
+        let drag = self.drag.take().and_then(|drag| drag.action);
+        if matches!(drag, Some(Action::Band(..) | Action::Fader(..))) {
+            // The slider moved already.
+            self.save();
+        }
+        self.fling(0.0, now);
+    }
+
+    /// Forgets the finger under the picker's overlay without choosing anything.
+    pub(super) fn cancel_picker_touch(&mut self, now: f64) {
+        if self.drag.is_some() || self.holds_character() {
+            self.drop_character(now);
+            self.cancel_touch(now);
         }
     }
 
@@ -452,7 +466,7 @@ impl App {
     /// Turns the large folder or game with the right stick. It keeps
     /// going until the next call.
     pub fn stick(&mut self, x: f32, y: f32, now: f64) {
-        if x.hypot(y) <= 0.15 {
+        if x.hypot(y) <= 0.15 || self.picker_locked() {
             return;
         }
         if self.is_saving() {

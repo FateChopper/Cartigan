@@ -142,6 +142,21 @@ extern "system" fn Java_dev_thor_cartigan_Native_say(
     })
 }
 
+/// Android's folder picker opened on the other screen or came back.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_picker(
+    _: JNIEnv,
+    _: JClass,
+    open: jboolean,
+    now: jdouble,
+) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).show_picker(open != 0, now);
+        }
+    })
+}
+
 #[unsafe(no_mangle)]
 extern "system" fn Java_dev_thor_cartigan_Native_status(
     mut env: JNIEnv,

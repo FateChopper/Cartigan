@@ -208,6 +208,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             main.postDelayed(checkDevice, 250);
         });
         Below.watch(this, lightWatch);
+        // A rebuilt window starts without the previous window's picker lock.
+        Native.picker(false, Native.now());
         swapped = Native.swapped();
         arrange();
         Displays.manager(this).registerDisplayListener(this, main);
@@ -270,6 +272,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Light.unwatch(this, lightWatch);
         Notices.unwatch(this);
         AynKeys.unwatch(this);
+        if (latest == null || latest.get() == this) showPicker(false);
         closeSecond();
         closed = true;
         // Whatever was waiting belongs to the next window, but nothing the player changed gets lost.
@@ -1252,11 +1255,37 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private void open(Intent intent, int request) {
         try {
             if (request == 0) startActivity(intent);
-            else startActivityForResult(intent, request);
+            else {
+                if (isFolderPicker(request)) showPicker(pickerApartFromMenu());
+                startActivityForResult(intent, request);
+            }
         } catch (RuntimeException unavailable) {
+            if (isFolderPicker(request)) showPicker(false);
             Native.say("There's no app for that on this device.", Native.now());
             settled();
         }
+    }
+
+    private static boolean isFolderPicker(int request) {
+        return request == PICK_ROMS || request == PICK_ES_DE || request == PICK_MORE || request == PICK_SONGS;
+    }
+
+    /** The picker opens on Home's display. Read the actual windows, since either one can show the menu. */
+    private boolean pickerApartFromMenu() {
+        if (second == null || !second.isShowing() || views.length != 2) return false;
+        int pickerDisplay = getWindowManager().getDefaultDisplay().getDisplayId();
+        for (int i = 0; i < views.length; i++) {
+            if (views[i].screen == 1) {
+                int menuDisplay = i == 0 ? pickerDisplay : second.getDisplay().getDisplayId();
+                return pickerDisplay != menuDisplay;
+            }
+        }
+        return false;
+    }
+
+    private void showPicker(boolean open) {
+        Native.picker(open, Native.now());
+        settled();
     }
 
     private void pick(String kind) {
@@ -1396,6 +1425,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        // Both a choice and a cancel close the picker.
+        if (isFolderPicker(request)) showPicker(false);
         if (request == Shots.DROP || request == Shots.DROP_OLD) {
             if (shots != null) shots.dropped(request, result == RESULT_OK);
             return;

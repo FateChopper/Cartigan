@@ -319,6 +319,9 @@ pub struct App {
     pub(crate) last_input: f64,
     pub(crate) saver: crate::saver::Saver,
     pub(crate) toast: Option<(String, f64)>,
+    /// Android's folder picker is open on the other screen.
+    pub(crate) picker_open: bool,
+    pub(crate) picker_fade: Tween,
     /// How far the message has come in, from 0 to 1.
     pub(crate) said: Tween,
     /// When the light last changed, and its color.
@@ -577,6 +580,8 @@ impl App {
             rested: f64::MIN,
             last_input: 0.0,
             toast: None,
+            picker_open: false,
+            picker_fade: Tween::still(0.0),
             said: Tween::still(0.0),
             mood: (0.0, Color::WHITE),
             prepared: BTreeMap::new(),
