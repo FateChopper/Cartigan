@@ -1837,6 +1837,107 @@ mod tests {
         assert_eq!(named(&app, Piece::Folder(index)), Some(("Android".into(), "4 apps".into())));
     }
 
+    fn over(back: Color, front: [f32; 4]) -> Color {
+        let a = front[3];
+        Color([
+            back.0[0] * (1.0 - a) + front[0] * a,
+            back.0[1] * (1.0 - a) + front[1] * a,
+            back.0[2] * (1.0 - a) + front[2] * a,
+            1.0,
+        ])
+    }
+
+    #[test]
+    fn every_theme_has_a_readable_title_and_subline_on_the_upper_screen() {
+        use crate::outfit::Outfit;
+        use crate::paint::{KIND_FILL, KIND_GLYPH};
+
+        let mut cases = Vec::new();
+        for name in ThemeName::ALL {
+            for hue in 0..=crate::theme::FOLDERS.len() {
+                cases.push((Outfit::Classic, name, hue));
+            }
+        }
+        for outfit in Outfit::ALL {
+            if outfit != Outfit::Classic {
+                cases.push((outfit, ThemeName::Dark, 0));
+            }
+        }
+        let mut failures = Vec::new();
+        for (outfit, name, hue) in cases {
+            let prefs = crate::prefs::Prefs {
+                theme: name,
+                outfit,
+                hue,
+                wallpaper: outfit.wallpaper().unwrap_or(Wallpaper::Waves),
+                reduced_motion: true,
+                waves: false,
+                ..Default::default()
+            };
+            let mut app = App::new(prefs, crate::text::Fonts::new(None));
+            app.resize(Screen::Upper, 1920.0, 1080.0);
+            let game = cartigan_core::game::Game {
+                id: "a".into(),
+                title: "HIM".into(),
+                system: "GB".into(),
+                uri: "uri".into(),
+                ..Default::default()
+            };
+            app.set_games(vec![game], 0.0);
+            let mut p = Painter::new(crate::text::Fonts::new(None));
+            for now in [1.0, 2.0, 3.0] {
+                app.tick(now);
+                app.piece = Piece::Game(0);
+                app.draw(Screen::Upper, &mut p, now);
+            }
+            let t = app.theme();
+            let u = layout::upper(&app);
+            let (_, top) = stage::corner(&p, u);
+            let split = (top + 353.0) * u;
+            let plate = p.sprites.iter().enumerate().find(|(_, s)| {
+                s.shape[3] == KIND_FILL
+                    && (s.rect[0] - 960.0).abs() < 1.0
+                    && s.rect[1] > 850.0
+                    && s.top[..3] == t.panel.0[..3]
+                    && s.rect[3] > 40.0
+            });
+            let Some((plate_at, plate)) = plate else {
+                panic!("{outfit:?} {name:?} hue {hue}: no plate behind the upper caption");
+            };
+            for (label, is_title, least) in [("title", true, 7.0), ("subline", false, 4.5)] {
+                let glyphs: Vec<_> = p
+                    .sprites
+                    .iter()
+                    .enumerate()
+                    .skip(plate_at + 1)
+                    .filter(|(_, s)| {
+                        s.shape[3] == KIND_GLYPH
+                            && (s.rect[0] - plate.rect[0]).abs() <= plate.rect[2]
+                            && (s.rect[1] - plate.rect[1]).abs() <= plate.rect[3]
+                            && (s.rect[1] < split) == is_title
+                    })
+                    .collect();
+                assert!(
+                    !glyphs.is_empty(),
+                    "{outfit:?} {name:?} hue {hue}: no {label} on the upper screen"
+                );
+                // The letters are drawn after their shadow.
+                let (_, front) = glyphs[glyphs.len() - 1];
+                let mut worst = f32::MAX;
+                for ground in [t.back, Color::BLACK, Color::WHITE] {
+                    let back = over(ground, plate.top);
+                    worst = worst.min(over(back, front.top).contrast(back));
+                }
+                if worst < least {
+                    failures.push(format!(
+                        "{outfit:?} {name:?} hue {hue}: {label} {worst:.2}:1, needs {least:.1}:1"
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
     #[test]
     fn the_air_behind_the_name_comes_gently_and_only_on_one_screen() {
         let shapes = [(1920.0, 1080.0), (960.0, 720.0), (720.0, 720.0), (1080.0, 2400.0)];
