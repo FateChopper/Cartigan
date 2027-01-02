@@ -8,6 +8,7 @@ uniform float u_beside; // 1 where the name stands at the left, beside the folde
 uniform vec2 u_walk;  // how far going through the folders carried it to the side, and how fast that goes
 uniform vec4 u_rings[6]; // the waves that fingers started: where on the sheet, how old, how strong
 uniform float u_ring_count; // how many of them move now; 0 skips all of them
+uniform vec3 u_tint; // the hour of the day-night cycle, or white
 uniform sampler2D u_sea, u_sky, u_day, u_night, u_caps;
 const float TAU = 6.2831853;
 vec3 by(vec3 a, vec3 b, vec3 c) { return a * u_mood.x + b * u_mood.y + c * u_mood.z; }

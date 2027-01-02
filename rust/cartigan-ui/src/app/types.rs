@@ -558,6 +558,7 @@ pub enum Row {
     Looks,
     Wallpaper,
     Waves,
+    DayNight,
     Prints,
     ShowRate,
     /// Every loading animation, one after another.

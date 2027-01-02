@@ -456,11 +456,18 @@ struct Backdrop {
     sky: Option<glow::UniformLocation>,
     look: Option<glow::UniformLocation>,
     limits: Option<glow::UniformLocation>,
+    tint: Option<glow::UniformLocation>,
     texture: glow::Texture,
     /// Weak, because the texture is all that it takes from then on.
     image: Weak<Image>,
     /// Frames since the picture was uploaded, for [`AGAIN`].
     frames: u32,
+}
+
+/// The light of the objects, following the tint of the hour, but less.
+fn lit_by(studio: &cartigan_ui::paint::Studio, tint: [f32; 3]) -> [[f32; 3]; 4] {
+    let light = cartigan_ui::daynight::light(tint);
+    studio.light.map(|lamp| std::array::from_fn(|i| lamp[i] * light[i]))
 }
 
 pub struct Renderer {
@@ -1140,8 +1147,8 @@ impl Renderer {
             for (program, places) in programs.into_iter().flatten() {
                 gl.use_program(Some(*program));
                 gl.uniform_2_f32(places.size.as_ref(), painter.size.0, painter.size.1);
-                let studio = painter.studio.light.as_flattened();
-                gl.uniform_3_f32_slice(places.studio.as_ref(), studio);
+                let studio = lit_by(&painter.studio, painter.tint);
+                gl.uniform_3_f32_slice(places.studio.as_ref(), studio.as_flattened());
                 let turned = f32::from(u8::from(flip.is_some()));
                 gl.uniform_2_f32(places.flip.as_ref(), turned, flip.unwrap_or(0.0));
                 gl.uniform_1_f32(places.world.as_ref(), f32::from(u8::from(world.is_some())));
@@ -1157,7 +1164,7 @@ impl Renderer {
                 if run.kind == Kind::Replicas {
                     let how = Draw {
                         size: painter.size,
-                        studio: &painter.studio.light,
+                        studio: &lit_by(&painter.studio, painter.tint),
                         unit: LAYER_FILL as u32 + 1,
                         upside_down: false,
                     };
@@ -1287,6 +1294,7 @@ impl Renderer {
             gl.uniform_2_f32(backdrop.look.as_ref(), paper.veil, paper.shown);
             let [dark, bright] = paper.limits;
             gl.uniform_2_f32(backdrop.limits.as_ref(), dark, bright);
+            gl.uniform_3_f32_slice(backdrop.tint.as_ref(), &self.places.tint);
             gl.bind_vertex_array(Some(self.empty_vao));
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
         }
@@ -1306,6 +1314,7 @@ impl Renderer {
                 look: gl.get_uniform_location(program, "u_look"),
                 texture: texture(gl, None)?,
                 limits: gl.get_uniform_location(program, "u_limits"),
+                tint: gl.get_uniform_location(program, "u_tint"),
                 image: Weak::new(),
                 frames: 0,
             })
@@ -1559,6 +1568,7 @@ impl Renderer {
             painter.scene.iter().chain(older.flatten()).chain(&painter.room)
         };
         self.places.settling = false;
+        self.places.tint = painter.tint;
         for scene in scenes() {
             // A page without its wallpaper is better than none.
             // SAFETY: the caller of `new` keeps the context current.
@@ -1658,6 +1668,7 @@ impl Renderer {
     unsafe fn around(&mut self, painter: &Painter) -> Result<(), String> {
         unsafe {
             let size = self.replicas.begin_world(&self.gl)?;
+            self.places.tint = painter.tint;
             match (&painter.paper, &painter.scene) {
                 (Some(paper), _) => self.paper(paper, size)?,
                 (None, Some(scene)) => self.places.glimpse(&self.gl, scene, size)?,
@@ -1687,7 +1698,7 @@ impl Renderer {
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(lit.grain));
                 let how = Draw {
                     size: painter.size,
-                    studio: &painter.studio.light,
+                    studio: &lit_by(&painter.studio, painter.tint),
                     unit: LAYER_FILL as u32 + 1,
                     upside_down: true,
                 };

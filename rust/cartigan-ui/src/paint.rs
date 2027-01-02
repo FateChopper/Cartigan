@@ -591,6 +591,8 @@ pub struct Frame<'a> {
     pub studio: Studio,
     pub quad_clip: Rect,
     pub figures: &'a [Figure],
+    /// The tint of the hour on the backgrounds.
+    pub tint: [f32; 3],
 }
 
 /// The frame before this one, for the passage to another page.
@@ -646,6 +648,8 @@ pub struct Painter {
     /// The order in which planes and bodies are drawn.
     pub runs: Vec<Run>,
     pub studio: Studio,
+    /// The tint of the hour on the backgrounds, from the day-night cycle.
+    pub tint: [f32; 3],
     /// The part of the screen that objects can cover.
     pub quad_clip: Rect,
     /// Until a renderer takes them, whatever happens to the frame that needed them.
@@ -745,6 +749,7 @@ impl Painter {
             ground: None,
             runs: Vec::new(),
             studio: Studio::default(),
+            tint: [1.0; 3],
             quad_clip: Rect::default(),
             uploads: Vec::new(),
             figures: Vec::new(),
@@ -857,6 +862,7 @@ impl Painter {
             replicas: &self.replicas,
             runs: &self.runs,
             studio: self.studio,
+            tint: self.tint,
             quad_clip: self.quad_clip,
             figures: &self.figures,
         }
@@ -875,6 +881,7 @@ impl Painter {
             replicas: &last.replicas,
             runs: &last.runs,
             studio: last.studio,
+            tint: self.tint,
             quad_clip: last.quad_clip,
             figures: &last.figures,
         })

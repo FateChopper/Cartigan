@@ -59,7 +59,9 @@ impl App {
             if screen == Screen::Upper { layout::upper(self) } else { layout::lower(self) };
         self.follow_dress(now);
         self.follow_water(now);
-        painter.wear(&self.theme());
+        let theme = self.theme();
+        painter.wear(&theme);
+        painter.tint = self.hour_tint(&theme);
         painter.console = self.scheme().is_some();
         if let (Some((stage, _)), Screen::Upper) = (self.stand(), screen) {
             (painter.stage, painter.caption) = (stage, self.caption());
@@ -151,7 +153,7 @@ impl App {
         let mood = self.mood(now);
         painter.studio = Studio::new(all.sky, all.deep, all.glint, mood);
         if self.wallpaper_now() == Wallpaper::Picture {
-            painter.paper = self.paper(screen, theme.name, moves, now);
+            painter.paper = self.paper(screen, theme.name, moves, painter.tint, now);
             if let Some(paper) = &painter.paper {
                 // Glass and varnish take on its colors.
                 let [ink, ..] = paper.image.inks;

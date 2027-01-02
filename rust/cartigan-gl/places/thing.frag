@@ -27,4 +27,5 @@ void main() {
     c = sqrt(clamp(c, 0.0, 1.0));
     c = mix(c, sky, v_look.x);
     color = vec4(clamp(u_dye * c, 0.0, 1.0), 1.0) * v_look.z * u_shown;
+    color.rgb *= u_tint;
 }

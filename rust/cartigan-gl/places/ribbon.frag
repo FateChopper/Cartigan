@@ -20,4 +20,5 @@ void main() {
     float edge = 1.0 - max(n.z, 0.0); c += base * edge * edge * by(0.35, 0.8, 0.7);            // light comes through where it turns away
     c += pale * pale * by(0.10, 0.0, 0.0); c = sqrt(clamp(c, 0.0, 1.0)); c = mix(c, air(v_at.z), v_look.x);
     color = vec4(clamp(u_dye * c, 0.0, 1.0), 1.0) * u_shown;
+    color.rgb *= u_tint;
 }

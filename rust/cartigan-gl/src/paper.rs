@@ -24,6 +24,8 @@ uniform vec3 u_sky[2];
 uniform vec2 u_look;
 // The darkest and the brightest grey that letters are readable on.
 uniform vec2 u_limits;
+// The hour of the day-night cycle, or white.
+uniform vec3 u_tint;
 out vec4 color;
 void main() {
     vec4 own = texture(u_picture, v_at);
@@ -32,6 +34,8 @@ void main() {
     // What the haze took from the colors comes back, at the same brightness.
     float bright = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = clamp(mix(vec3(bright), c, 1.0 + 1.6 * u_look.x), 0.0, 1.0);
+    // The hour comes first, so that the readability limits hold for the color that is shown.
+    c *= u_tint;
     float grey = sqrt(dot(c * c, vec3(0.2126, 0.7152, 0.0722)));
     c *= min(1.0, u_limits.y / max(grey, 0.001));
     c = mix(c, vec3(1.0), max(0.0, (u_limits.x - grey) / max(1.0 - grey, 0.001)));

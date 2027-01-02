@@ -158,6 +158,7 @@ impl App {
         screen: Screen,
         name: ThemeName,
         moves: bool,
+        tint: [f32; 3],
         now: f64,
     ) -> Option<Paper> {
         let (own, file) = (screen as usize, self.paper_file(screen)?.clone());
@@ -186,13 +187,18 @@ impl App {
             if moves { (now / every * std::f64::consts::TAU).sin() as f32 } else { 0.0 }
         };
         let [limit, last] = [READABLE, LEGIBLE].map(|contrast| limit(&theme(name), contrast));
+        // The shader clamps after tinting. While the hour tints a light theme, use the limit for
+        // body text there, with a little room for the grain and the colors of the picture.
+        let amount = tint.iter().fold(0.0_f32, |most, value| most.max(1.0 - value));
+        let body = (limit + 0.02).min(1.0);
+        let floor = last + (body - last).max(0.0) * (amount / 0.1).clamp(0.0, 1.0);
         let come = ((now - held.since) / COMES).clamp(0.0, 1.0) as f32;
         Some(Paper {
             image: held.image.clone(),
             drift: [turn(97.0), turn(71.0)],
             sky: sky(name),
             veil: veil(name, limit, held.range),
-            limits: if name == ThemeName::Light { [last, 1.0] } else { [0.0, last] },
+            limits: if name == ThemeName::Light { [floor, 1.0] } else { [0.0, last] },
             shown: if self.prefs.reduced_motion { 1.0 } else { come * come * (3.0 - 2.0 * come) },
         })
     }
@@ -309,6 +315,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn light_pictures_stay_readable_at_every_hour() {
+        let t = theme(ThemeName::Light);
+        let floor = (limit(&t, READABLE) + 0.02).min(1.0);
+        for minute in (0..1440).step_by(15) {
+            let tint = crate::daynight::tint(&t, minute, true);
+            for grey in [0.0_f32, 0.2, 0.5, 0.8, 1.0] {
+                let mut c = tint.map(|value| grey * value);
+                let before =
+                    (c[0] * c[0] * 0.2126 + c[1] * c[1] * 0.7152 + c[2] * c[2] * 0.0722).sqrt();
+                let lift = ((floor - before) / (1.0 - before).max(0.001)).max(0.0);
+                c = c.map(|value| value + (1.0 - value) * lift);
+                let back = Color([c[0], c[1], c[2], 1.0]);
+                for text in [t.title, t.ink] {
+                    assert!(text.contrast(back) >= READABLE, "minute {minute}: {back:?}");
+                }
+            }
+        }
+        assert_eq!(limit(&t, READABLE), 0.65);
     }
 
     #[test]

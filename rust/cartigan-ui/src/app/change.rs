@@ -31,6 +31,7 @@ pub(crate) fn is_choice(row: &Row) -> bool {
             | Row::Hue
             | Row::Wallpaper
             | Row::Waves
+            | Row::DayNight
             | Row::Prints
             | Row::ShowRate
             | Row::FullSpeed
@@ -137,6 +138,7 @@ impl App {
             Row::Looks => return self.open_looks(now),
             Row::Wallpaper => prefs.wallpaper = next_of(&papers, prefs.wallpaper, forward),
             Row::Waves => prefs.waves = !prefs.waves,
+            Row::DayNight => prefs.day_night = !prefs.day_night,
             Row::Prints => prefs.prints = !prefs.prints,
             Row::ChargeShow => prefs.charge_show = !prefs.charge_show,
             Row::ShowRate => {
