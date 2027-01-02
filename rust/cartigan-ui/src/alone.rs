@@ -168,9 +168,15 @@ impl App {
         )
     }
 
-    /// Whether both halves share one single-screen overlay scene (not a foldable dual-screen split).
+    /// Whether both halves share one screen.
     pub(crate) fn is_alone(&self) -> bool {
-        self.alone.is_some() && !self.is_split()
+        self.alone.is_some()
+    }
+
+    /// Whether the lower half is laid over the upper one in that single window.
+    /// A foldable split draws the two halves as separate screens instead.
+    pub(crate) fn is_overlay(&self) -> bool {
+        self.is_alone() && !self.is_split()
     }
 
     /// What stands in front of the scene comes in once more.
@@ -327,7 +333,7 @@ impl App {
 
     /// Whether games leave the upper screen at its top, because it is really below the other one.
     pub(crate) fn upside_down(&self) -> bool {
-        self.prefs.swap_screens && self.alone.is_none()
+        self.prefs.swap_screens && !self.is_alone()
     }
 
     /// Leaves out what only makes sense with two screens.
@@ -346,7 +352,7 @@ impl App {
                         | Row::Below
                 )
             });
-            if self.is_alone() {
+            if self.is_overlay() {
                 rows.retain(|row| *row != Row::Swap);
             }
         }

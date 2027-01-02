@@ -400,8 +400,10 @@ mod tests {
             occluding: true,
             bounds: Rect::new(890.0, 0.0, 32.0, 2176.0),
         }));
+        assert!(app.is_alone(), "split is still the single-window mode");
+        assert!(app.is_split());
         assert!(
-            !app.is_alone(),
+            !app.is_overlay(),
             "book split uses dual-screen rendering, not single-screen overlay"
         );
         let halves = app.halves(1.0).expect("split halves");
@@ -430,7 +432,9 @@ mod tests {
             occluding: true,
             bounds: Rect::new(0.0, 890.0, 2176.0, 32.0),
         }));
-        assert!(!app.is_alone());
+        assert!(app.is_alone(), "split is still the single-window mode");
+        assert!(app.is_split());
+        assert!(!app.is_overlay());
         let halves = app.halves(1.0).expect("tabletop halves");
         assert_eq!(halves[0], Rect::new(0.0, 0.0, 2176.0, 890.0));
         assert_eq!(halves[1], Rect::new(0.0, 922.0, 2176.0, 890.0));
@@ -450,7 +454,9 @@ mod tests {
             occluding: true,
             bounds: Rect::new(890.0, 0.0, 32.0, 2176.0),
         }));
-        assert!(!app.is_alone());
+        assert!(app.is_alone());
+        assert!(app.is_split());
+        assert!(!app.is_overlay());
 
         app.set_hinge(Some(Hinge {
             orientation: FoldOrientation::Vertical,
@@ -460,6 +466,8 @@ mod tests {
             bounds: Rect::new(906.0, 0.0, 0.0, 2176.0),
         }));
         assert!(app.is_alone());
+        assert!(!app.is_split());
+        assert!(app.is_overlay());
         assert_eq!(app.fold_layout(), Some(FoldLayout::SingleScreen));
         let halves = app.halves(1.0).expect("single-window halves");
         assert_eq!(halves[0], Rect::new(0.0, 0.0, 1812.0, 2176.0));
@@ -527,5 +535,44 @@ mod tests {
         let rev_after = a.revision();
         a.stand_alone(Some((1812.0, 2176.0)));
         assert_eq!(a.revision(), rev_after);
+    }
+
+    #[test]
+    fn split_keeps_alone_meaning_and_changes_only_overlay_behavior() {
+        use crate::app::Row;
+
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.set_density(2.625);
+        app.stand_alone(Some((1812.0, 2176.0)));
+        assert!(app.is_alone());
+        assert!(app.is_overlay());
+        assert!(!app.can_focus_upper());
+        assert!(app.fitting(vec![Row::Swap]).is_empty());
+
+        app.set_hinge(Some(Hinge {
+            orientation: FoldOrientation::Vertical,
+            state: FoldState::HalfOpened,
+            separating: true,
+            occluding: true,
+            bounds: Rect::new(890.0, 0.0, 32.0, 2176.0),
+        }));
+        // is_alone still means the single window, including a hinge split.
+        assert!(app.is_alone());
+        assert!(app.is_split());
+        // The halves are separate screens, so overlay-only behavior does not apply.
+        assert!(!app.is_overlay());
+        assert!(!app.can_focus_upper());
+        assert_eq!(app.fitting(vec![Row::Swap]), vec![Row::Swap]);
+        assert!(!app.upside_down());
+        app.prefs.swap_screens = true;
+        assert!(
+            !app.upside_down(),
+            "swap in a split moves the halves, it does not turn the upper screen"
+        );
+
+        app.stand_alone(None);
+        assert!(!app.is_alone());
+        assert!(!app.is_split());
+        assert!(!app.is_overlay());
     }
 }

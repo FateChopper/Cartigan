@@ -69,7 +69,7 @@ impl App {
         } else if screen == Screen::Upper {
             crate::console::steps_aside(self, painter, now);
         }
-        painter.over_all = self.is_alone() && screen == Screen::Lower;
+        painter.over_all = self.is_overlay() && screen == Screen::Lower;
         if painter.over_all && self.entry.is_some() {
             // One window has the whole animation, and it is on the other half.
             return painter.foreground();
@@ -175,7 +175,7 @@ impl App {
             self.scenes(lower, time, now)
         };
         let (walk, rings) = self.water(now);
-        let beside = self.is_alone() && !self.is_stacked();
+        let beside = self.is_overlay() && !self.is_stacked();
         let stirred = |scene: Scene| Scene { walk, rings, beside, ..scene };
         (painter.scene, painter.leaving) =
             (Some(stirred(scene)), leaving.map(|old| old.map(stirred)));
@@ -191,7 +191,7 @@ impl App {
 
 /// The pages of the folders stand before the same moving wallpaper as the upper screen.
 fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
-    if app.is_alone() {
+    if app.is_overlay() {
         // The scene is there already, but its light falls on the small pieces too. Only a page of
         // its own needs a card.
         app.wallpaper(p, Screen::Lower, now);
@@ -211,7 +211,7 @@ fn floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
 /// The same behind a page full of text, under a thicker haze.
 fn quiet_floor(app: &mut App, p: &mut Painter, t: &Theme, now: f64) {
     floor(app, p, t, now);
-    if app.is_alone() {
+    if app.is_overlay() {
         return;
     }
     let much = if t.name == ThemeName::Light { 0.5 } else { 0.42 };
@@ -654,7 +654,7 @@ fn upper(app: &mut App, p: &mut Painter, now: f64) {
         subtitle(p, &t, u, w / 2.0, h * 0.5 + 27.0 * u, 1.0, words);
         return;
     }
-    if app.is_alone() && app.issue_covers() {
+    if app.is_overlay() && app.issue_covers() {
         // The other half lies over all of it.
         return p.foreground();
     }

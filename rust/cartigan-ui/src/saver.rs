@@ -281,7 +281,7 @@ pub(crate) fn veil(app: &App, p: &mut Painter, now: f64) {
 /// drawn at all.
 pub(crate) fn draw(app: &mut App, p: &mut Painter, screen: Screen, now: f64) -> bool {
     let Some(since) = app.saver.since.filter(|_| app.darkness(now) >= 1.0) else { return false };
-    if app.is_alone() && screen == Screen::Lower {
+    if app.is_overlay() && screen == Screen::Lower {
         // One window has all of it, and this half would lie on top.
         p.foreground();
         return true;

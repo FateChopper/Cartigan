@@ -412,7 +412,7 @@ impl App {
         match (old.page, new.page) {
             (Page::Playing, _) | (_, Page::Playing) => Some(Way::Fade),
             // In front of a scene there is no page that a folder could cover.
-            (Page::Home, Page::Folder) | (Page::Folder, Page::Home) if self.is_alone() => {
+            (Page::Home, Page::Folder) | (Page::Folder, Page::Home) if self.is_overlay() => {
                 Some(Way::Through(self.frame_of_tray()))
             }
             // A folder opens between the title and the buttons, which both pages share.
@@ -541,7 +541,7 @@ impl App {
         let before = self.places[index].replace(place);
         // On one screen the halves move in front of one scene instead. Only what trades places in the
         // row, or lies over it, has its own way there.
-        let alone = self.is_alone();
+        let alone = self.is_overlay();
         let passes = |old: &Place| {
             let row = |place: &Place| matches!(place.page, Page::Home | Page::Folder);
             !alone || screen == Screen::Lower && row(old) && row(&place)
