@@ -137,6 +137,8 @@ pub(crate) struct Stamps {
     pub(crate) fresh: BTreeSet<usize>,
     /// Those that come down while the page opens, and since when.
     pub(crate) lands: (BTreeSet<usize>, f64),
+    /// The message that announced a stamp, as the toast stores it.
+    pub(crate) message: Option<(String, f64)>,
 }
 
 /// How many of the goals are reached.
@@ -261,6 +263,7 @@ impl App {
             _ => format!("{} new stamps", new.len()),
         };
         self.say(text, now);
+        self.stamps.message = self.toast.clone();
         if !first {
             self.sound(Sound::Welcome);
             self.feel(Mood::Proud, now);

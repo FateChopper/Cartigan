@@ -339,6 +339,91 @@ pub(crate) fn toast_place(
     Rect { y: end - high, h: high, ..rect }
 }
 
+/// Keeps a stamp announcement off the pills that name All games.
+pub(crate) fn stamp_toast_place(app: &App, p: &Painter, c: f32, placed: Rect, now: f64) -> Rect {
+    if app.view != View::Tab(Tab::Home)
+        || app.panel != crate::app::Panel::Closed
+        || app.toast.is_none()
+        || app.stamps.message != app.toast
+    {
+        return placed;
+    }
+    let mut pills = Vec::new();
+    let title = layout::title(app);
+    if app.dock.is_none()
+        && app.filters.get(app.filter) == Some(&Filter::All)
+        && !app.is_quick()
+        && !app.is_wide()
+        && !app.is_carousel()
+        && !matches!(app.scheme(), Some(Plan::Channel | Plan::Rails))
+    {
+        pills.push(Rect::new(title.x, title.center().1 - 15.0 * c, app.label.at(now), 30.0 * c));
+    }
+    if let Some(index) = app.filters.iter().position(|filter| *filter == Filter::All) {
+        let page = layout::home(app);
+        let tray = layout::tray(app);
+        let name = app.folder_name(index);
+        if app.is_carousel() {
+            if app.filter == index && !app.is_quick() {
+                let long = p.fonts.width((20.0 * c).round(), &name);
+                let k = 1.6 * c;
+                let wide = (long + 10.0 * k).min(tray.w - 80.0 * c + 6.0 * k);
+                pills.push(Rect::new(
+                    tray.center().0 - wide / 2.0,
+                    tray.y + 128.0 * c,
+                    wide,
+                    26.0 * c,
+                ));
+            }
+        } else if !app.railed() && app.scheme().is_none() {
+            let cell = app.placed(app.place_on_home(index), &page, app.rail.at(now), now);
+            let k = folder_words(&cell, c);
+            let long = p.fonts.width((12.6 * k).round(), &name);
+            let line = Rect::new(
+                cell.x + 9.0 * c,
+                name_at(cell.y, cell.h, k),
+                cell.w - 18.0 * c,
+                16.0 * k,
+            );
+            if line.y < tray.y + tray.h
+                && line.y + line.h > tray.y
+                && line.x < tray.x + tray.w
+                && line.x + line.w > tray.x
+            {
+                let wide = (long + 10.0 * k).min(line.w + 6.0 * k);
+                pills.push(Rect { x: line.center().0 - wide / 2.0, w: wide, ..line });
+            }
+        }
+    }
+    let overlaps = |rect: Rect| {
+        pills.iter().any(|pill| {
+            rect.x < pill.x + pill.w
+                && rect.x + rect.w > pill.x
+                && rect.y < pill.y + pill.h
+                && rect.y + rect.h > pill.y
+        })
+    };
+    if !overlaps(placed) {
+        return placed;
+    }
+    let gap = 4.0 * c;
+    let (_, h) = p.size;
+    let floor = layout::primary(app).y.min(layout::dock_line(app) - 18.0 * c);
+    let mut candidates = Vec::new();
+    for pill in &pills {
+        candidates.push(pill.y - placed.h - gap);
+        candidates.push(pill.y + pill.h + gap);
+    }
+    candidates.push(floor - placed.h - gap);
+    candidates.push(title.y + title.h + gap);
+    candidates
+        .into_iter()
+        .filter(|y| *y >= 4.0 * c && *y + placed.h <= h - 4.0 * c)
+        .map(|y| Rect { y, ..placed })
+        .find(|rect| !overlaps(*rect))
+        .unwrap_or(placed)
+}
+
 /// Large folders in two rows, like on a HOME menu. The first one can be that of the last game.
 fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::home(app);
