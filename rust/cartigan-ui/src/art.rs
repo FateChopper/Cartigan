@@ -157,7 +157,7 @@ pub enum Source {
     /// A page of a PDF manual, counted from 0.
     Page(String, usize),
     /// The back of a box, printed from the description.
-    Back { title: String, text: String },
+    Back { title: String, text: String, facts: String },
     /// A label printed from the title.
     Label { title: String, system: String, on_disc: bool },
 }
@@ -487,6 +487,17 @@ pub fn label(
 
 /// Prints the back of a box from the game's description, for a game without a scan of it.
 pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> Option<Image> {
+    back_with(fonts, title, text, "", width, height)
+}
+
+fn back_with(
+    fonts: &Fonts,
+    title: &str,
+    text: &str,
+    facts: &str,
+    width: u32,
+    height: u32,
+) -> Option<Image> {
     let ink = INKS[(hash(title) % INKS.len() as u32) as usize].map(Color::hex);
     let (w, h) = (width as f32, height as f32);
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
@@ -507,11 +518,13 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
     let margin = unit * 0.08;
     let room = w - 2.0 * margin;
     let mut baseline = h * 0.09;
+    let footer = !facts.is_empty() && h > w * 1.15;
+    let end = if footer { h * 0.82 } else { h * 0.91 };
     for (px, color, text, lines, step) in [
         (unit * 0.1, ink[2], title, 2, 1.05),
         (unit * 0.046, ink[2].mix(ink[0], 0.15), text, 18, 1.4),
     ] {
-        let available = ((h * 0.91 - baseline) / (px * step)).floor();
+        let available = ((end - baseline) / (px * step)).floor();
         if available < 0.0 {
             break;
         }
@@ -522,7 +535,40 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
         }
         baseline += w * 0.02;
     }
+    if footer {
+        let mut px = unit * 0.052;
+        if printed_width(fonts, px, facts) > room {
+            px = unit * 0.044;
+        }
+        let shown = printed_fit(fonts, px, facts, room);
+        print_line(fonts, &mut pixels, width, px, (margin, h * 0.895), ink[2], &shown);
+    }
     Image::new(width, height, pixels)
+}
+
+// The back is printed with the title font, so measure it with that font as well.
+fn printed_width(fonts: &Fonts, px: f32, text: &str) -> f32 {
+    text.chars().map(|c| fonts.advance_in(Weight::Title, px, c)).sum()
+}
+
+fn printed_fit(fonts: &Fonts, px: f32, text: &str, width: f32) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if printed_width(fonts, px, &text) <= width {
+        return text;
+    }
+    let mut left = width - printed_width(fonts, px, "…");
+    if left < 0.0 {
+        return String::new();
+    }
+    let mut end = 0;
+    for (i, c) in text.char_indices() {
+        left -= fonts.advance_in(Weight::Title, px, c);
+        if left < 0.0 {
+            break;
+        }
+        end = i + c.len_utf8();
+    }
+    format!("{}…", text[..end].trim_end())
 }
 
 /// Prints a line of text onto RGBA pixels, starting at `at`.
@@ -569,7 +615,7 @@ pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> O
             let width = if upright { height * 11 / 16 } else { width };
             label(fonts, title, system, *on_disc, false, width, height)
         }
-        Source::Back { title, text } => back(fonts, title, text, width, height),
+        Source::Back { title, text, facts } => back_with(fonts, title, text, facts, width, height),
         Source::Sleeve { track: Some(track), .. } => crate::sleeves::own(*track, width),
         Source::Sleeve { track: None, name, maker } => {
             crate::sleeves::print(fonts, name, maker, width)

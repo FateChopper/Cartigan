@@ -494,7 +494,26 @@ impl App {
         let title = self.names[index].clone();
         let text = self.about_of(index).unwrap_or_default().to_owned();
         self.art.get(&key, || {
-            let printed = Source::Back { title, text };
+            let found = self.finds.get(&game.id);
+            let year = game
+                .release_date
+                .as_deref()
+                .and_then(|date| date.get(..4))
+                .filter(|year| *year != "0000")
+                .or_else(|| found?.year.as_deref());
+            let players = match game.players.as_deref().map(str::trim) {
+                Some("1") => Some("1 player".to_owned()),
+                Some(count) => Some(format!("{} players", count.replace('-', " to "))),
+                None => found.and_then(|found| found.more.players.clone()),
+            };
+            let facts = [Some(game.system.clone()), year.map(str::to_owned), players]
+                .into_iter()
+                .flatten()
+                .map(|fact| fact.trim().to_owned())
+                .filter(|fact| !fact.is_empty())
+                .collect::<Vec<_>>()
+                .join(" / ");
+            let printed = Source::Back { title, text, facts };
             match own {
                 Some(uri) => (Source::Uri(uri), Some(printed), LARGE),
                 None => {
