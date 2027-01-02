@@ -390,11 +390,16 @@ impl App {
         self.effects.push(Effect::SavePrefs);
     }
 
+    /// Whether the folder picker locks Cartigan's input. A single screen is never locked.
+    pub(crate) fn picker_locked(&self) -> bool {
+        self.picker_open && !self.is_alone()
+    }
+
     /// Shows or clears the lower screen's overlay while Android's folder picker is open above.
     pub fn show_picker(&mut self, open: bool, now: f64) {
         if self.picker_open != open {
             self.picker_open = open;
-            if open && !self.is_alone() {
+            if self.picker_locked() {
                 self.cancel_picker_touch(now);
             }
             let time = self.seconds(0.22);

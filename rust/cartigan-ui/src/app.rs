@@ -320,7 +320,7 @@ pub struct App {
     pub(crate) saver: crate::saver::Saver,
     pub(crate) toast: Option<(String, f64)>,
     /// Android's folder picker is open on the other screen.
-    pub picker_open: bool,
+    pub(crate) picker_open: bool,
     pub(crate) picker_fade: Tween,
     /// How far the message has come in, from 0 to 1.
     pub(crate) said: Tween,

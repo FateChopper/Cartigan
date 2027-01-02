@@ -1095,7 +1095,9 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
 
 /// How much of the folder picker's overlay this screen shows, also while it fades away.
 fn picker_overlay_shown(app: &App, screen: Screen, now: f64) -> f32 {
-    if screen == Screen::Lower && !app.is_alone() {
+    // After closing, the overlay still fades away although input is free again.
+    let fading = !app.picker_open && !app.is_alone();
+    if screen == Screen::Lower && (app.picker_locked() || fading) {
         app.picker_fade.at(now).clamp(0.0, 1.0)
     } else {
         0.0
