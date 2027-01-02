@@ -1074,21 +1074,8 @@ fn label(
     // A cartridge is never blank: its title is on it until the picture is there.
     if words && free.w > 40.0 && free.h > 16.0 {
         let rows = if matches!(kind, Die::Card | Die::Ds) {
-            let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-            let room = free.w - 14.0;
-            if p.fonts.width_in(crate::text::Weight::of(px), px, &title) > room {
-                px *= 0.8;
-            }
-            let weight = crate::text::Weight::of(px);
-            let mut shown = title;
-            if p.fonts.width_in(weight, px, &shown) > room {
-                while !shown.is_empty()
-                    && p.fonts.width_in(weight, px, &format!("{}…", shown.trim_end())) > room
-                {
-                    shown.pop();
-                }
-                shown = format!("{}…", shown.trim_end());
-            }
+            let (fitted, shown) = one_line_title(&p.fonts, px, title, free.w - 14.0);
+            px = fitted;
             vec![shown]
         } else {
             // The longest word stays whole.
@@ -1105,6 +1092,19 @@ fn label(
         }
     }
     object.gloss = 0.0;
+}
+
+fn one_line_title(
+    fonts: &crate::text::Fonts,
+    mut px: f32,
+    title: &str,
+    room: f32,
+) -> (f32, String) {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if fonts.width_in(crate::text::Weight::of(px), px, &title) > room {
+        px *= 0.8;
+    }
+    (px, fonts.fit_in(crate::text::Weight::of(px), px, &title, room))
 }
 
 /// The label of an app: its icon on paper in the icon's own color.
@@ -2125,6 +2125,51 @@ mod tests {
     use crate::app::{AppEntry, Button};
     use crate::prefs::{Prefs, Ritual};
     use crate::text::Fonts;
+
+    #[test]
+    fn one_line_titles_keep_their_size_and_text() {
+        use crate::text::Weight;
+        let mut fonts = Fonts::new(None);
+        let titles = [
+            "Tetris",
+            "  Pokémon   Mystery Dungeon: Explorers of Sky ",
+            "The Legend of Zelda: Phantom Hourglass",
+            "Professor Layton and the Unwound Future",
+            "Yoshi Touch & Go AVATAR Toaster WAVE",
+            "ポケットモンスター ハートゴールド",
+            "Supercalifragilisticexpialidocious",
+            "",
+        ];
+        for lead in [10.0, 42.0, f32::INFINITY] {
+            fonts.lead = lead;
+            for initial in [15.0_f32, 21.0, 50.0] {
+                for room in [0.0, 8.0, 37.0, 80.0, 126.0, 180.0, 260.0, 2000.0] {
+                    for title in titles {
+                        let mut px = initial;
+                        let mut expected = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                        if fonts.width_in(Weight::of(px), px, &expected) > room {
+                            px *= 0.8;
+                        }
+                        let weight = Weight::of(px);
+                        if fonts.width_in(weight, px, &expected) > room {
+                            while !expected.is_empty()
+                                && fonts.width_in(weight, px, &format!("{}…", expected.trim_end()))
+                                    > room
+                            {
+                                expected.pop();
+                            }
+                            expected = format!("{}…", expected.trim_end());
+                        }
+                        assert_eq!(
+                            one_line_title(&fonts, initial, title, room),
+                            (px, expected),
+                            "{title}, {initial}, {room}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn apps_open_their_folder() {
