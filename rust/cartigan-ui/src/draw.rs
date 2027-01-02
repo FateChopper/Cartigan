@@ -107,6 +107,7 @@ impl App {
         ayn::draw(self, painter, screen, &t, now);
         charge::draw(self, painter, screen, &t, now);
         let covered = entry::draw(self, painter, screen, now);
+        picker_overlay(self, painter, &t, screen, u, now);
         let own_light = !self.prefs.same_light && !self.is_alone();
         let mut dark = 0.0;
         if screen == Screen::Lower && own_light && self.prefs.lower_light < 100 {
@@ -1092,6 +1093,40 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
 }
 
+/// How much of the folder picker's overlay this screen shows, also while it fades away.
+fn picker_overlay_shown(app: &App, screen: Screen, now: f64) -> f32 {
+    if screen == Screen::Lower && !app.is_alone() {
+        app.picker_fade.at(now).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn picker_overlay(app: &App, p: &mut Painter, t: &Theme, screen: Screen, c: f32, now: f64) {
+    let shown = picker_overlay_shown(app, screen, now);
+    if shown <= 0.0 {
+        return;
+    }
+    let (w, h) = p.size;
+    p.above_figures();
+    p.fill(Rect::new(0.0, 0.0, w, h), 0.0, VEIL.alpha(MENU_DIM * shown));
+    let text = "Picking a folder on the top screen";
+    let mut px = 15.5 * c;
+    let room = (w - 72.0 * c).max(1.0);
+    let wide = p.fonts.width(px.round(), text);
+    if wide > room {
+        px *= room / wide;
+    }
+    let width = (p.fonts.width(px.round(), text) + 48.0 * c).min(w - 24.0 * c);
+    let height = 84.0 * c;
+    let card = Rect::new((w - width) / 2.0, (h - height) / 2.0, width, height);
+    p.soft(card.offset(0.0, 4.0 * c), 20.0 * c, 14.0 * c, Color::BLACK.alpha(0.3 * shown));
+    p.fill(card.inset(-c), 21.0 * c, t.edge.alpha(shown));
+    p.fill(card, 20.0 * c, t.panel.alpha(shown));
+    let line = card.inset(16.0 * c);
+    p.text_fit(px, line, Center, t.ink.alpha(shown), text);
+}
+
 /// The mark and a title at the top of a sheet.
 fn sheet_title(p: &mut Painter, t: &Theme, c: f32, x: f32, y: f32, room: f32, text: &str) {
     let mark = Rect::new(x, y - 9.0 * c, 18.0 * c, 18.0 * c);
@@ -2006,5 +2041,37 @@ mod tests {
             let back = Some(crate::layout::Action::Back);
             assert_eq!(found, if tab == Tab::Settings { vec![back, next] } else { vec![back] });
         }
+    }
+}
+
+#[cfg(test)]
+mod picker_overlay_tests {
+    use super::*;
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    #[test]
+    fn the_folder_picker_covers_only_the_lower_screen_and_fades_away() {
+        let mut app = App::new(Prefs::default(), Fonts::new(None));
+        app.prefs.reduced_motion = false;
+        assert_eq!(picker_overlay_shown(&app, Screen::Lower, 0.0), 0.0);
+        app.show_picker(true, 1.0);
+        let opening = picker_overlay_shown(&app, Screen::Lower, 1.1);
+        assert!(opening > 0.0 && opening < 1.0);
+        assert_eq!(picker_overlay_shown(&app, Screen::Lower, 2.0), 1.0);
+        assert_eq!(picker_overlay_shown(&app, Screen::Upper, 2.0), 0.0);
+
+        app.stand_alone(Some((1920.0, 1080.0)));
+        assert_eq!(picker_overlay_shown(&app, Screen::Lower, 2.0), 0.0);
+        app.stand_alone(None);
+
+        app.show_picker(false, 2.0);
+        let closing = picker_overlay_shown(&app, Screen::Lower, 2.1);
+        assert!(closing > 0.0 && closing < 1.0);
+        assert_eq!(picker_overlay_shown(&app, Screen::Lower, 3.0), 0.0);
+
+        app.prefs.reduced_motion = true;
+        app.show_picker(true, 3.0);
+        assert_eq!(picker_overlay_shown(&app, Screen::Lower, 3.0), 1.0);
     }
 }
