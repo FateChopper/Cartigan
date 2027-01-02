@@ -1,0 +1,90 @@
+name: Bug report
+description: Report a crash, launch failure or something that doesn't work in Cartigan
+title: "[Bug]: "
+labels:
+  - "type: bug"
+  - "status: needs-triage"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before reporting. In Cartigan, **Settings → System → Report an issue** creates a report you can review before sending. Issues are public: remove account details, API keys and personal file paths.
+  - type: input
+    id: cartigan-version
+    attributes:
+      label: Cartigan version
+      description: The installed version, for example 0.44.0. Include the commit if it is a test build, and say if it is a QA or Classic build.
+      placeholder: 0.44.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: AYN Thor
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android version
+      placeholder: Android 13
+    validations:
+      required: true
+  - type: dropdown
+    id: screens
+    attributes:
+      label: Screen setup
+      options:
+        - Single screen
+        - Dual screen
+        - Foldable device
+        - TV or external display
+    validations:
+      required: true
+  - type: input
+    id: emulator
+    attributes:
+      label: Emulator involved
+      description: Emulator name and version, plus the RetroArch core if applicable. Leave empty if the problem isn't related to a game.
+      placeholder: RetroArch 1.x, core name
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the theme, controller or touch input, and the system or game if relevant.
+      placeholder: |
+        1. Open a folder on Home.
+        2. Press X on a game.
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the error message or details from Cartigan's error screen.
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots and logs
+      description: For dual-screen problems, attach both screens if possible. Review any report before attaching it.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked existing issues for the same problem.
+          required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Download Cartigan
+    url: https://github.com/FateChopper/Cartigan/releases/latest
+    about: Check whether the latest release already fixes the problem.
+  - name: Report from the app
+    url: https://github.com/FateChopper/Cartigan#something-doesnt-work
+    about: In Cartigan, open Settings → System → Report an issue, and review the report before sending it.

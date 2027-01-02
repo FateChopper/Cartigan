@@ -1,0 +1,81 @@
+name: Feature request
+description: Suggest a feature or an improvement to Cartigan
+title: "[Feature]: "
+labels:
+  - "type: feature"
+  - "status: needs-triage"
+body:
+  - type: markdown
+    attributes:
+      value: Search existing issues first. If something similar is already requested, add your details there.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Part of Cartigan
+      options:
+        - Home and folders
+        - Library, covers and game details
+        - Themes, wallpapers, sounds and avatar
+        - Settings and updates
+        - Dual screen and in-game companion
+        - Emulators and game launching
+        - Controls
+        - Build or documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the problem or the situation where Cartigan falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how it would work with a controller or touch.
+    validations:
+      required: true
+  - type: dropdown
+    id: screens
+    attributes:
+      label: Screen setup
+      options:
+        - Both single and dual screen
+        - Single screen
+        - Dual screen
+        - Foldable device
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: AYN Thor, Android 13
+    validations:
+      required: false
+  - type: input
+    id: cartigan-version
+    attributes:
+      label: Cartigan version
+      placeholder: 0.44.0
+    validations:
+      required: false
+  - type: input
+    id: emulator
+    attributes:
+      label: Emulator involved
+      description: Only if the request relates to launching or playing games.
+      placeholder: RetroArch, ...
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Workarounds you use now or other ways this could work.
+    validations:
+      required: false
