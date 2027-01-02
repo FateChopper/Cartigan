@@ -85,6 +85,9 @@ impl App {
     }
 
     pub fn button(&mut self, button: Button, now: f64) {
+        if self.picker_open {
+            return;
+        }
         if self.in_guestbook() {
             self.release_guest_press(now);
         }
@@ -603,6 +606,9 @@ impl App {
 
     /// Types a character from a hardware keyboard into the search field.
     pub fn type_char(&mut self, c: char, now: f64) {
+        if self.picker_open {
+            return;
+        }
         self.finish_bounce(now);
         let writing = matches!(self.panel, Panel::Notes { writing: true } | Panel::Name);
         if writing || self.view == View::Tab(Tab::Search) {

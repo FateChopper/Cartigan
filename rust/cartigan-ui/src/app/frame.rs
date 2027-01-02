@@ -394,6 +394,9 @@ impl App {
     pub fn show_picker(&mut self, open: bool, now: f64) {
         if self.picker_open != open {
             self.picker_open = open;
+            if open && !self.is_alone() {
+                self.cancel_picker_touch(now);
+            }
             let time = self.seconds(0.22);
             self.picker_fade.go(now, if open { 1.0 } else { 0.0 }, time);
             self.touch_state();

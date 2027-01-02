@@ -38,6 +38,10 @@ impl App {
 
     /// Handles a finger. Positions are in pixels of the touched screen.
     pub fn touch(&mut self, screen: Screen, touch: Touch, x: f32, y: f32, now: f64) {
+        if self.picker_open && screen == Screen::Lower && !self.is_alone() {
+            self.cancel_picker_touch(now);
+            return;
+        }
         self.touch_state();
         self.stir(screen, touch, x, y, now);
         if self.eject.is_some() {
@@ -239,18 +243,28 @@ impl App {
                     self.fling(if now - drag.time < 0.08 { drag.velocity } else { 0.0 }, now);
                 }
             }
-            Touch::Cancel => {
-                self.let_go_of_piece(now);
-                self.stop_erase();
-                self.release_volume();
-                self.touch_up(now);
-                let drag = self.drag.take().and_then(|drag| drag.action);
-                if matches!(drag, Some(Action::Band(..) | Action::Fader(..))) {
-                    // The slider moved already.
-                    self.save();
-                }
-                self.fling(0.0, now);
-            }
+            Touch::Cancel => self.cancel_touch(now),
+        }
+    }
+
+    fn cancel_touch(&mut self, now: f64) {
+        self.let_go_of_piece(now);
+        self.stop_erase();
+        self.release_volume();
+        self.touch_up(now);
+        let drag = self.drag.take().and_then(|drag| drag.action);
+        if matches!(drag, Some(Action::Band(..) | Action::Fader(..))) {
+            // The slider moved already.
+            self.save();
+        }
+        self.fling(0.0, now);
+    }
+
+    /// Forgets the finger under the picker's overlay without choosing anything.
+    pub(super) fn cancel_picker_touch(&mut self, now: f64) {
+        if self.drag.is_some() || self.holds_character() {
+            self.drop_character(now);
+            self.cancel_touch(now);
         }
     }
 
@@ -452,7 +466,7 @@ impl App {
     /// Turns the large folder or game with the right stick. It keeps
     /// going until the next call.
     pub fn stick(&mut self, x: f32, y: f32, now: f64) {
-        if x.hypot(y) <= 0.15 {
+        if x.hypot(y) <= 0.15 || self.picker_open {
             return;
         }
         if self.is_saving() {
@@ -465,5 +479,117 @@ impl App {
             self.spin.push([x * 6.5, y * 3.5], self.view != View::Inspect, now);
             self.animate_upper(now, 3.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod picker_input_tests {
+    use super::*;
+    use crate::prefs::Prefs;
+    use crate::text::Fonts;
+
+    fn app() -> App {
+        App::new(Prefs::default(), Fonts::new(None))
+    }
+
+    #[test]
+    fn lower_touch_is_ignored_and_drag_is_cancelled_while_picking() {
+        let mut app = app();
+        app.touch(Screen::Lower, Touch::Down, 100.0, 100.0, 1.0);
+        assert!(app.drag.is_some());
+        app.show_picker(true, 1.1);
+        app.touch(Screen::Lower, Touch::Move, 100.0, 300.0, 1.2);
+        assert!(app.drag.is_none());
+
+        for phase in [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel] {
+            app.last_input = 0.0;
+            app.touch(Screen::Lower, phase, 100.0, 100.0, 1.3);
+            assert!(app.drag.is_none());
+            assert_eq!(app.last_input, 0.0);
+        }
+        app.show_picker(false, 2.0);
+        app.touch(Screen::Lower, Touch::Down, 100.0, 100.0, 2.1);
+        assert!(app.drag.is_some());
+        let view = app.view;
+        app.show_picker(true, 3.0);
+        app.touch(Screen::Lower, Touch::Up, 100.0, 100.0, 3.1);
+        assert!(app.drag.is_none());
+        assert_eq!(app.view, view);
+    }
+
+    #[test]
+    fn upper_touch_still_reaches_cartigan_while_picking() {
+        let mut app = app();
+        app.show_picker(true, 1.0);
+        app.touch(Screen::Upper, Touch::Down, 100.0, 100.0, 1.1);
+        assert!(app.drag.is_some());
+    }
+
+    #[test]
+    fn a_single_screen_is_not_locked_by_the_picker() {
+        let mut app = app();
+        app.stand_alone(Some((1920.0, 1080.0)));
+        app.show_picker(true, 1.0);
+        app.touch(Screen::Lower, Touch::Down, 100.0, 100.0, 1.1);
+        assert!(app.drag.is_some());
+    }
+
+    #[test]
+    fn button_presses_are_ignored_but_releases_clear_held_buttons_while_picking() {
+        let mut app = app();
+        app.button(Button::Select, 1.0);
+        assert!(app.select_hold.is_some());
+        app.show_picker(true, 1.1);
+        app.button(Button::Start, 1.2);
+        assert_eq!(app.view, View::Tab(Tab::Home));
+        app.button_up(Button::Select, 1.3);
+        assert!(app.select_hold.is_none());
+        app.button(Button::Select, 1.4);
+        assert!(app.select_hold.is_none());
+    }
+
+    #[test]
+    fn stick_and_typing_are_ignored_while_picking() {
+        let mut app = app();
+        app.view = View::Tab(Tab::Search);
+        app.show_picker(true, 1.0);
+        let before = format!("{:?}", app.life);
+        app.stick(1.0, 0.0, 1.1);
+        app.stick(0.0, 0.0, 1.2);
+        assert_eq!(format!("{:?}", app.life), before);
+        app.type_char('a', 1.3);
+        assert_eq!(app.query, "");
+    }
+
+    #[test]
+    fn input_works_normally_when_no_picker_is_open() {
+        let mut app = app();
+        app.touch(Screen::Lower, Touch::Down, 100.0, 100.0, 1.0);
+        assert!(app.drag.is_some());
+        app.touch(Screen::Lower, Touch::Cancel, 100.0, 100.0, 1.1);
+        let before = format!("{:?}", app.life);
+        app.stick(1.0, 0.0, 1.2);
+        assert_ne!(format!("{:?}", app.life), before);
+        app.button(Button::Start, 1.3);
+        assert_eq!(app.view, View::Tab(Tab::Settings));
+        app.view = View::Tab(Tab::Search);
+        app.type_char('a', 1.4);
+        assert_eq!(app.query, "a");
+    }
+
+    #[test]
+    fn canceling_the_picker_clears_the_lock_before_the_fade_ends() {
+        let mut app = app();
+        app.prefs.reduced_motion = false;
+        app.show_picker(true, 1.0);
+        assert!(app.picker_open);
+        app.show_picker(false, 1.1);
+        assert!(!app.picker_open);
+        assert!(app.picker_fade.at(1.1) > 0.0);
+        app.touch(Screen::Lower, Touch::Down, 100.0, 100.0, 1.12);
+        assert!(app.drag.is_some());
+        app.touch(Screen::Lower, Touch::Cancel, 100.0, 100.0, 1.13);
+        app.button(Button::Select, 1.14);
+        assert!(app.select_hold.is_some());
     }
 }
