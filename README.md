@@ -32,7 +32,7 @@
 | | Build | File | Notes |
 | --- | --- | --- | --- |
 | **Latest** | **0.44.0** | **[cartigan-0.44.0.apk](https://github.com/FateChopper/Cartigan/releases/download/v0.44.0/cartigan-0.44.0.apk)** (30 MB) · [SHA256SUMS](https://github.com/FateChopper/Cartigan/releases/download/v0.44.0/SHA256SUMS) | Signed with a local key. See the note below. |
-| Alternative | 0.42.0 early build | [Cartigan-0.42.0-Early-Build.apk](https://github.com/FateChopper/Cartigan/raw/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk) (37 MB) · [SHA-256](downloads/Cartigan-0.42.0-Early-Build.apk.sha256) | Signed with the "Cartigan early builds" key. |
+| Alternative | 0.42.0 early build | [Cartigan-0.42.0-Early-Build.apk](https://github.com/FateChopper/Cartigan/raw/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk) (37 MB) · [SHA-256](https://github.com/FateChopper/Cartigan/blob/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk.sha256) | Signed with the "Cartigan early builds" key. |
 
 > [!WARNING]
 > 0.44.0 is signed with a local key, not the "Cartigan early builds" key used by 0.42.0 and earlier builds. Android doesn't install an update signed with a different key. If you already have an early build installed and want to keep its data, stay on [0.42.0](https://github.com/FateChopper/Cartigan/raw/integration/0.44/downloads/Cartigan-0.42.0-Early-Build.apk). Otherwise, uninstall the early build before installing 0.44.0. 0.44.0 doesn't include the Discord Social SDK.
@@ -102,7 +102,7 @@ All screenshots are from a real AYN Thor running 0.44.0, top screen above, botto
 - **Off until you choose them.** Speaker fix makes small speakers clearer or fuller. Underclock lowers the processor's top speed. Deep rest turns off Wi-Fi and Bluetooth while the device is closed. Underclock and Deep rest need a service that only some handhelds have, and have never run on a real device.
 - **Your files stay as they are.** Cartigan reads ROM, ES-DE and Pegasus folders and never writes to them.
 
-There is more on [the website](https://fatechopper.github.io/Cartigan/#inside): music, your screenshots, manuals and TVs.
+There is more in [the archived website](https://github.com/FateChopper/Cartigan/blob/legacy/web-classic/index.html): music, your screenshots, manuals and TVs.
 
 ![Back of a DS cartridge with its printed rear label, top screen above, bottom screen below](docs/images/cartridge-rear-label.png)
 
@@ -125,37 +125,38 @@ This is an early build.
 | Tried in a browser | 0.42.0 |
 | Not tried yet | A handheld with one screen, a TV, a real emulator, the fix for RetroArch games that stayed black, real screenshots, the live lower screen with a real game, the volume slider over other apps, Speaker fix, Underclock, Deep rest, Discord, updating from inside the app, and two screens or the keyboard fix on any handheld besides the AYN Thor |
 
-The [checklist](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/CHECKLIST.md) says it for every single feature.
+The [checklist](rust/CHECKLIST.md) says it for every single feature.
 
 ## Build it
 
-Cartigan is written in Rust and draws both screens with OpenGL ES 3, or WebGL 2 in a browser. Its source is on the branch [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf/rust), in the folder `rust`.
+Cartigan is written in Rust and draws both screens with OpenGL ES 3, or WebGL 2 in a browser. Its source is in the folder [`rust`](rust), on the latest release branch of `integration/*` (`integration/0.45` is next). [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf) is only the old updater feed for installed 0.42 builds.
 
 ```sh
-git clone --branch claude/project-thread-6ovkhf --single-branch https://github.com/FateChopper/Cartigan.git
+git clone --branch integration/0.45 --single-branch https://github.com/FateChopper/Cartigan.git
 cd Cartigan/rust
 cargo test --workspace
 cartigan-web/build.sh        # makes target/web, serve it with any web server
 cartigan-android/build.sh    # makes target/apk, its needs are at the top of the script
 ```
 
-The browser version also needs the `wasm32-unknown-unknown` target and `wasm-bindgen`. [The guide in that folder](https://github.com/FateChopper/Cartigan/blob/claude/project-thread-6ovkhf/rust/README.md) has the controls, the parts of the code and every check.
+The browser version also needs the `wasm32-unknown-unknown` target and `wasm-bindgen`. [The guide in that folder](rust/README.md) has the controls, the parts of the code and every check.
 
 ## What is where
 
 | Place | What it holds |
 | --- | --- |
-| [`index.html`](index.html), `site/` (on [`legacy/web-classic`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/site)) | The website |
-| [`progress/`](progress) | The development log |
-| [`downloads/`](downloads) | Every early build with its checksum, and the trailer |
-| Branch [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf/rust) | The source of the app |
+| [`index.html`](https://github.com/FateChopper/Cartigan/blob/legacy/web-classic/index.html), `site/` (on [`legacy/web-classic`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/site)) | The website |
+| [`progress/`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/progress) | The development log |
+| [`downloads/`](https://github.com/FateChopper/Cartigan/tree/integration/0.44/downloads) | Every early build with its checksum, and the trailer |
+| Branches `integration/*` ([`rust/`](rust)) | The source of the app, on the latest release branch (`integration/0.45` next) |
+| Branch [`claude/project-thread-6ovkhf`](https://github.com/FateChopper/Cartigan/tree/claude/project-thread-6ovkhf) | Only the old updater feed for installed 0.42 builds |
 | `development/` (on [`legacy/web-classic`](https://github.com/FateChopper/Cartigan/tree/legacy/web-classic/development)), [`tests/`](tests) and the other files here | Cartigan Classic |
 
 ### Cartigan Classic
 
 Classic is the first Cartigan, made with web pages inside an Android app. Its last signed version is R370. It has a name of its own on your device, so both can be installed.
 
-[Play it](https://github.com/FateChopper/Cartigan/blob/legacy/web-classic/play.html) · [Download R370](downloads/Cartigan-0.0.9-Alpha-R370.apk) · [Source](downloads/Cartigan-R370-Source.zip) · [Changes](REVISION.md) · [Tests](VERIFICATION.md) · [Requirements](REQUIREMENTS.md) · [Your own systems](SYSTEM_DEFINITIONS.md)
+[Play it](https://github.com/FateChopper/Cartigan/blob/legacy/web-classic/play.html) · [Download R370](https://github.com/FateChopper/Cartigan/raw/legacy/web-classic/downloads/Cartigan-0.0.9-Alpha-R370.apk) · [Source](rust/parity/fixtures/Cartigan-R370-Source.zip) · [Changes](docs/legacy/classic/REVISION.md) · [Tests](docs/legacy/classic/VERIFICATION.md) · [Requirements](docs/legacy/classic/REQUIREMENTS.md) · [Your own systems](docs/legacy/classic/SYSTEM_DEFINITIONS.md)
 
 ## Something doesn't work?
 
