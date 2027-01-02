@@ -203,7 +203,11 @@ fn a_missing_game_puts_the_cartridge_back() {
     let launch = number(&mut app);
     app.checked(launch, Some("This game's file is missing."), 1.4);
     assert_eq!(app.view(), View::Tab(Tab::Collection));
-    assert_eq!(app.toast(), Some("This game's file is missing."));
+    assert_eq!(
+        app.problem.as_ref().map(|problem| problem.detail.as_str()),
+        Some("This game's file is missing.")
+    );
+    assert_eq!(app.toast(), None);
     run(&mut app, 1.4, 4.0);
     assert!(launches(&mut app, 5.4).is_empty());
     assert_eq!(app.prefs.session, None);
@@ -258,9 +262,14 @@ fn a_paused_game_survives_when_another_one_does_not_start() {
     press(&mut app, Button::A, 27.0);
     let launch = number(&mut app);
     app.launch_failed(launch, "Refused", 27.1);
-    assert_eq!((app.view(), inserted(&app)), (View::Paused, Some("id-0")));
+    assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Collection), None));
+    // The error screen says why. A goes back to the library, and the next A starts the game again.
+    assert!(app.problem.is_some());
+    press(&mut app, Button::A, 27.5);
+    assert!(app.problem.is_none());
+    assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Collection), None));
     press(&mut app, Button::A, 28.0);
-    assert_eq!(launches(&mut app, 28.0), [("uri-0".to_owned(), true)]);
+    assert_eq!(launches(&mut app, 28.0), [("uri-0".to_owned(), false)]);
 }
 
 #[test]
@@ -280,7 +289,8 @@ fn a_card_that_never_answers_gives_the_game_back() {
     app.take_effects();
     run(&mut app, 25.0, 11.0);
     assert_eq!((app.view(), inserted(&app)), (View::Tab(Tab::Collection), Some("id-0")));
-    assert!(app.toast().is_some());
+    assert!(app.problem.as_ref().is_some_and(|problem| problem.detail.contains("didn't answer")));
+    assert_eq!(app.toast(), None);
 }
 
 #[test]

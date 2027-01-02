@@ -17,3 +17,7 @@ cartigan-core = { path = "../cartigan-core" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 zune-jpeg = "0.5.19"
+
+[features]
+# Only the QA copy turns this on, for the test triggers.
+qa = []

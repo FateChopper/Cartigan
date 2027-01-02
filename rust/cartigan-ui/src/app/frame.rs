@@ -541,12 +541,21 @@ impl App {
         self.errand = false;
         self.wake(now);
         if self.view == View::Playing && self.begun {
+            let since = self.prefs.session.as_ref().and_then(|session| session.since);
+            let early = crate::error::closed_early(since, now);
             if self.is_alone() && !self.power.device.home {
                 // The way back leads past another Home screen, so the game may well still run.
                 return self.pause(now);
             }
             self.sound(Sound::Eject);
             self.put_away(now);
+            if early {
+                let detail = format!(
+                    "The emulator came back {:.1} s after the launch.",
+                    now - since.unwrap_or(now)
+                );
+                self.show_problem(crate::error::Failure::ClosedEarly, detail, now);
+            }
             // It is one press away, in case that was too early.
             self.quick.chosen = true;
             self.follow_folder(now, true);
@@ -569,6 +578,7 @@ impl App {
     /// Advances whatever runs by itself. Call before drawing.
     pub fn tick(&mut self, now: f64) {
         self.clock = now;
+        self.check_panic(now);
         self.settle_button(now);
         self.sync_music(now);
         self.keep_erasing(now);

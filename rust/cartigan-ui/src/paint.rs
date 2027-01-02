@@ -2102,6 +2102,12 @@ impl Painter {
     ) -> f32 {
         let size = px.round().clamp(6.0, 600.0) as u32;
         let width = self.fonts.width_in(weight, size as f32, text);
+        #[cfg(test)]
+        WRITTEN.with(|written| {
+            if let Some(lines) = written.borrow_mut().as_mut() {
+                lines.push(Written { x, y, width, text: text.to_owned() });
+            }
+        });
         let from = match align {
             Align::Left => x,
             Align::Center => x - width / 2.0,
@@ -2648,4 +2654,19 @@ mod tests {
         kinds.sort_by_key(|kind| *kind != Kind::Small);
         assert_eq!(kinds, [Kind::Small, Kind::Slabs]);
     }
+}
+
+/// Text drawn by the painter, kept only while a test asks for it.
+#[cfg(test)]
+pub(crate) struct Written {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub text: String,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static WRITTEN: std::cell::RefCell<Option<Vec<Written>>> =
+        const { std::cell::RefCell::new(None) };
 }

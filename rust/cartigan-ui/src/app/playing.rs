@@ -559,6 +559,7 @@ impl App {
     /// the first page.
     pub fn home(&mut self, now: f64) {
         self.clock = now;
+        self.problem = None;
         // Home wins over whatever was pressed just before.
         self.bounces = None;
         self.opening = None;
@@ -785,7 +786,8 @@ impl App {
         self.read_cards();
     }
 
-    /// The platform couldn't start the game. A game that was in the console before stays there.
+    /// The platform couldn't start the game. A game that was in the console before another one
+    /// was tried stays there; a game whose resume failed comes out.
     pub fn launch_failed(&mut self, launch: u32, reason: &str, now: f64) {
         if launch != self.launch {
             return;
@@ -793,13 +795,15 @@ impl App {
         if self.pending.is_some() {
             self.cancel_ritual(now);
         } else if self.resuming && self.prefs.session.is_some() {
-            self.pause(now);
+            self.resuming = false;
+            self.put_away(now);
         } else {
             self.roll_back();
             self.cancel_ritual(now);
         }
-        self.say(reason, now);
+        // The error screen says why, so no toast repeats it.
         self.sound(Sound::Edge);
+        self.show_problem(crate::error::Failure::of(reason), reason, now);
     }
 
     pub(crate) fn play_tools(&self) -> Vec<PlayTool> {
@@ -859,5 +863,20 @@ impl App {
                 self.start_eject(now);
             }
         }
+    }
+}
+
+#[cfg(feature = "qa")]
+impl App {
+    /// QA only: shows the card for the reason, as a launch that failed would.
+    pub fn qa_fail(&mut self, reason: &str, now: f64) {
+        self.launch = self.launch.wrapping_add(1);
+        let launch = self.launch;
+        self.launch_failed(launch, reason, now);
+    }
+
+    /// QA only: panics inside a catch, so the real panic hook notes it.
+    pub fn qa_panic() {
+        let _ = std::panic::catch_unwind(|| panic!("QA forced panic"));
     }
 }
