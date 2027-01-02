@@ -1073,12 +1073,30 @@ fn label(
     }
     // A cartridge is never blank: its title is on it until the picture is there.
     if words && free.w > 40.0 && free.h > 16.0 {
-        // The longest word stays whole.
-        let parts = title.split_whitespace();
-        let long = parts.map(|word| p.fonts.width(px, word)).fold(1.0, f32::max);
-        px *= ((free.w - 16.0) / long).clamp(0.6, 1.0);
-        let rows =
-            p.fonts.wrap(px, title, free.w - 14.0, most.min((free.h / (1.16 * px)) as usize));
+        let rows = if matches!(kind, Die::Card | Die::Ds) {
+            let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+            let room = free.w - 14.0;
+            if p.fonts.width_in(crate::text::Weight::of(px), px, &title) > room {
+                px *= 0.8;
+            }
+            let weight = crate::text::Weight::of(px);
+            let mut shown = title;
+            if p.fonts.width_in(weight, px, &shown) > room {
+                while !shown.is_empty()
+                    && p.fonts.width_in(weight, px, &format!("{}…", shown.trim_end())) > room
+                {
+                    shown.pop();
+                }
+                shown = format!("{}…", shown.trim_end());
+            }
+            vec![shown]
+        } else {
+            // The longest word stays whole.
+            let parts = title.split_whitespace();
+            let long = parts.map(|word| p.fonts.width(px, word)).fold(1.0, f32::max);
+            px *= ((free.w - 16.0) / long).clamp(0.6, 1.0);
+            p.fonts.wrap(px, title, free.w - 14.0, most.min((free.h / (1.16 * px)) as usize))
+        };
         let first = free.y + free.h / 2.0 - (rows.len() as f32 / 2.0 - 0.8) * 1.16 * px;
         for (row, text) in rows.iter().enumerate() {
             let left = free.x + (free.w - p.fonts.width(px, text)) / 2.0;

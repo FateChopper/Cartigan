@@ -513,7 +513,11 @@ impl App {
                 .filter(|fact| !fact.is_empty())
                 .collect::<Vec<_>>()
                 .join(" / ");
-            let printed = Source::Back { title, text, facts };
+            let one_line = matches!(
+                crate::media::die(&game.system),
+                crate::media::Die::Card | crate::media::Die::Ds
+            );
+            let printed = Source::Back { title, text, facts, one_line };
             match own {
                 Some(uri) => (Source::Uri(uri), Some(printed), LARGE),
                 None => {
