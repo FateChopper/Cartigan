@@ -54,6 +54,7 @@ final class ScreenView extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     @Override public void onSurfaceChanged(GL10 gl, int width, int height) {
+        if (screen == BOTH) Native.density(getResources().getDisplayMetrics().density);
         Native.surfaceChanged(screen, view, width, height, Displays.pace(getHolder().getSurface(), getDisplay()));
     }
 

@@ -22,6 +22,8 @@ final class Native {
      */
     static native String surfaceCreated(int screen, int view);
     static native void surfaceChanged(int screen, int view, int width, int height, float hertz);
+    static native void density(float density);
+    static native void hinge(boolean present, boolean vertical, boolean halfOpened, boolean separating, boolean occluding, int x, int y, int width, int height);
     static native double draw(int screen, int view, double now);
 
     /** Whether any screen ever got a picture. */

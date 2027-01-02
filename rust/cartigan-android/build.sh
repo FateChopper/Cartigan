@@ -49,8 +49,27 @@ sign "$out/below.zip" "$out/assets/below.apk"
 "$BUILD_TOOLS/aapt2" link -o "$out/base.apk" -A "$out/assets" -I "$PLATFORM/android.jar" --manifest AndroidManifest.xml \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" \
     --java "$out/gen" "$out/res.zip"
-javac -Xlint:all,-deprecation,-options -Werror --release 17 -cp "$PLATFORM/android.jar" -d "$out/classes" \
-    java/dev/thor/cartigan/*.java
+javac_cp="$PLATFORM/android.jar"
+window_jars=
+fold_src=stub/dev/thor/cartigan/FoldPosture.java
+if [ -n "${WINDOW_SDK:-}" ]; then
+    if [ ! -d "$WINDOW_SDK" ]; then
+        echo "WINDOW_SDK directory not found: $WINDOW_SDK" >&2
+        exit 1
+    fi
+    for jar in "$WINDOW_SDK"/*.jar; do
+        if [ ! -f "$jar" ]; then
+            echo "WINDOW_SDK contains no .jar files: $WINDOW_SDK" >&2
+            exit 1
+        fi
+        javac_cp="$javac_cp:$jar"
+        window_jars="$window_jars $jar"
+    done
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) javac_cp=$(cygpath -pw "$javac_cp") ;; esac
+    fold_src=window/dev/thor/cartigan/FoldPosture.java
+fi
+javac -Xlint:all,-deprecation,-options -Werror --release 17 -cp "$javac_cp" -d "$out/classes" \
+    java/dev/thor/cartigan/*.java "$fold_src"
 discord=
 if [ -n "${DISCORD_SDK:-}" ]; then
     unzip -q "$DISCORD_SDK" 'libs/*' 'jni/arm64-v8a/*' -d "$out/discord"
@@ -63,7 +82,7 @@ rm -f "$out/classes.jar"
 (cd "$out/classes" && zip -q -r "$out/classes.jar" .)
 # shellcheck disable=SC2086
 "$BUILD_TOOLS/d8" --release --min-api 29 --lib "$PLATFORM/android.jar" \
-    --output "$out/dex" $discord "$out/classes.jar"
+    --output "$out/dex" $discord $window_jars "$out/classes.jar"
 wait $rust
 
 cp ../target/aarch64-linux-android/release/libcartigan_android.so "$out/lib/arm64-v8a/"

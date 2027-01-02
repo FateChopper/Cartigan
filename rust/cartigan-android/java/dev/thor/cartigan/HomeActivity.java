@@ -9,6 +9,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -96,6 +97,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private Update update;
     private Follow follow;
     private final Trailer trailer = new Trailer();
+    private final FoldPosture foldPosture = new FoldPosture();
+    private boolean active;
     private Presentation second;
     /** The screen where Android let no second window in, or -1. It isn't asked again until a screen comes or goes, or Cartigan comes back. */
     private int refused = -1;
@@ -273,6 +276,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         Notices.unwatch(this);
         AynKeys.unwatch(this);
         if (latest == null || latest.get() == this) showPicker(false);
+        foldPosture.stop();
         closeSecond();
         closed = true;
         // Whatever was waiting belongs to the next window, but nothing the player changed gets lost.
@@ -307,6 +311,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         surf.close();
         trailer.hide();
         Native.widgetsGone();
+        foldPosture.stop();
         closeSecond();
         Display own = getWindowManager().getDefaultDisplay();
         Display other = yielded ? null : Displays.other(this);
@@ -334,6 +339,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         immersive(getWindow());
         Displays.pace(getWindow(), own);
         lights();
+        syncFoldPosture();
     }
 
     /** A phone can be held any way that its player allows. Everything else stays as wide as it is. */
@@ -352,6 +358,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
             if (left != oldLeft || top != oldTop) main.post(() -> {
                 widgets.moved();
                 trailer.moved();
+                foldPosture.relocate();
             });
         });
         room.setOnApplyWindowInsetsListener((same, insets) -> {
@@ -424,6 +431,36 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (closed) return;
+        immersive(getWindow());
+        if (views.length == 1 && views[0].screen == ScreenView.BOTH) {
+            Native.density(getResources().getDisplayMetrics().density);
+            settled();
+        }
+    }
+
+    private void syncFoldPosture() {
+        if (active && !closed && views.length == 1 && views[0].screen == ScreenView.BOTH) {
+            foldPosture.start(this, views[0], this::settled);
+        } else {
+            foldPosture.stop();
+        }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        active = true;
+        syncFoldPosture();
+    }
+
+    @Override protected void onStop() {
+        active = false;
+        foldPosture.stop();
+        super.onStop();
     }
 
     @Override public void onDisplayAdded(int id) {
@@ -1044,7 +1081,8 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
         if (lent && (second != null || resting != null)) {
             yielded = true;
             ScreenView[] all = views;
-            closeSecond();
+            foldPosture.stop();
+        closeSecond();
             views = new ScreenView[] {all[0]};
         }
         boolean low = effect.getBoolean("lower");
@@ -1152,6 +1190,7 @@ public final class HomeActivity extends Activity implements ScreenView.Host, Dis
     private void makeRoom() {
         beside = true;
         ScreenView[] all = views;
+        foldPosture.stop();
         closeSecond();
         views = new ScreenView[] {all[0]};
     }
