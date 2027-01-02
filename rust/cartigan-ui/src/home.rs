@@ -339,6 +339,47 @@ pub(crate) fn toast_place(
     Rect { y: end - high, h: high, ..rect }
 }
 
+/// Where a name stands on home.
+enum HomeName {
+    Header(f32),
+    Tile { cell: Rect, game: bool },
+    Carousel,
+}
+
+/// The line of a name on home, and the pill behind it.
+fn name_pill(app: &App, p: &Painter, c: f32, at: HomeName, name: &str) -> (Rect, Rect) {
+    let (line, k, px) = match at {
+        HomeName::Header(wide) => {
+            let line = layout::title(app);
+            // The row of a wide screen begins right below. With keys on the same line it stands like them.
+            let up = match (app.is_wide(), app.is_narrow_row()) {
+                (true, true) => 19.0,
+                (true, false) => 22.0,
+                _ => 15.0,
+            } * c;
+            let plate = Rect::new(line.x, line.center().1 - up, wide, 30.0 * c);
+            return (plate, plate);
+        }
+        HomeName::Tile { cell, game } => {
+            let k = folder_words(&cell, c);
+            // The name of a game is longer than that of a folder.
+            let edge = if game { 3.0 } else { 9.0 } * c;
+            let line =
+                Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), cell.w - 2.0 * edge, 16.0 * k);
+            (line, k, 12.6 * k)
+        }
+        HomeName::Carousel => {
+            let tray = layout::tray(app);
+            let line =
+                Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
+            (line, 1.6 * c, 20.0 * c)
+        }
+    };
+    let long = p.fonts.width(px.round(), name);
+    let wide = (long + 10.0 * k).min(line.w + 6.0 * k);
+    (line, Rect { x: line.center().0 - wide / 2.0, w: wide, ..line })
+}
+
 /// Keeps a stamp announcement off the pills that name All games.
 pub(crate) fn stamp_toast_place(app: &App, p: &Painter, c: f32, placed: Rect, now: f64) -> Rect {
     if app.view != View::Tab(Tab::Home)
@@ -357,7 +398,7 @@ pub(crate) fn stamp_toast_place(app: &App, p: &Painter, c: f32, placed: Rect, no
         && !app.is_carousel()
         && !matches!(app.scheme(), Some(Plan::Channel | Plan::Rails))
     {
-        pills.push(Rect::new(title.x, title.center().1 - 15.0 * c, app.label.at(now), 30.0 * c));
+        pills.push(name_pill(app, p, c, HomeName::Header(app.label.at(now)), "").1);
     }
     if let Some(index) = app.filters.iter().position(|filter| *filter == Filter::All) {
         let page = layout::home(app);
@@ -365,33 +406,17 @@ pub(crate) fn stamp_toast_place(app: &App, p: &Painter, c: f32, placed: Rect, no
         let name = app.folder_name(index);
         if app.is_carousel() {
             if app.filter == index && !app.is_quick() {
-                let long = p.fonts.width((20.0 * c).round(), &name);
-                let k = 1.6 * c;
-                let wide = (long + 10.0 * k).min(tray.w - 80.0 * c + 6.0 * k);
-                pills.push(Rect::new(
-                    tray.center().0 - wide / 2.0,
-                    tray.y + 128.0 * c,
-                    wide,
-                    26.0 * c,
-                ));
+                pills.push(name_pill(app, p, c, HomeName::Carousel, &name).1);
             }
         } else if !app.railed() && app.scheme().is_none() {
             let cell = app.placed(app.place_on_home(index), &page, app.rail.at(now), now);
-            let k = folder_words(&cell, c);
-            let long = p.fonts.width((12.6 * k).round(), &name);
-            let line = Rect::new(
-                cell.x + 9.0 * c,
-                name_at(cell.y, cell.h, k),
-                cell.w - 18.0 * c,
-                16.0 * k,
-            );
+            let (line, pill) = name_pill(app, p, c, HomeName::Tile { cell, game: false }, &name);
             if line.y < tray.y + tray.h
                 && line.y + line.h > tray.y
                 && line.x < tray.x + tray.w
                 && line.x + line.w > tray.x
             {
-                let wide = (long + 10.0 * k).min(line.w + 6.0 * k);
-                pills.push(Rect { x: line.center().0 - wide / 2.0, w: wide, ..line });
+                pills.push(pill);
             }
         }
     }
@@ -464,14 +489,12 @@ fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
         let index = folder.unwrap_or(quick::LAST);
         standing(app, p, t, c, index, folder_spot(&cell, k, near, push), (near, here), now);
         let name = app.folder_name(index);
-        // The name of a game is longer than that of a folder.
-        let edge = if folder.is_none() { 3.0 } else { 9.0 } * c;
-        let wide = cell.w - 2.0 * edge;
-        let line = Rect::new(cell.x + edge, name_at(cell.y, cell.h, k), wide, 16.0 * k);
+        let game = folder.is_none();
+        let edge = if game { 3.0 } else { 9.0 } * c;
+        let (line, pill) = name_pill(app, p, c, HomeName::Tile { cell, game }, &name);
         // There is less haze behind it.
         let ink = t.ink.alpha(here);
-        let long = p.fonts.width((12.6 * k).round(), &name);
-        hub::folder_backing(p, t, k, line, long, here);
+        hub::backing(p, t, pill, pill.h / 2.0, here);
         if moves {
             p.text_glide(12.6 * k, (12.6 * own, goal.w - 2.0 * edge), line, ink, &name);
         } else {
@@ -546,9 +569,8 @@ fn carousel(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     let tray = layout::tray(app);
     let name = app.folder_name(chosen);
-    let line = Rect::new(tray.x + 40.0 * c, tray.y + 128.0 * c, tray.w - 80.0 * c, 26.0 * c);
-    let long = p.fonts.width((20.0 * c).round(), &name);
-    hub::folder_backing(p, t, 1.6 * c, line, long, 1.0);
+    let (line, pill) = name_pill(app, p, c, HomeName::Carousel, &name);
+    hub::backing(p, t, pill, pill.h / 2.0, 1.0);
     p.text_fit(20.0 * c, line, Align::Center, t.ink, &name);
     if focused {
         let long = p.fonts.width((20.0 * c).round(), &name).min(line.w);
@@ -826,13 +848,7 @@ fn header(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
             app.label = Tween::still(wide);
         }
         let wide = app.follow(|app| &mut app.label, wide, time, now);
-        // The row of a wide screen begins right below. With keys on the same line it stands like them.
-        let up = match (app.is_wide(), app.is_narrow_row()) {
-            (true, true) => 19.0,
-            (true, false) => 22.0,
-            _ => 15.0,
-        } * c;
-        let plate = Rect::new(line.x, line.center().1 - up, wide, 30.0 * c);
+        let plate = name_pill(app, p, c, HomeName::Header(wide), "").1;
         hub::glass(p, c, plate, plate.h / 2.0, hub::quiet_glass(t).alpha(0.84), 0.0);
         if let Some((color, icon, side)) = look {
             let disc = Rect::new(plate.x + 3.0 * c, plate.y + 3.0 * c, 24.0 * c, 24.0 * c);
