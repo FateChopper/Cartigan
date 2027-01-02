@@ -865,3 +865,18 @@ impl App {
         }
     }
 }
+
+#[cfg(feature = "qa")]
+impl App {
+    /// QA only: shows the card for the reason, as a launch that failed would.
+    pub fn qa_fail(&mut self, reason: &str, now: f64) {
+        self.launch = self.launch.wrapping_add(1);
+        let launch = self.launch;
+        self.launch_failed(launch, reason, now);
+    }
+
+    /// QA only: panics inside a catch, so the real panic hook notes it.
+    pub fn qa_panic() {
+        let _ = std::panic::catch_unwind(|| panic!("QA forced panic"));
+    }
+}

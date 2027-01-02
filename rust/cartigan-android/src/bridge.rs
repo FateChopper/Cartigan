@@ -211,3 +211,27 @@ extern "system" fn Java_dev_thor_cartigan_Native_start(
         });
     })
 }
+
+/// QA only: shows the error card for the reason the trigger names.
+#[cfg(feature = "qa")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_QaTriggers_fail(
+    mut env: JNIEnv,
+    _: JClass,
+    reason: JString,
+    now: jdouble,
+) {
+    guard((), || {
+        let reason = text(&mut env, &reason);
+        if let Some(core) = CORE.get() {
+            lock(&core.app).qa_fail(&reason, now);
+        }
+    })
+}
+
+/// QA only: panics through the real panic hook.
+#[cfg(feature = "qa")]
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_QaTriggers_panic(_: JNIEnv, _: JClass) {
+    guard((), || cartigan_ui::App::qa_panic());
+}

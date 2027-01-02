@@ -15,7 +15,12 @@ export VERSION_CODE="$code" VERSION_NAME="$version"
 rm -rf "$out"
 mkdir -p "$out/classes" "$out/dex" "$out/lib/arm64-v8a" "$out/gen"
 
-(cd .. && cargo ndk --target arm64-v8a --platform 29 build --release -p cartigan-android) &
+# CARTIGAN_QA=1 is set only by the QA build. It compiles the QA triggers, which release leaves out.
+qa_features=""
+if [ "${CARTIGAN_QA:-}" = 1 ]; then
+    qa_features="--features qa"
+fi
+(cd .. && cargo ndk --target arm64-v8a --platform 29 build --release -p cartigan-android $qa_features) &
 rust=$!
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$out/res.zip"
 cp -r assets "$out/assets"
@@ -46,11 +51,20 @@ javac -Xlint:all,-deprecation,-options -Werror --release 8 -cp "$PLATFORM/androi
 (cd "$out/below" && zip -q "$out/below.zip" classes.dex)
 sign "$out/below.zip" "$out/assets/below.apk"
 
+qa_java=""
+if [ "${CARTIGAN_QA:-}" = 1 ]; then
+    sed 's#</application>#        <receiver android:name="dev.thor.cartigan.QaTriggers" android:exported="true">\n            <intent-filter>\n                <action android:name="dev.thor.cartigan.qa.SHOW" />\n            </intent-filter>\n        </receiver>\n    </application>#' AndroidManifest.xml > "$out/qa-manifest.xml"
+    mv "$out/qa-manifest.xml" AndroidManifest.xml
+    grep -q QaTriggers AndroidManifest.xml
+    qa_java="qa/java/dev/thor/cartigan/QaTriggers.java"
+fi
 "$BUILD_TOOLS/aapt2" link -o "$out/base.apk" -A "$out/assets" -I "$PLATFORM/android.jar" --manifest AndroidManifest.xml \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" \
     --java "$out/gen" "$out/res.zip"
+# aapt2 on Windows writes nested asset names with backslashes; Android opens them with slashes.
+java tools/NormalizeAssets.java "$out/base.apk"
 javac -Xlint:all,-deprecation,-options -Werror --release 17 -cp "$PLATFORM/android.jar" -d "$out/classes" \
-    java/dev/thor/cartigan/*.java
+    java/dev/thor/cartigan/*.java $qa_java
 discord=
 if [ -n "${DISCORD_SDK:-}" ]; then
     unzip -q "$DISCORD_SDK" 'libs/*' 'jni/arm64-v8a/*' -d "$out/discord"
