@@ -157,9 +157,20 @@ fn row_unit(size: (f32, f32)) -> f32 {
 }
 
 impl App {
-    /// Whether both halves share one screen.
+    /// Whether a foldable hinge splits the single window into two independent logical screens.
+    pub(crate) fn is_split(&self) -> bool {
+        matches!(
+            self.fold_layout,
+            Some(
+                crate::fold::FoldLayout::BookSplit { .. }
+                    | crate::fold::FoldLayout::TabletopSplit { .. }
+            )
+        )
+    }
+
+    /// Whether both halves share one single-screen overlay scene (not a foldable dual-screen split).
     pub(crate) fn is_alone(&self) -> bool {
-        self.alone.is_some()
+        self.alone.is_some() && !self.is_split()
     }
 
     /// What stands in front of the scene comes in once more.
@@ -173,12 +184,13 @@ impl App {
 
     /// Whether the folders and games stand in one row in front of a wide scene.
     pub(crate) fn is_wide(&self) -> bool {
-        self.alone.is_some_and(|alone| !is_tall(alone.size))
+        !self.is_split() && self.alone.is_some_and(|alone| !is_tall(alone.size))
     }
 
     /// Whether a wide window is one of those that are hardly wider than high.
     pub(crate) fn is_slim(&self) -> bool {
-        self.alone.is_some_and(|Alone { size, .. }| !is_tall(size) && size.0 < 1.55 * size.1)
+        !self.is_split()
+            && self.alone.is_some_and(|Alone { size, .. }| !is_tall(size) && size.0 < 1.55 * size.1)
     }
 
     /// Whether that row has no room for its keys beside the bubbles below it.
@@ -193,7 +205,7 @@ impl App {
 
     /// Whether the open page is below the large piece, with its lower corners beyond the edge.
     pub(crate) fn is_stacked(&self) -> bool {
-        self.alone.is_some_and(|alone| is_stacked(alone.size, self.front()))
+        !self.is_split() && self.alone.is_some_and(|alone| is_stacked(alone.size, self.front()))
     }
 
     /// Whether a card, or the menu, covers the large piece and leaves only a strip above it.
@@ -205,7 +217,7 @@ impl App {
 
     /// Whether the only window is about square.
     pub(crate) fn is_square(&self) -> bool {
-        self.alone.is_some_and(|alone| is_square(alone.size))
+        !self.is_split() && self.alone.is_some_and(|alone| is_square(alone.size))
     }
 
     /// Whether the other half is as large as the window, with the scene behind it.
@@ -215,16 +227,19 @@ impl App {
 
     /// Whether nothing is in front of the scene, or soon will be.
     pub(crate) fn is_bare(&self) -> bool {
-        self.alone.is_some_and(|alone| {
-            let stays = alone.held.is_some() || self.front() == Front::Nothing;
-            alone.front == Front::Nothing && stays
-        })
+        !self.is_split()
+            && self.alone.is_some_and(|alone| {
+                let stays = alone.held.is_some() || self.front() == Front::Nothing;
+                alone.front == Front::Nothing && stays
+            })
     }
 
     /// Whether what belongs in front of the scene is there and no longer moves.
     pub(crate) fn has_arrived(&self) -> bool {
-        self.alone
-            .is_none_or(|alone| alone.front == self.front() && alone.enter.at(self.clock) >= 1.0)
+        self.is_split()
+            || self.alone.is_none_or(|alone| {
+                alone.front == self.front() && alone.enter.at(self.clock) >= 1.0
+            })
     }
 
     /// Whether the folders turn past a large one. One row in front of a wide scene never does.
@@ -266,6 +281,9 @@ impl App {
     /// Where the large piece stands on the upper half, and how many of its units fit in there from
     /// top to bottom. It moves there when something else comes in front of the scene.
     pub(crate) fn stand(&self) -> Option<(Rect, f32)> {
+        if self.is_split() {
+            return None;
+        }
         let alone = self.alone?;
         let e = alone.enter.at(self.clock);
         let ((a, high), (b, to)) = (alone.before, stand(alone.size, alone.front));
@@ -276,11 +294,14 @@ impl App {
 
     /// Pixels in a unit beside the row of folders, whatever else is in front of the scene now.
     pub(crate) fn alone_unit(&self) -> Option<f32> {
-        self.alone.map(|alone| row_unit(alone.size))
+        (!self.is_split()).then_some(self.alone).flatten().map(|alone| row_unit(alone.size))
     }
 
     /// How the name of the large piece shows: beside it if there is room, and how much of it.
     pub(crate) fn caption(&self) -> (bool, f32) {
+        if self.is_split() {
+            return (false, 1.0);
+        }
         let Some(alone) = self.alone.filter(|alone| !is_tall(alone.size)) else {
             return (false, 1.0);
         };
@@ -295,22 +316,23 @@ impl App {
 
     /// Whether the name of the large piece stands on the wallpaper of a single screen.
     pub(crate) fn names_piece(&self) -> bool {
-        self.alone.is_some_and(|alone| {
-            // The character has a room of its own.
-            let tall = is_tall(alone.size) && self.piece != Piece::Avatar;
-            let free = !is_tall(alone.size) && alone.front == Front::Row;
-            free || tall && alone.front != Front::Nothing && !self.seated()
-        })
+        !self.is_split()
+            && self.alone.is_some_and(|alone| {
+                // The character has a room of its own.
+                let tall = is_tall(alone.size) && self.piece != Piece::Avatar;
+                let free = !is_tall(alone.size) && alone.front == Front::Row;
+                free || tall && alone.front != Front::Nothing && !self.seated()
+            })
     }
 
     /// Whether games leave the upper screen at its top, because it is really below the other one.
     pub(crate) fn upside_down(&self) -> bool {
-        self.prefs.swap_screens && !self.is_alone()
+        self.prefs.swap_screens && self.alone.is_none()
     }
 
     /// Leaves out what only makes sense with two screens.
     pub(crate) fn fitting(&self, mut rows: Vec<Row>) -> Vec<Row> {
-        if self.is_alone() {
+        if self.alone.is_some() {
             // The Thor on a TV still has its other screen.
             rows.retain(|row| self.docked || *row != Row::Tv);
             rows.retain(|row| {
@@ -322,9 +344,11 @@ impl App {
                         | Row::SameLight
                         | Row::LowerLight
                         | Row::Below
-                        | Row::Swap
                 )
             });
+            if self.is_alone() {
+                rows.retain(|row| *row != Row::Swap);
+            }
         }
         if self.is_wide() {
             // One row is all there is, so nothing about it can be chosen. Pictures have no room.
@@ -398,11 +422,22 @@ impl App {
         }
         // Another arrangement has other places for everything.
         self.forget_finger(self.clock);
+        self.refresh_fold();
         self.touch_state();
         self.arrange_halves(self.clock);
         self.end_lists();
     }
 
+    /// Recomputes foldable layout for single-window mode.
+    pub(crate) fn refresh_fold(&mut self) {
+        let Some(alone) = self.alone else {
+            self.fold_layout = None;
+            return;
+        };
+        let posture = crate::fold::Posture::from_hinge(self.hinge.as_ref());
+        self.fold_layout =
+            Some(crate::fold::FoldLayout::choose(alone.size, self.window_density, posture));
+    }
     /// Another window can show more rows, so a list may have to end sooner.
     fn end_lists(&mut self) {
         let end = |scroll: &mut Tween, limit: f32| {
@@ -447,9 +482,21 @@ impl App {
     /// one can be beyond its edge.
     pub fn halves(&self, now: f64) -> Option<[Rect; 2]> {
         let alone = self.alone?;
-        let (w, h) = alone.size;
-        let enter = alone.enter.at(now);
-        Some([Rect::new(0.0, 0.0, w, h), place(alone.size, alone.front, enter)])
+        match self.fold_layout {
+            Some(crate::fold::FoldLayout::BookSplit { left, right }) => {
+                if self.prefs.swap_screens {
+                    Some([right, left])
+                } else {
+                    Some([left, right])
+                }
+            }
+            Some(crate::fold::FoldLayout::TabletopSplit { top, bottom }) => Some([top, bottom]),
+            _ => {
+                let (w, h) = alone.size;
+                let enter = alone.enter.at(now);
+                Some([Rect::new(0.0, 0.0, w, h), place(alone.size, alone.front, enter)])
+            }
+        }
     }
 
     /// A place on the lower half, as shares of the window that it is in.
@@ -471,6 +518,14 @@ impl App {
     pub(crate) fn arrange_halves(&mut self, now: f64) {
         let (playing, away) = (self.view == View::Playing, self.is_away());
         let (front, time) = (self.front(), self.seconds(COMES));
+        if self.is_split() {
+            if let Some(halves) = self.halves(now) {
+                for (screen, half) in [Screen::Upper, Screen::Lower].into_iter().zip(halves) {
+                    self.resize(screen, half.w, half.h);
+                }
+            }
+            return;
+        }
         let before = self.stand();
         let (Some(alone), Some(before)) = (&mut self.alone, before) else { return };
         // A game that starts is about to cover everything, so nothing comes back before that. In a
@@ -499,6 +554,28 @@ impl App {
     /// Handles a finger on the only window. Positions are in its pixels.
     pub fn touch_alone(&mut self, touch: Touch, x: f32, y: f32, now: f64) {
         let Some(halves) = self.halves(now) else { return };
+        if self.is_split() {
+            let hit = if halves[0].contains(x, y) {
+                Some((Screen::Upper, halves[0]))
+            } else if halves[1].contains(x, y) {
+                Some((Screen::Lower, halves[1]))
+            } else {
+                None
+            };
+            let Some(alone) = &mut self.alone else { return };
+            let target = match touch {
+                Touch::Down => {
+                    alone.finger = hit;
+                    hit
+                }
+                Touch::Move => alone.finger,
+                Touch::Up | Touch::Cancel => alone.finger.take(),
+            };
+            if let Some((screen, half)) = target {
+                self.touch(screen, touch, x - half.x, y - half.y, now);
+            }
+            return;
+        }
         // The large piece stands behind the free part of the lower half.
         let row = self.is_wide() && self.front() == Front::Row && self.panel == Panel::Closed;
         let free = row && !self.strip_open() && y < ABOVE * halves[1].h;

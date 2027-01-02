@@ -31,6 +31,7 @@ mod dsp;
 mod entry;
 pub mod finds;
 pub mod fit;
+pub mod fold;
 mod follow;
 pub mod gallery;
 pub mod geometry;

@@ -8,7 +8,7 @@ use cartigan_ui::notices::Notice;
 use cartigan_ui::widgets::Offer;
 use jni::JNIEnv;
 use jni::objects::{JClass, JObjectArray, JString};
-use jni::sys::{jboolean, jdouble, jint, jlong};
+use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 
 use super::library::strings;
 use super::{CORE, guard, java, lock, text};
@@ -622,5 +622,57 @@ extern "system" fn Java_dev_thor_cartigan_Native_notices(
             })
             .collect();
         lock(&core.app).set_notices(allowed != 0, all, now);
+    })
+}
+
+/// Runtime display density for single-window size-class and split-threshold calculation.
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_thor_cartigan_Native_density(_: JNIEnv, _: JClass, density: jfloat) {
+    guard((), || {
+        if let Some(core) = CORE.get() {
+            lock(&core.app).set_density(density);
+        }
+    })
+}
+
+/// Jetpack WindowManager folding feature in surface pixel coordinates.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+extern "system" fn Java_dev_thor_cartigan_Native_hinge(
+    _: JNIEnv,
+    _: JClass,
+    present: jboolean,
+    vertical: jboolean,
+    half_opened: jboolean,
+    separating: jboolean,
+    occluding: jboolean,
+    x: jint,
+    y: jint,
+    width: jint,
+    height: jint,
+) {
+    guard((), || {
+        let Some(core) = CORE.get() else { return };
+        let hinge = (present != 0).then(|| cartigan_ui::fold::Hinge {
+            orientation: if vertical != 0 {
+                cartigan_ui::fold::FoldOrientation::Vertical
+            } else {
+                cartigan_ui::fold::FoldOrientation::Horizontal
+            },
+            state: if half_opened != 0 {
+                cartigan_ui::fold::FoldState::HalfOpened
+            } else {
+                cartigan_ui::fold::FoldState::Flat
+            },
+            separating: separating != 0,
+            occluding: occluding != 0,
+            bounds: cartigan_ui::geometry::Rect::new(
+                x as f32,
+                y as f32,
+                width.max(0) as f32,
+                height.max(0) as f32,
+            ),
+        });
+        lock(&core.app).set_hinge(hinge);
     })
 }

@@ -223,7 +223,14 @@ fn draw_both(core: &Core, view: jint, now: f64) -> f64 {
         app.hertz = [upper.pace.hertz(); 2];
         app.tick(now);
         let (Some(halves), Some(window)) = (app.halves(now), app.window()) else { return -1.0 };
-        let seen = |half: Rect| half.x < window.0 && half.x + half.w > 0.0;
+        let seen = |half: Rect| {
+            half.w > 0.0
+                && half.h > 0.0
+                && half.x < window.0
+                && half.x + half.w > 0.0
+                && half.y < window.1
+                && half.y + half.h > 0.0
+        };
         for (side, (screen, half)) in [&mut upper, &mut lower]
             .into_iter()
             .zip([Screen::Upper, Screen::Lower].iter().zip(halves))

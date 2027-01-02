@@ -332,6 +332,10 @@ pub struct App {
     pub(crate) runs: (String, Option<String>),
     pub(crate) cards: crate::cards::Cards,
     sizes: [(f32, f32); 2],
+    /// Display density and foldable layout state for single-window mode.
+    pub(crate) window_density: f32,
+    pub(crate) hinge: Option<crate::fold::Hinge>,
+    pub(crate) fold_layout: Option<crate::fold::FoldLayout>,
     /// Both halves share one screen.
     pub(crate) alone: Option<Alone>,
     /// Because a TV shows them, and the lower screen rests.
@@ -588,6 +592,9 @@ impl App {
             runs: Default::default(),
             cards: Default::default(),
             sizes: [(1920.0, 1080.0), (1240.0, 1080.0)],
+            window_density: 1.0,
+            hinge: None,
+            fold_layout: None,
             alone: None,
             docked: false,
             covered: false,
@@ -695,6 +702,37 @@ impl App {
 
     pub fn panel(&self) -> Panel {
         self.panel
+    }
+
+    pub fn fold_layout(&self) -> Option<crate::fold::FoldLayout> {
+        self.fold_layout
+    }
+
+    /// Updates single-window display density without triggering a redundant resize.
+    pub fn set_density(&mut self, density: f32) {
+        let density = crate::fold::sanitize_density(density);
+        if (self.window_density - density).abs() <= f32::EPSILON {
+            return;
+        }
+        self.window_density = density;
+        if self.alone.is_some() {
+            self.refresh_fold();
+            self.arrange_halves(self.clock);
+            self.touch_state();
+        }
+    }
+
+    /// Updates the current foldable hinge feature reported by WindowManager.
+    pub fn set_hinge(&mut self, hinge: Option<crate::fold::Hinge>) {
+        if self.hinge == hinge {
+            return;
+        }
+        self.hinge = hinge;
+        if self.alone.is_some() {
+            self.refresh_fold();
+            self.arrange_halves(self.clock);
+            self.touch_state();
+        }
     }
 
     pub fn size(&self, screen: Screen) -> (f32, f32) {

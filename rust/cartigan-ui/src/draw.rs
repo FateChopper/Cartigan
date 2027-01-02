@@ -111,7 +111,7 @@ impl App {
         charge::draw(self, painter, screen, &t, now);
         let covered = entry::draw(self, painter, screen, now);
         picker_overlay(self, painter, &t, screen, u, now);
-        let own_light = !self.prefs.same_light && !self.is_alone();
+        let own_light = !self.prefs.same_light && self.alone.is_none();
         let mut dark = 0.0;
         if screen == Screen::Lower && own_light && self.prefs.lower_light < 100 {
             // The Thor's lower screen is an OLED too, so darker pixels really take less.
