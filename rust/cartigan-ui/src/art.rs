@@ -501,12 +501,21 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
             pixels.extend(color.0.map(|value| (value * 255.0) as u8));
         }
     }
-    let margin = w * 0.08;
+    // Portrait backs keep their size. Wide backs use their height, reached gradually
+    // from a square page, or less when their width is close to it.
+    let unit = if w > h { h.min(w * 0.75) } else { w.min(h * 0.75) };
+    let margin = unit * 0.08;
     let room = w - 2.0 * margin;
     let mut baseline = h * 0.09;
-    for (px, color, text, lines, step) in
-        [(w * 0.1, ink[2], title, 2, 1.05), (w * 0.046, ink[2].mix(ink[0], 0.15), text, 18, 1.4)]
-    {
+    for (px, color, text, lines, step) in [
+        (unit * 0.1, ink[2], title, 2, 1.05),
+        (unit * 0.046, ink[2].mix(ink[0], 0.15), text, 18, 1.4),
+    ] {
+        let available = ((h * 0.91 - baseline) / (px * step)).floor();
+        if available < 0.0 {
+            break;
+        }
+        let lines = lines.min(available as usize + 1);
         for line in fonts.wrap(px, text, room, lines) {
             print_line(fonts, &mut pixels, width, px, (margin, baseline), color, &line);
             baseline += px * step;

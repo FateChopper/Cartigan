@@ -358,6 +358,7 @@ impl App {
     // The page behind Menu ----------------------------------------------------------------------
 
     pub(crate) fn open_hub(&mut self, now: f64) {
+        self.dress.hub_fonts = None;
         self.open_room(Panel::Hub, Spot::Room(Dock::Tray), now);
     }
 
@@ -764,33 +765,71 @@ pub(crate) fn count_badge(p: &mut Painter, t: &Theme, c: f32, rect: Rect, count:
 
 type Pill = (Own, &'static str, &'static Skin);
 
-/// Where the bottom pills begin, how much room their row has, and the gap between them.
-fn pill_row(count: usize) -> (f32, f32, f32) {
-    if count >= 5 { (10.0, 398.0, 4.0) } else { (17.0, 384.0, 6.0) }
+#[derive(Clone, Copy)]
+struct PillSize {
+    start: f32,
+    total: f32,
+    gap: f32,
+    icon: f32,
+    spacing: f32,
+    padding: f32,
 }
 
-/// The icon and the space between it and the words.
-fn pill_icon(count: usize) -> (f32, f32) {
-    if count >= 5 { (16.0, 3.0) } else { (20.0, 6.0) }
+impl PillSize {
+    fn of(count: usize) -> Self {
+        if count >= 5 {
+            Self { start: 10.0, total: 398.0, gap: 4.0, icon: 16.0, spacing: 3.0, padding: 10.0 }
+        } else {
+            Self { start: 17.0, total: 384.0, gap: 6.0, icon: 20.0, spacing: 6.0, padding: 14.0 }
+        }
+    }
+}
+
+struct PillLayout {
+    px: f32,
+    size: PillSize,
+    spots: Vec<(Rect, Spot)>,
 }
 
 /// All pills use the largest size at which every full name fits.
-fn pill_font(fonts: &crate::text::Fonts, c: f32, own: &[Pill]) -> f32 {
+fn pill_layout(
+    fonts: &crate::text::Fonts,
+    c: f32,
+    own: &[Pill],
+    at: impl Fn(f32, f32, f32, f32) -> Rect,
+) -> PillLayout {
     let n = own.len();
-    let (_, total, gap) = pill_row(n);
-    let (icon, spacing) = pill_icon(n);
-    let room = total * c - gap * c * n.saturating_sub(1) as f32;
-    let padding = if n >= 5 { 10.0 } else { 14.0 };
+    let size = PillSize::of(n);
+    let PillSize { mut start, total, gap, icon, spacing, padding } = size;
+    if n == 0 {
+        return PillLayout { px: (13.0 * c).round(), size, spots: Vec::new() };
+    }
+    let room = total * c - gap * c * (n - 1) as f32;
     let fixed = (icon + spacing + padding) * c * n as f32;
     let most = (13.0 * c).round();
-    (0..)
+    let px = (0..)
         .map(|less| most - less as f32)
         .find(|&px| {
             px <= 6.0
                 || fixed + own.iter().map(|(_, label, _)| fonts.width(px, label) + 1.0).sum::<f32>()
                     <= room
         })
-        .unwrap_or(most)
+        .unwrap_or(most);
+    let room = total - gap * (n - 1) as f32;
+    let fixed = icon + spacing;
+    let words: f32 = own.iter().map(|(_, label, _)| fonts.width(px, label)).sum();
+    // Each pill is as wide as its icon and words need; what is left is shared evenly.
+    let extra = ((room - words / c) / n as f32 - fixed).max(0.0);
+    let spots = own
+        .iter()
+        .map(|&(own, label, _)| {
+            let wide = fixed + fonts.width(px, label) / c + extra;
+            let spot = (at(start, 305.0, wide, 42.0), Spot::Own(own));
+            start += wide + gap;
+            spot
+        })
+        .collect();
+    PillLayout { px, size, spots }
 }
 
 /// Every place on the page that can be pressed.
@@ -807,22 +846,10 @@ pub fn spots(app: &App, at: impl Fn(f32, f32, f32, f32) -> Rect) -> Vec<(Rect, S
     if !own.is_empty() {
         let c = crate::layout::lower(app);
         let mut fonts = app.fonts.clone();
-        fonts.outfit = app.theme().outfit;
-        fonts.lead = crate::text::TITLE * c / crate::layout::base((1240.0, 1080.0), Screen::Lower);
-        let n = own.len();
-        let (mut left, total, gap) = pill_row(n);
-        let (icon, spacing) = pill_icon(n);
-        let px = pill_font(&fonts, c, &own);
-        let room = total - gap * (n - 1) as f32;
-        let fixed = icon + spacing;
-        let words: f32 = own.iter().map(|(_, label, _)| fonts.width(px, label)).sum();
-        // Each pill is as wide as its icon and words need; what is left is shared evenly.
-        let extra = ((room - words / c) / n as f32 - fixed).max(0.0);
-        for (own, label, _) in own {
-            let wide = fixed + fonts.width(px, label) / c + extra;
-            all.push((at(left, 305.0, wide, 42.0), Spot::Own(own)));
-            left += wide + gap;
-        }
+        let (outfit, lead) =
+            app.dress.hub_fonts.unwrap_or_else(|| (app.theme().outfit, app.lead(Screen::Lower)));
+        (fonts.outfit, fonts.lead) = (outfit, lead);
+        all.extend(pill_layout(&fonts, c, &own, at).spots);
     }
     all
 }
@@ -839,7 +866,10 @@ pub(crate) fn draw(
     let title = Rect::new(x + 22.0 * c, y + 10.0 * c, 260.0 * c, 34.0 * c);
     p.text_fit(20.0 * c, title, Align::Left, t.ink, "Menu");
     let own = app.owns();
-    let pill_px = pill_font(&p.fonts, c, &own);
+    let pills = pill_layout(&p.fonts, c, &own, |left, top, w, h| {
+        Rect::new(x + left * c, y + top * c, w * c, h * c)
+    });
+    let pill_px = pills.px;
     // Every name has the size at which the longest one fits. Letters come in whole pixels.
     let long = |px: f32| {
         ROOMS.iter().map(|room| p.fonts.width(px, room.label())).fold(0.0, f32::max) <= APART * c
@@ -879,8 +909,13 @@ pub(crate) fn draw(
                 let Some((_, label, icon)) = own.iter().find(|(own, ..)| *own == which) else {
                     continue;
                 };
+                let rect = &pills
+                    .spots
+                    .iter()
+                    .find(|(_, pill)| *pill == *spot)
+                    .map_or(*rect, |(rect, _)| *rect);
                 let ink = desk.key(p, rect.scaled(1.0 - 0.05 * push), *spot, false);
-                let (side, spacing) = pill_icon(own.len());
+                let PillSize { icon: side, spacing, .. } = pills.size;
                 let long = p.fonts.width(pill_px, label);
                 let left = rect.center().0 - (long + (side + spacing) * c) / 2.0;
                 let mark = Rect::new(left, rect.center().1 - side * c / 2.0, side * c, side * c);

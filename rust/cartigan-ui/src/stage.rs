@@ -854,13 +854,24 @@ fn put_cart(
         _ => None,
     };
     let seen = seen.filter(|_| detail == Detail::Full && at.0[10] < 0.0);
+    // The arch curves far into its upper corners; keep the same margin from that curve.
+    let inset = if matches!(kind, Die::Arch) { 24.0 } else { 14.0 };
     let back = seen.map(|index| {
-        let below = back_edge(&shell);
-        let room = (w - 28.0, h - 28.0 - below);
-        let image = app.back_cover(index);
+        let whole = (w - 2.0 * inset, h - inset - 14.0 - back_edge(&shell));
+        let room = (whole.0 - 2.0 * GAP, whole.1 - 2.0 * GAP);
+        let image = app.back_cover(index, room);
         let blank = ((room.0 - 96.0) / 2.0, (room.1 - 96.0) / 2.0, 96.0, 96.0);
-        let (left, top, wide, tall) = image.as_ref().map_or(blank, |image| contain(image, room));
-        (image, [left + 14.0, top + 14.0, wide, tall])
+        let (left, top, wide, tall) = image.as_ref().map_or(blank, |image| {
+            let aspect = image.width as f32 / image.height as f32;
+            if (aspect / (room.0 / room.1) - 1.0).abs() < 0.005 {
+                (0.0, 0.0, room.0, room.1)
+            } else {
+                // A scanned back keeps its own shape.
+                contain(image, room)
+            }
+        });
+        let sheet = at * Mat4::translate(x + w - inset, y + inset, -half) * BEHIND;
+        (image, [left + inset + GAP, top + inset + GAP, wide, tall], whole, sheet)
     });
     let round = if back.is_some() { BACK_ROUND } else { shell.round };
     let [left, top, wide, tall] = shell.label;
@@ -887,21 +898,18 @@ fn put_cart(
         label(p, object, front, size, (&system, &title), cover.as_ref(), words, kind);
     }
     object.well = None;
-    if let Some((image, [left, top, wide, tall])) = back {
+    if let Some((image, [left, top, wide, tall], whole, sheet)) = back {
         let rear = at * Mat4::translate(x + left + wide, y + top, -half) * BEHIND;
         object.over = Some(z - half);
-        // The recess is there for prints of any shape, so paper fills the rest of it.
-        let below = back_edge(&shell);
-        let whole = (w - 28.0, h - 28.0 - below);
-        let sheet = at * Mat4::translate(x + w - 14.0, y + 14.0, -half) * BEHIND;
         let middle = sheet * Mat4::translate(whole.0 / 2.0, whole.1 / 2.0, 0.0);
         object.well = Some(Well { at: middle, size: whole, round });
-        let paper = Color::hex(0xe9e7e1);
-        let ground = sheet * Mat4::translate(GAP, GAP, 0.1 - WELL);
         let size = (whole.0 - 2.0 * GAP, whole.1 - 2.0 * GAP);
-        p.plane(object, &ground, size, true, Paint::Fill(paper, paper, 0.0), paper);
-        let middle = rear * Mat4::translate(wide / 2.0, tall / 2.0, 0.0);
-        object.well = Some(Well { at: middle, size: (wide, tall), round });
+        if image.is_none() || (wide, tall) != size {
+            // Paper shows while the print loads, and around a scanned back of another shape.
+            let paper = Color::hex(0xe9e7e1);
+            let ground = sheet * Mat4::translate(GAP, GAP, 0.1 - WELL);
+            p.plane(object, &ground, size, true, Paint::Fill(paper, paper, 0.0), paper);
+        }
         reverse(p, object, rear, (wide, tall), &system, image.as_ref());
         object.well = None;
     }

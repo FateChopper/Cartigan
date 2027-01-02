@@ -870,8 +870,10 @@ pub fn hit(app: &App, screen: Screen, x: f32, y: f32, now: f64) -> Option<Action
                     if let Some(index) = find(SETTINGS.len(), &|i| group(app, i)) {
                         return Some(Action::Group(index));
                     }
+                    let scroll = app.page_scroll.at(now);
                     settings(app)
-                        .hit(app.rows().len(), app.page_scroll.at(now), x, y)
+                        .hit(app.rows().len(), scroll, x, y)
+                        .filter(|&index| scroll <= 0.0 || index >= (scroll - 0.001).ceil() as usize)
                         .map(Action::Row)
                 }
                 Tab::Search => pressed(),

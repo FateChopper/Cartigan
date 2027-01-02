@@ -26,6 +26,8 @@ pub(crate) struct Dress {
     before: Option<Before>,
     /// The theme of `key`. Making one takes longer than drawing a page.
     worn: Option<Theme>,
+    /// The letters that the last drawing of Menu used, for its touches.
+    pub(crate) hub_fonts: Option<(Outfit, f32)>,
     /// The wallpaper of the last frame.
     last: Option<Last>,
     /// What still lay over it in that frame, and how much of it was left.

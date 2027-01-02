@@ -487,7 +487,7 @@ impl App {
         self.art.get(&format!("app:{package}"), source)
     }
 
-    pub(crate) fn back_cover(&mut self, index: usize) -> Option<Arc<Image>> {
+    pub(crate) fn back_cover(&mut self, index: usize, (w, h): (f32, f32)) -> Option<Arc<Image>> {
         let game = &self.games[index];
         let own = game.back_cover.clone();
         let key = format!("large:back:{}", game.id);
@@ -497,7 +497,11 @@ impl App {
             let printed = Source::Back { title, text };
             match own {
                 Some(uri) => (Source::Uri(uri), Some(printed), LARGE),
-                None => (printed, None, (1056, 1408)),
+                None => {
+                    let long = 1408.0 / w.max(h);
+                    let size = ((w * long).round() as u32, (h * long).round() as u32);
+                    (printed, None, size)
+                }
             }
         })
     }

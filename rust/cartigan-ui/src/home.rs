@@ -239,13 +239,113 @@ fn folder_spot(cell: &Rect, k: f32, near: f32, push: f32) -> ((f32, f32), f32) {
     ((cell.center().0, cell.y + high), wide)
 }
 
+fn folder_words(cell: &Rect, c: f32) -> f32 {
+    (cell.w.min(cell.h) / 121.0).clamp(0.76 * c, 1.8 * c)
+}
+
+/// The slot between the dock and the keys on the right of a wide home.
+pub(crate) fn wide_toast_gap(app: &App, c: f32) -> Option<Rect> {
+    let (w, h) = app.size(Screen::Lower);
+    // Swapped screens of two put the home page on the wider upper one, too.
+    let wide = app.is_wide() || w >= 1.6 * h;
+    if !wide
+        || app.lower_page() != View::Tab(Tab::Home)
+        || app.panel != crate::app::Panel::Closed
+        || app.needs_setup()
+        || app.railed()
+        || app.scheme().is_some()
+        || (app.prefs.face == Face::Carousel && !app.is_wide())
+        || layout::back_in(app).is_some()
+    {
+        return None;
+    }
+    let items = app.dock_items().len();
+    let keys = app.actions().len();
+    let key = layout::primary(app);
+    let left = if items > 0 {
+        let last = layout::dock(app, items - 1);
+        if app.is_wide() { last.x + last.w + 4.0 * c } else { last.center().0 + 18.0 * c }
+    } else {
+        0.0
+    };
+    let right = if app.is_wide() && keys > 0 && !app.is_narrow_row() {
+        layout::action(app, keys - 1).x
+    } else {
+        key.x
+    };
+    let high = if app.is_wide() && items > 0 { 46.0 * c } else { key.h };
+    let gap = Rect::new(
+        left + 8.0 * c,
+        layout::dock_line(app) - high / 2.0,
+        (right - left - 16.0 * c).max(0.0),
+        high,
+    );
+    wide_toast_fits(gap, c, 1).then_some(gap)
+}
+
+/// Whether there is room for a short message and all of its lines.
+pub(crate) fn wide_toast_fits(gap: Rect, c: f32, lines: usize) -> bool {
+    // Two lines use smaller letters. The usual 40-unit key holds them with less padding.
+    let least = if lines > 1 { 36.0 } else { 31.0 };
+    gap.w >= 80.0 * c && gap.h >= least * c
+}
+
+/// Puts a message on home in the gap above the dock and the primary button, or between them on a
+/// wide screen.
+pub(crate) fn toast_place(
+    app: &App,
+    c: f32,
+    rect: Rect,
+    shortened: bool,
+    gap: Option<Rect>,
+) -> Rect {
+    if let Some(gap) = gap {
+        let high = rect.h.min(gap.h);
+        let width = rect.w.min(gap.w);
+        return Rect::new(gap.x + (gap.w - width) / 2.0, gap.y + (gap.h - high) / 2.0, width, high);
+    }
+    if app.lower_page() != View::Tab(Tab::Home)
+        || app.panel != crate::app::Panel::Closed
+        || app.needs_setup()
+        || app.railed()
+        || app.scheme().is_some()
+        || (app.prefs.face == Face::Carousel && !app.is_wide())
+    {
+        return rect;
+    }
+    let page = layout::home(app);
+    let last = Rect::new(
+        page.area.x,
+        page.area.y + page.columns.saturating_sub(1) as f32 * page.cell.1,
+        page.cell.0,
+        page.cell.1,
+    );
+    let k = folder_words(&last, c);
+    let start = name_at(last.y, last.h, k) + 16.0 * k + c;
+    let mut floor = layout::primary(app).y;
+    if !app.dock_items().is_empty() {
+        let half = if app.is_wide() { 23.0 } else { 18.0 };
+        floor = floor.min(layout::dock_line(app) - half * c);
+    }
+    let end = floor - 1.5 * c;
+    // With a single line, less padding makes it fit. Longer messages keep their size.
+    let least = if shortened { 18.0 } else { 24.0 } * c;
+    let high =
+        if rect.h < 31.0 * c && end - start >= least { rect.h.min(end - start) } else { rect.h };
+    if high <= end - start {
+        return Rect { y: start + (end - start - high) / 2.0, h: high, ..rect };
+    }
+    // A longer message stays above the dock and the primary button.
+    Rect { y: end - high, h: high, ..rect }
+}
+
 /// Large folders in two rows, like on a HOME menu. The first one can be that of the last game.
 fn tiles(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::home(app);
     let scroll = app.rail.at(now);
     let chosen = app.home_place();
     // Words and numbers grow with the folders, but never get too small to read.
-    let words = |cell: &Rect| (cell.w.min(cell.h) / 121.0).clamp(0.76 * c, 1.8 * c);
+    let words = |cell: &Rect| folder_words(cell, c);
     let goal = page.rect(0, 0.0);
     let own = words(&goal);
     let moves = app.regridding(now).is_some();
@@ -998,6 +1098,47 @@ mod tests {
         });
         app.set_games(games.collect(), 0.0);
         app
+    }
+
+    #[test]
+    fn a_message_on_a_cramped_wide_home_goes_above_the_dock() {
+        for alone in [false, true] {
+            let mut app = closed(Prefs::default());
+            if alone {
+                app.stand_alone(Some((1920.0, 1080.0)));
+            } else {
+                app.resize(Screen::Lower, 1920.0, 1080.0);
+            }
+            app.view = View::Tab(Tab::Home);
+            let c = layout::lower(&app);
+            let gap = wide_toast_gap(&app, c).expect("room between the dock and Open");
+            assert!(wide_toast_fits(gap, c, 1));
+            assert!(wide_toast_fits(gap, c, 2));
+            let lower = Rect { h: 34.0 * c, ..gap };
+            assert!(wide_toast_fits(lower, c, 1));
+            assert!(!wide_toast_fits(lower, c, 2));
+            assert!(!wide_toast_fits(Rect { h: 30.0 * c, ..gap }, c, 1));
+            assert!(!wide_toast_fits(Rect { w: 79.0 * c, ..gap }, c, 1));
+
+            let usual = Rect::new(100.0, 100.0, 100.0 * c, 30.8 * c);
+            let inside = toast_place(&app, c, usual, false, Some(gap));
+            assert!((inside.center().1 - layout::dock_line(&app)).abs() < 0.01);
+
+            app.prefs.bubbles = vec![Dock::Store; 40];
+            let gap = wide_toast_gap(&app, c);
+            assert_eq!(gap, None, "alone: {alone}");
+            for short in [false, true] {
+                let placed = toast_place(&app, c, usual, short, gap);
+                assert_eq!(placed.w, usual.w);
+                assert!(placed.h > 0.0);
+                let dock = if app.is_wide() { 23.0 } else { 18.0 };
+                let floor = layout::primary(&app).y.min(layout::dock_line(&app) - dock * c);
+                assert!(placed.y >= 0.0 && placed.y + placed.h <= floor + 0.01, "{placed:?}");
+            }
+
+            app.prefs.bubbles.clear();
+            assert!(wide_toast_gap(&app, c).is_some());
+        }
     }
 
     #[test]

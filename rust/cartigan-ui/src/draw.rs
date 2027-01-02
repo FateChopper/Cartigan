@@ -42,7 +42,7 @@ const UPPER_DIM: f32 = 0.5;
 
 impl App {
     /// The size from which letters are titles. On a Thor it is 42 pixels on both screens.
-    fn lead(&self, screen: Screen) -> f32 {
+    pub(crate) fn lead(&self, screen: Screen) -> f32 {
         let (own, thor) = match screen {
             Screen::Upper => (layout::upper(self), layout::base((1920.0, 1080.0), screen)),
             Screen::Lower => (layout::lower(self), layout::base((1240.0, 1080.0), screen)),
@@ -994,16 +994,87 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     }
     let (w, _) = p.size;
     p.above_figures();
-    let px = 12.6 * c;
-    let lines = p.fonts.wrap(px, &text, w - 90.0 * c, 3);
-    let long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let usual_px = 12.6 * c;
+    let mut px = usual_px;
+    let (mut lines, cut) = p.fonts.wrap_cut(px, &text, w - 90.0 * c, 3);
+    let mut long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+    let mut gap =
+        if app.view == View::Tab(Tab::Home) { home::wide_toast_gap(app, c) } else { None };
+    if let Some(slot) = gap {
+        if lines.len() > 1 || cut || long + 34.0 * c > slot.w {
+            // Wide home: smaller letters, then two lines in the dock row, and only then an ellipsis.
+            px = 11.0 * c;
+            let room = (slot.w - 34.0 * c).max(1.0);
+            let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            lines = p.fonts.wrap_cut(px, &whole, room, 2).0;
+            for line in &mut lines {
+                if p.fonts.width(px.round(), line) > room {
+                    *line = p.fonts.fit(px.round(), line, room);
+                }
+            }
+            long = lines
+                .iter()
+                .map(|line| p.fonts.width(px.round(), line))
+                .fold(0.0, f32::max)
+                .min(room);
+        }
+        if !home::wide_toast_fits(slot, c, lines.len()) {
+            gap = None;
+            // The dock row is too low for these lines. Show the message above the dock instead.
+            px = usual_px;
+            lines = p.fonts.wrap_cut(px, &text, w - 90.0 * c, 3).0;
+            long = lines.iter().map(|line| p.fonts.width(px.round(), line)).fold(0.0, f32::max);
+        }
+    }
+
+    let shortened = app.view == View::Tab(Tab::Home) && gap.is_none() && (lines.len() > 1 || cut);
+    if shortened {
+        // On home, a long message widens towards the edges, then takes smaller letters, and only
+        // then is cut. It stays one line in the gap above the dock.
+        let room = (w - 16.0 * c - 34.0 * c).max(0.0);
+        let whole = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if p.fonts.width(px, &whole) > room || p.fonts.width(px.round(), &whole) > room {
+            px = 11.0 * c;
+        }
+        let mut line = p.fonts.fit(px, &whole, room);
+        if p.fonts.width(px.round(), &line) > room {
+            line = p.fonts.fit(px.round(), &line, room);
+        }
+        long = p.fonts.width(px.round(), &line).min(room);
+        lines = vec![line];
+    }
     let (width, height) = (long + 34.0 * c, (15.0 + 15.8 * lines.len() as f32) * c);
     // The volume and a new notice come from there, too, and stay on top.
     let above =
         |app: &App| mixer::bar_end(app, w, Screen::Lower, c, now).max(notices::end(app, w, c, now));
-    let top = if app.view == View::Playing { above(app) } else { 0.0 } + 9.0 * c;
-    let rect = Rect::new((w - width) / 2.0, top - (1.0 - shown) * (top + height), width, height);
-    let round = (height / 2.0).min(17.0 * c);
+    // Up here it lies on the title or the folder header, so it sits low instead, above the
+    // buttons or the dock. While playing it stays under the volume and the notices.
+    let (_, h) = p.size;
+    let (top, rise) = if app.view == View::Playing {
+        let top = above(app) + 9.0 * c;
+        (top, -(1.0 - shown) * (top + height))
+    } else {
+        let floor =
+            if app.view == View::Inspect { layout::tool(app, 0).y } else { layout::primary(app).y };
+        ((floor - height - 8.0 * c).min(h - height - 8.0 * c), (1.0 - shown) * 14.0 * c)
+    };
+    let usual = Rect::new((w - width) / 2.0, top, width, height);
+    let placed = if app.view == View::Tab(Tab::Home) {
+        home::toast_place(app, c, usual, shortened, gap)
+    } else {
+        usual
+    };
+    let rise = if placed == usual {
+        rise
+    } else if placed.y < top {
+        // Come in from the side away from the names below, or stay within the room available.
+        -rise
+    } else {
+        0.0
+    };
+    let rise = if placed.h < height { 0.0 } else { rise };
+    let rect = placed.offset(0.0, rise);
+    let round = (rect.h / 2.0).min(17.0 * c);
     p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, Color::BLACK.alpha(0.26 * shown));
     // Darker or brighter than the keys that it lies on.
     let (plate, ink) = match t.name {
@@ -1012,8 +1083,10 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     };
     hub::glass(p, c, rect, round, plate, 0.0);
     for (i, line) in lines.iter().enumerate() {
-        let y = rect.y + (19.6 + 15.8 * i as f32) * c;
-        p.text(px, w / 2.0, y, Center, ink, line);
+        let y = rect.y + (19.6 + 15.8 * i as f32) * c
+            - (height - rect.h) / 2.0
+            - (usual_px - px) * 0.34;
+        p.text(px, rect.center().0, y, Center, ink, line);
     }
 }
 
@@ -1168,7 +1241,14 @@ fn settings(app: &mut App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let page = layout::settings(app);
     let scroll = app.page_scroll.at(now);
     let list = app.rows();
-    let before = p.clip(Rect::new(0.0, page.area.y - 4.0 * c, w, h));
+    // A row that is partly under the tabs doesn't show as a sliver.
+    let top = if scroll > 0.0 && !list.is_empty() {
+        let first = (scroll - 0.001).ceil().max(0.0) as usize;
+        page.rect(first, scroll).y.max(page.area.y - 4.0 * c)
+    } else {
+        page.area.y - 4.0 * c
+    };
+    let before = p.clip(Rect::new(0.0, top, w, (h - top).max(0.0)));
     if !list.is_empty() && !app.is_alone() {
         // All of them lie on one sheet, which goes along.
         let (first, last) = (page.rect(0, scroll), page.rect(list.len() - 1, scroll));
@@ -1580,9 +1660,13 @@ fn inspect(app: &App, p: &mut Painter, t: &Theme, u: f32, c: f32) {
         "Drag on either screen to turn the game around."
     };
     let text = app.about_of(index).unwrap_or(usual);
-    for line in p.fonts.wrap(17.0 * u, text, w - 48.0 * u, lines) {
-        p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, &line);
+    let (shown, cut) = p.fonts.wrap_cut(17.0 * u, text, w - 48.0 * u, lines);
+    for line in &shown {
+        p.text(17.0 * u, 24.0 * u, y + 6.0 * u, Left, t.ink, line);
         y += 24.0 * u;
+    }
+    if cut && y + 16.0 * u <= bottom {
+        p.quiet(12.5 * u, 24.0 * u, y + 4.0 * u, Left, t.muted, "More in Story and pictures");
     }
     for (index, tool) in tools.iter().enumerate() {
         button(

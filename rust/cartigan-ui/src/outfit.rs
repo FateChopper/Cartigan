@@ -108,7 +108,7 @@ impl Outfit {
     pub(crate) fn layout(self) -> Option<(Face, Arrange)> {
         Some(match self {
             Self::Classic => return None,
-            Self::Nightdrive => (Face::Carousel, Arrange::Shelf),
+            Self::Nightdrive => (Face::Tiles, Arrange::Shelf),
             Self::Pixel | Self::Notebook => (Face::Tiles, Arrange::Grid),
             Self::Terminal => (Face::Together, Arrange::List),
             Self::Pop => (Face::Tiles, Arrange::Shelf),

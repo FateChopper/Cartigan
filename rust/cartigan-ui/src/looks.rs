@@ -190,6 +190,7 @@ impl App {
         if style == self.style() {
             return self.sound(Sound::Edge);
         }
+        self.dress.hub_fonts = None;
         // However many the player tries, one press leads back to where it began.
         if let Some(before) = self.looks.before.clone() {
             self.prefs.style_before = Some(before);
