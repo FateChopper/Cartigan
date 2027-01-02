@@ -272,6 +272,7 @@ pub(crate) fn draw(
     use Align::{Center, Left, Right};
     let (t, c) = (desk.t, desk.c);
     p.text(16.0 * c, x + 14.0 * c, y + 35.0 * c, Left, t.ink, "Notifications");
+    let looks = app.message_looks(t);
     if !app.notices.allowed {
         let side = 58.0 * c;
         let middle = x + 209.0 * c;
@@ -293,7 +294,8 @@ pub(crate) fn draw(
         let Spot::Notice(line) = *spot else { continue };
         let Some(notice) = app.notices.all.get(line).cloned() else { continue };
         let (round, near) = (12.0 * c, desk.near(*spot));
-        let crate::messages::Look { ink, soft } = crate::messages::row(p, t, c, *rect, round, near);
+        let crate::messages::Look { ink, soft } =
+            crate::messages::row(p, t, &looks, c, *rect, round, near);
         let art = Rect::new(rect.x + 7.0 * c, rect.y + 7.0 * c, 33.0 * c, 33.0 * c);
         icon(app, p, &notice, art, 8.0 * c);
         let (title, text) = lines(&notice);
@@ -326,7 +328,7 @@ pub(crate) fn draw(
                 p.text_fit(12.6 * c, *rect, Center, ink, label);
             }
             Spot::Dismiss(line) => {
-                let ink = crate::messages::row_look(t, desk.near(Spot::Notice(line))).soft;
+                let ink = crate::messages::row_look(t, &looks, desk.near(Spot::Notice(line))).soft;
                 desk.icon(p, *rect, &data::LINE_REMOVE, 16.0, ink);
             }
             _ => {}
@@ -375,8 +377,14 @@ pub(crate) fn banner(app: &mut App, p: &mut Painter, screen: Screen, t: &Theme, 
     let Some((notice, shown, rect, u)) = shows(app, p.size.0, screen, u, now) else { return };
     let round = 17.0 * u;
     p.above_figures();
-    p.soft(rect.offset(0.0, 3.4 * u), round, 10.0 * u, crate::messages::shadow(t, 0.34 * shown));
-    let look = crate::messages::draw(p, t, u, rect, round, crate::messages::Kind::Notice);
+    let looks = app.message_looks(t);
+    p.soft(
+        rect.offset(0.0, 3.4 * u),
+        round,
+        10.0 * u,
+        crate::messages::shadow(t, &looks, 0.34 * shown),
+    );
+    let look = crate::messages::draw(p, t, &looks, u, rect, round, crate::messages::Kind::Notice);
     let art = Rect::new(rect.x + 9.0 * u, rect.y + 9.0 * u, 36.0 * u, 36.0 * u);
     icon(app, p, &notice, art, 9.0 * u);
     let (title, text) = lines(&notice);

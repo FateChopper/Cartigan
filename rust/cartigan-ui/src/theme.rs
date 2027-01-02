@@ -117,7 +117,7 @@ impl ThemeName {
 }
 
 /// Colors of the moving wallpaper.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Waves {
     pub sky: Color,
     pub base: Color,
@@ -127,7 +127,7 @@ pub struct Waves {
     pub accent: Color,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Theme {
     pub name: ThemeName,
     /// How things are made, besides their colors.

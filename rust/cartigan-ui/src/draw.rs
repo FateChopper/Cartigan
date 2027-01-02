@@ -1078,8 +1078,9 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     let rise = if placed.h < height { 0.0 } else { rise };
     let rect = placed.offset(0.0, rise);
     let round = (rect.h / 2.0).min(17.0 * c);
-    p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, messages::shadow(t, 0.26 * shown));
-    let ink = messages::draw(p, t, c, rect, round, messages::Kind::Toast).ink;
+    let looks = app.message_looks(t);
+    p.soft(rect.offset(0.0, 3.0 * c), round, 10.0 * c, messages::shadow(t, &looks, 0.26 * shown));
+    let ink = messages::draw(p, t, &looks, c, rect, round, messages::Kind::Toast).ink;
     for (i, line) in lines.iter().enumerate() {
         let y = rect.y + (19.6 + 15.8 * i as f32) * c
             - (height - rect.h) / 2.0
