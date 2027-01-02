@@ -478,10 +478,14 @@ impl App {
             return;
         }
         self.describe(index, details.about, from);
-        let more = &mut self.finds.entry(game).or_default().more;
+        let more = &mut self.finds.entry(game.clone()).or_default().more;
+        let added_players = more.players.is_none() && details.players.is_some();
         more.players = more.players.take().or(details.players);
         more.rating = more.rating.or(details.rating);
         more.day = more.day.or(details.day);
+        if added_players && self.games[index].back_cover.is_none() {
+            self.art.forget_back(&game);
+        }
     }
 
     /// What IGDB's list of a system says about the games that miss something.
@@ -509,7 +513,12 @@ impl App {
             let game = self.games[index].id.clone();
             if let Some(count) = crowds.find(&wanted) {
                 let more = &mut self.finds.entry(game.clone()).or_default().more;
-                more.players.get_or_insert_with(|| count.to_owned());
+                if more.players.is_none() {
+                    more.players = Some(count.to_owned());
+                    if self.games[index].back_cover.is_none() {
+                        self.art.forget_back(&game);
+                    }
+                }
             }
             if let Some(name) = articles.find(&wanted) {
                 let name = name.to_owned();

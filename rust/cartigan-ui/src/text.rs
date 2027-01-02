@@ -284,6 +284,23 @@ impl Fonts {
         format!("{}…", text[..end].trim_end())
     }
 
+    /// The text shortened in one pass, with kerning and the given weight.
+    pub(crate) fn fit_in(&self, weight: Weight, px: f32, text: &str, width: f32) -> String {
+        if self.width_in(weight, px, text) <= width {
+            return text.to_owned();
+        }
+        let dots = self.advance_in(weight, px, '…');
+        let (mut sum, mut before, mut end) = (0.0, None, 0);
+        for (index, c) in text.char_indices() {
+            let kern = before.replace(c).map_or(0.0, |old| self.kern(weight, px, old, c));
+            sum += kern + self.advance_in(weight, px, c);
+            if !c.is_whitespace() && sum + self.kern(weight, px, c, '…') + dots <= width {
+                end = index + c.len_utf8();
+            }
+        }
+        format!("{}…", &text[..end])
+    }
+
     /// Breaks text into at most `max` lines. The last line gets an ellipsis if text is left over.
     pub fn wrap(&self, px: f32, text: &str, width: f32, max: usize) -> Vec<String> {
         self.wrap_cut(px, text, width, max).0

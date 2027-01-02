@@ -157,7 +157,7 @@ pub enum Source {
     /// A page of a PDF manual, counted from 0.
     Page(String, usize),
     /// The back of a box, printed from the description.
-    Back { title: String, text: String },
+    Back { title: String, text: String, facts: String, one_line: bool },
     /// A label printed from the title.
     Label { title: String, system: String, on_disc: bool },
 }
@@ -467,8 +467,17 @@ pub fn label(
     let margin = w * if on_disc { 0.17 } else { 0.08 };
     let room = w - 2.0 * margin;
     let mut px = (w * 0.17).min(h * if on_disc { 0.11 } else { 0.13 });
-    let mut lines = fonts.wrap(px, title, room, 2);
-    if lines.iter().any(|line| line.ends_with('…')) {
+    let card = !app
+        && !on_disc
+        && matches!(crate::media::die(system), crate::media::Die::Card | crate::media::Die::Ds);
+    let mut lines = if card {
+        let (fitted, shown) = one_line_title(fonts, px, title, room);
+        px = fitted;
+        vec![shown]
+    } else {
+        fonts.wrap(px, title, room, 2)
+    };
+    if !card && lines.iter().any(|line| line.ends_with('…')) {
         px *= 0.74;
         lines = fonts.wrap(px, title, room, 2);
     }
@@ -487,6 +496,18 @@ pub fn label(
 
 /// Prints the back of a box from the game's description, for a game without a scan of it.
 pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> Option<Image> {
+    back_with(fonts, title, text, "", false, width, height)
+}
+
+fn back_with(
+    fonts: &Fonts,
+    title: &str,
+    text: &str,
+    facts: &str,
+    one_line: bool,
+    width: u32,
+    height: u32,
+) -> Option<Image> {
     let ink = INKS[(hash(title) % INKS.len() as u32) as usize].map(Color::hex);
     let (w, h) = (width as f32, height as f32);
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
@@ -507,22 +528,89 @@ pub fn back(fonts: &Fonts, title: &str, text: &str, width: u32, height: u32) -> 
     let margin = unit * 0.08;
     let room = w - 2.0 * margin;
     let mut baseline = h * 0.09;
-    for (px, color, text, lines, step) in [
+    let footer = !facts.is_empty() && h > w * 1.15;
+    let end = if footer { h * 0.82 } else { h * 0.91 };
+    for (index, (mut px, color, text, mut lines, step)) in [
         (unit * 0.1, ink[2], title, 2, 1.05),
         (unit * 0.046, ink[2].mix(ink[0], 0.15), text, 18, 1.4),
-    ] {
-        let available = ((h * 0.91 - baseline) / (px * step)).floor();
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let wide_synopsis = index == 1 && w > h;
+        if wide_synopsis {
+            // Use the largest size that fits, down to a readable minimum, then cut the text.
+            for size in [0.068, 0.064, 0.060, 0.056] {
+                px = h * size;
+                let available = ((end - baseline) / (px * step)).floor();
+                if available >= 0.0 {
+                    let count = 18.min(available as usize + 1);
+                    let (_, cut) = fonts.wrap_cut(px, text, room, count);
+                    if !cut {
+                        break;
+                    }
+                }
+            }
+        }
+        let available = ((end - baseline) / (px * step)).floor();
         if available < 0.0 {
             break;
         }
-        let lines = lines.min(available as usize + 1);
-        for line in fonts.wrap(px, text, room, lines) {
+        lines = lines.min(available as usize + 1);
+        let shown = if index == 0 && one_line {
+            let (fitted, shown) = one_line_title(fonts, px, text, room);
+            px = fitted;
+            vec![shown]
+        } else {
+            fonts.wrap(px, text, room, lines)
+        };
+        for line in shown {
             print_line(fonts, &mut pixels, width, px, (margin, baseline), color, &line);
             baseline += px * step;
         }
         baseline += w * 0.02;
     }
+    if footer {
+        let mut px = unit * 0.052;
+        if printed_width(fonts, px, facts) > room {
+            px = unit * 0.044;
+        }
+        let facts = facts.split_whitespace().collect::<Vec<_>>().join(" ");
+        let shown = printed_fit(fonts, px, &facts, room);
+        print_line(fonts, &mut pixels, width, px, (margin, h * 0.895), ink[2], &shown);
+    }
     Image::new(width, height, pixels)
+}
+
+// The back is printed with the title font, so measure it with that font as well.
+fn printed_width(fonts: &Fonts, px: f32, text: &str) -> f32 {
+    text.chars().map(|c| fonts.advance_in(Weight::Title, px, c)).sum()
+}
+
+fn one_line_title(fonts: &Fonts, px: f32, text: &str, width: f32) -> (f32, String) {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let px = if printed_width(fonts, px, &text) > width { px * 0.8 } else { px };
+    (px, printed_fit(fonts, px, &text, width))
+}
+
+/// Expects text whose whitespace has already been normalized.
+fn printed_fit(fonts: &Fonts, px: f32, text: &str, width: f32) -> String {
+    if printed_width(fonts, px, text) <= width {
+        return text.to_owned();
+    }
+    let mut left = width - printed_width(fonts, px, "…");
+    if left < 0.0 {
+        return String::new();
+    }
+    let mut end = 0;
+    for (i, c) in text.char_indices() {
+        left -= fonts.advance_in(Weight::Title, px, c);
+        if left < 0.0 {
+            break;
+        }
+        end = i + c.len_utf8();
+    }
+    format!("{}…", text[..end].trim_end())
 }
 
 /// Prints a line of text onto RGBA pixels, starting at `at`.
@@ -569,7 +657,9 @@ pub fn printed(fonts: &Fonts, source: &Source, (width, height): (u32, u32)) -> O
             let width = if upright { height * 11 / 16 } else { width };
             label(fonts, title, system, *on_disc, false, width, height)
         }
-        Source::Back { title, text } => back(fonts, title, text, width, height),
+        Source::Back { title, text, facts, one_line } => {
+            back_with(fonts, title, text, facts, *one_line, width, height)
+        }
         Source::Sleeve { track: Some(track), .. } => crate::sleeves::own(*track, width),
         Source::Sleeve { track: None, name, maker } => {
             crate::sleeves::print(fonts, name, maker, width)

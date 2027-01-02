@@ -1067,7 +1067,12 @@ fn toast(app: &App, p: &mut Painter, t: &Theme, c: f32, now: f64) {
     } else {
         usual
     };
-    let rise = if placed == usual {
+    let clear = home::stamp_toast_place(app, p, c, placed, now);
+    let moved = clear != placed;
+    let placed = clear;
+    let rise = if moved {
+        0.0
+    } else if placed == usual {
         rise
     } else if placed.y < top {
         // Come in from the side away from the names below, or stay within the room available.
